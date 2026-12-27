@@ -15,6 +15,7 @@ import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/n
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import type { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { AiCallUsage, AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import {
   CAPTION_PLATFORMS,
@@ -29,6 +30,7 @@ import { captionToHtml } from '@gitroom/nestjs-libraries/ours/captions/caption.s
 import { GraphicService } from '@gitroom/nestjs-libraries/ours/graphics/graphic.service';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { cleanUpload, fitForPost } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
+import { PHOTO_MAX_PIXELS, PHOTO_MIN_SIDE } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { PLAN_LIMIT_STATUS, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
@@ -55,9 +57,12 @@ import {
   isTimezone,
   MAX_BATCH_PHOTOS,
   NOTE_MAX,
+  photoPostsCheckModel,
+  photoPostsModel,
   platformOfChannel,
   readPosts,
   SeenPhoto,
+  SMALL_REASON,
   SPEND_DAYS,
   textProblem,
 } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
@@ -71,13 +76,20 @@ const STOPPED_AFTER_MS = 3 * MINUTE;
 // each try at writing is a billed call
 const MAX_TRIES = 3;
 const MAX_RUNNING = 3;
+// photos nobody finished in a day are no longer what the owner is waiting for
+const TOO_OLD_MS = 24 * 60 * MINUTE;
+// how long the sweep makes sure that what was undone is off the calendar
+const UNDO_AGAIN_MS = 15 * MINUTE;
 const RECENT = 6;
 // large enough to read a number plate by, small enough to cost little: a 4:3
 // photo is 972 tokens
 const LOOK_SIDE = 1008;
 
+const NO_TOKENS = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+
 const HELD_AGAIN = 'We couldn’t schedule this one. Please try again.';
 const FAILED = 'We couldn’t write your posts, so nothing was scheduled. Please try again.';
+const STILL_ON = 'Some of these posts are still on your calendar. Please press Undo all again.';
 const CHANGED = 'These posts changed a moment ago. Please check them and try again.';
 
 export const photoPostsMakerName = (): PhotoPostsMaker['name'] => (process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo');
@@ -99,6 +111,9 @@ interface OwnChannel {
 
 const plain = (html: string) => stripHtmlValidation('normal', html || '', false, true).trim();
 
+// as the calendar keeps it: it may change a space or a tag
+const sameWords = (a: string, b: string) => plain(a).replace(/\s+/g, ' ') === plain(b).replace(/\s+/g, ' ');
+
 const idsOf = (posts: BatchPost[]) => posts.flatMap((p) => p.channels.flatMap((c) => (c.postId ? [c.postId] : [])));
 
 const requestOf = (body: PhotoPostsDto) =>
@@ -116,8 +131,7 @@ const requestOf = (body: PhotoPostsDto) =>
 export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestroy {
   private _logger = new Logger(PhotoPostsService.name);
   private _timer?: NodeJS.Timeout;
-  // one batch of a business at a time here, so each sees the days the last took
-  private _runs = new Map<string, Promise<void>>();
+  private _turns = new Map<string, Promise<unknown>>();
 
   constructor(
     private _repository: PhotoPostsRepository,
@@ -141,6 +155,18 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
 
   onModuleDestroy() {
     if (this._timer) clearInterval(this._timer);
+  }
+
+  // One at a time for each key, in the order they came: a business's posts are
+  // put in its calendar in turn, so each sees the days the last one took.
+  private inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const turn = (this._turns.get(key) || Promise.resolve()).then(work, work);
+    this._turns.set(key, turn);
+    const done = () => {
+      if (this._turns.get(key) === turn) this._turns.delete(key);
+    };
+    void turn.then(done, done);
+    return turn;
   }
 
   private assertOn() {
@@ -190,8 +216,13 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     };
   }
 
+  // In turn, so the limits count a batch sent a moment before this one.
   async start(orgId: string, userId: string, body: PhotoPostsDto) {
     this.assertOn();
+    return this.inTurn(`start:${orgId}`, () => this.startOne(orgId, userId, body));
+  }
+
+  private async startOne(orgId: string, userId: string, body: PhotoPostsDto) {
     const request = requestOf(body);
     const before = await this.sameBatch(orgId, body.id, request);
     if (before) return before;
@@ -200,8 +231,15 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       throw new HttpException('We couldn’t tell your time zone. Check your device’s clock settings and try again.', 400);
     }
     await this._planService.assertActive(orgId);
+    // photos sent again go where, and as often as, the first time
+    const first = body.replaces ? await this.batch(orgId, body.replaces.batch) : null;
+    if (first) this.waiting(first, body.replaces!.post);
     const channels = await this.channels(orgId);
-    const chosen = body.channels || this.usual(channels, (await this._repository.latest(orgId, 1))[0]?.channels);
+    const chosen =
+      body.channels ||
+      (first
+        ? channels.filter((c) => !c.why && first.channels.includes(c.id)).map((c) => c.id)
+        : this.usual(channels, (await this._repository.latest(orgId, 1))[0]?.channels));
     if (!chosen.length) {
       throw new HttpException('Connect a channel first, then your photos have somewhere to go.', 400);
     }
@@ -230,8 +268,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       timezone: body.timezone,
       note: (body.note || '').trim() || null,
       about: known,
-      everyDays: body.everyDays ?? 1,
-      askPeople: body.askPeople ?? true,
+      everyDays: body.everyDays ?? first?.everyDays ?? 1,
+      askPeople: body.askPeople ?? first?.askPeople ?? true,
       channels: chosen,
       media: ids.map((id) => found.get(id)!),
       runId,
@@ -239,7 +277,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     // the same request twice at once: the other one is making it
     if (!batch) return (await this.sameBatch(orgId, body.id, request))!;
     if (body.replaces) await this.putAside(orgId, body.replaces);
-    this.startRun(orgId, batch.id, runId, !!body.replaces);
+    void this.run(orgId, batch.id, runId, first);
     return this.present(batch, channels);
   }
 
@@ -249,28 +287,55 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   // Every post of the batch that hasn't gone out comes off the calendar, and
-  // a batch still being written stops.
+  // a batch still being written stops. Pressed again, it takes off what was
+  // left on.
   async undo(orgId: string, id: string) {
     this.assertOn();
-    const batch = await this.change(orgId, id, (b) => (b.state === OursPhotoBatchState.UNDONE ? null : { state: OursPhotoBatchState.UNDONE, finishedAt: b.finishedAt || new Date() }));
-    await this.takeBack(orgId, batch.posts);
+    const batch = await this.change(orgId, id, (b) => (b.state === OursPhotoBatchState.UNDONE ? null : { state: OursPhotoBatchState.UNDONE, finishedAt: new Date() }));
+    if (!(await this.takeBack(batch, batch.posts))) throw new HttpException(STILL_ON, 503);
     return this.present(batch);
   }
 
-  private async takeBack(organizationId: string, posts: BatchPost[]) {
-    for (const post of await this._repository.calendarPosts(organizationId, idsOf(posts))) {
-      if (post.deletedAt || post.state !== 'QUEUE') continue;
-      // refused while it is being sent: it counts as gone
-      await this._postsService.deletePost(organizationId, post.group).catch((e) => {
-        this._logger.warn(`Photo post ${post.id} could not be undone: ${(e as Error)?.message}`);
-      });
+  // False when one that is still to go out wouldn't come off.
+  private async takeBack(batch: StoredBatch, posts: BatchPost[]) {
+    const orgId = batch.organizationId;
+    const ids = idsOf(posts);
+    // and those the calendar has, although a restart kept us from noting it
+    for (const post of posts) {
+      for (const channel of post.channels) {
+        const text = !channel.postId && post.texts[channel.platform];
+        const saved = text && (await this.savedPost(batch, channel.id, captionToHtml(text), [...idsOf(batch.posts), ...ids]));
+        if (saved) ids.push(saved);
+      }
     }
+    let all = true;
+    for (const post of await this._repository.calendarPosts(orgId, ids)) {
+      if (post.deletedAt || post.state !== 'QUEUE') continue;
+      try {
+        await this._postsService.deletePost(orgId, post.group);
+      } catch (e) {
+        // refused while it is being sent: that one has gone
+        if (post.publishDate > new Date()) all = false;
+        this._logger.warn(`Photo post ${post.id} could not be undone: ${(e as Error)?.message}`);
+      }
+    }
+    return all;
+  }
+
+  // A post the calendar took although we never heard back.
+  private async savedPost(batch: StoredBatch, channelId: string, content: string, not: string[]) {
+    const saved = await this._repository.savedPosts(batch.organizationId, channelId, batch.createdAt, not);
+    return saved.find((p) => sameWords(p.content, content))?.id || null;
   }
 
   // The owner is happy with a post that waited for them, or tries one again
   // that the calendar refused.
   async schedule(orgId: string, id: string, key: string) {
     this.assertOn();
+    return this.inTurn(orgId, () => this.scheduleOne(orgId, id, key));
+  }
+
+  private async scheduleOne(orgId: string, id: string, key: string) {
     const batch = await this.batch(orgId, id);
     const post = this.waiting(batch, key);
     if (post.held?.question) {
@@ -280,16 +345,15 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const media = await this.schedulePosts(batch, [post]);
     if (post.channels.some((c) => c.scheduled)) post.held = null;
     // only this post, whatever happened to the others meanwhile
+    const leftOut = (b: StoredBatch) => !!b.posts.find((p) => p.key === key)?.left;
     const saved = await this.change(orgId, id, (b) =>
-      b.state === OursPhotoBatchState.DONE
+      b.state === OursPhotoBatchState.DONE && !leftOut(b)
         ? { posts: b.posts.map((p) => (p.key === key ? post : p)), media: b.media.map((m) => ({ ...media.find((x) => x.id === m.id), ...m })) }
         : null
     );
-    // undone meanwhile
-    if (saved.state !== OursPhotoBatchState.DONE) {
-      await this.takeBack(orgId, [post]);
-      return this.undo(orgId, id);
-    }
+    // undone or left out meanwhile
+    if (saved.state !== OursPhotoBatchState.DONE || leftOut(saved)) await this.takeBack(batch, [post]);
+    if (saved.state !== OursPhotoBatchState.DONE) return this.undo(orgId, id);
     return this.present(saved);
   }
 
@@ -300,41 +364,44 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return this.get(orgId, id);
   }
 
-  // Never throws. Takes over the batches a restart left half done.
+  // Never throws. Takes over the batches a restart left half done, and takes
+  // off the calendar what an "Undo all" cut short left on it.
   async sweep() {
     try {
       for (const { id, organizationId, runId } of await this._repository.stopped(new Date(Date.now() - STOPPED_AFTER_MS))) {
         const mine = randomUUID();
-        if (await this._repository.takeOver(organizationId, id, runId, mine)) this.startRun(organizationId, id, mine);
+        if (await this._repository.takeOver(organizationId, id, runId, mine)) void this.run(organizationId, id, mine);
+      }
+      for (const batch of await this._repository.undone(new Date(Date.now() - UNDO_AGAIN_MS))) {
+        await this.takeBack(batch, batch.posts);
       }
     } catch (e) {
       this._logger.error(`Could not look for unfinished photo posts: ${(e as Error)?.message}`);
     }
   }
 
-  private startRun(orgId: string, id: string, runId: string, again = false) {
-    const run = (this._runs.get(orgId) || Promise.resolve()).then(() => this.run(orgId, id, runId, again));
-    this._runs.set(orgId, run);
-    void run.finally(() => {
-      if (this._runs.get(orgId) === run) this._runs.delete(orgId);
-    });
-  }
-
-  // Never throws.
-  private async run(orgId: string, id: string, runId: string, again: boolean) {
+  // Never throws. first: the batch these photos were in before the owner sent
+  // them again.
+  private async run(orgId: string, id: string, runId: string, first?: StoredBatch | null) {
     const alive = setInterval(() => void this._repository.beat(orgId, id, runId).catch(() => {}), MINUTE);
     alive.unref();
     let batch: StoredBatch | undefined;
     try {
       if (!(await this._repository.beat(orgId, id, runId))) return;
       batch = await this.batch(orgId, id);
+      const tooOld = batch.createdAt.getTime() < Date.now() - TOO_OLD_MS;
       if (batch.state === OursPhotoBatchState.WRITING) {
+        if (tooOld) throw new Error('it was left for too long');
         if (batch.attempts > MAX_TRIES) throw new Error('it stopped too many times');
-        const { posts, writer } = await this.write(batch, again);
+        const { posts, writer } = await this.write(batch, !!first);
         await this.saveRun(batch, runId, { state: OursPhotoBatchState.SCHEDULING, posts, writer });
       }
       const ready = batch.posts.filter((p) => !p.held);
-      await this.schedulePosts(batch, ready, () => this.saveRun(batch, runId, { posts: batch.posts, media: batch.media }));
+      if (!tooOld) {
+        await this.inTurn(orgId, () =>
+          this.schedulePosts(batch!, ready, first, () => this.saveRun(batch!, runId, { posts: batch!.posts, media: batch!.media }))
+        );
+      }
       for (const post of ready) {
         if (!post.channels.some((c) => c.scheduled)) {
           post.held = { reason: post.channels.find((c) => c.problem)?.problem || HELD_AGAIN, question: false };
@@ -344,11 +411,9 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       await this.tell(batch);
     } catch (e) {
       const now = await this._repository.get(orgId, id).catch(() => null);
-      if (e instanceof NotOurs) {
-        // undone while a post was on its way into the calendar
-        if (now?.state === OursPhotoBatchState.UNDONE) await this.takeBack(orgId, batch!.posts).catch(() => {});
-        return;
-      }
+      // undone while a post was on its way into the calendar
+      if (batch && now?.state === OursPhotoBatchState.UNDONE) await this.takeBack(batch, batch.posts).catch(() => {});
+      if (e instanceof NotOurs) return;
       this._logger.error(`Photo posts batch=${id} org=${orgId} failed: ${(e as Error)?.message}`);
       // once anything may be in the calendar, the sweep carries on with it
       if (now?.state !== OursPhotoBatchState.WRITING) return;
@@ -373,7 +438,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       this._brandMemoryService.brief(orgId),
       this.channels(orgId),
     ]);
-    const photos = await Promise.all(batch.media.map((m) => this.look(m)));
+    const looked = await Promise.all(batch.media.map((m) => this.look(m)));
+    const photos = looked.map((l) => l.jpeg);
     const going = channels.filter((c) => batch.channels.includes(c.id) && c.platform);
     const input: PhotoPostsInput = {
       photos,
@@ -388,9 +454,14 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       ...(again ? { again } : {}),
     };
     const maker = createPhotoPostsMaker();
-    const { raw, usages } = await this.billed(orgId, PHOTO_POSTS_FEATURE, () => maker.write(input));
+    // with no photo it could open there is nothing to ask, or pay, for
+    const { raw, usages } = photos.some(Boolean)
+      ? await this.billed(orgId, PHOTO_POSTS_FEATURE, () => maker.write(input))
+      : { raw: {}, usages: [] };
     await this.logUsages(orgId, PHOTO_POSTS_FEATURE, usages);
-    const { written, left } = readPosts(raw, photos.length, input.platforms);
+    const { written, left } = readPosts(
+      raw, photos.length, input.platforms, photos.flatMap((photo, i) => (photo ? [] : [String(i + 1)]))
+    );
     const problemsIn = (texts: typeof written) =>
       texts.flatMap((post) =>
         input.platforms.flatMap((platform) => {
@@ -398,11 +469,11 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
           return problem ? [{ key: post.key, platform, problem }] : [];
         })
       );
-    let seen: SeenPhoto[] = raw.photos || [];
+    const looks: SeenPhoto[][] = [raw.photos || []];
     if (written.length) {
       const check = await this.billed(orgId, PHOTO_POSTS_CHECK_FEATURE, () => maker.check(input, written, problemsIn(written)));
       await this.logUsages(orgId, PHOTO_POSTS_CHECK_FEATURE, check.usages);
-      seen = [...seen, ...(check.checked.photos || [])];
+      looks.push(check.checked.photos || []);
       // only words the checker passed go out: one it left out isn't passed
       for (const post of written) {
         for (const platform of input.platforms) {
@@ -418,7 +489,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const idOf = (photo: string) => batch.media[Number(photo) - 1].id;
     const posts: BatchPost[] = written.map((post) => {
       const enough = Object.keys(post.texts).length > 0;
-      const reason = enough ? holdFor(post.photos, seen, batch.askPeople) : GUESS_REASON;
+      const reason = enough ? holdFor(post.photos, looks, batch.askPeople) : GUESS_REASON;
       return {
         key: post.key,
         photos: post.photos.map(idOf),
@@ -435,7 +506,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         photos: [idOf(photo)],
         texts: {},
         channels: [],
-        held: { reason: photos[Number(photo) - 1] ? reason : FILE_REASON, question: true },
+        held: { reason: looked[Number(photo) - 1].problem || reason, question: true },
       })
     );
     return { posts, writer: maker.name };
@@ -444,14 +515,20 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
   // Puts posts in the calendar, a day each, on the next days their channels
   // have free. Marks each channel as it goes and never throws for one the
   // calendar refuses.
-  private async schedulePosts(batch: StoredBatch, posts: BatchPost[], saved?: () => Promise<void>): Promise<BatchPhoto[]> {
+  private async schedulePosts(
+    batch: StoredBatch, posts: BatchPost[], first?: StoredBatch | null, saved?: () => Promise<void>
+  ): Promise<BatchPhoto[]> {
     const orgId = batch.organizationId;
     const waiting = posts.filter((p) => p.channels.some((c) => !c.scheduled));
     if (!waiting.length) return batch.media;
     const channels = await this.channels(orgId);
     const queued = await this._repository.queued(orgId, batch.channels, new Date());
     const busy = new Set(queued.map((p) => dayIn(p.publishDate, batch.timezone)));
-    const days = freeDays(waiting.length, batch.everyDays, busy, batch.timezone);
+    const taken = (await this._repository.calendarPosts(orgId, idsOf([...batch.posts, ...(first?.posts || [])])))
+      .filter((p) => !p.deletedAt)
+      .map((p) => dayIn(p.publishDate, batch.timezone))
+      .sort();
+    const days = freeDays(waiting.length, batch.everyDays, busy, batch.timezone, new Date(), taken.at(-1));
     for (const [i, post] of waiting.entries()) {
       for (const channel of post.channels) {
         if (channel.scheduled) continue;
@@ -515,7 +592,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     } catch (e) {
       // it may have been saved all the same: by an earlier try, or before
       // something after the save went wrong
-      const saved = await this._repository.savedPost(orgId, channel.id, content, batch.createdAt, idsOf(batch.posts));
+      const saved = await this.savedPost(batch, channel.id, content, idsOf(batch.posts));
       if (!saved) throw e;
       return saved;
     }
@@ -529,11 +606,11 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       const photo = batch.media.find((m) => m.id === id)!;
       if (!photo.copy) {
         const original = await this._photoStorage.read(photo.path);
-        const { exif, orientation = 1, format } = await sharp(original).metadata();
+        const { exif, xmp, iptc, orientation = 1, format } = await sharp(original).metadata();
         const clean = await cleanUpload(original);
         const fitted = await fitForPost(clean.jpeg);
         photo.copy =
-          !exif && orientation === 1 && format === 'jpeg' && fitted.jpeg === clean.jpeg
+          !exif && !xmp && !iptc && orientation === 1 && format === 'jpeg' && fitted.jpeg === clean.jpeg
             ? { id: photo.id, path: photo.path }
             : await this._graphicService.saveToMediaLibrary(batch.organizationId, fitted.jpeg, 'image/jpeg');
       }
@@ -542,17 +619,21 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return images;
   }
 
-  private async look({ id, path }: BatchPhoto) {
+  private async look({ id, path }: BatchPhoto): Promise<{ jpeg: Buffer | null; problem?: string }> {
     try {
-      return await sharp(await this._photoStorage.read(path), { limitInputPixels: 80_000_000 })
+      const image = sharp(await this._photoStorage.read(path), { limitInputPixels: PHOTO_MAX_PIXELS });
+      const { width = 0, height = 0 } = await image.metadata();
+      if (Math.min(width, height) < PHOTO_MIN_SIDE) return { jpeg: null, problem: SMALL_REASON };
+      const jpeg = await image
         .rotate()
         .resize({ width: LOOK_SIDE, height: LOOK_SIDE, fit: 'inside', withoutEnlargement: true })
         .flatten({ background: '#FFFFFF' })
         .jpeg({ quality: 80 })
         .toBuffer();
+      return { jpeg };
     } catch (e) {
       this._logger.warn(`Could not open photo ${id}: ${(e as Error)?.message}`);
-      return null;
+      return { jpeg: null, problem: FILE_REASON };
     }
   }
 
@@ -599,6 +680,11 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       throw new HttpException('We’re still writing your last photos. Try again in a few minutes.', 429);
     }
     if (photoPostsMakerName() === 'demo') return;
+    // without a price the limit below would never be reached
+    if ([photoPostsModel(), photoPostsCheckModel()].some((model) => costUsd(model, NO_TOKENS) === null)) {
+      this._logger.error('Photo posts are set to a model without a price (ai.pricing.ts)');
+      throw new HttpException('We can’t write posts just now. You can still post your photos from the calendar.', 503);
+    }
     const spent = await this._repository.spentUsd(
       orgId, [PHOTO_POSTS_FEATURE, PHOTO_POSTS_CHECK_FEATURE], dayjs().subtract(SPEND_DAYS, 'day').toDate()
     );
@@ -648,11 +734,16 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
 
   // The owner doesn't want this one, or has sent its photos again.
   private async putAside(orgId: string, { batch: id, post: key }: { batch: string; post: string }) {
-    await this.change(orgId, id, (b) =>
+    const before = await this.batch(orgId, id);
+    const saved = await this.change(orgId, id, (b) =>
       b.posts.some((p) => p.key === key && p.held && !p.left)
         ? { posts: b.posts.map((p) => (p.key === key ? { ...p, left: true, texts: {} } : p)) }
         : null
     );
+    // a restart may have kept us from noting that it was scheduled
+    if (saved.posts.some((p) => p.key === key && p.left)) {
+      await this.takeBack(before, before.posts.filter((p) => p.key === key && p.held));
+    }
   }
 
   // Reads the batch and changes it, again when something else changed it in
@@ -734,6 +825,9 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const all = posts.flatMap((p) => p.channels);
     const dates = all.filter((c) => c.state === 'scheduled').map((c) => c.date!).sort();
     const failed = batch.state === OursPhotoBatchState.FAILED;
+    // to go out later, so not being sent at this moment
+    const waits = (p: (typeof posts)[number]) =>
+      p.channels.some((c) => c.state === 'scheduled' && new Date(c.date!) > new Date());
     return {
       id: batch.id,
       organizationId: batch.organizationId,
@@ -745,8 +839,14 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       finishedAt: batch.finishedAt,
       first: dates[0] || null,
       posts,
-      // once undone, what had already gone out, or was going out just then
-      ...(undone ? { gone: posts.filter((p) => p.channels.some((c) => c.state === 'sent' || c.state === 'scheduled')).length } : {}),
+      // once undone: what had already gone out or was going out just then, and
+      // what wouldn't come off the calendar, for "Undo all" to be pressed again
+      ...(undone
+        ? {
+            gone: posts.filter((p) => !waits(p) && p.channels.some((c) => c.state === 'sent' || c.state === 'scheduled')).length,
+            still: posts.filter(waits).length,
+          }
+        : {}),
     };
   }
 }

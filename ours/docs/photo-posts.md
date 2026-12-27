@@ -8,23 +8,23 @@ An owner chooses a pile of photos, presses "Create and schedule", and gets a pos
 2. **Their photos**, uploading while they look, and a box for a few words that can stay empty. One line says where the posts go and how often. "Change" opens the rest.
 3. **"Create and schedule."** They can close the page. The bell says when it's done.
 4. **The list**: each post, its photos, its days, and "Read it in full". "Undo all" takes every one back.
-5. **"Needs you"**: anything we weren't sure of waits, with one question and one button.
+5. **"Needs you"**: anything we weren't sure of waits, with its whole photos, one question and one button.
 
 A business we know nothing about is asked one question first: what it does.
 
 ## The rules no model decides
 
 - **Pressing the button is the owner's yes.** So nothing goes out before the next day in their time zone, and everything can be undone until it does. They read the whole list, not a sample.
-- **It waits for the owner** when either model sees a child, a number plate, a house number or address, or a private document in a photo; a face that can be recognised, unless they switched that off; or a photo it can't make out.
-- **Words are checked twice.** A second model checks each text against the photo and what we know of the business. Our own check (`caption.grounding.ts`) then removes any text with a price, number or claim that nobody gave us. A post with no text left waits for the owner.
-- **Only the calendar schedules.** Posts go through the same checks, plan limits and save as any other post, and never on a day one of the chosen channels already has a post.
-- **Copies are cleaned.** Posts carry a copy without the camera's details (which can hold the location), the right way up, in a shape every feed takes.
+- **It waits for the owner** when either model sees a child, a number plate, a house number or address, or a private document in a photo; a face that can be recognised, unless they switched that off; or a photo it can't make out. It also waits when either model said nothing about one of its photos. A photo we couldn't open, or too small to post, is never in a post.
+- **Words are checked twice.** A second model checks each text against the photo and what we know of the business. Our own check then removes a text with a price, a number or one of the claims it knows (`caption.grounding.ts`, and `WORDED_CLAIM` here for "half price", "lifetime warranty", "Gas Safe" and the like) that nobody gave us. A claim in other words is only caught by the second model. A post with no text left waits for the owner.
+- **Only the calendar schedules.** Posts go through the same checks, plan limits and save as any other post, and never on a day one of the chosen channels already has a post. A post the owner says yes to later keeps the pace they chose.
+- **Copies are cleaned.** Unless the file has nothing to clean, posts carry a copy without the camera's details (which can hold the location), the right way up, in a shape every feed takes.
 - **Channels that need choices of their own** (TikTok, Pinterest, Discord and so on) aren't offered: "Post to this one from the calendar".
 - **Without an Anthropic key it is a labelled demo**, and only the Sandbox channel can be chosen.
 
 ## How it works
 
-`PhotoPostsService` (`libraries/nestjs-libraries/src/ours/photo-posts/`) saves the batch in `OursPhotoBatch` and answers at once. The run then writes, checks and schedules. It keeps a sign of life every minute. If the app restarts, another run picks the batch up within a few minutes and never schedules a post twice (`calendarSaveId`). Deleting a business deletes its batches (`erasure.repository.ts`).
+`PhotoPostsService` (`libraries/nestjs-libraries/src/ours/photo-posts/`) saves the batch in `OursPhotoBatch` and answers at once. The run then writes, checks and schedules. It keeps a sign of life every minute. If the app restarts, another run picks the batch up within a few minutes and never schedules a post twice (`calendarSaveId`). Photos nobody finished within a day are not scheduled any more. An "Undo all" that was cut short is finished by the same sweep. Deleting a business deletes its batches (`erasure.repository.ts`).
 
 ### The calls
 
@@ -33,13 +33,15 @@ The website and the phone apps make the same ones. All need a signed-in person, 
 | Call | What it does |
 |---|---|
 | `GET /ours/photo-posts` | `{ on: false }`, or the channels (each with `why` when it can't be used, and `chosen`), the usual choices and the last batches. |
-| `POST /ours/photo-posts` | Starts a batch. The app makes `id` (UUID v4) first and sends the same one until it is answered: the same id with the same request is the same batch. `media` holds media library ids, up to 20. Optional: `note`, `about`, `channels`, `everyDays` (1, 2 or 7), `askPeople`, `replaces`. |
+| `POST /ours/photo-posts` | Starts a batch. The app makes `id` (UUID v4) first and sends the same one until it is answered: the same id with the same request is the same batch. `media` holds media library ids, up to 20. Optional: `note`, `about`, `channels`, `everyDays` (1, 2 or 7), `askPeople`, `replaces`. With `replaces`, the last three are those of the first batch unless sent; 404 or 409 when that post isn't waiting, and nothing is made. |
 | `GET /ours/photo-posts/:id` | The batch: `state` is `writing`, `done`, `failed` or `undone`. Dates and words are read from the calendar, so a change made there shows here. |
-| `POST /ours/photo-posts/:id/undo` | Takes back every post that hasn't gone out. `gone` counts those that had. |
+| `POST /ours/photo-posts/:id/undo` | Takes back every post that hasn't gone out. `gone` counts those that had. 503 when one wouldn't come off the calendar: ask the owner to press it again. Until then the batch is `undone` with `still` above 0. |
 | `POST /ours/photo-posts/:id/posts/:key/schedule` | Schedules a post that waited. |
 | `POST /ours/photo-posts/:id/posts/:key/leave` | Leaves it out. |
 
-Answers other than success: 400 (`message` says what to put right), 402 (the plan's posts are used up), 403 (no active plan, or our own cost limit for the business is reached), 404 (off, or not theirs), 409 (sent another way, or changed a moment ago), 429 (three batches are still being written).
+After no answer to a start, ask for the batch by its `id` before sending anything changed: it may have arrived.
+
+Answers other than success: 400 (`message` says what to put right), 402 (the plan's posts are used up), 403 (no active plan, or our own cost limit for the business is reached), 404 (off, or not theirs), 409 (sent another way, or changed a moment ago), 429 (three batches are still being written), 503 (a model without a price is set, so nothing is written).
 
 ## Settings
 
@@ -47,12 +49,12 @@ Answers other than success: 400 (`message` says what to put right), 402 (the pla
 |---|---|---|
 | `OURS_PHOTO_POSTS` | off | `true` shows the screen and opens the calls. |
 | `OURS_PHOTO_POSTS_CUSTOMER_MAX_USD` | 4 | The most the AI may cost one business in 28 days. `0` stops all writing. |
-| `OURS_PHOTO_POSTS_MODEL` | `claude-opus-5-6` | Looks at the photos and writes. |
+| `OURS_PHOTO_POSTS_MODEL` | `claude-opus-5-6` | Looks at the photos and writes. Needs a price in `ai.pricing.ts`, as the limit depends on it. |
 | `OURS_PHOTO_POSTS_CHECK_MODEL` | `claude-sonnet-5-6` | Checks. |
 
 ## What it costs
 
-Estimated from token counts and list prices, not yet measured on real batches: 20 photos about US$0.27, 8 photos about US$0.13. Every call is logged against the business (`photo-posts` and `photo-posts-check` in `ours/scripts/ai-cost-summary.mjs`). US$4 is about 14 full batches in 28 days.
+Estimated from token counts and list prices, not yet measured on real batches: 20 photos about US$0.27, 8 photos about US$0.13. Every call that answers is logged against the business (`photo-posts` and `photo-posts-check` in `ours/scripts/ai-cost-summary.mjs`). US$4 is about 14 full batches in 28 days.
 
 ## Switching on
 
@@ -61,7 +63,8 @@ Only with the owner's word on each of these:
 1. That one press counts as the customer's yes.
 2. Which plans get it, and whether free trials do. Today every active plan would, trials included.
 3. The new words customers read, and a line in the privacy policy: photos chosen here are sent to Anthropic to write the posts.
-4. A paid try with real photos. Until now only a stand-in has written the posts, so the quality of the words, the speed and the cost aren't proven.
+4. What a free trial's post limit counts, once it is on: posts taken back by "Undo all" still count as used, and a post over a plan's limit waits under "Needs you" with the plan's own words.
+5. A paid try with real photos. Until now only a stand-in has written the posts, so the quality of the words, the speed and the cost aren't proven.
 
 Then:
 

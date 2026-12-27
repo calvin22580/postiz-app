@@ -29,10 +29,10 @@ export class DemoPhotoPostsMaker implements PhotoPostsMaker {
     };
   }
 
-  async check(_: PhotoPostsInput, posts: WrittenPost[]): ReturnType<PhotoPostsMaker['check']> {
+  async check({ photos }: PhotoPostsInput, posts: WrittenPost[]): ReturnType<PhotoPostsMaker['check']> {
     const checked: CheckedPosts = {
       texts: posts.flatMap((p) => Object.entries(p.texts).map(([platform, text]) => ({ key: p.key, platform, ok: true, text }))),
-      photos: [],
+      photos: photos.map((_, i) => ({ photo: String(i + 1), people: 'none' as const, private: 'none' as const })),
     };
     return { checked, usages: [] };
   }

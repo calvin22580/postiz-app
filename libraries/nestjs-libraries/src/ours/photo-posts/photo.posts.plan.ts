@@ -36,8 +36,8 @@ export const ABOUT_MAX = 300;
 export const EVERY_DAYS = [1, 2, 7];
 
 // The most the AI may cost one business in 28 days. A batch of 20 photos costs
-// about US$0.27 (ours/docs/photo-posts.md), and one still being written counts
-// as BATCH_USD, more than any has needed.
+// about US$0.27 by our estimate (ours/docs/photo-posts.md), and one still being
+// written counts as BATCH_USD, well above it.
 export const SPEND_DAYS = 28;
 export const BATCH_USD = 0.4;
 export const customerMaxUsd = (env: NodeJS.ProcessEnv = process.env) => {
@@ -119,43 +119,61 @@ export const CHILD_REASON = 'A child can be seen. Only post this if their parent
 export const FACE_REASON = 'Someone’s face can be seen. Have they said yes to being in your post?';
 export const GUESS_REASON = 'We couldn’t write this one without guessing. What was the job?';
 export const FILE_REASON = 'We couldn’t open this photo. Try sending it again.';
+export const SMALL_REASON = 'This photo is too small to post. Send the original if you have it.';
+export const UNSEEN_REASON = 'We couldn’t check this one for faces or private details. Are you happy to show it?';
 const QUESTION_MAX = 140;
 
 const mostCautious = <T extends string>(order: readonly T[], values: (T | undefined)[]) =>
   values.reduce<T>((most, v) => (v && order.indexOf(v) > order.indexOf(most) ? v : most), order[0]);
 
-// Why a post waits for the owner, from everything anyone saw in its photos:
-// the most cautious reading wins.
-export const holdFor = (photos: string[], seen: SeenPhoto[], askPeople: boolean) => {
-  const about = seen.filter((s) => photos.includes(s.photo));
+// "1", however the maker wrote it ("Photo 1")
+const photoNumber = (photo: unknown) => String(photo ?? '').match(/\d+/)?.[0] || '';
+
+// Why a post waits for the owner, from what the writer and then the checker
+// saw in its photos: the most cautious reading wins, and a photo that either
+// of them said nothing about, or nothing we know, waits too.
+export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boolean) => {
+  const read = looks.map((seen) =>
+    seen.filter((s) => photos.includes(photoNumber(s?.photo)) && PEOPLE.includes(s.people) && PRIVATE.includes(s.private))
+  );
+  const about = read.flat();
   const people = mostCautious(PEOPLE, about.map((s) => s.people));
   if (people === 'child') return CHILD_REASON;
   if (people === 'face' && askPeople) return FACE_REASON;
   const found = mostCautious(PRIVATE, about.map((s) => s.private));
-  return found === 'none' ? null : PRIVATE_REASONS[found];
+  if (found !== 'none') return PRIVATE_REASONS[found];
+  return read.every((seen) => photos.every((p) => seen.some((s) => photoNumber(s.photo) === p))) ? null : UNSEEN_REASON;
 };
 
 // The channels a post could go to. The Sandbox takes any platform's post.
 export const platformOfChannel = (identifier: string) =>
   identifier === SANDBOX_IDENTIFIER ? CAPTION_PLATFORMS[0] : platformForProvider(identifier);
 
+// Prices and claims in words, which the check of the weekly posts leaves to
+// its model: these posts go out unread.
+const WORDED_CLAIM =
+  /\b(?:half[- ]price|per ?cent|pounds off|(?:hundred|thousand) pounds|warrant(?:y|ies)|lifetime|gas safe|registered|approved|(?:two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|hundred) years?)\b/g;
+
 // What is wrong with a post's words, or '' when they can go out.
 export const textProblem = (platform: CaptionPlatform, text: string, facts: Pick<CaptionFact, 'value'>[]) => {
   const broken = platformProblem(platform, text);
-  const unsupported = unsupportedDetails(text, facts);
+  const known = facts.map((f) => f.value).join('\n').toLowerCase();
+  const worded = (text.toLowerCase().match(WORDED_CLAIM) || []).filter((claim) => !known.includes(claim));
+  const unsupported = [...unsupportedDetails(text, facts), ...worded];
   return broken || (unsupported.length ? `not in the facts: ${unsupported.join(', ')}` : '');
 };
 
-// The maker's answer as posts: each photo in one post at most, none lost.
-export const readPosts = (raw: RawPhotoPosts, count: number, platforms: CaptionPlatform[]) => {
+// The maker's answer as posts: each photo in one post at most, none lost, and
+// none that couldn't be opened.
+export const readPosts = (raw: RawPhotoPosts, count: number, platforms: CaptionPlatform[], unopened: string[] = []) => {
   const names = Array.from({ length: count }, (_, i) => String(i + 1));
-  const about = new Map((raw?.photos || []).map((p) => [String(p?.photo), p]));
+  const about = new Map((raw?.photos || []).map((p) => [photoNumber(p?.photo), p]));
   const used = new Set<string>();
   const written: WrittenPost[] = [];
   for (const post of raw?.posts || []) {
     const photos = (post?.photos || [])
-      .map(String)
-      .filter((p, i, all) => names.includes(p) && all.indexOf(p) === i && !used.has(p))
+      .map(photoNumber)
+      .filter((p, i, all) => names.includes(p) && !unopened.includes(p) && all.indexOf(p) === i && !used.has(p))
       .filter((p) => (about.get(p)?.use || 'post') === 'post')
       .slice(0, MAX_POST_PHOTOS);
     if (!photos.length) continue;
@@ -180,14 +198,18 @@ export const readPosts = (raw: RawPhotoPosts, count: number, platforms: CaptionP
 
 // The next free days for posts, a post a day at most and never before
 // tomorrow, a day being one no chosen channel has anything waiting on yet.
-export const freeDays = (count: number, everyDays: number, busy: Set<string>, tz: string, now: Date = new Date()) => {
+// after: the last day these photos already have a post on, so that one the
+// owner says yes to later keeps the pace they chose.
+export const freeDays = (
+  count: number, everyDays: number, busy: Set<string>, tz: string, now: Date = new Date(), after?: string
+) => {
   const days: string[] = [];
   const today = dayjs(now).tz(tz).format('YYYY-MM-DD');
-  let ahead = 1;
+  let ahead = after && everyDays > 1 ? Math.max(1, dayjs(after).diff(today, 'day') + everyDays) : 1;
   while (days.length < count) {
     const day = dayjs(today).add(ahead, 'day').format('YYYY-MM-DD');
     // a year of busy days is a business that posts daily anyway
-    const free = !busy.has(day) || ahead > 365;
+    const free = !busy.has(day) || ahead > 365 * everyDays;
     if (free) days.push(day);
     ahead += free ? everyDays : 1;
   }

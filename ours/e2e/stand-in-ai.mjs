@@ -83,7 +83,7 @@ const write = (text) => {
 
 // passes every post as it is, apart from one with a made-up price
 const check = (text) => ({
-  photos: [],
+  photos: (text.match(/^Photo (\d+):$/gm) || []).map((t) => ({ photo: t.match(/\d+/)[0], people: 'none', private: 'none' })),
   texts: [...text.matchAll(/<post key="(\w+)" platform="(\w+)"[^>]*>\n([\s\S]*?)\n<\/post>/g)].map(([, key, platform, words]) => ({
     key, platform, ok: !words.includes('£'), text: words.includes('£') ? '' : words,
   })),

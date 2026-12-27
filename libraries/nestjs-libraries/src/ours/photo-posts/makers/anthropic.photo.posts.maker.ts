@@ -29,7 +29,7 @@ import {
 const TIMEOUT_MS = 4 * 60 * 1000;
 
 const seen = {
-  photo: { type: 'string', description: 'The number of the photo.' },
+  photo: { type: 'string', description: 'The number of the photo, such as 1.' },
   people: { type: 'string', enum: [...PEOPLE] },
   private: { type: 'string', enum: [...PRIVATE] },
 };
@@ -103,6 +103,7 @@ export const photoPostsCheckSchema = {
 };
 
 const LOOKING = `# What to say about each photo
+List every photo you were given, once each, by its number.
 - people: "child" when anyone who could be under 18 can be seen, even from behind or partly; "face" when an adult could be recognised by their face, also in a mirror, a picture frame or a reflection; "not-recognisable" for hands, backs and people too far away to know; otherwise "none". When unsure, choose the more careful one.
 - private: "number-plate" when a vehicle's number plate can be read; "address" when a house number, a street name or an address can be read; "document" when a letter, a label with a name, a screen, a calendar or paperwork can be read; otherwise "none". The business's own name on its own van, sign or clothing isn't private.`;
 

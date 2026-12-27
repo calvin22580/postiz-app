@@ -71,8 +71,10 @@ export interface PhotoBatch {
   photos: number;
   first: string | null;
   posts: PhotoBatchPost[];
-  // after "Undo all": posts that had already gone out
+  // after "Undo all": posts that had already gone out, and any that wouldn't
+  // come off the calendar
   gone?: number;
+  still?: number;
 }
 
 const useOrg = () => {
@@ -128,22 +130,28 @@ export interface PhotoPostsBody {
 
 const NO_ANSWER = 'We couldn’t reach Kanosena. Check your connection and try again.';
 
+type Answer = { batch: PhotoBatch } | { error: string; unanswered?: boolean };
+
 // Each call answers with the batch as it now is, or with what went wrong in
 // words for the owner.
 export const usePhotoPostsActions = () => {
   const fetch = useFetch();
   const orgId = useOrg();
   const { mutate } = useSWRConfig();
+  // the same photos and choices are the same batch, however often they are sent
+  const last = useRef<{ id: string; what: string; unanswered?: boolean } | null>(null);
   const send = useCallback(
-    async (path: string, body?: object): Promise<{ batch: PhotoBatch } | { error: string }> => {
+    async (path: string, body?: object): Promise<Answer> => {
       const init: RequestInit = { method: 'POST', ...(body ? { body: JSON.stringify(body) } : {}) };
       const res = await new Promise<Response | null>((resolve) => {
         // the answer itself: useFetch keeps a refusal while it asks about it
         watchAnswer(init, resolve);
         fetch(`/ours/photo-posts${path}`, init).then(resolve, () => resolve(null));
       });
-      if (!res) return { error: NO_ANSWER };
-      if (!res.ok) return { error: (await readError(res)) || 'Something went wrong. Please try again.' };
+      if (!res) return { error: NO_ANSWER, unanswered: true };
+      if (!res.ok) {
+        return { error: (await readError(res)) || 'Something went wrong. Please try again.', unanswered: res.status >= 500 };
+      }
       const batch: PhotoBatch = await res.json();
       await mutate(batchKey(batch.id), batch, { revalidate: false });
       void mutate(`ours-photo-posts:${orgId}`);
@@ -151,11 +159,28 @@ export const usePhotoPostsActions = () => {
     },
     [fetch, mutate, orgId]
   );
+  const start = useCallback(
+    async (body: Omit<PhotoPostsBody, 'id'>): Promise<Answer> => {
+      const before = last.current;
+      if (before?.unanswered) {
+        // it may have arrived, and been changed here since: never send it twice
+        const res = await fetch(`/ours/photo-posts/${before.id}`).catch((): null => null);
+        if (!res || res.status >= 500) return { error: NO_ANSWER };
+        if (res.ok) return { batch: await res.json() };
+      }
+      const what = JSON.stringify(body);
+      last.current = { id: before?.what === what ? before.id : crypto.randomUUID(), what };
+      const answer = await send('/', { id: last.current.id, ...body });
+      last.current.unanswered = 'error' in answer && answer.unanswered;
+      return answer;
+    },
+    [fetch, send]
+  );
   return {
-    start: async (body: PhotoPostsBody) => {
-      const answer = await send('/', body);
-      // the post these photos were sent again for no longer waits
-      if ('batch' in answer && body.replaces) await mutate(batchKey(body.replaces.batch));
+    start: async (body: Omit<PhotoPostsBody, 'id'>) => {
+      const answer = await start(body);
+      // the post these photos were sent again for may no longer wait
+      if (body.replaces) await mutate(batchKey(body.replaces.batch));
       return answer;
     },
     undo: (id: string) => send(`/${id}/undo`),
@@ -293,12 +318,17 @@ export const usePickedPhotos = (most: number) => {
     },
     [most, queue, show]
   );
-  const remove = useCallback((key: string) => show(list.current.filter((p) => p.key !== key)), [show]);
+  const remove = useCallback((keys: string[]) => show(list.current.filter((p) => !keys.includes(p.key))), [show]);
+  // Those taken out before, first again.
+  const putBack = useCallback(
+    (before: PickedPhoto[]) => show([...before, ...list.current.filter((p) => !before.some((b) => b.key === p.key))].slice(0, most)),
+    [most, show]
+  );
   const again = useCallback(() => {
     const lost = list.current.filter((p) => p.state === 'lost').map((p) => p.key);
     show(list.current.map((p) => (p.state === 'lost' ? { ...p, state: 'sending' as const } : p)));
     queue(lost);
   }, [queue, show]);
   const clear = useCallback(() => show([]), [show]);
-  return { photos, add, remove, again, clear };
+  return { photos, add, remove, putBack, again, clear };
 };

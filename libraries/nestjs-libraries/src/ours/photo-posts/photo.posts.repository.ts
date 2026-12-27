@@ -1,5 +1,5 @@
 // OURS: photos into scheduled posts. Every query is scoped by organizationId,
-// except the sweep's lookup of batches a restart left half done.
+// except the sweep's lookups of batches a restart left half done.
 import { Injectable } from '@nestjs/common';
 import { OursPhotoBatchState, Prisma } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
@@ -111,6 +111,15 @@ export class PhotoPostsRepository {
     });
   }
 
+  // Batches undone a moment ago, across businesses, for the same sweep.
+  undone(since: Date) {
+    return this._batch.model.oursPhotoBatch.findMany({
+      where: { state: OursPhotoBatchState.UNDONE, finishedAt: { gte: since } },
+      take: 50,
+      select: BATCH_SELECT,
+    }) as unknown as Promise<StoredBatch[]>;
+  }
+
   // Only one worker takes over a run that stopped.
   async takeOver(orgId: string, id: string, stoppedRun: string, runId: string) {
     const { count } = await this._batch.model.oursPhotoBatch.updateMany({
@@ -174,15 +183,13 @@ export class PhotoPostsRepository {
     });
   }
 
-  // A post the calendar took although we never heard back: a restart, or
-  // something that went wrong after the save.
-  async savedPost(orgId: string, integrationId: string, content: string, since: Date, not: string[]) {
-    const post = await this._upstream.model.post.findFirst({
-      where: { organizationId: orgId, integrationId, content, createdAt: { gte: since }, id: { notIn: not }, parentPostId: null, deletedAt: null },
+  // What the calendar took for a channel since then, newest first.
+  savedPosts(orgId: string, integrationId: string, since: Date, not: string[]) {
+    return this._upstream.model.post.findMany({
+      where: { organizationId: orgId, integrationId, createdAt: { gte: since }, id: { notIn: not }, parentPostId: null, deletedAt: null },
       orderBy: { createdAt: 'desc' },
-      select: { id: true },
+      select: { id: true, content: true },
     });
-    return post?.id || null;
   }
 
   // When these channels already have something waiting to go out.
