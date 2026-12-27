@@ -167,6 +167,29 @@ describe.skipIf(!onThisMachine(url))('the guided first week on PostgreSQL', () =
     await db.integration.deleteMany({ where: { organizationId: org } });
   });
 
+  it('finds the channels one post was written for', async () => {
+    const other = await signUp();
+    const channel = async (organizationId: string) => (await db.integration.create({
+      data: { internalId: randomUUID(), organizationId, name: 'Shop', providerIdentifier: 'facebook', type: 'social', token: 't' },
+      select: { id: true },
+    })).id;
+    const [page, second, third, theirs] = [await channel(org), await channel(org), await channel(org), await channel(other)];
+    const group = randomUUID();
+    const publishDate = new Date('2027-07-01T10:00:00Z');
+    const row = (over = {}) => ({ organizationId: org, integrationId: page, state: 'QUEUE' as const, content: '', group, publishDate, ...over });
+    await db.post.createMany({ data: [
+      row(), row({ integrationId: second }),
+      row({ integrationId: third, deletedAt: new Date() }), row({ integrationId: third, publishDate: new Date(+publishDate + DAY) }),
+      row({ integrationId: third, group: randomUUID() }), row({ integrationId: third, state: 'ERROR' }),
+      row({ organizationId: other, integrationId: theirs }),
+    ] });
+    expect(await repositories[0].sentTogether(org, { group, state: 'QUEUE', publishDate })).toEqual([page, second]);
+    for (const organizationId of [org, other]) {
+      await db.post.deleteMany({ where: { organizationId } });
+      await db.integration.deleteMany({ where: { organizationId } });
+    }
+  });
+
   it('writes nothing for a business that closes at the same moment', async () => {
     const model = { model: db } as never;
     for (let i = 0; i < 5; i++) {

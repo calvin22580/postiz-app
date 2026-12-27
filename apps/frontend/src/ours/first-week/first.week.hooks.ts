@@ -10,6 +10,8 @@ import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.p
 export interface FirstWeekChannel {
   id: string;
   name: string;
+  // with its platform, where another channel has the same name
+  label: string;
   identifier: string;
   // unfinished: signed in, but the Page or account isn't chosen yet
   state: 'ready' | 'unfinished' | 'reconnect' | 'off';

@@ -28,7 +28,7 @@ import { businesses } from './pages/showcase.mjs';
 import { channelPage, channelPath, examples } from './pages/channels.mjs';
 import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
-import { INDUSTRIES_CHECKED } from './pages/industries.mjs';
+import { INDUSTRIES_CHECKED, industries } from './pages/industries.mjs';
 import { comparePages, comparisons } from './pages/compare.mjs';
 import { START_PATH, advertPages, adverts } from './pages/adverts.mjs';
 import { cards } from './share-cards.mjs';
@@ -1137,6 +1137,11 @@ function template(file, path) {
 
 write('index.html', template('home.html', '/'));
 write('examples.json', JSON.stringify(otherMonths(available)) + '\n');
+// OURS (2026-12-27): the app's First week offers the same posts to fill in (first-week/trade.posts.ts)
+if (resolve(options.out) === PUBLIC) {
+  const tradePosts = trades.map(({ slug, name, group }) => JSON.stringify({ slug, name, group, posts: industries[slug].drafts }));
+  writeFileSync(join(PUBLIC, '../../../apps/frontend/src/ours/first-week/trade.posts.json'), `[\n${tradePosts.join(',\n')}\n]\n`);
+}
 write('sample-week/index.html', template('sample-week.html', '/sample-week/'));
 for (const guide of [null, ...guides]) {
   const page = assistantPage(guide, esc);

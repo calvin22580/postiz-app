@@ -8,6 +8,8 @@ import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testin
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { missingFields, starterContent, starterLines, STARTERS } from './first.week.content';
+import { tradeStarter, withoutUnfinished } from './trade.posts';
+import trades from './trade.posts.json';
 import { FirstWeekPrompt } from './first.week.prompt';
 import { Help, HELP_PAGES, HelpKey } from './help.pages';
 import { rememberConnect, useFirstWeekArrival } from './first.week.return';
@@ -63,6 +65,39 @@ describe('starter posts', () => {
   it('escapes what the owner typed for the editor', () => {
     expect(starterContent(hello, { name: 'A & B <img src=x onerror=alert(1)>', what: 'x', where: 'y' }))
       .toContain('<p>Hello from A &amp; B &lt;img src=x onerror=alert(1)&gt;.</p>');
+  });
+});
+
+describe('posts for a line of work', () => {
+  const trade = { slug: 'pubs', name: 'Pubs', group: 'Food', posts: [] };
+  const special = tradeStarter(trade, [
+    'Special', 'This week’s special is [dish]. It’s on from [day] to [day]. [How to book]. See you soon!', 'The dish', 'Tuesday', 'Prices',
+  ]);
+  const values = { 'gap-0': 'pie & mash', 'gap-1': 'Friday', 'gap-2': 'Sunday', 'gap-3': 'Call us!' };
+  it('asks for each gap where it stands, a repeated one twice', () => {
+    expect(special.fields.map(({ label }) => label)).toEqual(['dish', 'day', 'day', 'How to book']);
+    expect(special.sentences).toHaveLength(4);
+    expect(missingFields(special, { 'gap-1': 'Friday' })).toEqual(['gap-0', 'gap-2', 'gap-3']);
+    expect(starterLines(special, values)).toEqual([
+      'This week’s special is pie & mash. It’s on from Friday to Sunday. Call us! See you soon!',
+    ]);
+  });
+  it('can leave out the sentences with a gap left', () => {
+    const missing = missingFields(special, { 'gap-0': 'pie', 'gap-1': 'Friday' });
+    const shorter = withoutUnfinished(special, missing)!;
+    expect(missingFields(shorter, { 'gap-0': 'pie' })).toEqual([]);
+    expect(starterContent(shorter, { 'gap-0': 'pie' })).toBe('<p>This week’s special is pie. See you soon!</p>');
+    const only = tradeStarter(trade, ['Hours', 'We’re open on [day].', '', '', '']);
+    expect(withoutUnfinished(only, ['gap-0'])).toBeNull();
+  });
+  it('never opens the editor with a bracket or an odd full stop', () => {
+    for (const t of trades) for (const post of t.posts) {
+      const starter = tradeStarter(t, post);
+      expect(starter.fields.length, post[0]).toBeGreaterThan(0);
+      const [text] = starterLines(starter, Object.fromEntries(starter.fields.map(({ key }) => [key, 'Ours!'])));
+      expect(text, post[0]).not.toMatch(/[[\]…]|!\. |!\.$|undefined/);
+      expect(text, post[0]).toBe(post[1].replace(/\[[^\]]+\]/g, 'Ours!').replace(/!\.(?= |$)/g, '!'));
+    }
   });
 });
 

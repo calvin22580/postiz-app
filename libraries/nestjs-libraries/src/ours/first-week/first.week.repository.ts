@@ -2,6 +2,7 @@
 // reads from the workspace. Every query is scoped to one organisation, except
 // the sweep's two lookups of which workspaces to look at next.
 import { Injectable } from '@nestjs/common';
+import type { Post } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
@@ -105,10 +106,20 @@ export class FirstWeekRepository {
       where: { organizationId: orgId, deletedAt: null, parentPostId: null, state },
       orderBy: { publishDate },
       select: {
-        id: true, state: true, publishDate: true, publishedAt: true, releaseURL: true, createdAt: true,
+        id: true, state: true, group: true, publishDate: true, publishedAt: true, releaseURL: true, createdAt: true,
         integration: { select: { id: true, name: true, customName: true } },
       },
     });
+  }
+
+  // The channels one post was written for: a row each, in the same state and
+  // for the same time.
+  async sentTogether(orgId: string, { group, state, publishDate }: Pick<Post, 'group' | 'state' | 'publishDate'>) {
+    const rows = await this._posts.model.post.findMany({
+      where: { organizationId: orgId, deletedAt: null, parentPostId: null, group, state, publishDate },
+      orderBy: { integration: { createdAt: 'asc' } }, distinct: ['integrationId'], select: { integrationId: true },
+    });
+    return rows.map((row) => row.integrationId);
   }
 
   // When the first post from then on is due, or went out. Not a failed one.

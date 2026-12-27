@@ -12,6 +12,9 @@ export interface ChannelNeeds {
   help?: string;
   // what the editor will ask for, said beside the starter posts
   editor?: string;
+  // its posts need something no other channel's do (a title, a list, a place
+  // to go), so it isn't ticked for the owner beside other channels
+  apart?: boolean;
   // for someone who signed in and had nothing there to post to
   none?: { title: string; lines: string[] };
 }
@@ -61,6 +64,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'A text channel in that server where the bot may post.',
     ],
     help: '/help-tumblr-discord.html',
+    apart: true,
   },
   // these three open a form instead of a sign-in page
   bluesky: {
@@ -76,6 +80,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'An application password, not the one you sign in with. In WordPress, go to Users, Profile, Application Passwords.',
     ],
     help: '/help-bluesky-wordpress.html',
+    apart: true,
     editor: 'WordPress publishes your post as an article on your website. Give it a title in the editor before you schedule.',
   },
   listmonk: {
@@ -83,6 +88,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'Your own Listmonk server, which sends email newsletters. If you haven’t got one, choose another channel.',
       'An API user and its token. Whoever looks after the server can make them.',
     ],
+    apart: true,
     editor: 'Listmonk emails your post to a mailing list. Choose the list and write a subject in the editor before you schedule.',
   },
 };
@@ -91,7 +97,7 @@ export interface StarterField {
   key: string;
   label: string;
   // always shown as "For example, …", so nobody takes it for their own words
-  example: string;
+  example?: string;
   // filled with the business name from sign-up, which the owner typed
   business?: boolean;
 }
@@ -102,6 +108,10 @@ export interface Starter {
   hint: string;
   fields: StarterField[];
   lines: (value: Record<string, string>) => string[];
+  // a trade's post (trade.posts.ts): its gaps are filled in where they stand
+  sentences?: string[][];
+  photo?: string;
+  check?: string;
 }
 
 export const STARTERS: Starter[] = [
@@ -158,7 +168,7 @@ const tidy = (text: string) => text.replace(/\s+/g, ' ').trim().replace(/\.+$/, 
 export const starterLines = (starter: Starter, values: Record<string, string>) =>
   starter.lines(Object.fromEntries(starter.fields.map(({ key }) => [key, tidy(values[key] || '') || '…'])))
     // "Do I need to book?." and "Come and see us!." end once
-    .map((line) => line.replace(/([!?…])\.$/, '$1'));
+    .map((line) => line.replace(/([!?…])\.(?= |$)/g, '$1'));
 
 export const missingFields = (starter: Starter, values: Record<string, string>) =>
   starter.fields.filter(({ key }) => !tidy(values[key] || '')).map(({ key }) => key);

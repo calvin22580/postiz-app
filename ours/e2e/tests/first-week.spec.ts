@@ -128,6 +128,16 @@ const walk = async (page: Page) => {
   await expect(page).toHaveURL(/\/first-week$/);
   await isDone(page, 2);
 
+  // a post for their line of work: its gaps are filled in where they stand
+  await page.getByTestId('first-week-trade').selectOption({ label: 'Pubs' });
+  await step(page, 3).getByRole('group', { name: 'Choose a starter post' }).getByRole('button').first().click();
+  await expect(page.locator('#starter')).toBeFocused();
+  await page.getByRole('button', { name: 'Open in the editor' }).click();
+  await expect(page.getByTestId('starter-fill-in').getByRole('textbox').first()).toBeFocused();
+  await expect(page.getByRole('alert').filter({ hasText: 'your words' })).toBeVisible();
+  await shoot(page, '3-trade');
+  await page.getByTestId('first-week-trade').selectOption('');
+
   // the starter: gaps first, then the owner's own words in the usual editor
   await step(page, 3).getByRole('button', { name: /Say hello/ }).click();
   // the page moves to the form just after the press

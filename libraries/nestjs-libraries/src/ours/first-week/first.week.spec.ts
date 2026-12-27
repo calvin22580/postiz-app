@@ -25,11 +25,11 @@ const channel = (over = {}) => ({
   disabled: false, refreshNeeded: false, inBetweenSteps: false, internalId: '1', rootInternalId: '1', ...over,
 });
 const post = (over = {}) => ({
-  id: 'p1', state: 'QUEUE', publishDate: at(1), publishedAt: null, releaseURL: null, createdAt: at(-1),
+  id: 'p1', state: 'QUEUE', group: 'g1', publishDate: at(1), publishedAt: null, releaseURL: null, createdAt: at(-1),
   integration: { id: 'c1', name: 'Towpath Cycles', customName: null }, ...over,
 });
 
-const setup = ({ row = weekRow(), signedUpAt = at(-2), plan = trial(), channels = [], posts = [] }: Record<string, any> = {}) => {
+const setup = ({ row = weekRow(), signedUpAt = at(-2), plan = trial(), channels = [], posts = [], together = ['c1'] }: Record<string, any> = {}) => {
   let stored = row;
   const repository = {
     find: vi.fn(async () => stored),
@@ -38,6 +38,7 @@ const setup = ({ row = weekRow(), signedUpAt = at(-2), plan = trial(), channels 
     plan: vi.fn().mockResolvedValue(plan),
     channels: vi.fn().mockResolvedValue(channels),
     posts: vi.fn().mockResolvedValue(posts),
+    sentTogether: vi.fn().mockResolvedValue(together),
     nextPlanned: vi.fn(async (_org: string, from?: Date) => posts
       .filter((p: { state: string; publishDate: Date }) => p.state !== 'ERROR' && (!from || p.publishDate >= from))
       .map((p: { publishDate: Date }) => p.publishDate).sort((a: Date, b: Date) => +a - +b)[0] ?? null),
@@ -202,6 +203,23 @@ describe('what counts as done', () => {
     expect(await paidAt({ trialEndsAt: at(-2) })).toEqual(now);
     expect(await paidAt({ trialEndsAt: null }, { trialEndsAt: at(-1) })).toBeNull();
     expect(await paidAt({ trialEndsAt: null })).toEqual(now);
+  });
+  it('names every channel a post was written for, and only the ones in trouble', async () => {
+    const instagram = { id: 'c2', providerIdentifier: 'instagram' };
+    const shown = async (channels: object[], over = {}) => {
+      const given = setup({ channels, posts: [post(over)], together: ['c1', 'c2'] });
+      const overview = await given.service.overview(org, true);
+      expect(given.repository.sentTogether).toHaveBeenCalledWith(org, expect.objectContaining({ group: 'g1' }));
+      return overview.on && overview.post;
+    };
+    // the Page and its Instagram share the business's name
+    const both = 'Towpath Cycles (Facebook) and Towpath Cycles (Instagram)';
+    expect(await shown([channel(), channel(instagram)])).toMatchObject({ channel: both, channelReady: true });
+    expect(await shown([channel(), channel({ ...instagram, customName: 'Our Instagram' })]))
+      .toMatchObject({ channel: 'Towpath Cycles and Our Instagram' });
+    const lapsed = [channel(), channel({ ...instagram, refreshNeeded: true })];
+    expect(await shown(lapsed)).toMatchObject({ channel: 'Towpath Cycles (Instagram)', channelReady: false });
+    expect(await shown(lapsed, { state: 'PUBLISHED' })).toMatchObject({ channel: both });
   });
   it('warns about a waiting post whose channel can’t take it', async () => {
     const waiting = async (channels: object[]) => {
