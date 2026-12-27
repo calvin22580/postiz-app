@@ -4,6 +4,7 @@ import { deleteCalendarPosts, repeatingDeleteWarning } from '@gitroom/frontend/o
 import { calendarDropDate, droppedInOwnCell, recheckDropDate } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-21): a month drop keeps the post's time of day; (2026-12-22) a drop in the card's own cell does nothing
 import { calendarCardText } from '@gitroom/frontend/ours/calendar/calendar.card.text'; // OURS (2026-12-21): card text keeps a gap between lines
 import { calendarCardVersion, cardHeld, CardSaving, useCalendarMove, useCardHeld } from '@gitroom/frontend/ours/calendar/calendar.move'; // OURS (2026-12-22): refuse a move from a stale card; hold a card while it saves
+import { monthDayTime } from '@gitroom/frontend/ours/calendar/month.time'; // OURS (2026-12-27): a day in Month opens at a sensible time
 import React, {
   FC,
   Fragment,
@@ -1031,7 +1032,7 @@ export const CalendarColumn: FC<{
             : {})}
           date={
             randomHour
-              ? getDate.hour(Math.floor(Math.random() * 24))
+              ? monthDayTime(getDate, integrations, postDates.values()) // OURS (2026-12-27): was a random hour, so posts went out at 03:59
               : getDate.format('YYYY-MM-DDTHH:mm:ss') ===
                 newDayjs().startOf('hour').format('YYYY-MM-DDTHH:mm:ss')
               ? newDayjs().add(10, 'minute')
