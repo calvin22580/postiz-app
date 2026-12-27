@@ -1,0 +1,329 @@
+// OURS: many posts at once. This service only looks: which channels can take
+// the posts, which times are free, what is wrong with a post. The owner's
+// press saves each post through the calendar's own route (POST /posts), so
+// plan and trial limits, channel rules and saved-once are the calendar's.
+import { HttpException, Injectable, Logger } from '@nestjs/common';
+import dayjs from 'dayjs';
+import timezone from 'dayjs/plugin/timezone';
+import utc from 'dayjs/plugin/utc';
+import { countLength } from '@gitroom/helpers/utils/count.length';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { channelSuffixes } from '@gitroom/helpers/ours/channel.label';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+import { MediaService } from '@gitroom/nestjs-libraries/database/prisma/media/media.service';
+import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { captionToHtml } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import {
+  isManyPostsEnabled,
+  MAX_MANY_POSTS,
+  REPEAT_DAYS,
+} from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
+import type {
+  ManyPostsCheckDto,
+  ManyPostsFindDto,
+  ManyPostsRowDto,
+  ManyPostsTimesDto,
+} from '@gitroom/nestjs-libraries/ours/many-posts/dtos/many.posts.dto';
+import { ManyPostsRepository } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.repository';
+import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { isSandboxEnabled, SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+// upstream's own times for a business that has none (posts.service.ts)
+const USUAL_TIMES = [120, 400, 700];
+// a post a week for the longest list, and some
+const LOOK_AHEAD_DAYS = 800;
+// after a year of busy days, a day with a post on it will do
+const BUSY_DAYS = 365;
+// a day whose own times are all used
+const LATER_THAT_DAY = { from: 9 * 60, to: 20 * 60, step: 30 };
+
+const STAMP = 'YYYY-MM-DDTHH:mm:00';
+
+const sameWords = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
+const wordsOf = (html: string) => sameWords(stripHtmlValidation('normal', html || '', false, true));
+const number = (n: number) => new Intl.NumberFormat('en-GB').format(n);
+
+// A shared Google Drive or Dropbox link opens a page about the file. This is
+// the file itself.
+export const directLink = (url: string) => {
+  const drive = /^https?:\/\/drive\.google\.com\/(?:file\/d\/|open\?(?:.*&)?id=|uc\?(?:.*&)?id=)([\w-]+)/.exec(url);
+  if (drive) return `https://drive.google.com/uc?export=download&id=${drive[1]}`;
+  if (/^https?:\/\/(www\.)?dropbox\.com\//.test(url)) {
+    const link = new URL(url);
+    link.searchParams.delete('dl');
+    link.searchParams.set('raw', '1');
+    return link.toString();
+  }
+  return url;
+};
+
+@Injectable()
+export class ManyPostsService {
+  private _logger = new Logger(ManyPostsService.name);
+
+  constructor(
+    private _repository: ManyPostsRepository,
+    private _integrationService: IntegrationService,
+    private _postsService: PostsService,
+    private _mediaService: MediaService,
+    private _planService: PlanService
+  ) {}
+
+  private assertOn() {
+    if (!isManyPostsEnabled()) {
+      throw new HttpException('Not found', 404);
+    }
+  }
+
+  async overview(orgId: string) {
+    if (!isManyPostsEnabled()) {
+      return { on: false as const };
+    }
+    const [channels, stopped] = await Promise.all([this.channels(orgId), this.stopped(orgId)]);
+    const allowance = stopped ? null : await this._planService.allowance(orgId, 'postsScheduled');
+    return {
+      on: true as const,
+      // the business these are for, so a screen showing another never keeps them
+      organizationId: orgId,
+      most: MAX_MANY_POSTS,
+      // what keeps this business from scheduling now, in plain words
+      stopped,
+      // how many more posts the plan covers now, one for each channel. Only for
+      // a word beforehand: the calendar counts each post as it is saved
+      room: allowance && Math.max(0, allowance.limit - allowance.used),
+      channels,
+    };
+  }
+
+  private async stopped(orgId: string) {
+    try {
+      await this._planService.assertActive(orgId);
+      return null;
+    } catch (e) {
+      if (e instanceof HttpException && e.getStatus() < 500) return e.message;
+      throw e;
+    }
+  }
+
+  private async channels(orgId: string) {
+    const list = (await this._integrationService.getIntegrationsList(orgId)).filter(
+      (i) =>
+        !i.inBetweenSteps && i.type === 'social' && (isSandboxEnabled() || i.providerIdentifier !== SANDBOX_IDENTIFIER)
+    );
+    const suffixes = channelSuffixes(
+      list.map((i) => ({ id: i.id, name: i.customName || i.name, identifier: i.providerIdentifier, display: i.profile }))
+    );
+    return list.map((i) => {
+      const platform = platformForProvider(i.providerIdentifier);
+      return {
+        id: i.id,
+        name: i.customName || i.name,
+        // what tells it apart from another channel of the same name
+        suffix: suffixes.get(i.id) || null,
+        identifier: i.providerIdentifier,
+        picture: i.picture,
+        why: i.disabled
+          ? 'Turned off'
+          : i.refreshNeeded
+          ? 'Needs connecting again'
+          : !platform && i.providerIdentifier !== SANDBOX_IDENTIFIER
+          ? 'Post to this one from the calendar'
+          : null,
+        // a post without one goes to the other channels
+        needsPicture: !!platform?.needsPicture,
+        // something the owner picks once for the whole list
+        choose: platform?.choose || null,
+        settings: { __type: i.providerIdentifier, ...(platform?.postSettings || {}) },
+      };
+    });
+  }
+
+  // A time for each post that has none, in the order of the list. A post with
+  // a day takes the first free time that day. The others take the next free
+  // times from tomorrow, at the owner's pace. Free means what it means for
+  // Create Post: nothing of this business goes out at that very time.
+  async times(orgId: string, body: ManyPostsTimesDto, now = new Date()) {
+    this.assertOn();
+    const tz = body.timezone;
+    let clock: Intl.DateTimeFormat;
+    try {
+      clock = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
+    } catch {
+      throw new HttpException('We couldn’t tell your time zone. Check your device’s clock settings and try again.', 400);
+    }
+    const dayOf = (time: number) => clock.format(time);
+    const own = await Promise.all(body.channels.map((id) => this._integrationService.findFreeDateTime(orgId, id)));
+    const minutes = [...new Set(own.flat())].sort((a, b) => a - b);
+    const start = dayjs.utc(now).startOf('day');
+    const end = start.add(LOOK_AHEAD_DAYS, 'day');
+    const calendar = (await this._repository.usedTimes(orgId, now, end.toDate())).map((d) => d.getTime());
+    const listed = body.taken.map((d) => dayjs.utc(d).valueOf());
+    const used = new Set([...calendar, ...listed]);
+    const busy = new Set([...calendar, ...listed].map(dayOf));
+    const free = (time: number) => time > now.getTime() && !used.has(time);
+    const take = (time: number) => {
+      used.add(time);
+      busy.add(dayOf(time));
+      return dayjs.utc(time).format(STAMP);
+    };
+    const timesFrom = function* (from: dayjs.Dayjs) {
+      for (let day = from; day.isBefore(end); day = day.add(1, 'day')) {
+        for (const minute of minutes.length ? minutes : USUAL_TIMES) yield day.add(minute, 'minute').valueOf();
+      }
+    };
+
+    const answer: (string | null)[] = body.wants.map(() => null);
+    body.wants.forEach((want, i) => {
+      if (!want) return;
+      const midnight = dayjs.tz(`${want}T00:00:00`, tz);
+      if (!midnight.isValid() || midnight.format('YYYY-MM-DD') !== want || midnight.isAfter(end)) return;
+      const tooFar = midnight.add(2, 'day').valueOf();
+      for (const time of timesFrom(midnight.utc().startOf('day').subtract(1, 'day'))) {
+        if (time > tooFar) break;
+        if (dayOf(time) === want && free(time)) {
+          answer[i] = take(time);
+          return;
+        }
+      }
+      for (let m = LATER_THAT_DAY.from; m <= LATER_THAT_DAY.to; m += LATER_THAT_DAY.step) {
+        const clockTime = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+        const time = dayjs.tz(`${want}T${clockTime}:00`, tz).valueOf();
+        if (free(time)) {
+          answer[i] = take(time);
+          return;
+        }
+      }
+    });
+
+    const today = dayOf(now.getTime());
+    const tired = dayOf(start.add(BUSY_DAYS, 'day').valueOf());
+    const coming = timesFrom(start);
+    // the first day the pace allows
+    let next = '';
+    body.wants.forEach((want, i) => {
+      if (want) return;
+      for (let step = coming.next(); !step.done; step = coming.next()) {
+        const time = step.value as number;
+        const day = dayOf(time);
+        if (day <= today || day < next || !free(time)) continue;
+        if (body.every && busy.has(day) && day < tired) continue;
+        answer[i] = take(time);
+        if (body.every) next = dayjs.utc(day).add(body.every, 'day').format('YYYY-MM-DD');
+        return;
+      }
+    });
+    return { times: answer };
+  }
+
+  // What stops each post, for each channel, in words for the owner, and when
+  // the same words already go out, or went out, on one of its channels.
+  async check(orgId: string, body: ManyPostsCheckDto, now = new Date()) {
+    this.assertOn();
+    const channels = new Map((await this.channels(orgId)).map((c) => [c.id, c]));
+    // the last time each channel has these words
+    const before = new Map<string, Date>();
+    for (const post of await this._repository.wordsSince(orgId, dayjs(now).subtract(REPEAT_DAYS, 'day').toDate())) {
+      const words = wordsOf(post.content);
+      const key = `${post.integrationId} ${words}`;
+      if (words && !before.has(key)) before.set(key, post.publishDate);
+    }
+    const posts = [];
+    for (const post of body.posts) {
+      const problems = [];
+      for (const id of new Set(post.channels)) {
+        const channel = channels.get(id);
+        const problem = !channel
+          ? 'This channel isn’t connected any more.'
+          : channel.why
+          ? `${channel.why}.`
+          : await this.problem(orgId, post, channel, body.choices?.[id]);
+        if (problem) problems.push({ channel: id, problem });
+      }
+      const words = sameWords(post.text);
+      const already = post.channels.map((id) => before.get(`${id} ${words}`)).find((date) => !!date);
+      posts.push({ already: already?.toISOString() || null, problems });
+    }
+    return { posts };
+  }
+
+  private async problem(
+    orgId: string,
+    post: ManyPostsRowDto,
+    channel: Awaited<ReturnType<ManyPostsService['channels']>>[number],
+    choice?: string
+  ) {
+    if (channel.choose && !choice) return `Choose its ${channel.choose.label}.`;
+    const platform = platformForProvider(channel.identifier);
+    const content = captionToHtml(post.text);
+    const [checked] = await this._postsService.validatePosts(orgId, [
+      {
+        integration: { id: channel.id },
+        settings: { ...channel.settings, ...(channel.choose ? { [channel.choose.setting]: choice } : {}) },
+        value: [{ content, image: post.image }],
+      },
+    ]);
+    if (checked.emptyContent) return 'It has no words and no picture.';
+    if (platform?.needsPicture && !post.image.length) return `${platform.label} needs a picture.`;
+    if (checked.tooLong) {
+      const length = countLength(channel.identifier, stripHtmlValidation('normal', content, true));
+      return `Too long: ${number(length)} characters, and ${platform?.label || 'this channel'} takes ${number(checked.maximumCharacters)}.`;
+    }
+    if (!checked.valid) return checked.settingsError || 'This channel can’t take it as it is.';
+    return checked.errors === true ? null : checked.errors;
+  }
+
+  // A picture the owner's sheet links to, kept in their media library.
+  async picture(orgId: string, url: string) {
+    this.assertOn();
+    await this._planService.assertActive(orgId);
+    try {
+      const media = await this._mediaService.uploadFromUrl(orgId, directLink(url));
+      return { id: media.id, path: media.path };
+    } catch (e) {
+      if (!(e instanceof HttpException) || e.getStatus() >= 500) {
+        this._logger.warn(`A linked picture could not be kept: ${(e as Error)?.message}`);
+      }
+      const large = e instanceof HttpException && /too large/i.test(e.message);
+      throw new HttpException(
+        large
+          ? 'This picture is too large. Pictures can be up to 10 MB.'
+          : 'We couldn’t get a picture from this link. Check that anyone can open it, or add the picture here.',
+        400
+      );
+    }
+  }
+
+  // The post a save made when its answer got lost on the way, so "Undo all"
+  // covers it too.
+  async find(orgId: string, body: ManyPostsFindDto) {
+    this.assertOn();
+    const saved = await this._repository.savedAt(
+      orgId, body.channel, dayjs.utc(body.date).toDate(), dayjs().subtract(1, 'day').toDate()
+    );
+    return { id: saved.find((p) => wordsOf(p.content) === sameWords(body.text))?.id || null };
+  }
+
+  // Takes posts off the calendar again. One that has gone out, or is on its
+  // way, stays and is counted.
+  async undo(orgId: string, ids: string[]) {
+    this.assertOn();
+    let gone = 0;
+    for (const post of await this._repository.roots(orgId, ids)) {
+      if (post.deletedAt) continue;
+      if (post.state === 'PUBLISHED') {
+        gone++;
+        continue;
+      }
+      // refused while it is being sent: it counts as gone
+      await this._postsService.deletePost(orgId, post.group).catch((e) => {
+        this._logger.warn(`Post ${post.id} could not be undone: ${(e as Error)?.message}`);
+        gone++;
+      });
+    }
+    return { gone };
+  }
+}

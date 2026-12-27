@@ -1605,6 +1605,47 @@ per business.
 API: `GET /ours/search`, `POST /ours/search/suggest`, `POST /ours/search/track`
 (`{ ids }`), `POST /ours/search/add` (`{ keyword }`), `DELETE /ours/search/:id`.
 
+## Many posts at once (off by default)
+
+With `OURS_MANY_POSTS=true`, a line above the calendar ("Got a list of posts?
+Add them all at once") opens `/many-posts`. The owner pastes a list or adds a
+spreadsheet, looks through every post, and schedules them with one press. Code:
+`libraries/nestjs-libraries/src/ours/many-posts/`,
+`apps/backend/src/ours/many.posts.controller.ts`,
+`apps/frontend/src/ours/many-posts/`. No table of its own.
+
+- **What it reads.** Pasted text (split at each number, dash line, blank line or
+  new line), cells copied from a spreadsheet, and `.csv`, `.tsv`, `.txt` and
+  `.xlsx` files, up to 100 posts at a time. Column names are forgiving, and
+  Buffer's own bulk upload template works as it is. Files are read in the
+  browser and never sent to us; only the posts are.
+- **When.** A post keeps its own date. The others take the calendar's next free
+  times from tomorrow, by the same rule as "next free time" there: every free
+  time, or a post a day, every other day or a week.
+- **Where.** Every usable channel unless the owner or the list says otherwise. A
+  channel that takes only pictures is skipped for a post without one. Channels
+  with questions of their own for each post (TikTok, YouTube) stay with the
+  calendar.
+- **Pictures.** Links are kept in the media library (through the same guarded
+  fetch as the public API). File names are matched with photos added together.
+- **What waits for the owner.** Anything the calendar would refuse, a day that
+  has passed, a missing photo, a channel they don't have. The same words on the
+  same channel (in the list, coming up, or out in the last 90 days) are left out
+  unless they say "Post it anyway".
+- **Saving.** One post after another through the calendar's own `POST /posts`,
+  with its saved-once keys, so plan and trial limits are the calendar's and a
+  lost answer never makes a second post. When the plan is full the run stops,
+  says why and keeps the rest. "Undo all" takes back what hasn't gone out.
+- The list lives in the open page only. A reload starts afresh.
+
+API: `GET /ours/many-posts`, `POST /ours/many-posts/{times,check,picture,find,undo}`.
+Browser tests: `cd ours/e2e && E2E_MANY_POSTS=on pnpm exec playwright test many-posts`
+(`E2E_MANY_POSTS=off` with a stack that hasn't got the setting).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_MANY_POSTS` | off | `true` shows the line and the screen, and turns on their API. |
+
 ## Guided first week (off by default)
 
 Takes a new owner from sign-up to a first published post: five steps at
