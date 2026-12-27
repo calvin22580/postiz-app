@@ -116,7 +116,7 @@ test('a team member’s post waits for the owner’s yes, whatever anyone tries,
   const [{ updatedAt }] = await query<{ updatedAt: Date }>(`select "updatedAt" from "Post" where id = $1`, [post.id]);
   const approve = await milo.page.request.post(`${BACKEND}/ours/sign-off/posts/${post.id}/approve`, { headers: { auth }, data: { version: updatedAt } });
   expect(approve.status()).toBe(403);
-  const choose = await milo.page.request.put(`${BACKEND}/ours/sign-off/people/${post.id}`, { headers: { auth }, data: { waits: false } });
+  const choose = await milo.page.request.put(`${BACKEND}/ours/sign-off/people/${post.id}`, { headers: { auth }, data: { waits: false, organizationId: orgId } });
   expect(choose.status()).toBe(403);
   expect((await rootPosts(orgId))[0].state).toBe('DRAFT');
 
