@@ -353,6 +353,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         private set
     var saving by mutableStateOf(false)
         private set
+
+    /** A saved post as it was opened: looking at it isn't unfinished work. */
+    private var untouched: Draft? = null
     val sending = mutableStateMapOf<String, Sending>()
     private val uploads = mutableMapOf<String, Job>()
 
@@ -383,7 +386,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** False when this post has to be changed on the website. */
     fun edit(post: PostGroup): Boolean {
         val business = opened?.business?.id ?: return false
-        resume(draftOf(post, business) ?: return false)
+        val draft = draftOf(post, business) ?: return false
+        // changes that were begun before, unless the post itself has moved on since
+        val begun = unfinished.firstOrNull { it.editing?.group == post.group && it.editing?.version == post.version && !it.asIs }
+        if (begun == null) untouched = draft
+        resume(begun ?: draft)
         return true
     }
 
@@ -415,7 +422,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         writing = null
         back()
         app.scope.launch {
-            if (draft != null) withContext(disk) { if (draft.isEmpty && draft.unsure == null) app.drafts.remove(draft) else app.drafts.keep(draft) }
+            if (draft != null) withContext(disk) { if ((draft.isEmpty && draft.unsure == null) || draft == untouched) app.drafts.remove(draft) else app.drafts.keep(draft) }
             readUnfinished()
         }
     }
@@ -423,7 +430,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun discard(draft: Draft) {
         if (writing?.id == draft.id) {
             writing = null
-            back()
+            // the page under it may show a post that has changed since
+            if (draft.editing == null) back() else pages.clear()
         }
         draft.media.forEach { uploads.remove(it.key)?.cancel() }
         app.scope.launch {
