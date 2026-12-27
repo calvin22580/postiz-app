@@ -135,9 +135,13 @@ fun PostScreen(model: AppModel, group: String) {
                         Card(onClick = { model.go(Page.Post(other.group)) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 ChannelMark(model.channel(other.integration)?.picture, model.channel(other.integration)?.identifier.orEmpty(), 32.dp)
-                                Text(model.label(other.integration), Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.titleSmall)
-                                StateMark(other.first.state)
-                                Text(Words.state(other.first.state), Modifier.padding(start = 5.dp), style = MaterialTheme.typography.bodySmall, color = colours.muted)
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text(model.label(other.integration), style = MaterialTheme.typography.titleSmall)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        StateMark(other.first.state)
+                                        Text(Words.state(other.first.state), Modifier.padding(start = 5.dp), style = MaterialTheme.typography.bodySmall, color = colours.muted)
+                                    }
+                                }
                             }
                         }
                     }
@@ -151,8 +155,7 @@ fun PostScreen(model: AppModel, group: String) {
                         MainButton(Words.viewOn(model.opened?.phone?.names?.get(row.channel.identifier)), wide, Icons.Out) { context.website(link) }
                     }
                     SoftButton(Words.SEE_RESULTS, wide, Icons.Results) { model.pages.clear(); model.tab = com.kanosena.app.Tab.Results }
-                    // it would go out again on its later dates
-                    if (row.repeats) SoftButton(Words.DELETE, wide, Icons.Bin, danger = true) { asking = "delete" }
+                    SoftButton(Words.DELETE, wide, Icons.Bin, danger = true) { asking = "delete" }
                 } else {
                     if (waiting) MainButton(Words.LOOK_AND_APPROVE, wide, Icons.Check) { model.go(Page.Approve(group)) }
                     else if (state == PostState.ERROR) MainButton(Words.TRY_AGAIN_AT, wide, Icons.Repeat, busy = busy) { asking = "again" }
@@ -168,7 +171,7 @@ fun PostScreen(model: AppModel, group: String) {
                     "move" -> PickTime(row.at, model.zone, Words.MOVE, ::close) { close(); model.move(row, it) { model.close(Page.Post(group)) } }
                     "again" -> PickTime(row.at, model.zone, Words.SCHEDULE, ::close) { close(); send(SaveAs.SCHEDULE, it) }
                     "now" -> Ask(Words.NOW_TITLE, Words.nowText(listOf(name)), Words.POST_NOW, onClose = ::close) { send(SaveAs.NOW, null) }
-                    "delete" -> Ask(Words.DELETE_TITLE, Words.deleteText(name, row.repeats), Words.DELETE, danger = true, onClose = ::close) { model.delete(group) { model.close(Page.Post(group)) } }
+                    "delete" -> Ask(Words.DELETE_TITLE, Words.deleteText(name, row.repeats, state == PostState.PUBLISHED), Words.DELETE, danger = true, onClose = ::close) { model.delete(group) { model.close(Page.Post(group)) } }
                     "website" -> Ask(Words.WEBSITE_TITLE, Words.WEBSITE_TEXT, Words.OPEN, onClose = ::close) { context.website("/launches") }
                 }
             }

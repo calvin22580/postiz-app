@@ -2,8 +2,11 @@ package com.kanosena.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -25,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.kanosena.app.AppModel
 import com.kanosena.app.core.Media
@@ -134,9 +138,11 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
         if (loaded != null && time != null) Column {
             HorizontalDivider(color = colours.line)
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SoftButton(Words.EDIT, Modifier.weight(1f), Icons.Draft, enabled = !model.saving) { if (!model.edit(loaded)) website = true }
-                    MainButton(Words.APPROVE, Modifier.weight(1f), Icons.Check, enabled = time > now && needed.all { shown[it.path] == true } && !changed && settled, busy = model.saving) {
+                // side by side whatever the size of the words, without breaking one in two
+                val large = LocalDensity.current.fontScale > 1.3f
+                TextAtMost(1.3f) { Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SoftButton(Words.EDIT, Modifier.weight(1f).fillMaxHeight(), Icons.Draft.takeUnless { large }, enabled = !model.saving) { if (!model.edit(loaded)) website = true }
+                    MainButton(Words.APPROVE, Modifier.weight(1f).fillMaxHeight(), Icons.Check.takeUnless { large }, enabled = time > now && needed.all { shown[it.path] == true } && !changed && settled, busy = model.saving) {
                         val business = model.opened?.business?.id ?: return@MainButton
                         val same = sameAgain(loaded, business)?.copy(at = time.toEpochMilli()) ?: return@MainButton
                         wrong = null
@@ -148,7 +154,7 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
                             }
                         }
                     }
-                }
+                } }
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                     TextButton({ asking = true }, enabled = !model.saving) { Text(Words.NOT_THIS_ONE, color = colours.problem) }
                     if (more) TextButton(onGone) { Text(Words.LATER) }

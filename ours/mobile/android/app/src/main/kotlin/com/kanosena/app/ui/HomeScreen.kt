@@ -111,7 +111,7 @@ private fun Top(model: AppModel, now: Instant) {
     val business = model.opened?.business?.name.orEmpty()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(Words.greeting(now, model.zone), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+            TextAtMost(1.3f) { Text(Words.greeting(now, model.zone), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
             Text(business, Modifier.padding(top = 2.dp), color = colours.muted, style = MaterialTheme.typography.bodyMedium)
         }
         IconButton({ model.go(Page.Notices) }, Modifier.size(48.dp)) {

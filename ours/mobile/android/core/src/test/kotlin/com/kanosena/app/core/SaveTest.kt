@@ -13,6 +13,13 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 class SaveTest {
+    @Test fun `a photo fits every channel, and is never made larger`() {
+        assertEquals(1080 to 810, photoSize(4032, 3024))
+        assertEquals(1080 to 1440, photoSize(3024, 4032))
+        assertEquals(480 to 1920, photoSize(1000, 4000))
+        assertEquals(800 to 600, photoSize(800, 600))
+    }
+
     private val phone = fixture("phone", PhoneInfo.serializer())
     private val channels = fixture("channels", Channels.serializer()).integrations
     private val shop = channels.first { it.identifier == "facebook" }.id

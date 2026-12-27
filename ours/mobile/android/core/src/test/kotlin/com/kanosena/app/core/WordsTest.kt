@@ -81,8 +81,32 @@ class WordsTest {
         assertEquals(30.0, metric("").total)
         assertEquals(15.0, metric(""","average":true""").total)
         assertNull(json.decodeFromString(Metric.serializer(), """{"label":"Reach","data":[]}""").total)
+        assertEquals("30", Words.number(metric("")))
+        // the server's own number comes first: followers are never added up
+        assertEquals("512", Words.number(metric(""","total":"512","aggregation":"latest"""")))
+        assertEquals(20.0, metric(""","aggregation":"latest"""").total)
+        assertEquals("4.3%", Words.number(metric(""","total":"4.27","average":true""")))
+        assertEquals("50%", Words.number(metric(""","total":"0.5","average":true,"ratio":true""")))
         assertEquals("1,234", Words.number(1234.0))
         assertEquals("4.3", Words.number(4.26))
+    }
+
+    @Test fun `a change is only said when the channel gives the days before`() {
+        fun change(more: String) = json.decodeFromString(Metric.serializer(), """{"label":"Reach","total":"120"$more}""").change
+        assertEquals(20, change(""","previous":{"total":"100","from":"a","to":"b"}"""))
+        assertEquals(-40, change(""","previous":{"total":"200"}"""))
+        assertNull(change(""","previous":{"total":"0"}"""))
+        assertNull(change(""))
+        assertEquals("Up 20% on the 30 days before", Words.change(20, 30))
+        assertEquals("Down 40% on the 7 days before", Words.change(-40, 7))
+        assertEquals("Same as the 7 days before", Words.change(0, 7))
+    }
+
+    @Test fun `a notification is read without its web address`() {
+        assertEquals("Your post has been published on Sandbox", Words.notice("Your post has been published on Sandbox at http://localhost:4200/p/cmy5r9"))
+        assertEquals("Bread & cakes: see it here", Words.notice("<b>Bread &amp; cakes</b>: <a href=\"https://example.com/a\">see it here</a>"))
+        assertEquals("Out on two:", Words.notice("Out on two: https://example.com/1 https://example.com/2"))
+        assertEquals("Meet us at noon", Words.notice("Meet us at noon"))
     }
 
     @Test fun `the server's checks become sentences`() {

@@ -132,7 +132,7 @@ fun AccountScreen(model: AppModel) {
 private fun Pick(name: String, on: Boolean, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(on, role = Role.RadioButton, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
         RadioButton(on, null)
-        Text(name, Modifier.padding(start = 12.dp))
+        Text(name, Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp))
     }
 }
 

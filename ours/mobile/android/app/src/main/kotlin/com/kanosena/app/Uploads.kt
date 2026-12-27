@@ -18,6 +18,7 @@ import androidx.media3.transformer.InAppMp4Muxer
 import androidx.media3.transformer.Transformer
 import com.kanosena.app.core.Api
 import com.kanosena.app.core.DraftMedia
+import com.kanosena.app.core.photoSize
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -74,11 +75,9 @@ class Uploads(private val context: Context) {
         val picture = try {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, from)) { decoder, info, _ ->
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val longest = maxOf(info.size.width, info.size.height)
-                if (longest > LONGEST) {
-                    val scale = LONGEST.toFloat() / longest
-                    decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
-                }
+                // this is the size once it is upright
+                val (width, height) = photoSize(info.size.width, info.size.height)
+                if (width != info.size.width || height != info.size.height) decoder.setTargetSize(width, height)
             }
         } catch (_: IOException) {
             throw Unreadable()
@@ -106,10 +105,5 @@ class Uploads(private val context: Context) {
             transformer.start(MediaItem.fromUri(from), to.path)
             waiting.invokeOnCancellation { transformer.cancel() }
         }
-    }
-
-    private companion object {
-        // sharper than any channel shows
-        const val LONGEST = 2560
     }
 }

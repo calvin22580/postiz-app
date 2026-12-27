@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.AlertDialog
@@ -116,6 +118,8 @@ private fun Inside(model: AppModel) {
                     Tab.Results -> ResultsScreen(model, inside)
                 }
             }
+            // so that nothing scrolls through the clock
+            Spacer(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(colours.ground))
         }
     } else {
         BackHandler { if (page is Page.Write) model.leaveWriting() else model.back() }
@@ -160,7 +164,7 @@ private fun RowScope.TabItem(model: AppModel, tab: Tab, icon: ImageVector, name:
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, null, Modifier.size(24.dp), tint = tint)
-        Text(name, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        TextAtMost(1.15f) { Text(name, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 

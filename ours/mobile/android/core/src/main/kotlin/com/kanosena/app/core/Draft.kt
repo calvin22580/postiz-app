@@ -2,6 +2,7 @@ package com.kanosena.app.core
 
 import java.time.Instant
 import java.util.UUID
+import kotlin.math.roundToInt
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -243,3 +244,12 @@ private fun Draft.value(channel: String) = buildJsonObject {
 }
 
 fun JsonObject.text(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+/**
+ * The size a photo is sent in, as on the website: some channels refuse more
+ * than 4 MB, or more than 1080 across. Never larger than it was.
+ */
+fun photoSize(width: Int, height: Int): Pair<Int, Int> {
+    val scale = minOf(1.0, 1080.0 / width, 1920.0 / height)
+    return (width * scale).roundToInt().coerceAtLeast(1) to (height * scale).roundToInt().coerceAtLeast(1)
+}

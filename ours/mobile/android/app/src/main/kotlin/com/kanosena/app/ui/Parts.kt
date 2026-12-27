@@ -304,11 +304,11 @@ fun Pictures(media: List<Media>, onPlay: (Media) -> Unit, modifier: Modifier = M
 
 @Composable
 fun BackBar(title: String, onBack: () -> Unit, close: Boolean = false, action: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    TextAtMost(1.2f) { Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onBack, Modifier.size(48.dp)) { Icon(if (close) Icons.Close else Icons.Back, if (close) Words.CLOSE else Words.BACK) }
         Text(title, Modifier.weight(1f).padding(horizontal = 4.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         action()
-    }
+    } }
 }
 
 @Composable

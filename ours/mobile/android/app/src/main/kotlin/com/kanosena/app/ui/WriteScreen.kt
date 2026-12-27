@@ -188,7 +188,7 @@ private fun ChooseChannels(model: AppModel, draft: Draft, open: Boolean) {
                     on, {
                         model.change { it.copy(channels = if (on) it.channels - channel.id else it.channels + channel.id) }
                         if (draft.nextFree) model.findTime()
-                    }, { Text(model.label(channel.id)) }, enabled = open,
+                    }, { Text(model.label(channel.id), Modifier.padding(vertical = 6.dp)) }, enabled = open,
                     leadingIcon = { ChannelMark(channel.picture, channel.identifier, 26.dp) },
                     trailingIcon = if (on) ({ androidx.compose.material3.Icon(Icons.Check, null, Modifier.padding(2.dp)) }) else null,
                 )

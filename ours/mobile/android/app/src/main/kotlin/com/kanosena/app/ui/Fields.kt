@@ -59,7 +59,7 @@ fun Fields(model: AppModel, draft: Draft, channel: String, open: Boolean) {
                     "choice" -> Column {
                         Text(field.label, style = MaterialTheme.typography.bodySmall, color = colours.muted)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            field.options.forEach { option -> FilterChip(value == option.value, { set(field, JsonPrimitive(option.value)) }, { Text(option.label) }, enabled = open) }
+                            field.options.forEach { option -> FilterChip(value == option.value, { set(field, JsonPrimitive(option.value)) }, { Text(option.label, Modifier.padding(vertical = 6.dp)) }, enabled = open) }
                         }
                     }
                     "switch" -> Row(

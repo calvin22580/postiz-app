@@ -14,12 +14,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kanosena.app.R
@@ -107,4 +109,15 @@ fun KanosenaTheme(look: String, content: @Composable () -> Unit) {
             content = content,
         )
     }
+}
+
+/**
+ * For the few places with no room to grow, such as the tabs and the seven
+ * days of a week: their words stop getting larger there instead of being cut
+ * off. TalkBack says all of them in full.
+ */
+@Composable
+fun TextAtMost(scale: Float, content: @Composable () -> Unit) {
+    val now = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides Density(now.density, minOf(now.fontScale, scale)), content = content)
 }

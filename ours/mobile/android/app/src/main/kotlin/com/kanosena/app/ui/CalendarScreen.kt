@@ -110,9 +110,9 @@ fun CalendarScreen(model: AppModel, inside: PaddingValues) {
                     IconButton({ step(1) }, Modifier.size(48.dp)) { Icon(Icons.Next, if (whole) Words.MONTH_AFTER else Words.WEEK_AFTER, tint = colours.violetText) }
                 }
                 (if (whole) monthDays(month) else weekOf(model.day)).chunked(7).forEachIndexed { i, week ->
-                    if (i == 0) Row(Modifier.padding(bottom = 4.dp)) {
-                        week.forEach { Text(Words.weekdayShort(it), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = colours.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center) }
-                    }
+                    if (i == 0) TextAtMost(1.2f) { Row(Modifier.padding(bottom = 4.dp)) {
+                        week.forEach { Text(Words.weekdayShort(it), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = colours.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1) }
+                    } }
                     Row {
                         week.forEach { day ->
                             Day(day, today, day == model.day, whole && YearMonth.from(day) != month, byDay[day].orEmpty(), Modifier.weight(1f)) { model.day = day }
@@ -149,14 +149,14 @@ private fun Day(day: LocalDate, today: LocalDate, chosen: Boolean, outside: Bool
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(32.dp).clip(CircleShape).background(if (chosen) colours.violet else Color.Transparent), Alignment.Center) {
-            Text(
+            TextAtMost(1.3f) { Text(
                 "${day.dayOfMonth}", style = if (day == today) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
                 color = if (chosen) Color.White else if (day == today) colours.violetText else colours.ink,
-            )
+            ) }
         }
-        Row(Modifier.padding(top = 3.dp).heightIn(min = 13.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (posts.any { it.state == PostState.ERROR }) Icon(Icons.Alert, null, Modifier.size(13.dp), tint = colours.problem)
-            posts.map { it.channel.identifier }.distinct().take(if (posts.any { it.state == PostState.ERROR }) 2 else 3).forEach { ChannelMark(null, it, 13.dp) }
+        Row(Modifier.padding(top = 3.dp).heightIn(min = 12.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            if (posts.any { it.state == PostState.ERROR }) Icon(Icons.Alert, null, Modifier.size(12.dp), tint = colours.problem)
+            posts.map { it.channel.identifier }.distinct().take(if (posts.any { it.state == PostState.ERROR }) 2 else 3).forEach { ChannelMark(null, it, 12.dp) }
         }
     }
 }

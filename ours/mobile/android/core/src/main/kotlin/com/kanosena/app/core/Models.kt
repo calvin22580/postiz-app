@@ -3,6 +3,7 @@ package com.kanosena.app.core
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneOffset
+import kotlin.math.roundToInt
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -289,21 +290,39 @@ data class Metric(
     val average: Boolean = false,
     val ratio: Boolean = false,
     val notDaily: Boolean = false,
+    // how the days make one number: added up, unless this says otherwise
+    val aggregation: String? = null,
+    @kotlinx.serialization.SerialName("total") val given: JsonElement = JsonNull,
+    val previous: Previous? = null,
 ) {
+    @Serializable
+    data class Previous(val total: JsonElement = JsonNull)
+
     val days get() = data.mapNotNull { day -> day.number?.let { day.date to it } }
+    /** The server's own, or the same sum from the days when it sends none. */
     val total: Double? get() {
+        given.asNumber()?.let { return it }
         val values = data.mapNotNull { it.number }
         return when {
             values.isEmpty() -> null
-            average || ratio -> values.average()
+            aggregation == "latest" -> values.last()
+            average || ratio || aggregation == "average" -> values.average()
             else -> values.sum()
         }
     }
+
+    /** In whole per cent against as many days before, when the channel gives those. */
+    val change: Int? get() {
+        val before = previous?.total?.asNumber()?.takeIf { it > 0 } ?: return null
+        return (((total ?: return null) - before) / before * 100).roundToInt()
+    }
 }
+
+private fun JsonElement.asNumber() = (this as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()?.takeIf { it.isFinite() }
 
 @Serializable
 data class MetricDay(val date: String = "", val total: JsonElement = JsonNull) {
-    val number get() = (total as? JsonPrimitive)?.contentOrNull?.toDoubleOrNull()
+    val number get() = total.asNumber()
 }
 
 @Serializable

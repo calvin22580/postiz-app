@@ -1,26 +1,39 @@
 package com.kanosena.app.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.kanosena.app.core.Words
 import java.time.Instant
 import java.time.LocalDate
@@ -45,13 +58,22 @@ fun PickTime(from: Instant?, zone: ZoneId, action: String, onClose: () -> Unit, 
                 override fun isSelectableYear(year: Int) = year in today.year..today.year + 2
             },
         )
-        DatePickerDialog(
-            onDismissRequest = onClose,
-            confirmButton = {
-                TextButton({ day = Instant.ofEpochMilli(state.selectedDateMillis!!).atZone(ZoneOffset.UTC).toLocalDate() }, enabled = state.selectedDateMillis != null) { Text(Words.NEXT_STEP) }
-            },
-            dismissButton = { TextButton(onClose) { Text(Words.CANCEL) } },
-        ) { DatePicker(state, Modifier.verticalScroll(rememberScrollState())) }
+        Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+            // a month is always 360 wide, which a small phone is not
+            val here = LocalDensity.current
+            val room = LocalConfiguration.current.screenWidthDp / 376f
+            CompositionLocalProvider(LocalDensity provides Density(here.density * minOf(1f, room), minOf(here.fontScale, 1.2f))) {
+                Surface(Modifier.width(360.dp).safeDrawingPadding(), MaterialTheme.shapes.extraLarge, colours.card) {
+                    Column {
+                        DatePicker(state, Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()))
+                        Row(Modifier.fillMaxWidth().padding(8.dp), Arrangement.End) {
+                            TextButton(onClose) { Text(Words.CANCEL) }
+                            TextButton({ day = Instant.ofEpochMilli(state.selectedDateMillis!!).atZone(ZoneOffset.UTC).toLocalDate() }, enabled = state.selectedDateMillis != null) { Text(Words.NEXT_STEP) }
+                        }
+                    }
+                }
+            }
+        }
     } else {
         val state = rememberTimePickerState(start.hour, start.minute, is24Hour = true)
         val at = chosen.atTime(state.hour, state.minute).atZone(zone).toInstant()
@@ -61,7 +83,9 @@ fun PickTime(from: Instant?, zone: ZoneId, action: String, onClose: () -> Unit, 
             title = { Text(Words.dayHeading(chosen, today)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    TimePicker(state)
+                    // the clock face needs room that a small phone or large words don't leave
+                    val here = LocalConfiguration.current
+                    TextAtMost(1.2f) { if (here.fontScale > 1.3f || here.screenHeightDp < 600) TimeInput(state) else TimePicker(state) }
                     if (past) Text(Words.PAST, Modifier.padding(top = 4.dp), color = colours.problem)
                 }
             },

@@ -107,7 +107,7 @@ private fun Numbers(model: AppModel, channel: Channel) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             channel.analyticsDays.forEachIndexed { i, length ->
-                SegmentedButton(days == length, { days = length }, SegmentedButtonDefaults.itemShape(i, channel.analyticsDays.size)) { Text(Words.days(length)) }
+                SegmentedButton(days == length, { days = length }, SegmentedButtonDefaults.itemShape(i, channel.analyticsDays.size)) { TextAtMost(1.2f) { Text(Words.days(length)) } }
             }
         }
         if (model.isTest(channel.identifier)) Note(Words.MADE_UP)
@@ -119,7 +119,8 @@ private fun Numbers(model: AppModel, channel: Channel) {
                 shown.forEach { metric ->
                     Card(Modifier.weight(1f).widthIn(min = 150.dp).semantics(mergeDescendants = true) { }) {
                         Text(metric.label, style = MaterialTheme.typography.bodySmall, color = colours.muted)
-                        Text(Words.number(metric.total!!), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.headlineSmall)
+                        Text(Words.number(metric), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.headlineSmall)
+                        metric.change?.let { Text(Words.change(it, days), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall) }
                         if (!metric.notDaily && metric.days.size > 2) Line(metric.days.map { it.second })
                     }
                 }

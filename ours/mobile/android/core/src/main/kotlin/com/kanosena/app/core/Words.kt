@@ -154,6 +154,18 @@ object Words {
         else -> "%,.1f".format(java.util.Locale.UK, value)
     }
 
+    /** A 0 to 1 share, or a number that already is per cent, is shown as one. */
+    fun number(metric: Metric): String {
+        val value = metric.total ?: return "–"
+        val percent = if (metric.ratio) value * 100 else if (metric.average) value else return number(value)
+        return "%,.1f".format(java.util.Locale.UK, percent).removeSuffix(".0") + "%"
+    }
+    fun change(percent: Int, days: Int) = when {
+        percent == 0 -> "Same as the $days days before"
+        percent > 0 -> "Up $percent% on the $days days before"
+        else -> "Down ${-percent}% on the $days days before"
+    }
+
     fun insight(group: InsightGroup) = "Best so far: ${group.label}"
     fun notEnough(performance: Performance) =
         "We'll say what works once ${performance.minPosts} posts have results. So far: ${performance.measuredPosts}."
@@ -312,8 +324,11 @@ object Words {
     const val NOW_TITLE = "Post it now?"
     fun nowText(labels: List<String>) = "It goes out straight away to ${listed(labels)}."
     const val DELETE_TITLE = "Delete this post?"
-    fun deleteText(label: String, repeats: Boolean) =
-        "It won't go out to $label${if (repeats) ", now or on any later date" else ""}. You can't undo this."
+    fun deleteText(label: String, repeats: Boolean, sent: Boolean) = when {
+        sent && repeats -> "It won't go out again on any later date. What has gone out stays on $label."
+        sent -> "This only removes it from Kanosena. It stays on $label."
+        else -> "It won't go out to $label${if (repeats) ", now or on any later date" else ""}. You can't undo this."
+    }
 
     /** "Facebook, Instagram and Threads" */
     fun listed(names: List<String>) = if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString() + " and " + names.last()
@@ -395,7 +410,9 @@ object Words {
     const val NOTICES = "Notifications"
     const val NO_NOTICES = "No news"
     const val NO_NOTICES_TEXT = "We'll tell you here when a post goes out, or doesn't."
-    fun notice(content: String) = readable(content).trim()
+    /** Without the web addresses in it, as the server does for a lock screen. */
+    fun notice(content: String) =
+        readable(content.replace(Regex("(?i)\\s*(?:\\bat\\s+)?https?://[^\\s<\"]+"), "")).replace(Regex("\\s+"), " ").trim()
     const val NEWS = "Tell me when"
     const val NEWS_FAILED = "A post didn't go out"
     const val NEWS_SENT = "A post went out"
