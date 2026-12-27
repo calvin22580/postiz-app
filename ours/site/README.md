@@ -324,6 +324,16 @@ sign-up label, so release the app with that label before an advert runs
 (`ours/docs/signup-source.md`). An advert must say the same thing as its page,
 with the price and the card.
 
+The ChatGPT page opens on a box for one of the visitor's own posts
+(`public/start.js`). It takes one post at a time, as the app does: change that,
+its question and its test when the app takes a pasted week. Their words are never
+stored or sent. Without the script the page is whole and only the box is left
+out. The box must not look like a ChatGPT chat (OpenAI's advert rules).
+The pictures in `public/app-screens/` are phone screens cut from the café advert's
+film, recorded in the real app on 27/12/2026 with a made-up business. Take them
+again when the app's post box changes. Don't use a film here: Workers static
+assets ignore range requests, and Safari needs those to play one.
+
 ## Company pages (About us, Connected accounts, Updates)
 
 `public/about/`, `public/connected-accounts/` and `public/updates/` are built

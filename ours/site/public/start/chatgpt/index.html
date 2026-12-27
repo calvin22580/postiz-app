@@ -93,24 +93,25 @@
         <a class="btn" href="#pricing">Start a 7-day trial for £0</a>
       </div>
       <p class="small">Free for 7 days, then from £29 a month unless you cancel. Card needed to start.</p>
+      <p class="small">You need a Facebook Page, not only a personal profile. A Page is free to set up.</p>
     </div>
     <div class="panel"><div class="paste" id="try">
-        <div class="words">
+        <div class="words" hidden>
           <label for="words">Paste one of your posts</label>
-          <textarea id="words" rows="3" maxlength="2200" autocomplete="off" placeholder="Paste it here, or type a few words" aria-describedby="said"></textarea>
+          <textarea id="words" rows="3" autocomplete="off" placeholder="Paste it here, or type a few words" aria-describedby="said"></textarea>
           <fieldset><legend>Day</legend><label><input type="radio" name="day" value="0"><span aria-hidden="true">Mon</span><span class="full">Monday</span></label><label><input type="radio" name="day" value="1" checked><span aria-hidden="true">Tue</span><span class="full">Tuesday</span></label><label><input type="radio" name="day" value="2"><span aria-hidden="true">Wed</span><span class="full">Wednesday</span></label><label><input type="radio" name="day" value="3"><span aria-hidden="true">Thu</span><span class="full">Thursday</span></label><label><input type="radio" name="day" value="4"><span aria-hidden="true">Fri</span><span class="full">Friday</span></label><label><input type="radio" name="day" value="5"><span aria-hidden="true">Sat</span><span class="full">Saturday</span></label><label><input type="radio" name="day" value="6"><span aria-hidden="true">Sun</span><span class="full">Sunday</span></label></fieldset>
           <div class="row"><label for="time">Time</label><input id="time" type="time" value="12:00" required><button class="btn" id="put">Add to week</button></div>
           <p class="cap" id="said" role="status"></p>
           <p class="cap" id="next" hidden><a href="#pricing">See the price and free trial</a></p>
         </div>
-        <ol class="week" id="week" aria-label="The week">
-          <li><b>Mon</b><ul><li><img class="photo" src="/photos/buns.webp" width="840" height="600" alt=""><p><span>08:00 <img src="/platforms/large/facebook.png" width="18" height="18" alt="Facebook"><img src="/platforms/large/instagram.png" width="18" height="18" alt="Instagram"></span> Cinnamon buns are back from today. Grab one with your coffee on the way in.</p></li></ul></li>
-          <li><b>Tue</b><ul></ul></li>
-          <li><b>Wed</b><ul></ul></li>
-          <li><b>Thu</b><ul></ul></li>
-          <li><b>Fri</b><ul><li><img class="photo" src="/photos/evening.webp" width="840" height="600" alt=""><p><span>17:00 <img src="/platforms/large/facebook.png" width="18" height="18" alt="Facebook"><img src="/platforms/large/instagram.png" width="18" height="18" alt="Instagram"></span> We’re open until 9pm every Friday. Come and start the weekend with us.</p></li></ul></li>
-          <li><b>Sat</b><ul></ul></li>
-          <li><b>Sun</b><ul></ul></li>
+        <ol class="week" id="week" role="list" aria-label="The week">
+          <li><b>Mon</b><ul role="list"><li><img class="photo" src="/photos/buns.webp" width="840" height="600" alt=""><p><span>08:00 <img src="/platforms/large/facebook.png" width="18" height="18" alt="Facebook"><img src="/platforms/large/instagram.png" width="18" height="18" alt="Instagram"></span> Cinnamon buns are back from today. Grab one with your coffee on the way in.</p></li></ul></li>
+          <li><b>Tue</b><ul role="list"></ul></li>
+          <li><b>Wed</b><ul role="list"></ul></li>
+          <li><b>Thu</b><ul role="list"></ul></li>
+          <li><b>Fri</b><ul role="list"><li><img class="photo" src="/photos/evening.webp" width="840" height="600" alt=""><p><span>17:00 <img src="/platforms/large/facebook.png" width="18" height="18" alt="Facebook"><img src="/platforms/large/instagram.png" width="18" height="18" alt="Instagram"></span> We’re open until 9pm every Friday. Come and start the weekend with us.</p></li></ul></li>
+          <li><b>Sat</b><ul role="list"></ul></li>
+          <li><b>Sun</b><ul role="list"></ul></li>
         </ol>
         <p class="cap">Example posts for a made-up business. Simulation only. Nothing leaves this page.</p>
       </div></div>
@@ -122,17 +123,12 @@
         <h2>Three steps, <span class="hl">one sitting</span></h2>
         <p>It works in your web browser, on a computer or a phone. Once a post is scheduled you can close it and get on with your day.</p>
       </div>
-      <div class="filmed">
-        <ol class="ideas numbered" role="list">
-        <li><h3>Check the words</h3><p>Read each post as a customer would. Put right any price, date or claim before you use it.</p></li>
-        <li><h3>Paste and add photos</h3><p>Connect your accounts under Add Channel. Then choose Create Post, tick where it’s going, paste your words and add a photo.</p></li>
-        <li><h3>Pick the times</h3><p>Check the preview, choose a day and time, then Schedule (on a phone, press Post first). You can change or cancel a post until it goes out.</p></li>
+      <ol class="ideas drawn shown" role="list">
+        <li><h3>Check the words</h3><p>Read each post as a customer would. Put right any price, date or claim before you use it.</p><div><img src="/app-screens/words.webp" width="526" height="440" loading="lazy" alt="A new post in Kanosena with its words typed in, for Facebook and Instagram"></div></li>
+        <li><h3>Paste and add photos</h3><p>Connect your accounts under Add Channel. Then choose Create Post, tick where it’s going, paste your words and add a photo.</p><div><img src="/app-screens/photos.webp" width="526" height="440" loading="lazy" alt="Kanosena’s media library, with photos to choose from"></div></li>
+        <li><h3>Pick the times</h3><p>Check the preview, choose a day and time, then Schedule (on a phone, press Post first). You can change or cancel a post until it goes out.</p><div><img src="/app-screens/schedule.webp" width="526" height="440" loading="lazy" alt="The post with its photo, set for 10 February at 09:00, and the Schedule button"></div></li>
       </ol>
-        <figure>
-          <video controls muted playsinline preload="none" poster="/films/schedule-a-post.webp" width="526" height="1138" aria-label="A post being written, given a photo and scheduled in Kanosena on a phone. There is no sound."><source src="/films/schedule-a-post.mp4" type="video/mp4"></video>
-          <figcaption>Real app, speeded up. Example business.</figcaption>
-        </figure>
-      </div>
+      <p class="fine">Real app, on a phone. Example business.</p>
     </div>
   </section>
 
@@ -184,6 +180,7 @@
         <p><b>For 7 days:</b> schedule your own posts to your own accounts. Every new business can start one free trial.</p>
         <p><b>After that:</b> when your trial ends, we automatically charge your card for the plan you chose, then every month or year until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.</p>
         <p><b>Not for you?</b> Cancel within 14 days of your first payment and we refund it in full. We email you a reminder before that payment, and an earlier one too if you pay by the year. Each yearly renewal gets the same 14 days. It’s all in our <a href="/terms/#fees">terms</a>.</p>
+        <p><b>Before you start:</b> you need a Facebook Page, not only a personal profile. A Page is free to set up.</p>
         <p class="guide-link"><a class="btn" href="https://app.kanosena.com/auth/trial?from=ad-chatgpt-a">Start a 7-day trial for £0</a></p>
         <p class="fine">7-day free trial, then from £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.</p>
         <p class="fine">Disabled channels still count towards your plan’s limit. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:support@kanosena.com">email us</a>.</p>
@@ -200,6 +197,7 @@
         <details><summary>Can’t I do this for free?</summary><p>For Facebook and Instagram, yes, with Meta’s own Business Suite. Kanosena is for when you’d rather have one simple calendar, or you post in more places than those two.</p></details>
         <details><summary>Will anything go out without me?</summary><p>No. Only the posts you schedule go out, at the times you picked. You can change or cancel each one until then.</p></details>
         <details><summary>What if a post doesn’t go out?</summary><p>If a post fails, or we can’t confirm it went out, we normally email you and leave a note in Kanosena.</p></details>
+        <details><summary>What happens when my trial ends?</summary><p>When your trial ends, we automatically charge your card for the plan you chose, then every month or year until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged. After a cancelled trial ends, you can’t schedule new posts. Queued posts may still go out unless you cancel them.</p></details>
         <details><summary>Who runs Kanosena?</summary><p>Steady Lamp Ltd, a company registered in England and Wales, number 17533499. We’re small and new. Email support@kanosena.com and we’ll help.</p></details>
       </div>
     </div>

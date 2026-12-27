@@ -9,15 +9,23 @@
   const names = days.map(day => day.parentNode.querySelector('.full').textContent);
   const card = get('week').querySelector('ul li');
 
-  words.oninput = () => words.removeAttribute('aria-invalid');
+  const refuse = message => {
+    words.setAttribute('aria-invalid', 'true');
+    said.textContent = message;
+    words.focus();
+  };
+  // A whole week from a chat: several parts, each starting with a day or a number.
+  const several = copy => copy.length > 2200
+    || copy.split(/\n\s*\n/).filter(part => /^\W*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|(?:day|post)\s*\d|\d\W*[.):])/i.test(part)).length > 1;
+
+  words.oninput = () => {
+    if (words.hasAttribute('aria-invalid')) said.textContent = '';
+    words.removeAttribute('aria-invalid');
+  };
   get('put').onclick = () => {
     const copy = words.value.trim();
-    if (!copy) {
-      words.setAttribute('aria-invalid', 'true');
-      said.textContent = 'Add some text for your post.';
-      words.focus();
-      return;
-    }
+    if (!copy) return refuse('Add some text for your post.');
+    if (several(copy)) return refuse('That looks like more than one post. You add them one at a time, so try the first.');
     if (!get('time').reportValidity()) return;
     const day = days.findIndex(({ checked }) => checked);
     const time = get('time').value;
@@ -35,19 +43,9 @@
     post.scrollIntoView?.({ block: 'nearest' });
     words.value = '';
     get('put').textContent = 'Add another';
-    // The next one goes on the next free day.
-    const free = rows.findIndex((row, at) => at > day && !row.children.length);
-    if (free > 0) days[free].checked = true;
+    // The next one goes on the next free day, or the next day once they all have a post.
+    const order = rows.map((_, at) => (day + 1 + at) % 7);
+    days[order.find(at => !rows[at].children.length) ?? order[0]].checked = true;
   };
-
-  // The film plays once when it comes into view, unless the visitor's device asks for less motion.
-  const film = document.querySelector('video');
-  if (film && window.IntersectionObserver && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
-    const seen = new IntersectionObserver(([{ isIntersecting }]) => {
-      if (!isIntersecting) return;
-      seen.disconnect();
-      film.play().catch(() => {});
-    }, { threshold: .5 });
-    seen.observe(film);
-  }
+  words.closest('.words').hidden = false;
 })();

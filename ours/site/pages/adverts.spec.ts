@@ -87,6 +87,16 @@ it('puts a visitor’s own post in the week, and keeps their words on the page',
   expect(get('said').textContent).toBe('Add some text for your post.');
   expect(words.getAttribute('aria-invalid')).toBe('true');
 
+  words.dispatchEvent(new Event('input'));
+  expect(get('said').textContent).toBe('');
+  // a whole week at once isn't something the app takes yet, so the page says so
+  for (const week of ['Here’s a week:\n\n**Monday:** Buns\n\n**Tuesday:** Soup', '1. Buns\n\n2. Soup', 'a'.repeat(2201)]) {
+    words.value = week;
+    get('put').click();
+    expect(get('said').textContent).toContain('one at a time');
+  }
+  expect(day(1)).toHaveLength(0);
+
   words.value = '  <b>Soup</b> is on from today  ';
   get('put').click();
   expect(day(1)).toHaveLength(1);
@@ -96,7 +106,13 @@ it('puts a visitor’s own post in the week, and keeps their words on the page',
   expect(words.value).toBe('');
 
   // the next one is offered the next free day, and a full day stays in order
-  expect(document.querySelector<HTMLInputElement>('[name=day]:checked')!.value).toBe('2');
+  const next = () => document.querySelector<HTMLInputElement>('[name=day]:checked')!.value;
+  expect(next()).toBe('2');
+  for (const then of ['3', '5', '6', '0']) {
+    words.value = 'Open until 5pm';
+    get('put').click();
+    expect(next()).toBe(then);
+  }
   document.querySelectorAll<HTMLInputElement>('[name=day]')[4].checked = true;
   for (const at of ['18:30', '09:00']) {
     words.value = 'At ' + at;
@@ -107,11 +123,10 @@ it('puts a visitor’s own post in the week, and keeps their words on the page',
   expect([...day(4)].map((post) => post.textContent!.trim().slice(0, 5))).toEqual(['09:00', '17:00', '18:30']);
 });
 
-it('ships the film it shows', () => {
+it('is complete without its script, and says early who can use it', () => {
   const page = html(START_PATH + 'chatgpt/');
-  for (const file of [page.querySelector('video')!.getAttribute('poster')!, page.querySelector('video source')!.getAttribute('src')!]) {
-    expect(existsSync(join(root, file)), file).toBe(true);
-  }
+  expect(page.querySelector('.words')!.hasAttribute('hidden')).toBe(true);
+  for (const part of ['.hero .top', '#pricing']) expect(page.querySelector(part)!.textContent!.toLowerCase(), part).toContain('you need a facebook page');
 });
 
 it('keeps them out of search, the sitemap and our other pages', () => {

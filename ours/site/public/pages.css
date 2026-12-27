@@ -133,11 +133,13 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 .trio h3{margin-top:16px;font-size:22px;letter-spacing:-.022em}
 .trio p{margin-top:4px}
 
-/* the page our ChatGPT advert opens: a box for one post beside the week it goes in, and the app filmed */
+/* the page our ChatGPT advert opens: a box for one post beside the week it goes in, and the app's own screens */
 .paste{width:min(100%,560px);min-width:0;margin:0 auto;padding:clamp(16px,1.8vw,24px);border-radius:20px;background:#fff;box-shadow:0 24px 48px -28px rgba(18,18,18,.55)}
 .paste :focus-visible{outline-color:var(--k-violet)}
-/* Nothing to press without start.js. */
-@media (scripting:none){.words{display:none}}
+/* start.js shows the box. Its room is kept until that arrives. */
+@media (scripting:enabled){.words[hidden]{display:block!important;visibility:hidden}}
+/* On a phone the support button would cover the box. The email address is by the price. */
+@media (max-width:640px){body:has(.paste) .support{display:none}}
 .words>label{display:block;font-size:18px;font-weight:600;letter-spacing:-.015em}
 .words :is(textarea,[type=time]){font:inherit;color:inherit;border:1px solid var(--rule);border-radius:10px;background:#fff}
 .words textarea{display:block;width:100%;margin-top:10px;padding:12px 14px;line-height:1.45;resize:vertical}
@@ -164,14 +166,12 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 .week p{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .week p span{font-weight:600}
 .week p img{display:inline-block;width:16px;height:16px;margin-right:4px;border-radius:4px;vertical-align:-3px}
-.week .yours{padding:7px 10px;border-radius:8px;background:var(--k-butter)}
+.week .yours{scroll-margin-bottom:90px;padding:7px 10px;border-radius:8px;background:var(--k-butter)}
+.week .yours p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
 .paste .cap{margin-top:12px}
-.filmed{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(24px,4vw,60px);align-items:center}
-.filmed ol.ideas{grid-template-columns:minmax(0,1fr);gap:0}
-.filmed ol.ideas li{position:relative;padding:28px 0 28px 72px;border-top:1px solid var(--line);border-radius:0;background:none;box-shadow:none}
-.filmed ol.ideas h3::before{position:absolute;left:0;top:26px;margin:0}
-.filmed figure{padding:clamp(28px,3.4vw,48px) 24px 20px;border-radius:28px;background:var(--k-violet);color:#fff;text-align:center;font-size:14px}
-.filmed video{display:block;width:min(100%,290px);height:auto;margin:0 auto 16px;border:8px solid var(--k-ink);border-radius:44px;background:#fff}
+ol.shown li{padding-bottom:0}
+.shown li>div{margin-inline:-4px;padding:8px 8px 0;border-radius:36px 36px 0 0;background:var(--k-ink)}
+.shown img{width:100%;height:auto;border-radius:28px 28px 0 0}
 #trust .helps+.fine{margin-top:40px}
 .split>div>.tiers{margin-top:28px}
 
@@ -315,7 +315,7 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
   .logos.plain{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (max-width:640px){
-  ol.ideas,.helps,.helps:has(>li:nth-child(4):last-child),.accts dl,.trio,.filmed{grid-template-columns:minmax(0,1fr)}
+  ol.ideas,.helps,.helps:has(>li:nth-child(4):last-child),.accts dl,.trio{grid-template-columns:minmax(0,1fr)}
   .accts li{padding:26px 0}
   .accts img{top:26px}
   .accts dl{gap:14px;margin:18px 0 0}
