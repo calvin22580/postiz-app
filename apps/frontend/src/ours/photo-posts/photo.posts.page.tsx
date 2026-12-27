@@ -345,6 +345,15 @@ const AllPhotos: FC<{ post: PhotoBatchPost }> = ({ post }) => (
   </ul>
 );
 
+// The privacy policy and terms promise AI drafts are labelled. Example posts
+// say what they are above the list.
+const WrittenByAi: FC<{ batch: PhotoBatch }> = ({ batch }) =>
+  batch.demo ? null : (
+    <span className="text-[13px] font-[400] text-textItemBlur" data-testid="photo-posts-written-by-ai">
+      Written by AI
+    </span>
+  );
+
 const STATE: Partial<Record<PhotoBatchPost['channels'][number]['state'], string>> = {
   sent: 'Gone out',
   removed: 'Taken off your calendar',
@@ -371,7 +380,7 @@ const Words: FC<{ post: PhotoBatchPost }> = ({ post }) => (
   </ul>
 );
 
-const Scheduled: FC<{ post: PhotoBatchPost }> = ({ post }) => {
+const Scheduled: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post }) => {
   const [open, setOpen] = useState(false);
   const shown = [...post.channels].filter((c) => c.date).sort((a, b) => a.date!.localeCompare(b.date!))[0] || post.channels[0];
   const missed = post.channels.filter((c) => c.state === 'failed');
@@ -380,9 +389,12 @@ const Scheduled: FC<{ post: PhotoBatchPost }> = ({ post }) => {
       <div className="flex items-start gap-[14px]">
         <Photos post={post} />
         <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-[600]">
-            {shown?.date ? when(shown.date) : ''}
-            {shown && STATE[shown.state] ? `. ${STATE[shown.state]}` : ''}
+          <p className="flex flex-wrap items-baseline gap-x-[10px] text-[15px] font-[600]">
+            <span>
+              {shown?.date ? when(shown.date) : ''}
+              {shown && STATE[shown.state] ? `. ${STATE[shown.state]}` : ''}
+            </span>
+            <WrittenByAi batch={batch} />
           </p>
           {!open && <p className="line-clamp-2 text-[15px] leading-[1.45] [overflow-wrap:anywhere]">{shown?.text}</p>}
           {missed.length > 0 && !open && (
@@ -430,6 +442,7 @@ const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post
       <AllPhotos post={post} />
       {!question && post.channels[0]?.text && (
         <div>
+          <WrittenByAi batch={batch} />
           {open ? (
             <Words post={post} />
           ) : (
@@ -484,7 +497,7 @@ const SentAgain: FC<{ id: string; held: boolean }> = ({ id, held }) => {
       <>
         {data.posts
           .filter((p) => !!p.held === held)
-          .map((p) => (p.held ? <NeedsYou key={p.key} batch={data} post={p} /> : <Scheduled key={p.key} post={p} />))}
+          .map((p) => (p.held ? <NeedsYou key={p.key} batch={data} post={p} /> : <Scheduled key={p.key} batch={data} post={p} />))}
         {data.again.map((next) => (
           <SentAgain key={next} id={next} held={held} />
         ))}
@@ -527,7 +540,7 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
       {(scheduled.length > 0 || batch.again.length > 0) && (
         <ul className={panel} data-testid="photo-posts-scheduled">
           {scheduled.map((p) => (
-            <Scheduled key={p.key} post={p} />
+            <Scheduled key={p.key} batch={batch} post={p} />
           ))}
           {batch.again.map((id) => (
             <SentAgain key={id} id={id} held={false} />

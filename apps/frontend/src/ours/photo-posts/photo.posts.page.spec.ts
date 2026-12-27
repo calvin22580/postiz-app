@@ -333,6 +333,18 @@ describe('the batch', () => {
     expect(within(held).getByText('Words for ig')).toBeTruthy();
   });
 
+  it('says that AI wrote each post, but not for examples', async () => {
+    const face = post('p2', { held: { reason: 'Someone’s face can be seen.', question: false } });
+    server.batches['b-1'] = batch({ posts: [post('p1'), face] });
+    show();
+    expect(await screen.findAllByText('Written by AI')).toHaveLength(2);
+    cleanup();
+    server.batches['b-1'] = batch({ demo: true, posts: [post('p1'), face] });
+    show();
+    await screen.findByText('1 post is scheduled');
+    expect(screen.queryByText('Written by AI')).toBeNull();
+  });
+
   it('sends a photo it asked about again, with the owner’s words', async () => {
     const asked = post('p2', { channels: [], held: { reason: 'What is this fitting for?', question: true } });
     server.batches['b-1'] = batch({ posts: [post('p1'), asked] });
