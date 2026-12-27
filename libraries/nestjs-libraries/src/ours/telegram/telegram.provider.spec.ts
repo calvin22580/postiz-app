@@ -3,10 +3,12 @@
 import { inspect } from 'util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { bot, store, redis } = vi.hoisted(() => {
+const { bot, store, lists, redis } = vi.hoisted(() => {
   const store = new Map<string, string>();
+  const lists = new Map<string, string[]>();
   return {
     store,
+    lists,
     redis: {
       get: vi.fn(async (key: string) => store.get(key) ?? null),
       set: vi.fn(async (key: string, value: string, ...options: unknown[]) => {
@@ -14,7 +16,15 @@ const { bot, store, redis } = vi.hoisted(() => {
         store.set(key, value);
         return 'OK';
       }),
-      del: vi.fn(async (key: string) => Number(store.delete(key))),
+      del: vi.fn(async (key: string) => Number(store.delete(key) || lists.delete(key))),
+      rpush: vi.fn(async (key: string, value: string) => {
+        lists.set(key, [...(lists.get(key) || []), value]);
+      }),
+      lrange: vi.fn(async (key: string) => [...(lists.get(key) || [])]),
+      lrem: vi.fn(async (key: string, _: number, value: string) => {
+        lists.set(key, (lists.get(key) || []).filter((saved) => saved !== value));
+      }),
+      expire: vi.fn(),
     },
     bot: {
       getUpdates: vi.fn(), getChatMember: vi.fn(), getMe: vi.fn(), getChat: vi.fn(),
@@ -57,6 +67,7 @@ describe('Telegram connect', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     store.clear();
+    lists.clear();
     inbox = [];
     log.mockImplementation(() => undefined);
     error.mockImplementation(() => undefined);
@@ -190,6 +201,32 @@ describe('Telegram connect', () => {
     expect(await ask()).toEqual({});
     post(`/connect ${WORD}`, group, { from: { id: 7 } });
     expect(await ask()).toEqual({ chatId: group.id });
+  });
+
+  it('connects when a member and an administrator post the same code at once', async () => {
+    post(`/connect ${WORD}`, group, { from: { id: 5 } });
+    post(`/connect ${WORD}`, group, { from: { id: 7 } });
+    expect(await ask()).toEqual({ chatId: group.id });
+  });
+
+  it("keeps an administrator's code that comes in while a member's is still being checked", async () => {
+    post(`/connect ${WORD}`, group, { from: { id: 5 } });
+    let answer: (member: any) => void = () => undefined;
+    bot.getChatMember.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const slow = ask();
+    await vi.waitFor(() => expect(bot.getChatMember).toHaveBeenCalledTimes(1));
+    expect(await ask()).toEqual({});
+    post(`/connect ${WORD}`, group, { from: { id: 7 } });
+    await ask(OTHER); // another owner's screen reads the inbox
+    answer({ status: 'member' });
+    expect(await slow).toEqual({});
+    expect(await ask()).toEqual({ chatId: group.id });
+  });
+
+  it('forgets a code after an hour', async () => {
+    post(`/connect ${WORD}`);
+    await ask();
+    expect(redis.expire).toHaveBeenCalledWith(`telegramCodes:${WORD}`, 3600);
   });
 
   it('logs nothing from a chat', async () => {

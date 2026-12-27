@@ -16,7 +16,7 @@ const telegramBot = new TelegramBot(process.env.TELEGRAM_TOKEN!);
 
 const HOUR = 3600;
 const INBOX = 'telegramInbox';
-const codeKey = (word: string) => `telegramCode:${word}`;
+const codesKey = (word: string) => `telegramCodes:${word}`;
 // read by authenticate, under upstream's name
 const pairKey = (word: string) => `telegramPair:${word}`;
 
@@ -33,25 +33,23 @@ export class OursTelegramProvider extends TelegramProvider {
     if (paired) {
       return { chatId: Number(paired) };
     }
-    const saved = await ioRedis.get(codeKey(query.word));
-    if (!saved) {
-      return {};
+    // A member of a group may post the code before its administrator does.
+    for (const saved of await ioRedis.lrange(codesKey(query.word), 0, -1)) {
+      const code: Code = JSON.parse(saved);
+      const allowed = await this.mayConnect(code);
+      if (allowed === false) {
+        // only this message, as an administrator's may have come in since
+        await ioRedis.lrem(codesKey(query.word), 0, saved);
+      }
+      if (allowed) {
+        // Only the first answer posts in the chat. A phone that missed it asks again.
+        if (await ioRedis.set(pairKey(query.word), String(code.chat.id), 'EX', HOUR, 'NX')) {
+          await this.greet(code.chat.id, code.message_id);
+        }
+        return { chatId: code.chat.id };
+      }
     }
-
-    const code: Code = JSON.parse(saved);
-    const allowed = await this.mayConnect(code);
-    if (allowed === false) {
-      // so that an administrator can post the same code
-      await ioRedis.del(codeKey(query.word));
-    }
-    if (!allowed) {
-      return {};
-    }
-    // Only the first answer posts in the chat. A phone that missed it asks again.
-    if (await ioRedis.set(pairKey(query.word), String(code.chat.id), 'EX', HOUR, 'NX')) {
-      await this.greet(code.chat.id, code.message_id);
-    }
-    return { chatId: code.chat.id };
+    return {};
   }
 
   override async authenticate(params: { code: string; codeVerifier: string; refresh?: string }) {
@@ -60,7 +58,7 @@ export class OursTelegramProvider extends TelegramProvider {
       return 'No chat found';
     }
     await ioRedis.del(pairKey(params.codeVerifier));
-    await ioRedis.del(codeKey(params.codeVerifier));
+    await ioRedis.del(codesKey(params.codeVerifier));
 
     const chat = await telegramBot.getChat(chatId).catch((err): undefined => {
       console.log('Telegram connect: could not open the chat', failure(err));
@@ -149,7 +147,8 @@ export class OursTelegramProvider extends TelegramProvider {
       ...(message!.from ? { from: { id: message!.from.id } } : {}),
       ...(message!.sender_chat ? { sender_chat: { id: message!.sender_chat.id } } : {}),
     };
-    await ioRedis.set(codeKey(word), JSON.stringify(code), 'EX', HOUR, 'NX');
+    await ioRedis.rpush(codesKey(word), JSON.stringify(code));
+    await ioRedis.expire(codesKey(word), HOUR);
   }
 
   // Only its administrators can post in a channel. Anyone can write in a group.
