@@ -28,14 +28,16 @@ const { bot, store, lists, redis } = vi.hoisted(() => {
     },
     bot: {
       getUpdates: vi.fn(), getChatMember: vi.fn(), getMe: vi.fn(), getChat: vi.fn(),
-      getFileLink: vi.fn(), sendMessage: vi.fn(), deleteMessage: vi.fn(),
+      getFileLink: vi.fn(), sendMessage: vi.fn(), sendPhoto: vi.fn(), deleteMessage: vi.fn(),
     },
   };
 });
 vi.mock('node-telegram-bot-api', () => ({ default: class { constructor() { return bot; } } }));
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: redis }));
 
-import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import { IntegrationManager, socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
 import { OursTelegramProvider } from './telegram.provider';
 
@@ -290,6 +292,103 @@ describe('Telegram connect', () => {
     bot.getChat.mockResolvedValue({ ...channel, title: 'Bakery', photo: { big_file_id: 'file' } });
     bot.getFileLink.mockRejectedValue(refused(400));
     expect(await provider.authenticate({ code: 'x', codeVerifier: WORD })).toMatchObject({ picture: '' });
+  });
+});
+
+describe('Telegram limits, checked as a post is scheduled', () => {
+  const provider = new OursTelegramProvider();
+  const photo = { path: 'https://media.example/photo.jpeg' };
+  const video = { path: 'https://media.example/video.mp4' };
+  const check = (...parts: { content: string; image: { path: string }[] }[]) =>
+    provider.checkValidity(parts.map((part) => part.image), {}, [], parts);
+  const sizes = (bytes: Record<string, number | undefined>) =>
+    vi.stubGlobal('fetch', vi.fn(async (path: string) =>
+      bytes[path] ? new Response(null, { headers: { 'content-length': String(bytes[path]) } }) : new Response(null, { status: 404 })
+    ));
+
+  beforeEach(() => {
+    vi.stubEnv('STORAGE_PROVIDER', 'cloudflare');
+    sizes({ [photo.path]: 900_000, [video.path]: 4_000_000 });
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('takes 1,024 characters with a picture or video, and more without', async () => {
+    expect(await check({ content: `<p>${'a'.repeat(1024)}</p>`, image: [photo] })).toBe(true);
+    expect(await check({ content: `<p>${'a'.repeat(1025)}</p>`, image: [photo] })).toBe(
+      'Telegram allows up to 1,024 characters with a picture or video, and this post has 1,025. Shorten it, or take the picture or video out.'
+    );
+    expect(await check({ content: `<p>${'a'.repeat(1025)}</p>`, image: [video, photo] })).toContain('this post has 1,025');
+    expect(await check({ content: `<p>${'a'.repeat(4000)}</p>`, image: [] })).toBe(true);
+  });
+
+  // the check that the editor, the public API and the assistants all make
+  it('is told the words by upstream’s own validation', async () => {
+    const channel = { id: 'channel', name: 'Bakery', providerIdentifier: 'telegram' };
+    const posts = new PostsService(
+      null as never, new IntegrationManager(), { getIntegrationById: async () => channel } as never,
+      null as never, null as never, null as never, null as never, null as never, null as never
+    );
+    const [found] = await posts.validatePosts('org', [
+      { integration: { id: 'channel' }, value: [{ content: `<p>${'a'.repeat(1025)}</p>`, image: [photo] }] },
+    ]);
+    expect(found).toMatchObject({ tooLong: false, errors: expect.stringContaining('this post has 1,025') });
+  });
+
+  it('checks every reply that has a picture', async () => {
+    const short = { content: '<p>Hello</p>', image: [photo] };
+    const long = `<p>${'a'.repeat(1100)}</p>`;
+    expect(await check(short, { content: long, image: [] })).toBe(true);
+    expect(await check(short, { content: long, image: [] }, { content: long, image: [photo] })).toContain('reply 2 has 1,100');
+  });
+
+  // What upstream really hands to Telegram, less the tags that it reads.
+  it.each([
+    ['formatting', '<p>Fish &amp; <strong>chips</strong> <u>today</u></p><p></p><p>5 &lt; 6 &quot;now&quot;</p>'],
+    ['breaks and lists', '<p>One<br>two</p><ul><li><p>three</p></li><li><p>four</p></li></ul><h1>Five</h1>'],
+    ['a link', '<p>See <a href="https://example.com/a?b=1&amp;c=2">our menu</a> 🎉</p>'],
+    ['plain words', 'No tags\nat all & a 5 > 4'],
+  ])('counts what is sent, not the raw text: %s', async (_, part) => {
+    const content = part + `<p>${'a'.repeat(1100)}</p>`.slice(part.includes('<p>') ? 0 : 3, part.includes('<p>') ? undefined : -4);
+    bot.sendPhoto.mockResolvedValue({ message_id: 9 });
+    const message = stripHtmlValidation(provider.editor, content, true, false, !/<\/?[a-z][\s\S]*>/i.test(content));
+    await provider.post('bakery', '-1001234', [{ id: 'post', message, settings: {}, media: [photo] }] as any);
+    const { caption } = bot.sendPhoto.mock.lastCall![2];
+    const length = caption.replace(/<\/?[bup]>/g, '').trim().length;
+    expect(await check({ content, image: [photo] })).toContain(`this post has ${length.toLocaleString('en-GB')}.`);
+  });
+
+  it('refuses a video or picture that Telegram would not fetch', async () => {
+    sizes({ [photo.path]: 5_000_000, [video.path]: 20_000_000 });
+    expect(await check({ content: '', image: [photo, video] })).toBe(true);
+    sizes({ [photo.path]: 900_000, [video.path]: 34_200_000 });
+    expect(await check({ content: '', image: [photo] }, { content: '', image: [video] })).toBe(
+      'Telegram can’t take a video over 20 MB, and reply 1 has one of 34.2 MB. Choose a smaller one.'
+    );
+    sizes({ [photo.path]: 5_000_001 });
+    expect(await check({ content: '', image: [photo] })).toBe(
+      'Telegram can’t take a picture over 5 MB, and this post has one of 5.1 MB. Choose a smaller one.'
+    );
+  });
+
+  it('leaves the size alone when files are uploaded from our own disk', async () => {
+    vi.stubEnv('STORAGE_PROVIDER', 'local');
+    sizes({ [video.path]: 34_200_000 });
+    expect(await check({ content: '', image: [video] })).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('never stops a post because a size could not be read', async () => {
+    sizes({});
+    expect(await check({ content: 'Hello', image: [video] })).toBe(true);
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
+    const waiting = check({ content: 'Hello', image: [video] });
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await waiting).toBe(true);
+    vi.useRealTimers();
   });
 });
 
