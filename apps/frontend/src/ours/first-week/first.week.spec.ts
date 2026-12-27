@@ -2,10 +2,11 @@
 // OURS (2026-12-22): the guided first week's screens: the starter posts, the
 // way back after connecting a channel, the footer line and the questions.
 import { createElement } from 'react';
-import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { missingFields, starterContent, starterLines, STARTERS } from './first.week.content';
+import { FirstWeekPage } from './first.week.page';
 import { FirstWeekPrompt } from './first.week.prompt';
 import { rememberConnect, useFirstWeekArrival } from './first.week.return';
 import { StopReminders } from './stop.reminders';
@@ -15,11 +16,21 @@ const router = { push: vi.fn(), replace: vi.fn() };
 const request = vi.fn();
 const toast = vi.fn();
 const state = { role: 'SUPERADMIN', path: '/launches' };
-vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => state.path }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => router, usePathname: () => state.path, useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: toast }) }));
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
   useUser: () => ({ orgId: 'org-1', role: state.role }),
+}));
+// the page's editor, opened by the test itself
+const modal = { openModal: vi.fn(), closeAll: vi.fn() };
+vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({ useModals: () => modal }));
+vi.mock('@gitroom/frontend/components/new-launch/add.edit.modal', () => ({ AddEditModal: () => null }));
+vi.mock('@gitroom/frontend/components/launches/add.provider.component', () => ({ AddProviderComponent: () => null, CustomVariables: () => null }));
+vi.mock('@gitroom/frontend/components/launches/helpers/use.integration.list', () => ({
+  useIntegrationList: () => ({ data: [{ id: 'page-1' }], mutate: vi.fn() }),
 }));
 
 const overview = (over = {}) => ({
@@ -97,6 +108,50 @@ describe('coming back to the calendar', () => {
     state.role = 'ADMIN';
     expect(arrive('onboarding=true').result.current.get('onboarding')).toBe('true');
     expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe('after the editor', () => {
+  const server = { scheduled: false };
+  // the first post's editor, as the page opened it
+  const editor = async () => {
+    server.scheduled = false;
+    state.path = '/first-week';
+    request.mockImplementation(async (path: string) => Response.json(path === '/posts/find-slot'
+      ? { date: '2026-12-28T09:00:00' }
+      : overview({
+        steps: { trial: true, channel: true, post: server.scheduled, published: false, week: false },
+        channels: [{ id: 'page-1', name: 'Shop', identifier: 'facebook', state: 'ready' }],
+      })));
+    render(createElement(FirstWeekPage), { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: 'Start with an empty post' }));
+    await waitFor(() => expect(modal.openModal).toHaveBeenCalled());
+    return modal.openModal.mock.calls[0][0].children.props;
+  };
+  const done = () => screen.getByTestId('first-week-step-3').dataset.done;
+
+  it('moves on once the post is scheduled', async () => {
+    const { mutate, onClose } = await editor();
+    server.scheduled = true;
+    act(() => { mutate(); onClose(); });
+    await waitFor(() => expect(document.activeElement?.id).toBe('first-week-4'));
+    expect(done()).toBe('true');
+  });
+  it('stays on the first post when the save was never confirmed and isn’t there', async () => {
+    const { mutate, onClose } = await editor();
+    act(() => mutate());
+    act(() => onClose());
+    await waitFor(() => expect(document.activeElement?.id).toBe('first-week-3'));
+    expect(done()).toBe('false');
+  });
+  it('shows a post whose answer came after the editor closed', async () => {
+    const { mutate, onClose } = await editor();
+    act(() => mutate());
+    act(() => onClose());
+    await waitFor(() => expect(document.activeElement?.id).toBe('first-week-3'));
+    server.scheduled = true;
+    act(() => mutate());
+    await waitFor(() => expect(done()).toBe('true'));
   });
 });
 
