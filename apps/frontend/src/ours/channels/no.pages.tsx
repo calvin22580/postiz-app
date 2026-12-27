@@ -4,6 +4,7 @@
 // The words for each platform are in CHANNEL_NEEDS; a platform without any
 // keeps upstream's message (the children).
 import { FC, ReactNode, useEffect, useRef, useState } from 'react';
+import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { Button } from '@gitroom/react/form/button';
 import { useIntegration } from '@gitroom/frontend/components/launches/helpers/use.integration';
@@ -19,20 +20,34 @@ const removeUnfinished = async (fetch: ReturnType<typeof useFetch>, id: string, 
   await fetch(`/ours/unfinished-channels/${id}`, { method: 'DELETE', signal }).catch(() => null);
 };
 
+// The channel's id can come from the address (Calendar's ?continue=), so it may
+// be another business's, where our sign-in would add the Page to this one. The
+// page around this has nearly always loaded the list already.
+const useOwnChannel = (id?: string) => {
+  const fetch = useFetch();
+  const { data } = useSWR(
+    id ? '/integrations/list' : null,
+    async (path: string) => (await (await fetch(path)).json()).integrations,
+    { revalidateOnFocus: false, revalidateOnReconnect: false, revalidateIfStale: false }
+  );
+  return Array.isArray(data) && data.some((channel: { id: string }) => channel.id === id);
+};
+
 export const NoPages: FC<{
   // the list didn't load, so we can't say there is nothing in it
   failed: boolean;
-  // signed in, and the channel is in the business they are using (false for a
-  // moment while that loads); never true
-  // through a connect link, which may be for someone else's business
+  // signed in, and not here through a connect link, which may be for someone
+  // else's business
   retry: boolean;
   onBack?: () => void;
   children: ReactNode;
-}> = ({ failed, retry, onBack, children }) => {
+}> = ({ failed, retry: signedIn, onBack, children }) => {
   const { integration } = useIntegration();
   const fetch = useFetch();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
+  // busy or not, once pressed it stays: pressing it removes the channel
+  const retry = useOwnChannel(signedIn ? integration?.id : undefined) || busy || problem;
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const needs = CHANNEL_NEEDS[integration?.identifier || ''];
