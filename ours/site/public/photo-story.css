@@ -1,13 +1,16 @@
 /* OURS (2026-12-27): the photos story on the homepage. Linked only when it is built with --photos on. */
 .hero{padding-top:clamp(30px,3.4vw,52px)}
-.hero h1{font-size:clamp(42px,6.6vw,96px)}
+.hero h1{font-size:clamp(42px,5.9vw,86px)}
 .hero h1 i{display:inline-block;font-style:normal}
 .hero .lede{max-width:45em;margin-top:22px}
 .hero .start{margin-top:26px}
+.hero .small{text-wrap:balance}
 .hero .trade{vertical-align:bottom}
 .trade .job{display:none;align-items:baseline;gap:.16em;font-style:normal}
 .trade .job img{align-self:center;width:1.28em;height:.86em;border-radius:.2em;object-fit:cover}
-.desk.job{display:none}
+.desk.job,.hero:has(.picks :checked) .everyone{display:none}
+.trade .everyone{font-style:normal}
+.hero:not(:has(.picks :checked)) .desk:nth-of-type(1),
 .hero:has(.picks label:nth-of-type(1) :checked) .job:nth-of-type(1),
 .hero:has(.picks label:nth-of-type(2) :checked) .job:nth-of-type(2),
 .hero:has(.picks label:nth-of-type(3) :checked) .job:nth-of-type(3),
@@ -20,7 +23,7 @@
 .picks input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .picks span{display:grid;place-items:center;min-height:44px;padding:0 17px;border-radius:10px;font-size:16px;font-weight:500}
 .picks label:hover span{background:rgba(255,255,255,.1)}
-.picks label :checked+span{background:var(--k-butter);color:var(--k-ink)}
+.picks:not(:has(:checked)) label:first-of-type span,.picks label :checked+span{background:var(--k-butter);color:var(--k-ink)}
 .picks :focus-visible+span{outline:3px solid #fff;outline-offset:2px}
 .story h2{font-size:22px;line-height:1.2;letter-spacing:-.025em}
 .story .desk{grid-template-columns:minmax(0,.62fr) minmax(0,1fr)}
@@ -39,8 +42,8 @@
 .pile::after{content:"";position:absolute;z-index:1;right:-25px;top:50%;width:50px;height:50px;border-radius:50%;background:var(--k-butter) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke='%23121212' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12h16M13 5l7 7-7 7'/%3E%3C/svg%3E") center no-repeat}
 .lined{display:flex;flex-direction:column;padding:26px 28px 28px 44px}
 .lined ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;flex:1;margin:18px 0}
-.lined li{border-radius:14px;overflow:hidden;background:#fff;box-shadow:var(--card)}
-.lined li>img{width:100%;height:auto;aspect-ratio:1;object-fit:cover}
+.lined li{display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:#fff;box-shadow:var(--card)}
+.lined li>img{order:1;width:100%;height:auto;margin-top:auto;aspect-ratio:1;object-fit:cover}
 .lined li p{padding:0 13px 14px;font-size:15px;line-height:1.42}
 .lined .slot{display:flex;align-items:center;gap:5px;padding:12px 13px 7px;font-size:14px;color:var(--muted)}
 .slot b{color:var(--k-ink)}
@@ -102,14 +105,18 @@
   @keyframes drop{from{opacity:0;translate:0 18px}}
 }
 /* A browser too old for :has() shows the plumber. */
-@supports not selector(:has(*)){.job:first-of-type{display:grid!important}.picks{display:none}}
+@supports not selector(:has(*)){.desk:first-of-type{display:grid!important}.picks{display:none}}
 
 @media (max-width:1180px){.lined ol{grid-template-columns:repeat(2,minmax(0,1fr))}.lined li>img{aspect-ratio:16/10}}
 @media (max-width:920px){
   .hero .story{margin-inline:12px;padding-inline:12px}
   .story .desk{grid-template-columns:minmax(0,1fr)}
   .pile{padding:22px 18px 40px}
-  .pile>div{min-height:0;aspect-ratio:1.12}
+  .pile>div{display:flex;gap:6px;min-height:0;margin:14px 0 16px}
+  .pile p:nth-child(n){position:relative;inset:auto;flex:1;width:auto;padding:0;border-radius:10px;overflow:hidden;box-shadow:none;rotate:none}
+  .pile p>img{aspect-ratio:1;border-radius:0}
+  .pile p:nth-child(n) i{right:4px;bottom:4px;left:auto;width:22px;height:22px}
+  .pile i svg{width:12px}
   .pile::after{right:50%;top:auto;bottom:-25px;translate:50%;rotate:90deg}
   .lined{padding:42px 18px 20px}
   /* One row to swipe, with the next card showing at the edge. */
@@ -123,7 +130,7 @@
   #calendar-to-try .trade{justify-content:start}
   .lined ol{grid-template-columns:minmax(0,1fr);gap:12px}
   .lined li{display:grid;grid-template-columns:104px minmax(0,1fr);grid-template-rows:auto 1fr}
-  .lined li>img{grid-row:1/3;height:100%;aspect-ratio:auto}
+  .lined li>img{order:0;grid-row:1/3;height:100%;margin:0;aspect-ratio:auto}
   .held{flex-wrap:wrap}
   .held u{margin-left:78px}
 }

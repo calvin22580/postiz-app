@@ -22,23 +22,23 @@ const jobs = [
     ['sink', 'Hands tightening a pipe under a sink', 'Under the sink, where the real work happens. Got a drip? Send us a message.'],
     ['tools', 'Spanners and pliers on a workbench', 'Every spanner has its day. Which one can’t you do without?'],
   ] },
-  { word: 'builders', business: 'Example Builders', held: 'builders-2', posts: [
-    ['frame', 'A new timber roof frame', 'The roof frame is up. You can finally see the shape of it.'],
-    ['builders-1', 'A trench ready for foundations', 'The bit nobody sees once it’s finished: the trench, dug and shuttered.'],
-    ['builders-3', 'A tape measure on a floor plan', 'Every job starts here. Planning some work? Send us your drawings.'],
-    ['kitchen-and-bathroom-showrooms-1', 'An open kitchen drawer of plates and bowls', 'A place for every plate. Small thing, big difference.'],
-  ] },
-  { word: 'gardeners', business: 'Example Gardens', held: 'solar-and-heat-pump-installers-1', posts: [
-    ['hedge', 'Shears trimming a hedge', 'Hedge getting its trim, by hand. How’s yours looking?'],
-    ['planting', 'Gloved hands planting seedlings', 'Seedlings going in. Now they need water and a bit of patience.'],
-    ['lawn', 'A lawn and borders in front of a brick house', 'Green lawn, borders in full colour. Who’d like theirs to look like this?'],
-    ['house', 'A brick terrace with a climber across the front', 'A climber trained right across the front. Is yours due a prune?'],
+  { word: 'salons', business: 'Example Salon', held: 'voucher', posts: [
+    ['hair', 'Long, straight red hair seen from behind', 'Long, straight and red all the way down. Who’s tempted?'],
+    ['rinse', 'Hair being washed at a salon basin', 'Best seat in the salon? We think it’s this one, at the basin.'],
+    ['aesthetic-clinics-3', 'White towels beside plain pots and bottles', 'Clean towels, everything lined up. When did you last treat yourself?'],
+    ['aesthetic-clinics-1', 'A treatment room with a couch and a desk', 'The treatment room, clean and quiet. Fancy an hour off your feet?'],
   ] },
   { word: 'cafés', business: 'Example Café', held: 'evening', posts: [
     ['buns', 'A plate of cinnamon buns', 'Cinnamon buns, piled on the plate. First come, first served.'],
     ['eggs', 'Scrambled eggs on toast with salad leaves', 'Scrambled eggs on toast, piled high. What would you add?'],
     ['coffee', 'Two cups of coffee with latte art', 'Two coffees and a good catch-up. Who’s overdue one?'],
     ['lunch', 'Two bowls of lunch on a café table', 'Lunch for two. Who are you bringing?'],
+  ] },
+  { word: 'gardeners', business: 'Example Gardens', held: 'solar-and-heat-pump-installers-1', posts: [
+    ['hedge', 'Shears trimming a hedge', 'Hedge getting its trim, by hand. How’s yours looking?'],
+    ['planting', 'Gloved hands planting seedlings', 'Seedlings going in. Now they need water and a bit of patience.'],
+    ['lawn', 'A lawn and borders in front of a brick house', 'Green lawn, borders in full colour. Who’d like theirs to look like this?'],
+    ['house', 'A brick terrace with a climber across the front', 'A climber trained right across the front. Is yours due a prune?'],
   ] },
 ];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu'];
@@ -49,11 +49,12 @@ const TICK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke
 const wait = i => i ? ' loading="lazy"' : '';
 const photosOf = ({ posts, held }) => [...posts.map(([photo]) => photo), held];
 
-export const storyWords = esc => jobs.map(({ word, posts }, i) => `<em class="job"><img src="${src(posts[0][0])}" width="840" height="600" alt=""${wait(i)}>${esc(word)}</em>`).join('');
+// The heading is for everyone until they pick their work in the picture below it.
+export const storyWords = esc => jobs.map(({ word, posts }, i) => `<em class="job"><img src="${src(posts[0][0])}" width="840" height="600" alt=""${wait(i)}>${esc(word)}</em>`).join('') + '<em class="everyone">small businesses</em>';
 
 export const storyStage = esc => `<div class="stage story">
       <fieldset class="picks"><legend>Your work</legend>
-        ${jobs.map(({ word }, i) => `<label><input type="radio" name="job"${i ? '' : ' checked'}><span>${esc(word[0].toUpperCase() + word.slice(1))}</span></label>`).join('\n        ')}
+        ${jobs.map(({ word }) => `<label><input type="radio" name="job"><span>${esc(word[0].toUpperCase() + word.slice(1))}</span></label>`).join('\n        ')}
       </fieldset>
       ${jobs.map((job, i) => `<div class="desk job">
         <div class="pile">
@@ -84,7 +85,7 @@ export const storySteps = esc => {
           ${handset(`<p class="top"><span>Cancel</span><b>5 selected</b><span>Add</span></p><div class="album">${album.map((photo, i) => `<p${i < 5 ? ' class="on"' : ''}><img src="${src(photo)}" width="840" height="600" alt="" loading="lazy">${i < 5 ? `<i>${i + 1}</i>` : ''}</p>`).join('')}</div>`)}
         </li>
         <li>
-          <div><h3>Press one button</h3><p>Add a few words if you want to. Kanosena writes the posts and finds each one a day.</p></div>
+          <div><h3>Press one button</h3><p>Add a few words if you want to. Kanosena writes the posts and spreads them out: every day, every other day or once a week.</p></div>
           ${handset(`<div class="sheet"><h4>5 photos</h4><div class="strip">${photos.map(photo => `<img src="${src(photo)}" width="840" height="600" alt="" loading="lazy">`).join('')}</div><p class="box">Anything to add? You can leave this empty.</p><p class="to">${icons}<span>A post a day, from your next free day</span><u>Change</u></p><span class="btn">Create and schedule</span><p class="undo">Nothing goes out before tomorrow, and you can undo it before then.</p></div>`)}
         </li>
         <li>

@@ -25,6 +25,10 @@ describe('the photos story', () => {
     expect(home.querySelectorAll('h1')).toHaveLength(1);
     expect(words(home.querySelector('h1'))).toContain('Photos in. Posts scheduled.');
     expect(words(home.querySelector('h1'))).toContain('Kanosena');
+    // for everyone until they pick their work: people in other trades took "plumbers" as not for them
+    expect(words(home.querySelector('h1 .everyone'))).toBe('small businesses');
+    expect(home.querySelector('.picks :checked')).toBeNull();
+    expect(words(home.querySelector('.hero .lede'))).toMatch(/Facebook and Instagram posts/);
     expect(home.querySelector('.hero a.btn')?.getAttribute('href')).toBe('#pricing');
     expect(words(home.querySelector('.hero .small'))).toMatch(/unless you cancel/);
   });
