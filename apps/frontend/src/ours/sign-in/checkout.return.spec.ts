@@ -42,9 +42,9 @@ it.each(['success', 'cancelled'])('returns to the exact %s plan after sign-in', 
 });
 
 it.each(['/plan', '/plan?billing=updated', '/plan?checkout=unknown', '/plan/other?checkout=success'])(
-  'preserves ordinary signed-out routing for %s', async path => {
+  'opens the sign-in form, without a return, for %s', async path => {
     const response = await proxy(new NextRequest(origin + path));
-    expect(response.headers.get('location')).toBe(origin + '/auth' + new URL(origin + path).search);
+    expect(response.headers.get('location')).toBe(origin + '/auth/login');
   }
 );
 
