@@ -40,6 +40,10 @@ export interface TokenUsage {
   imageOutputTokens?: number;
 }
 
+// For a spending limit: a model whose price we don't know counts as the
+// dearest one we do.
+export const dearestUsd = (usage: TokenUsage) => Math.max(...Object.keys(PRICES).map((model) => costUsd(model, usage)!));
+
 export const costUsd = (model: string, usage: TokenUsage): number | null => {
   const price = PRICES[model];
   if (!price) {

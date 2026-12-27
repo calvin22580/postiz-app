@@ -187,10 +187,11 @@ Beside any stage above, `OURS_MONTH` and `OURS_REAL_CHANNEL_POSTS` (both `true`)
 
 - Both settings or neither, exactly as written, in `vars` only: a stored secret or a `WORKER_*` input of these names is refused on every stage. So is one of `OURS_MONTH_MAX_USD`, `OURS_MONTH_CUSTOMER_MAX_USD`, `OURS_MONTH_IN_TRIAL`, `OURS_BUSINESS_LEARNING` and `OURS_LEARNING_FIRST_READ`, which decide what it costs us and who gets it.
 - `MONTH_CONFIRMED=true` on the deploy command exactly when they are set. The workflow has no box for it, so only `pnpm run deploy` can switch the month on.
-- `ANTHROPIC_API_KEY` stored on the Worker, or customers would get the demo's posts. While the month is on, this one key is allowed beside open sign-up, so business learning, which needs it too, goes on with the month or after it; every other project-funded key is still refused there. Taking the month out while sign-up is open means deleting the key first.
+- `ANTHROPIC_API_KEY` stored on the Worker, or customers would get the demo's posts. While the month is on, this one key is allowed beside open sign-up; every other project-funded key is still refused there. Taking the month out while sign-up is open means deleting the key first.
 
 Limits of the gate:
 
+- Business learning needs `ANTHROPIC_API_KEY` too, so it goes on with the month or after it. The gate doesn't check that: without the key it would run as the labelled demo.
 - It sees secret names, never values. It cannot tell whether the stored `OURS_STRIPE_SECRET_KEY` or `AUTUMN_SECRET_KEY` is a test or a live key (the app refuses an Autumn key from the other side, so a wrong one stops billing rather than mixing sides), or whether the webhook secret belongs to the right endpoint. A key in the wrong mode fails safe for sales (the app closes checkout) but also stops recognition, so put the key in the order `stripe-rollout.md` gives.
 - A lock says recognition was deployed in that mode. It cannot count subscribers. Deleting it is the operator's statement that Stripe shows none.
 - Changes made outside a deploy (`wrangler secret put`, the dashboard) are only checked at the next deploy. Never change Worker settings in the dashboard (see the end of this file).

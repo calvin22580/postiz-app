@@ -203,8 +203,10 @@ export const IdeaCard: FC<{
   // the owner looked at what we weren't sure about, and said yes
   checked: boolean;
   onChecked: (yes: boolean) => void;
+  // why none of its posts can be approved yet
+  approveLater?: string;
   onChanged: () => Promise<unknown>;
-}> = ({ idea, week, review, inTime, checked, onChecked, onChanged }) => {
+}> = ({ idea, week, review, inTime, checked, onChecked, approveLater, onChanged }) => {
   const [open, setOpen] = useState(false);
   const lead = leadOf(idea);
   const waiting = waitingPosts(idea);
@@ -250,7 +252,7 @@ export const IdeaCard: FC<{
             {approved === going ? 'Approved' : `${approved} of ${going} approved`}
           </span>
         ) : (
-          doubts.length > 0 && !checked && (
+          doubts.length > 0 && !checked && !approveLater && (
             <span className="k-sticker k-sticker-wait" data-testid="month-idea-status">Needs a yes from you</span>
           )
         )}
@@ -305,7 +307,7 @@ export const IdeaCard: FC<{
                   You said this looks right.{' '}
                   <button type="button" className="underline" onClick={() => onChecked(false)} disabled={frozen}>Undo</button>
                 </span>
-              ) : (
+              ) : !approveLater && (
                 <PrimarySmallButton testId="month-idea-right" onClick={() => onChecked(true)} disabled={frozen || inUse}>
                   It looks right
                 </PrimarySmallButton>
@@ -343,6 +345,7 @@ export const IdeaCard: FC<{
           week={week}
           {...props}
           locked={props.locked || turnDown.busy}
+          approveLater={approveLater}
           media={<MonthMedia idea={idea} post={post} brandVersion={review.brandVersion} />}
           onChanged={onChanged}
         />

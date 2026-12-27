@@ -44,6 +44,7 @@ import {
   cardsOf,
   dateOfDay,
   dayOfDate,
+  firstWeekOnly,
   isMonthEnabled,
   Month,
   MONTH_DAYS,
@@ -80,9 +81,10 @@ const STALE_AFTER_MS = 45 * 60 * 1000;
 export const MONTH_ATTEMPTS = 3;
 // Goes that failed count for a week, so a new start date on Monday doesn't
 // bring three more at once.
+const goesCountFrom = () => dayjs().subtract(7, 'day').toDate();
 const goesUsed = (months: StoredMonth[]) =>
   months
-    .filter((m) => m.status === OursMonthStatus.FAILED && dayjs().diff(m.startedAt, 'day') < 7)
+    .filter((m) => m.status === OursMonthStatus.FAILED && m.startedAt > goesCountFrom())
     .reduce((sum, m) => sum + m.attempts, 0) >= MONTH_ATTEMPTS;
 // The next month can be written this long before it starts: early enough to
 // look through, late enough to know what is going on by then.
@@ -106,15 +108,19 @@ const BUSINESS_SWITCHED =
 const REFUSED_SHOWN = 20;
 const MONTHS_SHOWN = 3;
 
+// a limit from the settings: 0 stops all spending, and only one that isn't
+// set, or isn't a number, is left at what we chose
+const limitUsd = (setting: string | undefined, otherwise: number) =>
+  setting?.trim() && Number(setting) >= 0 ? Number(setting) : otherwise;
 // the most one month may cost us, in US dollars
-const monthBudgetUsd = () => Number(process.env.OURS_MONTH_MAX_USD) || 3;
+const monthBudgetUsd = () => limitUsd(process.env.OURS_MONTH_MAX_USD, 3);
 // and one piece of news
 const NEWS_BUDGET_USD = 1;
 // The most one customer's months and news may cost us in four weeks, in US
 // dollars. The £29 plan has no AI limit of its own, so this is what stops it:
 // nothing starts unless all it may cost still fits. Two good months written
 // inside four weeks, with all their news, stay well under it.
-const customerBudgetUsd = () => Number(process.env.OURS_MONTH_CUSTOMER_MAX_USD) || 8;
+const customerBudgetUsd = () => limitUsd(process.env.OURS_MONTH_CUSTOMER_MAX_USD, 8);
 const NO_ROOM = 'We’ve written as much for you as we can for now. Please get in touch and we’ll sort it out. You can still write your own posts in the calendar.';
 // Whether the free trial comes with a month too, or it waits for the paid plan.
 const isMonthInTrial = () => process.env.OURS_MONTH_IN_TRIAL === 'true';
@@ -132,11 +138,11 @@ const newsOf = (month: StoredMonth) => month.news as unknown as MonthNews[];
 const ownNews = (month: StoredMonth) => newsOf(month).filter((n) => !n.closure);
 
 // The owner's news as a fact, in their own words and with the day they said it.
-const newsFact = (month: Pick<StoredMonth, 'monthStart'>, { id, text, at }: MonthNews, tz: string): MonthFact => ({
+const newsFact = (month: Pick<StoredMonth, 'monthStart'>, { id, text, at, forUs }: MonthNews, tz: string): MonthFact => ({
   id: `news.${month.monthStart}.${id}`,
   field: 'news',
   label: 'Your news',
-  value: `Written by the owner on ${longDate(dayjs(at).tz(tz).format('YYYY-MM-DD'))}: ${text}`,
+  value: `Written by the owner on ${longDate(dayjs(at).tz(tz).format('YYYY-MM-DD'))}${forUs ? ', for us alone, so never mentioned in a post' : ''}: ${text}`,
 });
 
 // An idea's posts, each at its own time, waiting for approval.
@@ -177,12 +183,15 @@ const isAbout = (clash: MonthClash, told: StoredMonth, month: StoredMonth, post:
 // Whether news still makes a post wrong. The owner deals with a waiting one by
 // changing or approving it, with one we took off the calendar by putting it
 // back, and with one we couldn't take off by changing it there.
-const isStillWrong = ({ off, gone }: MonthClash, { at, checkedAt }: MonthNews, post: ShownPost) => {
+const isStillWrong = ({ off, goesOut, gone }: MonthClash, { at, checkedAt }: MonthNews, post: ShownPost) => {
   if (gone) return false;
   if (post.status !== 'APPROVED') return !post.editedAt || post.editedAt < new Date(checkedAt || at);
   if (post.calendar?.state === 'DRAFT' && !post.calendar.deleted) return off !== undefined;
-  return off === false && stillToCome(post) && !post.calendar?.edited;
+  return off === false && stillToCome(post) && !post.calendar?.edited && (!goesOut || goesOut === goesOutAt(post).toISOString());
 };
+// or the owner changed it without knowing, so they are asked to look again
+const needsLook = (clash: MonthClash, news: MonthNews, post: ShownPost) =>
+  (!!clash.kept && stillToCome(post)) || isStillWrong(clash, news, post);
 const madeWrong = (months: StoredMonth[], month: StoredMonth, post: ShownPost) =>
   months.flatMap((told) =>
     newsOf(told).flatMap((news) =>
@@ -220,6 +229,7 @@ export const nextMonthStart = (tz: string, written?: Pick<StoredMonth, 'monthSta
 export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private _logger = new Logger(MonthService.name);
   private _timer?: NodeJS.Timeout;
+  private _sweeping = false;
 
   constructor(
     private _monthRepository: MonthRepository,
@@ -250,13 +260,19 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   // look: posts it was taking off the calendar would go out otherwise. Never
   // throws.
   async sweep() {
+    if (this._sweeping) return;
+    this._sweeping = true;
     try {
       const cutOff = await this._monthRepository.cutOff(new Date(Date.now() - STALE_AFTER_MS), new Date(Date.now() - NEWS_STALE_AFTER_MS));
-      for (const { organizationId } of cutOff) await this.months(organizationId);
+      for (const { organizationId } of cutOff) {
+        // one business's trouble never keeps the others waiting
+        await this.months(organizationId).catch((e) => this._logger.error(`Could not finish what a restart cut off for org=${organizationId}: ${e?.message}`));
+      }
     } catch (e) {
       this._logger.error(`Could not finish the months a restart cut off: ${(e as Error)?.message}`);
     }
     await this.tellNewPayers();
+    this._sweeping = false;
   }
 
   // In a free trial only a month's first week can be approved. Once the paid
@@ -274,7 +290,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private async tellNewPayer(orgId: string, monthId: string) {
     let told = false;
     try {
-      if ((await this._planService.current(orgId)).status !== 'active') return;
+      const plan = await this._planService.current(orgId);
+      if (plan.status !== 'active' || firstWeekOnly(plan)) return;
       const waiting = await this._monthRepository.waitingPosts(orgId, monthId, new Date());
       told = await this._monthRepository.setWaitsForPlan(orgId, monthId, false);
       if (!told || !waiting) return;
@@ -354,7 +371,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
     }
     await this._planService.assertCanWriteMonth(orgId);
-    const inTrial = (await this._planService.current(orgId)).status === 'trial';
+    const inTrial = firstWeekOnly(await this._planService.current(orgId));
     if (inTrial && !isMonthInTrial()) {
       throw new HttpException(AFTER_TRIAL, 403);
     }
@@ -363,6 +380,10 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     const months = await this.months(orgId);
     if (months[0]?.status === OursMonthStatus.WRITING) {
       return this.getMonth(orgId);
+    }
+    // what they told us may be for us alone, or change the next month too
+    if (months.some((m) => m.newsStartedAt)) {
+      throw new HttpException('We’re still working on the last thing you told us. Give it a minute, then try again.', 409);
     }
     const ready = months.find((m) => m.status === OursMonthStatus.READY);
     const start = nextMonthStart(tz, ready);
@@ -378,9 +399,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     if (!platforms.length) {
       throw new HttpException('Pick at least one connected channel for your month.', 400);
     }
-    // with what a piece of news still being worked on may cost
-    await this.assertRoomFor(orgId, monthBudgetUsd() + (months.some((m) => m.newsStartedAt) ? NEWS_BUDGET_USD : 0));
-    const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS, inTrial);
+    await this.assertRoomFor(orgId, monthBudgetUsd());
+    const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS, goesCountFrom(), inTrial);
     if (!month) {
       return this.getMonth(orgId);
     }
@@ -409,7 +429,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         // told once already, so it only counts for what still holds
         ...earlier.flatMap((m) =>
           ownNews(m)
-            .filter((n) => n.status !== 'FAILED' && !n.forUs && dayjs(month.monthStart).diff(n.at, 'day') <= NEWS_KNOWN_DAYS)
+            .filter((n) => n.status === 'READY' && !n.forUs && dayjs(month.monthStart).diff(n.at, 'day') <= NEWS_KNOWN_DAYS)
             .map((n) => newsFact(m, n, month.timezone))
         ),
       ];
@@ -446,7 +466,9 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         writer: maker.name,
         plan: output.month as unknown as Prisma.InputJsonValue,
         doubts: output.doubts as unknown as Prisma.InputJsonValue,
-        droppedCount: output.dropped.length,
+        // posts, not problems: one can have several, and a picture that only
+        // lost its words is still there
+        droppedCount: new Set(output.dropped.map((d) => d.key).filter((key) => key !== 'month' && !key.endsWith(`:${PICTURE_KEY}`))).size,
         drafts,
       });
       if (!saved) {
@@ -543,7 +565,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       if (closures.some((c) => c.state !== 'checked')) return { status: 'unchecked', posts: 0 };
       const wrong = (await this.postsIn(orgId, going)).flatMap(({ month, post }) => {
         const because = months.flatMap((told) =>
-          newsOf(told).filter((news) => news.closure && news.clashes.some((c) => isAbout(c, told, month, post) && isStillWrong(c, news, post)))
+          newsOf(told).filter((news) => news.closure && news.clashes.some((c) => isAbout(c, told, month, post) && needsLook(c, news, post)))
         );
         return because.length && goesOutAt(post).getTime() > Date.now() ? [{ post, holds: because.some((news) => closures.some((c) => c.told.includes(news))) }] : [];
       });
@@ -598,7 +620,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       maker ??= createMonthMaker(NEWS_BUDGET_USD);
       const plan = planOf(month)!;
       const news = { ...newsFact(month, told, month.timezone), trueFrom: dayjs(told.at).tz(month.timezone).format('YYYY-MM-DD') };
-      const known = [...profileFacts, ...ownNews(month).filter((n) => n.id !== told.id).map((n) => newsFact(month, n, month.timezone)), news];
+      const known = [...profileFacts, ...ownNews(month).filter((n) => n.id !== told.id && n.status === 'READY').map((n) => newsFact(month, n, month.timezone)), news];
       const facts = [...known, ...(await this.seasonalFacts(orgId, month.monthStart, known))];
       const brief = await this._brandMemoryService.brief(orgId);
       const before = await this.postsIn(orgId, months);
@@ -617,7 +639,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
           refused: await this.refused(orgId),
           // what has gone out or been turned down isn't written again
           recentTitles: plan.ideas.filter((i) => !coming.ideas.some((x) => x.id === i.id)).map((i) => i.title),
-          photos: await this._photoService.forMonth(orgId, coming.ideas.flatMap(cardsOf).map((c) => c.photoId)),
+          photos: await this._photoService.forMonth(orgId, months.flatMap((m) => planOf(m)!.ideas).flatMap(cardsOf).map((c) => c.photoId)),
           platforms: [...new Set(plan.ideas.flatMap((i) => i.platforms))],
           from: month.monthStart,
           onCall: costs.onCall,
@@ -702,16 +724,20 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // The posts the news makes wrong, as they are now that it has been worked
-  // out. One the owner has reworded, moved or dropped since is left alone.
+  // out. One the owner has dropped since is left alone. So is an approved one
+  // they have reworded or moved, but they are told: they couldn't know yet.
   private wrongNow(clashes: MonthClash[], before: MonthsPost[], now: MonthsPost[]) {
     return clashes.flatMap(({ key, why }) => {
       const was = before.find((p) => p.key === key);
       const is = now.find((p) => p.key === key);
-      if (!was || !is || is.post.status === 'REJECTED' || wordsOf(is.post) !== wordsOf(was.post)) return [];
+      if (!was || !is || is.post.status === 'REJECTED') return [];
       const clash: MonthClash = { key: pieceKey({ id: is.post.monthIdea! }, is.post.platform), why };
       if (hasGone(is.post)) return [{ ...is, clash: { ...clash, gone: true } }];
-      if (!stillToCome(is.post) || goesOutAt(is.post).getTime() !== goesOutAt(was.post).getTime()) return [];
-      return [{ ...is, clash: is.post.status === 'APPROVED' ? { ...clash, off: false } : clash }];
+      if (!stillToCome(is.post)) return [];
+      if (is.post.status !== 'APPROVED') return [{ ...is, clash }];
+      const goesOut = goesOutAt(is.post).toISOString();
+      const kept = wordsOf(is.post) !== wordsOf(was.post) || goesOut !== goesOutAt(was.post).toISOString();
+      return [{ ...is, clash: kept ? { ...clash, kept } : { ...clash, off: false, goesOut } }];
     });
   }
 
@@ -725,7 +751,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       const looked: MonthClash[] = [];
       for (const clash of clashes) {
         const post = now.find((p) => isAbout(clash, months[0], p.month, p.post))?.post;
-        const going = !clash.gone && post?.status === 'APPROVED' && stillToCome(post);
+        const going = !clash.gone && !clash.kept && post?.status === 'APPROVED' && stillToCome(post);
         looked.push(going ? { ...clash, off: await this._captionService.takeOffCalendar(orgId, post.id) } : clash);
       }
       return looked;
@@ -781,7 +807,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async waitsForPaidPlan(orgId: string) {
-    return !isMonthInTrial() && (await this._planService.current(orgId)).status === 'trial';
+    return !isMonthInTrial() && firstWeekOnly(await this._planService.current(orgId));
   }
 
   // Before anything is paid for: everything it may cost has to fit in what is
@@ -800,7 +826,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   // first few. With none connected it is for the first two we would suggest.
   private async channels(orgId: string, last?: StoredMonth): Promise<{ connected: MonthPlatform[]; chosen: MonthPlatform[] }> {
     const channels = await this._integrationService.getIntegrationsList(orgId);
-    const providers = channels.filter((c) => !c.disabled).map((c) => platformForProvider(c.providerIdentifier)?.key);
+    const providers = channels.filter((c) => !c.disabled && !c.inBetweenSteps).map((c) => platformForProvider(c.providerIdentifier)?.key);
     const connected = CAPTION_PLATFORMS.map((p) => p.key).filter((key) => providers.includes(key));
     if (!connected.length) {
       return { connected, chosen: weekPlatforms(2, []) };
@@ -855,20 +881,23 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // The posts the last thing they told us makes wrong, an idea at a time, in
-  // whichever month they are.
+  // whichever month they are. A closure told on another screen since doesn't
+  // hide what came of their own news.
   private async changedBy(orgId: string, told: StoredMonth, months: StoredMonth[]) {
-    const news = newsOf(told).slice(-1)[0];
-    if (!news?.clashes.length) return [];
-    const about = months.filter(({ monthStart }) => news.clashes.some((c) => (c.monthStart || told.monthStart) === monthStart));
+    const last = newsOf(told).slice(-1);
+    const recent = last[0]?.closure ? [...ownNews(told).slice(-1), ...last] : last;
+    const clashes = recent.flatMap((news) => news.clashes.map((clash) => ({ clash, news })));
+    if (!clashes.length) return [];
+    const about = months.filter(({ monthStart }) => clashes.some(({ clash }) => (clash.monthStart || told.monthStart) === monthStart));
     const posts = await this.postsIn(orgId, about);
     return about.flatMap((month) =>
       planOf(month)!.ideas.flatMap((idea) => {
         const wrong = posts
           .filter((p) => p.month === month && p.post.monthIdea === idea.id)
           .flatMap(({ post }) =>
-            news.clashes
-              .filter((c) => isAbout(c, told, month, post) && (c.gone || isStillWrong(c, news, post)))
-              .map((clash) => ({ clash, post }))
+            clashes
+              .filter(({ clash, news }) => isAbout(clash, told, month, post) && (clash.gone || needsLook(clash, news, post)))
+              .map(({ clash }) => ({ clash, post }))
           );
         if (!wrong.length) return [];
         const [{ post }] = wrong;
@@ -880,7 +909,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
           why: [...new Set(wrong.map(({ clash }) => clash.why))],
           gone: wrong.some(({ clash }) => clash.gone),
           off: wrong.some((x) => x.post.calendar?.state === 'DRAFT'),
-          goingOut: wrong.some((x) => !x.clash.gone && x.post.status === 'APPROVED' && x.post.calendar?.state !== 'DRAFT'),
+          kept: wrong.some(({ clash }) => clash.kept),
+          goingOut: wrong.some((x) => !x.clash.gone && !x.clash.kept && x.post.status === 'APPROVED' && x.post.calendar?.state !== 'DRAFT'),
         }];
       })
     );
@@ -888,7 +918,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
 
   private async present(orgId: string, month: StoredMonth, months: StoredMonth[]) {
     const { captions, status, errorMessage, demo, minLeadMs } = await this.posts(orgId, month);
-    const inTrial = (await this._planService.current(orgId)).status === 'trial';
+    const inTrial = firstWeekOnly(await this._planService.current(orgId));
     const plan = planOf(month);
     const doubts = (month.doubts || []) as unknown as MonthProblem[];
     const about = (...keys: string[]) => doubts.filter((d) => keys.includes(d.key)).map((d) => doubtForOwner(d.problem));
@@ -910,7 +940,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       doubts: about('month'),
       // what they have told us since, newest first
       news: newsOf(month)
-        .map(({ id, text, at, status, errorMessage, needs, forUs }) => ({ id, text, at, status, errorMessage, needs, forUs: !!forUs }))
+        .map(({ id, text, at, status, errorMessage, needs, forUs, closure }) => ({ id, text, at, status, errorMessage, needs, forUs: !!forUs, closure: !!closure }))
         // saved, but its posts are still being taken off the calendar
         .map((n, i, { length }) => (i === length - 1 && month.newsStartedAt ? { ...n, status: 'WRITING' as const } : n))
         .reverse(),
@@ -955,15 +985,17 @@ const DATE = new RegExp(
 
 // Every line that names a price or a date, from an idea's posts and then its
 // picture. Each channel says much the same, so a line that only repeats what
-// an earlier text named is left out.
+// an earlier text named is left out, unless the same price is for something
+// else: "A loaf is £4.50" and "Six rolls, £4.50" are both listed.
 const linesNaming = (what: RegExp, texts: string[]) => {
-  const named = new Set<string>();
+  const named: { x: string; about: string[] }[] = [];
   return texts.flatMap((text) => {
     const lines = text
       .split(/(?<=[.!?])\s+|\n+/)
-      .map((line) => ({ line, found: line.match(what) || [] }))
-      .filter(({ found }) => found.some((x) => !named.has(x)));
-    lines.forEach(({ found }) => found.forEach((x) => named.add(x)));
+      .map((line) => ({ line, found: line.match(what) || [], about: line.toLowerCase().match(/\b(?!(?:each|only|just|from)\b)\p{L}{4,}/gu) || [] }))
+      .filter(({ found, about }) => found.some((x) => !named.some((n) => n.x === x && sameSubject(n.about, about))));
+    lines.forEach(({ found, about }) => found.forEach((x) => named.push({ x, about })));
     return [...new Set(lines.map(({ line }) => line))];
   });
 };
+const sameSubject = (a: string[], b: string[]) => !a.length || !b.length || a.some((x) => b.some((y) => x.startsWith(y) || y.startsWith(x)));

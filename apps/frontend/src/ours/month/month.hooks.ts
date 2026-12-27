@@ -43,6 +43,8 @@ export interface MonthNews {
   needs: string;
   // it was for us alone, so there is no post about it
   forUs: boolean;
+  // a closure they told us under "What we've learned", not here
+  closure: boolean;
 }
 
 // An idea the last thing they told us makes wrong, in this month or the other
@@ -56,6 +58,8 @@ export interface NewsChange {
   off: boolean;
   goingOut: boolean;
   gone: boolean;
+  // they changed it while we were checking, so it's still on their calendar
+  kept: boolean;
 }
 
 export interface Month {

@@ -158,6 +158,8 @@ export const CaptionCard: FC<{
   // QA R15-004: a change elsewhere on the page that changes this post's
   // version (the brand kit) is saving, so approving waits for it
   held?: boolean;
+  // why it can't be approved yet, said in place of the button
+  approveLater?: string;
   // the picture or video of a post in a hands-off month, which has no
   // layouts to choose from
   media?: React.ReactNode;
@@ -171,7 +173,7 @@ export const CaptionCard: FC<{
   onActivity?: (id: string, activity: CardActivity | null) => void;
 }> = ({
   caption, week, destination, canConnect, manualOnly = false, approvingAll = false, locked = false,
-  held = false, media, covered = true, brandVersion, latestCopy, onChanged, onActivity,
+  held = false, approveLater, media, covered = true, brandVersion, latestCopy, onChanged, onActivity,
 }) => {
   const fetch = useFetch();
   const t = useT();
@@ -839,7 +841,7 @@ export const CaptionCard: FC<{
         mode === 'view' && (
           <div className="flex gap-[10px] flex-wrap">
             {!manualDraft && inCalendar && copyButton}
-            {destination && (
+            {destination && !approveLater && (
               <ApproveButton
                 testId="caption-approve"
                 onClick={approve}
@@ -890,7 +892,8 @@ export const CaptionCard: FC<{
             >
               {busy === 'reject' ? 'Rejecting…' : 'Reject'}
             </SecondaryButton>
-            {destination?.chooseLabel && !destination.choice && (
+            {approveLater && <span className="basis-full text-[13px] text-textItemBlur" data-testid="caption-approve-later">{approveLater}</span>}
+            {!approveLater && destination?.chooseLabel && !destination.choice && (
               <span className="basis-full text-[13px] text-textItemBlur" data-testid="caption-choose-first">
                 Choose a {destination.chooseLabel} under “Where posts go” to approve this post.
               </span>

@@ -2012,6 +2012,9 @@ describe('CaptionService current week and the calendar', () => {
     expect(await off('QUEUE')).toBe(false);
     repo.getDraft.mockResolvedValueOnce(draft({ status: 'PENDING_APPROVAL', postId: null }) as never);
     expect(await service.takeOffCalendar('org-1', 'd1')).toBe(false);
+    // being approved at that moment: its post is waited for
+    repo.getDraft.mockResolvedValueOnce(draft({ postId: null }) as never);
+    expect(await off('QUEUE')).toBe(true);
   });
 
   // QA R12-004: edited in the calendar after approval, the card still showed

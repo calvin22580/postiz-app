@@ -266,6 +266,11 @@ export interface MonthClash {
   monthStart?: string;
   // for a post that was approved: whether we took it off the calendar
   off?: boolean;
+  // and when it was going out then: moved since, the owner has dealt with it
+  goesOut?: string;
+  // the owner changed it while we were checking, without knowing this, so it
+  // is still on the calendar
+  kept?: boolean;
   // it had gone out before we could
   gone?: boolean;
 }
@@ -284,6 +289,12 @@ export const dayOfDate = (from: string, date: string) => dayjs(date).diff(dayjs(
 // In a free trial that comes with a month, the owner can approve its first
 // week. The rest is written and waits for the paid plan.
 export const trialApprovesTo = (monthStart: string) => dateOfDay(monthStart, 6);
+// Also just after the trial: its first payment is taken up to an hour later,
+// and the plan reads as paid until one fails (ours/docs/autumn-billing.md).
+const FIRST_PAYMENT_HOURS = 2;
+export const firstWeekOnly = ({ status, row }: { status: string; row?: { trialEndsAt?: Date | null } }, now: Date = new Date()) =>
+  status === 'trial' ||
+  (status === 'active' && !!row?.trialEndsAt && row.trialEndsAt <= now && dayjs(now).diff(row.trialEndsAt, 'hour', true) < FIRST_PAYMENT_HOURS);
 
 // A number for one business and one choice, the same every time it is asked.
 // Pages written by the same hand give themselves away side by side, so what

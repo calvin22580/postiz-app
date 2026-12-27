@@ -222,16 +222,22 @@ const newsMonth = (answer: News | null, input: MonthNewsInput): Month => {
 };
 
 // The posts it says the news makes wrong. One named by its idea alone, or by
-// its picture, is every channel's version.
-const clashesIn = (month: Month, clashes: MonthClash[] = []) =>
-  month.ideas.flatMap((idea) =>
+// its picture, or with a channel it doesn't go to, is every channel's version.
+const clashesIn = (month: Month, clashes: MonthClash[] = []) => {
+  const pieces = new Set(month.ideas.flatMap((idea) => idea.posts.map((p) => pieceKey(idea, p.platform).toLowerCase())));
+  const named = clashes.map((c) => ({ key: String(c?.key || '').trim().toLowerCase(), why: String(c?.why || '').trim().slice(0, 300) }));
+  const about = (idea: MonthIdea, { key }: MonthClash) =>
+    !pieces.has(key) && (key === idea.id.toLowerCase() || key.startsWith(`${idea.id.toLowerCase()}:`));
+  const lost = named.filter((c) => !pieces.has(c.key) && !month.ideas.some((idea) => about(idea, c)));
+  if (lost.length) logger.warn(`The owner's news changes posts we don't have: ${lost.map((c) => c.key).join(', ')}`);
+  return month.ideas.flatMap((idea) =>
     idea.posts.flatMap((post) => {
       const key = pieceKey(idea, post.platform);
-      const about = [key, idea.id, pieceKey(idea, PICTURE_KEY), pieceKey(idea, VIDEO_KEY)];
-      const clash = clashes.find((c) => about.includes(String(c?.key || '').trim()));
-      return clash ? [{ key, why: String(clash.why || '').trim().slice(0, 300) }] : [];
+      const clash = named.find((c) => c.key === key.toLowerCase() || about(idea, c));
+      return clash ? [{ key, why: clash.why }] : [];
     })
   );
+};
 
 export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
   readonly name = 'anthropic' as const;
@@ -395,6 +401,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
     const first = await write('news');
     let own = newsMonth(first, input);
     let needs = first?.needs || '';
+    let forUs = !!first?.forUs;
     let { doubts, outside } = await check(own);
     const wrong = [...broken(own), ...doubts.filter((d) => d.hard)];
     if (wrong.length) {
@@ -406,6 +413,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
         );
         own = newsMonth(again, input);
         needs = again?.needs || '';
+        forUs ||= !!again?.forUs;
         ({ doubts, outside } = await check(own));
       } catch (e) {
         logger.error(`The owner's news stays as it was first written: ${(e as Error).message}`);
@@ -415,7 +423,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
     return {
       idea: idea || null,
       needs: idea ? '' : needs.trim().slice(0, 400),
-      forUs: !idea && !!first?.forUs,
+      forUs: !idea && forUs,
       clashes: clashesIn(month, first?.clashes),
       doubts: idea ? doubts : [],
       usages: spend.usages,
