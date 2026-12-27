@@ -16,7 +16,10 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
 
 import NotificationComponent from '@gitroom/frontend/components/notifications/notification.component';
 import ModeComponent from '@gitroom/frontend/components/layout/mode.component';
-import { ChangeLanguageComponent } from '@gitroom/frontend/components/layout/language.component';
+import { ChangeLanguageComponent, LanguageComponent } from '@gitroom/frontend/components/layout/language.component';
+import { AComponent } from '@gitroom/frontend/components/new-launch/a.component';
+import { Bullets } from '@gitroom/frontend/components/new-launch/bullets.component';
+import { HeadingComponent } from '@gitroom/frontend/components/new-launch/heading.component';
 import { BoldText } from '@gitroom/frontend/components/new-launch/bold.text';
 import { UText } from '@gitroom/frontend/components/new-launch/u.text';
 import { SignatureBox } from '@gitroom/frontend/components/signature';
@@ -48,7 +51,11 @@ describe('the header', () => {
     expect(button('Dark mode').getAttribute('aria-pressed')).toBe(was === 'true' ? 'false' : 'true');
   });
 
-  it('makes every language a Tab stop, and says which is on', () => {
+  it('opens the languages, makes each a Tab stop, and says which is on', async () => {
+    render(h(LanguageComponent));
+    await enter(button('Change Language'));
+    expect(modals.openModal).toHaveBeenCalledOnce();
+    cleanup();
     render(h(ChangeLanguageComponent));
     const languages = screen.getAllByRole('button');
     expect(languages.length).toBeGreaterThan(5);
@@ -58,15 +65,24 @@ describe('the header', () => {
 });
 
 it('runs the editor’s small buttons from the keyboard', async () => {
-  const commands = Object.fromEntries(['unsetUnderline', 'toggleBold', 'unsetBold', 'toggleUnderline', 'focus'].map((name) => [name, vi.fn()]));
+  const commands = Object.fromEntries(['unsetUnderline', 'toggleBold', 'unsetBold', 'toggleUnderline', 'toggleBulletList', 'toggleHeading', 'focus'].map((name) => [name, vi.fn()]));
   const add = vi.fn();
+  const link = vi.spyOn(window, 'prompt').mockReturnValue(null);
   render(h('div', {},
     h(BoldText, { editor: { commands }, currentValue: '' }), h(UText, { editor: { commands }, currentValue: '' }),
+    h(AComponent, { editor: { commands, getAttributes: () => ({}) }, currentValue: '' }), h(Bullets, { editor: { commands }, currentValue: '' }),
+    h(HeadingComponent, { editor: { commands }, currentValue: '' }),
     h(SignatureBox, { editor: { commands } }), h(AddPostButton, { onClick: add, num: 0, postComment: 2 as never })));
   await enter(button('Bold Text'));
   expect(commands.toggleBold).toHaveBeenCalledOnce();
   await enter(button('Underline'));
   expect(commands.toggleUnderline).toHaveBeenCalledOnce();
+  await enter(button('Link'));
+  expect(link).toHaveBeenCalledOnce();
+  await enter(button('Bullets'));
+  expect(commands.toggleBulletList).toHaveBeenCalledOnce();
+  await enter(button('Title 2'));
+  expect(commands.toggleHeading).toHaveBeenCalledWith({ level: 2 });
   await enter(button('Add Signature'));
   expect(modals.openModal).toHaveBeenCalledOnce();
   await enter(button('Add comment'));

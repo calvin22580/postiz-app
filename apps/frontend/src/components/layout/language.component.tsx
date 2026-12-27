@@ -19,7 +19,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { ModalWrapperComponent } from '../new-launch/modal.wrapper.component';
 
 import clsx from 'clsx';
-import { keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-27): reachable with Tab
+import { keyboardButton, keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-27): reachable with Tab
 countries.registerLocale(countriesEn);
 
 const getCountryCodeForFlag = (languageCode: string) => {
@@ -137,6 +137,7 @@ export const LanguageComponent = () => {
   return (
     <div
       onClick={openModal}
+      {...keyboardButton({ label: t('change_language', 'Change Language') })} // OURS (2026-12-27)
       className="rounded-full overflow-hidden h-[22px] w-[22px] relative cursor-pointer"
     >
       <ReactCountryFlag
