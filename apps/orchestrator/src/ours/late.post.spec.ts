@@ -168,11 +168,13 @@ describe('a notice', () => {
     for (const nothing of ['', '<p></p>', null, undefined]) expect(nameThePost('Failed.', nothing)).toBe('Failed.');
   });
 
-  it('of a post that didn’t go out says so, and where to put it right', () => {
+  it('of a post that didn’t go out says so, and where to see it', () => {
     vi.stubEnv('FRONTEND_URL', 'https://app.example.test');
     expect(nextStep('Your post didn’t go out on Facebook (Bakery)', 'Content flagged. The post: “Hello”')).toBe(
-      'Content flagged. The post: “Hello”. It didn’t go out on Facebook (Bakery). Open it in your calendar to put it right: https://app.example.test/launches');
-    for (const other of ['Check your post on Facebook (Bakery)', 'A comment didn’t go out on Facebook (Bakery)', 'Subject']) {
+      'Content flagged. The post: “Hello”. It didn’t go out on Facebook (Bakery). See it in your calendar: https://app.example.test/launches');
+    expect(nextStep('Your post didn’t go out on X (Bakery)', 'Too long. To start again, open it in the calendar and save it.')).toBe(
+      'Too long. To start again, open it in the calendar and save it. It didn’t go out on X (Bakery).');
+    for (const other of ['Check your post on Facebook (Bakery)', 'A comment didn’t go out on Facebook (Bakery)', 'Your post didn’t go out', 'Subject']) {
       expect(nextStep(other, 'Failed.')).toBe('Failed.');
     }
     vi.unstubAllEnvs();

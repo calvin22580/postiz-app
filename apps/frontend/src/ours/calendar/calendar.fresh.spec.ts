@@ -13,13 +13,13 @@ import { answered, NotLoaded, useFreshCalendar, waitingFor } from './calendar.fr
 
 const NOW = Date.parse('2026-12-27T12:00:00Z');
 const post = (minutesAgo: number, state = 'QUEUE') => ({ state, publishDate: new Date(NOW - minutesAgo * 60000).toISOString().slice(0, 19) });
-const reload = vi.fn();
-const Calendar = ({ posts }: { posts: ReturnType<typeof post>[] }) => { useFreshCalendar(posts, reload); return null; };
+const reload = vi.fn(async () => {});
+const Calendar = ({ posts, failed = false }: { posts: ReturnType<typeof post>[]; failed?: boolean }) => { useFreshCalendar(posts, reload, failed); return null; };
 const hidden = (value: boolean) => vi.spyOn(document, 'hidden', 'get').mockReturnValue(value);
 const back = () => act(() => { document.dispatchEvent(new Event('visibilitychange')); });
 
 beforeEach(() => { vi.useFakeTimers({ now: NOW }); });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); reload.mockClear(); mutate.mockClear(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); reload.mockReset().mockResolvedValue(undefined); mutate.mockClear(); });
 
 describe('a post that is going out', () => {
   it('is one waiting past its time, for a quarter of an hour', () => {
@@ -28,19 +28,33 @@ describe('a post that is going out', () => {
     expect(waitingFor([], NOW)).toBe(Infinity);
   });
 
-  it('is asked about every ten seconds, then every minute, then no more', () => {
+  it('is asked about every ten seconds, then every minute, then no more', async () => {
     render(createElement(Calendar, { posts: [post(0)] }));
-    vi.advanceTimersByTime(60_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(reload).toHaveBeenCalledTimes(6);
     expect(mutate).toHaveBeenCalledWith('notifications-list');
-    vi.advanceTimersByTime(60_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     reload.mockClear();
-    vi.advanceTimersByTime(5 * 60_000);
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(reload).toHaveBeenCalledTimes(5);
-    vi.advanceTimersByTime(20 * 60_000);
+    await vi.advanceTimersByTimeAsync(20 * 60_000);
     reload.mockClear();
-    vi.advanceTimersByTime(60 * 60_000);
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('waits for a slow answer, and leaves an outage to SWR', async () => {
+    let answer = () => {};
+    reload.mockReturnValueOnce(new Promise<void>((done) => { answer = done; }));
+    const { rerender } = render(createElement(Calendar, { posts: [post(0)] }));
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(reload).toHaveBeenCalledOnce();
+    answer();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reload).toHaveBeenCalledTimes(2);
+    rerender(createElement(Calendar, { posts: [post(0)], failed: true }));
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(reload).toHaveBeenCalledTimes(2);
   });
 
   it('stops the asking once it’s out, and while the tab is hidden', () => {

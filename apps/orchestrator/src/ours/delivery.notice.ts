@@ -28,11 +28,12 @@ export function nameThePost(message: string, content?: string | null) {
 }
 
 // OURS (2026-12-27): the bell shows only the message, and "Content flagged"
-// alone doesn't say that the post isn't out, or what to do about it.
+// alone doesn't say that the post isn't out, or where to look. What the owner
+// can do depends on the reason, so the message itself says that.
 export function nextStep(subject: string, message: string) {
-  if (!/^Your post didn’t go out( on |$)/.test(subject)) return message;
+  if (!/^Your post didn’t go out on /.test(subject)) return message;
   return `${sentence(message)} ${sentence(subject.replace('Your post', 'It'))}${
-    process.env.FRONTEND_URL ? ` Open it in your calendar to put it right: ${process.env.FRONTEND_URL}/launches` : ''}`;
+    process.env.FRONTEND_URL && !message.includes('calendar') ? ` See it in your calendar: ${process.env.FRONTEND_URL}/launches` : ''}`;
 }
 
 // The workflows don't pass the post, but their run is named after it.

@@ -3,7 +3,8 @@
 // post without a reload. Upstream asks for the posts again once an hour, so
 // after Post now a refused post went on looking fine, and while the server
 // was down the month looked empty. While a post is going out we ask every few
-// seconds, and again when the owner comes back to the tab.
+// seconds, and again when the owner comes back to the tab. A repeating post is
+// watched the first time only: its later dates share one stored state.
 import { FC, useEffect, useRef } from 'react';
 import { useSWRConfig } from 'swr';
 import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
@@ -25,23 +26,30 @@ export const waitingFor = (posts: Due[], now = Date.now()) =>
       .filter((late) => late >= 0 && late < 15 * MINUTE)
   );
 
-export const useFreshCalendar = (posts: Due[], reload: () => void) => {
+// `reload` settles once the calendar has loaded; `failed` leaves an outage to
+// SWR's own retries.
+export const useFreshCalendar = (posts: Due[], reload: () => PromiseLike<unknown>, failed: boolean) => {
   const { mutate } = useSWRConfig();
-  const latest = useRef({ posts, reload });
-  latest.current = { posts, reload };
+  const latest = useRef({ posts, reload, failed });
+  latest.current = { posts, reload, failed };
   useEffect(() => {
     let last = Date.now();
+    // a second request would throw away a slow first one's answer
+    let asking = false;
     const refresh = () => {
       last = Date.now();
-      latest.current.reload();
+      asking = true;
+      const done = () => { asking = false; };
+      latest.current.reload().then(done, done);
       mutate('notifications-list');
     };
     const tick = setInterval(() => {
       const late = waitingFor(latest.current.posts);
-      if (!document.hidden && (late < 2 * MINUTE || (late < Infinity && Date.now() - last >= MINUTE))) refresh();
+      if (document.hidden || asking || latest.current.failed) return;
+      if (late < 2 * MINUTE || (late < Infinity && Date.now() - last >= MINUTE)) refresh();
     }, 10 * SECOND);
     const back = () => {
-      if (!document.hidden && Date.now() - last >= 30 * SECOND) refresh();
+      if (!document.hidden && !asking && Date.now() - last >= 30 * SECOND) refresh();
     };
     document.addEventListener('visibilitychange', back);
     return () => {

@@ -395,9 +395,11 @@ export const CalendarWeekProvider: FC<{
 
   // Combined reload function that handles both calendar and list views
   const reloadCalendarView = useCallback(() => {
-    calendarReloading(Promise.all([mutateCalendar(), mutateList()])); // OURS (2026-12-22): a card held while it saves waits for this reload (QA R14-003)
+    const reload = Promise.all([mutateCalendar(), mutateList()]); // OURS (2026-12-27): named, to be returned
+    calendarReloading(reload); // OURS (2026-12-22): a card held while it saves waits for this reload (QA R14-003)
+    return reload; // OURS (2026-12-27)
   }, [mutateCalendar, mutateList]);
-  useFreshCalendar(filters.display === 'list' ? listPosts : posts, reloadCalendarView); // OURS (2026-12-27): asks again while a post is going out
+  useFreshCalendar(filters.display === 'list' ? listPosts : posts, reloadCalendarView, !!(calendarError || listError)); // OURS (2026-12-27): asks again while a post is going out
 
   // Determine loading state based on current view
   const loading = filters.display === 'list' ? listIsLoading : calendarIsLoading;
@@ -420,7 +422,7 @@ export const CalendarWeekProvider: FC<{
       value={{
         trendings,
         reloadCalendarView,
-        notLoaded: !!(filters.display === 'list' ? listError : calendarError), // OURS (2026-12-27)
+        notLoaded: filters.display === 'list' ? !!listError && !listData : !!calendarError && !calendarData, // OURS (2026-12-27)
         ...filters,
         posts: calendarIsLoading ? [] : filterByChannels(internalData),
         postDates,
