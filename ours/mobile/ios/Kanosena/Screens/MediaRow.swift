@@ -210,7 +210,7 @@ private struct LibrarySheet: View {
                 .overlay { RoundedRectangle(cornerRadius: Look.small).strokeBorder(place == nil ? .clear : Color.violet, lineWidth: 3) }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(item.alt.flatMap { $0.isBlank ? nil : $0 } ?? item.originalName ?? String(localized: "Photo or video"))
+        .accessibilityLabel(item.alt.flatMap { $0.isBlank ? nil : $0 } ?? item.createdAt.map { String(localized: "Added \(When().exact($0))") } ?? String(localized: "Photo or video"))
         .accessibilityAddTraits(place == nil ? [] : .isSelected)
     }
 

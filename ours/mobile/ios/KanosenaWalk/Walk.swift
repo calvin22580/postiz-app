@@ -6,12 +6,22 @@ import XCTest
 @MainActor
 final class Walk: XCTestCase {
     private var app: XCUIApplication!
+    /// Set while each screen also goes through Apple's accessibility audit.
+    private var audits = false
+    private var faults: [String] = []
 
     override func setUp() async throws { continueAfterFailure = false }
 
     func testLight() throws { try walk("light", ["-appearance", "light"]) }
     func testDark() throws { try walk("dark", ["-appearance", "dark"]) }
     func testLargestText() throws { try walk("large", ["-appearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]) }
+
+    /// What Xcode's Accessibility Inspector looks for, on every screen.
+    func testAudit() throws {
+        audits = true
+        try walk("audit", ["-appearance", "light"])
+        XCTAssert(faults.isEmpty, faults.joined(separator: "\n"))
+    }
 
     // MARK: Every screen
 
@@ -74,6 +84,84 @@ final class Walk: XCTestCase {
         picture("write", "large")
         app.swipeUp()
         picture("write-below", "large")
+    }
+
+    // MARK: Photos into posts
+
+    func testPhotos() throws { try photos("light", ["-appearance", "light"]) }
+    func testPhotosDark() throws { try photos("dark", ["-appearance", "dark"]) }
+    func testPhotosLargestText() throws { try photos("large", ["-appearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]) }
+
+    /// Needs a server where ours/photo-posts is on.
+    private func photos(_ look: String, _ arguments: [String]) throws {
+        open(arguments)
+        XCTAssert(find(app.buttons["Choose photos"]))
+        picture("photos-home", look)
+        app.buttons["Choose photos"].tap()
+        let library = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo, '"))
+        // at the largest text the picker's own introduction comes first
+        if !library.firstMatch.waitForExistence(timeout: 10) { app.swipeUp() }
+        XCTAssert(library.firstMatch.waitForExistence(timeout: 10))
+        for place in 0..<4 { library.element(boundBy: place).tap() }
+        picture("photos-pick", look)
+        app.buttons["Add"].firstMatch.tap()
+        let button = app.buttons["Create and schedule"]
+        XCTAssert(button.waitForExistence(timeout: 30))
+        picture("photos-sheet", look)
+        XCTAssert(find(app.buttons["Change"]))
+        app.buttons["Change"].tap()
+        XCTAssert(app.navigationBars["Change"].waitForExistence(timeout: 5))
+        picture("photos-change", look)
+        app.navigationBars["Change"].buttons["Done"].tap()
+        button.tap()
+        XCTAssert(app.staticTexts["Writing your posts"].waitForExistence(timeout: 30))
+        picture("photos-writing", look)
+        app.buttons["Done"].tap()
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS 'scheduled' AND label CONTAINS 'need'")).firstMatch
+        XCTAssert(card.waitForExistence(timeout: 30))
+        picture("photos-ready", look)
+        card.tap()
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'scheduled'")).firstMatch.waitForExistence(timeout: 10))
+        picture("photos-result", look)
+        XCTAssert(find(app.buttons["Leave it out"].firstMatch))
+        picture("photos-needs", look)
+        XCTAssert(find(app.buttons["Undo all"]))
+        app.buttons["Undo all"].tap()
+        picture("photos-undo", look)
+        app.buttons.matching(identifier: "Undo all").allElementsBoundByIndex.last!.tap()
+        XCTAssert(app.staticTexts["Undone"].waitForExistence(timeout: 10))
+        picture("photos-undone", look)
+        app.buttons["Done"].tap()
+    }
+
+    /// "Share" in the Photos app, with the same sheet.
+    func testShare() throws {
+        open(["-appearance", "light"])
+        XCTAssert(app.buttons["Choose photos"].waitForExistence(timeout: 15))
+        let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+        photos.launch()
+        let start = photos.buttons["Continue"]
+        if start.waitForExistence(timeout: 5) { start.tap() }
+        picture("share-photos", "light")
+        photos.buttons["Select"].firstMatch.tap()
+        let library = photos.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo, '"))
+        XCTAssert(library.firstMatch.waitForExistence(timeout: 10))
+        for place in 0..<3 { library.element(boundBy: place).tap() }
+        photos.buttons["Share"].firstMatch.tap()
+        let kanosena = photos.cells["Kanosena"].firstMatch
+        XCTAssert(kanosena.waitForExistence(timeout: 15))
+        picture("share-menu", "light")
+        kanosena.tap()
+        let button = photos.buttons["Create and schedule"]
+        XCTAssert(button.waitForExistence(timeout: 30))
+        picture("share-sheet", "light")
+        button.tap()
+        XCTAssert(photos.staticTexts["Writing your posts"].waitForExistence(timeout: 30))
+        picture("share-writing", "light")
+        photos.buttons["Done"].firstMatch.tap()
+        app.activate()
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Writing your posts' OR label CONTAINS 'scheduled'")).firstMatch.waitForExistence(timeout: 20))
+        picture("share-home", "light")
     }
 
     // MARK: The jobs an owner does
@@ -139,6 +227,64 @@ final class Walk: XCTestCase {
         signIn()
     }
 
+    // MARK: The line is cut
+
+    /// While this file exists the go-between loses every answer to a save.
+    private func cutLine(_ cut: Bool) throws {
+        let file = try URL(filePath: XCTUnwrap(ProcessInfo.processInfo.environment["PICTURES"])).deletingLastPathComponent().appending(path: "drop")
+        if cut { try Data().write(to: file) } else { try? FileManager.default.removeItem(at: file) }
+    }
+
+    func testCutPost() throws {
+        try cutLine(false)
+        open(["-appearance", "light"])
+        write("Lights went out mid-save", to: ["Test channel"])
+        try cutLine(true)
+        defer { try? cutLine(false) }
+        let schedule = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Schedule for'")).firstMatch
+        XCTAssert(find(schedule))
+        schedule.tap()
+        let unsure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'couldn’t confirm'")).firstMatch
+        XCTAssert(unsure.waitForExistence(timeout: 60))
+        picture("cut-post", "light")
+        app.terminate()
+        open(["-appearance", "light"], clear: false)
+        let kept = app.buttons.matching(NSPredicate(format: "label CONTAINS 'couldn’t confirm this saved'")).firstMatch
+        XCTAssert(find(kept))
+        picture("cut-home", "light")
+        kept.tap()
+        try cutLine(false)
+        XCTAssert(find(app.buttons["Try again"].firstMatch))
+        app.buttons["Try again"].firstMatch.tap()
+        XCTAssert(app.tabBars.firstMatch.waitForExistence(timeout: 20))
+        XCTAssert(kept.waitForNonExistence(timeout: 10))
+    }
+
+    func testCutPhotos() throws {
+        try cutLine(false)
+        open(["-appearance", "light"])
+        XCTAssert(find(app.buttons["Choose photos"]))
+        app.buttons["Choose photos"].tap()
+        let library = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo, '"))
+        XCTAssert(library.firstMatch.waitForExistence(timeout: 15))
+        for place in 0..<2 { library.element(boundBy: place).tap() }
+        app.buttons["Add"].firstMatch.tap()
+        let button = app.buttons["Create and schedule"]
+        XCTAssert(button.waitForExistence(timeout: 30))
+        try cutLine(true)
+        defer { try? cutLine(false) }
+        button.tap()
+        XCTAssert(app.staticTexts["Sending your photos"].waitForExistence(timeout: 10))
+        picture("cut-photos", "light")
+        app.terminate()
+        open(["-appearance", "light"], clear: false)
+        XCTAssert(app.buttons["Choose photos"].waitForExistence(timeout: 15))
+        picture("cut-photos-home", "light")
+        try cutLine(false)
+        // by itself, without a tap
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Writing your posts' OR label CONTAINS 'scheduled'")).firstMatch.waitForExistence(timeout: 90))
+    }
+
     // MARK: Helpers
 
     private func open(_ arguments: [String], clear: Bool = true) {
@@ -186,6 +332,8 @@ final class Walk: XCTestCase {
     private func find(_ element: XCUIElement) -> Bool {
         guard element.waitForExistence(timeout: 8) || scroll(element) else { return false }
         if !element.isHittable { _ = scroll(element) }
+        // clear of the bar at the bottom
+        for _ in 0..<4 where element.frame.midY > app.frame.height * 0.84 { app.swipeUp(velocity: .slow) }
         return element.exists
     }
 
@@ -199,6 +347,13 @@ final class Walk: XCTestCase {
 
     private func picture(_ name: String, _ look: String) {
         Thread.sleep(forTimeInterval: 1.2)
+        if audits {
+            try? app.performAccessibilityAudit { issue in
+                let what = issue.element.map { "\($0.elementType.rawValue) “\($0.label.prefix(60))” \($0.frame.integral)" } ?? "?"
+                self.faults.append("\(name): \(issue.compactDescription) \(what)")
+                return true
+            }
+        }
         let shot = app.screenshot()
         let kept = XCTAttachment(screenshot: shot)
         kept.name = "\(name)-\(look)"

@@ -73,7 +73,7 @@ struct MediaItem: Decodable, Identifiable, Sendable {
     let id: String
     let path: String
     let alt: String?
-    let originalName: String?
+    let createdAt: Date?
 }
 
 struct MediaPage: Decodable, Sendable { let pages: Int, results: [MediaItem] }
