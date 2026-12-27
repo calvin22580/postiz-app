@@ -1638,8 +1638,8 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
   accounts, so upstream's free-trial check still recognises it. Channels
   erased before 11/12/2026 (which kept the name and account id) are erased
   again by the next sweep. Their stored pictures, and those of channels of
-  deleted accounts (upstream clears the link first), can't be found any more:
-  the files stay in storage under random names that nothing links to.
+  accounts deleted before the closure listed them (27/12/2026), can't be found
+  any more: the files stay in storage under random names that nothing links to.
 - Kept: our AI cost log, plan and usage counters except the sign-up source
   (billing records, no customer content), and the emptied upstream rows other rows point at.
 - When: straight after upstream's delete route answers (a global interceptor,
@@ -1648,6 +1648,8 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
 - A stored file that can't be removed at the time (one of these, or a photo the
   owner deleted) is listed in `ours_file_removal` and tried again by every
   start-up and daily sweep, and after an account is closed, until it is gone.
+  The channel pictures of an account are listed as it closes, because upstream
+  clears their links before our sweep.
   Before each try we look for the file's name in every business's media, photos,
   posts, saved sets, channel pictures, captions and clips. One that is used stays,
   marked `inUse`, and goes once nothing uses it.

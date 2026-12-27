@@ -23,6 +23,7 @@ import {
   trialDays,
 } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { SCHEDULER_STANDARD } from './scheduler.plans';
+import { listChannelPictures } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
 import type {
   BillingReversal, BillingReviewNote, BillingUpdate, CheckoutOutcome, CurrentBilling,
 } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
@@ -1638,6 +1639,8 @@ export class PlanRepository {
           where: { organizationId: { in: sole }, state: 'pending' },
           data: { state: 'closed' },
         });
+        // OURS (2026-12-27): before upstream clears where they are
+        await listChannelPictures(tx, sole);
       }
       return closure;
     });

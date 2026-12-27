@@ -21,6 +21,45 @@ export type ErasureKind = 'organisation' | 'channel';
 // The last part of a stored file's address, which is what storage deletes by.
 export const storedFileName = (path: string) => path.split('/').pop() || '';
 
+// Storage deletes by the last part of the address, so only an address
+// exactly as our storage hands it out is removed: for the cloud bucket, the
+// bucket then one file name; for local storage, the app's /uploads/ folder
+// then plain folder and file names (no "." or ".." parts, nothing empty).
+const SAFE_PART = /^[A-Za-z0-9._-]+$/;
+const safeParts = (rest: string) =>
+  rest.split('/').every((part) => SAFE_PART.test(part) && part !== '.' && part !== '..');
+export const isOurStoredFile = (path: string) => {
+  if (process.env.STORAGE_PROVIDER !== 'cloudflare') {
+    const site = process.env.FRONTEND_URL || '';
+    const local = site && path.startsWith(site + '/uploads/') ? path.slice(site.length) : path;
+    return local.startsWith('/uploads/') && safeParts(local.slice('/uploads/'.length));
+  }
+  // The prefix exactly as upstream's CloudflareStorage builds it.
+  const bucket = process.env.CLOUDFLARE_BUCKET_URL || '';
+  const name = path.slice(bucket.length + 1);
+  return !!bucket && path.startsWith(bucket + '/') && !name.includes('/') && safeParts(name);
+};
+
+// An account is closing (PlanRepository.closeAccount): upstream then clears its
+// channels' pictures, and nothing else says where those files are. The sweep
+// removes them, or leaves them if the closure stops after this and the channels
+// still show them.
+export async function listChannelPictures(
+  tx: Pick<Prisma.TransactionClient, 'integration' | 'oursFileRemoval'>,
+  orgIds: string[]
+) {
+  const channels = await tx.integration.findMany({
+    where: { organizationId: { in: orgIds }, picture: { not: null } },
+    select: { organizationId: true, picture: true },
+  });
+  await tx.oursFileRemoval.createMany({
+    data: channels
+      .filter(({ picture }) => isOurStoredFile(picture!))
+      .map(({ organizationId, picture }) => ({ organizationId, path: picture! })),
+    skipDuplicates: true,
+  });
+}
+
 // Same hashing upstream uses when it deletes an account
 // (IntegrationRepository.deleteIntegrationsForAccount).
 const hash = (value: string) => createHash('md5').update(value).digest('hex');

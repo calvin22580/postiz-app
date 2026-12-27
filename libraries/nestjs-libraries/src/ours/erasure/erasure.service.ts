@@ -18,31 +18,13 @@ import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import {
   ErasureRepository,
   isErasedChannel,
+  isOurStoredFile,
 } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Storage is taken to be down after this many files in a row can't be removed.
 const STORAGE_DOWN_AFTER = 5;
-
-// Storage deletes by the last part of the address, so only an address
-// exactly as our storage hands it out is removed: for the cloud bucket, the
-// bucket then one file name; for local storage, the app's /uploads/ folder
-// then plain folder and file names (no "." or ".." parts, nothing empty).
-const SAFE_PART = /^[A-Za-z0-9._-]+$/;
-const safeParts = (rest: string) =>
-  rest.split('/').every((part) => SAFE_PART.test(part) && part !== '.' && part !== '..');
-export const isOurStoredFile = (path: string) => {
-  if (process.env.STORAGE_PROVIDER !== 'cloudflare') {
-    const site = process.env.FRONTEND_URL || '';
-    const local = site && path.startsWith(site + '/uploads/') ? path.slice(site.length) : path;
-    return local.startsWith('/uploads/') && safeParts(local.slice('/uploads/'.length));
-  }
-  // The prefix exactly as upstream's CloudflareStorage builds it.
-  const bucket = process.env.CLOUDFLARE_BUCKET_URL || '';
-  const name = path.slice(bucket.length + 1);
-  return !!bucket && path.startsWith(bucket + '/') && !name.includes('/') && safeParts(name);
-};
 
 @Injectable()
 export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {

@@ -237,6 +237,9 @@ const memoryDb = () => {
       userOrganization: model('userOrganization'),
       oursBillingReview: model('oursBillingReview'),
       oursAutumnCustomer: model('oursAutumnCustomer'),
+      // the channel pictures listed as they close (plan.closure.db.spec.ts)
+      integration: { findMany: async () => [] as Row[] },
+      oursFileRemoval: { createMany: async () => ({ count: 0 }) },
     };
   };
   const db = {
