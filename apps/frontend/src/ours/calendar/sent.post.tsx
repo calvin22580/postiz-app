@@ -3,12 +3,11 @@
 // with Update, Post now and Save as draft, and nothing to say it was out. Now a
 // strip at the top says so and leads to what an owner opens it for: the post
 // itself, how it did, and using it again. Each does what the calendar card's own
-// icon does. For a post that is out on every channel:
-// - Post now and Save as draft are left out. The first posts a second copy, the
-//   second only makes the calendar forget the post went out. Update stays: it
-//   asks whether to change just the details here or post again.
-// - leaving without having changed anything asks nothing.
-// A failed or repeating post keeps upstream's editor.
+// icon does. Leaving without having changed anything asks nothing.
+// Once it is out on every channel, Post now and Save as draft are left out: the
+// first posts a second copy, the second only makes the calendar forget the post
+// went out. Update stays: it asks whether to change just the details here or post
+// again. A failed or repeating post keeps upstream's editor.
 import { FC, useEffect, useRef } from 'react';
 import { capitalize } from 'lodash';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -46,11 +45,11 @@ const isOut = ({ posts }: Pick<Opened, 'posts'>) =>
 const channelsOf = (opened: Opened) => [opened, ...(opened.siblings || [])];
 
 // Whether the open post is out on every channel. The editor's values are
-// remembered as they stand when the owner first touches the page, by when
+// remembered as they stand when the owner first touches the page, by when most
 // settings that load late are in, and compared when it closes.
 const TOUCHES = ['pointerdown', 'keydown', 'dragenter'] as const;
 export const useSentPost = (opened: Opened, readValues: () => Promise<unknown>) => {
-  const out = channelsOf(opened).every(isOut);
+  const out = isOut(opened);
   const read = useRef(readValues);
   read.current = readValues;
   useEffect(() => {
@@ -76,7 +75,7 @@ export const useSentPost = (opened: Opened, readValues: () => Promise<unknown>) 
       TOUCHES.forEach((touch) => window.removeEventListener(touch, remember, true));
     };
   }, [out]);
-  return out;
+  return channelsOf(opened).every(isOut);
 };
 
 export const SentPostNotice: FC = () => {
@@ -128,11 +127,10 @@ export const SentPostNotice: FC = () => {
 
   return (
     <div
-      role="status"
       data-testid="sent-post-notice"
       className="flex flex-wrap items-center gap-x-[20px] gap-y-[10px] px-[20px] py-[12px] mobile:px-[16px] text-[14px] text-textColor border-b border-newBorder"
     >
-      <div className="flex-1 min-w-[240px]">
+      <div role="status" className="flex-1 min-w-[240px]">
         <div className="font-[600]">
           {test
             ? t('ours_sent_test', 'This was a test on {{date}} at {{time}}. Nothing was published.', when)

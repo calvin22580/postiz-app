@@ -43,7 +43,7 @@ const group = (integration: string, change?: Record<string, unknown>) => ({ inte
 const card = () => ({ see: vi.fn(), results: vi.fn(), connect: vi.fn(), again: vi.fn(async () => undefined) });
 const strip = (opened: object, actions: ReturnType<typeof card> | (Omit<ReturnType<typeof card>, 'results'> & { results?: undefined }) = card()) =>
   render(h(ExistingDataContextProvider, { value: withCardActions(opened, actions), children: h(SentPostNotice) }));
-const said = () => screen.getByRole('status').firstElementChild!.textContent;
+const said = () => screen.getByRole('status').textContent;
 const buttons = () => screen.queryAllByRole('button').map((button) => button.textContent);
 
 beforeEach(() => {
@@ -185,14 +185,17 @@ describe('leaving', () => {
     expect(editor()).not.toBeNull();
   });
 
-  it('still asks for a post that is not out everywhere, or repeats', async () => {
-    await open({ ...group('page'), siblings: [group('insta', { state: 'ERROR' })] });
+  it('keeps every button while another channel is not out, and closes as quietly', async () => {
+    await open({ ...group('page'), siblings: [group('insta', { state: 'QUEUE' })] });
     expect(editor()?.dataset.sent).toBe('false');
     await escape();
-    expect(asked()).toBe(true);
-    act(() => modals.closeAll());
-    cleanup();
-    await open(group('page', { intervalInDays: 7 }));
+    expect(asked()).toBe(false);
+    expect(editor()).toBeNull();
+  });
+
+  it.each([{ state: 'ERROR' }, { state: 'QUEUE' }, { intervalInDays: 7 }])('asks as before for %o', async (change) => {
+    await open(group('page', change));
+    expect(editor()?.dataset.sent).toBe('false');
     await escape();
     expect(asked()).toBe(true);
   });
