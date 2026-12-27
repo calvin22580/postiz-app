@@ -570,9 +570,11 @@ The connector lives in
 - **Delete an assistant draft.** The separately authorised
   `deleteWaitingAssistantDraft` and the signed-in screen can permanently
   remove a waiting draft saved by any assistant in this business, including
-  past connections and replies. Media and shortened links remain. The
-  transaction checks that each row is still an unchanged draft at the write.
-  It never cancels a workflow. Avoid deleting while someone has the editor
+  past connections and replies. The words, links to media, settings,
+  comments and any failed-send records are erased and an empty row stays.
+  Media files and shortened links remain, and backups keep older copies until
+  they expire. The transaction checks that each row is still an unchanged
+  draft at the write. It never cancels a workflow. Avoid deleting while someone has the editor
   open. A stale editor can still submit a save after a deletion.
 - **Disconnecting.** Cancel leaves existing access unchanged. To stop it,
   disconnect under **AI assistants → Connected apps** in the right business.
