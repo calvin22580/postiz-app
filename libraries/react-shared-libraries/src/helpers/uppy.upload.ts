@@ -1,6 +1,6 @@
 import XHRUpload from '@uppy/xhr-upload';
 import AwsS3Multipart from '@uppy/aws-s3';
-import sha256 from 'sha256';
+import { fileHashOf } from '@gitroom/frontend/ours/media/file.hash'; // OURS (2026-12-27): in place of the sha256 package, which froze phones on videos
 import { BasePlugin } from '@uppy/core';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -146,7 +146,7 @@ export const getUppyUploadPlugin = (
             if (file.size <= 100 * 1024 * 1024) {
               try {
                 const arrayBuffer = await new Response(file.data).arrayBuffer();
-                fileHash = sha256(Buffer.from(arrayBuffer));
+                fileHash = await fileHashOf(arrayBuffer); // OURS (2026-12-27): the browser's own SHA-256
               } catch (error) {
                 console.warn(
                   'Failed to calculate file hash, proceeding without hash:',

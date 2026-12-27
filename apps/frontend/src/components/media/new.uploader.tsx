@@ -15,6 +15,7 @@ import Compressor from '@uppy/compressor';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+import { photoSize } from '@gitroom/frontend/ours/media/photo.size'; // OURS (2026-12-27): sharper and lighter photos
 
 export class CompressionWrapper<M = any, B = any> extends Compressor<any, any> {
   override async prepareUpload(fileIDs: string[]) {
@@ -201,6 +202,7 @@ export function useUppyUploader(props: {
         maxWidth: 1000,
         maxHeight: 1000,
         quality: 1,
+        ...photoSize, // OURS (2026-12-27): sharper and lighter photos
       });
     }
     // Set additional metadata when a file is added

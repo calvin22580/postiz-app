@@ -165,6 +165,8 @@ needed (the editor soon after the page has opened), so the page opens first.
   `NEXT_PUBLIC_SOURCE_COMMIT`: a `wrangler.jsonc` variable arrives too late. The
   free plan makes 5,000 copies a month and never charges; after that, and for
   pictures at any other address, the full pictures are shown.
+- Uploads (`ours/media`): `photo.size.ts` is how photos are shrunk before upload,
+  `file.hash.ts` the fingerprint of an uploaded file.
 - `/icons` is kept by the browser for a day (`headers` in `with-ours.mjs`), so a
   changed icon can take up to two days to reach everyone. Give ours a new name.
 
