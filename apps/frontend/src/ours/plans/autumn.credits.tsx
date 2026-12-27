@@ -41,9 +41,9 @@ const Balance: FC<{ credits: Credits; plan: AutumnPlan }> = ({ credits, plan }) 
           </div>
         )}
         <div className="flex flex-col gap-[2px] text-[14px] text-textItemBlur" data-testid="credits-about">
+          {limit > 0 && bought > 0 && <p>This includes {n(bought)} you bought.</p>}
           {limit > 0 && <p>{n(used)} of {n(limit)} used {resetsOn ? 'this month' : 'in your free trial'}</p>}
           {limit > 0 && resetsOn && <p>{n(limit)} new credits arrive on {formatDate(resetsOn)}.</p>}
-          {limit > 0 && bought > 0 && <p>That includes {n(bought)} you bought.</p>}
           {!left && <p>Credits pay for extras that aren’t part of your plan.</p>}
           {bought > 0 && (plan.status === 'none' || plan.refundBy) && <p>You can use them once you have a plan.</p>}
         </div>

@@ -113,7 +113,7 @@ describe('Credits on the plan screen', () => {
     expect(calls('/ours/plan/subscription/credits')).toEqual([
       ['/ours/plan/subscription/credits', { method: 'POST', body: '{"organizationId":"a","pack":"credits_500","paysWith":"card:visa:4242"}' }]]);
     expect(text(screen.getByTestId('credits-left'))).toBe('920 left');
-    expect(text(screen.getByTestId('credits-about'))).toContain('That includes 500 you bought.');
+    expect(text(screen.getByTestId('credits-about'))).toMatch(/^This includes 500 you bought\.180 of 600 used/);
     expect(text(screen.getByTestId('credits-limit'))).toContain('You’ve spent £5 this month.');
     expect(screen.queryByTestId('credits-buy')).toBeNull();
   });
