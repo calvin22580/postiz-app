@@ -7,7 +7,7 @@ import { platformName, sentence } from '@gitroom/nestjs-libraries/ours/publishin
 
 // A reason that says no more than "connect again" (tokens), or is meant for
 // programmers: a one-word code, or a fault in the request.
-const TELLS_NOTHING = /token|authenticat|unknown error|undefined|null|not a function|fetch failed|JSON|status code|ECONN|ETIMEDOUT|^\S*$/i;
+const TELLS_NOTHING = /token|authenticat|unknown error|undefined|null|not a function|fetch failed|JSON|status code|ECONN[RA]|ETIMEDOUT|^\S*$/i;
 const usefulPart = (reason: string) => {
   const said = reason.replace(/[,.]?\s*please re-?authenticate.*$/i, '');
   return TELLS_NOTHING.test(said) ? '' : ` ${sentence(said.charAt(0).toUpperCase() + said.slice(1))}`;
