@@ -57,6 +57,14 @@ it.each([['/auth/trial?from=home&plan=pro_year', '/plan?choose=pro_year'], ['/au
   }
 );
 
+// OURS (2026-12-27): the plan they chose is in the address, so a reload after signing out keeps it
+it.each([['?choose=team_year', '/auth/login?returnUrl=' + encodeURIComponent('/plan?choose=team_year')], ['?choose=gold', '/auth?choose=gold'], ['?choose=team_year&choose=pro_year', '/auth?choose=team_year&choose=pro_year']])(
+  'sends someone signed out from /plan%s to %s', async (search, to) => {
+    const response = await proxy(new NextRequest(origin + '/plan' + search));
+    expect(response.headers.get('location')).toBe(origin + to);
+  }
+);
+
 it('does not choose between ambiguous outcomes or relay a supplied return', async () => {
   const response = await proxy(new NextRequest(
     origin + '/plan?checkout=success&checkout=cancelled&returnUrl=https://other.invalid'
