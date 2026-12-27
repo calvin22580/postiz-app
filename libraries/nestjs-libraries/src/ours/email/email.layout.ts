@@ -85,6 +85,7 @@ export const oursEmailLayout = (
           <td style="padding:20px 28px 28px;">
             <div style="border-top:1px solid ${LINE};padding-top:16px;font-family:${UI};font-size:12px;line-height:1.6;color:${MUTED};">
               ${email.footer ?? `You can change your notification preferences in your <a href="${escapeHtml(email.settingsUrl)}" style="color:${violet};">account settings</a>.`}<br>
+              Need help? Reply to this email or write to <a href="mailto:${COMPANY.contactEmail}" style="color:${violet};">${COMPANY.contactEmail}</a>.<br>
               ${name} is a service of ${escapeHtml(companyLine())}
             </div>
           </td>
