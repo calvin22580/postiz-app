@@ -13,6 +13,7 @@ import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { ToolTip } from '@gitroom/frontend/components/layout/top.tip';
 import { Row } from '@gitroom/frontend/components/launches/connect.link';
 import useSWR from 'swr';
+import { ConnectFailed } from '@gitroom/frontend/ours/channels/connect.failed'; // OURS (2026-12-27)
 
 interface TwoStepState {
   integrationId: string;
@@ -517,6 +518,8 @@ export const ContinueIntegration: FC<{
       </div>
     );
   }
+
+  if (error && logged) return <ConnectFailed provider={provider} query={searchParams} message={errorMessage} />; // OURS (2026-12-27): plain words and a way to try again
 
   if (error) {
     return (

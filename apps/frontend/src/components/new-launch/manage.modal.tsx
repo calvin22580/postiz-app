@@ -15,6 +15,8 @@ import { keyboardButton, keyboardChoice, keyboardPressed } from '@gitroom/fronte
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone channel settings sheet takes focus and closes on Escape
 import { useOursLeaveGuard } from '@gitroom/frontend/ours/editor/leave.guard'; // OURS (2026-12-23): Back and reload ask before a post is lost
 import { POSTING_BLOCK_NOTE, PostingBlockNote, usePostingBlock } from '@gitroom/frontend/ours/editor/posting.block'; // OURS (2026-12-23): a channel's settings can grey out the post buttons
+import { useMatchingChannels } from '@gitroom/frontend/ours/calendar/use.matching.channels'; // OURS (2026-12-27)
+import { readyChannels } from '@gitroom/frontend/ours/editor/only.channel'; // OURS (2026-12-27)
 import { FailedPostNotice } from '@gitroom/frontend/ours/calendar/failed.post.notice'; // OURS (2026-12-23): the reason a post failed, in its editor
 import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
@@ -396,6 +398,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   }, [existingData, mutate, modal, integrations, date, channelDates, fetch, toaster, onClose, t, channelLabel]); // OURS (2026-12-21): channelLabel names the channels (QA R09-001)
 
   // OURS (2026-12-22): one retry history and submit lock per open editor.
+  const matching = useMatchingChannels(existingPosts, (id) => channelRow({ integration: id } as (typeof existingPosts)[number]).name); // OURS (2026-12-27): asks when only one channel of a post was changed
   const calendar = useCalendarSave(existingData, integrations, setLoading, mutate,
     () => ref.current.getAllValues(), !!props.onlyValues);
   const postingBlock = usePostingBlock((id) => !dummy && !existingData.siblings?.length && calendar.pending(id)); // OURS (2026-12-26): why a channel's settings stop this post, e.g. TikTok's unfinished disclosure; a post with several channels asks which to send first
@@ -759,6 +762,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         };
       });
 
+      await matching.match(posts, date.utc().format('YYYY-MM-DDTHH:mm:ss')); // OURS (2026-12-27): the other channels can get the same change
       if (!dummy) {
         const validResponse = await fetch('/posts/valid', {
           method: 'POST',
@@ -932,7 +936,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           toaster.show(
             !existingData.integration
               ? t('added_successfully', 'Added successfully')
-              : t('updated_successfully', 'Updated successfully')
+              : matching.saved(posts, data.date) || t('updated_successfully', 'Updated successfully') // OURS (2026-12-27): names the channels when others stay as they were
           );
         }
         if (customClose) {
@@ -1004,6 +1008,11 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         },
       ];
 
+  // OURS (2026-12-27): what stands between the owner and posting
+  const ready = !!readyChannels(integrations).length;
+  const connectFirst = t('ours_connect_first', 'Connect a channel first');
+  const chooseLabel = ready ? t('ours_choose_channel', 'Choose a channel') : connectFirst;
+
   // the settings sheet links to the channel settings only when there are any
   const hasChannelSettings = useMemo(() => {
     const identifiers =
@@ -1052,8 +1061,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       <div className="flex flex-1 min-w-0 bg-newBgColorInner rounded-[20px] mobile:rounded-none flex-col">
         <MobileTopBar
           onBack={askClose}
-          actions={mobileActions}
-          disabled={selectedIntegrations.length === 0 || loading || locked}
+          actions={selectedIntegrations.length ? mobileActions : [{ label: chooseLabel, variant: 'primary', onClick: () => ready ? setMobileSheet('channels') : toaster.show(connectFirst, 'warning') }]} // OURS (2026-12-27): leads to the channels instead of a grey Post
+          disabled={loading || locked} // OURS (2026-12-27)
           loading={loading}
         >
           <DatePicker
@@ -1342,7 +1351,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     )}
                   >
                     {selectedIntegrations.length === 0
-                      ? t('check_circles_above', 'Check the circles above')
+                      ? chooseLabel // OURS (2026-12-27): was "Check the circles above"
                       : scheduleLabel}
                   </div>
                   {!dummy && (

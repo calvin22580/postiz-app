@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+// OURS (2026-12-27): coming back without a channel says why and offers
+// another go, instead of a red error that disappears.
+import { createElement as h } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const mock = vi.hoisted(() => ({ fetch: vi.fn(), push: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mock.push }) }));
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mock.fetch }));
+
+import { ConnectFailed, reason, stopped } from './connect.failed';
+
+const show = (query: Record<string, string> = {}, message: string | null = 'Could not add provider') =>
+  render(h(ConnectFailed, { provider: 'somewhere', query, message }));
+
+beforeEach(() => {
+  mock.fetch.mockReset();
+  mock.push.mockReset();
+  vi.stubGlobal('location', { ...window.location, href: '' });
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+it.each([
+  [{ error: 'access_denied', error_reason: 'user_denied' }, true],
+  [{ error: 'user_cancelled_login' }, true],
+  [{ denied: 'token' }, true],
+  [{ error: 'server_error' }, false],
+  [{ code: 'abc' }, false],
+])('knows from %o whether they stopped it themselves', (query, expected) => {
+  expect(stopped(query as Record<string, string>)).toBe(expected);
+});
+
+it('passes on a reason an owner can use, and not the others', () => {
+  expect(reason('This Page is already connected to another business.')).toBe('This Page is already connected to another business.');
+  for (const message of [null, '', 'Could not add provider', 'Could not add provider.', 'Invalid or expired state', 'Invalid connection type']) {
+    expect(reason(message)).toBeUndefined();
+  }
+});
+
+it('says nothing was connected after Cancel, and stays', () => {
+  vi.useFakeTimers();
+  show({ error: 'access_denied' });
+  expect(screen.getByRole('heading', { name: 'Nothing was connected' })).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/Could not add provider|Postiz/);
+  act(() => void vi.advanceTimersByTime(60_000));
+  expect(mock.push).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: /^Back to/ }));
+  expect(mock.push).toHaveBeenCalledWith('/launches');
+});
+
+it('gives the server’s reason when there is one', () => {
+  show({ code: 'abc' }, 'This account is a personal profile.');
+  expect(screen.getByRole('heading', { name: 'We couldn’t connect that channel' })).toBeTruthy();
+  expect(screen.getByText('This account is a personal profile.')).toBeTruthy();
+});
+
+it('opens the sign-in again', async () => {
+  mock.fetch.mockResolvedValue(new Response(JSON.stringify({ url: 'https://platform.example/oauth' })));
+  show({ error: 'access_denied' });
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
+  expect(mock.fetch.mock.calls[0][0]).toBe('/integrations/social/somewhere');
+  expect(window.location.href).toBe('https://platform.example/oauth');
+});
+
+it('says so when the sign-in can’t be opened', async () => {
+  mock.fetch.mockResolvedValue(new Response(JSON.stringify({ err: true })));
+  show();
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
+  expect(screen.getByRole('alert').textContent).toMatch(/try again in a minute/);
+  expect(window.location.href).toBe('');
+});
+
+// a refusal (a limit, say) opens its own message, and its answer never comes
+it('gives the button back when no answer comes', async () => {
+  vi.useFakeTimers();
+  mock.fetch.mockReturnValue(new Promise(() => {}));
+  show();
+  const again = screen.getByRole('button', { name: 'Try again' });
+  await act(async () => void fireEvent.click(again));
+  await act(async () => void fireEvent.click(again));
+  expect(mock.fetch).toHaveBeenCalledTimes(1);
+  await act(async () => void vi.advanceTimersByTime(10_000));
+  await act(async () => void fireEvent.click(again));
+  expect(mock.fetch).toHaveBeenCalledTimes(2);
+});

@@ -1,0 +1,50 @@
+'use client';
+// OURS (2026-12-27): asks whether a change made to one channel's copy of a
+// post is meant for the others too (the rules are in matching.channels.ts).
+import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
+import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { changedAlone, changedOnly, matchOthers, Opened, Written } from '@gitroom/frontend/ours/calendar/matching.channels';
+
+// more names than this read as a wall, so they are counted instead
+const NAMED = 3;
+
+export const useMatchingChannels = (opened: Opened[], name: (id: string) => string | undefined) => {
+  const t = useT();
+  const decision = useDecisionModal();
+  const plain = { interpolation: { escapeValue: false } };
+  const names = (ids: string[]) =>
+    ids.length > NAMED
+      ? t('ours_channels_count', '{{count}} channels', { count: ids.length })
+      : ids.map(name).filter(Boolean).join(', ');
+
+  return {
+    // before the save: the others' text, pictures or time follow if the
+    // owner says so. Closing the question leaves them as they are.
+    match: async (written: Written[], date: string) => {
+      const alone = opened.length > 1 && changedAlone(opened, written, date);
+      if (!alone) return;
+      const one = names([alone.one.was.integration]);
+      if (
+        await decision.open({
+          title: t('ours_match_channels', 'Change the other channels too?'),
+          description: t(
+            'ours_match_channels_text',
+            'You changed this post for {{one}} only. It’s still the old version for {{others}}.',
+            { one, others: names(alone.others.map((channel) => channel.was.integration)), ...plain }
+          ),
+          approveLabel: t('ours_match_channels_yes', 'Change them too'),
+          cancelLabel: t('ours_match_channels_no', 'Only {{one}}', { one, ...plain }),
+        })
+      ) {
+        matchOthers(alone, date);
+      }
+    },
+    // after it: undefined when every channel changed, or none did
+    saved: (written: Written[], date: string) => {
+      const changed = opened.length > 1 ? changedOnly(opened, written, date) : [];
+      return changed.length
+        ? t('ours_updated_only', 'Updated for {{channels}} only', { channels: names(changed), ...plain })
+        : undefined;
+    },
+  };
+};
