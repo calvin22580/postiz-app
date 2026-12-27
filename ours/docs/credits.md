@@ -120,7 +120,7 @@ for a payment made just before it closed. Everything else about its credits is e
   what `record` in `credit.top.ups.ts` reads.
 - A saved card that declines (£5) leaves an open invoice and Autumn answers with its Stripe page and `payment_failed`,
   so the owner can pay there another way, as when moving plan. No credits arrive until it is paid. Stripe doesn't try it
-  again by itself (`auto_advance` is false). "Your card couldn't be charged" shows only if there is no page to open.
+  again by itself (`auto_advance` is false), and Autumn had voided it within 15 minutes. "Your card couldn't be charged" shows only if there is no page to open.
 
 ## Switching on
 
