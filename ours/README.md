@@ -1646,9 +1646,10 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
   no upstream edit), when the backend starts, and once a day. Each organisation
   and channel is erased once (`ours_erasure`) and a failed one is retried.
 - A stored file that can't be removed at the time (one of these, or a photo the
-  owner deleted) is listed in `ours_file_removal` and tried again by the
-  start-up and daily sweep until it is gone. If the app stops between deleting
-  a photo's row and its file, the file isn't listed.
+  owner deleted) is listed in `ours_file_removal` and tried again by every
+  start-up and daily sweep, and after an account is closed, until it is gone.
+  The log says how many are left and since when. If the app stops between
+  deleting a photo's row and its file, the file isn't listed.
 
 | Variable | Default | Meaning |
 |---|---|---|

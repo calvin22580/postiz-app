@@ -2276,17 +2276,19 @@ model OursErasure {
 }
 
 // Stored files that should be gone but couldn't be removed (27/12/2026), tried
-// again by the daily erasure sweep until they are. The row they belonged to is
+// again by the erasure sweep until they are. The row they belonged to is
 // deleted or scrubbed by then, so this is the only record of where they are.
-// Kept when an organisation is erased, for the same reason: a file's address
-// is a random name.
+// Kept when an organisation is erased, until the file is gone. Holds only the
+// file's address, a random name.
 model OursFileRemoval {
   id             String   @id @default(uuid())
   organizationId String
   path           String   @unique
+  // the last try
+  triedAt        DateTime @default(now())
   createdAt      DateTime @default(now())
 
-  @@index([organizationId])
+  @@index([triedAt])
   @@map("ours_file_removal")
 }
 

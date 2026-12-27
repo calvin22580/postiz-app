@@ -22,6 +22,9 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// Storage is taken to be down after this many files in a row can't be removed.
+const STORAGE_DOWN_AFTER = 5;
+
 // Storage deletes by the last part of the address, so only an address
 // exactly as our storage hands it out is removed: for the cloud bucket, the
 // bucket then one file name; for local storage, the app's /uploads/ folder
@@ -84,13 +87,14 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private async run(orgId?: string) {
+    const started = new Date();
     try {
       if (!orgId) {
         await this.sweepOrganisations();
       }
       await this.sweepChannels(orgId);
       if (!orgId) {
-        await this.sweepFiles();
+        await this.sweepFiles(started);
       }
     } catch (e) {
       this._logger.error(`Erasure sweep failed: ${(e as Error)?.message}`);
@@ -167,8 +171,8 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // Removes a file from storage. One that can't be removed just now is written
-  // down first and tried again by every sweep, so the caller can forget it.
-  // Only throws when it couldn't be written down either.
+  // down and tried again by later sweeps, so the caller can forget it: false
+  // then. Only throws when it couldn't be written down either.
   async removeFile(
     orgId: string,
     path: string,
@@ -178,47 +182,55 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
       await storage.removeFile(path);
     } catch (e) {
       // local storage says so when a file is already gone; the cloud doesn't mind
-      if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') {
-        return;
+      if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+        await this._repository.fileNotRemoved(orgId, path);
+        return false;
       }
-      await this._repository.fileToRemove(orgId, path);
-      this._logger.warn(
-        `org=${orgId}: a stored file could not be removed, trying again later: ${(e as Error)?.message}`
-      );
     }
+    return true;
   }
 
-  async sweepFiles() {
+  // The files written down before this sweep started. One that something else
+  // uses by now is left where it is.
+  async sweepFiles(started = new Date()) {
     const storage = UploadFactory.createStorage();
     let removed = 0;
-    let left = 0;
-    for (;;) {
-      const page = await this._repository.filesToRemove(left);
+    let failedInARow = 0;
+    while (failedInARow < STORAGE_DOWN_AFTER) {
+      const page = await this._repository.filesToRemove(started);
       if (!page.length) {
         break;
       }
-      for (const file of page) {
-        try {
-          // another organisation's by now: not ours to remove
-          const used = await this._repository.filesUsedElsewhere(file.organizationId, [file.path]);
-          if (!used.has(file.path)) {
-            await storage.removeFile(file.path);
-          }
-        } catch (e) {
-          if ((e as NodeJS.ErrnoException)?.code !== 'ENOENT') {
-            left++;
+      const shared = new Map<string, Set<string>>();
+      for (const orgId of new Set(page.map((file) => file.organizationId))) {
+        const paths = page.filter((file) => file.organizationId === orgId).map((file) => file.path);
+        shared.set(orgId, await this._repository.filesUsedElsewhere(orgId, paths));
+      }
+      for (const { id, organizationId, path } of page) {
+        const inUse =
+          shared.get(organizationId)?.has(path) ||
+          (await this._repository.pictureInUse(organizationId, undefined, path));
+        if (!inUse) {
+          if (!(await this.removeFile(organizationId, path, storage))) {
+            if (++failedInARow === STORAGE_DOWN_AFTER) {
+              break;
+            }
             continue;
           }
+          failedInARow = 0;
+          removed++;
         }
-        await this._repository.fileRemoved(file.organizationId, file.id);
-        removed++;
+        await this._repository.fileRemoved(organizationId, id);
       }
     }
     if (removed) {
       this._logger.log(`Removed ${removed} stored file(s) that couldn't be removed before`);
     }
-    if (left) {
-      this._logger.error(`${left} stored file(s) still could not be removed, trying again at the next sweep`);
+    const left = await this._repository.filesLeft();
+    if (left._count) {
+      this._logger.error(
+        `${left._count} stored file(s) still to be removed, the oldest since ${left._min.createdAt?.toISOString()}`
+      );
     }
     return removed;
   }
@@ -278,7 +290,11 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
     ) {
       return;
     }
-    await this.removeFile(orgId, picture, storage);
+    if (!(await this.removeFile(orgId, picture, storage))) {
+      this._logger.warn(
+        `channel=${channelId} org=${orgId}: its stored picture could not be removed, trying again later`
+      );
+    }
   }
 
   // A file that can't be removed is left to a later sweep and doesn't stop the
@@ -292,8 +308,16 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
     const storage = UploadFactory.createStorage();
     const ours = files.filter(isOurStoredFile);
     const shared = await this._repository.filesUsedElsewhere(orgId, ours);
+    let failed = 0;
     for (const file of ours.filter((path) => !shared.has(path))) {
-      await this.removeFile(orgId, file, storage);
+      if (!(await this.removeFile(orgId, file, storage))) {
+        failed++;
+      }
+    }
+    if (failed) {
+      this._logger.warn(
+        `org=${orgId}: ${failed} of ${files.length} stored file(s) could not be removed, trying again later`
+      );
     }
   }
 }

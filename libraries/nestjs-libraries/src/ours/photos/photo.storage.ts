@@ -48,12 +48,14 @@ export class PhotoStorage {
     return body;
   }
 
-  // Never throws: a file that can't be removed now is tried again by the daily
-  // erasure sweep, and the owner isn't told.
+  // Never throws: a file that can't be removed is logged, not shown, and the
+  // erasure sweep tries it again.
   async remove(orgId: string, path: string | null | undefined) {
     if (!path) return;
     try {
-      await this._erasureService.removeFile(orgId, path, this._storage);
+      if (!(await this._erasureService.removeFile(orgId, path, this._storage))) {
+        this._logger.warn(`Could not remove stored photo ${path.split('/').pop()} for org=${orgId}, trying again later`);
+      }
     } catch (e) {
       this._logger.error(`Could not remove stored photo ${path.split('/').pop()} for org=${orgId}: ${(e as Error)?.message}`);
     }

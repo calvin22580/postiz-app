@@ -149,23 +149,32 @@ export class ErasureRepository {
     });
   }
 
-  // A stored file that couldn't be removed, for the next sweep to try again.
-  fileToRemove(orgId: string, path: string) {
+  // A stored file that couldn't be removed just now, for a later sweep.
+  fileNotRemoved(orgId: string, path: string) {
+    const triedAt = new Date();
     return this._erasure.model.oursFileRemoval.upsert({
       where: { path },
-      create: { organizationId: orgId, path },
-      update: {},
+      create: { organizationId: orgId, path, triedAt },
+      update: { triedAt },
       select: { id: true },
     });
   }
 
-  // Those files, a page at a time, longest waiting first.
-  filesToRemove(skip: number) {
+  // Those files not tried since then, a page at a time, least recent try first.
+  filesToRemove(since: Date) {
     return this._erasure.model.oursFileRemoval.findMany({
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      skip,
+      where: { triedAt: { lt: since } },
+      orderBy: [{ triedAt: 'asc' }, { id: 'asc' }],
       take: PAGE,
       select: { id: true, organizationId: true, path: true },
+    });
+  }
+
+  // How many are left, and since when.
+  filesLeft() {
+    return this._erasure.model.oursFileRemoval.aggregate({
+      _count: true,
+      _min: { createdAt: true },
     });
   }
 
@@ -276,7 +285,7 @@ export class ErasureRepository {
   // Copies of one login's channel can show the same stored picture, and a
   // Slack bot picture is chosen from the media library, so the file stays
   // while anything else in the organisation uses it.
-  async pictureInUse(orgId: string, channelId: string, picture: string) {
+  async pictureInUse(orgId: string, channelId: string | undefined, picture: string) {
     const [channel, media] = await Promise.all([
       this._upstream.model.integration.findFirst({
         where: { organizationId: orgId, picture, id: { not: channelId } },
@@ -354,8 +363,8 @@ export class ErasureRepository {
   // A deleted organisation: everything the business wrote or uploaded, every
   // credential it stored, and all of our own rows about it. Kept: our AI cost
   // log, plan and usage counters except the sign-up source (billing records,
-  // no customer content), and the empty shells of upstream rows that others
-  // point at.
+  // no customer content), files still to be removed from storage, and the empty
+  // shells of upstream rows that others point at.
   async isDeletedOrganisation(orgId: string) {
     const deleted = await this._upstream.model.organization.findFirst({
       where: { id: orgId, deletedAt: { not: null } },
