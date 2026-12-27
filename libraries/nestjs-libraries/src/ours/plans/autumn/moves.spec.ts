@@ -372,6 +372,10 @@ describe('reminders', () => {
     expect(moved).toContain('You’ve asked to move from Team, paid by the month, to Standard, paid by the month, on 20/06/2027.');
     expect(moved).toContain('You now pay £39 a month.');
     expect(moved).not.toContain('Your last payment was');
+    // a year that began in a shorter month than they first paid in: the months
+    // are counted from the day it ends (Autumn's test side, 27/12/2026)
+    const monthly = paymentReminder({ payment: new Date('2028-04-30T13:30:00Z'), first: false, currency: 'GBP', monthlyFrom: new Date('2027-01-31T12:00:00Z'), offer: offer('standard'), was: offer('standard_year') });
+    expect(monthly.lines.join(' ')).toContain('The next payment after this one is on 30/05/2028.');
     // it costs more: how much, from what they last paid in full
     const dearer = (paid?: string) => paymentReminder({ payment, first: false, currency: 'GBP', monthlyFrom: at(now), offer: offer('pro_year'), was: offer('team_month'), ...(paid && { paid: offer(paid) }) }).lines[2];
     expect(dearer('standard')).toBe('Your last full payment was £29, for Standard. This one is £441 more, because of that move.');
