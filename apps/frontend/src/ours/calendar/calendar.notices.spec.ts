@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const mock = vi.hoisted(() => ({ role: 'SUPERADMIN', plan: undefined as undefined | { paymentFailed?: boolean } }));
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => ({ orgId: 'org', role: mock.role }) }));
 vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({ usePlanFeatures: () => ({ data: mock.plan }) }));
+vi.mock('@gitroom/frontend/ours/editor/kept.post.notice', () => ({ KeptPostNotice: () => null })); // its own spec: kept.post.spec.ts
 vi.mock('@gitroom/frontend/components/launches/helpers/use.integration.list', () => ({ useIntegrationList: () => ({}) }));
 vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({ useModals: () => ({}) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({}) }));

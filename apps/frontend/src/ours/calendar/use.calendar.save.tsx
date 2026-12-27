@@ -9,6 +9,7 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { setSending } from '@gitroom/frontend/ours/editor/kept.post';
 import { NamedChannel, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { holdUntilReloaded } from './calendar.hold';
@@ -133,6 +134,10 @@ export function useCalendarSave(
     };
     window.addEventListener('keydown', hold, true);
     return () => window.removeEventListener('keydown', hold, true);
+  }, [saving]);
+  useEffect(() => {
+    setSending(saving);
+    return () => setSending(false);
   }, [saving]);
 
   // Channels named as the channel picker labels them, so two channels called
