@@ -79,6 +79,18 @@ Record on the real site, so the domain matches the website URL. Screen only, cap
 
 ## Audit application (after the app is live)
 
+**Not applied yet (23/12/2026).** Apply only once sign-up is open and the greyed-out Post button is live: TikTok's Intended Use rule turns down test-only apps and tools for the maker's own accounts. The first audit video (23/12/2026) was rejected by our own check. The next recording must show, on production and in one honest take:
+
+1. The real **Add channel** button, then TikTok's permission screen (not a reconnect, and nothing started by a script).
+2. The caption being typed or edited on camera, and the large post preview (on narrow windows it is behind the eye button).
+3. The privacy list starting on "Choose…" and opened to show its options; Comment, Duet and Stitch off.
+4. The disclosure switched on with nothing ticked: the red sentence and the greyed-out Post button. Then "Your brand" and its label.
+5. The Music Usage Confirmation line and the Post button in the same shot, the processing notice, the status changing to published, and the private post on TikTok.
+6. An ordinary clip, never our logo: the Watermark Guidelines forbid apps adding their own branding, and a logo clip looks like that.
+7. No "Sandbox" notices, cookie or terms banners, or logs of older test posts. Text readable at normal size.
+
+Then watch the whole file, not a few stills, before calling it finished.
+
 Answers to have ready: what Kanosena does (as above), who uses it (UK small businesses, 1-20 staff, owners and their staff posting to their own accounts), expected active creators per day (start low: 50), posts per creator per day (1-3), upload method (photos by URL from our verified `media.kanosena.com`; videos by direct upload, which upstream uses because of a TikTok bug with URL pulls for video), and screenshots of the posting panel.
 
 ## Sources
