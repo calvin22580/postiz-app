@@ -344,7 +344,7 @@ Team, "Last payment" is only the £9.33. Refund the earlier payment first, on it
 Stripe ("Refund"), and then end the plan as above. In that order because the plan screen
 stops mentioning the refund as soon as the plan has ended, even when money is still owed.
 
-It isn't offered while a `refund` entry from this plan is open, or while a
+"Cancel for a full refund" isn't offered while a `refund` entry from this plan is open, or while a
 `dispute` entry noted since this plan started is open, whatever payment that was
 for. A refund they had asked for on an earlier plan isn't from this one, even
 when Stripe tells us about it after the new plan started. That needs the invoice
