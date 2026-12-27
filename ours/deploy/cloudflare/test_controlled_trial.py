@@ -446,6 +446,40 @@ class ReleaseTest(unittest.TestCase):
             self.check(on, env, names + [{"name": other}])
         self.check(first_five(AUTUMN_LIVE_SALES), AUTUMN_FIRST_FIVE[0][2], names)
 
+    # OURS (2026-12-27): the free posts page goes on confirmed, with its own key
+    # and the robot check.
+    def test_three_posts(self):
+        word = {"THREE_POSTS_CONFIRMED": "true"}
+        stored = [{"name": "OURS_THREE_POSTS_ANTHROPIC_KEY"}, {"name": "OURS_TURNSTILE_SECRET_KEY"}]
+        site = {"OURS_THREE_POSTS": "ai", "OURS_TURNSTILE_SITE_KEY": "0x4"}
+        unsure = re.compile(r"\ADeployment blocked\. THREE_POSTS_CONFIRMED=true is needed exactly when ")
+        for name, cfg, env, side in AUTUMN_FIRST_FIVE:
+            def page(**settings):
+                return {**cfg, "vars": {**cfg["vars"], **site, **settings}}
+            on, sure, names = page(), {**env, **word}, autumn_stored(side)
+            with self.subTest(stage=name):
+                self.check(on, sure, names + stored, name)
+                self.locks(on, sure, names + stored)
+                for missing in stored:
+                    self.locks(on, sure, names + [n for n in stored if n != missing], "The free posts page needs")
+                for value in ["demo", "true", ""]:
+                    self.check(page(OURS_THREE_POSTS=value), sure, names + stored)
+                self.check(page(OURS_TURNSTILE_SITE_KEY=""), sure, names + stored)
+                self.check(on, env, names + stored, refused=unsure)
+                self.check(cfg, sure, names, refused=unsure)
+                self.check(on, {**env, "THREE_POSTS_CONFIRMED": "yes"}, names + stored, refused=unsure)
+                # the keys are secrets, the rest are vars
+                self.check(page(OURS_TURNSTILE_SECRET_KEY="1"), sure, names + stored)
+                self.check(page(OURS_THREE_POSTS_ANTHROPIC_KEY="1"), sure, names + stored)
+                self.check(page(OURS_THREE_POSTS_DAILY="10", OURS_THREE_POSTS_MONTHLY="100"), sure, names + stored, name)
+                for setting in ["OURS_THREE_POSTS", "OURS_THREE_POSTS_DAILY", "OURS_THREE_POSTS_MONTHLY", "OURS_TURNSTILE_SITE_KEY"]:
+                    self.locks(on, sure, names + stored + [{"name": setting}], "Controlled trial configuration refused")
+                # its key opens nothing else, and photo posts' key isn't let in by it
+                self.check(cfg, env, names + stored)
+                self.check(on, sure, names + stored + PHOTO_POSTS_KEY)
+                both = photo_posts(on)
+                self.check(both, {**sure, **PHOTO_POSTS_OK}, names + stored + PHOTO_POSTS_KEY, name)
+
     def test_target_and_inventory(self):
         for change in [
             {"name": "other"}, {"keep_vars": True}, {"workers_dev": True}, {"env": {}},

@@ -8,7 +8,7 @@ import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/pris
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { strictRedis } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
 import { TRIAL_ATTEMPT, trialSource } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
-import { THREE_POSTS_DAYS, ThreePost, ThreePostsProblem } from '@gitroom/helpers/ours/three.posts';
+import { NotUsed, THREE_POSTS_DAYS, ThreePost, ThreePostsFrom, ThreePostsProblem } from '@gitroom/helpers/ours/three.posts';
 
 const PREFIX = 'ours:three-posts:v1';
 const HOUR = 60 * 60;
@@ -27,13 +27,18 @@ const digest = (purpose: string, value: string) => {
   return createHmac('sha256', process.env.JWT_SECRET!).update(`kanosena-three-posts-${purpose}-v1\0${value}`).digest('hex');
 };
 
+const json = (value?: object[]) => value as unknown as Prisma.InputJsonValue | undefined;
+
 const PREVIEW = {
+  id: true,
   state: true,
   problem: true,
   website: true,
+  about: true,
   businessName: true,
   demo: true,
   posts: true,
+  notUsed: true,
   createdAt: true,
 } satisfies Prisma.OursThreePostsSelect;
 
@@ -48,10 +53,10 @@ export class ThreePostsRepository {
   }
 
   // Limits visitors share, so only for a person: a script could otherwise use
-  // them up for everyone.
-  forWebsite(host: string) {
+  // them up for everyone. Photos have no website to count.
+  forPerson(host?: string) {
     return this.attempt([
-      { key: `website:${digest('website', host)}`, limit: 3, seconds: DAY },
+      ...(host ? [{ key: `website:${digest('website', host)}`, limit: 3, seconds: DAY }] : []),
       { key: 'all', limit: 30, seconds: HOUR },
     ]);
   }
@@ -64,11 +69,11 @@ export class ThreePostsRepository {
     ))) === 1;
   }
 
-  async create(website: string, demo: boolean) {
+  async create({ website, about }: ThreePostsFrom, demo: boolean) {
     const token = randomBytes(32).toString('base64url');
     const { id } = await this._previews.model.oursThreePosts.create({
       data: {
-        tokenHash: tokenHash(token), website, demo,
+        tokenHash: tokenHash(token), website, about, demo,
         expiresAt: new Date(Date.now() + THREE_POSTS_DAYS * DAY * 1000),
       },
       select: { id: true },
@@ -80,12 +85,12 @@ export class ThreePostsRepository {
     return this.update(id, { state: 'WRITING' });
   }
 
-  ready(id: string, businessName: string, posts: ThreePost[]) {
-    return this.update(id, { state: 'READY', businessName, posts: posts as unknown as Prisma.InputJsonValue });
+  ready(id: string, businessName: string | null, posts: ThreePost[], notUsed?: NotUsed[]) {
+    return this.update(id, { state: 'READY', businessName, posts: json(posts), notUsed: json(notUsed) });
   }
 
-  failed(id: string, problem: ThreePostsProblem) {
-    return this.update(id, { state: 'FAILED', problem });
+  failed(id: string, problem: ThreePostsProblem, notUsed?: NotUsed[]) {
+    return this.update(id, { state: 'FAILED', problem, notUsed: json(notUsed) });
   }
 
   // updateMany, so one that ran out while it was being written is no error

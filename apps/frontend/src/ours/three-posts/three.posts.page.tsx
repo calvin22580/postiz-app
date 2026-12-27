@@ -1,16 +1,22 @@
 'use client';
-// OURS (2026-12-27): "Three posts for your business": a website's address in,
-// three Facebook posts out, then an invitation to start the free trial with
-// them. Nothing here can post anything (ours/docs/three-posts.md).
+// OURS (2026-12-27): free posts before signing up: one to three photos of their
+// work in, or a website's address, and the Facebook posts Kanosena would write
+// out, then an invitation to start the free trial with them. Nothing here can
+// post anything (ours/docs/three-posts.md).
 import { FC, FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import dayjs from 'dayjs';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
-import { THREE_POSTS_DAYS, ThreePost, ThreePosts, ThreePostsProblem } from '@gitroom/helpers/ours/three.posts';
+import {
+  NotUsed, THREE_POSTS_ABOUT_MAX, THREE_POSTS_DAYS, THREE_POSTS_PHOTOS, ThreePost, ThreePosts, ThreePostsProblem,
+} from '@gitroom/helpers/ours/three.posts';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
+import { smallerCopy } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
+import { ChoosePhotos, DropPhotos } from '@gitroom/frontend/ours/photo-posts/photo.posts.picker';
 import { RobotCheck } from './robot.check';
 import { useLinkToken, useThreePosts } from './three.posts.hooks';
+import { forgetPhotos, keepPhotos, KeptPhoto, useKeptPhotos } from './three.posts.photos';
 
 const ring =
   'focus-visible:ring-2 focus-visible:ring-[#FFE15A] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E0E0E]';
@@ -19,9 +25,12 @@ const button = clsx(
 );
 const quiet = clsx('rounded-[4px] underline underline-offset-4 hover:text-[#FFE15A]', ring);
 const panel = 'rounded-[18px] border border-white/10 bg-[#1A1919] p-[24px]';
+const field =
+  'mt-[8px] block min-h-[52px] w-full rounded-[10px] border border-white/20 bg-[#0E0E0E] px-[14px] text-[16px] text-white placeholder:text-[#9C9C9C] focus-visible:border-[#FFE15A] focus-visible:ring-2 focus-visible:ring-[#FFE15A]';
 
 // What to say when it can't be done, and whether trying again could help.
-const PROBLEMS: Record<ThreePostsProblem | 'person' | 'busy' | 'often' | 'gone' | 'mine', string> = {
+type Problem = ThreePostsProblem | 'person' | 'busy' | 'often' | 'gone' | 'mine' | 'none' | 'file' | 'about' | 'rights';
+const PROBLEMS: Record<Problem, string> = {
   address: 'We couldn’t open that address. Check it’s spelt right and that the website is working, then try again.',
   robots: 'That website asks automated readers to stay away, so we haven’t read it. If it’s yours, whoever looks after it can allow us in its robots.txt file.',
   thin: 'We couldn’t find enough on that website to write posts we’d stand behind. A site with a page about what you do and where you are works best.',
@@ -32,6 +41,11 @@ const PROBLEMS: Record<ThreePostsProblem | 'person' | 'busy' | 'often' | 'gone' 
   often: 'There have been a lot of tries in a short time. Please try again later.',
   gone: `These posts aren’t here any more. We delete them after ${THREE_POSTS_DAYS} days, or they’re already in the account that was started from them.`,
   mine: 'Tick the box to say it’s your website, or that you have permission to use it.',
+  photos: 'We couldn’t make a post we’d stand behind from these photos.',
+  none: 'Add at least one photo of your work.',
+  file: 'We couldn’t open one of those photos. Try another one, saved as a JPG or PNG.',
+  about: 'Tell us what your business does, in a few words.',
+  rights: 'Tick the box to say the photos are yours, or that you have permission to use them.',
 };
 
 const Heading: FC<{ children: ReactNode; focus?: boolean }> = ({ children, focus }) => {
@@ -77,11 +91,47 @@ const Example: FC = () => (
   </section>
 );
 
-const Start: FC<{ siteKey?: string; problem?: ThreePostsProblem | 'gone'; website?: string; onStarted: (token: string) => void }> = ({
-  siteKey, problem, website: tried, onStarted,
-}) => {
+const Lines: FC<{ lines: string[] }> = ({ lines }) => (
+  <ul className="flex flex-col gap-[10px] text-[16px] leading-[1.5]">
+    {lines.map((line) => (
+      <li key={line} className="flex gap-[12px]">
+        <svg className="mt-[3px] shrink-0 text-[#FFE15A]" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+        {line}
+      </li>
+    ))}
+  </ul>
+);
+
+const Why: FC<{ notUsed: NotUsed[] }> = ({ notUsed }) => (
+  <>
+    <ul className="flex flex-col gap-[6px]" data-testid="three-posts-not-used">
+      {notUsed.map(({ photo, reason }) => (
+        <li key={photo}><span className="font-semibold">Photo {photo}:</span> {reason}</li>
+      ))}
+    </ul>
+    {notUsed.some(({ reason }) => reason.endsWith('?')) && <p>In the app you can answer, and we write the post from what you say.</p>}
+  </>
+);
+
+// What both ways in share: sending it, what went wrong, the robot check and
+// the button. ask: answers a problem to show, or what to send.
+const Form: FC<{
+  siteKey?: string;
+  problem?: Problem;
+  notUsed?: NotUsed[];
+  path: string;
+  // what a 400 means here
+  refused: Problem;
+  button: string;
+  small: ReactNode;
+  children: (busy: boolean) => ReactNode;
+  ask: (form: FormData, check?: string) => Problem | BodyInit;
+  onStarted: (started: { id: string; token: string }) => void | Promise<void>;
+}> = ({ siteKey, problem, notUsed, path, refused, button: label, small, children, ask, onStarted }) => {
   const fetch = useFetch();
-  const [error, setError] = useState<keyof typeof PROBLEMS | undefined>(problem);
+  const [error, setError] = useState(problem);
   const [busy, setBusy] = useState(false);
   const [check, setCheck] = useState<string>();
   // a new check for every try: each answer works once
@@ -90,18 +140,14 @@ const Start: FC<{ siteKey?: string; problem?: ThreePostsProblem | 'gone'; websit
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
-    const form = new FormData(event.currentTarget);
-    const website = String(form.get('website') || '').trim();
-    if (!website) return setError('address');
-    if (!form.get('mine')) return setError('mine');
+    const body = ask(new FormData(event.currentTarget), check);
+    if (typeof body === 'string' && body in PROBLEMS) return setError(body as Problem);
     setBusy(true);
     setError(undefined);
     try {
-      const res = await fetch('/ours/three-posts', {
-        method: 'POST', body: JSON.stringify({ website, mine: true, check }),
-      });
-      if (res.ok) return onStarted((await res.json()).token);
-      setError(({ 400: 'address', 403: 'person', 409: 'full', 429: 'often', 503: 'busy' } as const)[res.status] || 'failed');
+      const res = await fetch(path, { method: 'POST', body: body as BodyInit });
+      if (res.ok) return await onStarted(await res.json());
+      setError(({ 400: refused, 403: 'person', 409: 'full', 413: 'file', 429: 'often', 503: 'busy' } as const)[res.status] || 'failed');
     } catch {
       setError('failed');
     }
@@ -111,73 +157,238 @@ const Start: FC<{ siteKey?: string; problem?: ThreePostsProblem | 'gone'; websit
   };
 
   return (
-    <div className="flex flex-col gap-[56px]">
-      <div className="grid items-start gap-[40px] lg:grid-cols-[1.1fr_1fr]">
-        <div className="flex flex-col gap-[20px]">
-          <Heading>
-            <Highlight>Three posts</Highlight> for your business, free
-          </Heading>
-          <p className="max-w-[520px] text-[18px] leading-[1.55] text-white/85">
-            Give us your website’s address. We’ll read a few of its pages and write three Facebook posts from what it says.
-          </p>
-          <ul className="flex flex-col gap-[10px] text-[16px] leading-[1.5]">
-            {[
-              'No account or card needed',
-              'Every post shows which page it came from',
-              'Nothing is posted anywhere. You decide what to do with them',
-            ].map((line) => (
-              <li key={line} className="flex gap-[12px]">
-                <svg className="mt-[3px] shrink-0 text-[#FFE15A]" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path d="M5 12.5l4.5 4.5L19 7.5" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                {line}
-              </li>
-            ))}
-          </ul>
+    <form noValidate onSubmit={submit} className={clsx(panel, 'flex min-w-0 flex-col gap-[18px]')}>
+      {error && (
+        <div
+          role="alert" data-testid="three-posts-problem"
+          className="flex flex-col gap-[10px] rounded-[10px] border border-amber-400/40 bg-amber-500/10 px-[16px] py-[12px] text-[15px] leading-[1.5] text-amber-100"
+        >
+          <p>{PROBLEMS[error]}</p>
+          {error === 'photos' && !!notUsed?.length && <Why notUsed={notUsed} />}
         </div>
-        <form noValidate onSubmit={submit} className={clsx(panel, 'flex min-w-0 flex-col gap-[18px]')}>
-          {error && (
-            <p
-              role="alert" data-testid="three-posts-problem"
-              className="rounded-[10px] border border-amber-400/40 bg-amber-500/10 px-[16px] py-[12px] text-[15px] leading-[1.5] text-amber-100"
-            >
-              {PROBLEMS[error]}
-            </p>
-          )}
-          <label className="text-[15px] font-medium">
-            Your website
-            <input
-              name="website" type="text" inputMode="url" autoComplete="url" autoCapitalize="none" autoCorrect="off" spellCheck={false}
-              maxLength={300} required disabled={busy} defaultValue={tried} placeholder="yourbusiness.co.uk"
-              className="mt-[8px] block min-h-[52px] w-full rounded-[10px] border border-white/20 bg-[#0E0E0E] px-[14px] text-[16px] text-white placeholder:text-[#9C9C9C] focus-visible:border-[#FFE15A] focus-visible:ring-2 focus-visible:ring-[#FFE15A]"
-            />
-          </label>
-          <label className="flex cursor-pointer gap-[12px] text-[15px] leading-[1.5]">
-            <input name="mine" type="checkbox" required disabled={busy} className={clsx('mt-[2px] h-[20px] w-[20px] shrink-0 accent-[#FFE15A]', ring)} />
-            This is my business’s website, or I have permission to use it.
-          </label>
-          {siteKey && <RobotCheck key={tries} siteKey={siteKey} onAnswer={setCheck} />}
-          <button type="submit" disabled={busy || (!!siteKey && !check)} className={button} style={{ backgroundColor: brand.colour }}>
-            {busy ? 'Starting…' : 'Write my three posts'}
-          </button>
-          <p className="text-[13px] leading-[1.55] text-white/70">
-            We read up to four pages, and AI from Anthropic writes from them. We delete the posts after {THREE_POSTS_DAYS} days unless you
-            start a trial with them. <a href={legalPaths.privacy} className={quiet}>Privacy policy</a>
-          </p>
-        </form>
+      )}
+      {children(busy)}
+      {siteKey && <RobotCheck key={tries} siteKey={siteKey} onAnswer={setCheck} />}
+      <button type="submit" disabled={busy || (!!siteKey && !check)} className={button} style={{ backgroundColor: brand.colour }}>
+        {busy ? 'Starting…' : label}
+      </button>
+      <div className="flex flex-col gap-[8px] text-[13px] leading-[1.55] text-white/70">
+        {small}
+        <p>
+          We delete the posts after {THREE_POSTS_DAYS} days unless you start a trial with them.{' '}
+          <a href={legalPaths.privacy} className={quiet}>Privacy policy</a>
+        </p>
       </div>
-      <Example />
+    </form>
+  );
+};
+
+const Tick: FC<{ name: string; busy: boolean; children: ReactNode }> = ({ name, busy, children }) => (
+  <label className="flex cursor-pointer gap-[12px] text-[15px] leading-[1.5]">
+    <input name={name} type="checkbox" required disabled={busy} className={clsx('mt-[2px] h-[20px] w-[20px] shrink-0 accent-[#FFE15A]', ring)} />
+    <span>{children}</span>
+  </label>
+);
+
+type Failed = Extract<ThreePosts, { state: 'failed' }>;
+interface StartProps {
+  siteKey?: string;
+  // the try that didn't work, if there was one
+  before?: Failed;
+  gone?: boolean;
+  // the other way in, when there is one
+  onOther?: () => void;
+  onStarted: (token: string) => void;
+}
+
+const FromPhotos: FC<StartProps & { kept: KeptPhoto[] }> = ({ siteKey, before, gone, onOther, onStarted, kept }) => {
+  const [photos, setPhotos] = useState<KeptPhoto[]>(kept);
+  const [opening, setOpening] = useState(false);
+  const [note, setNote] = useState<string>();
+  const urls = useRef<string[]>([]);
+  useEffect(() => () => urls.current.forEach((url) => URL.revokeObjectURL(url)), []);
+
+  // Made smaller here, which also takes out where each one was taken.
+  const add = async (files: File[]) => {
+    const taken = files.slice(0, THREE_POSTS_PHOTOS - photos.length);
+    setOpening(true);
+    const copies = await Promise.all(taken.map((file) => smallerCopy(file).catch((): null => null)));
+    setOpening(false);
+    const fresh = copies.filter((copy): copy is Blob => !!copy).map((blob) => ({ blob, url: URL.createObjectURL(blob) }));
+    urls.current.push(...fresh.map(({ url }) => url));
+    setPhotos((now) => [...now, ...fresh].slice(0, THREE_POSTS_PHOTOS));
+    setNote(
+      fresh.length < taken.length
+        ? PROBLEMS.file
+        : files.length > taken.length
+        ? `${THREE_POSTS_PHOTOS} photos at most here. In the app it’s 20 at a time.`
+        : undefined
+    );
+  };
+
+  return (
+    <div className="grid items-start gap-[40px] lg:grid-cols-[1.1fr_1fr]">
+      <div className="flex flex-col gap-[20px]">
+        <Heading>
+          <Highlight>Your photos</Highlight> as posts, free
+        </Heading>
+        <p className="max-w-[520px] text-[18px] leading-[1.55] text-white/85">
+          Add one to three photos of your work. We’ll write the Facebook posts for them, the way the app does, so you can judge them
+          before you sign up.
+        </p>
+        <Lines
+          lines={[
+            'No account or card needed',
+            'We tell you if we spot a face, a child, a number plate or something unsafe',
+            'Nothing is posted anywhere. You decide what to do with them',
+          ]}
+        />
+      </div>
+      <div className="flex min-w-0 flex-col gap-[16px]">
+        <Form
+          siteKey={siteKey} problem={gone ? 'gone' : before?.problem} notUsed={before?.notUsed}
+          path="/ours/three-posts/photos" refused="file" button="Write my posts"
+          small={
+            <p>
+              AI from Anthropic looks at your photos and writes from them. We don’t keep your photos: a copy stays in this browser, so you
+              can see them with your posts.
+            </p>
+          }
+          ask={(form, check) => {
+            const about = String(form.get('about') || '').trim();
+            if (!photos.length) return 'none';
+            if (about.length < 3) return 'about';
+            if (!form.get('rights')) return 'rights';
+            const body = new FormData();
+            body.append('about', about);
+            body.append('mine', 'true');
+            if (check) body.append('check', check);
+            photos.forEach(({ blob }, i) => body.append('photos', blob, `${i + 1}.jpg`));
+            return body;
+          }}
+          onStarted={async ({ id, token }) => {
+            await keepPhotos(id, photos.map(({ blob }) => blob));
+            if (before) void forgetPhotos(before.id);
+            onStarted(token);
+          }}
+        >
+          {(busy) => (
+            <>
+              <DropPhotos
+                testId="three-posts-drop" onChosen={(files) => !busy && !opening && add(files)}
+                className="flex flex-col gap-[12px] rounded-[14px] border border-dashed border-white/30 p-[16px]"
+              >
+                {!!photos.length && (
+                  <ul className="grid grid-cols-3 gap-[10px]" aria-label="Your photos">
+                    {photos.map(({ url }, i) => (
+                      <li key={url} className="flex flex-col gap-[6px]" data-testid="three-posts-photo">
+                        <img src={url} alt={`Photo ${i + 1}`} className="aspect-square w-full rounded-[10px] object-cover" />
+                        <button
+                          type="button" disabled={busy} className={clsx(quiet, 'min-h-[32px] text-[14px]')}
+                          onClick={() => {
+                            setPhotos(photos.filter((p) => p.url !== url));
+                            setNote(undefined);
+                          }}
+                        >
+                          Remove<span className="sr-only"> photo {i + 1}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {photos.length < THREE_POSTS_PHOTOS && !busy && (
+                  <ChoosePhotos
+                    testId="three-posts-choose" onChosen={add}
+                    className={clsx('min-h-[52px] rounded-[10px] bg-[#FFE15A] px-[18px] text-[16px] font-semibold text-[#121212] hover:opacity-95', ring)}
+                  >
+                    {opening ? 'Opening…' : photos.length ? 'Add another photo' : 'Choose photos'}
+                  </ChoosePhotos>
+                )}
+                <p role="status" className={clsx('text-[14px] leading-[1.5] text-amber-100', !note && 'sr-only')}>{note}</p>
+              </DropPhotos>
+              <label className="text-[15px] font-medium">
+                What does your business do, and where?
+                <input
+                  name="about" type="text" maxLength={THREE_POSTS_ABOUT_MAX} required disabled={busy} defaultValue={before?.about}
+                  placeholder="Plumber in Leeds" className={field}
+                />
+              </label>
+              <Tick name="rights" busy={busy}>I took these photos, or I have permission to use them.</Tick>
+            </>
+          )}
+        </Form>
+        {onOther && (
+          <button type="button" className={clsx(quiet, 'min-h-[44px] self-start text-[15px]')} onClick={onOther}>
+            No photos to hand? Use your website instead
+          </button>
+        )}
+      </div>
     </div>
   );
 };
 
-const Working: FC<{ state: 'reading' | 'writing' }> = ({ state }) => (
+const FromWebsite: FC<StartProps> = ({ siteKey, before, gone, onOther, onStarted }) => (
+  <div className="flex flex-col gap-[56px]">
+    <div className="grid items-start gap-[40px] lg:grid-cols-[1.1fr_1fr]">
+      <div className="flex flex-col gap-[20px]">
+        <Heading>
+          <Highlight>Three posts</Highlight> for your business, free
+        </Heading>
+        <p className="max-w-[520px] text-[18px] leading-[1.55] text-white/85">
+          Give us your website’s address. We’ll read a few of its pages and write three Facebook posts from what it says.
+        </p>
+        <Lines
+          lines={[
+            'No account or card needed',
+            'Every post shows which page it came from',
+            'Nothing is posted anywhere. You decide what to do with them',
+          ]}
+        />
+      </div>
+      <div className="flex min-w-0 flex-col gap-[16px]">
+        <Form
+          siteKey={siteKey} problem={gone ? 'gone' : before?.problem}
+          path="/ours/three-posts" refused="address" button="Write my three posts"
+          small={<p>We read up to four pages, and AI from Anthropic writes from them.</p>}
+          ask={(form, check) => {
+            const website = String(form.get('website') || '').trim();
+            if (!website) return 'address';
+            if (!form.get('mine')) return 'mine';
+            return JSON.stringify({ website, mine: true, check });
+          }}
+          onStarted={({ token }) => onStarted(token)}
+        >
+          {(busy) => (
+            <>
+              <label className="text-[15px] font-medium">
+                Your website
+                <input
+                  name="website" type="text" inputMode="url" autoComplete="url" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                  maxLength={300} required disabled={busy} defaultValue={before?.website} placeholder="yourbusiness.co.uk" className={field}
+                />
+              </label>
+              <Tick name="mine" busy={busy}>This is my business’s website, or I have permission to use it.</Tick>
+            </>
+          )}
+        </Form>
+        {onOther && (
+          <button type="button" className={clsx(quiet, 'min-h-[44px] self-start text-[15px]')} onClick={onOther}>
+            Have photos of your work? Use those instead
+          </button>
+        )}
+      </div>
+    </div>
+    <Example />
+  </div>
+);
+
+const Working: FC<{ state: 'reading' | 'writing'; photos: boolean }> = ({ state, photos }) => (
   <div className="mx-auto flex max-w-[560px] flex-col gap-[24px]">
-    <Heading focus>Writing your three posts</Heading>
+    <Heading focus>{photos ? 'Writing your posts' : 'Writing your three posts'}</Heading>
     <ol className={clsx(panel, 'flex flex-col gap-[18px] text-[17px]')}>
       {[
-        { key: 'reading', label: 'Reading your website' },
-        { key: 'writing', label: 'Writing your posts and checking them against it' },
+        { key: 'reading', label: photos ? 'Looking at your photos and writing' : 'Reading your website' },
+        { key: 'writing', label: photos ? 'Checking every post against your photos' : 'Writing your posts and checking them against it' },
       ].map(({ key, label }) => {
         const now = key === state;
         const done = key === 'reading' && state === 'writing';
@@ -202,7 +413,7 @@ const Working: FC<{ state: 'reading' | 'writing' }> = ({ state }) => (
 );
 
 // Drawn like a post on Facebook. None of our own highlights go on it.
-const PostCard: FC<{ businessName: string; when: string; text: string }> = ({ businessName, when, text }) => (
+const PostCard: FC<{ businessName: string; when: string; text: string; photos?: string[] }> = ({ businessName, when, text, photos }) => (
   <article className="flex flex-col gap-[14px] rounded-[14px] bg-white p-[18px] text-[#1c1e21]">
     <div className="flex items-center gap-[10px]">
       <span aria-hidden="true" className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full bg-[#E4E6EB] text-[17px] font-semibold">
@@ -214,14 +425,36 @@ const PostCard: FC<{ businessName: string; when: string; text: string }> = ({ bu
       </div>
     </div>
     <p className="whitespace-pre-line text-[15px] leading-[1.5] [overflow-wrap:anywhere]">{text}</p>
+    {!!photos?.length && (
+      <div className={clsx('grid gap-[4px]', photos.length > 1 && 'grid-cols-2')}>
+        {photos.map((url, i) => (
+          <img
+            key={url} src={url} alt={photos.length > 1 ? `Your photo, ${i + 1} of ${photos.length} in this post` : 'Your photo'}
+            className={clsx('max-h-[420px] w-full rounded-[8px] object-cover', photos.length === 3 && i === 0 && 'col-span-2')}
+          />
+        ))}
+      </div>
+    )}
   </article>
 );
 
-const Post: FC<{ post: ThreePost; businessName: string }> = ({ post, businessName }) => {
+const Post: FC<{ post: ThreePost; businessName: string; photos: KeptPhoto[] }> = ({ post, businessName, photos }) => {
   const [copied, setCopied] = useState<boolean>();
   return (
     <li className="flex min-w-0 flex-col gap-[12px]" data-testid="three-posts-post">
-      <PostCard businessName={businessName} when={`For ${dayjs(post.date).format('dddd DD/MM/YYYY')}`} text={post.text} />
+      {post.ask && (
+        <div
+          className="rounded-[10px] border border-amber-400/40 bg-amber-500/10 px-[16px] py-[12px] text-[15px] leading-[1.5] text-amber-100"
+          data-testid="three-posts-ask"
+        >
+          <p className="font-semibold">In the app, this one would wait for your yes</p>
+          <p>{post.ask}</p>
+        </div>
+      )}
+      <PostCard
+        businessName={businessName} when={`For ${dayjs(post.date).format('dddd DD/MM/YYYY')}`} text={post.text}
+        photos={(post.photos || []).flatMap((n) => photos[n - 1]?.url || [])}
+      />
       <div className="flex flex-wrap items-start justify-between gap-[12px] text-[14px]">
         {!!post.from.length && (
           <details className="min-w-0 flex-1">
@@ -250,38 +483,59 @@ const Post: FC<{ post: ThreePost; businessName: string }> = ({ post, businessNam
   );
 };
 
-const Ready: FC<{ result: Extract<ThreePosts, { state: 'ready' }>; trialHref: string; onAgain: () => void }> = ({
-  result, trialHref, onAgain,
-}) => {
-  const { posts, businessName } = result;
+const Ready: FC<{
+  result: Extract<ThreePosts, { state: 'ready' }>;
+  photos: KeptPhoto[];
+  // the app writes posts from photos, so more of them come with the trial
+  photosOn: boolean;
+  trialHref: string;
+  onAgain: () => void;
+}> = ({ result, photos, photosOn, trialHref, onAgain }) => {
+  const { posts, website, notUsed } = result;
+  const one = posts.length === 1;
   const count = ['', 'One post', 'Two posts', 'Three posts'][posts.length];
   return (
     <div className="flex flex-col gap-[32px]">
       <div className="flex flex-col gap-[14px]">
-        <Heading focus><Highlight>{count}</Highlight> for {businessName}</Heading>
+        <Heading focus><Highlight>{count}</Highlight> {website ? `for ${result.businessName}` : 'from your photos'}</Heading>
         <p className="max-w-[680px] text-[17px] leading-[1.55] text-white/85">
-          {result.demo ? 'Put together' : 'Written by AI'} from your website. Read {posts.length === 1 ? 'it' : 'each one'} before you use it, in case a page is out of date.
-          {posts.length < 3 && ' We left out anything your website didn’t back up, so there are fewer than three.'}
+          {result.demo ? 'Put together' : 'Written by AI'} from {website ? 'your website' : 'what can be seen in your photos'}. Read{' '}
+          {one ? 'it' : 'each one'} before you use it{website && ', in case a page is out of date'}.
+          {website && posts.length < 3 && ' We left out anything your website didn’t back up, so there are fewer than three.'}
         </p>
         {result.demo && (
           <p className="self-start rounded-[10px] border border-amber-400/40 bg-amber-500/10 px-[16px] py-[10px] text-[14px] text-amber-100" data-testid="three-posts-demo">
             Test version: a stand-in made these posts. No AI was used.
           </p>
         )}
+        {!website && !photos.length && (
+          <p className="text-[15px] leading-[1.55] text-white/85" data-testid="three-posts-no-photos">
+            Your photos aren’t in this browser, only in the one you added them in. We never keep them.
+          </p>
+        )}
       </div>
       <ul className="grid items-start gap-[24px] md:grid-cols-2 lg:grid-cols-3">
-        {posts.map((post, index) => <Post key={index} post={post} businessName={businessName} />)}
+        {posts.map((post, index) => (
+          <Post key={index} post={post} businessName={result.businessName || 'Your business'} photos={photos} />
+        ))}
       </ul>
+      {!!notUsed?.length && (
+        <section aria-labelledby="three-posts-left" className="flex flex-col gap-[10px] text-[15px] leading-[1.55] text-white/85">
+          <h2 id="three-posts-left" className="text-[17px] font-semibold text-white">Photos we didn’t use</h2>
+          <Why notUsed={notUsed} />
+        </section>
+      )}
       <section aria-labelledby="three-posts-trial" className={clsx(panel, 'grid items-center gap-[24px] lg:grid-cols-[1.4fr_1fr]')}>
         <div className="flex flex-col gap-[10px]">
           <h2 id="three-posts-trial" className="k-display text-[24px] leading-[1.25]">Put them on your calendar</h2>
           <p className="text-[16px] leading-[1.6] text-white/85">
-            Start a free trial and {posts.length === 1 ? 'this post is' : 'these posts are'} waiting in your account. Connect your Facebook
+            Start a free trial and {one ? 'this post is' : 'these posts are'} waiting in your account. Connect your Facebook
             Page, change any words you like and choose when each one goes out. Nothing is posted until you schedule it.
           </p>
           <p className="text-[14px] leading-[1.6] text-white/70">
-            {posts.length === 1 ? 'This is a free sample' : 'These are a free sample'}. After {posts.length === 1 ? 'it' : 'them'}, you write
-            your own posts and {brand.name} puts them out on time.
+            {photosOn
+              ? `After that, choose the photos from your next job. ${brand.name} writes the posts and puts them on your calendar.`
+              : `${one ? 'This is a free sample' : 'These are a free sample'}. After ${one ? 'it' : 'them'}, you write your own posts and ${brand.name} puts them out on time.`}
           </p>
         </div>
         <div className="flex flex-col gap-[12px]">
@@ -300,31 +554,40 @@ const Ready: FC<{ result: Extract<ThreePosts, { state: 'ready' }>; trialHref: st
       </section>
       <p className="text-[14px] leading-[1.6] text-white/75">
         Keep this page’s address if you want to come back. We delete the posts after {THREE_POSTS_DAYS} days unless you start a trial with
-        them. <button type="button" className={quiet} onClick={onAgain}>Try another website</button>
+        them. <button type="button" className={quiet} onClick={onAgain}>{website ? 'Try another website' : 'Try other photos'}</button>
       </p>
     </div>
   );
 };
 
-export const ThreePostsPage: FC<{ source?: string; siteKey?: string }> = ({ source, siteKey }) => {
+export const ThreePostsPage: FC<{ source?: string; siteKey?: string; photosOn?: boolean }> = ({ source, siteKey, photosOn = false }) => {
   const { token, go } = useLinkToken();
   const { data, error, mutate } = useThreePosts(token);
+  const fromPhotos = data && 'about' in data && data.about ? data : undefined;
+  const kept = useKeptPhotos(fromPhotos && 'id' in fromPhotos ? fromPhotos.id : undefined);
+  const [website, setWebsite] = useState(false);
 
   // the address hasn't been read yet, or its posts are on their way
-  if (token === undefined || (token && !data && !error)) {
+  if (token === undefined || (token && !data && !error) || !kept) {
     return <p role="status" className="text-[16px] text-white/80">Opening…</p>;
   }
   if (token && data?.state === 'ready') {
     return (
       <Ready
         result={data}
+        photos={kept}
+        photosOn={photosOn}
         // a full load, so the sign-up page finds the posts in its address
         trialHref={`/auth/trial${source ? `?from=${source}` : ''}#posts=${token}`}
-        onAgain={() => go(null)}
+        onAgain={() => {
+          if (fromPhotos) void forgetPhotos(data.id);
+          setWebsite(!fromPhotos);
+          go(null);
+        }}
       />
     );
   }
-  if (token && (data?.state === 'reading' || data?.state === 'writing')) return <Working state={data.state} />;
+  if (token && (data?.state === 'reading' || data?.state === 'writing')) return <Working state={data.state} photos={!!fromPhotos} />;
   if (token && !data) {
     return (
       <div className="flex max-w-[560px] flex-col items-start gap-[20px]">
@@ -334,13 +597,15 @@ export const ThreePostsPage: FC<{ source?: string; siteKey?: string }> = ({ sour
       </div>
     );
   }
-  return (
-    <Start
-      key={token || 'new'}
-      siteKey={siteKey}
-      website={data?.state === 'failed' ? data.website : undefined}
-      problem={data?.state === 'failed' ? data.problem : data?.state === 'gone' ? 'gone' : undefined}
-      onStarted={go}
+  const before = data?.state === 'failed' ? data : undefined;
+  const common = { siteKey, gone: data?.state === 'gone', onStarted: go };
+  // the way they came in last time, until they choose the other
+  return photosOn && !website && !before?.website ? (
+    <FromPhotos key={token || 'new'} {...common} before={before} kept={kept} onOther={() => setWebsite(true)} />
+  ) : (
+    <FromWebsite
+      key={token || 'new'} {...common} before={before?.website ? before : undefined}
+      onOther={photosOn ? () => { setWebsite(false); if (before) go(null); } : undefined}
     />
   );
 };

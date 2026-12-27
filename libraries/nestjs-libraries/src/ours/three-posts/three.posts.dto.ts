@@ -1,6 +1,6 @@
 // OURS (2026-12-27): what the free "three posts" routes accept.
 import { Equals, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
-import { THREE_POSTS_TOKEN } from '@gitroom/helpers/ours/three.posts';
+import { THREE_POSTS_ABOUT_MAX, THREE_POSTS_TOKEN } from '@gitroom/helpers/ours/three.posts';
 
 export class ThreePostsStartDto {
   @IsString()
@@ -13,6 +13,24 @@ export class ThreePostsStartDto {
   mine: boolean;
 
   // the robot check's answer, at most 2,048 characters
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  check?: string;
+}
+
+// Sent with the photos as a form, so everything is text.
+export class ThreePostsPhotosDto {
+  // what the business does: "Plumber in Leeds"
+  @IsString()
+  @MinLength(3)
+  @MaxLength(THREE_POSTS_ABOUT_MAX)
+  about: string;
+
+  // "I took these photos, or I have permission to use them."
+  @Equals('true')
+  mine: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(2048)

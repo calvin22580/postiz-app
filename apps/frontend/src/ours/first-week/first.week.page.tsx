@@ -19,13 +19,14 @@ import { connectionLink } from '@gitroom/frontend/ours/onboarding/connection.lin
 import { Card, Notice, Shell } from '@gitroom/frontend/ours/plans/plan.ui';
 import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import {
-  CHANNEL_NEEDS, editorContent, missingFields, Starter, starterContent, starterLines, STARTERS,
+  CHANNEL_NEEDS, missingFields, Starter, starterContent, starterLines, STARTERS,
 } from '@gitroom/frontend/ours/first-week/first.week.content';
 import {
   FirstWeek, FirstWeekChannel, OfferedChannel, useFirstWeek, useFirstWeekActions, useOfferedChannels,
 } from '@gitroom/frontend/ours/first-week/first.week.hooks';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { rememberConnect } from '@gitroom/frontend/ours/first-week/first.week.return';
+import { FreePostImage, FreePosts } from '@gitroom/frontend/ours/three-posts/free.posts';
 import { useMyThreePosts } from '@gitroom/frontend/ours/three-posts/three.posts.hooks';
 
 const primaryButton = clsx(
@@ -267,7 +268,7 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
     goTo('starter');
   };
 
-  const open = async (content?: string) => {
+  const open = async (content?: string, image?: FreePostImage[]) => {
     if (busy) return;
     const opener = document.activeElement as HTMLElement | null;
     // where to look next: after the first post, the step that says when it
@@ -295,8 +296,8 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
           allIntegrations={integrations.map((p: any) => ({ ...p }))}
           integrations={integrations}
           selectedChannels={ready.slice(0, 1).map((c) => c.id)}
-          {...(content ? { onlyValues: [{ content }] } : {})}
-          reopenModal={() => open(content)}
+          {...(content ? { onlyValues: [{ content, image }] } : {})}
+          reopenModal={() => open(content, image)}
           mutate={() => { saved = true; }}
           onClose={() => {
             modal.closeAll();
@@ -323,25 +324,7 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
   const editor = CHANNEL_NEEDS[ready[0].identifier]?.editor;
   return (
     <>
-      {free?.state === 'ready' && (
-        <div className="flex flex-col gap-[10px]" data-testid="first-week-three-posts">
-          <p className="text-[15px] leading-[1.6]">
-            The posts AI wrote from {new URL(free.website).hostname}. Read each one before you schedule it, in case a page was out of date
-            or the day it was written for has passed.
-          </p>
-          <ul className="flex flex-col gap-[10px]">
-            {free.posts.map((post, index) => (
-              <li key={index} className="flex flex-col gap-[10px] rounded-[12px] border border-newBorder bg-newBgColorInner p-[16px]">
-                <p className="text-[13px] text-textItemBlur">Written for {newDayjs(post.date).format('dddd DD/MM/YYYY')}</p>
-                <p className="whitespace-pre-line text-[15px] leading-[1.6] [overflow-wrap:anywhere]">{post.text}</p>
-                <button type="button" className={clsx(plainButton, 'self-start')} disabled={busy} onClick={() => open(editorContent(post.text.split('\n')))}>
-                  Open in the editor<span className="sr-only"> (post {index + 1})</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {free?.state === 'ready' && <FreePosts free={free} busy={busy} button={plainButton} onOpen={open} />}
       <p className="text-[15px] leading-[1.6]">
         {free?.state === 'ready' ? 'Or pick a starter' : 'Pick a starter'} and fill in the gaps, or write your own.
       </p>

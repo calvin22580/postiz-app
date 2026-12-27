@@ -1,7 +1,9 @@
 // OURS (2026-12-27): three posts for a visitor's business, free and before
 // they sign up. It reads a few pages of their website, writes three Facebook
-// posts from what it says and keeps only the ones it can back up, using the
-// same reader, writer and checks as the app. Nothing is posted anywhere.
+// posts from what it says and keeps only the ones it can back up. Or, while
+// the app turns photos into posts, it writes about one to three photos of their
+// work. Both use the app's own readers, writers and checks. Nothing is posted
+// anywhere, and a visitor's photos are never stored.
 // How it works, what it can cost and how to switch it on: ours/docs/three-posts.md.
 import {
   BadRequestException, ForbiddenException, HttpException, Injectable, Logger, NotFoundException,
@@ -23,6 +25,12 @@ import { RawCaptionPlan } from '@gitroom/nestjs-libraries/ours/captions/writers/
 import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
 import { crawlerAllowsPrivate, normaliseWebsiteUrl, UnsafeUrlError } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
 import { CrawlError, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
+import { AnthropicPhotoPostsMaker } from '@gitroom/nestjs-libraries/ours/photo-posts/makers/anthropic.photo.posts.maker';
+import { DemoPhotoPostsMaker } from '@gitroom/nestjs-libraries/ours/photo-posts/makers/demo.photo.posts.maker';
+import {
+  FILE_REASON, freeDays, isPhotoPostsEnabled, postsFromPhotos, SMALL_REASON,
+} from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
+import { smallCopy } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { AnthropicProfileExtractor } from '@gitroom/nestjs-libraries/ours/profile/extractors/anthropic.profile.extractor';
@@ -30,10 +38,12 @@ import { DemoProfileExtractor } from '@gitroom/nestjs-libraries/ours/profile/ext
 import { ExtractorPage } from '@gitroom/nestjs-libraries/ours/profile/extractors/profile.extractor';
 import { groundExtraction } from '@gitroom/nestjs-libraries/ours/profile/profile.grounding';
 import {
-  ThreePost, ThreePosts, threePostsCaps, threePostsMode, ThreePostsMode, ThreePostsProblem,
+  NotUsed, ThreePost, ThreePosts, threePostsCaps, ThreePostsFrom, threePostsMode, ThreePostsMode, ThreePostsProblem,
 } from '@gitroom/helpers/ours/three.posts';
-import { THREE_POSTS_MODEL, threePostsClient } from './three.posts.client';
-import type { ThreePostsStartDto } from './three.posts.dto';
+import {
+  THREE_POSTS_MODEL, THREE_POSTS_PHOTO_MODEL, THREE_POSTS_PHOTO_STEPS, THREE_POSTS_STEPS, threePostsClient,
+} from './three.posts.client';
+import type { ThreePostsPhotosDto, ThreePostsStartDto } from './three.posts.dto';
 import { ThreePostsRepository } from './three.posts.repository';
 
 // Previews belong to no business, so their cost and counters sit here.
@@ -60,10 +70,13 @@ const POST_DAYS = [
 const POST_TIME = CAPTION_PLATFORMS.find(({ key }) => key === 'facebook')!.time;
 
 class PreviewProblem extends Error {
-  constructor(readonly problem: ThreePostsProblem) {
+  constructor(readonly problem: ThreePostsProblem, readonly notUsed?: NotUsed[]) {
     super(problem);
   }
 }
+
+// What the page itself sends. Anything else isn't opened at all.
+const isJpeg = (file: Buffer) => file.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
 
 // Cut by size, not characters, and never through the middle of one.
 const cut = (text: string, bytes: number) =>
@@ -113,26 +126,44 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
     }
   }
 
-  // Answers straight away with the visitor's token; the page asks how it is
-  // getting on. The cheapest checks come first, and nothing is paid for here.
   async start(body: ThreePostsStartDto, ip: string) {
     const mode = threePostsMode();
     if (!mode) throw new NotFoundException();
     const website = this.address(body.website);
+    return this.begin(
+      { website: website.toString() }, mode, body.check, ip,
+      (id) => this.write(id, website, mode), website.hostname.replace(/^www\./, '')
+    );
+  }
+
+  async startPhotos(body: ThreePostsPhotosDto, files: Buffer[], ip: string) {
+    const mode = threePostsMode();
+    if (!mode || !isPhotoPostsEnabled()) throw new NotFoundException();
+    const about = body.about.trim();
+    if (!files.length || !files.every(isJpeg) || about.length < 3) throw new BadRequestException();
+    return this.begin({ about }, mode, body.check, ip, (id) => this.writePhotos(id, about, files, mode));
+  }
+
+  // Answers straight away with the visitor's token; the page asks how it is
+  // getting on. The cheapest checks come first, and nothing is paid for here.
+  private async begin(
+    from: ThreePostsFrom, mode: ThreePostsMode, check: string | undefined, ip: string,
+    write: (id: string) => Promise<void>, host?: string
+  ) {
     if (this._running >= AT_ONCE) throw new ServiceUnavailableException();
     // held while the checks below wait, so a burst can't slip past
     this._running++;
     try {
       if (!(await this._repository.fromNetwork(ip))) throw new ThrottlerException();
-      if (process.env.OURS_TURNSTILE_SECRET_KEY && !(await this.isPerson(body.check))) {
+      if (process.env.OURS_TURNSTILE_SECRET_KEY && !(await this.isPerson(check))) {
         throw new ForbiddenException();
       }
-      if (!(await this._repository.forWebsite(website.hostname.replace(/^www\./, '')))) throw new ThrottlerException();
+      if (!(await this._repository.forPerson(host))) throw new ThrottlerException();
       // said now when it can be; claim() is what holds the limit
       await this.assertRoom();
-      const { id, token } = await this._repository.create(website.toString(), mode === 'demo');
-      void this.write(id, website, mode).finally(() => this._running--);
-      return { token };
+      const { id, token } = await this._repository.create(from, mode === 'demo');
+      void write(id).finally(() => this._running--);
+      return { id, token };
     } catch (e) {
       this._running--;
       throw e instanceof HttpException ? e : new ServiceUnavailableException();
@@ -149,18 +180,21 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
 
   private shown(row: Awaited<ReturnType<ThreePostsRepository['byToken']>>): ThreePosts {
     if (!row) return { state: 'gone' };
+    const { id } = row;
+    const notUsed = (row.notUsed || undefined) as unknown as NotUsed[] | undefined;
+    const from = { website: row.website || undefined, about: row.about || undefined };
     switch (row.state) {
       case 'READY':
         return {
-          state: 'ready', businessName: row.businessName || '', website: row.website, demo: row.demo,
-          posts: row.posts as unknown as ThreePost[],
+          state: 'ready', id, businessName: row.businessName || '', demo: row.demo,
+          posts: row.posts as unknown as ThreePost[], notUsed, ...from,
         };
       case 'FAILED':
-        return { state: 'failed', problem: (row.problem || 'failed') as ThreePostsProblem, website: row.website };
+        return { state: 'failed', id, problem: (row.problem || 'failed') as ThreePostsProblem, notUsed, ...from };
       default:
         return row.createdAt.getTime() + STUCK_MS < Date.now()
-          ? { state: 'failed', problem: 'failed', website: row.website }
-          : { state: row.state === 'WRITING' ? 'writing' : 'reading' };
+          ? { state: 'failed', id, problem: 'failed', ...from }
+          : { state: row.state === 'WRITING' ? 'writing' : 'reading', about: from.about };
     }
   }
 
@@ -220,13 +254,31 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   // Never throws.
-  private async write(id: string, website: URL, mode: ThreePostsMode) {
+  private async trying(id: string, write: () => Promise<void>) {
     try {
+      await write();
+    } catch (e) {
+      const known = e instanceof PreviewProblem;
+      if (!known) this._logger.error(`Preview ${id} failed: ${(e as Error)?.message}`);
+      await this._repository
+        .failed(id, known ? e.problem : 'failed', known ? e.notUsed : undefined)
+        // left as it is, it reads as failed in a few minutes
+        .catch(() => {});
+    }
+  }
+
+  // The calls one preview may make, their cost logged, or none for the stand-in.
+  private client(mode: ThreePostsMode, steps: typeof THREE_POSTS_STEPS) {
+    return mode === 'ai'
+      ? threePostsClient(steps, (feature, usage) => this._aiUsage.logCall(THREE_POSTS_ORG, feature, usage))
+      : undefined;
+  }
+
+  private write(id: string, website: URL, mode: ThreePostsMode) {
+    return this.trying(id, async () => {
       const pages = await this.read(website);
       await this.claim();
-      const client = mode === 'ai'
-        ? threePostsClient((feature, usage) => this._aiUsage.logCall(THREE_POSTS_ORG, feature, usage))
-        : undefined;
+      const client = this.client(mode, THREE_POSTS_STEPS);
       const extractor = client ? new AnthropicProfileExtractor(client, THREE_POSTS_MODEL) : new DemoProfileExtractor();
       const { fields } = groundExtraction((await extractor.extract(pages)).raw, pages);
       const facts = factsFromProfile(fields).slice(0, MOST_FACTS);
@@ -256,13 +308,57 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
         id, facts.find((f) => f.field === 'businessName')!.value,
         captions.map((c) => ({ date: dates[c.day], text: c.text, from: this.sources(backing(captionKey(c.day, c.platform), c.facts), fields) }))
       );
-    } catch (e) {
-      if (!(e instanceof PreviewProblem)) this._logger.error(`Preview ${id} failed: ${(e as Error)?.message}`);
-      await this._repository
-        .failed(id, e instanceof PreviewProblem ? e.problem : 'failed')
-        // left as it is, it reads as failed in a few minutes
-        .catch(() => {});
-    }
+    });
+  }
+
+  // Everything that decides whether a photo or its words can be shown is the
+  // app's own (postsFromPhotos). askPeople is always on: nobody has told us
+  // that the people in a visitor's photos said yes.
+  private writePhotos(id: string, about: string, files: Buffer[], mode: ThreePostsMode) {
+    return this.trying(id, async () => {
+      const looked = await Promise.all(
+        files.map(async (file) => {
+          const photo = await smallCopy(file).catch(() => undefined);
+          return { photo: photo || null, problem: photo ? undefined : photo === null ? SMALL_REASON : FILE_REASON };
+        })
+      );
+      if (looked.some(({ photo }) => photo)) await this.claim();
+      const client = this.client(mode, THREE_POSTS_PHOTO_STEPS);
+      const maker = client
+        ? new AnthropicPhotoPostsMaker(client, THREE_POSTS_PHOTO_MODEL, THREE_POSTS_MODEL)
+        : new DemoPhotoPostsMaker();
+      const made = await postsFromPhotos(
+        {
+          write: (...asked) => maker.write(...asked),
+          check: async (...asked) => {
+            await this._repository.writing(id);
+            return maker.check(...asked);
+          },
+        },
+        {
+          photos: looked.map(({ photo }) => photo),
+          facts: [{ id: 'about', field: 'whatTheyDo', value: about }],
+          tone: toneFromProfile({} as ProfileFields),
+          platforms: ['facebook'],
+        },
+        { askPeople: true, problems: looked.map(({ problem }) => problem) }
+      );
+      const posts = made.posts.filter(({ guess }) => !guess);
+      const notUsed = [
+        ...made.posts.filter(({ guess }) => guess).flatMap(({ photos, reason }) => photos.map((photo) => ({ photo, reason: reason! }))),
+        ...made.left,
+      ].map(({ photo, reason }) => ({ photo: Number(photo), reason }));
+      this._logger.log(`Preview ${id}: ${posts.length} posts from ${files.length} photos`);
+      if (!posts.length) throw new PreviewProblem('photos', notUsed);
+      const days = freeDays(posts.length, 1, new Set(), captionTimezone());
+      await this._repository.ready(
+        id, null,
+        posts.map(({ texts, photos, reason }, i) => ({
+          date: days[i], text: texts.facebook!, from: [], photos: photos.map(Number), ...(reason ? { ask: reason } : {}),
+        })),
+        notUsed
+      );
+    });
   }
 
   // A fact's id is its field and its place in it (factsFromProfile).

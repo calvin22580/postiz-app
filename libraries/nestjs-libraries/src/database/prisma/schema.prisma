@@ -3139,8 +3139,9 @@ model OursInvitedAccount {
 }
 
 // OURS (2026-12-27): the free "three posts" page (ours/three-posts,
-// OURS_THREE_POSTS). One row per preview: the website a visitor gave us and
-// the posts written from it. It belongs to nobody and is deleted after a week,
+// OURS_THREE_POSTS). One row per preview: the website a visitor gave us, or
+// what they said their business does when they sent photos (never the photos),
+// and the posts written from it. It belongs to nobody and is deleted after a week,
 // unless they sign up from it. Then it is their business's and doesn't run
 // out. The visitor's token is stored only as a digest.
 enum OursThreePostsState {
@@ -3154,12 +3155,15 @@ model OursThreePosts {
   id             String              @id @default(uuid())
   tokenHash      String              @unique
   organizationId String?
-  website        String
+  website        String?
+  about          String?
   state          OursThreePostsState @default(READING)
   problem        String?
   businessName   String?
   // ThreePost[] (helpers/src/ours/three.posts.ts)
   posts          Json?
+  // NotUsed[]: the photos that got no post, and why
+  notUsed        Json?
   // written by the stand-in, not by AI
   demo           Boolean             @default(false)
   createdAt      DateTime            @default(now())

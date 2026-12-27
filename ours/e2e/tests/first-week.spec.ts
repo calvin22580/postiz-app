@@ -143,6 +143,49 @@ const walk = async (page: Page) => {
   await page.getByRole('button', { name: /Open in the editor.*post 1/ }).click();
   await expect(page.locator('.ProseMirror').first()).toContainText('Come and say hello to Jo & <b>Sam</b>.');
   await query('delete from ours_three_posts where "organizationId" = $1', [orgId]);
+
+  // and someone who came with photos finds them too, from their own browser
+  const preview = randomUUID();
+  await query(
+    `insert into ours_three_posts (id, "tokenHash", "organizationId", about, state, posts)
+     values ($1, $1, $2, 'Plumber in Exampletown', 'READY', $3)`,
+    [preview, orgId, JSON.stringify([
+      { date: '2027-01-04', text: 'New tap in, and no drips.', from: [], photos: [2] },
+      { date: '2027-01-05', text: 'All hands on deck.', from: [], photos: [1], ask: 'A face can be seen. Only post this if they’re happy with it.' },
+    ])]
+  );
+  await page.goto('/first-week');
+  await expect(page.getByTestId('first-week-no-photos')).toBeVisible();
+  await page.evaluate(async (id) => {
+    const photos = await Promise.all(['teal', 'navy'].map((colour) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 600, height: 400 });
+      const pen = canvas.getContext('2d')!;
+      pen.fillStyle = colour;
+      pen.fillRect(0, 0, 600, 400);
+      return new Promise((done) => canvas.toBlob(done, 'image/jpeg'));
+    }));
+    await new Promise<void>((done, failed) => {
+      const asked = indexedDB.open('ours-three-posts', 1);
+      asked.onerror = () => failed(asked.error);
+      asked.onsuccess = () => {
+        const change = asked.result.transaction('photos', 'readwrite');
+        change.objectStore('photos').put({ id, photos, at: Date.now() });
+        change.oncomplete = () => { asked.result.close(); done(); };
+      };
+    });
+  }, preview);
+  await page.reload();
+  const free = page.getByTestId('first-week-three-posts');
+  await expect(free.getByRole('img')).toHaveCount(2);
+  await expect(free).toContainText('A face can be seen');
+  await shoot(page, '2c-free-posts-photos');
+  await page.getByRole('button', { name: /Open in the editor.*post 1/ }).click();
+  await expect(page.locator('.ProseMirror').first()).toContainText('New tap in, and no drips.');
+  await shoot(page, '2d-free-post-editor');
+  const media = await query<{ path: string }>('select path from "Media" where "organizationId" = $1', [orgId]);
+  expect(media).toHaveLength(1);
+  await expect(page.locator(`img[src*="${media[0].path.split('/').pop()}"]`).first()).toBeVisible();
+  await query('delete from ours_three_posts where "organizationId" = $1', [orgId]);
   await page.goto('/first-week');
 
   // the starter: gaps first, then the owner's own words in the usual editor

@@ -3,7 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { HttpException } from '@nestjs/common';
-import { THREE_POSTS_TOKEN, threePostsCaps, threePostsMode } from '@gitroom/helpers/ours/three.posts';
+import sharp from 'sharp';
+import { THREE_POSTS_ABOUT_MAX, THREE_POSTS_TOKEN, threePostsCaps, threePostsMode } from '@gitroom/helpers/ours/three.posts';
 
 const makeClient = vi.hoisted(() => vi.fn<(options?: unknown) => object>());
 vi.mock('@anthropic-ai/sdk', async (importOriginal) => {
@@ -18,7 +19,13 @@ import { CrawlError } from '../crawler/website.crawler';
 import { AnthropicCaptionChecker } from '../captions/checkers/anthropic.caption.checker';
 import { AnthropicCaptionWriter } from '../captions/writers/anthropic.caption.writer';
 import { AnthropicProfileExtractor } from '../profile/extractors/anthropic.profile.extractor';
-import { API_EXTRA_TOKENS, CALL_MS, THREE_POSTS_MODEL, THREE_POSTS_STEPS, threePostsClient } from './three.posts.client';
+import { AnthropicPhotoPostsMaker } from '../photo-posts/makers/anthropic.photo.posts.maker';
+import { CHILD_REASON, FILE_REASON, SMALL_REASON } from '../photo-posts/photo.posts.plan';
+import { LOOK_SIDE, smallCopy } from '../photos/photo.image';
+import {
+  API_EXTRA_TOKENS, CALL_MS, mostTokens, PHOTO_TOKENS, THREE_POSTS_MODEL, THREE_POSTS_PHOTO_MODEL, THREE_POSTS_PHOTO_STEPS,
+  THREE_POSTS_STEPS, threePostsClient,
+} from './three.posts.client';
 import { ThreePostsRepository } from './three.posts.repository';
 import { AT_ONCE, THREE_POSTS_ORG, ThreePostsService } from './three.posts.service';
 
@@ -87,18 +94,19 @@ describe('what one preview can cost', () => {
   beforeEach(() => void (sent.length = 0));
   const small = { model: 'claude-opus-5-6', max_tokens: 64_000, messages: [{ role: 'user' as const, content: 'Hello' }] };
 
-  it('is at most 40 US cents, whatever the pages say', () => {
+  it.each([
+    ['pages', THREE_POSTS_STEPS, 0.38],
+    ['photos', THREE_POSTS_PHOTO_STEPS, 0.367],
+  ])('is at most 40 US cents, whatever the %s say', (_, steps, dollars) => {
     // a token is at least one byte
-    const most = THREE_POSTS_STEPS.reduce((sum, step) => sum + costUsd(THREE_POSTS_MODEL, {
-      inputTokens: step.bytes + API_EXTRA_TOKENS, outputTokens: step.output, cacheReadTokens: 0, cacheWriteTokens: 0,
-    })!, 0);
-    expect(most).toBeCloseTo(0.38, 3);
+    const most = steps.reduce((sum, step) => sum + costUsd(step.model, mostTokens(step))!, 0);
+    expect(most).toBeCloseTo(dollars, 3);
     expect(most).toBeLessThan(0.4);
   });
 
   it('fixes the model, the length and the service, and logs every call', async () => {
     const log = vi.fn(async () => {});
-    const guarded = threePostsClient(log, client() as any);
+    const guarded = threePostsClient(THREE_POSTS_STEPS, log, client() as any);
     for (const step of THREE_POSTS_STEPS) {
       await guarded.beta.messages.stream({
         ...small, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
@@ -117,8 +125,34 @@ describe('what one preview can cost', () => {
     expect(sent).toHaveLength(3);
   });
 
+  it('counts a photo by its size on the screen, and sends no more of them than it should', async () => {
+    // a token for each 28 x 28 pixels, at the largest a photo is ever sent
+    expect(Math.ceil(LOOK_SIDE / 28) ** 2).toBe(PHOTO_TOKENS);
+    const guarded = threePostsClient(THREE_POSTS_PHOTO_STEPS, vi.fn(async () => {}), client() as any);
+    const image = { type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data: 'a'.repeat(300_000) } };
+    const ask = (count: number) =>
+      guarded.beta.messages.stream({ ...small, messages: [{ role: 'user', content: Array(count).fill(image) }] }).finalMessage();
+    await ask(3);
+    expect(sent.at(-1).body).toMatchObject({ model: THREE_POSTS_PHOTO_MODEL, max_tokens: 8_000 });
+    await expect(ask(4)).rejects.toThrow('too big');
+    expect(sent).toHaveLength(1);
+  });
+
+  it('has room for three photos and everything they are asked with', async () => {
+    const guarded = threePostsClient(THREE_POSTS_PHOTO_STEPS, vi.fn(async () => {}), client(answer({ photos: [], posts: [], texts: [] })) as any);
+    const maker = new AnthropicPhotoPostsMaker(guarded, 'x', 'x');
+    const input = {
+      photos: [1, 2, 3].map(() => Buffer.alloc(200_000)), tone: 'friendly and plain', platforms: ['facebook' as const],
+      facts: [{ id: 'about', field: 'whatTheyDo' as const, value: '€'.repeat(THREE_POSTS_ABOUT_MAX) }],
+    };
+    const posts = ['1', '2', '3'].map((photo) => ({ key: `p${photo}`, photos: [photo], texts: { facebook: 'x'.repeat(1500) } }));
+    await maker.write(input);
+    await maker.check(input, posts, posts.map(({ key }) => ({ key, platform: 'facebook' as const, problem: 'not in the facts: '.padEnd(100, 'x') })));
+    expect(sent).toHaveLength(2);
+  });
+
   it('never sends a request that is too big', async () => {
-    const guarded = threePostsClient(vi.fn(), client() as any);
+    const guarded = threePostsClient(THREE_POSTS_STEPS, vi.fn(), client() as any);
     const big = { ...small, messages: [{ role: 'user' as const, content: '€'.repeat(THREE_POSTS_STEPS[0].bytes / 3) }] };
     await expect(guarded.beta.messages.stream(big).finalMessage()).rejects.toThrow('too big');
     expect(sent).toHaveLength(0);
@@ -126,7 +160,7 @@ describe('what one preview can cost', () => {
 
   it('logs an answer that did not fit the format, and refuses it', async () => {
     const log = vi.fn(async () => {});
-    const guarded = threePostsClient(log, client(answer({}, 'schema_enforcement_failed')) as any);
+    const guarded = threePostsClient(THREE_POSTS_STEPS, log, client(answer({}, 'schema_enforcement_failed')) as any);
     await expect(guarded.beta.messages.stream(small).finalMessage()).rejects.toThrow('format');
     expect(log).toHaveBeenCalledOnce();
   });
@@ -135,13 +169,13 @@ describe('what one preview can cost', () => {
     const log = vi.fn(async () => {});
     const failing = (error: Error) => ({ beta: { messages: { stream: () => ({ finalMessage: async () => { throw error; } }) } } });
     const { APIUserAbortError, RateLimitError } = await vi.importActual<typeof import('@anthropic-ai/sdk')>('@anthropic-ai/sdk');
-    await expect(threePostsClient(log, failing(new APIUserAbortError()) as any).beta.messages.stream(small).finalMessage()).rejects.toThrow();
+    await expect(threePostsClient(THREE_POSTS_STEPS, log, failing(new APIUserAbortError()) as any).beta.messages.stream(small).finalMessage()).rejects.toThrow();
     const [read] = THREE_POSTS_STEPS;
     expect(log.mock.calls).toEqual([[read.feature, expect.objectContaining({
       model: THREE_POSTS_MODEL, inputTokens: read.bytes + API_EXTRA_TOKENS, outputTokens: read.output,
     })]]);
     const busy = new RateLimitError(429, undefined, 'busy', new Headers());
-    await expect(threePostsClient(log, failing(busy) as any).beta.messages.stream(small).finalMessage()).rejects.toThrow('busy');
+    await expect(threePostsClient(THREE_POSTS_STEPS, log, failing(busy) as any).beta.messages.stream(small).finalMessage()).rejects.toThrow('busy');
     expect(log).toHaveBeenCalledOnce();
   });
 
@@ -153,7 +187,7 @@ describe('what one preview can cost', () => {
     const facts = Array.from({ length: 40 }, (_, i) => ({
       id: `services.${i}`, field: 'services' as const, value: `Fitted kitchens and bathrooms, designed with you, number ${i}`,
     }));
-    const guarded = threePostsClient(vi.fn(async () => {}), client(answer({ posts: [], results: [] })) as any);
+    const guarded = threePostsClient(THREE_POSTS_STEPS, vi.fn(async () => {}), client(answer({ posts: [], results: [] })) as any);
     // only the size matters here: the answers are empty
     await new AnthropicProfileExtractor(guarded, 'x').extract(pages).catch(() => {});
     await new AnthropicCaptionWriter(guarded, 'x').write({
@@ -277,7 +311,7 @@ describe('a preview', () => {
         ? { claims: [NAME, BREAD] }
         : { posts: [{ day: 0, theme: 'Bread', captions: [{ platform: 'facebook', text: 'Example Bakery bakes sourdough bread.', factIds: ['businessName.0'] }] }] });
     } }) } } });
-    expect(await f.finished((await f.start({ check: 'yes' })).token)).toEqual({ state: 'failed', problem: 'failed', website: HOME });
+    expect(await f.finished((await f.start({ check: 'yes' })).token)).toMatchObject({ state: 'failed', problem: 'failed', website: HOME });
     expect(calls).toBe(3);
   });
 
@@ -304,13 +338,13 @@ describe('a preview', () => {
     ['failed', new Error('something else')],
   ])('says %s when the website could not be read, and uses none of the allowance', async (problem, error) => {
     const f = fixture({ crawl: async () => { throw error; } });
-    expect(await f.finished((await f.start()).token)).toEqual({ state: 'failed', problem, website: HOME });
+    expect(await f.finished((await f.start()).token)).toMatchObject({ state: 'failed', problem, website: HOME });
     expect(f.plans.claim).not.toHaveBeenCalled();
   });
 
   it('writes nothing from a website that says too little', async () => {
     const f = fixture({ crawl: async () => ({ pages: [{ url: HOME, title: '', text: 'Coming soon' }], skipped: [] }) });
-    expect(await f.finished((await f.start()).token)).toEqual({ state: 'failed', problem: 'thin', website: HOME });
+    expect(await f.finished((await f.start()).token)).toMatchObject({ state: 'failed', problem: 'thin', website: HOME });
   });
 
   it('reads as failed once it can no longer finish', async () => {
@@ -321,7 +355,128 @@ describe('a preview', () => {
     f.rows[0].createdAt = new Date(Date.now() - 25_000 - 3 * CALL_MS);
     expect(await f.service.status(token)).toEqual({ state: 'reading' });
     f.rows[0].createdAt = new Date(Date.now() - 10 * 60_000);
-    expect(await f.service.status(token)).toEqual({ state: 'failed', problem: 'failed', website: HOME });
+    expect(await f.service.status(token)).toMatchObject({ state: 'failed', problem: 'failed', website: HOME });
+  });
+});
+
+const photo = async (size = 1200) =>
+  sharp({ create: { width: size, height: Math.round(size * 0.75), channels: 3, background: '#446688' } }).jpeg().toBuffer();
+const useClaude = (...answers: object[]) => {
+  const bodies: any[] = [];
+  useAi();
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, action: 'three-posts', hostname: 'app.example' }))));
+  makeClient.mockReturnValue({ beta: { messages: { stream: (body: any) => {
+    bodies.push(body);
+    return { finalMessage: async () => {
+      if (!answers[bodies.length - 1]) throw new Error('unavailable');
+      return answer(answers[bodies.length - 1]);
+    } };
+  } } } });
+  return bodies;
+};
+const seen = (n: number, more = {}) => ({ photo: String(n), people: 'none', private: 'none', unsafe: false, question: '', ...more });
+const written = (n: number, text: string) => ({ photos: [String(n)], texts: [{ platform: 'facebook', text }] });
+const passed = (n: number, text: string) => ({ key: `p${n}`, platform: 'facebook', ok: !!text, text });
+
+describe('a preview from photos', () => {
+  beforeEach(() => void (process.env.OURS_PHOTO_POSTS = 'true'));
+  const TILES = 'Herringbone tiles behind the bath, cut in tight round the taps.';
+  const PATH = 'I laid this path round the pond, with room beside it for planting.';
+  const send = (f: ReturnType<typeof fixture>, files: Buffer[], body = {}) =>
+    f.service.startPhotos({ about: ' Plumber in Leeds ', mine: 'true', check: 'yes', ...body }, files, '192.0.2.1');
+
+  it('writes with the app’s own maker, and never stores a photo', async () => {
+    const f = fixture();
+    const bodies = useClaude(
+      { photos: [seen(1, { use: 'post' }), seen(2, { use: 'post' }), seen(3, { use: 'blurred' })], posts: [written(1, TILES), written(2, PATH)] },
+      { photos: [seen(1), seen(2, { people: 'child' }), seen(3)], texts: [passed(1, TILES), passed(2, PATH)] }
+    );
+    const { token, id } = await send(f, [await photo(), await photo(), await photo()]);
+    const result = await f.finished(token);
+    expect(result).toMatchObject({
+      state: 'ready', id, about: 'Plumber in Leeds', demo: false,
+      // the second look saw a child the first one missed
+      posts: [{ text: TILES, photos: [1], from: [] }, { text: PATH, photos: [2], ask: CHILD_REASON }],
+      notUsed: [{ photo: 3, reason: expect.stringContaining('blurred') }],
+    });
+    if (result.state !== 'ready') return;
+    expect(result.posts[0].ask).toBeUndefined();
+    // a day each, never today
+    expect(result.posts[0].date > new Date().toISOString().slice(0, 10)).toBe(true);
+    expect(result.posts[1].date > result.posts[0].date).toBe(true);
+    expect(bodies.map((body) => body.model)).toEqual([THREE_POSTS_PHOTO_MODEL, THREE_POSTS_MODEL]);
+    expect(JSON.stringify(bodies[0])).toContain('Plumber in Leeds');
+    expect(f.aiUsage.logCall.mock.calls.map((c: any[]) => c.slice(0, 2))).toEqual(
+      THREE_POSTS_PHOTO_STEPS.map((step) => [THREE_POSTS_ORG, step.feature])
+    );
+    const kept = JSON.stringify([f.rows, f.model.updateMany.mock.calls]);
+    const image = bodies[0].messages[0].content.find((c: any) => c.type === 'image').source.data;
+    expect(kept).not.toContain(image.slice(0, 40));
+    expect(kept.length).toBeLessThan(10_000);
+  });
+
+  it('shows no words the check did not pass, nor ones our own rules stop', async () => {
+    const f = fixture();
+    useClaude(
+      { photos: [seen(1, { use: 'post' }), seen(2, { use: 'post' })], posts: [written(1, TILES), written(2, 'New boiler fitted, only £900.')] },
+      { photos: [seen(1), seen(2)], texts: [passed(1, ''), passed(2, 'New boiler fitted, only £900.')] }
+    );
+    const result = await f.finished((await send(f, [await photo(), await photo()])).token);
+    expect(result).toMatchObject({ state: 'failed', problem: 'photos', about: 'Plumber in Leeds', notUsed: [{ photo: 1 }, { photo: 2 }] });
+    expect(JSON.stringify(f.rows)).not.toMatch(/Herringbone|£900/);
+  });
+
+  it('shows nothing at all when the check fails', async () => {
+    const f = fixture();
+    const bodies = useClaude({ photos: [seen(1, { use: 'post' })], posts: [written(1, TILES)] });
+    expect(await f.finished((await send(f, [await photo()])).token)).toMatchObject({ state: 'failed', problem: 'failed' });
+    expect(bodies).toHaveLength(2);
+    expect(JSON.stringify(f.rows)).not.toContain('Herringbone');
+  });
+
+  it('says why a photo can’t be used, and pays for nothing when none can', async () => {
+    const f = fixture();
+    const bodies = useClaude();
+    const broken = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from('not really')]);
+    const result = await f.finished((await send(f, [await photo(100), broken])).token);
+    expect(result).toMatchObject({
+      state: 'failed', problem: 'photos', notUsed: [{ photo: 1, reason: SMALL_REASON }, { photo: 2, reason: FILE_REASON }],
+    });
+    expect(bodies).toHaveLength(0);
+    expect(f.plans.claim).not.toHaveBeenCalled();
+  });
+
+  it('opens nothing but a JPEG, and needs one and a word about the business', async () => {
+    const f = fixture();
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900"/>');
+    expect(await status(send(f, []))).toBe(400);
+    expect(await status(send(f, [await photo(), svg]))).toBe(400);
+    expect(await status(send(f, [await photo()], { about: '      ' }))).toBe(400);
+    expect(redis.eval).not.toHaveBeenCalled();
+  });
+
+  it('is only there while the app itself writes from photos', async () => {
+    const f = fixture();
+    delete process.env.OURS_PHOTO_POSTS;
+    expect(await status(send(f, [await photo()]))).toBe(404);
+  });
+
+  it('shares its limits and its caps with the website way', async () => {
+    const f = fixture({ used: { threePosts: 30 } });
+    expect(await status(send(f, [await photo()]))).toBe(409);
+    // the network, then everyone's: there is no website to count
+    expect(redis.eval.mock.calls.map((c) => c[1])).toEqual([1, 1]);
+    const g = fixture();
+    expect(await g.finished((await send(g, [await photo()])).token)).toMatchObject({ state: 'ready', demo: true });
+    expect(g.plans.claim.mock.calls.map((c: any[]) => c[0])).toEqual([THREE_POSTS_ORG, THREE_POSTS_ORG]);
+  });
+
+  it('sends a photo without where it was taken', async () => {
+    const tagged = await sharp(await photo()).withExif({ IFD0: { Make: 'Made-up camera' }, IFD3: { GPSLatitude: '51/1 30/1 0/1' } }).toBuffer();
+    expect((await sharp(tagged).metadata()).exif).toBeDefined();
+    const { exif, width } = await sharp((await smallCopy(tagged))!).metadata();
+    expect(exif).toBeUndefined();
+    expect(width).toBe(LOOK_SIDE);
   });
 });
 
@@ -351,7 +506,7 @@ describe('its limits', () => {
     expect(f.crawler.crawl).not.toHaveBeenCalled();
     // two arrive together for the last one of the month
     const g = fixture({ claims: [true, false] });
-    expect(await g.finished((await g.start()).token)).toEqual({ state: 'failed', problem: 'full', website: HOME });
+    expect(await g.finished((await g.start()).token)).toMatchObject({ state: 'failed', problem: 'full', website: HOME });
   });
 
   it(`writes for ${AT_ONCE} at once, and makes room again`, async () => {

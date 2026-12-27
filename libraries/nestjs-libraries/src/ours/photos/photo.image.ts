@@ -50,6 +50,23 @@ export const cleanUpload = async (input: Buffer): Promise<CleanPhoto> => {
   return { jpeg: data, width: info.width, height: info.height };
 };
 
+// What an AI sees of a photo it writes about: the right way up, without
+// anything else in the file. Large enough to read a number plate by, small
+// enough to cost little: a token for each 28 x 28 pixels, so 972 for a 4:3
+// photo and never more than 1,296. null: too small to post.
+export const LOOK_SIDE = 1008;
+export const smallCopy = async (input: Buffer): Promise<Buffer | null> => {
+  const image = read(input);
+  const { width = 0, height = 0 } = await image.metadata();
+  if (Math.min(width, height) < PHOTO_MIN_SIDE) return null;
+  return image
+    .rotate()
+    .resize({ width: LOOK_SIDE, height: LOOK_SIDE, fit: 'inside', withoutEnlargement: true })
+    .flatten({ background: '#FFFFFF' })
+    .jpeg({ quality: 80 })
+    .toBuffer();
+};
+
 // Whatever an editor returns is decoded and saved again by us as a JPEG, so
 // only a real image of a sensible size is kept. A transparent result is laid
 // on `background` (white unless given).

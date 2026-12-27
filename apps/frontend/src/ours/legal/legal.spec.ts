@@ -636,6 +636,10 @@ describe('three posts wording', () => {
         'Cloudflare, Inc. (Turnstile)',
         `${THREE_POSTS_DAYS} days. If you start a free trial with them`,
         'Counts of recent tries on that page',
+        'We use them to write the posts and never store them',
+        'Not stored by us. Anthropic deletes what we send within 30 days',
+        'or add on our free posts page',
+        'ours-three-posts (browser storage)',
       ].map((text) => html.includes(text));
     };
     expect(words('false')).not.toContain(true);
