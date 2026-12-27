@@ -4,6 +4,7 @@
 // press "Put my page online".
 import { FC, ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
 import { isBusinessSwitchedRefusal } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { CopyButton } from '@gitroom/frontend/ours/blog/blog.card';
 import { BrandKitPanel } from '@gitroom/frontend/ours/graphics/brand.kit.panel';
@@ -211,9 +212,9 @@ const Editor: FC<{ data: LinkPageOverview; onSaved: (next: LinkPageOverview) => 
           <span className="flex flex-wrap gap-[10px]">
             <CopyButton testId="link-page-copy" label="Copy the address" text={address} />
             {canChange && (
-              <Button testId="link-page-down" disabled={!!busy} onClick={() => send('/ours/link-page/down', {}, 'Your page is no longer online.', false)}>
+              <SecondaryButton testId="link-page-down" disabled={!!busy} onClick={() => send('/ours/link-page/down', {}, 'Your page is no longer online.', false)}>
                 Take it down
-              </Button>
+              </SecondaryButton>
             )}
           </span>
         </Card>
