@@ -380,7 +380,7 @@ below, switches upstream's MCP routes off while it is on).
 
 <!-- OURS (2026-12-15): private connector 2 and plugin migration. -->
 
-[Private packages 0.1.5](assistant-distribution/README.md) require connector 2.0.0
+[Private packages 0.1.6](assistant-distribution/README.md) require connector 2.0.0
 for connected use. A package version or installed name does not establish access.
 Check the server, skill and fresh tool list together. If the save tool is missing,
 use supplied facts to leave a complete post in chat. Never try an older tool or
@@ -885,11 +885,18 @@ Browser test: `ours/e2e/tests/campaigns.spec.ts` (stack started with
 |---|---|---|
 | `OURS_CAMPAIGNS` | off | `true` turns campaigns on (menu, screens and API). |
 | `OURS_CAMPAIGNS_LIMIT` | `4` | Campaigns a business can have written in any 30 days. Tries that fail don't count, up to three times this number. |
+| `OURS_CAMPAIGNS_TRIAL_LIMIT` | `1` | The same, in a free trial. `0` keeps campaigns for the paid plan. |
+| `OURS_CAMPAIGNS_CUSTOMER_MAX_USD` | `2` | The most one business's campaigns may cost us in any 30 days, in US dollars. Nothing starts unless all it may cost still fits. |
 | `OURS_DEFAULT_CURRENCY` | `GBP` | The currency of the prices in a campaign. |
 
+What it may cost is checked before anything is written, from the cost log
+(`campaign`). A plan with a fair-use amount for AI stops at that amount, as
+weekly posts do. The plans for scheduling have none, so the limits above hold.
+Campaigns are words only, so they take no AI credits.
+
 Before it is turned on: decide which plans include campaigns. Today any
-usable plan has them, up to the limit, and the plan's AI spend isn't checked
-first. Then try the writer with a real key on a few made-up businesses.
+usable plan has them, and a free trial has one. Then try the writer with a
+real key on a few made-up businesses.
 
 ## Post graphics
 

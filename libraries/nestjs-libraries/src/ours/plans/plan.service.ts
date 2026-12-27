@@ -709,6 +709,23 @@ export class PlanService {
     if (selected(orgId)) await this._planRepository.schedulerAccess(orgId);
   }
 
+  // Before AI writing that no monthly count of the plan covers: the plan must
+  // be usable and, where it has a fair-use amount for AI, not past it. The
+  // plans for scheduling have none, so the feature keeps a limit of its own.
+  async assertWithinFairUse(orgId: string, now: Date = new Date()) {
+    await this.assertActive(orgId, now);
+    const { row, plan } = await this.current(orgId, now);
+    if (selected(orgId) || plan.limits.aiSpendUsd === 0) {
+      return;
+    }
+    const period = allowancePeriod(row, now);
+    const spent = await this._planRepository.aiSpendUsd(orgId, period.spendFrom, now);
+    if (spent >= plan.limits.aiSpendUsd) {
+      this._logger.warn(`Fair-use AI limit reached for org=${orgId}: ${spent} USD`);
+      throw new HttpException(fairUseMessage(plan, period.end), PLAN_LIMIT_STATUS);
+    }
+  }
+
   // How many searches the plan watches ("How people find you", D1). Only
   // reads, so a lapsed plan still sees its list.
   async trackedSearchLimit(orgId: string) {

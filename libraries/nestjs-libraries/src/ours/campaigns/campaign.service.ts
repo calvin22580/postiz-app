@@ -23,7 +23,7 @@ import {
   CaptionWriterWithUsageError,
 } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
 import { BroughtService } from '@gitroom/nestjs-libraries/ours/brought/brought.service';
-import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { PLAN_LIMIT_STATUS, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import {
   CampaignRepository,
@@ -36,6 +36,7 @@ import {
   campaignCurrency,
   campaignMoments,
   campaignPostTime,
+  campaignsUsedMessage,
   cleanBrief,
   factsFromBrief,
   SMALL_PRINT_ID,
@@ -65,12 +66,21 @@ const TOO_LONG = 'Writing your campaign took too long. Please try again.';
 
 export const campaignsOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS_CAMPAIGNS === 'true';
 
-// How many campaigns a business can have written in any 30 days. Ours to set
-// until campaigns are part of a plan.
-export const campaignLimit = (env: NodeJS.ProcessEnv = process.env) => {
-  const n = Number(env.OURS_CAMPAIGNS_LIMIT ?? 4);
-  return Number.isInteger(n) && n >= 0 ? n : 4;
+// How many campaigns a business can have written in any 30 days, and how many
+// in its free trial. Ours to set until campaigns are part of a plan.
+export const campaignLimit = (trial = false, env: NodeJS.ProcessEnv = process.env) => {
+  const [set, usual] = trial ? [env.OURS_CAMPAIGNS_TRIAL_LIMIT, 1] : [env.OURS_CAMPAIGNS_LIMIT, 4];
+  const n = Number(set ?? usual);
+  return Number.isInteger(n) && n >= 0 ? n : usual;
 };
+
+// The most one business's campaigns may cost us in 30 days, in US dollars.
+// The plans for scheduling have no AI limit of their own, so this is what
+// stops it: nothing starts unless all it may cost still fits.
+const customerBudgetUsd = () => Number(process.env.OURS_CAMPAIGNS_CUSTOMER_MAX_USD) || 2;
+// the longest answer the writer may give, with everything it reads
+const CAMPAIGN_MAX_USD = 0.5;
+const NO_ROOM = 'We’ve written as much for you as we can for now. Please get in touch and we’ll sort it out. You can still approve and copy the campaigns you have.';
 
 export const campaignWriterName = (): CampaignWriter['name'] =>
   process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo';
@@ -106,10 +116,11 @@ export class CampaignService {
   async overview(orgId: string) {
     this.assertOn();
     await this.failStale(orgId);
-    const [{ profile }, campaigns, used] = await Promise.all([
+    const [{ profile }, campaigns, used, trial] = await Promise.all([
       this._businessProfileService.getProfile(orgId),
       this._campaignRepository.latest(orgId, SHOWN),
       this.used(orgId),
+      this.inTrial(orgId),
     ]);
     return {
       organizationId: orgId,
@@ -117,8 +128,9 @@ export class CampaignService {
       demo: campaignWriterName() === 'demo',
       profileReady:
         profile?.status === 'READY' && hasEnoughToWrite(factsFromProfile(profile.fields as ProfileFields)),
-      limit: campaignLimit(),
-      left: Math.max(0, campaignLimit() - used.written),
+      trial,
+      limit: campaignLimit(trial),
+      left: Math.max(0, campaignLimit(trial) - used.written),
       currency: campaignCurrency(),
       campaigns: campaigns.map((c) => ({
         id: c.id,
@@ -131,6 +143,20 @@ export class CampaignService {
 
   private used(orgId: string) {
     return this._campaignRepository.startedSince(orgId, new Date(Date.now() - THIRTY_DAYS_MS));
+  }
+
+  private async inTrial(orgId: string) {
+    return (await this._planService.current(orgId)).status === 'trial';
+  }
+
+  // Before anything is paid for: everything it may cost has to fit in what is
+  // left for this business.
+  private async assertRoom(orgId: string) {
+    const spent = await this._aiUsageService.spentUsd(orgId, [CAMPAIGN_FEATURE], new Date(Date.now() - THIRTY_DAYS_MS));
+    if (spent + CAMPAIGN_MAX_USD > customerBudgetUsd()) {
+      this._logger.warn(`Spending limit for campaigns reached, org=${orgId}: ${spent} USD`);
+      throw new HttpException(NO_ROOM, PLAN_LIMIT_STATUS);
+    }
   }
 
   private briefOf(c: StoredCampaign) {
@@ -228,21 +254,21 @@ export class CampaignService {
     if (!hasEnoughToWrite(profileFacts)) {
       throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
     }
-    await this._planService.assertActive(orgId);
+    await this._planService.assertWithinFairUse(orgId);
     await this.failStale(orgId);
+    const trial = await this.inTrial(orgId);
+    const limit = campaignLimit(trial);
     const used = await this.used(orgId);
-    if (used.written < campaignLimit() && used.tried >= campaignLimit() * TRIES_EACH) {
+    if (used.written < limit && used.tried >= limit * TRIES_EACH) {
       throw new HttpException(
         'We’ve tried many times and couldn’t write this. Please email support and we’ll look at it with you.',
         400
       );
     }
-    if (used.written >= campaignLimit()) {
-      throw new HttpException(
-        `You’ve had ${campaignLimit()} campaigns in the last 30 days, which is as many as we can write for now. You can still approve and copy the ones you have.`,
-        400
-      );
+    if (used.written >= limit) {
+      throw new HttpException(`${campaignsUsedMessage(limit, trial)} You can still approve and copy the ones you have.`, 400);
     }
+    await this.assertRoom(orgId);
     const platforms = await this._captionService.platformsForWeek(orgId);
     const campaign = await this._campaignRepository.start(orgId, brief as unknown as Prisma.InputJsonValue, tz);
     if (!campaign) {

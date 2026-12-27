@@ -13,7 +13,8 @@ export interface CampaignsOverview {
   // written from templates, because no AI service is connected
   demo: boolean;
   profileReady: boolean;
-  // campaigns in any 30 days, and how many of them are left
+  // campaigns in any 30 days (or the free trial), and how many of them are left
+  trial: boolean;
   limit: number;
   left: number;
   currency: string;

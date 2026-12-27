@@ -517,8 +517,8 @@ describe('the campaign service', () => {
     };
     const captions = { platformsForWeek: vi.fn(async () => ['facebook', 'x']), show: vi.fn(async () => ({ captions: [] })) };
     const profiles = { getProfile: vi.fn(async () => ({ profile: { status: 'READY', fields: profileFields() } as unknown })) };
-    const usage = { logCall: vi.fn(async () => undefined) };
-    const plan = { assertActive: vi.fn(async () => undefined) };
+    const usage = { logCall: vi.fn(async () => undefined), spentUsd: vi.fn(async () => 0) };
+    const plan = { assertWithinFairUse: vi.fn(async () => undefined), current: vi.fn(async () => ({ status: 'active' })) };
     const memory = { brief: vi.fn(async () => '') };
     const brought = { campaignAddress: vi.fn(async () => null as string | null) };
     const service = new CampaignService(
@@ -554,7 +554,7 @@ describe('the campaign service', () => {
     await expect(service.start('o1', 'o1', offer({ endsOn: undefined }))).rejects.toMatchObject({ status: 400 });
     profiles.getProfile.mockResolvedValueOnce({ profile: null });
     await expect(service.start('o1', 'o1', offer())).rejects.toMatchObject({ status: 400 });
-    plan.assertActive.mockRejectedValueOnce(new Error('lapsed'));
+    plan.assertWithinFairUse.mockRejectedValueOnce(new Error('lapsed'));
     await expect(service.start('o1', 'o1', offer())).rejects.toThrow('lapsed');
     repo.startedSince.mockResolvedValueOnce({ written: 4, tried: 4 });
     await expect(service.start('o1', 'o1', offer())).rejects.toMatchObject({ status: 400 });
@@ -564,6 +564,36 @@ describe('the campaign service', () => {
     expect(repo.start).not.toHaveBeenCalled();
     repo.start.mockResolvedValueOnce(null);
     await expect(service.start('o1', 'o1', offer())).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('starts nothing that might cost more than a business’s campaigns may in 30 days', async () => {
+    const { service, repo, usage } = make();
+    // one may cost 0.5, and 30 days 2
+    usage.spentUsd.mockResolvedValue(1.51);
+    await expect(service.start('o1', 'o1', offer())).rejects.toMatchObject({ status: 403, message: expect.stringContaining('get in touch') });
+    expect(repo.start).not.toHaveBeenCalled();
+    expect(usage.spentUsd).toHaveBeenCalledWith('o1', ['campaign'], new Date(NOW.getTime() - 30 * 24 * 60 * 60 * 1000));
+    usage.spentUsd.mockResolvedValue(1.5);
+    await service.start('o1', 'o1', offer());
+    expect(repo.start).toHaveBeenCalledOnce();
+    vi.stubEnv('OURS_CAMPAIGNS_CUSTOMER_MAX_USD', '1');
+    await expect(service.start('o1', 'o1', offer())).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('gives a free trial one campaign, or none', async () => {
+    const { service, repo, plan } = make();
+    plan.current.mockResolvedValue({ status: 'trial' });
+    expect(await service.overview('o1')).toMatchObject({ trial: true, limit: 1, left: 1 });
+    await service.start('o1', 'o1', offer());
+    repo.startedSince.mockResolvedValue({ written: 1, tried: 1 });
+    await expect(service.start('o1', 'o1', offer())).rejects.toMatchObject({
+      status: 400, message: expect.stringContaining('Your free trial comes with 1 campaign. You can have more once your paid plan starts.'),
+    });
+    vi.stubEnv('OURS_CAMPAIGNS_TRIAL_LIMIT', '0');
+    repo.startedSince.mockResolvedValue({ written: 0, tried: 0 });
+    expect((await service.overview('o1')).left).toBe(0);
+    await expect(service.start('o1', 'o1', offer())).rejects.toMatchObject({ message: expect.stringContaining('once your paid plan starts') });
+    expect(repo.start).toHaveBeenCalledOnce();
   });
 
   it('lets go of a campaign left behind by a restart before starting another', async () => {

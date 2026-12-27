@@ -9,6 +9,7 @@ import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { LoadingState, Notice, PrimaryButton, Shell } from '@gitroom/frontend/ours/captions/captions.page';
 import { BusinessSwitchedError, profileNavigation } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { CampaignForm } from '@gitroom/frontend/ours/campaigns/campaign.form';
+import { campaignsUsedMessage } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 import { CampaignsOverview, CampaignStatus, useCampaigns, useCampaignsStatus } from '@gitroom/frontend/ours/campaigns/campaigns.hooks';
 
 export const DEMO_NOTE = 'Demo mode: no AI service is connected, so this is written from fixed templates. It shows how it works, not how it would read.';
@@ -127,7 +128,7 @@ export const CampaignsPage: FC = () => {
         />
       ) : (
         <Notice testId="campaigns-none-left">
-          You’ve had {data.limit} {data.limit === 1 ? 'campaign' : 'campaigns'} in the last 30 days, which is as many as we can write for now.
+          {campaignsUsedMessage(data.limit, data.trial)}
         </Notice>
       )}
       {data.campaigns.length > 0 && <CampaignList campaigns={data.campaigns} />}
