@@ -72,6 +72,7 @@ import {
 } from '@gitroom/frontend/components/ui/icons';
 import { DelayComponent } from '@gitroom/frontend/components/new-launch/delay.component';
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-23): "Edit content" from the keyboard
+import { ManyPostsOffer } from '@gitroom/frontend/ours/many-posts/many.posts.offer'; // OURS (2026-12-27): a pasted list can be added as many posts
 
 const MAX_UPLOAD_SIZE = 1024 * 1024 * 1024; // 1 GB
 
@@ -605,6 +606,7 @@ export const EditorWrapper: FC<{
           </div>
         </div>
       ))}
+      <ManyPostsOffer /> {/* OURS (2026-12-27): under the text, only when it holds several posts */}
     </div>
   );
 };

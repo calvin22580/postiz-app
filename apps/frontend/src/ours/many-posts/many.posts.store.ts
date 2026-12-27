@@ -2,6 +2,7 @@
 // OURS: the list an owner is looking through, kept while the app is open so
 // that a look at the calendar doesn't lose it. Never stored: a reload, or
 // another business, starts afresh.
+import type { Dayjs } from 'dayjs';
 import { create } from 'zustand';
 import type { ReadPost } from '@gitroom/frontend/ours/many-posts/many.posts.read';
 
@@ -69,10 +70,22 @@ export interface Goes {
   channels: string[];
 }
 
+// the post that was being written when its text turned out to be a list
+// (many.posts.offer.tsx), as the editor had it
+export interface FromEditor {
+  content: string;
+  channels: { id: string; settings: unknown }[];
+  date: Dayjs;
+  tags: { label: string; value: string }[];
+  repeater?: number;
+}
+
 interface State {
   orgId: string;
   step: Step;
   pasted: string;
+  // until the list is saved, or the owner goes back to it
+  post: FromEditor | null;
   rows: Row[];
   unused: string[];
   sheets: string[];
@@ -95,13 +108,26 @@ interface State {
 }
 
 const fresh: State = {
-  orgId: '', step: 'start', pasted: '', rows: [], unused: [], sheets: [], said: [], left: 0, channels: null, choices: {}, every: 0,
+  orgId: '', step: 'start', pasted: '', post: null, rows: [], unused: [], sheets: [], said: [], left: 0, channels: null, choices: {}, every: 0,
   kind: 'schedule', going: [], finished: [], stopped: '', busy: false, gone: 0, lost: 0,
 };
 
 export const useManyPostsStore = create<State>(() => fresh);
 export const setManyPosts = useManyPostsStore.setState;
 export const startAfresh = (orgId: string) => setManyPosts({ ...fresh, orgId });
+// A text out of the editor. A list already being looked through stays.
+export const takeFromEditor = (orgId: string, pasted: string, post: FromEditor) => {
+  if (useManyPostsStore.getState().orgId !== orgId) startAfresh(orgId);
+  setManyPosts({ step: 'start', pasted, post });
+};
+
+// A list for the first week: a post a day, where three at each day's free times
+// would leave the rest of the week empty. The owner can still change it, and
+// has if there is a list already.
+export const takeForFirstWeek = (orgId: string) => {
+  if (useManyPostsStore.getState().orgId !== orgId) startAfresh(orgId);
+  if (!useManyPostsStore.getState().rows.length) setManyPosts({ every: 1 });
+};
 
 export const changeRow = (key: string, to: Partial<Row> | ((row: Row) => Partial<Row>)) =>
   setManyPosts((s) => ({

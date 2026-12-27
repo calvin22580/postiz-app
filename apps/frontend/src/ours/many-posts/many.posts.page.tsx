@@ -16,6 +16,7 @@ import { Notice } from '@gitroom/frontend/ours/plans/plan.ui';
 import { BusinessSwitchedError, profileNavigation } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { isSandboxChannel, SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
 import { SandboxNotice } from '@gitroom/frontend/ours/sandbox/sandbox.notice';
+import { BackToPost } from '@gitroom/frontend/ours/many-posts/many.posts.back';
 import { BoardChoice, ChannelIcon, PostCard } from '@gitroom/frontend/ours/many-posts/many.posts.card';
 import {
   isCells,
@@ -297,6 +298,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
             Back to your list
           </button>
         )}
+        <BackToPost />
       </div>
     </DropFiles>
   );
@@ -726,7 +728,7 @@ const usual = (channels: ManyPostsChannel[]) => {
 };
 
 const Flow: FC<{ data: ManyPostsReady; refresh: () => void }> = ({ data, refresh }) => {
-  const { orgId, step, channels, rows } = useManyPostsStore();
+  const { orgId, step, channels, rows, post } = useManyPostsStore();
   const mine = orgId === data.organizationId;
   useEffect(() => {
     if (!mine) startAfresh(data.organizationId);
@@ -735,9 +737,9 @@ const Flow: FC<{ data: ManyPostsReady; refresh: () => void }> = ({ data, refresh
     () => (channels || usual(data.channels)).filter((id) => data.channels.some((c) => c.id === id && !c.why)),
     [channels, data.channels]
   );
-  // closing the page now would lose the list
+  // closing the page now would lose the list, or the post it came from
   const unfinished = step === 'done' && rows.some((r) => r.doubt.length || (!r.dropped && !r.went.length));
-  const busy = mine && (step === 'look' || step === 'saving' || unfinished);
+  const busy = mine && (step === 'look' || step === 'saving' || unfinished || !!post);
   useEffect(() => {
     if (!busy) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();

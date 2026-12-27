@@ -482,7 +482,7 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
 
   const start = useCallback(
     (kind: Kind, going: Goes[]) => {
-      setManyPosts({ kind, going, finished: [], stopped: '' });
+      setManyPosts({ kind, going, finished: [], stopped: '', post: null });
       return run();
     },
     [run]

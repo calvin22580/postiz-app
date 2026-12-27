@@ -6,6 +6,7 @@ import { FC } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
+import { BackToPost } from '@gitroom/frontend/ours/many-posts/many.posts.back';
 import { useManyPosts } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
 
 export const ManyPostsLink: FC = () => {
@@ -16,7 +17,8 @@ export const ManyPostsLink: FC = () => {
       Got a list of posts?{' '}
       <Link href="/many-posts" className={clsx('rounded-[4px] font-[600] underline underline-offset-4', focusRing)} data-testid="many-posts-link">
         Add them all at once
-      </Link>
+      </Link>{' '}
+      <BackToPost />
     </p>
   );
 };

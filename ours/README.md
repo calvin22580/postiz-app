@@ -1710,7 +1710,16 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   says why and keeps the rest. "Undo all" takes back what hasn't gone out. A
   save whose answer never came is looked up by its key first (`/find`), so the
   screen never says a post is off the calendar when it may be on it.
-- The list lives in the open page only. A reload starts afresh.
+- **From the post editor.** A list pasted into one new post gets a line under
+  the text: "This looks like 7 posts. Add them all at once". It is strict
+  (`many.posts.several.ts`): at least three posts found by days, dates, "Post 1"
+  or a table, with a post's worth of words in most of them, so opening hours,
+  prices, tips and diaries stay one post. It shows only for a new post with one
+  text for every channel, no comments and no pictures, and goes away when closed.
+  Pressing it opens this page with the text as it was pasted. "Back to your
+  post", here, above the calendar and in First week, opens the editor again as it
+  was left, until the list is saved.
+- The list lives in the open page only. A reload starts afresh, after asking.
 
 API: `GET /ours/many-posts`, `POST /ours/many-posts/{times,check,picture,find,undo}`.
 Browser tests: `cd ours/e2e && E2E_MANY_POSTS=on pnpm exec playwright test many-posts`
