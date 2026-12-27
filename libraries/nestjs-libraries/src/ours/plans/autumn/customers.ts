@@ -10,7 +10,7 @@ import { createHmac } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
-import { settledPlan } from './access';
+import { owesRefund, settledPlan } from './access';
 import { autumnMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID } from './client';
 import { findOffer, isOurPlan, offerOf } from './offers';
@@ -71,7 +71,13 @@ const unpaid = (invoices: Invoice[]) =>
 export const unpaidStart = (
   plan: Pick<AutumnPlanState, 'planId' | 'status' | 'startedAt' | 'periodEnd'>, row: { planStartedAt: Date | null } | null, invoices: Invoice[]
 ) => {
-  if (plan.status !== 'past_due') return false;
+  return plan.status === 'past_due' && nothingPaid(plan, row, invoices);
+};
+
+// No payment has gone through since the plan, or its year, started.
+const nothingPaid = (
+  plan: Pick<AutumnPlanState, 'planId' | 'startedAt' | 'periodEnd'>, row: { planStartedAt: Date | null } | null, invoices: Invoice[]
+) => {
   const yearly = offerOf(plan.planId).interval === 'year';
   const { periodEnd } = plan;
   // an unpaid plan can still list the period before the one it is in
@@ -361,6 +367,10 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         this.logger.warn(`Autumn customers: ${organizationId} cancelled for a refund, but its plan still renews; it will be tried again.`);
       }
     }
+    // OURS (2026-12-28): the payment is void, but the plan couldn't be ended yet
+    if (row?.refundAskedAt && !owesRefund(row) && samePlan(plan, row) && plan.status !== 'none') {
+      plan = (await this.endVoided(organizationId, row)) ?? plan;
+    }
     const before = await this.repository.save(organizationId, plan, readAt);
     if (before) await this.notices.changed(organizationId, before, plan, readAt);
     return plan;
@@ -368,8 +378,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
 
   // OURS (2026-12-28): ends a plan whose payment didn't go through (unpaidStart).
   // The unpaid invoices are voided, so nothing can be taken any more, and it
-  // counts as over from now. A person then ends it in Stripe, because Autumn
-  // would work out a refund if it ended it. Support is told first, as for a refund.
+  // counts as over from now. Then it is ended in Stripe (endVoided), or by a
+  // person if that can't be done. Support is told first, as for a refund.
   // An invoice that can't be voided may have been paid at that moment: then it
   // is refunded in full like any other. True for the one request that counts.
   async endUnpaid(
@@ -410,8 +420,36 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       await this.notices.refundAsked(organizationId, askedAt, (plan.currency ?? 'gbp').toUpperCase(), offer, paid);
     } else {
       await this.notices.endedUnpaid(organizationId, askedAt, offer);
+      await this.endVoided(organizationId, row);
     }
     return true;
+  }
+
+  // Ends a plan in Autumn and Stripe once its unpaid payment is void, so they can
+  // choose a plan again. Read afresh: it has to be that same plan, with that
+  // payment void and nothing paid or left to pay. Anything else is left for the
+  // person support has asked, and tried again at the next read (keep). Never
+  // throws. Returns the plan as it then is, or null.
+  private async endVoided(organizationId: string, row: { planStartedAt: Date | null }): Promise<AutumnPlanState | null> {
+    try {
+      const customer = await autumn.billingCustomer(organizationId);
+      const plan = planState(customer);
+      const [sub] = ourPlans(customer);
+      const voided = customer.invoices.filter((i: Invoice) => i.status === 'void' && i.total > 0 && i.plan_ids.includes(plan.planId ?? ''));
+      if (!sub?.id || !samePlan(plan, row) || plan.nextPlanId || !voided.length ||
+        unpaid(customer.invoices).length || !nothingPaid(plan, row, customer.invoices)) return null;
+      await autumn.endNow(organizationId, sub.plan_id, sub.id);
+      const ended = planState(await autumn.billingCustomer(organizationId));
+      if (ended.status !== 'none') return null;
+      for (const { stripe_id } of voided) {
+        await this.plans.resolveReview(
+          AUTUMN_PROVIDER, organizationId, 'cancelled-unpaid', `unpaid_${organizationId}_${stripe_id}`, 'nothing-paid', 'plan-ended');
+      }
+      return ended;
+    } catch {
+      this.logger.warn(`Autumn customers: the unpaid plan of ${organizationId} couldn't be ended yet; it will be tried again.`);
+      return null;
+    }
   }
 
   // Voids what is unpaid. Returns the invoices that aren't void after that:

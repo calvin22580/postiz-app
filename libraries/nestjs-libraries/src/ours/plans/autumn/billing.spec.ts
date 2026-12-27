@@ -1241,7 +1241,7 @@ describe('AutumnCustomers and a closed business', () => {
   // OURS (2026-12-23)
   it('stops the renewal of a plan cancelled for a refund while Autumn was away', async () => {
     const { repository, customers, warn } = setup();
-    const row = { organizationId: org, planStartedAt: new Date(standard().started_at), refundAskedAt: new Date(now) };
+    const row = { organizationId: org, planStartedAt: new Date(standard().started_at), refundAskedAt: new Date(now), paidFrom: new Date(now) };
     repository.find.mockResolvedValue(row);
     const sub = standard({ trial_ends_at: null });
     request.mockResolvedValueOnce(reply(customer([sub]))).mockResolvedValueOnce(reply({ customer_id: org }));

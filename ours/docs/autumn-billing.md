@@ -399,13 +399,23 @@ same happens for one cancelled on Stripe's page, when the plan is next read. The
   they last did pay, if ever, which is how the screen knows no refund is due (`owesRefund`);
 - voids the unpaid invoice, so neither Stripe nor the customer can pay it. Stripe then
   calls the subscription active again, but the app counts the plan as over;
-- sets the plan not to renew, and emails the owner that it has ended.
+- sets the plan not to renew, and emails the owner that it has ended;
+- ends the plan in Autumn and Stripe (`endVoided`) and closes the entry, so they can choose
+  a plan again straight away.
+
+That last step is the only place where our code uses Autumn's `cancel_immediately`. It always goes
+with `proration_behavior: none`: without it Autumn gives back the rest of a period nobody
+paid for (£35.12 on a £39 plan, tried on the test side on 28/12/2026). The app reads the
+customer again first, names that one subscription, and asks Autumn for a preview. Unless the invoice
+is void, nothing has been paid and the preview moves no money, it leaves the plan
+to a person. It tries again at each read of the plan.
 
 If the invoice can't be voided, it may have been paid at that very moment. Then it is
 treated as a full refund: a `refund-asked` entry with that invoice, and the owner is
 told the money comes back. While the plan is still unpaid, every read tries again to void it.
 
-The person who gets the email, that day if they can:
+The person who gets the email looks at the entry an hour later. If it is closed, there is nothing
+to do. If it is still open:
 
 1. Opens the invoice in the entry in Stripe. It should be void. If it is still open, void
    it. If it is paid, refund it in full first, as above.
@@ -454,7 +464,7 @@ Don't use Autumn's "Cancel immediately" for this. Its dashboard starts on
 "Invoice credits", whose preview for another paid test customer credited the
 unused time, on top of any refund or chargeback. It does have a "No refund"
 choice (the preview then showed a total of 0), but one missed click there
-moves money. Our code never calls `cancel_immediately`.
+moves money. Our code calls `cancel_immediately` only for a plan nobody has paid for, without a credit ("Cancelling a payment that didn't go through").
 
 1. In Stripe's dashboard (the same side, test or live, as the event), open
    Customers, find the customer by the `cus_…` id in the review entry, and
