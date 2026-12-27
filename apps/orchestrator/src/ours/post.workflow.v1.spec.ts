@@ -270,7 +270,7 @@ it('never repeats a post whose answer was lost: the owner is asked to look first
 it('gives the platform’s own reason for a refusal', async () => {
   answers = [refuse];
   await run();
-  expect(notices).toMatchObject([{ type: 'fail', message: 'Too long. The post: “Fresh loaves cakes”' }]);
+  expect(notices).toMatchObject([{ type: 'fail', message: 'Too long. The post: “Fresh loaves cakes”. It didn’t go out on Example (Bakery).' }]);
 });
 
 describe('our own trouble', () => {

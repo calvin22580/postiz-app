@@ -11,7 +11,7 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.se
 
 import { missedMessage, POST_WORKFLOW } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 import { sendStore } from '@gitroom/nestjs-libraries/ours/publishing/send.test.store';
-import { nameThePost, runNotice } from './delivery.notice';
+import { nameThePost, nextStep, runNotice } from './delivery.notice';
 import { recordRunFailure } from './failed.comment';
 import { holdBackForgotten, keepSearching, leaveUnsent } from './late.post';
 
@@ -166,6 +166,16 @@ describe('a notice', () => {
     expect(nameThePost('Failed.', '&lt;img src=x&gt; <img src=x>')).not.toMatch(/[<>&]/);
     expect(nameThePost('Failed.', 'a'.repeat(200))).toBe(`Failed. The post: “${'a'.repeat(60)}…”`);
     for (const nothing of ['', '<p></p>', null, undefined]) expect(nameThePost('Failed.', nothing)).toBe('Failed.');
+  });
+
+  it('of a post that didn’t go out says so, and where to put it right', () => {
+    vi.stubEnv('FRONTEND_URL', 'https://app.example.test');
+    expect(nextStep('Your post didn’t go out on Facebook (Bakery)', 'Content flagged. The post: “Hello”')).toBe(
+      'Content flagged. The post: “Hello”. It didn’t go out on Facebook (Bakery). Open it in your calendar to put it right: https://app.example.test/launches');
+    for (const other of ['Check your post on Facebook (Bakery)', 'A comment didn’t go out on Facebook (Bakery)', 'Subject']) {
+      expect(nextStep(other, 'Failed.')).toBe('Failed.');
+    }
+    vi.unstubAllEnvs();
   });
 
   it('is found through the run, and still sent when the post can’t be read', async () => {

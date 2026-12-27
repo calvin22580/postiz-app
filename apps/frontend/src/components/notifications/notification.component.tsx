@@ -8,6 +8,7 @@ import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { useClickAway } from '@uidotdev/usehooks';
 import ReactLoading from '@gitroom/frontend/components/layout/loading';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { answered, NotLoaded } from '@gitroom/frontend/ours/calendar/calendar.fresh'; // OURS (2026-12-27): an outage isn't "No notifications"
 // notifications are plain text, the urls in them become short links
 function replaceLinks(text: string) {
   const urlRegex =
@@ -66,7 +67,7 @@ const useNotificationsList = () => {
   return useSWR(
     'notifications',
     async () => {
-      return await (await fetch('/notifications/list')).json();
+      return await answered(await fetch('/notifications/list')).json(); // OURS (2026-12-27): answered
     },
     {
       revalidateOnFocus: false,
@@ -77,7 +78,7 @@ const useNotificationsList = () => {
 };
 export const NotificationOpenComponent = () => {
   const t = useT();
-  const { data, isLoading, isValidating } = useNotificationsList();
+  const { data, isLoading, isValidating, error, mutate } = useNotificationsList(); // OURS (2026-12-27): error, mutate
   const notifications: { createdAt: string; content: string }[] =
     data?.notifications || [];
   // reopening shows the cached list first, only the fresh one knows what is new
@@ -111,7 +112,8 @@ export const NotificationOpenComponent = () => {
             <ReactLoading type="spin" width={32} height={32} />
           </div>
         )}
-        {!isLoading && !notifications.length && (
+        <NotLoaded what="notifications" failed={!!error} retry={() => mutate()} />{/* OURS (2026-12-27) */}
+        {!isLoading && !error && !notifications.length && ( // OURS (2026-12-27): !error
           <div className="flex flex-col items-center justify-center gap-[12px] py-[40px] px-[16px] text-center">
             <div className="w-[48px] h-[48px] rounded-full bg-[#612bd3]/10 flex items-center justify-center text-[#612bd3]">
               <svg
@@ -150,7 +152,7 @@ const NotificationComponent = () => {
   const fetch = useFetch();
   const [show, setShow] = useState(false);
   const loadNotifications = useCallback(async () => {
-    return await (await fetch('/notifications')).json();
+    return await answered(await fetch('/notifications')).json(); // OURS (2026-12-27): answered
   }, []);
   const { data, mutate } = useSWR('notifications-list', loadNotifications);
   const changeShow = useCallback(() => {

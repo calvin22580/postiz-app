@@ -15,6 +15,7 @@ import dayjs from 'dayjs';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { calendarReloading } from '@gitroom/frontend/ours/calendar/calendar.hold'; // OURS (2026-12-22): held calendar cards wait for the reload
+import { answered, useFreshCalendar } from '@gitroom/frontend/ours/calendar/calendar.fresh'; // OURS (2026-12-27): fresh while a post goes out, and an outage isn't an empty calendar
 import { calendarFetchRange } from '@gitroom/frontend/ours/calendar/month.range'; // OURS (2026-12-24): Month fetches its whole grid
 import { Post, Integration, Tags } from '@prisma/client';
 import { useSearchParams } from 'next/navigation';
@@ -63,6 +64,7 @@ export const CalendarContext = createContext({
   reloadCalendarView: () => {
     /** empty **/
   },
+  notLoaded: false, // OURS (2026-12-27): the posts couldn't be fetched
   display: 'week',
   setFilters: (filters: {
     startDate: string;
@@ -246,7 +248,7 @@ export const CalendarWeekProvider: FC<{
       endDate: newDayjs(range.endDate).endOf('day').utc().format(), // OURS (2026-12-24): range, not filters
     }).toString();
 
-    const data = await (await fetch(`/posts?${modifiedParams}`)).json();
+    const data = await answered(await fetch(`/posts?${modifiedParams}`)).json(); // OURS (2026-12-27): answered
     return expandPosts(data);
   }, [filters, params]);
 
@@ -263,12 +265,13 @@ export const CalendarWeekProvider: FC<{
 
   const loadListData = useCallback(async () => {
     const response = await fetch(`/posts/list?${listParams}`);
-    return expandPostsList(await response.json());
+    return expandPostsList(await answered(response).json()); // OURS (2026-12-27): answered
   }, [listParams]);
 
   // SWR for calendar view
   const {
     data: calendarData,
+    error: calendarError, // OURS (2026-12-27)
     isLoading: calendarIsLoading,
     mutate: mutateCalendar,
   } = useSWR(
@@ -285,6 +288,7 @@ export const CalendarWeekProvider: FC<{
   // SWR for list view
   const {
     data: listData,
+    error: listError, // OURS (2026-12-27)
     isLoading: listIsLoading,
     mutate: mutateList,
   } = useSWR(
@@ -393,6 +397,7 @@ export const CalendarWeekProvider: FC<{
   const reloadCalendarView = useCallback(() => {
     calendarReloading(Promise.all([mutateCalendar(), mutateList()])); // OURS (2026-12-22): a card held while it saves waits for this reload (QA R14-003)
   }, [mutateCalendar, mutateList]);
+  useFreshCalendar(filters.display === 'list' ? listPosts : posts, reloadCalendarView); // OURS (2026-12-27): asks again while a post is going out
 
   // Determine loading state based on current view
   const loading = filters.display === 'list' ? listIsLoading : calendarIsLoading;
@@ -415,6 +420,7 @@ export const CalendarWeekProvider: FC<{
       value={{
         trendings,
         reloadCalendarView,
+        notLoaded: !!(filters.display === 'list' ? listError : calendarError), // OURS (2026-12-27)
         ...filters,
         posts: calendarIsLoading ? [] : filterByChannels(internalData),
         postDates,

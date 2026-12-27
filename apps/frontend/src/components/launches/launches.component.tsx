@@ -48,6 +48,7 @@ import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
 import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R08-003)
+import { CalendarNotLoaded } from '@gitroom/frontend/ours/calendar/calendar.not.loaded'; // OURS (2026-12-27): the posts couldn't be fetched
 import { useCalendarChannels } from '@gitroom/frontend/ours/calendar/calendar.channels'; // OURS (2026-12-21): channel list read again after a channel is added
 
 export const SVGLine = () => {
@@ -844,6 +845,7 @@ export const LaunchesComponent = () => {
             )}
           </div>
           <ReviewAskBanner />
+          <CalendarNotLoaded />{/* OURS (2026-12-27): an outage isn't an empty calendar */}
           <Filters />
           <div className="flex-1 flex">
             <Calendar />

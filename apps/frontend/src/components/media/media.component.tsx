@@ -22,6 +22,7 @@ import EventEmitter from 'events';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import clsx from 'clsx';
 import { VideoFrame } from '@gitroom/react/helpers/video.frame';
+import { answered, NotLoaded } from '@gitroom/frontend/ours/calendar/calendar.fresh'; // OURS (2026-12-27): an outage isn't an empty library
 import { useUppyUploader } from '@gitroom/frontend/components/media/new.uploader';
 import dynamic from 'next/dynamic';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -234,9 +235,9 @@ export const MediaBox: FC<{
     if (debouncedSearch.trim()) {
       params.set('search', debouncedSearch.trim());
     }
-    return (await fetch(`/media?${params.toString()}`)).json();
+    return answered(await fetch(`/media?${params.toString()}`)).json(); // OURS (2026-12-27): answered
   }, [page, debouncedSearch]);
-  const { data, mutate, isLoading } = useSWR(
+  const { data, mutate, isLoading, error } = useSWR( // OURS (2026-12-27): error
     `get-media-${page}-${debouncedSearch}`,
     loadMedia
   );
@@ -563,7 +564,8 @@ export const MediaBox: FC<{
                 'flex justify-center items-center gap-[20px] flex-col'
             )}
           >
-            {!isLoading && !data?.results?.length && (
+            <NotLoaded what="media" failed={!!error} retry={() => mutate()} />{/* OURS (2026-12-27) */}
+            {!isLoading && !error && !data?.results?.length && ( // OURS (2026-12-27): !error
               <>
                 <NoMediaIcon />
                 <div className="text-[20px] font-[600]">
