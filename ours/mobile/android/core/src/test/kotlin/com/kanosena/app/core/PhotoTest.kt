@@ -734,6 +734,16 @@ class PhotoTest {
         assertEquals(1, desk.now.leftOut[id])
     }
 
+    @Test fun `a sheet that says why it is empty stays`() = trying {
+        val desk = desk()
+        val id = desk.begin(listOf({ error("their mistake") }))!!
+        until { desk.now.leftOut[id] == 1 }
+        desk.carryOn()
+        assertEquals(0, desk.now.batch(id)?.photos?.size)
+        // the next time the app is opened it is of no use
+        assertNull(desk().now.batch(id))
+    }
+
     @Test fun `what was planned is planned again while something waits`() {
         lateinit var id: String
         trying {

@@ -367,6 +367,8 @@ class PhotoDesk(
                     val left = batch.photos.filter { it.source != null || it.isReady || it.id in loads }
                     val lost = batch.photos.size - left.size
                     if (left.isEmpty()) {
+                        // the sheet is saying why
+                        if (lost == 0 && batch.id in here.leftOut) continue
                         forget(batch.id)
                         if (lost > 0) shown.update { it.copy(notice = Words.lost(lost)) }
                         continue

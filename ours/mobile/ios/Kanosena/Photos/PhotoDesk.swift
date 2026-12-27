@@ -444,6 +444,8 @@ final class PhotoDesk {
             if batch.press == nil {
                 let lost = batch.photos.filter { $0.source == nil && $0.file == nil && $0.uploaded == nil && loads[$0.id] == nil }.map(\.id)
                 if lost.count == batch.photos.count {
+                    // the sheet is saying why
+                    if lost.isEmpty, leftOut[batch.id] != nil { continue }
                     forget(batch.id)
                     if !lost.isEmpty { notice = PhotoWords.lost(lost.count) }
                     continue
