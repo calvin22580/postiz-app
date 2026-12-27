@@ -1,6 +1,7 @@
 'use client';
 // OURS: one post of the list in the look-through: read at a glance, and
 // everything about it changed in place.
+import dayjs from 'dayjs';
 import { ChangeEvent, FC, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { showMediaBox } from '@gitroom/frontend/components/media/media.component';
@@ -266,7 +267,7 @@ export const PostCard: FC<{ looked: Looked; number: number; channels: ManyPostsC
               ))}
             </span>
           </div>
-          {!open && <p className="mt-[4px] line-clamp-4 whitespace-pre-line text-[15px] leading-[1.45] [overflow-wrap:anywhere]">{row.text}</p>}
+          {!open && <p className="mt-[4px] whitespace-pre-line text-[15px] leading-[1.45] [overflow-wrap:anywhere]">{row.text}</p>}
         </div>
       </div>
       {!waiting && (repeat ? [repeat] : [...problems, note].filter(Boolean)).map((text) => (
@@ -285,6 +286,11 @@ export const PostCard: FC<{ looked: Looked; number: number; channels: ManyPostsC
           {open ? 'Done' : 'Edit'}
           <span className="sr-only">{` post ${number}`}</span>
         </button>
+        {row.unread && row.meant && !open && !waiting && (
+          <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => changeRow(row.key, { date: row.meant, unread: '' })} data-testid="many-posts-meant">
+            {`Use ${dayjs(row.meant).format(dayjs(row.meant).diff(dayjs(), 'day') > 300 ? 'dddd D MMMM YYYY' : 'dddd D MMMM')}`}
+          </button>
+        )}
         {row.unread && !open && !waiting && (
           <button type="button" className={textLink} onClick={() => changeRow(row.key, { unread: '' })} data-testid="many-posts-free">
             {row.date ? 'Use a free time that day' : 'Use the next free time'}

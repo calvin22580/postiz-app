@@ -26,6 +26,8 @@ export interface Row {
   date: string;
   time: string;
   unread: string;
+  // the date it may have meant, for the owner to choose
+  meant: string;
   // an assistant's lines that aren't for the post
   aside: string;
   // the owner wants these words again
@@ -95,7 +97,7 @@ interface State {
 }
 
 const fresh: State = {
-  orgId: '', step: 'start', pasted: '', rows: [], unused: [], sheets: [], said: [], left: 0, channels: null, choices: {}, every: 0,
+  orgId: '', step: 'start', pasted: '', rows: [], unused: [], sheets: [], said: [], left: 0, channels: null, choices: {}, every: 1,
   kind: 'schedule', going: [], finished: [], stopped: '', busy: false, gone: 0, lost: 0,
 };
 
@@ -123,6 +125,7 @@ export const rowOf = (post: ReadPost, channels: string[] | null, unknown: string
   date: post.date,
   time: post.time,
   unread: post.unread,
+  meant: post.meant || '',
   aside: post.aside || '',
   again: false,
   saveIds: new Map(),
