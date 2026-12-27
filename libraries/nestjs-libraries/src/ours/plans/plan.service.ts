@@ -119,7 +119,7 @@ export interface UsageTicket {
   schedulerHold?: SchedulerHold;
   // OURS (2026-12-21): billed by Autumn, the work's save calls this in its
   // own transaction to record the usage for Autumn (the usage outbox)
-  track?: (tx: Prisma.TransactionClient) => Promise<void>;
+  track?: (tx: Prisma.TransactionClient, postId?: string) => Promise<void>;
   [reservation]?: {
     orgId: string;
     hold: AutumnHold;
@@ -602,10 +602,10 @@ export class PlanService {
     return {
       metric,
       period: null,
-      track: async (tx) => {
+      track: async (tx, postId) => {
         await assertTrialRoom(0, tx);
         await autumn.recordUsage(tx, {
-          organizationId: orgId, featureId: feature, value: 1, idempotencyKey: `${feature}:${randomUUID()}`,
+          organizationId: orgId, featureId: feature, value: 1, idempotencyKey: `${feature}:${randomUUID()}`, postId,
         });
       },
     };
@@ -681,6 +681,20 @@ export class PlanService {
       this._logger.error(
         `Could not give back ${ticket.metric} for org=${orgId}: ${(e as Error).message}`
       );
+    }
+  }
+
+  // OURS (2026-12-27): "Undo all" took these posts off the calendar, so in a free
+  // trial with a limit on posts they no longer count. Call it once they are
+  // removed, with each channel's own post id. Only posts that were still waiting
+  // to go out, each once. Returns how many. Never throws: the undo is done.
+  async giveBackUndone(orgId: string, postIds: string[], now: Date = new Date()): Promise<number> {
+    try {
+      const trial = postIds.length ? (await this.current(orgId, now)).row.billedBy?.trialPosts : undefined;
+      return trial ? await this._autumn!.giveBackUndone(orgId, features.postsScheduled, postIds, trial.since) : 0;
+    } catch (e) {
+      this._logger.error(`Could not give back undone posts for org=${orgId}: ${(e as Error).message}`);
+      return 0;
     }
   }
 

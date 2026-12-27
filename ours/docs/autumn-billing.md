@@ -492,6 +492,14 @@ then. Autumn's own allowance is the plan's throughout, so nothing has to be
 lifted there when the paid plan starts. The words are in the agreement
 (`agreement.ts`), the terms (section 8) and on kanosena.com.
 
+A screen that takes a whole batch off the calendar ("Undo all") gives its posts
+back with `PlanService.giveBackUndone(orgId, postIds)`, called after they are
+removed, with the id of each channel's post. The method reads the posts itself:
+only one removed while still waiting to go out (queued, never published, its time
+ahead) comes back, once. It adds a `posts_scheduled` row of -1 to the usage
+outbox, so Autumn's count is corrected too. It does nothing outside a trial with
+the limit. Deleting one post on the calendar gives nothing back.
+
 Connected channels are counted from the workspace’s own channels, not sent to Autumn.
 
 Paid AI (image, video, writing and assistant credits, checked with Autumn's

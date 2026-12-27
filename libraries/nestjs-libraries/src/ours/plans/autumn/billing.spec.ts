@@ -530,16 +530,18 @@ describe('AutumnRepository', () => {
     const outbox = {
       groupBy: vi.fn().mockResolvedValue([]), findMany: vi.fn().mockResolvedValue([]), findUnique: vi.fn(),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }), count: vi.fn().mockResolvedValue(0), aggregate: vi.fn(),
+      createMany: vi.fn(async ({ data }: { data: unknown[] }) => ({ count: data.length })),
     };
+    const post = { findMany: vi.fn().mockResolvedValue([]) };
     const organization = { findFirst: vi.fn() };
     const reviews = { count: vi.fn().mockResolvedValue(0), findMany: vi.fn().mockResolvedValue([]) };
     const repository = new AutumnRepository(
       { model: { oursAutumnCustomer: customers } } as never,
-      { model: { oursUsageOutbox: outbox } } as never,
+      { model: { oursUsageOutbox: outbox, post } } as never,
       { model: { organization } } as never,
       { model: { oursBillingReview: reviews } } as never,
       { model: { oursPlanSubscription: { findUnique: vi.fn(), findMany: vi.fn().mockResolvedValue([]) } } } as never);
-    return { repository, customers, outbox, organization, reviews };
+    return { repository, customers, outbox, post, organization, reviews };
   }
 
   // OURS (2026-12-27): the limit on posts in a free trial
@@ -553,6 +555,33 @@ describe('AutumnRepository', () => {
     const tx = { oursUsageOutbox: { aggregate: vi.fn().mockResolvedValue({ _sum: { value: null } }) } };
     expect(await repository.usedSince(org, 'posts_scheduled', null, tx as never)).toBe(0);
     expect(outbox.aggregate).toHaveBeenCalledOnce();
+  });
+
+  // OURS (2026-12-27): "Undo all" in a free trial
+  it('gives back the last use of each undone post that was still waiting, once', async () => {
+    const { repository, outbox, post } = setup();
+    const removed = (id: string, dueIn: number) => ({ id, publishDate: new Date(+at + dueIn), deletedAt: at });
+    // p3 was due before it was removed
+    post.findMany.mockResolvedValue([removed('p1', 60_000), removed('p2', 60_000), removed('p3', -1)]);
+    // p1 moved to another channel, so it was counted twice; p2 was never counted
+    outbox.findMany.mockResolvedValue([{ id: 'u1', postId: 'p1' }, { id: 'u2', postId: 'p1' }]);
+    expect(await repository.giveBackUndone(org, 'posts_scheduled', ['p1', 'p2', 'p3', 'p4'], at)).toBe(1);
+    expect(post.findMany.mock.calls[0][0].where).toEqual({
+      id: { in: ['p1', 'p2', 'p3', 'p4'] }, organizationId: org, parentPostId: null, state: 'QUEUE', publishedAt: null, deletedAt: { not: null },
+    });
+    expect(outbox.findMany.mock.calls[0][0].where).toEqual({
+      organizationId: org, featureId: 'posts_scheduled', postId: { in: ['p1', 'p2'] }, value: 1, createdAt: { gte: at },
+    });
+    // the key is the use's own, so a second undo adds nothing
+    expect(outbox.createMany).toHaveBeenCalledWith({
+      data: [{ organizationId: org, featureId: 'posts_scheduled', value: -1, idempotencyKey: 'undo:u2', postId: 'p1' }], skipDuplicates: true,
+    });
+  });
+
+  it('gives nothing back when no undone post was waiting', async () => {
+    const { repository, outbox } = setup();
+    expect(await repository.giveBackUndone(org, 'posts_scheduled', ['p1'], at)).toBe(0);
+    expect(outbox.createMany).not.toHaveBeenCalled();
   });
 
   // OURS (2026-12-22): one free trial per sign-up address

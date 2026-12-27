@@ -2993,6 +2993,8 @@ model OursUsageOutbox {
   value          Int
   // unique per piece of work, so a retry can never count twice
   idempotencyKey String    @unique
+  // the post a use was for, so undoing it in a free trial can give it back
+  postId         String?
   sentAt         DateTime?
   attempts       Int       @default(0)
   nextAttemptAt  DateTime  @default(now())

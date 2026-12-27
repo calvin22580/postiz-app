@@ -285,7 +285,7 @@ export class AutumnRepository {
 
   constructor(
     private customers: PrismaRepository<'oursAutumnCustomer'>,
-    private outbox: PrismaRepository<'oursUsageOutbox'>,
+    private outbox: PrismaRepository<'oursUsageOutbox' | 'post'>,
     private organisations: PrismaRepository<'organization'>,
     private reviews: PrismaRepository<'oursBillingReview'>,
     // OURS (2026-12-21): plans from before the move, read for the import
@@ -672,7 +672,7 @@ export class AutumnRepository {
 
   // Usage is written with the work it counts, in the same transaction.
   async recordUsage(tx: Prisma.TransactionClient, usage: {
-    organizationId: string; featureId: string; value: number; idempotencyKey: string;
+    organizationId: string; featureId: string; value: number; idempotencyKey: string; postId?: string;
   }) {
     await tx.oursUsageOutbox.create({ data: usage, select: { id: true } });
   }
@@ -684,6 +684,30 @@ export class AutumnRepository {
       where: { organizationId, featureId, ...(since && { createdAt: { gte: since } }) }, _sum: { value: true },
     });
     return _sum.value ?? 0;
+  }
+
+  // OURS (2026-12-27): gives back the place of each of these posts that was
+  // removed while it was still waiting to go out. Read from the posts
+  // themselves, so a wrong id gives nothing back. A use taken away is one more
+  // row, which corrects Autumn's count too, and its key allows one for each use.
+  async giveBackUndone(organizationId: string, featureId: string, postIds: string[], since: Date | null) {
+    const removed = await this.outbox.model.post.findMany({
+      where: { id: { in: postIds }, organizationId, parentPostId: null, state: 'QUEUE', publishedAt: null, deletedAt: { not: null } },
+      select: { id: true, publishDate: true, deletedAt: true },
+    });
+    const waiting = removed.filter((post) => +post.publishDate > +post.deletedAt!).map((post) => post.id);
+    if (!waiting.length) return 0;
+    const uses = await this.outbox.model.oursUsageOutbox.findMany({
+      where: { organizationId, featureId, postId: { in: waiting }, value: 1, ...(since && { createdAt: { gte: since } }) },
+      orderBy: { createdAt: 'asc' }, select: { id: true, postId: true },
+    });
+    // the last one, for a post that has used more than one
+    const last = new Map(uses.map((use) => [use.postId, use.id]));
+    const { count } = await this.outbox.model.oursUsageOutbox.createMany({
+      data: [...last].map(([postId, id]) => ({ organizationId, featureId, value: -1, idempotencyKey: `undo:${id}`, postId })),
+      skipDuplicates: true,
+    });
+    return count;
   }
 
   private dueWhere(now: Date): Prisma.OursUsageOutboxWhereInput {

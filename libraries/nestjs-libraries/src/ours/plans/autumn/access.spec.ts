@@ -32,6 +32,7 @@ const setup = (row: ReturnType<typeof copy> | null = copy(), channels = 0) => {
   const autumn = {
     find: vi.fn().mockResolvedValue(row), importLegacy: vi.fn().mockResolvedValue(null),
     recordUsage: vi.fn().mockResolvedValue(undefined), usedSince: vi.fn().mockResolvedValue(0),
+    giveBackUndone: vi.fn().mockResolvedValue(2),
   };
   const service = new PlanService(plans as never, integrations as never, undefined, autumn as never);
   return { service, plans, autumn };
@@ -68,9 +69,9 @@ describe('PlanService with Autumn', () => {
     expect(plans.getPlan).not.toHaveBeenCalled();
     expect(plans.claim).not.toHaveBeenCalled();
     const tx = {};
-    await ticket.track!(tx as never);
+    await ticket.track!(tx as never, 'p1');
     expect(autumn.recordUsage).toHaveBeenCalledWith(tx, {
-      organizationId: org, featureId: 'posts_scheduled', value: 1, idempotencyKey: expect.stringMatching(/^posts_scheduled:[0-9a-f-]{36}$/),
+      organizationId: org, featureId: 'posts_scheduled', value: 1, idempotencyKey: expect.stringMatching(/^posts_scheduled:[0-9a-f-]{36}$/), postId: 'p1',
     });
     // a key per use, so two posts are never taken for one
     await ticket.track!(tx as never);
@@ -138,6 +139,19 @@ describe('PlanService with Autumn', () => {
       await ticket.track!({} as never);
       expect(autumn.usedSince).not.toHaveBeenCalled();
       expect(autumn.recordUsage).toHaveBeenCalledOnce();
+      // and so has nothing to give back
+      expect(await service.giveBackUndone(org, ['p1'])).toBe(0);
+      expect(autumn.giveBackUndone).not.toHaveBeenCalled();
+    });
+
+    it('gives undone posts back, and a failure there never fails the undo', async () => {
+      const { service, autumn } = setup(limited());
+      expect(await service.giveBackUndone(org, ['p1', 'p2'])).toBe(2);
+      expect(autumn.giveBackUndone).toHaveBeenCalledWith(org, 'posts_scheduled', ['p1', 'p2'], at(-4 * day));
+      expect(await service.giveBackUndone(org, [])).toBe(0);
+      expect(autumn.giveBackUndone).toHaveBeenCalledOnce();
+      autumn.giveBackUndone.mockRejectedValue(new Error('database away'));
+      expect(await service.giveBackUndone(org, ['p1'])).toBe(0);
     });
   });
 
@@ -265,6 +279,8 @@ describe('CalendarRepository.save', () => {
     const track = vi.fn(async (t: unknown) => { order.push('track'); expect(t).toBe(tx); });
     await repo.save(org, undefined, write, undefined, undefined, undefined, undefined, track);
     expect(order).toEqual(['write', 'track']);
+    // with the post it was for
+    expect(track).toHaveBeenCalledWith(tx, 'p1');
     // a failed write records nothing
     const failing = vi.fn().mockRejectedValue(new Error('no'));
     await expect(repo.save(org, undefined, failing, undefined, undefined, undefined, undefined, track)).rejects.toThrow('no');
@@ -282,6 +298,7 @@ describe('CalendarRepository.save', () => {
     const tx = { post: { findUnique: vi.fn().mockResolvedValue({ id: 'p1' }) } };
     await repoWith(tx).save(org, before as never, async () => ({ id: 'p1' }), undefined, undefined, undefined, undefined, track);
     expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith(tx, 'p1');
   });
 
   it('counts nothing when a save without a member clashes, and doesn’t replay it', async () => {
