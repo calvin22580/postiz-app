@@ -55,7 +55,7 @@ android {
 
 dependencies {
     implementation(project(":core"))
-    implementation(platform("androidx.compose:compose-bom:2026.12.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
     debugImplementation("androidx.compose.ui:ui-tooling")
@@ -68,8 +68,8 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.11.2")
     implementation("androidx.media3:media3-effect:1.11.2")
     implementation("com.google.firebase:firebase-messaging:26.0.3")
-    implementation("io.coil-kt.coil3:coil-compose:3.7.0")
-    implementation("io.coil-kt.coil3:coil-network-okhttp:3.7.0")
-    implementation("io.coil-kt.coil3:coil-video:3.7.0")
+    implementation("io.coil-kt.coil3:coil-compose:3.6.3")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
+    implementation("io.coil-kt.coil3:coil-video:3.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }
