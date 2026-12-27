@@ -564,6 +564,9 @@ The connector lives in
   `focusRingCss` (`ours/brand/brand.style.tsx`) gives one back to buttons,
   links, tick boxes and lists, only when they are reached from the keyboard;
   the clickable `div`s get theirs from `ours/a11y/keyboard.choice.ts`.
+- **No zooming on iPhones.** An iPhone zooms the page when a field under 16px is
+  tapped. `phoneFieldsCss` (same file) makes fields and the post editor 16px on
+  iPhones and iPads only.
 - **Back doesn't lose a post.** While the post editor is open, the browser's or
   phone's Back closes what is on top (a sheet, a picker), and for the editor
   itself asks first, as its own close button does. Reloading or closing the tab
