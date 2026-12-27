@@ -68,9 +68,10 @@ const STALE_AFTER_MS = 45 * 60 * 1000;
 export const MONTH_ATTEMPTS = 3;
 // Goes that failed count for a week, so a new start date on Monday doesn't
 // bring three more at once.
+const goesCountFrom = () => dayjs().subtract(7, 'day').toDate();
 const goesUsed = (months: StoredMonth[]) =>
   months
-    .filter((m) => m.status === OursMonthStatus.FAILED && dayjs().diff(m.startedAt, 'day') < 7)
+    .filter((m) => m.status === OursMonthStatus.FAILED && m.startedAt > goesCountFrom())
     .reduce((sum, m) => sum + m.attempts, 0) >= MONTH_ATTEMPTS;
 // The next month can be written this long before it starts: early enough to
 // look through, late enough to know what is going on by then.
@@ -184,7 +185,7 @@ export class MonthService {
     if (!platforms.length) {
       throw new HttpException('Pick at least one connected channel for your month.', 400);
     }
-    const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS);
+    const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS, goesCountFrom());
     if (!month) {
       return this.getMonth(orgId);
     }
@@ -251,7 +252,9 @@ export class MonthService {
         writer: maker.name,
         plan: output.month as unknown as Prisma.InputJsonValue,
         doubts: output.doubts as unknown as Prisma.InputJsonValue,
-        droppedCount: output.dropped.length,
+        // posts, not problems: one can have several, and a picture that only
+        // lost its words is still there
+        droppedCount: new Set(output.dropped.map((d) => d.key).filter((key) => key !== 'month' && !key.endsWith(`:${PICTURE_KEY}`))).size,
         drafts,
       });
       if (!saved) {
@@ -299,7 +302,7 @@ export class MonthService {
   // first few. With none connected it is for the first two we would suggest.
   private async channels(orgId: string, last?: StoredMonth): Promise<{ connected: MonthPlatform[]; chosen: MonthPlatform[] }> {
     const channels = await this._integrationService.getIntegrationsList(orgId);
-    const providers = channels.filter((c) => !c.disabled).map((c) => platformForProvider(c.providerIdentifier)?.key);
+    const providers = channels.filter((c) => !c.disabled && !c.inBetweenSteps).map((c) => platformForProvider(c.providerIdentifier)?.key);
     const connected = CAPTION_PLATFORMS.map((p) => p.key).filter((key) => providers.includes(key));
     if (!connected.length) {
       return { connected, chosen: weekPlatforms(2, []) };
@@ -402,15 +405,17 @@ const DATE = new RegExp(
 
 // Every line that names a price or a date, from an idea's posts and then its
 // picture. Each channel says much the same, so a line that only repeats what
-// an earlier text named is left out.
+// an earlier text named is left out, unless the same price is for something
+// else: "A loaf is £4.50" and "Six rolls, £4.50" are both listed.
 const linesNaming = (what: RegExp, texts: string[]) => {
-  const named = new Set<string>();
+  const named: { x: string; about: string[] }[] = [];
   return texts.flatMap((text) => {
     const lines = text
       .split(/(?<=[.!?])\s+|\n+/)
-      .map((line) => ({ line, found: line.match(what) || [] }))
-      .filter(({ found }) => found.some((x) => !named.has(x)));
-    lines.forEach(({ found }) => found.forEach((x) => named.add(x)));
+      .map((line) => ({ line, found: line.match(what) || [], about: line.toLowerCase().match(/\b(?!(?:each|only|just|from)\b)\p{L}{4,}/gu) || [] }))
+      .filter(({ found, about }) => found.some((x) => !named.some((n) => n.x === x && sameSubject(n.about, about))));
+    lines.forEach(({ found, about }) => found.forEach((x) => named.push({ x, about })));
     return [...new Set(lines.map(({ line }) => line))];
   });
 };
+const sameSubject = (a: string[], b: string[]) => !a.length || !b.length || a.some((x) => b.some((y) => x.startsWith(y) || y.startsWith(x)));

@@ -122,7 +122,7 @@ describe('starting a month', () => {
     const { service, repo } = makeService();
     vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
     await service.startWriting('org-1', 'org-1');
-    expect(repo.claimMonth).toHaveBeenCalledWith('org-1', '2027-01-11', 'Europe/London', MONTH_ATTEMPTS);
+    expect(repo.claimMonth).toHaveBeenCalledWith('org-1', '2027-01-11', 'Europe/London', MONTH_ATTEMPTS, expect.any(Date));
     expect(service.runWriting).toHaveBeenCalledWith('org-1', expect.objectContaining({ monthStart: '2027-01-11' }), expect.any(Array), expect.any(String), ['facebook', 'instagram'], []);
   });
 
@@ -168,7 +168,7 @@ describe('starting a month', () => {
     vi.setSystemTime(new Date('2027-01-22T10:00:00Z'));
     vi.spyOn(ready.service, 'runWriting').mockResolvedValue(undefined);
     await ready.service.startWriting('org-1', 'org-1');
-    expect(ready.repo.claimMonth).toHaveBeenCalledWith('org-1', '2027-02-01', 'Europe/London', MONTH_ATTEMPTS);
+    expect(ready.repo.claimMonth).toHaveBeenCalledWith('org-1', '2027-02-01', 'Europe/London', MONTH_ATTEMPTS, expect.any(Date));
   });
 
   it('stops paying for a month that keeps failing', async () => {
@@ -321,6 +321,24 @@ describe('showing a month', () => {
     expect(shown?.ideas[0].dates).toEqual(['Half price after 4pm, until 14 January.', 'Order by the 9th.']);
   });
 
+  it('lists the same price twice when it is for something else', async () => {
+    const plan = month({ ideas: [idea({ picture: { words: 'Six rolls, £4.50', points: ['Loaves £4.50'], ordered: false, art: '', photoId: '' } })] });
+    const { service, captions } = makeService([row({ plan })]);
+    captions.show.mockResolvedValue({
+      captions: [{ id: 'd1', monthIdea: 'i01', platform: 'facebook', editedAt: null, text: 'One of our loaves is £4.50.' }],
+      status: 'READY', errorMessage: null, demo: false, minLeadMs: 1,
+    });
+    expect((await service.getMonth('org-1')).month?.ideas[0].prices).toEqual(['One of our loaves is £4.50.', 'Six rolls, £4.50']);
+  });
+
+  it('counts the posts it left out, not what was wrong with them', async () => {
+    const { service, repo } = makeService();
+    const dropped = ['i01:facebook', 'i01:facebook', 'i02:picture', 'i03:video', 'month'].map((key) => ({ key, problem: 'x', hard: true }));
+    const maker = { name: 'anthropic', make: vi.fn(async () => ({ ...made(), dropped, extraCostUsd: 0 })) };
+    await service.runWriting('org-1', claimed, FACTS, '', ['facebook'], [], maker as never);
+    expect(repo.finishMonth.mock.calls[0][3]).toMatchObject({ droppedCount: 2 });
+  });
+
   it('shows a video, and only a video, where one is asked for', async () => {
     const { service, captions } = makeService();
     expect((await service.getVideo('org-1', 'd1'))?.mime).toBe('video/mp4');
@@ -464,13 +482,18 @@ describe('MonthRepository', () => {
 
   it('starts a month once, and a failed one again only so many times', async () => {
     const { repo, db } = makeRepo();
-    expect(await repo.claimMonth('org-1', '2027-01-11', 'Europe/London', 3)).toEqual({ id: 'm1' });
+    expect(await repo.claimMonth('org-1', '2027-01-11', 'Europe/London', 3, NOW)).toEqual({ id: 'm1' });
+    // goes from long ago don't count
+    expect(db.oursMonth.updateMany.mock.calls[0][0]).toEqual({
+      where: { organizationId: 'org-1', monthStart: '2027-01-11', status: 'FAILED', startedAt: { lt: NOW } },
+      data: { attempts: 0 },
+    });
     expect(db.oursMonth.updateManyAndReturn.mock.calls[0][0].where).toEqual({ organizationId: 'org-1', monthStart: '2027-01-11', status: 'FAILED', attempts: { lt: 3 } });
     // somebody else started it a moment ago
     db.oursMonth.create.mockRejectedValueOnce(new Prisma.PrismaClientKnownRequestError('taken', { code: 'P2002', clientVersion: '6' }));
-    expect(await repo.claimMonth('org-1', '2027-01-11', 'Europe/London', 3)).toBeNull();
+    expect(await repo.claimMonth('org-1', '2027-01-11', 'Europe/London', 3, NOW)).toBeNull();
     db.oursMonth.create.mockRejectedValueOnce(new Error('database down'));
-    await expect(repo.claimMonth('org-1', '2027-01-11', 'Europe/London', 3)).rejects.toThrow('database down');
+    await expect(repo.claimMonth('org-1', '2027-01-11', 'Europe/London', 3, NOW)).rejects.toThrow('database down');
   });
 
   it('saves posts only for the attempt that is still writing', async () => {

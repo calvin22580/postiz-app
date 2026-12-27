@@ -468,6 +468,8 @@ export const MonthPage: FC = () => {
   const [startError, setStartError] = useState<{ org: string; text: string } | null>(null);
   const write = async () => {
     if (writing.current || !org) return;
+    // the new month takes this one's place on the screen
+    if (typedOpen.current > 0) return setStartError({ org, text: 'You’ve changed a post and not saved it yet. Save or cancel that first.' });
     writing.current = true;
     setStarting(true);
     setStartError(null);
@@ -562,7 +564,7 @@ export const MonthPage: FC = () => {
   const canWrite = !!data.next?.canWrite && (!month || failed || (month.status === 'READY' && nextOpen));
   const goesUsed = !!data.next && !data.next.canWrite && ' We’ve tried a few times now, so please get in touch and we’ll sort it out.';
   const button = canWrite && (
-    <PrimaryButton onClick={write} disabled={starting || addingPhotos || !picked.length}>
+    <PrimaryButton onClick={write} disabled={starting || addingPhotos || batch.busy || !picked.length}>
       {starting ? 'Starting…' : addingPhotos ? 'Adding your photos…' : failed || nextFailed ? 'Try again' : month ? 'Write the next month' : 'Write my month'}
     </PrimaryButton>
   );
