@@ -9,7 +9,7 @@
 import { createHmac } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { settledPlan } from './access';
-import { autumnMode, trialDays } from '../plans.config';
+import { autumnMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID } from './client';
 import { isOurPlan } from './offers';
 import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
@@ -36,6 +36,10 @@ export type AutumnPlanState = {
   currency: string | null;
   balances: Record<string, { granted: number; remaining: number; resetsAt: number | null }>;
 };
+
+// OURS (2026-12-27): how long the free trials from before the move to Autumn
+// were. It never changes, whatever a new one's length is.
+const CARRIED_TRIAL_DAYS = 14;
 
 const date = (ms: number | null | undefined) => (ms == null ? null : new Date(ms));
 
@@ -237,7 +241,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         (t) => isOurPlan(t.plan_id) && t.customer_id === organizationId);
       // OURS (2026-12-25): it keeps the length it was given, not Standard's 7 days
       const daysLeft = claim.carriedTrialEndsAt
-        ? Math.min(Math.ceil((+claim.carriedTrialEndsAt - Date.now()) / DAY), trialDays()) : undefined;
+        ? Math.min(Math.ceil((+claim.carriedTrialEndsAt - Date.now()) / DAY), CARRIED_TRIAL_DAYS) : undefined;
       // A trial carried over was already given before the move, so it is
       // kept even when the same address had another; the address is still
       // recorded where it can be, so no new workspace gets a fresh one.
