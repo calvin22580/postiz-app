@@ -18,6 +18,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { formatDate } from '@gitroom/frontend/ours/plans/plan.ui';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { SignOffPeople } from '@gitroom/frontend/ours/sign-off/sign.off.people';
 import { useTeam, useTeamInvites, WaitingInvite } from '@gitroom/frontend/ours/team/team.invites';
 
 type Role = 'USER' | 'ADMIN';
@@ -169,6 +170,7 @@ export const OursTeamInvites: FC = () => {
           <Link href="/plan" className="underline underline-offset-2">choose a plan with team members</Link>.
         </p>
       )}
+      <SignOffPeople />
     </>
   );
 };

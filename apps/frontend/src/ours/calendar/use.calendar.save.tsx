@@ -64,6 +64,8 @@ export function useCalendarSave(
     // Writes sent from this editor, so a late answer knows if it is the latest,
     // and late answers concluded, so a check running meanwhile leaves them be.
     sent: 0, settled: 0,
+    // The server said a channel waits for the owner's yes (ours/sign-off).
+    toOwner: false,
     saveIds: new Map<string, string>(),
     // A duplicate confirms an earlier commit, but not its action or content.
     // Keep it out of pending writes and never match it to the current edits.
@@ -361,6 +363,7 @@ export function useCalendarSave(
         conclude(result, batch, remaining);
         return false;
       }
+      edit.toOwner ||= result.waiting;
       for (const { id, type, fingerprint } of batch) edit.saved.set(id, { type, fingerprint });
     }
     if (held.length || !await unchanged()) {
@@ -378,6 +381,7 @@ export function useCalendarSave(
 
   return {
     run, pending, save, saving,
+    toOwner: () => edit.toOwner,
     retryNote: edit.saved.size || edit.changed.size
       ? 'Only outstanding channels will be saved. Check the choices below. Unticked channels keep their status.'
       : '',

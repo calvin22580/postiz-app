@@ -77,13 +77,13 @@ export async function recheckDropDate(
 // disabled since, or a time that has passed) left the card where it was with
 // no word of why. The calendar cell's move (useCalendarMove) goes through
 // this, so a refusal meant for the owner (calendarRefused, the editor's own
-// words) is shown.
+// words) is shown. A 403 is a post the owner has to approve (ours/sign-off).
 export function useShownRefusals<F extends (...args: any[]) => Promise<Response>>(fetch: F): F {
   const { show } = useToaster(); // a new object every render; show is the same
   return useCallback(
     (async (...args: Parameters<F>) => {
       const response = await fetch(...args);
-      if (response.status === 400) {
+      if (response.status === 400 || response.status === 403) {
         const body = await response.clone().json().catch(() => null);
         if (body?.calendarRefused && typeof body.message === 'string') show(body.message, 'warning');
       }

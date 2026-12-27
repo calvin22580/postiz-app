@@ -10,9 +10,10 @@ import { calendarConflict, checkCalendarEdits, type CalendarSession } from './ca
 import { calendarStale, checkEditorVersion, editorVersion } from './calendar.version';
 import type { StandardReservation } from './standard.period';
 import { lockStandard, requirePayment } from './standard.write';
+import { GONE_OUT_MESSAGE, MOVE_MESSAGE, prepareSignOff, signOffMember, signOffRefusal, type SignOffDb } from '../sign-off/sign.off'; // OURS (2026-12-27): posts that wait for the owner's yes
 import { ConflictException, Injectable } from '@nestjs/common';
 import { type Post, Prisma } from '@prisma/client';
-import type { Post as Edit } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
+import type { CreatePostDto, Post as Edit } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
 export type CalendarWrite<P> = <T>(post: P, write: (tx: Prisma.TransactionClient) => Promise<T>) => Promise<T>;
@@ -37,7 +38,7 @@ type CalendarEdit = {
 @Injectable()
 export class CalendarRepository {
   constructor(
-    private _post: PrismaRepository<keyof PageStore | 'oursCalendarSave'>,
+    private _post: PrismaRepository<keyof PageStore | keyof SignOffDb | 'oursCalendarSave'>,
     private _transaction: PrismaTransaction
   ) {}
 
@@ -60,6 +61,19 @@ export class CalendarRepository {
     if (ids.length && (conflictingId === undefined || ids.includes(conflictingId))) {
       throw calendarAlreadySaved(ids);
     }
+  }
+
+  // OURS (2026-12-27): what this save asks of the owner (ours/sign-off).
+  signOff(orgId: string, body: CreatePostDto, existing: Map<string, SavedPost>, session?: CalendarSession) {
+    return prepareSignOff(this._post.model, orgId, body, existing, session?.userId);
+  }
+
+  // OURS (2026-12-27): dragging a post that is no longer a draft changes what
+  // the owner approved, so it goes through the editor, which asks them again.
+  async assertMayMove(orgId: string, post: Pick<Post, 'state'>, session?: CalendarSession) {
+    if (post.state === 'DRAFT') return;
+    const person = session && await signOffMember(this._post.model, orgId, session.userId);
+    if (person?.waits) throw signOffRefusal(post.state === 'PUBLISHED' ? GONE_OUT_MESSAGE : MOVE_MESSAGE);
   }
 
   // A new invitation creates a different membership, even for the same

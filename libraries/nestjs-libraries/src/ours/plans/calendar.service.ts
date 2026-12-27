@@ -15,6 +15,7 @@ import { calendarGroup, checkedRoot, checkCalendarEdits, type CalendarSession } 
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { calendarStale, checkCardVersion, checkEditorVersion } from './calendar.version';
 import type { CalendarCardDto } from './dtos/calendar.card.dto';
+import { signOffOn, writes } from '../sign-off/sign.off'; // OURS (2026-12-27): who is asking, for the owner's sign-off
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
 
 dayjs.extend(utc);
@@ -100,6 +101,9 @@ export class CalendarService {
     const pending = new Map<Post, UsageTicket>();
     // After the retry and stale-edit checks, before any reservation or write.
     assertFailedRetryChosen(body, existing);
+    // OURS (2026-12-27): someone whose posts wait for the owner's yes saves a
+    // draft here, whatever they pressed (ours/sign-off).
+    const signOff = signOffOn() && await this._calendar.signOff(orgId, body, existing, session);
     try {
       // Reserve the entire request before starting any channel's workflow.
       for (const post of body.posts) {
@@ -131,7 +135,7 @@ export class CalendarService {
 
       // Channels commit one at a time. Until one has, a refusal wrote nothing.
       let written = false;
-      return await this._posts.createPost(orgId, body, 'WEB', false, async (post, write) => {
+      const saved = await this._posts.createPost(orgId, body, 'WEB', false, async (post, write) => {
         const before = existing.get(rootId(post));
         const ticket = pending.get(post);
         const result = await this._calendar.save(
@@ -147,19 +151,39 @@ export class CalendarService {
         if (ticket?.period === null) await this._plans.confirm(orgId, ticket);
         return result;
       });
+      // OURS (2026-12-27): the editor says which of them went to the owner
+      return signOff
+        ? [...saved.map((row) => (signOff.asked.has(row.integration) ? { ...row, waiting: true } : row)), ...signOff.kept]
+        : saved;
     } finally {
       for (const ticket of pending.values()) await this._plans.giveBack(orgId, ticket);
     }
   }
 
-  changeDate(orgId: string, id: string, date: string, action: 'schedule' | 'update', card?: CalendarCardDto) {
-    return this._posts.changeDate(orgId, id, date, action, async (post, write) => {
+  // OURS (2026-12-27): what the editor sends back to save an assistant's draft
+  // unchanged, for the owner approving it from their list (ours/sign-off).
+  async openedCheck(orgId: string, root: Parameters<CalendarSession['check']>[0], session: CalendarSession) {
+    const checks = await this._calendar.pages(orgId, [root.integrationId], session);
+    if (!checkedRoot(root, checks)) return undefined;
+    return session.check(root, await this._calendar.member(orgId, session), checks.get(root.integrationId));
+  }
+
+  changeDate(
+    orgId: string, id: string, date: string, action: 'schedule' | 'update', card?: CalendarCardDto, session?: CalendarSession
+  ) {
+    return this._posts.changeDate(orgId, id, date, action, async (post, change) => {
+      // OURS (2026-12-27): says who is asking, for the check in the write (ours/sign-off)
+      const write = (tx: Parameters<typeof change>[0]) => {
+        writes(tx, session?.userId);
+        return change(tx);
+      };
       // A card the owner still sees for a post deleted since is stale, not missing.
       if (card && post.deletedAt && !post.parentPostId) throw calendarStale(true);
       if (post.parentPostId || post.deletedAt) throw new NotFoundException('Post not found');
       // The card that was dragged must still show this post. Every save below
       // then checks the row is unchanged through its write.
       checkCardVersion(post, card);
+      if (signOffOn()) await this._calendar.assertMayMove(orgId, post, session);
       // Old clients send no version, including date-only moves. Never infer
       // approval from the current state of an assistant post.
       if (post.creationMethod === 'MCP' || (await this._calendar.pages(orgId, [post.integrationId])).size) {

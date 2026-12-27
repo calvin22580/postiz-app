@@ -172,7 +172,8 @@ export async function sendChannels(
           return typeof receipt?.postId === 'string' && !!receipt.postId &&
             (!original || receipt.postId === original);
         })) {
-      return { status: 'saved' } as const;
+      // OURS (2026-12-27): `waiting` is on the channels that went to the owner first
+      return { status: 'saved', waiting: result.some(row => row.waiting === true) } as const;
     }
   } catch {
     // Transport loss or unreadable response, possibly after a commit.

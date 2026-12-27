@@ -5,6 +5,7 @@
 import { ReactNode } from 'react';
 import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
 import { useFirstWeek } from '@gitroom/frontend/ours/first-week/first.week.hooks';
+import { approvalsFor, useSignOff } from '@gitroom/frontend/ours/sign-off/sign.off.hooks';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 
@@ -45,6 +46,8 @@ export const useOursFirstMenu = (
   const { data: connector } = useConnectorStatus();
   // "First week" shows only to a new owner, until it is done or put away
   const { data: firstWeek } = useFirstWeek();
+  // "Approvals" shows to an owner who checks someone's posts, and to them
+  const approvals = approvalsFor(useSignOff().data);
   // "Weekly posts", and "What worked", which counts only those, show only on a
   // plan that includes them. Standard covers scheduling the owner's own posts.
   // Hidden rather than left out, so each page keeps its name in the header.
@@ -79,6 +82,39 @@ export const useOursFirstMenu = (
           },
         ]
       : []),
+    {
+      name: t('ours_menu_approvals', 'Approvals'),
+      icon: (
+        <span className="relative block">
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="21"
+            height="21"
+            viewBox="0 0 24 24"
+            fill="none"
+          >
+            <path
+              d="M20 11v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h10M8.5 11.5l3 3L21 5"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          {approvals.count > 0 && (
+            <span
+              data-testid="approvals-count"
+              className="absolute -top-[6px] start-[14px] min-w-[16px] h-[16px] px-[4px] rounded-full bg-btnPrimary text-white text-[10px] leading-[16px] text-center"
+            >
+              {approvals.count > 99 ? '99+' : approvals.count}
+              <span className="sr-only"> waiting</span>
+            </span>
+          )}
+        </span>
+      ),
+      path: '/approvals',
+      hide: !approvals.shown,
+    },
     {
       name: t('ours_menu_business', 'Business'),
       icon: (
