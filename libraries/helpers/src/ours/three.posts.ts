@@ -39,6 +39,8 @@ export const THREE_POSTS_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 // The photo way. The page makes each photo smaller before it is sent, so a
 // file this large isn't one of its own.
 export const THREE_POSTS_PHOTOS = 3;
+// The page's own copies are 1,920 pixels at most on the longest side.
+export const THREE_POSTS_PHOTO_PIXELS = 1920 * 1920;
 export const THREE_POSTS_PHOTO_BYTES = 3 * 1024 * 1024;
 export const THREE_POSTS_ABOUT_MAX = 200;
 

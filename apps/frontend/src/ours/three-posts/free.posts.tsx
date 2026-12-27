@@ -25,7 +25,8 @@ export const FreePosts: FC<{
   const toaster = useToaster();
   const photos = useKeptPhotos(free.about ? free.id : undefined);
   const [sending, setSending] = useState(false);
-  // each photo goes to the media library once, however often a post is opened
+  // each photo goes to the media library once while this page is open, however
+  // often a post is opened
   const sent = useRef(new Map<number, FreePostImage>());
 
   const send = async (photo: number) => {

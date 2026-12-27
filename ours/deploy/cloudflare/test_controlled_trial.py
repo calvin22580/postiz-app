@@ -453,6 +453,14 @@ class ReleaseTest(unittest.TestCase):
         stored = [{"name": "OURS_THREE_POSTS_ANTHROPIC_KEY"}, {"name": "OURS_TURNSTILE_SECRET_KEY"}]
         site = {"OURS_THREE_POSTS": "ai", "OURS_TURNSTILE_SITE_KEY": "0x4"}
         unsure = re.compile(r"\ADeployment blocked\. THREE_POSTS_CONFIRMED=true is needed exactly when ")
+        # it reads the app's own legal settings, so this runs where the script lives
+        legal = self.root / "apps/frontend/src/ours/legal/legal.defaults.json"
+        legal.parent.mkdir(parents=True)
+        legal.write_text('{"threePosts": true}')
+        folder = self.root / "ours/deploy/cloudflare"
+        folder.mkdir(parents=True)
+        shutil.copy(HERE / "check-controlled-trial.py", folder)
+        self.root, self.source = folder, folder / "wrangler.jsonc"
         for name, cfg, env, side in AUTUMN_FIRST_FIVE:
             def page(**settings):
                 return {**cfg, "vars": {**cfg["vars"], **site, **settings}}
@@ -477,6 +485,9 @@ class ReleaseTest(unittest.TestCase):
                 # its key opens nothing else, and photo posts' key isn't let in by it
                 self.check(cfg, env, names + stored)
                 self.check(on, sure, names + stored + PHOTO_POSTS_KEY)
+                legal.write_text('{"threePosts": false}')
+                self.check(on, sure, names + stored, refused=re.compile(r"\ADeployment blocked\. The free posts page needs its privacy words"))
+                legal.write_text('{"threePosts": true}')
                 both = photo_posts(on)
                 self.check(both, {**sure, **PHOTO_POSTS_OK}, names + stored + PHOTO_POSTS_KEY, name)
 

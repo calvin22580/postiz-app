@@ -38,7 +38,7 @@ import { DemoProfileExtractor } from '@gitroom/nestjs-libraries/ours/profile/ext
 import { ExtractorPage } from '@gitroom/nestjs-libraries/ours/profile/extractors/profile.extractor';
 import { groundExtraction } from '@gitroom/nestjs-libraries/ours/profile/profile.grounding';
 import {
-  NotUsed, ThreePost, ThreePosts, threePostsCaps, ThreePostsFrom, threePostsMode, ThreePostsMode, ThreePostsProblem,
+  NotUsed, ThreePost, ThreePosts, threePostsCaps, ThreePostsFrom, threePostsMode, ThreePostsMode, ThreePostsProblem, THREE_POSTS_PHOTO_PIXELS,
 } from '@gitroom/helpers/ours/three.posts';
 import {
   THREE_POSTS_MODEL, THREE_POSTS_PHOTO_MODEL, THREE_POSTS_PHOTO_STEPS, THREE_POSTS_STEPS, threePostsClient,
@@ -131,34 +131,46 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
     if (!mode) throw new NotFoundException();
     const website = this.address(body.website);
     return this.begin(
-      { website: website.toString() }, mode, body.check, ip,
-      (id) => this.write(id, website, mode), website.hostname.replace(/^www\./, '')
+      { website: website.toString() }, mode, body.check,
+      (id) => this.write(id, website, mode), { ip, host: website.hostname.replace(/^www\./, '') }
     );
   }
 
-  async startPhotos(body: ThreePostsPhotosDto, files: Buffer[], ip: string) {
+  // Asked before a visitor's photos are read off the network. It counts the
+  // try, so one network can't keep sending large uploads.
+  async mayUpload(ip: string) {
+    if (!threePostsMode() || !isPhotoPostsEnabled()) throw new NotFoundException();
+    if (this._running >= AT_ONCE) throw new ServiceUnavailableException();
+    const allowed = await this._repository.fromNetwork(ip).catch(() => {
+      throw new ServiceUnavailableException();
+    });
+    if (!allowed) throw new ThrottlerException();
+  }
+
+  // After mayUpload(), which has counted this network's try.
+  async startPhotos(body: ThreePostsPhotosDto, files: Buffer[]) {
     const mode = threePostsMode();
     if (!mode || !isPhotoPostsEnabled()) throw new NotFoundException();
     const about = body.about.trim();
     if (!files.length || !files.every(isJpeg) || about.length < 3) throw new BadRequestException();
-    return this.begin({ about }, mode, body.check, ip, (id) => this.writePhotos(id, about, files, mode));
+    return this.begin({ about }, mode, body.check, (id) => this.writePhotos(id, about, files, mode));
   }
 
   // Answers straight away with the visitor's token; the page asks how it is
   // getting on. The cheapest checks come first, and nothing is paid for here.
   private async begin(
-    from: ThreePostsFrom, mode: ThreePostsMode, check: string | undefined, ip: string,
-    write: (id: string) => Promise<void>, host?: string
+    from: ThreePostsFrom, mode: ThreePostsMode, check: string | undefined,
+    write: (id: string) => Promise<void>, visit?: { ip: string; host: string }
   ) {
     if (this._running >= AT_ONCE) throw new ServiceUnavailableException();
     // held while the checks below wait, so a burst can't slip past
     this._running++;
     try {
-      if (!(await this._repository.fromNetwork(ip))) throw new ThrottlerException();
+      if (visit && !(await this._repository.fromNetwork(visit.ip))) throw new ThrottlerException();
       if (process.env.OURS_TURNSTILE_SECRET_KEY && !(await this.isPerson(check))) {
         throw new ForbiddenException();
       }
-      if (!(await this._repository.forPerson(host))) throw new ThrottlerException();
+      if (!(await this._repository.forPerson(visit?.host))) throw new ThrottlerException();
       // said now when it can be; claim() is what holds the limit
       await this.assertRoom();
       const { id, token } = await this._repository.create(from, mode === 'demo');
@@ -316,12 +328,12 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
   // that the people in a visitor's photos said yes.
   private writePhotos(id: string, about: string, files: Buffer[], mode: ThreePostsMode) {
     return this.trying(id, async () => {
-      const looked = await Promise.all(
-        files.map(async (file) => {
-          const photo = await smallCopy(file).catch(() => undefined);
-          return { photo: photo || null, problem: photo ? undefined : photo === null ? SMALL_REASON : FILE_REASON };
-        })
-      );
+      // one at a time, so three previews at once open three photos and not nine
+      const looked: { photo: Buffer | null; problem?: string }[] = [];
+      for (const file of files) {
+        const photo = await smallCopy(file, THREE_POSTS_PHOTO_PIXELS).catch(() => undefined);
+        looked.push({ photo: photo || null, problem: photo ? undefined : photo === null ? SMALL_REASON : FILE_REASON });
+      }
       if (looked.some(({ photo }) => photo)) await this.claim();
       const client = this.client(mode, THREE_POSTS_PHOTO_STEPS);
       const maker = client

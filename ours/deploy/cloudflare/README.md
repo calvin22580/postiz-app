@@ -195,6 +195,7 @@ Beside any stage above, `OURS_PHOTO_POSTS=true` lets owners turn photos into sch
 Beside any stage above, `OURS_THREE_POSTS=ai` gives visitors free posts from their photos or website. The order is in `ours/docs/three-posts.md` ("Switching it on"). The gate enforces:
 
 - Exactly `ai`, with `OURS_TURNSTILE_SITE_KEY` beside it, in `vars` only. A stored secret or a `WORKER_*` input of either name, or of `OURS_THREE_POSTS_DAILY` and `OURS_THREE_POSTS_MONTHLY`, is refused on every stage.
+- Its privacy words on (`threePosts` in `legal.defaults.json`).
 - `THREE_POSTS_CONFIRMED=true` on the deploy command exactly when it is set. Only `pnpm run deploy` can switch it on.
 - `OURS_THREE_POSTS_ANTHROPIC_KEY` and `OURS_TURNSTILE_SECRET_KEY` stored on the Worker, never in `vars`. The Anthropic key is allowed only while the page is on: taking the page out while sign-up is open means deleting the key first.
 

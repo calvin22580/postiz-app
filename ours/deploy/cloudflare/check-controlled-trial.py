@@ -75,6 +75,7 @@ THREE_POSTS_CONFIRMED = "THREE_POSTS_CONFIRMED"
 THREE_POSTS_KEY = "OURS_THREE_POSTS_ANTHROPIC_KEY"
 TURNSTILE_SITE = "OURS_TURNSTILE_SITE_KEY"
 TURNSTILE_SECRET = "OURS_TURNSTILE_SECRET_KEY"
+LEGAL = "../../../apps/frontend/src/ours/legal/legal.defaults.json"
 # A stored Worker secret must never stand in for one of these vars.
 # OURS (2026-12-22): and OURS_PHOTO_EDITS, which a stored secret would switch on at any stage.
 SHADOWED = STANDARD_SETTINGS | AUTUMN_SETTINGS | NEVER | {"OURS_TRIAL_ONLY", "OURS_BILLING_MODE", "FRONTEND_URL",
@@ -185,8 +186,8 @@ def photo_posts_settings(settings):
                  "photo posts on, and refused otherwise. See ours/docs/photo-posts.md.")
     return {PHOTO_POSTS} if on else set()
 
-# OURS (2026-12-27): exactly "ai", with the robot check, and confirmed. Off
-# means none of it is there. The robot check's secret is never a var.
+# OURS (2026-12-27): exactly "ai", with the robot check, its privacy words on,
+# and confirmed. The robot check's secret is never a var.
 def three_posts_settings(settings):
     on = THREE_POSTS in settings
     if TURNSTILE_SECRET in settings or (on and (settings[THREE_POSTS] != "ai" or not settings.get(TURNSTILE_SITE))):
@@ -195,6 +196,9 @@ def three_posts_settings(settings):
     if confirmed not in {"true", "false"} or (confirmed == "true") != on:
         sys.exit(f"Deployment blocked. {THREE_POSTS_CONFIRMED}=true is needed exactly when the settings switch "
                  "the free posts page on, and refused otherwise. See ours/docs/three-posts.md.")
+    if on and json.loads(pathlib.Path(LEGAL).read_text(encoding="utf-8")).get("threePosts") is not True:
+        sys.exit("Deployment blocked. The free posts page needs its privacy words: set threePosts in "
+                 "legal.defaults.json. See ours/docs/three-posts.md.")
     return {THREE_POSTS} if on else set()
 
 # The paid keys a setting that is on may have stored.

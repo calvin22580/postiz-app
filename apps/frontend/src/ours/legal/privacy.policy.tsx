@@ -176,8 +176,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             us your business does, the posts AI writes, and the sentences and
             pages they rest on. If you add photos, your browser takes out
             details such as where they were taken before it sends them. We use
-            them to write the posts and never store them. Your own browser
-            keeps a copy (see section 11).
+            them to write the posts and never store them, but we do keep a note
+            of anything you should check in one, such as a face or a number
+            plate. Your own browser keeps a copy (see section 11).
           </p>
         )}
 
@@ -1169,7 +1170,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ...(facts.threePosts
               ? [
                   [
-                    'Free posts from our free posts page, and the website address or few words they were written from',
+                    'Free posts from our free posts page, the website address or few words they were written from, and our notes on any photos',
                     '7 days. If you start a free trial with them, they go into your account and are deleted with it',
                   ],
                   [
@@ -1333,7 +1334,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
                   [
                     'ours-three-posts (browser storage)',
                     'The photos you added on our free posts page, so that you see them with your posts and can use them if you start a trial. We can’t see this copy',
-                    '7 days, then removed the next time that page is open in the same browser. Sooner if you choose other photos',
+                    '7 days, then removed the next time that page is open in the same browser. Sooner if you press “Try other photos”',
                   ],
                 ]
               : []),

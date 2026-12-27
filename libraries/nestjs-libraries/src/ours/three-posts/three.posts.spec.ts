@@ -383,7 +383,7 @@ describe('a preview from photos', () => {
   const TILES = 'Herringbone tiles behind the bath, cut in tight round the taps.';
   const PATH = 'I laid this path round the pond, with room beside it for planting.';
   const send = (f: ReturnType<typeof fixture>, files: Buffer[], body = {}) =>
-    f.service.startPhotos({ about: ' Plumber in Leeds ', mine: 'true', check: 'yes', ...body }, files, '192.0.2.1');
+    f.service.startPhotos({ about: ' Plumber in Leeds ', mine: 'true', check: 'yes', ...body }, files);
 
   it('writes with the app’s own maker, and never stores a photo', async () => {
     const f = fixture();
@@ -464,11 +464,38 @@ describe('a preview from photos', () => {
   it('shares its limits and its caps with the website way', async () => {
     const f = fixture({ used: { threePosts: 30 } });
     expect(await status(send(f, [await photo()]))).toBe(409);
-    // the network, then everyone's: there is no website to count
-    expect(redis.eval.mock.calls.map((c) => c[1])).toEqual([1, 1]);
+    // everyone's only: there is no website to count, and mayUpload() counted
+    // the network before the photos were read
+    expect(redis.eval.mock.calls.map((c) => c[1])).toEqual([1]);
     const g = fixture();
     expect(await g.finished((await send(g, [await photo()])).token)).toMatchObject({ state: 'ready', demo: true });
     expect(g.plans.claim.mock.calls.map((c: any[]) => c[0])).toEqual([THREE_POSTS_ORG, THREE_POSTS_ORG]);
+  });
+
+  it('is asked before an upload is read', async () => {
+    const f = fixture({ crawl: () => new Promise(() => {}) });
+    expect(await status(f.service.mayUpload('192.0.2.1'))).toBe(200);
+    redis.eval.mockResolvedValueOnce(0);
+    expect(await status(f.service.mayUpload('192.0.2.1'))).toBe(429);
+    redis.eval.mockRejectedValueOnce(new Error('down'));
+    expect(await status(f.service.mayUpload('192.0.2.1'))).toBe(503);
+    // no room: the network's tries aren't used up
+    await Promise.all(Array.from({ length: AT_ONCE }, () => f.start()));
+    redis.eval.mockClear();
+    expect(await status(f.service.mayUpload('192.0.2.1'))).toBe(503);
+    delete process.env.OURS_PHOTO_POSTS;
+    expect(await status(f.service.mayUpload('192.0.2.1'))).toBe(404);
+    expect(redis.eval).not.toHaveBeenCalled();
+  });
+
+  // a small file can hold a picture that takes hundreds of megabytes to open
+  it('doesn’t open a picture larger than the page would send', async () => {
+    const f = fixture();
+    const huge = await sharp({ create: { width: 7000, height: 7000, channels: 3, background: '#446688' } }).jpeg().toBuffer();
+    expect(huge.length).toBeLessThan(3 * 1024 * 1024);
+    const { token } = await send(f, [huge]);
+    expect(await f.finished(token)).toMatchObject({ state: 'failed', problem: 'photos', notUsed: [{ photo: 1, reason: FILE_REASON }] });
+    expect(f.plans.claim).not.toHaveBeenCalled();
   });
 
   it('sends a photo without where it was taken', async () => {

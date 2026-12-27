@@ -2,7 +2,7 @@
 
 A visitor adds one to three photos of their work, or gives their website's address, and reads the Facebook posts Kanosena would write from them, before they have an account. If they start a free trial from the page, the posts are waiting in their first week. Built 27/12/2026, **off by default**.
 
-The photo way uses "Photos to posts" itself ([photo-posts.md](photo-posts.md)): the same prompts, models, checks and rules (`postsFromPhotos`). So it only shows while `OURS_PHOTO_POSTS` is `true`, and never offers something the app doesn't do. Without it the page offers the website way alone.
+The photo way uses "Photos to posts" itself ([photo-posts.md](photo-posts.md)): the same prompts, checks and rules (`postsFromPhotos`), and its usual models. They are fixed in `three.posts.client.ts`, because the cost limit depends on them: change them there too if `OURS_PHOTO_POSTS_MODEL` or `OURS_PHOTO_POSTS_CHECK_MODEL` is ever set. So it only shows while `OURS_PHOTO_POSTS` is `true`, and never offers something the app doesn't do. Without it the page offers the website way alone.
 
 ## What the visitor sees
 
@@ -20,9 +20,9 @@ Under the invitation, the page says the app writes the next posts from photos to
 ## What happens to the photos
 
 - The browser makes each one smaller, which takes out where it was taken, before it sends them. The server does the same again.
-- The server holds them in memory while AI looks at them and never stores them. It takes JPEGs only, 3 at most, 3 MB each.
+- The server holds them in memory while AI looks at them and never stores them. It takes JPEGs only, 3 at most, 3 MB and 1,920 x 1,920 pixels each, and opens them one at a time: a small file can hold a picture large enough to fill the server's memory.
 - They go to Anthropic, which deletes what we send within 30 days, with the exceptions in [its own policy](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data) (read 27/12/2026).
-- The visitor's own browser keeps a copy (IndexedDB, `ours-three-posts`), so the posts can be shown with them. It goes after 7 days, the next time the page is open there, or when they choose other photos.
+- The visitor's own browser keeps a copy (IndexedDB, `ours-three-posts`), so the posts can be shown with them. It goes after 7 days, the next time the page is open there, or when they press "Try other photos".
 
 ## How it works
 
@@ -63,7 +63,7 @@ The day's and month's counts are in our database (`ours_usage_counter`, organisa
 
 ## Against misuse
 
-In this order, before anything is read: a valid address, or photos that really are JPEGs, three previews at once at most, 5 a day from one network, Turnstile, 3 a day for one website and 30 an hour altogether, and room under the caps. The limits visitors share come after Turnstile, so a script can't use them up for everyone. They are kept in Redis. No Redis or no answer from Turnstile means no preview. The crawler refuses private addresses, and text hidden in a page that tries to give instructions is removed before AI sees it.
+In this order, before a website is read or AI is called: a valid address, three previews at once at most, 5 a day from one network, Turnstile, 3 a day for one website and 30 an hour altogether, and room under the caps. The limits visitors share come after Turnstile, so a script can't use them up for everyone. They are kept in Redis. No Redis or no answer from Turnstile means no preview. For photos, the page's own address, the upload's size, "three at once" and the network's 5 a day are checked before any of the upload is read. The crawler refuses private addresses, and text hidden in a page that tries to give instructions is removed before AI sees it.
 
 ## Switching it on
 
@@ -73,8 +73,8 @@ Each step needs the owner's yes. The table is new, so the first release with it 
 2. **Privacy words.** They are written, behind `threePosts` in `legal.defaults.json`: sections 2, 3, 4, 6, 8 and 11. Set it to `true` with the new `lastUpdated`, and rebuild the site's copies: `node ours/site/build-pages.mjs`. A test fails if the page is switched on first.
 3. **A Turnstile widget** for `app.kanosena.com` in our Cloudflare account ("Managed", pre-clearance off, so it sets no cookie for our site). It is free.
 4. **An Anthropic key in a workspace of its own**, with a monthly spend limit a little over the month's cap. That is a second lock outside our code.
-5. **Try it on real websites first**, on a local copy: about 20 small UK firms, reading every post for mistakes, and and about 10 sets of photos, checking the cost per preview and how long each step takes against the table and `CALL_MS`. Look for facts that say more than the sentence they were taken from: nobody approves them here, as an owner does in the app. That is about £3, and at most £9.
-6. **Release**: add `OURS_THREE_POSTS` (`ai`) and `OURS_TURNSTILE_SITE_KEY` to `wrangler.jsonc`, store `OURS_THREE_POSTS_ANTHROPIC_KEY` and `OURS_TURNSTILE_SECRET_KEY` with `wrangler secret put`, and deploy with `THREE_POSTS_CONFIRMED=true` beside the usual confirmations. The release check (`check-controlled-trial.py`) refuses the setting without that word, without either secret, or with any value but `ai`.
+5. **Try it on real websites first**, on a local copy: about 20 small UK firms, reading every post for mistakes, and about 10 sets of photos, checking the cost per preview and how long each step takes against the table and `CALL_MS`. Look for facts that say more than the sentence they were taken from: nobody approves them here, as an owner does in the app. That is about £3, and at most £9.
+6. **Release**: add `OURS_THREE_POSTS` (`ai`) and `OURS_TURNSTILE_SITE_KEY` to `wrangler.jsonc`, store `OURS_THREE_POSTS_ANTHROPIC_KEY` and `OURS_TURNSTILE_SECRET_KEY` with `wrangler secret put`, and deploy with `THREE_POSTS_CONFIRMED=true` beside the usual confirmations. The release check (`check-controlled-trial.py`) refuses the setting without that word, without either secret, with any value but `ai`, or while the privacy words are off.
 7. Look at the page on the live site, then link to it. It asks search engines to stay away until we know it helps.
 
 To switch it off, remove `OURS_THREE_POSTS`. The page is gone, unclaimed posts still run out, and owners keep theirs.

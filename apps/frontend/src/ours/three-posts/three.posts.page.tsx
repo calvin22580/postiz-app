@@ -104,11 +104,16 @@ const Lines: FC<{ lines: string[] }> = ({ lines }) => (
   </ul>
 );
 
-const Why: FC<{ notUsed: NotUsed[] }> = ({ notUsed }) => (
+const Why: FC<{ notUsed: NotUsed[]; photos: KeptPhoto[] }> = ({ notUsed, photos }) => (
   <>
-    <ul className="flex flex-col gap-[6px]" data-testid="three-posts-not-used">
+    <ul className="flex flex-col gap-[10px]" data-testid="three-posts-not-used">
       {notUsed.map(({ photo, reason }) => (
-        <li key={photo}><span className="font-semibold">Photo {photo}:</span> {reason}</li>
+        <li key={photo} className="flex items-center gap-[12px]">
+          {photos[photo - 1] && (
+            <img src={photos[photo - 1].url} alt={`Photo ${photo}`} className="h-[56px] w-[56px] shrink-0 rounded-[8px] object-cover" />
+          )}
+          <span>{!photos[photo - 1] && <span className="font-semibold">Photo {photo}: </span>}{reason}</span>
+        </li>
       ))}
     </ul>
     {notUsed.some(({ reason }) => reason.endsWith('?')) && <p>In the app you can answer, and we write the post from what you say.</p>}
@@ -120,7 +125,10 @@ const Why: FC<{ notUsed: NotUsed[] }> = ({ notUsed }) => (
 const Form: FC<{
   siteKey?: string;
   problem?: Problem;
-  notUsed?: NotUsed[];
+  // under the problem, when there is more to say
+  why?: ReactNode;
+  // something it needs isn't ready yet
+  waiting?: boolean;
   path: string;
   // what a 400 means here
   refused: Problem;
@@ -129,7 +137,7 @@ const Form: FC<{
   children: (busy: boolean) => ReactNode;
   ask: (form: FormData, check?: string) => Problem | BodyInit;
   onStarted: (started: { id: string; token: string }) => void | Promise<void>;
-}> = ({ siteKey, problem, notUsed, path, refused, button: label, small, children, ask, onStarted }) => {
+}> = ({ siteKey, problem, why, waiting, path, refused, button: label, small, children, ask, onStarted }) => {
   const fetch = useFetch();
   const [error, setError] = useState(problem);
   const [busy, setBusy] = useState(false);
@@ -139,7 +147,7 @@ const Form: FC<{
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || waiting) return;
     const body = ask(new FormData(event.currentTarget), check);
     if (typeof body === 'string' && body in PROBLEMS) return setError(body as Problem);
     setBusy(true);
@@ -164,12 +172,12 @@ const Form: FC<{
           className="flex flex-col gap-[10px] rounded-[10px] border border-amber-400/40 bg-amber-500/10 px-[16px] py-[12px] text-[15px] leading-[1.5] text-amber-100"
         >
           <p>{PROBLEMS[error]}</p>
-          {error === 'photos' && !!notUsed?.length && <Why notUsed={notUsed} />}
+          {error === 'photos' && why}
         </div>
       )}
       {children(busy)}
       {siteKey && <RobotCheck key={tries} siteKey={siteKey} onAnswer={setCheck} />}
-      <button type="submit" disabled={busy || (!!siteKey && !check)} className={button} style={{ backgroundColor: brand.colour }}>
+      <button type="submit" disabled={busy || waiting || (!!siteKey && !check)} className={button} style={{ backgroundColor: brand.colour }}>
         {busy ? 'Starting…' : label}
       </button>
       <div className="flex flex-col gap-[8px] text-[13px] leading-[1.55] text-white/70">
@@ -210,6 +218,7 @@ const FromPhotos: FC<StartProps & { kept: KeptPhoto[] }> = ({ siteKey, before, g
 
   // Made smaller here, which also takes out where each one was taken.
   const add = async (files: File[]) => {
+    if (opening) return;
     const taken = files.slice(0, THREE_POSTS_PHOTOS - photos.length);
     setOpening(true);
     const copies = await Promise.all(taken.map((file) => smallerCopy(file).catch((): null => null)));
@@ -246,7 +255,8 @@ const FromPhotos: FC<StartProps & { kept: KeptPhoto[] }> = ({ siteKey, before, g
       </div>
       <div className="flex min-w-0 flex-col gap-[16px]">
         <Form
-          siteKey={siteKey} problem={gone ? 'gone' : before?.problem} notUsed={before?.notUsed}
+          siteKey={siteKey} problem={gone ? 'gone' : before?.problem} waiting={opening}
+          why={!!before?.notUsed?.length && <Why notUsed={before.notUsed} photos={kept} />}
           path="/ours/three-posts/photos" refused="file" button="Write my posts"
           small={
             <p>
@@ -275,7 +285,7 @@ const FromPhotos: FC<StartProps & { kept: KeptPhoto[] }> = ({ siteKey, before, g
           {(busy) => (
             <>
               <DropPhotos
-                testId="three-posts-drop" onChosen={(files) => !busy && !opening && add(files)}
+                testId="three-posts-drop" onChosen={(files) => !busy && add(files)}
                 className="flex flex-col gap-[12px] rounded-[14px] border border-dashed border-white/30 p-[16px]"
               >
                 {!!photos.length && (
@@ -522,7 +532,7 @@ const Ready: FC<{
       {!!notUsed?.length && (
         <section aria-labelledby="three-posts-left" className="flex flex-col gap-[10px] text-[15px] leading-[1.55] text-white/85">
           <h2 id="three-posts-left" className="text-[17px] font-semibold text-white">Photos we didn’t use</h2>
-          <Why notUsed={notUsed} />
+          <Why notUsed={notUsed} photos={photos} />
         </section>
       )}
       <section aria-labelledby="three-posts-trial" className={clsx(panel, 'grid items-center gap-[24px] lg:grid-cols-[1.4fr_1fr]')}>
@@ -531,6 +541,7 @@ const Ready: FC<{
           <p className="text-[16px] leading-[1.6] text-white/85">
             Start a free trial and {one ? 'this post is' : 'these posts are'} waiting in your account. Connect your Facebook
             Page, change any words you like and choose when each one goes out. Nothing is posted until you schedule it.
+            {!website && !!photos.length && ' Sign up in this browser and your photos come too.'}
           </p>
           <p className="text-[14px] leading-[1.6] text-white/70">
             {photosOn

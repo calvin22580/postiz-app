@@ -636,7 +636,7 @@ describe('three posts wording', () => {
         'Cloudflare, Inc. (Turnstile)',
         `${THREE_POSTS_DAYS} days. If you start a free trial with them`,
         'Counts of recent tries on that page',
-        'We use them to write the posts and never store them',
+        'We use them to write the posts and never store them, but we do keep a note',
         'Not stored by us. Anthropic deletes what we send within 30 days',
         'or add on our free posts page',
         'ours-three-posts (browser storage)',
