@@ -21,6 +21,24 @@ const aliases = {
     './src/ours/brand/logo-text.tsx',
 };
 
+// OURS (2026-12-27): upstream modules that every page would otherwise download
+// before it opens. Each stand-in has the same exports and fetches upstream's own
+// module when it is needed; see ours/speed/load.later.tsx. Turbopack (what we
+// build with) only: a stand-in imports the real file by its relative path, which
+// the Webpack aliases below would send back to the stand-in.
+export const fetchedLater = {
+  '@gitroom/frontend/components/launches/bot.picture': './src/ours/speed/bot.picture.tsx',
+  '@gitroom/frontend/components/launches/statistics': './src/ours/speed/statistics.tsx',
+  '@gitroom/frontend/components/layout/continue.provider': './src/ours/speed/continue.provider.tsx',
+  '@gitroom/frontend/components/layout/impersonate': './src/ours/speed/impersonate.tsx',
+  '@gitroom/frontend/components/layout/language.component': './src/ours/speed/language.tsx',
+  '@gitroom/frontend/components/new-launch/add.edit.modal': './src/ours/speed/add.edit.modal.tsx',
+  '@gitroom/frontend/components/new-layout/sentry.feedback.component': './src/ours/speed/sentry.feedback.tsx',
+  '@gitroom/frontend/components/onboarding/onboarding.modal': './src/ours/speed/onboarding.modal.tsx',
+  '@gitroom/frontend/fonts/plus-jakarta-sans/plus.jakarta.sans.font': './src/ours/speed/fallback.font.ts',
+  '@gitroom/react/sentry/initialize.sentry.client': './src/ours/speed/sentry.client.ts',
+};
+
 export const withOurs = (config) => {
   const loader = {
     loader: require.resolve('../brand/rebrand.cjs'),
@@ -54,7 +72,7 @@ export const withOurs = (config) => {
     ...config,
     turbopack: {
       ...turbopack,
-      resolveAlias: { ...(turbopack.resolveAlias || {}), ...aliases },
+      resolveAlias: { ...(turbopack.resolveAlias || {}), ...aliases, ...fetchedLater },
       rules: {
         ...(turbopack.rules || {}),
         '*.tsx': rebrandRule(),
