@@ -15,6 +15,9 @@ struct PhotoCards: View {
                 Text("Turn your photos into posts").font(.ui(.title3, .bold)).accessibilityAddTraits(.isHeader)
                 Text("We write them and schedule them for you.").font(.ui(.callout))
                 Button("Choose photos") { picking = true }.buttonStyle(.main).padding(.top, 4)
+                if desk.setup?.batches.isEmpty == false {
+                    Button("Your last photos") { model.photoPage = .past }.font(.ui(.callout, .semibold)).foregroundStyle(.onButter).frame(maxWidth: .infinity, minHeight: 44)
+                }
             }
             .foregroundStyle(.onButter)
             .card(fill: .butter)
@@ -69,7 +72,7 @@ struct PhotoCards: View {
     }
 
     private func title(_ answer: PhotoAnswer) -> String {
-        if answer.state == .failed { return String(localized: "We couldn’t write your posts") }
+        if answer.state == .failed { return String(localized: "Your photos didn’t turn into posts") }
         return answer.planned.isEmpty ? PhotoWords.needYou(answer.needsYou.count) : PhotoWords.scheduled(answer.planned.count)
     }
 

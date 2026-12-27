@@ -6,6 +6,7 @@ import XCTest
 @MainActor
 final class Walk: XCTestCase {
     private var app: XCUIApplication!
+    private var email = "shop@example.test"
     /// Set while each screen also goes through Apple's accessibility audit.
     private var audits = false
     private var faults: [String] = []
@@ -95,6 +96,7 @@ final class Walk: XCTestCase {
     /// Needs a server where ours/photo-posts is on.
     private func photos(_ look: String, _ arguments: [String]) throws {
         open(arguments)
+        be("Harbour Plumbing (example)", "plumber@example.test")
         XCTAssert(find(app.buttons["Choose photos"]))
         picture("photos-home", look)
         app.buttons["Choose photos"].tap()
@@ -102,7 +104,8 @@ final class Walk: XCTestCase {
         // at the largest text the picker's own introduction comes first
         if !library.firstMatch.waitForExistence(timeout: 10) { app.swipeUp() }
         XCTAssert(library.firstMatch.waitForExistence(timeout: 10))
-        for place in 0..<4 { library.element(boundBy: place).tap() }
+        // the example photos were added last to first
+        for place in (0..<5).reversed() { library.element(boundBy: place).tap() }
         picture("photos-pick", look)
         app.buttons["Add"].firstMatch.tap()
         let button = app.buttons["Create and schedule"]
@@ -117,20 +120,46 @@ final class Walk: XCTestCase {
         XCTAssert(app.staticTexts["Writing your posts"].waitForExistence(timeout: 30))
         picture("photos-writing", look)
         app.buttons["Done"].tap()
-        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS 'scheduled' AND label CONTAINS 'need'")).firstMatch
-        XCTAssert(card.waitForExistence(timeout: 30))
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS '4 posts are scheduled'")).firstMatch
+        XCTAssert(card.waitForExistence(timeout: 60))
         picture("photos-ready", look)
+        XCTAssert(find(card))
         card.tap()
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'scheduled'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssert(app.staticTexts["4 posts are scheduled"].waitForExistence(timeout: 10))
         picture("photos-result", look)
-        XCTAssert(find(app.buttons["Leave it out"].firstMatch))
+        app.buttons["Read it in full"].firstMatch.tap()
+        picture("photos-full", look)
+        XCTAssert(find(app.buttons["Add a few words"].firstMatch))
         picture("photos-needs", look)
+
+        // the held one again, with a few words
+        app.buttons["Add a few words"].firstMatch.tap()
+        XCTAssert(button.waitForExistence(timeout: 15))
+        XCTAssertFalse(button.isEnabled)
+        let words = app.textFields["A few words about it"].exists ? app.textFields["A few words about it"] : app.textViews["A few words about it"]
+        XCTAssert(find(words))
+        words.tap()
+        words.typeText("New stopcock under the sink")
+        app.buttons["Hide the keyboard"].tap()
+        picture("photos-words", look)
+        button.tap()
+        XCTAssert(app.staticTexts["1 post is scheduled"].waitForExistence(timeout: 60))
+        picture("photos-one", look)
+        app.buttons["Done"].tap()
+
+        // and all of it undone, from the list of the last ones
+        XCTAssert(find(app.buttons["Your last photos"]))
+        app.buttons["Your last photos"].tap()
+        XCTAssert(app.navigationBars["Your last photos"].waitForExistence(timeout: 5))
+        picture("photos-past", look)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '5 photos'")).firstMatch.tap()
         XCTAssert(find(app.buttons["Undo all"]))
         app.buttons["Undo all"].tap()
         picture("photos-undo", look)
-        app.buttons.matching(identifier: "Undo all").allElementsBoundByIndex.last!.tap()
-        XCTAssert(app.staticTexts["Undone"].waitForExistence(timeout: 10))
+        app.buttons["Yes, undo all"].tap()
+        XCTAssert(app.staticTexts["Undone"].waitForExistence(timeout: 15))
         picture("photos-undone", look)
+        app.navigationBars.buttons.firstMatch.tap()
         app.buttons["Done"].tap()
     }
 
@@ -299,15 +328,32 @@ final class Walk: XCTestCase {
         _ = app.staticTexts["This week"].waitForExistence(timeout: 8)
     }
 
+    /// Signed in as this example business, whoever was before.
+    private func be(_ name: String, _ address: String) {
+        email = address
+        if app.staticTexts[name].waitForExistence(timeout: 5) { return }
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Account'")).firstMatch.tap()
+        XCTAssert(find(app.buttons["Sign out"]))
+        app.buttons["Sign out"].tap()
+        app.buttons.matching(identifier: "Sign out").allElementsBoundByIndex.last!.tap()
+        signIn()
+        XCTAssert(app.staticTexts[name].waitForExistence(timeout: 15))
+    }
+
     private func signIn() {
         let email = app.textFields.firstMatch
         XCTAssert(email.waitForExistence(timeout: 10))
         email.tap()
-        email.typeText("shop@example.test")
+        email.typeText(self.email)
         app.secureTextFields.firstMatch.tap()
         app.secureTextFields.firstMatch.typeText("Farm-shop-2026!")
         app.buttons["Sign in"].tap()
         XCTAssert(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+        // the phone's own question about keeping the password
+        for asked in [app.buttons["Not Now"], XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Not Now"]] where asked.waitForExistence(timeout: 3) {
+            asked.tap()
+            break
+        }
     }
 
     private func tab(_ name: String) { app.tabBars.buttons[name].tap() }

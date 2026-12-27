@@ -245,14 +245,14 @@ final class PhotoDesk {
     func everyDays(of batch: PhotoBatch) -> Int { batch.everyDays ?? setup?.everyDays ?? 1 }
     func askPeople(of batch: PhotoBatch) -> Bool { batch.askPeople ?? setup?.askPeople ?? true }
     /// Nothing when the business is known already.
-    func about(of batch: PhotoBatch) -> String? { setup?.about.map { batch.about ?? $0 } }
+    func about(of batch: PhotoBatch) -> String? { setup?.about == nil ? nil : batch.about ?? "" }
 
     enum Missing: Equatable { case setup, photos, about, channels, words }
 
     func missing(_ batch: PhotoBatch) -> Missing? {
         if setup == nil { return .setup }
         if !batch.isReady { return .photos }
-        if let about = about(of: batch), about.isBlank { return .about }
+        if let about = about(of: batch), about.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 { return .about }
         if channels(of: batch).isEmpty { return .channels }
         if batch.question != nil, batch.note.isBlank { return .words }
         return nil

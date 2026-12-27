@@ -2,7 +2,7 @@ import AVKit
 import SwiftUI
 
 /// A way to a post when there is no list entry for it.
-struct PostRef: Hashable { let group: String }
+struct PostRef: Hashable { let group: String; var postId: String? }
 
 struct PostScreen: View {
     @Environment(AppModel.self) private var model

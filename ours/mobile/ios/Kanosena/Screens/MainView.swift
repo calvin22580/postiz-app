@@ -47,7 +47,8 @@ struct MainView: View {
         NavigationStack {
             root()
                 .navigationDestination(for: PostSummary.self) { PostScreen(group: $0.group, postId: $0.postId, reason: $0.reason) }
-                .navigationDestination(for: PostRef.self) { PostScreen(group: $0.group) }
+                .navigationDestination(for: PostRef.self) { PostScreen(group: $0.group, postId: $0.postId) }
+                .navigationDestination(for: PhotoPage.self) { PhotoScreen(page: $0, isPushed: true) }
                 .navigationDestination(for: ApproveRef.self) { ApproveScreen($0) }
         }
     }

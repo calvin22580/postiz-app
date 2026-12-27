@@ -22,8 +22,9 @@ struct PhotoSheet: View {
                         Text(question).font(.ui(.callout, .semibold)).card(fill: .violetSoft)
                     }
                     photos(batch)
-                    if let about = desk.about(of: batch) {
-                        Field(title: "What does your business do?", example: "We fit kitchens and bathrooms in Leeds", text: Binding { about } set: { text in desk.change(id) { $0.about = text } })
+                    if desk.setup?.demo == true { ExampleLabel() }
+                    if let ask = desk.setup?.about {
+                        Field(title: "\(ask.question)", example: "We fit kitchens and bathrooms around Hove", text: Binding { desk.about(of: batch) ?? "" } set: { text in desk.change(id) { $0.about = String(text.prefix(ask.max)) } })
                     }
                     note(batch)
                     if desk.setup != nil { choices(batch) } else if let problem = desk.setupProblem {
@@ -120,7 +121,7 @@ struct PhotoSheet: View {
         .card()
     }
 
-    private var undoable: some View { Text("You can undo it before they go out.").font(.ui(.footnote)).foregroundStyle(.muted) }
+    private var undoable: some View { Text("Nothing goes out before tomorrow, and you can undo it before then.").font(.ui(.footnote)).foregroundStyle(.muted).multilineTextAlignment(.center) }
 
     private func button(_ batch: PhotoBatch) -> some View {
         let missing = desk.missing(batch)
@@ -136,6 +137,13 @@ struct PhotoSheet: View {
         .frame(maxWidth: .infinity)
         .background(.cloud)
         .overlay(alignment: .top) { Divider().overlay(.line) }
+    }
+}
+
+/// A server without AI writes examples, and says so.
+struct ExampleLabel: View {
+    var body: some View {
+        Text("Example posts. No AI looked at these photos, and nothing is published.").font(.ui(.footnote, .semibold)).foregroundStyle(.onButter).card(fill: .butter)
     }
 }
 
@@ -190,7 +198,7 @@ private struct PhotoChoices: View {
                 if let batch = desk[id], let setup = desk.setup {
                     let chosen = desk.channels(of: batch)
                     VStack(alignment: .leading, spacing: 24) {
-                        Section("Post to") {
+                        Section("Where") {
                             ForEach(setup.channels) { channel in
                                 Toggle(isOn: Binding { chosen.contains(channel.id) } set: { on in desk.change(id) { $0.channels = on ? chosen + [channel.id] : chosen.filter { $0 != channel.id } } }) {
                                     HStack(spacing: 10) {
@@ -223,11 +231,11 @@ private struct PhotoChoices: View {
                                 if days != 7 { Divider().overlay(.line) }
                             }
                         }
-                        Section("Photos of people") {
+                        Section("People") {
                             Toggle(isOn: Binding { desk.askPeople(of: batch) } set: { on in desk.change(id) { $0.askPeople = on } }) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Ask me first").font(.ui(.callout, .medium))
-                                    Text("A post with people in the photo waits until you say it’s fine.").font(.ui(.footnote)).foregroundStyle(.muted)
+                                    Text("Ask me first when someone’s face can be seen").font(.ui(.callout, .medium))
+                                    Text("We always ask about children.").font(.ui(.footnote)).foregroundStyle(.muted)
                                 }
                             }
                         }
@@ -263,6 +271,8 @@ struct PhotoWait<Offer: View>: View {
     let trouble: Problem?
     let willHear: Bool
     let retry: () -> Void
+    /// Takes back what is being written.
+    var stop: (() -> Void)?
     @ViewBuilder let offer: Offer
 
     var body: some View {
@@ -283,6 +293,7 @@ struct PhotoWait<Offer: View>: View {
                     Text(willHear ? "Back to work. We’ll tell you when they’re scheduled." : "Back to work. You’ll find them on Home when they’re ready.")
                         .font(.ui(.callout)).foregroundStyle(.muted).multilineTextAlignment(.center)
                     offer
+                    if let stop { Button("Stop, and schedule nothing", action: stop).buttonStyle(.words).padding(.top, 8) }
                 }
             }
             .frame(maxWidth: .infinity)
@@ -301,14 +312,26 @@ enum PhotoWords {
     static func leftOut(_ count: Int) -> String { count == 1 ? String(localized: "1 photo couldn’t be opened, so it’s left out.") : String(localized: "\(count) photos couldn’t be opened, so they’re left out.") }
     static func scheduled(_ count: Int) -> String { count == 1 ? String(localized: "1 post is scheduled") : String(localized: "\(count) posts are scheduled") }
     static func needYou(_ count: Int) -> String { count == 1 ? String(localized: "1 needs you") : String(localized: "\(count) need you") }
-    static func gone(_ count: Int) -> String { count == 1 ? String(localized: "1 has already gone out, and stays on your channel.") : String(localized: "\(count) have already gone out, and stay on your channels.") }
+    static func gone(_ count: Int) -> String { count == 1 ? String(localized: "1 post had already gone out.") : String(localized: "\(count) posts had already gone out.") }
+    static func outcome(_ batch: PhotoSetup.Batch) -> String {
+        switch batch.state {
+        case .writing: return String(localized: "Writing the posts")
+        case .failed: return String(localized: "Nothing was scheduled")
+        case .undone: return String(localized: "Undone")
+        default:
+            let posts = batch.posts ?? 0, needs = batch.needsYou ?? 0
+            let parts = [posts == 0 ? nil : posts == 1 ? String(localized: "1 post") : String(localized: "\(posts) posts"), needs == 0 ? nil : needYou(needs)].compactMap(\.self)
+            return parts.isEmpty ? String(localized: "Nothing left to schedule") : parts.joined(separator: ", ")
+        }
+    }
     static func sent(_ batch: PhotoBatch) -> String { String(localized: "\(batch.sent) of \(batch.photos.count)") }
 
     static func often(_ days: Int) -> String {
         switch days {
-        case 1: String(localized: "Daily, from tomorrow")
-        case 7: String(localized: "Once a week, from tomorrow")
-        default: String(localized: "Every \(days) days, from tomorrow")
+        case 1: String(localized: "A post a day, from your next free day")
+        case 7: String(localized: "A post a week, from your next free day")
+        case 2: String(localized: "A post every other day, from your next free day")
+        default: String(localized: "A post every \(days) days, from your next free day")
         }
     }
 

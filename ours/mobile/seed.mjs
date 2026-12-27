@@ -4,10 +4,13 @@
 //
 // Run from the repo root, with the backend running and DATABASE_URL set:
 //   node ours/mobile/seed.mjs               adds the account and its posts
-//   node ours/mobile/seed.mjs --fixtures    also saves the server's answers in ours/mobile/fixtures
-// Safe to run again: it clears the shop's own posts and channels first, so
+//   node ours/mobile/seed.mjs --plumber     adds a plumber instead, with channels and no posts yet, for
+//                                          "Turn your photos into posts" (ours/e2e/stand-in-ai.mjs knows them)
+//   node ours/mobile/seed.mjs --fixtures    also saves the server's answers in ours/mobile/fixtures (with
+//                                          --plumber, those about photos)
+// Safe to run again: it clears that business's own posts and channels first, so
 // the dates are always around today.
-// Sign in with shop@example.test and the password below.
+// Sign in with shop@example.test, or plumber@example.test, and the password below.
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -15,9 +18,11 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
 const API = process.env.APP_API || 'http://localhost:3000';
-const EMAIL = 'shop@example.test';
+const plumber = process.argv.includes('--plumber');
+const EMAIL = plumber ? 'plumber@example.test' : 'shop@example.test';
 const PASSWORD = 'Farm-shop-2026!';
-const COMPANY = 'Brook Lane Farm Shop (example)';
+const COMPANY = plumber ? 'Harbour Plumbing (example)' : 'Brook Lane Farm Shop (example)';
+const CHANNEL = COMPANY.replace(' (example)', '');
 const DAY = 24 * 60 * 60 * 1000;
 
 const local = (address) => ['localhost', '127.0.0.1'].includes(new URL(address).hostname);
@@ -47,7 +52,7 @@ await (known
   ? call('POST', '/auth/login', { provider: 'LOCAL', email: EMAIL, password: PASSWORD })
   : call('POST', '/auth/register', { provider: 'LOCAL', email: EMAIL, password: PASSWORD, company: COMPANY }));
 const [{ id: organizationId, name }] = await call('GET', '/user/organizations');
-if (name !== COMPANY) throw new Error('This is not the example shop. Nothing changed.');
+if (name !== COMPANY) throw new Error('This is not the example business. Nothing changed.');
 const org = { organizationId };
 
 await db.oursPostPerformance.deleteMany({ where: org });
@@ -71,9 +76,9 @@ const image = (...which) => JSON.stringify(which.map((i) => ({ id: photos[i].id,
 
 const channel = (providerIdentifier, extra = {}) => db.integration.create({
   data: {
-    ...org, providerIdentifier, type: 'social', name: 'Brook Lane Farm Shop', internalId: `10000${providerIdentifier.length}`,
+    ...org, providerIdentifier, type: 'social', name: CHANNEL, internalId: `10000${providerIdentifier.length}`,
     token: 'not-a-real-token', refreshToken: 'not-a-real-token', tokenExpiration: new Date(Date.now() + 60 * DAY),
-    profile: 'brooklanefarmshop', postingTimes: '[{"time":540},{"time":750},{"time":1110}]', ...extra,
+    profile: CHANNEL.toLowerCase().replaceAll(' ', ''), postingTimes: '[{"time":540},{"time":750},{"time":1110}]', ...extra,
   },
   select: { id: true, providerIdentifier: true },
 });
@@ -84,6 +89,38 @@ await call('POST', '/integrations/social-connect/sandbox', {
 const sandbox = await db.integration.findFirst({ where: { ...org, providerIdentifier: 'sandbox' }, select: { id: true, providerIdentifier: true } });
 const facebook = await channel('facebook');
 const instagram = await channel('instagram');
+if (plumber) {
+  const claim = (value) => ({ claims: [{ value, origin: 'owner', sources: [] }] });
+  const profile = { websiteUrl: 'https://example.test', status: 'READY', fields: { businessName: claim(CHANNEL), whatTheyDo: claim('Plumbing, kitchens and bathrooms') } };
+  await db.oursBusinessProfile.upsert({ where: org, create: { ...org, ...profile }, update: profile });
+  await db.oursPhotoBatch.deleteMany({ where: org });
+  await db.oursUsageCounter.deleteMany({ where: org });
+  await db.$disconnect();
+  console.log(`Ready. Sign in as ${EMAIL} with ${PASSWORD}`);
+  if (process.argv.includes('--fixtures')) {
+    // the stand-in writer sees a face in the first and asks about the last
+    const media = [];
+    for (const file of ['kitchen-and-bathroom-showrooms-1', 'tools', 'kitchen-and-bathroom-showrooms-3', 'sink', 'boiler']) {
+      const form = new FormData();
+      const jpeg = await sharp(fileURLToPath(new URL(`../site/public/photos/${file}.webp`, import.meta.url))).jpeg({ quality: 85 }).toBuffer();
+      form.append('file', new Blob([jpeg], { type: 'image/jpeg' }), `${file}.jpg`);
+      media.push(await call('POST', '/media/upload-simple', form));
+    }
+    const batch = `/ours/photo-posts/${randomUUID()}`;
+    const save = (name, data) => writeFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), JSON.stringify(data, null, 2) + '\n');
+    save('photo-writing', await call('POST', '/ours/photo-posts', { id: batch.split('/').pop(), media: media.map(({ id, path }) => ({ id, path })), timezone: 'Europe/London', note: 'face' }));
+    let answer;
+    do {
+      await new Promise((done) => setTimeout(done, 1000));
+      answer = await call('GET', batch);
+    } while (answer.state === 'writing');
+    save('photo-done', answer);
+    save('photo-setup', await call('GET', '/ours/photo-posts'));
+    save('photo-undone', await call('POST', `${batch}/undo`));
+    console.log('Saved the photo fixtures.');
+  }
+  process.exit();
+}
 const x = await channel('x');
 const linkedin = await channel('linkedin-page', { refreshNeeded: true });
 

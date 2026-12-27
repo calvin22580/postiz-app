@@ -1,56 +1,48 @@
 {
   "on": true,
-  "most": 10,
+  "organizationId": "abe3f787-03e9-4ae1-ba22-38f6d5e89ba3",
+  "demo": false,
+  "most": 20,
   "noteMax": 500,
   "about": null,
   "channels": [
     {
-      "id": "c-fb",
-      "name": "Brook Lane Farm Shop",
+      "id": "cmy5uwh1t0001v1part3mectc",
+      "name": "Harbour Plumbing",
       "identifier": "facebook",
       "picture": null,
-      "chosen": true,
-      "why": null
+      "why": null,
+      "chosen": true
     },
     {
-      "id": "c-ig",
-      "name": "Brook Lane Farm Shop",
+      "id": "cmy5uwh1w0003v1pafo0llvly",
+      "name": "Harbour Plumbing",
       "identifier": "instagram",
       "picture": null,
-      "chosen": true,
-      "why": null
+      "why": null,
+      "chosen": true
     },
     {
-      "id": "c-li",
-      "name": "Brook Lane Farm Shop",
-      "identifier": "linkedin-page",
+      "id": "cmy5uwh1p000fv1bbqxoftx9w",
+      "name": "Sandbox · Practice",
+      "identifier": "sandbox",
       "picture": null,
-      "chosen": false,
-      "why": "It needs connecting again."
+      "why": null,
+      "chosen": false
     }
   ],
   "everyDays": 1,
   "askPeople": true,
   "batches": [
     {
-      "id": "b-done",
+      "id": "a23516d0-9b1e-4634-aafd-df2d8adb2d04",
       "state": "done",
-      "startedAt": "2026-12-27T12:00:00.000Z",
-      "finishedAt": "2026-12-27T12:01:30.000Z",
-      "photos": 4,
+      "startedAt": "2026-12-27T13:00:44.064Z",
+      "finishedAt": "2026-12-27T13:00:47.315Z",
+      "photos": 5,
       "posts": 3,
       "needsYou": 2,
-      "first": "2026-12-28T09:00:00.000Z"
-    },
-    {
-      "id": "b-old",
-      "state": "undone",
-      "startedAt": "2026-12-20T12:00:00.000Z",
-      "finishedAt": "2026-12-20T12:01:30.000Z",
-      "photos": 1,
-      "posts": 1,
-      "needsYou": 0,
-      "first": null
+      "first": "2026-12-28T12:30:00.000Z"
     }
   ]
 }

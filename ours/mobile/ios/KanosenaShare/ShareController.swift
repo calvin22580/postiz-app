@@ -86,7 +86,12 @@ struct ShareView: View {
 
     private func after(_ id: UUID) -> some View {
         let batch = desk[id].flatMap { $0.landed ? nil : $0 }
-        return PhotoWait(batch: batch, trouble: desk.troubles[id], willHear: desk.owner?.willHear == true) { desk.tryAgain(id) } offer: { EmptyView() }
+        return PhotoWait(batch: batch, trouble: desk.troubles[id], willHear: desk.owner?.willHear == true) { desk.tryAgain(id) } stop: { stop(id) } offer: { EmptyView() }
+    }
+
+    private func stop(_ id: UUID) {
+        guard let sent = desk[id]?.press?.id else { return }
+        Task { if await desk.act(sent, "undo") == nil { close() } }
     }
 
     private func open() async {

@@ -95,9 +95,12 @@ struct PhotoTests {
 
     @Test func readsTheAnswers() throws {
         let setup = try read("photo-setup", as: PhotoSetup.self)
-        #expect(setup.on && setup.about == nil && setup.channels.map { $0.why == nil } == [true, true, false] && setup.batches.map(\.state) == [.done, .undone])
+        #expect(setup.on && setup.about == nil && !setup.demo && setup.most == 20 && setup.channels.map(\.chosen) == [true, true, false] && setup.batches.map(\.state) == [.done] && setup.batches[0].needsYou == 2)
         let done = try read("photo-done", as: PhotoAnswer.self)
-        #expect(done.planned.map(\.key) == ["p1"] && done.needsYou.map(\.key) == ["p2", "p3"] && done.canUndo && done.goneOut == 0)
+        #expect(done.planned.map(\.key) == ["p2", "p3", "p4"] && done.needsYou.map(\.key) == ["p1", "p5"] && done.canUndo && done.goneOut == 0)
+        #expect(done.needsYou.map { $0.held?.question } == [false, true])
+        let undone = try read("photo-undone", as: PhotoAnswer.self)
+        #expect(undone.state == .undone && undone.gone == 0 && !undone.canUndo)
         #expect(try read("photo-writing", as: PhotoAnswer.self).state == .writing)
         let off: PhotoSetup = try API.read(Data(#"{"on":false}"#.utf8))
         #expect(!off.on)
@@ -272,7 +275,7 @@ struct PhotoTests {
     }
 
     @Test func whatTheBusinessDoesIsAskedWhenItIsntKnown() async throws {
-        server.set { $0.about = #""""# }
+        server.set { $0.about = #"{"question":"What does your business do?","max":300}"# }
         let desk = await desk()
         let id = try await ready(desk)
         #expect(desk[id].map(desk.missing) == .about)

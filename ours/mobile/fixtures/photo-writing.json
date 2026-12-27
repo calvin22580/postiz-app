@@ -1,8 +1,12 @@
 {
-  "id": "b-new",
+  "id": "a23516d0-9b1e-4634-aafd-df2d8adb2d04",
+  "organizationId": "abe3f787-03e9-4ae1-ba22-38f6d5e89ba3",
   "state": "writing",
   "reason": null,
-  "photos": 3,
+  "demo": false,
+  "photos": 5,
+  "startedAt": "2026-12-27T13:00:44.064Z",
+  "finishedAt": null,
   "first": null,
   "posts": []
 }
