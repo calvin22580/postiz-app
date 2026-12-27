@@ -83,6 +83,7 @@ import { FailedPostName, PhoneMonthPostName, cardAction } from '@gitroom/fronten
 import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
 import { RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
 import { useLabelledChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
+import { CardChannel, useCardChannel } from '@gitroom/frontend/ours/calendar/card.channel'; // OURS (2026-12-27): List and Day name the channel
 
 // Extend dayjs with necessary plugins
 extend(isSameOrAfter);
@@ -1281,6 +1282,7 @@ export const CalendarItem: FC<{
   const brandMark = isBrandMark(post.integration?.providerIdentifier);
   const reconnectSuggested = useReconnectSuggested('calendar');
   const channel = useLabelledChannel(integrations, post.integration?.id); // OURS (2026-12-21): the card and its actions name the channel apart from one of the same name, over all channels (QA R09-001)
+  const cardChannel = useCardChannel(display, channel?.name); // OURS (2026-12-27)
   const canReconnect = !!suggestedFeatures('calendar', channel).length;
   const showCreationMethodBadge =
     user?.impersonate &&
@@ -1546,13 +1548,14 @@ export const CalendarItem: FC<{
             {assistant && <span className="text-[12px]">Open editor to move</span>}
           </div>
             {/* OURS (2026-12-15): keep a full preview line inside the highlight below the Sandbox badge. (2026-12-22): and below the repeat marker. */}
-            <div className={clsx('w-full relative', (assistant || (showTime && showsRepeat(post.intervalInDays, state))) && 'min-h-[1lh]')}>
+            <div className={clsx('w-full relative', (assistant || cardChannel || (showTime && showsRepeat(post.intervalInDays, state))) && 'min-h-[1lh]')}>
               <div className="absolute top-0 start-0 w-full text-ellipsis break-words line-clamp-1 text-start">
                 {/* OURS (2026-12-21): a gap between lines, so "unit 2" and "10 mugs left" never read "unit 210" */}
                 {calendarCardText(post.content) ||
                   t('no_content', 'no content')}
               </div>
             </div>
+            <CardChannel name={cardChannel} />{/* OURS (2026-12-27): which of several channels this is */}
         </div>
         {showTime && (
           <div
