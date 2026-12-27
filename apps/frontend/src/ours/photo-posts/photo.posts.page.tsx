@@ -6,8 +6,6 @@
 // waits under "Needs you".
 import { FC, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import { extend } from 'dayjs';
-import isoWeek from 'dayjs/plugin/isoWeek';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { getTimezone, newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
@@ -33,8 +31,6 @@ import {
   usePickedPhotos,
 } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-
-extend(isoWeek);
 
 const EVERY: Record<number, string> = { 1: 'A post a day', 2: 'A post every other day', 7: 'A post a week' };
 const textLink = clsx('rounded-[4px] underline underline-offset-4 disabled:opacity-60', focusRing);
@@ -70,12 +66,6 @@ const whenEach = (channels: PhotoBatchPost['channels']) => {
     })
     .join(', ');
 };
-// the week of the calendar a post is in
-const weekOf = (date: string) => {
-  const day = newDayjs(date);
-  return `/launches?display=week&startDate=${day.startOf('isoWeek').format('YYYY-MM-DD')}&endDate=${day.endOf('isoWeek').format('YYYY-MM-DD')}`;
-};
-
 const ChannelIcon: FC<{ identifier: string; name: string }> = ({ identifier, name }) => (
   <img src={`/icons/platforms/${identifier}.png`} alt={platformName(identifier) || name} title={name} className="h-[24px] w-[24px] shrink-0 rounded-[6px]" />
 );
@@ -568,7 +558,7 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
   const everyone = [...scheduled, ...Object.values(later).flat()];
   const held = batch.posts.filter((p) => p.held && !p.held.unused);
   const unused = batch.posts.filter((p) => p.held?.unused);
-  const waiting = everyone.flatMap((p) => p.channels.flatMap((c) => (c.state === 'scheduled' && c.date ? [c.date] : []))).sort();
+  const waiting = everyone.filter((p) => p.channels.some((c) => c.state === 'scheduled'));
   const places = platformsOf(everyone);
   const undoAll = async () => {
     setBusy(true);
@@ -622,7 +612,8 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
       {error && <Problem>{error}</Problem>}
       <div className="flex flex-wrap items-center justify-between gap-[16px] text-[15px]">
         {waiting.length > 0 ? (
-          <Link href={weekOf(waiting[0])} className={textLink}>
+          // the list shows what is still to go out, where today's page is empty
+          <Link href="/launches?display=list" className={textLink}>
             Change one in your calendar
           </Link>
         ) : (

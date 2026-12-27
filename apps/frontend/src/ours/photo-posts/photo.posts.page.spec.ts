@@ -353,9 +353,7 @@ describe('the batch', () => {
     show();
     const shown = await screen.findByTestId('photo-posts-post');
     expect(shown.textContent).toContain('Wed 30 Dec, 12:30 on Facebook, 18:30 on Instagram');
-    expect(screen.getByText('Change one in your calendar').getAttribute('href')).toBe(
-      '/launches?display=week&startDate=2026-12-28&endDate=2027-01-03'
-    );
+    expect(screen.getByText('Change one in your calendar').getAttribute('href')).toBe('/launches?display=list');
   });
 
   it('says that AI wrote each post, but not for examples', async () => {
