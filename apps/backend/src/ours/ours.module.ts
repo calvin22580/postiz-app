@@ -40,6 +40,9 @@ import { SignOffGuard } from '@gitroom/backend/ours/sign.off.guard';
 import { SignOffController } from '@gitroom/backend/ours/sign.off.controller';
 import { SignOffService } from '@gitroom/nestjs-libraries/ours/sign-off/sign.off.service';
 import { SignOffRepository } from '@gitroom/nestjs-libraries/ours/sign-off/sign.off.repository';
+import { UnfinishedChannelController } from '@gitroom/backend/ours/unfinished.channel.controller';
+import { UnfinishedChannelService } from '@gitroom/nestjs-libraries/ours/channels/unfinished.channel.service';
+import { UnfinishedChannelRepository } from '@gitroom/nestjs-libraries/ours/channels/unfinished.channel.repository';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
@@ -107,6 +110,7 @@ const authenticatedController = [
   PhotosController,
   TeamInvitesController,
   SignOffController,
+  UnfinishedChannelController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
@@ -187,6 +191,9 @@ const publicController = [
     // The owner's yes before a team member's post goes out. Off unless OURS_SIGN_OFF=true
     SignOffService,
     SignOffRepository,
+    // Removing a channel nobody finished connecting, whatever that setting says
+    UnfinishedChannelService,
+    UnfinishedChannelRepository,
     HealthService,
     HealthRepository,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"
