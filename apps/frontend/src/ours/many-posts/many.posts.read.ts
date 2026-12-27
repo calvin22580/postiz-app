@@ -117,7 +117,7 @@ export const readWhen = (text: string, monthFirst: boolean, today: string) => {
   if (time) return { date: '', time };
   const date = readDate(value.replace(/,$/, ''), monthFirst, today);
   if (date) return { date, time: '' };
-  const both = /^(.+?),?(?:\s+at)?\s+(\d{1,2}(?:[:.]\d{2}){0,2}\s*(?:[ap]\.?m?\.?)?|noon|midday)$/i.exec(value);
+  const both = /^(.+?),?(?:\s+(?:at|[–—-]))?\s+(\d{1,2}(?:[:.]\d{2}){0,2}\s*(?:[ap]\.?m?\.?)?|noon|midday)$/i.exec(value);
   const [first, last] = both ? [readDate(both[1], monthFirst, today), readTime(both[2])] : [null, null];
   return first && last ? { date: first, time: last } : null;
 };
@@ -383,7 +383,8 @@ const headOf = (line: string, monthFirst: boolean, today: string) => {
   // the longest start of it that says when
   const whenIn = (words: string) => {
     for (let cut = Math.min(words.length, 40); cut > 0; cut--) {
-      if (cut < words.length && !/[:,|()–—-]/.test(words[cut])) continue;
+      // "31 December - 12:00pm" isn't the year 12
+      if (cut < words.length && (!/[:,|()–—-]/.test(words[cut]) || /^\d:\d/.test(words.slice(cut - 1)))) continue;
       const when = readWhen(words.slice(0, cut).replace(BETWEEN, '').replace(/\s+(?:gmt|bst|uk time)$/i, ''), monthFirst, today);
       if (when) return { ...when, words: words.slice(cut) };
     }
