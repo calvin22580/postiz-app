@@ -65,14 +65,15 @@ test('an owner buys credits, changes the monthly limit and keeps what they paid 
   await expect(card.getByTestId('credits-left')).toHaveText('1,600 left');
   expect(await query(`select credits, minor from ours_credit_purchase where "organizationId" = $1`, [orgId])).toEqual([{ credits: 1000, minor: 1000 }]);
 
-  // a declined card buys nothing
+  // a declined card buys nothing: Stripe's page opens to pay another way
+  await page.route('https://invoice.stripe.com/**', (route) => route.fulfill({ contentType: 'text/html', body: '<h1>Stand-in for Stripe</h1>' }));
   await card.getByTestId('credits-buy-open').click();
   await card.getByTestId('credits-pack-500').click();
   await card.getByTestId('credits-buy-confirm').click();
-  await expect(card.getByTestId('credits-message')).toContainText('Your card couldn’t be charged, so you haven’t bought any credits.');
+  await page.waitForURL('https://invoice.stripe.com/**');
+  await page.goto('/plan');
   await expect(card.getByTestId('credits-left')).toHaveText('1,600 left');
   await shoot(page, '4-declined');
-  await card.getByTestId('credits-buy-close').click();
 
   // the monthly limit holds, and can be changed
   await card.getByTestId('credits-limit-change').click();

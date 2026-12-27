@@ -963,6 +963,16 @@ describe('buying credits', () => {
     expect(await why(subscription.buyCredits(org, true, 'credits_500', 'card:visa:4242', org))).toContain('check your credits before you try again');
   });
 
+  // what Autumn's test side answers for a saved card that declines (27/12/2026)
+  it('opens the unpaid invoice’s page when a saved card is declined', async () => {
+    const { subscription, topUps } = service();
+    const page = 'https://invoice.stripe.com/i/acct_1/test_1';
+    request.mockResolvedValueOnce(reply(paying())).mockResolvedValueOnce(reply(paying()))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: page, required_action: { code: 'payment_failed', reason: 'Your card was declined.' } }));
+    expect(await subscription.buyCredits(org, true, 'credits_500', 'card:visa:4242', org)).toMatchObject({ redirect: page });
+    expect(topUps.buying).toHaveBeenCalled();
+  });
+
   it('still shows the plan when credits can’t be added yet', async () => {
     const { subscription, topUps } = service();
     topUps.record.mockRejectedValue(new Error('db down'));

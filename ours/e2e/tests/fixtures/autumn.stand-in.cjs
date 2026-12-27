@@ -44,7 +44,8 @@ const buy = (id, planId) => {
     status: 'open', hosted_invoice_url: 'https://invoice.stripe.com/i/test',
   };
   customer(id).invoices.push(invoice);
-  if (credits === 500) return { customer_id: id, payment_url: null, required_action: { code: 'payment_failed' } };
+  // declined, as Autumn's test side answered on 27/12/2026: the unpaid invoice's page to pay on instead
+  if (credits === 500) return { customer_id: id, payment_url: invoice.hosted_invoice_url, required_action: { code: 'payment_failed' } };
   if (credits === 2500) {
     invoice.paidFrom = Date.now() + 8000;
     return { customer_id: id, payment_url: 'https://checkout.stripe.com/c/pay/test' };
