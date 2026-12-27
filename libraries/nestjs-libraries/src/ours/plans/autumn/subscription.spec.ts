@@ -266,7 +266,9 @@ describe('AutumnSubscription changes', () => {
   it('starts no trial from a page opened before the limit on posts was shown on it', async () => {
     const { subscription, repository } = service();
     request.mockImplementation(async () => reply(customer()));
-    await expect(subscription.start(org, true, null, true, 'GB', '20/12/2026 27/12/2026')).rejects.toMatchObject({ status: 409 });
+    await expect(subscription.start(org, true, null, true, 'GB', '20/12/2026 27/12/2026')).rejects.toMatchObject({
+      status: 409, message: expect.stringContaining('What you can start has changed'),
+    });
     expect(repository.saveTrialPosts).not.toHaveBeenCalled();
     expect(calls().map((c) => c.method)).not.toContain('billing.attach');
   });
@@ -281,8 +283,9 @@ describe('AutumnSubscription changes', () => {
     request.mockRejectedValue(new Error('away'));
     expect(await subscription.overview(org, false)).toMatchObject({ current: false, trialPosts: { used: 12, limit: 150 } });
     // one from before the limit, and a paid plan
+    request.mockImplementation(async () => reply(customer([standard()])));
     for (const over of [{ trialPostsPerChannel: null }, { status: 'active', trialEndsAt: null }]) {
-      expect((await service({ ...running, ...over }).subscription.overview(org, false)).trialPosts).toBeNull();
+      expect(await service({ ...running, ...over }).subscription.overview(org, false)).toMatchObject({ current: true, trialPosts: null });
     }
   });
 

@@ -329,6 +329,20 @@ describe('CalendarService with Autumn', () => {
     posts: [{ integration: { id: 'c1' }, group: 'g1', settings: {}, value: [{ id: 'v1', content: 'Hi', image: [] }] }],
   });
 
+  // OURS (2026-12-27): the limit in a free trial needs room for all of them
+  it('claims each channel of one request with the places it already holds, and saves none when one is refused', async () => {
+    const { service, posts, plans } = make();
+    const one = body('schedule');
+    const three = { ...one, posts: ['c1', 'c2', 'c3'].map((id, i) => ({ ...one.posts[0], integration: { id }, value: [{ id: `v${i}`, content: 'Hi', image: [] as [] }] })) };
+    plans.claim.mockImplementation(async (_org: string, _metric: string, _now: unknown, held: number) => {
+      if (held >= 2) throw new HttpException('all used', PLAN_LIMIT_STATUS);
+      return { ...ticket };
+    });
+    expect(await refusal(service.createPost(org, three as never))).toContain('enough scheduled posts left for all these channels');
+    expect(plans.claim.mock.calls.map((call) => call[3])).toEqual([0, 1, 2]);
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
   it('hands the ticket’s count to the save of a new post, and never claims for a draft', async () => {
     const { service, calendar, plans } = make();
     await service.createPost(org, body('schedule') as never);

@@ -255,7 +255,11 @@ export class AutumnSubscription {
         const method = savedMethod(customer);
         if (plan.status === 'none') {
           const now = new Date();
-          if (dates !== agreedDates(now, trial ? trialEnds(now) : null, TRIAL_POSTS_PER_CHANNEL)) throw refused(DATES_CHANGED);
+          const ends = trial ? trialEnds(now) : null;
+          if (dates !== agreedDates(now, ends, TRIAL_POSTS_PER_CHANNEL)) {
+            // the same days, but not the limit on posts a trial has now
+            throw refused(dates === agreedDates(now, ends) ? OFFER_CHANGED : DATES_CHANGED);
+          }
           if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
           // several saved and none the default: the screen named none, and
           // Autumn might charge one of them

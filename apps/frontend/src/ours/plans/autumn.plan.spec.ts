@@ -23,7 +23,7 @@ vi.mock('next/navigation', () => ({
 const plan = (overrides: Partial<AutumnPlan> = {}): AutumnPlan => ({
   organizationId: 'a', mode: 'autumn', canManage: true, testPayments: true, status: 'trialing', current: true,
   ending: overrides.status === 'canceling', salesOpen: true, paysWith: null,
-  trialEndsAt: '2027-01-03', periodEnd: '2027-01-03', trialUsed: true, trialElsewhere: false, trialOffer: null, trialCharges: true,
+  trialEndsAt: '2027-01-03', periodEnd: '2027-01-03', trialUsed: true, trialElsewhere: false, trialOffer: null, trialCharges: true, trialPosts: null,
   agreement: {
     dates: '20/12/2026',
     key: ['Your first payment of £29 is taken on 03/01/2027.'],
@@ -618,7 +618,7 @@ describe('Autumn plan screen', () => {
   });
 
   it('still reads a plan from a server that isn’t on this version yet', async () => {
-    const { offers: _o, interval: _i, next: _n, planName: _p, refundMinor: _r, ...older } = plan({ ...paying, refundUntil: '2027-01-17' });
+    const { offers: _o, interval: _i, next: _n, planName: _p, refundMinor: _r, trialPosts: _t, ...older } = plan({ ...paying, refundUntil: '2027-01-17' });
     request.mockResolvedValueOnce(reply(older));
     confirm.mockResolvedValueOnce(false);
     mount();
