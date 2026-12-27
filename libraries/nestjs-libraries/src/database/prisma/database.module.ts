@@ -1,4 +1,6 @@
 import { TrialChannelService } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.service'; // OURS (2026-12-14): self-service channel access
+import { PhoneRepository } from '@gitroom/nestjs-libraries/ours/phone/phone.repository'; // OURS (2026-12-27): notifications on phones
+import { PhoneService } from '@gitroom/nestjs-libraries/ours/phone/phone.service'; // OURS (2026-12-27): notifications on phones
 import { TrialChannelRepository } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.repository'; // OURS (2026-12-14): self-service channel access
 import { Global, Module } from '@nestjs/common';
 import { PrismaRepository, PrismaService, PrismaTransaction } from './prisma.service';
@@ -81,6 +83,7 @@ import { AdminStatsService } from '@gitroom/nestjs-libraries/database/prisma/adm
     SubscriptionRepository,
     NotificationService,
     NotificationsRepository,
+    PhoneRepository, PhoneService, // OURS (2026-12-27): notifications on phones
     WebhooksRepository,
     WebhooksService,
     TrialChannelRepository, TrialChannelService, // OURS (2026-12-14): self-service channel access

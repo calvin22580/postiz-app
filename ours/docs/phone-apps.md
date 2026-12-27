@@ -1,0 +1,100 @@
+# The iPhone and Android apps
+
+Two native apps for an owner's phone: SwiftUI (`ours/mobile/ios`) and Kotlin with Jetpack Compose (`ours/mobile/android`). They plan posts, write and schedule new ones with photos and videos from the phone, approve posts that are waiting, and say when a post has gone out or didn't. Started 27/12/2026. Off until `OURS_PHONE_APPS=true`, and not in any store.
+
+This page is the contract both apps are built against. Change it first, then both apps.
+
+## The server side
+
+The apps use the calendar's own routes, so every rule the website has (plans, limits, approval, sending once) holds for them too. We add three routes, all signed in:
+
+| Route | Answer |
+|---|---|
+| `GET /ours/phone` | `{"on":false}` while off. Otherwise `oldest` (the oldest app version still allowed), `timezone`, `notifications` (`{iphone, android}`: whether they can be sent at all) and `channels` (below) |
+| `POST /ours/phone/notifications` | Body `{token, platform: "IPHONE" \| "ANDROID", development?, onSuccess, onFail, onInfo}`. Saves this phone, or changes its choices. Send it after signing in, whenever the token or a choice changes, and once each time the app opens |
+| `POST /ours/phone/notifications/stop` | Body `{token}`. Before signing out. Works while the apps are switched off |
+
+`channels` (`ours/phone/phone.channels.ts`) says, for each kind of channel (`providers`), what the "new post" screen asks for: `maxMedia`, `needsMedia`, `video` (`mixed`, `alone`, `none`, `only`), the `settings` a new post starts with, and the `fields` to show (`choice`, `switch`, `text`, `list`). A channel whose kind isn't listed is written for on the website: the app shows it, with a link. Nothing in either app may be written for one platform by name.
+
+Settings:
+
+| Variable | Meaning |
+|---|---|
+| `OURS_PHONE_APPS` | `true` switches everything above on |
+| `OURS_PHONE_APPS_OLDEST` | default `1.0.0`. Older apps ask for an update |
+| `OURS_APPLE_PUSH_KEY`, `OURS_APPLE_PUSH_KEY_ID`, `OURS_APPLE_TEAM_ID`, `OURS_IPHONE_APP_ID` | Apple's notifications. All four, or none are sent. The key is a secret |
+| `OURS_GOOGLE_PUSH_ACCOUNT` | Google's notifications: the JSON of a service account that may only send messages. A secret |
+
+Before switching on: privacy words about notifications (Apple and Google carry each notice's text, which can hold the first words of a post), and a database push for the new table `ours_phone`.
+
+### Notifications
+
+Every notice in the app's bell also goes to the phones of the people in that business, as far as each phone's choices allow (`NotificationService.inAppNotification` → `PhoneService.notify`). It is sent straight to Apple and Google. A push service that is slow or down never holds up a post. A phone hears nothing after signing out, after the person leaves the business, after a new password until they sign in again, and once its account is deleted.
+
+What arrives: a title, a short text without web addresses, and `type` (`success`, `fail`, `info`) and `organizationId`. Apple gets the last two beside `aps`, Google in `data`. Tapping it switches to that business and opens: `success` → Queue, "Sent"; `fail` → Queue, "Needs attention"; `info` → Notifications. On Android the channel ids are the three types.
+
+## Signing in
+
+1. `POST /auth/login` with `{provider: "LOCAL", email, password}`. The session token is the `auth` cookie of the answer (`Set-Cookie: auth=…`). Keep it in the Keychain or the Keystore, and nowhere else. Turn the HTTP client's own cookies off.
+2. Every call sends it as the header `auth`, and the chosen business as `showorg`.
+3. `401`, or an answer with a `logout` header, means signed out: forget the token, keep unsent drafts, show the sign-in screen. `403` with `reload: true` means the business is no longer theirs: forget `showorg` and load again.
+4. A wrong email or password is `400` with a plain-text reason, which is shown as it is. Too many attempts is `429`.
+
+Never log the token, nor the answer of `/user/self`, which holds an API key.
+
+## The calendar's routes the apps use
+
+Times are UTC. A date without a zone is UTC. Show them in the phone's own time zone, 24-hour clock, DD/MM/YYYY.
+
+| For | Route |
+|---|---|
+| Who am I | `GET /user/self`, `GET /user/organizations` |
+| Channels | `GET /integrations/list` |
+| Calendar | `GET /posts?startDate&endDate` (short keys, `libraries/helpers/src/utils/posts.list.minify.ts`) |
+| Queue, drafts, sent | `GET /posts/list?page&limit&state=scheduled\|draft\|published\|all` |
+| One post | `GET /posts/group/:group` |
+| Free time | `GET /posts/find-slot`, `/posts/find-slot/:channel` |
+| Check before saving | `POST /posts/valid` |
+| Save | `POST /posts` |
+| Move | `PUT /posts/:id/date` |
+| Delete | `DELETE /posts/:group` |
+| Photos and videos | `POST /media/upload-simple` (form field `file`), `GET /media?page` |
+| A channel's own list | `POST /integrations/function` |
+| Bell | `GET /notifications`, `GET /notifications/list` (this marks them as read) |
+| Results | `GET /ours/performance`, `GET /analytics/:channel?date=` |
+| Waiting for approval | `GET /ours/connector` (`waiting`: drafts from an AI assistant), `GET /ours/captions` (the week of written posts) |
+| Plan | `GET /ours/plan` |
+
+Uploads: PNG, JPEG, GIF, WebP and MP4 only. The phone turns HEIC into JPEG and MOV into H.264 MP4 before it uploads, and removes where a photo was taken.
+
+### Saving a post, once
+
+As on the website (`apps/frontend/src/ours/calendar/calendar.save.ts`):
+
+```json
+{
+  "type": "schedule", "shortLink": false, "tags": [], "date": "2026-12-30T09:00:00",
+  "posts": [{
+    "integration": {"id": "…"}, "group": "…",
+    "settings": {"__type": "<identifier>", "…": "from channels.settings and the fields"},
+    "value": [{"content": "<p>…</p>", "delay": 0, "image": [{"id": "…", "path": "…"}]}],
+    "calendarSaveId": "<a new lowercase UUID v4 for each channel, made when the editor opens>",
+    "calendarVersion": "<only when changing a post: the newest updatedAt it was loaded with>"
+  }]
+}
+```
+
+- `type`: `draft`, `schedule`, `now`, or `update` for a change that keeps the post's state.
+- The owner's text is escaped (`&`, `<`, `>`) and each line becomes a `<p>`. A post that comes back with anything else in it (bold, lists, mentions) is opened on the website instead, so nothing is lost.
+- When an existing post is changed, its loaded `settings`, `group` and part ids go back as they were, except for the fields the owner changed.
+- **An answer that never came is not a failure.** Keep the same `calendarSaveId`s and try again: the server saves each only once. `409` with `calendarAlreadySaved` and the ids in `savedIntegrationIds` means it had worked. `409` with `calendarStale` means someone changed the post since: load it again and say so. `400` or `403` with `calendarRefused` means nothing was saved: show the reason. Only then, or after success, make new ids.
+- "Post now" always asks first, and names the channels.
+- A post an AI assistant wrote can't be moved with `PUT /posts/:id/date` (`409`): it needs approving in the editor, with the whole text on screen.
+
+## The rules for both apps
+
+- No sign-up, prices or links to buy anything in the app. It says "Use the account you made on kanosena.com". Deleting the account opens the website's own page.
+- Nothing goes out without the owner pressing Schedule, Approve or Post now on that post.
+- Sandbox posts are always labelled "Test channel, not a real post".
+- What the owner has written is kept on the phone until it is saved, whatever happens to the connection or the app.
+- British English in one strings file per app, so other languages can follow.

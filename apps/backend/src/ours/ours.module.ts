@@ -69,6 +69,7 @@ import { PhotosController } from '@gitroom/backend/ours/photos.controller';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { PhotoRepository } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
+import { PhoneController } from '@gitroom/backend/ours/phone.controller';
 import { OwnerInviteAdminController, OwnerRegistrationController } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { OwnerInviteService } from '@gitroom/backend/ours/owner-invite/owner.invite.service';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
@@ -101,6 +102,7 @@ const authenticatedController = [
   ConnectorController,
   FirstWeekController,
   PhotosController,
+  PhoneController,
   TeamInvitesController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];

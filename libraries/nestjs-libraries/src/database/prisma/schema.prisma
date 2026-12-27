@@ -3137,3 +3137,32 @@ model OursInvitedAccount {
   @@index([leftAt])
   @@map("ours_invited_account")
 }
+
+// OURS (2026-12-27): a phone signed in to our iPhone or Android app, for
+// notifications (ours/phone, OURS_PHONE_APPS). It belongs to a person: which
+// businesses it hears from follows their memberships. Deleted on signing out,
+// with the account, and when Apple or Google say the app is gone.
+enum OursPhonePlatform {
+  IPHONE
+  ANDROID
+}
+
+model OursPhone {
+  id          String            @id @default(uuid())
+  userId      String
+  platform    OursPhonePlatform
+  // the phone's address at Apple's or Google's push service
+  token       String            @unique
+  // an app built on a developer's Mac, which Apple keeps apart
+  development Boolean           @default(false)
+  // which notices it wants, as the email choices on the account
+  onSuccess   Boolean           @default(true)
+  onFail      Boolean           @default(true)
+  onInfo      Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  // when the app last checked in
+  seenAt      DateTime          @default(now())
+
+  @@index([userId])
+  @@map("ours_phone")
+}

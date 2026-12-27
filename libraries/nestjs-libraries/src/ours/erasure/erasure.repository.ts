@@ -75,6 +75,7 @@ export class ErasureRepository {
       | 'clipping'
       | 'clippingClip'
       | 'oAuthApp'
+      | 'user'
     >,
     private _ours: PrismaRepository<
       | 'oursBusinessProfile'
@@ -96,6 +97,7 @@ export class ErasureRepository {
       | 'oursTeamInvite'
       | 'oursAutumnCustomer'
       | 'oursUsageCounter'
+      | 'oursPhone'
     >
   ) {}
 
@@ -336,6 +338,17 @@ export class ErasureRepository {
       select: { id: true },
     });
     return !!deleted;
+  }
+
+  // The phones of deleted accounts. They belong to people, not to a business,
+  // and an account can be deleted while its business goes on.
+  async erasePhones() {
+    const phones = await this._ours.model.oursPhone.findMany({ distinct: ['userId'], select: { userId: true } });
+    if (!phones.length) return;
+    const gone = await this._upstream.model.user.findMany({
+      where: { id: { in: phones.map(({ userId }) => userId) }, deletedAt: { not: null } }, select: { id: true },
+    });
+    if (gone.length) await this._ours.model.oursPhone.deleteMany({ where: { userId: { in: gone.map(({ id }) => id) } } });
   }
 
   // Only call for an organisation isDeletedOrganisation confirmed.

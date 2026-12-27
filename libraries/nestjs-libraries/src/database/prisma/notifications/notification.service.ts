@@ -4,6 +4,7 @@ import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { OrganizationRepository } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.repository';
 import { TemporalService } from 'nestjs-temporal-core';
 import { TypedSearchAttributes } from '@temporalio/common';
+import { PhoneService } from '@gitroom/nestjs-libraries/ours/phone/phone.service'; // OURS (2026-12-27)
 import { organizationId } from '@gitroom/nestjs-libraries/temporal/temporal.search.attribute';
 
 export type NotificationType = 'success' | 'fail' | 'info';
@@ -14,7 +15,8 @@ export class NotificationService {
     private _notificationRepository: NotificationsRepository,
     private _emailService: EmailService,
     private _organizationRepository: OrganizationRepository,
-    private _temporalService: TemporalService
+    private _temporalService: TemporalService,
+    private _phoneService: PhoneService // OURS (2026-12-27)
   ) {}
 
   getMainPageCount(organizationId: string, userId: string) {
@@ -47,6 +49,7 @@ export class NotificationService {
     type: NotificationType = 'success'
   ) {
     await this._notificationRepository.createNotification(orgId, message);
+    this._phoneService.notify(orgId, subject, message, type); // OURS (2026-12-27): our phone apps, never waited for
     if (!sendEmail) {
       return;
     }

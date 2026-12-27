@@ -88,6 +88,9 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
         await this.sweepOrganisations();
       }
       await this.sweepChannels(orgId);
+      if (!orgId) {
+        await this._repository.erasePhones();
+      }
     } catch (e) {
       this._logger.error(`Erasure sweep failed: ${(e as Error)?.message}`);
     }

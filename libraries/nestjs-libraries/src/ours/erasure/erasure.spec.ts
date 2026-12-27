@@ -95,6 +95,7 @@ const fakeRepository = (state: {
         new Set(paths.filter((p) => (state.usedElsewhere || []).includes(p)))
       ),
       eraseChannel: vi.fn(async () => undefined),
+      erasePhones: vi.fn(async () => undefined),
     },
   };
 };
