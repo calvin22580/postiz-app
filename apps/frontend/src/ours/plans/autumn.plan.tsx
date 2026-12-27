@@ -311,7 +311,12 @@ const CurrentPlan: FC<{
         <div className="flex flex-col gap-[4px]">
           <span className="text-[13px] text-textItemBlur">Your plan</span>
           <h2 className="text-[20px] font-[600]" data-testid="plan-current-name" data-status={status}>
-            {noPlan
+            {/* a new owner is about to start one, not missing one */}
+            {status === 'none' && canStart && data.trialOffer !== null && !confirming
+              ? `Start your ${data.trialOffer}-day free trial`
+              : status === 'setting-up' || confirming
+              ? 'Almost ready'
+              : noPlan
               ? 'No plan'
               : status === 'trialing' ? `${name}, free trial` : name}
           </h2>
@@ -584,12 +589,12 @@ export const AutumnPlanScreen: FC<{
                   ? 'We haven’t confirmed your payment yet. Please refresh in a minute or get in touch before paying again.'
                   : 'Thank you. We’re setting up your plan, which takes a moment.'}
               {data.status === 'trialing' && (
-                <>
-                  {' '}
-                  <a href="/launches?onboarding=true" className="underline" data-testid="plan-connect-channel">
-                    Connect your first channel
-                  </a>
-                </>
+                <a
+                  href="/launches?onboarding=true" data-testid="plan-connect-channel"
+                  className="mt-[12px] flex min-h-[44px] w-fit items-center rounded-[10px] bg-btnPrimary px-[22px] text-[15px] font-[600] text-white focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2 mobile:w-full mobile:justify-center"
+                >
+                  Connect your first channel
+                </a>
               )}
             </Notice>
           )}

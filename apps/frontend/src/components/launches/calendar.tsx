@@ -84,7 +84,6 @@ import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note
 import { RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
 import { WeekMorning } from '@gitroom/frontend/ours/calendar/week.morning'; // OURS (2026-12-24): Week opens on the morning
 import { EmptyDay } from '@gitroom/frontend/ours/calendar/empty.day'; // OURS (2026-12-27): Day says what to do when there is nothing to show
-import { onlyChannel } from '@gitroom/frontend/ours/editor/only.channel'; // OURS (2026-12-27): a new post opens with the only channel picked
 import { useLabelledChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 
 // Extend dayjs with necessary plugins
@@ -1041,7 +1040,6 @@ export const CalendarColumn: FC<{
               : getDate
           }
           {...(set?.content ? { set: JSON.parse(set.content) } : {})}
-          {...onlyChannel(integrations, set)} // OURS (2026-12-27): the only channel is already picked
           reopenModal={() => ({})}
         />
       ),

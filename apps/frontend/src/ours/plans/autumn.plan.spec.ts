@@ -237,6 +237,24 @@ describe('Autumn plan screen', () => {
     expect(screen.getByTestId('plan-connect-channel').getAttribute('href')).toBe('/launches?onboarding=true');
   });
 
+  // OURS (2026-12-27): a new owner is about to start, not missing something
+  it('names the step a new owner is on, and says "No plan" only when that is what they need to know', async () => {
+    const heading = async (over: object, search = '') => {
+      session.search = search;
+      request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, ...over })));
+      mount();
+      const said = text(await screen.findByTestId('plan-current-name'));
+      cleanup();
+      return said;
+    };
+    expect(await heading({ trialOffer: 7 })).toBe('Start your 7-day free trial');
+    expect(await heading({ trialOffer: 7 }, 'checkout=success')).toBe('Almost ready');
+    expect(await heading({ status: 'setting-up' })).toBe('Almost ready');
+    expect(await heading({ trialOffer: null })).toBe('No plan');
+    expect(await heading({ trialOffer: 7, canManage: false })).toBe('No plan');
+    expect(await heading({ trialOffer: 7, salesOpen: false })).toBe('No plan');
+  });
+
   it('names the saved card on the button and sends it back, so only that card is charged', async () => {
     const saved = { paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' } };
     request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, periodEnd: null, ...saved })));
