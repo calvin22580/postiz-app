@@ -264,7 +264,7 @@ describe('AutumnCustomers', () => {
     const repository = fakeRepository();
     const outbox = new AutumnOutbox(repository as never);
     const notices = { changed: vi.fn().mockResolvedValue(undefined) };
-    const plans = { remindLateRefunds: vi.fn().mockResolvedValue(undefined), noteReview: vi.fn().mockResolvedValue(undefined) };
+    const plans = { remindLateRefunds: vi.fn().mockResolvedValue(undefined), closeRefunded: vi.fn().mockResolvedValue(undefined), noteReview: vi.fn().mockResolvedValue(undefined) };
     return { repository, notices, plans, customers: new AutumnCustomers(repository as never, outbox, notices as never, plans as never) };
   };
 
@@ -313,6 +313,10 @@ describe('AutumnCustomers', () => {
     await customers.sweep();
     expect(plans.remindLateRefunds).toHaveBeenCalledWith('autumn', new Date(now - 7 * day));
     plans.remindLateRefunds.mockRejectedValueOnce(new Error('database'));
+    await expect(customers.sweep()).resolves.toBeUndefined();
+    // and closes the ones that are finished, whatever happened to those
+    expect(plans.closeRefunded.mock.calls).toEqual([['autumn'], ['autumn']]);
+    plans.closeRefunded.mockRejectedValueOnce(new Error('database'));
     await expect(customers.sweep()).resolves.toBeUndefined();
   });
 
@@ -587,10 +591,18 @@ describe('AutumnRepository', () => {
     expect(reviews.count.mock.calls[0][0].where).toMatchObject({
       createdAt: { gte: at }, OR: [{ kind: 'dispute' }, { invoiceId: null }, { invoiceId: { notIn: ['in_first'] } }],
     });
-    // "Keep my plan" asks about every open entry
-    await repository.reversalHold('org-1');
-    expect(reviews.findMany).toHaveBeenCalledTimes(1);
-    expect(reviews.count.mock.calls[1][0].where).not.toHaveProperty('OR');
+    // "Keep my plan" and a change of plan also count what was noted before it, but
+    // never the refund of a payment they asked back on an earlier plan
+    await repository.reversalHold('org-1', at, true);
+    const { where } = reviews.count.mock.calls[1][0];
+    expect(where).not.toHaveProperty('createdAt');
+    expect(where).toMatchObject({
+      resolvedAt: null, kind: { in: ['refund', 'dispute'] }, OR: [{ kind: 'dispute' }, { invoiceId: null }, { invoiceId: { notIn: ['in_first'] } }],
+    });
+    // with no start known, every open entry
+    await repository.reversalHold('org-1', null, true);
+    expect(reviews.findMany).toHaveBeenCalledTimes(2);
+    expect(reviews.count.mock.calls[2][0].where).not.toHaveProperty('OR');
   });
 
   // a stand-in for the row: find reads it, and updateMany writes only where
