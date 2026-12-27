@@ -83,6 +83,7 @@ import { FailedPostName, PhoneMonthPostName, cardAction } from '@gitroom/fronten
 import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
 import { RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
 import { useLabelledChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
+import { useOtherChannels } from '@gitroom/frontend/ours/calendar/use.other.channels'; // OURS (2026-12-27)
 import { CardChannel, useCardChannel } from '@gitroom/frontend/ours/calendar/card.channel'; // OURS (2026-12-27): List and Day name the channel
 
 // Extend dayjs with necessary plugins
@@ -198,6 +199,7 @@ export const usePostActions = (
   const modal = useModals();
   const toaster = useToaster();
   const { integrations, reloadCalendarView } = useCalendar();
+  const otherChannels = useOtherChannels(); // OURS (2026-12-27): the same post's cards for other channels
 
   const mutate = useCallback(() => {
     reloadCalendarView();
@@ -310,8 +312,8 @@ export const usePostActions = (
         return;
       }
 
-      // OURS (2026-12-17, 2026-12-22): refresh even when cancellation is uncertain, and say why.
-      if (!await deleteCalendarPosts(fetch, [post], message => toaster.show(message, 'warning'), mutate, t)) return;
+      // OURS (2026-12-17, 2026-12-22): refresh even when cancellation is uncertain, and say why. (2026-12-27): asks about the post's other channels.
+      if (!await deleteCalendarPosts(fetch, await otherChannels.toDelete(post), message => toaster.show(message, 'warning'), mutate, t)) return;
 
       toaster.show(
         t('post_deleted_successfully', 'Post deleted successfully'),

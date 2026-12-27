@@ -11,6 +11,7 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
 import { useShownRefusals } from '@gitroom/frontend/ours/calendar/calendar.drop';
+import { useOtherChannels } from '@gitroom/frontend/ours/calendar/use.other.channels';
 import { cardHeld, CardHold, holdCards, holdUntilReloaded, subscribeHolds } from './calendar.hold';
 
 dayjs.extend(utc);
@@ -84,16 +85,19 @@ export async function refusedMove(response: Response, t: Translate) {
 // reload that brings that date back (a teammate moved it back) would look
 // unchanged, leave the card on the date it no longer has and refuse every
 // move of it; going to another week and back would show the old date too.
+// Once a waiting post has moved, its copies for other channels may follow
+// (use.other.channels.ts), each as a move of its own card.
 export function useCalendarMove() {
   const fetch = useShownRefusals(useFetch());
   const toaster = useToaster();
   const t = useT();
   const { reloadCalendarView } = useCalendar();
-  const latest = useRef({ fetch, toaster, t, reloadCalendarView });
+  const otherChannels = useOtherChannels();
+  const latest = useRef({ fetch, toaster, t, reloadCalendarView, otherChannels });
   useLayoutEffect(() => {
-    latest.current = { fetch, toaster, t, reloadCalendarView };
-  }, [fetch, toaster, t, reloadCalendarView]);
-  return useCallback((id: string, reloads: boolean, init: RequestInit) => holdCards([id], 'moving', async () => {
+    latest.current = { fetch, toaster, t, reloadCalendarView, otherChannels };
+  });
+  const move = useCallback((id: string, reloads: boolean, init: RequestInit) => holdCards([id], 'moving', async () => {
     const { fetch, toaster, t, reloadCalendarView } = latest.current;
     const response = await fetch(`/posts/${id}/date`, init);
     const message = await refusedMove(response, t);
@@ -103,4 +107,35 @@ export function useCalendarMove() {
     if (message !== undefined) toaster.show(message, 'warning');
     return response;
   }), []);
+  const moveOthers = useCallback(async ({ date, action, calendarCard }: { date: string; action: string; calendarCard?: Version }) => {
+    if (action !== 'schedule') return;
+    const others = await latest.current.otherChannels.toMove(calendarCard);
+    if (!others.length) return;
+    const left: typeof others = [];
+    for (const other of others) {
+      const [{ id, state, publishDate }] = other.posts;
+      const response = await move(id, true, {
+        method: 'PUT',
+        body: JSON.stringify({ date, action, ...calendarCardVersion({ group: other.group, state, publishDate }) }),
+      }).catch(() => undefined);
+      if (!response || response.status < 200 || response.status >= 300) left.push(other);
+    }
+    const { toaster, t, reloadCalendarView, otherChannels } = latest.current;
+    if (left.length) {
+      toaster.show(
+        t('ours_move_others_failed', 'We couldn’t move it for {{channels}}. Check its time in Calendar.', {
+          channels: otherChannels.names(left),
+          interpolation: { escapeValue: false },
+        }),
+        'warning'
+      );
+    }
+    reloadCalendarView();
+  }, [move]);
+  return useCallback(async (id: string, reloads: boolean, init: RequestInit) => {
+    const response = await move(id, reloads, init);
+    // the caller reloads the calendar first, without waiting for the answer
+    if (response.status >= 200 && response.status < 300) void moveOthers(JSON.parse(String(init.body)));
+    return response;
+  }, [move, moveOthers]);
 }

@@ -43,7 +43,10 @@ const says = (values: { content?: string | null; image?: unknown; delay?: number
     ])
   );
 
-const minute = (date?: Date | string) => dayjs.utc(date).format('YYYY-MM-DDTHH:mm');
+export const waits = ({ state, publishDate }: Pick<Opened['posts'][number], 'state' | 'publishDate'>) =>
+  state === 'DRAFT' || (state === 'QUEUE' && dayjs.utc(publishDate).isAfter(dayjs()));
+
+export const minute = (date?: Date | string) => dayjs.utc(date).format('YYYY-MM-DDTHH:mm');
 
 const compare = (opened: Opened[], written: Written[], date: string) =>
   written.flatMap((post) => {
@@ -62,7 +65,7 @@ const compare = (opened: Opened[], written: Written[], date: string) =>
         // a repeating post opens on one of its dates, not the one it began on
         moved: !first.intervalInDays && minute(post.date || date) !== time,
         // one that already went out, or failed, has nothing left to match
-        waits: first.state === 'DRAFT' || (first.state === 'QUEUE' && dayjs.utc(first.publishDate).isAfter(dayjs())),
+        waits: waits(first),
       },
     ];
   });
