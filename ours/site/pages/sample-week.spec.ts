@@ -128,6 +128,11 @@ it('shows all four plans, by the month and by the year, once they are on sale', 
   expect(home.querySelector('#pricing')!.textContent).not.toMatch(/One plan|towards the 5|up to 5 connected|team member/);
   expect(home.querySelector('#pricing')!.textContent).toContain('charged to your card automatically each month or year unless you cancel');
   expect(home.querySelector('#pricing')!.textContent).toContain('Each yearly renewal gets the same 14 days.');
+  // the sums above the cards are Standard's: 20 posts on its 5 accounts, and its price by the day
+  const [jobs, posts, day] = [...home.querySelectorAll('#worth .sums b')].map((b) => b.textContent!);
+  expect(Number(jobs)).toBe(Number(posts) * 5);
+  expect(day).toBe('£' + Math.round((29 * 12) / 365));
+  expect(home.querySelector('#worth')!.nextElementSibling!.id).toBe('pricing');
   const app = JSON.parse(home.querySelector('script[type="application/ld+json"]')!.textContent!)['@graph'][2];
   expect(app.offers).toMatchObject({ '@type': 'AggregateOffer', lowPrice: '29', highPrice: '99', priceCurrency: 'GBP', offerCount: 4 });
   const files = publicFiles().filter((file) => basename(file) === 'index.html');
