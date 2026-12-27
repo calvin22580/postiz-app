@@ -449,7 +449,14 @@ The connector lives in
   Old permissions are never remapped. Sign-in precedes tool discovery.
   Existing tool-bound read access stays valid for the same resource, membership
   and read tools. The one-use code and bearer bind the exact approved tools.
-  A change to those tools requires reconnection while the set differs.
+  A change to those tools requires reconnection while the set differs, with
+  one exception (22/12/2026): the look-ups in `connector.grant.ts` (`LOOKUPS`,
+  Discord channels and Pinterest boards). Switching one on or off leaves
+  existing connections working. Each keeps only the look-ups its owner
+  approved that are still on, and connecting again adds a new one. Connections
+  that an earlier look-up change cut off work again on the same terms, unless
+  they were disconnected. Never list a tool there that shares business facts,
+  saves, changes or deletes. Release this before switching on a look-up.
   Reload any open consent page after the upgrade or a competing approval.
   The consent screen shows the checked return address of a self-registered
   app or the address saved on any other app.
@@ -486,6 +493,7 @@ The connector lives in
   so existing connections keep working without reconnecting.
 - **Complete calendar previews.** `postsListTool` adds each post's
   `attachments` (path and alt text) and its `replies` in order.
+  `notShown` counts posts left out of a long answer, and `skip` reads on.
 - **Save drafts for calendar review.** `saveDraftsForReview` accepts
   several independent `socialPost` items. Each `postsAndComments` array must
   contain exactly one post. A reply anywhere rejects the entire request before
