@@ -135,7 +135,7 @@ export const platforms = [
     icon: 'telegram',
     note: 'You add our bot, @KanosenaBot, to a channel or group you run.',
     status: 'now',
-    sees: 'The name, ID, public username and picture of the channel or group you add our bot to.',
+    sees: 'The name, ID, public username and picture of the channel or group you add our bot to. In a group, also the Telegram ID of whoever posts the code, for up to an hour.',
     does: 'Publish the posts you approve there. While you connect, our bot looks for the code you post in the chat; we don’t keep other messages.',
   },
   {
