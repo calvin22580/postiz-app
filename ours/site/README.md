@@ -190,7 +190,8 @@ for the sentence about its API on `/connected-accounts/`.
 
 The names beside the trial buttons and in the comparison guides (“New accounts can’t
 connect …”) come from `LOOKED_FOR` in `company.mjs`, and each goes once new customers
-can connect it. `/start/chatgpt/` has its own words.
+can connect it. The accounts new customers *can* connect are still typed by hand in
+`compare.mjs`, so change those too. `/start/chatgpt/` has its own words.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
 add its logo, 160 pixels square, to `public/platforms/large/`. The small ones in

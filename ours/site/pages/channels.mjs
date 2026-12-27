@@ -22,7 +22,7 @@ export const examples = {
       ['Lead with the change', 'Choose Create Post and select your Page. Say who’s affected and when. Give a landmark someone can spot from the street. A regular Page post can be text only.'],
       ['Time the notice', 'Check the collection day and entrance with the shop. Pick a local time before customers set off. Check the Page, then choose Schedule.'],
     ],
-    tip: ['Two branches, two Pages?', 'Write the post once and tick both. Then open one Page’s own tab, choose Edit content and change the phone number there.'],
+    tip: ['Two branches, two Pages?', 'Write the post once and tick both. Then press one Page’s picture above the post, choose Edit content and change the words for that branch, such as its phone number.'],
   },
   instagram: {
     name: 'Instagram',
@@ -188,7 +188,7 @@ export function channelPage(platform, esc, accountsPath, more, available) {
       <div class="say">
         <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
         <p><a href="/?example=${icon}#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>${metaTools ? `
-        <p>With Kanosena you can plan months ahead, repeat a post every week and send one post to two Pages with different words on each. Only planning one Page and one Instagram account a few weeks ahead? See <a href="${SCHEDULE_PATH}">how to schedule your posts</a> with Meta’s free tools.</p>` : ''}
+        <p>With Kanosena you can plan months ahead, repeat a post every week and send one post to two Pages with different words on each. Only have one Page and one Instagram account? Meta’s free tools may be all you need: see <a href="${SCHEDULE_PATH}">how to schedule your posts</a>.</p>` : ''}
       </div>
     </div>
   </section>

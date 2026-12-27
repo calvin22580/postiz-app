@@ -86,7 +86,7 @@ it('says beside each trial button which accounts can’t be connected yet', () =
 it('answers the free question in under 60 words, and links the free guide', () => {
   const answer = (dir: string) => Array.from(page(dir).querySelectorAll('.faq details')).find((item) => item.textContent!.includes('do this for free'))!.querySelector('p')!;
   for (const dir of ['', 'start/facebook/', 'start/google/']) {
-    expect(answer(dir).textContent, dir).toMatch(/^Yes, for one Page and one Instagram account planned a few weeks ahead/);
+    expect(answer(dir).textContent, dir).toMatch(/^Yes\. Meta’s own Business Suite is free, and may be all you need for one Page and one Instagram account/);
     expect(answer(dir).textContent!.split(/\s+/).length, dir).toBeLessThan(60);
   }
   expect(answer('').querySelector('a')!.getAttribute('href')).toBe('/guides/schedule-facebook-and-instagram-posts/');

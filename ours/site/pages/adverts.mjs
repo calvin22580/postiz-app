@@ -22,7 +22,7 @@ export const START_PATH = '/start/';
 const PASTE = ['Write or paste your posts', 'Choose Create Post and tick the accounts it’s for. Type your words or paste them in, then add a photo.'];
 const CONNECT = ['Connect your accounts', 'In Calendar, choose Add Channel. You sign in with Facebook itself, so we never see your password.'];
 const TIME = ['Pick the times', 'Check the preview, choose a day and time, then Schedule (on a phone, press Post first). You can change or cancel a post until it goes out.'];
-const FREE = 'Yes, for one Page and one Instagram account planned a few weeks ahead, with Meta’s own Business Suite. With Kanosena you can schedule months ahead, send one post to two or more Pages with different words on each, and set a post to repeat every week. If a post fails, we normally email you.';
+const FREE = 'Yes. Meta’s own Business Suite is free, and may be all you need for one Page and one Instagram account. Kanosena is for when you want to plan months ahead, send one post to two or more Pages with different words on each, or set a post to repeat every week.';
 
 export const adverts = [
   {
@@ -31,7 +31,7 @@ export const adverts = [
     description: 'Write a week of Facebook and Instagram posts in one go, and Kanosena puts them out at the times you pick. For UK small businesses.',
     h1Html: 'Get next week’s posts <span class="hl">done today</span>',
     lede: 'Pick a few photos off your phone and write a line for each. Kanosena puts them on your Facebook Page and Instagram through the week, at the times you choose.',
-    steps: [CONNECT, PASTE, [TIME[0], `${TIME[1]} Something on every week? Set the post to repeat weekly until you stop it.`]],
+    steps: [CONNECT, PASTE, [TIME[0], `${TIME[1]} Something on every week? Set the post to repeat, and stop it whenever you like.`]],
     month: ['tradespeople', 'heating engineer'],
     examples: ['tradespeople', 'restaurants-and-cafes', 'hair-and-beauty-salons'],
   },
