@@ -9,7 +9,7 @@ export const CHECKED = '27/12/2026';
 export const guide = {
   path: BASICS_PATH + 'metricool-pricing-uk/',
   name: 'What Metricool costs in the UK',
-  short: 'Metricool’s plans in pounds, what the extras add, and what the free plan leaves out.',
+  short: 'Metricool’s plans in pounds, what the extras cost, and what the free plan leaves out.',
 };
 
 const priceOf = (tool, covers) => prices.find((p) => p.tool === tool && p.covers.startsWith(covers));
@@ -29,7 +29,7 @@ const ADVANCED = [
 const STARTER_DOLLARS = 25;
 const X = 10;
 const FREE_POSTS = 20;
-const APRIL = '1 April 2027';
+const APRIL = '01/04/2027';
 
 // A brand holds one account on each of these. X isn't here because it costs extra.
 const NETWORKS = ['Facebook', 'Instagram', 'Threads', 'Bluesky', 'LinkedIn', 'Pinterest', 'TikTok', 'YouTube', 'Google Business Profile'];
@@ -47,9 +47,11 @@ export const quotes = [
   { tool: 'Metricool', plan: 'Advanced', currency: '€', addsVat: false, sets: NETWORKS.length, xEach: X, note: NOTE, quote: (accounts) => smallest(ADVANCED, accounts) },
 ];
 
-const listed = (currency, amount) => `${inPounds(currency, amount)} (${currency}${amount} before VAT)`;
-const from = (amount) => `${inPounds('€', amount)} (from €${amount} before VAT)`;
-const withoutVat = (currency, amount) => '£' + Math.round(amount / RATES[currency]);
+// Metricool doesn't add VAT for UK buyers today, so its prices go into pounds without it
+// (`vat: 1` in compare.mjs). WITH_VAT is what Starter would cost if the law changes.
+const inEuros = (amount) => inPounds('€', amount, starter.vat);
+const listed = (amount) => `${inEuros(amount)} (€${amount})`;
+const WITH_VAT = inPounds('€', starter.monthly);
 
 const HELP = 'https://help.metricool.com/';
 const SOURCES = {
@@ -63,6 +65,7 @@ const SOURCES = {
   refunds: ['Metricool’s refund policy', HELP + 'metricool-refund-policy-0lrpo'],
   manage: ['Changing or cancelling a plan (Metricool)', HELP + 'how-to-manage-my-plan-in-metricool-uhija'],
   terms: ['Metricool’s terms', 'https://metricool.com/legal-terms/'],
+  meta: ['Meta Business Suite (Meta)', 'https://en-gb.facebook.com/business/tools/meta-business-suite'],
   buffer: ['Buffer pricing', 'https://buffer.com/pricing'],
   bufferVat: ['Buffer on VAT and currency', 'https://support.buffer.com/articles/why-was-i-charged-that-your-bill-taxes-and-vat-explained-YMilE1mo8m'],
   hmrcRates: ['HMRC exchange rates, January 2027', 'https://www.trade-tariff.service.gov.uk/exchange_rates/view/2027-1'],
@@ -70,40 +73,39 @@ const SOURCES = {
 };
 
 export function page(esc, { accountsPath, price, trialShort, allPlans }) {
-  const planRows = (name, people, options) => options.map(({ brands, monthly, yearly }) => [`${name}, up to ${brands} brands`, people, listed('€', monthly), listed('€', yearly)]);
+  const planRows = (name, people, options) => options.map(({ brands, monthly, yearly }) => [`${name}, up to ${brands} brands`, people, listed(monthly), listed(yearly)]);
   const buffer = (accounts) => priceOf('Buffer Essentials', `${accounts} accounts`);
-  const versus = (accounts) => [['monthly', 'paying monthly'], ['yearly', 'paying for a year']].map(([when, words]) => [`${accounts} accounts, ${words}`, listed('$', buffer(accounts)[when]), listed('€', starter[when])]);
+  const versus = (accounts) => [['monthly', 'paying monthly'], ['yearly', 'paying for a year']].map(([when, words]) => [`${accounts} accounts, ${words}`, `${inPounds('$', buffer(accounts)[when])} ($${buffer(accounts)[when]} before VAT)`, listed(starter[when])]);
 
   return {
     ...guide,
     title: 'Metricool pricing in the UK: every plan in pounds',
-    description: `Metricool pricing in pounds with VAT: Starter from ${inPounds('€', starter.monthly)} a month, Advanced for teams, what X costs extra and what the free plan leaves out.`,
+    description: `Metricool’s Starter plan costs about ${inEuros(starter.monthly)} a month in the UK, with no VAT added. See every plan in pounds, what X adds and what the free plan leaves out.`,
     heroContent: hero(esc, {
       h1Html: 'Metricool pricing <span class="hl">in pounds</span>',
-      lede: `Metricool’s smallest paid plan costs about ${inPounds('€', starter.monthly)} a month with VAT, or ${inPounds('€', starter.yearly)} a month if you pay for a year. It covers one person and up to five brands. There’s a free plan for one brand.`,
+      lede: `Metricool’s smallest paid plan costs a UK buyer about ${inEuros(starter.monthly)} a month, or ${inEuros(starter.yearly)} a month if you pay for a year. No VAT is added today. It covers one person and up to five brands, and there’s a free plan for one brand.`,
       ctas: `<a class="btn btn-butter" href="#prices">See every plan</a>
         <a class="btn btn-ghost" href="#free">Will free be enough?</a>`,
       small: `Prices checked on ${CHECKED}. We make Kanosena, one of the tools on this page, so weigh our view with that in mind.`,
     }),
     panel: answers(esc, [
       ['One business, few posts', 'Free', `1 brand and ${FREE_POSTS} posts a month, without LinkedIn or X`],
-      ['One person, more posts', `${inPounds('€', starter.monthly)} a month`, 'Starter, for up to 5 brands'],
-      ['A team', `${inPounds('€', ADVANCED[0].monthly)} a month`, 'Advanced, for up to 15 brands'],
-      ['Each X account', `${inPounds('€', X)} a month more`, 'On top of a paid plan'],
-    ], 'With 20% VAT, paying month by month. You may not be charged VAT before April.'),
+      ['One person, more posts', `${inEuros(starter.monthly)} a month`, 'Starter, for up to 5 brands'],
+      ['A team', `${inEuros(ADVANCED[0].monthly)} a month`, 'Advanced, for up to 15 brands'],
+      ['Each X account', `${inEuros(X)} a month more`, 'On top of a paid plan'],
+    ], 'Paying month by month, with no VAT added.'),
     body: `<section id="prices">
     <div class="wrap">
       <div class="section-head">
-        <h2>Every plan, <span class="hl">with VAT</span></h2>
+        <h2>Every plan, <span class="hl">in pounds</span></h2>
         <p>The price goes up with the number of brands, not the number of accounts. Both price columns are for one month.</p>
       </div>
-      ${table(esc, 'Metricool’s plans in pounds, including VAT', ['Plan', 'People', 'Paying monthly', 'Paying for a year'], [
+      ${table(esc, 'Metricool’s plans in pounds, with no VAT added', ['Plan', 'People', 'Paying monthly', 'Paying for a year'], [
         ['Free, 1 brand', '1', '£0', '£0'],
         ...planRows('Starter', '1', STARTER),
         ...planRows('Advanced', 'Unlimited', ADVANCED),
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.pricing, SOURCES.people, SOURCES.hmrcRates])}. Bigger Custom plans are priced on request. We used HMRC’s January 2027 rate of €${RATES['€']} to the pound, added 20% VAT and rounded to the nearest pound.</p>
-      <p class="fine">Metricool lists euros and dollars, not pounds, and the dollar prices are higher. Starter is $${STARTER_DOLLARS} a month, or about ${inPounds('$', STARTER_DOLLARS)} with VAT. The pricing page doesn’t say which currency a UK card is charged in, so check before you pay. Your bank may add a fee.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.pricing, SOURCES.people, SOURCES.vat, SOURCES.hmrcRates])}. We used HMRC’s January 2027 rate of €${RATES['€']} to the pound. Metricool lists euros and dollars, not pounds, and doesn’t say which a UK card is charged in. Dollars cost more: Starter is $${STARTER_DOLLARS}, or about ${inPounds('$', STARTER_DOLLARS, starter.vat)}. Check before you pay, as your bank may add a fee too.</p>
     </div>
   </section>
 
@@ -111,8 +113,8 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
     <div class="wrap split">
       <h2>What counts as a brand</h2>
       <div class="say">
-      <p>A brand is one business, with up to one account on each network. Take a café with one Facebook Page, one Instagram account and one Google profile. That’s three accounts but only one brand, so it could use the free plan. It could add TikTok or Pinterest and still have one brand.</p>
-      <p>If the café opens a second branch with its own Google profile, that’s a second brand. A second Instagram account would be too. Free stops at one brand, so the café would then need Starter, which has room for five.</p>
+      <p>A brand is one business, with up to one account on each network. A café with a Facebook Page, an Instagram account and a Google profile has three accounts but only one brand. It could add TikTok and still have one.</p>
+      <p>A second branch with its own Google profile is a second brand, and so is a second Instagram account. Free stops at one brand, so the café would then need Starter.</p>
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.brand, SOURCES.pricing])}.</p>
       </div>
     </div>
@@ -122,15 +124,14 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
     <div class="wrap">
       <div class="section-head">
         <h2>What the free plan <span class="hl">leaves out</span></h2>
-        <p>You can stay on it for as long as you like. For most small businesses, the ${FREE_POSTS} posts will probably run out first.</p>
+        <p>There’s no time limit. For most small businesses, the ${FREE_POSTS} posts will probably run out first.</p>
       </div>
       <ul class="helps">
         <li><b>${FREE_POSTS} posts a month</b><span>A post counts once for each network it goes to. If the café sends everything to all three accounts, that’s ${Math.floor(FREE_POSTS / 3)} posts a month. Paid plans have no monthly limit, within a fair use policy.</span></li>
         <li><b>No LinkedIn or X</b><span>LinkedIn comes with any paid plan. X needs a paid plan and an extra payment.</span></li>
-        <li><b>30 days of statistics</b><span>You can’t look back at last summer, or download a report. Starter has no limit on how far back you can see.</span></li>
-        <li><b>One person</b><span>Starter is for one person too. You need Advanced to add your team.</span></li>
+        <li><b>30 days of statistics</b><span>You can’t look back further or download a report. You can do both on Starter.</span></li>
       </ul>
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.free, SOURCES.pricing, SOURCES.people])}. See how it compares with <a href="${FREE_PATH}">five other free plans</a>.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.free, SOURCES.pricing])}. See how it compares with <a href="${FREE_PATH}">five other free plans</a>.</p>
     </div>
   </section>
 
@@ -140,13 +141,12 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
         <h2>What the <span class="hl">extras</span> cost</h2>
         <p>Most small businesses will only need to think about X. You can’t buy extras on the free plan.</p>
       </div>
-      ${table(esc, 'Metricool’s extras in pounds, including VAT', ['Extra', 'What it’s for', 'A month'], [
-        ['X (Twitter)', 'Each X account you connect', listed('€', X)],
-        ['Advanced Analytics on Starter', 'More detailed reports, for all your brands', from(10)],
-        ['Advanced Analytics on Advanced', 'The same, on the bigger plan', from(30)],
-        ['Flows', 'Automatic replies and messages, up to 2,500 runs a month', listed('€', 10)],
+      ${table(esc, 'Metricool’s extras in pounds, with no VAT added', ['Extra', 'What it’s for', 'A month'], [
+        ['X (Twitter)', 'Each X account you connect', listed(X)],
+        ['Advanced Analytics', 'More detailed reports, for all your brands', `From ${listed(10)} on Starter, or ${listed(30)} on Advanced`],
+        ['Flows', 'Automatic replies and messages, up to 2,500 runs a month', listed(10)],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.extras, SOURCES.pricing, SOURCES.app])}. X isn’t cheaper if you pay for a year. There’s also a monthly plan sold only inside Metricool’s phone app. It covers five brands and includes X, but you’ll need to open the app to see its price.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.extras, SOURCES.pricing])}. X isn’t cheaper if you pay for a year.</p>
     </div>
   </section>
 
@@ -154,10 +154,10 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
     <div class="wrap split">
       <h2>Will you pay VAT?</h2>
       <div class="say">
-      <p>Perhaps not until April. Metricool’s prices leave out VAT, and its help page says it doesn’t charge VAT to customers outside the EU. That includes the UK. On that basis, Starter would be about ${withoutVat('€', starter.monthly)} a month today, not ${inPounds('€', starter.monthly)}.</p>
-      <p>HMRC plans to change the rules from ${APRIL}, if Parliament passes the law. It tells businesses that aren’t registered for VAT to expect overseas suppliers to charge it from then. That’s why our prices include it.</p>
-      <p>If you’re registered for VAT, you normally account for it yourself on your VAT return, so compare the prices before VAT. Ask your accountant if you’re not sure. Metricool shows the tax before you pay.</p>
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.vat, SOURCES.pricing, SOURCES.hmrcBrief])}.</p>
+      <p>Not today. Metricool says it doesn’t charge VAT to customers outside the EU, and that includes the UK.</p>
+      <p>That’s likely to change on ${APRIL}, if Parliament passes the law. HMRC says overseas suppliers will then have to charge UK VAT to businesses that aren’t registered for it. With 20% added, Starter would be about ${WITH_VAT} a month instead of ${inEuros(starter.monthly)}.</p>
+      <p>If you’re registered for VAT, you normally account for it yourself on your VAT return. Ask your accountant if you’re not sure.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.vat, SOURCES.hmrcBrief])}.</p>
       </div>
     </div>
   </section>
@@ -169,12 +169,11 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
         <p>You can cancel at any time, but you only get money back in the first 15 days.</p>
       </div>
       <ul class="helps">
-        <li><b>In the first 15 days</b><span>You can ask for a full refund within 15 calendar days of your first payment. Cancel the plan, then contact Metricool and say you want to withdraw. Extras count too, the first time you buy them.</span></li>
-        <li><b>After that</b><span>Cancel under Plan and Billing on the website. You keep the plan until the end of the month or year you’ve paid for, then move to Free. There’s no refund for the time left, even on a yearly plan.</span></li>
-        <li><b>When it renews</b><span>Plans renew automatically and renewals aren’t refunded, so put the date in your diary. If the price is going up, Metricool’s terms promise at least 15 days’ notice.</span></li>
+        <li><b>In the first 15 days</b><span>You can get your first payment back in full. Cancel the plan, then contact Metricool and say you want to withdraw.</span></li>
+        <li><b>After that</b><span>Cancel under Plan and Billing on the website. You keep the plan until the end of the month or year you’ve paid for, then move to Free. Renewals are automatic and aren’t refunded.</span></li>
         <li><b>Before you delete your account</b><span>Cancel the plan first. Metricool warns that deleting the account doesn’t stop the payments.</span></li>
       </ul>
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.terms, SOURCES.refunds, SOURCES.manage])}. If you bought the plan in the phone app, you cancel and ask for refunds through Apple or Google.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.terms, SOURCES.refunds, SOURCES.manage, SOURCES.app])}. If you bought the plan in the phone app, you cancel and ask for refunds through Apple or Google.</p>
     </div>
   </section>
 
@@ -182,11 +181,11 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
     <div class="wrap">
       <div class="section-head">
         <h2>Metricool <span class="hl">or Buffer?</span></h2>
-        <p>Buffer charges for each account. Metricool charges for brands. With VAT, Buffer costs less for three accounts and Metricool costs less for five.</p>
+        <p>They cost about the same for three accounts. Buffer costs less for one or two, and Metricool costs less for four or more.</p>
       </div>
-      ${table(esc, 'Buffer and Metricool a month in pounds, including VAT', ['Your business', 'Buffer Essentials', 'Metricool Starter'], [...versus(3), ...versus(5)], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.buffer, SOURCES.bufferVat, SOURCES.pricing, SOURCES.hmrcRates])}. For one person, with one account on each network and no X. Dollars are converted at $${RATES.$} to the pound. Buffer adds UK VAT now unless you give it a VAT number. If Metricool doesn’t charge you VAT yet, the two cost about the same for three accounts.</p>
-      <p class="fine">Buffer’s free plan also covers three accounts. It has no monthly limit, but only 10 posts can be waiting on each account at a time. If X is one of your five, Metricool comes to ${inPounds('€', starter.monthly + X)} a month and Buffer stays at ${inPounds('$', buffer(5).monthly)}.</p>
+      ${table(esc, 'What you’d pay a month today, in pounds', ['Your business', 'Buffer Essentials', 'Metricool Starter'], [...versus(3), ...versus(5)], ' stacked')}
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.buffer, SOURCES.bufferVat, SOURCES.pricing, SOURCES.vat, SOURCES.hmrcRates])}. For one person, with one account on each network and no X. Buffer’s prices include 20% VAT, which it adds unless you give it a VAT number. Dollars are at $${RATES.$} to the pound.</p>
+      <p class="fine">X changes the sums, because Buffer doesn’t charge more for it. If X is one of your accounts, Metricool is ${inEuros(starter.monthly + X)} a month. Buffer is still ${inPounds('$', buffer(3).monthly)} for three accounts or ${inPounds('$', buffer(5).monthly)} for five.</p>
     </div>
   </section>
 
@@ -198,11 +197,11 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
       </div>
       <ul class="helps">
         <li><b>Choose Metricool</b><span>You’re on four or more networks, or you run two to five small businesses or branches on your own. The price stays the same as you fill them up.</span></li>
-        <li><b>Look at Buffer</b><span>You have one to three accounts, or X matters to you. Start with its free plan.</span></li>
+        <li><b>Look at Buffer</b><span>You have one or two accounts, or three or four with X among them. Its free plan covers three.</span></li>
         <li><b>Look at Meta Business Suite</b><span>You only use Facebook and Instagram. It’s free and made by Meta.</span></li>
-        <li><b>Think twice about Advanced</b><span>You’re a single business that only wants to add one colleague. The step from Starter is ${inPounds('€', starter.monthly)} to ${inPounds('€', ADVANCED[0].monthly)} a month, and you’d be paying for room for ${ADVANCED[0].brands} brands.</span></li>
+        <li><b>Think twice about Advanced</b><span>You only want to add one colleague. You’d go from ${inEuros(starter.monthly)} to ${inEuros(ADVANCED[0].monthly)} a month, and pay for room for ${ADVANCED[0].brands} brands.</span></li>
       </ul>
-      <p class="fine">Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> has more tools with UK prices, and our <a href="${FREE_PATH}">free schedulers guide</a> covers Meta Business Suite.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.pricing, SOURCES.buffer, SOURCES.meta])}. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> has more tools with UK prices.</p>
     </div>
   </section>
 
@@ -219,9 +218,8 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
 
   ${faq(esc, [
     ['Is Metricool free?', `Yes, there’s a free plan with no time limit. It covers one brand and publishes up to ${FREE_POSTS} posts a month, but not to LinkedIn or X.`],
-    ['How much is Metricool for a year?', `Starter for five brands is €${starter.yearly * 12} for the year before VAT, or about ${inPounds('€', starter.yearly * 12)} with it. That’s ${inPounds('€', (starter.monthly - starter.yearly) * 12)} less than paying each month.`],
+    ['How much is Metricool for a year?', `Starter for five brands is €${starter.yearly * 12} for the year, or about ${inEuros(starter.yearly * 12)}. That’s ${inEuros((starter.monthly - starter.yearly) * 12)} less than paying each month.`],
     ['Can two people use one Metricool account?', 'Only Advanced and Custom let you add team members. Free and Starter are for one person.'],
-    ['What is a good alternative to Metricool?', 'Buffer, if you have up to three accounts or need X. Meta Business Suite is free if you only use Facebook and Instagram.'],
     ['Does Metricool work with Google Business Profile?', 'Yes, on every plan, including the free one. Each location needs its own brand.'],
   ])}`,
   };

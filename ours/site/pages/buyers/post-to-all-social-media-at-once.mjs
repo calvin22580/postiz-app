@@ -15,10 +15,12 @@ export const guide = {
 
 const SOURCES = {
   meta: ['Posting to Facebook, Instagram and Threads (Meta)', 'https://www.facebook.com/business/help/914097058035853'],
+  metaThreads: ['Threads in Business Suite (Lilach Bullock, December 2026)', 'https://www.lilachbullock.com/meta-business-suite-app/'],
   buffer: ['Networks Buffer supports', 'https://support.buffer.com/articles/connecting-your-channels-to-buffer-HvWLgAJvL9'],
   bufferPricing: ['Buffer pricing', 'https://buffer.com/pricing'],
   metricool: ['Networks Metricool connects', 'https://metricool.com/connect-social-networks-with-metricool/'],
   metricoolPricing: ['Metricool pricing', 'https://metricool.com/pricing/'],
+  metricoolVat: ['Metricool on VAT', 'https://help.metricool.com/why-am-i-being-charged-vat-on-my-invoice-1t57v'],
   later: ['Networks Later supports', 'https://help.later.com/en/articles/14681217'],
   laterPricing: ['Later pricing', 'https://later.com/pricing/'],
   laterFree: ['Later’s plans, including Free', 'https://help.later.com/en/articles/14691969'],
@@ -45,10 +47,10 @@ const SOURCES = {
   metricoolLimits: ['Limits on each network (Metricool)', 'https://help.metricool.com/character-limit-for-each-social-network-6e93w'],
 };
 
-// The monthly price with VAT, and the list price, of a plan in compare.mjs.
+// The monthly price in pounds, and the list price, of a plan in compare.mjs. VAT is in where the tool adds it.
 const monthly = (tool, covers) => {
-  const { currency, monthly: list } = prices.find((p) => p.tool === tool && p.covers.startsWith(covers));
-  return { pounds: inPounds(currency, list), before: `${currency}${list} before VAT` };
+  const { currency, monthly: list, vat } = prices.find((p) => p.tool === tool && p.covers.startsWith(covers));
+  return { pounds: inPounds(currency, list, vat), before: `${currency}${list}${vat === 1 ? ', no VAT added' : ' before VAT'}` };
 };
 
 export function page(esc, { accountsPath, price, trialShort }) {
@@ -68,7 +70,7 @@ export function page(esc, { accountsPath, price, trialShort }) {
       small: `Checked on ${CHECKED}. We make Kanosena, one of the tools on this page, so weigh our view with that in mind.`,
     }),
     panel: answers(esc, [
-      ['Facebook and Instagram only', 'Meta Business Suite', 'Free. It posts to Threads too'],
+      ['Facebook and Instagram only', 'Meta Business Suite', 'Free. On a computer it can copy a post to Threads too'],
       ['Google Business Profile as well', 'Buffer, Metricool or Publer', 'The other four here don’t post to it'],
       ['X as well', 'Buffer, even on its free plan', 'Publer and Metricool charge for it, and Later leaves it out'],
     ]),
@@ -76,18 +78,18 @@ export function page(esc, { accountsPath, price, trialShort }) {
     <div class="wrap">
       <div class="section-head">
         <h2>Which tool posts <span class="hl">where</span></h2>
-        <p>We checked each tool’s own list for ten networks: Facebook Pages, Instagram, Google Business Profile, LinkedIn, TikTok, X, Threads, Bluesky, Pinterest and YouTube. We haven’t tested the tools against each other.</p>
+        <p>We checked each tool’s own list for ten networks: Facebook Pages, Instagram, Google Business Profile, LinkedIn, TikTok, X, Threads, Bluesky, Pinterest and YouTube. We haven’t tested the tools.</p>
       </div>
       ${table(esc, 'Networks each tool posts to, and its starting price', ['Tool', 'Posts to', 'Doesn’t, or costs extra', 'Price a month'], [
-        ['Meta Business Suite', 'Facebook Pages, Instagram and Threads', 'The other seven. Threads only works on a computer', 'Free'],
+        ['Meta Business Suite', 'Facebook Pages, Instagram and Threads', 'The other seven. Threads works only on a computer, as a copy of a Facebook or Instagram post', 'Free'],
         ['Buffer', 'All ten', 'YouTube Shorts only, not longer videos', `Free for 3 accounts | Then ${buffer.pounds} for 5 (${buffer.before})`],
         ['Publer', 'All ten', 'X needs a paid plan', `Free for 3 accounts | Then from ${inPounds('$', 5)} for 1 ($5 before VAT), and more for each you add`],
-        ['Metricool', 'All ten, if you pay', `LinkedIn needs a paid plan. X does too, plus about ${inPounds('$', 10)} a month for each X account ($10 before VAT)`, `Free for 1 of each network | Then ${metricool.pounds} for up to 5 brands (${metricool.before})`],
+        ['Metricool', 'All ten, if you pay', `LinkedIn needs a paid plan. X does too, plus about ${inPounds('€', 10, 1)} a month for each X account (€10, no VAT added)`, `Free for 1 of each network | Then ${metricool.pounds} for up to 5 brands (${metricool.before})`],
         ['Later', 'Facebook Pages, Instagram, LinkedIn, TikTok, Threads, Pinterest and YouTube', 'Google Business Profile, X and Bluesky. YouTube Shorts only', `${later.pounds} for 1 of each network | ${later.before}. Its help pages list a free plan but its price page doesn’t`],
         ['Hootsuite', 'All but Google Business Profile', 'Google Business Profile connects for replying to customers, not for posts', `${hootsuite.pounds} for 5 accounts | ${hootsuite.before}. No free plan`],
         ['Kanosena', 'Facebook Pages, Instagram and Bluesky', 'The other seven. It also posts to Discord, Tumblr, and your own WordPress site or Listmonk server', `From ${price} for 5 accounts | No VAT added. No free plan`],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.meta, SOURCES.buffer, SOURCES.bufferPricing, SOURCES.publer, SOURCES.publerFree, SOURCES.publerPricing, SOURCES.publerVat, SOURCES.metricool, SOURCES.metricoolPricing, SOURCES.later, SOURCES.laterPricing, SOURCES.laterFree, SOURCES.hootsuite, SOURCES.hootsuitePricing, SOURCES.hmrc])}. Prices are for paying month by month, with 20% VAT added, at HMRC’s January 2027 rates of $${RATES.$} and €${RATES['€']} to the pound. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> has the yearly prices too.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.meta, SOURCES.metaThreads, SOURCES.buffer, SOURCES.bufferPricing, SOURCES.publer, SOURCES.publerFree, SOURCES.publerPricing, SOURCES.publerVat, SOURCES.metricool, SOURCES.metricoolPricing, SOURCES.metricoolVat, SOURCES.later, SOURCES.laterPricing, SOURCES.laterFree, SOURCES.hootsuite, SOURCES.hootsuitePricing, SOURCES.hmrc])}. Prices are for paying month by month, at HMRC’s January 2027 rates of $${RATES.$} and €${RATES['€']} to the pound. They include 20% VAT, except at Metricool, which doesn’t charge it outside the EU (that may change on 01/04/2027), and Kanosena. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> has the yearly prices too.</p>
       <p class="guide-link">Most of these need an Instagram business or creator account and a Facebook Page, not your own profile. Want to pay nothing? See <a href="${FREE_PATH}">six free schedulers compared</a>.</p>
     </div>
   </section>
@@ -96,7 +98,7 @@ export function page(esc, { accountsPath, price, trialShort }) {
     <div class="wrap">
       <div class="section-head">
         <h2>Same idea, <span class="hl">different words</span></h2>
-        <p>The same post everywhere works less well because it won’t fit everywhere. A 600-character Facebook post is twice what Bluesky allows, and a link that works on Facebook can’t normally be tapped in an Instagram caption.</p>
+        <p>One post rarely fits everywhere. A 600-character Facebook post is twice what Bluesky allows, and a link that works on Facebook can’t normally be tapped in an Instagram caption.</p>
       </div>
       ${table(esc, 'What to change on each network', ['Network', 'Longest text', 'What to change'], [
         ['Facebook', 'At least 5,000 characters', 'Links can be tapped. Some Pages can now only post two links a month unless they pay Meta, so save them for posts that need one'],
@@ -104,7 +106,7 @@ export function page(esc, { accountsPath, price, trialShort }) {
         ['Google Business Profile', '1,500 characters', 'Leave your phone number out of the words, as Google may reject the post. Add a button to your website instead'],
         ['LinkedIn', '3,000 characters', 'Write for someone at work: what the job was, and who it would suit'],
         ['TikTok', '2,200 characters on a video', 'Upright video, 1080 × 1920. A photo post gets a 90-character title and 4,000 characters below it'],
-        ['X', '280 characters', 'Cut it to one point. Any link counts as 23 characters, however long it is'],
+        ['X', '280 characters on a free account', 'Cut it to one point. Any link counts as 23 characters, however long it is'],
         ['Threads', '500 characters', 'Only one topic tag on each post, so drop the row of hashtags'],
         ['Bluesky', '300 characters', 'Rewrite it shorter. Don’t let it end halfway through a sentence'],
         ['Pinterest', '100 for the title, 800 below', 'A tall picture, 1000 × 1500. Anything taller might get cut off'],
@@ -119,13 +121,12 @@ export function page(esc, { accountsPath, price, trialShort }) {
     <div class="wrap">
       <div class="section-head">
         <h2>Jobs that stay <span class="hl">yours</span></h2>
-        <p>A tool saves you the copying and pasting. It doesn’t do these.</p>
+        <p>A tool saves you the copying and pasting. These are still down to you.</p>
       </div>
       <ul class="helps">
-        <li><b>Answering people</b><span>Some tools collect comments in one place, and Buffer does even on its free plan. Someone still has to reply, and it should sound like you.</span></li>
-        <li><b>Taking the photo</b><span>Your own work, shop and team. Nobody else has those pictures.</span></li>
-        <li><b>Checking it’s still true</b><span>A price or opening time you wrote two weeks ago goes out on every network at once if it’s wrong.</span></li>
-        <li><b>Seeing that it went out</b><span>An account can get signed out, for example when you change its password. Look once a week.</span></li>
+        <li><b>Answering people</b><span>Buffer collects comments in one place, even on its free plan. Someone still has to reply.</span></li>
+        <li><b>Checking it’s still true</b><span>If a price or opening time has changed since you wrote the post, the mistake goes out everywhere at once.</span></li>
+        <li><b>Seeing that it went out</b><span>Tools can lose their connection to an account, for example when you change its password. Look once a week.</span></li>
       </ul>
       <p class="fine">Source: ${sourceList(esc, [SOURCES.bufferPricing])}.</p>
     </div>
@@ -138,9 +139,9 @@ export function page(esc, { accountsPath, price, trialShort }) {
         <p>Start from your customers, not from the longest list of networks.</p>
       </div>
       ${steps(esc, [
-        ['Find the accounts that bring customers', 'Ask your next 20 customers where they found you. You probably don’t need ten accounts. Two you keep up beat six you don’t.'],
+        ['Find the accounts that bring customers', 'Ask your next 20 customers where they found you. Two accounts you keep up beat six you don’t.'],
         ['Cross out tools that miss one', 'Use the table above. Google Business Profile may decide it for you, because only three of these tools post to it.'],
-        ['Price it for your number', `Count each account. With two or three, a free plan may do. With five on different networks, compare ${metricool.pounds}, ${later.pounds} and ${buffer.pounds} a month at Metricool, Later and Buffer. Then run one ordinary week in it before you pay for a year.`],
+        ['Price it for your number', `With two or three, a free plan may do. With five on different networks, compare ${metricool.pounds}, ${later.pounds} and ${buffer.pounds} a month at Metricool, Later and Buffer. Then run one ordinary week in it before you pay for a year.`],
       ])}
     </div>
   </section>
@@ -159,7 +160,6 @@ export function page(esc, { accountsPath, price, trialShort }) {
   ${faq(esc, [
     ['Can I post to all social media at once for free?', 'Yes, for a few accounts. Buffer and Publer each let you connect 3 for free, with up to 10 posts waiting on each. Metricool’s free plan takes one account per network and 20 posts a month, without LinkedIn or X.'],
     ['Which app posts to Facebook, Instagram and TikTok together?', 'Buffer, Publer, Metricool, Later and Hootsuite all post to the three of them. Meta Business Suite and Kanosena don’t post to TikTok.'],
-    ['Does Hootsuite post to Google Business Profile?', 'Not according to its help page, updated on 20/11/2026. It says you can connect a Google Business Profile only for use in its inbox. Buffer, Metricool and Publer do post to it.'],
     ['What is cross-posting?', 'Putting the same post on more than one network. It works best when you keep the photo and the message, and change the length, the link and the tags to suit each one.'],
   ])}`,
   };

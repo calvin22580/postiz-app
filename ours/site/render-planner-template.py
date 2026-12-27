@@ -123,7 +123,7 @@ def paper(sheet, fit=True):
 
 def row_of(sheet, row, values, height, shade=None):
     for column, value in enumerate(values, 1):
-        cell = sheet.cell(row, column, value)
+        cell = sheet.cell(row, column, value or None)
         cell.font = font()
         cell.border = box
         cell.alignment = Alignment(horizontal='left', vertical='center', indent=1, wrap_text=True)
@@ -219,18 +219,34 @@ book.save(made)
 
 # openpyxl leaves a formula's answer out, so a preview on a phone would show an
 # empty Day column. Put the answers in, and fix the times so the same words
-# always make the same file.
+# always make the same file. It also keeps each cell's words in the cell, which
+# some apps can't read, so move them to the shared list that Excel uses. And let
+# a row grow when somebody types a long post in it.
+words = {}
+KIND = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings'
+TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml'
 with zipfile.ZipFile(made) as source, zipfile.ZipFile(OUT / f'{NAME}.xlsx', 'w', zipfile.ZIP_DEFLATED) as target:
     for item in source.namelist():
         data = source.read(item).decode('utf-8')
         if item == 'xl/worksheets/sheet1.xml':
+            data = data.replace('ht="32" customHeight="1"', 'ht="32"')
             for number, day in enumerate(slots, 2):
                 data, found = re.subn(rf'(<c r="B{number}"[^>]*><f>[^<]*</f>)<v\s*/>|(<c r="B{number}"[^>]*><f>[^<]*</f>)<v></v>',
                                       lambda m, day=day: f'{m[1] or m[2]}<v>{(day - date(1899, 12, 30)).days}</v>', data)
                 assert found == 1, f'No Day formula in row {number}'
+        if item.startswith('xl/worksheets/'):
+            data = re.sub(r't="inlineStr"><is><t>([^<]*)</t></is>', lambda m: f't="s"><v>{words.setdefault(m[1], len(words))}</v>', data)
+            assert 'inlineStr' not in data, item
+        if item == 'xl/_rels/workbook.xml.rels':
+            data = data.replace('</Relationships>', f'<Relationship Type="{KIND}" Target="/xl/sharedStrings.xml" Id="rIdWords"/></Relationships>')
+        if item == '[Content_Types].xml':
+            data = data.replace('</Types>', f'<Override PartName="/xl/sharedStrings.xml" ContentType="{TYPE}"/></Types>')
         if item == 'docProps/core.xml':
             data = re.sub(r'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ', '2026-12-27T00:00:00Z', data)
         target.writestr(zipfile.ZipInfo(item, (2026, 12, 27, 0, 0, 0)), data, zipfile.ZIP_DEFLATED)
+    listed = ''.join(f'<si><t>{text}</t></si>' for text in words)
+    target.writestr(zipfile.ZipInfo('xl/sharedStrings.xml', (2026, 12, 27, 0, 0, 0)),
+                    f'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" uniqueCount="{len(words)}">{listed}</sst>', zipfile.ZIP_DEFLATED)
 
 # The byte order mark tells Excel it's UTF-8.
 with open(OUT / f'{NAME}.csv', 'w', encoding='utf-8-sig', newline='') as file:

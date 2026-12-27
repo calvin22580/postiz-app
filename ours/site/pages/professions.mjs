@@ -65,9 +65,10 @@ const youngDrivers = ['Young people and driving careers (Opinion Matters for Sam
 
 // OURS (2026-12-22): visitors see every guide, but Google is offered these
 // twelve at a time. To open the next step, raise `released` and rebuild. Do it
-// about two weeks apart, once most of the last step is indexed. Guides that lean
+// about a week apart, once most of the last step is indexed. On 27/12/2026 all
+// twelve from the first step were, within two days of going live. Guides that lean
 // on LinkedIn are in the last one, because we can't post there yet.
-const released = 1;
+const released = 2;
 const steps = [
   ['law-firms', 'aesthetic-clinics', 'architects', 'charities', 'banks', 'mortgage-brokers', 'pubs', 'travel-agents', 'opticians', 'therapists-and-counsellors', 'builders', 'osteopaths-and-chiropractors'],
   ['visitor-attractions', 'financial-advisers', 'car-dealers', 'nurseries-and-childminders', 'insurance-brokers', 'letting-agents', 'vets', 'tutors', 'garages', 'care-homes', 'funeral-directors', 'driving-instructors'],

@@ -108,7 +108,7 @@ export function page(esc, { accountsPath, trialShort }) {
   </section>
 
   ${faq(esc, [
-    ['How do I open it in Google Sheets?', 'Download the file, then start a blank sheet. Choose File, Import, Upload, pick the file and choose Replace spreadsheet.'],
+    ['How do I open it in Google Sheets?', 'On a computer, download the file and start a blank sheet. Choose File, Import, Upload, pick the file and choose Replace spreadsheet. It’s then in the Google Sheets app on your phone too.'],
     ['Can I change the days?', 'Yes. Type over any date and the day beside it changes. To add a post, copy a row, insert it below and change the date.'],
     ['What should a social media planner include?', 'The date, time, account, words and picture for each post, and where it’s up to. A link column helps if you send people to a booking page.'],
     ['Is it really free?', 'Yes. There’s no account to make and nothing to pay. You can share it with your team, too.'],

@@ -14,8 +14,9 @@ export const guide = {
 };
 
 // Later's pricing page shows the monthly price when you pay for a year and says that's
-// 25% off. The prices for paying monthly are worked out from that. Only the extra
-// person's monthly price ($5) is on the page as well, and it matches.
+// 25% off. The prices for paying monthly are worked out from that. The extra person's
+// monthly price ($5) is on the page as well, and Enrich Labs read the same five
+// monthly prices on 22/12/2026 (SOURCES.monthly).
 const YEARLY = 0.75;
 const starter = prices.find(({ tool }) => tool === 'Later Starter');
 const plans = {
@@ -46,6 +47,9 @@ export const quotes = Object.keys(plans).map((plan) => ({ tool: 'Later', plan, c
 
 const list = (currency, amount) => currency + (Number.isInteger(amount) ? amount : amount.toFixed(2));
 const listed = (amount, currency = '$', rest = '') => `${inPounds(currency, amount)} (${list(currency, amount)} before VAT${rest})`;
+// Metricool doesn't add VAT for UK buyers (`vat: 1` in compare.mjs).
+const metricool = prices.find(({ tool }) => tool === 'Metricool Starter');
+const buffer = (accounts) => prices.find(({ tool, covers }) => tool === 'Buffer Essentials' && covers === `${accounts} accounts`).monthly;
 const planPrice = (plan) => inPounds('$', monthly(plans[plan].yearly));
 
 // Posts a month for a number of posts a week, and whether a plan's limit covers them.
@@ -58,6 +62,8 @@ const fits = (limit, weekly) => {
 
 const SOURCES = {
   pricing: ['Later pricing', 'https://later.com/pricing/'],
+  monthly: ['Later’s monthly prices, seen on 22/12/2026 (Enrich Labs)', 'https://www.enrichlabs.ai/blog/later-pricing'],
+  sets: ['What a social set holds (Later)', 'https://help.later.com/hc/en-us/articles/360044369654-A-Guide-to-Social-Sets'],
   choose: ['Later’s plans explained', 'https://help.later.com/en/articles/14681473'],
   features: ['What each Later plan includes', 'https://help.later.com/en/articles/14691969'],
   posts: ['How Later counts posts', 'https://help.later.com/en/articles/14685313'],
@@ -68,11 +74,12 @@ const SOURCES = {
   cancel: ['Cancelling Later', 'https://help.later.com/en/articles/14687489'],
   refunds: ['Later’s refund policy', 'https://help.later.com/en/articles/14689025'],
   meta: ['Meta Business Suite (Meta)', 'https://en-gb.facebook.com/business/tools/meta-business-suite'],
-  metaPosts: ['Who can post in Meta Business Suite (Meta)', 'https://www.facebook.com/business/help/942827662903020'],
   buffer: ['Buffer pricing', 'https://buffer.com/pricing'],
   bufferList: ['Buffer’s price list', 'https://buffer.com/pricing.md'],
   metricool: ['Metricool pricing', 'https://metricool.com/pricing/'],
+  metricoolVat: ['Metricool on VAT', 'https://help.metricool.com/why-am-i-being-charged-vat-on-my-invoice-1t57v'],
   publer: ['Publer’s price list', 'https://publer.com/plans'],
+  publerNetworks: ['Networks Publer supports', 'https://publer.com/help/en/article/what-social-networks-are-supported-npoun1'],
   publerPlans: ['Publer’s plans explained', 'https://publer.com/help/en/article/what-are-publers-plans-and-pricing-15h4yqh/'],
   planoly: ['Planoly pricing', 'https://www.planoly.com/pricing'],
   planolyPlans: ['Planoly’s monthly prices', 'https://www.planoly.com/help/account-and-workspace/choose-a-paid-plan'],
@@ -112,7 +119,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
         ['Each extra person', 'Growth and Scale only', listed(monthly(EXTRA_PERSON)), listed(EXTRA_PERSON)],
         ['Each extra social set', 'Growth and Scale only', listed(monthly(EXTRA_SET)), listed(EXTRA_SET)],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.pricing, SOURCES.features, SOURCES.hmrc])}. Later’s page gave us the yearly prices and says they’re 25% off, so we worked out the monthly plan prices from that. One of its help pages still says four months free, not three. Paying for a year means one bill, about ${inPounds('$', plans.Starter.yearly * 12)} for Starter. We used HMRC’s January 2027 rate of $${RATES.$} to the pound. Your bank’s rate will differ and it may add a fee.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.pricing, SOURCES.features, SOURCES.monthly, SOURCES.hmrc])}. Later’s page gave us the yearly prices and says they’re 25% off, so we worked out the monthly ones. Enrich Labs, which sells a rival tool, lists the same prices. Paying for a year means one bill, about ${inPounds('$', plans.Starter.yearly * 12)} for Starter. We used HMRC’s January 2027 rate of $${RATES.$} to the pound. Your bank may add a fee.</p>
     </div>
   </section>
 
@@ -120,9 +127,9 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
     <div class="wrap split">
       <h2>What a social set is</h2>
       <div class="say">
-      <p>A social set is one account on each of the eight networks Later posts to: Instagram, Facebook, TikTok, Pinterest, LinkedIn, YouTube, Threads and Snapchat. You can leave some empty, but you can’t swap them. Two Instagram accounts need two sets, even if you use nothing else.</p>
-      <p>Later doesn’t post to Google Business Profile, Bluesky, Mastodon, Tumblr or WordPress, and X isn’t on its list of networks. It can’t post to Facebook groups or personal Facebook profiles either, and on YouTube it only does Shorts.</p>
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.choose, SOURCES.networks])}.</p>
+      <p>A social set is one account on each of the eight networks Later posts to: Instagram, Facebook, TikTok, Pinterest, LinkedIn, YouTube, Threads and Snapchat. Two Instagram accounts need two sets, even if you use nothing else.</p>
+      <p>Later doesn’t post to Google Business Profile or Bluesky, and X isn’t on its list of networks. It can’t post to Facebook groups or Facebook Stories either, and on YouTube it only does Shorts.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.sets, SOURCES.networks])}.</p>
       </div>
     </div>
   </section>
@@ -150,7 +157,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       <h2>Is there still a free plan?</h2>
       <div class="say">
       <p>Later’s own pages don’t agree. Its help pages describe a Free plan with one person, one social set and ${FREE_POSTS} posts a month on each account, without Instagram Stories or carousels. They also say cancelling a paid plan moves you to it. Its pricing page lists only the three paid plans and a trial.</p>
-      <p>Check what you’re offered when you sign up before you count on it. Our guide to <a href="${FREE_PATH}">free schedulers</a> covers others.</p>
+      <p>So check what you’re offered before you count on it. Our guide to <a href="${FREE_PATH}">free schedulers</a> covers others.</p>
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.features, SOURCES.cancel, SOURCES.pricing])}.</p>
       </div>
     </div>
@@ -160,14 +167,14 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
     <div class="wrap">
       <div class="section-head">
         <h2>Before you <span class="hl">pay</span></h2>
-        <p>What Later’s help pages say about the trial, tax, leaving and refunds.</p>
+        <p>The trial, tax, leaving and refunds.</p>
       </div>
       <ul class="helps">
         <li><b>Trial</b><span>14 days on any paid plan, once per account. It turns into a paid plan unless you cancel first. Its help page asks for a card, though another page says you don’t need one.</span></li>
-        <li><b>VAT</b><span>Tax is extra and shows on your receipt. Later has a UK VAT number but says it’s still bringing in VAT country by country, so check your first bill. Without VAT, Starter would be about £${Math.round(monthly(plans.Starter.yearly) / RATES.$)}. If you’re VAT registered, you can add your number.</span></li>
-        <li><b>Cancelling</b><span>You keep the plan until the end of the month or year you’ve paid for. Copy out your waiting posts first, because any above the lower limit won’t go out after that.</span></li>
+        <li><b>VAT</b><span>Tax is extra. Later has a UK VAT number but says it’s still rolling VAT out around the world, so check your first bill. Without it, Starter would be about ${inPounds('$', monthly(plans.Starter.yearly), 1)}. If you’re VAT registered, you can add your number.</span></li>
+        <li><b>Cancelling</b><span>You keep the plan until the end of the month or year you’ve paid for. After that, waiting posts above the lower plan’s limit won’t go out.</span></li>
         <li><b>Refunds</b><span>Plans are non-refundable. Exceptions are looked at one by one, and Later says a fee for ending early may apply.</span></li>
-        <li><b>The iPhone app</b><span>If you subscribe there, Apple bills you in your own currency and handles refunds. You can’t add people or social sets, and you have to cancel in the app.</span></li>
+        <li><b>The iPhone app</b><span>If you subscribe there, Apple bills you in pounds and handles refunds. You can’t add people or social sets, and you have to manage the plan in the app.</span></li>
       </ul>
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.trial, SOURCES.scheduler, SOURCES.vat, SOURCES.cancel, SOURCES.refunds, SOURCES.choose])}.</p>
     </div>
@@ -177,15 +184,15 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
     <div class="wrap">
       <div class="section-head">
         <h2>Start with why <span class="hl">you’re leaving</span></h2>
-        <p>Four reasons, and where each one leads. Prices are a month with VAT, paying monthly.</p>
+        <p>Four reasons, and where each one leads. Prices are for a month, paying monthly, with VAT where it’s added.</p>
       </div>
       <ul class="helps">
-        <li><b>You run out of posts</b><span>Buffer Essentials and Publer Professional don’t cap scheduled posts. Metricool Starter doesn’t either, within its fair use policy.</span></li>
-        <li><b>You need a second person</b><span>Later Growth is ${planPrice('Growth')}. Buffer Team is ${inPounds('$', 12)} for each account with any number of people, so ${inPounds('$', 24)} for two accounts. If you only use Facebook and Instagram, you can <a href="${ACCESS_PATH}">give someone access to your Page</a> and use Meta’s free tool.</span></li>
-        <li><b>You need a second Instagram account</b><span>That means Growth on Later. Buffer charges ${inPounds('$', 6)} for each account, so two Instagram accounts and a Facebook Page cost ${inPounds('$', 18)}. Metricool Starter covers up to five brands, with one Instagram account in each.</span></li>
-        <li><b>You want to pay less</b><span>Try Meta Business Suite or a free plan first. After that, Buffer costs less than Later Starter for up to three accounts, and Metricool Starter is ${inPounds('€', 20)}. From five accounts up, Later Starter costs less than Buffer.</span></li>
+        <li><b>You run out of posts</b><span>Paid plans from Buffer, Publer and Metricool have no monthly limit. Each still has a fair use rule or a daily cap.</span></li>
+        <li><b>You need a second person</b><span>Later Growth is ${planPrice('Growth')}. Buffer Team is ${inPounds('$', 12)} for each account with any number of people, so ${inPounds('$', 24)} for two. If you only use Facebook and Instagram, you can <a href="${ACCESS_PATH}">give someone access to your Page</a> and use Meta’s free tool.</span></li>
+        <li><b>You need a second Instagram account</b><span>That means Growth on Later. On Buffer, two Instagram accounts and a Facebook Page cost ${inPounds('$', buffer(3))}. Metricool Starter is ${inPounds('€', metricool.monthly, metricool.vat)} and holds up to five Instagram accounts.</span></li>
+        <li><b>You want to pay less</b><span>Try Meta Business Suite or a free plan first. After that, Metricool Starter costs less than Later Starter, and so does Buffer for up to four accounts.</span></li>
       </ul>
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.buffer, SOURCES.bufferList, SOURCES.metricool, SOURCES.publer, SOURCES.metaPosts])}.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.buffer, SOURCES.bufferList, SOURCES.metricool, SOURCES.metricoolVat, SOURCES.publer, SOURCES.meta])}.</p>
     </div>
   </section>
 
@@ -197,13 +204,13 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       </div>
       ${table(esc, 'Later alternatives and their starting prices a month', ['Tool', 'Pick it if', 'Starts at', 'Check first'], [
         ['Meta Business Suite', 'You only post to Facebook and Instagram', 'Free', 'You’d need another tool for TikTok, Pinterest or LinkedIn'],
-        ['Buffer Essentials', 'You have two or three accounts, or two on the same network', listed(6, '$', ', for 1 account'), 'You pay for every account. A second person needs the Team plan'],
-        ['Metricool Starter', 'You run more than one business', listed(20, '€'), `X costs extra. Giving other people access needs Advanced, at ${inPounds('€', 54)}`],
+        ['Buffer Essentials', 'You have up to four accounts, or two on the same network', listed(6, '$', ', for 1 account'), 'You pay for every account. A second person needs the Team plan'],
+        ['Metricool Starter', 'You run more than one business', `${inPounds('€', metricool.monthly, metricool.vat)} (€${metricool.monthly}, no VAT added)`, `X costs extra. Adding a second person needs Advanced, at ${inPounds('€', 54, metricool.vat)}`],
         ['Publer Professional', 'You need Google Business Profile or X as well', listed(5, '$', ', for 1 account'), 'The price goes up with each account and person. We couldn’t read by how much'],
         ['Planoly Starter', 'You like seeing your Instagram grid before you post, and want no cap on uploads', listed(29), 'It costs more than Later Starter, and is also for one person and one social set'],
         ['Kanosena Standard', 'You write your own posts for Facebook and Instagram and want a bill in pounds', `${price} (no VAT added)`, '5 accounts. No TikTok, Pinterest, LinkedIn, YouTube or Threads for new accounts'],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.meta, SOURCES.buffer, SOURCES.bufferList, SOURCES.metricool, SOURCES.publer, SOURCES.publerPlans, SOURCES.planoly, SOURCES.planolyPlans, SOURCES.planolyTerms, SOURCES.hmrc])}. Paying month by month, with 20% VAT where the company adds tax. Euros are at €${RATES['€']} to the pound. See also <a href="${BASICS_PATH}buffer-pricing-uk/">Buffer’s UK prices</a> and <a href="${BASICS_PATH}metricool-pricing-uk/">Metricool’s UK prices</a>. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> has steps for switching.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.meta, SOURCES.buffer, SOURCES.bufferList, SOURCES.metricool, SOURCES.metricoolVat, SOURCES.publer, SOURCES.publerPlans, SOURCES.publerNetworks, SOURCES.planoly, SOURCES.planolyPlans, SOURCES.planolyTerms, SOURCES.hmrc])}. Paying month by month, with 20% VAT where the company adds tax. Euros are at €${RATES['€']} to the pound. See also <a href="${BASICS_PATH}buffer-pricing-uk/">Buffer’s UK prices</a> and <a href="${BASICS_PATH}metricool-pricing-uk/">Metricool’s UK prices</a>. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> has steps for switching.</p>
     </div>
   </section>
 
@@ -221,7 +228,6 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
   ${faq(esc, [
     ['Can two people use Later?', `Not on Starter, which is for one person. Growth includes two people, and each extra person is ${inPounds('$', monthly(EXTRA_PERSON))} a month with VAT.`],
     ['Does Later post to X or Google Business Profile?', 'No. Its help pages list Google’s business profiles as unsupported, and X isn’t among the networks it says it posts to. Buffer and Publer both include them.'],
-    ['Does Later give refunds?', 'Its policy says plans are non-refundable, with exceptions looked at one by one. If you paid in the iPhone app, ask Apple.'],
     ['Is there a discount for charities?', 'Yes. Later takes 50% off the yearly Growth plan for non-profit organisations that qualify.'],
   ])}`,
   };

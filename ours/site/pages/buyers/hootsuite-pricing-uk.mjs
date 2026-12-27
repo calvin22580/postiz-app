@@ -14,12 +14,12 @@ export const guide = {
 
 // List prices for one person, before tax, per month. Hootsuite shows UK visitors
 // pounds, but we could only open its dollar page. So `yearly` is in pounds, as
-// Postra saw it from the UK, and `monthly` is Hootsuite's dollar price.
+// Postra saw it from the UK (Standard's is from a UK review in August 2026), and
+// `monthly` is Hootsuite's dollar price, as Skedlark read it.
 export const plans = [
   { plan: 'Essentials', yearly: 59, monthly: 99, accounts: 5, people: 1, covers: '1 person and 5 accounts' },
   { plan: 'Standard', yearly: 89, monthly: 149, accounts: 10, people: Infinity, covers: '10 accounts, priced for each person. Adds one inbox for messages and comments' },
-  // Postra gives £507 for three people.
-  { plan: 'Professional', yearly: 507 / 3, monthly: 299, accounts: Infinity, people: Infinity, covers: 'Unlimited accounts, priced for each person. Adds automatic replies and custom reports' },
+  { plan: 'Professional', yearly: 169, monthly: 299, accounts: Infinity, people: Infinity, covers: 'Unlimited accounts, priced for each person. Adds automatic replies and custom reports' },
   { plan: 'Advanced', yearly: 349, monthly: 499, accounts: Infinity, people: Infinity, covers: 'Unlimited accounts, priced for each person. Adds approving each other’s posts' },
 ];
 
@@ -31,15 +31,15 @@ export const quotes = plans.map((p) => ({
   plan: p.plan,
   currency: '£',
   addsVat: true,
-  note: 'The yearly price is the one shown to UK visitors. The monthly price is converted from dollars.',
+  note: 'The yearly price is in pounds, as others saw it from the UK. The monthly price is converted from dollars.',
   quote: (accounts, people) => (accounts > p.accounts || people > p.people ? null : { monthly: (p.monthly / RATES.$) * people, yearly: p.yearly * people }),
 }));
 
 export const HOOTSUITE = {
   plans: ['Hootsuite plans', 'https://www.hootsuite.com/plans'],
-  pounds: ['Hootsuite’s UK prices, seen on 27/12/2026 (Postra)', 'https://postra.co.uk/compare/'],
-  advanced: ['Hootsuite Advanced in pounds, seen on 22/12/2026 (Postra)', 'https://postra.co.uk/postra-vs-hootsuite/'],
-  monthly: ['Hootsuite’s month-by-month prices, December 2026 (Buffer)', 'https://buffer.com/resources/buffer-vs-hootsuite/'],
+  pounds: ['Hootsuite’s UK prices, seen on 27/12/2026 (Postra)', 'https://postra.co.uk/postra-vs-hootsuite/'],
+  standard: ['Hootsuite Standard in pounds, 17/08/2026 (UK Business Software)', 'https://ukbusinesssoftware.co.uk/hootsuite-review-uk-2026-2/'],
+  monthly: ['Hootsuite’s month-by-month prices, seen on 23/12/2026 (Skedlark)', 'https://skedlark.com/compare/hootsuite-pricing/'],
   billing: ['Hootsuite’s billing questions', 'https://help.hootsuite.com/s/article/billing-FAQ'],
 };
 const HMRC = ['HMRC exchange rates, January 2027', 'https://www.trade-tariff.service.gov.uk/exchange_rates/view/2027-1'];
@@ -79,8 +79,9 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       ${table(esc, 'Hootsuite’s monthly prices in pounds, including VAT', ['Plan', 'Covers', 'Paying for a year', 'Paying monthly'], plans.map((p) => [
         p.plan, p.covers, `${inPounds('£', p.yearly)} (£${p.yearly} before VAT)`, `${inPounds('$', p.monthly)} ($${p.monthly} before VAT)`,
       ]), ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [HOOTSUITE.plans, HOOTSUITE.pounds, HOOTSUITE.advanced, HOOTSUITE.monthly, HMRC])}.</p>
-      <p class="fine">Hootsuite shows UK visitors pounds, but we could only open its dollar page. The yearly prices are the ones another UK tool, Postra, saw from the UK. Professional is its price for three people, divided by three. The monthly prices are Hootsuite’s dollar prices at HMRC’s January 2027 rate of $${RATES.$} to the pound, so check them on its site before you pay. Enterprise, for large organisations, has no published price.</p>
+      <p class="fine">Sources: ${sourceList(esc, [HOOTSUITE.plans, HOOTSUITE.pounds, HOOTSUITE.standard, HOOTSUITE.monthly, HMRC])}.</p>
+      <p class="fine">Hootsuite shows UK visitors pounds, but we could only open its dollar page. The yearly prices are the ones another UK tool, Postra, saw from the UK. It doesn’t give one for Standard. That £${standard.yearly} is from a UK review in August, which has the same prices as Postra for Professional and Advanced.</p>
+      <p class="fine">Hootsuite’s page only shows what you’d pay on a yearly plan. The monthly prices are ones another tool, Skedlark, found in that page’s code, in dollars. We used HMRC’s January 2027 rate of $${RATES.$} to the pound. Check the price on Hootsuite’s site before you pay. Enterprise, for large organisations, has no published price.</p>
     </div>
   </section>
 
@@ -97,8 +98,8 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
         team('3 people, 10 accounts', 10, 3),
         team('2 people, 15 accounts', 15, 2),
       ], ' stacked')}
-      <p class="fine">Worked out from the prices above. Sources: ${sourceList(esc, [HOOTSUITE.plans, HOOTSUITE.billing])}.</p>
-      <p class="fine">Watch for the second person. Essentials only allows one, so adding a colleague takes you to two people on Standard, from ${inPounds('£', essentials.yearly)} to ${inPounds('£', standard.yearly * 2)} a month, even with the same five accounts.</p>
+      <p>Watch for the second person. Essentials only allows one, so adding a colleague takes you to two people on Standard. That’s from ${inPounds('£', essentials.yearly)} to ${inPounds('£', standard.yearly * 2)} a month, even with the same five accounts.</p>
+      <p class="fine">Worked out from the prices above. Source for what each plan covers: ${sourceList(esc, [HOOTSUITE.plans])}.</p>
     </div>
   </section>
 
@@ -106,14 +107,15 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
     <div class="wrap">
       <div class="section-head">
         <h2>The trial, renewal <span class="hl">and refunds</span></h2>
-        <p>This is what Hootsuite’s own terms and help pages say.</p>
+        <p>From Hootsuite’s own terms and help pages.</p>
       </div>
       <ul class="helps">
         <li><b>The trial</b><span>It lasts 14 days, then you’re charged unless you cancel first. During it you can publish 10 to 20 posts a day, depending on the plan, and can’t schedule in bulk.</span></li>
-        <li><b>Renewal</b><span>Plans renew on their own, each month or each year. Put the date in your diary, because a yearly plan takes the full year’s payment again.</span></li>
+        <li><b>Renewal</b><span>Plans renew on their own. Put the date in your diary, because a yearly plan takes the full year’s payment again.</span></li>
         <li><b>Cancelling</b><span>Go to Account, Settings, Plan and billing, then Update subscription. Your plan carries on until the end of the time you’ve paid for.</span></li>
         <li><b>Cancel, don’t delete</b><span>Deleting your account closes it straight away and permanently removes your scheduled posts.</span></li>
         <li><b>Refunds</b><span>The terms say you aren’t entitled to one if you cancel early. The help pages say Hootsuite will still review a request, so it’s worth asking.</span></li>
+        <li><b>Charities</b><span>Registered charities can apply for up to 60% off, on a yearly plan.</span></li>
         <li><b>VAT</b><span>It’s added at the UK rate. If you’re VAT registered, enter your VAT number to have it left off future invoices.</span></li>
       </ul>
       <p class="fine">Sources: ${sourceList(esc, [
@@ -122,6 +124,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
         HOOTSUITE.billing,
         ['Cancelling or changing plan (Hootsuite)', 'https://help.hootsuite.com/s/article/plan-account'],
         ['Refund policy (Hootsuite)', 'https://help.hootsuite.com/s/article/refunds'],
+        ['Charity discount (Hootsuite)', 'https://www.hootsuite.com/en-gb/about/hootgiving'],
       ])}.</p>
     </div>
   </section>
@@ -130,9 +133,9 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
     <div class="wrap split">
       <h2>Why other articles give different prices</h2>
       <div class="say">
-      <p>Hootsuite’s plans have changed a lot, and it has used the name Professional for two different ones. The free plan ended in March 2023. The old Professional and Team plans, listed at $99 and $249 a month, are now what Hootsuite calls legacy plans.</p>
-      <p>Today’s line-up of Standard, Professional and Advanced dates from June 2026, when Hootsuite relaunched as Social OS. Essentials is newer still. It appeared on the pricing page between 30/11/2026 and 07/12/2026, so anything older will tell you Hootsuite starts at Standard.</p>
-      <p>If you’re on one of the old plans, Hootsuite says you’ll need a new account to move to a new one. Ask its support team to help move your data first.</p>
+      <p>The plans have changed a lot. The free plan ended in March 2023. Standard, Professional and Advanced at today’s prices date from June 2026, and an older plan called Professional, at $99 a month, has gone.</p>
+      <p>Essentials only appeared in the first week of December 2026, so many articles still say Hootsuite starts at Standard.</p>
+      <p>If you’re on one of the old plans, Hootsuite says you’ll need a new account to move to a new one. Its support team can help move your data.</p>
       <p class="fine">Sources: ${sourceList(esc, [
         ['Hootsuite’s price history (UsagePricing)', 'https://www.usagepricing.com/blueprint/hootsuite'],
         ['The end of the free plan (Cloud Campaign, 08/02/2023)', 'https://www.cloudcampaign.com/blog/hootsuite-free-plan-sunsetting'],
@@ -164,7 +167,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       <h2>Where Kanosena fits</h2>
       <div class="say">
       <p>Kanosena is a paid calendar for posts you write yourself. It has no inbox and doesn’t watch for mentions of your business, so choose Hootsuite if you need those. New accounts can’t connect LinkedIn, TikTok, X, YouTube, Pinterest, Threads or Google Business Profile either.</p>
-      <p>It suits you if you post to Facebook and Instagram and want a price in pounds. Prices start from ${esc(price)} a month for ${tiers[0][1]} accounts, with no VAT added.${allPlans ? ` Team, at ${esc(tiers[1][2])} a month, covers ${tiers[1][1]} accounts and lets you add team members.` : ''} ${esc(trialShort)}</p>
+      <p>Prices start from ${esc(price)} a month for ${tiers[0][1]} accounts, with no VAT added.${allPlans ? ` Team, at ${esc(tiers[1][2])} a month, covers ${tiers[1][1]} accounts and lets you add team members.` : ''} ${esc(trialShort)}</p>
       <p>On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> compares them. Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#pricing">see our prices</a>.</p>
       </div>
     </div>
@@ -173,8 +176,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
   ${faq(esc, [
     ['Is Hootsuite free?', 'No. You can try it for 14 days, and then you’re charged unless you cancel. If you need something free, look at Meta Business Suite or Buffer’s free plan for three accounts.'],
     ['How much is Hootsuite per month?', `Paying month by month, from about ${inPounds('$', essentials.monthly)} with VAT for one person on Essentials to about ${inPounds('$', plans[3].monthly)} for each person on Advanced. Paying for a year brings those down to about ${inPounds('£', essentials.yearly)} and ${inPounds('£', plans[3].yearly)}.`],
-    ['Can I pay Hootsuite monthly?', 'Yes, on every plan except Enterprise. You pay more for each month, but you can leave at the end of any month.'],
-    ['Does Hootsuite have a charity discount?', 'Yes. It offers registered nonprofits up to 60% off some plans, and you have to apply.'],
+    ['Can I pay Hootsuite monthly?', 'Yes. It costs more for each month, but you can cancel and leave at the end of the month you’ve paid for.'],
   ])}`,
   };
 }

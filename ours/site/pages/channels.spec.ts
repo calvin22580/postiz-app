@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { SCHEDULE_PATH } from './basics.mjs';
 import { CHANNELS_CHECKED, examples } from './channels.mjs';
 import { site } from './site';
 
@@ -95,6 +96,13 @@ it.each(searches)('answers the search for %s first, with sources and the questio
   expect(questions.length).toBeLessThanOrEqual(4);
   for (const question of questions) expect(question).toMatch(/\?$/);
   for (const answer of Array.from(main.querySelectorAll('#questions details p'))) expect(answer.textContent).toBeTruthy();
+});
+
+it.each(['facebook', 'instagram'])('leaves how to schedule on %s to the guide', (slug) => {
+  const doc = new DOMParser().parseFromString(read('channels/' + slug + '/index.html'), 'text/html');
+  expect(doc.title).toContain('connect your');
+  expect(doc.querySelector('h1')?.textContent).toMatch(/^Connect .* to Kanosena$/);
+  expect(doc.querySelector(`#options a[href="${SCHEDULE_PATH}"]`)).toBeTruthy();
 });
 
 it('gives each channel a distinct example, search description and schedule link', () => {
