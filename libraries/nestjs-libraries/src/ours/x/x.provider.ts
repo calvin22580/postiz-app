@@ -1,0 +1,62 @@
+// OURS: X, where every request is charged to us (docs.x.com, pricing). A
+// workspace has a number of posts and replies a month, and none with a link:
+// send.rules.ts holds a post to both as it goes out, and the calendar says so
+// when it is scheduled (charged.posts.service.ts). Left out, because they would
+// cost us outside both limits: looking up an account while an @name is typed
+// (the name can still be typed in full), reposts from the owner's other X
+// accounts, reposts and replies once a post has enough likes, and long
+// articles, which have no published price. Connecting (one look-up), uploads
+// and how a post is sent are upstream's XProvider, unchanged. Registered in
+// place of upstream's by one marked line in integrations/integration.manager.ts.
+// @ts-ignore
+import twitter from 'twitter-text';
+import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
+import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
+import { XProvider } from '@gitroom/nestjs-libraries/integrations/social/x.provider';
+import type { SendRules } from '@gitroom/nestjs-libraries/ours/publishing/send.rules';
+import { X_POSTS_A_MONTH } from './x.posts';
+
+export const X_LINK_MESSAGE =
+  'Links in X posts aren’t available yet, because X charges extra for them. Take the link out to schedule this post.';
+export const X_ARTICLE_MESSAGE =
+  'X articles aren’t available in Kanosena yet. Change this to an ordinary post to schedule it.';
+
+@Rules(
+  [
+    'X can have maximum 4 pictures, or maximum one video, it can also be without attachments.',
+    'Never put a link or a web address in the post or its replies: X posts with links cannot be scheduled.',
+    'Long-form articles are not available: leave post_type as post.',
+    `Every business has ${X_POSTS_A_MONTH} X posts a month, and each reply in a thread counts as one.`,
+  ].join(' ')
+)
+export class OursXProvider extends XProvider {
+  override sending: SendRules = {
+    ...this.sending,
+    monthly: X_POSTS_A_MONTH,
+    // X's own reading of what is a link: "kanosena.com" is one, with or
+    // without https://, and an email address isn't. Its list of endings is
+    // older than some (.spa), so a full address, or one with www., is always one.
+    refuses: (text) => (/(https?:\/\/|(?<![\w@])www\.)\S/i.test(text) || twitter.extractUrls(text).length ? X_LINK_MESSAGE : undefined),
+    wording: ({ body }) => (body && JSON.parse(String(body)).text) || '',
+  };
+
+  override async checkValidity(posts: { path: string }[][], settings: any) {
+    return settings?.post_type === 'article' ? X_ARTICLE_MESSAGE : super.checkValidity(posts, settings);
+  }
+
+  // One that was scheduled before articles were left out.
+  override async postPending(...args: Parameters<XProvider['postPending']>) {
+    if ((args[2][0]?.settings as any)?.post_type === 'article') {
+      throw new BadBody(this.identifier, '{}', '{}', X_ARTICLE_MESSAGE);
+    }
+    return super.postPending(...args);
+  }
+
+  override async mention(): Promise<[]> {
+    return [];
+  }
+}
+
+// Upstream's decorators offer the reposts and replies from the class they are on.
+Reflect.defineMetadata('custom:plug', [], OursXProvider.prototype);
+Reflect.defineMetadata('custom:internal_plug', [], OursXProvider.prototype);

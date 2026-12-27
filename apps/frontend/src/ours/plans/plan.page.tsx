@@ -14,6 +14,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { isTestPlan, useCurrentPage, usePlanChange } from './plan.actions';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
+import { X_POSTS_A_MONTH } from '@gitroom/nestjs-libraries/ours/x/x.posts';
 import { Card, formatDate, Notice, Shell } from './plan.ui';
 import {
   MetricKey,
@@ -409,6 +410,12 @@ const PlanOption: FC<{
       </div>
       {card.monthlyPence !== null && <Price pence={card.monthlyPence} pricing={data.pricing} />}
       <ul className="flex flex-col gap-[6px] text-[14px] leading-[1.5]">
+        <li className="flex gap-[8px]">
+          <span aria-hidden="true" className="text-textItemBlur">
+            ·
+          </span>
+          <span>Up to {X_POSTS_A_MONTH} X posts a month, without links for now</span>
+        </li>
         {INCLUDED_ORDER.filter((k) => card.limits[k] !== undefined).map((k) => (
           <li key={k} className="flex gap-[8px]">
             <span aria-hidden="true" className="text-textItemBlur">
