@@ -34,6 +34,10 @@ export const approvalChannelDisabledMessage = (name?: string | null) =>
 export const CHANNEL_REMOVED_MESSAGE =
   'One of the channels on this post has been removed, so the post wasn’t saved. Remove it from this post, then try again.';
 
+// A new schedule for a time that has passed (calendar.service.ts, paused.save.ts).
+export const PAST_SCHEDULE_MESSAGE =
+  'That time has already passed. Choose a later time, or use Post now to publish straight away.';
+
 // Refused before anything is written, so the calendar editor keeps the
 // owner's text and may offer the save again at once (calendar.save.ts).
 export const refusal = (message: string) => new BadRequestException({ statusCode: 400, message, calendarRefused: true });

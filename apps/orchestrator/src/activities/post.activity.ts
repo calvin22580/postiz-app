@@ -240,7 +240,7 @@ export class PostActivity {
     if (!getPosts || getPosts.length === 0 || getPosts[0].parentPostId) {
       return [];
     }
-    if (await leaveUnsent(this.publishDb, this._notificationService, getPosts[0])) return []; // OURS (2026-12-22): never send a post put back to draft, moved later, long overdue, or whose repeat was turned off, while its run slept
+    if (await leaveUnsent(this.publishDb, this._notificationService, this._temporalService, getPosts[0])) return []; // OURS (2026-12-22): never send a post put back to draft, moved later, long overdue, or whose repeat was turned off, while its run slept
 
     // only the root drives the pre-publish sleep and the repeat schedule,
     // the rest are comments

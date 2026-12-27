@@ -6,11 +6,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const app = vi.hoisted(() => ({
-  data: undefined as any, pause: vi.fn(), start: vi.fn(), settle: vi.fn(), ask: vi.fn(), toast: vi.fn(), modal: vi.fn(), reload: vi.fn(),
+  data: undefined as any, pause: vi.fn(), start: vi.fn(), settle: vi.fn(), ask: vi.fn(), toast: vi.fn(), modal: vi.fn(), reload: vi.fn(), refresh: vi.fn(),
 }));
 vi.mock('./post.pause.hooks', () => ({
   useWaitingPost: () => (id: string) => !!app.data?.on && app.data.ids.includes(id),
-  usePostPause: () => ({ data: app.data }),
+  usePostPause: () => ({ data: app.data, mutate: app.refresh }),
   usePostPauseActions: () => ({ pause: app.pause, start: app.start, settle: app.settle }),
 }));
 vi.mock('@gitroom/react/helpers/delete.dialog', () => ({ deleteDialog: app.ask }));

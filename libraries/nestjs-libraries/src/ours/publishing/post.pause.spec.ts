@@ -9,6 +9,7 @@ vi.mock('@gitroom/nestjs-libraries/ours/plans/calendar.service', () => ({ Calend
 vi.mock('@gitroom/nestjs-libraries/database/prisma/prisma.service', () => ({ PrismaRepository: class {} }));
 
 import { pauseHolding } from './paused.posts';
+import { PAST_SCHEDULE_MESSAGE } from './channel.availability';
 import { PAUSED_POST_NOW_MESSAGE, settlePausedSave } from './paused.save';
 import { PostPauseService } from './post.pause.service';
 
@@ -116,8 +117,18 @@ describe('saving a post that would go out at once', () => {
     // nothing else changes
     expect(await save({ date: '2027-01-11T09:00:00' }, post('a', 3))).toBeUndefined();
     expect(await save({})).toBeUndefined();
+    // as it is being saved: its repeat turned off, on a channel that was paused
+    pauses = [pauseRow(10, 4, 'page')];
+    expect(await save({}, post('a', 5, { intervalInDays: 7, integrationId: 'shop' }))).toBe('2027-01-11T12:00:00.000Z');
     pauses = [];
     expect(await save({}, post('a', 5))).toBeUndefined();
+  });
+
+  it('is refused for a repeating post that would only be skipped', async () => {
+    pauses = [pauseRow(10, 0.5)];
+    const soon = { date: '2027-01-11T11:00:00', inter: 7 };
+    await expect(save(soon, post('a', 1))).rejects.toMatchObject({ response: { message: PAST_SCHEDULE_MESSAGE } });
+    expect(await save({ ...soon, date: '2027-01-11T07:00:00' }, post('a', 5))).toBeUndefined();
   });
 });
 

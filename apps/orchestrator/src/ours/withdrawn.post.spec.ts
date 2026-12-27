@@ -29,6 +29,7 @@ vi.mock('@temporalio/activity', async (original) => ({
   Context: { current: () => ({ info: { workflowExecution: { workflowId: 'post_post', runId: 'run' }, workflowType: 'postWorkflowV113' } }) },
 }));
 let pauses: object[] = [];
+const startNext = vi.fn();
 const sends = {
   post: { findUnique: async () => ({ ...row }), updateMany: async ({ data }: any) => { Object.assign(row, data); return { count: 1 }; } },
   oursPostSend: { findMany: async (): Promise<object[]> => [], findFirst: async (): Promise<object> => null!, updateMany: async () => ({ count: 0 }), deleteMany: async () => ({ count: 0 }) },
@@ -60,7 +61,7 @@ beforeEach(() => {
   posts.changeState.mockImplementation(async (_id, state) => { row.state = state; });
   posts.updatePost.mockImplementation(async () => { row.state = 'PUBLISHED'; });
   publish.mockResolvedValue([{ postId: 'live', releaseURL: 'https://example.invalid/live', status: 'success' }]);
-  const activity = new PostActivity(posts as any, null!, null!, null!, null!, null!, null!, null!);
+  const activity = new PostActivity(posts as any, null!, null!, null!, null!, null!, { client: { getRawClient: () => ({ workflow: { start: startNext } }) } } as any, null!);
   Object.assign(activity, { publishDb: sends });
   queues.main = {
     getPost: activity.getPost.bind(activity),
@@ -134,7 +135,8 @@ it('keeps a paused post in the queue, and a repeating one going', async () => {
   expect(row.state).toBe('QUEUE');
   row = { ...row, state: 'PUBLISHED', intervalInDays: 7 } as typeof row;
   await run(true);
-  // back in the queue, so the hourly search gives it a new run
-  expect(row.state).toBe('QUEUE');
+  // its next run starts, and it stays as it was
+  expect(row.state).toBe('PUBLISHED');
+  expect(startNext).toHaveBeenCalledTimes(1);
   expect(publish).not.toHaveBeenCalled();
 });

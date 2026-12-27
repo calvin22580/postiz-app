@@ -3,7 +3,7 @@
 // something is paused or waiting, "Pause all posts" under the channel list, the
 // same choice in a channel's menu, and a mark on the cards of waiting posts.
 // All of them show nothing while pausing isn't offered.
-import { FC, useState } from 'react';
+import { FC, useEffect, useState } from 'react';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -185,7 +185,13 @@ const NoticeRow: FC<{ title: string; text: string; children?: React.ReactNode }>
 export const PostPauseNotice: FC = () => {
   const t = useT();
   const nameOf = useChannelName();
-  const { data } = usePostPause(true);
+  const { data, mutate } = usePostPause(true);
+  const { posts } = useCalendar();
+  // a waiting post may have been settled in the editor: the calendar reads its posts again then
+  const count = data?.on ? data.waiting + data.passed : 0;
+  useEffect(() => {
+    if (count) void mutate();
+  }, [posts, count, mutate]);
   const { start, choose } = usePauseChoices();
   if (!data?.on || (!data.all && !data.channels.length && !data.waiting)) return null;
   const { all, channels, canManage, passed, waiting } = data;

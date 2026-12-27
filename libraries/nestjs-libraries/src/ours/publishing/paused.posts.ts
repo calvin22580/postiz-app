@@ -36,6 +36,9 @@ function lastDate(post: Due, now: number) {
   return first + Math.floor((now - first) / interval) * interval;
 }
 
+// When a series is due after that. A run can be a moment early.
+export const nextDate = (post: Due, now = Date.now()) => lastDate(post, now + MINUTE) + post.intervalInDays! * DAY;
+
 const covers = (pause: Pick<Pause, 'channelId'>, post: Due) => !pause.channelId || pause.channelId === post.integrationId;
 
 // A pause that has ended still holds a post whose time came while it was on.

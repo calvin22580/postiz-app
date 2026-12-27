@@ -4,6 +4,7 @@
 // post more than two hours late is held back and the owner is told.
 import { Context } from '@temporalio/activity';
 import type { Post, PrismaClient } from '@prisma/client';
+import type { TemporalService } from 'nestjs-temporal-core';
 import type { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { lastSend, movedLater } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { LostAnswer } from '@gitroom/nestjs-libraries/ours/publishing/send.errors';
@@ -51,10 +52,10 @@ const carriesOn = () => {
 
 // Read by every workflow version just before it sends.
 export async function leaveUnsent(
-  db: PrismaClient, notifications: NotificationService, root: Root & Saved & { integration?: { providerIdentifier: string } }
+  db: PrismaClient, notifications: NotificationService, temporal: Pick<TemporalService, 'client'>, root: Root & Saved & { integration?: { providerIdentifier: string } }
 ) {
   if (withdrawn(root, carriesOn()) || movedLater(root)) return true;
-  if (await holdForPause(db, notifications, root)) return true;
+  if (await holdForPause(db, notifications, temporal, root)) return true;
   if (!missed(root)) return false;
   // The platform was already asked, before the outage: the run goes on and
   // reads how that ended (post.send.ts).

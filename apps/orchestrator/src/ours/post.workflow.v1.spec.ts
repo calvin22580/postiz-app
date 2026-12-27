@@ -968,19 +968,54 @@ describe('while posts are paused', () => {
       expect(notices.map(({ type }) => type)).toEqual(['success']);
     });
 
-    it.each([['PUBLISHED'], ['ERROR']])('does so when an earlier date was %s', async (state) => {
+    // the run a paused one starts for the next date
+    const nextRun = vi.fn();
+    beforeEach(() => {
+      nextRun.mockReset();
+      Object.assign(activities, { _temporalService: { client: { getRawClient: () => ({ workflow: { start: nextRun } }) } } });
+    });
+
+    it.each([['PUBLISHED'], ['ERROR']])('does so when an earlier date was %s, and stays that way', async (state) => {
       Object.assign(root, { state });
-      db.sends.push({ workflowId: 'post_root', postId: 'root', rootId: 'root', organizationId: 'org', state: 'SENT', releaseId: 'old', releaseURL: 'old', runId: 'old' });
-      vi.setSystemTime(due + DAY - MINUTE);
+      vi.setSystemTime(due + DAY);
       pause(due + HOUR);
       await run({ dueAt: due + DAY });
       expect(sent).toEqual([]);
-      expect(root.state).toBe('QUEUE');
-      vi.setSystemTime(due + DAY + HOUR);
+      expect(root.state).toBe(state);
+      expect(flow.startChild).not.toHaveBeenCalled();
+      expect(nextRun).toHaveBeenCalledExactlyOnceWith(POST_WORKFLOW, expect.objectContaining({
+        workflowId: `post_root_${due + 2 * DAY}`, startDelay: DAY, args: [{ taskQueue: 'example', postId: 'root', organizationId: 'org', dueAt: due + 2 * DAY }],
+      }));
       start();
-      await run();
+      vi.setSystemTime(due + 2 * DAY);
+      await run(nextRun.mock.calls[0][1].args[0]);
       expect(sent).toEqual([{ at: due + 2 * DAY, what: 'post' }]);
-      expect(root.releaseId).not.toBe('old');
+    });
+
+    it('does so when the pause began as it was about to be sent', async () => {
+      Object.assign(root, { state: 'PUBLISHED' });
+      vi.setSystemTime(due + DAY);
+      const { post } = provider;
+      vi.spyOn(provider, 'post').mockImplementationOnce(async (...args: Parameters<typeof post>) => { pause(Date.now()); return post(...args); });
+      await run({ dueAt: due + DAY });
+      expect(sent).toEqual([]);
+      expect(root.state).toBe('PUBLISHED');
+      expect(nextRun).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not sent again when its repeat is turned off after a pause', async () => {
+      Object.assign(root, { state: 'PUBLISHED' });
+      vi.setSystemTime(due + DAY);
+      pause(due + HOUR);
+      await run({ dueAt: due + DAY });
+      start();
+      // "Just update the post details" keeps its state and first date
+      Object.assign(root, { intervalInDays: null, updatedAt: new Date() });
+      expect(await search()).toEqual([]);
+      vi.setSystemTime(due + 2 * DAY);
+      await run(nextRun.mock.calls[0][1].args[0]);
+      expect(sent).toEqual([]);
+      expect(root.state).toBe('PUBLISHED');
     });
   });
 });

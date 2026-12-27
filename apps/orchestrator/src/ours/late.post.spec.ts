@@ -27,7 +27,7 @@ let db: ReturnType<typeof sendStore>;
 const left = (change: object) => {
   const row = post(change);
   db.posts.splice(0, db.posts.length, row);
-  return leaveUnsent(db as any, notifications as any, { ...row, integration: { providerIdentifier: 'example' } });
+  return leaveUnsent(db as any, notifications as any, null!, { ...row, integration: { providerIdentifier: 'example' } });
 };
 const asked = (state: string, postId = 'root') => ({
   workflowId: 'post_' + postId, rootId: postId, postId, organizationId: 'org', state, releaseId: 'live', releaseURL: 'url',

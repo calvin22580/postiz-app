@@ -6,7 +6,7 @@ import type { Prisma } from '@prisma/client';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import type { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
-import { refusal } from './channel.availability';
+import { PAST_SCHEDULE_MESSAGE, refusal } from './channel.availability';
 import { heldByPause, pausedNow } from './paused.posts';
 
 dayjs.extend(utc);
@@ -27,14 +27,19 @@ export async function settlePausedSave(
     const publishDate = dayjs.utc(post.date || body.date).toDate();
     if (body.type === 'schedule' && +publishDate > now) continue;
     if (await pausedNow(db, organizationId, post.integration.id)) throw refusal(PAUSED_POST_NOW_MESSAGE);
-    if (body.type === 'now' || body.inter) continue;
+    if (body.type === 'now') continue;
     // Its time passed during a pause that has ended, so its run would hold it
     // again. The owner has just chosen to send it: from now on, like Post now.
+    // A repeating post would lose its time of day, so that is theirs to choose.
     const id = post.value[0]?.id;
     const saved = id && await db.post.findFirst({
       where: { id, organizationId, deletedAt: null },
-      select: { organizationId: true, integrationId: true, createdAt: true, updatedAt: true, intervalInDays: true },
+      select: { organizationId: true, createdAt: true, updatedAt: true },
     });
-    if (saved && await heldByPause(db, { ...saved, publishDate })) post.date = new Date(now).toISOString();
+    // as it is about to be saved
+    const saving = saved && { ...saved, integrationId: post.integration.id, intervalInDays: body.inter || null, publishDate };
+    if (!saving || !await heldByPause(db, saving)) continue;
+    if (body.inter) throw refusal(PAST_SCHEDULE_MESSAGE);
+    post.date = new Date(now).toISOString();
   }
 }
