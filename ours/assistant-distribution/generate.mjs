@@ -55,7 +55,7 @@ const listing = {
     ].join('\n'),
     'You choose the access when you sign in. With no ticks the connection is read-only. Saving drafts needs its own tick. Importing media from a public link and permanently deleting waiting drafts are optional extras, each with a separate tick. Anyone with the link can view an imported copy. Deleting covers waiting drafts saved by any assistant and cannot be undone.',
     'The assistant cannot approve, schedule or publish a post, change a scheduled post or connect a channel. A draft waits in your calendar until someone in your team opens it, checks it and schedules it.',
-    'Before you connect: you need a Kanosena account with AI assistants enabled. Saving also needs a connected channel and an active Kanosena plan. Even a read-only connection lets the assistant and its provider see unpublished posts, channels, media links and your business profile, including contact details and writing preferences. When a draft is saved, its attachment links may be fetched to check them. You can disconnect at any time under AI assistants in Kanosena. That stops new access. The assistant may keep what it has already received.',
+    'Before you connect: you need a Kanosena account. Saving also needs a connected channel and an active Kanosena plan. Even a read-only connection lets the assistant and its provider see unpublished posts, channels, media links and your business profile, including contact details and writing preferences. When a draft is saved, its attachment links may be fetched to check them. You can disconnect at any time under AI assistants in Kanosena. That stops new access. The assistant may keep what it has already received.',
   ].join('\n\n'),
   developerName: author.name,
   category: 'Productivity',
