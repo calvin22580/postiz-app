@@ -11,6 +11,7 @@ import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.ProviderException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -76,6 +77,8 @@ class Vault(context: Context) : Session {
         val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12)) }
         String(cipher.doFinal(bytes, 12, bytes.size - 12))
     } catch (_: GeneralSecurityException) {
+        null
+    } catch (_: ProviderException) {
         null
     } catch (_: IllegalArgumentException) {
         null
@@ -162,6 +165,17 @@ class Choices(context: Context) {
     var asked: Boolean
         get() = saved.getBoolean("asked", false)
         set(value) = saved.edit().putBoolean("asked", value).apply()
+
+    /** Signed out, but Google hasn't heard yet that this phone wants no more news. */
+    var leaving: Boolean
+        get() = saved.getBoolean("leaving", false)
+        set(value) = saved.edit().putBoolean("leaving", value).apply()
+
+    /** The draft a camera picture is for, and where it is written. */
+    var camera: String?
+        get() = saved.getString("camera", null)
+        // written before the camera opens, not after
+        set(value) { saved.edit().putString("camera", value).commit() }
 
     fun lastChannels(business: String): List<String> = saved.getString("channels $business", "")!!.split(' ').filter(String::isNotEmpty)
     fun usedChannels(business: String, ids: List<String>) = saved.edit().putString("channels $business", ids.joinToString(" ")).apply()

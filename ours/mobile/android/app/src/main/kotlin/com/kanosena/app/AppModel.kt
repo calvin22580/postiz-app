@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.kanosena.app.core.Business
 import com.kanosena.app.core.Captions
 import com.kanosena.app.core.Channel
@@ -33,6 +34,8 @@ import com.kanosena.app.core.monthDays
 import com.kanosena.app.core.olderThan
 import com.kanosena.app.core.range
 import com.kanosena.app.core.startOver
+import java.io.File
+import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -43,6 +46,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -110,7 +115,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     init {
         open()
-        app.scope.launch { app.arrived.collect { changed() } }
+        viewModelScope.launch { app.arrived.collect { changed() } }
     }
 
     // Opening and signing in
@@ -128,11 +133,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             } catch (it: Problem.SignedOut) {
                 forget()
             } catch (it: Problem.NotYours) {
-                app.vault.choose(null)
-                open()
+                lost()
             } catch (it: Problem) {
                 problem = it
-                val before = withContext(Dispatchers.IO) { app.kept.load("opened", Opened.serializer()) }?.value
+                // only the business the server is asked about: never one name above another's posts
+                val before = withContext(Dispatchers.IO) { app.kept.load("opened", Opened.serializer()) }?.value?.takeIf { it.business.id == app.vault.business }
                 if (stage != Stage.Ready) if (it is Problem.Offline && before != null) ready(before) else stage = Stage.Stuck
             }
         }
@@ -166,13 +171,15 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         withContext(Dispatchers.IO) {
             app.kept.save("opened", Opened.serializer(), now)
             val drafts = app.drafts.all()
-            if (writing == null) app.uploads.tidy(drafts.flatMap { it.media }.mapNotNull { it.file }.toSet())
+            if (writing == null) app.uploads.tidy(drafts.flatMap { it.media }.mapNotNull { it.file }.toSet() + listOfNotNull(choices.camera?.substringAfter(' ')))
         }
         readUnfinished()
+        fromCamera()
     }
 
     suspend fun signIn(email: String, password: String): String? = try {
         app.vault.signIn(api.signIn(email, password))
+        choices.leaving = false
         stage = Stage.Opening
         open()
         null
@@ -182,14 +189,29 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     /** The unfinished posts stay on the phone for the next time. */
     private fun forget() {
-        app.vault.signOut()
-        app.kept.clear()
+        putAway()
+        app.signedOut()
         opened = null
         boards = null
         pages.clear()
         tab = Tab.Home
-        writing = null
         stage = Stage.SignedOut
+    }
+
+    /** That business isn't theirs any more: back to one that is, and nothing of the old one stays on screen. */
+    private fun lost() {
+        app.vault.choose(null)
+        leave()
+        open()
+    }
+
+    private fun leave() {
+        putAway()
+        pages.clear()
+        tab = Tab.Home
+        opened = null
+        boards = null
+        stage = Stage.Opening
     }
 
     fun signOut() {
@@ -197,11 +219,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             try {
                 Push.token()?.let { api.stopNotifications(it) }
             } catch (it: Problem) {
-                if (it !is Problem.SignedOut) {
-                    // otherwise this phone would go on telling them about the business
-                    said = Words.SIGN_OUT_ONLINE
-                    return@launch
-                }
+                // otherwise this phone would go on telling them about the business
+                if (it !is Problem.SignedOut) choices.leaving = true
             }
             forget()
         }
@@ -209,10 +228,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     fun switchTo(business: Business) {
         app.vault.choose(business.id)
-        pages.clear()
-        tab = Tab.Home
-        opened = null
-        stage = Stage.Opening
+        leave()
         open()
     }
 
@@ -225,7 +241,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun failed(it: Problem) {
         when (it) {
             is Problem.SignedOut -> { said = Words.problem(it); forget() }
-            is Problem.NotYours -> { said = Words.problem(it); app.vault.choose(null); open() }
+            is Problem.NotYours -> { said = Words.problem(it); lost() }
             else -> said = Words.problem(it)
         }
     }
@@ -281,6 +297,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         val performance = Board(app.kept, "$business results", Performance.serializer()) { api.performance() }
         private val months = mutableMapOf<YearMonth, Board<List<PostRow>>>()
 
+        /** Why a post didn't go out, in the server's words for owners: only the lists have them. */
+        fun reason(group: String) = (home.value?.calendar.orEmpty() + months.values.flatMap { it.value.orEmpty() }).firstOrNull { it.group == group }?.error
+
         fun month(month: YearMonth) = months.getOrPut(month) {
             Board(app.kept, "$business $month", ListSerializer(PostRow.serializer())) {
                 val days = monthDays(month)
@@ -306,12 +325,22 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         pages.removeLastOrNull()
     }
 
+    /** For work that ended after a while: the owner may be somewhere else by now. */
+    fun close(page: Page) {
+        pages.remove(page)
+    }
+
     fun arrivedFrom(type: String, business: String?) {
         val now = opened
+        // the app has only just been opened: it opens with this business
+        if (now == null) business?.let(app.vault::choose)
         if (now != null && business != null && business != now.business.id) {
             val other = now.businesses.firstOrNull { it.id == business } ?: return
             switchTo(other)
-        } else pages.clear()
+        } else {
+            putAway()
+            pages.clear()
+        }
         when (type) {
             "success" -> { tab = Tab.Queue; queue = Queue.Sent }
             "fail" -> { tab = Tab.Queue; queue = Queue.Attention }
@@ -358,13 +387,17 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     private var untouched: Draft? = null
     val sending = mutableStateMapOf<String, Sending>()
     private val uploads = mutableMapOf<String, Job>()
+    private var savingId: String? = null
+
+    // one at a time: a few large photos at once is more than a phone has room for
+    private val preparing = Mutex()
 
     // one after the other, so the newest words are always the last ones written
     private val disk = Dispatchers.IO.limitedParallelism(1)
 
     private suspend fun readUnfinished() {
         val all = withContext(Dispatchers.IO) { app.drafts.all() }
-        unfinished = all.filter { it.business == opened?.business?.id && it.id != writing?.id && (!it.isEmpty || it.unsure != null) }
+        unfinished = all.filter { it.business == opened?.business?.id && it.id != writing?.id && it.id != savingId && (!it.isEmpty || it.unsure != null) }
     }
 
     /** A new post, for the channels used last. With only one that works it is already picked. */
@@ -390,15 +423,23 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         // changes that were begun before, unless the post itself has moved on since
         val begun = unfinished.firstOrNull { it.editing?.group == post.group && it.editing?.version == post.version && !it.asIs }
         if (begun == null) untouched = draft
-        resume(begun ?: draft)
+        // the server's check of a waiting post belongs to this sign-in
+        resume(begun?.copy(editing = draft.editing) ?: draft)
         return true
     }
 
-    fun resume(draft: Draft) {
+    fun resume(from: Draft) {
+        val works = opened?.channels.orEmpty().filter { it.works }.map { it.id }
+        val draft = if (from.unsure != null) from else from.copy(
+            // a photo the phone was still making ready when the app was closed
+            media = from.media.filter { it.file != null || it.uploaded != null || it.key in sending },
+            channels = if (from.editing == null) from.channels.filter { it in works } else from.channels,
+        )
+        if (draft.media.size < from.media.size) said = Words.ADD_AGAIN
         writing = draft
         go(Page.Write)
         draft.media.filter { it.uploaded == null && it.file != null }.forEach(::upload)
-        if (draft.nextFree) findTime()
+        if (draft.nextFree && draft.unsure == null) findTime()
     }
 
     fun change(to: (Draft) -> Draft) {
@@ -412,17 +453,39 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         writing = draft
         app.scope.launch(disk) {
             // only the newest words, however fast they come
-            writing?.takeIf { it.id == draft.id }?.let(app.drafts::keep)
+            writing?.takeIf { it.id == draft.id }?.let(::keep)
         }
     }
 
-    /** Back from the editor: the words stay on the phone. */
-    fun leaveWriting() {
+    private fun keep(draft: Draft) {
+        try {
+            app.drafts.keep(draft)
+        } catch (_: IOException) {
+            app.scope.launch { said = Words.FULL }
+        }
+    }
+
+    /** Changes a draft whether it is open or not. */
+    private suspend fun update(id: String, to: (Draft) -> Draft) {
         val draft = writing
+        if (draft?.id == id) return set(to(draft))
+        withContext(disk) { app.drafts.all().firstOrNull { it.id == id }?.let { keep(to(it)) } }
+        readUnfinished()
+    }
+
+    /** Back from the editor: the words stay on the phone. */
+    fun leaveWriting() = putAway()
+
+    private fun putAway() {
+        val draft = writing ?: return
         writing = null
-        back()
+        close(Page.Write)
+        draft.media.forEach { uploads.remove(it.key)?.cancel() }
         app.scope.launch {
-            if (draft != null) withContext(disk) { if ((draft.isEmpty && draft.unsure == null) || draft == untouched) app.drafts.remove(draft) else app.drafts.keep(draft) }
+            // a save on its way has written down what it needs, and this copy is older
+            if (savingId != draft.id) withContext(disk) {
+                if ((draft.isEmpty && draft.unsure == null) || draft == untouched) app.drafts.remove(draft) else keep(draft)
+            }
             readUnfinished()
         }
     }
@@ -453,22 +516,45 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun forCamera(video: Boolean) = app.uploads.forCamera(video)
+    /**
+     * Where the camera app writes. It can push this app out of memory, so what
+     * it is for is written down, and picked up when the app opens again.
+     */
+    fun forCamera(video: Boolean): File? {
+        val draft = writing ?: return null
+        set(draft)
+        return app.uploads.forCamera(video).also { choices.camera = "${draft.id} ${it.path}" }
+    }
 
-    fun add(from: List<Uri>) {
-        val id = writing?.id ?: return
-        for (uri in from) app.scope.launch {
-            val item = try {
-                app.uploads.prepare(uri)
-            } catch (it: CancellationException) {
-                throw it
-            } catch (_: Exception) {
-                said = Words.UNREADABLE
-                return@launch
+    fun fromCamera() {
+        val (id, path) = choices.camera?.split(' ', limit = 2) ?: return
+        choices.camera = null
+        if (File(path).length() > 0) add(listOf(Uri.fromFile(File(path))), id)
+    }
+
+    /** In the order they were chosen. Until one is ready it holds its place, so the post can't go out without it. */
+    fun add(from: List<Uri>, id: String? = writing?.id) {
+        if (id == null) return
+        val items = from.map { it to DraftMedia(video = app.uploads.isVideo(it)) }
+        items.forEach { (_, item) -> sending[item.key] = Sending() }
+        app.scope.launch {
+            update(id) { it.copy(media = it.media + items.map { (_, item) -> item }) }
+            for ((uri, item) in items) preparing.withLock {
+                val file = try {
+                    app.uploads.prepare(uri, item.video)
+                } catch (it: CancellationException) {
+                    throw it
+                } catch (_: Exception) {
+                    null
+                } catch (_: OutOfMemoryError) {
+                    null
+                }
+                sending.remove(item.key)
+                if (file == null) said = Words.UNREADABLE
+                val ready = item.copy(file = file?.path)
+                update(id) { draft -> draft.copy(media = draft.media.mapNotNull { if (it.key != item.key) it else ready.takeIf { file != null } }) }
+                if (file != null && writing?.media?.any { it.key == item.key } == true) upload(ready)
             }
-            if (writing?.id != id) return@launch
-            change { it.copy(media = it.media + item) }
-            upload(item)
         }
     }
 
@@ -487,17 +573,18 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun upload(item: DraftMedia) {
+        val id = writing?.id ?: return
         if (uploads[item.key]?.isActive == true) return
         sending[item.key] = Sending()
         uploads[item.key] = app.scope.launch {
             try {
                 val sent = app.uploads.send(api, item) { part -> app.scope.launch { sending[item.key]?.let { sending[item.key] = it.copy(progress = part) } } }
-                change { draft -> draft.copy(media = draft.media.map { if (it.key == item.key) it.copy(uploaded = sent) else it }) }
+                update(id) { draft -> draft.copy(media = draft.media.map { if (it.key == item.key) it.copy(uploaded = sent) else it }) }
                 sending.remove(item.key)
             } catch (it: CancellationException) {
                 sending.remove(item.key)
                 throw it
-            } catch (it: Exception) {
+            } catch (it: IOException) {
                 sending[item.key] = Sending(failed = true)
                 if (it is Problem) failed(it) else said = Words.UNREADABLE
             }
@@ -506,52 +593,74 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     fun drop(item: DraftMedia) {
         uploads.remove(item.key)?.cancel()
+        sending.remove(item.key)
         change { draft -> draft.copy(media = draft.media.filter { it.key != item.key }) }
     }
 
     fun startOver() {
-        writing?.let { set(it.startOver()) }
+        val draft = writing ?: return
+        // an approval or "Post now" had nothing of its own: the post is still where it was
+        if (draft.asIs) discard(draft) else set(draft.startOver())
     }
 
-    /** Saves what is being written. Gives why it didn't, or null when it did. */
+    /** Saves what is being written, and leaves the editor when it did. */
     fun save(kind: SaveAs, done: (Saved) -> Unit = {}) {
         val draft = writing ?: return
-        save(draft, kind) { after, result ->
-            when {
-                result != Saved.Yes -> writing = after
-                // a saved post has a new address, so the page under this one is out of date
-                draft.editing != null -> pages.clear()
-                else -> back()
-            }
-            done(result)
-        }
+        save(draft, kind) { done(it) }
     }
 
     /** Also for a post that is approved, tried again or posted now as it is. */
-    fun save(draft: Draft, kind: SaveAs, done: (Draft, Saved) -> Unit) {
+    fun save(draft: Draft, kind: SaveAs, done: (Saved) -> Unit) {
         val now = opened ?: return
         // never into another business than the one it was written for
-        if (saving || draft.business != now.business.id) return
+        if (saving || draft.business != now.business.id || draft.business != app.vault.business) return
         saving = true
+        savingId = draft.id
         app.scope.launch {
-            val saver = Saver(api) { withContext(disk) { app.drafts.keep(it) } }
+            val saver = Saver(api) { kept ->
+                withContext(disk) { app.drafts.keep(kept) }
+                // from here on it may be saved: leaving the editor mustn't lose the ids
+                if (writing?.id == kept.id) writing = kept
+            }
             val (after, result) = try {
                 saver.save(draft, kind, now.channels, now.phone)
             } finally {
                 saving = false
+                savingId = null
             }
-            if (result == Saved.Yes) {
-                if (writing?.id == draft.id) writing = null
-                withContext(disk) { app.drafts.remove(draft) }
-                if (draft.editing == null) choices.usedChannels(draft.business, draft.channels)
-                val sent = draft.unsure?.kind ?: kind
-                said = Words.saved(sent, draft.time, Instant.now(), zone)
-                // the first scheduled post is when news about it means something
-                if (sent == SaveAs.SCHEDULE && !choices.asked && canNotify && !Push.allowed(app)) offerNews = true
-                sentNow++
+            val here = writing?.id == draft.id
+            when (result) {
+                Saved.Yes -> {
+                    if (here) writing = null
+                    if (here) close(Page.Write)
+                    // a saved post has a new address, so the page under the editor is out of date
+                    draft.editing?.let { close(Page.Post(it.group)) }
+                    withContext(disk) { app.drafts.remove(draft) }
+                    if (draft.editing == null) choices.usedChannels(draft.business, draft.channels)
+                    val sent = draft.unsure?.kind ?: kind
+                    said = Words.saved(sent, draft.time, Instant.now(), zone)
+                    // the first scheduled post is when news about it means something
+                    if (sent == SaveAs.SCHEDULE && !choices.asked && canNotify && !Push.allowed(app)) offerNews = true
+                    sentNow++
+                }
+                is Saved.No -> {
+                    // an approval or "Post now" had nothing of its own to keep
+                    if (draft.asIs) {
+                        withContext(disk) { app.drafts.remove(draft) }
+                        if (here) {
+                            writing = null
+                            close(Page.Write)
+                        }
+                    } else if (here) writing = after
+                    if (!here || draft.asIs) said = if (result.changed) Words.CHANGED else result.reason ?: Words.NOT_SAVED
+                    if (result.signedOut) failed(Problem.SignedOut())
+                }
+                is Saved.Unsure -> {
+                    if (here) writing = after else said = Words.UNSURE_HOME
+                    if (result.signedOut) failed(Problem.SignedOut())
+                }
             }
-            done(after, result)
-            if ((result as? Saved.No)?.signedOut == true || (result as? Saved.Unsure)?.signedOut == true) failed(Problem.SignedOut())
+            done(result)
             readUnfinished()
             changed()
         }

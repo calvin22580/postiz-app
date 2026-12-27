@@ -50,6 +50,11 @@ object Push {
     suspend fun token(): String? = if (!built) null else suspendCancellableCoroutine { waiting ->
         FirebaseMessaging.getInstance().token.addOnCompleteListener { waiting.resume(if (it.isSuccessful) it.result else null) }
     }
+
+    /** Google then tells the server that the address is gone. */
+    suspend fun forget(): Boolean = !built || suspendCancellableCoroutine { waiting ->
+        FirebaseMessaging.getInstance().deleteToken().addOnCompleteListener { waiting.resume(it.isSuccessful) }
+    }
 }
 
 class PushService : FirebaseMessagingService() {
@@ -66,7 +71,7 @@ class PushService : FirebaseMessagingService() {
             Intent(this, MainActivity::class.java).putExtra("type", kind).putExtra("organizationId", message.data["organizationId"]),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        if (!Push.allowed(this)) return
+        if (!Push.allowed(this) || (application as KanosenaApp).vault.token == null) return
         val shown = NotificationCompat.Builder(this, kind)
             .setSmallIcon(R.drawable.mark).setColor(getColor(R.color.violet))
             .setContentTitle(notice.title).setContentText(notice.body)

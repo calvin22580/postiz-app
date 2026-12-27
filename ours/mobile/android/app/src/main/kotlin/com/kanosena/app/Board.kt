@@ -30,6 +30,7 @@ class Board<T>(private val kept: Kept, private val name: String, private val typ
     var from by mutableStateOf<Long?>(null)
         private set
     private var turn = 0
+    private var last: Long? = null
 
     /** Gives a problem that is about the session, for the app to act on. */
     suspend fun refresh(): Problem? {
@@ -48,11 +49,12 @@ class Board<T>(private val kept: Kept, private val name: String, private val typ
             value = fresh
             problem = null
             from = null
+            last = System.currentTimeMillis()
             withContext(Dispatchers.IO) { kept.save(name, type, fresh) }
         } catch (it: Problem) {
             if (mine != turn) return null
             problem = it
-            if (from == null && value != null) from = System.currentTimeMillis()
+            if (from == null) from = last
             if (it is Problem.SignedOut || it is Problem.NotYours) return it
         } finally {
             if (mine == turn) loading = false

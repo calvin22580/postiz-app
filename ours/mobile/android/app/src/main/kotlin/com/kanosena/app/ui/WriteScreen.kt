@@ -68,6 +68,8 @@ fun WriteScreen(model: AppModel) {
 
     fun save(kind: SaveAs) {
         wrong = null
+        // a time that has gone by would go out at once
+        if (draft.tooLate(Instant.now())) return
         pressed = kind != SaveAs.DRAFT
         val missing = draft.missing(kind, opened.channels, opened.phone)
         if (draft.unsure == null && missing.isNotEmpty()) {
@@ -99,7 +101,7 @@ fun WriteScreen(model: AppModel) {
                 WordsBox(draft.text, Words.WRITE_HERE, open, tall = true) { words -> wrong = null; model.change { it.copy(text = words) } }
                 Count(draft, checks)
                 MediaRow(model, draft, open)
-                if (draft.channels.size > 1) OtherWords(model, draft, open)
+                if (draft.channels.size > 1 || draft.channels.any { it in draft.textFor }) OtherWords(model, draft, open)
                 draft.channels.forEach { id -> Fields(model, draft, id, open) }
                 // the rest is said when a button is pressed
                 if (!pressed && open) draft.missing(main, opened.channels, opened.phone, now)
@@ -117,8 +119,10 @@ fun WriteScreen(model: AppModel) {
                 if (changedElsewhere) TextButton({ asking = "discard" }) { Text(Words.DROP_CHANGES) }
             }
             if (unsure != null && !model.saving) {
-                Note(Words.UNSURE, danger = true, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-                MainButton(Words.AGAIN, Modifier.fillMaxWidth(), Icons.Repeat) { save(unsure.kind) }
+                val late = draft.tooLate(now)
+                Note(if (late) Words.UNSURE_PAST else Words.UNSURE, danger = true, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                // "Post now" was asked a while ago, so it is asked again
+                if (!late) MainButton(Words.AGAIN, Modifier.fillMaxWidth(), Icons.Repeat) { if (unsure.kind == SaveAs.NOW) asking = "now" else save(unsure.kind) }
                 TextButton({ asking = "over" }, Modifier.align(Alignment.CenterHorizontally)) { Text(Words.START_OVER) }
             } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MainButton(Words.button(main, draft.time, now, model.zone), Modifier.weight(1f), busy = model.saving) { save(main) }
@@ -132,6 +136,7 @@ fun WriteScreen(model: AppModel) {
         model.change { it.copy(at = at.toEpochMilli(), nextFree = false) }
     }
     when (asking) {
+        "now" -> Ask(Words.NOW_TITLE, Words.nowText(draft.channels.map(model::label)), Words.POST_NOW, onClose = ::close) { save(SaveAs.NOW) }
         "over" -> Ask(Words.START_OVER_TITLE, Words.START_OVER_TEXT, Words.START_OVER_YES, onClose = ::close, onYes = model::startOver)
         "discard" -> Ask(Words.DROP_TITLE, Words.DROP_TEXT, Words.DROP_CHANGES, danger = true, onClose = ::close) { model.discard(draft) }
     }

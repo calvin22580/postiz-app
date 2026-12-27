@@ -12,7 +12,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -39,14 +43,19 @@ fun QueueScreen(model: AppModel, inside: PaddingValues) {
     if (list == Queue.Attention) QueueList(model, boards.home, inside, now, { failedPosts(it.calendar, now) })
     else QueueList(model, boards.lists.getValue(list), inside, now, { it.posts }) { page ->
         if (page.more) item("more ${page.page}") {
-            LaunchedEffect(page.page) {
+            val board = boards.lists.getValue(list)
+            var problem by remember { mutableStateOf<Problem?>(null) }
+            // waits for a refresh that is still running
+            LaunchedEffect(page.page, board.loading, problem) {
+                if (board.loading || problem != null) return@LaunchedEffect
                 try {
-                    boards.lists.getValue(list).more { model.api.posts(list.state!!, it) }
+                    board.more { model.api.posts(list.state!!, it) }
                 } catch (it: Problem) {
-                    model.failed(it)
+                    problem = it
+                    if (it is Problem.SignedOut || it is Problem.NotYours) model.failed(it)
                 }
             }
-            Loading(1)
+            problem?.let { Trouble(it) { problem = null } } ?: Loading(1)
         }
     }
 }

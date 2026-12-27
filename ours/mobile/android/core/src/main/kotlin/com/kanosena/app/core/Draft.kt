@@ -44,12 +44,15 @@ data class Draft(
     val isEmpty get() = text.isBlank() && media.isEmpty() && textFor.values.all(String::isBlank) && editing == null
     fun textOn(channel: String) = textFor[channel] ?: text
     val time: Instant? get() = at?.let(Instant::ofEpochMilli)
+
+    /** A save that may have worked, for a time that has gone by: sent again now, it could go out at once. */
+    fun tooLate(now: Instant) = unsure != null && unsure.kind in setOf(SaveAs.SCHEDULE, SaveAs.UPDATE) && time?.isBefore(now) == true
 }
 
 @Serializable
 data class DraftMedia(
     val key: String = UUID.randomUUID().toString(),
-    /** The file on the phone, until it is uploaded. */
+    /** The file on the phone. Without this and `uploaded` it is still being made ready. */
     val file: String? = null,
     val video: Boolean = false,
     /** What the server made of it. Sent back as it came. */
@@ -151,10 +154,10 @@ fun Draft.missing(kind: SaveAs, channels: List<Channel>, phone: PhoneInfo, now: 
     if (chosen.isEmpty()) add(Missing.Channel)
     if (media.any { it.uploaded == null }) add(Missing.Upload)
     if (media.isEmpty() && (chosen.map(::textOn).ifEmpty { listOf(text) }).any(String::isBlank)) add(Missing.Words)
-    if (kind == SaveAs.SCHEDULE || (kind == SaveAs.DRAFT && time == null)) {
-        val at = time
-        if (at == null) add(Missing.Time) else if (kind == SaveAs.SCHEDULE && at.isBefore(now)) add(Missing.Past)
-    }
+    val at = time
+    if (kind != SaveAs.NOW && at == null) add(Missing.Time)
+    // the server would send a post that is already scheduled at once
+    if (kind in setOf(SaveAs.SCHEDULE, SaveAs.UPDATE) && at?.isBefore(now) == true) add(Missing.Past)
     val videos = media.count { it.video }
     for (id in chosen) {
         val about = channels.firstOrNull { it.id == id }?.let { phone.about(it.identifier) }

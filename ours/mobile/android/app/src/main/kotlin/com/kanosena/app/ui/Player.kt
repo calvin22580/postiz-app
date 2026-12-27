@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -36,6 +37,7 @@ fun Player(media: Media, onClose: () -> Unit) {
         }
     }
     DisposableEffect(player) { onDispose { player.release() } }
+    LifecycleResumeEffect(player) { onPauseOrDispose { player.pause() } }
     Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AndroidView({ PlayerView(it).apply { this.player = player } }, Modifier.fillMaxSize())

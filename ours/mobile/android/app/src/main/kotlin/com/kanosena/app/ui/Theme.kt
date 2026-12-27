@@ -82,7 +82,7 @@ private val Type = Typography(
 )
 
 private fun Colours.scheme(dark: Boolean): ColorScheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(
-    primary = violet, onPrimary = Color.White, primaryContainer = violetSoft, onPrimaryContainer = violetText,
+    primary = violetText, onPrimary = if (dark) onButter else Color.White, primaryContainer = violetSoft, onPrimaryContainer = violetText,
     secondary = violetText, onSecondary = card, secondaryContainer = violetSoft, onSecondaryContainer = violetText,
     background = ground, onBackground = ink, surface = ground, onSurface = ink, onSurfaceVariant = muted, surfaceVariant = violetSoft,
     surfaceContainerLowest = card, surfaceContainerLow = card, surfaceContainer = card, surfaceContainerHigh = card, surfaceContainerHighest = violetSoft,

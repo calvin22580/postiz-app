@@ -68,6 +68,14 @@ class ApiTest {
         Unit
     }
 
+    @Test fun `a post that was changed meanwhile isn't called deleted`() = runBlocking {
+        next(200, """{"id":"p1"}""")
+        api.delete("g1")
+        next(200, """{"error":true}""")
+        assertFailsWith<Problem.Changed> { api.delete("g1") }
+        Unit
+    }
+
     @Test fun `moves a post with the card it saw`() = runBlocking {
         next(200, "{}")
         val post = PostRow("p1", date = "2026-12-28T12:30:00.000Z", state = PostState.QUEUE, group = "g1", channel = RowChannel("c"))

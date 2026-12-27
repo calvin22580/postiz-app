@@ -45,13 +45,16 @@ fun ApproveScreen(model: AppModel, first: String?) {
     // answered or put off here, so the next one comes up at once
     val gone = remember { mutableStateListOf<String>() }
     val waiting = board.value?.waiting?.waiting.orEmpty().sortedBy { it.at }.filter { it.id !in gone }
-    val post = waiting.firstOrNull { it.group == first } ?: waiting.firstOrNull()
+    // the one being read stays, whatever else arrives meanwhile
+    var reading by remember { mutableStateOf<String?>(null) }
+    val post = waiting.firstOrNull { it.id == reading } ?: waiting.firstOrNull { it.group == first } ?: waiting.firstOrNull()
+    LaunchedEffect(post?.id) { reading = post?.id }
     LaunchedEffect(model.changes) { model.refresh(board) }
 
     Column {
         BackBar(if (waiting.size > 1) Words.waitingLeft(waiting.size) else Words.APPROVE_TITLE, model::back)
         when {
-            post != null -> key(post.group) { One(model, post.group, now, waiting.size > 1) { gone += post.id } }
+            post != null -> key(post.id) { One(model, post.group, now, waiting.size > 1) { gone += post.id } }
             else -> Column(Modifier.padding(16.dp).readingWidth()) {
                 val problem = board.problem
                 if (board.value == null && problem != null) Trouble(problem) { scope.launch { model.refresh(board) } }
@@ -72,11 +75,13 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
     var website by remember { mutableStateOf(false) }
     var wrong by remember { mutableStateOf<String?>(null) }
     var playing by remember { mutableStateOf<Media?>(null) }
+    var pictureMissing by remember { mutableStateOf(false) }
     var at by remember { mutableStateOf<Instant?>(null) }
     val context = LocalContext.current
-    LaunchedEffect(again) {
+    LaunchedEffect(group, again) {
         try {
             problem = null
+            pictureMissing = false
             post = model.load(group).also { at = at ?: it.first.at }
         } catch (it: Problem) {
             problem = it
@@ -93,7 +98,8 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
             Column(Modifier.readingWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (loaded == null || time == null) problem?.let { Trouble(it) { again++ } } ?: Loading(1)
                 else {
-                    WholePost(loaded, model) { playing = it }
+                    WholePost(loaded, model, { pictureMissing = true }) { playing = it }
+                    if (pictureMissing) Note(Words.NO_PICTURE, danger = true) { SoftButton(Words.AGAIN, Modifier.padding(top = 10.dp)) { post = null; again++ } }
                     Card {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -112,15 +118,15 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SoftButton(Words.EDIT, Modifier.weight(1f), Icons.Draft, enabled = !model.saving) { if (!model.edit(loaded)) website = true }
-                    MainButton(Words.APPROVE, Modifier.weight(1f), Icons.Check, enabled = time > now, busy = model.saving) {
+                    MainButton(Words.APPROVE, Modifier.weight(1f), Icons.Check, enabled = time > now && !pictureMissing, busy = model.saving) {
                         val business = model.opened?.business?.id ?: return@MainButton
                         val same = sameAgain(loaded, business)?.copy(at = time.toEpochMilli()) ?: return@MainButton
                         wrong = null
-                        model.save(same, SaveAs.SCHEDULE) { _, result ->
+                        model.save(same, SaveAs.SCHEDULE) { result ->
                             when (result) {
                                 Saved.Yes -> onGone()
-                                is Saved.No -> if (result.changed) { wrong = Words.CHANGED_HERE; again++ } else wrong = result.reason ?: Words.NOT_SAVED
-                                is Saved.Unsure -> { model.said = Words.UNSURE_HOME; onGone() }
+                                is Saved.No -> if (result.changed) { model.said = Words.CHANGED_HERE; post = null; again++ } else wrong = result.reason ?: Words.NOT_SAVED
+                                is Saved.Unsure -> onGone()
                             }
                         }
                     }

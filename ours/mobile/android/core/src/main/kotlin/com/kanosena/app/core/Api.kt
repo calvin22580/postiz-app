@@ -183,7 +183,8 @@ class Api(base: String, private val session: Session, version: String, client: O
     }
 
     suspend fun delete(group: String) {
-        done(send("DELETE", "posts/$group", null))
+        // a group that is no longer there is a success that says so: the post itself may have a new one
+        if (done(send("DELETE", "posts/$group", null)).says("error")) throw Problem.Changed()
     }
 
     /** Sends one photo or video. The answer goes into the post as it came. */

@@ -61,7 +61,7 @@ object Words {
 
     // Posts
 
-    fun line(post: PostRow, now: Instant, zone: ZoneId): String = when (post.state) {
+    fun line(post: PostRow, now: Instant, zone: ZoneId): String = when (post.stateAt(now)) {
         PostState.QUEUE -> if (post.at > now) "Goes out ${at(post.at, now, zone)}" else "Going out now"
         PostState.PUBLISHED -> "Went out ${at(post.at, now, zone)}"
         PostState.ERROR -> "Didn't go out ${at(post.at, now, zone)}"
@@ -104,6 +104,8 @@ object Words {
     const val UNSURE = "We couldn't confirm it saved. Try again: it can't be posted twice."
     const val START_OVER = "It isn't in my queue. Save it as a new post"
     const val CHANGED = "This post was changed somewhere else since you opened it. Open it again to see the latest version."
+    const val UNSURE_PAST = "We couldn't confirm it saved, and its time has passed. Look in Queue and Calendar. If it isn't there, save it again with a new time."
+    const val FULL = "This phone is full, so what you write can't be kept. Make some room, then try again."
     const val NOT_SAVED = "It wasn't saved. Try again."
 
     fun missing(problem: Missing, label: (String) -> String): String = when (problem) {
@@ -152,7 +154,7 @@ object Words {
         else -> "%,.1f".format(java.util.Locale.UK, value)
     }
 
-    fun insight(group: InsightGroup) = "Your posts about “${group.label}” did best"
+    fun insight(group: InsightGroup) = "Best so far: ${group.label}"
     fun notEnough(performance: Performance) =
         "We'll say what works once ${performance.minPosts} posts have results. So far: ${performance.measuredPosts}."
     const val MADE_UP = "Made-up numbers from your test channel"
@@ -226,6 +228,8 @@ object Words {
     const val UNFINISHED = "Carry on writing"
     const val CARRY_ON = "Carry on"
     const val THROW_AWAY = "Throw away"
+    const val THROW_AWAY_TITLE = "Throw this away?"
+    const val THROW_AWAY_TEXT = "The words and photos you haven't saved will be gone."
     const val UNSURE_SHORT = "We couldn't confirm it saved."
     const val UNSURE_HOME = "We couldn't confirm it saved. It's on Home, where you can try again safely."
     const val ATTENTION = "Needs attention"
@@ -285,6 +289,7 @@ object Words {
     const val PHOTO = "Photo"
     const val VIDEO = "Video"
     const val PLAY = "Play"
+    const val NO_PICTURE = "A photo didn't load, so you can't see the whole post yet."
     const val THEN = "Then, in the same thread"
     const val ALSO_FOR = "Also going to"
     const val A_CHANNEL = "A channel that was removed"
@@ -318,6 +323,7 @@ object Words {
     const val NEXT_STEP = "Next"
     const val OTHER_DAY = "Another day"
     const val CHOOSE = "Choose"
+    const val ADD_AGAIN = "One of your photos wasn't ready when the app closed. Add it again."
     const val PAST = "That time has passed."
 
     // Writing
@@ -341,6 +347,7 @@ object Words {
     fun addChosen(count: Int) = if (count == 0) "Add" else "Add $count"
     const val NO_CAMERA = "There's no camera app on this phone."
     const val UNREADABLE = "This phone can't read that file. Try another one."
+    const val NOT_UPLOADED = "This didn't upload."
     const val DESCRIBE = "Describe it"
     const val DESCRIBE_WHY = "For people who can't see it."
     const val EARLIER = "Earlier"
@@ -350,7 +357,7 @@ object Words {
     /** For a screen reader: "Photo 2 of 3, uploading. A box of apples". */
     fun mediaSaid(video: Boolean, at: Int, of: Int, failed: Boolean, sending: Boolean, alt: String?) =
         "${if (video) VIDEO else PHOTO} $at of $of" +
-            (if (failed) ", it didn't upload. Try again" else if (sending) ", uploading" else "") +
+            (if (failed) ", it didn't upload" else if (sending) ", uploading" else "") +
             (alt?.takeIf(String::isNotBlank)?.let { ". $it" } ?: "")
 
     fun chooseA(label: String) = "Choose a ${label.replaceFirstChar(Char::lowercaseChar)}"
@@ -421,5 +428,4 @@ object Words {
     const val SIGN_OUT = "Sign out"
     const val SIGN_OUT_TITLE = "Sign out?"
     const val SIGN_OUT_TEXT = "Your scheduled posts still go out. Unfinished posts stay on this phone."
-    const val SIGN_OUT_ONLINE = "Connect to the internet to sign out, so this phone stops getting your news."
 }

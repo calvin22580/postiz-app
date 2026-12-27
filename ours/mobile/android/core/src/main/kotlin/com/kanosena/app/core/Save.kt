@@ -1,5 +1,6 @@
 package com.kanosena.app.core
 
+import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.NonCancellable
@@ -42,7 +43,12 @@ class Saver(private val send: suspend (JsonObject) -> Answer, private val keep: 
     // Leaving the screen doesn't stop a save halfway
     private suspend fun attempt(draft: Draft, first: Boolean): Pair<Draft, Saved> = withContext(NonCancellable) {
         val attempt = checkNotNull(draft.unsure)
-        keep(draft)
+        try {
+            keep(draft)
+        } catch (_: IOException) {
+            // a full phone. Later on the ids are already written down, so only the first time matters
+            if (first) return@withContext draft.startOver() to Saved.No(Words.FULL)
+        }
         val answer = try {
             send(attempt.body)
         } catch (_: Problem) {
@@ -56,7 +62,13 @@ class Saver(private val send: suspend (JsonObject) -> Answer, private val keep: 
                 else attempt(draft.copy(channels = left, unsure = attempt.only(left)), first = false)
             }
             is Judged.Done ->
-                if (result.saved is Saved.No) draft.startOver().also { keep(it) } to result.saved
+                if (result.saved is Saved.No) draft.startOver().also { after ->
+                    try {
+                        keep(after)
+                    } catch (_: IOException) {
+                        // the older copy asks the server again, which is safe
+                    }
+                } to result.saved
                 else draft to result.saved
         }
     }

@@ -55,7 +55,7 @@ fun PickTime(from: Instant?, zone: ZoneId, action: String, onClose: () -> Unit, 
     } else {
         val state = rememberTimePickerState(start.hour, start.minute, is24Hour = true)
         val at = chosen.atTime(state.hour, state.minute).atZone(zone).toInstant()
-        val past = at <= Instant.now()
+        val past = at <= rememberNow()
         AlertDialog(
             onDismissRequest = onClose,
             title = { Text(Words.dayHeading(chosen, today)) },
@@ -65,7 +65,7 @@ fun PickTime(from: Instant?, zone: ZoneId, action: String, onClose: () -> Unit, 
                     if (past) Text(Words.PAST, Modifier.padding(top = 4.dp), color = colours.problem)
                 }
             },
-            confirmButton = { TextButton({ onPick(at) }, enabled = !past) { Text(action) } },
+            confirmButton = { TextButton({ if (at > Instant.now()) onPick(at) }, enabled = !past) { Text(action) } },
             dismissButton = { TextButton({ day = null }) { Text(Words.OTHER_DAY) } },
         )
     }
