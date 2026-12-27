@@ -35,11 +35,11 @@ export const NOTE_MAX = 500;
 export const ABOUT_MAX = 300;
 export const EVERY_DAYS = [1, 2, 7];
 
-// The most the AI may cost one business in 28 days. A batch of 20 photos costs
-// about US$0.27 by our estimate (ours/docs/photo-posts.md), and one still being
-// written counts as BATCH_USD, well above it.
+// The most the AI may cost one business in 28 days. 16 photos for two channels
+// cost US$0.25 when measured (ours/docs/photo-posts.md), and a batch still
+// being written counts as BATCH_USD, well above it.
 export const SPEND_DAYS = 28;
-export const BATCH_USD = 0.4;
+export const BATCH_USD = 0.5;
 export const customerMaxUsd = (env: NodeJS.ProcessEnv = process.env) => {
   const max = Number((env.OURS_PHOTO_POSTS_CUSTOMER_MAX_USD || '').trim() || 4);
   return Number.isFinite(max) && max >= 0 ? max : 4;

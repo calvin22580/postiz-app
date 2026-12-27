@@ -55,7 +55,7 @@ Answers other than success: 400 (`message` says what to put right), 402 (the pla
 
 ## What it costs
 
-Measured on 27/12/2026 with 50 real photos of five made-up businesses (`ours/eval/photo-posts`): US$0.09 for 6 photos on one channel, US$0.25 for 16 on two, in 28 to 81 seconds a pile. Every call that answers is logged against the business (`photo-posts` and `photo-posts-check` in `ours/scripts/ai-cost-summary.mjs`). US$4 is about 14 full batches in 28 days.
+Measured on 27/12/2026 with 50 real photos of five made-up businesses (`ours/eval/photo-posts`): US$0.09 for 6 photos on one channel, US$0.25 for 16 on two, in 28 to 81 seconds a pile. Every call that answers is logged against the business (`photo-posts` and `photo-posts-check` in `ours/scripts/ai-cost-summary.mjs`). US$4 is about 11 full batches in 28 days.
 
 ## Switching on
 
