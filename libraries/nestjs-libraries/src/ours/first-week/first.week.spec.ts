@@ -22,14 +22,14 @@ const weekRow = (over = {}) => ({
 });
 const channel = (over = {}) => ({
   id: 'c1', name: 'Towpath Cycles', customName: null, providerIdentifier: 'facebook', createdAt: at(-1),
-  disabled: false, refreshNeeded: false, inBetweenSteps: false, internalId: '1', rootInternalId: '1', ...over,
+  profile: null, disabled: false, refreshNeeded: false, inBetweenSteps: false, internalId: '1', rootInternalId: '1', ...over,
 });
 const post = (over = {}) => ({
-  id: 'p1', state: 'QUEUE', group: 'g1', publishDate: at(1), publishedAt: null, releaseURL: null, createdAt: at(-1),
+  id: 'p1', state: 'QUEUE', group: 'g1', batchId: 'b1', publishDate: at(1), publishedAt: null, releaseURL: null, createdAt: at(-1),
   integration: { id: 'c1', name: 'Towpath Cycles', customName: null }, ...over,
 });
 
-const setup = ({ row = weekRow(), signedUpAt = at(-2), plan = trial(), channels = [], posts = [], together = ['c1'] }: Record<string, any> = {}) => {
+const setup = ({ row = weekRow(), signedUpAt = at(-2), plan = trial(), channels = [], posts = [], together = [{ integrationId: 'c1', state: 'QUEUE' }] }: Record<string, any> = {}) => {
   let stored = row;
   const repository = {
     find: vi.fn(async () => stored),
@@ -206,10 +206,11 @@ describe('what counts as done', () => {
   });
   it('names every channel a post was written for, and only the ones in trouble', async () => {
     const instagram = { id: 'c2', providerIdentifier: 'instagram' };
-    const shown = async (channels: object[], over = {}) => {
-      const given = setup({ channels, posts: [post(over)], together: ['c1', 'c2'] });
+    const shown = async (channels: object[], [first, second] = ['QUEUE', 'QUEUE']) => {
+      const together = [{ integrationId: 'c1', state: first }, { integrationId: 'c2', state: second }, { integrationId: 'gone', state: first }];
+      const given = setup({ channels, posts: [post({ state: first })], together });
       const overview = await given.service.overview(org, true);
-      expect(given.repository.sentTogether).toHaveBeenCalledWith(org, expect.objectContaining({ group: 'g1' }));
+      expect(given.repository.sentTogether).toHaveBeenCalledWith(org, expect.objectContaining({ batchId: 'b1' }));
       return overview.on && overview.post;
     };
     // the Page and its Instagram share the business's name
@@ -219,7 +220,13 @@ describe('what counts as done', () => {
       .toMatchObject({ channel: 'Towpath Cycles and Our Instagram' });
     const lapsed = [channel(), channel({ ...instagram, refreshNeeded: true })];
     expect(await shown(lapsed)).toMatchObject({ channel: 'Towpath Cycles (Instagram)', channelReady: false });
-    expect(await shown(lapsed, { state: 'PUBLISHED' })).toMatchObject({ channel: both });
+    expect(await shown(lapsed, ['PUBLISHED', 'PUBLISHED'])).toMatchObject({ channel: both, refused: null });
+    // out on one, refused by the other: both are said
+    expect(await shown(lapsed, ['PUBLISHED', 'ERROR']))
+      .toMatchObject({ state: 'published', channel: 'Towpath Cycles (Facebook)', refused: 'Towpath Cycles (Instagram)' });
+    // two on one platform are told apart as the calendar does, by their handles
+    const pages = [channel({ profile: 'ely' }), channel({ id: 'c2', profile: 'soham' })];
+    expect(await shown(pages)).toMatchObject({ channel: 'Towpath Cycles (ely) and Towpath Cycles (soham)' });
   });
   it('warns about a waiting post whose channel can’t take it', async () => {
     const waiting = async (channels: object[]) => {

@@ -33,6 +33,8 @@ export interface FirstWeek {
     url: string | null;
     channel: string;
     channelReady: boolean;
+    // where it didn't go out, when it is out elsewhere
+    refused: string | null;
   } | null;
   days: number;
   daysNeeded: number;

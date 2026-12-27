@@ -86,7 +86,7 @@ export class FirstWeekRepository {
       where: { organizationId: orgId, deletedAt: null, type: 'social' },
       orderBy: { createdAt: 'asc' },
       select: {
-        id: true, name: true, customName: true, providerIdentifier: true, createdAt: true,
+        id: true, name: true, customName: true, profile: true, providerIdentifier: true, createdAt: true,
         disabled: true, refreshNeeded: true, inBetweenSteps: true, internalId: true, rootInternalId: true,
       },
     });
@@ -106,20 +106,20 @@ export class FirstWeekRepository {
       where: { organizationId: orgId, deletedAt: null, parentPostId: null, state },
       orderBy: { publishDate },
       select: {
-        id: true, state: true, group: true, publishDate: true, publishedAt: true, releaseURL: true, createdAt: true,
+        id: true, state: true, group: true, batchId: true, publishDate: true, publishedAt: true, releaseURL: true, createdAt: true,
         integration: { select: { id: true, name: true, customName: true } },
       },
     });
   }
 
-  // The channels one post was written for: a row each, in the same state and
-  // for the same time.
-  async sentTogether(orgId: string, { group, state, publishDate }: Pick<Post, 'group' | 'state' | 'publishDate'>) {
-    const rows = await this._posts.model.post.findMany({
-      where: { organizationId: orgId, deletedAt: null, parentPostId: null, group, state, publishDate },
-      orderBy: { integration: { createdAt: 'asc' } }, distinct: ['integrationId'], select: { integrationId: true },
+  // How one post stands on each channel it was written for. Every channel's
+  // copy has a group of its own; the batch is what they share, and a post from
+  // before batches has only its group.
+  sentTogether(orgId: string, { batchId, group, publishDate }: Pick<Post, 'batchId' | 'group' | 'publishDate'>) {
+    return this._posts.model.post.findMany({
+      where: { organizationId: orgId, deletedAt: null, parentPostId: null, publishDate, ...(batchId ? { batchId } : { group }) },
+      orderBy: { integration: { createdAt: 'asc' } }, distinct: ['integrationId', 'state'], select: { integrationId: true, state: true },
     });
-    return rows.map((row) => row.integrationId);
   }
 
   // When the first post from then on is due, or went out. Not a failed one.

@@ -174,16 +174,20 @@ describe.skipIf(!onThisMachine(url))('the guided first week on PostgreSQL', () =
       select: { id: true },
     })).id;
     const [page, second, third, theirs] = [await channel(org), await channel(org), await channel(org), await channel(other)];
-    const group = randomUUID();
+    const batchId = randomUUID();
     const publishDate = new Date('2027-07-01T10:00:00Z');
-    const row = (over = {}) => ({ organizationId: org, integrationId: page, state: 'QUEUE' as const, content: '', group, publishDate, ...over });
+    const row = (over = {}) => ({ organizationId: org, integrationId: page, state: 'QUEUE' as const, content: '', group: randomUUID(), batchId, publishDate, ...over });
     await db.post.createMany({ data: [
-      row(), row({ integrationId: second }),
+      row({ group: 'alone' }), row({ integrationId: second, state: 'ERROR' }), row({ integrationId: second, state: 'ERROR' }),
       row({ integrationId: third, deletedAt: new Date() }), row({ integrationId: third, publishDate: new Date(+publishDate + DAY) }),
-      row({ integrationId: third, group: randomUUID() }), row({ integrationId: third, state: 'ERROR' }),
+      row({ integrationId: third, batchId: randomUUID() }), row({ integrationId: third, batchId: null }),
       row({ organizationId: other, integrationId: theirs }),
     ] });
-    expect(await repositories[0].sentTogether(org, { group, state: 'QUEUE', publishDate })).toEqual([page, second]);
+    expect(await repositories[0].sentTogether(org, { batchId, group: 'alone', publishDate }))
+      .toEqual([{ integrationId: page, state: 'QUEUE' }, { integrationId: second, state: 'ERROR' }]);
+    // from before posts had a batch
+    expect(await repositories[0].sentTogether(org, { batchId: null, group: 'alone', publishDate }))
+      .toEqual([{ integrationId: page, state: 'QUEUE' }]);
     for (const organizationId of [org, other]) {
       await db.post.deleteMany({ where: { organizationId } });
       await db.integration.deleteMany({ where: { organizationId } });

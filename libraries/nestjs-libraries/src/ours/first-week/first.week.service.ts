@@ -35,7 +35,7 @@ const PAID_AFTER = 2 * DAY;
 // Each channel's label, with its platform where another has the same name: a
 // business's Page and its Instagram usually do, and no icon says which here.
 const spokenLabels = (channels: Channel[]) => {
-  const own = channelLabels(channels.map((c) => ({ id: c.id, name: c.customName || c.name, identifier: c.providerIdentifier })));
+  const own = channelLabels(channels.map((c) => ({ id: c.id, name: c.customName || c.name, identifier: c.providerIdentifier, display: c.profile })));
   const names = [...own.values()];
   return new Map(channels.map(({ id, providerIdentifier }) => {
     const label = own.get(id)!;
@@ -49,17 +49,24 @@ const andList = (names: string[]) => [names.slice(0, -1).join(', '), ...names.sl
 const pickPost = (posts: Post[]) =>
   posts.find((p) => p.state === 'PUBLISHED') ?? posts.find((p) => p.state === 'QUEUE') ?? posts[posts.length - 1];
 
-// channel: every channel it was written for. channelReady: whether they could
-// all take it now; if not, channel names the ones that can't.
-const shownPost = (post: Post | undefined, together: string[], ready: Set<string>, labels: Map<string, string>) => {
+// channel: every channel it is on, or will go to. channelReady: whether they
+// could all take it now; if not, channel names the ones that can't. refused:
+// the ones it didn't reach, when it is out on others.
+const shownPost = (
+  post: Post | undefined, copies: { integrationId: string; state: string }[], ready: Set<string>, labels: Map<string, string>
+) => {
   if (!post) return null;
+  const on = (state: string) => copies.filter((c) => c.state === state && labels.has(c.integrationId)).map((c) => c.integrationId);
+  const names = (ids: string[]) => andList(ids.map((id) => labels.get(id)!));
+  const together = on(post.state);
   const stuck = together.filter((id) => !ready.has(id));
   return {
     state: post.state === 'PUBLISHED' ? 'published' as const : post.state === 'QUEUE' ? 'waiting' as const : 'failed' as const,
     at: (post.state === 'PUBLISHED' ? post.publishedAt ?? post.publishDate : post.publishDate).toISOString(),
     url: post.state === 'PUBLISHED' && /^https:\/\//.test(post.releaseURL ?? '') ? post.releaseURL : null,
-    channel: andList((post.state === 'QUEUE' && stuck.length ? stuck : together).map((id) => labels.get(id)!)) || post.integration.customName || post.integration.name,
+    channel: names(post.state === 'QUEUE' && stuck.length ? stuck : together) || post.integration.customName || post.integration.name,
     channelReady: together.length ? !stuck.length : ready.has(post.integration.id),
+    refused: post.state === 'PUBLISHED' ? names(on('ERROR').filter((id) => !together.includes(id))) || null : null,
   };
 };
 
@@ -140,8 +147,7 @@ export class FirstWeekService {
     if (Object.keys(data).length) await this._repository.update(orgId, data);
 
     const picked = pickPost(posts);
-    const together = picked ? await this._repository.sentTogether(orgId, picked) : [];
-    const post = shownPost(picked, together.filter((id) => labels.has(id)), ready, labels);
+    const post = shownPost(picked, picked ? await this._repository.sentTogether(orgId, picked) : [], ready, labels);
     return {
       row: { ...row, ...seen } as OursFirstWeek, over, unpaid: plan.status === 'past_due', channels, post,
       // the plan's currency while its free trial runs and will charge at the end, for the welcome email

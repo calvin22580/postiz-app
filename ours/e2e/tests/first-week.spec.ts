@@ -70,12 +70,12 @@ const startTrial = (orgId: string, days = 0) => {
   );
 };
 
-const connectSandbox = async (orgId: string, fields: { inBetweenSteps?: boolean; refreshNeeded?: boolean } = {}) => {
+const connectSandbox = async (orgId: string, fields: { name?: string; inBetweenSteps?: boolean; refreshNeeded?: boolean } = {}) => {
   const id = randomUUID();
   await query(
     `insert into "Integration" (id, "internalId", "organizationId", name, "providerIdentifier", type, token, "refreshToken", profile, picture, "inBetweenSteps", "refreshNeeded", "postingTimes", "updatedAt")
-     values ($1, $1, $2, 'Test Page (sandbox)', 'sandbox', 'social', 'sandbox', 'sandbox', 'sandbox', '', $3, $4, '[{"time":560},{"time":850},{"time":1140}]', now())`,
-    [id, orgId, !!fields.inBetweenSteps, !!fields.refreshNeeded]
+     values ($1, $1, $2, $5, 'sandbox', 'social', 'sandbox', 'sandbox', 'sandbox', '', $3, $4, '[{"time":560},{"time":850},{"time":1140}]', now())`,
+    [id, orgId, !!fields.inBetweenSteps, !!fields.refreshNeeded, fields.name || 'Test Page (sandbox)']
   );
   return id;
 };
@@ -123,10 +123,12 @@ const walk = async (page: Page) => {
   await expect(step(page, 2)).toHaveAttribute('data-done', 'false');
   await query(`update "Integration" set "inBetweenSteps" = false where id = $1`, [channelId]);
 
+  await connectSandbox(orgId, { name: 'Second Page (sandbox)' });
   await page.goto('/first-week?added=sandbox');
   await expect(page.getByTestId('first-week-connected')).toBeVisible();
   await expect(page).toHaveURL(/\/first-week$/);
   await isDone(page, 2);
+  await expect(page.getByTestId('first-week-goes-to')).toContainText('Test Page (sandbox), Second Page (sandbox)');
 
   // a post for their line of work: its gaps are filled in where they stand
   await page.getByTestId('first-week-trade').selectOption({ label: 'Pubs' });
@@ -157,7 +159,7 @@ const walk = async (page: Page) => {
   if (page.viewportSize()!.width < 700) await post.click();
   await page.getByRole('button', { name: 'Schedule', exact: true }).click();
   await isDone(page, 3);
-  await expect(page.getByTestId('first-week-post-waiting')).toContainText('Test Page (sandbox)');
+  await expect(page.getByTestId('first-week-post-waiting')).toContainText('goes to Test Page (sandbox) and Second Page (sandbox) on');
   // the page has moved on with them
   await expect(step(page, 4).getByRole('heading')).toBeFocused();
   await expect(step(page, 4)).toBeInViewport();

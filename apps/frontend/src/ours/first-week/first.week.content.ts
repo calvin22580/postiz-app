@@ -1,7 +1,8 @@
 // OURS (2026-12-22): the words of the guided first week: what each channel
 // needs before you connect it, and starter posts with gaps for the owner to
-// fill in. Nothing here claims anything about a business: every fact in a
-// starter post is typed by its owner.
+// fill in. Nothing here claims anything about a business: every fact in these
+// starter posts is typed by its owner. A trade's posts (trade.posts.ts) can say
+// how such a business usually works, and what to check before posting.
 
 export interface ChannelNeeds {
   // the name owners know, where Add Channel's own is longer
@@ -167,8 +168,8 @@ const tidy = (text: string) => text.replace(/\s+/g, ' ').trim().replace(/\.+$/, 
 // The post so far. A gap that isn't filled in yet shows as "…".
 export const starterLines = (starter: Starter, values: Record<string, string>) =>
   starter.lines(Object.fromEntries(starter.fields.map(({ key }) => [key, tidy(values[key] || '') || '…'])))
-    // "Do I need to book?." and "Come and see us!." end once
-    .map((line) => line.replace(/([!?…])\.(?= |$)/g, '$1'));
+    // "Do I need to book?.", "Come and see us!." and “Which song??” end once
+    .map((line) => line.replace(/([!?…])\.(?=[ ”]|$)/g, '$1').replace(/\?\?(?=[ ”]|$)/g, '?'));
 
 export const missingFields = (starter: Starter, values: Record<string, string>) =>
   starter.fields.filter(({ key }) => !tidy(values[key] || '')).map(({ key }) => key);

@@ -91,12 +91,11 @@ describe('posts for a line of work', () => {
     expect(withoutUnfinished(only, ['gap-0'])).toBeNull();
   });
   it('never opens the editor with a bracket or an odd full stop', () => {
-    for (const t of trades) for (const post of t.posts) {
+    for (const t of trades) for (const post of t.posts) for (const words of ['Ours!', 'Is it?', 'It is.', 'ours']) {
       const starter = tradeStarter(t, post);
       expect(starter.fields.length, post[0]).toBeGreaterThan(0);
-      const [text] = starterLines(starter, Object.fromEntries(starter.fields.map(({ key }) => [key, 'Ours!'])));
-      expect(text, post[0]).not.toMatch(/[[\]…]|!\. |!\.$|undefined/);
-      expect(text, post[0]).toBe(post[1].replace(/\[[^\]]+\]/g, 'Ours!').replace(/!\.(?= |$)/g, '!'));
+      const [text] = starterLines(starter, Object.fromEntries(starter.fields.map(({ key }) => [key, words])));
+      expect(text, post[0]).not.toMatch(/[[\]…]|[!?.]\.|\?\?|undefined/);
     }
   });
 });

@@ -269,7 +269,7 @@ const FillIn: FC<{
 }> = ({ starter, values, missing, onChange }) => (
   <div className="rounded-[12px] border border-newBorder bg-newBgColorInner p-[16px] text-[15px] leading-[2.6]" data-testid="starter-fill-in">
     {starter.sentences!.map((parts, s) => (
-      <span key={s}>
+      <span key={s} id={`starter-sentence-${s}`}>
         {parts.map((part, i) => {
           if (i % 2 === 0) return part;
           const label = starter.fields.find(({ key }) => key === part)!.label;
@@ -282,12 +282,14 @@ const FillIn: FC<{
               maxLength={300}
               placeholder={label}
               aria-label={label}
+              // the same gap can come up twice: the words around it say which
+              aria-describedby={`starter-sentence-${s}`}
               aria-required={true}
               aria-invalid={missing.includes(part)}
               // as wide as what is in it
               style={{ width: `calc(${Math.max(label.length, (values[part] || '').length) + 1}ch + 24px)` }}
               className={clsx(
-                'h-[36px] max-w-full rounded-[8px] border-[2px] bg-newBgColor px-[10px] text-[15px] placeholder:text-textItemBlur', focusRing,
+                'h-[36px] max-w-full rounded-[8px] border-[2px] bg-newBgColor px-[10px] text-[15px] placeholder:text-textColor placeholder:opacity-70', focusRing,
                 missing.includes(part) ? 'border-amber-500' : 'border-newBorder'
               )}
             />
@@ -382,7 +384,8 @@ const WriteStep: FC<{
   }
 
   const needs = [...new Set(chosen.flatMap((c) => CHANNEL_NEEDS[c.identifier]?.editor ?? []))];
-  const shorter = starter && missing.length ? withoutUnfinished(starter, missing) : null;
+  // only once something of theirs is in it
+  const shorter = starter && missing.length && missing.length < starter.fields.length ? withoutUnfinished(starter, missing) : null;
   return (
     <>
       <p className="text-[15px] leading-[1.6]">Pick a starter and fill in the gaps, or write your own.</p>
@@ -431,9 +434,12 @@ const WriteStep: FC<{
                 <p role="alert" className="text-[14px] leading-[1.6]">
                   {missing.length === 1 ? 'One gap still needs' : `${missing.length} gaps still need`} your words.{' '}
                   {shorter && (
-                    <button type="button" className={textLink} disabled={busy} onClick={() => open(starterContent(shorter, values))}>
-                      Leave out the unfinished sentences
-                    </button>
+                    <>
+                      Or{' '}
+                      <button type="button" className={textLink} disabled={busy} onClick={() => open(starterContent(shorter, values))}>
+                        leave out the unfinished sentences
+                      </button>, then read it through before you schedule.
+                    </>
                   )}
                 </p>
               )}
@@ -475,17 +481,17 @@ const WriteStep: FC<{
               ))}
             </div>
           )}
-          {chosen.length > 1 && (
-            <p className="text-[14px] leading-[1.6]" data-testid="first-week-goes-to">
-              This post is for {chosen.map((c) => c.label).join(', ')}. You can leave any of them out in the editor.
-            </p>
-          )}
-          {needs.map((need) => <Notice key={need} testId="first-week-editor-needs">{need}</Notice>)}
           <button type="submit" className={clsx(primaryButton, 'self-start')} disabled={busy}>
             {busy ? 'Opening…' : 'Open in the editor'}
           </button>
         </form>
       )}
+      {chosen.length > 1 && (
+        <p className="text-[14px] leading-[1.6]" data-testid="first-week-goes-to">
+          Your post is for these channels: {chosen.map((c) => c.label).join(', ')}. You can leave any of them out in the editor.
+        </p>
+      )}
+      {needs.map((need) => <Notice key={need} testId="first-week-editor-needs">{need}</Notice>)}
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
         In the editor, check the words, pick a day and time, then choose{' '}
         <span className="mobile:hidden">Schedule.</span>
@@ -496,22 +502,25 @@ const WriteStep: FC<{
   );
 };
 
+// The calendar on the post's own day, not on today.
+const calendarOn = (at: string) => {
+  const day = newDayjs(at).format('YYYY-MM-DD');
+  return `/launches?display=day&startDate=${day}&endDate=${day}`;
+};
+
+const PostFailed: FC<{ channel: string; at: string }> = ({ channel, at }) => (
+  <Notice tone="attention" testId="first-week-post-failed">
+    Your post for {channel} didn’t go out, or we couldn’t confirm that it did.{' '}
+    <HelpLink href="/help-post-problem.html">See what to check</HelpLink>, then{' '}
+    <Link href={calendarOn(at)} className={textLink}>open it in your calendar</Link> to try again.
+  </Notice>
+);
+
 const PostStep: FC<{ week: FirstWeek }> = ({ week }) => {
   const { post } = week;
   if (!post) return <p className="text-[15px] leading-[1.6]">There’s no post waiting at the moment. Schedule another one and it shows here.</p>;
   const at = newDayjs(post.at);
-  // the calendar on the post's own day, not on today
-  const day = at.format('YYYY-MM-DD');
-  const calendar = `/launches?display=day&startDate=${day}&endDate=${day}`;
-  if (post.state === 'failed') {
-    return (
-      <Notice tone="attention" testId="first-week-post-failed">
-        Your post for {post.channel} didn’t go out, or we couldn’t confirm that it did.{' '}
-        <HelpLink href="/help-post-problem.html">See what to check</HelpLink>, then{' '}
-        <Link href={calendar} className={textLink}>open it in your calendar</Link> to try again.
-      </Notice>
-    );
-  }
+  if (post.state === 'failed') return <PostFailed channel={post.channel} at={post.at} />;
   if (!post.channelReady) {
     return (
       <Notice tone="attention" testId="first-week-post-stuck">
@@ -525,7 +534,7 @@ const PostStep: FC<{ week: FirstWeek }> = ({ week }) => {
       {at.isBefore(newDayjs())
         ? <>Your post is on its way to {post.channel}. This page updates once it’s out.</>
         : <>Your post goes to {post.channel} on {at.format('DD/MM/YYYY')} at {at.format('HH:mm')}. You don’t need to be here.</>}{' '}
-      You can change or remove it in <Link href={calendar} className={textLink}>your calendar</Link>.
+      You can change or remove it in <Link href={calendarOn(post.at)} className={textLink}>your calendar</Link>.
     </p>
   );
 };
@@ -611,10 +620,13 @@ const Steps: FC<{ week: FirstWeek; problem: boolean; onSaved: (step: number) => 
       </Step>
       <Step number={4} title="See it go out" done={steps.published} open={next === 4 || !!out}>
         {out ? (
-          <p className="text-[15px] leading-[1.6]" data-testid="first-week-post-out">
-            Your first post is on {out.channel}.{' '}
-            {out.url && <a href={out.url} target="_blank" rel="noopener noreferrer" className={textLink}>See it there</a>}
-          </p>
+          <>
+            <p className="text-[15px] leading-[1.6]" data-testid="first-week-post-out">
+              Your first post is on {out.channel}.{' '}
+              {out.url && <a href={out.url} target="_blank" rel="noopener noreferrer" className={textLink}>See it there</a>}
+            </p>
+            {out.refused && <PostFailed channel={out.refused} at={out.at} />}
+          </>
         ) : <PostStep week={week} />}
       </Step>
       <Step
