@@ -32,6 +32,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
 | `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
+| `ours/docs/two-step-login.md` | Two-step login: how each way in asks for a code, what the phone apps send, a lost phone, limits, and switching it on or off. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
 

@@ -10,6 +10,7 @@ import { UserDetailDto } from '@gitroom/nestjs-libraries/dtos/users/user.details
 import { EmailNotificationsDto } from '@gitroom/nestjs-libraries/dtos/users/email-notifications.dto';
 import { TimezoneDto } from '@gitroom/nestjs-libraries/dtos/users/timezone.dto';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import { swapTwoStep } from '@gitroom/nestjs-libraries/ours/two-step/two.step.repository'; // OURS (2026-12-27): two-step login
 
 @Injectable()
 export class UsersRepository {
@@ -64,6 +65,7 @@ export class UsersRepository {
         where: { id: current.id },
         data: targetCredentials,
       }),
+      ...swapTwoStep(this._user.model, current.id, target.id), // OURS (2026-12-27): the second step moves with the login
     ]);
 
     return {

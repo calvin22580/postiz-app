@@ -91,6 +91,16 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
     } catch (e) {
       this._logger.error(`Erasure sweep failed: ${(e as Error)?.message}`);
     }
+    if (!orgId) await this.sweepTwoStep();
+  }
+
+  // Whatever became of the rest.
+  private async sweepTwoStep() {
+    try {
+      await this._repository.eraseTwoStep();
+    } catch (e) {
+      this._logger.error(`Erasing two-step login failed: ${(e as Error)?.message}`);
+    }
   }
 
   async sweepOrganisations() {

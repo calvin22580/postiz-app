@@ -211,7 +211,7 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
   const joins = [vi.spyOn(organisations, 'addUserToOrg'), vi.spyOn(repository, 'addUserToOrg')];
   const lead = vi.fn(async () => {});
   const track = vi.fn(async () => {});
-  const auth = new AuthService(users as any, organisations, mail, null as any, { lead } as any, { track } as any);
+  const auth = new AuthService(users as any, organisations, mail, null as any, { lead } as any, { track } as any, { hold: async (_user: string, session: string) => session } as any);
   const recordSignup = vi.fn(async () => ({ id: 'signup' }));
   const channels = new TrialChannelRepository(null as never, { model: {
     $transaction: async (run: (tx: unknown) => ReturnType<typeof create>) => {

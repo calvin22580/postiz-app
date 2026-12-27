@@ -86,7 +86,8 @@ function setup() {
   );
   const organisations = new OrganizationService(repository, { hasEmailProvider: () => mail.hasProvider() } as any);
   const join = vi.spyOn(organisations, 'addUserToOrg');
-  const auth = new AuthService(users as any, organisations, mail, null, { lead: async () => {} } as any, null);
+  const auth = new AuthService(users as any, organisations, mail, null, { lead: async () => {} } as any, null,
+    { hold: async (_user: string, session: string) => session } as any);
   // Only the transaction's own create: outside it, a failed write leaves an owner behind.
   const createInTx = vi.fn((args: Parameters<typeof create>[0]) => create(args));
   const recordSignup = vi.fn(async () => ({ id: 'signup' }));

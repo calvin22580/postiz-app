@@ -18,6 +18,7 @@ import WalletProvider from '@gitroom/frontend/components/auth/providers/wallet.p
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { OursIfGoogleSignIn, OursIfSocialSignIn, OursSignUpLabel, OursSignUpLink } from '@gitroom/frontend/ours/sign-in/sign.in.options'; // OURS (2026-12-12): no Google on our hosted app until it is switched on, no empty "Continue With", early access while sign-up is closed
 import { CONNECTION_LOST, unusableAnswer } from '@gitroom/frontend/ours/sign-in/connection.lost'; // OURS (2026-12-24): what to say when the request got no usable answer
+import { useTwoStepSignIn } from '@gitroom/frontend/ours/two-step/two.step.sign.in'; // OURS (2026-12-27): two-step login
 type Inputs = {
   email: string;
   password: string;
@@ -46,6 +47,7 @@ export function Login() {
     },
   });
   const fetchData = useFetch();
+  const twoStep = useTwoStepSignIn((message) => form.setError('email', { message })); // OURS (2026-12-27): two-step login
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
     setLoading(true);
     setNotActivated(false);
@@ -56,6 +58,7 @@ export function Login() {
         provider: 'LOCAL',
       }),
     }).catch(() => null); // OURS (2026-12-24): no answer (offline)
+    if (await twoStep.asks(login)) { setLoading(false); return; } // OURS (2026-12-27): the password was right, now the code
     const problem = unusableAnswer(login); if (!login || problem) { setLoading(false); form.setError('email', { message: problem || CONNECTION_LOST }); return; } // OURS (2026-12-24): offline or an answer that isn't the form's (a 503 during a release): stop the spinner and say so, the fields stay as typed
     if (login.status === 400) {
       const errorMessage = await login.text().catch(() => CONNECTION_LOST); // OURS (2026-12-24): the connection dropped while the message was read
@@ -69,6 +72,7 @@ export function Login() {
       setLoading(false);
     }
   };
+  if (twoStep.screen) return twoStep.screen; // OURS (2026-12-27): the code, in place of the form
   return (
     <FormProvider {...form}>
       <form method="post" className="flex-1 flex" onSubmit={form.handleSubmit(onSubmit)}>{/* OURS (2026-12-24): the form is sent by POST (QA R36-001) */}

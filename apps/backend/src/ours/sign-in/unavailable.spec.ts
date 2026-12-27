@@ -52,7 +52,8 @@ const request = (extra = {}) => ({ cookies: {}, headers: {}, method: 'GET', ...e
 
 const setup = (getUserByEmail: () => Promise<unknown>) => {
   const auth = new AuthService(
-    { getUserByEmail } as any, { getCount: async () => 3 } as any, {} as any, {} as any, {} as any, {} as any
+    { getUserByEmail } as any, { getCount: async () => 3 } as any, {} as any, {} as any, {} as any, {} as any,
+    { hold: async (_user: string, session: string) => session } as any
   );
   const controller = new AuthController(auth, {} as any, {} as any, {} as any);
   const fields = { email: address, password: 'Fictional-Pass-1', provider: 'LOCAL' };

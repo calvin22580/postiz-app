@@ -55,6 +55,7 @@ export class ErasureRepository {
     private _erasure: PrismaRepository<'oursErasure'>,
     private _upstream: PrismaRepository<
       | 'organization'
+      | 'user'
       | 'integration'
       | 'post'
       | 'comments'
@@ -94,6 +95,7 @@ export class ErasureRepository {
       | 'oursFirstWeekAnswer'
       | 'oursPhoto'
       | 'oursTeamInvite'
+      | 'oursTwoStep'
       | 'oursAutumnCustomer'
       | 'oursUsageCounter'
     >
@@ -108,6 +110,17 @@ export class ErasureRepository {
       take: PAGE,
       select: { id: true },
     });
+  }
+
+  // Two-step login of deleted accounts. It belongs to a person, not to a
+  // business, and an account can be deleted while its business goes on.
+  async eraseTwoStep() {
+    const rows = await this._ours.model.oursTwoStep.findMany({ select: { userId: true } });
+    if (!rows.length) return;
+    const gone = await this._upstream.model.user.findMany({
+      where: { id: { in: rows.map(({ userId }) => userId) }, deletedAt: { not: null } }, select: { id: true },
+    });
+    if (gone.length) await this._ours.model.oursTwoStep.deleteMany({ where: { userId: { in: gone.map(({ id }) => id) } } });
   }
 
   // Disconnected (deleted) channels, of one organisation or of all.

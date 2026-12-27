@@ -43,9 +43,10 @@ export class LoginLimitInterceptor implements NestInterceptor {
     }
     if (!allowed) return this.refuse(res, TOO_MANY_LOGINS);
 
-    // Upstream answers through the response itself: 200 means signed in.
+    // Upstream answers through the response itself: 200 means signed in, 403
+    // that the password was right and two-step login wants the code.
     return next.handle().pipe(tap(() => {
-      if (res.statusCode === 200) this.clear(source, email);
+      if (res.statusCode === 200 || res.statusCode === 403) this.clear(source, email);
     }));
   }
 

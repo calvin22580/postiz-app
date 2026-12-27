@@ -21,6 +21,7 @@ import { connectorOn } from '@gitroom/nestjs-libraries/ours/connector/connector.
 import { upstreamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-24): our own team invitations replace upstream's
 import { assertInBusiness } from '@gitroom/nestjs-libraries/ours/team/team.membership'; // OURS (2026-12-24): someone who is in no business
 import { takeTrialProfile } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository'; // OURS (2026-12-14): first trial sign-in
+import { TwoStepService } from '@gitroom/nestjs-libraries/ours/two-step/two.step.service'; // OURS (2026-12-27): two-step login
 import { activationOwner, ownerActivation, ownerInvitesOn, verifiedActivation } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation'; // OURS (2026-12-12): address-free activation links
 
 @Injectable()
@@ -31,7 +32,8 @@ export class AuthService {
     private _emailService: EmailService,
     private _providerManager: AuthProviderManager,
     private _attributionService: AttributionService,
-    private _trackService: TrackService
+    private _trackService: TrackService,
+    private _twoStep: TwoStepService // OURS (2026-12-27): two-step login
   ) {}
 
   // both packages ship their list and match subdomains of a listed domain
@@ -584,6 +586,6 @@ export class AuthService {
     if (user.activated && connectorOn()) Object.assign(payload, { jti: makeSecureId(24) });
 
     // as long as the auth cookie lives
-    return AuthChecker.signJWT(payload, { expiresIn: '365d' });
+    return this._twoStep.hold(user.id, AuthChecker.signJWT(payload, { expiresIn: '365d' })); // OURS (2026-12-27): two-step login: the session, or a refusal with a ticket for it (ours/two-step)
   }
 }
