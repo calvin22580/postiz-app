@@ -42,7 +42,7 @@ const note = 'Counts one account on each of 8 networks as one social set. A seco
 // What each paid plan costs before tax, for the price calculator: the monthly
 // price and the monthly price when you pay for a year, or null when the plan
 // doesn't stretch to that many accounts or people.
-export const quotes = Object.keys(plans).map((plan) => ({ tool: 'Later', plan, currency: '$', addsVat: true, note, quote: quote(plan) }));
+export const quotes = Object.keys(plans).map((plan) => ({ tool: 'Later', plan, currency: '$', addsVat: true, sets: NETWORKS, note, quote: quote(plan) }));
 
 const list = (currency, amount) => currency + (Number.isInteger(amount) ? amount : amount.toFixed(2));
 const listed = (amount, currency = '$', rest = '') => `${inPounds(currency, amount)} (${list(currency, amount)} before VAT${rest})`;

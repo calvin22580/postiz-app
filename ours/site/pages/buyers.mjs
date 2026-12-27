@@ -31,5 +31,5 @@ const all = [
 ];
 
 export const buyerGuides = all.map(({ guide }) => guide);
-export const quotes = all.flatMap((module) => module.quotes ?? []);
+export const CALCULATOR_PATH = socialMediaToolPriceCalculator.guide.path;
 export const buyerPages = (esc, paths) => all.map(({ page }) => page(esc, paths));

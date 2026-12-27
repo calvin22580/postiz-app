@@ -43,8 +43,8 @@ const NOTE = 'Counts one account on each network as one brand. More than one acc
 // price and the monthly price when you pay for a year, or null when the plan
 // doesn't stretch to that many accounts or people.
 export const quotes = [
-  { tool: 'Metricool', plan: 'Starter', currency: '€', addsVat: true, note: NOTE, quote: (accounts, people) => (people > 1 ? null : smallest(STARTER, accounts)) },
-  { tool: 'Metricool', plan: 'Advanced', currency: '€', addsVat: true, note: NOTE, quote: (accounts) => smallest(ADVANCED, accounts) },
+  { tool: 'Metricool', plan: 'Starter', currency: '€', addsVat: false, sets: NETWORKS.length, xEach: X, note: NOTE, quote: (accounts, people) => (people > 1 ? null : smallest(STARTER, accounts)) },
+  { tool: 'Metricool', plan: 'Advanced', currency: '€', addsVat: false, sets: NETWORKS.length, xEach: X, note: NOTE, quote: (accounts) => smallest(ADVANCED, accounts) },
 ];
 
 const listed = (currency, amount) => `${inPounds(currency, amount)} (${currency}${amount} before VAT)`;

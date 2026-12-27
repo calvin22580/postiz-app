@@ -3,7 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { buyerGuides } from './buyers.mjs';
+import { CALCULATOR_PATH, buyerGuides } from './buyers.mjs';
+import { figures } from './buyers/social-media-tool-price-calculator.mjs';
 import { site } from './site';
 
 const root = site('open', 'all');
@@ -39,5 +40,73 @@ it.each(buyerGuides.map((guide) => [guide.path, guide] as const))('publishes %s 
   for (const link of page.querySelectorAll('main a[href^="/"]')) {
     const file = link.getAttribute('href')!.split(/[?#]/)[0];
     expect(() => read(file.endsWith('/') ? file + 'index.html' : file), file).not.toThrow();
+  }
+});
+
+const calculator = () => {
+  const page = html(CALCULATOR_PATH);
+  const script = read('tool-prices.js');
+  expect(script).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|cookie/);
+  new Function('document', script)(page);
+  const change = (element: Element) => element.dispatchEvent(new Event('change', { bubbles: true }));
+  return {
+    page,
+    accounts: (counts: Record<string, number>) => {
+      for (const select of page.querySelectorAll<HTMLSelectElement>('[data-network]')) select.value = String(counts[select.dataset.network!] ?? 0);
+      change(page.getElementById('people')!);
+    },
+    people: (count: number) => {
+      (page.getElementById('people') as HTMLSelectElement).value = String(count);
+      change(page.getElementById('people')!);
+    },
+    choose: (name: string, value: string) => {
+      const option = page.querySelector<HTMLInputElement>(`input[name=${name}][value=${JSON.stringify(value)}]`)!;
+      option.checked = true;
+      change(option);
+    },
+    prices: () => Object.fromEntries(Array.from(page.querySelectorAll('#result dl > div'), (row) => [row.querySelector('dt')!.textContent, row.querySelector('dd')!.textContent])),
+    said: () => page.getElementById('result')!.textContent,
+  };
+};
+
+it('works out each tool’s price for the accounts, people, payment and VAT chosen', () => {
+  const { accounts, people, choose, prices, said, page } = calculator();
+  expect(page.querySelector('script[src="/tool-prices.js"]')).toBeTruthy();
+  expect(prices()).toEqual({ 'Buffer Essentials': '£11', 'Metricool Starter': '£17', 'Later Starter': '£24', 'Kanosena Standard': '£29', 'Hootsuite Essentials': '£93', 'Sprout Social Essentials': '£93' });
+  expect(said()).toContain('Meta Business Suite would do this for free.');
+  choose('vat', 'leave');
+  expect(prices()).toMatchObject({ 'Buffer Essentials': '£9', 'Metricool Starter': '£17', 'Kanosena Standard': '£29' });
+  choose('vat', 'add');
+  choose('pay', '2');
+  expect(prices()).toMatchObject({ 'Buffer Essentials': '£9', 'Metricool Starter': '£13', 'Kanosena Standard': '£23', 'Hootsuite Essentials': '£71' });
+  choose('pay', '1');
+  // Two Pages need two of Later's sets, which its smallest plan doesn't have.
+  accounts({ 'Facebook Pages': 2 });
+  expect(prices()).toHaveProperty('Later Growth');
+  accounts({ 'Facebook Pages': 1, X: 1 });
+  expect(prices()).toEqual({ 'Buffer Essentials': '£11', 'Metricool Starter': '£25', 'Sprout Social Essentials': '£93', 'Hootsuite Essentials': '£93' });
+  expect(said()).toContain('Later and Kanosena don’t post to X.');
+  accounts({ 'Facebook Pages': 3, Instagram: 3 });
+  people(2);
+  expect(Object.entries(prices())[0]).toEqual(['Kanosena Team', '£39']);
+  accounts({});
+  expect(prices()).toEqual({});
+  expect(said()).toContain('Choose at least one account');
+  accounts({ 'Facebook Pages': 5, Instagram: 5, LinkedIn: 5, TikTok: 5, X: 5, Threads: 5, Pinterest: 5 });
+  expect(prices()).toEqual({});
+  expect(said()).toContain('more than 30 accounts');
+});
+
+it('only says Kanosena costs least where it does', () => {
+  const tiers = [['Standard', 5, '£29', '£278'], ['Team', 10, '£39', '£374'], ['Pro', 30, '£49', '£470'], ['Ultimate', 100, '£99', '£950']];
+  const { tools, vat } = figures(tiers);
+  const cost = ({ sets, prices, vat: adds }: (typeof tools)[number], accounts: number) => {
+    // The fewest sets those accounts could need, with three networks we post to.
+    const price = prices[1][(sets ? Math.ceil(accounts / 3) : accounts) - 1];
+    return price ? price[1] * (adds ? vat : 1) : Infinity;
+  };
+  for (let accounts = 4; accounts <= 10; accounts++) {
+    const [ours, ...others] = [...tools].reverse().map((tool) => cost(tool, accounts));
+    expect(ours, `${accounts} accounts`).toBeLessThan(Math.min(...others));
   }
 });

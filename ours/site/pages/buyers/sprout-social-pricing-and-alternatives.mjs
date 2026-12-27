@@ -180,7 +180,7 @@ export function page(esc, { accountsPath, trialShort, allPlans, tiers }) {
 
   ${faq(esc, [
     ['How much is Sprout Social per month in the UK?', `From about ${pounds(essentials.monthly)} with VAT for one person paying monthly, or ${pounds(essentials.yearly)} a month if you pay for the year. The top published plan, Advanced, is about ${pounds(plans[3].monthly)} per person.`],
-    ['Does Sprout Social have a free plan?', 'Its pricing page doesn’t list one. There’s a 30-day free trial that doesn’t need a card.'],
+    ['Does Sprout Social have a free plan?', 'Its pricing page doesn’t list one. There’s a 30-day free trial, and it doesn’t ask for a card.'],
     ['Does Sprout Social charge per user or per account?', 'Per user. The number of accounts depends on the plan: 5 on Essentials and Standard, unlimited on Professional and Advanced.'],
     ['Does Sprout Social Essentials include the inbox?', 'No. The Smart Inbox, reviews and approvals are left out. The inbox starts with Standard.'],
     ['What is the cheapest alternative to Sprout Social with an inbox?', `If you only need to answer comments, Buffer’s free plan includes a comments inbox for up to 3 accounts. For Instagram messages too, Sendible Core is about ${pounds(sendible, '£')} a month with VAT, and it doesn’t charge per person.`],
