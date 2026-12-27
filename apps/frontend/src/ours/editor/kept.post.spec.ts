@@ -70,11 +70,15 @@ describe('a new post being written', () => {
 
   it('is not kept once any of it may have been sent, until that is ruled out', () => {
     write();
+    // hidden while the checks before a save still run, then sent
+    see('hidden');
+    expect(keptPost(helen)).toBeDefined();
     setSent(true);
+    expect(keptPost(helen)).toBeUndefined();
     see('hidden');
     expect(keptPost(helen)).toBeUndefined();
+    // refused, still hidden
     setSent(false);
-    see('hidden');
     expect(keptPost(helen)).toBeDefined();
   });
 
@@ -125,5 +129,17 @@ describe('a new post being written', () => {
     store.getState().setAllIntegrations([york]);
     store.getState().addGlobalValue(0, [{ id: 'blank', delay: 0, content: '', media: [] }]);
     expect(store.getState().internal).toEqual([]);
+    expect(store.getState().global).toEqual(value('<p>Half a post</p>'));
+  });
+
+  it('keeps words written only for a channel no longer connected', () => {
+    write();
+    see('hidden');
+    const kept = { ...keptPost(helen)!, global: [{ ...value('<p></p>')[0], media: [] }] };
+    store.getState().reset();
+    putBack(kept);
+    store.getState().setAllIntegrations([york]);
+    store.getState().addGlobalValue(0, [{ id: 'blank', delay: 0, content: '', media: [] }]);
+    expect(store.getState().global).toEqual(value('<p>For Leeds</p>'));
   });
 });

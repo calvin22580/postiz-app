@@ -12,6 +12,7 @@ import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { fromUtc, newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
+import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { dropKeptPost, KeptPost, keptPosts, putBack } from '@gitroom/frontend/ours/editor/kept.post';
 
 const button =
@@ -48,6 +49,8 @@ const Kept: FC<{ kept: KeptPost; onGone: () => void }> = ({ kept, onGone }) => {
         toaster.show('We couldn’t open the editor. Please try again.', 'warning');
         return;
       }
+      // another editor was opened meanwhile: this one waits its turn
+      if (useLaunchStore.getState().integrations.length) return;
       date = slot.date;
     }
     drop();

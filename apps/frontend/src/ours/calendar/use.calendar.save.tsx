@@ -198,6 +198,7 @@ export function useCalendarSave(
         approveLabel: 'I checked and none were saved', cancelLabel: 'Keep editing',
       }) || !current()) return;
       edit.uncertain.clear();
+      setSent(!!edit.saved.size);
     } else {
       for (const id of edit.uncertain) {
         const original = loaded.find(p => p.integration === id);
@@ -267,6 +268,7 @@ export function useCalendarSave(
   // answer may have saved something, so Calendar reloads to show it.
   function late(result: Sent, batch: Batch, remaining: Batch, sent: number) {
     if (result.status !== 'refused') {
+      if (edit.active) setSent(true);
       if (!temporary) {
         holdOpened();
         mutate();

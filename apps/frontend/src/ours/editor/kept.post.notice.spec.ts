@@ -21,6 +21,7 @@ vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, text: string) => text,
 }));
 
+import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { KeptPostNotice } from './kept.post.notice';
 
 const kept = (editor: number, words: string, date = '2099-01-04T09:00:00') => ({
@@ -79,6 +80,18 @@ it('keeps it when no free time can be found', async () => {
   expect(mock.open).not.toHaveBeenCalled();
   expect(mock.toast).toHaveBeenCalledWith('We couldn’t open the editor. Please try again.', 'warning');
   expect(stored()).toEqual([1]);
+});
+
+it('keeps it when another editor was opened meanwhile', async () => {
+  mock.fetch.mockImplementation(async () => {
+    useLaunchStore.setState({ integrations: [{ id: 'york' }] as never });
+    return Response.json({ date: '2099-02-01T10:00:00' });
+  });
+  show(kept(1, 'Half a post', '2020-01-04T09:00:00'));
+  await press('Carry on writing');
+  expect(mock.open).not.toHaveBeenCalled();
+  expect(stored()).toEqual([1]);
+  useLaunchStore.getState().reset();
 });
 
 it('deletes the one asked for', async () => {

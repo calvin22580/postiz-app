@@ -42,10 +42,13 @@ export const dropKeptPost = ({ editor }: { editor: number }) => store(editor);
 export const keptPosts = (user: Owner) => read().filter(({ owner }) => owner && owner === ownerKey(user));
 
 // Once any of it may have reached the server (use.calendar.save.tsx) a post
-// isn't kept: offered back, it could go out twice.
+// isn't kept: offered back, it could go out twice. Saving can go on after the
+// page is hidden, so the open editor's copy is dropped or made again at once.
 let sent = false;
+let update = () => {};
 export const setSent = (now: boolean) => {
   sent = now;
+  update();
 };
 
 // written: the words and media the open editor would save (leave.guard.ts).
@@ -67,8 +70,10 @@ export const keepWhenHidden = (user: Owner, written: () => string) => {
       tags,
     });
   };
+  update = keep;
   document.addEventListener('visibilitychange', keep);
   return () => {
+    if (update === keep) update = () => {};
     document.removeEventListener('visibilitychange', keep);
     store(editor);
   };
@@ -80,9 +85,11 @@ export const putBack = (kept: KeptPost) => {
   const stop = useLaunchStore.subscribe(({ global, integrations }) => {
     if (!global.length) return;
     stop();
+    const gone = kept.internal.find(({ id }) => !integrations.some((channel) => channel.id === id));
+    const blank = kept.global.every(({ content, media }) => !content?.replace(/<[^>]*>/g, '').trim() && !media?.length);
     useLaunchStore.setState({
-      global: kept.global,
-      // a channel's own version, while it is still connected
+      // words written only for a channel no longer connected aren't lost
+      global: blank && gone ? gone.value : kept.global,
       internal: kept.internal.flatMap(({ id, value }) => {
         const integration = integrations.find((channel) => channel.id === id);
         return integration ? [{ integration, integrationValue: value }] : [];
