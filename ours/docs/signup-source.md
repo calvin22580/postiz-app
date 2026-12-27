@@ -28,9 +28,11 @@ To switch off, remove the setting. Rows already saved stay until their business 
 
 ## Labels
 
-Each page and each advert has its own. The site's build makes a page's label from its address (`signUpLabel` in `ours/site/build-pages.mjs`), so `/social-media-for/pubs/` becomes `trade-pubs`. The buttons only exist in the part of the site that goes live when sign-up opens. A test fails if a page has no label on the list, or the list has a label for a page that isn't there. To add a page or advert, add its label to `SIGNUP_SOURCES` and release the app before the page or advert that uses it.
+Each page and each advert has its own. The site's build makes a page's label from its address (`signUpLabel` in `ours/site/build-pages.mjs`), so `/social-media-for/pubs/` becomes `trade-pubs` and `/start/google/` becomes `ad-google-a`. The buttons only exist in the part of the site that goes live when sign-up opens. A test fails if a page has no label on the list, or the list has a label for a page that isn't there (`ad-` labels can wait for their page). To add a page or advert, add its label to `SIGNUP_SOURCES` and release the app before the page or advert that uses it.
 
-The label names the page with the button they pressed. **Free trial** at the top of each page goes to the price on the homepage, so someone who read a guide, went there and started from the homepage counts as `home`.
+The label names the page with the button they pressed. **Free trial** at the top of each page goes to the price on the homepage, so someone who read a guide, went there and started from the homepage counts as `home`. The pages adverts open (`/start/…`, words in `ours/site/pages/adverts.mjs`) have the price on the page and send **Free trial** there, so the advert keeps the count. Someone who leaves an advert's page for another of ours still counts as that other page.
+
+An advert's label names the place we advertise and a version, `a` or `b`. It never says who the advert was aimed at.
 
 ## The report
 
