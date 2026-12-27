@@ -89,7 +89,7 @@ import { WriterPreferences } from '@gitroom/nestjs-libraries/ours/performance/pe
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
 import { RejectReason } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
-import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
+import { PhotoForPost, PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { isPhotoEditingEnabled, MADE_WITH_AI_SETTING } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 
 dayjs.extend(utc);
@@ -1167,7 +1167,7 @@ export class CaptionService {
     }
     const graphic = await this.renderDraftGraphic(orgId, draft);
     return graphic
-      ? { image: graphic.png, mime: 'image/png', madeWithAi: false, drawnFrom: graphic.drawnFrom, photo: null }
+      ? { image: graphic.png, mime: 'image/png', madeWithAi: false, drawnFrom: graphic.drawnFrom, photo: null as PhotoForPost | null }
       : null;
   }
 
