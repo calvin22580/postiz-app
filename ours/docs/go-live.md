@@ -177,9 +177,11 @@ without asking.
 
    Tried on 23/12/2026 (see "Proved on the test side since the rehearsal"): 1, 3, 4
    and 5.
-6. Stripe's test mode lists no Standard subscription from the old path. The live
-   site uses the "Kanosena testing" account today (`acct_1UdC4S6ZU9zbVTzz`, checked
+6. Stripe's test mode lists no Standard subscription from the old path. Before C the live
+   site used the "Kanosena testing" account (`acct_1UdC4S6ZU9zbVTzz`, checked
    23/12/2026: its one webhook goes to `app.kanosena.com/api/ours/stripe/webhook`).
+   So test payments made since then still send notices to the live site, which
+   answers 400 and logs "Stripe webhook signature rejected". They are harmless.
    Nothing needs saving to go back: Stripe can show that webhook's secret again, and
    a new key can be made. **Leave that webhook switched on, and don't delete it, until
    the switch is settled.** After C the live site refuses its notices, and Stripe may

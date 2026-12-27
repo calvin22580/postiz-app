@@ -177,6 +177,33 @@ describe('the saved plan after a move', () => {
     expect(later.held.row.paidFrom).toEqual(at(now));
   });
 
+  // OURS (2026-12-26): Stripe takes it up to an hour after the trial, so it was read as paid first
+  it('counts the 14 days of the first payment from when it was paid, also when it failed after we had read it', async () => {
+    const start = now - 14 * day;
+    for (const [planId, periodEnd] of [['standard', +dayjs.utc(now).add(1, 'month')], ['team_year', +dayjs.utc(now).add(1, 'year')]] as const) {
+      const read = (over: object = {}) => planState(customer([sub(planId, { started_at: start, trial_ends_at: now, current_period_end: periodEnd, ...over })]) as never, now);
+      const { held, repository } = table({ planId, status: 'trialing', planStartedAt: at(start), trialEndsAt: at(now), periodEnd: at(now) });
+      await repository.save(org, read(), at(now + 60_000));
+      expect(held.row.paidFrom).toEqual(at(now));
+      await repository.save(org, read({ past_due: true }), at(now + 3_600_000));
+      expect(held.row).toMatchObject({ status: 'past_due', paidFrom: at(now) });
+      // Autumn may no longer list the trial by then; the plan can be ending too
+      expect(await repository.save(org, read({ trial_ends_at: null, canceled_at: now }), at(now + 5 * day))).toMatchObject({ status: 'past_due', paidFrom: at(now) });
+      expect(held.row.paidFrom).toEqual(at(now + 5 * day));
+      // once: not for a payment that fails after that
+      await repository.save(org, read({ past_due: true }), at(now + 7 * day));
+      await repository.save(org, read(), at(now + 8 * day));
+      expect(held.row.paidFrom).toEqual(at(now + 5 * day));
+    }
+    // the next month's payment failed, not the first: its days are over
+    const next = { planId: 'standard', status: 'active', planStartedAt: at(start), trialEndsAt: at(now), periodEnd: at(+dayjs.utc(now).add(2, 'month')), paidFrom: at(now) };
+    const { held, repository } = table(next);
+    const read = (past_due: boolean) => planState(customer([sub('standard', { started_at: start, past_due, current_period_end: +next.periodEnd })]) as never, now);
+    await repository.save(org, read(true), at(now + 31 * day));
+    await repository.save(org, read(false), at(now + 33 * day));
+    expect(held.row.paidFrom).toEqual(at(now));
+  });
+
   it('keeps the plan they last paid for in full until the next period', async () => {
     const { held, repository } = table(row);
     const plan = (id: string, end: number) => planState(customer([sub(id, { started_at: now, current_period_end: end })]) as never, now);
