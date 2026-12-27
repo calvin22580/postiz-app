@@ -255,6 +255,8 @@ export class LinkPageService {
     if (wanted.length > NAME_MAX || !NAME.test(wanted)) throw new HttpException('Not found', 404);
     const page = await this._linkPageRepository.byName(wanted);
     if (!page?.online || page.blockedAt) throw new HttpException('Not found', 404);
+    // gone as soon as the account is closed, not only once it's erased
+    if (!(await this._linkPageRepository.isOpen(page.organizationId))) throw new HttpException('Not found', 404);
     return page;
   }
 }

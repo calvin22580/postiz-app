@@ -43,8 +43,8 @@ export class LinkPageController {
   }
 }
 
-// No sign-in: what anyone who opens the page's address gets. Nothing about
-// them is kept.
+// No sign-in: what anyone who opens the page's address gets. We save nothing
+// about them; Cloudflare's log of requests keeps their address for 7 days.
 @ApiTags('Link page')
 @Controller('/ours/l')
 export class PublicLinkPageController {

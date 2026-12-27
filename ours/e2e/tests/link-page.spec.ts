@@ -1,7 +1,7 @@
 // OURS: the link page. The owner fills it in and puts it online, a visitor who
-// isn't signed in opens it without being given a cookie, and taking it down
-// takes it away. Needs the stack running with OURS_LINK_PAGE=true (backend and
-// frontend). See ours/README.md, "Link page".
+// isn't signed in opens it without being given a cookie, and taking it down or
+// closing the account takes it away. Needs the stack running with
+// OURS_LINK_PAGE=true (backend and frontend). See ours/README.md, "Link page".
 import { expect, test } from '@playwright/test';
 import { signUp } from './helpers';
 
@@ -55,6 +55,17 @@ test('an owner puts a link page online, a visitor opens it, and it can be taken 
 
   await page.getByTestId('link-page-down').click();
   await expect(page.getByTestId('link-page-done')).toHaveText('Your page is no longer online.');
+  expect((await visit.goto(`/l/${name}`))?.status()).toBe(404);
+
+  // closing the account takes an online page away too
+  await page.getByTestId('link-page-save').click();
+  await expect(page.getByTestId('link-page-online')).toContainText(`/l/${name}`);
+  expect((await visit.goto(`/l/${name}`))?.status()).toBe(200);
+  await expect(visit.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/privacy.html');
+  await page.goto('/settings');
+  await page.getByRole('button', { name: 'Delete Account' }).click();
+  await page.getByRole('button', { name: 'Yes, delete my account' }).click();
+  await page.waitForURL(/\/auth/, { timeout: 60_000 });
   expect((await visit.goto(`/l/${name}`))?.status()).toBe(404);
   await visitor.close();
 });

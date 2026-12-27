@@ -44,6 +44,7 @@ const setup = (stored: ReturnType<typeof row> | null = null, more: Record<string
     }),
     channels: vi.fn(async () => [{ id: 'insta', name: 'fernlea', customName: null as string | null, providerIdentifier: 'instagram', profile: 'fernlea' }]),
     latestPosts: vi.fn(async (): Promise<object[]> => []),
+    isOpen: vi.fn(async () => true),
     ...more,
   };
   const profile = { getProfile: vi.fn(async (): Promise<object> => ({ profile: null })) };
@@ -244,7 +245,7 @@ describe('a visitor', () => {
   it('is only ever given posts that went out, of this business, on a public channel it still has', async () => {
     expect(PUBLIC_CHANNELS.filter((channel) => /tiktok|youtube|sandbox|telegram|discord|slack|pinterest/.test(channel))).toEqual([]);
     const findMany = vi.fn(async (_query: { where: object }) => [] as object[]);
-    await new LinkPageRepository({} as never, {} as never, { model: { post: { findMany } } } as never).latestPosts('org', 'insta');
+    await new LinkPageRepository({} as never, {} as never, { model: { post: { findMany } } } as never, {} as never).latestPosts('org', 'insta');
     expect(findMany.mock.calls[0][0].where).toEqual({
       organizationId: 'org',
       integrationId: 'insta',
@@ -272,6 +273,21 @@ describe('a visitor', () => {
     expect((await refused(service.logo(body.name)))?.status).toBe(404);
     expect((await refused(service.visit('nobody')))?.status).toBe(404);
     expect(graphics.getLogo).not.toHaveBeenCalled();
+  });
+
+  it('finds nothing once the business has closed its account, before anything is erased', async () => {
+    const isOpen = vi.fn(async (_org: string) => false);
+    const { service, graphics, repository } = setup(row({ firstOnlineAt: new Date(1) }), { isOpen });
+    expect((await refused(service.visit(body.name)))?.status).toBe(404);
+    expect((await refused(service.logo(body.name)))?.status).toBe(404);
+    expect(isOpen).toHaveBeenCalledWith('org');
+    expect(repository.latestPosts).not.toHaveBeenCalled();
+    expect(graphics.getLogo).not.toHaveBeenCalled();
+
+    const findFirst = vi.fn(async (_query: object): Promise<object | null> => null);
+    const real = new LinkPageRepository({} as never, {} as never, {} as never, { model: { organization: { findFirst } } } as never);
+    expect(await real.isOpen('org')).toBe(false);
+    expect(findFirst).toHaveBeenCalledWith({ where: { id: 'org', deletedAt: null }, select: { id: true } });
   });
 
   it('sees each post once, six at most, with its picture and plain words', async () => {

@@ -33,6 +33,10 @@ export type LegalFacts = {
   // privacy policy doesn't say how long an invitation is kept. Turn on before
   // the switch, never after (ours/README.md, "Team invitations").
   teamInvites: boolean;
+  // Businesses can have a public link page (OURS_LINK_PAGE). While false, no
+  // page mentions it. Turn on before the switch, never after (ours/README.md,
+  // "Link page").
+  linkPage: boolean;
   // A solicitor has reviewed the pages. A record only; nothing on the pages
   // depends on it.
   reviewed: boolean;
@@ -68,6 +72,8 @@ export const legalFacts = (
   teamInvites:
     (env.NEXT_PUBLIC_LEGAL_TEAM_INVITES || String(defaults.teamInvites)) ===
     'true',
+  linkPage:
+    (env.NEXT_PUBLIC_LEGAL_LINK_PAGE || String(defaults.linkPage)) === 'true',
   reviewed:
     (env.NEXT_PUBLIC_LEGAL_REVIEWED || String(defaults.reviewed)) === 'true',
 });

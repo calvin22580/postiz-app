@@ -42,7 +42,8 @@ export class LinkPageRepository {
   constructor(
     private _page: PrismaRepository<'oursLinkPage'>,
     private _integration: PrismaRepository<'integration'>,
-    private _post: PrismaRepository<'post'>
+    private _post: PrismaRepository<'post'>,
+    private _organization: PrismaRepository<'organization'>
   ) {}
 
   getPage(orgId: string) {
@@ -57,6 +58,15 @@ export class LinkPageRepository {
       where: { name },
       select: PAGE_SELECT,
     });
+  }
+
+  // Closing an account marks the business as deleted, and the page is erased
+  // just after.
+  async isOpen(orgId: string) {
+    return !!(await this._organization.model.organization.findFirst({
+      where: { id: orgId, deletedAt: null },
+      select: { id: true },
+    }));
   }
 
   // Saves over the version the owner was changing, and nothing newer. False when

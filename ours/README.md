@@ -177,6 +177,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE` | `false`; `true` describes the sign-up source label in the privacy policy. Change `signupSource` in `legal.defaults.json`, not only the variable, and rebuild the site (`ours/docs/signup-source.md`) |
 | `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
 | `NEXT_PUBLIC_LEGAL_TEAM_INVITES` | `false`; `true` shows the privacy wording for team invitations. Change `teamInvites` in `legal.defaults.json`, before `OURS_TEAM_INVITES` is on ("Team invitations") |
+| `NEXT_PUBLIC_LEGAL_LINK_PAGE` | `false`; `true` shows the privacy, terms and deletion wording for public link pages. Change `linkPage` in `legal.defaults.json`, not only the variable, and rebuild the site, before `OURS_LINK_PAGE` is on ("Link page") |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 
 Provider names and regions in the privacy policy (hosting, email, R2
@@ -1644,7 +1645,16 @@ Screen: "Link page" in the menu. Code:
 - Every page has "Report this page", which writes to support. To look at a
   reported page: `DATABASE_URL="…" node ours/scripts/link-page.mjs <name>`; add
   `--off` to take it down for good, or `--on` to give it back.
-- The page is erased with the business's account (`ours_link_page`).
+- The page stops opening the moment the business's account is closed, and is
+  erased with it (`ours_link_page`). Its address is then free for anyone.
+- We save nothing about a visitor. Cloudflare's log of requests (Workers Logs,
+  `observability` in `wrangler.jsonc`) keeps their IP address, browser type and
+  the page for up to 7 days, and the privacy policy says so.
+- Before switching it on: the owner's yes to the wording, then `linkPage` and
+  `lastUpdated` in `legal.defaults.json`, and rebuild the kanosena.com copies.
+  Public pages written by customers probably also make us a "user-to-user
+  service" under the Online Safety Act 2023 (`SOURCES.md`), so write down the
+  risk assessment it asks for first.
 
 | Variable | Default | Meaning |
 |---|---|---|

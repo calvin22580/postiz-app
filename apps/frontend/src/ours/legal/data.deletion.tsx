@@ -75,6 +75,12 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
           <li>your account details and preferences;</li>
           <li>your business profile and the website text it was built from;</li>
           <li>your drafts, scheduled posts, uploaded images and other media;</li>
+          {facts.linkPage && (
+            <li>
+              your link page. Its address stops working straight away, and
+              someone else may use it later, so take it out of your bio;
+            </li>
+          )}
           {facts.firstWeek && (
             <li>
               your answers to our questions and your choice about reminders;
@@ -275,6 +281,12 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
           published them on a website or in a post, email {email} and we
           will help.
         </p>
+        {facts.linkPage && (
+          <p>
+            If they are on a customer&apos;s link page, you can also press
+            &quot;Report this page&quot; at the bottom of it.
+          </p>
+        )}
         <p>
           More detail is in our{' '}
           <a

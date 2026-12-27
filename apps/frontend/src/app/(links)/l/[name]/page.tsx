@@ -1,5 +1,5 @@
 // OURS (2026-12-27): a business's public link page, /l/<name>
-// (ours/link-page). Drawn on the server; nothing about a visitor is kept.
+// (ours/link-page). Drawn on the server, without cookies or counting visits.
 export const dynamic = 'force-dynamic';
 import { cache } from 'react';
 import { Metadata } from 'next';
@@ -7,7 +7,7 @@ import { notFound } from 'next/navigation';
 import { internalFetch } from '@gitroom/helpers/utils/internal.fetch';
 import { linkPageOn, PublicLinkPage } from '@gitroom/nestjs-libraries/ours/link-page/link.page.config';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
-import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
+import { legalFacts, legalPaths } from '@gitroom/frontend/ours/legal/legal';
 import { FOCUS, LinkPageView } from '@gitroom/frontend/ours/link-page/link.page.view';
 
 type Props = { params: Promise<{ name: string }> };
@@ -45,6 +45,7 @@ export default async function Page({ params }: Props) {
         <a className={`underline ${FOCUS}`} href={`mailto:${legalFacts().contactEmail}?subject=${encodeURIComponent(`Report the page ${page.name}`)}`}>
           Report this page
         </a>
+        <a className={`underline ${FOCUS}`} href={legalPaths.privacy}>Privacy</a>
         <a className={`underline ${FOCUS}`} href={brand.sourceCodeUrl}>Source code</a>
       </footer>
     </>

@@ -238,6 +238,24 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             and that the website you ask us to read is your own, or you
             have permission to use it.
           </li>
+          {facts.linkPage && (
+            <>
+              <li>
+                <strong>Your link page</strong> is public while it is online:
+                anyone with its address can open it. You choose what is on it
+                and are responsible for it, including the latest posts it shows
+                from the channel you pick. Keep it up to date.
+              </li>
+              <li>
+                If your plan ends, your link page stays online until you take
+                it down, but you need a plan to change it. Its address cannot
+                be changed once the page has been online. When your account is
+                closed, the page stops working straight away, and someone else
+                may use the address later, so take it out of your bio and off
+                anything you print.
+              </li>
+            </>
+          )}
         </List>
       </Section>
 
@@ -257,6 +275,38 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
           </li>
           <li>read websites you have no right to ask us to read.</li>
         </List>
+        {facts.linkPage && (
+          <>
+            <p className="font-[600]">Link pages, and how to report one</p>
+            <List>
+              <li>
+                A link page must be about you or a business you are allowed to
+                speak for. You must not use one to pretend to be someone else
+                or to send people to scams or harmful software.
+              </li>
+              <li>
+                Illegal content is not allowed on a link page, or behind its
+                links. That includes terrorism content, sexual images of
+                children, and other illegal content such as fraud, threats,
+                hate, and selling illegal drugs or weapons. When we find out
+                about any, we take the page down as quickly as we can.
+              </li>
+              <li>
+                <strong>To report a page,</strong> press &quot;Report this
+                page&quot; at the bottom of it, or email {email} with its
+                address and what is wrong. You do not need an account. A person
+                looks at every report, and we take down pages that are illegal
+                or break these terms.
+              </li>
+              <li>
+                <strong>If we take your page down,</strong> the Link page
+                screen tells you. If you think we got it wrong, or you are
+                unhappy with what we did about a report, email {email}. We will
+                look again and tell you what we decided.
+              </li>
+            </List>
+          </>
+        )}
         <p>
           The software behind {name} is open source, published under the GNU
           Affero General Public License version 3. Nothing in these terms
@@ -442,7 +492,8 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <strong>What we do with it:</strong> storing it, drafting and
             checking posts with AI, learning from your changes how you like
             posts written, touching up photos you choose, publishing what
-            you approve to the accounts you connect, and passing it to the AI
+            you approve to the accounts you connect,{facts.linkPage && <>{' '}showing
+            your link page to the people who open it,</>} and passing it to the AI
             assistant apps you connect, with the permissions you allow;
           </li>
           <li>
