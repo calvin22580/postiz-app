@@ -157,7 +157,7 @@ const StartForm: FC<{ data: LearningOn; again?: boolean; onStarted?: () => void 
           type="submit"
           disabled={starting || !url.trim() || !permitted}
           className={clsx(
-            'h-[44px] px-[22px] rounded-full bg-btnPrimary text-white text-[15px] font-[500]',
+            'h-[44px] px-[22px] rounded-[10px] bg-btnPrimary text-white text-[15px] font-[500]',
             (starting || !url.trim() || !permitted) && 'opacity-60'
           )}
         >
