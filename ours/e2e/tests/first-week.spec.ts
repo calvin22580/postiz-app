@@ -323,6 +323,7 @@ test('help pages and the stop link work signed out', async ({ page }) => {
     ['/help-trial-payment.html', 'Your free trial and first payment'],
     ['/help-cancel-refund.html', 'Cancel your plan or get a refund'],
     ['/help-delete-account.html', 'Delete your account'],
+    ['/help-account-access.html', 'If you think someone got into your account'],
   ]) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
