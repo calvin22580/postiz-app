@@ -194,9 +194,13 @@ export const platformForProvider = (identifier: string) =>
 // the ones the business has connected channels for first, then the rest in
 // the order above. A one-platform plan with Instagram connected gets an
 // Instagram week; with nothing connected yet it gets Facebook.
-export const weekPlatforms = (count: number, connected: string[]): CaptionPlatform[] => {
+//
+// `connectedUpTo`: how many of the connected ones to write for on a plan that
+// counts none, because it is for scheduling (a campaign's posts).
+export const weekPlatforms = (count: number, connected: string[], connectedUpTo = 0): CaptionPlatform[] => {
   const has = (p: (typeof CAPTION_PLATFORMS)[number]) =>
     p.providers.some((id) => connected.includes(id));
+  count = count || Math.min(connectedUpTo, CAPTION_PLATFORMS.filter(has).length);
   return [
     ...CAPTION_PLATFORMS.filter(has),
     ...CAPTION_PLATFORMS.filter((p) => !has(p)),

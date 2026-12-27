@@ -15,6 +15,7 @@ import {
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { countLength } from '@gitroom/helpers/utils/count.length';
 import {
+  CAMPAIGN_FIELD,
   CampaignBrief,
   CampaignFact,
   CampaignMoment,
@@ -107,7 +108,10 @@ export const wrongDates = (piece: string, facts: Pick<CampaignFact, 'value'>[], 
     .map(({ said }) => said);
 };
 
-const ENDS_ON = new RegExp(`(?:\\b(${WEEKDAY})s?\\s+)?\\b(?:ends?|ending|until|till|by|before|closes?)\\s+(?:on\\s+)?(${WEEKDAY})\\b(?!,?\\s+(?:the\\s+)?\\d)`, 'gi');
+const OVER = 'ends?|ending|until|till|closes?|closing|finish(?:es|ing)?|last day(?: is)?|runs? to';
+const ENDS_ON = new RegExp(`(?:\\b(${WEEKDAY}|open)s?\\s+)?\\b(?:${OVER}|by|before)\\s+(?:on\\s+)?(${WEEKDAY})\\b(?!,?\\s+(?:the\\s+)?\\d)`, 'gi');
+const A_DATE = `(?:(?:${WEEKDAY})s?,?\\s+)?(?:the\\s+)?(?:${NTH}(?:\\s+of)?\\s+(?:${MONTH})|(?:${MONTH})\\s+(?:the\\s+)?${NTH})\\b`;
+const ENDS_DATE = new RegExp(`\\b(?:${OVER})\\s+(?:on\\s+)?${A_DATE}|${A_DATE}\\s+is\\s+(?:the|your|our)\\s+last\\s+(?:day|chance)\\b`, 'gi');
 
 // "sat" and "sun" are ordinary words too, so a short one needs its capital
 const weekdaysIn = (s: string) =>
@@ -115,15 +119,28 @@ const weekdaysIn = (s: string) =>
 
 // "Ends Saturday", with no date, for something whose last day is a Sunday. A
 // weekday the owner typed themselves ("book by Friday") is theirs to say, and
-// "open Wednesday until Sunday" is opening hours when the facts have both days.
+// "open Wednesday until Sunday" and "open until Sunday" are opening hours when
+// the profile has those days.
 const wrongLastWeekday = (piece: string, b: CampaignBrief, facts: CampaignFact[]) => {
   const theirs = weekdaysIn([b.headline, b.details, b.conditions].filter(Boolean).join('\n'));
-  const known = weekdaysIn(facts.map((f) => f.value).join('\n'));
+  const known = weekdaysIn(facts.filter((f) => f.field !== CAMPAIGN_FIELD).map((f) => f.value).join('\n'));
   const last = short(dayjs(b.endsOn || b.startsOn).format('dddd'));
   return [...piece.matchAll(ENDS_ON)].some(
     ([, first, day]) =>
-      short(day) !== last && !theirs.includes(short(day)) && !(first && known.includes(short(first)) && known.includes(short(day)))
+      short(day) !== last && !theirs.includes(short(day)) && !(first && (/^open/i.test(first) || known.includes(short(first))) && known.includes(short(day)))
   );
+};
+
+// "Offer ends Monday 11 January", when that is the day it starts: a date the
+// facts have, in the wrong place. A date the owner typed themselves, or one in
+// the profile, may be the end of something else ("book until 20 January").
+const wrongLastDate = (piece: string, b: CampaignBrief, facts: CampaignFact[]) => {
+  const keys = (s: string, own?: boolean) => datesIn(s, own).map(({ key }) => key);
+  const fine = [
+    ...keys(dayInWords(b.endsOn || b.startsOn)),
+    ...keys([b.headline, b.details, b.conditions, ...facts.filter((f) => f.field !== CAMPAIGN_FIELD).map((f) => f.value)].filter(Boolean).join('\n'), true),
+  ];
+  return [...piece.matchAll(ENDS_DATE)].some(([said]) => keys(said).some((key) => !fine.includes(key)));
 };
 
 const AMOUNT = '([£$€])\\s?(\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?)';
@@ -134,10 +151,11 @@ const percentsIn = (piece: string) =>
   [...piece.matchAll(/(\d+(?:\.\d+)?)\s?(?:%|per ?cent\b)/gi)].map((m) => `${Number(m[1])}%`);
 // "save £25", "£25 off", "£25 less than usual". Not "save 25%, now £75" or
 // "£75, saving £25".
-const savingsIn = (piece: string) => [
-  ...amountsIn(piece, `\\b(?:sav(?:e|es|ed|ing|ings)|discount)\\b(?:(?!\\b(?:now|at|for|from|pay|price)\\b)[^.!?£$€\\d%,;]){0,15}${AMOUNT}`),
-  ...amountsIn(piece, `${AMOUNT}\\s+(?:(?:off|less|cheaper|discount)\\b(?![- ]peak)|saving\\b(?!\\s+(?:you\\s+)?[£$€\\d]))`),
+const SAVINGS = [
+  `\\b(?:sav(?:e|es|ed|ing|ings)|discount)\\b(?:(?!\\b(?:now|at|for|from|pay|price)\\b)[^.!?£$€\\d%,;]){0,15}${AMOUNT}`,
+  `${AMOUNT}\\s+(?:(?:off|less|cheaper|discount)\\b(?![- ]peak)|saving\\b(?!\\s+(?:you\\s+)?[£$€\\d]))`,
 ];
+const savingsIn = (piece: string) => SAVINGS.flatMap((pattern) => amountsIn(piece, pattern));
 // "20% off", "save 20%". Not "a 20% deposit".
 const percentsOffIn = (piece: string) =>
   [
@@ -150,6 +168,7 @@ const WORDED: [RegExp, string][] = [
   [/\bhalf[- ](?:price|off)\b/i, '50%'],
   [/\bquarter off\b/i, '25%'],
   [/\bthird off\b/i, ''],
+  [/\b(?:three|3)[- ]for[- ](?:the price of[- ])?(?:two|2)\b/i, ''],
   [/\b(?:two|2)[- ]for[- ](?:one|1)\b|\bbuy (?:one|1),? get (?:one|1)\b|\bbogof\b/i, ''],
 ];
 const NUMBER = 'one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand';
@@ -175,21 +194,57 @@ export const wrongAmounts = (piece: string, facts: Pick<CampaignFact, 'value'>[]
 
 const WAS = `\\b(?:was|were|usually|normally|usual price|instead of|down from)\\b[^.!?£$€]{0,25}${AMOUNT}`;
 const NOW = `\\b(?:now|just|only|yours for)\\s+(?:just |only )?${AMOUNT}(?!\\s+(?:off|less|cheaper|more|extra))`;
+// how the old price is said without selling it: "the usual £100", "£100
+// normally", "not £100", "from £100 to £75", "a £100 service for £75"
+const OLD = [
+  `\\b(?:was|were|usual(?:ly)?|normal(?:ly)?|regular(?:ly)?|full price|instead of|rather than|not|before|worth|(?:down|reduced|cut) from)\\b[^.!?£$€]{0,25}${AMOUNT}`,
+  `${AMOUNT}[\\s,(]+(?:usually|normally|before|until now)\\b`,
+  `${AMOUNT}(?=[^.!?£$€]{0,40}\\b(?:to|for|now)\\s+(?:just |only )?[£$€])`,
+];
+const without = (piece: string, patterns: string[]) =>
+  patterns.reduce((left, pattern) => left.replace(new RegExp(pattern, 'gi'), ' '), piece);
 
 // The old price sold as the new one, the other way round, or the saving sold
-// as the price.
-export const pricesSwapped = (piece: string, b: Pick<CampaignBrief, 'price' | 'usualPrice'>) => {
+// as the price. An amount the owner typed themselves may be something else of
+// that size (a £25 deposit).
+export const pricesSwapped = (piece: string, b: Pick<CampaignBrief, 'price' | 'usualPrice'> & Partial<CampaignBrief>) => {
   if (!b.price || !b.usualPrice) return false;
   const [price, usual] = [Number(b.price), Number(b.usualPrice)];
   const saved = Math.round((usual - price) * 100) / 100;
-  const of = (pattern: string) => amountsIn(piece, pattern).map((s) => Number(s.slice(1)));
-  return of(WAS).some((n) => n === price) || of(NOW).some((n) => n === usual || (n === saved && n !== price));
+  const numbers = (amounts: string[]) => amounts.map((s) => Number(s.slice(1)));
+  const of = (pattern: string) => numbers(amountsIn(piece, pattern));
+  const theirs = numbers(amountsIn([b.headline, b.details, b.conditions].filter(Boolean).join('\n')));
+  const sold = (n: number, said: string[]) => n !== price && !theirs.includes(n) && numbers(amountsIn(without(piece, said))).includes(n);
+  return (
+    of(WAS).some((n) => n === price) ||
+    of(NOW).some((n) => n === usual || (n === saved && n !== price)) ||
+    sold(saved, saved === usual ? [...SAVINGS, ...OLD] : SAVINGS) ||
+    sold(usual, OLD)
+  );
 };
+
+// "75 pounds" and "£75.00" are £75, wherever they are said
+const inSigns = (s: string) =>
+  s
+    .replace(/(?<![£$€\d.,]\s?)\b(\d[\d,]*(?:\.\d{1,2})?)\s?(?:pounds?|quid)\b/gi, '£$1')
+    .replace(/([£$€]\s?\d[\d,]*)\.00\b/g, '$1');
+
+// Numbers with the money, percentages and dates taken out, so that a price of
+// £100 and the 31st of January don't make "100 customers" and "31 engineers"
+// true.
+const bare = (s: string, own = false) =>
+  datesIn(s, own)
+    .reduce((left, { said }) => left.replace(said, ' '), s.replace(RANGE, '$1 $3$2$3'))
+    .replace(/\b\d{1,2}(?:st|nd|rd|th)\b/gi, ' ')
+    .replace(new RegExp(AMOUNT, 'gi'), ' ')
+    .replace(/\d+(?:\.\d+)?\s?(?:%|per ?cent\b)/gi, ' ');
+const looseNumbers = (piece: string, facts: Pick<CampaignFact, 'value'>[]) =>
+  unsupportedDetails(bare(piece), facts.map((f) => ({ value: bare(f.value, true) }))).filter((s) => /^[\d.,:]+$/.test(s));
 
 // Hurry that nothing backs up. "Last few days" is true near the end, so it is
 // left to the last posts; the rest only when the owner said so themselves.
 const HURRY =
-  /\b(?:hurry|act (?:now|fast)|don['’]t miss(?: out)?|selling fast|going fast|won['’]t last|almost gone|nearly gone|running out(?! of (?!time|space|spaces|places|stock|days))|while (?:stocks?|supplies|they) last|limited (?:time|spaces?|places|availability|stock|numbers?)|only a few (?:days|hours|left|remaining|spaces|places|to go)|few (?:left|remaining|spaces|places)|final hours|once in a lifetime)\b/gi;
+  /(?<!\b(?:no need to|no|(?:don['’]t|do not) (?:need|have) to)\s)\b(?:hurry|act (?:now|fast)|don['’]t miss(?: out)?|selling fast|going fast|won['’]t last|almost gone|nearly gone|running out(?! of (?!time|space|spaces|places|stock|days))|while (?:stocks?|supplies|they) last|limited (?:time|spaces?|places|availability|stock|numbers?)|only a few (?:days|hours|left|remaining|spaces|places|to go)|few (?:left|remaining|spaces|places)|final hours|once in a lifetime)\b/gi;
 const LAST_CALL = /\b(?:last chance|last call|last few days|final (?:chance|call)|(?:last|final) days?(?! (?:is|are)\b)|ending soon|ends soon)\b/gi;
 
 export const falseHurry = (piece: string, facts: Pick<CampaignFact, 'value'>[], lastCall = false) => {
@@ -202,11 +257,14 @@ export const falseHurry = (piece: string, facts: Pick<CampaignFact, 'value'>[], 
 const GAP = /\[[^\]]*\]|\{[^}]*\}|\bxx+\b|\blorem\b/i;
 
 // Every rule that holds for every piece. '' when it may be used.
-const pieceProblem = (piece: string, b: CampaignBrief, facts: CampaignFact[], lastCall = false) => {
-  const unsupported = unsupportedDetails(piece, facts);
+const pieceProblem = (said: string, b: CampaignBrief, given: CampaignFact[], lastCall = false) => {
+  const piece = inSigns(said);
+  const facts = given.map((f) => ({ ...f, value: inSigns(f.value) }));
+  const unsupported = [...unsupportedDetails(piece, facts), ...looseNumbers(piece, facts)];
   if (unsupported.length) return `not in the facts: ${unsupported.join(', ')}`;
   const dates = wrongDates(piece, facts, b);
   if (dates.length) return `wrong date: ${dates.join(', ')}`;
+  if (wrongLastDate(piece, b, facts)) return 'wrong last day';
   if (wrongLastWeekday(piece, b, facts)) return 'wrong weekday';
   const amounts = wrongAmounts(piece, facts);
   if (amounts.length) return `price not in the facts: ${amounts.join(', ')}`;
@@ -214,7 +272,9 @@ const pieceProblem = (piece: string, b: CampaignBrief, facts: CampaignFact[], la
   const hurry = falseHurry(piece, facts, lastCall);
   if (hurry.length) return `hurry: ${hurry.join(', ')}`;
   if (LOOSE_DAY.test(piece)) return 'a day that moves';
-  if (GAP.test(piece)) return 'a gap';
+  // "up to size XXX", when that is what the owner sells
+  const gap = piece.match(GAP)?.[0].toLowerCase();
+  if (gap && !facts.some((f) => f.value.toLowerCase().includes(gap))) return 'a gap';
   return '';
 };
 

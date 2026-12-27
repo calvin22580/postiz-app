@@ -1777,6 +1777,11 @@ describe('platforms in a week (Milestone 7)', () => {
     expect(weekPlatforms(3, ['linkedin'])).toEqual(['linkedin', 'facebook', 'instagram']);
     // never an empty week
     expect(weekPlatforms(0, [])).toEqual(['facebook']);
+    // a scheduling plan's campaign: the channels it has, up to a number
+    expect(weekPlatforms(0, ['x', 'instagram', 'linkedin'], 5)).toHaveLength(3);
+    expect(weekPlatforms(0, ['x', 'instagram', 'linkedin'], 2)).toHaveLength(2);
+    expect(weekPlatforms(0, [], 5)).toEqual(['facebook']);
+    expect(weekPlatforms(1, ['x', 'instagram'], 5)).toHaveLength(1);
   });
 
   it('drops a caption for a platform the plan doesn’t include, even if the AI wrote one', () => {

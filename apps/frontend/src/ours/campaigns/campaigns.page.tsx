@@ -2,12 +2,14 @@
 // OURS: "Promote something". One offer, event, new thing or quiet spell,
 // told once, becomes posts for each channel, a Google advert, a Facebook and
 // Instagram advert, an email and words for the website and the window.
-import { FC } from 'react';
+import { FC, ReactNode, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { LoadingState, Notice, PrimaryButton, Shell } from '@gitroom/frontend/ours/captions/captions.page';
 import { BusinessSwitchedError, profileNavigation } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { NotFoundError } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 import { CampaignForm } from '@gitroom/frontend/ours/campaigns/campaign.form';
 import { campaignsUsedMessage } from '@gitroom/nestjs-libraries/ours/campaigns/campaign.plan';
 import { CampaignsOverview, CampaignStatus, useCampaigns, useCampaignsStatus } from '@gitroom/frontend/ours/campaigns/campaigns.hooks';
@@ -21,7 +23,8 @@ export const datesOf = ({ startsOn, endsOn }: { startsOn: string; endsOn?: strin
 };
 
 // The states both screens share while there is nothing of their own to show.
-export const CampaignsState: FC<{ error?: Error; loading: boolean; off: boolean; retry: () => void }> = ({ error, loading, off, retry }) => {
+// children: what the owner still has to be told, whatever failed.
+export const CampaignsState: FC<{ error?: Error; loading: boolean; off: boolean; retry: () => void; children?: ReactNode }> = ({ error, loading, off, retry, children }) => {
   if (off) {
     return (
       <Shell>
@@ -46,12 +49,26 @@ export const CampaignsState: FC<{ error?: Error; loading: boolean; off: boolean;
       </Shell>
     );
   }
+  if (error instanceof NotFoundError) {
+    return (
+      <Shell>
+        <div role="alert" className="flex flex-col items-start gap-[12px] rounded-[18px] border border-newBorder p-[24px]" data-testid="campaigns-not-found">
+          <h1 className="text-[16px] font-[600]">We can’t find that campaign.</h1>
+          <p className="text-[15px] leading-[1.6] text-textItemBlur">
+            It may belong to another of your businesses. If you switched business in another tab, reload this page first.
+          </p>
+          <Link href="/promote" className="text-[14px] underline">All campaigns</Link>
+        </div>
+      </Shell>
+    );
+  }
   return (
     <Shell>
       {loading ? (
         <LoadingState />
       ) : (
         <div role="alert" className="flex flex-col items-start gap-[12px] rounded-[18px] border border-newBorder p-[24px]" data-testid="campaigns-error">
+          {children}
           <h1 className="text-[15px]">We couldn’t load this just now.</h1>
           <PrimaryButton onClick={retry}>Try again</PrimaryButton>
         </div>
@@ -89,6 +106,12 @@ const CampaignList: FC<{ campaigns: CampaignsOverview['campaigns'] }> = ({ campa
 export const CampaignsPage: FC = () => {
   const status = useCampaignsStatus();
   const { data, error, isLoading, mutate, markSwitched } = useCampaigns();
+  const { data: features } = usePlanFeatures(data?.organizationId);
+  // Once open, the form stays for that business: the list reloads when a
+  // campaign starts, and the last one allowed would take away the form with
+  // whatever it had to say.
+  const [openFor, setOpenFor] = useState<string | null>(null);
+  if (data && data.left > 0 && openFor !== data.organizationId) setOpenFor(data.organizationId);
   // a failed read keeps the page, so no typed answers are lost
   if (status.data?.on === false || !data || error instanceof BusinessSwitchedError) {
     return (
@@ -113,13 +136,14 @@ export const CampaignsPage: FC = () => {
       {!data.profileReady ? (
         <div className="flex flex-col items-start gap-[12px] rounded-[18px] border border-newBorder p-[24px]" data-testid="campaigns-profile-first">
           <p className="text-[15px] leading-[1.6]">
-            We write as your business, so tell us about it first. Your website’s address is enough to start.
+            We write as your business, so tell us about it first.{' '}
+            {features?.websiteReads === false ? 'Your name and what you do are enough to start.' : 'Your website’s address is enough to start.'}
           </p>
           <Link href="/business-profile" className="flex h-[44px] items-center rounded-full bg-btnPrimary px-[20px] text-[15px] font-[500] text-white">
             Tell us about your business
           </Link>
         </div>
-      ) : data.left > 0 ? (
+      ) : data.left > 0 || openFor === data.organizationId ? (
         <CampaignForm
           key={data.organizationId}
           organizationId={data.organizationId}
