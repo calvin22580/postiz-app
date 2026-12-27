@@ -39,6 +39,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
@@ -129,6 +131,12 @@ private fun Waiting(model: AppModel, batch: PhotoBatch?, trouble: Problem?, rema
     var allowed by remember { mutableStateOf(Push.allowed(context)) }
     var asked by remember { mutableStateOf(model.choices.asked) }
     var stopping by remember { mutableStateOf(false) }
+    // back from the phone's settings
+    LifecycleResumeEffect(Unit) {
+        allowed = Push.allowed(context)
+        if (allowed) model.refreshPush()
+        onPauseOrDispose { }
+    }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         allowed = it
         if (it) model.refreshPush()
@@ -154,9 +162,9 @@ private fun Waiting(model: AppModel, batch: PhotoBatch?, trouble: Problem?, rema
                 if (model.canNotify && !allowed && !asked) SoftButton(Words.TELL_ME) {
                     asked = true
                     model.choices.asked = true
-                    if (Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                    if (Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else Push.settings(context)
                 }
-                TextButton({ stopping = true; onStop { stopping = false } }, Modifier.heightIn(min = 48.dp), enabled = !stopping) { Text(Words.STOP_PHOTOS, textAlign = TextAlign.Center) }
+                TextButton({ stopping = true; onStop { stopping = false } }, Modifier.heightIn(min = 48.dp), enabled = !stopping) { Text(if (stopping) Words.STOPPING else Words.STOP_PHOTOS, textAlign = TextAlign.Center) }
             }
         }
     }
@@ -217,7 +225,7 @@ private fun Outcome(model: AppModel, result: PhotoResult, remark: String?) {
                         result.failures.forEach { Note(it.reason?.let(Words::shown) ?: Words.OUR_SIDE, danger = true) }
                         if (result.needsYou.isNotEmpty()) Heading("${Words.NEEDS_YOU} (${result.needsYou.size})")
                         result.needsYou.forEach { piece ->
-                            Held(model, piece.post, isByAi(result, piece.post), piece.id in reading, busy, "${piece.batch}/posts/${piece.post.key}/schedule", { looking = it }, { read(piece.id) }, {
+                            Held(model, piece.post, isByAi(result, piece.post), busy, "${piece.batch}/posts/${piece.post.key}/schedule", { looking = it }, {
                                 val photos = piece.post.photos
                                 model.photos.beginAgain(photos, replaces = PhotoBatch.Place(piece.batch, piece.post.key), question = piece.post.held?.reason)?.let { model.go(Page.Batch(it)) }
                             }) { what -> act(piece.batch, "posts/${piece.post.key}/$what") }
@@ -249,7 +257,8 @@ private fun Top(model: AppModel, result: PhotoResult) {
     val planned = result.planned
     val kinds = planned.flatMap { it.post.channels }.filter { it.date != null }.map(model::kindOf).distinct()
     Column {
-        Text(if (planned.isEmpty()) Words.NONE_SCHEDULED else Words.scheduled(planned.size), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        Text(Words.title(result), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        Words.others(result)?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleSmall) }
         if (kinds.isNotEmpty()) Text(Words.on(kinds), Modifier.padding(top = 4.dp), color = colours.muted, style = MaterialTheme.typography.bodyMedium)
         if (planned.isNotEmpty() && result.needsYou.isNotEmpty()) Text(Words.atTheEnd(result.needsYou.size), color = colours.muted, style = MaterialTheme.typography.bodyMedium)
     }
@@ -278,7 +287,7 @@ private fun Planned(
         if (byAi) WrittenByAi()
         post.channels.forEach { channel ->
             Placed(model, channel, now)
-            if (open && !channel.text.isNullOrBlank()) FullText(channel)
+            if (open) channel.text?.takeIf { it.isNotBlank() }?.let { FullText(it) }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Read(open, onRead)
@@ -292,7 +301,7 @@ private fun Planned(
 private fun Read(open: Boolean, onClick: () -> Unit) = TextButton(onClick, Modifier.offset(x = (-12).dp)) { Text(if (open) Words.SHOW_LESS else Words.READ_IN_FULL) }
 
 @Composable
-private fun FullText(channel: PhotoChannel) = SelectionContainer { Text(readable(channel.text.orEmpty()).trim(), style = MaterialTheme.typography.bodyMedium) }
+private fun FullText(words: String) = SelectionContainer { Text(readable(words).trim(), style = MaterialTheme.typography.bodyMedium) }
 
 /** Where one of them goes, and when. */
 @Composable
@@ -316,26 +325,30 @@ private fun Placed(model: AppModel, channel: PhotoChannel, now: Instant) {
     }
 }
 
-/** With its photos whole: what they say yes to is what goes out. */
+/** Whole, photos and words: what they say yes to is what goes out. */
 @Composable
 private fun Held(
-    model: AppModel, post: PhotoPost, byAi: Boolean, open: Boolean, busy: String?, scheduling: String,
-    onLook: (Media) -> Unit, onRead: () -> Unit, onWords: () -> Unit, onAct: (String) -> Unit,
+    model: AppModel, post: PhotoPost, byAi: Boolean, busy: String?, scheduling: String,
+    onLook: (Media) -> Unit, onWords: () -> Unit, onAct: (String) -> Unit,
 ) = Card {
-    val texts = post.channels.filter { !it.text.isNullOrBlank() }
+    // photos that were on the screen: only then can they be said yes to
+    var seen by remember { mutableStateOf(emptySet<String>()) }
+    val isSeen = post.photos.all { it.path in seen }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         post.held?.reason?.let { Text(Words.shown(it), style = MaterialTheme.typography.titleSmall) }
-        WholePhotos(post.photos, onLook)
-        if (open) texts.forEach { channel ->
+        WholePhotos(post.photos, onLook) { seen = seen + it.path }
+        post.wordings.forEach { (channels, words) ->
             Column {
-                Text(model.kindOf(channel), style = MaterialTheme.typography.labelMedium, color = colours.muted)
-                FullText(channel)
+                Text(Words.listed(channels.map(model::kindOf).distinct()), style = MaterialTheme.typography.labelMedium, color = colours.muted)
+                FullText(words)
             }
-        } else texts.firstOrNull()?.let { Text(readable(it.text.orEmpty()).trim(), style = MaterialTheme.typography.bodyMedium, color = colours.muted, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+        }
         if (byAi) WrittenByAi()
-        if (texts.isNotEmpty()) Read(open, onRead)
         if (post.held?.question == true) MainButton(Words.ADD_WORDS, Modifier.fillMaxWidth(), enabled = busy == null, onClick = onWords)
-        else MainButton(Words.SCHEDULE, Modifier.fillMaxWidth(), enabled = busy == null, busy = busy == scheduling) { onAct("schedule") }
+        else {
+            MainButton(Words.SCHEDULE, Modifier.fillMaxWidth(), enabled = busy == null && isSeen, busy = busy == scheduling) { onAct("schedule") }
+            if (!isSeen) Text(Words.SEE_PHOTOS_FIRST, style = MaterialTheme.typography.bodySmall, color = colours.muted)
+        }
         SoftButton(Words.LEAVE_OUT, Modifier.fillMaxWidth(), enabled = busy == null) { onAct("leave") }
     }
 }
@@ -346,7 +359,7 @@ private fun Failed(model: AppModel, result: PhotoResult) = Card {
     Text(result.first.reason?.let(Words::shown) ?: Words.OUR_SIDE, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
     val batch = model.photos.state.value.batchOf(result.id) ?: return@Card
     MainButton(Words.AGAIN, Modifier.fillMaxWidth().padding(top = 14.dp)) {
-        model.photos.beginAgain(batch.photos.mapNotNull { it.uploaded }, batch.note, batch.press?.channels, batch.replaces, batch.question)?.let { model.go(Page.Batch(it)) }
+        model.photos.beginAgain(batch.photos.mapNotNull { it.uploaded }, batch.note, batch.press, batch.replaces, batch.question)?.let { model.go(Page.Batch(it)) }
     }
 }
 
@@ -366,7 +379,7 @@ private fun Undone(result: PhotoResult, busy: Boolean, onUndo: () -> Unit) = Car
 fun LastPhotosScreen(model: AppModel) {
     val state by model.photos.state.collectAsStateWithLifecycle()
     val now = rememberNow()
-    LaunchedEffect(model.changes) { model.photos.loadSetup() }
+    LaunchedEffect(model.changes) { model.photos.refresh() }
     Column {
         BackBar(Words.LAST_PHOTOS, model::back)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
@@ -375,7 +388,7 @@ fun LastPhotosScreen(model: AppModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(Words.photos(row.photos), style = MaterialTheme.typography.titleSmall)
-                            Text(Words.outcome(row), style = MaterialTheme.typography.bodySmall, color = colours.muted)
+                            Text(Words.outcome(row, state.result(row.id)?.still ?: 0), style = MaterialTheme.typography.bodySmall, color = colours.muted)
                             row.startedAt?.let { Text(Words.stamp(instant(it), now, model.zone), style = MaterialTheme.typography.bodySmall, color = colours.muted) }
                         }
                         Icon(Icons.Next, null, Modifier.size(20.dp), tint = colours.muted)
@@ -388,21 +401,28 @@ fun LastPhotosScreen(model: AppModel) {
 
 /** Every photo of a post, fitted and never cut: a face or a number plate can be right at the edge. */
 @Composable
-private fun WholePhotos(photos: List<Media>, onLook: (Media) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun WholePhotos(photos: List<Media>, onLook: (Media) -> Unit, onSeen: (Media) -> Unit = {}) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     photos.forEachIndexed { i, photo ->
         // how wide it is for its height, and 0 when it can't be shown
         var shape by rememberSaveable(photo.path) { mutableStateOf<Float?>(null) }
+        var tries by remember(photo.path) { mutableStateOf(0) }
         val known = shape?.takeIf { it > 0 }
-        Box(
+        if (shape == 0f) Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colours.line).heightIn(min = 180.dp).padding(12.dp), Arrangement.Center, Alignment.CenterHorizontally,
+        ) {
+            Text("${Words.photoAt(i + 1, photos.size)}. ${Words.PHOTO_FAILED}", style = MaterialTheme.typography.bodySmall, color = colours.muted, textAlign = TextAlign.Center)
+            TextButton({ shape = null; tries++ }, Modifier.heightIn(min = 48.dp)) { Text(Words.AGAIN) }
+        } else Box(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (known != null) Color.Transparent else colours.line).heightIn(min = if (known != null) 48.dp else 180.dp)
                 .clickable(onClickLabel = Words.LARGER) { onLook(photo) }.semantics(mergeDescendants = true) { contentDescription = Words.photoAt(i + 1, photos.size) },
             Alignment.Center,
         ) {
-            AsyncImage(
-                photo.path, null, Modifier.heightIn(max = 380.dp).then(if (known == null) Modifier else Modifier.aspectRatio(known)).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit,
-                onSuccess = { shape = it.painter.intrinsicSize.run { width / height } }, onError = { shape = 0f },
-            )
-            if (shape == 0f) Text(Words.PHOTO_FAILED, style = MaterialTheme.typography.bodySmall, color = colours.muted)
+            key(tries) {
+                AsyncImage(
+                    photo.path, null, Modifier.heightIn(max = 380.dp).then(if (known == null) Modifier else Modifier.aspectRatio(known)).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit,
+                    onSuccess = { shape = it.painter.intrinsicSize.run { width / height }; onSeen(photo) }, onError = { shape = 0f },
+                )
+            }
         }
     }
 }

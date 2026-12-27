@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.kanosena.app.core.Api
 import com.kanosena.app.core.Business
 import com.kanosena.app.core.Captions
 import com.kanosena.app.core.Channel
@@ -97,7 +98,9 @@ data class Sending(val progress: Float = 0f, val failed: Boolean = false)
 
 class AppModel(application: Application) : AndroidViewModel(application) {
     private val app = application as KanosenaApp
-    val api get() = app.api
+
+    /** The server under the business on the screen, whatever is being opened meanwhile. */
+    val api get() = boards?.api ?: app.api
     val choices get() = app.choices
     val photos get() = app.photos
     val zone: ZoneId get() = ZoneId.systemDefault()
@@ -137,13 +140,17 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     // Opening and signing in
 
+    /** Only the last one counts: an older one could put one business's name above another's posts. */
+    private var opening: Job? = null
+
     fun open() {
+        opening?.cancel()
         if (app.vault.token == null) {
             stage = Stage.SignedOut
             return
         }
         if (stage != Stage.Ready) stage = Stage.Opening
-        app.scope.launch {
+        opening = app.scope.launch {
             try {
                 ready(load())
                 refreshPush()
@@ -161,6 +168,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     private suspend fun load(): Opened? = coroutineScope {
+        val api = app.api
         val phone = api.phone()
         if (!phone.on) {
             stage = Stage.Off
@@ -175,7 +183,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         val wanted = app.vault.business ?: user.await().orgId
         val business = businesses.firstOrNull { it.id == wanted } ?: businesses.firstOrNull() ?: throw Problem.Broken(200)
         app.vault.choose(business.id)
-        Opened(user.await().email, businesses, business, phone, api.channels(), user.await().id)
+        Opened(user.await().email, businesses, business, phone, api.under(business.id).channels(), user.await().id)
     }
 
     private suspend fun ready(now: Opened?) {
@@ -199,24 +207,48 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     /** Waiting for a code. In memory only: when the system closes the app, it starts from the password again. */
     var ticket by mutableStateOf<Ticket?>(null)
+        private set
+    var signingIn by mutableStateOf(false)
+        private set
 
     /** What went wrong, if anything did. */
-    suspend fun signIn(email: String, password: String): String? = try {
-        when (val answer = api.signIn(email, password)) {
+    var notSignedIn by mutableStateOf<String?>(null)
+        private set
+
+    fun signIn(email: String, password: String) = signIn {
+        when (val answer = app.api.signIn(email, password)) {
             is SignedIn.Session -> enter(answer.token)
             is SignedIn.Code -> ticket = answer.ticket
         }
-        null
-    } catch (it: Problem) {
-        Words.problem(it)
     }
 
-    suspend fun signIn(code: String): String? = try {
-        ticket?.let { enter(api.signIn(it, code)) }
-        null
-    } catch (it: Problem) {
-        if (it is Problem.Over) ticket = null
-        Words.problem(it)
+    fun signIn(code: String) = signIn { ticket?.let { enter(app.api.signIn(it, code)) } }
+
+    // here and not on the screen: turning the phone halfway would lose the answer, and a recovery code works only once
+    private fun signIn(ask: suspend () -> Unit) {
+        if (signingIn) return
+        signingIn = true
+        notSignedIn = null
+        viewModelScope.launch {
+            try {
+                ask()
+            } catch (it: Problem) {
+                if (it is Problem.Over) ticket = null
+                notSignedIn = Words.problem(it)
+            } finally {
+                signingIn = false
+            }
+        }
+    }
+
+    /** They are typing it again. */
+    fun signInAgain() {
+        notSignedIn = null
+    }
+
+    fun backToPassword() {
+        ticket = null
+        notSignedIn = null
     }
 
     private fun enter(token: String) {
@@ -229,6 +261,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     /** The unfinished posts stay on the phone for the next time. */
     private fun forget() {
+        opening?.cancel()
         putAway()
         app.signedOut()
         opened = null
@@ -240,6 +273,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     /** That business isn't theirs any more: back to one that is, and nothing of the old one stays on screen. */
     private fun lost() {
+        opening?.cancel()
         app.vault.choose(null)
         leave()
         open()
@@ -286,6 +320,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** For work that went on while the owner may have opened another business: that one isn't lost. */
+    private fun failed(it: Problem, business: String?) {
+        if (it is Problem.NotYours && business != opened?.business?.id) said = Words.problem(it) else failed(it)
+    }
+
     fun changed() {
         changes++
     }
@@ -295,8 +334,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     suspend fun refreshChannels() {
+        val api = api
+        val business = opened?.business?.id
         try {
             val channels = api.channels()
+            if (opened?.business?.id != business) return
             opened = opened?.copy(channels = channels)
             labels = channelLabels(channels, opened?.phone?.names.orEmpty())
         } catch (it: Problem.SignedOut) {
@@ -305,7 +347,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             // the ones we have stay
         }
         try {
-            unread = api.unread()
+            val count = api.unread()
+            if (opened?.business?.id == business) unread = count
         } catch (_: Problem) {
         }
     }
@@ -320,6 +363,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     // Lists
 
     inner class Boards(val business: String) {
+        val api = app.api.under(business)
         val home = Board(app.kept, "$business home", HomeData.serializer()) {
             coroutineScope {
                 val (from, to) = homeRange(Instant.now())
@@ -375,7 +419,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun arrivedFrom(type: String, business: String?) {
         val now = opened
         // the app has only just been opened: it opens with this business
-        if (now == null) business?.let(app.vault::choose)
+        if (now == null && business != null && business != app.vault.business) {
+            app.vault.choose(business)
+            if (stage != Stage.SignedOut) open()
+        }
         if (now != null && business != null && business != now.business.id) {
             val other = now.businesses.firstOrNull { it.id == business } ?: return
             switchTo(other)
@@ -386,6 +433,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         when (type) {
             "success" -> { tab = Tab.Queue; queue = Queue.Sent }
             "fail" -> { tab = Tab.Queue; queue = Queue.Attention }
+            // Home shows them, with why
+            Push.NOT_SENT -> tab = Tab.Home
             else -> {
                 newsWanted = true
                 if (opened != null) app.scope.launch { showNews() }
@@ -411,7 +460,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         val from = waitingPhotos
         waitingPhotos = emptyList()
         val state = photos.state.value
-        if (state.setup?.on == false || (state.setup == null && state.setupProblem !is Problem.Offline)) {
+        // anything else that went wrong is told in the sheet, with the photos safe in it
+        if (state.setup?.on == false || (state.setup == null && (state.setupProblem as? Problem.Broken)?.status == 404)) {
             said = Words.PHOTOS_OFF
             return
         }
@@ -460,23 +510,24 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun load(group: String): PostGroup = api.post(group)
 
-    fun move(post: PostRow, to: Instant, done: () -> Unit = {}) = act(done) {
-        api.move(post, to)
+    fun move(post: PostRow, to: Instant, done: () -> Unit = {}) = act(done, api) {
+        it.move(post, to)
         Words.moved(to, Instant.now(), zone)
     }
 
-    fun delete(group: String, done: () -> Unit = {}) = act(done) {
-        api.delete(group)
+    fun delete(group: String, done: () -> Unit = {}) = act(done, api) {
+        it.delete(group)
         Words.DELETED
     }
 
-    private fun act(done: () -> Unit, work: suspend () -> String) {
+    private fun act(done: () -> Unit, api: Api, work: suspend (Api) -> String) {
+        val business = opened?.business?.id
         app.scope.launch {
             try {
-                said = work()
+                said = work(api)
                 done()
             } catch (it: Problem) {
-                failed(it)
+                failed(it, business)
             }
             changed()
         }
@@ -503,9 +554,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     // one after the other, so the newest words are always the last ones written
     private val disk = Dispatchers.IO.limitedParallelism(1)
 
+    private val me get() = opened?.person?.ifEmpty { null }
+
     private suspend fun readUnfinished() {
         val all = withContext(Dispatchers.IO) { app.drafts.all() }
-        unfinished = all.filter { it.business == opened?.business?.id && it.id != writing?.id && it.id != savingId && (!it.isEmpty || it.unsure != null) }
+        unfinished = all.filter { it.business == opened?.business?.id && (it.person == null || it.person == me) && it.id != writing?.id && it.id != savingId && (!it.isEmpty || it.unsure != null) }
     }
 
     /** A new post, for the channels used last. With only one that works it is already picked. */
@@ -517,6 +570,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         resume(
             Draft(
                 business = now.business.id,
+                person = me,
                 channels = last.ifEmpty { possible.singleOrNull()?.let(::listOf).orEmpty() },
                 at = time?.toEpochMilli(),
                 nextFree = time == null,
@@ -527,7 +581,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** False when this post has to be changed on the website. */
     fun edit(post: PostGroup): Boolean {
         val business = opened?.business?.id ?: return false
-        val draft = draftOf(post, business) ?: return false
+        val draft = draftOf(post, business)?.copy(person = me) ?: return false
         // changes that were begun before, unless the post itself has moved on since
         val begun = unfinished.firstOrNull { it.editing?.group == post.group && it.editing?.version == post.version && !it.asIs }
         if (begun == null) untouched = draft
@@ -614,12 +668,13 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun findTime() {
         app.scope.launch {
             val draft = writing ?: return@launch
+            val business = opened?.business?.id
             try {
                 val time = api.freeTime(draft.channels.singleOrNull())
                 change { if (it.id == draft.id && it.nextFree) it.copy(at = time.toEpochMilli()) else it }
             } catch (it: Problem) {
                 // the owner can still pick one
-                if (it is Problem.SignedOut) failed(it)
+                if (it is Problem.SignedOut) failed(it, business)
             }
         }
     }
@@ -682,6 +737,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     fun upload(item: DraftMedia) {
         val id = writing?.id ?: return
+        val business = opened?.business?.id
+        val api = api
         if (uploads[item.key]?.isActive == true) return
         sending[item.key] = Sending()
         uploads[item.key] = app.scope.launch {
@@ -694,7 +751,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 throw it
             } catch (it: IOException) {
                 sending[item.key] = Sending(failed = true)
-                if (it is Problem) failed(it) else said = Words.UNREADABLE
+                if (it is Problem) failed(it, business) else said = Words.UNREADABLE
             }
         }
     }
@@ -718,7 +775,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Also for a post that is approved, tried again or posted now as it is. */
-    fun save(draft: Draft, kind: SaveAs, done: (Saved) -> Unit) {
+    fun save(post: Draft, kind: SaveAs, done: (Saved) -> Unit) {
+        val draft = post.copy(person = post.person ?: me)
+        val api = api
         val now = opened ?: return
         // never into another business than the one it was written for
         if (saving || draft.business != now.business.id || draft.business != app.vault.business) return
@@ -760,7 +819,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                             close(Page.Write)
                         }
                     } else if (here) writing = after
-                    if (!here || draft.asIs) said = if (result.changed) Words.CHANGED else result.reason ?: Words.NOT_SAVED
+                    if (!here || draft.asIs) said = Words.notSaved(result, ::label)
                     if (result.signedOut) failed(Problem.SignedOut())
                 }
                 is Saved.Unsure -> {

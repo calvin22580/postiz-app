@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kanosena.app.AppModel
 import com.kanosena.app.Page
+import com.kanosena.app.Push
 import com.kanosena.app.Stage
 import com.kanosena.app.Tab
 import com.kanosena.app.core.Problem
@@ -182,6 +183,7 @@ private fun RowScope.TabItem(model: AppModel, tab: Tab, icon: ImageVector, name:
 /** Asked once, after the first scheduled post. */
 @Composable
 private fun OfferNews(model: AppModel) {
+    val context = LocalContext.current
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) model.refreshPush() }
     fun close() {
         model.choices.asked = true
@@ -194,7 +196,7 @@ private fun OfferNews(model: AppModel) {
         confirmButton = {
             TextButton({
                 close()
-                if (android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else model.refreshPush()
+                if (android.os.Build.VERSION.SDK_INT >= 33) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else Push.settings(context)
             }) { Text(Words.NEWS_YES) }
         },
         dismissButton = { TextButton(::close) { Text(Words.NOT_NOW) } },

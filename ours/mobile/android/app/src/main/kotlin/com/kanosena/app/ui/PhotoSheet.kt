@@ -78,7 +78,7 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
         desk.throwAway(batch.id)
         model.back()
     }
-    fun close() = if (batch.note.isBlank() || batch.question != null) leave() else leaving = true
+    fun close() = if (batch.isTyped) leaving = true else leave()
     BackHandler(onBack = ::close)
     // the last photo was taken out
     LaunchedEffect(batch.photos.isEmpty()) { if (batch.photos.isEmpty() && batch.id !in state.leftOut) leave() }
@@ -88,7 +88,9 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.readingWidth().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 // without a connection they simply go later
-                (batch.refusal ?: state.troubles[batch.id]?.takeIf { it !is Problem.Offline }?.let(Words::problem))?.let { Note(it, danger = true) }
+                val trouble = state.troubles[batch.id]?.takeIf { it !is Problem.Offline }
+                (batch.refusal ?: trouble?.let(Words::problem))?.let { Note(it, danger = true) }
+                if (trouble != null) SoftButton(Words.AGAIN) { desk.tryAgain(batch.id) }
                 batch.question?.let { Card(colour = colours.violetSoft) { Text(it, style = MaterialTheme.typography.titleSmall) } }
                 state.owner?.takeIf { it.several }?.let { Text(Words.forBusiness(it.business.name), style = MaterialTheme.typography.titleSmall) }
                 Tiles(model, batch)
@@ -122,7 +124,7 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
         }
     }
     if (changing) Choices(model, state, batch) { changing = false }
-    if (leaving) Ask(Words.THROW_AWAY_TITLE, Words.PHOTOS_STAY, Words.THROW_AWAY, danger = true, no = Words.KEEP_WRITING, onClose = { leaving = false }, onYes = ::leave)
+    if (leaving) Ask(Words.THROW_AWAY_TITLE, if (batch.question == null) Words.PHOTOS_STAY else Words.POST_WAITS, Words.THROW_AWAY, danger = true, no = Words.KEEP_WRITING, onClose = { leaving = false }, onYes = ::leave)
 }
 
 @Composable
@@ -171,7 +173,7 @@ private fun Going(model: AppModel, state: PhotoState, batch: PhotoBatch, onChang
     val channels = all.filter { it.id in chosen }
     Card {
         // an answer goes where the first ones went
-        if (batch.replaces != null && batch.channels == null && batch.everyDays == null && batch.askPeople == null) {
+        if (batch.replaces != null && !batch.isChanged) {
             Text(Words.AS_BEFORE, style = MaterialTheme.typography.bodyMedium)
         } else {
             if (channels.isEmpty()) Text(if (all.any { it.why == null }) Words.ONE_CHANNEL else Words.NO_PHOTO_CHANNEL, style = MaterialTheme.typography.titleSmall)

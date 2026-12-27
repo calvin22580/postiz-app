@@ -108,7 +108,7 @@ fun PostScreen(model: AppModel, group: String) {
                     model.save(at?.let { same.copy(at = it.toEpochMilli()) } ?: same, kind) { result ->
                         when (result) {
                             is Saved.Yes -> Unit
-                            is Saved.No -> { saveProblem = if (result.changed) Words.CHANGED else result.reason ?: Words.NOT_SAVED; if (result.changed) again++ }
+                            is Saved.No -> { saveProblem = Words.notSaved(result, model::label); if (result.changed) again++ }
                             // it waits on Home, where trying again can't post it twice
                             is Saved.Unsure -> model.close(Page.Post(group))
                         }

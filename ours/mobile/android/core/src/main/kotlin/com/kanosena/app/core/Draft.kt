@@ -22,6 +22,8 @@ data class Draft(
     val id: String = UUID.randomUUID().toString(),
     /** The business it was started in: it is never saved into another one. */
     val business: String,
+    /** Who is writing it: nobody else who signs in on this phone sees it. Null for those from before we wrote it down. */
+    val person: String? = null,
     val text: String = "",
     val channels: List<String> = emptyList(),
     val media: List<DraftMedia> = emptyList(),
@@ -91,7 +93,13 @@ enum class SaveAs(val wire: String) { SCHEDULE("schedule"), DRAFT("draft"), NOW(
 
 /** Exactly what was sent, so that trying again sends exactly that. */
 @Serializable
-data class Attempt(val kind: SaveAs, val channels: List<String>, val body: JsonObject)
+data class Attempt(
+    val kind: SaveAs,
+    val channels: List<String>,
+    val body: JsonObject,
+    /** Channels of the same post that an earlier press had saved already. */
+    val saved: List<String> = emptyList(),
+)
 
 /**
  * Opens a saved post in the editor. Null when this app can't change it

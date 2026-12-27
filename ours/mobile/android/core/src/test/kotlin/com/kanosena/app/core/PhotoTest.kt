@@ -22,6 +22,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
@@ -46,6 +47,16 @@ private class PhotoServer : Dispatcher() {
     @Volatile var setup = """{"on":true,"most":20,"noteMax":500,"about":null,"channels":[{"id":"a","name":"A","identifier":"x","chosen":true,"why":null},{"id":"b","name":"B","identifier":"y","chosen":false,"why":null},{"id":"c","name":"C","identifier":"z","chosen":true,"why":"Not for this."}],"everyDays":2,"askPeople":true,"batches":BATCHES}"""
     @Volatile var batches = "[]"
     @Volatile var stuck = false
+    @Volatile var lostUndo = false
+
+    /** Answers wait until this is off again. */
+    @Volatile var slow = false
+
+    /** Businesses they can't get into any more. */
+    @Volatile var gone = emptySet<String>()
+
+    /** What was on its way when the connection broke. */
+    val lost = CopyOnWriteArrayList<String>()
 
     /** Whole batches as the server has them, instead of the ones made here. */
     val ready = ConcurrentHashMap<String, String>()
@@ -58,12 +69,18 @@ private class PhotoServer : Dispatcher() {
     override fun dispatch(request: RecordedRequest): MockResponse {
         val path = request.url.encodedPath.removePrefix("/api/")
         val parts = path.split('/')
+        while (slow) Thread.sleep(5)
+        if (request.headers["showorg"] in gone) return MockResponse.Builder().code(403).addHeader("reload", "true").build()
         return when {
             path == "media/upload-simple" -> say(200, """{"id":"m${++uploads}","path":"https://example.test/$uploads.jpg","organizationId":"x"}""")
             path == "ours/photo-posts" && request.method == "GET" -> if (setup.isEmpty()) say(404, """{"message":"Not found"}""") else say(200, setup.replace("BATCHES", batches))
             path == "ours/photo-posts" -> {
-                if (tricks.firstOrNull() == Trick.NeverArrives) return tricks.removeAt(0).let { MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build() }
                 val body = request.body?.utf8().orEmpty()
+                if (tricks.firstOrNull() == Trick.NeverArrives) {
+                    tricks.removeAt(0)
+                    lost += body
+                    return MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
+                }
                 sent += Sent(body, request.headers["showorg"], request.headers["auth"])
                 refusal?.let { return say(it.first, it.second) }
                 val fields = json.parseToJsonElement(body) as JsonObject
@@ -89,6 +106,10 @@ private class PhotoServer : Dispatcher() {
                     return say(503, """{"statusCode":503,"message":"We couldn’t take everything off your calendar. Please try again."}""")
                 }
                 ready.remove(id)
+                if (lostUndo) {
+                    ready[id] = """{"id":"$id","state":"undone","photos":1,"posts":[]}"""
+                    return MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
+                }
                 say(200, """{"id":"$id","state":"undone","photos":2,"posts":[],"again":[],"gone":2,"still":0}""")
             }
             else -> {
@@ -175,7 +196,9 @@ class PhotoTest {
         val answer = json.decodeFromString(PhotoAnswer.serializer(), """{"id":"1","state":"new","posts":[{"key":"p1","channels":[{"id":"a","state":"posted","date":"2027-01-01T09:00:00.000Z"}]}]}""")
         assertEquals(BatchState.UNKNOWN to PlacedState.UNKNOWN, answer.state to answer.posts[0].channels[0].state)
         assertEquals("Open it in the calendar", Words.placed(answer.posts[0].channels[0], Instant.now(), java.time.ZoneOffset.UTC))
-        assertEquals(0, PhotoResult(listOf(answer)).goneOut)
+        assertEquals(0, PhotoResult(listOf(answer.copy(state = BatchState.DONE))).goneOut)
+        val sent = json.decodeFromString(PhotoAnswer.serializer(), """{"id":"1","state":"done","posts":[{"key":"p1","channels":[{"id":"a","state":"sent"}]}]}""")
+        assertEquals(1, PhotoResult(listOf(sent)).goneOut)
     }
 
     @Test fun `nothing is asked for before the button`() = trying {
@@ -228,6 +251,7 @@ class PhotoTest {
         until { desk.now.batch(id)?.landed == true }
         assertEquals(1, server.known.size)
         assertEquals(desk.now.batch(id)!!.press!!.id, server.known.keys.single())
+        assertEquals(server.lost.single(), server.sent.single().body)
     }
 
     @Test fun `goes on after the app was closed`() {
@@ -457,14 +481,19 @@ class PhotoTest {
         assertTrue(result.needsYou.isEmpty() && result.planned.size == 1)
     }
 
-    @Test fun `only what the owner changed is sent with an answer`() = trying {
+    @Test fun `once anything is changed an answer goes exactly as it was shown`() = trying {
+        // the first batch went to the only channel that isn't among the usual ones
+        server.ready["old"] = first.replace(""""id":"a"""", """"id":"b"""")
         val desk = desk()
+        desk.reload("old")
         val id = desk.beginAgain(listOf(Media("m9", "https://example.test/9.jpg")), "A boiler", replaces = PhotoBatch.Place("old", "p2"))!!
+        assertEquals(listOf("b"), desk.now.channels(desk.now.batch(id)!!))
         desk.change(id) { it.copy(everyDays = 7) }
+        assertEquals(listOf("b"), desk.now.channels(desk.now.batch(id)!!))
         desk.press(id)
         until { desk.now.batch(id)?.landed == true }
         val body = server.sent.single().body
-        assertTrue(""""everyDays":7""" in body && "channels" !in body && "askPeople" !in body)
+        assertTrue(""""channels":["b"],"everyDays":7,"askPeople":true""" in body, body)
     }
 
     @Test fun `an answer to something that isn't waiting leads back`() {
@@ -559,9 +588,217 @@ class PhotoTest {
         val desk = desk()
         val id = ready(desk)
         // a folder where the next copy would be written: nobody can write there, not even an administrator
-        File(folder, "$id/batch.json.next").mkdirs()
+        val blocked = File(folder, "$id/batch.json.next").apply { mkdirs() }
         desk.press(id)
         delay(30)
         assertTrue(desk.now.troubles[id] is Problem.Full && server.sent.isEmpty())
+        // the words that were typed are still the ones that go
+        desk.change(id) { it.copy(note = "Two days") }
+        blocked.delete()
+        desk.press(id)
+        until { desk.now.batch(id)?.landed == true }
+        assertContains(server.sent.single().body, """"note":"Two days"""")
+    }
+
+    // What the reviewers found
+
+    @Test fun `a phone that fills up meanwhile stops, and never goes round`() = trying {
+        val desk = desk()
+        val id = ready(desk)
+        server.slow = true
+        desk.press(id)
+        until { store.all("me").single().press?.tried == true }
+        val blocked = File(folder, "$id/batch.json.next").apply { mkdirs() }
+        server.slow = false
+        until { desk.now.troubles[id] is Problem.Full }
+        delay(60)
+        assertTrue(desk.now.batch(id)?.landed == false && server.sent.size == 1)
+        blocked.delete()
+        desk.tryAgain(id)
+        until { desk.now.batch(id)?.landed == true }
+        assertEquals(1 to 1, server.known.size to server.sent.size)
+    }
+
+    @Test fun `a photo that can't be written down is kept`() = trying {
+        val desk = desk()
+        var let = false
+        val id = desk.begin(listOf(photo, { while (!let) delay(5); it.writeText("a photo") }))!!
+        until { desk.now.batch(id)?.photos?.first()?.isReady == true }
+        val blocked = File(folder, "$id/batch.json.next").apply { mkdirs() }
+        let = true
+        until { desk.now.troubles[id] is Problem.Full }
+        assertEquals(2, desk.now.batch(id)!!.photos.size)
+        blocked.delete()
+        desk.tryAgain(id)
+        until { desk.now.batch(id)?.sent == 2 }
+    }
+
+    @Test fun `an answer for one business is never kept under another`() = trying {
+        server.ready["one"] = """{"id":"one","organizationId":"shop","state":"done","photos":1,"posts":[]}"""
+        server.ready["wrong"] = """{"id":"wrong","organizationId":"someone else's","state":"done","photos":1,"posts":[]}"""
+        val desk = desk()
+        desk.reload("wrong")
+        assertTrue(desk.now.answers.isEmpty())
+        server.slow = true
+        val late = launch { desk.act("one", "posts/p1/leave") }
+        val read = launch { desk.refresh() }
+        delay(30)
+        desk.open(Owner("me", Business("second", "Second")), api)
+        server.slow = false
+        late.join()
+        read.join()
+        assertTrue(desk.now.run { answers.isEmpty() && remarks.isEmpty() && news.isEmpty() && setup == null })
+    }
+
+    @Test fun `what isn't there any more isn't followed`() = trying {
+        val desk = desk()
+        val id = ready(desk)
+        desk.press(id)
+        until { desk.now.batch(id)?.landed == true }
+        assertEquals(1, desk.now.writing.size)
+        server.known.clear()
+        until { desk.now.writing.isEmpty() }
+        assertNull(desk.now.batch(id))
+    }
+
+    @Test fun `nothing is followed while the app is closed`() = trying {
+        val desk = desk()
+        val id = ready(desk)
+        desk.isVisible = false
+        desk.press(id)
+        until { desk.now.batch(id)?.landed == true }
+        val looked = server.looked
+        delay(60)
+        assertEquals(looked to 1, server.looked to desk.now.writing.size)
+        desk.isVisible = true
+        until { server.looked > looked }
+    }
+
+    @Test fun `photos for a lost business are given back`() {
+        lateinit var id: String
+        trying {
+            val desk = desk()
+            id = ready(desk)
+            server.tricks += List(50) { PhotoServer.Trick.NeverArrives }
+            desk.press(id)
+            delay(20)
+        }
+        server.tricks.clear()
+        server.gone = setOf("shop")
+        trying {
+            session.business = "second"
+            var told = 0
+            val desk = PhotoDesk(store, this, { from, to -> from.copyTo(to) }, now = { time }, pause = { delay(5) })
+            desk.refused = { told++ }
+            desk.open(Owner("me", Business("second", "Second")), api)
+            desk.refresh()
+            until { desk.now.batch(id)?.let { it.press == null && it.sent == 2 } == true }
+            assertEquals(Words.PHOTOS_NOT_YOURS, desk.now.batch(id)!!.refusal)
+            assertEquals(1 to listOf(id), told to desk.now.unsent.map { it.id })
+            assertTrue(server.sent.isEmpty())
+            desk.press(id)
+            until { desk.now.batch(id)?.landed == true }
+            assertEquals("second", server.sent.single().business)
+        }
+    }
+
+    @Test fun `a no to a yes is told`() = trying {
+        server.refusal = 403 to """{"message":"No posts left."}"""
+        val desk = desk()
+        val told = mutableListOf<String>()
+        desk.refused = { told += it.id }
+        val id = ready(desk)
+        desk.press(id)
+        until { desk.now.batch(id)?.refusal != null }
+        assertEquals(listOf(id), told)
+    }
+
+    @Test fun `photos that were never copied are said to be gone`() = trying {
+        val some = PhotoBatch("me", "shop", photos = listOf(PhotoBatch.Photo(source = "in"), PhotoBatch.Photo(), PhotoBatch.Photo()))
+        store.keep(some)
+        store.file("in", some.id).writeText("a photo")
+        val all = PhotoBatch("me", "shop", photos = listOf(PhotoBatch.Photo(), PhotoBatch.Photo()))
+        store.keep(all)
+        val desk = desk()
+        assertEquals(2 to 1, desk.now.leftOut[some.id] to desk.now.batch(some.id)!!.photos.size)
+        assertNull(desk.now.batch(all.id))
+        assertEquals(Words.lost(2), desk.now.notice)
+        desk.readNotice()
+        assertNull(desk.now.notice)
+    }
+
+    @Test fun `whatever another app throws only leaves that photo out`() = trying {
+        val desk = desk()
+        val id = desk.begin(listOf(photo, { error("their mistake") }))!!
+        until { desk.now.batch(id)?.sent == 1 }
+        assertEquals(1, desk.now.leftOut[id])
+    }
+
+    @Test fun `what was planned is planned again while something waits`() {
+        lateinit var id: String
+        trying {
+            val desk = desk()
+            id = ready(desk)
+            server.tricks += List(50) { PhotoServer.Trick.NeverArrives }
+            desk.press(id)
+            delay(20)
+        }
+        trying {
+            var planned = 0
+            val desk = PhotoDesk(store, this, { from, to -> from.copyTo(to) }, now = { time }, pause = { delay(5) })
+            desk.pressed = { planned++ }
+            desk.open(owner, api)
+            desk.carryOn()
+            assertEquals(1, planned)
+            server.tricks.clear()
+            until { desk.now.batch(id)?.landed == true }
+            desk.carryOn()
+            assertEquals(1, planned)
+        }
+    }
+
+    @Test fun `an undone one with something left is found again`() = trying {
+        server.batches = """[{"id":"u","state":"undone","photos":2},{"id":"v","state":"undone","photos":2}]"""
+        server.ready["u"] = """{"id":"u","state":"undone","photos":2,"posts":[],"gone":0,"still":1}"""
+        server.ready["v"] = """{"id":"v","state":"undone","photos":2,"posts":[],"gone":0,"still":0}"""
+        val desk = desk()
+        assertEquals(listOf("u") to 2, desk.now.stuck.map { it.id } to server.looked)
+        desk.refresh()
+        assertEquals(3, server.looked)
+        assertEquals(Words.NOT_ALL_UNDONE to Words.UNDONE, Words.outcome(desk.now.past[0], 1) to Words.outcome(desk.now.past[1]))
+    }
+
+    @Test fun `only what is scheduled is called that`() {
+        fun post(key: Int, state: String, id: String? = "1") = """{"key":"$key","photos":[],"channels":[{"id":"a","postId":${id?.let { "\"$it\"" }},"state":"$state","text":"W"}]}"""
+        val posts = listOf(post(1, "scheduled"), post(2, "scheduled"), post(3, "sent"), post(4, "failed"), post(5, "draft"), post(6, "failed", null), post(7, "removed"))
+        val result = PhotoResult(listOf(json.decodeFromString(PhotoAnswer.serializer(), """{"id":"1","state":"done","posts":[${posts.joinToString()}]}""")))
+        assertEquals("2 posts are scheduled", Words.title(result))
+        assertEquals("1 went out, 1 didn't go out, 1 couldn't be scheduled, 1 is back in drafts", Words.others(result))
+        assertEquals(Words.title(result) to Words.others(result), Words.resultCard(result, null, Instant.now(), java.time.ZoneOffset.UTC))
+    }
+
+    @Test fun `every channel's words are there`() {
+        val post = json.decodeFromString(PhotoPost.serializer(), """{"key":"k","held":{"reason":"R"},"channels":[{"id":"a","text":"Same"},{"id":"b","text":"Other"},{"id":"c","text":"Same"},{"id":"d"}]}""")
+        assertEquals(listOf(listOf("a", "c") to "Same", listOf("b") to "Other"), post.wordings.map { (channels, words) -> channels.map { it.id } to words })
+    }
+
+    @Test fun `an undo whose answer was lost is no problem`() = trying {
+        server.ready["one"] = """{"id":"one","state":"done","photos":1,"posts":[]}"""
+        server.lostUndo = true
+        val desk = desk()
+        desk.reload("one")
+        desk.act("one", "undo")
+        assertEquals(BatchState.UNDONE, desk.now.answers["one"]?.state)
+        assertTrue(desk.now.remarks.isEmpty())
+    }
+
+    @Test fun `an answer that can't be read keeps what was there`() = trying {
+        server.ready["one"] = """{"id":"one","state":"done","photos":3,"again":[],"posts":[{"key":"p1"}]}"""
+        val desk = desk()
+        desk.reload("one")
+        server.ready["one"] = """{"id":"one","state":"done","photos":3,"again":["two"],"posts":[]}"""
+        server.ready["two"] = "nothing we can read"
+        desk.reload("one")
+        assertEquals(1, desk.now.answers["one"]?.posts?.size)
     }
 }

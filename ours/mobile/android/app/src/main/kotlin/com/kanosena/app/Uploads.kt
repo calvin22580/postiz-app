@@ -24,6 +24,7 @@ import java.io.IOException
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -75,8 +76,12 @@ class Uploads(private val context: Context) {
                 val coming = context.contentResolver.openInputStream(from) ?: throw Unreadable()
                 coming.use { photo -> to.outputStream().use(photo::copyTo) }
             }
-        } catch (_: SecurityException) {
-            // whoever shared it has taken it back
+        } catch (it: CancellationException) {
+            throw it
+        } catch (it: IOException) {
+            throw it
+        } catch (_: Exception) {
+            // whoever shared it has taken it back, or made a mistake of its own
             throw Unreadable()
         }
     }
@@ -102,7 +107,7 @@ class Uploads(private val context: Context) {
                 val (width, height) = photoSize(info.size.width, info.size.height)
                 if (width != info.size.width || height != info.size.height) decoder.setTargetSize(width, height)
             }
-        } catch (_: IOException) {
+        } catch (_: Exception) {
             throw Unreadable()
         }
         // a see-through picture would turn black

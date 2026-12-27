@@ -47,6 +47,16 @@ class PhotoDesk(
     /** The owner said yes to something: it has to arrive, also when the app is closed. */
     var pressed: () -> Unit = {}
 
+    /** The server said no to what the owner had said yes to. */
+    var refused: (PhotoBatch) -> Unit = {}
+
+    /** Nobody is looking while the app is closed, so nothing is followed then. */
+    var isVisible = true
+        set(value) {
+            field = value
+            if (value) follow() else unfollow()
+        }
+
     private var api: Api? = null
     private val loads = mutableMapOf<String, suspend (File) -> Unit>()
     private val work = mutableMapOf<String, Job>()
@@ -65,7 +75,8 @@ class PhotoDesk(
             stop()
             shown.value = PhotoState()
         } else if (owner.business.id != before.business.id) {
-            shown.update { PhotoState(batches = it.batches, troubles = it.troubles, leftOut = it.leftOut, slow = it.slow, resumed = it.resumed) }
+            unfollow()
+            shown.update { PhotoState(batches = it.batches, troubles = it.troubles, leftOut = it.leftOut, slow = it.slow, resumed = it.resumed, notice = it.notice) }
         }
         shown.update { it.copy(owner = owner) }
         store.owner = owner
@@ -86,13 +97,20 @@ class PhotoDesk(
     private fun stop() {
         work.values.forEach(Job::cancel)
         work.clear()
-        watch?.cancel()
-        watch = null
+        unfollow()
         loads.clear()
     }
 
+    private fun unfollow() {
+        watch?.cancel()
+        watch = null
+    }
+
+    /** Asked for one of them, an answer is never kept for another. */
+    private fun isOpen(asked: Owner) = here.owner?.let { it.person == asked.person && it.business.id == asked.business.id } == true
+
     /** The server under the business a batch was made for, and only while the person who made it is the one signed in. */
-    private fun api(batch: PhotoBatch): Api? = api?.takeIf { here.owner?.person == batch.person && it.isSignedIn }?.under(batch.business)
+    private fun api(batch: PhotoBatch): Api? = api?.takeIf { here.owner?.person == batch.person && batch.business.isNotEmpty() && it.isSignedIn }?.under(batch.business)
 
     /** The server under the business that is open. */
     private fun api(): Api? = here.owner?.let { api?.under(it.business.id) }
@@ -102,29 +120,37 @@ class PhotoDesk(
     /** Reads what is on the phone, goes on with it, and asks the server for the rest. */
     suspend fun refresh() {
         carryOn()
-        loadSetup()
         val owner = here.owner ?: return
         val api = api() ?: return
+        loadSetup()
+        if (!isOpen(owner)) return
         for (row in here.setup?.batches ?: return) {
-            if (row.state == BatchState.UNDONE || here.answers[row.id]?.state == row.state) continue
-            if (row.state == BatchState.WRITING || store.isNews(row, owner)) fetch(here.root(row.id), api)
+            val isWanted = if (row.state == BatchState.UNDONE) {
+                // read once, and again while some of it is still on the calendar
+                row.replaces == null && (row.id !in here.answers || (here.result(row.id)?.still ?: 0) > 0)
+            } else here.answers[row.id]?.state != row.state && (row.state == BatchState.WRITING || store.isNews(row, owner))
+            if (isWanted) fetch(here.root(row.id), owner, api)
+            if (!isOpen(owner)) return
         }
         for (batch in here.batches.filter { it.landed && it.business == owner.business.id }) {
-            batch.press?.id?.let { if (it !in here.answers) fetch(it, api) }
+            batch.press?.id?.let { if (it !in here.answers) fetch(it, owner, api) }
+            if (!isOpen(owner)) return
         }
         follow()
     }
 
     suspend fun loadSetup() {
         val owner = here.owner ?: return
-        if (here.setup == null) store.setup(owner)?.let { kept -> shown.update { it.copy(setup = kept) } }
+        val api = api() ?: return
+        if (here.setup == null) store.setup(owner)?.takeIf { isFor(owner, it.organizationId) }?.let { kept -> shown.update { it.copy(setup = kept) } }
         val result = try {
-            Result.success((api() ?: return).photoSetup())
+            Result.success(api.photoSetup())
         } catch (it: Problem) {
             Result.failure(it)
         }
-        if (here.owner?.business != owner.business) return
+        if (!isOpen(owner)) return
         result.onSuccess { new ->
+            if (!isFor(owner, new.organizationId)) return
             shown.update { it.copy(setup = new, setupProblem = null) }
             store.keep(new, owner)
         }.onFailure { problem ->
@@ -134,14 +160,18 @@ class PhotoDesk(
         }
     }
 
-    /** The batch, and those that answer its questions with it. */
-    private suspend fun fetch(id: String, api: Api) {
-        val business = here.owner?.business?.id
+    private fun isFor(owner: Owner, business: String?) = business == null || business == owner.business.id
+
+    /** The batch, and those that answer its questions with it. The problem, when it couldn't be read. */
+    private suspend fun fetch(id: String, owner: Owner, api: Api): Problem? {
         try {
             val top = api.photoPosts(id)
+            if (!isOpen(owner)) return null
             if (top == null) {
+                // it isn't there any more, so there is nothing to wait for
+                shown.update { it.copy(answers = it.answers - id, news = it.news - id) }
                 here.batches.filter { it.landed && it.press?.id == id }.forEach { forget(it.id) }
-                return
+                return null
             }
             val found = mutableListOf(top)
             var next = 0
@@ -149,20 +179,23 @@ class PhotoDesk(
                 for (again in found[next].again) if (found.none { it.id == again }) {
                     try {
                         api.photoPosts(again)?.let(found::add)
-                    } catch (_: Problem) {
-                        // the first one is shown without it for now
+                    } catch (problem: Problem) {
+                        // without one we never saw, the count would be too low: then what we had stays
+                        if (again !in here.answers) throw problem
                     }
                 }
                 next++
             }
-            if (here.owner?.business?.id == business) found.forEach(::keep)
-        } catch (_: Problem) {
+            if (isOpen(owner)) found.forEach { keep(it, owner) }
+        } catch (problem: Problem) {
             // what we have stays, and it is asked again
+            return problem
         }
+        return null
     }
 
-    private fun keep(answer: PhotoAnswer) {
-        val owner = here.owner ?: return
+    private fun keep(answer: PhotoAnswer, owner: Owner) {
+        if (!isOpen(owner) || !isFor(owner, answer.organizationId)) return
         val before = here.answers[answer.id]?.state
         val top = here.root(answer.id)
         shown.update { it.copy(answers = it.answers + (answer.id to answer)) }
@@ -203,35 +236,50 @@ class PhotoDesk(
     }
 
     /** The same photos again, for a post that was held back or a batch that didn't work. They are with the server already. */
-    fun beginAgain(photos: List<Media>, note: String = "", channels: List<String>? = null, replaces: PhotoBatch.Place? = null, question: String? = null): String? {
+    fun beginAgain(photos: List<Media>, note: String = "", press: PhotoBatch.Press? = null, replaces: PhotoBatch.Place? = null, question: String? = null): String? {
         val owner = here.owner ?: return null
         if (photos.isEmpty()) return null
         return add(PhotoBatch(
             owner.person, owner.business.id, photos = photos.map { PhotoBatch.Photo(uploaded = it) },
-            note = note, channels = channels, replaces = replaces, question = question,
+            note = note, channels = press?.channels, everyDays = press?.everyDays, askPeople = press?.askPeople, replaces = replaces, question = question,
+            usual = replaces?.let { usual(it.batch) ?: usual(here.root(it.batch)) },
         ))
     }
+
+    /** The channels a batch went to, as far as its posts tell. */
+    private fun usual(id: String) = here.answers[id]?.posts?.flatMap { it.channels }?.map { it.id }?.distinct()?.ifEmpty { null }
 
     private fun add(batch: PhotoBatch): String {
         shown.update { it.copy(batches = it.batches + batch) }
         try {
             store.keep(batch)
+            start(batch.id)
         } catch (_: IOException) {
             trouble(batch.id, Problem.Full())
         }
-        start(batch.id)
         return batch.id
     }
 
     /** Changes what the owner can still change. After the button was pressed that is nothing. */
     fun change(id: String, to: (PhotoBatch) -> PhotoBatch) {
-        if (here.batch(id)?.press == null) write(id) { to(it).copy(refusal = null) }
+        val old = here.batch(id)?.takeIf { it.press == null } ?: return
+        val new = to(old).copy(refusal = null)
+        try {
+            write(id) { new }
+        } catch (_: Problem.Full) {
+            // it is on the screen, and written down with the next change that fits
+            show(new)
+        }
     }
 
     fun remove(photo: String, id: String) {
         val gone = here.batch(id)?.takeIf { it.press == null }?.photos?.firstOrNull { it.id == photo } ?: return
+        try {
+            write(id) { batch -> batch.copy(photos = batch.photos.filter { it.id != photo }, refusal = null) }
+        } catch (_: Problem.Full) {
+            return
+        }
         loads.remove(photo)
-        change(id) { batch -> batch.copy(photos = batch.photos.filter { it.id != photo }) }
         listOfNotNull(gone.source, gone.file).forEach { store.drop(it, id) }
     }
 
@@ -261,20 +309,20 @@ class PhotoDesk(
         store.remove(id)
     }
 
-    /** On the phone first, and only then on the screen. False when there is no room for it. */
-    private fun write(id: String, to: (PhotoBatch) -> PhotoBatch): Boolean {
-        val old = here.batch(id) ?: return false
+    /** On the phone first, and only then on the screen. When there is no room for it nothing has changed, and it says so. */
+    private fun write(id: String, to: (PhotoBatch) -> PhotoBatch) {
+        val old = here.batch(id) ?: return
         val new = to(old)
-        if (new == old) return true
+        if (new == old) return
         try {
             store.keep(new)
         } catch (_: IOException) {
-            trouble(id, Problem.Full())
-            return false
+            throw Problem.Full().also { trouble(id, it) }
         }
-        shown.update { state -> state.copy(batches = state.batches.map { if (it.id == id) new else it }) }
-        return true
+        show(new)
     }
+
+    private fun show(batch: PhotoBatch) = shown.update { state -> state.copy(batches = state.batches.map { if (it.id == batch.id) batch else it }) }
 
     private fun trouble(id: String, problem: Problem?) = shown.update { it.copy(troubles = if (problem == null) it.troubles - id else it.troubles + (id to problem)) }
 
@@ -286,15 +334,20 @@ class PhotoDesk(
         val state = here
         val batch = state.batch(id) ?: return
         if (batch.press != null || state.missing(batch) != null) return
-        // an answer goes where the first batch went, unless the owner chose otherwise
-        val isAnswer = batch.replaces != null
+        // an answer goes where the first batch went. Once the owner changed
+        // anything about that, everything goes as they saw it
+        val isAsBefore = batch.replaces != null && !batch.isChanged
         val press = PhotoBatch.Press(
             id = UUID.randomUUID().toString(), at = now().toEpochMilli(), zone = ZoneId.systemDefault().id, about = state.about(batch)?.trim(),
-            channels = if (isAnswer && batch.channels == null) null else state.channels(batch),
-            everyDays = if (isAnswer) batch.everyDays else state.everyDays(batch),
-            askPeople = if (isAnswer) batch.askPeople else state.askPeople(batch),
+            channels = if (isAsBefore) null else state.channels(batch),
+            everyDays = if (isAsBefore) null else state.everyDays(batch),
+            askPeople = if (isAsBefore) null else state.askPeople(batch),
         )
-        if (!write(id) { it.copy(press = press, refusal = null) }) return
+        try {
+            write(id) { it.copy(press = press, refusal = null) }
+        } catch (_: Problem.Full) {
+            return
+        }
         pressed()
         start(id)
     }
@@ -307,19 +360,33 @@ class PhotoDesk(
         val new = store.all(owner.person).filter { here.batch(it.id) == null }
         shown.update { state -> state.copy(batches = state.batches + new, resumed = state.resumed + new.filter { it.press != null && !it.landed }.map { it.id }) }
         for (batch in here.batches.filter { it.id !in work }) {
-            // a photo that never got here is gone
-            if (batch.press == null) {
-                val left = batch.photos.filter { it.source != null || it.isReady || it.id in loads }
-                if (left.isEmpty()) {
-                    forget(batch.id)
-                    continue
+            try {
+                if (batch.business.isEmpty()) write(batch.id) { it.copy(business = owner.business.id) }
+                // a photo that never got here is gone
+                if (batch.press == null) {
+                    val left = batch.photos.filter { it.source != null || it.isReady || it.id in loads }
+                    val lost = batch.photos.size - left.size
+                    if (left.isEmpty()) {
+                        forget(batch.id)
+                        if (lost > 0) shown.update { it.copy(notice = Words.lost(lost)) }
+                        continue
+                    }
+                    write(batch.id) { it.copy(photos = left) }
+                    if (lost > 0) leftOut(batch.id, lost)
                 }
-                write(batch.id) { it.copy(photos = left) }
+            } catch (_: Problem.Full) {
+                continue
             }
             if (!batch.landed) start(batch.id)
             else if (now().toEpochMilli() - batch.made > 7 * LONGEST_WAIT) forget(batch.id)
         }
+        // what was planned before may have ended without it: signed out, or a full phone
+        if (here.isUnfinished) pressed()
     }
+
+    private fun leftOut(id: String, count: Int) = shown.update { it.copy(leftOut = it.leftOut + (id to (it.leftOut[id] ?: 0) + count)) }
+
+    fun readNotice() = shown.update { it.copy(notice = null) }
 
     fun tryAgain(id: String) {
         work.remove(id)?.cancel()
@@ -363,15 +430,23 @@ class PhotoDesk(
                     else ask(batch, api)
                 }
                 currentCoroutineContext().ensureActive()
+                // straight round again only when something came of it
+                if (here.batch(id) == batch) throw Problem.Broken(0)
                 trouble(id, null)
                 wait = 2_000
-                if (here.batch(id)?.let { it.press == null && it.refusal != null } == true) return
+                // the server said no: the owner decides again
+                if (batch.press != null && here.batch(id)?.press == null) return
             } catch (problem: Problem) {
                 currentCoroutineContext().ensureActive()
-                if (here.batch(id) == null) return
-                if (problem is Problem.Told && here.batch(id)?.press != null) return refuse(id, Words.problem(problem))
+                val pressed = (here.batch(id) ?: return).press != null
+                try {
+                    if (problem is Problem.Told && pressed) return refuse(id, Words.problem(problem))
+                    if (problem is Problem.NotYours) if (giveUp(id)) continue else return
+                } catch (_: Problem.Full) {
+                    return
+                }
                 trouble(id, problem)
-                if (problem is Problem.Told || problem is Problem.SignedOut || problem is Problem.NotYours || problem is Problem.Full) return
+                if (problem is Problem.Told || problem is Problem.SignedOut || problem is Problem.Full) return
                 pause(if (problem is Problem.TooMany) 60_000 else wait)
                 wait = (wait * 2).coerceAtMost(15_000)
             }
@@ -387,23 +462,35 @@ class PhotoDesk(
                 fetchPhoto(photo.id, id, store.file("$source.part", id))
                 if (!isWanted()) return
                 if (!store.file("$source.part", id).renameTo(store.file(source, id))) throw IOException("Couldn't keep the photo")
-                if (!write(photo.id, id) { it.copy(source = source) }) throw Problem.Full()
+                write(photo.id, id) { it.copy(source = source) }
             }
             val name = "${photo.id}.jpg"
             redraw(store.file(source, id), store.file(name, id))
-            loads.remove(photo.id)
             if (!isWanted()) return store.drop(name, id)
-            if (!write(photo.id, id) { it.copy(file = name, source = null) }) throw Problem.Full()
+            write(photo.id, id) { it.copy(file = name, source = null) }
+            loads.remove(photo.id)
             store.drop(source, id)
         } catch (it: CancellationException) {
             throw it
-        } catch (_: IOException) {
+        } catch (it: Problem) {
+            throw it
+        } catch (_: Exception) {
+            // whatever the app it came from throws
             if (store.isFull()) throw Problem.Full()
             // the rest can go without it, and the screen says so
-            if (!isWanted()) return
-            remove(photo.id, id)
-            shown.update { it.copy(leftOut = it.leftOut + (id to (it.leftOut[id] ?: 0) + 1)) }
+            if (isWanted()) leaveOut(photo, id)
         }
+    }
+
+    private fun leaveOut(photo: PhotoBatch.Photo, id: String) {
+        write(id) { batch ->
+            val left = batch.copy(photos = batch.photos.filter { it.id != photo.id })
+            // what they said yes to had it: they decide about the rest again
+            if (batch.press == null) left else left.copy(press = null, refusal = Words.PHOTO_GONE)
+        }
+        loads.remove(photo.id)
+        listOfNotNull(photo.source, photo.file).forEach { store.drop(it, id) }
+        leftOut(id, 1)
     }
 
     /** A photo may still have to come from the owner's cloud. Nothing waits for it once it was left out. */
@@ -416,7 +503,9 @@ class PhotoDesk(
         val coming = scope.async {
             try {
                 Result.success(load(to))
-            } catch (it: IOException) {
+            } catch (it: CancellationException) {
+                throw it
+            } catch (it: Exception) {
                 Result.failure(it)
             }
         }
@@ -430,7 +519,8 @@ class PhotoDesk(
     }
 
     private suspend fun upload(photo: PhotoBatch.Photo, id: String, api: Api) {
-        val file = store.file(checkNotNull(photo.file), id)
+        val file = store.file(photo.file.orEmpty(), id)
+        if (!file.isFile) return leaveOut(photo, id)
         val saved = api.upload(file.name, "image/jpeg", file.length(), {}) { file.inputStream() }
         write(photo.id, id) { it.copy(uploaded = json.decodeFromJsonElement(Media.serializer(), saved)) }
     }
@@ -449,7 +539,7 @@ class PhotoDesk(
             api.photoPosts(press.id)?.let { return land(batch.id, it) }
             if (isOld) return refuse(batch.id, Words.PHOTOS_TOO_OLD)
         }
-        if (!write(batch.id) { it.copy(press = press.copy(tried = true)) }) throw Problem.Full()
+        write(batch.id) { it.copy(press = press.copy(tried = true)) }
         val answer = api.makePosts(batch.body())
         val words = answer.message
         when {
@@ -482,28 +572,57 @@ class PhotoDesk(
     /** The post it was for isn't waiting any more and nothing was made: back to the first batch, as it is now. */
     private fun giveBack(batch: PhotoBatch, first: String, words: String?) {
         val top = here.root(first)
-        if (batch.business == here.owner?.business?.id) {
+        val owner = here.owner
+        val api = api()
+        if (batch.business == owner?.business?.id) {
             shown.update { it.copy(
                 remarks = it.remarks + (top to (words ?: Words.NOT_WAITING)), led = it.led + (batch.id to top),
                 news = if (top in it.news) it.news else listOf(top) + it.news,
             ) }
-            scope.launch { api()?.let { fetch(top, it) } }
+            if (api != null) scope.launch { fetch(top, owner, api) }
         }
         forget(batch.id)
     }
 
     /** A real no. It is the owner's again, and pressing once more is a new yes with a new id. */
     private fun refuse(id: String, words: String) {
+        val before = here.batch(id)
         write(id) { it.copy(press = null, refusal = words) }
         shown.update { it.copy(resumed = it.resumed - id) }
+        if (before?.press != null) refused(before)
+    }
+
+    /**
+     * The business it was for isn't theirs any more. The photos are the
+     * owner's again, for the business they have open or open next. True when
+     * they can go on with them now.
+     */
+    private fun giveUp(id: String): Boolean {
+        val batch = here.batch(id) ?: return false
+        val open = here.owner?.business?.id?.takeIf { it != batch.business }.orEmpty()
+        write(id) {
+            it.copy(
+                business = open, photos = it.photos.filter { photo -> photo.file != null || photo.source != null }.map { photo -> photo.copy(uploaded = null) },
+                press = null, replaces = null, question = null, usual = null, channels = null, about = null, refusal = Words.PHOTOS_NOT_YOURS,
+            )
+        }
+        shown.update { it.copy(resumed = it.resumed - id) }
+        val isEmpty = here.batch(id)?.photos?.isEmpty() == true
+        if (isEmpty) {
+            forget(id)
+            shown.update { it.copy(notice = Words.ANSWER_NOT_YOURS) }
+        }
+        if (batch.press != null) refused(batch.copy(business = open))
+        return open.isNotEmpty() && !isEmpty
     }
 
     private fun land(id: String, answer: PhotoAnswer) {
         val batch = here.batch(id) ?: return
-        write(id) { old -> old.copy(landed = true, photos = old.photos.map { it.copy(file = null) }) }
+        // the photos aren't needed any more, and make room to write it down
         batch.photos.mapNotNull { it.file }.forEach { store.drop(it, id) }
+        write(id) { old -> old.copy(landed = true, photos = old.photos.map { it.copy(file = null) }) }
         shown.update { it.copy(resumed = it.resumed - id) }
-        if (batch.business != here.owner?.business?.id) return
+        val owner = here.owner?.takeIf { it.business.id == batch.business } ?: return
         // it takes the place of the post it is about
         batch.replaces?.let { place ->
             here.answers[place.batch]?.let { first ->
@@ -511,26 +630,32 @@ class PhotoDesk(
                 shown.update { it.copy(answers = it.answers + (first.id to now)) }
             }
         }
-        keep(answer)
+        keep(answer, owner)
         val top = here.root(answer.id)
         shown.update { it.copy(led = it.led + (id to top), remarks = it.remarks - top) }
-        if (top != answer.id) scope.launch { api()?.let { fetch(top, it) } }
+        val api = api()
+        if (top != answer.id && api != null) scope.launch { fetch(top, owner, api) }
         follow()
     }
 
     // Following what is being written
 
     private fun follow() {
-        if (watch != null || here.writing.isEmpty()) return
+        if (!isVisible || watch != null || here.writing.isEmpty()) return
+        val owner = here.owner ?: return
+        val api = api() ?: return
         val job = scope.launch(start = CoroutineStart.LAZY) {
             var wait = 3_000L
-            while (here.writing.isNotEmpty()) {
+            var goesOn = true
+            while (goesOn && isOpen(owner) && here.writing.isNotEmpty()) {
                 pause(wait)
-                val owner = here.owner
-                for (answer in here.writing) if (here.owner == owner) api()?.let { fetch(answer.id, it) }
+                for (answer in here.writing) if (goesOn && isOpen(owner)) {
+                    val problem = fetch(answer.id, owner, api)
+                    goesOn = problem !is Problem.SignedOut && problem !is Problem.NotYours
+                }
                 wait = (wait + 500).coerceAtMost(10_000)
             }
-            watch = null
+            if (watch === currentCoroutineContext().job) watch = null
         }
         watch = job
         job.start()
@@ -540,9 +665,11 @@ class PhotoDesk(
 
     /** Undoes it, or decides about one post. When it didn't work, the result says why. */
     suspend fun act(id: String, what: String) {
+        val owner = here.owner ?: return
         val api = api() ?: return
         val top = here.root(id)
         shown.update { it.copy(remarks = it.remarks - top) }
+        var problem: Problem? = null
         try {
             val answer = api.decide(id, what)
             // the calendar wouldn't let go of all of it, and says so
@@ -554,17 +681,29 @@ class PhotoDesk(
                 if (!answer.ok) throw it
                 null
             }
-            if (now != null) keep(now) else fetch(id, api)
-            if (here.answers[id]?.state == BatchState.UNDONE) here.batchOf(id)?.let { forget(it.id) }
-        } catch (problem: Problem) {
-            fetch(top, api)
-            shown.update { it.copy(remarks = it.remarks + (top to Words.problem(problem))) }
+            if (now != null) keep(now, owner) else fetch(id, owner, api)
+        } catch (it: Problem) {
+            problem = it
+            fetch(top, owner, api)
         }
+        // they are looking at something else by now
+        if (!isOpen(owner)) return
+        // not when only the answer was lost
+        if (problem != null && (problem is Problem.Told || !isDone(id, what))) shown.update { it.copy(remarks = it.remarks + (top to Words.problem(problem))) }
+        if (here.answers[id]?.state == BatchState.UNDONE) here.batchOf(id)?.let { forget(it.id) }
         changed()
     }
 
+    private fun isDone(id: String, what: String): Boolean {
+        val answer = here.answers[id] ?: return false
+        if (what == "undo") return answer.state == BatchState.UNDONE && (answer.still ?: 0) == 0
+        val post = answer.posts.firstOrNull { what.startsWith("posts/${it.key}/") } ?: return true
+        return post.held == null && !post.isRefused
+    }
+
     suspend fun reload(id: String) {
-        api()?.let { fetch(id, it) }
+        val owner = here.owner ?: return
+        api()?.let { fetch(id, owner, it) }
     }
 
     companion object {

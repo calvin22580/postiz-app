@@ -33,6 +33,9 @@ class Vault(context: Context) : Session {
 
     @Volatile override var token: String? = saved.getString("token", null)?.let(::unlock)
         private set
+
+    /** Someone was signed in, and the phone has lost the key to it. */
+    val isBroken = token == null && saved.contains("token")
     @Volatile override var business: String? = saved.getString("business", null)
         private set
 
@@ -52,8 +55,10 @@ class Vault(context: Context) : Session {
         business = null
     }
 
+    private val keys get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+
     private fun key(): SecretKey {
-        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val store = keys
         (store.getKey(NAME, null) as? SecretKey)?.let { return it }
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
             init(
@@ -66,7 +71,21 @@ class Vault(context: Context) : Session {
         }
     }
 
-    private fun lock(text: String): String {
+    private fun lock(text: String): String = try {
+        lockOnce(text)
+    } catch (_: GeneralSecurityException) {
+        lockAfresh(text)
+    } catch (_: ProviderException) {
+        lockAfresh(text)
+    }
+
+    /** The key is there and doesn't work. It is only for this, so a new one takes its place. */
+    private fun lockAfresh(text: String): String {
+        keys.deleteEntry(NAME)
+        return lockOnce(text)
+    }
+
+    private fun lockOnce(text: String): String {
         val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, key()) }
         return Base64.encodeToString(cipher.iv + cipher.doFinal(text.toByteArray()), Base64.NO_WRAP)
     }

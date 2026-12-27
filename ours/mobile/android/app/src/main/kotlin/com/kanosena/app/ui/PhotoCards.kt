@@ -38,6 +38,14 @@ fun LazyListScope.photoCards(model: AppModel, state: PhotoState, now: Instant, o
             }
         }
     }
+    state.notice?.let { notice ->
+        item("photo notice") {
+            Card(colour = colours.violetSoft) {
+                Text(notice, style = MaterialTheme.typography.bodyMedium)
+                TextButton(model.photos::readNotice, Modifier.heightIn(min = 48.dp)) { Text(Words.FINE) }
+            }
+        }
+    }
     items(state.unsent, { "phone ${it.id}" }) { batch ->
         StateCard(Words.phoneCard(batch, state), Icons.Photo) { model.go(Page.Batch(batch.id)) }
     }

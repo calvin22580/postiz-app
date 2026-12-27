@@ -79,7 +79,7 @@ fun WriteScreen(model: AppModel) {
         model.save(kind) {
             if (it is Saved.No) {
                 changedElsewhere = it.changed
-                wrong = if (it.changed) Words.CHANGED else it.reason ?: Words.NOT_SAVED
+                wrong = Words.notSaved(it, model::label)
             }
         }
     }
@@ -262,6 +262,6 @@ private fun When(model: AppModel, draft: Draft, now: Instant, open: Boolean, onP
         wrong?.let { Text(it, color = colours.problem, style = MaterialTheme.typography.bodySmall) }
     }
     if (sending) Ask(Words.NOW_TITLE, Words.nowText(draft.channels.map(model::label)), Words.POST_NOW, onClose = { sending = false }) {
-        model.save(SaveAs.NOW) { if (it is Saved.No) wrong = if (it.changed) Words.CHANGED else it.reason ?: Words.NOT_SAVED }
+        model.save(SaveAs.NOW) { if (it is Saved.No) wrong = Words.notSaved(it, model::label) }
     }
 }

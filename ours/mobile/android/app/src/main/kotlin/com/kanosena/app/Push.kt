@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -16,6 +17,7 @@ import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
+import com.kanosena.app.core.PhotoBatch
 import com.kanosena.app.core.Words
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -45,6 +47,28 @@ object Push {
 
     fun allowed(context: Context) = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
         (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+
+    const val NOT_SENT = "photos-not-sent"
+
+    /** From this phone itself: we said the photos would go by themselves, and they won't. */
+    fun sayNotSent(app: KanosenaApp, batch: PhotoBatch) {
+        if (!allowed(app) || !app.choices.failed) return
+        val open = PendingIntent.getActivity(
+            app, NOT_SENT.hashCode(),
+            Intent(app, MainActivity::class.java).putExtra("type", NOT_SENT).putExtra("organizationId", batch.business.ifEmpty { null }),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val shown = NotificationCompat.Builder(app, "fail")
+            .setSmallIcon(R.drawable.mark).setColor(app.getColor(R.color.violet))
+            .setContentTitle(Words.NOT_SENT_TITLE).setContentText(Words.NOT_SENT_TEXT)
+            .setContentIntent(open).setAutoCancel(true)
+            .build()
+        app.getSystemService(NotificationManager::class.java).notify(NOT_SENT, 0, shown)
+    }
+
+    /** Before Android 13 there is no question to ask: it is switched on in the phone's settings. */
+    fun settings(context: Context) =
+        context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
 
     /** This phone's address for notifications, or null when Google can't give one now. */
     suspend fun token(): String? = if (!built) null else suspendCancellableCoroutine { waiting ->

@@ -118,6 +118,13 @@ object Words {
     const val FULL = "This phone is full, so what you write can't be kept. Make some room, then try again."
     const val NOT_SAVED = "It wasn't saved. Try again."
 
+    /** Never that nothing was saved, when some of it was. */
+    fun notSaved(no: Saved.No, label: (String) -> String) = when {
+        no.saved.isNotEmpty() -> listOfNotNull("It's saved for ${listed(no.saved.map(label))}, but not for the rest.", if (no.changed) CHANGED else no.reason).joinToString(" ")
+        no.changed -> CHANGED
+        else -> no.reason ?: NOT_SAVED
+    }
+
     fun missing(problem: Missing, label: (String) -> String): String = when (problem) {
         Missing.Channel -> "Choose a channel."
         Missing.Words -> "Write something, or add a photo."
@@ -384,6 +391,7 @@ object Words {
     fun gettingReady(ready: Int, of: Int) = "Getting your photos ready, $ready of $of"
     const val KEEP_WRITING = "Keep writing"
     const val PHOTOS_STAY = "Your photos stay in your gallery."
+    const val POST_WAITS = "The post keeps waiting for you."
     const val EXAMPLES = "Example posts. No AI looked at these photos, and nothing is published."
 
     const val SENDING_PHOTOS = "Sending your photos"
@@ -398,17 +406,43 @@ object Words {
     const val WILL_FIND = "Back to work. You'll find them on Home when they're ready."
     const val TELL_ME = "Tell me when they're ready"
     const val STOP_PHOTOS = "Stop, and schedule nothing"
+    const val STOPPING = "Stopping…"
 
     const val PHOTOS_NOT_SENT = "These photos couldn't be sent. Press the button to start again."
     const val PHOTOS_STILL_HERE = "These photos couldn't be sent. They're still on this phone."
     const val PHOTOS_TOO_OLD = "There was no connection for over a day, so nothing was made. Do you still want these posts?"
+    const val FINE = "OK"
+    const val PHOTO_GONE = "One of your photos isn't on this phone any more. Press the button to go on without it."
+    const val PHOTOS_NOT_YOURS = "These photos were for a business you no longer have access to, so nothing was made. You can use them for this one instead."
+    const val ANSWER_NOT_YOURS = "Your answer was for a business you no longer have access to, so nothing was made."
+    const val NOT_SENT_TITLE = "Your photos weren't sent"
+    const val NOT_SENT_TEXT = "Open Kanosena to see why."
+    fun lost(count: Int) = if (count == 1) "The photo you chose wasn't kept, because Kanosena was closed too soon. Choose it again."
+        else "The $count photos you chose weren't kept, because Kanosena was closed too soon. Choose them again."
     const val NOT_WAITING = "That one isn't waiting any more, so nothing new was made."
     const val FULL_PHOTOS = "This phone is full. Make some room, then try again."
     const val SIGN_IN_FOR_PHOTOS = "Sign in first. Your photos are waiting here."
     const val PHOTOS_OFF = "Turning photos into posts isn't switched on for your account yet."
 
     fun scheduled(count: Int) = if (count == 1) "1 post is scheduled" else "$count posts are scheduled"
-    const val NONE_SCHEDULED = "Nothing is scheduled yet"
+    fun title(result: PhotoResult): String {
+        val count = result.count(Fate.SCHEDULED)
+        return if (count > 0) scheduled(count) else if (result.planned.isEmpty()) "Nothing is scheduled yet" else "Nothing more is scheduled"
+    }
+
+    /** The ones that aren't scheduled, each by what became of it. */
+    fun others(result: PhotoResult): String? = Fate.entries.mapNotNull { fate ->
+        val count = result.count(fate)
+        val one = count == 1
+        when (fate) {
+            Fate.SCHEDULED -> null
+            Fate.SENT -> "$count went out"
+            Fate.FAILED -> "$count didn't go out"
+            Fate.REFUSED -> "$count couldn't be scheduled"
+            Fate.DRAFT -> if (one) "1 is back in drafts" else "$count are back in drafts"
+            Fate.OTHER -> "$count to look at in the calendar"
+        }.takeIf { count > 0 }
+    }.joinToString().ifEmpty { null }
     fun needYou(count: Int) = if (count == 1) "1 needs you" else "$count need you"
     fun atTheEnd(count: Int) = "${needYou(count)}, at the end."
     fun on(kinds: List<String>) = "On ${listed(kinds)}"
@@ -436,6 +470,7 @@ object Words {
     fun photoAt(at: Int, of: Int) = "Photo $at of $of"
     const val LARGER = "Shows it larger"
     const val PHOTO_FAILED = "This photo didn't load."
+    const val SEE_PHOTOS_FIRST = "You can schedule it once you've seen its photos."
 
     fun placed(channel: PhotoChannel, now: Instant, zone: ZoneId): String {
         val time = channel.date?.let { at(instant(it), now, zone) }.orEmpty()
@@ -451,10 +486,10 @@ object Words {
     }
 
     /** One line of the last photos: "4 posts, 1 needs you". */
-    fun outcome(row: PhotoRow) = when (row.state) {
+    fun outcome(row: PhotoRow, still: Int = 0) = when (row.state) {
         BatchState.WRITING -> "Writing the posts"
         BatchState.FAILED -> "Nothing was scheduled"
-        BatchState.UNDONE -> UNDONE
+        BatchState.UNDONE -> if (still > 0) NOT_ALL_UNDONE else UNDONE
         else -> listOfNotNull(posts(row.posts).takeIf { row.posts > 0 }, needYou(row.needsYou).takeIf { row.needsYou > 0 })
             .joinToString().ifEmpty { "Nothing left to schedule" }
     }
@@ -486,12 +521,13 @@ object Words {
         val title = when {
             failed -> "Your photos didn't turn into posts"
             result.planned.isEmpty() -> needYou(result.needsYou.size)
-            else -> scheduled(result.planned.size)
+            else -> title(result)
         }
         return title to when {
             remark != null -> remark
             failed -> result.first.reason?.let(::shown) ?: "Nothing was scheduled."
-            result.planned.isNotEmpty() && result.needsYou.isNotEmpty() -> needYou(result.needsYou.size)
+            result.planned.isNotEmpty() && (result.needsYou.isNotEmpty() || others(result) != null) ->
+                listOfNotNull(others(result), needYou(result.needsYou.size).takeIf { result.needsYou.isNotEmpty() }).joinToString()
             else -> result.firstAt?.let { "The first goes out ${at(it, now, zone)}." } ?: "Tap to look at them."
         }
     }

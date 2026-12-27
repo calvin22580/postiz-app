@@ -101,7 +101,7 @@ fun AccountScreen(model: AppModel) {
                         } else {
                             Text(Words.NEWS_OFF, style = MaterialTheme.typography.bodyMedium)
                             SoftButton(Words.PHONE_SETTINGS, Modifier.padding(top = 10.dp)) {
-                                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                                Push.settings(context)
                             }
                         }
                     }

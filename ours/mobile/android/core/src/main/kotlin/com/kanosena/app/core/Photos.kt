@@ -19,6 +19,7 @@ import kotlinx.serialization.json.put
 /** What has been chosen until now, and the last batches. */
 @Serializable
 data class PhotoSetup(
+    val organizationId: String? = null,
     val on: Boolean = false,
     /** Written without looking at the photos: a server without AI. */
     val demo: Boolean = false,
@@ -70,6 +71,8 @@ data class PhotoRow(
 @Serializable
 data class PhotoAnswer(
     val id: String,
+    /** The business it was made for. */
+    val organizationId: String? = null,
     val state: BatchState = BatchState.UNKNOWN,
     val reason: String? = null,
     val demo: Boolean = false,
@@ -90,7 +93,27 @@ data class PhotoAnswer(
 data class PhotoPost(val key: String, val photos: List<Media> = emptyList(), val channels: List<PhotoChannel> = emptyList(), val held: PhotoHeld? = null) {
     /** The calendar refused it for a channel. One that failed later is in the calendar, and is tried again there. */
     val isRefused get() = held == null && channels.any { it.isRefused }
+
+    /** All its words, with the channels that say the same together. */
+    val wordings get() = channels.filter { !it.text.isNullOrBlank() }.groupBy({ it.text.orEmpty() }, { it }).map { (words, channels) -> channels to words }
+
+    val fate get() = channels.map { it.state }.let { states ->
+        when {
+            PlacedState.SCHEDULED in states -> Fate.SCHEDULED
+            isRefused -> Fate.REFUSED
+            PlacedState.FAILED in states -> Fate.FAILED
+            PlacedState.SENT in states -> Fate.SENT
+            PlacedState.DRAFT in states -> Fate.DRAFT
+            else -> Fate.OTHER
+        }
+    }
 }
+
+/**
+ * What became of a post. One that is still to go out somewhere is scheduled,
+ * and one that failed somewhere needs a look.
+ */
+enum class Fate { SCHEDULED, SENT, FAILED, REFUSED, DRAFT, OTHER }
 
 @Serializable
 data class PhotoHeld(
@@ -140,6 +163,8 @@ data class PhotoResult(val answers: List<PhotoAnswer>) {
     /** On their way, or out already. */
     val planned = pieces.filter { piece -> piece.post.held == null && piece.post.channels.any { it.state != PlacedState.REMOVED } }
 
+    fun count(fate: Fate) = planned.count { it.post.fate == fate }
+
     /** Answers of the owner that are being written. */
     val writing = answers.drop(1).count { it.state == BatchState.WRITING }
     val failures = answers.drop(1).filter { it.state == BatchState.FAILED }
@@ -166,6 +191,7 @@ data class Owner(
 @Serializable
 data class PhotoBatch(
     val person: String,
+    /** Empty when it was for a business that isn't theirs any more: the next one they open can have the photos. */
     val business: String,
     val id: String = UUID.randomUUID().toString(),
     val photos: List<Photo> = emptyList(),
@@ -175,6 +201,8 @@ data class PhotoBatch(
     val everyDays: Int? = null,
     val askPeople: Boolean? = null,
     val replaces: Place? = null,
+    /** Where the batch it answers a question of went. */
+    val usual: List<String>? = null,
     /** What the owner was asked, when this is for a post that was held back. */
     val question: String? = null,
     val press: Press? = null,
@@ -217,6 +245,9 @@ data class PhotoBatch(
         val tried: Boolean = false,
     )
 
+    /** The owner chose something else than the usual, or than the first batch's. */
+    val isChanged get() = channels != null || everyDays != null || askPeople != null
+    val isTyped get() = note.isNotBlank() || !about.isNullOrBlank()
     val isReady get() = photos.isNotEmpty() && photos.all { it.isReady }
     val readied get() = photos.count { it.isReady }
     val sent get() = photos.count { it.uploaded != null }
@@ -334,6 +365,8 @@ data class PhotoState(
     val led: Map<String, String> = emptyMap(),
     /** What the server said when something about a result didn't work. */
     val remarks: Map<String, String> = emptyMap(),
+    /** Something about photos that aren't there any more, for Home to say once. */
+    val notice: String? = null,
 ) {
     fun batch(id: String) = batches.firstOrNull { it.id == id }
     fun batchOf(answer: String) = batches.firstOrNull { it.landed && it.press?.id == answer }
@@ -382,7 +415,8 @@ data class PhotoState(
 
     fun channels(batch: PhotoBatch): List<String> {
         val usable = setup?.channels.orEmpty().filter { it.why == null }
-        return usable.filter { if (batch.channels == null) it.chosen else it.id in batch.channels }.map { it.id }
+        val chosen = batch.channels ?: batch.usual
+        return usable.filter { if (chosen == null) it.chosen else it.id in chosen }.map { it.id }
     }
     fun everyDays(batch: PhotoBatch) = batch.everyDays ?: setup?.everyDays ?: 1
     fun askPeople(batch: PhotoBatch) = batch.askPeople ?: setup?.askPeople ?: true
@@ -396,7 +430,7 @@ data class PhotoState(
         setup == null -> Missing.SETUP
         !batch.isReady -> Missing.PHOTOS
         about(batch)?.let { it.trim().length < 3 } == true -> Missing.ABOUT
-        channels(batch).isEmpty() && (batch.replaces == null || batch.channels != null) -> Missing.CHANNELS
+        channels(batch).isEmpty() && (batch.replaces == null || batch.isChanged) -> Missing.CHANNELS
         batch.question != null && batch.note.isBlank() -> Missing.WORDS
         else -> null
     }

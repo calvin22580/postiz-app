@@ -20,27 +20,36 @@ class PhotoJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         val app = application as KanosenaApp
         if (app.vault.token == null) return false
+        isRunning = true
         work = app.scope.launch {
             app.photos.reopen(app.api)
             app.photos.carryOn()
             app.photos.hurry()
-            // what is left after this waits for the owner, not for a connection
             app.photos.finishWork()
-            jobFinished(params, false)
+            isRunning = false
+            // a full phone, say: once more later, and later still after that
+            jobFinished(params, app.photos.state.value.isUnfinished)
         }
         return true
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
         work?.cancel()
+        isRunning = false
         return (application as KanosenaApp).photos.state.value.isUnfinished
     }
 
     companion object {
+        private var isRunning = false
+
+        /** Also for after the phone was turned off and on. */
         fun plan(context: Context) {
+            // planning it again would stop the one that is at it
+            if (isRunning) return
             val scheduler = context.getSystemService(JobScheduler::class.java)
             fun job(soon: Boolean) = JobInfo.Builder(1, ComponentName(context, PhotoJob::class.java))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPersisted(true)
                 .apply { if (soon && Build.VERSION.SDK_INT >= 31) setExpedited(true) }
                 .build()
             // a phone gives each app only so many that start at once

@@ -23,6 +23,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         // not again when the phone is only turned round
         if (savedInstanceState == null) tapped(intent)
+        // but the system may have closed the app while someone was still signing in
+        else if (savedInstanceState.getBoolean(WAITING) && model.waitingPhotos.isEmpty()) model.share(shared(intent))
         setContent {
             val dark = model.look == "dark" || (model.look != "light" && isSystemInDarkTheme())
             LaunchedEffect(dark) {
@@ -36,11 +38,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         tapped(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(WAITING, model.waitingPhotos.isNotEmpty())
+    }
+
+    override fun onStop() {
+        super.onStop()
+        model.photos.isVisible = false
     }
 
     override fun onStart() {
         super.onStart()
+        model.photos.isVisible = true
         // back from the website or after a while: the lists may be old
         model.changed()
         model.refreshPush()
@@ -51,7 +65,7 @@ class MainActivity : ComponentActivity() {
         Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
         Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
         else -> emptyList()
-    }.filter { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority?.startsWith(packageName) != true }
+    }.filter { it.scheme == ContentResolver.SCHEME_CONTENT && it.authority.orEmpty().substringAfterLast('@').startsWith(packageName).not() }
 
     /** A notification was tapped. The extras are the ones Google passes on. */
     private fun tapped(intent: Intent) {
@@ -61,5 +75,9 @@ class MainActivity : ComponentActivity() {
         if (photos.isNotEmpty()) return model.share(photos)
         val type = intent.getStringExtra("type") ?: return
         model.arrivedFrom(type, intent.getStringExtra("organizationId"))
+    }
+
+    private companion object {
+        const val WAITING = "waiting"
     }
 }

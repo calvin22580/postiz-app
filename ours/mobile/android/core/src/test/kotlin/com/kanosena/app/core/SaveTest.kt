@@ -221,4 +221,17 @@ class SaveTest {
         assertEquals("Six eggs", item.copy(alt = "Six eggs").wire()?.text("alt"))
         assertNull(item.copy(alt = "").wire()?.get("alt"))
     }
+
+    @Test fun `a refusal of the rest names what was saved`() {
+        val (unsure) = press(saver(null), draft(shop, other))
+        val half = again(saver(answer(409, """{"calendarAlreadySaved":true,"savedIntegrationIds":["$shop"]}"""), null), unsure)
+        assertTrue(half.second is Saved.Unsure)
+        // the app may have been closed in between
+        val read = json.decodeFromString(Draft.serializer(), json.encodeToString(Draft.serializer(), half.first))
+        val (left, result) = again(saver(answer(403, """{"calendarRefused":true}""")), read)
+        assertEquals(Saved.No(null, saved = listOf(shop)), result)
+        assertEquals(listOf(other), left.channels)
+        assertEquals("It's saved for Shop, but not for the rest.", Words.notSaved(result as Saved.No) { "Shop" })
+        assertEquals(Words.NOT_SAVED, Words.notSaved(Saved.No(null)) { "Shop" })
+    }
 }

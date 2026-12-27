@@ -24,7 +24,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,7 +48,6 @@ import com.kanosena.app.AppModel
 import com.kanosena.app.core.Problem
 import com.kanosena.app.core.Ticket
 import com.kanosena.app.core.Words
-import kotlinx.coroutines.launch
 
 @Composable
 fun SignIn(model: AppModel) {
@@ -57,32 +55,18 @@ fun SignIn(model: AppModel) {
     // never written to the phone, not even when the screen is turned
     var password by remember { mutableStateOf("") }
     var shown by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var wrong by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
+    val busy = model.signingIn
+    val wrong = model.notSignedIn
     val context = LocalContext.current
     val ready = email.isNotBlank() && password.isNotEmpty()
 
-    fun send(ask: suspend () -> String?) {
-        if (busy) return
-        busy = true
-        wrong = null
-        scope.launch {
-            wrong = ask()
-            busy = false
-        }
-    }
+    // asked for a code or not, a right password isn't needed again
+    LaunchedEffect(model.ticket) { if (model.ticket != null) password = "" }
     fun signIn() {
-        if (ready) send {
-            // asked for a code or not, a right password isn't needed again
-            model.signIn(email, password).also { if (model.ticket != null) password = "" }
-        }
+        if (ready) model.signIn(email, password)
     }
 
-    model.ticket?.let { ticket ->
-        CodeStep(model, ticket, busy, wrong, onChange = { wrong = null }, onBack = { model.ticket = null; wrong = null }) { code -> send { model.signIn(code) } }
-        return
-    }
+    model.ticket?.let { return CodeStep(model, it, busy, wrong, model::signInAgain, model::backToPassword) { code -> model.signIn(code) } }
 
     Column(
         Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -120,7 +104,7 @@ private fun CodeStep(model: AppModel, ticket: Ticket, busy: Boolean, wrong: Stri
     val context = LocalContext.current
     val now = rememberNow()
     val focus = remember { FocusRequester() }
-    var recovery by remember { mutableStateOf(false) }
+    var recovery by rememberSaveable { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     // a wrong one is typed afresh; when nobody could look at it, the same one can go again
     LaunchedEffect(wrong) { if (wrong != null && wrong != Words.problem(Problem.Offline()) && wrong != Words.BROKEN) code = "" }

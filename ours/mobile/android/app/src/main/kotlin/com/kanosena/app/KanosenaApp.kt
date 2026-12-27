@@ -28,7 +28,12 @@ class KanosenaApp : Application(), SingletonImageLoader.Factory {
     val choices by lazy { Choices(this) }
     val uploads by lazy { Uploads(this) }
     val photos by lazy {
-        PhotoDesk(PhotoStore(File(filesDir, "photos")), scope, { from, to -> uploads.redraw(from, to) }).apply { pressed = { PhotoJob.plan(this@KanosenaApp) } }
+        PhotoDesk(PhotoStore(File(filesDir, "photos")), scope, { from, to -> uploads.redraw(from, to) }).apply {
+            // until a screen says otherwise
+            isVisible = false
+            pressed = { PhotoJob.plan(this@KanosenaApp) }
+            refused = { if (!isVisible) Push.sayNotSent(this@KanosenaApp, it) }
+        }
     }
     val api by lazy { Api(BuildConfig.API, vault, BuildConfig.VERSION_NAME) }
 
@@ -38,6 +43,8 @@ class KanosenaApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         Push.start(this)
+        // nothing of someone whose session can't be read stays for the next person
+        if (vault.isBroken) signedOut()
         stopNews()
     }
 

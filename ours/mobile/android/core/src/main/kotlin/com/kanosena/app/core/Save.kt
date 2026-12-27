@@ -20,8 +20,11 @@ sealed interface Saved {
      */
     data class Yes(val waiting: Boolean? = false) : Saved
 
-    /** Nothing was saved. The draft can be changed and saved again. */
-    data class No(val reason: String?, val changed: Boolean = false, val signedOut: Boolean = false) : Saved
+    /**
+     * Not saved, apart from the channels in `saved`. The draft has the others,
+     * and can be changed and saved again.
+     */
+    data class No(val reason: String?, val changed: Boolean = false, val signedOut: Boolean = false, val saved: List<String> = emptyList()) : Saved
 
     /** It may have worked. Only the very same save may be sent again. */
     data class Unsure(val reason: String? = null, val signedOut: Boolean = false) : Saved
@@ -73,7 +76,7 @@ class Saver(private val send: suspend (JsonObject) -> Answer, private val keep: 
                     } catch (_: IOException) {
                         // the older copy asks the server again, which is safe
                     }
-                } to result.saved
+                } to result.saved.copy(saved = attempt.saved)
                 else draft to result.saved
         }
     }
@@ -126,6 +129,7 @@ internal fun judge(attempt: Attempt, draft: Draft, answer: Answer, sure: Boolean
 
 private fun Attempt.only(left: List<String>) = copy(
     channels = left,
+    saved = saved + (channels - left.toSet()),
     body = JsonObject(body + ("posts" to JsonArray((body.getValue("posts") as JsonArray).filter {
         ((it as JsonObject)["integration"] as JsonObject).text("id") in left
     }))),
