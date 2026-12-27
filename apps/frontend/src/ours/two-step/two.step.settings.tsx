@@ -187,8 +187,8 @@ export const OursTwoStepSettings: FC = () => {
         </div>
         {data.on ? (
           <div className="flex flex-wrap gap-[8px]">
-            <Button secondary={true} className="rounded-[8px]" onClick={open('New recovery codes', <NewCodes />)}>New recovery codes</Button>
-            <Button secondary={true} className="rounded-[8px]" onClick={open('Turn off two-step login', <TurnOff />)}>Turn off</Button>
+            <Button secondary={true} className="rounded-[8px] border border-newTableBorder" onClick={open('New recovery codes', <NewCodes />)}>New recovery codes</Button>
+            <Button secondary={true} className="rounded-[8px] border border-newTableBorder" onClick={open('Turn off two-step login', <TurnOff />)}>Turn off</Button>
           </div>
         ) : (
           <Button className="rounded-[8px]" onClick={open('Turn on two-step login', <TurnOn />)}>Turn on</Button>
