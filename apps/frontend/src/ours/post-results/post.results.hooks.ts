@@ -45,7 +45,8 @@ export interface PostResults {
   // every post here is a Sandbox post, with made-up numbers
   simulated: boolean;
   channels: ChannelResults[];
-  posts: { value: number; before: number; counted: number };
+  // repeated: a repeating post went out in the period before too, so there is no comparison
+  posts: { value: number; before: number; repeated: boolean; counted: number };
   totals: Totals;
   list: PostResult[];
   // posts that aren't in the list

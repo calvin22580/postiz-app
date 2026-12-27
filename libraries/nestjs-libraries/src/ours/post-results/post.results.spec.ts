@@ -84,6 +84,8 @@ describe('reading what a platform reported', () => {
 
   it('takes one number where a platform reports two for the same thing', () => {
     expect(readNumbers([series('Reach', 90), series('Views', 140), series('Reposts', 2), series('Shares', 5)])).toMatchObject({ views: 140, shares: 5 });
+    // people reached isn't views
+    expect(readNumbers([series('Unique Impressions', 90), series('Likes', 1)])).toMatchObject({ views: null, likes: 1 });
   });
 
   it('adds up daily numbers, the Sandbox’s too', () => {
@@ -125,7 +127,7 @@ describe('the page', () => {
     expect(page.list.map((p) => p.id)).toEqual(['b', 'a', 'c', 'd']);
     expect(page.list[1]).toMatchObject({ likes: 0, comments: 0, shares: null, views: null, clicks: null, text: 'Post a' });
     expect(page.list[2]).toMatchObject(nothing);
-    expect(page.posts).toEqual({ value: 4, before: 1, counted: 3 });
+    expect(page.posts).toEqual({ value: 4, before: 1, repeated: false, counted: 3 });
     // one of this period's three has no likes yet, so they aren't compared
     expect(page.totals).toMatchObject({ likes: { value: 9, from: 2, before: null, beforeFrom: null }, clicks: { value: null, from: 0, before: null } });
     // only one platform gave views
@@ -160,12 +162,42 @@ describe('the page', () => {
     const posts = [post('a', 'fb', 1), post('b', 'fb', 2), post('c', 'ig', 3), post('d', 'fb', 40), post('e', 'fb', 41), post('f', 'ig', 42)];
     const old = [result('d', { likes: 30, comments: 4 }), result('e', { likes: 20 }), result('f', { likes: 40 })];
     const totals = async (...now: ReturnType<typeof result>[]) => (await setUp(channels, posts, [...now, ...old]).service.overview('o1', {}, NOW)).totals;
-    // the signed-out channel's new post has no numbers
+    // the signed-out channel's new post has no numbers, however many the others have
     expect((await totals(result('a', { likes: 9 }), result('b', { likes: 8 }))).likes).toMatchObject({ value: 17, before: null });
     const all = await totals(result('a', { likes: 9, comments: 2 }), result('b', { likes: 8, comments: 3 }), result('c', { likes: 1 }));
     expect(all.likes).toMatchObject({ value: 18, before: 90 });
     // only one of Facebook's two earlier posts has its comments; Instagram gives none
     expect(all.comments).toMatchObject({ value: 5, before: null });
+  });
+
+  it('compares each channel, so a big one that is missing is never a drop', async () => {
+    const many = (prefix: string, days: number) => Array.from({ length: 10 }, (_, i) => post(`${prefix}${i}`, 'fb', days + i / 10));
+    const facebook = [...many('n', 2), ...many('o', 40)];
+    const { service } = setUp(
+      channels,
+      [...facebook, post('ig-now', 'ig', 3), post('ig-old', 'ig', 41)],
+      [...facebook.map((p) => result(p.id, { likes: 10 })), result('ig-old', { likes: 500 })]
+    );
+    expect((await service.overview('o1', {}, NOW)).totals.likes).toMatchObject({ value: 100, before: null });
+  });
+
+  it('still compares while a post of today has no numbers yet', async () => {
+    const { service } = setUp(channels, [post('new', 'fb', 0.2), post('a', 'fb', 2), post('b', 'fb', 40)], [result('a', { likes: 4 }), result('b', { likes: 3 })]);
+    expect((await service.overview('o1', {}, NOW)).totals.likes).toMatchObject({ value: 4, before: 3 });
+  });
+
+  it('compares nothing when a repeating post went out in the earlier period too', async () => {
+    const page = async (started: number, every: number) =>
+      (await setUp(
+        channels,
+        [post('r', 'fb', 2, { publishDate: ago(started), intervalInDays: every }), post('a', 'fb', 40)],
+        [result('r', { likes: 9 }), result('a', { likes: 3 })]
+      ).service.overview('o1', {}, NOW));
+    const [weekly, started, rare] = [await page(58, 7), await page(16, 7), await page(162, 80)];
+    expect([weekly.posts.repeated, weekly.totals.likes?.before]).toEqual([true, null]);
+    // it started in this period, or last went out before the earlier one
+    expect([started.posts.repeated, started.totals.likes?.before]).toEqual([false, 3]);
+    expect([rare.posts.repeated, rare.totals.likes?.before]).toEqual([false, 3]);
   });
 
   it('compares a number only some channels give', async () => {
@@ -208,8 +240,11 @@ describe('the page', () => {
     const both = [channel('sb', 'sandbox'), channel('fb', 'facebook')];
     const test = post('t', 'sb', 1);
     const made = result('t', { likes: 40 });
-    const alone = await setUp(both, [test], [made]).service.overview('o1', {}, NOW);
+    const alone = await setUp([both[0]], [test], [made]).service.overview('o1', {}, NOW);
     expect([alone.simulated, alone.channels.map((c) => c.id), alone.totals.likes?.value]).toEqual([true, ['sb'], 40]);
+    // a real channel whose posts are older than this
+    const quiet = await setUp(both, [test], [made]).service.overview('o1', {}, NOW);
+    expect([quiet.simulated, quiet.channels.map((c) => c.id), quiet.posts.value]).toEqual([false, ['fb'], 0]);
     const real = await setUp(both, [test, post('a', 'fb', 1)], [made, result('a', { likes: 2 })]).service.overview('o1', {}, NOW);
     expect([real.simulated, real.channels.map((c) => c.id), real.totals.likes?.value]).toEqual([false, ['fb'], 2]);
   });
@@ -318,16 +353,21 @@ describe('asking the platforms', () => {
     expect(checkPostAnalytics).toHaveBeenCalledTimes(3);
   });
 
-  it('asks the other channels while one isn’t answering', async () => {
+  it('lets the channels take turns', async () => {
+    const busy = Array.from({ length: 40 }, (_, i) => post(`b${i}`, 'fb', i / 10));
+    const { service, checkPostAnalytics } = setUp([channel('fb', 'facebook'), channel('ig', 'instagram')], [...busy, post('older', 'ig', 20)]);
+    await service.overview('o1', {}, NOW);
+    await settle();
+    expect(checkPostAnalytics.mock.calls.map((c) => c[1]).sort()).toEqual([...busy.slice(0, 29).map((p) => p.id), 'older'].sort());
+  });
+
+  it('leaves out a channel that isn’t answering, and looks again in a minute', async () => {
     vi.useFakeTimers();
     const stuck = Array.from({ length: 40 }, (_, i) => post(`s${i}`, 'fb', i / 10));
     const { service, checkPostAnalytics } = setUp([channel('fb', 'facebook'), channel('ig', 'instagram')], [...stuck, post('other', 'ig', 20)]);
     checkPostAnalytics.mockImplementation((_org, id) => (id === 'other' ? Promise.resolve([series('Likes', 3)]) : new Promise(() => undefined)));
     await service.overview('o1', {}, NOW);
     await vi.advanceTimersByTimeAsync(20_000);
-    expect(checkPostAnalytics.mock.calls.map((c) => c[1])).toEqual(['s0']);
-    await service.overview('o1', {}, new Date(NOW.getTime() + 61_000));
-    await vi.advanceTimersByTimeAsync(10);
     expect(checkPostAnalytics.mock.calls.map((c) => c[1])).toEqual(['s0', 'other']);
     // nobody else to ask: look again in a minute, not every few seconds
     vi.spyOn(service['_postResultsRepository'], 'results').mockResolvedValue([result('other', { likes: 3 })] as never);

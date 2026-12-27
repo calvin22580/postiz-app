@@ -1589,22 +1589,27 @@ Code: `libraries/nestjs-libraries/src/ours/post-results/`,
   asks the platforms about posts whose numbers are missing or old, in the
   background: at most 30 posts a minute for each business, four channels at once
   and less when a channel stops answering;
-  again after an hour while nothing is reported, after six hours once it is, and
-  once more when a post is 30 days old. Nothing is asked while nobody looks.
+  again after an hour while nothing is reported (three days for a post over 30 days
+  old), after six hours once it is, and once more when a post is 30 days old. Nothing is asked while nobody looks.
 - A platform that can't give numbers says why in `noPostNumbers()` on its
   provider: X while `DISABLE_X_ANALYTICS` is set (each read is paid for), TikTok
   and Google Business Profile. A platform without upstream's `postAnalytics` gets a general sentence.
 - Facebook: `ours/facebook/facebook.provider.ts` adds a post's views (times shown,
-  as for a reel; upstream has only the people reached), comments and shares, with
+  as for a reel), comments and shares, and calls upstream's "Impressions" what it is,
+  "Unique Impressions" (people reached), with
   the permission upstream's numbers already use. Everything that reads the same
   answer gets them too while this is on: "What worked" (comments and shares), the
   Statistics window, the public API and the assistants' statistics tool. LinkedIn
   Page and YouTube drop a 0 that isn't one (see their providers).
 - Sandbox numbers are made up. They show only while the business has no real
-  post, and the page says so.
+  channel, and the page says so.
 - A post that repeats is one row, with the numbers for the last time it went out.
+  If it also went out in the earlier period, nothing is compared.
 - "Up from" and "Down from" show only when, in both periods, we have that number
-  for at least 80% of the posts on the channels that give it.
+  for at least 80% of the posts of every channel that gives it. A post of the last
+  day without numbers doesn't count against it.
+- Before Pinterest is shown to customers: upstream reads only a Pin's last 89 days,
+  so an older Pin's numbers come out too low here.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -1615,6 +1620,26 @@ API: `GET /ours/post-results/status` and `GET /ours/post-results` (`days`, `sort
 Browser test: `E2E_POST_RESULTS=on pnpm exec playwright test post-results`, with the
 stack started with `OURS_POST_RESULTS=true`, `DISABLE_X_ANALYTICS=true` and
 `SANDBOX_CHANNEL_ENABLED=true`.
+
+**Before customers see it: one real Facebook post and one real Instagram post.** All of
+this comes from Meta's documents and stand-in answers; no real account was read. Use our
+own Page's and Instagram account's posts, at least a day old, with a few likes. It only
+reads, and changes nothing at Meta.
+
+1. While the page is still off, open each post in the live calendar and choose Statistics.
+   Instagram's views, likes, comments and shares should be the ones Instagram shows under
+   the post's insights. Facebook's reactions and clicks should match the Page's.
+2. The new Facebook request, once, in Meta's Graph API Explorer with our app and our Page
+   chosen: `GET /{page id}_{post id}/insights?metric=post_media_view,post_activity_by_action_type`.
+   It should give the post's views, and its comments and shares by name (`comment`,
+   `share`). An error, or no `post_media_view`, means every Facebook post would say "We
+   don't know" for views, comments and shares: fix `feedNumbers` first.
+3. If Facebook gives nothing at all, look at how many likes the Page has: Meta's reference
+   says insights are only for Pages with 100 or more. Then small Pages need their
+   numbers from the post itself (`shares` and the reactions' total) before this goes on.
+4. Switch it on, open Results in our own business straight away, and compare the same two
+   posts again, with a reel if there is one. If a number is wrong, set
+   `OURS_POST_RESULTS=false` and release again.
 
 ## How people find you: searches that matter (D1)
 

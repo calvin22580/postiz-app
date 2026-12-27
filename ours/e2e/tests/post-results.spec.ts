@@ -114,7 +114,7 @@ test('every post and channel, the best first, and never a made-up 0', async ({ p
   await addPost(org, instagram, 9, 'A quiet corner, a good book and a pot of tea.', { views: 1120, likes: 71, comments: 3, shares: 2 }, photo('mug-1'));
   await addPost(org, facebook, 12, 'Our cooked breakfast is now served until noon.', { views: 540, likes: 17, comments: 0, shares: 1, clicks: 12 }, photo('plate-1'));
   await addPost(org, x, 2, 'Fresh scones at 10.', null);
-  const waiting = await addPost(org, facebook, 1, 'Thank you for a lovely year. We’re back on 2 January.', null);
+  const waiting = await addPost(org, facebook, 0.1, 'Thank you for a lovely year. We’re back on 2 January.', null);
   await addPost(org, instagram, 35, 'Mince pies are here.', { views: 1510, likes: 88, comments: 9, shares: 5 });
   await addPost(org, facebook, 40, 'Our Christmas opening hours.', { views: 1210, likes: 31, comments: 4, shares: 8, clicks: 22 });
 

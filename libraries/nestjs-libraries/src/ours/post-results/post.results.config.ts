@@ -23,10 +23,10 @@ export const POSTS_MAX = 100;
 export const NOTHING_KNOWN: Numbers = { views: null, likes: null, comments: null, shares: null, clicks: null };
 
 // The labels upstream's providers give each number, the best match first. Only
-// one is taken, so a platform that reports both views and people reached, or
-// both shares and reposts, is never counted twice.
+// one is taken, so a platform that reports both shares and reposts is never
+// counted twice. Views are times seen: people reached is another number.
 const LABELS: Record<Metric, string[]> = {
-  views: ['views', 'plays', 'impressions', 'unique impressions', 'reach'],
+  views: ['views', 'plays', 'impressions'],
   likes: ['likes', 'reactions', 'favorites'],
   comments: ['comments', 'replies'],
   shares: ['shares', 'reposts', 'reblogs', 'boosts', 'retweets', 'recasts'],
@@ -80,8 +80,8 @@ export interface Total {
   beforeFrom: number | null;
 }
 
-// comparable: in both periods we have this number for nearly every post on the
-// channels that give it, so "up from 3" and "down from 90" never mean that the
+// comparable: in both periods we have this number for nearly every post of each
+// channel that gives it, so "up from 3" and "down from 90" never mean that the
 // rest just didn't answer
 export const COMPARABLE_FROM = 0.8;
 export const totalOf = (metric: Metric, now: Numbers[], before: Numbers[], comparable: boolean): Total => ({

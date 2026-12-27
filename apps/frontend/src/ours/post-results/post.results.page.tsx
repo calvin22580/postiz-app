@@ -94,7 +94,7 @@ const InShort: FC<{ data: PostResults }> = ({ data }) => {
   return (
     <section aria-label="In short" className="flex flex-col gap-[12px]">
       <dl className="grid grid-cols-3 gap-[12px] mobile:grid-cols-2">
-        <Tile name={p.value === 1 ? 'Post' : 'Posts'} value={p.value} before={p.before || null} testId="post-results-posts" />
+        <Tile name={p.value === 1 ? 'Post' : 'Posts'} value={p.value} before={p.repeated ? null : p.before || null} testId="post-results-posts" />
         {METRICS.map((metric) => {
           const total = totals[metric];
           return total ? (
@@ -108,7 +108,9 @@ const InShort: FC<{ data: PostResults }> = ({ data }) => {
         })}
       </dl>
       <p className="text-[13px] leading-[1.6] text-textItemBlur" data-testid="post-results-compared">
-        {p.before > 0
+        {p.repeated
+          ? `A repeating post counts once, with its latest numbers, so we can’t compare with the ${days} days before.`
+          : p.before > 0
           ? `Compared with the ${days} days before, ${daysBefore(data)}. Newer posts have had less time to be seen, so their numbers can still go up.`
           : `No posts went out in the ${days} days before, so there’s nothing to compare with yet.`}
       </p>

@@ -41,17 +41,18 @@ it('changes nothing while the page is off', async () => {
 it('adds views, comments and shares; an action nobody took is a 0', async () => {
   answers(actions({ comment: 3, like: 12 }));
   expect(readNumbers(await read())).toMatchObject({ views: 340, likes: 12, comments: 3, shares: 0 });
-  // what upstream reports stays as it is
-  expect((await read()).slice(0, 2)).toEqual(upstream);
+  // upstream's own number stays, named as the people it counts
+  expect((await read()).slice(0, 2)).toEqual([{ ...upstream[0], label: 'Unique Impressions' }, upstream[1]]);
 });
 
+// people reached is never read as views
 it.each([
   ['a refusal', { error: { message: 'no' } }],
   ['an empty answer', { data: [] }],
   ['a broken answer', null],
 ])('leaves them unknown after %s, and keeps the rest', async (_name, body) => {
   answers(body);
-  expect(readNumbers(await read())).toMatchObject({ views: 210, likes: 12, comments: null, shares: null });
+  expect(readNumbers(await read())).toMatchObject({ views: null, likes: 12, comments: null, shares: null });
 });
 
 it('asks nothing when Facebook reported nothing', async () => {

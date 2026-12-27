@@ -37,7 +37,7 @@ const post = (id: string, channelId: string, more = {}) => ({
 const page = (more: Partial<PostResults> = {}): PostResults => ({
   organizationId: 'o1', timezone: 'Europe/London', days: 30, from: '2026-11-28T00:00:00.000Z', to: '2026-12-27T13:00:00.000Z', sort: 'best', channel: null, simulated: false,
   channels: [channel('facebook'), channel('x', { noNumbers: 'X charges us.', totals: null })],
-  posts: { value: 3, before: 1, counted: 2 }, totals,
+  posts: { value: 3, before: 1, repeated: false, counted: 2 }, totals,
   list: [post('a', 'facebook', { likes: 1274, comments: 0 }), post('b', 'facebook'), post('c', 'x')],
   more: 0, checking: { left: 0, again: null }, ...more,
 });
@@ -66,9 +66,16 @@ it('says we don’t know, and keeps a real 0', () => {
 });
 
 it('says when there is nothing to compare with', () => {
-  state.answer = { data: page({ posts: { value: 3, before: 0, counted: 2 } }) };
+  state.answer = { data: page({ posts: { value: 3, before: 0, repeated: false, counted: 2 } }) };
   show();
   expect(screen.getByTestId('post-results-compared').textContent).toContain('nothing to compare with yet');
+  expect(screen.getByTestId('post-results-posts').textContent).toBe('Posts3');
+});
+
+it('compares nothing with a period a repeating post also went out in', () => {
+  state.answer = { data: page({ posts: { value: 3, before: 1, repeated: true, counted: 2 } }) };
+  show();
+  expect(screen.getByTestId('post-results-compared').textContent).toBe('A repeating post counts once, with its latest numbers, so we can’t compare with the 30 days before.');
   expect(screen.getByTestId('post-results-posts').textContent).toBe('Posts3');
 });
 
@@ -85,8 +92,8 @@ it('asks for another period, order, channel and more posts, from the top again',
 });
 
 it.each([
-  ['nothing connected', page({ channels: [], list: [], posts: { value: 0, before: 0, counted: 0 } }), 'Connect a channel first'],
-  ['nothing sent', page({ list: [], posts: { value: 0, before: 0, counted: 0 } }), 'Nothing went out in the last 30 days'],
+  ['nothing connected', page({ channels: [], list: [], posts: { value: 0, before: 0, repeated: false, counted: 0 } }), 'Connect a channel first'],
+  ['nothing sent', page({ list: [], posts: { value: 0, before: 0, repeated: false, counted: 0 } }), 'Nothing went out in the last 30 days'],
 ])('leads on with %s', (_name, data, words) => {
   state.answer = { data };
   show();

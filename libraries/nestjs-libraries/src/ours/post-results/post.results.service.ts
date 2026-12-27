@@ -130,9 +130,9 @@ export class PostResultsService {
     const results = new Map((await this._postResultsRepository.results(orgId, all.map((p) => p.id))).map((r) => [r.postId, r]));
 
     // Made-up Sandbox numbers never sit beside real ones: they show only
-    // while there is nothing real, and the whole answer says so.
+    // while no real channel is connected, and the whole answer says so.
     const isTest = (channelId: string) => channels.find((c) => c.id === channelId)?.providerIdentifier === SANDBOX_IDENTIFIER;
-    const simulated = all.length > 0 && all.every((p) => isTest(p.integrationId));
+    const simulated = all.length > 0 && channels.every((c) => isTest(c.id));
     const shownChannels = channels.filter((c) => isTest(c.id) === simulated);
     const channel = shownChannels.find((c) => c.id === asked)?.id ?? null;
     const reasons = new Map(shownChannels.map((c) => [c.id, this.noNumbers(c)]));
@@ -145,6 +145,16 @@ export class PostResultsService {
       const result = results.get(post.id);
       return result && result.releaseId === post.releaseId ? result : NOTHING_KNOWN;
     };
+    // a post that also went out in the period before: only its last time is
+    // kept, so that period can't be compared with
+    const repeated = (posts: Post[]) =>
+      posts.some((p) => {
+        if (!p.intervalInDays || p.at < from) return false;
+        const first = Math.max(earlier.getTime(), p.publishDate.getTime());
+        let time = p.at.getTime();
+        while (time >= from.getTime()) time -= p.intervalInDays * DAY;
+        return time >= first;
+      });
     const totals = (posts: Post[]) => {
       // posts that can have numbers at all
       const counted = posts.filter((p) => !reasons.get(p.integrationId));
@@ -153,10 +163,16 @@ export class PostResultsService {
       const comparable = (metric: Metric) => {
         const has = (p: Post) => numbersOf(p)[metric] !== null;
         const giving = new Set(counted.filter(has).map((p) => p.integrationId));
-        return [current, previous].every((period) => {
-          const expected = period.filter((p) => askable(p) && giving.has(p.integrationId));
-          return expected.filter(has).length >= expected.length * COMPARABLE_FROM;
-        });
+        return (
+          !repeated(posts) &&
+          [...giving].every((id) =>
+            [current, previous].every((period) => {
+              // a post of the last day may have no numbers yet, and little to add
+              const expected = period.filter((p) => p.integrationId === id && (has(p) || now.getTime() - p.at.getTime() >= DAY));
+              return expected.filter(has).length >= expected.length * COMPARABLE_FROM;
+            })
+          )
+        );
       };
       const viewsFrom = new Set(
         counted.filter((p) => numbersOf(p).views !== null).map((p) => shownChannels.find((c) => c.id === p.integrationId)!.providerIdentifier)
@@ -207,6 +223,8 @@ export class PostResultsService {
       posts: {
         value: list.length,
         before: picked.filter((p) => p.at < from).length,
+        // a repeating post went out then too, so there is no comparison
+        repeated: repeated(picked),
         // posts on channels that can report numbers
         counted: list.filter((p) => !reasons.get(p.integrationId)).length,
       },
@@ -280,6 +298,14 @@ export class PostResultsService {
           (resultOf(a)?.checkedAt.getTime() ?? 0) - (resultOf(b)?.checkedAt.getTime() ?? 0) ||
           b.at.getTime() - a.at.getTime()
       );
+    // the channels take turns, so a busy one can't keep the others waiting
+    const taken = new Map<string, number>();
+    const turns = due.map((post) => {
+      const turn = taken.get(post.integrationId) || 0;
+      taken.set(post.integrationId, turn + 1);
+      return { post, turn };
+    });
+    const next = turns.sort((a, b) => a.turn - b.turn).slice(0, MAX_CHECKS).map(({ post }) => post);
     const left = asked.filter((p) => !resultOf(p)).length;
     let round = this._rounds.get(orgId);
     const age = round ? now.getTime() - round.startedAt : Infinity;
@@ -287,7 +313,7 @@ export class PostResultsService {
       const started = { startedAt: now.getTime(), running: true };
       this._rounds.set(orgId, started);
       round = started;
-      this.collect(orgId, due.slice(0, MAX_CHECKS))
+      this.collect(orgId, next)
         .catch((e) => {
           this._logger.error(`Could not check post numbers for org=${orgId}: ${(e as Error)?.message}`);
         })

@@ -26,7 +26,8 @@ export class OursFacebookProvider extends FacebookProvider {
     const today = dayjs().format('YYYY-MM-DD');
     const more = (label: string, total: number) => ({ label, percentageChange: 0, data: [{ total: String(total), date: today }] });
     return [
-      ...reported,
+      // named as what it is, people reached, so it is never read as views
+      ...reported.map((metric) => (metric.label === 'Impressions' ? { ...metric, label: 'Unique Impressions' } : metric)),
       ...(typeof views === 'number' ? [more('Views', views)] : []),
       // Facebook leaves out an action nobody took
       ...(actions ? [more('Comments', Number(actions.comment) || 0), more('Shares', Number(actions.share) || 0)] : []),
