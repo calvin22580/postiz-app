@@ -30,18 +30,20 @@ export const comparisons = [
 ];
 
 // HMRC's monthly rates for January 2027, to £1.
-export const RATES = { $: 1.2757, '€': 1.1944 };
+export const RATES = { $: 1.2757, '€': 1.1944, '£': 1 };
 const VAT = 1.2;
 export const inPounds = (currency, amount) => '£' + Math.round((amount / RATES[currency]) * VAT);
 
 // List prices before tax, per month. `yearly` is the monthly price when you pay for a year.
+// Hootsuite shows UK visitors pounds. We could only open its dollar page, so its yearly
+// price is the one a UK comparison read there, and the monthly one is still in dollars.
 export const prices = [
   { tool: 'Buffer Essentials', covers: '2 accounts', currency: '$', monthly: 12, yearly: 10 },
   { tool: 'Buffer Essentials', covers: '3 accounts', currency: '$', monthly: 18, yearly: 15 },
   { tool: 'Buffer Essentials', covers: '5 accounts', currency: '$', monthly: 30, yearly: 25 },
   { tool: 'Later Starter', covers: '1 account on each of 8 networks, without X or Google Business Profile', currency: '$', monthly: 25, yearly: 18.75 },
   { tool: 'Metricool Starter', covers: 'Up to 5 brands, with 1 account per network in each. X costs extra', currency: '€', monthly: 20, yearly: 16 },
-  { tool: 'Hootsuite Essentials', covers: '5 accounts', currency: '$', monthly: 99, yearly: 69 },
+  { tool: 'Hootsuite Essentials', covers: '5 accounts', currency: '$', monthly: 99, yearly: 59, yearlyCurrency: '£' },
 ];
 const listed = ({ currency }, amount) => `${inPounds(currency, amount)} (${currency}${Number.isInteger(amount) ? amount : amount.toFixed(2)} before VAT)`;
 
@@ -50,6 +52,7 @@ const SOURCES = {
   bufferPricing: ['Buffer pricing', 'https://buffer.com/pricing'],
   bufferVat: ['Buffer on VAT and currency', 'https://support.buffer.com/articles/why-was-i-charged-that-your-bill-taxes-and-vat-explained-YMilE1mo8m'],
   hootsuite: ['Hootsuite plans', 'https://www.hootsuite.com/en-gb/plans'],
+  hootsuiteUk: ['Hootsuite’s UK price, seen on 22/12/2026 (Postra)', 'https://postra.co.uk/postra-vs-hootsuite/'],
   later: ['Later pricing', 'https://later.com/pricing/'],
   laterFree: ['Later’s plans, including Free', 'https://help.later.com/en/articles/14691969'],
   metricool: ['Metricool pricing', 'https://metricool.com/pricing/'],
@@ -212,10 +215,10 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
         <p>The smallest paid plan from each, for one person, per month. The pound prices include 20% VAT where the tool adds tax.</p>
       </div>
       ${table(esc, 'Monthly prices in pounds, including VAT', ['Tool and plan', 'Covers', 'Paying monthly', 'Paying for a year'], [
-        ...prices.map((p) => [p.tool, p.covers, listed(p, p.monthly), listed(p, p.yearly)]),
+        ...prices.map((p) => [p.tool, p.covers, listed(p, p.monthly), listed({ currency: p.yearlyCurrency || p.currency }, p.yearly)]),
         ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, allPlans ? `£${Math.round(tiers[0][3].slice(1) / 12)} (${tiers[0][3]} once a year, no VAT added)` : 'No yearly plan'],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hmrc])}. We used HMRC’s January 2027 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Your bank’s rate will differ and it may add a fee.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hootsuiteUk, SOURCES.hmrc])}. We used HMRC’s January 2027 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Hootsuite shows UK visitors its prices in pounds, but we could only open the dollar page. Its yearly price here is the one another UK tool, Postra, saw in December. Its monthly price is converted from dollars, so check it on Hootsuite’s site. Your bank’s rate will differ and it may add a fee.</p>
       <p class="fine">Publer is worth a look too. Its Professional plan starts at $5 a month before VAT for one account. The price for more is set by a selector on its site that we couldn’t read, so it isn’t in the table. Source: ${sourceList(esc, [SOURCES.publerPricing, SOURCES.publerVat])}.</p>
     </div>
   </section>
@@ -274,7 +277,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
 
   ${faq(esc, [
     ['What is the cheapest alternative to Hootsuite?', 'Free, if Meta Business Suite or a free plan from Buffer or Metricool covers your accounts. Of the paid plans we priced, Buffer Essentials costs least for two accounts.'],
-    ['How much does Hootsuite cost in the UK?', `Its smallest plan, Essentials, is $99 a month before tax, or $69 a month if you pay for a year. With VAT that’s about ${inPounds('$', 99)} or ${inPounds('$', 69)} a month, at January 2027 rates.`],
+    ['How much does Hootsuite cost in the UK?', `Its smallest plan, Essentials, was £59 a month before VAT for UK visitors on 22/12/2026, if you pay for a year. That’s about ${inPounds('£', 59)} with VAT. Paying month by month costs more: the list price is $99, or about ${inPounds('$', 99)} with VAT at January 2027 rates.`],
     ['Does Buffer charge VAT in the UK?', 'Yes, unless you enter a VAT number at checkout. It bills in US dollars, so the amount in pounds changes with the exchange rate.'],
   ])}`,
   };
@@ -460,14 +463,14 @@ function aiToolsPage(esc, { hubPath, price, allPlans }) {
         <p>You’ll be giving a tool access to your accounts, so look up who runs it. Several of these companies are new. So is ours, set up in October 2026.</p>
       </div>
       ${table(esc, 'Who runs each tool and whether you approve posts', ['Tool', 'Run by', 'Do you approve each post?'], [
-        ['Postra', 'B K Company, a UK partnership in London', 'Its terms say you must check what the AI writes. We didn’t find an approval step described'],
+        ['Postra', 'B K Company, a UK partnership in London', 'You can send a link for someone to see and approve a post. Its terms say you must check what the AI writes. We didn’t find whether a post can go out without a yes'],
         ['Venuesmith', 'Rivoro Studio Ltd, company 17226090, set up in May 2026', 'Yes, unless you switch on auto-approve'],
         ['Meet Meg', 'Its terms, privacy and pricing pages don’t name a company', 'Yes'],
         ['Ready Pip', 'Ready Pip Ltd, company 17265908, set up in June 2026', 'Yes'],
         ['Mitch', 'Getmitch.ai LLC, under the law of Colorado in the US', 'Yes'],
         ['Pip Social', 'FortitudeOS Ltd, company 17347903, set up in July 2026', 'Yes'],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [AI_SOURCES.postraTerms, AI_SOURCES.venuesmith, AI_SOURCES.venuesmithTerms, AI_SOURCES.megHow, AI_SOURCES.megTerms, AI_SOURCES.readyPipTerms, AI_SOURCES.mitchTerms, AI_SOURCES.mitch, AI_SOURCES.pipTerms])}. The dates come from Companies House: ${sourceList(esc, [['Rivoro Studio', COMPANIES_HOUSE + '17226090'], ['Ready Pip', COMPANIES_HOUSE + '17265908'], ['FortitudeOS', COMPANIES_HOUSE + '17347903']])}. You can look up any UK company there by its number.</p>
+      <p class="fine">Sources: ${sourceList(esc, [AI_SOURCES.postraPlans, AI_SOURCES.postraTerms, AI_SOURCES.venuesmith, AI_SOURCES.venuesmithTerms, AI_SOURCES.megHow, AI_SOURCES.megTerms, AI_SOURCES.readyPipTerms, AI_SOURCES.mitchTerms, AI_SOURCES.mitch, AI_SOURCES.pipTerms])}. The dates come from Companies House: ${sourceList(esc, [['Rivoro Studio', COMPANIES_HOUSE + '17226090'], ['Ready Pip', COMPANIES_HOUSE + '17265908'], ['FortitudeOS', COMPANIES_HOUSE + '17347903']])}. You can look up any UK company there by its number.</p>
     </div>
   </section>
 

@@ -25,6 +25,8 @@
     if (!typed || typed.startsWith('@')) return null;
     try {
       const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(typed) ? typed : 'https://' + typed);
+      // facebook.com on its own opens Facebook, not a business.
+      if (/(^|\.)(facebook|instagram)\.com$/.test(url.hostname) && url.pathname === '/') return null;
       return /^https?:$/.test(url.protocol) && url.hostname.includes('.') && !url.username ? url.href : null;
     } catch {
       return null;

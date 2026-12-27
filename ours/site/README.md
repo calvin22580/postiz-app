@@ -314,7 +314,7 @@ live in `pages/basics.mjs` (the first three), `howtos.mjs`, `facebook.mjs` and
   picture in the browser and never uploads it. Meta publishes figures for
   adverts only.
 
-Update `BASICS_CHECKED`, `HOWTOS_CHECKED`, `FACEBOOK_CHECKED` or `REVIEWS_CHECKED`, and `lastModified()`, when the
+Update `BASICS_CHECKED`, `SCHEDULE_CHECKED`, `TIMES_CHECKED`, `HOWTOS_CHECKED`, `FACEBOOK_CHECKED` or `REVIEWS_CHECKED`, and `lastModified()`, when the
 facts are checked again.
 
 Four comparison guides sit beside them (words in `pages/compare.mjs`): free

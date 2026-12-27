@@ -51,11 +51,12 @@ it('dates every comparison, says whose site it is and links a source under each 
 });
 
 it('works out the pound prices from the list prices, with VAT', () => {
-  expect(inPounds('$', 69)).toBe('£65');
+  expect(inPounds('$', 99)).toBe('£93');
+  expect(inPounds('£', 59)).toBe('£71');
   expect(inPounds('€', 20)).toBe('£20');
   const pounds = (tool: string, covers: string, when: 'monthly' | 'yearly') => {
     const row = prices.find((p) => p.tool.startsWith(tool) && p.covers.startsWith(covers))!;
-    return Number(inPounds(row.currency, row[when]!).slice(1));
+    return Number(inPounds((when === 'yearly' && row.yearlyCurrency) || row.currency, row[when]!).slice(1));
   };
   // What the page says in words: Buffer least for two accounts, and less than our £29 for five.
   const others = [pounds('Later', '1', 'yearly'), pounds('Metricool', 'Up', 'yearly')];
@@ -63,7 +64,7 @@ it('works out the pound prices from the list prices, with VAT', () => {
   expect(Math.max(...others)).toBeLessThan(pounds('Buffer', '5', 'yearly'));
   expect(pounds('Buffer', '5', 'monthly')).toBeLessThan(29);
   expect(pounds('Hootsuite', '5', 'yearly')).toBeGreaterThan(29);
-  expect(html(PRICES_PATH).querySelector('#prices table')!.textContent).toContain('£93 ($99 before VAT)£65 ($69 before VAT)');
+  expect(html(PRICES_PATH).querySelector('#prices table')!.textContent).toContain('£93 ($99 before VAT)£71 (£59 before VAT)');
 });
 
 it('gives our price and the automatic charge, and says what we can’t do', () => {

@@ -15,6 +15,8 @@
 
 export const BASICS_PATH = '/guides/';
 export const BASICS_CHECKED = '21/12/2026';
+export const SCHEDULE_CHECKED = '24/12/2026';
+export const TIMES_CHECKED = '27/12/2026';
 export const CALENDAR_PATH = BASICS_PATH + 'uk-social-media-calendar/';
 export const SCHEDULE_PATH = BASICS_PATH + 'schedule-facebook-and-instagram-posts/';
 export const TIMES_PATH = BASICS_PATH + 'best-time-to-post-uk/';
@@ -367,7 +369,7 @@ function schedulePage(esc, { accountsPath, access, compared }) {
       lede: 'Yes, you can schedule posts on both for free. Use Meta Business Suite for a Facebook Page and Instagram together, or the Instagram app for Instagram alone.',
       ctas: `<a class="btn btn-butter" href="#business-suite">Show me the steps</a>
         <a class="btn btn-ghost" href="#compare">Compare the options</a>`,
-      small: 'Steps and limits checked on 24/12/2026. Meta moves its menus often.',
+      small: `Steps and limits checked on ${SCHEDULE_CHECKED}. Meta moves its menus often.`,
     })}`,
     panel: `<figure class="single planned">
         <figcaption>One post, two accounts<small>Drawing with a made-up café</small></figcaption>
@@ -494,7 +496,7 @@ const squares = (rows, from, length) => {
         }).join('')}`).join('\n          ')}
       </div>`;
 };
-// The hours most of the studies share on one day, in words.
+// The hours most of the studies share on one day, in words, or the UK study's when it disagrees.
 const agreed = ([, ...studies]) => {
   const votes = Array.from({ length: 24 }, (_, hour) => studies.filter((cell) => hours(cell).includes(hour)).length);
   const most = Math.max(...votes);
@@ -506,7 +508,8 @@ const agreed = ([, ...studies]) => {
     return to - from > 1 ? `${spoken(from)} to ${spoken(to)}` : spoken(from);
   });
   const uk = best.some((hour) => hours(studies[0]).includes(hour));
-  return `${spells.join(' or ')} | ${most === 3 ? 'All three studies agree' : uk ? 'Two of three, with the UK one' : `The two worldwide studies. The UK one says ${studies[0]}`}`;
+  if (!uk) return `${studies[0]} | The UK study. The two worldwide ones share ${spells.join(' or ')}`;
+  return `${spells.join(' or ')} | ${most === 3 ? 'All three studies agree' : 'Two of three, with the UK one'}`;
 };
 const chart = (esc, name, rows) => {
   return `<figure class="heat">
@@ -548,7 +551,7 @@ function timesPage(esc, { hubPath }) {
       lede: 'For Instagram, start with Monday to Wednesday between 5pm and 7pm. For Facebook, test 8am to 9am against 4pm to 6pm, because the big studies don’t agree. Then let your own customers settle it.',
       ctas: `<a class="btn btn-butter" href="#days">See the times by day</a>
         <a class="btn btn-ghost" href="#test">Find your own time</a>`,
-      small: 'Studies checked on 27/12/2026.',
+      small: `Studies checked on ${TIMES_CHECKED}.`,
     })}`,
     panel: answers(esc, [
       ['Instagram', '5pm to 7pm', 'Monday to Wednesday', 'instagram'],
@@ -562,7 +565,7 @@ function timesPage(esc, { hubPath }) {
     <div class="wrap">
       <div class="section-head">
         <h2>The best time <span class="hl">each day</span></h2>
-        <p>The hours that most of three big studies share, in UK time. Where no two agree, we’ve given the one study that looks at the UK alone.</p>
+        <p>The hours that most of three big studies share, in UK time. If those don’t include the one study that looks at the UK alone, we’ve given the UK times first.</p>
       </div>
       ${table(esc, 'Best time to post on Instagram and Facebook, by day of the week', ['Day', 'Instagram', 'Facebook'], INSTAGRAM.map((row, day) => [row[0], agreed(row), agreed(FACEBOOK[day])]), ' fit')}
     </div>
@@ -591,7 +594,7 @@ function timesPage(esc, { hubPath }) {
         ['Buffer, Facebook', 'https://buffer.com/resources/best-time-to-post-on-facebook/'],
         ['Hootsuite, Instagram', 'https://blog.hootsuite.com/best-time-to-post-on-instagram'],
         ['Hootsuite, Facebook', 'https://blog.hootsuite.com/best-time-to-post-on-facebook/'],
-      ])}. Buffer and Hootsuite adjust their times so they apply in your local time. Sprout Social lists GMT and suggests BST in summer, so use the time on your clock. Each study has its own mix of businesses, so yours may differ.</p>
+      ])}. Buffer’s and Hootsuite’s figures are worldwide averages, adjusted so they apply in your local time. Sprout Social lists GMT and suggests BST in summer, so use the time on your clock. Each study has its own mix of businesses, so yours may differ.</p>
     </div>
   </section>
 

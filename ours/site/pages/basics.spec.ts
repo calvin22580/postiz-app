@@ -125,7 +125,7 @@ it('names the studies it quotes and says who can use Kanosena', () => {
   const day = (name: string) => [...times.querySelectorAll('#days tbody tr')].find((row) => row.querySelector('th')!.textContent === name)!.textContent;
   expect(day('Monday')).toContain('6pm to 9pm All three studies agree');
   expect(day('Thursday')).toContain('5pm to 10pm The UK study. No two agree');
-  expect(day('Sunday')).toContain('8am The two worldwide studies. The UK one says 5pm to 7pm');
+  expect(day('Sunday')).toContain('5pm to 7pm The UK study. The two worldwide ones share 8am');
   const pitch = html(SCHEDULE_PATH).querySelector('#kanosena')!.textContent;
   expect(pitch).toMatch(new RegExp(`${TRIAL_DAYS}-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page.*You need a card`));
   expect(pitch).toContain('which accounts you can connect');
