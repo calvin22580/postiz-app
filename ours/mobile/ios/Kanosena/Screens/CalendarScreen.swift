@@ -76,7 +76,8 @@ struct CalendarScreen: View {
     private var strip: some View {
         VStack(spacing: 8) {
             HStack {
-                Text(when.month(model.calendarDay)).font(.ui(.headline, .semibold)).accessibilityAddTraits(.isHeader)
+                Text(when.month(model.calendarDay)).font(.ui(.headline, .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
                 Spacer()
                 arrow("chevron.left", showsMonth ? "Previous month" : "Previous week", -1)
                 arrow("chevron.right", showsMonth ? "Next month" : "Next week", 1)
