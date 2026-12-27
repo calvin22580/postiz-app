@@ -661,6 +661,30 @@ describe('reading a website after starting from the owner’s details and concur
   });
 });
 
+// Business learning read the website already, so the profile uses its pages.
+describe('a profile from pages that were already read', () => {
+  const url = new URL(`${FIXTURE_ORIGIN}/`);
+  const readPages = async () =>
+    (await new WebsiteCrawler().crawl(url, { allowPrivate: true, fetchImpl: fixtureFetch })).pages;
+
+  it('fills in an empty profile, reading nothing and using no allowance', async () => {
+    const { table, crawler, plans, service } = setup();
+    await service.buildFromPages('org-1', url, await readPages());
+    expect(stored(table)).toMatchObject({ organizationId: 'org-1', status: 'READY', websiteUrl: url.toString() });
+    expect(values(stored(table).fields.services).length).toBeGreaterThan(0);
+    expect(crawler.crawl).not.toHaveBeenCalled();
+    expect(plans.claim).not.toHaveBeenCalled();
+  });
+
+  it('leaves a profile the owner already has alone', async () => {
+    const { table, service } = setup();
+    await service.startFromOwner('org-1', 'Example Workshop', 'Chair repairs', await contextFor(service));
+    const before = structuredClone(stored(table));
+    await service.buildFromPages('org-1', url, await readPages());
+    expect(stored(table)).toEqual(before);
+  });
+});
+
 describe('a profile from the owner’s details in the weekly posts', () => {
   it('has enough for a first week, and the writer uses the owner’s words', async () => {
     const { service } = setup();

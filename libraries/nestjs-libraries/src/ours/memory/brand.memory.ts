@@ -28,7 +28,21 @@ export const MAX_EVIDENCE = 20;
 export const SIGNAL_REF_LENGTH = 8;
 
 export type LessonStatus = 'tentative' | 'active' | 'retired';
-export type LessonSource = 'keeper' | 'owner';
+// website: a starting lesson from how the owner's website is written
+// (business learning), before there are any owner actions to learn from
+export type LessonSource = 'keeper' | 'website' | 'owner';
+
+// A starting lesson counts as two owner actions, so it is in use from the
+// first week; one action against it puts it on hold, two retire it.
+const STARTING_WEIGHT = 2;
+
+// What business learning found, with the passages that show it (no address
+// for a post the owner pasted in).
+export interface StartingLesson {
+  folder: MemoryFolder;
+  lesson: string;
+  examples: { url?: string; quote: string }[];
+}
 
 export interface Lesson {
   path: string;
@@ -40,8 +54,8 @@ export interface Lesson {
 
 // Our code decides a lesson's status from its evidence, not the keeper: one
 // owner action is a hunch, two agreeing ones make a lesson.
-export const lessonStatus = (l: Pick<Lesson, 'evidence' | 'against'>): LessonStatus => {
-  const score = new Set(l.evidence).size - new Set(l.against).size;
+export const lessonStatus = (l: Pick<Lesson, 'evidence' | 'against'> & { source?: LessonSource }): LessonStatus => {
+  const score = (l.source === 'website' ? STARTING_WEIGHT : 0) + new Set(l.evidence).size - new Set(l.against).size;
   return score >= 2 ? 'active' : score === 1 ? 'tentative' : 'retired';
 };
 
@@ -65,6 +79,10 @@ export const parseMemoryPath = (
   return FILE.test(parts[3]) ? { kind: 'file', folder } : null;
 };
 
+// A lesson's words as part of its file name.
+export const lessonSlug = (lesson: string) =>
+  lesson.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'lesson';
+
 // The file the keeper reads and writes. The status line is ours: shown so the
 // keeper knows which lessons are in use, ignored when it writes the file back.
 export const formatLessonFile = (l: Lesson) =>
@@ -72,7 +90,13 @@ export const formatLessonFile = (l: Lesson) =>
     `lesson: ${l.lesson}`,
     `evidence: ${l.evidence.join(', ')}`,
     `against: ${l.against.join(', ')}`,
-    `status: ${lessonStatus(l)}${l.source === 'owner' ? ', written by the owner' : ''} (set by Kanosena; you can't change this line)`,
+    `status: ${lessonStatus(l)}${
+      l.source === 'owner'
+        ? ', written by the owner'
+        : l.source === 'website'
+        ? ", a starting lesson from the owner's website: keep its wording and add the ids of owner actions that agree with it or go against it"
+        : ''
+    } (set by Kanosena; you can't change this line)`,
   ].join('\n');
 
 // words a model writes for "no ids" instead of leaving the line empty
@@ -152,7 +176,8 @@ export const lessonProblems = (lesson: string, folder: MemoryFolder) => {
   return problems;
 };
 
-const words = (s: string) =>
+// The words of a sentence that say something, to tell how alike two are.
+export const wordsOf = (s: string) =>
   new Set(
     s
       .toLowerCase()
@@ -163,8 +188,8 @@ const words = (s: string) =>
 
 // Nearly the same lesson: most of the words in common.
 export const similarLessons = (a: string, b: string) => {
-  const wa = words(a);
-  const wb = words(b);
+  const wa = wordsOf(a);
+  const wb = wordsOf(b);
   if (!wa.size || !wb.size) return false;
   const shared = [...wa].filter((w) => wb.has(w)).length;
   return shared / Math.min(wa.size, wb.size) >= 0.7;

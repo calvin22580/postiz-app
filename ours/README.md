@@ -33,6 +33,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
 | `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `hands-off-month.md`, `assistant-directories.md` | AI writing, its cost, a month of posts at a time, and the assistant connector listings. |
+| `ours/docs/business-learning.md` | Reading a new owner's whole website and learning from it: how it works, settings, switching on. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
 
 ## Merging an upstream release
@@ -706,6 +707,8 @@ allowance, AI or trial, and every field editable on the profile afterwards.
 | `OURS_AI_MODEL` | backend | `claude-opus-5-5` |
 | `OURS_CRAWLER_ALLOW_PRIVATE` | backend: lets the crawler read localhost (dev and browser tests only, never in production) | off |
 
+
+**Business learning (off by default).** With `OURS_BUSINESS_LEARNING=true`, "What we've learned" (`/learned`) reads the owner's whole website and blog, with their say-so, and shows the facts and the voice it learned for them to check. Posts use a fact only after the owner's yes. Settings and switching on: `ours/docs/business-learning.md`.
 
 ## Weekly posts (captions)
 
@@ -1638,8 +1641,9 @@ Upstream only marks a deleted account's organisation and a disconnected
 channel as deleted. Ours then erases the data, so the data deletion page is true:
 
 - **Account deleted** (Settings > Global Settings > Delete Account): our
-  business profile, captions, weeks, brand kit, UK date choices, post
-  results, owner signals and first-week progress and answers are deleted; upstream's post text, comments, signatures, sets,
+  business profile, what we learned about the business, captions, weeks, brand
+  kit, UK date choices, post results, owner signals and first-week progress and
+  answers are deleted; upstream's post text, comments, signatures, sets,
   webhooks, auto-post feeds, plugs, error logs and notifications are deleted or
   emptied; uploaded files and approved graphics are removed from storage; stored
   third-party keys and app tokens are hashed or cleared; the organisation is

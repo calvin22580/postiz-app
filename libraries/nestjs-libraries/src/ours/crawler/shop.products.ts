@@ -1,0 +1,42 @@
+// OURS: the products of a shop on Shopify, from the list each of those shops
+// publishes itself (/products.json). That is one request instead of one for
+// every product, which such shops often turn readers away from (HTTP 429).
+// Only used when reading a whole site (WebsiteCrawler.crawlSite).
+export const SHOP_PRODUCTS = '/products.json?limit=100';
+
+interface ListedProduct {
+  title?: unknown;
+  handle?: unknown;
+  body_html?: unknown;
+  variants?: { price?: unknown }[];
+}
+
+const escaped = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+// Every listed product as a small page of its own, by its path. The list
+// doesn't say what money its prices are in, so without a currency they are
+// left out. Untrusted like any other page, so it is cleaned like one.
+export const productPages = (json: string, currency?: string) => {
+  const pages = new Map<string, string>();
+  let products: ListedProduct[] = [];
+  try {
+    const listed = JSON.parse(json)?.products;
+    if (Array.isArray(listed)) products = listed;
+  } catch {
+    // not a list after all: its pages are read one by one
+  }
+  const money = (amount: number) =>
+    new Intl.NumberFormat(process.env.NEXT_PUBLIC_DEFAULT_LOCALE || 'en-GB', { style: 'currency', currency }).format(amount);
+  for (const p of products) {
+    if (typeof p?.title !== 'string' || typeof p.handle !== 'string' || !/^[\p{L}\p{N}_-]+$/u.test(p.handle)) continue;
+    const prices = (Array.isArray(p.variants) ? p.variants : []).map((v) => Number(v?.price)).filter((n) => n > 0);
+    const [least, most] = [Math.min(...prices), Math.max(...prices)];
+    const price = !currency || !prices.length ? '' : least === most ? money(least) : `${money(least)} to ${money(most)}`;
+    const title = escaped(p.title);
+    pages.set(
+      `/products/${p.handle.toLowerCase()}`,
+      `<title>${title}</title><h1>${title}</h1><p>${price}</p>${typeof p.body_html === 'string' ? p.body_html : ''}`
+    );
+  }
+  return pages;
+};

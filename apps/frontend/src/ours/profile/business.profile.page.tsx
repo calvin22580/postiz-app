@@ -22,10 +22,12 @@ import {
   useBusinessProfile,
 } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import {
+  hostOf,
   ProfileFieldCard,
   SaveProblemNotice,
 } from '@gitroom/frontend/ours/profile/profile.field';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
+import { LearningLink } from '@gitroom/frontend/ours/learning/learning.section';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 import type { ProfileFieldKey } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 
@@ -67,14 +69,6 @@ const GROUPS: {
     ],
   },
 ];
-
-const hostOf = (url: string) => {
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return url;
-  }
-};
 
 // Any earlier saved details on a profile: even partial details or crawled
 // pages are recovered unchanged via KeepSaved, never replaced manually.
@@ -522,6 +516,7 @@ const SetupView: FC<{
           </Link>
         )}
       </div>
+      <LearningLink />
       {saved && <KeepSaved opened={opened} writes={writes} />}
       {covers.websiteReads && (
         <StartForm
@@ -634,6 +629,7 @@ const ReadyView: FC<{
           </button>
         )}
       </div>
+      <LearningLink />
       {covers.websiteReads && !read && websiteOpened && (
         <div
           id="ours-add-website"

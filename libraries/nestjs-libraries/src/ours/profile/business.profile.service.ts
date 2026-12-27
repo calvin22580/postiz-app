@@ -14,6 +14,7 @@ import {
 import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import {
+  CrawledPage,
   CrawlError,
   WebsiteCrawler,
 } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
@@ -272,6 +273,22 @@ export class BusinessProfileService {
     return this.answer(orgId, started);
   }
 
+  // Business learning: a first profile from pages a deeper read of the same
+  // website already has. It is part of that read, so it takes nothing more
+  // from the allowance. A profile that is there already stays as it is.
+  async buildFromPages(orgId: string, url: URL, pages: CrawledPage[]) {
+    const current = await this._businessProfileRepository.getProfile(orgId);
+    if (
+      current &&
+      (current.status !== OursProfileStatus.FAILED || hasPriorDetails(this.asFields(current.fields), current.pages))
+    ) {
+      return;
+    }
+    const started = await this._businessProfileRepository.startBuild(orgId, url.toString(), current);
+    if (!started) return;
+    await this.runBuild(orgId, url, null, undefined, undefined, started.buildStartedAt, pages);
+  }
+
   async runBuild(
     orgId: string,
     url: URL,
@@ -279,7 +296,9 @@ export class BusinessProfileService {
     extractor?: ProfileExtractor,
     ticket?: UsageTicket,
     // when this read started: only this read may write its progress and result
-    startedAt?: Date | null
+    startedAt?: Date | null,
+    // pages already read (business learning), instead of reading them now
+    pages?: CrawledPage[]
   ) {
     const progress = async (
       status: OursProfileStatus,
@@ -297,9 +316,11 @@ export class BusinessProfileService {
     };
     try {
       extractor ??= createProfileExtractor();
-      const crawl = await this._websiteCrawler.crawl(url, {
-        onProgress: (p) => progress(OursProfileStatus.CRAWLING, { ...p }),
-      });
+      const crawl = pages
+        ? { pages }
+        : await this._websiteCrawler.crawl(url, {
+            onProgress: (p) => progress(OursProfileStatus.CRAWLING, { ...p }),
+          });
 
       // checked before any AI is used
       await progress(OursProfileStatus.EXTRACTING, {

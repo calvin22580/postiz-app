@@ -27,6 +27,7 @@ import {
 import { CaptionCheckerError } from '@gitroom/nestjs-libraries/ours/captions/checkers/caption.checker';
 import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.service';
+import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { RejectReason } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import {
@@ -144,8 +145,16 @@ export class BlogPostService {
     private _aiUsageService: AiUsageService,
     private _planService: PlanService,
     private _brandSignalService: BrandSignalService,
-    private _brandMemoryService: BrandMemoryService
+    private _brandMemoryService: BrandMemoryService,
+    private _businessFactService?: BusinessFactService
   ) {}
+
+  // The profile's facts and, with business learning, what the owner confirmed
+  // or turned down. A blog post stays up, so nothing that ends.
+  private async factsFor(orgId: string, fields: ProfileFields) {
+    const facts = factsFromProfile(fields);
+    return (await this._businessFactService?.forPosts(orgId, facts, null)) ?? facts;
+  }
 
   private assertOn() {
     if (!blogPostsOn()) {
@@ -170,7 +179,7 @@ export class BlogPostService {
       this._businessProfileService.getProfile(orgId),
       this._planService.allowance(orgId, 'blogPosts'),
     ]);
-    const profileFacts = profile?.fields ? factsFromProfile(profile.fields as ProfileFields) : [];
+    const profileFacts = profile?.fields ? await this.factsFor(orgId, profile.fields as ProfileFields) : [];
     // the answer is offered again only to try once more: when this month's
     // latest post with it failed or was rejected. Once a post told the news,
     // the next one starts from a blank question.
@@ -202,7 +211,7 @@ export class BlogPostService {
       throw new HttpException('Set up your business profile first, so we know what to write about.', 400);
     }
     const fields = profile.fields as ProfileFields;
-    const facts = factsFromProfile(fields);
+    const facts = await this.factsFor(orgId, fields);
     if (!hasEnoughToWrite(facts)) {
       throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
     }
@@ -403,7 +412,7 @@ export class BlogPostService {
       throw new HttpException('Your business profile is being updated. Try again when it is ready.', 400);
     }
     const fields = profile.fields as ProfileFields;
-    const facts = [...factsFromProfile(fields), ...newsFacts(post.news)];
+    const facts = [...(await this.factsFor(orgId, fields)), ...newsFacts(post.news)];
     const ticket = await this._planService.claim(orgId, 'rewrites');
     // Local plans count billed attempts. A sandbox hold pays only for a
     // saved version, including when the writer or the approval race fails.

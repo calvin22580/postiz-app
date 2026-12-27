@@ -18,6 +18,12 @@ export type LegalFacts = {
   // Paid plans are on sale. While false, the terms say paid plans are not
   // available yet. Turn on together with live sales, never before.
   paidPlans: boolean;
+  // We read a new owner's whole website and blog, with their say-so, to learn
+  // facts about the business and how they write. While false, the pages don't
+  // mention it. Turn on before it (ours/docs/business-learning.md).
+  businessLearning: boolean;
+  // Firecrawl opens some of those pages for us. Turn on before it.
+  firecrawl: boolean;
   // The bigger plans and paying by the year are on sale (OURS_BIGGER_PLANS).
   // While false, the terms only describe one plan paid by the month. Turn on
   // before the switch, never after.
@@ -56,6 +62,11 @@ export const legalFacts = (
   paidPlans:
     (env.NEXT_PUBLIC_LEGAL_PAID_PLANS || String(defaults.paidPlans)) ===
     'true',
+  businessLearning:
+    (env.NEXT_PUBLIC_LEGAL_BUSINESS_LEARNING ||
+      String(defaults.businessLearning)) === 'true',
+  firecrawl:
+    (env.NEXT_PUBLIC_LEGAL_FIRECRAWL || String(defaults.firecrawl)) === 'true',
   biggerPlans:
     (env.NEXT_PUBLIC_LEGAL_BIGGER_PLANS || String(defaults.biggerPlans)) ===
     'true',

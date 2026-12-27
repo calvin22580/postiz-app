@@ -7,6 +7,7 @@ import {
 } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import {
   CAPTION_PLATFORMS,
+  CaptionFact,
   CaptionPlatform,
   captionTimezone,
   factsFromProfile,
@@ -485,13 +486,15 @@ const makeService = () => {
     summaries: vi.fn(async (): Promise<any[]> => []),
     photoForPost: vi.fn(async (): Promise<any> => null),
   };
+  // Business learning: only the profile's facts unless a test adds some
+  const learned = { forPosts: vi.fn(async (_org: string, facts: CaptionFact[], _goodUntil?: string | null) => facts) };
   // Hands-off month: its posts bring a picture or video of their own
   const monthMedia = {
     render: vi.fn(async (_org: string, _draft: unknown, still: boolean): Promise<any> => ({ image: Buffer.from(still ? 'png' : 'mp4'), mime: still ? 'image/png' : 'video/mp4', drawnFrom: DRAWN, madeWithAi: false })),
     photoStamps: vi.fn(async (): Promise<Map<string, string>> => new Map()),
   };
-  const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never, photos as never, undefined, monthMedia as never);
-  return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory, photos, monthMedia };
+  const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never, photos as never, undefined, learned as never, monthMedia as never);
+  return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory, photos, learned, monthMedia };
 };
 
 describe('CaptionService.runWriting', () => {
@@ -1563,6 +1566,17 @@ describe('CaptionService review', () => {
     });
   });
 
+  it('writes from what is still true on the day a post is for, not only today', async () => {
+    const { service, repo, learned } = makeService();
+    const dogs = { id: 'learned.0', field: 'learned', value: 'Dogs are welcome' } as CaptionFact;
+    learned.forPosts.mockImplementation(async (_org, facts) => [...facts, dogs]);
+    repo.getDraft.mockResolvedValue(draft());
+    const writer = rewriter('Sourdough loaves, baked by Harbour Lane Bakery. Pop in and say hello.');
+    await service.rewrite('org-1', 'd1', undefined, writer);
+    expect(learned.forPosts.mock.lastCall?.[2]).toBe('2030-01-08');
+    expect(writer.rewrite).toHaveBeenCalledWith(expect.objectContaining({ facts: expect.arrayContaining([dogs]) }));
+  });
+
   it('keeps the version from before the first rewrite, so two rewrites can still go back to the original', async () => {
     const { service, repo } = makeService();
     const original = { text: 'The original, edited by the owner.', facts: [], editedAt: new Date('2030-01-01T00:00:00Z') };
@@ -1892,7 +1906,7 @@ describe('platforms in a week (Milestone 7)', () => {
   });
 
   it('writes a one-platform plan’s week on its connected platform only', async () => {
-    const { service, repo, plans } = makeService();
+    const { service, repo, plans, learned } = makeService();
     plans.current.mockResolvedValue({ plan: { limits: { platforms: 1 } } });
     const week = { id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', startedAt: new Date('2026-11-14T08:00:00Z') };
     Object.assign(repo, { claimWeek: vi.fn(async () => week) });
@@ -1900,6 +1914,10 @@ describe('platforms in a week (Milestone 7)', () => {
     await service.startWriting('org-1');
     // the test org has a Sandbox channel and a Facebook Page
     expect(run.mock.calls[0][6]).toEqual(['facebook']);
+    // an offer that ends mid-week is no good for the whole week
+    expect(learned.forPosts.mock.lastCall?.[2]).toBe(
+      new Date(Date.parse(nextWeekStart(captionTimezone())) + (POSTING_DAYS.length - 1) * 24 * 3600 * 1000).toISOString().slice(0, 10)
+    );
 
     run.mockRestore();
     await service.runWriting('org-1', week, FACTS, 'warm', new DemoCaptionWriter(), null, ['facebook']);

@@ -188,7 +188,10 @@ export class MemoryWorkspace {
       if (e instanceof LessonFileError) return this.refuse(command, path, e.message);
       throw e;
     }
-    const lesson: Lesson = { path, ...parsed, source: 'keeper' };
+    // a starting lesson stays one while it says the same thing; reworded into
+    // something else, it needs evidence like any other
+    const starting = existing?.source === 'website' && similarLessons(existing.lesson, parsed.lesson);
+    const lesson: Lesson = { path, ...parsed, source: starting ? 'website' : 'keeper' };
     this.checkLesson(command, path, lesson, !existing);
     this._lessons.set(path, lesson);
     this._touched.add(path);
@@ -204,7 +207,7 @@ export class MemoryWorkspace {
         `This lesson can't be stored because ${problems.join('; ')}. Brand memory holds only how the owner likes posts written and chosen; facts about the business come only from its profile.`
       );
     }
-    if (!lesson.evidence.length) {
+    if (!lesson.evidence.length && lesson.source !== 'website') {
       return refuse('Every lesson needs evidence: the ids of the owner actions that taught it.');
     }
     if (lesson.evidence.length > MAX_EVIDENCE || lesson.against.length > MAX_EVIDENCE) {
