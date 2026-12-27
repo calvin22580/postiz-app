@@ -10,6 +10,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { AiCallUsage, AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import {
@@ -231,7 +232,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     private _planService: PlanService,
     private _brandMemoryService: BrandMemoryService,
     private _photoService: PhotoService,
-    private _businessFactService?: BusinessFactService
+    private _businessFactService?: BusinessFactService,
+    private _notificationService?: NotificationService
   ) {}
 
   onApplicationBootstrap() {
@@ -253,6 +255,38 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       for (const { organizationId } of cutOff) await this.months(organizationId);
     } catch (e) {
       this._logger.error(`Could not finish the months a restart cut off: ${(e as Error)?.message}`);
+    }
+    await this.tellNewPayers();
+  }
+
+  // In a free trial only a month's first week can be approved. Once the paid
+  // plan has started, the bell says, once, that the rest is waiting. No email.
+  // Never throws.
+  private async tellNewPayers() {
+    try {
+      const months = await this._monthRepository.waitingForPlan(dayjs().subtract(MONTH_DAYS, 'day').format('YYYY-MM-DD'));
+      for (const { id, organizationId } of months) await this.tellNewPayer(organizationId, id);
+    } catch (e) {
+      this._logger.error(`Could not look for months waiting for a paid plan: ${(e as Error)?.message}`);
+    }
+  }
+
+  private async tellNewPayer(orgId: string, monthId: string) {
+    let told = false;
+    try {
+      if ((await this._planService.current(orgId)).status !== 'active') return;
+      const waiting = await this._monthRepository.waitingPosts(orgId, monthId, new Date());
+      told = await this._monthRepository.setWaitsForPlan(orgId, monthId, false);
+      if (!told || !waiting) return;
+      await this._notificationService?.inAppNotification(
+        orgId,
+        'The rest of your month is ready',
+        `Your paid plan has started, so you can approve the rest of your month. ${waiting === 1 ? '1 post is' : `${waiting} posts are`} waiting for your yes: ${process.env.FRONTEND_URL}/month`
+      );
+    } catch (e) {
+      this._logger.error(`Could not say that a month is waiting, org=${orgId}: ${(e as Error)?.message}`);
+      // tried again on the next sweep
+      if (told) await this._monthRepository.setWaitsForPlan(orgId, monthId, true).catch(() => undefined);
     }
   }
 
@@ -320,7 +354,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
     }
     await this._planService.assertCanWriteMonth(orgId);
-    if (await this.waitsForPaidPlan(orgId)) {
+    const inTrial = (await this._planService.current(orgId)).status === 'trial';
+    if (inTrial && !isMonthInTrial()) {
       throw new HttpException(AFTER_TRIAL, 403);
     }
 
@@ -345,7 +380,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     // with what a piece of news still being worked on may cost
     await this.assertRoomFor(orgId, monthBudgetUsd() + (months.some((m) => m.newsStartedAt) ? NEWS_BUDGET_USD : 0));
-    const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS);
+    const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS, inTrial);
     if (!month) {
       return this.getMonth(orgId);
     }

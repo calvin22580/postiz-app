@@ -66,6 +66,31 @@ export class MonthRepository {
     });
   }
 
+  // Finished months written in a free trial whose owner hasn't been told that
+  // the rest can be approved.
+  waitingForPlan(startsAfter: string) {
+    return this._month.model.oursMonth.findMany({
+      where: { waitsForPlan: true, status: OursMonthStatus.READY, monthStart: { gt: startsAfter } },
+      select: { id: true, organizationId: true },
+    });
+  }
+
+  // True for the one caller that changed it, so an owner is told once.
+  async setWaitsForPlan(orgId: string, monthId: string, waitsForPlan: boolean) {
+    const { count } = await this._month.model.oursMonth.updateMany({
+      where: { organizationId: orgId, id: monthId, waitsForPlan: !waitsForPlan },
+      data: { waitsForPlan },
+    });
+    return count === 1;
+  }
+
+  // The month's posts that can still be approved.
+  waitingPosts(orgId: string, monthId: string, after: Date) {
+    return this._draft.model.oursCaptionDraft.count({
+      where: { organizationId: orgId, weekId: monthId, status: OursCaptionStatus.PENDING_APPROVAL, scheduledFor: { gt: after } },
+    });
+  }
+
   getMonth(orgId: string, id: string) {
     return this._month.model.oursMonth.findFirst({
       where: { organizationId: orgId, id },
@@ -87,7 +112,7 @@ export class MonthRepository {
   // One month per organisation and start date. A failed one is started again
   // in the same row, up to `max` times; two requests at once can only start
   // one (the unique index). Null when it can't be started now.
-  async claimMonth(orgId: string, monthStart: string, timezone: string, max: number) {
+  async claimMonth(orgId: string, monthStart: string, timezone: string, max: number, waitsForPlan = false) {
     const [retry] = await this._month.model.oursMonth.updateManyAndReturn({
       where: {
         organizationId: orgId,
@@ -101,6 +126,7 @@ export class MonthRepository {
         timezone,
         errorMessage: null,
         startedAt: new Date(),
+        waitsForPlan,
       },
       select: MONTH_SELECT,
     });
@@ -109,7 +135,7 @@ export class MonthRepository {
     }
     try {
       return await this._month.model.oursMonth.create({
-        data: { organizationId: orgId, monthStart, timezone, status: OursMonthStatus.WRITING },
+        data: { organizationId: orgId, monthStart, timezone, status: OursMonthStatus.WRITING, waitsForPlan },
         select: MONTH_SELECT,
       });
     } catch (e) {
