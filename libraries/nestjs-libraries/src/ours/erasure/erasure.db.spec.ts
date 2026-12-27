@@ -25,6 +25,7 @@ const onThisMachine = (value?: string) => {
 describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on PostgreSQL', () => {
   const org = randomUUID();
   const other = randomUUID();
+  const more: string[] = [];
   const before = { ...process.env };
   let folder: string;
   let db: PrismaClient;
@@ -37,7 +38,19 @@ describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on Postg
   const file = (name: string) => writeFileSync(join(folder, name), 'x');
   const waiting = async () =>
     (await db.oursFileRemoval.findMany({ where: { organizationId: org }, orderBy: { createdAt: 'asc' } })).map((row) => row.path);
-  const sweep = () => service.sweepFiles(new Date(Date.now() + 1000));
+  // a later sweep: the last try was long ago
+  const sweep = async () => {
+    await db.oursFileRemoval.updateMany({ where: { organizationId: { in: [org, other, ...more] } }, data: { triedAt: new Date(0) } });
+    await service.sweepFiles();
+  };
+  const business = async (id: string) => {
+    await db.organization.create({ data: { id, name: 'Files' } });
+    await db.integration.create({
+      data: { id, internalId: id, organizationId: id, name: 'Page', providerIdentifier: 'sandbox', type: 'social', token: 'x', picture: address(`channel-${id}.png`) },
+    });
+  };
+  const post = (organizationId: string, data: { image?: string; settings?: string; content?: string; deletedAt?: Date }) =>
+    db.post.create({ data: { organizationId, integrationId: organizationId, publishDate: new Date(), content: '', group: randomUUID(), ...data } });
 
   beforeAll(() => {
     folder = mkdtempSync(join(tmpdir(), 'erasure-'));
@@ -49,13 +62,15 @@ describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on Postg
   });
 
   afterAll(async () => {
-    await db.oursFileRemoval.deleteMany({ where: { organizationId: org } });
-    const both = { organizationId: { in: [org, other] } };
+    const both = { organizationId: { in: [org, other, ...more] } };
+    await db.oursFileRemoval.deleteMany({ where: both });
+    await db.sets.deleteMany({ where: both });
     await db.media.deleteMany({ where: both });
     await db.oursPhoto.deleteMany({ where: both });
     await db.post.deleteMany({ where: both });
     await db.integration.deleteMany({ where: both });
-    await db.organization.deleteMany({ where: { id: { in: [org, other] } } });
+    await db.oursErasure.deleteMany({ where: both });
+    await db.organization.deleteMany({ where: { id: { in: [org, other, ...more] } } });
     await db.$disconnect();
     rmSync(folder, { recursive: true });
     process.env = before;
@@ -83,14 +98,7 @@ describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on Postg
   });
 
   it('leaves a file that anything still points at, in its own business or another', async () => {
-    for (const id of [org, other]) {
-      await db.organization.create({ data: { id, name: 'Files' } });
-      await db.integration.create({
-        data: { id, internalId: id, organizationId: id, name: 'Page', providerIdentifier: 'sandbox', type: 'social', token: 'x', picture: address(`channel-${id}.png`) },
-      });
-    }
-    const post = (organizationId: string, data: { image?: string; settings?: string; deletedAt?: Date }) =>
-      db.post.create({ data: { organizationId, integrationId: organizationId, publishDate: new Date(), content: '', group: randomUUID(), ...data } });
+    for (const id of [org, other]) await business(id);
     // the bucket's older address of the same file
     await db.media.create({ data: { organizationId: org, name: 'x', path: 'https://old.example.test/library.png' } });
     await db.oursPhoto.create({ data: { organizationId: org, originalPath: address('original.jpg'), editedPath: address('touched-up.jpg'), width: 1, height: 1 } });
@@ -112,15 +120,51 @@ describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on Postg
       file(name);
     }
     await sweep();
-    expect(await waiting()).toEqual([]);
+    // kept on the list, so they go once nothing uses them
+    expect((await waiting()).sort()).toEqual(used.map(address).sort());
     expect(used.filter((name) => !existsSync(join(folder, name)))).toEqual([]);
     expect(unused.filter((name) => existsSync(join(folder, name)))).toEqual([]);
   });
 
-  it('keeps a file of a closed business that another one’s post shows', async () => {
-    const closed = [address('their-post.png'), address('own-post.png'), address('nobody.png')];
-    const repository = new ErasureRepository({ model: db } as never, { model: db } as never, { model: db } as never);
-    expect([...(await repository.filesUsedElsewhere(org, closed))]).toEqual([address('their-post.png')]);
+  it('removes a closed business’s files once storage is back and nobody else shows them', async () => {
+    const [closed, reader] = [randomUUID(), randomUUID()];
+    more.push(closed, reader);
+    for (const id of [closed, reader]) await business(id);
+    for (const name of ['theirs.png', 'article.png', 'in-a-set.png']) {
+      await db.media.create({ data: { organizationId: closed, name, path: address(name) } });
+    }
+    // copied into the other business's article, and into its saved set
+    const article = await post(reader, { content: `<p>Hello</p><img src="${address('article.png')}">` });
+    await db.sets.create({ data: { organizationId: reader, name: 'Set', content: JSON.stringify({ posts: [{ content: `<img src="${address('in-a-set.png')}">` }] }) } });
+    const close = async (id: string) => {
+      await db.organization.update({ where: { id }, data: { deletedAt: new Date() } });
+      await (service as any).eraseOrganisation(id);
+    };
+    const listed = async () =>
+      (await db.oursFileRemoval.findMany({ where: { organizationId: closed }, orderBy: { path: 'asc' } })).map((row) => [row.path, row.inUse]);
+    const there = (name: string) => existsSync(join(folder, name));
+
+    stuck('theirs.png');
+    file('article.png');
+    file('in-a-set.png');
+    await close(closed);
+    expect(await listed()).toEqual([[address('article.png'), true], [address('in-a-set.png'), true], [address('theirs.png'), false]]);
+
+    rmdirSync(join(folder, 'theirs.png'));
+    file('theirs.png');
+    await sweep();
+    expect(await listed()).toEqual([[address('article.png'), true], [address('in-a-set.png'), true]]);
+    expect(['theirs.png', 'article.png', 'in-a-set.png'].map(there)).toEqual([false, true, true]);
+
+    await db.post.update({ where: { id: article.id }, data: { deletedAt: new Date() } });
+    await sweep();
+    expect(['article.png', 'in-a-set.png'].map(there)).toEqual([false, true]);
+
+    await close(reader);
+    // saved sets go with their business
+    await sweep();
+    expect(there('in-a-set.png')).toBe(false);
+    expect(await listed()).toEqual([]);
   });
 
   it('never fails the caller when the file can’t be written down either', async () => {

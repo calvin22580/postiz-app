@@ -35,7 +35,7 @@ const fakeRepository = (state: {
   // files an earlier try couldn't remove
   toRemove?: string[];
 }) => {
-  const waiting = (state.toRemove || []).map((path) => ({ id: path, organizationId: 'o1', path, triedAt: new Date(0) }));
+  const waiting = (state.toRemove || []).map((path) => ({ id: path, organizationId: 'o1', path, triedAt: new Date(0), inUse: false }));
   const channels = state.channels.map((c) => ({
     ...c,
     internalId:
@@ -51,10 +51,10 @@ const fakeRepository = (state: {
     erased,
     waiting,
     repo: {
-      fileNotRemoved: vi.fn(async (organizationId: string, path: string) => {
+      fileNotRemoved: vi.fn(async (organizationId: string, path: string, inUse = false) => {
         const file = waiting.find((item) => item.path === path);
-        if (file) file.triedAt = new Date();
-        else waiting.push({ id: path, organizationId, path, triedAt: new Date() });
+        if (file) Object.assign(file, { triedAt: new Date(), inUse });
+        else waiting.push({ id: path, organizationId, path, triedAt: new Date(), inUse });
       }),
       filesToRemove: vi.fn(async (since: Date) => page(waiting.filter((file) => file.triedAt < since), 0)),
       filesLeft: vi.fn(async () => ({ _count: waiting.length, _min: { createdAt: waiting.length ? new Date() : null } })),
@@ -259,7 +259,7 @@ describe('erasure sweep', () => {
     expect(erased.has('o1')).toBe(false);
   });
 
-  it('gets past files that still can’t be removed, across pages, and leaves alone what is used again', async () => {
+  it('gets past files that still can’t be removed, across pages, and keeps what is still used', async () => {
     const { repo, waiting } = fakeRepository({
       orgs: [],
       channels: [],
@@ -271,7 +271,9 @@ describe('erasure sweep', () => {
       if (path === '/uploads/5.png') throw gone();
     });
     await service(repo).sweep();
-    expect(waiting.map((file) => file.path)).toEqual(['/uploads/1.png', '/uploads/3.png']);
+    expect(waiting.map((file) => [file.path, file.inUse])).toEqual([
+      ['/uploads/1.png', false], ['/uploads/3.png', false], ['/uploads/4.png', true], ['/uploads/6.png', true],
+    ]);
     expect(removeFile.mock.calls.map((c) => c[0])).toEqual(['/uploads/1.png', '/uploads/2.png', '/uploads/3.png', '/uploads/5.png']);
     // whoever uses it, not only another business
     expect(repo.filesUsedElsewhere.mock.calls.every(([orgId]) => orgId === undefined)).toBe(true);
@@ -387,6 +389,11 @@ describe('erasure sweep', () => {
       expect(repo.filesUsedElsewhere).toHaveBeenCalledWith('o1', [
         'https://media.example.test/a.png',
         'https://media.example.test/shared.png',
+      ]);
+      // looked at again later, for when the other business lets go of them
+      expect(repo.fileNotRemoved.mock.calls).toEqual([
+        ['o1', 'https://media.example.test/shared.png', true],
+        ['o1', 'https://media.example.test/shared-pic.png', true],
       ]);
       expect(repo.eraseChannel).toHaveBeenCalledTimes(3);
     } finally {

@@ -191,7 +191,7 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // The files written down before this sweep started. One that anything in the
-  // app points at by now, of any business, is left where it is.
+  // app still points at, of any business, stays, and is looked at again next time.
   async sweepFiles(started = new Date()) {
     const storage = UploadFactory.createStorage();
     let removed = 0;
@@ -206,16 +206,18 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
         page.map((file) => file.path)
       );
       for (const { id, organizationId, path } of page) {
-        if (!inUse.has(path)) {
-          if (!(await this.removeFile(organizationId, path, storage))) {
-            if (++failedInARow === STORAGE_DOWN_AFTER) {
-              break;
-            }
-            continue;
-          }
-          failedInARow = 0;
-          removed++;
+        if (inUse.has(path)) {
+          await this._repository.fileNotRemoved(organizationId, path, true);
+          continue;
         }
+        if (!(await this.removeFile(organizationId, path, storage))) {
+          if (++failedInARow === STORAGE_DOWN_AFTER) {
+            break;
+          }
+          continue;
+        }
+        failedInARow = 0;
+        removed++;
         await this._repository.fileRemoved(organizationId, id);
       }
     }
@@ -281,9 +283,12 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
     if (
       !storage.isStoredUrl(picture) ||
       !isOurStoredFile(picture) ||
-      (await this._repository.pictureInUse(orgId, channelId, picture)) ||
-      (await this._repository.filesUsedElsewhere(orgId, [picture])).has(picture)
+      (await this._repository.pictureInUse(orgId, channelId, picture))
     ) {
+      return;
+    }
+    if ((await this._repository.filesUsedElsewhere(orgId, [picture])).has(picture)) {
+      await this._repository.fileNotRemoved(orgId, picture, true);
       return;
     }
     if (!(await this.removeFile(orgId, picture, storage))) {
@@ -295,7 +300,7 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
 
   // A file that can't be removed is left to a later sweep and doesn't stop the
   // rest: the rows that point at it are scrubbed either way. A file another
-  // organisation also points at stays.
+  // organisation also points at stays until nothing does.
   private async removeFiles(orgId: string) {
     const files = await this._repository.storedFiles(orgId);
     if (!files.length) {
@@ -305,8 +310,10 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
     const ours = files.filter(isOurStoredFile);
     const shared = await this._repository.filesUsedElsewhere(orgId, ours);
     let failed = 0;
-    for (const file of ours.filter((path) => !shared.has(path))) {
-      if (!(await this.removeFile(orgId, file, storage))) {
+    for (const file of ours) {
+      if (shared.has(file)) {
+        await this._repository.fileNotRemoved(orgId, file, true);
+      } else if (!(await this.removeFile(orgId, file, storage))) {
         failed++;
       }
     }

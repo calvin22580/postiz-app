@@ -2286,6 +2286,8 @@ model OursFileRemoval {
   path           String   @unique
   // the last try
   triedAt        DateTime @default(now())
+  // set when that try left it, because something still used it
+  inUse          Boolean  @default(false)
   createdAt      DateTime @default(now())
 
   @@index([triedAt])

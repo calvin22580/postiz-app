@@ -149,13 +149,14 @@ export class ErasureRepository {
     });
   }
 
-  // A stored file that couldn't be removed just now, for a later sweep.
-  fileNotRemoved(orgId: string, path: string) {
+  // A stored file that couldn't be removed just now, or that something else
+  // still uses, for a later sweep.
+  fileNotRemoved(orgId: string, path: string, inUse = false) {
     const triedAt = new Date();
     return this._erasure.model.oursFileRemoval.upsert({
       where: { path },
-      create: { organizationId: orgId, path, triedAt },
-      update: { triedAt },
+      create: { organizationId: orgId, path, triedAt, inUse },
+      update: { triedAt, inUse },
       select: { id: true },
     });
   }
@@ -170,9 +171,10 @@ export class ErasureRepository {
     });
   }
 
-  // How many are left, and since when.
+  // How many couldn't be removed, and since when.
   filesLeft() {
     return this._erasure.model.oursFileRemoval.aggregate({
+      where: { inUse: false },
       _count: true,
       _min: { createdAt: true },
     });
@@ -225,9 +227,10 @@ export class ErasureRepository {
   // erasing one organisation never removes a file someone else uses. Without
   // an organisation: those that anyone still points at. Storage deletes by file
   // name, so a file counts as used when a row has any address ending in the
-  // same name (the bucket's older address included). A post can name a file
-  // that isn't in its own media library, so posts are looked through too. Only
-  // the matching paths come back, nothing else from those rows.
+  // same name (the bucket's older address included). A post can show a file
+  // that isn't in its own media library, an article in its text, so posts and
+  // saved sets are looked through too. Only the matching paths come back,
+  // nothing else from those rows.
   async filesUsedElsewhere(orgId: string | undefined, paths: string[]) {
     // An address without a file name can't be checked, so it counts as used.
     const used = new Set<string>(paths.filter((path) => !storedFileName(path)));
@@ -237,8 +240,10 @@ export class ErasureRepository {
       const batch = names.slice(i, i + 100);
       const endings = (column: string) =>
         batch.map((name) => ({ [column]: { endsWith: '/' + name } }));
+      const naming = (column: string) =>
+        batch.map((name) => ({ [column]: { contains: '/' + name } }));
       const other = orgId ? { not: orgId } : undefined;
-      const [media, drafts, clippings, clips, channels, photos, posts] = await Promise.all([
+      const [media, drafts, clippings, clips, channels, photos, posts, sets] = await Promise.all([
         this._upstream.model.media.findMany({
           where: { organizationId: other, OR: [...endings('path'), ...endings('thumbnail')] },
           select: { path: true, thumbnail: true },
@@ -267,9 +272,13 @@ export class ErasureRepository {
           where: {
             organizationId: other,
             deletedAt: null,
-            OR: batch.flatMap((name) => [{ image: { contains: '/' + name } }, { settings: { contains: '/' + name } }]),
+            OR: [...naming('image'), ...naming('settings'), ...naming('content')],
           },
-          select: { image: true, settings: true },
+          select: { image: true, settings: true, content: true },
+        }),
+        this._upstream.model.sets.findMany({
+          where: { organizationId: other, OR: naming('content') },
+          select: { content: true },
         }),
       ]);
       for (const path of [
@@ -282,10 +291,12 @@ export class ErasureRepository {
       ]) {
         if (path) found.add(storedFileName(path));
       }
-      for (const { image, settings } of posts) {
-        for (const name of batch) {
-          if (image?.includes('/' + name) || settings?.includes('/' + name)) found.add(name);
-        }
+      const texts = [
+        ...posts.flatMap((post) => [post.image, post.settings, post.content]),
+        ...sets.map((set) => set.content),
+      ];
+      for (const name of batch) {
+        if (texts.some((text) => text?.includes('/' + name))) found.add(name);
       }
     }
     for (const path of paths) {

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ErasureRepository, storedFileName } from './erasure.repository';
 
-// An in-memory stand-in for the seven tables, answering the where clauses
+// An in-memory stand-in for the eight tables, answering the where clauses
 // filesUsedElsewhere sends: organisation is not X (or any), any column ends
-// with one of the names or, for a post, contains it.
+// with one of the names or, for a post or a set, contains it.
 type Row = Record<string, string | null> & { organizationId: string };
 const table = (rows: Row[], orgOf: (row: Row) => string = (r) => r.organizationId) => ({
   findMany: vi.fn(async ({ where, select }: any) => {
@@ -21,7 +21,7 @@ const table = (rows: Row[], orgOf: (row: Row) => string = (r) => r.organizationI
 });
 
 const repository = (data: {
-  media?: Row[]; drafts?: Row[]; clippings?: Row[]; clips?: Row[]; channels?: Row[]; photos?: Row[]; posts?: Row[];
+  media?: Row[]; drafts?: Row[]; clippings?: Row[]; clips?: Row[]; channels?: Row[]; photos?: Row[]; posts?: Row[]; sets?: Row[];
 }) => {
   const tables = {
     media: table(data.media || []),
@@ -31,8 +31,9 @@ const repository = (data: {
     integration: table(data.channels || []),
     oursPhoto: table(data.photos || []),
     post: table(data.posts || []),
+    sets: table(data.sets || []),
   };
-  const upstream = { model: { media: tables.media, clipping: tables.clipping, clippingClip: tables.clippingClip, integration: tables.integration, post: tables.post } };
+  const upstream = { model: { media: tables.media, clipping: tables.clipping, clippingClip: tables.clippingClip, integration: tables.integration, post: tables.post, sets: tables.sets } };
   const ours = { model: { oursCaptionDraft: tables.oursCaptionDraft, oursPhoto: tables.oursPhoto } };
   return { repo: new ErasureRepository({} as never, upstream as never, ours as never), tables };
 };
@@ -59,11 +60,13 @@ describe('files another organisation uses', () => {
       posts: [
         { organizationId: 'o4', image: JSON.stringify([{ path: BUCKET + 'g.png' }]), settings: null },
         { organizationId: 'o4', image: null, settings: JSON.stringify({ thumbnail: { path: BUCKET + 'h.png' } }) },
+        { organizationId: 'o4', content: `<img src="${BUCKET}i.png">` },
       ],
+      sets: [{ organizationId: 'o4', content: JSON.stringify({ posts: [{ image: [{ path: BUCKET + 'j.png' }] }] }) }],
     });
-    const asked = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'mine', 'free'].map((n) => BUCKET + n + '.png');
+    const asked = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'mine', 'free'].map((n) => BUCKET + n + '.png');
     const used = await repo.filesUsedElsewhere('o1', asked);
-    expect([...used].sort()).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'].map((n) => BUCKET + n + '.png'));
+    expect([...used].sort()).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].map((n) => BUCKET + n + '.png'));
     // never looks at the organisation being erased
     for (const t of Object.values(tables)) {
       const where = t.findMany.mock.calls[0][0].where;
