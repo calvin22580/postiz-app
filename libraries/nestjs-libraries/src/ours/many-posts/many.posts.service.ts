@@ -204,17 +204,19 @@ export class ManyPostsService {
 
     const today = dayOf(now.getTime());
     const tired = dayOf(start.add(BUSY_DAYS, 'day').valueOf());
+    // the first day the pace allows
+    let next = '';
     const usual = timesFrom(start);
     const atTime = function* (clockTime: string) {
-      for (let day = dayjs.utc(today); day.isBefore(end); day = day.add(1, 'day')) {
+      for (let day = dayjs.utc(next || today); day.isBefore(end); day = day.add(1, 'day')) {
         yield dayjs.tz(`${day.format('YYYY-MM-DD')}T${clockTime}:00`, tz).valueOf();
       }
     };
-    // the first day the pace allows
-    let next = '';
+    const clocks = new Map([['', usual]]);
     body.wants.forEach((want, i) => {
       if (want && !want.startsWith('T')) return;
-      const coming = want ? atTime(want.slice(1)) : usual;
+      if (!clocks.has(want)) clocks.set(want, atTime(want.slice(1)));
+      const coming = clocks.get(want)!;
       for (let step = coming.next(); !step.done; step = coming.next()) {
         const time = step.value as number;
         const day = dayOf(time);

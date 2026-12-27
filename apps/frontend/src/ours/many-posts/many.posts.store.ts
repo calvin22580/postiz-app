@@ -34,9 +34,9 @@ export interface Row {
   // came: whether they have it is found out before anything else happens to it
   sent: Sent | null;
   doubt: string[];
-  // once it is saved anywhere: the version the calendar has, the channels it is saved on, the posts it became there, and how many
-  // of those we couldn't find
-  went: (Sent & { saved: string[]; posts: string[]; lost: number }) | null;
+  // each version the calendar has: the channels it is saved on, the posts it
+  // became there, and how many of those we couldn't find
+  went: Went[];
   // taken out of the list, though the calendar has it or may have it
   dropped: boolean;
   // what the calendar said when it turned this post down
@@ -52,6 +52,12 @@ export interface Sent {
   text: string;
   date: string;
   as: Kind;
+}
+
+export interface Went extends Sent {
+  saved: string[];
+  posts: string[];
+  lost: number;
 }
 
 export interface Goes {
@@ -77,6 +83,8 @@ interface State {
   going: Goes[];
   finished: string[];
   stopped: string;
+  // finding out about posts, or taking them back: nothing else may start
+  busy: boolean;
   // after "Undo all": the posts that had gone out, and those we couldn't find
   gone: number;
   lost: number;
@@ -84,7 +92,7 @@ interface State {
 
 const fresh: State = {
   orgId: '', step: 'start', pasted: '', rows: [], unused: [], sheets: [], left: 0, channels: null, choices: {}, every: 0,
-  kind: 'schedule', going: [], finished: [], stopped: '', gone: 0, lost: 0,
+  kind: 'schedule', going: [], finished: [], stopped: '', busy: false, gone: 0, lost: 0,
 };
 
 export const useManyPostsStore = create<State>(() => fresh);
@@ -115,11 +123,12 @@ export const rowOf = (post: ReadPost, channels: string[] | null, unknown: string
   saveIds: new Map(),
   sent: null,
   doubt: [],
-  went: null,
+  went: [],
   dropped: false,
   problem: '',
 });
 
 // the calendar has it, or may have it
-export const isOut = (row: Row) => !!row.went || !!row.doubt.length;
+export const isOut = (row: Row) => !!row.went.length || !!row.doubt.length;
+export const savedOn = (row: Row) => row.went.flatMap((w) => w.saved);
 

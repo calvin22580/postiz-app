@@ -96,7 +96,7 @@ describe('what needs the owner', () => {
   });
   it('leaves out what was taken from the list, and what the calendar has', () => {
     const sent = { to: ['fb', 'ig'], text: 'Hello', date: soon, as: 'schedule' as const };
-    const partly = row('Hello', { went: { ...sent, saved: ['fb'], posts: ['p'], lost: 0 } });
+    const partly = row('Hello', { sent, went: [{ ...sent, saved: ['fb'], posts: ['p'], lost: 0 }] });
     expect(placesFor(partly, ['fb'], channels)).toEqual(['ig']);
     expect(placesFor({ ...partly, dropped: true }, ['fb'], channels)).toEqual([]);
   });

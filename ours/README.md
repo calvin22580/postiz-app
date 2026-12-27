@@ -1637,13 +1637,15 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
 - **Pictures.** Links are kept in the media library (through the same guarded
   fetch as the public API). File names are matched with photos added together.
 - **What waits for the owner.** Anything the calendar would refuse, a day that
-  has passed, a missing photo, a channel they don't have. The same words on the
+  has passed or that we can't read, a missing photo, a channel they don't have. The same words on the
   same channel (in the list, coming up, or out in the last 90 days) are left out
   unless they say "Post it anyway".
 - **Saving.** One post after another through the calendar's own `POST /posts`,
   with its saved-once keys, so plan and trial limits are the calendar's and a
   lost answer never makes a second post. When the plan is full the run stops,
-  says why and keeps the rest. "Undo all" takes back what hasn't gone out.
+  says why and keeps the rest. "Undo all" takes back what hasn't gone out. A
+  save whose answer never came is looked up by its key first (`/find`), so the
+  screen never says a post is off the calendar when it may be on it.
 - The list lives in the open page only. A reload starts afresh.
 
 API: `GET /ours/many-posts`, `POST /ours/many-posts/{times,check,picture,find,undo}`.

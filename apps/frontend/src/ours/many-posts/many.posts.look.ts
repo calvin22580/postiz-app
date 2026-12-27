@@ -4,7 +4,7 @@ import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { MAX_POST_CHARACTERS } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import type { Checked, ManyPostsChannel } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
-import type { Row } from '@gitroom/frontend/ours/many-posts/many.posts.store';
+import { Row, savedOn } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 
 const localOf = (date: string) => newDayjs(date.endsWith('Z') ? date : `${date}Z`);
 export const when = (date: string) => {
@@ -47,14 +47,14 @@ export const placesOf = (written: string, channels: ManyPostsChannel[]): { ids: 
 // skipped for a post without one, unless it is the only channel.
 export const placesFor = (row: Row, main: string[], channels: ManyPostsChannel[]) => {
   if (row.dropped) return [];
-  const said = row.channels || row.went?.to;
-  if (said) return said.filter((id) => !row.went?.saved.includes(id));
+  const said = row.channels || (row.went.length ? row.sent!.to : null);
+  if (said) return said.filter((id) => !savedOn(row).includes(id));
   const fit = row.pictures.length ? main : main.filter((id) => !channels.find((c) => c.id === id)?.needsPicture);
   return fit.length ? fit : main;
 };
 export const skippedFor = (row: Row, main: string[], channels: ManyPostsChannel[]) => {
   const goes = placesFor(row, main, channels);
-  return row.channels || row.went ? [] : channels.filter((c) => main.includes(c.id) && !goes.includes(c.id));
+  return row.channels || row.went.length ? [] : channels.filter((c) => main.includes(c.id) && !goes.includes(c.id));
 };
 
 const sameWords = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();

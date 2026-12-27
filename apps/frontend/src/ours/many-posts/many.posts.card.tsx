@@ -9,7 +9,7 @@ import { useChannelChoices } from '@gitroom/frontend/ours/captions/captions.hook
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { ManyPostsChannel, usePictures } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
 import { channelName, Looked, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
-import { changeRow, isOut, newPicture, Picture, Row, setManyPosts } from '@gitroom/frontend/ours/many-posts/many.posts.store';
+import { changeRow, isOut, newPicture, Picture, Row, savedOn, setManyPosts } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
 import { MAX_POST_CHARACTERS, MAX_POST_PICTURES } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
@@ -187,8 +187,8 @@ const Edit: FC<{ looked: Looked; channels: ManyPostsChannel[] }> = ({ looked, ch
             <input
               type="checkbox"
               className="h-[18px] w-[18px] shrink-0 accent-btnPrimary"
-              disabled={!!row.went?.saved.includes(c.id)}
-              checked={looked.channels.includes(c.id) || !!row.went?.saved.includes(c.id)}
+              disabled={savedOn(row).includes(c.id)}
+              checked={looked.channels.includes(c.id) || savedOn(row).includes(c.id)}
               onChange={(e) =>
                 change({
                   channels: e.target.checked ? [...looked.channels, c.id] : looked.channels.filter((id) => id !== c.id),

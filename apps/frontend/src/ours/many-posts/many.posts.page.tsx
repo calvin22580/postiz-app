@@ -366,7 +366,7 @@ const stemOf = (file: string) => nameOf(file).replace(/\.[a-z0-9]{2,5}$/, '');
 const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
   const { rows: all, every, choices, unused, sheets, left } = useManyPostsStore();
   // those already saved stay out of the way, for "Undo all"
-  const rows = useMemo(() => all.filter((r) => !r.dropped && (!r.went || placesFor(r, main, data.channels).length)), [all, main, data.channels]);
+  const rows = useMemo(() => all.filter((r) => !r.dropped && (!r.went.length || placesFor(r, main, data.channels).length)), [all, main, data.channels]);
   const { send, put } = usePictures();
   const { start } = useSaving(data.channels);
   const [strays, setStrays] = useState<string[]>([]);
@@ -521,9 +521,8 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
 // ------------------------------------------------------------ saving, done
 
 const Saving: FC<{ data: ManyPostsReady }> = ({ data }) => {
-  const { going, finished, stopped, kind } = useManyPostsStore();
+  const { going, finished, stopped, kind, busy } = useManyPostsStore();
   const { carryOn, stopHere } = useSaving(data.channels);
-  const [stopping, setStopping] = useState(false);
   const done = finished.length;
   return (
     <section className={clsx(panel, 'flex flex-col gap-[16px] p-[28px] mobile:p-[16px]')} data-testid="many-posts-saving">
@@ -538,13 +537,10 @@ const Saving: FC<{ data: ManyPostsReady }> = ({ data }) => {
             <PlanMessage text={stopped} />
           </Notice>
           <div className="flex flex-wrap items-center gap-[20px]">
-            <button type="button" className={primary} onClick={() => void carryOn()} data-testid="many-posts-carry-on">
+            <button type="button" className={primary} disabled={busy} onClick={() => void carryOn()} data-testid="many-posts-carry-on">
               Carry on
             </button>
-            <button type="button" className={clsx(textLink, 'text-[15px]')} disabled={stopping} onClick={() => {
-              setStopping(true);
-              void stopHere();
-            }} data-testid="many-posts-stop-here">
+            <button type="button" className={clsx(textLink, 'text-[15px]')} disabled={busy} onClick={() => void stopHere()} data-testid="many-posts-stop-here">
               Stop here
             </button>
           </div>
@@ -557,17 +553,17 @@ const Saving: FC<{ data: ManyPostsReady }> = ({ data }) => {
 };
 
 const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) => {
-  const rows = useManyPostsStore((s) => s.rows);
-  const { undo, settleAll } = useSaving(data.channels);
+  const { rows, busy } = useManyPostsStore();
+  const { undo, checkNow } = useSaving(data.channels);
   const [sure, setSure] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const saved = rows
-    .flatMap((r) => (r.went ? [{ row: r, ...r.went }] : []))
+    .flatMap((r) => r.went.map((w) => ({ row: r, ...w })))
     .sort((a, b) => a.date.localeCompare(b.date));
   const unsure = rows.filter((r) => r.doubt.length);
-  const rest = rows.filter((r) => !r.dropped && !r.doubt.length && (!r.went || placesFor(r, [], data.channels).length));
+  const rest = rows.filter((r) => !r.dropped && !r.doubt.length && (!r.went.length || placesFor(r, [], data.channels).length));
   const scheduled = saved.filter((s) => s.as === 'schedule');
+  const posts = new Set(scheduled.map((s) => s.row.key)).size;
   const drafts = saved.length - scheduled.length;
   const tests = scheduled.length > 0 && scheduled.every((s) => s.saved.every((id) => isSandboxChannel(data.channels.find((c) => c.id === id)?.identifier)));
   const places = [
@@ -575,20 +571,17 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
       scheduled.flatMap((s) => s.saved.map((id) => platformName(data.channels.find((c) => c.id === id)?.identifier || ''))).filter(Boolean)
     ),
   ];
-  const act = async (work: () => Promise<string>) => {
-    setBusy(true);
-    const problem = await work();
-    setBusy(false);
-    setError(problem);
-  };
+  const act = async (work: () => Promise<string>) => setError(await work());
   return (
     <>
       <div className="flex flex-col gap-[6px]" role="status" data-testid="many-posts-done">
         <Heading focus>
           {scheduled.length
-            ? count(scheduled.length, 'post is scheduled', 'posts are scheduled')
+            ? count(posts, 'post is scheduled', 'posts are scheduled')
             : drafts
             ? count(drafts, 'draft is in your calendar', 'drafts are in your calendar')
+            : unsure.length
+            ? 'We lost the connection'
             : 'Nothing is scheduled yet'}
         </Heading>
         {scheduled.length > 0 && (
@@ -603,8 +596,8 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
       {unsure.length > 0 && (
         <Notice tone="attention" testId="many-posts-unsure">
           <span className="flex flex-wrap items-center justify-between gap-[12px]">
-            <span>{`We lost the connection, so ${count(unsure.length, 'post', 'posts')} may or may not be in your calendar.`}</span>
-            <button type="button" className={clsx(textLink, 'font-[600]')} disabled={busy} onClick={() => act(settleAll)} data-testid="many-posts-check-now">
+            <span>{`${count(unsure.length, 'post', 'posts')} may or may not be in your calendar.`}</span>
+            <button type="button" className={clsx(textLink, 'font-[600]')} disabled={busy} onClick={() => act(checkNow)} data-testid="many-posts-check-now">
               Check now
             </button>
           </span>
@@ -617,6 +610,7 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
             <button
               type="button"
               className={clsx(textLink, 'font-[600]')}
+              disabled={busy}
               onClick={() => setManyPosts({ step: 'look', left: 0, unused: [], sheets: [] })}
               data-testid="many-posts-see-rest"
             >
@@ -628,7 +622,7 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
       {saved.length > 0 && (
         <ul className={panel} data-testid="many-posts-scheduled">
           {saved.map(({ row, text, date, saved: on }) => (
-            <li key={row.key} className="flex items-start gap-[14px] border-t border-newBorder p-[16px] first:border-t-0">
+            <li key={`${row.key} ${date} ${text}`} className="flex items-start gap-[14px] border-t border-newBorder p-[16px] first:border-t-0">
               {row.pictures[0]?.media && <img src={row.pictures[0].media.path} alt="" className="h-[56px] w-[56px] shrink-0 rounded-[12px] bg-newBgLineColor object-cover" />}
               <div className="min-w-0 flex-1">
                 <p className="text-[15px] font-[600]">{when(date)}</p>
@@ -654,7 +648,7 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
           <Link href="/launches" className={primary}>
             Open your calendar
           </Link>
-          <button type="button" className={textLink} onClick={onNew} data-testid="many-posts-new">
+          <button type="button" className={textLink} disabled={busy} onClick={onNew} data-testid="many-posts-new">
             Add more posts
           </button>
         </div>
@@ -730,7 +724,7 @@ const usual = (channels: ManyPostsChannel[]) => {
 };
 
 const Flow: FC<{ data: ManyPostsReady; refresh: () => void }> = ({ data, refresh }) => {
-  const { orgId, step, channels } = useManyPostsStore();
+  const { orgId, step, channels, rows } = useManyPostsStore();
   const mine = orgId === data.organizationId;
   useEffect(() => {
     if (!mine) startAfresh(data.organizationId);
@@ -740,7 +734,8 @@ const Flow: FC<{ data: ManyPostsReady; refresh: () => void }> = ({ data, refresh
     [channels, data.channels]
   );
   // closing the page now would lose the list
-  const busy = mine && (step === 'look' || step === 'saving');
+  const unfinished = step === 'done' && rows.some((r) => r.doubt.length || (!r.dropped && !r.went.length));
+  const busy = mine && (step === 'look' || step === 'saving' || unfinished);
   useEffect(() => {
     if (!busy) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();

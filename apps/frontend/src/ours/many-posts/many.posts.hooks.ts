@@ -23,6 +23,7 @@ import {
   Kind,
   newKey,
   Row,
+  savedOn,
   setManyPosts,
   useManyPostsStore,
 } from '@gitroom/frontend/ours/many-posts/many.posts.store';
@@ -320,16 +321,17 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
 
   const rowNow = (key: string) => useManyPostsStore.getState().rows.find((r) => r.key === key);
   const settled = useCallback((key: string, ids: string[], posts: string[], lost = 0) => {
-    changeRow(key, ({ went, sent, doubt }) => ({
-      doubt: doubt.filter((id) => !ids.includes(id)),
-      went: {
-        // the first version saved is the one the owner is shown
-        ...(went || sent!),
-        saved: [...(went?.saved || []), ...ids],
-        posts: [...(went?.posts || []), ...posts],
-        lost: (went?.lost || 0) + lost,
-      },
-    }));
+    changeRow(key, ({ went, sent, doubt }) => {
+      // the rest of a post can be saved later, changed or as a draft
+      const same = went.find((w) => w.text === sent!.text && w.date === sent!.date && w.as === sent!.as);
+      const now = {
+        ...sent!,
+        saved: [...(same?.saved || []), ...ids],
+        posts: [...(same?.posts || []), ...posts],
+        lost: (same?.lost || 0) + lost,
+      };
+      return { doubt: doubt.filter((id) => !ids.includes(id)), went: [...went.filter((w) => w !== same), now] };
+    });
   }, []);
 
   // Finds out whether the calendar has the channels whose answer never came.
@@ -352,6 +354,17 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
     },
     [ask, settled]
   );
+  // One of these at a time, and no run beside them
+  const alone = useCallback(async (work: () => Promise<string>) => {
+    if (useManyPostsStore.getState().busy) return '';
+    setManyPosts({ busy: true });
+    try {
+      return await work();
+    } finally {
+      setManyPosts({ busy: false });
+    }
+  }, []);
+
   const settleAll = useCallback(async () => {
     let error = '';
     for (const row of useManyPostsStore.getState().rows) {
@@ -369,7 +382,7 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
         if (error) return { stop: error };
       }
       const missing = () => {
-        const saved = rowNow(row.key)!.went?.saved || [];
+        const saved = savedOn(rowNow(row.key)!);
         return goes.channels.filter((id) => !saved.includes(id));
       };
       let left = missing();
@@ -438,7 +451,8 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
   );
 
   const run = useCallback(async () => {
-    const { orgId, going, finished, kind, choices } = useManyPostsStore.getState();
+    const { orgId, going, finished, kind, choices, busy } = useManyPostsStore.getState();
+    if (busy) return;
     setManyPosts({ step: 'saving', stopped: '' });
     for (const goes of going) {
       if (finished.includes(goes.key)) continue;
@@ -462,9 +476,9 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
   }, [save, settleAll]);
 
   const stopHere = useCallback(async () => {
-    await settleAll();
+    await alone(settleAll);
     setManyPosts({ step: 'done' });
-  }, [settleAll]);
+  }, [alone, settleAll]);
 
   const start = useCallback(
     (kind: Kind, going: Goes[]) => {
@@ -476,11 +490,11 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
 
   // Takes back every post of this list that hasn't gone out. Answers what
   // went wrong, or nothing.
-  const undo = useCallback(async () => {
+  const takeBack = useCallback(async () => {
     const error = await settleAll();
     if (error) return error;
-    const { rows } = useManyPostsStore.getState();
-    const posts = rows.flatMap((r) => r.went?.posts || []);
+    const { orgId, rows } = useManyPostsStore.getState();
+    const posts = rows.flatMap((r) => r.went.flatMap((w) => w.posts));
     const gone = new Set<string>();
     for (let at = 0; at < posts.length; at += UNDO_AT_ONCE) {
       const answer = await ask<{ gone: string[]; left: string[] }>('/undo', { posts: posts.slice(at, at + UNDO_AT_ONCE) });
@@ -488,20 +502,22 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
       if (answer.data.left.length) return 'We couldn’t take them all off your calendar. Try again.';
       answer.data.gone.forEach((id) => gone.add(id));
     }
-    const isLost = (r: Row) => !!r.went?.lost;
+    // another business by now
+    if (useManyPostsStore.getState().orgId !== orgId) return '';
+    const isLost = (r: Row) => r.went.some((w) => w.lost);
     setManyPosts({
       step: 'undone',
-      gone: rows.filter((r) => r.went?.posts.some((id) => gone.has(id))).length,
+      gone: rows.filter((r) => r.went.some((w) => w.posts.some((id) => gone.has(id)))).length,
       lost: rows.filter(isLost).length,
       // looked through again, they are new posts. One that is still out there isn't
       rows: rows
         .filter((r) => !r.dropped || isLost(r))
-        .map((r) => (isLost(r) ? { ...r, dropped: true } : { ...r, went: null, sent: null, again: false, saveIds: new Map() })),
+        .map((r) => (isLost(r) ? { ...r, dropped: true } : { ...r, went: [], sent: null, again: false, saveIds: new Map() })),
     });
     return '';
   }, [ask, settleAll]);
 
-  return { start, carryOn: run, stopHere, settleAll, undo };
+  return { start, carryOn: run, stopHere, checkNow: () => alone(settleAll), undo: () => alone(takeBack) };
 };
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

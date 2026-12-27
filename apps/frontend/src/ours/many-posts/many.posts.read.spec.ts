@@ -77,7 +77,7 @@ describe('dates and times', () => {
     expect(read('5 Jan at noon')).toBe('2027-01-05 12:00');
   });
   it('says so rather than guess', () => {
-    for (const text of ['Monday', 'soon', '31/02/2027', '25:00', '5 Junk 2027', '9', '13pm', '']) {
+    for (const text of ['Monday', 'soon', '31/02/2027', '25:00', '2027-02-30T09:00', '2027-01-05T25:00', '5 Junk 2027', '9', '13pm', '']) {
       expect(readWhen(text, false, TODAY), text).toBeNull();
     }
   });
@@ -89,6 +89,7 @@ describe('dates and times', () => {
       { date: '2027-07-05', time: '10:00', unread: '' },
       { date: '', time: '', unread: '09:00 UTC' },
     ]);
+    expect(csv('Post,Scheduled at (UTC)\na,2027-07-05T09:00:00Z').posts[0].time).toBe('10:00');
   });
   it('knows a day from a month when only one is possible', () => {
     expect(readWhen('01/25/2027', false, TODAY)?.date).toBe('2027-01-25');
@@ -96,6 +97,9 @@ describe('dates and times', () => {
     expect(readWhen('01/05/2027', true, TODAY)?.date).toBe('2027-01-05');
     // one American date in a sheet says how the others are written
     expect(csv('Post,Date\na,01/05/2027\nb,01/25/2027').posts.map((p) => p.date)).toEqual(['2027-01-05', '2027-01-25']);
+    // but not when another can only be British
+    expect(csv('Post,Date\na,05/01/2027\nb,25/01/2027\nc,01/13/2027').posts.map((p) => p.date)).toEqual(['2027-01-05', '2027-01-25', '2027-01-13']);
+    expect(csv('Post,Date,Schedule\na,05/01/2027,10.30.00').posts[0]).toMatchObject({ date: '2027-01-05', time: '10:30' });
     // a post's own words say nothing about them
     expect(csv('Post,Date\n10-15-20 is the recipe,05/01/2027').posts[0].date).toBe('2027-01-05');
   });
@@ -128,6 +132,9 @@ describe('spreadsheets', () => {
   });
   it('keeps a date it can’t read, so the owner sees it', () => {
     expect(csv('Post,Day\nHello,Monday').posts[0]).toMatchObject({ text: 'Hello', date: '', unread: 'Monday' });
+  });
+  it('names a column by its letter when nothing is above it', () => {
+    expect(csv('Post,Date,\nHello,05/01/2027,van.jpg,x').unused).toEqual(['C', 'D']);
   });
   it('never cuts a long post', () => {
     expect(csv(`Post\n${'a'.repeat(12000)}`).posts[0].text).toHaveLength(12000);

@@ -98,7 +98,11 @@ const ownClock = (iso: string) => {
 export const readWhen = (text: string, monthFirst: boolean, today: string) => {
   const value = text.replace(/\s+/g, ' ').trim();
   const iso = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/i.exec(value);
-  if (iso) return iso[3] ? ownClock(value) : { date: iso[1], time: iso[2] };
+  if (iso) {
+    const [date, time] = [readDate(iso[1], monthFirst, today), readTime(iso[2])];
+    if (!date || !time) return null;
+    return iso[3] ? ownClock(value) : { date, time };
+  }
   const time = readTime(value);
   if (time) return { date: '', time };
   const date = readDate(value.replace(/,$/, ''), monthFirst, today);
@@ -185,13 +189,14 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
   if (!rows.length) return { posts: [], unused: [] };
   const named = rows[0].map(fieldOf);
   const hasNames = named.includes('text') || new Set(named.filter(Boolean)).size > 1;
-  // one 01/25/2027 says how the whole sheet writes its dates. A post's own
-  // words don't: they aren't in a column of dates, or as short as one
+  // one 01/25/2027 says how the whole sheet writes its dates, unless another
+  // can only be a day first. A post's own words don't: they aren't in a column
+  // of dates, or as short as one
   const pairs = rows.flatMap((r) =>
-    r.filter((c, at) => (hasNames ? named[at] === 'when' || named[at] === 'date' : c.trim().length < 30))
+    r.filter((c, at) => (hasNames ? named[at] === 'when' || named[at] === 'date' : c.trim().length < 30) && !readTime(c))
       .flatMap((c) => [/^\s*(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}\b/.exec(c)].filter((m) => !!m))
   );
-  const monthFirst = pairs.some((p) => Number(p![2]) > 12) || (usualMonthFirst && !pairs.some((p) => Number(p![1]) > 12));
+  const monthFirst = !pairs.some((p) => Number(p![1]) > 12) && (usualMonthFirst || pairs.some((p) => Number(p![2]) > 12));
   const fields = hasNames ? named : guessColumns(rows, monthFirst, today);
   if (hasNames && !fields.includes('text') && !fields.includes('picture')) {
     throw new ReadError('We couldn’t find your posts in this. Name the column that holds them “Post”, then try again.');
@@ -210,7 +215,7 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
       if (field === 'channels') post.channels = [post.channels, cell].filter(Boolean).join(', ');
       if (field === 'when' || field === 'date' || field === 'time') {
         const when = readWhen(field === 'time' && /^\d{1,2}$/.test(cell) ? `${cell}:00` : cell, monthFirst, today);
-        if (when && hasNames && isUtc(rows[0][at])) {
+        if (when && hasNames && isUtc(rows[0][at]) && !/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(cell)) {
           // needs its day, which another column may hold
           utc = true;
         }
@@ -232,9 +237,9 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
   });
   return {
     posts: posts.filter((p) => p.text || p.pictures.length),
-    unused: hasNames
-      ? rows[0].filter((name, at) => name.trim() && !fields[at]).map((name) => name.trim())
-      : fields.flatMap((field, at) => (!field && rows.some((r) => r[at]?.trim()) ? [letterOf(at)] : [])),
+    unused: Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, at) => at)
+      .filter((at) => !fields[at] && rows.some((r) => r[at]?.trim()))
+      .map((at) => (hasNames && rows[0][at]?.trim()) || letterOf(at)),
   };
 };
 
