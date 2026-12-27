@@ -285,7 +285,8 @@ noscript .cap{padding:0 24px 20px}
 .stops div:last-child{padding-bottom:0}
 .stops dt{font-size:20px;font-weight:600;letter-spacing:-.018em}
 .under{margin-top:18px}
-/* Several plans: a card each, by the month or by the year. The switch needs no script. */
+/* Several plans: a card each, by the month or by the year. The switch needs no script.
+   A browser without :has() shows both prices on each card, so it needs no switch. */
 .plans{text-align:center}
 .plans h2{max-width:14em;margin-inline:auto;text-wrap:balance}
 .plans .lede{max-width:none;margin:18px auto 0;font-size:clamp(18px,1.6vw,22px);color:var(--muted)}
@@ -295,6 +296,7 @@ noscript .cap{padding:0 24px 20px}
 .pay input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 .pay label:has(:checked){background:#fff;color:var(--k-ink)}
 .pay label:has(:focus-visible){outline:3px solid var(--k-butter);outline-offset:3px}
+@supports not selector(:has(*)){.pay{display:none}}
 .plans:has(#yearly:checked) .month,.plans:not(:has(#yearly:checked)) .year{display:none}
 .offers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:32px;text-align:left}
 .offers>li{padding:28px 24px 30px;border:1px solid var(--line);border-radius:20px;background:var(--dark-card)}

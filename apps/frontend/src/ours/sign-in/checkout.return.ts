@@ -1,4 +1,4 @@
-import { OFFERS } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
+import { findOffer, OFFERS } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
 
 // OURS (2026-12-18): only the plan page and its two Checkout notices can
 // travel through login (the page itself since 22/12/2026: a new sign-up
@@ -11,6 +11,13 @@ export const planPath = (id?: string) => (id ? '/plan?choose=' + id : '/plan');
 
 export function isCheckoutReturn(path: string) {
   return OFFERS.some(({ id }) => path === planPath(id)) || path === '/first-week' || path === '/settings' || path === '/plan' || path === '/plan?checkout=success' || path === '/plan?checkout=cancelled';
+}
+
+// OURS (2026-12-27): someone already signed in who presses a plan on our
+// website goes to the plan page: opened on it, or showing the plan they have.
+export function trialPlanPage(url: Pick<URL, 'pathname' | 'searchParams' | 'href'>) {
+  const offer = url.pathname === '/auth/trial' && findOffer(url.searchParams.get('plan'));
+  return offer ? new URL(planPath(offer.id), url.href) : null;
 }
 
 export function checkoutLogin(url: Pick<URL, 'pathname' | 'searchParams' | 'href'>) {

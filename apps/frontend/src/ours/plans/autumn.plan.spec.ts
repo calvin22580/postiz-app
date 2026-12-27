@@ -478,6 +478,9 @@ describe('Autumn plan screen', () => {
     mount();
     fireEvent.click(await screen.findByTestId('plan-offer-standard_year'));
     expect(text(screen.getByTestId('plan-start'))).toBe('Start free trial, then pay £278 a year');
+    // and a reload keeps the one they picked
+    expect(new URL(document.URL).search).toBe('?choose=standard_year');
+    window.history.replaceState(null, '', '/');
   });
 
   it('offers no other plan while Standard is the only one on sale, or while the plan is ending or unpaid', async () => {

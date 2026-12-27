@@ -51,8 +51,8 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   `<!-- one plan -->` and `<!-- all plans -->` comments in `home.html`.
   Each plan card's button carries its plan (`&plan=team_month`), and the app opens
   the plan page on it. `EVERY_PLAN` is the list on every card: only what a new
-  customer can use today. `TRIAL_POSTS_EACH` stays `null` until the trial's limit
-  on scheduled posts is live in the app.
+  customer can use today. `LIVE_TRIAL_POSTS` stays `0` until the trial's
+  limit on scheduled posts is live in the app, then it is that number for each channel.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
