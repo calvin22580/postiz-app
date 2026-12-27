@@ -25,6 +25,13 @@ final class AppModel {
     /// Why the first load didn't work, while there is nothing to show at all.
     private(set) var startProblem: Problem?
 
+    struct Toast: Equatable {
+        let id = UUID()
+        let text: String
+    }
+    /// What was just done, said once.
+    var toast: Toast?
+
     var tab: AppTab = .home
     var queueList: QueueList = .scheduled
     var calendarDay: Date = .now
@@ -183,6 +190,16 @@ final class AppModel {
     // MARK: Shared by the screens
 
     func changed() { changes += 1 }
+
+    func say(_ text: String) {
+        toast = Toast(text: text)
+        AccessibilityNotification.Announcement(text).post()
+    }
+
+    /// A picture's address: the server gives a full one, or a path on the website.
+    static func address(of path: String) -> URL? {
+        path.hasPrefix("/") ? URL(string: path, relativeTo: website)?.absoluteURL : URL(string: path).flatMap { ["http", "https"].contains($0.scheme) ? $0 : nil }
+    }
 
     func channel(_ id: String) -> Channel? { channels.value?.first { $0.id == id } }
 

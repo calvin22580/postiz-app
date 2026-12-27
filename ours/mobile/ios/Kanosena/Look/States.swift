@@ -5,15 +5,17 @@ struct ProblemBar: View {
     let problem: Problem
     var updated: Date?
     let retry: () async -> Void
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
+        layout {
             Image(systemName: problem == .offline ? "wifi.slash" : "exclamationmark.circle").accessibilityHidden(true)
             Text(words).font(.ui(.subheadline)).frame(maxWidth: .infinity, alignment: .leading)
             Button("Try again") { Task { await retry() } }
                 .buttonStyle(.words(problem == .offline ? .violetText : .problem))
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 14).padding(.vertical, size.isAccessibilitySize ? 14 : 0)
         .foregroundStyle(problem == .offline ? Color.ink : .problem)
         .background(problem == .offline ? Color.violetSoft : .problemSoft, in: .rect(cornerRadius: Look.small))
         .accessibilityElement(children: .contain)

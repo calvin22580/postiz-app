@@ -1,0 +1,258 @@
+import AVKit
+import SwiftUI
+
+/// A way to a post when there is no list entry for it.
+struct PostRef: Hashable { let group: String }
+
+struct PostScreen: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    @State private var group: String
+    /// The list says why a post failed in plain words; the post itself doesn't.
+    @State private var reason: String?
+    @State private var post = Loader<PostGroup>()
+    @State private var moving = false
+    @State private var deleting = false
+    @State private var busy = false
+    @State private var problem: String?
+
+    init(group: String, reason: String? = nil) {
+        _group = State(initialValue: group)
+        _reason = State(initialValue: reason)
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if let shown = post.value {
+                    if let problem = post.problem { ProblemBar(problem: problem, updated: post.updated, retry: load) }
+                    content(shown)
+                } else if let problem = post.problem {
+                    if case .refused(_, 404) = problem {
+                        Nothing(title: "This post isn't here any more", text: "It was changed or deleted since you opened the list.", symbol: "questionmark.folder") {
+                            Button("Go back") { model.changed(); dismiss() }.buttonStyle(.quiet)
+                        }
+                    } else { ProblemScreen(problem: problem, retry: load) }
+                } else {
+                    Loading(cards: 1)
+                }
+            }
+            .padding(Look.edge)
+        }
+        .background(.cloud)
+        .navigationTitle("Post")
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load() }
+        .task(id: Key(group: group, changes: model.changes)) { await load() }
+    }
+
+    private struct Key: Equatable { let group: String, changes: Int }
+
+    private func load() async {
+        let api = model.api, group = group
+        await post.load { try await api.get("posts/group/\(group)") }
+    }
+
+    @ViewBuilder private func content(_ post: PostGroup) -> some View {
+        let kind = post.settings["__type"]?.string ?? model.channel(post.channelId)?.kind ?? ""
+        let channel = model.channel(post.channelId)
+        StateBanner(post: post, reason: reason, kindName: model.kindName(kind))
+
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                ChannelBadge(kind: kind, picture: channel?.picture, size: 40)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(channel?.name ?? model.kindName(kind)).font(.ui(.callout, .semibold))
+                    Text(model.kindName(kind)).font(.ui(.footnote)).foregroundStyle(.muted)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            ForEach(Array(post.posts.enumerated()), id: \.element.id) { index, part in
+                if index > 0 {
+                    Divider().overlay(.line)
+                    Text("Then, as a reply").font(.ui(.footnote, .semibold)).foregroundStyle(.muted)
+                }
+                PostBody(text: PostText.reading(part.content), media: part.image)
+            }
+            if model.isPractice(kind) { PracticeLabel() }
+        }
+        .card()
+
+        if let link = post.first.link.flatMap(URL.init), post.first.state == .sent, !model.isPractice(kind), ["http", "https"].contains(link.scheme) {
+            Link(destination: link) { Label("View on \(model.kindName(kind))", systemImage: "arrow.up.right") }.buttonStyle(.quiet(wide: true))
+        }
+
+        if !post.siblings.isEmpty { siblings(post) }
+        if let problem { Label(problem, systemImage: "exclamationmark.circle").font(.ui(.callout, .medium)).foregroundStyle(.problem) }
+        actions(post, kind)
+    }
+
+    private func siblings(_ post: PostGroup) -> some View {
+        Part(title: "Also written for") {
+            VStack(spacing: 0) {
+                ForEach(post.siblings) { other in
+                    let kind = other.settings["__type"]?.string ?? ""
+                    Button {
+                        reason = nil
+                        group = other.group
+                        self.post.forget()
+                    } label: {
+                        HStack(spacing: 10) {
+                            ChannelBadge(kind: kind, picture: model.channel(other.channelId)?.picture, size: 28)
+                            Text(model.kindName(kind)).font(.ui(.callout, .medium))
+                            Spacer()
+                            Label(other.first.state.word, systemImage: other.first.state.symbol).font(.ui(.footnote, .medium)).foregroundStyle(other.first.state.tint)
+                        }
+                        .frame(minHeight: 48).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityHint("Opens that post")
+                }
+            }
+            .card(padding: 12)
+        }
+    }
+
+    private func actions(_ post: PostGroup, _ kind: String) -> some View {
+        VStack(spacing: 10) {
+            if post.first.state != .sent, !post.byAssistant, post.first.repeatsEveryDays == nil {
+                Button(post.first.state == .failed ? "Choose a new time" : "Move", systemImage: "calendar") { moving = true }.buttonStyle(.quiet(wide: true))
+            }
+            Button("Delete", systemImage: "trash") { deleting = true }.buttonStyle(.words(.problem))
+        }
+        .frame(maxWidth: .infinity)
+        .disabled(busy)
+        .sheet(isPresented: $moving) { MoveSheet(post: post.moveable) }
+        .confirmationDialog("Delete this post?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { Task { await delete(post) } }
+        } message: { Text(warning(post, model.kindName(kind))) }
+    }
+
+    private func warning(_ post: PostGroup, _ name: String) -> String {
+        if post.first.state == .sent { return String(localized: "This only removes it from Kanosena. It stays on \(name).") }
+        if let days = post.first.repeatsEveryDays { return String(localized: "It repeats every \(days) days. This stops all of them on \(name).") }
+        return String(localized: "It won't go out on \(name).")
+    }
+
+    private func delete(_ post: PostGroup) async {
+        busy = true
+        problem = nil
+        do {
+            try await model.api.delete(group: post.group)
+            model.say(String(localized: "Deleted"))
+            dismiss()
+            model.changed()
+        } catch {
+            let found = Problem(error)
+            problem = found == .offline ? String(localized: "We couldn't confirm it was deleted. Check your connection, then try again.") : found.words
+        }
+        busy = false
+    }
+}
+
+extension PostState {
+    var word: String {
+        switch self {
+        case .scheduled: String(localized: "Scheduled")
+        case .sent: String(localized: "Sent")
+        case .failed: String(localized: "Didn't go out")
+        case .draft: String(localized: "Draft")
+        case .unknown: ""
+        }
+    }
+}
+
+/// Where the post is now, in one sentence.
+struct StateBanner: View {
+    let post: PostGroup
+    let reason: String?
+    let kindName: String
+
+    var body: some View {
+        let state = post.first.state, time = When().near(post.first.publishDate)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: state.symbol).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title(state, time)).font(.ui(.callout, .semibold))
+                if state == .failed {
+                    Text(reason ?? String(localized: "\(kindName) didn't take it.")).font(.ui(.callout))
+                }
+                if let days = post.first.repeatsEveryDays { Text("Repeats every \(days) days").font(.ui(.footnote)) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .foregroundStyle(state == .failed ? .problem : state == .sent ? .success : .ink)
+        .background(state == .failed ? .problemSoft : state == .sent ? .successSoft : Color.violetSoft, in: .rect(cornerRadius: Look.small))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func title(_ state: PostState, _ time: String) -> String {
+        switch state {
+        case .scheduled: String(localized: "Goes out \(time)")
+        case .sent: String(localized: "Went out \(time)")
+        case .failed: String(localized: "Your post didn't go out \(time)")
+        case .draft: post.byAssistant ? String(localized: "Waiting for your yes, for \(time)") : String(localized: "A draft for \(time). It won't go out until you schedule it.")
+        case .unknown: time
+        }
+    }
+}
+
+/// The words and pictures, as they read.
+struct PostBody: View {
+    let text: String
+    let media: [PostMedia]
+
+    var body: some View {
+        if !text.isEmpty { Text(text).font(.ui()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+        if media.count == 1 { MediaView(item: media[0], place: nil) }
+        else if !media.isEmpty {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    ForEach(Array(media.enumerated()), id: \.offset) { index, item in
+                        MediaView(item: item, place: (index + 1, media.count)).containerRelativeFrame(.horizontal) { width, _ in width * 0.78 }
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+            .scrollIndicators(.hidden)
+        }
+    }
+}
+
+struct MediaView: View {
+    let item: PostMedia
+    let place: (Int, Int)?
+    @State private var player: AVPlayer?
+
+    var body: some View {
+        Group {
+            if item.isVideo {
+                VideoPlayer(player: player)
+                    .aspectRatio(4 / 5, contentMode: .fit)
+                    .onAppear { if player == nil, let url = AppModel.address(of: item.path) { player = AVPlayer(url: url) } }
+                    .onDisappear { player?.pause() }
+                    .accessibilityLabel(name("Video"))
+            } else {
+                Color.cloud.aspectRatio(1, contentMode: .fit).overlay {
+                    RemoteImage(url: AppModel.address(of: item.path), size: 1200) { failed in
+                        if failed { Label("This picture couldn't be loaded", systemImage: "photo").font(.ui(.footnote)).foregroundStyle(.muted) }
+                    }
+                }
+                .clipped()
+                .accessibilityElement(children: .ignore)
+                .accessibilityAddTraits(.isImage)
+                .accessibilityLabel(name("Picture"))
+            }
+        }
+        .clipShape(.rect(cornerRadius: Look.small))
+    }
+
+    private func name(_ what: String.LocalizationValue) -> String {
+        let what = item.alt.isEmpty ? String(localized: what) : item.alt
+        guard let place else { return what }
+        return String(localized: "\(what), \(place.0) of \(place.1)")
+    }
+}

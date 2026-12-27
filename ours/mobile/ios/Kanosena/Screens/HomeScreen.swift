@@ -1,0 +1,263 @@
+import SwiftUI
+
+struct HomeData: Sendable {
+    let failed: [PostSummary]
+    let assistant: [Waiting.Post]
+    let captions: [CaptionAnswer.Caption]
+    let next: [PostSummary]
+    let week: [PostSummary]
+
+    var waitingCount: Int { assistant.count + captions.count }
+
+    static func load(_ source: Source, now: Date = .now) async throws -> HomeData {
+        let when = When(now: now)
+        let today = when.startOfDay(now)
+        async let week = source.calendar(from: today, to: when.adding(days: 7, to: today), keep: "home/week")
+        async let scheduled = source.list("scheduled")
+        async let failed = source.failed(now: now)
+        async let waiting: Waiting? = source.optional("ours/connector")
+        async let captions: CaptionAnswer? = source.optional("ours/captions")
+        return try await HomeData(
+            failed: failed.filter { $0.date > now.addingTimeInterval(-30 * 86_400) },
+            assistant: waiting?.waiting ?? [],
+            captions: captions?.waiting ?? [],
+            next: Array(scheduled.posts.filter { $0.date > now }.prefix(3)),
+            week: week
+        )
+    }
+}
+
+struct HomeScreen: View {
+    @Environment(AppModel.self) private var model
+    @State private var home = Loader<HomeData>()
+    @State private var account = false
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 28) {
+                if let name = model.business?.name { Text(name).font(.ui(.callout, .medium)).foregroundStyle(.muted).padding(.top, -8) }
+                if let problem = home.problem, home.value != nil { ProblemBar(problem: problem, updated: home.updated, retry: load) }
+                if let channels = model.channels.value, channels.isEmpty {
+                    firstChannel
+                } else if let data = home.value {
+                    attention(data)
+                    waiting(data)
+                    next(data)
+                    week(data)
+                } else if let problem = home.problem {
+                    ProblemScreen(problem: problem, retry: load)
+                } else {
+                    Loading()
+                }
+            }
+            .padding(Look.edge)
+        }
+        .background(.cloud)
+        .navigationTitle(greeting)
+        .refreshable { await load(); await model.loadChannels() }
+        .task(id: model.changes) { await load() }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button { account = true } label: {
+                    Text(initials).font(.ui(.footnote, .bold)).foregroundStyle(.onButter)
+                        .dynamicTypeSize(...DynamicTypeSize.large)
+                        .frame(width: 34, height: 34).background(.butter, in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Account, \(model.business?.name ?? "")")
+            }
+        }
+        .sheet(isPresented: $account) { AccountScreen() }
+    }
+
+    private var greeting: LocalizedStringKey {
+        switch When().calendar.component(.hour, from: .now) {
+        case 5..<12: "Good morning"
+        case 12..<18: "Good afternoon"
+        default: "Good evening"
+        }
+    }
+
+    private var initials: String { (model.business?.name ?? "K").split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined() }
+
+    private func load() async {
+        let source = Source(api: model.api, cache: model.cache)
+        if home.value == nil, let kept = try? await HomeData.load(source.offline), let date = model.cache?.load("home/week")?.date { home.show(kept, from: date) }
+        await home.load { try await HomeData.load(source) }
+    }
+
+    // MARK: The parts, in order
+
+    private var firstChannel: some View {
+        Nothing(title: "Connect your first channel", text: "Your posts need somewhere to go. You connect your channels on the website, then they show up here.", symbol: "link") {
+            Link("Open the website", destination: AppModel.website).buttonStyle(.main)
+            Button("Refresh") { Task { await model.loadChannels() } }.buttonStyle(.words)
+        }
+        .card(padding: 0)
+    }
+
+    @ViewBuilder private func attention(_ data: HomeData) -> some View {
+        let broken = model.channels.value?.filter(\.needsConnecting) ?? []
+        if !data.failed.isEmpty || !broken.isEmpty {
+            Part(title: "Needs attention") {
+                ForEach(data.failed.prefix(3)) { PostLink(post: $0) }
+                if data.failed.count > 3 { SeeAll(count: data.failed.count) { open(.attention) } }
+                ForEach(broken) { ReconnectCard(channel: $0) }
+            }
+        }
+    }
+
+    @ViewBuilder private func waiting(_ data: HomeData) -> some View {
+        if data.waitingCount > 0 {
+            Part(title: "Waiting for your yes", count: data.waitingCount) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(data.assistant.prefix(3)) { post in
+                        NavigationLink(value: PostRef(group: post.group)) {
+                            WaitingRow(kind: post.channel.identifier, picture: post.channel.picture, text: post.text, date: post.publishDate, image: post.image)
+                        }
+                        if post.id != data.assistant.prefix(3).last?.id { Divider().overlay(.line).padding(.vertical, 12) }
+                    }
+                }
+                .buttonStyle(.plain)
+                .card()
+            }
+        }
+    }
+
+    @ViewBuilder private func next(_ data: HomeData) -> some View {
+        Part(title: "Next to go out") {
+            if data.next.isEmpty {
+                Text("Nothing is scheduled yet.").font(.ui(.callout)).foregroundStyle(.muted).card()
+            } else {
+                ForEach(data.next) { PostLink(post: $0) }
+                SeeAll { open(.scheduled) }
+            }
+        }
+    }
+
+    private func week(_ data: HomeData) -> some View {
+        Part(title: "This week") {
+            WeekGlance(posts: data.week) { day in
+                model.calendarDay = day
+                model.tab = .calendar
+            }
+        }
+    }
+
+    private func open(_ list: QueueList) {
+        model.queueList = list
+        model.tab = .queue
+    }
+}
+
+/// A heading and what belongs under it.
+struct Part<Content: View>: View {
+    let title: LocalizedStringKey
+    var count: Int?
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Look.gap) {
+            HStack(spacing: 8) {
+                Text(title).font(.ui(.title3, .bold))
+                if let count {
+                    Text(count, format: .number).font(.ui(.subheadline, .bold)).foregroundStyle(.onButter)
+                        .padding(.horizontal, 9).padding(.vertical, 2).background(.butter, in: .capsule)
+                }
+            }
+            .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct SeeAll: View {
+    var count: Int?
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) { if let count { Text("See all \(count)") } else { Text("See all") } }.buttonStyle(.words)
+    }
+}
+
+struct ReconnectCard: View {
+    @Environment(AppModel.self) private var model
+    let channel: Channel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                ChannelBadge(kind: channel.kind, picture: channel.picture)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model.kindName(channel.kind)).font(.ui(.subheadline, .semibold))
+                    Label("Needs connecting again", systemImage: "link").font(.ui(.footnote, .medium)).foregroundStyle(.problem)
+                }
+            }
+            Text("Posts for \(channel.name) can't go out until you do.").font(.ui(.callout))
+            Link("Connect on the website", destination: AppModel.website).buttonStyle(.quiet)
+        }
+        .card()
+    }
+}
+
+struct WaitingRow: View {
+    @Environment(AppModel.self) private var model
+    let kind: String, picture: String?, text: String, date: Date, image: String?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            ChannelBadge(kind: kind, picture: picture)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(text).font(.ui(.callout)).lineLimit(2).multilineTextAlignment(.leading)
+                Text("\(model.kindName(kind)), \(When().near(date))").font(.ui(.footnote)).foregroundStyle(.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let image, let url = AppModel.address(of: image) {
+                RemoteImage(url: url, size: 200) { _ in Rectangle().fill(.line) }
+                    .frame(width: 56, height: 56).clipShape(.rect(cornerRadius: Look.small)).accessibilityHidden(true)
+            }
+        }
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Seven days from today, each with how many posts go out.
+struct WeekGlance: View {
+    @Environment(\.dynamicTypeSize) private var size
+    let posts: [PostSummary]
+    let open: (Date) -> Void
+
+    var body: some View {
+        let when = When()
+        let days = (0..<7).map { when.adding(days: $0, to: when.startOfDay(.now)) }
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        layout {
+            ForEach(days, id: \.self) { day in
+                let count = posts.count { when.calendar.isDate($0.date, inSameDayAs: day) && ($0.state == .scheduled || $0.state == .sent) }
+                Button { open(day) } label: { tile(day, count, when) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(when.heading(day))
+                    .accessibilityValue(count == 0 ? String(localized: "Nothing planned") : String(localized: "\(count) posts"))
+            }
+        }
+        .card(padding: 10)
+    }
+
+    private func tile(_ day: Date, _ count: Int, _ when: When) -> some View {
+        let inner = size.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 6))
+        return inner {
+            Text(when.weekday(day)).font(.ui(.footnote, .medium)).foregroundStyle(.muted)
+            Text(when.dayNumber(day)).font(.ui(.callout, .semibold))
+            if size.isAccessibilitySize { Spacer() }
+            Group {
+                if count == 0 { Text("Add").font(.ui(.footnote, .medium)).foregroundStyle(.muted) }
+                else { Text(count, format: .number).font(.ui(.subheadline, .bold)).foregroundStyle(.violetText) }
+            }
+            .frame(minWidth: 30, minHeight: 30)
+            .background { if count > 0 { Capsule().fill(.violetSoft) } }
+        }
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .padding(.vertical, 6)
+        .contentShape(.rect)
+    }
+}

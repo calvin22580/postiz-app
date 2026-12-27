@@ -1,0 +1,81 @@
+import SwiftUI
+
+/// What a move needs to know about a post, from a list or from the post itself.
+struct Moveable: Equatable {
+    let id: String, group: String, storedDate: String, storedState: String
+    let date: Date, state: PostState
+}
+
+extension PostSummary {
+    var moveable: Moveable { Moveable(id: postId, group: group, storedDate: storedDate, storedState: storedState, date: date, state: state) }
+}
+extension PostGroup {
+    var moveable: Moveable { Moveable(id: first.id, group: group, storedDate: first.storedDate, storedState: first.storedState, date: first.publishDate, state: first.state) }
+}
+
+struct MoveSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let post: Moveable
+    @State private var date: Date
+    @State private var busy = false
+    @State private var problem: String?
+
+    init(post: Moveable) {
+        self.post = post
+        _date = State(initialValue: post.date > .now ? post.date : Self.nextHour)
+    }
+
+    static var nextHour: Date { Date(timeIntervalSinceReferenceDate: (Date.now.timeIntervalSinceReferenceDate / 3600).rounded(.down) * 3600 + 3600) }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    DatePicker("Day and time", selection: $date, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
+                        .datePickerStyle(.graphical).tint(.violet)
+                        .environment(\.calendar, When().calendar)
+                        .card(padding: 8)
+                    if post.state == .failed {
+                        Text("It will go out at the new time.").font(.ui(.callout)).foregroundStyle(.muted)
+                    }
+                    if let problem {
+                        Label(problem, systemImage: "exclamationmark.circle").font(.ui(.callout, .medium)).foregroundStyle(.problem)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .padding(Look.edge)
+            }
+            .background(.cloud)
+            .safeAreaInset(edge: .bottom) {
+                Button { Task { await move() } } label: { date == post.date ? Text("Choose another day or time") : Text("Move to \(When().exact(date))") }
+                    .buttonStyle(.main(busy: busy)).disabled(busy || date == post.date)
+                    .padding(Look.edge).background(.cloud)
+            }
+            .navigationTitle(post.state == .failed ? "Choose a new time" : "Move post")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+        .interactiveDismissDisabled(busy)
+    }
+
+    private func move() async {
+        busy = true
+        problem = nil
+        do {
+            try await model.api.move(post: post.id, group: post.group, storedDate: post.storedDate, storedState: post.storedState, to: date)
+            model.say(String(localized: "Moved to \(When().exact(date))"))
+            model.changed()
+            dismiss()
+        } catch {
+            problem = switch Problem(error) {
+            case .refused(let words, _): words
+            case .offline: String(localized: "We couldn't confirm it moved. Check your connection, then look at the calendar before you try again.")
+            case let other: other.words
+            }
+            // someone else may have changed it: show what's there now behind this sheet
+            model.changed()
+        }
+        busy = false
+    }
+}
