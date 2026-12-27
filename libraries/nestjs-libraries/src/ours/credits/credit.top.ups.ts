@@ -29,7 +29,7 @@ const LOOK_FOR = 25 * 60 * MINUTE;
 const CLOCKS = 5 * MINUTE;
 
 type Invoice = AutumnBillingCustomer['invoices'][number];
-const packOf = (invoice: Invoice) => invoice.plan_ids.map(findPack).find(Boolean);
+export const packOf = (invoice: Invoice) => invoice.plan_ids.map(findPack).find(Boolean);
 export const isTopUp = (invoice: Invoice) => !!packOf(invoice);
 
 const monthStart = (now: Date) => dayjs(now).tz(captionTimezone()).startOf('month').toDate();
@@ -48,6 +48,7 @@ export class CreditTopUps {
 
   // What Plan and usage shows about credits.
   async overview(orgId: string, canManage: boolean) {
+    const confirming = canManage && (await this.confirming(orgId));
     const [balance, { cap, spent }] = await Promise.all([this._creditService.balance(orgId), this.spending(orgId)]);
     return {
       organizationId: orgId,
@@ -61,7 +62,25 @@ export class CreditTopUps {
       cap,
       spent,
       highestCap: HIGHEST_CAP_MINOR,
+      // an admin went to pay and the payment hasn't been found yet, or never will be
+      confirming,
     };
+  }
+
+  // Looks for a payment that may have just been made. Never holds up the
+  // balance: the sweep looks too.
+  private async confirming(orgId: string, now: Date = new Date()) {
+    const waiting = async () => {
+      const account = await this._creditRepository.account(orgId);
+      return !!account?.checkAt && !!account.buyingAt && +now - +account.buyingAt < LOOK_FOR;
+    };
+    if (!(await waiting())) return false;
+    try {
+      await this.record(orgId, (await autumn.billingCustomer(orgId)).invoices);
+    } catch {
+      this._logger.warn(`Credits: org=${orgId} could not be checked for a payment; it will be tried again.`);
+    }
+    return waiting();
   }
 
   async setCap(orgId: string, canManage: boolean, cap: number) {

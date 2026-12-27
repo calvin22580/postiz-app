@@ -998,16 +998,13 @@ fair-use spend like other AI calls, so choose the two amounts together: 100
 credits make five adverts in a painted setting, which cost about $0.45 of the
 trial's $3 for all AI.
 
-**AI credits and the daily limit** (`ours/credits/`). A paid tool holds its
-credits before it calls any AI, confirms them when the job works and releases
-them when it fails: `CreditService.hold`, `confirm` and `release`. Each hold is
-a row of its own (`ours_credit_hold`), so a restart can't lose it, and stops
-counting after 15 minutes. An advert takes 20 credits in a setting AI paints and
-5 on the brand colour (`credits` in `advert.config.ts`); one deleted while it is
-being made keeps them once we have paid for any of it. A plan for scheduling
-only (no AI spend) has no credits. This stands in for Autumn until its
-catalogue has a credits balance: workspaces Autumn bills have none until then,
-and the tool says so. Scheduling and posting never depend on it.
+**Credits and the daily limit** (`ours/credits/`, [credits.md](docs/credits.md)). A
+paid tool holds its credits before it calls any AI, confirms them when the job
+works and releases them when it fails. An advert takes 20 credits in a setting
+AI paints and 5 on the brand colour (`credits` in `advert.config.ts`); one
+deleted while it is being made keeps them once we have paid for any of it. A
+plan includes some credits a month, and a paying business can buy more.
+Scheduling and posting never depend on them.
 `OURS_AI_TOOLS_DAILY_USD` caps what the paid photo tools cost us in a day
 across every business, jobs still running included. Touch-ups count too: they
 take no credits, but hold their expected cost in the same way (`holdCost`),
@@ -1035,7 +1032,8 @@ show it), `DELETE /ours/photos/:id`, `PUT /ours/captions/:id/photo`
 | `OURS_PHOTO_WORDS` | off | `true` adds "Words on your photo". Needs `OURS_PHOTO_EDITS`. |
 | `OURS_PHOTO_ADVERTS` | off | `true` adds "Turn this photo into an advert". Needs `OURS_PHOTO_EDITS` and `OURS_PHOTO_WORDS`. |
 | `OURS_FAL_API_KEY` | none | Kanosena's own fal.ai key (not upstream's `FAL_KEY`). Backend only. Without it, adverts use the labelled demo. |
-| `OURS_AI_CREDITS` | 0 | AI credits each business gets a month, or for its whole trial. |
+| `OURS_AI_CREDITS` | off | `true` gives each plan and trial its included credits ([credits.md](docs/credits.md)). |
+| `OURS_CREDIT_SALES` | off | `true` sells top-ups through Autumn; `paused` sells no more but keeps what was bought ([credits.md](docs/credits.md)). |
 | `OURS_AI_TOOLS_DAILY_USD` | 0 | The most the paid photo tools may cost in a day across every business, in US dollars. Real touch-ups and adverts are refused until it is set. |
 | `OURS_GEMINI_API_KEY` | none | A paid-tier Gemini API key from Google AI Studio. Backend only. Without it, touch-ups use the labelled demo editor. The Gemini API terms allow only paid services for apps used in the UK. |
 | `OURS_PHOTO_EDIT_MODEL` | `gemini-nano-banana-3` | The Gemini model that edits photos. |
@@ -1058,7 +1056,7 @@ Before real adverts go on as well:
   the setting around a product as something AI makes;
 - a company fal.ai account and key, and fal.ai's answer in writing that this
   use fits section 6 of its terms ("a similar product");
-- the owner's amounts for `OURS_AI_CREDITS` and `OURS_AI_TOOLS_DAILY_USD`.
+- `OURS_AI_CREDITS=true`, and the owner's amount for `OURS_AI_TOOLS_DAILY_USD`.
 
 Before "Ask for a change" goes on as well:
 

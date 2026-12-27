@@ -1494,8 +1494,8 @@ describe('Turn this photo into an advert', () => {
 
   it('changes nothing when the credits are refused, and gives them back when it can’t start', async () => {
     const { adverts, repo, rows, files, credits } = await uploaded();
-    credits.hold.mockRejectedValueOnce(new Error('You don’t have enough AI credits left.'));
-    await expect(adverts.start('org-1', 'p1', BODY)).rejects.toThrow('enough AI credits');
+    credits.hold.mockRejectedValueOnce(new Error('You don’t have enough credits left.'));
+    await expect(adverts.start('org-1', 'p1', BODY)).rejects.toThrow('enough credits');
     expect([rows.size, files.size]).toEqual([1, 1]);
     expect(credits.release).not.toHaveBeenCalled();
     repo.createAdvert.mockRejectedValueOnce(new Error('db down'));

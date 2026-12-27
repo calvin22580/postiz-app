@@ -61,7 +61,7 @@ describe('CreditTopUps', () => {
     repo.spentMinor.mockResolvedValue(1000);
     expect(await topUps.overview(org, true)).toEqual({
       organizationId: org, used: 0, limit: 0, resetsOn: null, bought: 700, left: 700, canManage: true,
-      salesOpen: false, packs: CREDIT_PACKS, uses: [], cap: 2500, spent: 1000, highestCap: 50_000,
+      salesOpen: false, packs: CREDIT_PACKS, uses: [], cap: 2500, spent: 1000, highestCap: 50_000, confirming: false,
     });
     // on sale only with Autumn, the switch, and new plans being sold at all
     vi.stubEnv('OURS_BILLING_MODE', 'autumn');
@@ -76,6 +76,25 @@ describe('CreditTopUps', () => {
     expect(repo.setCap).not.toHaveBeenCalled();
     await topUps.setCap(org, true, 100);
     expect(repo.setCap).toHaveBeenCalledWith(org, 100);
+  });
+
+  it('looks for a payment just made whenever an admin looks at the balance', async () => {
+    const { topUps, repo, read } = setup();
+    const waiting = { monthlyCapMinor: 5000, buyingAt: ago(1), checkAt: new Date(+NOW + MINUTE) };
+    repo.account.mockResolvedValueOnce(waiting).mockResolvedValueOnce({ ...waiting, checkAt: null });
+    expect((await topUps.overview(org, true)).confirming).toBe(false);
+    expect(repo.addPurchase).toHaveBeenCalledTimes(1);
+    // not there yet, or billing is away: the balance still shows
+    read.mockResolvedValueOnce({ invoices: [] } as never).mockRejectedValueOnce(new Error('away'));
+    repo.account.mockResolvedValue(waiting);
+    expect(await topUps.overview(org, true)).toMatchObject({ confirming: true, left: 700 });
+    expect(await topUps.overview(org, true)).toMatchObject({ confirming: true, left: 700 });
+    // nobody else asks billing, and nobody does once the payment page has closed
+    read.mockClear();
+    expect((await topUps.overview(org, false)).confirming).toBe(false);
+    repo.account.mockResolvedValue({ ...waiting, buyingAt: ago(26 * 60) });
+    expect((await topUps.overview(org, true)).confirming).toBe(false);
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('stops at the monthly limit, £50 to start with, and when credits already spent were refunded', async () => {

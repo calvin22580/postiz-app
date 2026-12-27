@@ -223,7 +223,7 @@ export class CreditRepository {
   account(orgId: string) {
     return this._hold.model.oursCreditAccount.findUnique({
       where: { organizationId: orgId },
-      select: { monthlyCapMinor: true, buyingAt: true },
+      select: { monthlyCapMinor: true, buyingAt: true, checkAt: true },
     });
   }
 

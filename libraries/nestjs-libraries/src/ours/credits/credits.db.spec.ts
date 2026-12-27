@@ -229,7 +229,7 @@ describe.skipIf(!onThisMachine(url))('AI credits on PostgreSQL', () => {
     await repo.setCap(id, 2000);
     const due = new Date(NOW.getTime() - 60_000);
     await repo.startBuying(id, due, due);
-    expect(await repo.account(id)).toEqual({ monthlyCapMinor: 2000, buyingAt: due });
+    expect(await repo.account(id)).toMatchObject({ monthlyCapMinor: 2000, buyingAt: due });
     expect((await repo.dueChecks(NOW, 100)).map((row) => row.organizationId)).toContain(id);
     const claims = await Promise.all([1, 2, 3].map(() => repo.claimCheck(id, due, NOW)));
     expect(claims.filter(Boolean).length).toBe(1);

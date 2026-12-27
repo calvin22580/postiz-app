@@ -428,7 +428,7 @@ test('owners turn a photo into an advert, change its words and look, and use it 
     // closed until asked for
     await expect(card.getByTestId('advert-make')).toHaveCount(0);
     await card.getByTestId('photo-advert-open').click();
-    await expect(card.getByTestId('advert-credits')).toContainText('150 of 150 AI credits left in your free trial');
+    await expect(card.getByTestId('advert-credits')).toContainText('100 of 100 credits left in your free trial');
     await expect(card.getByTestId('advert-ai-note')).toContainText('Demo mode');
     await card.getByTestId('advert-look-photo').check();
     await expect(card.getByTestId('advert-make')).toHaveText('Make advert');

@@ -104,7 +104,7 @@ describe('CreditService', () => {
     delete process.env.OURS_AI_CREDITS;
     const none = makeService();
     expect(await none.service.balance('org-1', NOW)).toEqual({ used: 0, limit: 0, resetsOn: null, bought: 0, left: 0 });
-    expect(await refusal(none.service.hold('org-1', 'photo-advert', 20, 0.09, NOW))).toEqual([403, 'AI credits aren’t available on your plan yet.']);
+    expect(await refusal(none.service.hold('org-1', 'photo-advert', 20, 0.09, NOW))).toEqual([403, 'Credits aren’t available on your plan yet.']);
     expect(none.repo.hold).not.toHaveBeenCalled();
     process.env.OURS_CREDIT_SALES = 'true';
     none.repo.bought.mockResolvedValue(500);
@@ -113,14 +113,14 @@ describe('CreditService', () => {
     expect((none.repo.hold.mock.calls[0] as any[])[2].pot).toBe(0);
     none.repo.hold.mockResolvedValueOnce({ refused: 'pot' });
     expect(await refusal(none.service.hold('org-1', 'photo-advert', 20, 0.09, NOW))).toEqual([
-      403, 'You don’t have enough AI credits left. You can buy more on Plan and usage.',
+      403, 'You don’t have enough credits left. You can buy more on Plan and usage.',
     ]);
   });
 
   it('holds the tool’s credits against the pot and today’s limit, counted from midnight in London', async () => {
     const { service, repo, plans } = makeService();
     expect(await service.hold('org-1', 'photo-advert', 20, 0.09, NOW)).toBe('hold-1');
-    expect(plans.assertCanUseCredits).toHaveBeenCalledWith('org-1', 'AI credits aren’t available on your plan yet.', NOW);
+    expect(plans.assertCanUseCredits).toHaveBeenCalledWith('org-1', 'Credits aren’t available on your plan yet.', NOW);
     const [org, request, limits, now] = repo.hold.mock.calls[0] as any[];
     expect([org, now]).toEqual(['org-1', NOW]);
     expect(request).toEqual({
@@ -174,7 +174,7 @@ describe('CreditService', () => {
       repo.hold.mockResolvedValueOnce({ refused });
       return refusal(service.hold('org-1', 'photo-advert', 20, 0.09, NOW));
     };
-    expect(await words('pot')).toEqual([403, 'You don’t have enough AI credits left. You get more on 10/01/2027.']);
+    expect(await words('pot')).toEqual([403, 'You don’t have enough credits left. You get more on 10/01/2027.']);
     expect(await words('running')).toEqual([409, expect.stringContaining('still working on your last one')]);
     expect(await words('daily')).toEqual([503, expect.stringContaining('Your posts aren’t affected.')]);
     expect(await words('busy')).toEqual([503, expect.stringContaining('try again')]);
@@ -186,7 +186,7 @@ describe('CreditService', () => {
     trial.repo.hold.mockResolvedValueOnce({ refused: 'pot' });
     expect(await refusal(trial.service.hold('org-1', 'photo-advert', 20, 0.09, NOW))).toEqual([
       403,
-      'You don’t have enough AI credits left in your free trial.',
+      'You don’t have enough credits left in your free trial.',
     ]);
   });
 

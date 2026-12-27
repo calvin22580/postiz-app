@@ -19,7 +19,7 @@ import { AutumnRepository, inTrialPeriod, samePlan, withTrialEnd } from './autum
 import { AutumnNotices } from './notices';
 import { PlanService } from '../plan.service';
 import { creditsOn, creditSalesOpen, findPack } from '../../credits/credit.config';
-import { CreditTopUps, isTopUp } from '../../credits/credit.top.ups';
+import { CreditTopUps, isTopUp, packOf } from '../../credits/credit.top.ups';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -85,7 +85,8 @@ export type AutumnPlanView = {
   // brand and last four digits, nothing else.
   paysWith: string | null;
   card: { brand: string; last4: string } | null;
-  invoices: { id: string; date: string; minor: number; currency: string; status: string; url: string | null }[];
+  // credits: how many were bought (ours/credits), or null for a plan's invoice
+  invoices: { id: string; date: string; minor: number; currency: string; status: string; url: string | null; credits: number | null }[];
   // OURS (2026-12-27): credits are in use here (ours/credits), so the screen asks for them
   credits: boolean;
 };
@@ -706,7 +707,7 @@ export class AutumnSubscription {
         else if (payments.length) view.refundMinor = sumOf(payments);
       }
       view.invoices = customer.invoices
-        .filter((i) => i.plan_ids.some(isOurPlan) && i.status !== 'draft')
+        .filter((i) => (i.plan_ids.some(isOurPlan) || isTopUp(i)) && i.status !== 'draft')
         .sort((a, b) => b.created_at - a.created_at)
         .slice(0, 24)
         .map((i) => ({
@@ -716,6 +717,7 @@ export class AutumnSubscription {
           currency: i.currency.toUpperCase(),
           status: i.status,
           url: isBillingPage(i.hosted_invoice_url) ? i.hosted_invoice_url : null,
+          credits: packOf(i)?.credits ?? null,
         }));
     }
     return view;

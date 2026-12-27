@@ -168,7 +168,7 @@ describe('AutumnSubscription.overview', () => {
       paysWith: 'card:visa:4242', salesOpen: true, trialOffer: null, trialCharges: true,
     });
     expect(view.invoices.map((i) => [i.id, i.url])).toEqual([['in_new', null], ['in_old', 'https://invoice.stripe.com/i/1']]);
-    expect(view.invoices[0]).toMatchObject({ minor: 2900, currency: 'GBP', date: '2026-12-19' });
+    expect(view.invoices[0]).toMatchObject({ minor: 2900, currency: 'GBP', date: '2026-12-19', credits: null });
     expect(customers.keep).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date), expect.objectContaining({ state: 'ready' }));
   });
 
@@ -893,8 +893,7 @@ describe('buying credits', () => {
     const view = await subscription.buyCredits(org, true, 'credits_1000', 'card:visa:4242');
     expect(view).toMatchObject({ status: 'active', planId: 'standard' });
     expect(view.redirect).toBeUndefined();
-    // the plan's invoices only: a receipt for credits comes by email
-    expect(view.invoices).toEqual([]);
+    expect(view.invoices).toMatchObject([{ id: 'in_9', minor: 1000, credits: 1000 }]);
     expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.attach', 'customers.get']);
     expect(calls()[1].body).toMatchObject({ plan_id: 'credits_1000', free_trial: null, success_url: 'https://app.example.test/plan?credits=success' });
     // counted before the limit is checked, looked for from before it is paid, and added after

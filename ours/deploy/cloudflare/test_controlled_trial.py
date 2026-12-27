@@ -375,7 +375,7 @@ class ReleaseTest(unittest.TestCase):
             "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID",
             "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
             "COPILOTKIT_TELEMETRY_DISABLED", "MASTRA_TELEMETRY_DISABLED", "OURS_PHOTO_EDITS",
-            "OURS_PHOTO_ADVERTS",
+            "OURS_PHOTO_ADVERTS", "OURS_AI_CREDITS", "OURS_CREDIT_SALES",
         ]:
             with self.subTest(name=name):
                 self.check(config(**{name: ""}))

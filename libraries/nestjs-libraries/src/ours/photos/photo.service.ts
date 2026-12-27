@@ -28,6 +28,7 @@ import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/p
 import { renderOnPhoto } from '@gitroom/nestjs-libraries/ours/graphics/graphic.renderer';
 import { BrandKitRepository } from '@gitroom/nestjs-libraries/ours/graphics/brand.kit.repository';
 import { DEFAULT_BRAND_COLOUR } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
+import { creditSalesOpen } from '@gitroom/nestjs-libraries/ours/credits/credit.config';
 import { CreditService } from '@gitroom/nestjs-libraries/ours/credits/credit.service';
 import { PhotoRepository, StoredPhoto } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
@@ -228,7 +229,7 @@ export class PhotoService {
             demo: ADVERT_LOOKS.some((l) => advertMakerName(l.key) === 'demo'),
             looks: ADVERT_LOOKS.map((l) => ({ key: l.key, label: l.label, hint: l.hint, ground: l.ground, credits: l.credits })),
             shapes: ADVERT_SHAPES.map(({ key, label }) => ({ key, label })),
-            credits,
+            credits: { ...credits, onSale: creditSalesOpen() },
           }
         : null,
       photos: photos.map((p) => this.present(p, kit?.updatedAt)),

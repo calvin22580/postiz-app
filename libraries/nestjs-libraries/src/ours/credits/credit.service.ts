@@ -34,7 +34,7 @@ import {
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-const NOT_ON_PLAN = 'AI credits aren’t available on your plan yet.';
+const NOT_ON_PLAN = 'Credits aren’t available on your plan yet.';
 const MORE = ' You can buy more on Plan and usage.';
 
 type Pot = { period: string; limit: number; end: Date; resetsOn: string | null };
@@ -157,8 +157,8 @@ export class CreditService {
       case 'pot':
         return new HttpException(
           !pot.resetsOn
-            ? 'You don’t have enough AI credits left in your free trial.'
-            : 'You don’t have enough AI credits left.' + (pot.limit ? ` You get more on ${formatDay(pot.end)}.` : '') +
+            ? 'You don’t have enough credits left in your free trial.'
+            : 'You don’t have enough credits left.' + (pot.limit ? ` You get more on ${formatDay(pot.end)}.` : '') +
               (creditSalesOpen() ? MORE : ''),
           PLAN_LIMIT_STATUS
         );

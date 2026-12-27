@@ -24,15 +24,18 @@ type Options = NonNullable<PhotosOn['adverts']>;
 
 // what stands between the owner and this advert, or what it will use
 const creditNote = (credits: Options['credits'], needed: number) => {
-  const { used, limit, resetsOn } = credits;
-  const left = limit - used;
+  const { limit, resetsOn, bought, left, onSale } = credits;
   const short = needed > left;
-  if (!limit) {
-    return short ? 'AI credits aren’t available on your plan yet. “Your photo as it is” doesn’t need any.' : '';
+  if (!limit && !bought && !onSale) {
+    return short ? 'Credits aren’t available on your plan yet. “Your photo as it is” doesn’t need any.' : '';
   }
   return [
-    `${left} of ${limit} AI credits left ${resetsOn ? 'this month' : 'in your free trial'}.`,
+    // OURS (2026-12-27): any they bought count too (ours/credits)
+    limit && !bought
+      ? `${left} of ${limit} credits left ${resetsOn ? 'this month' : 'in your free trial'}.`
+      : `${left} ${left === 1 ? 'credit' : 'credits'} left.`,
     short && resetsOn ? `You get more on ${formatDate(resetsOn)}.` : '',
+    short && onSale ? 'An admin can buy more on Plan and usage.' : '',
     'If an advert doesn’t work, its credits go back.',
   ]
     .filter(Boolean)
@@ -60,7 +63,7 @@ export const PhotoAdvertForm: FC<{
   const [logo, setLogo] = useState(false);
   const making = photo.edit?.status === 'EDITING';
   const look = options.looks.find((l) => l.key === lookKey) || options.looks[0];
-  const short = look.credits > options.credits.limit - options.credits.used;
+  const short = look.credits > options.credits.left;
   const blocked =
     again && photo.editsLeft === 0
       ? 'This advert has had all its tries. Make a new one from your photo instead.'
