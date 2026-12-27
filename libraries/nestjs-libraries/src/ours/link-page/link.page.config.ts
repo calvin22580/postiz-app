@@ -17,6 +17,19 @@ export const LABEL_MAX = 40;
 export const URL_MAX = 1000;
 export const POSTS_SHOWN = 6;
 
+// Channels whose posts anyone can open. Left out are those whose posts can be
+// private, unlisted or inside a closed group, such as TikTok and YouTube.
+export const PUBLIC_CHANNELS = [
+  'facebook',
+  'instagram',
+  'instagram-standalone',
+  'linkedin',
+  'linkedin-page',
+  'threads',
+  'bluesky',
+  'x',
+];
+
 // small letters, numbers and single dashes
 export const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -37,10 +50,11 @@ export const nameFrom = (business: string) =>
     .replace(/^-+|-+$/g, '');
 
 // A number people can tap: what was typed, without spaces and brackets.
-// "+44 (0)1632 960123" is dialled without the 0.
-export const dialled = (phone: string) => phone.replace(/\(0\)/g, '').replace(/[^\d+]/g, '');
+// "+44 (0)1632 960123" and "+44 01632 960123" are dialled without the 0.
+export const dialled = (phone: string) =>
+  phone.replace(/\(0\)/g, '').replace(/[^\d+]/g, '').replace(/^\+440/, '+44');
 
-export const isPhone = (phone: string) => /^[+\d][\d\s().-]*$/.test(phone) && /^\+?\d{6,15}$/.test(dialled(phone));
+export const isPhone = (phone: string) => /^[+\d(][\d\s().-]*$/.test(phone) && /^\+?\d{6,15}$/.test(dialled(phone));
 
 // WhatsApp opens a chat only by the full number with its country code.
 export const isWhatsApp = (phone: string) => isPhone(phone) && /^\+[1-9]\d{7,14}$/.test(dialled(phone));
@@ -50,8 +64,8 @@ export interface PageLink {
   url: string;
 }
 
+// Without the post's id, which would open its preview and the team's comments.
 export interface PagePost {
-  id: string;
   image: string;
   url: string;
   text: string;

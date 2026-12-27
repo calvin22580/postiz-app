@@ -7,7 +7,8 @@ import { notFound } from 'next/navigation';
 import { internalFetch } from '@gitroom/helpers/utils/internal.fetch';
 import { linkPageOn, PublicLinkPage } from '@gitroom/nestjs-libraries/ours/link-page/link.page.config';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
-import { LinkPageView } from '@gitroom/frontend/ours/link-page/link.page.view';
+import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
+import { FOCUS, LinkPageView } from '@gitroom/frontend/ours/link-page/link.page.view';
 
 type Props = { params: Promise<{ name: string }> };
 
@@ -41,10 +42,10 @@ export default async function Page({ params }: Props) {
       </main>
       <footer className="flex flex-wrap justify-center gap-x-[16px] gap-y-[8px] px-[20px] pb-[32px] text-[13px]">
         <span>Made with {brand.name}</span>
-        <a className="underline" href={`mailto:support@kanosena.com?subject=${encodeURIComponent(`Report the page ${page.name}`)}`}>
+        <a className={`underline ${FOCUS}`} href={`mailto:${legalFacts().contactEmail}?subject=${encodeURIComponent(`Report the page ${page.name}`)}`}>
           Report this page
         </a>
-        <a className="underline" href={brand.sourceCodeUrl}>Source code</a>
+        <a className={`underline ${FOCUS}`} href={brand.sourceCodeUrl}>Source code</a>
       </footer>
     </>
   );

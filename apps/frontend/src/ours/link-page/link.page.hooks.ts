@@ -28,8 +28,10 @@ export interface LinkPageOverview {
   nameFixed: boolean;
   // we took it down
   blocked: boolean;
+  // when it was last saved; null before the first save
+  version: string | null;
   page: LinkPageDraft;
-  channels: { id: string; name: string; identifier: string }[];
+  channels: { id: string; label: string }[];
 }
 
 // The menu's answer: is the link page switched on at all?

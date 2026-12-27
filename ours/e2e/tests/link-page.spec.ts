@@ -39,6 +39,20 @@ test('an owner puts a link page online, a visitor opens it, and it can be taken 
   await expect(visit.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
   expect(await visitor.cookies()).toEqual([]);
 
+  // a tab opened earlier can't undo a change made since
+  const older = await page.context().newPage();
+  await older.goto('/link-page');
+  await expect(older.getByTestId('link-page-title')).toHaveValue('E2E Test Cafe');
+  await page.getByTestId('link-page-intro').fill('Coffee and cake');
+  await page.getByTestId('link-page-save').click();
+  await expect(page.getByTestId('link-page-done')).toContainText('Saved');
+  await older.getByTestId('link-page-intro').fill('Closed');
+  await older.getByTestId('link-page-save').click();
+  await expect(older.getByTestId('link-page-error')).toContainText('changed somewhere else');
+  await older.close();
+  await visit.reload();
+  await expect(visit.getByText('Coffee and cake')).toBeVisible();
+
   await page.getByTestId('link-page-down').click();
   await expect(page.getByTestId('link-page-done')).toHaveText('Your page is no longer online.');
   expect((await visit.goto(`/l/${name}`))?.status()).toBe(404);

@@ -70,4 +70,16 @@ export class LinkPageDto {
 
   @IsBoolean()
   online: boolean;
+
+  // when the page the owner was changing was last saved; null for a new one
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  version?: string | null;
+}
+
+export class LinkPageDownDto {
+  @IsString()
+  @MaxLength(128)
+  organizationId: string;
 }

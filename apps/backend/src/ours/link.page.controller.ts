@@ -6,16 +6,12 @@ import { ApiTags } from '@nestjs/swagger';
 import { Organization } from '@prisma/client';
 import { Response } from 'express';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
-import { LinkPageDto } from '@gitroom/nestjs-libraries/ours/link-page/dtos/link.page.dto';
+import { canManagePlan } from '@gitroom/backend/ours/plan.controller';
+import { LinkPageDownDto, LinkPageDto } from '@gitroom/nestjs-libraries/ours/link-page/dtos/link.page.dto';
 import { LinkPageService } from '@gitroom/nestjs-libraries/ours/link-page/link.page.service';
 
-// The signed-in user's role in this organisation is users[0], as in
-// plan.controller.ts. The page speaks for the business, so someone with the
-// User role sees it but can't change it.
-const canChange = (org: Organization) =>
-  // @ts-ignore
-  ['SUPERADMIN', 'ADMIN'].includes(org?.users?.[0]?.role);
-
+// The page speaks for the business, so a member sees it but only an admin
+// changes it.
 @ApiTags('Link page')
 @Controller('/ours/link-page')
 export class LinkPageController {
@@ -28,7 +24,7 @@ export class LinkPageController {
 
   @Get('/')
   overview(@GetOrgFromRequest() org: Organization) {
-    return this._linkPageService.overview(org.id, canChange(org));
+    return this._linkPageService.overview(org.id, canManagePlan(org));
   }
 
   @Get('/posts')
@@ -38,7 +34,12 @@ export class LinkPageController {
 
   @Put('/')
   save(@GetOrgFromRequest() org: Organization, @Body() body: LinkPageDto) {
-    return this._linkPageService.save(org.id, canChange(org), body);
+    return this._linkPageService.save(org.id, canManagePlan(org), body);
+  }
+
+  @Put('/down')
+  takeDown(@GetOrgFromRequest() org: Organization, @Body() body: LinkPageDownDto) {
+    return this._linkPageService.takeDown(org.id, canManagePlan(org), body.organizationId);
   }
 }
 

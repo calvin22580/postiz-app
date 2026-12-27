@@ -5,7 +5,8 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LinkPageDto } from '@gitroom/nestjs-libraries/ours/link-page/dtos/link.page.dto';
-import { dialled, isPhone, isReservedName, isWhatsApp, nameFrom } from '@gitroom/nestjs-libraries/ours/link-page/link.page.config';
+import { dialled, isPhone, isReservedName, isWhatsApp, nameFrom, PUBLIC_CHANNELS } from '@gitroom/nestjs-libraries/ours/link-page/link.page.config';
+import { LinkPageRepository } from '@gitroom/nestjs-libraries/ours/link-page/link.page.repository';
 import { LinkPageService, pictureOf } from '@gitroom/nestjs-libraries/ours/link-page/link.page.service';
 
 vi.mock('@gitroom/nestjs-libraries/ours/graphics/graphic.service', () => ({ GraphicService: class {} }));
@@ -23,16 +24,25 @@ const body: LinkPageDto = {
   links: [{ label: 'Book online', url: 'fernlea.example/book#times' }],
   postsFrom: null,
   online: true,
+  version: null,
 };
-const row = (more = {}) => ({ ...body, links: body.links, organizationId: 'org', firstOnlineAt: null as Date | null, blockedAt: null as Date | null, ...more });
+const SAVED = new Date(1000);
+const version = SAVED.toISOString();
+const row = (more = {}) => ({ ...body, links: body.links, organizationId: 'org', firstOnlineAt: null as Date | null, blockedAt: null as Date | null, updatedAt: SAVED, ...more });
 
 const setup = (stored: ReturnType<typeof row> | null = null, more: Record<string, unknown> = {}) => {
   const state = { page: stored };
   const repository = {
     getPage: vi.fn(async () => state.page),
     byName: vi.fn(async (name: string) => (state.page?.name === name ? state.page : null)),
-    save: vi.fn(async (_org: string, data: object) => (state.page = row({ ...state.page, ...data }))),
-    channels: vi.fn(async () => [{ id: 'insta', name: 'fernlea', customName: null as string | null, providerIdentifier: 'instagram' }]),
+    save: vi.fn(async (_org: string, _version: Date | null, data: object) => {
+      state.page = row({ ...state.page, ...data });
+      return true;
+    }),
+    takeDown: vi.fn(async () => {
+      state.page = row({ ...state.page, online: false });
+    }),
+    channels: vi.fn(async () => [{ id: 'insta', name: 'fernlea', customName: null as string | null, providerIdentifier: 'instagram', profile: 'fernlea' }]),
     latestPosts: vi.fn(async (): Promise<object[]> => []),
     ...more,
   };
@@ -57,7 +67,7 @@ it('answers 404 everywhere while it is switched off, and says so in its status',
   vi.stubEnv('OURS_LINK_PAGE', '');
   const { service, repository } = setup(row({ online: true }));
   expect(service.status()).toEqual({ on: false });
-  for (const call of [service.overview('org', true), service.save('org', true, body), service.posts('org', 'insta'), service.visit(body.name), service.logo(body.name)]) {
+  for (const call of [service.overview('org', true), service.save('org', true, body), service.takeDown('org', true, 'org'), service.posts('org', 'insta'), service.visit(body.name), service.logo(body.name)]) {
     expect((await refused(call))?.status).toBe(404);
   }
   expect(repository.byName).not.toHaveBeenCalled();
@@ -75,9 +85,10 @@ describe('words, numbers and addresses', () => {
   it.each(['fernlea-plumbing', 'apiary-honey', 'helpful-hands', 'accounts-by-ann'])('lets a business have %s', (name) => expect(isReservedName(name)).toBe(false));
 
   it('knows a phone number, and one WhatsApp can open', () => {
-    expect(['01632 960123', '+44 (0)1632 960123', '999-123.4567'].every(isPhone)).toBe(true);
+    expect(['01632 960123', '(01632) 960123', '+44 (0)1632 960123', '999-123.4567'].every(isPhone)).toBe(true);
     expect(['', 'call me', 'javascript:1', '123', '+', '++44 1632 960123'].some(isPhone)).toBe(false);
     expect(dialled('+44 (0)7700 900123')).toBe('+447700900123');
+    expect(dialled('+44 07700 900123')).toBe('+447700900123');
     expect(isWhatsApp('+44 7700 900123')).toBe(true);
     expect(isWhatsApp('07700 900123')).toBe(false);
   });
@@ -130,7 +141,7 @@ describe('saving', () => {
     const { service, repository } = setup();
     const next = await service.save('org', true, body);
     expect(next).toMatchObject({ saved: true, online: true, nameFixed: true });
-    expect(repository.save).toHaveBeenCalledWith('org', expect.objectContaining({
+    expect(repository.save).toHaveBeenCalledWith('org', null, expect.objectContaining({
       online: true,
       firstOnlineAt: expect.any(Date),
       links: [{ label: 'Book online', url: 'https://fernlea.example/book#times' }],
@@ -156,33 +167,96 @@ describe('saving', () => {
 
   it('keeps the address once the page has been online', async () => {
     const { service } = setup(row({ online: false, firstOnlineAt: new Date(1) }));
-    expect((await refused(service.save('org', true, { ...body, name: 'another-name' })))?.status).toBe(400);
-    expect(await refused(service.save('org', true, body))).toBeNull();
+    expect((await refused(service.save('org', true, { ...body, version, name: 'another-name' })))?.status).toBe(400);
+    expect(await refused(service.save('org', true, { ...body, version }))).toBeNull();
   });
 
   it('refuses another business’s address, another business’s screen and a team member', async () => {
-    const { service, repository } = setup(null, { save: vi.fn(async (): Promise<null> => null) });
-    expect((await refused(service.save('org', true, body)))?.status).toBe(409);
+    const { service, repository } = setup(null, { save: vi.fn(async () => false), byName: vi.fn(async () => row({ organizationId: 'other' })) });
+    expect(await refused(service.save('org', true, body))).toEqual({ status: 409, message: 'Another business has that address. Try adding your town to it.' });
     expect((await refused(service.save('other', true, body)))?.status).toBe(409);
     expect((await refused(service.save('org', false, body)))?.status).toBe(403);
     expect(repository.save).toHaveBeenCalledTimes(1);
   });
 
-  it('needs a plan to go online, but never to take the page down', async () => {
-    const { service, plan } = setup(row({ online: true, firstOnlineAt: new Date(1) }));
+  it('saves nothing over a change made somewhere else since', async () => {
+    const { service, repository } = setup(row());
+    const older = { ...body, version: new Date(5).toISOString() };
+    for (const seen of [older, body]) expect((await refused(service.save('org', true, seen)))?.message).toContain('changed somewhere else');
+    expect(repository.save).not.toHaveBeenCalled();
+    // and when the change lands between reading and saving
+    repository.save.mockResolvedValue(false);
+    expect((await refused(service.save('org', true, { ...body, version })))?.message).toContain('changed somewhere else');
+    expect(repository.save).toHaveBeenCalledWith('org', SAVED, expect.anything());
+  });
+
+  it('needs a plan to change the page, but never to take it down', async () => {
+    const { service, plan, repository } = setup(row({ online: true, firstOnlineAt: new Date(1) }));
     plan.assertActive.mockRejectedValue(new Error('ended'));
-    await expect(service.save('org', true, body)).rejects.toThrow('ended');
-    expect((await service.save('org', true, { ...body, online: false })).online).toBe(false);
+    await expect(service.save('org', true, { ...body, version })).rejects.toThrow('ended');
+    expect((await refused(service.takeDown('org', false, 'org')))?.status).toBe(403);
+    expect((await refused(service.takeDown('org', true, 'other')))?.status).toBe(409);
+    expect(repository.takeDown).not.toHaveBeenCalled();
+    expect((await service.takeDown('org', true, 'org')).online).toBe(false);
+  });
+
+  it('offers only channels whose posts anyone can open, told apart by name', async () => {
+    const channel = (id: string, providerIdentifier: string, profile: string) => ({ id, name: 'Fernlea', customName: null as string | null, providerIdentifier, profile });
+    const { service } = setup(null, {
+      channels: vi.fn(async () => [channel('1', 'instagram', 'fernlea.leeds'), channel('2', 'instagram', 'fernlea.york'), channel('3', 'tiktok', 'fernlea')]),
+    });
+    expect((await service.overview('org', true)).channels).toEqual([
+      { id: '1', label: 'Fernlea (fernlea.leeds, Instagram)' },
+      { id: '2', label: 'Fernlea (fernlea.york, Instagram)' },
+    ]);
+    expect((await refused(service.save('org', true, { ...body, postsFrom: '3' })))?.message).toContain('couldn’t find that channel');
   });
 
   it('keeps a page we took down offline', async () => {
     const { service } = setup(row({ online: true, blockedAt: new Date() }));
-    expect((await refused(service.save('org', true, body)))?.status).toBe(403);
+    expect((await refused(service.save('org', true, { ...body, version })))?.status).toBe(403);
     expect((await refused(service.visit(body.name)))?.status).toBe(404);
+    // the owner can still put it right
+    expect(await refused(service.save('org', true, { ...body, version, online: false }))).toBeNull();
   });
 });
 
 describe('a visitor', () => {
+  const sent = { settings: '{"post_type":"post"}' as string | null, publishedAt: new Date(1000) as Date | null, updatedAt: new Date(1200) };
+
+  it.each([
+    [{}, 1],
+    [{ settings: null as string | null }, 1],
+    [{ settings: '{"post_type":"story"}' }, 0],
+    [{ settings: '{"post_type":"post","is_trial_reel":"true"}' }, 0],
+    [{ settings: 'not json' }, 0],
+    // saved again after it went out, so it may say something nobody published
+    [{ updatedAt: new Date(60_000) }, 0],
+    [{ publishedAt: null as Date | null }, 0],
+  ])('of a sent post with %o sees %i', async (more, shown) => {
+    const { service, repository } = setup();
+    repository.latestPosts.mockResolvedValue([
+      { ...sent, content: 'Hello', image: '[{"path":"https://m.test/a.jpg"}]', releaseURL: 'https://insta.test/1', ...more },
+    ]);
+    expect(await service.posts('org', 'insta')).toHaveLength(shown);
+  });
+
+  it('is only ever given posts that went out, of this business, on a public channel it still has', async () => {
+    expect(PUBLIC_CHANNELS.filter((channel) => /tiktok|youtube|sandbox|telegram|discord|slack|pinterest/.test(channel))).toEqual([]);
+    const findMany = vi.fn(async (_query: { where: object }) => [] as object[]);
+    await new LinkPageRepository({} as never, {} as never, { model: { post: { findMany } } } as never).latestPosts('org', 'insta');
+    expect(findMany.mock.calls[0][0].where).toEqual({
+      organizationId: 'org',
+      integrationId: 'insta',
+      integration: { deletedAt: null, type: 'social', providerIdentifier: { in: PUBLIC_CHANNELS } },
+      deletedAt: null,
+      parentPostId: null,
+      state: 'PUBLISHED',
+      releaseURL: { startsWith: 'https://' },
+      image: { not: null },
+    });
+  });
+
   it('sees an online page and nothing else about the business', async () => {
     const { service } = setup(row({ firstOnlineAt: new Date(1) }));
     const page = await service.visit('Fernlea-Plumbing');
@@ -191,7 +265,9 @@ describe('a visitor', () => {
   });
 
   it('finds nothing at a page that isn’t online', async () => {
-    const { service, graphics } = setup(row({ online: false }));
+    const { service, graphics, repository } = setup(row({ online: false }));
+    expect((await refused(service.visit('\0')))?.status).toBe(404);
+    expect(repository.byName).not.toHaveBeenCalled();
     expect((await refused(service.visit(body.name)))?.status).toBe(404);
     expect((await refused(service.logo(body.name)))?.status).toBe(404);
     expect((await refused(service.visit('nobody')))?.status).toBe(404);
@@ -201,12 +277,13 @@ describe('a visitor', () => {
   it('sees each post once, six at most, with its picture and plain words', async () => {
     const { service, repository } = setup();
     const post = (id: number, file = `${id}.jpg`) => ({
-      id: String(id), content: '<p>New <strong>boiler</strong></p>', image: `[{"path":"https://m.test/${file}"}]`, releaseURL: `https://insta.test/${id}`,
+      ...sent, content: '<p>New <strong>boiler</strong></p>', image: `[{"path":"https://m.test/${file}"}]`, releaseURL: `https://insta.test/${id}`,
     });
     repository.latestPosts.mockResolvedValue([post(1), post(2, '1.jpg'), post(3, 'a.mp4'), ...[4, 5, 6, 7, 8, 9].map((id) => post(id))]);
     const posts = await service.posts('org', 'insta');
-    expect(posts.map(({ id }) => id)).toEqual(['1', '4', '5', '6', '7', '8']);
-    expect(posts[0]).toEqual({ id: '1', image: 'https://m.test/1.jpg', url: 'https://insta.test/1', text: 'New boiler' });
+    expect(posts.map(({ url }) => url.slice(-1))).toEqual(['1', '4', '5', '6', '7', '8']);
+    // and never the post's id, which opens its preview and the team's comments
+    expect(posts[0]).toEqual({ image: 'https://m.test/1.jpg', url: 'https://insta.test/1', text: 'New boiler' });
     expect(repository.latestPosts).toHaveBeenCalledWith('org', 'insta');
   });
 });

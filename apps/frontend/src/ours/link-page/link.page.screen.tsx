@@ -5,8 +5,10 @@
 import { FC, ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { isBusinessSwitchedRefusal } from '@gitroom/frontend/ours/captions/captions.hooks';
+import { CopyButton } from '@gitroom/frontend/ours/blog/blog.card';
 import { BrandKitPanel } from '@gitroom/frontend/ours/graphics/brand.kit.panel';
 import { useBrandKit, useBrandLogo } from '@gitroom/frontend/ours/graphics/graphics.hooks';
+import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { Button, Card, Notice } from '@gitroom/frontend/ours/plans/plan.ui';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
@@ -91,25 +93,6 @@ const LinksField: FC<{ links: Links; onChange: (links: Links) => void; disabled:
   );
 };
 
-const CopyAddress: FC<{ address: string }> = ({ address }) => {
-  const [said, setSaid] = useState<string | null>(null);
-  return (
-    <Button
-      testId="link-page-copy"
-      onClick={async () => {
-        try {
-          await navigator.clipboard.writeText(address);
-          setSaid('Copied');
-        } catch {
-          setSaid('Please copy it by hand');
-        }
-      }}
-    >
-      <span aria-live="polite">{said || 'Copy the address'}</span>
-    </Button>
-  );
-};
-
 const Preview: FC<{ draft: LinkPageDraft }> = ({ draft }) => {
   const { data: kit } = useBrandKit();
   const { data: logo } = useBrandLogo(kit?.hasLogo ? kit.updatedAt || 'logo' : null);
@@ -138,6 +121,8 @@ const Preview: FC<{ draft: LinkPageDraft }> = ({ draft }) => {
 const Editor: FC<{ data: LinkPageOverview; onSaved: (next: LinkPageOverview) => unknown }> = ({ data, onSaved }) => {
   const fetch = useFetch();
   const postsId = useId();
+  // the saved page the owner is changing, and what they have made of it
+  const [seen, setSeen] = useState({ page: data.page, version: data.version });
   const [draft, setDraft] = useState(data.page);
   // the address follows the business's name until the owner types their own
   const [ownName, setOwnName] = useState(data.saved);
@@ -146,13 +131,27 @@ const Editor: FC<{ data: LinkPageOverview; onSaved: (next: LinkPageOverview) => 
   const [done, setDone] = useState<string | null>(null);
   const sending = useRef(false);
   const { canChange, online, nameFixed, blocked, base, channels, organizationId } = data;
+  const contact = legalFacts().contactEmail;
   const locked = !canChange || !!busy;
-  const changed = JSON.stringify(draft) !== JSON.stringify(data.page);
+  const same = (a: LinkPageDraft, b: LinkPageDraft) => JSON.stringify(a) === JSON.stringify(b);
+  const changed = !same(draft, seen.page);
   const change = (part: Partial<LinkPageDraft>) => {
     setDraft((now) => ({ ...now, ...part }));
     setError(null);
     setDone(null);
   };
+  const take = (next: LinkPageOverview) => {
+    setSeen({ page: next.page, version: next.version });
+    setDraft(next.page);
+    setOwnName(next.saved);
+  };
+  // A newer answer fills the form unless the owner is part way through. Then it
+  // keeps the version they saw, and saving says the page has changed since.
+  useEffect(() => {
+    if (data.version === seen.version && same(data.page, seen.page)) return;
+    if (!changed) take(data);
+    else if (same(data.page, seen.page)) setSeen({ page: data.page, version: data.version });
+  }, [data, seen, changed]);
   // leaving with changes that aren't saved asks first
   useEffect(() => {
     if (!changed) return;
@@ -161,21 +160,20 @@ const Editor: FC<{ data: LinkPageOverview; onSaved: (next: LinkPageOverview) => 
     return () => window.removeEventListener('beforeunload', ask);
   }, [changed]);
 
-  const save = async (body: LinkPageDraft, goOnline: boolean, message: string) => {
+  const send = async (path: string, body: object, message: string, saved: boolean) => {
     if (sending.current) return;
     sending.current = true;
     setBusy(message);
     setError(null);
     setDone(null);
     try {
-      const res = await fetch('/ours/link-page', { method: 'PUT', body: JSON.stringify({ ...body, organizationId, online: goOnline }) });
+      const res = await fetch(path, { method: 'PUT', body: JSON.stringify({ ...body, organizationId }) });
       if (res.ok) {
         const next: LinkPageOverview = await res.json();
-        // taking the page down leaves unsaved changes as they are
-        if (body === draft) setDraft(next.page);
-        setOwnName(true);
-        setDone(message);
         await onSaved(next);
+        // taking the page down leaves unsaved changes as they are
+        if (saved) take(next);
+        setDone(message);
       } else if (await isBusinessSwitchedRefusal(res)) {
         setError('You’ve switched to another business since this page opened. Reload the page to see it.');
       } else {
@@ -188,6 +186,9 @@ const Editor: FC<{ data: LinkPageOverview; onSaved: (next: LinkPageOverview) => 
     setBusy(null);
   };
 
+  const save = (goOnline: boolean, message: string) =>
+    send('/ours/link-page', { ...draft, name: draft.name.replace(/^-+|-+$/g, ''), version: seen.version, online: goOnline }, message, true);
+
   const address = `${base}/${data.page.name}`;
   const short = (url: string) => url.replace(/^https?:\/\//, '');
   return (
@@ -195,7 +196,7 @@ const Editor: FC<{ data: LinkPageOverview; onSaved: (next: LinkPageOverview) => 
       {blocked && (
         <Notice tone="attention" testId="link-page-blocked">
           We’ve taken this page down. If you think that’s a mistake, write to{' '}
-          <a className="underline" href="mailto:support@kanosena.com">support@kanosena.com</a>.
+          <a className="underline" href={`mailto:${contact}`}>{contact}</a>. You can still change it here and save it.
         </Notice>
       )}
       {online && !blocked && (
@@ -208,9 +209,9 @@ const Editor: FC<{ data: LinkPageOverview; onSaved: (next: LinkPageOverview) => 
             </p>
           </div>
           <span className="flex flex-wrap gap-[10px]">
-            <CopyAddress address={address} />
+            <CopyButton testId="link-page-copy" label="Copy the address" text={address} />
             {canChange && (
-              <Button testId="link-page-down" disabled={!!busy} onClick={() => save(data.page, false, 'Your page is no longer online.')}>
+              <Button testId="link-page-down" disabled={!!busy} onClick={() => send('/ours/link-page/down', {}, 'Your page is no longer online.', false)}>
                 Take it down
               </Button>
             )}
@@ -224,7 +225,7 @@ const Editor: FC<{ data: LinkPageOverview; onSaved: (next: LinkPageOverview) => 
             className="flex flex-col gap-[22px]"
             onSubmit={(e) => {
               e.preventDefault();
-              if (canChange) void save(draft, !blocked, online ? 'Saved. Your page shows the changes now.' : 'Your page is online.');
+              if (canChange) void save(!blocked, online && !blocked ? 'Saved. Your page shows the changes now.' : blocked ? 'Saved. Nobody can see it yet.' : 'Your page is online.');
             }}
           >
             <Field
@@ -258,12 +259,12 @@ const Editor: FC<{ data: LinkPageOverview; onSaved: (next: LinkPageOverview) => 
                 {draft.postsFrom && !channels.some(({ id }) => id === draft.postsFrom) && (
                   <option value={draft.postsFrom}>A channel you’ve disconnected</option>
                 )}
-                {channels.map(({ id, name, identifier }) => (
-                  <option key={id} value={id}>{`${name} (${identifier.charAt(0).toUpperCase()}${identifier.slice(1).replace(/-/g, ' ')})`}</option>
+                {channels.map(({ id, label }) => (
+                  <option key={id} value={id}>{label}</option>
                 ))}
               </select>
               <span className="text-[13px] leading-[1.5] text-textItemBlur">
-                New posts you send from here with a picture appear on the page by themselves. Choose a channel that anyone can see.
+                New posts you send from here with a picture appear on the page by themselves. TikTok and YouTube aren’t offered, because posts there can be private.
               </span>
             </div>
             <Field
@@ -271,7 +272,7 @@ const Editor: FC<{ data: LinkPageOverview; onSaved: (next: LinkPageOverview) => 
               hint={nameFixed ? 'This stays the same, because it may be in your bio already.' : <>{short(base)}/{draft.name || '…'} It can’t change once your page has been online.</>}
               onChange={(name) => {
                 setOwnName(true);
-                change({ name: name.toLowerCase().replace(/\s+/g, '-') });
+                change({ name: name.toLowerCase().replace(/[\s-]+/g, '-') });
               }}
             />
             <div aria-live="polite" className="empty:hidden">
@@ -292,8 +293,8 @@ const Editor: FC<{ data: LinkPageOverview; onSaved: (next: LinkPageOverview) => 
                     {busy ? 'Saving…' : online ? 'Save changes' : 'Put my page online'}
                   </button>
                 )}
-                {!online && (
-                  <Button testId="link-page-later" disabled={!!busy} onClick={() => save(draft, false, 'Saved. Nobody can see it yet.')}>
+                {(!online || blocked) && (
+                  <Button testId="link-page-later" disabled={!!busy} onClick={() => save(false, 'Saved. Nobody can see it yet.')}>
                     Save for later
                   </Button>
                 )}

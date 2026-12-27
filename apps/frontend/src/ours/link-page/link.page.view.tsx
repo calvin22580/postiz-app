@@ -6,7 +6,7 @@ import { textColourOn } from '@gitroom/nestjs-libraries/ours/graphics/graphic.co
 import { dialled, PublicLinkPage } from '@gitroom/nestjs-libraries/ours/link-page/link.page.config';
 
 // the shared stylesheet hides the browser's own outline
-const FOCUS = 'focus-visible:ring-2 focus-visible:ring-[#14181C] focus-visible:ring-offset-2';
+export const FOCUS = 'focus-visible:ring-2 focus-visible:ring-[#14181C] focus-visible:ring-offset-2';
 
 const Tap: FC<{ href: string; colour: string; filled?: boolean; children: string }> = ({ href, colour, filled, children }) => (
   <a
@@ -46,7 +46,7 @@ export const LinkPageView: FC<{ page: ShownLinkPage; logo: string | null; headin
         <h2 className="text-center text-[17px] font-[600]">Latest posts</h2>
         <div className="grid grid-cols-3 gap-[6px]">
           {posts.map((post) => (
-            <a key={post.id} href={post.url} rel="nofollow noopener noreferrer ugc" className={`block overflow-hidden rounded-[8px] bg-black/5 ${FOCUS}`}>
+            <a key={post.image} href={post.url} rel="nofollow noopener noreferrer ugc" className={`block overflow-hidden rounded-[8px] bg-black/5 ${FOCUS}`}>
               <img src={post.image} alt={post.text || 'One of our posts'} loading="lazy" className="aspect-square w-full object-cover" />
             </a>
           ))}
