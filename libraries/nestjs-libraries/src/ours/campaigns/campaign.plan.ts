@@ -127,13 +127,18 @@ export const isOffer = (b: Pick<CampaignBrief, 'kind' | 'usualPrice' | 'headline
 // posts' graphics, so a picture of an offer always shows its last day. The
 // price goes with it, unless the first line has it already.
 const campaignLabel = (b: CampaignBrief) => {
-  const price = b.price && !b.headline.includes(money(b.price)) ? money(b.price) : '';
+  const amount = b.price && Number(b.price) ? money(b.price) : '';
+  // whole amounts: "£45.50" doesn't have £45 in it
+  const said = !!amount && b.headline.split(amount).slice(1).some((rest) => !/^(?:\d|[.,]\d)/.test(rest));
+  const price = said ? '' : amount;
   const priced = (label: string) => (price ? `${label}, ${price}` : label);
   if (isOffer(b) && b.endsOn) return `${price ? `${price} until` : 'Until'} ${dayInWords(b.endsOn)}`;
   if (b.kind === 'new') return priced('New');
-  return b.endsOn && b.endsOn !== b.startsOn
-    ? `${dayInWords(b.startsOn)} to ${dayInWords(b.endsOn)}`
-    : priced(dayInWords(b.startsOn));
+  return priced(
+    b.endsOn && b.endsOn !== b.startsOn
+      ? `${dayInWords(b.startsOn)} to ${dayInWords(b.endsOn)}`
+      : dayInWords(b.startsOn)
+  );
 };
 
 // `from`: the day it is written (YYYY-MM-DD). Its posts go out later, so what

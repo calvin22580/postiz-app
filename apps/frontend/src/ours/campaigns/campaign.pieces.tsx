@@ -114,9 +114,9 @@ export const MetaPiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, link
       about="For people nearby who haven’t heard of you yet. Best next to one of your own photos."
       steps={ad ? [
         'In Meta Ads Manager, create an ad and pick your Page.',
+        ...(links.meta ? [] : ['You didn’t give us a web page, so choose calls or messages as the conversion location.']),
         'Add one of your own photos of the real thing. A square or upright one fills more of the screen.',
         'Copy in the words. You can add all the versions, and Meta shows the one people like best.',
-        ...(links.meta ? [] : ['You didn’t give us a web page, so choose calls or messages as the place your advert sends people.']),
         `Choose the area you serve, a daily budget you’re happy with, and run it from ${from || 'today'}${until ? ` to ${until}, so it stops by itself` : ''}.`,
         ...(links.meta ? [LABELLED] : []),
       ] : undefined}

@@ -97,6 +97,8 @@ describe('what the owner tells us', () => {
     // with its price, unless the headline has it
     expect(factsFromBrief(event({ price: '12.50' }), '2027-01-04')[0].label).toBe('Thursday 28 January, £12.50');
     expect(factsFromBrief(offer({ headline: 'A full boiler service' }), '2027-01-04')[0].label).toBe('£75 until Sunday 31 January');
+    expect(factsFromBrief(offer({ headline: 'A full boiler service, worth £75.50' }), '2027-01-04')[0].label).toBe('£75 until Sunday 31 January');
+    expect(factsFromBrief(event({ price: '0' }), '2027-01-04')[0].label).toBe('Thursday 28 January');
     expect(factsFromBrief({ kind: 'new', headline: 'Sunday call-outs', startsOn: '2027-01-11' }, '2027-01-04')[0].label).toBe('New');
     const graphic = graphicContent('statement', factsFromBrief(offer(), '2027-01-04'), profileFields());
     expect(graphic).toMatchObject({ layout: 'statement', label: 'Until Sunday 31 January', headline: 'A full boiler service for £75' });
@@ -388,10 +390,10 @@ describe('ordinary wording', () => {
   });
 
   it('never sells the saving or the old price as the price', () => {
-    for (const s of ['A full boiler service for £25.', 'A boiler service costs £25.', 'Prices from £25.', '£100 for a boiler service.', 'A boiler service was 75 pounds and is now 100 pounds.', '75 pounds off a full boiler service.', 'After Sunday 31 January it goes back to £75.']) {
+    for (const s of ['A full boiler service for £25.', 'A boiler service costs £25.', 'Prices from £25.', '£100 for a boiler service.', 'A boiler service was 75 pounds and is now 100 pounds.', '75 pounds off a full boiler service.', 'After Sunday 31 January it goes back to £75.', 'After Sunday 31 January it’s £75.', 'Get your boiler back to full health for £100.', 'Our boiler service returns to Exampleford for £100.', 'We leave you a written report afterwards for £100.', 'Ring us, and after that you pay £100.', 'After Monday 11 January it’s £100.']) {
       expect([s, kept(s) !== '']).toEqual([s, true]);
     }
-    for (const s of ['A £100 boiler service for £75.', 'From £100 to £75.', 'A boiler service for £75 (£100 normally).', 'It’s £75, not £100.', 'A full boiler service for 75 pounds.', 'A full boiler service for £75.00.', 'That’s a saving of £25 on the usual £100.', 'The £25 saving is on a full service.', 'After that it’s back to £100.', 'It ends on Sunday 31 January, when the price goes back up to £100.', 'After Sunday 31 January it’s £100.']) {
+    for (const s of ['A £100 boiler service for £75.', 'From £100 to £75.', 'A boiler service for £75 (£100 normally).', 'It’s £75, not £100.', 'A full boiler service for 75 pounds.', 'A full boiler service for £75.00.', 'That’s a saving of £25 on the usual £100.', 'The £25 saving is on a full service.', 'After that it’s back to £100.', 'It ends on Sunday 31 January, when the price goes back up to £100.', 'After Sunday 31 January it’s £100.', 'After 31st January it’s £100.', 'After the offer ends it’s £100.', 'After that the price is £100.', 'Then it returns to our usual price of £100.', 'Get your boiler back to full health for £75.', 'Our boiler service returns to Exampleford for £75.']) {
       expect([s, kept(s)]).toEqual([s, '']);
     }
     expect(kept('A £25 deposit books it.', offer({ details: 'A £25 deposit books it.' }))).toBe('');
