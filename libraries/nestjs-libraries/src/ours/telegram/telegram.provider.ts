@@ -34,10 +34,17 @@ export class OursTelegramProvider extends TelegramProvider {
       return { chatId: Number(paired) };
     }
     // A member of a group may post the code before its administrator does.
+    const refused = new Set<string>();
     for (const saved of await ioRedis.lrange(codesKey(query.word), 0, -1)) {
       const code: Code = JSON.parse(saved);
-      const allowed = await this.mayConnect(code);
+      const sender = JSON.stringify([code.chat.id, code.from?.id, code.sender_chat?.id]);
+      const allowed = refused.has(sender) ? false : await this.mayConnect(code);
+      if (allowed === undefined) {
+        // its turn stays before any message that came after it
+        return {};
+      }
       if (allowed === false) {
+        refused.add(sender);
         // only this message, as an administrator's may have come in since
         await ioRedis.lrem(codesKey(query.word), 0, saved);
       }

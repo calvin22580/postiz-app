@@ -223,6 +223,24 @@ describe('Telegram connect', () => {
     expect(await ask()).toEqual({ chatId: group.id });
   });
 
+  it('waits for an answer about the first message before it looks at a later one', async () => {
+    post(`/connect ${WORD}`, group, { from: { id: 7 } });
+    post(`/connect ${WORD}`, { id: -1009, type: 'channel' });
+    bot.getChatMember.mockRejectedValueOnce(refused(502));
+    expect(await ask()).toEqual({});
+    expect(await ask()).toEqual({ chatId: group.id });
+  });
+
+  it.each([
+    ['refuses', async () => ({ status: 'member' })],
+    ['cannot say', async () => { throw refused(429); }],
+  ])('asks once about somebody who repeats a code, when Telegram %s', async (_, answer) => {
+    for (let i = 0; i < 50; i++) post(`/connect ${WORD}`, group, { from: { id: 5 } });
+    bot.getChatMember.mockImplementation(answer);
+    expect(await ask()).toEqual({});
+    expect(bot.getChatMember).toHaveBeenCalledTimes(1);
+  });
+
   it('forgets a code after an hour', async () => {
     post(`/connect ${WORD}`);
     await ask();
