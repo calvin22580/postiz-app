@@ -11,6 +11,9 @@ import { expect, it, onTestFinished, vi } from 'vitest';
 import { PublicController } from '@gitroom/backend/api/routes/public.controller';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
+import { PreviewCommentsRepository } from '../preview/preview.comments.repository';
+import { PreviewCommentsService } from '../preview/preview.comments.service';
+import { POST_DAILY_COMMENTS, WEB_ADDRESS_MESSAGE } from '../preview/visitor.comment';
 import { ConnectorRepository } from './connector.repository';
 import { reviewHandle } from './connector.review';
 
@@ -94,7 +97,11 @@ async function fixture() {
   const create = (content: string, changes: Partial<Post> = {}) => model.post.create({
     data: { ...scope, group, content, publishDate: new Date(), creationMethod: 'WEB', state: 'DRAFT', ...changes },
   });
-  return { repo, afterRead, service, connector: new ConnectorRepository(db, db, db), call, model, scope, create, team, check };
+  const member = async () => (await model.user.create({
+    data: { email: randomUUID() + '@example.invalid', providerName: 'LOCAL', timezone: 0, name: 'Owner' }, select: { id: true },
+  })).id;
+  const teamComments = new PreviewCommentsService(service, new PreviewCommentsRepository(db));
+  return { member, teamComments, repo, afterRead, service, connector: new ConnectorRepository(db, db, db), call, model, scope, create, team, check };
 }
 
 const note = { displayName: 'Reviewer', content: 'Example note' };
@@ -148,7 +155,8 @@ it.skipIf(!socket)('PostgreSQL allows ordinary sharing and replies before and af
   expect((shared.data as object[]).map(post => Object.keys(post).sort())).toEqual([[...fields, 'integration'].sort(), [...fields].sort()]);
   const saved = await call(link, { ...note, postId: reply.id });
   expect(saved.status).toBe(201);
-  expect((await call(link)).data).toEqual({ comments: [expect.objectContaining({ content: note.content, postId: reply.id })] });
+  expect((await call(link)).data).toEqual({ comments: [] });
+  expect(await service.getComments(root.id, scope.organizationId)).toEqual([expect.objectContaining({ content: note.content, postId: reply.id, visitor: true })]);
   const parentId = (saved.data as { id: string }).id;
   expect((await call(link, { ...note, parentId })).status).toBe(201);
   expect((await call(link, { ...note, postId: hidden.id })).status).toBe(400);
@@ -176,7 +184,9 @@ it.skipIf(!socket)('PostgreSQL allows ordinary sharing and replies before and af
   expect((await call(reply.id)).data).toEqual([expect.objectContaining({ id: reply.id })]);
   expect((await call(link, { ...note, parentId })).status).toBe(201);
   expect((await call(link, note)).status).toBe(201);
-  expect((await call(link)).data).toEqual({ comments: expect.arrayContaining([expect.objectContaining({ postId: root.id })]) });
+  expect((await call(link)).data).toEqual({ comments: [expect.objectContaining({ postId: root.id, name: 'Reviewer', visitor: false })] });
+  expect(await service.getComments(root.id, scope.organizationId)).toHaveLength(5);
+  expect(await service.getComments(root.id, other.organizationId)).toEqual([]);
   expect((await call(link, { ...note, parentId: 'missing' })).status).toBe(400);
 });
 
@@ -294,4 +304,94 @@ it.skipIf(!socket)('PostgreSQL rechecks visibility if the thread changes during 
   });
   expect((await call(reply.id + '/comments', note)).status).toBe(404);
   expect(await model.comments.count({ where: { organizationId } })).toBe(0);
+});
+
+it.skipIf(!socket)('PostgreSQL shows a visitor’s comment, and any reply to it, only to the post’s own team', async () => {
+  const { scope, create, team, call, service, member, teamComments } = await fixture();
+  const { organizationId } = scope;
+  const other = await team();
+  const root = await create('Shared');
+  const link = root.id + '/comments';
+  const userId = await member();
+  const say = (content: string, parentId?: string) => service.createPublicComment(root.id, { content, parentId }, userId, '', organizationId);
+  const visit = async (content: string, parentId?: string) => ((await call(link, { ...note, content, parentId })).data as { id: string }).id;
+
+  const visitor = await visit('From a visitor');
+  await say('Team reply to the visitor', visitor);
+  const ours = await say('From the team');
+  await visit('Visitor reply to the team', ours.id);
+  await say('Team reply to the team', ours.id);
+
+  const shown = ((await call(link)).data as { comments: { content: string }[] }).comments;
+  expect(shown.map(c => c.content)).toEqual(['From the team', 'Team reply to the team']);
+  const { comments } = await teamComments.list(organizationId, root.id);
+  expect(comments.map(c => [c.content, c.visitor])).toEqual([
+    ['From a visitor', true], ['Team reply to the visitor', false], ['From the team', false],
+    ['Visitor reply to the team', true], ['Team reply to the team', false],
+  ]);
+  expect(await teamComments.list(other.organizationId, root.id)).toEqual({ comments: [] });
+});
+
+it.skipIf(!socket)('PostgreSQL deletes a comment with its replies, for the post’s own team only', async () => {
+  const { model, scope, create, team, call, teamComments } = await fixture();
+  const { organizationId } = scope;
+  const other = await team();
+  const root = await create('Shared');
+  const link = root.id + '/comments';
+  const save = async (parentId?: string) => ((await call(link, { ...note, parentId })).data as { id: string }).id;
+  const [first, second] = [await save(), await save()];
+  const reply = await save(first);
+  await save(first);
+  const left = async () => (await teamComments.list(organizationId, root.id)).comments.map(c => c.id);
+
+  await expect(teamComments.delete(other.organizationId, first)).rejects.toMatchObject({ status: 404 });
+  expect(await left()).toHaveLength(4);
+  await teamComments.delete(organizationId, reply);
+  expect(await left()).toHaveLength(3);
+  await teamComments.delete(organizationId, first);
+  expect(await left()).toEqual([second]);
+  await expect(teamComments.delete(organizationId, first)).rejects.toMatchObject({ status: 404 });
+  expect((await call(link, { ...note, parentId: first })).status).toBe(400);
+  expect(await model.post.findUnique({ where: { id: root.id } })).toEqual(root);
+});
+
+it.skipIf(!socket)('PostgreSQL refuses a visitor’s web address, and too many comments on one post in a day', async () => {
+  const { model, scope, create, call, service, member } = await fixture();
+  const { organizationId } = scope;
+  const root = await create('Shared');
+  const link = root.id + '/comments';
+  for (const body of [{ ...note, content: 'example.com' }, { ...note, displayName: 'example dot com' }]) {
+    expect(await call(link, body)).toEqual({ status: 400, data: expect.objectContaining({ message: WEB_ADDRESS_MESSAGE }) });
+  }
+  const userId = await member();
+  expect(await service.createPublicComment(root.id, { content: 'https://example.com' }, userId, '', organizationId)).toMatchObject({ userId });
+
+  const comment = { organizationId, postId: root.id, content: 'Earlier' };
+  await model.comments.createMany({ data: Array.from({ length: POST_DAILY_COMMENTS - 1 }, () => comment) });
+  await model.comments.create({ data: { ...comment, createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
+  expect((await call(link, note)).status).toBe(201);
+  expect((await call(link, note)).status).toBe(429);
+  expect((await call((await create('Another', { group: randomUUID() })).id + '/comments', note)).status).toBe(201);
+  expect(await service.createPublicComment(root.id, note, userId, '', organizationId)).toMatchObject({ userId });
+});
+
+it.skipIf(!socket)('PostgreSQL takes a whole preview down and puts it back, without touching the post', async () => {
+  const { model, scope, create, call, teamComments } = await fixture();
+  const { organizationId } = scope;
+  const root = await create('Shared');
+  const reply = await create('Shared reply', { parentPostId: root.id });
+  const neighbour = await create('Another', { group: randomUUID() });
+  expect((await call(root.id + '/comments', note)).status).toBe(201);
+  await model.oursPreviewBlock.create({ data: { postId: root.id, organizationId } });
+  for (const id of [root.id, reply.id]) {
+    expect((await call(id)).data).toEqual([]);
+    expect((await call(id + '/comments')).data).toEqual({ comments: [] });
+    expect((await call(id + '/comments', note)).status).toBe(404);
+    expect(await teamComments.list(organizationId, id)).toEqual({ comments: [] });
+  }
+  expect((await call(neighbour.id)).data).toHaveLength(1);
+  await model.oursPreviewBlock.delete({ where: { postId: root.id } });
+  expect((await call(root.id)).data).toHaveLength(2);
+  expect((await teamComments.list(organizationId, root.id)).comments).toHaveLength(1);
+  expect(await model.post.findUnique({ where: { id: root.id } })).toEqual(root);
 });

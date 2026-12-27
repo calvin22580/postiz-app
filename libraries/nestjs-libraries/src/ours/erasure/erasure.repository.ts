@@ -81,6 +81,7 @@ export class ErasureRepository {
       | 'oursBrandKit'
       | 'oursCalendarSave'
       | 'oursPostSend'
+      | 'oursPreviewBlock'
       | 'oursCaptionDraft'
       | 'oursCaptionWeek'
       | 'oursSeasonalSettings'
@@ -346,6 +347,7 @@ export class ErasureRepository {
     // our own rows
     await this._ours.model.oursCalendarSave.deleteMany({ where: org });
     await this._ours.model.oursPostSend.deleteMany({ where: org });
+    await this._ours.model.oursPreviewBlock.deleteMany({ where: org });
     await this._ours.model.oursPostPerformance.deleteMany({ where: org });
     await this._ours.model.oursBrandSignal.deleteMany({ where: org });
     await this._ours.model.oursBrandMemory.deleteMany({ where: org });

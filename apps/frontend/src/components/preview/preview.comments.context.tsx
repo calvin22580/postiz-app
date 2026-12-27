@@ -10,6 +10,7 @@ import {
 } from 'react';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { usePreviewCommentsAddress } from '@gitroom/frontend/ours/preview/preview.team'; // OURS (2026-12-27): the team also reads visitors' comments
 
 export interface PreviewComment {
   id: string;
@@ -39,13 +40,14 @@ export interface ActiveThread {
   source: 'mark' | 'card';
 }
 
-const useComments = (previewId: string) => {
+const useComments = (previewId: string, organizationId: string) => {
   const fetch = useFetch();
+  const address = usePreviewCommentsAddress(previewId, organizationId); // OURS (2026-12-27): the team also reads visitors' comments
   const load = useCallback(async () => {
-    return (await fetch(`/public/posts/${previewId}/comments`)).json();
-  }, [previewId]);
+    return (await fetch(address)).json();
+  }, [address]);
   return useSWR<{ comments: PreviewComment[] }>(
-    `/public/posts/${previewId}/comments`,
+    address,
     load
   );
 };
@@ -75,7 +77,7 @@ export const PreviewCommentsProvider: FC<{
   organizationId: string;
   children: ReactNode;
 }> = ({ previewId, postIds, organizationId, children }) => {
-  const { data, mutate, isLoading } = useComments(previewId);
+  const { data, mutate, isLoading } = useComments(previewId, organizationId);
   const [pending, setPending] = useState<PendingAnchor | null>(null);
   const [activeThread, setActiveThread] = useState<ActiveThread | null>(null);
   const [hoveredThread, setHoveredThread] = useState<string | null>(null);

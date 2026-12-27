@@ -18,6 +18,7 @@ import {
   PreviewComment,
   usePreviewComments,
 } from '@gitroom/frontend/components/preview/preview.comments.context';
+import { PreviewTeamTools, PreviewVisitorNote, visitorWords } from '@gitroom/frontend/ours/preview/preview.team'; // OURS (2026-12-27): visitors write to the team only
 
 const REVIEWER_NAME_KEY = 'preview-reviewer-name';
 
@@ -219,12 +220,13 @@ const CommentComposer: FC<{
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           toast.show(
-            body?.message ||
+            (response.status === 429 ? visitorWords.tooMany(t) : body?.message) || // OURS (2026-12-27): plain words for the limit
               t('preview_comment_failed', 'Could not post the comment'),
             'warning'
           );
           return;
         }
+        if (!isMember) toast.show(visitorWords.sent(t)); // OURS (2026-12-27): they won't see it on the page
 
         form.reset({ content: '' });
         if (anchor) {
@@ -318,6 +320,7 @@ const CommentBody: FC<{ comment: PreviewComment }> = ({ comment }) => {
         {comment.name || t('reviewer', 'Reviewer')} ·{' '}
         {newDayjs(comment.createdAt).format('MMM D, YYYY HH:mm')}
       </div>
+      <PreviewTeamTools comment={comment} /> {/* OURS (2026-12-27): who can see it, and Delete */}
     </div>
   );
 };
@@ -504,6 +507,7 @@ export const CommentsComponents: FC<{ previewId: string }> = () => {
   return (
     <div className="flex flex-col gap-[16px]">
       <div className="text-[18px] font-[600]">{t('comments', 'Comments')}</div>
+      <PreviewVisitorNote /> {/* OURS (2026-12-27): who reads a visitor's comment */}
       <CommentComposer />
       {!isLoading && !threads.length && (
         <div className="text-[13px] text-textItemBlur">

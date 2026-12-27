@@ -3,6 +3,7 @@ import { asOneStep, canEndRuns, clearSends } from '@gitroom/nestjs-libraries/our
 import { missedMessage, notSentMessage } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): never publish twice
 import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): verify new schedules at commit
 import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
+import { TEAM_COMMENTS } from '@gitroom/nestjs-libraries/ours/preview/visitor.comment'; // OURS (2026-12-27): who reads a visitor's comment
 import { publicPreview, savePreviewComment } from '@gitroom/nestjs-libraries/ours/connector/preview.repository'; // OURS (2026-12-15): public thread policy
 import { listWithRepeating } from '@gitroom/nestjs-libraries/ours/publishing/repeating.posts'; // OURS (2026-12-22): repeating posts and the date window in the list view
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
@@ -41,9 +42,9 @@ dayjs.extend(utc);
 @Injectable()
 export class PostsRepository {
   constructor(
-    private _post: PrismaRepository<'post' | 'oursPlanSubscription' | '$transaction' | keyof import('@gitroom/nestjs-libraries/ours/publishing/facebook.authority').PageStore>, // OURS (2026-12-17): resolve stored destinations
+    private _post: PrismaRepository<'post' | 'oursPlanSubscription' | 'oursPreviewBlock' | '$transaction' | keyof import('@gitroom/nestjs-libraries/ours/publishing/facebook.authority').PageStore>, // OURS (2026-12-17): resolve stored destinations
     private _popularPosts: PrismaRepository<'popularPosts'>,
-    private _comments: PrismaRepository<'comments' | '$transaction'>, // OURS (2026-12-15): recheck preview on write
+    private _comments: PrismaRepository<'comments' | '$transaction' | 'oursPreviewBlock'>, // OURS (2026-12-15): recheck preview on write
     private _tags: PrismaRepository<'tags'>,
     private _tagsPosts: PrismaRepository<'tagsPosts'>,
     private _errors: PrismaRepository<'errors'>,
@@ -1392,17 +1393,18 @@ export class PostsRepository {
   }
 
   // OURS (2026-12-15): read comments in the same snapshot as visibility.
-  getPreviewComments(id: string) {
+  getPreviewComments(id: string, orgId?: string) { // OURS (2026-12-27): everything for the post's own team, the team's comments for anyone else
     return this._comments.model.$transaction(async tx => {
-      const posts = await publicPreview(tx, id);
+      const posts = await publicPreview(tx, id, orgId);
       if (!posts.length) return [];
-      return this.getCommentsForPosts(tx, posts[0].organizationId, posts.map(p => p.id));
+      return this.getCommentsForPosts(tx, posts[0].organizationId, posts.map(p => p.id), orgId ? {} : TEAM_COMMENTS);
     }, { isolationLevel: 'RepeatableRead' });
   }
 
-  private getCommentsForPosts(tx: Prisma.TransactionClient, organizationId: string, postIds: string[]) {
+  private getCommentsForPosts(tx: Prisma.TransactionClient, organizationId: string, postIds: string[], shown: Prisma.CommentsWhereInput) {
     return tx.comments.findMany({
       where: {
+        ...shown,
         organizationId, // OURS (2026-12-15): match the preview team
         postId: {
           in: postIds,
