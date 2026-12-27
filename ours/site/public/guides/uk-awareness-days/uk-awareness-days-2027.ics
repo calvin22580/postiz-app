@@ -3,7 +3,7 @@ VERSION:2.0
 PRODID:-//Kanosena//UK social media calendar 2027//EN
 X-WR-CALNAME:UK awareness days 2027
 BEGIN:VEVENT
-UID:20270101-dry-january@kanosena.com
+UID:awareness-20270101-dry-january@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270101
 DTEND;VALUE=DATE:20270201
@@ -13,7 +13,7 @@ DESCRIPTION:Pubs and cafés: show your best alcohol-free drink and what it
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270101-veganuary@kanosena.com
+UID:awareness-20270101-veganuary@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270101
 DTEND;VALUE=DATE:20270201
@@ -22,7 +22,7 @@ DESCRIPTION:Post one vegan dish or product you already sell\, with a photo.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270104-world-braille-day@kanosena.com
+UID:awareness-20270104-world-braille-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270104
 DTEND;VALUE=DATE:20270105
@@ -32,7 +32,7 @@ DESCRIPTION:Got braille or large-print menus\, labels or signs? Show people
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270118-cervical-cancer-prevention-week@kanosena.com
+UID:awareness-20270118-cervical-cancer-prevention-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270118
 DTEND;VALUE=DATE:20270125
@@ -42,7 +42,7 @@ DESCRIPTION:Share the charity’s own post\, and tell your team they can ta
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270127-holocaust-memorial-day@kanosena.com
+UID:awareness-20270127-holocaust-memorial-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270127
 DTEND;VALUE=DATE:20270128
@@ -52,7 +52,7 @@ DESCRIPTION:If you post\, share a local event or the Trust’s own words. P
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270129-big-garden-birdwatch@kanosena.com
+UID:awareness-20270129-big-garden-birdwatch@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270129
 DTEND;VALUE=DATE:20270201
@@ -62,7 +62,7 @@ DESCRIPTION:Gardeners\, garden centres and holiday lets: show the birds tha
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270201-lgbt-history-month@kanosena.com
+UID:awareness-20270201-lgbt-history-month@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270201
 DTEND;VALUE=DATE:20270301
@@ -72,7 +72,7 @@ DESCRIPTION:Bookshops\, venues and museums: share an event or a reading lis
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270201-children-s-mental-health-week@kanosena.com
+UID:awareness-20270201-children-s-mental-health-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270201
 DTEND;VALUE=DATE:20270208
@@ -82,7 +82,7 @@ DESCRIPTION:Nurseries\, tutors and clubs: one thing you do to help children
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270204-world-cancer-day@kanosena.com
+UID:awareness-20270204-world-cancer-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270204
 DTEND;VALUE=DATE:20270205
@@ -92,7 +92,7 @@ DESCRIPTION:Raising money for a cancer charity? Say who for\, why you chose
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270208-national-apprenticeship-week@kanosena.com
+UID:awareness-20270208-national-apprenticeship-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270208
 DTEND;VALUE=DATE:20270215
@@ -102,7 +102,7 @@ DESCRIPTION:Introduce your apprentice\, with their say-so\, or post the pla
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270209-safer-internet-day@kanosena.com
+UID:awareness-20270209-safer-internet-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270209
 DTEND;VALUE=DATE:20270210
@@ -112,7 +112,7 @@ DESCRIPTION:Tell customers how you’ll never contact them\, such as asking
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270220-real-bread-week@kanosena.com
+UID:awareness-20270220-real-bread-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270220
 DTEND;VALUE=DATE:20270301
@@ -121,7 +121,7 @@ DESCRIPTION:Bakers and cafés: film a loaf from dough to slice.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270225-time-to-talk-day@kanosena.com
+UID:awareness-20270225-time-to-talk-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270225
 DTEND;VALUE=DATE:20270226
@@ -131,7 +131,7 @@ DESCRIPTION:Barbers\, salons and cafés: put the kettle on\, and point peop
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270301-scottish-apprenticeship-week@kanosena.com
+UID:awareness-20270301-scottish-apprenticeship-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270301
 DTEND;VALUE=DATE:20270306
@@ -141,7 +141,7 @@ DESCRIPTION:Ask your apprentice what they’ve learned since they started\,
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270301-national-careers-week@kanosena.com
+UID:awareness-20270301-national-careers-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270301
 DTEND;VALUE=DATE:20270307
@@ -150,7 +150,7 @@ DESCRIPTION:Show a normal day in your trade and how you got into it.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270301-british-pie-week@kanosena.com
+UID:awareness-20270301-british-pie-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270301
 DTEND;VALUE=DATE:20270308
@@ -160,7 +160,7 @@ DESCRIPTION:Pubs and butchers: let followers vote on a filling\, then put i
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270304-world-book-day@kanosena.com
+UID:awareness-20270304-world-book-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270304
 DTEND;VALUE=DATE:20270305
@@ -170,7 +170,7 @@ DESCRIPTION:Bookshops\, cafés and nurseries: the book your team loved as c
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270305-british-science-week@kanosena.com
+UID:awareness-20270305-british-science-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270305
 DTEND;VALUE=DATE:20270315
@@ -180,7 +180,7 @@ DESCRIPTION:Explain the science in your work\, from why dough rises to how
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270308-international-women-s-day@kanosena.com
+UID:awareness-20270308-international-women-s-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270308
 DTEND;VALUE=DATE:20270309
@@ -190,7 +190,7 @@ DESCRIPTION:Tell the story of a woman in your business\, in her own words a
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270310-no-smoking-day@kanosena.com
+UID:awareness-20270310-no-smoking-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270310
 DTEND;VALUE=DATE:20270311
@@ -200,7 +200,7 @@ DESCRIPTION:Pharmacies\, dentists and gyms: say what help you offer and whe
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270312-english-tourism-week@kanosena.com
+UID:awareness-20270312-english-tourism-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270312
 DTEND;VALUE=DATE:20270322
@@ -209,7 +209,7 @@ DESCRIPTION:B&Bs and attractions: three places near you that visitors miss.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270312-great-british-spring-clean@kanosena.com
+UID:awareness-20270312-great-british-spring-clean@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270312
 DTEND;VALUE=DATE:20270329
@@ -219,7 +219,7 @@ DESCRIPTION:Do half an hour on your own street and post the before and afte
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270315-neurodiversity-celebration-week@kanosena.com
+UID:awareness-20270315-neurodiversity-celebration-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270315
 DTEND;VALUE=DATE:20270320
@@ -229,7 +229,7 @@ DESCRIPTION:Say what makes a visit easier: quiet times\, booking by message
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270319-red-nose-day@kanosena.com
+UID:awareness-20270319-red-nose-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270319
 DTEND;VALUE=DATE:20270320
@@ -238,17 +238,17 @@ DESCRIPTION:Post what your team is doing and the total you raise.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270320-earth-hour@kanosena.com
+UID:awareness-20270320-earth-hour@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270320
 DTEND;VALUE=DATE:20270321
 SUMMARY:Earth Hour
-DESCRIPTION:Restaurants and pubs: an hour by candlelight. Check the start t
- ime with WWF.
+DESCRIPTION:Restaurants and pubs: an hour by candlelight. WWF UK’s starts
+  at 7pm.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270320-international-day-of-happiness@kanosena.com
+UID:awareness-20270320-international-day-of-happiness@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270320
 DTEND;VALUE=DATE:20270321
@@ -257,7 +257,7 @@ DESCRIPTION:Ask followers for one small thing that made their week.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270321-world-down-syndrome-day@kanosena.com
+UID:awareness-20270321-world-down-syndrome-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270321
 DTEND;VALUE=DATE:20270322
@@ -267,7 +267,7 @@ DESCRIPTION:Share a post from a Down’s syndrome charity\, or a colleague
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270322-world-water-day@kanosena.com
+UID:awareness-20270322-world-water-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270322
 DTEND;VALUE=DATE:20270323
@@ -276,7 +276,7 @@ DESCRIPTION:Plumbers and gardeners: one way to waste less water at home.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270401-stress-awareness-month@kanosena.com
+UID:awareness-20270401-stress-awareness-month@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270401
 DTEND;VALUE=DATE:20270501
@@ -286,7 +286,7 @@ DESCRIPTION:Therapists\, studios and salons: one calm thing people can try
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270402-world-autism-awareness-day@kanosena.com
+UID:awareness-20270402-world-autism-awareness-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270402
 DTEND;VALUE=DATE:20270403
@@ -296,16 +296,17 @@ DESCRIPTION:Tell people about your quieter hours\, or start some and ask au
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270407-world-health-day@kanosena.com
+UID:awareness-20270407-world-health-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270407
 DTEND;VALUE=DATE:20270408
 SUMMARY:World Health Day
-DESCRIPTION:Clinics and gyms: answer the question you’re asked most.
+DESCRIPTION:Clinics and gyms: answer the question you’re asked most\, wit
+ hout promising a result.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270422-earth-day@kanosena.com
+UID:awareness-20270422-earth-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270422
 DTEND;VALUE=DATE:20270423
@@ -315,7 +316,7 @@ DESCRIPTION:Post one real change\, with its limits. “We’ve stopped usin
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270428-world-day-for-safety-and-health-at-work@kanosena.com
+UID:awareness-20270428-world-day-for-safety-and-health-at-work@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270428
 DTEND;VALUE=DATE:20270429
@@ -324,7 +325,7 @@ DESCRIPTION:Trades: show the safety step customers never see.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270501-national-walking-month@kanosena.com
+UID:awareness-20270501-national-walking-month@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270501
 DTEND;VALUE=DATE:20270601
@@ -334,7 +335,7 @@ DESCRIPTION:Post a short walk that starts or ends at your door. Walk to Sch
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270503-deaf-awareness-week@kanosena.com
+UID:awareness-20270503-deaf-awareness-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270503
 DTEND;VALUE=DATE:20270510
@@ -344,7 +345,7 @@ DESCRIPTION:Say how to reach you without a phone call\, and add captions to
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270510-mental-health-awareness-week@kanosena.com
+UID:awareness-20270510-mental-health-awareness-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270510
 DTEND;VALUE=DATE:20270517
@@ -354,17 +355,17 @@ DESCRIPTION:Share what you do for your own team. Leave advice to the charit
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270510-sun-awareness-week@kanosena.com
+UID:awareness-20270510-sun-awareness-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270510
 DTEND;VALUE=DATE:20270511
-SUMMARY:Sun Awareness Week
+SUMMARY:Sun Awareness Week (starts)
 DESCRIPTION:Salons\, gardeners and nurseries: how you look after skin when 
  you’re outdoors.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270517-learning-at-work-week@kanosena.com
+UID:awareness-20270517-learning-at-work-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270517
 DTEND;VALUE=DATE:20270524
@@ -374,7 +375,7 @@ DESCRIPTION:Show a course or a skill someone on your team has just picked u
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270520-world-bee-day@kanosena.com
+UID:awareness-20270520-world-bee-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270520
 DTEND;VALUE=DATE:20270521
@@ -384,7 +385,7 @@ DESCRIPTION:Florists and gardeners: five plants that bees like and when to
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270521-international-tea-day@kanosena.com
+UID:awareness-20270521-international-tea-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270521
 DTEND;VALUE=DATE:20270522
@@ -394,7 +395,7 @@ DESCRIPTION:Cafés: ask the question that starts arguments. Milk first or l
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270601-pride-month@kanosena.com
+UID:awareness-20270601-pride-month@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270601
 DTEND;VALUE=DATE:20270701
@@ -404,7 +405,7 @@ DESCRIPTION:Say what you do all year\, or support a local Pride. A rainbow
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270603-world-bicycle-day@kanosena.com
+UID:awareness-20270603-world-bicycle-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270603
 DTEND;VALUE=DATE:20270604
@@ -414,7 +415,7 @@ DESCRIPTION:Show where customers can lock a bike\, and offer to fill a wate
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270604-the-big-lunch@kanosena.com
+UID:awareness-20270604-the-big-lunch@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270604
 DTEND;VALUE=DATE:20270608
@@ -424,7 +425,7 @@ DESCRIPTION:Bakers\, butchers and shops: a street party order list\, with t
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270605-world-environment-day@kanosena.com
+UID:awareness-20270605-world-environment-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270605
 DTEND;VALUE=DATE:20270606
@@ -434,7 +435,7 @@ DESCRIPTION:Repairers and refill shops: something you saved from the bin th
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270607-volunteers-week@kanosena.com
+UID:awareness-20270607-volunteers-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270607
 DTEND;VALUE=DATE:20270614
@@ -444,7 +445,7 @@ DESCRIPTION:Thank a local volunteer or group by name\, once they’ve agree
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270607-carers-week@kanosena.com
+UID:awareness-20270607-carers-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270607
 DTEND;VALUE=DATE:20270614
@@ -454,7 +455,7 @@ DESCRIPTION:Care homes\, pharmacies and cafés: say what makes things easie
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270607-bike-week@kanosena.com
+UID:awareness-20270607-bike-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270607
 DTEND;VALUE=DATE:20270614
@@ -464,7 +465,7 @@ DESCRIPTION:Your favourite ride near the shop\, with a map and a place to s
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270612-independent-bookshop-week@kanosena.com
+UID:awareness-20270612-independent-bookshop-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270612
 DTEND;VALUE=DATE:20270620
@@ -474,7 +475,7 @@ DESCRIPTION:Not a bookshop? Tag the one near you and say what you bought th
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270614-world-blood-donor-day@kanosena.com
+UID:awareness-20270614-world-blood-donor-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270614
 DTEND;VALUE=DATE:20270615
@@ -483,7 +484,7 @@ DESCRIPTION:Give blood as a team and post where the next local session is.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270621-international-day-of-yoga@kanosena.com
+UID:awareness-20270621-international-day-of-yoga@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270621
 DTEND;VALUE=DATE:20270622
@@ -492,7 +493,7 @@ DESCRIPTION:Studios: one short stretch for people who sit all day.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270622-windrush-day@kanosena.com
+UID:awareness-20270622-windrush-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270622
 DTEND;VALUE=DATE:20270623
@@ -502,7 +503,7 @@ DESCRIPTION:Share a local event\, or a family story if it’s yours or you
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270626-armed-forces-day@kanosena.com
+UID:awareness-20270626-armed-forces-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270626
 DTEND;VALUE=DATE:20270627
@@ -512,7 +513,7 @@ DESCRIPTION:If you give a forces discount\, say who can use it and what to
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270627-small-and-medium-sized-enterprises-day@kanosena.com
+UID:awareness-20270627-small-and-medium-sized-enterprises-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270627
 DTEND;VALUE=DATE:20270628
@@ -522,7 +523,7 @@ DESCRIPTION:That’s you. Say how long you’ve been going and what you’r
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270701-plastic-free-july@kanosena.com
+UID:awareness-20270701-plastic-free-july@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270701
 DTEND;VALUE=DATE:20270801
@@ -532,7 +533,7 @@ DESCRIPTION:Drop one piece of plastic for the month and tell people how it
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270701-south-asian-heritage-month@kanosena.com
+UID:awareness-20270701-south-asian-heritage-month@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270701
 DTEND;VALUE=DATE:20270801
@@ -542,7 +543,7 @@ DESCRIPTION:If it’s your heritage\, share a recipe\, a photo or a family
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270701-cycle-to-work-day@kanosena.com
+UID:awareness-20270701-cycle-to-work-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270701
 DTEND;VALUE=DATE:20270702
@@ -552,7 +553,7 @@ DESCRIPTION:Get a photo of whoever rode in. Cafés: a reason for cyclists t
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270730-international-day-of-friendship@kanosena.com
+UID:awareness-20270730-international-day-of-friendship@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270730
 DTEND;VALUE=DATE:20270731
@@ -562,17 +563,17 @@ DESCRIPTION:Salons\, pubs and restaurants: ask people to tag the friend the
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270812-international-youth-day@kanosena.com
+UID:awareness-20270812-international-youth-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270812
 DTEND;VALUE=DATE:20270813
 SUMMARY:International Youth Day
 DESCRIPTION:Show a young person who works with you and what they’re good 
- at. It’s also A level results day.
+ at. Ask them first\, and a parent too if they’re under 18.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270819-world-photography-day@kanosena.com
+UID:awareness-20270819-world-photography-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270819
 DTEND;VALUE=DATE:20270820
@@ -583,7 +584,7 @@ DESCRIPTION:Photographers: your favourite picture of the year and how you t
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270826-national-dog-day@kanosena.com
+UID:awareness-20270826-national-dog-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270826
 DTEND;VALUE=DATE:20270827
@@ -593,7 +594,7 @@ DESCRIPTION:Your dog\, or your customers’ dogs. Say whether dogs are welc
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270901-organic-september@kanosena.com
+UID:awareness-20270901-organic-september@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270901
 DTEND;VALUE=DATE:20271001
@@ -603,7 +604,7 @@ DESCRIPTION:Name your organic lines and who grows them. Only call food orga
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270905-international-day-of-charity@kanosena.com
+UID:awareness-20270905-international-day-of-charity@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270905
 DTEND;VALUE=DATE:20270906
@@ -613,7 +614,7 @@ DESCRIPTION:Introduce the charity you support and what it did with last yea
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270910-world-suicide-prevention-day@kanosena.com
+UID:awareness-20270910-world-suicide-prevention-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270910
 DTEND;VALUE=DATE:20270911
@@ -623,7 +624,7 @@ DESCRIPTION:If you post\, keep it to where people can get help. Samaritans
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270910-heritage-open-days@kanosena.com
+UID:awareness-20270910-heritage-open-days@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270910
 DTEND;VALUE=DATE:20270920
@@ -633,7 +634,7 @@ DESCRIPTION:Old building? Open a door that’s normally shut\, or post how
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270913-gas-safety-week@kanosena.com
+UID:awareness-20270913-gas-safety-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270913
 DTEND;VALUE=DATE:20270920
@@ -643,7 +644,7 @@ DESCRIPTION:Gas engineers: show your Gas Safe card and how to check anyone
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270920-world-cleanup-day@kanosena.com
+UID:awareness-20270920-world-cleanup-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270920
 DTEND;VALUE=DATE:20270921
@@ -652,7 +653,7 @@ DESCRIPTION:Pick a spot near you\, set a time and invite people along.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270923-international-day-of-sign-languages@kanosena.com
+UID:awareness-20270923-international-day-of-sign-languages@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270923
 DTEND;VALUE=DATE:20270924
@@ -662,7 +663,7 @@ DESCRIPTION:Learn to sign hello and thank you from a deaf person or a deaf-
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270924-macmillan-coffee-morning@kanosena.com
+UID:awareness-20270924-macmillan-coffee-morning@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270924
 DTEND;VALUE=DATE:20270925
@@ -672,7 +673,7 @@ DESCRIPTION:Post the time and place a week before\, the cakes on the day an
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20270927-world-tourism-day@kanosena.com
+UID:awareness-20270927-world-tourism-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270927
 DTEND;VALUE=DATE:20270928
@@ -682,7 +683,7 @@ DESCRIPTION:Holiday lets and attractions: why autumn is a good time to visi
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271001-black-history-month@kanosena.com
+UID:awareness-20271001-black-history-month@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271001
 DTEND;VALUE=DATE:20271101
@@ -692,17 +693,17 @@ DESCRIPTION:It’s 40 years since the first one in Britain. Share a local e
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271001-breast-cancer-awareness-month@kanosena.com
+UID:awareness-20271001-breast-cancer-awareness-month@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271001
 DTEND;VALUE=DATE:20271101
 SUMMARY:Breast Cancer Awareness Month
 DESCRIPTION:Selling something pink? Say which charity gets the money and ex
- actly how much.
+ actly how much\, and see the charity rules below.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271001-international-coffee-day@kanosena.com
+UID:awareness-20271001-international-coffee-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271001
 DTEND;VALUE=DATE:20271002
@@ -711,7 +712,7 @@ DESCRIPTION:Cafés: the coffee your team drinks\, and why.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271001-international-day-of-older-persons@kanosena.com
+UID:awareness-20271001-international-day-of-older-persons@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271001
 DTEND;VALUE=DATE:20271002
@@ -720,7 +721,7 @@ DESCRIPTION:Ask a long-standing customer what the street used to look like.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271004-national-curry-week@kanosena.com
+UID:awareness-20271004-national-curry-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271004
 DTEND;VALUE=DATE:20271011
@@ -730,7 +731,7 @@ DESCRIPTION:Restaurants and pubs: one dish\, how it’s made and when to bo
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271005-world-teachers-day@kanosena.com
+UID:awareness-20271005-world-teachers-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271005
 DTEND;VALUE=DATE:20271006
@@ -739,7 +740,7 @@ DESCRIPTION:Ask followers to name the teacher they still remember.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271010-world-mental-health-day@kanosena.com
+UID:awareness-20271010-world-mental-health-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271010
 DTEND;VALUE=DATE:20271011
@@ -748,7 +749,7 @@ DESCRIPTION:Say what you do for your team. Skip the discount code.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271016-world-food-day@kanosena.com
+UID:awareness-20271016-world-food-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271016
 DTEND;VALUE=DATE:20271017
@@ -757,17 +758,17 @@ DESCRIPTION:Where your leftovers go\, or how to use up what you sell.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271018-world-menopause-day@kanosena.com
+UID:awareness-20271018-world-menopause-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271018
 DTEND;VALUE=DATE:20271019
 SUMMARY:World Menopause Day
 DESCRIPTION:Employers\, gyms and clinics: what support you offer\, in plain
-  words.
+  words and without promising to treat symptoms.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271101-movember@kanosena.com
+UID:awareness-20271101-movember@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271101
 DTEND;VALUE=DATE:20271201
@@ -777,16 +778,17 @@ DESCRIPTION:Barbers: free moustache tidy-ups for people taking part. Post t
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271113-world-kindness-day@kanosena.com
+UID:awareness-20271113-world-kindness-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271113
 DTEND;VALUE=DATE:20271114
 SUMMARY:World Kindness Day
-DESCRIPTION:Thank a customer or neighbour who did something kind this year.
+DESCRIPTION:Thank a customer or neighbour who did something kind this year\
+ , if they’re happy to be named.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271114-world-diabetes-day@kanosena.com
+UID:awareness-20271114-world-diabetes-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271114
 DTEND;VALUE=DATE:20271115
@@ -796,7 +798,7 @@ DESCRIPTION:It’s the same day as Remembrance Sunday\, so opticians and ph
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271119-international-men-s-day@kanosena.com
+UID:awareness-20271119-international-men-s-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271119
 DTEND;VALUE=DATE:20271120
@@ -806,7 +808,7 @@ DESCRIPTION:Barbers\, gyms and trades: a chat about looking after yourself\
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271130-givingtuesday@kanosena.com
+UID:awareness-20271130-givingtuesday@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271130
 DTEND;VALUE=DATE:20271201
@@ -816,7 +818,7 @@ DESCRIPTION:The Tuesday after Black Friday. Give time\, stock or money\, an
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271201-world-aids-day@kanosena.com
+UID:awareness-20271201-world-aids-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271201
 DTEND;VALUE=DATE:20271202
@@ -826,7 +828,8 @@ DESCRIPTION:Share a charity’s post\, or say where your team is wearing re
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271203-international-day-of-persons-with-disabilities@kanosena.com
+UID:awareness-20271203-international-day-of-persons-with-disabilities@kanos
+ ena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271203
 DTEND;VALUE=DATE:20271204
@@ -836,7 +839,7 @@ DESCRIPTION:Post the facts people need before a visit: steps\, door widths\
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271204-small-business-saturday@kanosena.com
+UID:awareness-20271204-small-business-saturday@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271204
 DTEND;VALUE=DATE:20271205
@@ -846,7 +849,7 @@ DESCRIPTION:The one made for you. Introduce the people behind the counter a
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:20271205-international-volunteer-day@kanosena.com
+UID:awareness-20271205-international-volunteer-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271205
 DTEND;VALUE=DATE:20271206

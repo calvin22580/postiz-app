@@ -187,11 +187,14 @@ const nextDay = (iso) => {
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
 };
-const label = (d) => d.name + (d.where ? ` (${d.where})` : '') + (d.day ? ' (expected)' : '');
+// A moon date is only expected, and `from` marks a week whose last day isn't published.
+const sure = (d) => d.name + (d.day ? ' (expected)' : d.from ? ' (starts)' : '');
+const label = (d) => d.where ? sure(d).replace(d.name, `${d.name} (${d.where})`) : sure(d);
 
 // All-day events for Google Calendar, Outlook and Apple Calendar (RFC 5545:
 // CRLF line ends, lines folded at 75 bytes, DTEND is the day after).
-export function calendarIcs(list = days, name = 'UK social media dates 2027', stamp = '20261221') {
+// `prefix` keeps a day that's in two files from replacing itself in a calendar.
+export function calendarIcs(list = days, { name = 'UK social media dates 2027', stamp = '20261221', prefix = '' } = {}) {
   const text = (s) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,');
   const compact = (iso) => iso.replace(/-/g, '');
   const fold = (line) => {
@@ -209,7 +212,7 @@ export function calendarIcs(list = days, name = 'UK social media dates 2027', st
     `X-WR-CALNAME:${name}`,
     ...list.flatMap((d) => [
       'BEGIN:VEVENT',
-      `UID:${compact(d.iso)}-${d.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@kanosena.com`,
+      `UID:${prefix}${compact(d.iso)}-${d.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@kanosena.com`,
       `DTSTAMP:${stamp}T000000Z`,
       `DTSTART;VALUE=DATE:${compact(d.iso)}`,
       `DTEND;VALUE=DATE:${compact(nextDay(d.end ?? d.iso))}`,
@@ -228,7 +231,7 @@ export function calendarCsv(list = days, where = 'Bank holiday or nation') {
   const cell = (s) => `"${s.replace(/"/g, '""')}"`;
   return '\ufeff' + [
     ['Date', 'Ends', 'What', where, 'Post idea', 'Your post'],
-    ...list.map((d) => [uk(d.iso), d.end ? uk(d.end) : '', d.name + (d.day ? ' (expected)' : ''), d.where ?? '', d.idea, '']),
+    ...list.map((d) => [uk(d.iso), d.end ? uk(d.end) : '', sure(d), d.where ?? '', d.idea, '']),
   ].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 

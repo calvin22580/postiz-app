@@ -1150,7 +1150,7 @@ for (const page of [...basicsPages(esc, guidePaths), ...howtosPages(esc, guidePa
 }
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.csv', calendarCsv());
-write(AWARENESS_PATH.slice(1) + AWARENESS_FILE + '.ics', calendarIcs(awarenessDays, 'UK awareness days 2027', '20261227'));
+write(AWARENESS_PATH.slice(1) + AWARENESS_FILE + '.ics', calendarIcs(awarenessDays, { name: 'UK awareness days 2027', stamp: '20261227', prefix: 'awareness-' }));
 write(AWARENESS_PATH.slice(1) + AWARENESS_FILE + '.csv', calendarCsv(awarenessDays, 'Nation'));
 write('about/index.html', aboutPage());
 write('connected-accounts/index.html', accountsPage());

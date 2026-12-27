@@ -3,8 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { AWARENESS_FILE, awareness, awarenessDays, picks } from './awareness.mjs';
-import { AWARENESS_PATH, CALENDAR_PATH, months } from './basics.mjs';
+import { AWARENESS_FILE, awareness, awarenessDays, picks, waiting } from './awareness.mjs';
+import { AWARENESS_PATH, CALENDAR_FILE, CALENDAR_PATH, months } from './basics.mjs';
 import { site } from './site';
 
 const root = site('open');
@@ -47,7 +47,10 @@ it('gives the same days in the page, the calendar file and the spreadsheet', () 
   expect(ics.match(/^DTSTART;VALUE=DATE:\d{8}$/gm)).toHaveLength(awarenessDays.length);
   expect(ics).toContain('DTSTART;VALUE=DATE:20270510\r\nDTEND;VALUE=DATE:20270517\r\nSUMMARY:Mental Health Awareness Week');
   expect(ics).not.toContain('(expected)');
-  expect(new Set(ics.match(/^UID:.+$/gm)).size).toBe(awarenessDays.length);
+  expect(ics).toContain('SUMMARY:Sun Awareness Week (starts)');
+  // Someone who adds both files keeps both ideas for a day that's in each.
+  const uids = [...ics.match(/^UID:.+$/gm)!, ...read(CALENDAR_PATH + CALENDAR_FILE + '.ics').replace(/\r\n /g, '').match(/^UID:.+$/gm)!];
+  expect(new Set(uids).size).toBe(uids.length);
   expect(read(AWARENESS_PATH + AWARENESS_FILE + '.csv').trimEnd().split('\r\n')).toHaveLength(awarenessDays.length + 1);
 });
 
@@ -56,4 +59,12 @@ it('picks days that are in the list, and keeps selling away from days of remembr
   const page = html(AWARENESS_PATH);
   expect(Array.from(page.querySelectorAll('#dates .where.holiday'), (tag) => tag.closest('dd')!.querySelector('b')!.textContent)).toEqual(['Holocaust Memorial Day', 'World Suicide Prevention Day', 'World AIDS Day']);
   expect(html(CALENDAR_PATH).querySelector(`main a[href="${AWARENESS_PATH}"]`)).toBeTruthy();
+});
+
+it('lists the undated days in the order they came last year, and only there', () => {
+  const start = ([, last]: string[]) => Date.parse(`${last.split(' to ')[0].replace(/^(\d+)$/, `$1 ${last.split(' ').at(-1)}`)} 2026 UTC`);
+  expect(waiting.map(start)).toEqual(waiting.map(start).sort((a, b) => a - b));
+  for (const [name] of waiting) expect(awarenessDays.some((day) => day.name === name), name).toBe(false);
+  expect(html(AWARENESS_PATH).querySelectorAll('#waiting tbody tr')).toHaveLength(waiting.length);
+  expect(html('/social-media-for/pubs/').querySelector(`#year a[href="${AWARENESS_PATH}"]`)).toBeTruthy();
 });
