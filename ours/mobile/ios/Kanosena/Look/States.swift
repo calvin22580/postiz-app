@@ -1,0 +1,98 @@
+import SwiftUI
+
+/// What happened and what to do about it, above the last content we had.
+struct ProblemBar: View {
+    let problem: Problem
+    var updated: Date?
+    let retry: () async -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: problem == .offline ? "wifi.slash" : "exclamationmark.circle").accessibilityHidden(true)
+            Text(words).font(.ui(.subheadline)).frame(maxWidth: .infinity, alignment: .leading)
+            Button("Try again") { Task { await retry() } }
+                .buttonStyle(.words(problem == .offline ? .violetText : .problem))
+        }
+        .padding(.horizontal, 14)
+        .foregroundStyle(problem == .offline ? Color.ink : .problem)
+        .background(problem == .offline ? Color.violetSoft : .problemSoft, in: .rect(cornerRadius: Look.small))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var words: String {
+        guard let updated else { return problem.words }
+        let when = Calendar.current.isDateInToday(updated) ? When().time(updated) : When().near(updated)
+        return problem == .offline
+            ? String(localized: "Offline. Last updated \(when).")
+            : String(localized: "Couldn't refresh. Last updated \(when).")
+    }
+}
+
+/// A whole screen with nothing to show: one sentence and one thing to do.
+struct Nothing<Action: View>: View {
+    let title: LocalizedStringKey
+    var text: LocalizedStringKey?
+    var symbol = "tray"
+    @ViewBuilder var action: Action
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 34)).foregroundStyle(.violetText).accessibilityHidden(true)
+            Text(title).font(.ui(.title3, .semibold)).multilineTextAlignment(.center)
+            if let text { Text(text).font(.ui(.callout)).foregroundStyle(.muted).multilineTextAlignment(.center) }
+            action.padding(.top, 4)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40).padding(.horizontal, 24)
+    }
+}
+
+extension Nothing where Action == EmptyView {
+    init(title: LocalizedStringKey, text: LocalizedStringKey? = nil, symbol: String = "tray") {
+        self.init(title: title, text: text, symbol: symbol) { EmptyView() }
+    }
+}
+
+/// The first load went wrong and there is nothing older to show.
+struct ProblemScreen: View {
+    let problem: Problem
+    let retry: () async -> Void
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: problem == .offline ? "wifi.slash" : "exclamationmark.circle").font(.system(size: 34)).foregroundStyle(.muted).accessibilityHidden(true)
+            Text(problem.words).font(.ui(.callout)).multilineTextAlignment(.center)
+            Button("Try again") { Task { await retry() } }.buttonStyle(.quiet)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 40).padding(.horizontal, 24)
+    }
+}
+
+/// Grey shapes where the content will be.
+struct Loading: View {
+    var cards = 3
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var dim = false
+
+    var body: some View {
+        VStack(spacing: Look.gap) {
+            ForEach(0..<cards, id: \.self) { _ in
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        Circle().frame(width: 32, height: 32)
+                        Capsule().frame(width: 120, height: 12)
+                    }
+                    Capsule().frame(height: 12)
+                    Capsule().frame(width: 200, height: 12)
+                }
+                .foregroundStyle(.line)
+                .card()
+            }
+        }
+        .opacity(dim ? 0.55 : 1)
+        .animation(still ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: dim)
+        .onAppear { dim = !still }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading")
+    }
+}

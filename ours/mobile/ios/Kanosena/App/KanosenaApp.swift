@@ -1,0 +1,55 @@
+import SwiftUI
+
+@main
+struct KanosenaApp: App {
+    @State private var model = AppModel()
+
+    init() {
+        let bar = UINavigationBar.appearance()
+        if let large = UIFont(name: "DelaGothicOne-Regular", size: 28) {
+            bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large, maximumPointSize: 44), .foregroundColor: UIColor(resource: .ink)]
+        }
+        if let small = UIFont(name: "InstrumentSans-Regular_SemiBold", size: 17) {
+            bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small, maximumPointSize: 24), .foregroundColor: UIColor(resource: .ink)]
+        }
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(model)
+                .environment(\.locale, When.locale)
+                .font(.ui())
+                .foregroundStyle(.ink)
+                .tint(.violetText)
+                .task { await model.start() }
+        }
+    }
+}
+
+struct RootView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ZStack {
+            Color.cloud.ignoresSafeArea()
+            switch model.phase {
+            case .starting:
+                if let problem = model.startProblem {
+                    ProblemScreen(problem: problem) { await model.load() }
+                } else {
+                    Image(.mark).resizable().frame(width: 72, height: 72).accessibilityLabel("Kanosena is opening")
+                }
+            case .signedOut: SignInScreen()
+            case .signedIn: MainView().id(model.business?.id)
+            case .off:
+                Nothing(title: "The phone app isn't switched on yet", text: "You can do everything on the website in the meantime.", symbol: "iphone.slash") {
+                    Link("Open Kanosena", destination: AppModel.website).buttonStyle(.quiet)
+                    Button("Sign out") { model.signOut() }.buttonStyle(.words)
+                }
+            case .oldVersion:
+                Nothing(title: "It's time for an update", text: "This version of the app is too old to use safely. Get the newest one from the App Store.", symbol: "arrow.down.circle")
+            }
+        }
+    }
+}

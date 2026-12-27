@@ -1,0 +1,70 @@
+import Foundation
+import Synchronization
+import Testing
+@testable import Kanosena
+
+/// Answers instead of the server, and remembers what was asked.
+final class PretendServer: Carrier {
+    let asked = Mutex<[URLRequest]>([])
+    let answer: @Sendable (URLRequest) throws -> Answer
+    init(_ answer: @escaping @Sendable (URLRequest) throws -> Answer) { self.answer = answer }
+    convenience init(_ status: Int, _ body: String = "", _ headers: [String: String] = [:]) {
+        self.init { _ in Answer(status: status, data: Data(body.utf8), headers: headers) }
+    }
+    func carry(_ request: URLRequest) async throws -> Answer {
+        asked.withLock { $0.append(request) }
+        return try answer(request)
+    }
+}
+
+func api(_ server: PretendServer, token: String? = "t", business: String? = "b") -> API {
+    API(server: URL(string: "https://example.test/api")!, token: token, business: business, carrier: server)
+}
+
+struct ServerTests {
+    @Test func sendsHeadersAndNoCookies() async throws {
+        let server = PretendServer(200, "[]")
+        let _: [Business] = try await api(server).get("posts/list", ["page": "0", "state": "all"])
+        let request = try #require(server.asked.withLock { $0.first })
+        #expect(request.url?.absoluteString == "https://example.test/api/posts/list?page=0&state=all")
+        #expect(request.value(forHTTPHeaderField: "auth") == "t")
+        #expect(request.value(forHTTPHeaderField: "showorg") == "b")
+        #expect(!request.httpShouldHandleCookies)
+        #expect(WebCarrier.shared.session.configuration.httpCookieStorage == nil)
+    }
+
+    @Test(arguments: [
+        ("auth=abc.def.ghi; Max-Age=1; Domain=.example.test; Path=/; Expires=Mon, 27 Dec 2027 10:00:00 GMT; HttpOnly; Secure", "abc.def.ghi"),
+        ("showorg=1; Path=/; Expires=Mon, 27 Dec 2027 10:00:00 GMT, auth=xyz; Path=/", "xyz"),
+        ("auth=; Max-Age=-1", nil), ("noauth=1", nil),
+    ] as [(String, String?)])
+    func findsTheSession(cookies: String, token: String?) { #expect(API.sessionToken(cookies) == token) }
+
+    @Test func wrongPasswordShowsTheServersWords() async {
+        await #expect(throws: Problem.refused("Invalid user name or password", status: 400)) {
+            try await api(PretendServer(400, "Invalid user name or password")).signIn(email: "a", password: "b")
+        }
+        await #expect(throws: Problem.tooMany) { try await api(PretendServer(429)).signIn(email: "a", password: "b") }
+    }
+
+    @Test(arguments: [
+        (401, "", [:], .signedOut), (200, "{}", ["logout": "true"], .signedOut), (403, "", ["reload": "true"], .businessGone),
+        (403, #"{"message":"No"}"#, [:], .refused("No", status: 403)), (400, #"{"message":["First","Second"]}"#, [:], .refused("First", status: 400)),
+        (400, #"{"message":{"message":"Inner"}}"#, [:], .refused("Inner", status: 400)), (400, "", [:], .unavailable),
+        (404, "<html>", [:], .unavailable), (502, "Bad gateway", [:], .unavailable), (429, "", [:], .tooMany), (201, "[]", [:], nil), (302, "", [:], .unavailable),
+    ] as [(Int, String, [String: String], Problem?)])
+    func tellsProblemsApart(status: Int, body: String, headers: [String: String], problem: Problem?) {
+        #expect(API.problem(Answer(status: status, data: Data(body.utf8), headers: headers)) == problem)
+    }
+
+    @Test func saysWhenSignedOut() async {
+        let told = Mutex<[Problem]>([])
+        let heard = PretendServer(401)
+        var api = api(heard)
+        api.onProblem = { problem in told.withLock { $0.append(problem) } }
+        await #expect(throws: Problem.signedOut) { try await api.data("posts") }
+        #expect(told.withLock { $0 } == [.signedOut])
+    }
+
+    @Test func lostConnectionIsOffline() { #expect(Problem(URLError(.notConnectedToInternet)) == .offline) }
+}

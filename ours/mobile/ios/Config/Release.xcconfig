@@ -1,0 +1,2 @@
+KANOSENA_SERVER = https:/$()/app.kanosena.com/api
+KANOSENA_WEBSITE = https:/$()/app.kanosena.com

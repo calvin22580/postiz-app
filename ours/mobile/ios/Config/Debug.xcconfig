@@ -1,0 +1,5 @@
+// Debug talks to a server on this Mac. To use another port, put
+// KANOSENA_SERVER and KANOSENA_WEBSITE in Config/Local.xcconfig (not committed).
+KANOSENA_SERVER = http:/$()/localhost:3000
+KANOSENA_WEBSITE = http:/$()/localhost:4200
+#include? "Local.xcconfig"

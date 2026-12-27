@@ -11,6 +11,7 @@
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 
 const API = process.env.APP_API || 'http://localhost:3000';
@@ -61,7 +62,7 @@ await db.integration.deleteMany({ where: org });
 const files = await call('GET', '/media?page=1');
 const photos = files.results.filter(({ path }) => !path.endsWith('.mp4')).slice(0, 3);
 for (let i = photos.length; i < 3; i++) {
-  const jpeg = await sharp(new URL(`../site/public/photos/butchers-and-farm-shops-${i + 1}.webp`, import.meta.url).pathname).jpeg({ quality: 85 }).toBuffer();
+  const jpeg = await sharp(fileURLToPath(new URL(`../site/public/photos/butchers-and-farm-shops-${i + 1}.webp`, import.meta.url))).jpeg({ quality: 85 }).toBuffer();
   const form = new FormData();
   form.append('file', new Blob([jpeg], { type: 'image/jpeg' }), `farm-shop-${i + 1}.jpg`);
   photos.push(await call('POST', '/media/upload-simple', form));

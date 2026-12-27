@@ -1,0 +1,196 @@
+import Foundation
+import Observation
+import SwiftUI
+
+enum AppTab: Hashable { case home, calendar, write, queue, results }
+enum QueueList: String, CaseIterable, Hashable { case scheduled, attention, drafts, sent }
+
+/// Who is signed in, for which business, and what every screen shares.
+@MainActor @Observable
+final class AppModel {
+    enum Phase: Equatable { case starting, signedOut, signedIn, off, oldVersion }
+
+    private(set) var phase: Phase = .starting
+    private(set) var api: API
+    private(set) var businesses: [Business] = []
+    private(set) var business: Business?
+    private(set) var email: String?
+    private(set) var overview: PhoneOverview?
+    private(set) var names: [String: String] = [:]
+    let channels = Loader<[Channel]>()
+    /// Goes up after anything is saved, moved or deleted, so screens load again.
+    private(set) var changes = 0
+    /// Why the sign-in screen is showing, when it isn't the owner's doing.
+    var signInNote: String?
+    /// Why the first load didn't work, while there is nothing to show at all.
+    private(set) var startProblem: Problem?
+
+    var tab: AppTab = .home
+    var queueList: QueueList = .scheduled
+    var calendarDay: Date = .now
+
+    static let server = address("KanosenaServer")
+    static let website = address("KanosenaWebsite")
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
+
+    private static func address(_ key: String) -> URL {
+        guard let text = Bundle.main.object(forInfoDictionaryKey: key) as? String, let url = URL(string: text) else {
+            preconditionFailure("\(key) is missing from the build settings")
+        }
+        return url
+    }
+
+    private enum Kept { static let business = "business", installed = "installed" }
+
+    init() {
+        api = API(server: Self.server)
+        api.onProblem = { [weak self] problem in Task { @MainActor in self?.lost(problem) } }
+    }
+
+    var cache: DiskCache? { business.map { DiskCache(business: $0.id) } }
+
+    // MARK: Starting and signing in
+
+    func start() async {
+        // the Keychain outlives the app: a fresh install starts signed out
+        if !UserDefaults.standard.bool(forKey: Kept.installed) {
+            Keychain.remove()
+            UserDefaults.standard.set(true, forKey: Kept.installed)
+        }
+        guard let token = Keychain.load() else { phase = .signedOut; return }
+        api.token = token
+        if let data = UserDefaults.standard.data(forKey: Kept.business), let last = try? JSONDecoder().decode(Business.self, from: data) {
+            choose(last)
+            phase = .signedIn
+        }
+        await load()
+    }
+
+    func signIn(email: String, password: String) async throws {
+        let token = try await api.signIn(email: email, password: password)
+        guard Keychain.save(token) else { throw Problem.unavailable }
+        api.token = token
+        api.business = nil
+        signInNote = nil
+        phase = .starting
+        await load()
+    }
+
+    /// Everything the screens share. Safe to call again at any time.
+    func load() async {
+        startProblem = nil
+        do {
+            let api = api
+            async let list: [Business] = api.get("user/organizations")
+            async let me: Me = api.get("user/self")
+            async let phone: PhoneOverview = api.get("ours/phone")
+            let (found, person, overview) = try await (list, me, phone)
+            guard api.token == self.api.token else { return }
+            businesses = found
+            email = person.email
+            self.overview = overview
+            guard overview.on else { phase = .off; return }
+            guard overview.allows(version: Self.version) else { phase = .oldVersion; return }
+            if business.map({ mine in !found.contains { $0.id == mine.id } }) ?? true,
+               let first = found.first(where: { $0.id == person.orgId }) ?? found.first {
+                choose(first)
+            } else if let same = found.first(where: { $0.id == business?.id }) {
+                business = same
+            }
+            phase = .signedIn
+            await loadChannels()
+        } catch {
+            let problem = Problem(error)
+            if problem == .signedOut || problem == .businessGone { return }
+            if phase == .starting { startProblem = problem } else { await loadChannels() }
+        }
+    }
+
+    func loadChannels() async {
+        let api = api, cache = cache
+        if let kept = cache?.load("channels"), let list: ChannelList = try? API.read(kept.data) { channels.show(list.integrations, from: kept.date) }
+        if names.isEmpty, let kept = cache?.load("names"), let list: ChannelNames = try? API.read(kept.data) { names = list.short }
+        if overview == nil, let kept = cache?.load("phone") { overview = try? API.read(kept.data) }
+        await channels.load {
+            let data = try await api.data("integrations/list")
+            let list: ChannelList = try API.read(data)
+            cache?.save(data, as: "channels")
+            return list.integrations
+        }
+        if let data = try? await api.data("integrations"), let list: ChannelNames = try? API.read(data) {
+            names = list.short
+            cache?.save(data, as: "names")
+        }
+        if let data = try? await api.data("ours/phone"), let new: PhoneOverview = try? API.read(data) {
+            overview = new
+            cache?.save(data, as: "phone")
+        }
+    }
+
+    // MARK: Businesses
+
+    func `switch`(to new: Business) async {
+        guard new.id != business?.id else { return }
+        choose(new)
+        await loadChannels()
+    }
+
+    private func choose(_ new: Business) {
+        business = new
+        api.business = new.id
+        channels.forget()
+        UserDefaults.standard.set(try? JSONEncoder().encode(new), forKey: Kept.business)
+        changes += 1
+    }
+
+    // MARK: Leaving
+
+    func signOut() {
+        forget()
+        signInNote = nil
+    }
+
+    /// The server says we're signed out, or this business is no longer theirs.
+    private func lost(_ problem: Problem) {
+        guard api.token != nil else { return }
+        if problem == .businessGone {
+            business = nil
+            api.business = nil
+            UserDefaults.standard.removeObject(forKey: Kept.business)
+            phase = .starting
+            Task { await load() }
+        } else {
+            forget()
+            signInNote = problem.words
+        }
+    }
+
+    private func forget() {
+        Keychain.remove()
+        DiskCache.clear()
+        UserDefaults.standard.removeObject(forKey: Kept.business)
+        api.token = nil
+        api.business = nil
+        business = nil
+        businesses = []
+        email = nil
+        overview = nil
+        channels.forget()
+        tab = .home
+        phase = .signedOut
+    }
+
+    // MARK: Shared by the screens
+
+    func changed() { changes += 1 }
+
+    func channel(_ id: String) -> Channel? { channels.value?.first { $0.id == id } }
+
+    /// "Facebook Page", "Instagram": the kind of channel, as a person says it.
+    func kindName(_ kind: String) -> String {
+        names[kind] ?? kind.replacing("-", with: " ").capitalized(with: When.locale)
+    }
+
+    /// A practice channel: its posts never leave Kanosena.
+    func isPractice(_ kind: String) -> Bool { kind == "sandbox" }
+}
