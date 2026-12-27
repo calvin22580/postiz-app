@@ -87,11 +87,11 @@ const Result: FC<{
   // a new reply is where the owner looks next, however long the form is
   useEffect(() => {
     heading.current?.focus();
-    heading.current?.scrollIntoView({ block: 'nearest' });
+    heading.current?.scrollIntoView({ block: 'start' });
   }, [ask]);
   return (
     <section className="flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[24px] mobile:p-[16px]" data-testid="reply-result">
-      <h2 ref={heading} tabIndex={-1} id={id} className="text-[18px] font-[600] outline-none">
+      <h2 ref={heading} tabIndex={-1} id={id} className="scroll-mt-[16px] text-[18px] font-[600] outline-none">
         {spam ? 'You may not need to answer this one' : 'Your reply'}
       </h2>
       {/* so a reply is never copied to somebody else's comment */}

@@ -47,7 +47,7 @@ const customerBudgetUsd = () => {
 };
 const REPLY_MAX_USD = 0.25;
 const NO_ROOM = 'We’ve written as many replies for you as we can for now. Please get in touch and we’ll sort it out.';
-const NOT_SURE = 'We couldn’t write a reply we were sure about. Tell us a little more in the note, then try again.';
+const NOT_SURE = 'We couldn’t write a reply we were sure about. Try again, or tell us a little more in the note first.';
 
 export const repliesOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS_REPLIES === 'true';
 

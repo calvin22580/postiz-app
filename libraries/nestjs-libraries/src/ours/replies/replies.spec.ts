@@ -73,6 +73,8 @@ describe('the rules a reply has to pass', () => {
     'We’re sorry you were passed between people. Please ring us.',
     'We’re closed on Sundays, but we’d love to see you in the week.',
     'Thank you lovely xx',
+    'Thanks for asking. It’s best to talk it through with us, so please ring 01632 960555.',
+    'The best way to reach us is on 01632 960555.',
     'Not on Sundays, I’m afraid, but we’re open Mon to Fri 8am to 5pm.',
     'I’m sorry, taking a day off for nothing is really frustrating.',
   ])('lets a plain, honest reply through: %s', (reply) => {
@@ -84,6 +86,7 @@ describe('the rules a reply has to pass', () => {
     ['a phone number nobody gave', 'Please ring us on 01632 960999 to talk about it.', /aren’t in the facts/],
     ['a link from the comment', 'Please message us at wa.me/kett and we can talk.', /aren’t in the facts.*wa\.me/],
     ['a day nobody gave', 'Yes, we’re open every Sunday.', /aren’t in the facts.*Sunday/],
+    ['a boast', 'We’re the best plumbers in Exampleford.', /aren’t in the facts.*best/],
     ['a gap', 'Hello [name], thank you for the kind words.', /gap/],
     ['nothing', '', /empty/],
     ['an essay', 'Thank you for this. '.repeat(60), new RegExp(`${REPLY_MAX}`)],

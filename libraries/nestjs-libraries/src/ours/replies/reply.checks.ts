@@ -9,7 +9,7 @@ import { DraftedReply, NOTE_FIELD, REPLY_MAX, ReplyFact } from '@gitroom/nestjs-
 const NUMBERS = ['one', 'two', 'three', 'four', 'five'];
 
 // Everyday words the caption rules read as a claim ("feel free to ring us")
-const EVERYDAY = /\bfeel free\b|\ball the best\b|\b(?:at|be) our best\b|\bdo our best\b|\b(?:a )?(?:great|good) deal of\b/gi;
+const EVERYDAY = /\bfeel free\b|\ball the best\b|\b(?:at|be) our best\b|\bdo our best\b|\b(?:it['’]s|it is|it['’]d be|probably|always) best (?:to|if)\b|\bbest (?:way|time|thing) (?:to|is)\b|\b(?:a )?(?:great|good) deal of\b/gi;
 
 // Something for the person's trouble is the owner's to offer. Each kind needs
 // the owner or the profile to have said it, in any of its words.
