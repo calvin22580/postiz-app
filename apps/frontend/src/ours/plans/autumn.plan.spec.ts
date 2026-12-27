@@ -514,7 +514,7 @@ describe('Autumn plan screen', () => {
     session.search = 'choose=pro_year';
     request.mockResolvedValueOnce(reply(plan({ ...none, status: 'setting-up', offers })));
     mount();
-    expect(text(await screen.findByTestId('plan-current'))).toContain('Pro lets you schedule your own posts in Calendar, with up to 30 connected channels.£470 a year');
+    expect(text(await screen.findByTestId('plan-current'))).toContain('Pro lets you schedule your own posts in Calendar, with up to 30 connected channels.Up to 100 X posts a month, without links for now.£470 a year');
     cleanup();
     // and they can still pick another
     request.mockResolvedValueOnce(reply(plan({ ...none, trialUsed: false, trialOffer: 7, offers })));
