@@ -497,6 +497,8 @@ export const MediaBox: FC<{
           </div>
           <input
             type="file"
+            // OURS (2026-12-27): iPhones only turn their HEIC photos into JPGs when the page lists the pictures it takes
+            accept="image/jpeg,image/png,image/gif,image/webp,video/*"
             ref={uploaderRef}
             onChange={addToUpload}
             className="hidden"
