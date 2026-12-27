@@ -20,7 +20,17 @@ struct PickedFile: Transferable, Sendable {
 /// Turns what a phone takes into what the server accepts: JPEG, PNG or GIF,
 /// and H.264 in an MP4. Where it was taken is left out.
 enum MediaFile {
-    static let longestSide = 4096
+    /// What every channel takes, as on the website: some refuse more than 4 MB,
+    /// or more than 1080 across.
+    static let most = (width: 1080, height: 1920)
+    private static let heaviestPNG = 3_500_000
+
+    /// How long the longest side may be, for a picture that is `width` across
+    /// once it is the right way up. Never longer than it was.
+    static func longestSide(width: Int, height: Int) -> Int {
+        let scale = min(1, Double(most.width) / Double(width), Double(most.height) / Double(height))
+        return max(1, Int(Double(max(width, height)) * scale + 0.001))
+    }
 
     static func isVideo(_ file: URL) -> Bool { UTType(filenameExtension: file.pathExtension)?.conforms(to: .audiovisualContent) ?? false }
 
@@ -46,16 +56,42 @@ enum MediaFile {
             try FileManager.default.copyItem(at: source, to: folder.appending(path: name + ".gif"))
             return name + ".gif"
         }
-        let isPNG = type == UTType.png.identifier
-        let name = name + (isPNG ? ".png" : ".jpg")
-        // drawing it again turns it the right way up and drops everything written beside it
-        let size = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: longestSide] as CFDictionary
-        guard let drawn = CGImageSourceCreateThumbnailAtIndex(image, 0, size),
-              let file = CGImageDestinationCreateWithURL(folder.appending(path: name) as CFURL, (isPNG ? UTType.png : .jpeg).identifier as CFString, 1, nil)
+        guard let about = CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [CFString: Any],
+              let across = about[kCGImagePropertyPixelWidth] as? Int, let down = about[kCGImagePropertyPixelHeight] as? Int, across > 0, down > 0
         else { throw Problem.unreadable }
-        CGImageDestinationAddImage(file, drawn, [kCGImageDestinationLossyCompressionQuality: 0.9, kCGImageDestinationOptimizeColorForSharing: true] as CFDictionary)
+        let isTurned = (about[kCGImagePropertyOrientation] as? Int ?? 1) >= 5
+        let longest = longestSide(width: isTurned ? down : across, height: isTurned ? across : down)
+        // drawing it again turns it the right way up and drops everything written beside it
+        let size = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: longest] as CFDictionary
+        guard let drawn = CGImageSourceCreateThumbnailAtIndex(image, 0, size) else { throw Problem.unreadable }
+        if type == UTType.png.identifier {
+            let file = folder.appending(path: name + ".png")
+            try write(drawn, as: .png, to: file)
+            if try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0 <= heaviestPNG { return name + ".png" }
+            try FileManager.default.removeItem(at: file)
+        }
+        try write(onWhite(drawn), as: .jpeg, to: folder.appending(path: name + ".jpg"))
+        return name + ".jpg"
+    }
+
+    private static func write(_ picture: CGImage, as type: UTType, to url: URL) throws {
+        guard let file = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else { throw Problem.unreadable }
+        CGImageDestinationAddImage(file, picture, [kCGImageDestinationLossyCompressionQuality: 0.9, kCGImageDestinationOptimizeColorForSharing: true] as CFDictionary)
         guard CGImageDestinationFinalize(file) else { throw Problem.unreadable }
-        return name
+    }
+
+    /// See-through parts would turn black in a JPEG.
+    private static func onWhite(_ picture: CGImage) throws -> CGImage {
+        if [.none, .noneSkipFirst, .noneSkipLast].contains(picture.alphaInfo) { return picture }
+        let whole = CGRect(x: 0, y: 0, width: picture.width, height: picture.height)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let paper = CGContext(data: nil, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { throw Problem.unreadable }
+        paper.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        paper.fill(whole)
+        paper.draw(picture, in: whole)
+        guard let flat = paper.makeImage() else { throw Problem.unreadable }
+        return flat
     }
 
     private static func video(_ source: URL, to file: URL, progress: @escaping @Sendable (Double) -> Void) async throws {

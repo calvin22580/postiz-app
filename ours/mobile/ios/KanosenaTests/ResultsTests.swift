@@ -26,6 +26,9 @@ struct ResultsTests {
         #expect(sent.text == "Your post has been published on Facebook")
         #expect(sent.link?.absoluteString == "https://example.com/post/1")
         #expect(Notice(content: "Nothing to see here", createdAt: .now).reading.link == nil)
+        #expect(Notice(content: "Meet us at noon", createdAt: .now).reading.text == "Meet us at noon")
+        #expect(Notice(content: #"<b>Bread &amp; cakes</b>: <a href="https://example.com/a">see it here</a>"#, createdAt: .now).reading.text == "Bread & cakes: see it here")
+        #expect(Notice(content: "Out on two: https://example.com/1 https://example.com/2", createdAt: .now).reading.text == "Out on two:")
     }
 
     @Test func readsWhereANotificationLeads() {

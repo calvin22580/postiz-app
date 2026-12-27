@@ -38,6 +38,7 @@ struct WriteScreen: View {
             .toolbar { toolbar }
         }
         .task { await composer.open() }
+        .task(id: FreeTime(composer.draft)) { await composer.followFreeTime() }
         .onChange(of: model.channels.updated) { composer.dropGone() }
         .task(id: Words(composer.draft)) { await composer.checkLength() }
         .onChange(of: composer.done) { _, done in if done != nil { dismiss() } }
@@ -53,6 +54,10 @@ struct WriteScreen: View {
         } message: { Text("Look in your queue first. If the post is already there, saving again would post it twice.") }
     }
 
+    private struct FreeTime: Equatable {
+        let isWanted: Bool, channels: [String]
+        init(_ draft: Draft) { isWanted = draft.timing == .nextFree && draft.unsure == nil; channels = draft.channels }
+    }
     private struct Words: Equatable {
         let text: String, textFor: [String: String], channels: [String]
         init(_ draft: Draft) { text = draft.text; textFor = draft.textFor; channels = draft.channels }
@@ -412,7 +417,6 @@ private struct WhenCard: View {
                 draft.timing = timing
                 if timing == .picked, (draft.date ?? .distantPast) <= .now { draft.date = MoveSheet.nextHour }
             }
-            if timing == .nextFree { Task { await composer.findFreeTime() } }
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: isOn ? "largecircle.fill.circle" : "circle").foregroundStyle(isOn ? .violetText : .muted).imageScale(.large)

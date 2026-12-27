@@ -45,7 +45,52 @@ struct MediaTests {
         #expect(after[kCGImagePropertyGPSDictionary] == nil)
         #expect((after[kCGImagePropertyOrientation] as? Int ?? 1) == 1)
         let width = try #require(after[kCGImagePropertyPixelWidth] as? Int), height = try #require(after[kCGImagePropertyPixelHeight] as? Int)
-        #expect(height == MediaFile.longestSide && width < height)
+        #expect(width == 1080 && height == 1800)
+    }
+
+    @Test(arguments: [(4032, 3024, 1, 1080, 810), (4032, 3024, 6, 1080, 1440), (3024, 4032, 1, 1080, 1440), (1000, 4000, 1, 480, 1920), (800, 600, 1, 800, 600)])
+    func aPhotoFitsEveryChannel(_ width: Int, _ height: Int, _ turned: Int, _ newWidth: Int, _ newHeight: Int) async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let jpeg = folder.appending(path: "in.jpg")
+        let file = try #require(CGImageDestinationCreateWithURL(jpeg as CFURL, UTType.jpeg.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(file, try picture(width, height), [kCGImagePropertyOrientation: turned] as CFDictionary)
+        #expect(CGImageDestinationFinalize(file))
+        let made = try shown(folder.appending(path: try await MediaFile.prepare(jpeg, in: folder)))
+        #expect(made.width == newWidth && made.height == newHeight)
+    }
+
+    @Test func aHeavyPNGBecomesAJPEGOnWhite() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // nothing to see but one corner, or nothing that gets smaller
+        for (isNoise, ending) in [(false, ".png"), (true, ".jpg")] {
+            var dots = [UInt8](repeating: 0, count: 1080 * 1400 * 4)
+            var seed: UInt64 = 7
+            for place in stride(from: 0, to: dots.count, by: 4) where isNoise && place > dots.count / 4 {
+                seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                (dots[place], dots[place + 1], dots[place + 2], dots[place + 3]) = (UInt8(truncatingIfNeeded: seed >> 56), UInt8(truncatingIfNeeded: seed >> 48), UInt8(truncatingIfNeeded: seed >> 40), 255)
+            }
+            let provider = try #require(CGDataProvider(data: Data(dots) as CFData))
+            let clear = try #require(CGImage(width: 1080, height: 1400, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: 1080 * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent))
+            let png = folder.appending(path: "in.png")
+            let file = try #require(CGImageDestinationCreateWithURL(png as CFURL, UTType.png.identifier as CFString, 1, nil))
+            CGImageDestinationAddImage(file, clear, nil)
+            #expect(CGImageDestinationFinalize(file))
+            let name = try await MediaFile.prepare(png, in: folder)
+            #expect(name.hasSuffix(ending))
+            guard isNoise else { continue }
+            let made = folder.appending(path: name)
+            #expect(try made.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? .max < 4_000_000)
+            let context = try #require(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            // its top left corner, which was see-through
+            context.draw(try shown(made), in: CGRect(x: 0, y: 1 - 1400, width: 1080, height: 1400))
+            #expect(try #require(context.data).load(as: UInt8.self) > 250)
+        }
+    }
+
+    private func shown(_ file: URL) throws -> CGImage {
+        try #require(CGImageSourceCreateWithURL(file as CFURL, nil).flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) })
     }
 
     @Test func aVideoBecomesH264InAnMP4WithoutItsPlace() async throws {

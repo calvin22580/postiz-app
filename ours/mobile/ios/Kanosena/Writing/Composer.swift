@@ -103,6 +103,7 @@ final class Composer: Identifiable {
 
     // MARK: Opening
 
+    /// The first time it is on screen.
     func open() async {
         guard isHere, !hasOpened else { return }
         hasOpened = true
@@ -118,7 +119,6 @@ final class Composer: Identifiable {
         }
         dropGone()
         await renewCheck()
-        if draft.timing == .nextFree { await findFreeTime() }
         if !gone.isEmpty { problems = [String(localized: "A photo or video wasn’t ready before the app closed. Add it again.")] }
     }
 
@@ -166,9 +166,25 @@ final class Composer: Identifiable {
 
     // MARK: When
 
-    func findFreeTime() async {
-        let slot: FreeSlot? = try? await api.get(draft.channels.count == 1 ? "posts/find-slot/\(draft.channels[0])" : "posts/find-slot")
-        if let slot, draft.timing == .nextFree { change { $0.date = slot.date } }
+    /// Keeps "Next free time" true for as long as the editor is on screen: a
+    /// draft may be hours old, and one channel has its own free times.
+    func followFreeTime() async {
+        while !Task.isCancelled, isHere, draft.timing == .nextFree, draft.unsure == nil, !draft.asItIs {
+            let channels = draft.channels
+            // never while a save is on its way with the time that was pressed
+            if step == .writing, let date = try? await freeTime(), step == .writing, !Task.isCancelled, draft.timing == .nextFree, draft.channels == channels {
+                let said = problems
+                change { $0.date = date }
+                problems = said
+            }
+            // until it has passed, or a little later when nothing answered
+            try? await Task.sleep(for: .seconds(max(15, draft.date?.timeIntervalSinceNow ?? 0)))
+        }
+    }
+
+    private func freeTime() async throws -> Date {
+        let slot: FreeSlot = try await api.get(draft.channels.count == 1 ? "posts/find-slot/\(draft.channels[0])" : "posts/find-slot")
+        return slot.date
     }
 
     // MARK: Photos and videos
@@ -305,20 +321,26 @@ final class Composer: Identifiable {
         guard step == .writing, draft.unsure == nil, !isOver else { return }
         guard isHere else { problems = [elsewhere]; return }
         problems = []
-        let missing = missing(kind)
-        guard missing.isEmpty else { problems = missing.map(words); return }
         // as they are now, whatever the rest of the app goes on to
         let known = channels, overview = model.overview
         step = .checking
         defer { step = .writing }
         if kind == .schedule, draft.timing == .nextFree {
-            let before = draft.date
-            await findFreeTime()
-            if draft.date != before, let date = draft.date {
-                problems = [String(localized: "That time has just been taken. The next free one is \(When().exact(date)).")]
+            do {
+                let date = try await freeTime()
+                if date != draft.date {
+                    // the button said another time, so it is pressed again
+                    change { $0.date = date }
+                    problems = [String(localized: "The next free time is now \(When().exact(date)).")] + missing(kind).map(words)
+                    return
+                }
+            } catch where draft.date.map({ $0 <= .now }) ?? true {
+                if !isOver { problems = [words(Problem(error))] }
                 return
-            }
+            } catch {}
         }
+        let missing = draft.missing(kind, known: known, overview: overview)
+        guard missing.isEmpty else { problems = missing.map(words); return }
         do {
             if kind != .draft {
                 let found = try await askServer(known, overview).compactMap(words)

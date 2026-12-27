@@ -3,11 +3,9 @@ import SwiftUI
 extension Notice {
     /// The words without the web address in them, which becomes a button.
     var reading: (text: String, link: URL?) {
-        var text = content, link: URL?
-        if let found = text.firstMatch(of: /(?:\s+at)?\s+(https?:\/\/\S+)/) {
-            link = URL(string: String(found.1))
-            text.removeSubrange(found.range)
-        }
+        let address = /(?i)\s*(?:\bat\s+)?(https?:\/\/[^\s<"]+)/
+        let link = content.firstMatch(of: address).flatMap { URL(string: String($0.1)) }
+        let text = PostText.reading(content.replacing(address, with: "")).split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return (text, link)
     }
 }

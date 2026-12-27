@@ -268,6 +268,79 @@ struct ComposerTests {
         model.signOut()
     }
 
+    // MARK: Next free time
+
+    /// A server with a free time for each address, that can be out of reach.
+    private final class Timetable: Sendable {
+        let times = Mutex([String: Date]()), saved = Mutex(0)
+        subscript(_ path: String) -> Date? {
+            get { times.withLock { $0[path] } }
+            set { times.withLock { $0[path] = newValue } }
+        }
+    }
+    private func server(_ table: Timetable) -> PretendServer {
+        PretendServer { request in
+            let path = request.url?.path() ?? ""
+            if path.contains("find-slot") {
+                guard let time = table[path.components(separatedBy: "/").last ?? ""] else { throw URLError(.notConnectedToInternet) }
+                return Answer(status: 200, data: Data(#"{"date":"\#(ServerDate.wire(time))"}"#.utf8), headers: [:])
+            }
+            if path.hasSuffix("/posts") { table.saved.withLock { $0 += 1 } }
+            return Answer(status: 200, data: Data("[]".utf8), headers: [:])
+        }
+    }
+    private func hour(_ hours: Int) -> Date { Date(timeIntervalSince1970: ((Date.now.timeIntervalSince1970 / 3600).rounded(.down) + Double(hours)) * 3600) }
+
+    @Test func aDraftFromHoursAgoFindsTheNextFreeTimeAgain() async throws {
+        let table = Timetable()
+        table["find-slot"] = hour(2)
+        let (model, _) = await model(server(table))
+        var draft = draft()
+        draft.date = hour(-3)
+        let composer = try #require(model.composer(for: draft))
+        for hours in [2, 5] {
+            // each time it is on screen
+            table["find-slot"] = hour(hours)
+            let shown = Task { await composer.followFreeTime() }
+            try await until { composer.draft.date == hour(hours) }
+            shown.cancel()
+            await shown.value
+        }
+        composer.change { $0.timing = .picked }
+        table["find-slot"] = hour(9)
+        await composer.followFreeTime()
+        #expect(composer.draft.date == hour(5))
+    }
+
+    @Test func aDraftFirstOpenedOfflineIsPressedOnceMoreWithItsTime() async throws {
+        let table = Timetable()
+        let (model, _) = await model(server(table))
+        let composer = try #require(model.composer(for: draft()))
+        await composer.save(.schedule)
+        #expect(composer.draft.date == nil && composer.problems == ["You’re offline, so nothing was sent. Your post is safe on this phone."])
+        table["find-slot"] = hour(2)
+        await composer.save(.schedule)
+        #expect(composer.draft.date == hour(2) && composer.problems.first?.hasPrefix("The next free time is now ") == true)
+        // the button now says that time, and what else is missing is said as before
+        await composer.save(.schedule)
+        #expect(composer.problems == ["Choose where to post it."] && table.saved.withLock { $0 } == 0)
+    }
+
+    @Test func oneChannelHasItsOwnFreeTimes() async throws {
+        let table = Timetable()
+        table["find-slot"] = hour(2)
+        table["a"] = hour(4)
+        let (model, _) = await model(server(table))
+        let composer = try #require(model.composer(for: draft()))
+        for (channels, hours) in [([], 2), (["a"], 4), (["a", "b"], 2)] {
+            composer.change { $0.channels = channels }
+            let shown = Task { await composer.followFreeTime() }
+            try await until { composer.draft.date == hour(hours) }
+            shown.cancel()
+            await shown.value
+        }
+    }
+
     // MARK: Leaving
 
     @Test func signingOutStopsNotificationsWithTheSessionThatEnds() async throws {
