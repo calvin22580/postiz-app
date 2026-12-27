@@ -175,6 +175,19 @@ point to the privacy and permissions cards. Each guide has a fictional
 example, a short walkthrough and a link
 to the same example in the simulated calendar.
 
+Under the homepage's logos, `wall: true` in `pages/company.mjs` names the
+platforms still waiting for approval. They show as names, without a logo or a
+link, and join the logos once their status opens. Add only platforms we have
+applied to or are about to. Before adding a logo, read the platform's own rules.
+Checked 26/12/2026: LinkedIn allows its logo only on share and follow buttons for
+an app like ours, Twitch doesn't approve its logos in other companies' marketing,
+Google allows neither its logo nor its G there (its product icons have rules of
+their own), and TikTok wants written permission first. Name those four in words:
+before opening one, give the wall a tile that shows a name, as it only has logos now.
+Facebook's logo is the white f in a blue circle, never the f on a square.
+Pinterest's is its red circle, and needs a call to action beside it. Tumblr asks
+for the sentence about its API on `/connected-accounts/`.
+
 For newly available channels, set the `icon` in `pages/company.mjs` and
 add its logo, 160 pixels square, to `public/platforms/large/`. The small ones in
 `public/platforms/` are for the legal pages only. Add the guide in `pages/channels.mjs`. Where
