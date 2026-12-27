@@ -104,6 +104,7 @@ beforeEach(() => {
   vi.stubEnv('ENCRYPTION_KEY', Buffer.alloc(32, 7).toString('base64'));
   vi.stubEnv('FRONTEND_URL', 'https://app.example.invalid');
   vi.stubEnv('NOT_SECURED', '');
+  vi.stubEnv('REDIS_URL', 'redis://localhost:6379');
   redis.status = 'ready';
   redis.values.clear();
   redis.set.mockImplementation(async (k: string, v: string) => { redis.values.set(k, v); return 'OK'; });
