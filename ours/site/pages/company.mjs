@@ -132,8 +132,8 @@ export const platforms = [
   },
   {
     name: 'Telegram channels and groups',
-    limitedAccess: true,
-    note: 'New Kanosena accounts can’t connect Telegram. If your account is older, check Add Channel in your calendar to see whether you can.',
+    icon: 'telegram',
+    note: 'You add our bot, @KanosenaBot, to a channel or group you run.',
     status: 'now',
     sees: 'The name, ID, public username and picture of the channel or group you add our bot to.',
     does: 'Publish the posts you approve there. While you connect, our bot looks for the code you post in the chat; we don’t keep other messages.',
@@ -221,6 +221,15 @@ export const platforms = [
 // Updates, newest first. Only things that have happened. date is DD/MM/YYYY,
 // iso the same date as YYYY-MM-DD.
 export const updates = [
+  {
+    date: '29/12/2026',
+    iso: '2026-12-29',
+    anchor: 'telegram',
+    title: 'Telegram is open to new accounts',
+    icons: ['telegram'],
+    bodyHtml:
+      'New accounts can now connect a Telegram channel or group they run. You add our bot as an admin and post a one-time code there. Kanosena then publishes the posts you approve. You write Telegram posts yourself and schedule them in your calendar.',
+  },
   {
     date: '29/12/2026',
     iso: '2026-12-29',
