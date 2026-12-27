@@ -124,13 +124,16 @@ export const isOffer = (b: Pick<CampaignBrief, 'kind' | 'usualPrice' | 'headline
   (b.kind !== 'event' && (!!b.usualPrice || [b.headline, b.details, b.conditions].some((s) => s && MONEY_OFF.test(s))));
 
 // The first fact is the campaign itself. Its label goes above it on the
-// posts' graphics, so a picture of an offer always shows its last day.
+// posts' graphics, so a picture of an offer always shows its last day. The
+// price goes with it, unless the first line has it already.
 const campaignLabel = (b: CampaignBrief) => {
-  if (isOffer(b) && b.endsOn) return `Until ${dayInWords(b.endsOn)}`;
-  if (b.kind === 'new') return 'New';
+  const price = b.price && !b.headline.includes(money(b.price)) ? money(b.price) : '';
+  const priced = (label: string) => (price ? `${label}, ${price}` : label);
+  if (isOffer(b) && b.endsOn) return `${price ? `${price} until` : 'Until'} ${dayInWords(b.endsOn)}`;
+  if (b.kind === 'new') return priced('New');
   return b.endsOn && b.endsOn !== b.startsOn
     ? `${dayInWords(b.startsOn)} to ${dayInWords(b.endsOn)}`
-    : dayInWords(b.startsOn);
+    : priced(dayInWords(b.startsOn));
 };
 
 // `from`: the day it is written (YYYY-MM-DD). Its posts go out later, so what

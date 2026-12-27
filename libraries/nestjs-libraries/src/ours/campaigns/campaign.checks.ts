@@ -192,12 +192,15 @@ export const wrongAmounts = (piece: string, facts: Pick<CampaignFact, 'value'>[]
   ];
 };
 
-const WAS = `\\b(?:was|were|usually|normally|usual price|instead of|down from)\\b[^.!?£$€]{0,25}${AMOUNT}`;
+// "after that it goes back to £100"
+const BACK_TO = '(?:back|returns?|(?:goes?|going) up) (?:up )?to';
+const WAS = `\\b(?:was|were|usually|normally|usual price|instead of|down from|${BACK_TO})\\b[^.!?£$€]{0,25}${AMOUNT}`;
 const NOW = `\\b(?:now|just|only|yours for)\\s+(?:just |only )?${AMOUNT}(?!\\s+(?:off|less|cheaper|more|extra))`;
 // how the old price is said without selling it: "the usual £100", "£100
-// normally", "not £100", "from £100 to £75", "a £100 service for £75"
+// normally", "not £100", "from £100 to £75", "a £100 service for £75",
+// "after that it’s £100"
 const OLD = [
-  `\\b(?:was|were|usual(?:ly)?|normal(?:ly)?|regular(?:ly)?|full price|instead of|rather than|not|before|worth|(?:down|reduced|cut) from)\\b[^.!?£$€]{0,25}${AMOUNT}`,
+  `\\b(?:was|were|usual(?:ly)?|normal(?:ly)?|regular(?:ly)?|full price|instead of|rather than|not|before|worth|(?:down|reduced|cut) from|${BACK_TO}|after (?:that|then|(?:\\w+ )?\\d{1,2} \\w+)|afterwards)\\b[^.!?£$€]{0,25}${AMOUNT}`,
   `${AMOUNT}[\\s,(]+(?:usually|normally|before|until now)\\b`,
   `${AMOUNT}(?=[^.!?£$€]{0,40}\\b(?:to|for|now)\\s+(?:just |only )?[£$€])`,
 ];
