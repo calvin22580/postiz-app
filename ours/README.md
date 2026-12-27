@@ -129,6 +129,11 @@ How it works, without editing upstream screens one by one:
 - **Logo.** Upstream's logo components are swapped for ours by module alias
   (`resolveAlias` in `with-ours.mjs`).
 - **Colour.** `brand.style.tsx` overrides upstream's CSS colour variables.
+- **Shape and spacing.** `app.look.ts` dresses the calendar's post cards, the
+  left menu, Settings and Media through the classes upstream already gives
+  them, so no upstream component changes for it (the post card alone carries
+  our `k-card`). `app.look.spec.ts` fails when an upstream release renames one
+  of those classes.
 - **Static assets.** `favicon.ico`, `favicon.png` and `postiz.svg` in
   `apps/frontend/public` are replaced with the brand mark, and
   `apple-touch-icon.png` is added beside them (asset swaps, listed in
@@ -174,7 +179,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_EFFECTIVE_DATE` | `19/11/2026` (DD/MM/YYYY) |
 | `NEXT_PUBLIC_LEGAL_IN_FORCE` | `true`; `false` brings back the "Draft" notice |
 | `NEXT_PUBLIC_LEGAL_PAID_PLANS` | `false`; `true` shows the terms' paid-plan section (renewal, cancelling, refunds, price changes). Turn it on with live sales, never before, by changing `paidPlans` in `legal.defaults.json` (not only the variable: the kanosena.com copies are built from the defaults) and rebuilding the site (`ours/docs/stripe-rollout.md`) |
-| `NEXT_PUBLIC_LEGAL_BIGGER_PLANS` | `false`; `true` adds paying by the year and changing plan to the terms. Change `biggerPlans` in `legal.defaults.json`, before `OURS_BIGGER_PLANS` (`ours/docs/autumn-billing.md`, "The bigger plans") |
+| `NEXT_PUBLIC_LEGAL_BIGGER_PLANS` | `false`; `true` adds paying by the year and changing plan to the terms and the help pages. Change `biggerPlans` in `legal.defaults.json`, before `OURS_BIGGER_PLANS` (`ours/docs/autumn-billing.md`, "The bigger plans") |
 | `NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE` | `false`; `true` describes the sign-up source label in the privacy policy. Change `signupSource` in `legal.defaults.json`, not only the variable, and rebuild the site (`ours/docs/signup-source.md`) |
 | `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
 | `NEXT_PUBLIC_LEGAL_TEAM_INVITES` | `false`; `true` shows the privacy wording for team invitations. Change `teamInvites` in `legal.defaults.json`, before `OURS_TEAM_INVITES` is on ("Team invitations") |
@@ -185,6 +190,52 @@ location, backups) are text in `privacy.policy.tsx`, not settings.
 
 Changing `NEXT_PUBLIC_BRAND_*` needs a frontend restart (it is applied at build
 time).
+
+## Customer support
+
+A Help button sits in the bottom corner of the signed-in screens that have our
+footer, so not while connecting a channel or approving an assistant
+(`apps/frontend/src/ours/support/`, rendered by our footer, so no upstream file
+changes; upstream's own Discord button stays off while
+`NEXT_PUBLIC_DISCORD_SUPPORT` is empty). It opens the ways to reach a person:
+live chat once it is set up, email always, and the help pages for an owner who
+has the guided first week.
+
+The chat is Crisp's own page in a frame. It loads only when the customer presses
+"Chat with us", so there is no script or cookie from Crisp before that, and its
+script never runs in our pages. The button says it saves a cookie. Nothing about
+the customer is passed to it: they type their own email address, and that doesn't
+prove whose account it is, so refunds, cancelling and deleting still need an
+email from the account's address. The chat isn't tied to the sign-in either:
+signing out doesn't clear it, so on a shared computer the next person may see it.
+Safari may not remember a chat between visits.
+
+| Variable | Default |
+|----------|---------|
+| `NEXT_PUBLIC_SUPPORT_CHAT` | empty; the Website ID from Crisp (Settings, Workspace, Setup & Integrations). Public, not a secret. Anything else counts as not set. Read when the frontend is built, so changing it needs a new build |
+
+To switch live chat on, only with the owner's yes to the privacy wording:
+
+1. In Crisp, turn on "Force visitors to identify themselves" by email, and sign the
+   data processing agreement.
+2. Try the chat with `NEXT_PUBLIC_SUPPORT_CHAT` set on a local copy: a message
+   reaches the phone app, a reply shows in the chat, and check what a visitor who
+   has left gets, and what they see when they come back (in Safari too). Check the cookie's name and life against section 11 of the
+   privacy policy.
+3. Put the ID in `support.defaults.json`, not only the variable (the kanosena.com
+   privacy page is built from the defaults), and set `lastUpdated` in
+   `legal.defaults.json` to the day of release, with the privacy page's date in
+   `lastModified()` (`ours/site/build-pages.mjs`). The privacy policy's live chat
+   wording appears by itself.
+4. Rebuild the site (`node ours/site/build-pages.mjs`), then release the app and
+   the site together. A chat on kanosena.com itself also needs
+   `frame-src https://go.crisp.chat` in `ours/site/public/_headers`.
+
+Crisp keeps chats until someone deletes them, and the privacy policy says support
+messages go two years after the last contact, so delete old ones there too.
+
+The reply time in `support.ts` is a promise. Give the same one on kanosena.com
+and in the chat's own messages, and change them together.
 
 ## Dates and time zone
 

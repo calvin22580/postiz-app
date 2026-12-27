@@ -1,7 +1,7 @@
 // OURS (2026-12-16): assembles the home and sample templates with the shared site frame.
 // Builds the kanosena.com guide pages ("Social media for your trade")
 // from pages/trades.mjs, pages/industries.mjs and pages/roofers.mjs, the free guides for any trade from
-// pages/basics.mjs, the comparisons from pages/compare.mjs, the company pages (About us, Connected accounts,
+// pages/basics.mjs, the comparisons from pages/compare.mjs, the pages adverts open from pages/adverts.mjs, the company pages (About us, Connected accounts,
 // Updates, the app page) from pages/company.mjs, the legal pages (privacy, terms, data
 // deletion) from the app's own legal components via pages/legal.mjs, and the
 // sitemap. The output is plain static
@@ -30,6 +30,7 @@ import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, basics, basicsPages, calenda
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
 import { INDUSTRIES_CHECKED } from './pages/industries.mjs';
 import { comparePages, comparisons } from './pages/compare.mjs';
+import { START_PATH, advertPages, adverts } from './pages/adverts.mjs';
 import { cards } from './share-cards.mjs';
 import { roofers } from './pages/roofers.mjs';
 import { renderLegalPages } from './pages/legal.mjs';
@@ -51,22 +52,23 @@ const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Ka
 // The new look changed what every page shows on 25/12/2026.
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-27',
+  '/': '2026-12-28',
   '/sample-week/': '2026-12-27',
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-27'])),
-  [ACCOUNTS_PATH]: '2026-12-27',
+  ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-27'])),
+  [ACCOUNTS_PATH]: '2026-12-28',
   [UPDATES_PATH]: '2026-12-27',
   ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-27'])),
-  [AI_PATH]: '2026-12-27',
-  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-27'])),
+  [AI_PATH]: '2026-12-28',
+  ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-28'])),
   [HUB_PATH]: '2026-12-27',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-27'])),
   ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-27'])),
   [ROOFERS_PATH]: '2026-12-27',
   [ABOUT_PATH]: '2026-12-27',
-  [PRIVACY_PATH]: '2026-12-27',
-  [TERMS_PATH]: '2026-12-27',
-  [DELETION_PATH]: '2026-12-27',
+  [PRIVACY_PATH]: '2026-12-28',
+  [TERMS_PATH]: '2026-12-28',
+  [DELETION_PATH]: '2026-12-28',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
@@ -205,7 +207,7 @@ function head({ title, description, path, type = 'article' }) {
 <meta name="application-name" content="Kanosena">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
-<link rel="canonical" href="${url}">${unreleased.some(slug => path === `${HUB_PATH}${slug}/`) ? '\n<meta name="robots" content="noindex, follow">' : ''}
+<link rel="canonical" href="${url}">${path.startsWith(START_PATH) || unreleased.some(slug => path === `${HUB_PATH}${slug}/`) ? '\n<meta name="robots" content="noindex, follow">' : ''}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="${type}">
@@ -344,6 +346,18 @@ const siteHeader = ({ home = '/', example = '', skip = ['main', 'Skip to content
       <a href="${home}#pricing">${access.nav}</a>
       <a href="${home}#questions">Questions</a>
       <a href="https://app.kanosena.com/auth/login">Log in</a>
+    </nav>
+  </div>
+</header>`;
+// An advert's page keeps its visitor: its Free trial button goes to its own
+// price, because one that led to the homepage would lose the advert's label.
+const advertHeader = `<a class="skip" href="#main">Skip to content</a>
+<header id="top">
+  <div class="wrap bar">
+    <a class="brand" href="/" aria-label="Kanosena home">${LOGO('#121212')}<span>Kanosena</span></a>
+    <nav aria-label="Access">
+      <a href="https://app.kanosena.com/auth/login">Log in</a>
+      <a class="btn btn-butter" href="#pricing">Free trial</a>
     </nav>
   </div>
 </header>`;
@@ -673,6 +687,11 @@ ${path === APP_PATH ? reviewFooter : footer}`;
 const promiseList = () =>
   promises.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ');
 
+// Four posts from a business's example month.
+const run = (slug) => `<ul class="run">
+          ${monthOf(available, slug).posts.filter(({ art }) => art).slice(0, 4).map(({ week = 0, day, time, channel, copy, cut, art }) => `<li><p class="when"><span class="slot">${SHORT_DAYS[day]} ${week * 7 + day + 1} Feb, ${time}</span><img src="/platforms/large/${channel}.png" width="20" height="20" alt="${esc(examples[channel].name)}"></p><img class="photo" src="${art}" width="840" height="600" alt=""><p>${esc(copy.slice(0, cut))}</p></li>`).join('\n          ')}
+        </ul>`;
+
 function aboutPage() {
   const facts = [
     ['Trading name', 'Kanosena'],
@@ -683,7 +702,6 @@ function aboutPage() {
     ['Email', `<a href="mailto:${COMPANY.email}">${esc(COMPANY.email)}</a>`],
   ];
   if (COMPANY.founder) facts.unshift(['Founder and director', esc(COMPANY.founder)]);
-  const month = monthOf(available).posts.filter(({ art }) => art).slice(0, 4);
   const body = `<section id="what">
     <div class="wrap split what">
       <div class="say">
@@ -731,9 +749,7 @@ function aboutPage() {
     description: `Who runs Kanosena, what it does and what we promise. Kanosena is a trading name of ${COMPANY.legalName}, company number ${COMPANY.number}, registered in England and Wales.`,
     h1Html: '<span class="hl">About</span> Kanosena',
     lede: `We help small businesses stay in front of their customers, with one calendar to plan a month of posts in. Kanosena is a trading name of ${COMPANY.legalName}, a UK software company founded by ${COMPANY.founder}.`,
-    panel: `<ul class="run">
-          ${month.map(({ week = 0, day, time, channel, copy, cut, art }) => `<li><p class="when"><span class="slot">${SHORT_DAYS[day]} ${week * 7 + day + 1} Feb, ${time}</span><img src="/platforms/large/${channel}.png" width="20" height="20" alt="${esc(examples[channel].name)}"></p><img class="photo" src="${art}" width="840" height="600" alt=""><p>${esc(copy.slice(0, cut))}</p></li>`).join('\n          ')}
-        </ul>
+    panel: `${run()}
         <p class="note">Part of a month planned for a made-up café.</p>`,
     pageClosing: siteClosing('', false),
     body,
@@ -820,6 +836,7 @@ function accountsPage() {
       <div class="say">
       <p>Disconnect any account in Kanosena and its access tokens and profile details are deleted straight away. You can also remove our access from the platform’s own settings: <a href="${DELETION_PATH}">how to delete your data</a> explains both, for every platform. The full detail is in our <a href="${PRIVACY_PATH}">privacy policy</a>.</p>
       <p>Kanosena is not affiliated with, endorsed by or sponsored by any of these platforms. Their names are trademarks of their owners.</p>
+      <p>This service uses the Tumblr application programming interface but is not endorsed or certified by Tumblr, Inc. All of the Tumblr logos and trademarks displayed on this service are the property of Tumblr, Inc.</p>
       </div>
     </div>
   </section>`;
@@ -1067,6 +1084,7 @@ ${urls.map((u) => `  <url><loc>${ORIGIN}${u}</loc><lastmod>${lastModified(u)}</l
 // (SIGNUP_SOURCES in libraries/helpers/src/ours/signup.source.ts).
 function signUpLabel(rel) {
   const [section, page] = dirname(rel).split('/');
+  if (section === 'start') return `ad-${page}-a`;
   if (section === '.') return 'home';
   if (section === 'social-media-for') return page ? `trade-${page}` : 'trades';
   return page ? `${{ 'ai-assistants': 'ai', channels: 'channel', guides: 'guide' }[section]}-${page}` : section;
@@ -1108,6 +1126,7 @@ function template(file, path) {
     .replace('<!-- phone -->', () => phone(monthOf(available, path === '/' ? undefined : 'roofers').posts))
     .replace('<!-- facts -->', () => promises.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
+    .replace('<!-- coming -->', () => platforms.filter(p => p.wall && !available.includes(p)).map(p => `<li>${esc(p.name)}</li>`).join(''))
     .replace('<!-- face -->', () => `<img id="face" src="${showcasePosts[0].posts[0].photo}" width="840" height="600" alt="">`)
     .replace('<!-- industries -->', industryCards)
     .replace('<!-- every industry -->', everyIndustry)
@@ -1132,6 +1151,11 @@ const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRIC
 for (const { path } of comparisons) rmSync(join(options.out, path), { recursive: true, force: true });
 for (const page of [...basicsPages(esc, guidePaths), ...(OPEN ? comparePages(esc, guidePaths) : [])]) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media guides', HUB_PATH]] }));
+}
+// Adverts lead to a trial, so their pages wait for the second part too.
+for (const { slug } of adverts) rmSync(join(options.out, START_PATH, slug), { recursive: true, force: true });
+for (const page of OPEN ? advertPages(esc, { ...guidePaths, trialDays: TRIAL_DAYS, trialExpiry: TRIAL_EXPIRY, trialUrl: TRIAL_URL, run }) : []) {
+  write(page.path.slice(1) + 'index.html', companyPage({ ...page, pageHeader: advertHeader }));
 }
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.csv', calendarCsv());
