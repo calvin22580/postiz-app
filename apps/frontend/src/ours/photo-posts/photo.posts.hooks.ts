@@ -28,7 +28,7 @@ export interface PhotoBatchSummary {
   posts: number;
   needsYou: number;
   first: string | null;
-  again: string[];
+  replaces: string | null;
 }
 
 export type PhotoPostsOverview =
@@ -72,7 +72,9 @@ export interface PhotoBatch {
   photos: number;
   first: string | null;
   posts: PhotoBatchPost[];
-  // the batches with which the owner answered one of its questions, by id
+  // the batch whose question this one answers, and those that answer one of
+  // its own, by id
+  replaces: string | null;
   again: string[];
   // after "Undo all": posts that had already gone out, and any that wouldn't
   // come off the calendar

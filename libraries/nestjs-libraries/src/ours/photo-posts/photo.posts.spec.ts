@@ -596,7 +596,7 @@ describe('from photos to scheduled posts', () => {
     const answer = await t.make({ media: [{ id: 'm2' }], note: 'A tap', replaces: { batch: batch.id, post: 'p2' } });
     expect((await t.service.get('org-a', batch.id)).again).toEqual([answer.id]);
     const o = await t.service.overview('org-a');
-    expect(o.on && o.batches.map((b) => [b.id, b.again])).toEqual([[answer.id, []], [batch.id, [answer.id]]]);
+    expect(o.on && o.batches.map((b) => [b.id, b.replaces])).toEqual([[answer.id, batch.id], [batch.id, null]]);
     t.postsService.deletePost.mockImplementationOnce(async () => {
       throw new Error('database busy');
     });
@@ -604,7 +604,7 @@ describe('from photos to scheduled posts', () => {
     expect((await t.service.get('org-a', batch.id)).still).toBe(1);
     expect(await t.service.undo('org-a', batch.id)).toMatchObject({ state: 'undone', still: 0, again: [] });
     expect([...t.calendar.values()].every((p) => p.deletedAt)).toBe(true);
-    expect((await t.service.get('org-a', answer.id)).state).toBe('undone');
+    expect(await t.service.get('org-a', answer.id)).toMatchObject({ state: 'undone', replaces: batch.id });
   });
 
   it('keeps the pace over the answers to several questions', async () => {

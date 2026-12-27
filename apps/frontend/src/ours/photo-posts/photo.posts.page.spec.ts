@@ -41,7 +41,7 @@ const post = (key: string, over: Partial<PhotoBatchPost> = {}): PhotoBatchPost =
   ...over,
 });
 const batch = (over: Partial<PhotoBatch> = {}): PhotoBatch => ({
-  id: 'b-1', organizationId: 'org-1', state: 'done', reason: null, demo: false, photos: 2, first: null, posts: [post('p1')], again: [], ...over,
+  id: 'b-1', organizationId: 'org-1', state: 'done', reason: null, demo: false, photos: 2, first: null, posts: [post('p1')], replaces: null, again: [], ...over,
 });
 
 let server: { overview: object; batches: Record<string, PhotoBatch>; post: (path: string, body?: any) => { status?: number; body: object } };

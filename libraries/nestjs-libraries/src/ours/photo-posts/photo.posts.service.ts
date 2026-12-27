@@ -202,7 +202,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       everyDays: last?.everyDays ?? 1,
       askPeople: last?.askPeople ?? true,
       batches: await Promise.all(batches.map(async (batch) => {
-        const { posts, photos, first, state, finishedAt, again } = await this.present(batch, channels);
+        const { posts, photos, first, state, finishedAt } = await this.present(batch, channels);
         return {
           id: batch.id,
           state,
@@ -212,7 +212,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
           posts: posts.filter((p) => !p.held).length,
           needsYou: posts.filter((p) => p.held).length,
           first,
-          again,
+          replaces: batch.replaces,
         };
       })),
     };
@@ -883,6 +883,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       finishedAt: batch.finishedAt,
       first: dates[0] || null,
       posts,
+      replaces: batch.replaces,
       again: answers.filter((b) => b.state !== OursPhotoBatchState.UNDONE).map((b) => b.id),
       // once undone: what had already gone out or was going out just then, and
       // what wouldn't come off the calendar, for "Undo all" to be pressed again
