@@ -23,8 +23,11 @@ import { InstagramContinue } from '@gitroom/frontend/components/new-launch/provi
 const back = vi.fn();
 // the quota is only given to someone adding to the business they are signed in to
 const channelQuota = { used: 0, total: 5 };
-const show = (Provider: any, props: object = { initialData: [], onBack: back, channelQuota }) =>
-  render(h(SWRConfig, { value: { provider: () => new Map() } }, h(Provider, { onSave: vi.fn(), existingId: [], ...props })));
+// the channel list the page around it has loaded
+let channels = [{ id: 'channel' }];
+const page = (Provider: any, props: object = { initialData: [], onBack: back, channelQuota }) =>
+  h(SWRConfig, { value: { provider: () => new Map(), fallback: { '/integrations/list': channels } } }, h(Provider, { onSave: vi.fn(), existingId: [], ...props }));
+const show = (Provider: any, props?: object) => render(page(Provider, props));
 const answers = (body: object) => {
   mock.fetch.mockImplementation(async (path: string) =>
     new Response(JSON.stringify(path.startsWith('/ours/') ? { removed: true } : body)));
@@ -34,6 +37,7 @@ const asked = () => mock.fetch.mock.calls.map(([path, init]) => [init?.method ||
 beforeEach(() => {
   mock.fetch.mockReset();
   mock.identifier = 'facebook';
+  channels = [{ id: 'channel' }];
   sessionStorage.clear();
   window.history.replaceState({}, '', '/integrations/social/facebook');
   vi.stubGlobal('location', { ...window.location, href: '', pathname: window.location.pathname });
@@ -151,6 +155,26 @@ it.each([{}, { onBack: back }])('sends someone with a connect link back to it, n
   await screen.findByRole('heading', { name: 'We didn’t find a Facebook Page' });
   expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   expect(screen.getByText(/If you were sent a link to connect/)).toBeTruthy();
+});
+
+// Calendar opens this for whatever channel the address names
+it('doesn’t offer our sign-in for another business’s channel', async () => {
+  channels = [{ id: 'another' }];
+  show(FacebookContinue);
+  await screen.findByRole('heading', { name: 'We didn’t find a Facebook Page' });
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  expect(mock.fetch).not.toHaveBeenCalled();
+});
+
+// pressing it removed the channel, and coming back to the tab loads the list again
+it('keeps Try again when the sign-in couldn’t be opened and the channel is gone', async () => {
+  const { rerender } = show(FacebookContinue);
+  answers({ err: true });
+  await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
+  channels = [];
+  rerender(page(FacebookContinue));
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/sent a link/);
 });
 
 it('keeps upstream’s message for a platform we have no words for', async () => {

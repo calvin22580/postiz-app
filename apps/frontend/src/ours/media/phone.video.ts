@@ -3,6 +3,9 @@
 // same as in an .mp4, so they are moved into one here in the browser,
 // before the upload: nothing is encoded again, so nothing loses quality.
 // The converter (mediabunny) is only fetched when there is such a video.
+// OURS (2026-12-27): not used yet. The uploader may only call convertPhoneVideos
+// once sound that was switched off and slowed-down videos come out right and
+// real iPhone videos have been tried; until then a .mov is refused in words.
 import type Uppy from '@uppy/core';
 
 // More than five minutes of 1080p iPhone video. The browser holds the new
@@ -167,10 +170,6 @@ export const refusedFile = (file: { type?: string; name?: string; size?: number 
   if (!photos && !type.startsWith('video/')) return 'Only videos can be added here. Choose an MP4.';
   if (heic) return 'HEIC photos can’t be used here. Save it as a JPG, then try again.';
   if (type.startsWith('image/')) return 'This kind of picture can’t be used here. Save it as a JPG or PNG, then try again.';
-  if (type === 'video/quicktime' && (file.size || 0) > MOST_TO_CONVERT) {
-    return 'This video is over 500 MB, which is too big for us to convert. Make it shorter, or save it as an MP4, then try again.';
-  }
-  if (type === 'video/quicktime') return 'We couldn’t convert this video. Save it as an MP4, then try again.';
   if (type.startsWith('video/')) return 'This kind of video can’t be used here. Save it as an MP4, then try again.';
   return 'This kind of file can’t be used here. Choose a photo or an MP4 video.';
 };
