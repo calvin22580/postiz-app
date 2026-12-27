@@ -78,3 +78,13 @@ it.each(Object.entries(fetchedLater))('fetches %s later', (request, file) => {
   const { resolve } = config.webpack({ module: { rules: [] } }, {});
   expect(resolve.alias[request + '$']).toBeUndefined();
 });
+
+it('keeps upstream headers and lets the browser keep icons for a day', async () => {
+  const upstream = { source: '/:path*', headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }] };
+  const headers = await withOurs({ headers: async () => [upstream] }).headers();
+  expect(headers).toEqual([
+    upstream,
+    { source: '/icons/:path*', headers: [{ key: 'Cache-Control', value: expect.stringContaining('max-age=86400') }] },
+  ]);
+  expect(await withOurs({}).headers()).toHaveLength(1);
+});

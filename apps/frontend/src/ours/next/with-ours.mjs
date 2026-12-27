@@ -70,6 +70,15 @@ export const withOurs = (config) => {
 
   return {
     ...config,
+    // OURS (2026-12-27): the browser keeps platform icons for a day, instead of
+    // asking the server about each one on every page.
+    headers: async () => [
+      ...((await config.headers?.()) || []),
+      {
+        source: '/icons/:path*',
+        headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=604800' }],
+      },
+    ],
     turbopack: {
       ...turbopack,
       resolveAlias: { ...(turbopack.resolveAlias || {}), ...aliases, ...fetchedLater },

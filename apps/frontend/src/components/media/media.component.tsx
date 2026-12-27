@@ -55,6 +55,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useDebounce } from 'use-debounce';
 import { keyboardButton, keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable media controls
+import { smallPicture } from '@gitroom/frontend/ours/speed/small.picture'; // OURS (2026-12-27): small copies of pictures in the library
 import { OursIfAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no AI image button without OPENAI_API_KEY
 const Polonto = dynamic(
   () => import('@gitroom/frontend/components/launches/polonto')
@@ -691,7 +692,7 @@ export const MediaBox: FC<{
                           width="100%"
                           height="100%"
                           className="w-full h-full object-cover"
-                          src={mediaDirectory.set(media.path)}
+                          {...smallPicture(mediaDirectory.set(media.path))} // OURS (2026-12-27): a small copy, once switched on
                           alt="media"
                         />
                       )}

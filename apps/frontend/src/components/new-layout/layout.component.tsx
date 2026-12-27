@@ -45,6 +45,7 @@ import { TrialTracker } from '@gitroom/frontend/components/layout/gtm.component'
 import { setSentryUser } from '@gitroom/react/sentry/initialize.sentry.client';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import { useT } from '@gitroom/react/translation/get.transation.service.client'; // OURS (2026-12-21): names the phone menu
+import { OursOpening } from '@gitroom/frontend/ours/speed/opening'; // OURS (2026-12-27): the app's outline while it opens
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone menu takes focus and closes on Escape
 
 export const LayoutComponent = ({ children }: { children: ReactNode }) => {
@@ -80,7 +81,7 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
     );
   }, [user]);
 
-  if (!user) return null;
+  if (!user) return <OursOpening />; // OURS (2026-12-27): the app's outline while it opens, instead of a blank page
 
   return (
     <ContextWrapper user={user}>

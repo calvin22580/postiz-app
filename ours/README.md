@@ -155,6 +155,15 @@ needed (the editor soon after the page has opened), so the page opens first.
   their originals: they repeat upstream's conditions for drawing anything. The
   build fails if an upstream file starts to import a name a stand-in lacks.
 - `load.later.tsx` tries a lost download twice more, then says so on screen.
+- `opening.tsx` is the app's outline, shown while the owner's details load. When
+  upstream changes the menu's or top bar's size, change it here too.
+- `small.picture.ts` draws the media library from small copies made by Cloudflare.
+  Off until both are done: Transformations switched on for the zone in Cloudflare
+  (Images, Transformations), then `NEXT_PUBLIC_OURS_SMALL_PICTURES` set to the
+  uploads' address when the frontend is built. The free plan makes 5,000 copies a
+  month and never charges; after that the full pictures are shown.
+- `/icons` is kept by the browser for a day (`headers` in `with-ours.mjs`), so
+  give a changed icon a new name.
 
 ## Legal pages
 
