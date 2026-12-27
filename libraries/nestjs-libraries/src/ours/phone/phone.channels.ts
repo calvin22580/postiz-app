@@ -117,8 +117,9 @@ export const PHONE_CHANNELS: readonly PhoneChannelInfo[] = [
   { providers: ['sandbox'], maxMedia: 10, video: 'mixed', settings: {}, fields: [] },
 ];
 
-// What to call each kind of channel in a sentence ("View on Facebook"). Every
-// kind an owner can have, also the ones written for on the website.
+// What to call each kind of channel in a sentence ("View on Facebook"), also
+// the ones written for on the website. The apps say "this channel" for a kind
+// that isn't here.
 export const PHONE_CHANNEL_NAMES: Readonly<Record<string, string>> = {
   facebook: 'Facebook',
   instagram: 'Instagram',

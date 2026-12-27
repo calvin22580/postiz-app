@@ -29,9 +29,9 @@ Before switching on: privacy words about notifications (Apple and Google carry e
 
 ### Notifications
 
-Every notice in the app's bell also goes to the phones of the people in that business, as far as each phone's choices allow (`NotificationService.inAppNotification` → `PhoneService.notify`). It is sent straight to Apple and Google. A push service that is slow or down never holds up a post. A phone hears nothing after signing out, after the person leaves the business, after a new password until they sign in again, and once its account is deleted.
+Every notice in the app's bell also goes to the phones of the people in that business, as far as each phone's choices allow (`NotificationService.inAppNotification` → `PhoneService.notify`). It is sent straight to Apple and Google. A push service that is slow or down never holds up a post. A phone hears nothing once it has told us it is signing out (the app tries `/stop` first, and keeps trying when it is offline), after the person leaves the business, after a new password until they sign in again, once its account is deleted, and a year after the app was last opened.
 
-What arrives: a title, a short text without web addresses, and `type` (`success`, `fail`, `info`) and `organizationId`. Apple gets the last two beside `aps`, Google in `data`. Tapping it switches to that business and opens: `success` → Queue, "Sent"; `fail` → Queue, "Needs attention"; `info` → Notifications. On Android the channel ids are the three types.
+What arrives: a title, a short text without web addresses, and `type` (`success`, `fail`, `info`) and `organizationId`. Apple gets the last two beside `aps`, Google in `data`. The same notice sent twice replaces itself on the phone. Billing news is `info`. Tapping it switches to that business and opens: `success` → Queue, "Sent"; `fail` → Queue, "Needs attention"; `info` → Notifications. On Android the channel ids are the three types.
 
 ## Signing in
 

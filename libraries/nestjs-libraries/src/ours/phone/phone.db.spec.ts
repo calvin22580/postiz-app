@@ -6,7 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { ErasureRepository } from '../erasure/erasure.repository';
-import { PHONES_EACH, PhoneRepository } from './phone.repository';
+import { PHONES_EACH, PhoneRepository, SIGNED_IN_MS } from './phone.repository';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
 const onThisMachine = (value?: string) => {
@@ -79,6 +79,16 @@ describe.skipIf(!onThisMachine(url))('phones on PostgreSQL', () => {
     await db.user.update({ where: { id: owner }, data: { sessionsValidAfter: new Date(Date.now() + 1000) } });
     expect(await reached()).toEqual([]);
     await db.user.update({ where: { id: owner }, data: { sessionsValidAfter: new Date(Date.now() - 1000) } });
+    await phones.save(owner, mine);
+    expect(await reached()).toEqual([mine.token]);
+  });
+
+  it('goes quiet once the sign-in on it has run out', async () => {
+    const owner = await person(org);
+    const mine = phone();
+    await phones.save(owner, mine);
+    await db.oursPhone.update({ where: { token: mine.token }, data: { seenAt: new Date(Date.now() - SIGNED_IN_MS - 1000) } });
+    expect(await reached()).toEqual([]);
     await phones.save(owner, mine);
     expect(await reached()).toEqual([mine.token]);
   });
