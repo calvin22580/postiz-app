@@ -30,7 +30,7 @@ const context = (request: any) =>
 describe('ChannelLimitGuard page picker save', () => {
   beforeEach(() => redis.get.mockReset());
 
-  it('counts every page after the first as a new channel', async () => {
+  it('counts every page picked, a duplicate once', async () => {
     const { guard, planService } = makeGuard();
     const request = {
       method: 'POST',
@@ -40,7 +40,7 @@ describe('ChannelLimitGuard page picker save', () => {
       body: { pages: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'b' }] },
     };
     await expect(guard.canActivate(context(request))).resolves.toBe(true);
-    expect(planService.assertCanAddChannel).toHaveBeenCalledWith('org-1', undefined, 2);
+    expect(planService.assertCanAddChannel).toHaveBeenCalledWith('org-1', undefined, 3);
   });
 
   it('leaves a single page to the check made when the connection started', async () => {
@@ -64,7 +64,7 @@ describe('ChannelLimitGuard page picker save', () => {
       })
     );
     expect(redis.get).toHaveBeenCalledWith('organization:st-1');
-    expect(planService.assertCanAddChannel).toHaveBeenCalledWith('org-2', undefined, 1);
+    expect(planService.assertCanAddChannel).toHaveBeenCalledWith('org-2', undefined, 2);
   });
 
   it('passes the plan refusal on to the app', async () => {
@@ -89,7 +89,7 @@ describe('ChannelLimitGuard page picker save', () => {
       await guard.canActivate(
         context({ method: 'POST', path, org: { id: 'org-1' }, body: { pages: [{ id: 'a' }, { id: 'b' }] } })
       );
-      expect(planService.assertCanAddChannel, path).toHaveBeenCalledWith('org-1', undefined, 1);
+      expect(planService.assertCanAddChannel, path).toHaveBeenCalledWith('org-1', undefined, 2);
     }
     for (const path of ['/integrations/public/CONNECT/tok-1', '/integrations/public/connect/tok-1/']) {
       const planService = { assertCanAddChannel: vi.fn().mockResolvedValue(undefined) };
