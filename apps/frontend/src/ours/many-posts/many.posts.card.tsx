@@ -9,7 +9,9 @@ import { useChannelChoices } from '@gitroom/frontend/ours/captions/captions.hook
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { ManyPostsChannel, usePictures } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
 import { channelName, Looked, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
-import { changeRow, newPicture, Picture, Row, setManyPosts } from '@gitroom/frontend/ours/many-posts/many.posts.store';
+import { changeRow, isOut, newPicture, Picture, Row, setManyPosts } from '@gitroom/frontend/ours/many-posts/many.posts.store';
+import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
+import { MAX_POST_CHARACTERS, MAX_POST_PICTURES } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 
 const textLink = clsx('rounded-[4px] underline underline-offset-4 disabled:opacity-60', focusRing);
@@ -147,7 +149,7 @@ const Edit: FC<{ looked: Looked; channels: ManyPostsChannel[] }> = ({ looked, ch
         aria-label="Words"
         rows={Math.min(12, Math.max(4, row.text.split('\n').length + 1))}
         className={clsx(field, 'w-full resize-y py-[10px] leading-[1.5]')}
-        maxLength={10000}
+        maxLength={MAX_POST_CHARACTERS}
         value={row.text}
         onChange={(e) => change({ text: e.target.value })}
         data-testid="many-posts-words"
@@ -172,7 +174,7 @@ const Edit: FC<{ looked: Looked; channels: ManyPostsChannel[] }> = ({ looked, ch
           onChange={(e) => change({ date: shown.date, time: e.target.value, unread: '' })}
           data-testid="many-posts-time"
         />
-        {(row.date || row.time) && (
+        {(row.date || row.time || row.unread) && (
           <button type="button" className={textLink} onClick={() => change({ date: '', time: '', unread: '' })}>
             Use the next free time
           </button>
@@ -195,7 +197,9 @@ const Edit: FC<{ looked: Looked; channels: ManyPostsChannel[] }> = ({ looked, ch
               }
             />
             <ChannelIcon {...c} />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{channelName(c)}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              <SandboxChannelName name={channelName(c)} identifier={c.identifier} />
+            </span>
           </label>
         ))}
       </fieldset>
@@ -211,7 +215,9 @@ export const PostCard: FC<{ looked: Looked; number: number; channels: ManyPostsC
 }) => {
   const { row, date, problems, note, repeat, waiting } = looked;
   const [open, setOpen] = useState(false);
-  const remove = () => setManyPosts((s) => ({ rows: s.rows.filter((r) => r.key !== row.key) }));
+  // one the calendar has stays known, for "Undo all"
+  const remove = () =>
+    isOut(row) ? changeRow(row.key, { dropped: true }) : setManyPosts((s) => ({ rows: s.rows.filter((r) => r.key !== row.key) }));
   // a list that was split in the wrong place
   const join = () =>
     setManyPosts((s) => ({
@@ -223,6 +229,10 @@ export const PostCard: FC<{ looked: Looked; number: number; channels: ManyPostsC
             : r
         ),
     }));
+  const joins =
+    !!above && !isOut(above) && !isOut(row) &&
+    above.text.length + row.text.length + 2 <= MAX_POST_CHARACTERS &&
+    above.pictures.length + row.pictures.length <= MAX_POST_PICTURES;
   return (
     <li
       id={`many-posts-${row.key}`}
@@ -270,12 +280,17 @@ export const PostCard: FC<{ looked: Looked; number: number; channels: ManyPostsC
           {open ? 'Done' : 'Edit'}
           <span className="sr-only">{` post ${number}`}</span>
         </button>
+        {row.unread && !open && !waiting && (
+          <button type="button" className={textLink} onClick={() => changeRow(row.key, { unread: '' })} data-testid="many-posts-free">
+            {row.date ? 'Use a free time that day' : 'Use the next free time'}
+          </button>
+        )}
         {repeat && (
           <button type="button" className={textLink} onClick={() => changeRow(row.key, { again: true })} data-testid="many-posts-again">
             Post it anyway
           </button>
         )}
-        {open && above && !above.went && !row.went && (
+        {open && joins && (
           <button type="button" className={textLink} onClick={join} data-testid="many-posts-join">
             Join with the post above
           </button>

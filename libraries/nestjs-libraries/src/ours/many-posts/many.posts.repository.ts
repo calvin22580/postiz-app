@@ -10,7 +10,7 @@ const MOST_COMPARED = 1000;
 
 @Injectable()
 export class ManyPostsRepository {
-  constructor(private _post: PrismaRepository<'post'>) {}
+  constructor(private _post: PrismaRepository<'post' | 'oursCalendarSave'>) {}
 
   // every time the calendar already uses, as upstream's own search for a free
   // time counts them
@@ -23,14 +23,16 @@ export class ManyPostsRepository {
   }
 
   // the posts whose words a new one may repeat
-  wordsSince(organizationId: string, publishedSince: Date) {
+  wordsSince(organizationId: string, publishedSince: Date, now: Date) {
     return this._post.model.post.findMany({
       where: {
         organizationId,
         deletedAt: null,
         parentPostId: null,
         OR: [
-          { state: { in: [State.QUEUE, State.DRAFT] } },
+          { state: State.QUEUE },
+          // one whose day has passed never went out
+          { state: State.DRAFT, publishDate: { gte: now } },
           { state: State.PUBLISHED, publishDate: { gte: publishedSince } },
         ],
       },
@@ -38,6 +40,14 @@ export class ManyPostsRepository {
       take: MOST_COMPARED,
       select: { integrationId: true, content: true, publishDate: true },
     });
+  }
+
+  // whether a save with this key was kept (calendar.repository.ts)
+  async isSaved(organizationId: string, integrationId: string, saveId: string) {
+    return !!(await this._post.model.oursCalendarSave.findUnique({
+      where: { organizationId_integrationId_saveId: { organizationId, integrationId, saveId } },
+      select: { id: true },
+    }));
   }
 
   savedAt(organizationId: string, integrationId: string, publishDate: Date, createdSince: Date) {

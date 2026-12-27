@@ -2,7 +2,7 @@
 // OURS: an owner's list or spreadsheet, read into posts.
 import { File as NodeFile } from 'node:buffer';
 import { deflateRawSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   isCells,
   ReadList,
@@ -13,6 +13,13 @@ import {
   readWhen,
   splitsOf,
 } from '@gitroom/frontend/ours/many-posts/many.posts.read';
+
+vi.mock('@gitroom/frontend/components/layout/set.timezone', async () => {
+  const dayjs = (await import('dayjs')).default;
+  dayjs.extend((await import('dayjs/plugin/utc')).default);
+  dayjs.extend((await import('dayjs/plugin/timezone')).default);
+  return { newDayjs: (d?: string) => dayjs(d).tz('Europe/London') };
+});
 
 const TODAY = '2026-12-27';
 const csv = (text: string, monthFirst = false) => readSeparated(text, monthFirst, TODAY);
@@ -67,11 +74,21 @@ describe('dates and times', () => {
     expect(read('29 December')).toBe('2026-12-29');
     expect(read('12am')).toBe('00:00');
     expect(read('17:45')).toBe('17:45');
+    expect(read('5 Jan at noon')).toBe('2027-01-05 12:00');
   });
   it('says so rather than guess', () => {
     for (const text of ['Monday', 'soon', '31/02/2027', '25:00', '5 Junk 2027', '9', '13pm', '']) {
       expect(readWhen(text, false, TODAY), text).toBeNull();
     }
+  });
+  it('puts a time in a zone of its own on the owner’s clock', () => {
+    expect(readWhen('2027-07-05T09:00:00Z', false, TODAY)).toEqual({ date: '2027-07-05', time: '10:00' });
+    expect(readWhen('2027-07-05T21:00:00-05:00', false, TODAY)).toEqual({ date: '2027-07-06', time: '03:00' });
+    expect(csv('Post,Date and time UTC\na,05/07/2027 23:30').posts[0]).toMatchObject({ date: '2027-07-06', time: '00:30' });
+    expect(csv('Post,Date,Time (UTC)\na,05/07/2027,09:00\nb,,09:00').posts).toMatchObject([
+      { date: '2027-07-05', time: '10:00', unread: '' },
+      { date: '', time: '', unread: '09:00 UTC' },
+    ]);
   });
   it('knows a day from a month when only one is possible', () => {
     expect(readWhen('01/25/2027', false, TODAY)?.date).toBe('2027-01-25');
@@ -79,6 +96,8 @@ describe('dates and times', () => {
     expect(readWhen('01/05/2027', true, TODAY)?.date).toBe('2027-01-05');
     // one American date in a sheet says how the others are written
     expect(csv('Post,Date\na,01/05/2027\nb,01/25/2027').posts.map((p) => p.date)).toEqual(['2027-01-05', '2027-01-25']);
+    // a post's own words say nothing about them
+    expect(csv('Post,Date\n10-15-20 is the recipe,05/01/2027').posts[0].date).toBe('2027-01-05');
   });
 });
 
@@ -104,9 +123,14 @@ describe('spreadsheets', () => {
       { text: 'Our new van is here\n\nhttps://a.test/page', date: '2027-01-05', time: '09:00' },
       { text: 'Open late', date: '2027-01-06' },
     ]);
+    // and says which it left alone
+    expect(csv('Instagram,Our new van is here,05/01/2027\nFacebook,We are open late tonight,06/01/2027').unused).toEqual(['A']);
   });
   it('keeps a date it can’t read, so the owner sees it', () => {
     expect(csv('Post,Day\nHello,Monday').posts[0]).toMatchObject({ text: 'Hello', date: '', unread: 'Monday' });
+  });
+  it('never cuts a long post', () => {
+    expect(csv(`Post\n${'a'.repeat(12000)}`).posts[0].text).toHaveLength(12000);
   });
   it('asks for a name when it can’t tell which column holds the posts', () => {
     expect(() => csv('Date,Time,Thing\n05/01/2027,9am,Hello')).toThrow('Name the column');
@@ -160,6 +184,25 @@ describe('files', () => {
   it('reads an Excel file: its first sheet with anything in it, dates and all', async () => {
     const answer = (await read(blob('posts.xlsx', zip(sheet)))) as ReadList;
     expect(answer.posts).toMatchObject([{ text: 'Tom & Jo', date: '2027-01-05', time: '09:30' }]);
+    expect(answer.sheets).toEqual([]);
+  });
+  it('reads a sheet for each month, and names the sheets it leaves alone', async () => {
+    const lines = (...words: string[]) => `<worksheet><sheetData>${words.map((w) => `<row><c t="inlineStr"><is><t>${w}</t></is></c></row>`).join('')}</sheetData></worksheet>`;
+    const answer = (await read(blob('year.xlsx', zip({
+      ...sheet,
+      'xl/workbook.xml': sheet['xl/workbook.xml'].replace(' state="hidden"', ''),
+      'xl/worksheets/sheet1.xml': lines('Post', 'January one'),
+      'xl/worksheets/sheet2.xml': lines('post ', 'February one', 'February two'),
+      'xl/worksheets/sheet3.xml': lines('Ideas', 'Not a post'),
+    })))) as ReadList;
+    expect(answer.posts.map((p) => p.text)).toEqual(['January one', 'February one', 'February two']);
+    expect(answer.sheets).toEqual(['Posts']);
+  });
+  it('stops at a file that unpacks to far more than it says', async () => {
+    const bomb = zip({ 'xl/workbook.xml': ' '.repeat(41 * 1024 * 1024) });
+    const view = new DataView(bomb.buffer, bomb.byteOffset);
+    view.setUint32(bomb.length - 22 - 46 - 'xl/workbook.xml'.length + 24, 10, true);
+    await expect(read(blob('bomb.xlsx', bomb))).rejects.toThrow('too large');
   });
   it('reads a CSV from an older Excel, and a plain text list', async () => {
     const old = (await read(blob('p.csv', new Uint8Array([...Buffer.from('Post\nCaf'), 0xe9, ...Buffer.from(' \n'), 0xa3, 0x35])))) as ReadList;

@@ -4,7 +4,7 @@ export const isManyPostsEnabled = (env: Record<string, string | undefined> = pro
   (env.OURS_MANY_POSTS || '').trim().toLowerCase() === 'true';
 
 export const MAX_MANY_POSTS = 100;
-// longer than any channel allows, so the owner is told what is too long
+// longer than almost any post. The owner is told, and nothing is cut
 export const MAX_POST_CHARACTERS = 10000;
 export const MAX_POST_PICTURES = 20;
 // how many posts one check may hold: its body stays under the server's limit

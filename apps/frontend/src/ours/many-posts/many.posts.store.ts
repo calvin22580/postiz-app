@@ -30,15 +30,29 @@ export interface Row {
   again: boolean;
   // one key for each channel, sent with every try, so a post is saved once
   saveIds: Map<string, string>;
-  // once it is saved anywhere: where it was to go, when and as what, the
-  // channels it is saved on, and the posts it became there
-  went: { to: string[]; date: string; as: Kind; saved: string[]; posts: string[] } | null;
+  // the version last sent to the calendar, and the channels whose answer never
+  // came: whether they have it is found out before anything else happens to it
+  sent: Sent | null;
+  doubt: string[];
+  // once it is saved anywhere: the version the calendar has, the channels it is saved on, the posts it became there, and how many
+  // of those we couldn't find
+  went: (Sent & { saved: string[]; posts: string[]; lost: number }) | null;
+  // taken out of the list, though the calendar has it or may have it
+  dropped: boolean;
   // what the calendar said when it turned this post down
   problem: string;
 }
 
 export type Step = 'start' | 'look' | 'saving' | 'done' | 'undone';
 export type Kind = 'schedule' | 'draft';
+
+export interface Sent {
+  // the channels it was to go to
+  to: string[];
+  text: string;
+  date: string;
+  as: Kind;
+}
 
 export interface Goes {
   key: string;
@@ -53,6 +67,7 @@ interface State {
   pasted: string;
   rows: Row[];
   unused: string[];
+  sheets: string[];
   left: number;
   channels: string[] | null;
   choices: Record<string, string>;
@@ -62,12 +77,14 @@ interface State {
   going: Goes[];
   finished: string[];
   stopped: string;
+  // after "Undo all": the posts that had gone out, and those we couldn't find
   gone: number;
+  lost: number;
 }
 
 const fresh: State = {
-  orgId: '', step: 'start', pasted: '', rows: [], unused: [], left: 0, channels: null, choices: {}, every: 0,
-  kind: 'schedule', going: [], finished: [], stopped: '', gone: 0,
+  orgId: '', step: 'start', pasted: '', rows: [], unused: [], sheets: [], left: 0, channels: null, choices: {}, every: 0,
+  kind: 'schedule', going: [], finished: [], stopped: '', gone: 0, lost: 0,
 };
 
 export const useManyPostsStore = create<State>(() => fresh);
@@ -96,6 +113,13 @@ export const rowOf = (post: ReadPost, channels: string[] | null, unknown: string
   unread: post.unread,
   again: false,
   saveIds: new Map(),
+  sent: null,
+  doubt: [],
   went: null,
+  dropped: false,
   problem: '',
 });
+
+// the calendar has it, or may have it
+export const isOut = (row: Row) => !!row.went || !!row.doubt.length;
+

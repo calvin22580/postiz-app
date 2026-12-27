@@ -10,6 +10,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  IsUUID,
   IsUrl,
   Matches,
   MaxLength,
@@ -43,10 +44,11 @@ export class ManyPostsTimesDto {
   @IsIn(PACES)
   every: number;
 
-  // one for each post that needs a time: its day, or empty for the next free one
+  // one for each post that needs a time: its day (2027-01-05), its time on the
+  // next free day (T09:30), or empty for the next free time
   @IsArray()
   @ArrayMaxSize(MAX_MANY_POSTS)
-  @Matches(/^(\d{4}-\d{2}-\d{2})?$/, { each: true })
+  @Matches(/^(\d{4}-\d{2}-\d{2}|T([01]\d|2[0-3]):[0-5]\d)?$/, { each: true })
   wants: string[];
 
   // the times the list itself already uses
@@ -98,6 +100,10 @@ export class ManyPostsFindDto {
   @IsString()
   @MaxLength(128)
   channel: string;
+
+  // the key the save was sent with (calendarSaveId)
+  @IsUUID('4')
+  saveId: string;
 
   @IsDateString()
   date: string;

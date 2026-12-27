@@ -10,6 +10,11 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { getTimezone, newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { watchAnswer } from '@gitroom/frontend/ours/calendar/calendar.answer';
 import { channelSaves, Save, sendChannels } from '@gitroom/frontend/ours/calendar/calendar.save';
+import {
+  CHECK_AT_ONCE,
+  MAX_POST_CHARACTERS,
+  UNDO_AT_ONCE,
+} from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import {
   changePicture,
@@ -27,7 +32,6 @@ export interface ManyPostsChannel {
   name: string;
   suffix: string | null;
   identifier: string;
-  picture: string | null;
   // what keeps it from being used, in plain words
   why: string | null;
   needsPicture: boolean;
@@ -48,6 +52,7 @@ export type ManyPostsOverview =
 export type ManyPostsReady = Extract<ManyPostsOverview, { on: true }>;
 
 const NO_ANSWER = 'We couldn’t reach Kanosena. Check your connection and try again.';
+const SWITCHED = 'You’ve switched to another business. Reload this page.';
 const UNSAID = 'Something went wrong. Please try again.';
 
 export const useManyPosts = () => {
@@ -71,15 +76,18 @@ export const useManyPosts = () => {
 const useAsk = () => {
   const fetch = useFetch();
   return useCallback(
-    async <T>(path: string, body: object): Promise<{ data: T } | { error: string }> => {
+    async <T>(path: string, body: object): Promise<{ data: T } | { error: string; status?: number }> => {
       const init: RequestInit = { method: 'POST', body: JSON.stringify(body) };
       const res = await new Promise<Response | null>((resolve) => {
         watchAnswer(init, resolve);
         fetch(`/ours/many-posts${path}`, init).then(resolve, () => resolve(null));
       });
       if (!res) return { error: NO_ANSWER };
-      if (!res.ok) return { error: (await readError(res)) || UNSAID };
-      return { data: await res.json() };
+      if (!res.ok) return { error: (await readError(res)) || UNSAID, status: res.status };
+      const data = await res.json();
+      // answered for a business this list isn't for
+      if (data.organizationId && data.organizationId !== useManyPostsStore.getState().orgId) return { error: SWITCHED };
+      return { data };
     },
     [fetch]
   );
@@ -104,7 +112,7 @@ export const useFreeTimes = (rows: Row[], channels: string[], every: number) => 
       channels,
       timezone: getTimezone(),
       every,
-      wants: open.map((r) => r.date),
+      wants: open.map((r) => r.date || (r.time && `T${r.time}`)),
       taken: rows.filter((r) => r.date && r.time).map((r) => utcOf(r.date, r.time)),
     }),
     [open, rows, channels, every]
@@ -131,9 +139,7 @@ export const useFreeTimes = (rows: Row[], channels: string[], every: number) => 
     // UTC, or null when there is none to be had; undefined while asking
     of: (row: Row) => {
       if (row.date && row.time) return utcOf(row.date, row.time);
-      const found = times.found.get(row.key);
-      // a time of the owner's own, on the next free day
-      return found && row.time ? utcOf(newDayjs(`${found}Z`).format('YYYY-MM-DD'), row.time) : found;
+      return times.found.get(row.key);
     },
   };
 };
@@ -144,7 +150,6 @@ export interface Checked {
   already: string | null;
   problems: { channel: string; problem: string }[];
 }
-const CHECK_AT_ONCE = 10;
 // the server takes no more in one go
 const CHECK_CHARACTERS = 40000;
 
@@ -160,6 +165,7 @@ export const useChecks = (rows: Row[], channelsOf: (row: Row) => string[], choic
   const [error, setError] = useState('');
   const asking = useRef(new Set<string>());
   const wanted = rows
+    .filter((row) => row.text.length <= MAX_POST_CHARACTERS)
     .map((row) => ({ row, key: checkOf(row, channelsOf(row), choices) }))
     .filter(({ key }) => !known.has(key));
   const waiting = wanted.map((w) => w.key).join('\n');
@@ -169,10 +175,12 @@ export const useChecks = (rows: Row[], channelsOf: (row: Row) => string[], choic
       const todo = wanted.filter(({ key }, i) => !asking.current.has(key) && wanted.findIndex((w) => w.key === key) === i);
       const mine = todo.map((t) => t.key);
       mine.forEach((key) => asking.current.add(key));
+      // how many of the next ones to ask about one by one
+      let alone = 0;
       while (todo.length) {
         const batch = [todo.shift()!];
         while (
-          todo.length && batch.length < CHECK_AT_ONCE &&
+          !alone && todo.length && batch.length < CHECK_AT_ONCE &&
           [...batch, todo[0]].reduce((sum, b) => sum + b.key.length, 0) < CHECK_CHARACTERS
         ) batch.push(todo.shift()!);
         const answer = await ask<{ posts: Checked[] }>('/check', {
@@ -183,12 +191,25 @@ export const useChecks = (rows: Row[], channelsOf: (row: Row) => string[], choic
           })),
           choices,
         });
+        if ('error' in answer && answer.status === 400) {
+          // one post the server won't look at mustn't hold up the others
+          if (batch.length > 1) {
+            alone = batch.length;
+            todo.unshift(...batch);
+            continue;
+          }
+          const problem = 'This post can’t go as it is. Try fewer words or other pictures.';
+          setKnown((now) => new Map([...now, [batch[0].key, { already: null, problems: [{ channel: '', problem }] }]]));
+          alone = Math.max(0, alone - 1);
+          continue;
+        }
         if ('error' in answer) {
           mine.forEach((key) => asking.current.delete(key));
           setError(answer.error);
           return;
         }
         setKnown((now) => new Map([...now, ...batch.map((b, i) => [b.key, answer.data.posts[i]] as const)]));
+        alone = Math.max(0, alone - 1);
       }
     }, 500);
     return () => clearTimeout(timer);
@@ -248,6 +269,7 @@ export const usePictures = () => {
   const send = useCallback(
     (file: File) =>
       inTurn(async (): Promise<{ data: { id: string; path: string } } | { error: string }> => {
+        if (file.type.startsWith('video/')) return { error: 'This is a video. Add it to your media first, then choose it here.' };
         let copy: Blob;
         try {
           copy = await smallerCopy(file);
@@ -296,18 +318,62 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
   const fetch = useFetch();
   const ask = useAsk();
 
+  const rowNow = (key: string) => useManyPostsStore.getState().rows.find((r) => r.key === key);
+  const settled = useCallback((key: string, ids: string[], posts: string[], lost = 0) => {
+    changeRow(key, ({ went, sent, doubt }) => ({
+      doubt: doubt.filter((id) => !ids.includes(id)),
+      went: {
+        // the first version saved is the one the owner is shown
+        ...(went || sent!),
+        saved: [...(went?.saved || []), ...ids],
+        posts: [...(went?.posts || []), ...posts],
+        lost: (went?.lost || 0) + lost,
+      },
+    }));
+  }, []);
+
+  // Finds out whether the calendar has the channels whose answer never came.
+  // Answers what went wrong, or nothing.
+  const settle = useCallback(
+    async (key: string) => {
+      const { doubt, sent, saveIds } = rowNow(key)!;
+      const found = await Promise.all(
+        doubt.map((id) =>
+          ask<{ saved: boolean; id: string | null }>('/find', { channel: id, saveId: saveIds.get(id), date: sent!.date, text: sent!.text })
+        )
+      );
+      let error = '';
+      found.forEach((answer, i) => {
+        if ('error' in answer) error = answer.error;
+        else if (answer.data.saved) settled(key, [doubt[i]], answer.data.id ? [answer.data.id] : [], answer.data.id ? 0 : 1);
+        else changeRow(key, (r) => ({ doubt: r.doubt.filter((id) => id !== doubt[i]) }));
+      });
+      return error;
+    },
+    [ask, settled]
+  );
+  const settleAll = useCallback(async () => {
+    let error = '';
+    for (const row of useManyPostsStore.getState().rows) {
+      if (row.doubt.length) error = (await settle(row.key)) || error;
+      if (error) break;
+    }
+    return error;
+  }, [settle]);
+
   const save = useCallback(
     async (row: Row, goes: Goes, kind: Kind, choices: Record<string, string>): Promise<{ stop?: string; problem?: string }> => {
-      let left = goes.channels;
-      const settled = (ids: string[], posts: string[]) => {
-        left = left.filter((id) => !ids.includes(id));
-        changeRow(row.key, ({ went }) => ({
-          went: {
-            to: went?.to || goes.channels, date: went?.date || goes.date, as: kind,
-            saved: [...(went?.saved || []), ...ids], posts: [...(went?.posts || []), ...posts],
-          },
-        }));
+      // an earlier version may be in the calendar after all, and that one stays
+      if (row.doubt.length) {
+        const error = await settle(row.key);
+        if (error) return { stop: error };
+      }
+      const missing = () => {
+        const saved = rowNow(row.key)!.went?.saved || [];
+        return goes.channels.filter((id) => !saved.includes(id));
       };
+      let left = missing();
+      changeRow(row.key, { sent: { to: goes.channels, text: row.text, date: goes.date, as: kind } });
       let said = '';
       for (let tries = 0; left.length && tries < TRIES; tries++) {
         if (tries) await new Promise((r) => setTimeout(r, tries * 1500));
@@ -347,16 +413,19 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
           });
         const answer = await sendChannels(request, data, channelSaves(data, [], () => kind), [], row.saveIds);
         if (answer.status === 'saved') {
-          settled(left, [...answer.posts]);
+          settled(row.key, left, [...answer.posts]);
+          left = [];
         } else if (answer.status === 'earlier') {
           // an earlier try had saved these after all
-          const found = await Promise.all(
-            answer.ids.map((id) => ask<{ id: string | null }>('/find', { channel: id, date: goes.date, text: row.text }))
-          );
-          settled([...answer.ids], found.flatMap((f) => ('data' in f && f.data.id ? [f.data.id] : [])));
-          tries = -1;
+          const { ids } = answer;
+          changeRow(row.key, (r) => ({ doubt: [...new Set([...r.doubt, ...ids])] }));
+          if (!(await settle(row.key))) {
+            left = missing();
+            tries = -1;
+          }
         } else {
           said = answer.message;
+          if (answer.status === 'uncertain') changeRow(row.key, (r) => ({ doubt: [...new Set([...r.doubt, ...left])] }));
           if (status === 401) return { stop: 'You’ve been signed out. Sign in again in another tab, then carry on here.' };
           if (status === 402 || status === 403) return { stop: said || UNSAID };
           if (answer.status === 'refused') return { problem: said || UNSAID };
@@ -365,7 +434,7 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
       if (!left.length) return {};
       return said ? { problem: said } : { stop: NO_ANSWER };
     },
-    [ask, channels, fetch]
+    [channels, fetch, settle, settled]
   );
 
   const run = useCallback(async () => {
@@ -387,8 +456,15 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
       if (problem) changeRow(row.key, { problem });
       setManyPosts((s) => ({ finished: [...s.finished, goes.key] }));
     }
+    // whatever can be found out now needn't be asked of the owner
+    await settleAll();
     setManyPosts({ step: 'done' });
-  }, [save]);
+  }, [save, settleAll]);
+
+  const stopHere = useCallback(async () => {
+    await settleAll();
+    setManyPosts({ step: 'done' });
+  }, [settleAll]);
 
   const start = useCallback(
     (kind: Kind, going: Goes[]) => {
@@ -401,25 +477,31 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
   // Takes back every post of this list that hasn't gone out. Answers what
   // went wrong, or nothing.
   const undo = useCallback(async () => {
+    const error = await settleAll();
+    if (error) return error;
     const { rows } = useManyPostsStore.getState();
-    let gone = 0;
     const posts = rows.flatMap((r) => r.went?.posts || []);
-    for (let at = 0; at < posts.length; at += 20) {
-      const some = posts.slice(at, at + 20);
-      const answer = await ask<{ gone: number }>('/undo', { posts: some });
+    const gone = new Set<string>();
+    for (let at = 0; at < posts.length; at += UNDO_AT_ONCE) {
+      const answer = await ask<{ gone: string[]; left: string[] }>('/undo', { posts: posts.slice(at, at + UNDO_AT_ONCE) });
       if ('error' in answer) return answer.error;
-      gone += answer.data.gone;
+      if (answer.data.left.length) return 'We couldn’t take them all off your calendar. Try again.';
+      answer.data.gone.forEach((id) => gone.add(id));
     }
-    // looked through again, they are new posts
-    setManyPosts((s) => ({
+    const isLost = (r: Row) => !!r.went?.lost;
+    setManyPosts({
       step: 'undone',
-      gone,
-      rows: s.rows.map((r) => ({ ...r, went: null, saveIds: new Map() })),
-    }));
+      gone: rows.filter((r) => r.went?.posts.some((id) => gone.has(id))).length,
+      lost: rows.filter(isLost).length,
+      // looked through again, they are new posts. One that is still out there isn't
+      rows: rows
+        .filter((r) => !r.dropped || isLost(r))
+        .map((r) => (isLost(r) ? { ...r, dropped: true } : { ...r, went: null, sent: null, again: false, saveIds: new Map() })),
+    });
     return '';
-  }, [ask]);
+  }, [ask, settleAll]);
 
-  return { start, carryOn: run, undo };
+  return { start, carryOn: run, stopHere, settleAll, undo };
 };
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

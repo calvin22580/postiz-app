@@ -15,11 +15,12 @@ const MODE = process.env.E2E_MANY_POSTS;
 const signUpWithSandbox = async (page: Page) => {
   await signUp(page);
   // a press while the page is still settling can go missing
+  const name = page.locator('input[name="name"]');
   await expect(async () => {
-    await page.getByText('Sandbox (test only, never publishes)').first().click();
-    await expect(page.locator('input[name="name"]')).toBeVisible({ timeout: 4_000 });
-  }).toPass();
-  await page.fill('input[name="name"]', 'Hove Heating');
+    if (!(await name.isVisible())) await page.getByText('Sandbox (test only, never publishes)').first().click({ timeout: 4_000 });
+    await expect(name).toBeVisible({ timeout: 4_000 });
+  }).toPass({ timeout: 60_000 });
+  await name.fill('Hove Heating');
   await page.getByRole('button', { name: 'Connect' }).click();
   await page.waitForURL(/added=sandbox/);
   const auth = (await page.context().cookies()).find((c) => c.name === 'auth')!.value;
@@ -126,6 +127,48 @@ test.describe('switched on', () => {
     } finally {
       await context.close();
     }
+  });
+
+  test('with the connection gone for good, the owner is told, and “Undo all” still finds the post', async ({ page }) => {
+    const { overview } = await signUpWithSandbox(page);
+    await paste(page, ['Our new van is on the road.', 'Bleed the radiators first.', 'Meet Sam.']);
+    let sent = 0;
+    await page.route(/\/posts$/, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      if (++sent === 1) return route.continue();
+      if (sent === 2) await route.fetch();
+      return route.abort();
+    });
+    await page.route(/\/many-posts\/find$/, (route) => route.abort());
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-stopped')).toContainText('We couldn’t reach Kanosena.');
+    await page.getByTestId('many-posts-stop-here').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('1 post is scheduled');
+    await expect(page.getByTestId('many-posts-unsure')).toContainText('1 post may or may not be in your calendar');
+    await expect(page.getByTestId('many-posts-rest')).toContainText('1 post isn’t scheduled yet.');
+    // it can't promise to take back what it can't see
+    await page.getByTestId('many-posts-undo').click();
+    await page.getByTestId('many-posts-undo-yes').click();
+    await expect(page.getByText('We couldn’t reach Kanosena.')).toBeVisible();
+    expect(await saved(overview.organizationId)).toHaveLength(2);
+
+    // changed in the meantime: the calendar's version is the one shown
+    await page.unroute(/\/posts$/);
+    await page.unroute(/\/many-posts\/find$/);
+    await page.getByTestId('many-posts-see-rest').click();
+    const list = page.getByTestId('many-posts-list').locator('> li');
+    await expect(list).toHaveCount(2);
+    await list.nth(0).getByTestId('many-posts-edit-button').click();
+    await list.nth(0).getByTestId('many-posts-words').fill('Bleed the radiators, then ring us.');
+    await expect(page.getByTestId('many-posts-schedule')).toHaveText('Schedule 2 posts');
+    await page.getByTestId('many-posts-draft').click();
+    await expect(page.getByTestId('many-posts-earlier')).toBeVisible();
+    await expect(page.getByTestId('many-posts-scheduled')).toContainText('Bleed the radiators first.');
+    expect((await saved(overview.organizationId)).map((p) => p.state).sort()).toEqual(['DRAFT', 'QUEUE', 'QUEUE']);
+    await page.getByTestId('many-posts-undo').click();
+    await page.getByTestId('many-posts-undo-yes').click();
+    await expect(page.getByTestId('many-posts-undone')).toContainText('Nothing from this list will go out.');
+    expect(await saved(overview.organizationId)).toHaveLength(0);
   });
 
   test('a full plan stops the run, says why, and keeps the rest', async ({ page }) => {

@@ -1,6 +1,7 @@
 // OURS: what the look-through says about each post: when and where it goes,
 // what stands in its way, and whether its words are a repeat.
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import { MAX_POST_CHARACTERS } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import type { Checked, ManyPostsChannel } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
 import type { Row } from '@gitroom/frontend/ours/many-posts/many.posts.store';
@@ -45,6 +46,7 @@ export const placesOf = (written: string, channels: ManyPostsChannel[]): { ids: 
 // wherever the whole list goes. There a channel that takes only pictures is
 // skipped for a post without one, unless it is the only channel.
 export const placesFor = (row: Row, main: string[], channels: ManyPostsChannel[]) => {
+  if (row.dropped) return [];
   const said = row.channels || row.went?.to;
   if (said) return said.filter((id) => !row.went?.saved.includes(id));
   const fit = row.pictures.length ? main : main.filter((id) => !channels.find((c) => c.id === id)?.needsPicture);
@@ -117,6 +119,12 @@ export const look = (
     const checked = checkOf(row);
     const repeat = repeats.get(row.key) || '';
     const problems: string[] = [];
+    if (row.unread) problems.push(`We couldn’t read “${row.unread}”. Choose when this goes.`);
+    const long = row.text.length > MAX_POST_CHARACTERS;
+    if (long) {
+      const number = (n: number) => new Intl.NumberFormat('en-GB').format(n);
+      problems.push(`Too long: ${number(row.text.length)} characters. A post here can have up to ${number(MAX_POST_CHARACTERS)}.`);
+    }
     if (row.unknown) {
       problems.push(`Your list says “${row.unknown}”, which isn’t one of your channels. Choose where this goes.`);
     } else if (!goes.length) problems.push('Choose where this goes.');
@@ -136,17 +144,16 @@ export const look = (
     }
     for (const [problem, ids] of said) {
       const names = ids.map((id) => channels.find((c) => c.id === id)).filter((c) => !!c).map((c) => channelName(c!));
-      problems.push(ids.length === goes.length && goes.length > 1 ? problem : `${names.join(', ')}: ${problem}`);
+      problems.push(!names.length || (ids.length === goes.length && goes.length > 1) ? problem : `${names.join(', ')}: ${problem}`);
     }
     const skipped = skippedFor(row, main, channels);
     const note = [
-      row.unread && !row.date ? `We couldn’t read “${row.unread}”, so this has the next free time.` : '',
       skipped.length
         ? `Not going to ${[...new Set(skipped.map((c) => platformForProvider(c.identifier)?.label || c.name))].join(' or ')} without a photo.`
         : '',
       row.problem,
     ].filter(Boolean).join(' ');
     const waiting =
-      !repeat && !!goes.length && (row.pictures.some((p) => p.state === 'sending') || !checked || !timesSettled || date === undefined);
+      !repeat && !!goes.length && (row.pictures.some((p) => p.state === 'sending') || (!checked && !long) || !timesSettled || date === undefined);
     return { row, channels: goes, date, problems, note, repeat, waiting, ready: !waiting && !problems.length && !repeat && !!goes.length && !!date };
   });

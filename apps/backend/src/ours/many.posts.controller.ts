@@ -2,9 +2,11 @@
 // comes from the signed-in session. Everything answers 404 unless
 // OURS_MANY_POSTS=true, except the overview, which says it is off. Saving is
 // the calendar's own POST /posts.
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Organization } from '@prisma/client';
+import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { ManyPostsService } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.service';
 import {
@@ -37,6 +39,9 @@ export class ManyPostsController {
     return this._manyPostsService.check(org.id, body);
   }
 
+  // Capped, since each one has us fetch a file. Room for a few full lists
+  @UseGuards(ThrottlerRealIpGuard)
+  @Throttle({ default: { limit: 400, ttl: 3600000 } })
   @Post('/picture')
   @HttpCode(200)
   picture(@GetOrgFromRequest() org: Organization, @Body() body: ManyPostsPictureDto) {

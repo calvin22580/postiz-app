@@ -16,6 +16,7 @@ const setUp = (over: { times?: Record<string, number[]>; used?: string[]; words?
   const repository = {
     usedTimes: vi.fn(async () => (over.used || []).map((d) => new Date(d))),
     wordsSince: vi.fn(async () => over.words || []),
+    isSaved: vi.fn(async () => true),
     savedAt: vi.fn(async (): Promise<object[]> => []),
     roots: vi.fn(async (): Promise<object[]> => []),
   };
@@ -29,7 +30,10 @@ const setUp = (over: { times?: Record<string, number[]>; used?: string[]; words?
     ]),
     deletePost: vi.fn(async () => ({ id: 'x' })),
   };
-  const media = { uploadFromUrl: vi.fn(async () => ({ id: 'm1', path: 'https://files.test/a.jpg', name: 'a.jpg' })) };
+  const media = {
+    uploadFromUrl: vi.fn(async () => ({ id: 'm1', path: 'https://files.test/a.jpg', name: 'a.jpg' })),
+    deleteMedia: vi.fn(async () => ({ id: 'm1' })),
+  };
   const plans = {
     assertActive: vi.fn(async () => undefined),
     allowance: vi.fn(async () => ({ used: 30, limit: 100, resetsOn: null as string | null })),
@@ -55,7 +59,7 @@ describe('switched off', () => {
     await expect(service.times('org', times())).rejects.toMatchObject({ status: 404 });
     await expect(service.check('org', { posts: [row()] })).rejects.toMatchObject({ status: 404 });
     await expect(service.picture('org', 'https://a.test/a.jpg')).rejects.toMatchObject({ status: 404 });
-    await expect(service.find('org', { channel: 'fb', date: '2027-01-05T09:00:00', text: 'a' })).rejects.toMatchObject({ status: 404 });
+    await expect(service.find('org', { channel: 'fb', saveId: 's', date: '2027-01-05T09:00:00', text: 'a' })).rejects.toMatchObject({ status: 404 });
     await expect(service.undo('org', ['a'])).rejects.toMatchObject({ status: 404 });
     expect(posts.deletePost).not.toHaveBeenCalled();
   });
@@ -128,6 +132,17 @@ describe('free times', () => {
     ]);
   });
 
+  it('puts posts with only a time of day on the next days that time is free', async () => {
+    const { service } = setUp({ used: ['2027-01-06T11:15:00Z'] });
+    const answer = await service.times('org', times({ wants: ['T11:15', '', 'T11:15', 'T11:15', 'T16:00'] }), MONDAY);
+    expect(answer.times).toEqual(['2027-01-05T11:15:00', '2027-01-05T09:00:00', '2027-01-07T11:15:00', '2027-01-08T11:15:00', '2027-01-05T16:00:00']);
+    const weekly = await service.times('org', times({ every: 7, wants: ['T11:15', '', 'T11:15'] }), MONDAY);
+    expect(weekly.times).toEqual(['2027-01-05T11:15:00', '2027-01-12T09:00:00', '2027-01-19T11:15:00']);
+    // the owner's 09:00, whichever side of the clock change
+    const summer = await service.times('org', times({ wants: ['T09:00', 'T09:00'] }), new Date('2027-03-26T10:00:00Z'));
+    expect(summer.times).toEqual(['2027-03-27T09:00:00', '2027-03-28T08:00:00']);
+  });
+
   it('goes by the owner’s own day, wherever they are', async () => {
     // 1,400 minutes is 23:20 UTC: already the next day in Sydney
     const { service } = setUp({ times: { fb: [1400] } });
@@ -147,6 +162,8 @@ describe('free times', () => {
     const bad = async (body: object) => (await validate(plainToInstance(ManyPostsTimesDto, body))).map((e) => e.property);
     expect(await bad(times({ wants: ['', '2027-01-05'] }))).toEqual([]);
     expect(await bad(times({ wants: ['05/01/2027'] }))).toEqual(['wants']);
+    expect(await bad(times({ wants: ['T09:30'] }))).toEqual([]);
+    expect(await bad(times({ wants: ['T9:30'] }))).toEqual(['wants']);
     expect(await bad(times({ wants: Array(101).fill('') }))).toEqual(['wants']);
     expect(await bad(times({ every: 3 }))).toEqual(['every']);
   });
@@ -197,11 +214,14 @@ describe('linked pictures', () => {
     await expect(service.picture('org', 'https://example.com/a.jpg')).rejects.toThrow('Check that anyone can open it');
     media.uploadFromUrl.mockRejectedValueOnce(new BadRequestException('File is too large.'));
     await expect(service.picture('org', 'https://example.com/a.jpg')).rejects.toThrow('up to 10 MB');
+    media.uploadFromUrl.mockResolvedValueOnce({ id: 'm2', path: 'https://files.test/a.avif', name: 'a.avif' });
+    await expect(service.picture('org', 'https://example.com/a.avif')).rejects.toThrow('Save it as a JPEG');
+    expect(media.deleteMedia).toHaveBeenCalledWith('org', 'm2');
   });
 });
 
 describe('undo', () => {
-  it('takes back what hasn’t gone out, and counts what has', async () => {
+  it('takes back what hasn’t gone out, and says what has and what is still there', async () => {
     const { service, repository, posts } = setUp();
     repository.roots.mockResolvedValueOnce([
       { id: 'a', group: 'ga', state: 'QUEUE', deletedAt: null },
@@ -209,21 +229,28 @@ describe('undo', () => {
       { id: 'c', group: 'gc', state: 'DRAFT', deletedAt: null },
       { id: 'd', group: 'gd', state: 'QUEUE', deletedAt: new Date() },
       { id: 'e', group: 'ge', state: 'QUEUE', deletedAt: null },
+      { id: 'f', group: 'gf', state: 'QUEUE', deletedAt: null },
     ]);
     posts.deletePost.mockImplementation((async (_: string, group: string) => {
-      if (group === 'ge') throw new BadRequestException('sending');
+      if (group === 'ge') throw new BadRequestException({ message: 'busy', postSending: true });
+      if (group === 'gf') throw new Error('database');
       return { id: group };
     }) as never);
-    expect(await service.undo('org', ['a', 'b', 'c', 'd', 'e'])).toEqual({ gone: 2 });
-    expect(posts.deletePost.mock.calls).toEqual([['org', 'ga'], ['org', 'gc'], ['org', 'ge']]);
-    expect(repository.roots).toHaveBeenCalledWith('org', ['a', 'b', 'c', 'd', 'e']);
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'not-ours'];
+    expect(await service.undo('org', ids)).toEqual({ organizationId: 'org', gone: ['b', 'e'], left: ['f', 'not-ours'] });
+    expect(posts.deletePost.mock.calls).toEqual([['org', 'ga'], ['org', 'gc'], ['org', 'ge'], ['org', 'gf']]);
+    expect(repository.roots).toHaveBeenCalledWith('org', ids);
   });
 
-  it('finds the post a lost answer was about by its words', async () => {
+  it('says what became of a save whose answer was lost', async () => {
     const { service, repository } = setUp();
     repository.savedAt.mockResolvedValue([{ id: 'other', content: '<p>Else</p>' }, { id: 'mine', content: '<p>Hello</p><p>you</p>' }]);
-    expect(await service.find('org', { channel: 'fb', date: '2027-01-05T09:00:00', text: 'Hello\nyou' })).toEqual({ id: 'mine' });
-    expect(await service.find('org', { channel: 'fb', date: '2027-01-05T09:00:00', text: 'Gone' })).toEqual({ id: null });
+    const asked = { channel: 'fb', saveId: 'key', date: '2027-01-05T09:00:00', text: 'Hello\nyou' };
+    expect(await service.find('org', asked)).toEqual({ organizationId: 'org', saved: true, id: 'mine' });
+    expect(await service.find('org', { ...asked, text: 'Gone' })).toEqual({ organizationId: 'org', saved: true, id: null });
+    expect(repository.isSaved).toHaveBeenCalledWith('org', 'fb', 'key');
+    repository.isSaved.mockResolvedValueOnce(false);
+    expect(await service.find('org', asked)).toEqual({ organizationId: 'org', saved: false, id: null });
     expect(repository.savedAt).toHaveBeenCalledWith('org', 'fb', new Date('2027-01-05T09:00:00Z'), expect.any(Date));
   });
 });

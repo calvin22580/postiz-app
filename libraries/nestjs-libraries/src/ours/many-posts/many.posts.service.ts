@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 import { countLength } from '@gitroom/helpers/utils/count.length';
+import { ValidUrlExtension } from '@gitroom/helpers/utils/valid.url.path';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { channelSuffixes } from '@gitroom/helpers/ours/channel.label';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
@@ -40,6 +41,8 @@ const LOOK_AHEAD_DAYS = 800;
 const BUSY_DAYS = 365;
 // a day whose own times are all used
 const LATER_THAT_DAY = { from: 9 * 60, to: 20 * 60, step: 30 };
+
+const NOT_A_KIND = 'Posts can’t carry this kind of picture. Save it as a JPEG or PNG, then add it here.';
 
 const STAMP = 'YYYY-MM-DDTHH:mm:00';
 
@@ -125,7 +128,6 @@ export class ManyPostsService {
         // what tells it apart from another channel of the same name
         suffix: suffixes.get(i.id) || null,
         identifier: i.providerIdentifier,
-        picture: i.picture,
         why: i.disabled
           ? 'Turned off'
           : i.refreshNeeded
@@ -144,7 +146,8 @@ export class ManyPostsService {
 
   // A time for each post that has none, in the order of the list. A post with
   // a day takes the first free time that day. The others take the next free
-  // times from tomorrow, at the owner's pace. Free means what it means for
+  // times from tomorrow, at the owner's pace, and one with only a time of day
+  // goes at that time on the next day it is free. Free means what it means for
   // Create Post: nothing of this business goes out at that very time.
   async times(orgId: string, body: ManyPostsTimesDto, now = new Date()) {
     this.assertOn();
@@ -178,7 +181,7 @@ export class ManyPostsService {
 
     const answer: (string | null)[] = body.wants.map(() => null);
     body.wants.forEach((want, i) => {
-      if (!want) return;
+      if (!want || want.startsWith('T')) return;
       const midnight = dayjs.tz(`${want}T00:00:00`, tz);
       if (!midnight.isValid() || midnight.format('YYYY-MM-DD') !== want || midnight.isAfter(end)) return;
       const tooFar = midnight.add(2, 'day').valueOf();
@@ -201,11 +204,17 @@ export class ManyPostsService {
 
     const today = dayOf(now.getTime());
     const tired = dayOf(start.add(BUSY_DAYS, 'day').valueOf());
-    const coming = timesFrom(start);
+    const usual = timesFrom(start);
+    const atTime = function* (clockTime: string) {
+      for (let day = dayjs.utc(today); day.isBefore(end); day = day.add(1, 'day')) {
+        yield dayjs.tz(`${day.format('YYYY-MM-DD')}T${clockTime}:00`, tz).valueOf();
+      }
+    };
     // the first day the pace allows
     let next = '';
     body.wants.forEach((want, i) => {
-      if (want) return;
+      if (want && !want.startsWith('T')) return;
+      const coming = want ? atTime(want.slice(1)) : usual;
       for (let step = coming.next(); !step.done; step = coming.next()) {
         const time = step.value as number;
         const day = dayOf(time);
@@ -226,7 +235,7 @@ export class ManyPostsService {
     const channels = new Map((await this.channels(orgId)).map((c) => [c.id, c]));
     // the last time each channel has these words
     const before = new Map<string, Date>();
-    for (const post of await this._repository.wordsSince(orgId, dayjs(now).subtract(REPEAT_DAYS, 'day').toDate())) {
+    for (const post of await this._repository.wordsSince(orgId, dayjs(now).subtract(REPEAT_DAYS, 'day').toDate(), now)) {
       const words = wordsOf(post.content);
       const key = `${post.integrationId} ${words}`;
       if (words && !before.has(key)) before.set(key, post.publishDate);
@@ -282,11 +291,17 @@ export class ManyPostsService {
     await this._planService.assertActive(orgId);
     try {
       const media = await this._mediaService.uploadFromUrl(orgId, directLink(url));
+      // the media library keeps kinds of picture that no post can carry
+      if (!new ValidUrlExtension().validate(media.path, null)) {
+        await this._mediaService.deleteMedia(orgId, media.id);
+        throw new HttpException(NOT_A_KIND, 400);
+      }
       return { id: media.id, path: media.path };
     } catch (e) {
       if (!(e instanceof HttpException) || e.getStatus() >= 500) {
         this._logger.warn(`A linked picture could not be kept: ${(e as Error)?.message}`);
       }
+      if (e instanceof HttpException && e.message === NOT_A_KIND) throw e;
       const large = e instanceof HttpException && /too large/i.test(e.message);
       throw new HttpException(
         large
@@ -297,33 +312,45 @@ export class ManyPostsService {
     }
   }
 
-  // The post a save made when its answer got lost on the way, so "Undo all"
-  // covers it too.
+  // What became of a save whose answer got lost on the way: whether it was
+  // kept, and the post it made, so "Undo all" covers it too.
   async find(orgId: string, body: ManyPostsFindDto) {
     this.assertOn();
-    const saved = await this._repository.savedAt(
+    if (!(await this._repository.isSaved(orgId, body.channel, body.saveId))) {
+      return { organizationId: orgId, saved: false, id: null };
+    }
+    const posts = await this._repository.savedAt(
       orgId, body.channel, dayjs.utc(body.date).toDate(), dayjs().subtract(1, 'day').toDate()
     );
-    return { id: saved.find((p) => wordsOf(p.content) === sameWords(body.text))?.id || null };
+    return { organizationId: orgId, saved: true, id: posts.find((p) => wordsOf(p.content) === sameWords(body.text))?.id || null };
   }
 
-  // Takes posts off the calendar again. One that has gone out, or is on its
-  // way, stays and is counted.
+  // Takes posts off the calendar again. Answers which had gone out already, or
+  // are on their way, and which are still there because something went wrong.
   async undo(orgId: string, ids: string[]) {
     this.assertOn();
-    let gone = 0;
-    for (const post of await this._repository.roots(orgId, ids)) {
-      if (post.deletedAt) continue;
-      if (post.state === 'PUBLISHED') {
-        gone++;
-        continue;
+    const posts = new Map((await this._repository.roots(orgId, ids)).map((p) => [p.id, p]));
+    const gone: string[] = [];
+    const left: string[] = [];
+    for (const id of new Set(ids)) {
+      const post = posts.get(id);
+      if (!post) left.push(id);
+      else if (post.deletedAt) continue;
+      else if (post.state === 'PUBLISHED') gone.push(id);
+      else {
+        try {
+          await this._postsService.deletePost(orgId, post.group);
+        } catch (e) {
+          // refused while it is being sent (publishing/post.send.ts)
+          if (e instanceof HttpException && (e.getResponse() as { postSending?: boolean })?.postSending) {
+            gone.push(id);
+            continue;
+          }
+          this._logger.error(`Post ${id} could not be undone: ${(e as Error)?.message}`);
+          left.push(id);
+        }
       }
-      // refused while it is being sent: it counts as gone
-      await this._postsService.deletePost(orgId, post.group).catch((e) => {
-        this._logger.warn(`Post ${post.id} could not be undone: ${(e as Error)?.message}`);
-        gone++;
-      });
     }
-    return { gone };
+    return { organizationId: orgId, gone, left };
   }
 }

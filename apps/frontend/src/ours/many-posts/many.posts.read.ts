@@ -6,6 +6,7 @@
 // of XML, and the browser opens both.
 import dayjs from 'dayjs';
 import customParseFormat from 'dayjs/plugin/customParseFormat';
+import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 
 dayjs.extend(customParseFormat);
 
@@ -26,6 +27,8 @@ export interface ReadList {
   posts: ReadPost[];
   // columns that aren't part of a post
   unused: string[];
+  // sheets of the same file that we left alone
+  sheets?: string[];
 }
 
 // for the owner, as it is
@@ -33,7 +36,6 @@ export class ReadError extends Error {}
 
 export type Split = 'dashes' | 'numbers' | 'gaps' | 'lines' | 'one';
 
-const MOST_CHARACTERS = 10000;
 export const MOST_BYTES = 5 * 1024 * 1024;
 const MOST_UNZIPPED = 40 * 1024 * 1024;
 
@@ -50,6 +52,7 @@ const day = (year: number, month: number, date: number) => {
 const fullYear = (year: string) => (year.length === 2 ? 2000 + Number(year) : Number(year));
 
 const readTime = (text: string) => {
+  if (/^(at\s+)?(12\s*)?(noon|midday)$/i.test(text.trim())) return '12:00';
   const parts = /^(?:at\s+)?(\d{1,2})(?:[:.](\d{2}))?(?:[:.]\d{2}(?:\.\d+)?)?\s*([ap])?\.?(?:m\.?)?$/i.exec(text.trim());
   if (!parts || (!parts[2] && !parts[3])) return null;
   let hour = Number(parts[1]);
@@ -85,16 +88,22 @@ const readDate = (text: string, monthFirst: boolean, today: string) => {
   return thisYear && thisYear >= today ? thisYear : day(year + 1, month, Number(date));
 };
 
+// a time in a zone of its own, on the owner's clock
+const ownClock = (iso: string) => {
+  const at = newDayjs(iso);
+  return at.isValid() ? { date: at.format('YYYY-MM-DD'), time: at.format('HH:mm') } : null;
+};
+
 // "05/01/2027 9am", "2027-01-05 09:00", "Tuesday 5 January at 9:30", "9am"
 export const readWhen = (text: string, monthFirst: boolean, today: string) => {
   const value = text.replace(/\s+/g, ' ').trim();
-  const iso = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/.exec(value);
-  if (iso) return { date: iso[1], time: iso[2] };
+  const iso = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/i.exec(value);
+  if (iso) return iso[3] ? ownClock(value) : { date: iso[1], time: iso[2] };
   const time = readTime(value);
   if (time) return { date: '', time };
   const date = readDate(value.replace(/,$/, ''), monthFirst, today);
   if (date) return { date, time: '' };
-  const both = /^(.+?),?(?:\s+at)?\s+(\d{1,2}(?:[:.]\d{2}){0,2}\s*(?:[ap]\.?m?\.?)?)$/i.exec(value);
+  const both = /^(.+?),?(?:\s+at)?\s+(\d{1,2}(?:[:.]\d{2}){0,2}\s*(?:[ap]\.?m?\.?)?|noon|midday)$/i.exec(value);
   const [first, last] = both ? [readDate(both[1], monthFirst, today), readTime(both[2])] : [null, null];
   return first && last ? { date: first, time: last } : null;
 };
@@ -143,6 +152,7 @@ const fieldOf = (name: string) => {
   const key = name.toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z]/g, '');
   return (Object.keys(NAMES) as Field[]).find((f) => NAMES[f].split(' ').includes(key));
 };
+const isUtc = (name: string) => /\b(utc|gmt)\b/i.test(name);
 const isLink = (text: string) => /^https?:\/\/\S+$/i.test(text.trim());
 const isPicture = (text: string) => /\.(jpe?g|png|webp|gif|mp4)(\?\S*)?$/i.test(text.trim());
 
@@ -167,14 +177,21 @@ const guessColumns = (rows: string[][], monthFirst: boolean, today: string) => {
   return fields;
 };
 
+// a column as a spreadsheet names it
+const letterOf = (at: number): string => (at > 25 ? letterOf(Math.floor(at / 26) - 1) : '') + String.fromCharCode(65 + (at % 26));
+
 export const readTable = (table: string[][], usualMonthFirst: boolean, today: string): ReadList => {
   const rows = table.filter((r) => r.some((c) => c.trim()));
   if (!rows.length) return { posts: [], unused: [] };
-  // one 01/25/2027 says how the whole sheet writes its dates
-  const pairs = rows.flat().flatMap((c) => [/^\s*(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}\b/.exec(c)].filter((m) => !!m));
-  const monthFirst = pairs.some((p) => Number(p![2]) > 12) || (usualMonthFirst && !pairs.some((p) => Number(p![1]) > 12));
   const named = rows[0].map(fieldOf);
   const hasNames = named.includes('text') || new Set(named.filter(Boolean)).size > 1;
+  // one 01/25/2027 says how the whole sheet writes its dates. A post's own
+  // words don't: they aren't in a column of dates, or as short as one
+  const pairs = rows.flatMap((r) =>
+    r.filter((c, at) => (hasNames ? named[at] === 'when' || named[at] === 'date' : c.trim().length < 30))
+      .flatMap((c) => [/^\s*(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}\b/.exec(c)].filter((m) => !!m))
+  );
+  const monthFirst = pairs.some((p) => Number(p![2]) > 12) || (usualMonthFirst && !pairs.some((p) => Number(p![1]) > 12));
   const fields = hasNames ? named : guessColumns(rows, monthFirst, today);
   if (hasNames && !fields.includes('text') && !fields.includes('picture')) {
     throw new ReadError('We couldn’t find your posts in this. Name the column that holds them “Post”, then try again.');
@@ -183,6 +200,7 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
     const post = empty();
     const lines: string[] = [];
     const after: string[] = [];
+    let utc = false;
     fields.forEach((field, at) => {
       const cell = (row[at] || '').trim();
       if (!cell) return;
@@ -192,6 +210,10 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
       if (field === 'channels') post.channels = [post.channels, cell].filter(Boolean).join(', ');
       if (field === 'when' || field === 'date' || field === 'time') {
         const when = readWhen(field === 'time' && /^\d{1,2}$/.test(cell) ? `${cell}:00` : cell, monthFirst, today);
+        if (when && hasNames && isUtc(rows[0][at])) {
+          // needs its day, which another column may hold
+          utc = true;
+        }
         if (!when) post.unread = [post.unread, cell].filter(Boolean).join(' ');
         else {
           post.date = when.date || post.date;
@@ -199,13 +221,20 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
         }
       }
     });
+    if (utc && post.time) {
+      const own = post.date ? ownClock(`${post.date}T${post.time}:00Z`) : null;
+      if (own) Object.assign(post, own);
+      else Object.assign(post, { time: '', unread: `${post.time} UTC` });
+    }
     const words = lines.join('\n\n');
     post.text = tidy([words, ...after.filter((a) => !words.includes(a))].filter(Boolean).join('\n\n'));
     return post;
   });
   return {
     posts: posts.filter((p) => p.text || p.pictures.length),
-    unused: hasNames ? rows[0].filter((name, at) => name.trim() && !fields[at]).map((name) => name.trim()) : [],
+    unused: hasNames
+      ? rows[0].filter((name, at) => name.trim() && !fields[at]).map((name) => name.trim())
+      : fields.flatMap((field, at) => (!field && rows.some((r) => r[at]?.trim()) ? [letterOf(at)] : [])),
   };
 };
 
@@ -225,7 +254,7 @@ const tidy = (text: string) => {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
   const quoted = /^(?:"([^"]*)"|“([^”]*)”)$/.exec(words);
-  return (quoted ? quoted[1] ?? quoted[2] : words).trim().slice(0, MOST_CHARACTERS);
+  return (quoted ? quoted[1] ?? quoted[2] : words).trim();
 };
 
 const numberedAt = (lines: string[]) => {
@@ -311,6 +340,7 @@ const decode = (bytes: Uint8Array) => {
   }
 };
 
+const TOO_LARGE = 'This spreadsheet is too large. Keep the posts in a sheet of their own and try again.';
 const DAMAGED = 'We couldn’t open this file. Save it again, or copy the cells and paste them here.';
 
 // The files inside a zip, by name
@@ -326,7 +356,7 @@ const unzip = (bytes: Uint8Array) => {
     const [name, extra, comment] = [view.getUint16(at + 28, true), view.getUint16(at + 30, true), view.getUint16(at + 32, true)];
     const local = view.getUint32(at + 42, true);
     files.set(decode(bytes.subarray(at + 46, at + 46 + name)), async () => {
-      if (full > MOST_UNZIPPED) throw new ReadError('This spreadsheet is too large. Keep the posts in a sheet of their own and try again.');
+      if (full > MOST_UNZIPPED) throw new ReadError(TOO_LARGE);
       const from = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
       const data = bytes.slice(from, from + size);
       if (!method) return decode(data);
@@ -336,7 +366,20 @@ const unzip = (bytes: Uint8Array) => {
           stream.close();
         },
       });
-      return new Response(packed.pipeThrough(new DecompressionStream('deflate-raw'))).text();
+      // counted as it comes: the size a file gives for itself can be wrong
+      const decoder = new TextDecoder();
+      let text = '';
+      let length = 0;
+      const reader = packed.pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+      for (let piece = await reader.read(); !piece.done; piece = await reader.read()) {
+        length += piece.value.length;
+        if (length > MOST_UNZIPPED) {
+          void reader.cancel();
+          throw new ReadError(TOO_LARGE);
+        }
+        text += decoder.decode(piece.value, { stream: true });
+      }
+      return text + decoder.decode();
     });
     at += 46 + name + extra + comment;
   }
@@ -372,6 +415,7 @@ const readWorkbook = async (files: Map<string, () => Promise<string>>) => {
     return code === undefined ? DATE_STYLES.includes(looks[style]) : /[ymdhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''));
   };
   const since1904 = /^(1|true)$/.test((book && all(book, 'workbookPr')[0]?.getAttribute('date1904')) || '');
+  const tables: { name: string; table: string[][] }[] = [];
   for (const sheet of book ? all(book, 'sheet') : []) {
     if (/hidden/i.test(sheet.getAttribute('state') || '')) continue;
     const id = Array.from(sheet.attributes).find((a) => a.localName === 'id')?.value;
@@ -393,9 +437,10 @@ const readWorkbook = async (files: Map<string, () => Promise<string>>) => {
       }
       return Array.from(line, (c) => c || '');
     });
-    if (table.some((r) => r.some((c) => c.trim()))) return table;
+    const rows = table.filter((r) => r.some((c) => c.trim()));
+    if (rows.length) tables.push({ name: sheet.getAttribute('name') || '', table: rows });
   }
-  return [];
+  return tables;
 };
 
 // The table in a file, or the words of a plain text one
@@ -409,13 +454,21 @@ export const readFile = async (file: File, monthFirst: boolean, today: string): 
     if (holds('word/')) throw new ReadError('This is a Word document. Copy the words and paste them here instead.');
     if (holds('Index/') || holds('Index.zip')) throw new ReadError('This is a Numbers file. In Numbers, choose File, Export To, Excel, then add that file.');
     if (!files.has('xl/workbook.xml')) throw new ReadError('We can’t read posts from this file. Use a spreadsheet, or paste your posts here.');
-    let table: string[][];
+    let tables: Awaited<ReturnType<typeof readWorkbook>>;
     try {
-      table = await readWorkbook(files);
+      tables = await readWorkbook(files);
     } catch (e) {
       throw e instanceof ReadError ? e : new ReadError(DAMAGED);
     }
-    return readTable(table, monthFirst, today);
+    if (!tables.length) return { posts: [], unused: [] };
+    // a sheet for each month has the same names above its columns
+    const [first, ...others] = tables;
+    const names = (rows: string[][]) => JSON.stringify(rows[0].map((c) => c.trim().toLowerCase()));
+    const alike = others.filter((o) => names(o.table) === names(first.table));
+    return {
+      ...readTable([...first.table, ...alike.flatMap((o) => o.table.slice(1))], monthFirst, today),
+      sheets: others.filter((o) => !alike.includes(o)).map((o) => o.name),
+    };
   }
   if (starts(0xd0, 0xcf, 0x11, 0xe0)) throw new ReadError('This is an older Excel file. In Excel, save it as an Excel Workbook (.xlsx), then add that file.');
   if (starts(0x25, 0x50, 0x44, 0x46)) throw new ReadError('We can’t read posts from a PDF. Copy the words and paste them here instead.');

@@ -88,6 +88,18 @@ describe('what needs the owner', () => {
     expect(looked(row('Hello', { date: '2026-01-05' })).problems).toEqual(['This day has passed. Choose a later one.']);
     expect(looked(row('Hello'), { timeOf: () => null }).problems).toEqual(['There’s no free time left that day. Choose a time.']);
   });
+  it('waits for the owner when it couldn’t read a time, or the post is too long', () => {
+    expect(looked(row('Hello', { unread: 'Monday' }))).toMatchObject({ problems: ['We couldn’t read “Monday”. Choose when this goes.'], ready: false });
+    expect(looked(row('a'.repeat(10001)), { checkOf: () => undefined })).toMatchObject({
+      problems: ['Too long: 10,001 characters. A post here can have up to 10,000.'], waiting: false, ready: false,
+    });
+  });
+  it('leaves out what was taken from the list, and what the calendar has', () => {
+    const sent = { to: ['fb', 'ig'], text: 'Hello', date: soon, as: 'schedule' as const };
+    const partly = row('Hello', { went: { ...sent, saved: ['fb'], posts: ['p'], lost: 0 } });
+    expect(placesFor(partly, ['fb'], channels)).toEqual(['ig']);
+    expect(placesFor({ ...partly, dropped: true }, ['fb'], channels)).toEqual([]);
+  });
   it('is never ready before its answers are in', () => {
     expect(looked(row('Hello'), { checkOf: () => undefined })).toMatchObject({ waiting: true, ready: false });
     expect(looked(row('Hello'), { timesSettled: false })).toMatchObject({ waiting: true, ready: false });
