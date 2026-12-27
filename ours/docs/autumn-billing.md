@@ -480,8 +480,10 @@ is started, so the trial keeps the limit its owner was shown and one from before
 the limit (null) has none. The app counts the `posts_scheduled` rows it has
 recorded for Autumn since the trial started, sent or not, because its copy of
 Autumn's own count can be a day old. It looks before the save and again inside
-it. Saves that commit at the very same moment can still pass by a post or two:
-a lock there could fail an ordinary save (`standard.write.ts`). It ends at the
+it. Requests sent all at once can still go over, once, by about as many as the
+app saves at the same moment (18 over in a test of 80 at once, 27/12/2026), and
+the next one is refused. A lock would stop that, but could fail an ordinary save
+(`standard.write.ts`), and a few extra posts do no harm. It ends at the
 trial's end date, whatever Autumn last said, and stays on a cancelled trial until
 then. Autumn's own allowance is the plan's throughout, so nothing has to be
 lifted there when the paid plan starts. The words are in the agreement
