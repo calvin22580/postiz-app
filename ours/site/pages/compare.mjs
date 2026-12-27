@@ -100,7 +100,7 @@ function freePage(esc, { accountsPath, trialShort }) {
     description: 'Meta Business Suite, Buffer, Metricool, Publer, Adobe Express and Later: how many accounts and posts each free plan gives you, and what’s missing.',
     heroContent: hero(esc, {
       h1Html: 'Free social media <span class="hl">schedulers</span> compared',
-      lede: 'If you only use Facebook and Instagram, start with Meta Business Suite. If you need other platforms too, compare Buffer, Publer and Adobe Express first. Each has a limit worth knowing before you set it up.',
+      lede: 'If you only use Facebook and Instagram, start with Meta Business Suite. If you need other platforms too, compare Buffer, Publer and Adobe Express first.',
       ctas: `<a class="btn btn-butter" href="#compare">Compare the free plans</a>
         <a class="btn btn-ghost" href="#enough">Will free be enough?</a>`,
       small: `Published plan details, checked on ${COMPARE_CHECKED}. ${OWN_SITE}`,
@@ -176,23 +176,23 @@ function freePage(esc, { accountsPath, trialShort }) {
   };
 }
 
-// Each tool's lowest monthly price for up to five accounts, with VAT, dearest first.
+// Each tool's price for up to five accounts when paying monthly, with VAT, dearest first.
 const bars = (esc, price) => {
   const least = (tool, covers) => {
-    const { currency, monthly = Infinity, yearly } = prices.find((p) => p.tool === tool && p.covers.startsWith(covers));
-    return [tool, Number(inPounds(currency, Math.min(monthly, yearly)).slice(1))];
+    const { currency, monthly, yearly } = prices.find((p) => p.tool === tool && p.covers.startsWith(covers));
+    return [tool, Number(inPounds(currency, monthly ?? yearly).slice(1))];
   };
   const rows = [
     least('Hootsuite Essentials', '5'), least('Buffer Essentials', '5'), least('Later Starter', '1'), least('Metricool Starter', 'Up to 5'),
     ['Kanosena Standard', Number(price.slice(1))],
   ].sort(([, a], [, b]) => b - a);
-  return `<figure class="bars"><figcaption>Lowest monthly price for up to five accounts</figcaption>
+  return `<figure class="bars"><figcaption>A month, for up to five accounts</figcaption>
         <dl>${rows.map(([tool, pounds]) => `<div${tool.startsWith('Kanosena') ? ' class="ours"' : ''} style="--share:${Math.round((pounds / rows[0][1]) * 100)}%"><dt>${esc(tool)}</dt><dd>£${pounds}</dd></div>`).join('')}</dl>
-        <p>With VAT where the tool adds it. All but Kanosena’s are for paying a year at once. Later covers one account on each network.</p>
+        <p>With VAT where the tool adds it. Hootsuite’s is for paying a year at once, the only price on its page. Later covers one account on each network.</p>
       </figure>`;
 };
 
-function pricesPage(esc, { accountsPath, price, trialShort }) {
+function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
   return {
     path: PRICES_PATH,
     name: 'Hootsuite and Buffer alternatives',
@@ -200,7 +200,7 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
     description: 'What Buffer, Hootsuite, Later, Metricool and Kanosena cost a small UK business, in pounds with VAT, and who each one suits.',
     heroContent: hero(esc, {
       h1Html: 'Hootsuite and Buffer <span class="hl">alternatives</span>, with UK prices',
-      lede: 'Many social media tools are priced in dollars or euros, with VAT on top. Here they are in pounds. For two or three accounts, Buffer costs least of the ones we priced. With five, Later and Metricool can cost less. Hootsuite costs the most.',
+      lede: 'Here they are in pounds, with VAT. For two or three accounts, Buffer costs least of the ones we priced. With five, Later and Metricool can cost less. Hootsuite costs the most.',
       ctas: `<a class="btn btn-butter" href="#prices">See the prices</a>
         <a class="btn btn-ghost" href="#choose">Who each one suits</a>`,
       small: `Prices checked on ${COMPARE_CHECKED}. ${OWN_SITE}`,
@@ -214,7 +214,7 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
       </div>
       ${table(esc, 'Monthly prices in pounds, including VAT', ['Tool and plan', 'Covers', 'Paying monthly', 'Paying for a year'], [
         ...prices.map((p) => [p.tool, p.covers, listed(p, p.monthly), listed(p, p.yearly)]),
-        ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, 'No yearly plan'],
+        ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, allPlans ? `About £${Math.round(tiers[0][3].slice(1) / 12)} (${tiers[0][3]} once a year, no VAT added)` : 'No yearly plan'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hmrc])}. We used HMRC’s December 2026 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Your bank’s rate will differ and it may add a fee.</p>
       <p class="fine">Publer is worth a look too. Its Professional plan starts at $5 a month before VAT for one account. The price for more is set by a selector on its site that we couldn’t read, so it isn’t in the table. Source: ${sourceList(esc, [SOURCES.publerPricing, SOURCES.publerVat])}.</p>
@@ -244,7 +244,7 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
         <li><b>Metricool</b><span>You run more than one brand. Its Starter price covers up to five, and there’s a free plan for one.</span></li>
         <li><b>Later</b><span>You have one account on each network. Starter allows 30 posts a month on each.</span></li>
         <li><b>Hootsuite</b><span>You have a team and many accounts. Its larger plans charge per person, and accounts are unlimited from Professional up. That’s a lot to pay for if you work alone.</span></li>
-        <li><b>Kanosena</b><span>You write your own posts for Facebook and Instagram and want a simple calendar at one price in pounds. New accounts can also connect Bluesky, Discord, Tumblr and your own WordPress site.</span></li>
+        <li><b>Kanosena</b><span>You write your own posts for Facebook and Instagram and want a simple calendar ${allPlans ? 'with prices' : 'at one price'} in pounds. New accounts can also connect Bluesky, Discord, Tumblr and your own WordPress site.</span></li>
       </ul>
     </div>
   </section>
@@ -254,7 +254,7 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
       <h2>When not to choose Kanosena</h2>
       <div class="say">
       <p>We’re new and we do less than the bigger names. New Kanosena accounts can only connect Facebook Pages, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk. Pick another tool if you need LinkedIn, Google Business Profile, TikTok, X or YouTube today. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
-      <p>If we do sound right, there’s one plan. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>If we do sound right, ${allPlans ? 'pick from four plans by how many channels you need.' : 'there’s one plan.'} ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>
     </div>
   </section>
@@ -281,22 +281,23 @@ function pricesPage(esc, { accountsPath, price, trialShort }) {
   };
 }
 
-function costPage(esc, { hubPath, price }) {
+function costPage(esc, { hubPath, price, allPlans }) {
   return {
     path: COST_PATH,
-    name: 'What social media management costs in the UK',
+    name: 'Social media management costs',
     title: 'Social media management costs in the UK | Kanosena',
     description: 'What small UK businesses pay for social media: your own time, a scheduling tool, a freelancer, an agency or a new hire, with published prices.',
     heroContent: hero(esc, {
       h1Html: 'What social media management <span class="hl">costs in the UK</span>',
-      lede: 'Two UK companies we compared charge £350 to £1,500 a month, before any VAT, to write and post for you. Cheaper ones exist, from £99. A tool that only schedules can be free, and the smallest paid plans cost up to about £63 a month. You do the writing. Hiring someone full time starts at around £2,300 a month.',
+      long: true,
+      lede: 'Two UK companies we compared charge £350 to £1,500 a month, before any VAT, to write and post for you. The smallest plan of a scheduling tool costs from nothing to about £63, and you do the writing.',
       ctas: `<a class="btn btn-butter" href="#compare">Compare the options</a>
         <a class="btn btn-ghost" href="#questions-to-ask">Questions to ask first</a>`,
       small: `Published prices, checked on ${COMPARE_CHECKED}. We make a scheduling tool, so weigh our view with that in mind.`,
     }),
     panel: answers(esc, [
       ['Do it yourself', 'Free', 'Plus your own time'],
-      ['A scheduling tool', `Free to ${inPounds('$', 69)} a month`, 'You do the writing'],
+      ['A scheduling tool', `Free to ${inPounds('$', 69)} a month`, 'For the smallest plan. You do the writing'],
       ['A freelancer', '£326 a day', 'On average'],
       ['A monthly package', '£350 to £1,500 a month', 'Some start at £99'],
       ['A full-time employee', '£25,000 a year or more', 'Plus National Insurance and pension'],
@@ -308,11 +309,11 @@ function costPage(esc, { hubPath, price }) {
         <p>The real difference is who does the work. The less you pay, the more of it is yours.</p>
       </div>
       ${table(esc, 'Ways to manage social media and what they cost', ['Option', 'Cost', 'What you get', 'What you still do'], [
-        ['Do it yourself', 'Free, plus your time. Two hours a week is about £110 a month at the National Living Wage', 'Full control, with free tools such as Meta Business Suite', 'Everything'],
-        ['A scheduling tool', `Free, or up to about ${inPounds('$', 69)} a month with VAT for the smallest paid plans we compared. Some only show a yearly price`, 'A calendar that posts for you at the times you choose', 'Ideas, words, pictures and replies'],
-        ['A freelancer by the day', '£326 a day on average', 'Someone experienced for a set piece of work, such as a month of posts', 'Brief them, check the work and usually reply to customers'],
-        ['A monthly package', '£350 to £1,500 a month before any VAT in the examples below, and some start at £99', 'Posts written and scheduled for you', 'Approve posts, send photos and answer enquiries unless it’s included'],
-        ['A full-time employee', '£25,000 to £50,000 a year, plus National Insurance and pension', 'Someone who knows your business and can react the same day', 'Manage them, and cover holidays'],
+        ['Do it yourself', 'Free | Plus your time. Two hours a week is about £110 a month at the National Living Wage', 'Full control, with free tools such as Meta Business Suite', 'Everything'],
+        ['A scheduling tool', `Free, or up to about ${inPounds('$', 69)} a month | With VAT, for the smallest paid plans we compared. Some only show a yearly price`, 'A calendar that posts for you at the times you choose', 'Ideas, words, pictures and replies'],
+        ['A freelancer by the day', '£326 a day | On average', 'Someone experienced for a set piece of work, such as a month of posts', 'Brief them, check the work and usually reply to customers'],
+        ['A monthly package', '£350 to £1,500 a month | Before any VAT, in the examples below. Some start at £99', 'Posts written and scheduled for you', 'Approve posts, send photos and answer enquiries unless it’s included'],
+        ['A full-time employee', '£25,000 to £50,000 a year | Plus National Insurance and pension', 'Someone who knows your business and can react the same day', 'Manage them, and cover holidays'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [
         ['National Living Wage and employer rates, 2026 to 2027 (GOV.UK)', 'https://www.gov.uk/guidance/rates-and-thresholds-for-employers-2026-to-2027'],
@@ -387,7 +388,7 @@ function costPage(esc, { hubPath, price }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>Kanosena is a scheduling tool at ${esc(price)} a month. You write your own posts and we send them out when you’ve told us to. We don’t manage your accounts or reply to customers for you, so if that’s what you need, a person is the better choice.</p>
+      <p>Kanosena is a scheduling tool ${allPlans ? 'that costs from' : 'at'} ${esc(price)} a month. You write your own posts and we send them out when you’ve told us to. We don’t manage your accounts or reply to customers for you, so if that’s what you need, a person is the better choice.</p>
       <p>You can <a href="/#try">try the calendar demo</a> without signing up, or see <a href="/#pricing">what’s included and how the trial works</a>.</p>
       </div>
     </div>
@@ -401,7 +402,7 @@ function costPage(esc, { hubPath, price }) {
   };
 }
 
-function aiToolsPage(esc, { hubPath, price }) {
+function aiToolsPage(esc, { hubPath, price, allPlans }) {
   return {
     path: AI_TOOLS_PATH,
     name: 'AI social media tools with UK prices',
@@ -503,7 +504,7 @@ function aiToolsPage(esc, { hubPath, price }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-        <p>Kanosena is a calendar for posts you write yourself, at ${esc(price)} a month. It doesn’t write posts for new accounts. If you want a tool to come up with the words, one of the others here is a better choice.</p>
+        <p>Kanosena is a calendar for posts you write yourself, ${allPlans ? 'from' : 'at'} ${esc(price)} a month. It doesn’t write posts for new accounts. If you want a tool to come up with the words, one of the others here is a better choice.</p>
         <p>It suits you if you already know what to say, or draft it with a chatbot, and want it to go out on time. You can <a href="/#try">try the calendar demo</a> without signing up, or see <a href="/#pricing">what’s included and how the trial works</a>.</p>
       </div>
     </div>

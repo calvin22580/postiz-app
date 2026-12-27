@@ -25,7 +25,7 @@ const works = `Facebook Pages and Instagram professional accounts work with Kano
 const blanks = (esc, text) => esc(text).replace(/\[[^\]]+\]/g, '<mark>$&</mark>');
 // The example post whose photo says most about the work, counted from 0. The rest use their first.
 const COVERS = {
-  'restaurants-and-cafes': 2, 'law-firms': 1, banks: 2, architects: 1, 'gyms-and-studios': 1, 'pet-businesses': 2, 'bnbs-and-holiday-lets': 1, garages: 1,
+  'restaurants-and-cafes': 2, 'law-firms': 1, banks: 2, architects: 1, 'gyms-and-studios': 1, 'pet-businesses': 2, 'bnbs-and-holiday-lets': 1,
   builders: 2, vets: 1, opticians: 1, tutors: 1, 'car-dealers': 1, 'driving-instructors': 1, 'aesthetic-clinics': 2, audiologists: 1, 'solar-and-heat-pump-installers': 1,
   'visitor-attractions': 1, 'childrens-classes': 2, 'travel-agents': 2, 'kitchen-and-bathroom-showrooms': 2, 'bed-and-furniture-shops': 1, 'hauliers-and-couriers': 1,
 };
@@ -57,6 +57,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
       <h1>Social media for <em>${plural}</em></h1>
       <p class="lede">${esc(t.lede)}</p>
       <p class="start"><a class="btn" href="/?example=${t.slug}#try">Try these posts in the calendar</a> <a href="#fill-in">Copy a post</a></p>
+      <p class="small">A free guide from Kanosena, the calendar that posts for you at the times you pick.</p>
     </div>
     <div class="panel posts" id="example">
       ${posts.slice(0, 2).map(one => example(one)).join('\n      ')}
@@ -92,6 +93,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
             <dl><dt>Photo</dt><dd>${esc(photo)}</dd><dt>When</dt><dd>${esc(when)}</dd><dt>Check</dt><dd>${esc(check)}</dd></dl>
           </li>`).join('\n          ')}
         </ul>
+        <button class="btn-line" id="every">Show all ${page.drafts.length} posts</button>
       </div>
     </section>
     <p class="wrap more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">${more}</a></p>
@@ -190,7 +192,11 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
   // What the bar under the header has room for.
   const brief = { 'Food, shops and beauty': 'Food and shops', 'Home and property': 'Property', 'Professional services and industry': 'Professional', 'Health, care and pets': 'Health and pets', 'Leisure and events': 'Leisure', 'Cars and driving': 'Cars', 'Childcare, education and charities': 'Children and charities' };
   const id = (group) => group.toLowerCase().replace(/[^a-z]+/g, '-');
-  const wall = ['restaurants-and-cafes', 'builders', 'vets', 'law-firms'].map(slug => trades.find(trade => trade.slug === slug));
+  // The top shows what is inside a guide: a post to copy, a time to start and a rule.
+  const shown = trades.find(({ slug }) => slug === 'restaurants-and-cafes');
+  const [title, words] = industries[shown.slug].drafts[0];
+  const [busy, , start] = industries[shown.slug].dates[0];
+  const [rule] = shown.rules;
   return `<main id="main">
   <div class="hero side">
     <div class="top">
@@ -204,9 +210,18 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
         <a id="best" class="btn" hidden></a>
       </div>
     </div>
-    <ul class="panel posts wall">
-      ${wall.map(({ slug, name }) => `<li><a href="${HUB_PATH}${slug}/">${tile(photoOf(slug)).replace(' loading="lazy"', '')}<span>${esc(name)}</span></a></li>`).join('\n      ')}
-    </ul>
+    <div class="panel inside">
+      <div class="card">
+        <p class="from">${tile(photoOf(shown.slug)).replace(' loading="lazy"', '')}<span>From the guide for<b>${esc(shown.name)}</b></span></p>
+        <h2>${esc(title)}</h2>
+        <blockquote>${blanks(esc, words)}</blockquote>
+        <dl>
+          <div><dt>Start posting for ${esc(busy)}</dt><dd><mark>${esc(start)}</mark></dd></div>
+          <div><dt>The rule to know</dt><dd>${esc(rule.h)}</dd></div>
+        </dl>
+        <a href="${HUB_PATH}${shown.slug}/">Open this guide</a>
+      </div>
+    </div>
   </div>
 
   <nav class="jump" aria-label="Kinds of work"><div class="wrap">

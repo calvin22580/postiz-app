@@ -2,9 +2,12 @@
 .note{display:block;margin:0;padding:22px 26px 28px;font-size:18px;color:inherit}
 .note h2{font-size:24px;letter-spacing:-.025em}
 .note p{margin-top:10px}
-.single>.photo{aspect-ratio:2/1;object-position:50% 80%}
+.single>.photo{aspect-ratio:2/1;object-position:50% 60%}
 .review{min-width:0;padding:clamp(20px,3vw,40px);border-radius:20px;background:#fff;box-shadow:var(--card)}
 .review h2{font-size:30px}
+.review .by{margin:0;padding:0 0 18px;color:inherit}
+.review .by img{margin-left:auto;border-radius:6px}
+.review noscript{display:block;margin-bottom:24px}
 .review button{min-height:44px}
 .review button:disabled{opacity:.65;cursor:default}
 .link{padding:6px 10px;font-weight:600;text-decoration:underline;text-underline-offset:4px}

@@ -21,7 +21,7 @@
 <meta property="og:image:height" content="512">
 <meta property="og:image:alt" content="Kanosena">
 <meta name="twitter:card" content="summary">
-<meta name="theme-color" content="#FFFFFF">
+<meta name="theme-color" content="#121212">
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/look.css">
@@ -43,7 +43,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-23",
+   "dateModified": "2026-12-27",
    "breadcrumb": {
     "@id": "https://kanosena.com/updates/#breadcrumb"
    }
@@ -77,19 +77,19 @@
     <a class="brand" href="/" aria-label="Kanosena home"><svg viewBox="0 0 100 100" aria-hidden="true"><g transform="rotate(-6 50 50)"><rect x="8" y="14" width="84" height="72" rx="17" fill="#FFE15A" stroke="#121212" stroke-width="5"/><path fill="#121212" transform="translate(-10 -9) scale(.11)" d="M324 305h108v191l173-191h150L556 520l209 253H617L466 587l-34 35v151H324z"/></g></svg><span>Kanosena</span></a>
     <nav class="wide" aria-label="Main">
       <a href="/#how">How it works</a>
-      <a href="/social-media-for/">Guides</a>
+      <a href="/social-media-for/">Industries</a>
       <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
     </nav>
     <nav aria-label="Access">
       <a class="login" href="https://app.kanosena.com/auth/login">Log in</a>
       <a class="btn btn-butter" href="/#pricing">Free trial</a>
-      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button class="menu-toggle" popovertarget="menu" aria-label="Menu"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18M3 17h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="close" d="M5 5l14 14M19 5L5 19" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </nav>
     <nav popover id="menu" aria-label="Explore">
       <a href="/#how">How it works</a>
       <a href="/#try">Try the calendar</a>
-      <a href="/social-media-for/">Guides</a>
+      <a href="/social-media-for/">Industries</a>
       <a href="/#pricing">Price</a>
       <a href="/#questions">Questions</a>
       <a href="https://app.kanosena.com/auth/login">Log in</a>
@@ -98,29 +98,35 @@
 </header>
 
 <main id="main">
-  <div class="hero side">
-    <div class="top">
+  <div class="hero">
+    <div class="wrap">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><span aria-current="page">Updates</span></li></ol></nav>
       <h1>What’s <span class="hl">new</span></h1>
       <p class="lede">We add a note here whenever something changes that matters to the businesses we work with.</p>
     </div>
-    <div class="panel"><ul class="answers latest"><li><a href="#u-2026-12-23"><time datetime="2026-12-23">23/12/2026</time><b>Guides for 49 trades and professions</b></a></li><li><a href="#u-2026-12-23-channels"><time datetime="2026-12-23">23/12/2026</time><b>Bluesky, WordPress and Listmonk are open</b></a></li></ul></div>
   </div>
 
   <section id="updates">
     <div class="wrap">
       <ol class="updates">
+        <li id="u-2026-12-26">
+          <time datetime="2026-12-26">26/12/2026</time>
+          <div><h2>Bigger plans, and room for your team</h2>
+          <p>You can now pick from four plans, for up to 5, 10, 30 or 100 connected channels, and pay by the month or by the year. On Team, Pro and Ultimate you can invite the people you work with to share your calendar. <a href="/#pricing">See the plans and prices</a>.</p></div>
+          
+        </li>
         <li id="u-2026-12-23">
           <time datetime="2026-12-23">23/12/2026</time>
           <div><h2>Guides for 49 trades and professions</h2>
-          <p>Our free <a href="/social-media-for/">social media guides</a> now cover 49 kinds of work, from pubs and garages to law firms and banks. You’ll find posts to copy, times of year to plan for and advertising rules to know. The website has a new look too, and you can <a href="/#try">try the calendar</a> with example posts for 18 kinds of business.</p></div>
-          <img class="photo" src="/photos/surveyors-2.webp" width="840" height="600" loading="lazy" alt="">
+          <p>Our free <a href="/social-media-for/">social media guides</a> now cover 49 kinds of work, from pubs and garages to law firms and banks. You’ll find posts to copy, times of year to plan for and advertising rules to know. The website has a new look too, and you can <a href="/#try">try the calendar</a> with example posts for 18 kinds of business.</p>
+          <p class="shots"><img src="/photos/tools.webp" width="840" height="600" alt=""><img src="/photos/chambers.webp" width="840" height="600" alt=""><img src="/photos/evening.webp" width="840" height="600" alt=""></p></div>
+          
         </li>
         <li id="u-2026-12-23-channels">
           <time datetime="2026-12-23">23/12/2026</time>
           <div><h2>Bluesky, WordPress and Listmonk are open</h2>
-          <p>Businesses we work with can now connect their Bluesky account, their own WordPress site or their own Listmonk email server, and Kanosena publishes the posts, articles and email campaigns they approve. WordPress articles and Listmonk emails are ones you write yourself: our weekly drafts don’t include them. See <a href="/connected-accounts/">what we do with each account you connect</a>.</p></div>
-          <p class="icons"><img src="/platforms/bluesky.png" width="56" height="56" loading="lazy" alt=""><img src="/platforms/wordpress.png" width="56" height="56" loading="lazy" alt=""><img src="/platforms/listmonk.png" width="56" height="56" loading="lazy" alt=""></p>
+          <p>Businesses we work with can now connect their Bluesky account, their own WordPress site or their own Listmonk email server, and Kanosena publishes the posts, articles and email campaigns they approve. WordPress articles and Listmonk emails are ones you write yourself: our weekly drafts don’t include them.</p></div>
+          <p class="icons"><img src="/platforms/large/bluesky.png" width="48" height="48" loading="lazy" alt=""><img src="/platforms/large/wordpress.png" width="48" height="48" loading="lazy" alt=""><img src="/platforms/large/listmonk.png" width="48" height="48" loading="lazy" alt=""></p>
         </li>
         <li id="u-2026-12-12">
           <time datetime="2026-12-12">12/12/2026</time>
@@ -131,32 +137,32 @@
         <li id="u-2026-12-11">
           <time datetime="2026-12-11">11/12/2026</time>
           <div><h2>Discord is open</h2>
-          <p>Businesses we work with can now add the Kanosena bot to their Discord server, and Kanosena publishes the posts they approve to the channel they choose. The bot doesn’t read the messages in your server. As with X and Tumblr, the posts we write each week don’t include Discord yet, so Discord posts are the ones you write or schedule yourself. See <a href="/connected-accounts/">what we do with each account you connect</a>.</p></div>
-          <p class="icons"><img src="/platforms/discord.png" width="56" height="56" loading="lazy" alt=""></p>
+          <p>Businesses we work with can now add the Kanosena bot to their Discord server, and Kanosena publishes the posts they approve to the channel they choose. The bot doesn’t read the messages in your server. You write Discord posts yourself and schedule them in your calendar.</p></div>
+          <p class="icons"><img src="/platforms/large/discord.png" width="48" height="48" loading="lazy" alt=""></p>
         </li>
         <li id="u-2026-12-11-tumblr">
           <time datetime="2026-12-11">11/12/2026</time>
           <div><h2>Tumblr is open</h2>
-          <p>Businesses we work with can now connect their Tumblr blog, and Kanosena publishes the posts they approve there. As with X, the posts we write each week don’t include Tumblr yet, so Tumblr posts are the ones you write or schedule yourself. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr. See <a href="/connected-accounts/">what we do with each account you connect</a>.</p></div>
-          <p class="icons"><img src="/platforms/tumblr.png" width="56" height="56" loading="lazy" alt=""></p>
+          <p>Businesses we work with can now connect their Tumblr blog, and Kanosena publishes the posts they approve there. You write Tumblr posts yourself and schedule them in your calendar. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr.</p></div>
+          <p class="icons"><img src="/platforms/large/tumblr.png" width="48" height="48" loading="lazy" alt=""></p>
         </li>
         <li id="u-2026-12-11-x">
           <time datetime="2026-12-11">11/12/2026</time>
           <div><h2>X is open</h2>
-          <p>From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. The posts we write each week don’t include X yet, so X posts are the ones you write or schedule yourself in your calendar. New accounts can’t connect X. See <a href="/connected-accounts/">what we do with each account you connect</a>.</p></div>
+          <p>From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. You write X posts yourself and schedule them in your calendar. New accounts can’t connect X.</p></div>
           
         </li>
         <li id="u-2026-12-10">
           <time datetime="2026-12-10">10/12/2026</time>
           <div><h2>Facebook and Instagram are open</h2>
-          <p>Meta approved Kanosena’s app in its App Review on 09/12/2026, and from today every business we work with can connect its Facebook Page and Instagram professional account. Kanosena publishes the posts you approve and shows you how they did. See <a href="/connected-accounts/">what we do with each account you connect</a>.</p></div>
-          <p class="icons"><img src="/platforms/facebook.png" width="56" height="56" loading="lazy" alt=""><img src="/platforms/instagram.png" width="56" height="56" loading="lazy" alt=""></p>
+          <p>Meta approved Kanosena’s app in its App Review on 09/12/2026, and from today every business we work with can connect its Facebook Page and Instagram professional account. Kanosena publishes the posts you approve and shows you how they did.</p></div>
+          <p class="icons"><img src="/platforms/large/facebook.png" width="48" height="48" loading="lazy" alt=""><img src="/platforms/large/instagram.png" width="48" height="48" loading="lazy" alt=""></p>
         </li>
         <li id="u-2026-11-27">
           <time datetime="2026-11-27">27/11/2026</time>
           <div><h2>Free guides for six trades</h2>
           <p>We have published <a href="/social-media-for/">guides for restaurants and cafés, hair and beauty salons, tradespeople, estate agents, accountants and dental practices</a>: what to post, the UK dates worth planning around, and the advertising rules that apply, each with a link to its source.</p></div>
-          <img class="photo" src="/photos/hair.webp" width="840" height="600" loading="lazy" alt="">
+          
         </li>
         <li id="u-2026-11-20">
           <time datetime="2026-11-20">20/11/2026</time>
@@ -165,7 +171,7 @@
           
         </li>
       </ol>
-      <p class="fine">These are historical announcements, so some details have changed. See <a href="/connected-accounts/#now">which accounts you can connect now</a> and <a href="/#pricing">the current price and trial</a>.</p>
+      <p class="fine">These are historical announcements, so some details have changed. See <a href="/connected-accounts/#now">which accounts you can connect now</a>, <a href="/connected-accounts/">what we do with each one</a> and <a href="/#pricing">the current price and trial</a>.</p>
     </div>
   </section>
 
@@ -179,16 +185,17 @@
   <section class="closing">
     <div class="wrap">
       <div>
-        <h2>Get next month’s posts done today</h2>
+        <h2>Next month’s posts, sorted today</h2>
         <div>
-          <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=updates">Start free trial</a>
-          <p>14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
+          <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=updates">Start a 7-day trial for £0</a>
+          <p>7-day free trial, then from £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
         </div>
       </div>
     </div>
   </section>
 </main>
 
+<aside aria-label="Support"><a class="support" href="mailto:support@kanosena.com"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><span>Email support</span></a></aside>
 <footer>
   <div class="wrap">
     <div class="foot">
@@ -199,7 +206,7 @@
       <nav aria-label="Product"><strong>Product</strong>
         <a href="/#try">Try the calendar</a>
         <a href="/#how">How it works</a>
-        <a href="/social-media-for/">Guides by trade</a>
+        <a href="/social-media-for/">Industries</a>
         <a href="/guides/uk-social-media-calendar/">UK calendar 2027</a>
         <a href="/connected-accounts/">Account eligibility</a>
         <a href="/#pricing">Price and trial</a>

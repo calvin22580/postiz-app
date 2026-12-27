@@ -5,9 +5,10 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, TIMES_PATH, basics, months } from './basics.mjs';
 import { site } from './site';
+import { TRIAL_DAYS } from '../../autumn/catalogue';
 
 // Once sign-up opens. access.spec.ts checks the site before that.
-const root = site('open');
+const root = site('open', 'one');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const html = (path: string) => new DOMParser().parseFromString(read(path + 'index.html'), 'text/html');
 const days = months.flatMap((month) => month.dates);
@@ -95,7 +96,9 @@ it('gives the same dates in the page, the calendar file and the spreadsheet', ()
   const page = html(CALENDAR_PATH);
   expect(Array.from(page.querySelectorAll('#dates dd b'), (el) => el.textContent)).toEqual(days.map((day) => day.name));
   expect(page.querySelectorAll('.hero a[download]')).toHaveLength(2);
-  expect(page.querySelector('form, script:not([type="application/ld+json"])')).toBeNull();
+  expect(page.querySelector('form')).toBeNull();
+  // Its one script only marks the month being read in the menu.
+  expect(Array.from(page.querySelectorAll('script:not([type="application/ld+json"])'), (s) => s.getAttribute('src'))).toEqual(['/marketing.js']);
 
   const ics = read(CALENDAR_PATH + CALENDAR_FILE + '.ics');
   expect(ics.replace(/\r\n/g, '')).not.toMatch(/[\r\n]/);
@@ -120,6 +123,6 @@ it('names the studies it quotes and says who can use Kanosena', () => {
     expect(times.querySelector(`#facebook a[href^="https://${host}/"]`), host).toBeTruthy();
   }
   const pitch = html(SCHEDULE_PATH).querySelector('#kanosena')!.textContent;
-  expect(pitch).toMatch(/14-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page.*You need a card/);
+  expect(pitch).toMatch(new RegExp(`${TRIAL_DAYS}-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page.*You need a card`));
   expect(pitch).toContain('which accounts you can connect');
 });

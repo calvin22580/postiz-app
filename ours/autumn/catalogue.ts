@@ -21,12 +21,14 @@ export const extraCurrencies = (env: NodeJS.ProcessEnv = process.env) => {
   return EXTRA_CURRENCIES.filter((c) => asked.includes(c));
 };
 
-// The free trial starts with a card and charges nothing for 14 days. Then
+// The free trial starts with a card and charges nothing for 7 days. Then
 // Standard is charged automatically, unless it was cancelled first (onEnd
 // 'bill'; decided by Calvin, 22/12/2026). The app asks for this trial in full
 // itself (startTrial in ours/plans/autumn/client.ts), and keeps to one per
 // sign-up address.
-export const TRIAL_DAYS = 14;
+// OURS (2026-12-25): it was 14 days (Calvin, 25/12/2026). A trial that started
+// before this went live keeps its 14: the push must never migrate anyone.
+export const TRIAL_DAYS = 7;
 
 export const STANDARD_CHANNELS = 5;
 // the same finite ceiling the app uses today (scheduler.plans.ts)
@@ -61,6 +63,29 @@ export const standardPlan = (currencies: readonly string[] = []): Plan => ({
   ],
 });
 
+// OURS (2026-12-24): the bigger plans, and all four by the year (Calvin,
+// 24/12/2026: the same prices as upstream's). [name, channels, a month, a year].
+// They differ from Standard only in price and channels. No free trial of their
+// own: Autumn would start one whenever somebody moves to them, so the app asks
+// for the trial itself, for new customers only (startTrial). In Autumn before
+// the app sells them (OURS_BIGGER_PLANS). The old test plans already use the
+// id "pro".
+export const TIERS = [['Standard', STANDARD_CHANNELS, STANDARD_MONTHLY, 278], ['Team', 10, 39, 374], ['Pro', 30, 49, 470], ['Ultimate', 100, 99, 950]] as const;
+export const biggerPlans = (currencies: readonly string[] = []): Plan[] =>
+  TIERS.flatMap(([name, channels, month, year]) =>
+    ([['month', month], ['year', year]] as const)
+      .filter(([interval]) => name !== 'Standard' || interval === 'year')
+      .map(([interval, amount]) => {
+        const { freeTrial: _none, ...shared } = standardPlan();
+        return {
+          ...shared,
+          planId: `${name.toLowerCase()}_${interval}`,
+          name: interval === 'year' ? `${name}, yearly` : name,
+          price: { amount, interval, ...(currencies.length && { additionalCurrencies: currencies.map((currency) => ({ currency, amount })) }) },
+          items: [{ featureId: 'channels', included: channels }, ...shared.items!.slice(1)],
+        } as Plan;
+      }));
+
 // what a push sends without the switch: GBP only
 export const standard = standardPlan();
 
@@ -70,7 +95,7 @@ export const standard = standardPlan();
 // Autumn's setting as it is rather than turning it off.
 export const pushContents = (testSide: boolean, currencies: readonly string[]) => ({
   features: [...features, ...(testSide ? legacyFeatures : [])],
-  plans: [standardPlan(currencies), ...(testSide ? legacyPlans : [])],
+  plans: [standardPlan(currencies), ...biggerPlans(currencies), ...(testSide ? legacyPlans : [])],
   settings: {
     ...(currencies.length > 0 && { multiCurrency: true }),
     // a renewal that goes unpaid stops the plan's features until it is paid,
