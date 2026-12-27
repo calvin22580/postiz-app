@@ -27,7 +27,7 @@ Only the owner (SUPERADMIN) of a workspace that came through the public sign-up 
 | `OURS_FIRST_WEEK_WELCOME` | off | `true` sends the welcome email, through the app's own sender. |
 | `OURS_FIRST_WEEK_REMINDERS` | off | `ses` or `resend`: asks about reminders and sends them through that provider. See "The emails". |
 | `OURS_FIRST_WEEK_QUESTIONS` | off | `true` asks the two questions. |
-| `OURS_FIRST_WEEK_HEARD` | off | `true` also asks "How did you hear about us?", once: after the first post is scheduled, or a day into the trial, and only until day 3. Its words aren't approved yet. Needs `OURS_FIRST_WEEK_QUESTIONS`, and `heardQuestion` published in `legal.defaults.json` first. |
+| `OURS_FIRST_WEEK_HEARD` | off | `true` also asks "How did you hear about us?", once: after the first post is scheduled, or a day into the trial, only until day 3, and not over the First week page. Its words aren't approved yet. Needs `OURS_FIRST_WEEK_QUESTIONS`, and `heardQuestion` published in `legal.defaults.json` first. |
 
 On the live site they are plain vars in `ours/deploy/cloudflare/wrangler.jsonc`, by pull request and a normal deploy. Nothing is set there yet.
 

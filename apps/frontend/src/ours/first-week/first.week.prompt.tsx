@@ -105,8 +105,9 @@ export const FirstWeekPrompt: FC = () => {
         Help
         <span className="sr-only"> (opens in a new tab)</span>
       </a>
-      {/* not over the plan screen, where they may be deciding */}
-      {data.question && path !== '/plan' && <Question key={data.question.key} question={data.question} />}
+      {/* not over the plan screen, where they may be deciding, and how they
+          heard of us not over the guide, where they read that a post is on its way */}
+      {data.question && path !== '/plan' && !(data.question.key === 'heard' && path === '/first-week') && <Question key={data.question.key} question={data.question} />}
     </>
   );
 };

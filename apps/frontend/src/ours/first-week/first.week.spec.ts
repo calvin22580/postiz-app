@@ -143,6 +143,17 @@ describe('on every other screen', () => {
     await screen.findByTestId('first-week-prompt');
     expect(screen.queryByTestId('first-week-question')).toBeNull();
   });
+  it('asks how they heard of us on the other screens, not over the guide', async () => {
+    const question = { key: 'heard', title: 'How did you hear about us?', noteLabel: 'Which business, website or place? (optional)', choices: [], noteLength: 500 };
+    request.mockImplementation(async () => Response.json(overview({ question })));
+    for (const [path, shown] of [['/launches', true], ['/first-week', false]] as const) {
+      state.path = path;
+      show();
+      await screen.findByRole('link', { name: /Help/ });
+      expect(!!screen.queryByTestId('first-week-question')).toBe(shown);
+      cleanup();
+    }
+  });
   it('keeps the question when an answer cannot be saved', async () => {
     const question = { key: 'stay', title: 'Why did you stay?', noteLabel: 'Anything to add? (optional)', choices: [{ key: 'time', label: 'Time' }], noteLength: 500 };
     request.mockImplementation(async (_path: string, init?: RequestInit) =>
