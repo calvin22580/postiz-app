@@ -17,8 +17,11 @@ const dateAndTime = (date: string) => newDayjs(date).format('DD/MM/YYYY [at] HH:
 // What the owner has chosen. The first website and tomorrow morning are only
 // a starting point: nothing is sent until they press the button, which says
 // what it does.
-export const useSiteChoice = (sites: BlogSites, first: SiteWay = 'publish') => {
-  const [picked, setWay] = useState<SiteWay>(first);
+// copy: the owner can choose to copy it in instead. With no website when the
+// post was first shown, that stays chosen if one is connected meanwhile, so
+// the button never turns from "Approve" into "Approve and schedule" by itself.
+export const useSiteChoice = (sites: BlogSites, copy = true) => {
+  const [picked, setWay] = useState<SiteWay>(copy && !sites.channels.length ? 'copy' : 'publish');
   const [channelId, setChannelId] = useState<string | null>(null);
   const [date, setDate] = useState(() => newDayjs().add(1, 'day').hour(9).minute(0).second(0));
   // Kept once shown: if that website goes (disabled in another tab, say), the
@@ -159,14 +162,18 @@ const siteText = (site: BlogSitePost) => {
   }
   switch (site.state) {
     case 'SCHEDULED':
-      return new Date(site.date).getTime() <= Date.now()
+      return site.due
         ? `On its way to ${site.channel}${site.draft ? ', as a draft' : ''}. If your website doesn’t answer, we keep trying for up to an hour and a half.`
         : site.draft
         ? `Goes to ${site.channel} as a draft on ${dateAndTime(site.date)}.`
+        : !site.live
+        ? `Goes to ${site.channel} on ${dateAndTime(site.date)}, but visitors won’t see it yet: that’s how you set it in your calendar.`
         : `Goes live on ${site.channel} on ${dateAndTime(site.date)}.`;
     case 'SENT':
       return site.draft
         ? `Saved on ${site.channel} as a draft. Publish it from there when you’re ready.`
+        : !site.live
+        ? `Sent to ${site.channel}, but visitors can’t see it until you publish it there: that’s how you set it in your calendar.`
         : `Published on ${site.channel}.`;
     case 'FAILED':
       return `This post didn’t reach ${site.channel}, or we couldn’t be sure that it did. Check your website first, then open it in your calendar to see why and try again.`;
@@ -195,7 +202,7 @@ export const SiteStatus: FC<{ site: BlogSitePost }> = ({ site }) => (
     <span className="flex flex-wrap gap-x-[14px]">
       {site.state === 'SENT' && site.url && (
         <a href={site.url} target="_blank" rel="noopener noreferrer" className="underline" data-testid="blog-site-link">
-          {site.draft ? 'Open the draft' : 'See it on your website'}
+          {site.draft ? 'Open the draft' : site.live ? 'See it on your website' : 'Open it on your website'}
         </a>
       )}
       {['SCHEDULED', 'FAILED', 'HELD'].includes(site.state) && (

@@ -632,7 +632,7 @@ describe('sending an approved blog post to the owner’s website (B2)', () => {
       { id: 'fb-1', name: 'Kett Plumbing', providerIdentifier: 'facebook' },
     ]);
     const { sites } = (await service.overview('org-1')) as any;
-    expect(sites.channels).toEqual([{ id: 'wp-1', name: 'Shop site', suffix: null, identifier: 'wordpress' }]);
+    expect(sites.channels).toEqual([{ id: 'wp-1', name: 'Shop site', suffix: null }]);
   });
 
   it('approves and schedules exactly the version the owner saw, in one step', async () => {
@@ -781,6 +781,17 @@ describe('sending an approved blog post to the owner’s website (B2)', () => {
       return ((await service.overview('org-1')) as any).posts[0].site;
     };
     expect(await shown({})).toMatchObject({ state: 'SCHEDULED', channel: 'kettplumbing.example', draft: false, edited: false, url: null });
+    expect(await shown({ publishDate: new Date(Date.now() + 60_000) })).toMatchObject({ due: false, live: true });
+    expect(await shown({ publishDate: new Date(Date.now() - 1000) })).toMatchObject({ state: 'SCHEDULED', due: true });
+    // published once, then scheduled again or put back to drafts in the calendar
+    expect(await shown({ releaseId: '7' })).toMatchObject({ state: 'SCHEDULED', url: null, canSendAgain: false });
+    expect(await shown({ state: 'DRAFT', releaseId: '7' })).toMatchObject({ state: 'HELD', canSendAgain: false });
+    expect(await shown({ state: 'ERROR', releaseId: '7' })).toMatchObject({ state: 'SENT' });
+    expect(await shown({ deletedAt: new Date(), releaseId: '7' })).toMatchObject({ state: 'SENT', canSendAgain: false });
+    // set in the calendar to stay hidden on the website
+    for (const status of ['pending', 'private']) {
+      expect(await shown({ settings: JSON.stringify({ title: 'x', status }) })).toMatchObject({ live: false, draft: false });
+    }
     expect(await shown({ content: '<p>Something else</p>' })).toMatchObject({ edited: true });
     expect(await shown({ settings: '{"title":"Another title","status":"draft"}' })).toMatchObject({ edited: true, draft: true });
     expect(await shown({ state: 'PUBLISHED', releaseId: '7', releaseURL: 'https://kettplumbing.example/boiler' })).toMatchObject({

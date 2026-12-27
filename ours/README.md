@@ -856,11 +856,11 @@ description isn't sent: WordPress has no field of its own for it, only SEO
 plug-ins do, so the card says to copy it. The kinds of website are listed in
 `ours/blog/blog.sites.ts`; Squarespace and GoDaddy stay copy and paste. We
 never ask for an owner's own password, only a WordPress application password.
-A post saved as a draft is announced as that, not as published
+A post saved as a draft, or set in the calendar to stay hidden on the website
+(WordPress's "pending" and "private"), is announced as that, not as published
 (`delivery.notice.ts`).
 
-Costs are logged
-under `blog-post`, `blog-rewrite` and `blog-check`. API: `GET /ours/blog-posts`,
+Costs are logged under `blog-post`, `blog-rewrite` and `blog-check`. API: `GET /ours/blog-posts`,
 `POST /ours/blog-posts/write`, `POST /ours/blog-posts/:id/approve`, `POST /ours/blog-posts/:id/send` (B2),
 `PUT /ours/blog-posts/:id/words`, `POST /ours/blog-posts/:id/reject`,
 `PUT /ours/blog-posts/:id/reject-reason`, `POST /ours/blog-posts/:id/restore`,

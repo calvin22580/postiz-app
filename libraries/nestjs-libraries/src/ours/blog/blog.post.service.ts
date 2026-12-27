@@ -101,6 +101,7 @@ const APPROVED_ELSEWHERE =
   'This post was approved in another tab or window. Reload this page to see where it is.';
 const ALREADY_SENT = 'This post is already in your calendar. Reload this page to see where it is.';
 
+type Channels = Awaited<ReturnType<IntegrationService['getIntegrationsList']>>;
 type SitePosts = Map<string, StoredSitePost & { channel: string; tried: boolean }>;
 
 // where and when the owner chose to send a post
@@ -213,12 +214,12 @@ export class BlogPostService {
       if (failed) await this._planService.releaseStale?.(orgId, 'blogPosts', stale.id);
       posts = await this._blogPostRepository.latest(orgId, SHOWN);
     }
-    const [{ profile }, allowance, sites, sitePosts] = await Promise.all([
+    const [{ profile }, allowance, channels] = await Promise.all([
       this._businessProfileService.getProfile(orgId),
       this._planService.allowance(orgId, 'blogPosts'),
-      this.sites(orgId),
-      this.sitePosts(orgId, posts),
+      blogToSiteOn() || posts.some((p) => p.sitePostId) ? this._integrationService.getIntegrationsList(orgId) : [],
     ]);
+    const sitePosts = await this.sitePosts(orgId, posts, channels);
     const profileFacts = profile?.fields ? factsFromProfile(profile.fields as ProfileFields) : [];
     // the answer is offered again only to try once more: when this month's
     // latest post with it failed or was rejected. Once a post told the news,
@@ -240,7 +241,7 @@ export class BlogPostService {
       maxRewrites: MAX_BLOG_REWRITES,
       newsMax: NEWS_MAX,
       news: retryNews,
-      sites,
+      sites: this.sites(channels),
       posts: posts.map((p) => this.present(p, profileFacts, sitePosts)),
     };
   }
@@ -379,11 +380,10 @@ export class BlogPostService {
   }
 
   // B2: the owner's connected websites an approved post can go to.
-  private async sites(orgId: string) {
+  private sites(list: Channels) {
     if (!blogToSiteOn()) {
       return { on: false, kinds: [] as string[], channels: [] };
     }
-    const list = await this._integrationService.getIntegrationsList(orgId);
     const suffixes = channelSuffixes(list.map(namedChannel));
     return {
       on: true,
@@ -394,20 +394,18 @@ export class BlogPostService {
           id: i.id,
           name: i.customName || i.name,
           suffix: suffixes.get(i.id) || null,
-          identifier: i.providerIdentifier,
         })),
     };
   }
 
   // The calendar posts of these blog posts, by calendar post id.
   // tried: the website was asked to take it, so it may be there.
-  private async sitePosts(orgId: string, posts: StoredBlogPost[]): Promise<SitePosts> {
+  private async sitePosts(orgId: string, posts: StoredBlogPost[], list: Channels): Promise<SitePosts> {
     const ids = posts.map((p) => p.sitePostId).filter((id): id is string => !!id);
     if (!ids.length) return new Map();
-    const [rows, sent, list] = await Promise.all([
+    const [rows, sent] = await Promise.all([
       this._blogPostRepository.sitePosts(orgId, ids),
       this._blogPostRepository.sentSitePosts(orgId, ids),
-      this._integrationService.getIntegrationsList(orgId),
     ]);
     const suffixes = channelSuffixes(list.map(namedChannel));
     return new Map(
@@ -435,11 +433,12 @@ export class BlogPostService {
     const found = await this.findPost(orgId, id);
     const waiting = found.status !== OursBlogPostStatus.APPROVED;
     const post = waiting ? await this.waitingPost(orgId, id, input.version) : found;
+    const list = await this._integrationService.getIntegrationsList(orgId);
     if (!waiting) {
       if (input.version !== post.updatedAt.toISOString()) {
         throw changedSinceSeen(post.sitePostId ? ALREADY_SENT : APPROVED_ELSEWHERE);
       }
-      const site = this.presentSite(post, await this.sitePosts(orgId, [post]));
+      const site = this.presentSite(post, await this.sitePosts(orgId, [post], list));
       if (site && !site.canSendAgain) {
         throw new HttpException(ALREADY_SENT, 400);
       }
@@ -457,7 +456,6 @@ export class BlogPostService {
     if (!draft && (!at?.isValid() || at.valueOf() < Date.now() + MIN_LEAD_MS)) {
       throw new HttpException('Choose a time at least five minutes from now.', 400);
     }
-    const list = await this._integrationService.getIntegrationsList(orgId);
     const integration = list.find((i) => i.id === input.integrationId);
     const site = integration && blogSiteFor(integration.providerIdentifier);
     if (!site) {
@@ -564,8 +562,10 @@ export class BlogPostService {
       // shown without what the settings would say
     }
     const chosen = blogSiteFor(post.integration.providerIdentifier)?.read(settings);
-    // on the website, even if its calendar post was deleted since
-    const sent = post.state === 'PUBLISHED' || !!post.releaseId;
+    // on the website, even if its calendar post was deleted since. Scheduled
+    // or put back to drafts again, it still has the release of the first time.
+    const again = !post.deletedAt && (post.state === 'QUEUE' || post.state === 'DRAFT');
+    const sent = post.state === 'PUBLISHED' || (!!post.releaseId && !again);
     // Deleted after it may have reached the website (it was scheduled again,
     // or we never heard back): never offered again, or it could be there twice
     if (!sent && post.deletedAt && (post.tried || post.state === 'ERROR')) {
@@ -587,7 +587,11 @@ export class BlogPostService {
       channelOff: !sent && (post.integration.disabled || post.integration.refreshNeeded),
       // saved on the website as a draft, not published
       draft: !!chosen?.draft,
+      // where visitors can see it, unless the owner chose otherwise in the calendar
+      live: chosen?.live ?? true,
       date: post.publishDate,
+      // its time has come: worked out here, so the card changes when it does
+      due: post.publishDate.getTime() <= Date.now(),
       url: sent && /^https?:\/\//i.test(post.releaseURL || '') ? post.releaseURL : null,
       // the owner changed the words in the calendar after approving them
       edited:

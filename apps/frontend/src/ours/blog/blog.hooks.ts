@@ -15,7 +15,11 @@ export type BlogSitePost =
       channelOff: boolean;
       // saved on the website as a draft, not published
       draft: boolean;
+      // false with draft false: sent, but kept from visitors on the website
+      live: boolean;
       date: string;
+      // its time has come, and it is on its way
+      due: boolean;
       url: string | null;
       // changed in the calendar after it was approved
       edited: boolean;
@@ -27,7 +31,7 @@ export interface BlogSites {
   on: boolean;
   // the kinds of website we can send to, by name
   kinds: string[];
-  channels: { id: string; name: string; suffix: string | null; identifier: string }[];
+  channels: { id: string; name: string; suffix: string | null }[];
 }
 
 export interface BlogPost {

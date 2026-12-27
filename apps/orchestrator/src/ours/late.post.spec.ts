@@ -186,6 +186,8 @@ describe('a notice', () => {
       subject: 'Your post has been saved as a draft on WordPress',
       message: 'Your post has been saved as a draft on WordPress at https://kett.example/?p=1',
     });
+    // set in the calendar to stay hidden there
+    expect((await told('wordpress', '{"status":"private"}')).subject).toBe('Your post has been sent, but visitors can’t see it yet, on WordPress');
     for (const [identifier, settings] of [['wordpress', '{"status":"publish"}'], ['wordpress', 'not json'], ['example', '{"status":"draft"}']])
       expect(await told(identifier, settings)).toMatchObject({ subject: 'Your post has been published on WordPress' });
   });

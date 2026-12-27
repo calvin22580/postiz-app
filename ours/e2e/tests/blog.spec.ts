@@ -118,7 +118,7 @@ test('writes a blog post from the profile and the owner’s news, and copies it 
     const { posts } = await overview();
     expect(posts).toHaveLength(1);
     expect(posts[0].status).toBe('APPROVED');
-    const { version, id } = (await overview()).posts[0];
+    const { version, id } = posts[0];
     const approve = (post: string, data: object) =>
       page.request.post(`${BACKEND}/ours/blog-posts/${post}/approve`, { headers: { auth, 'content-type': 'application/json' }, data });
     const again = await approve(id, { version });

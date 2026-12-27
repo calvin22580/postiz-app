@@ -9,7 +9,9 @@ export interface BlogSite {
   // the channel's own settings for this post; draft: saved there, not published
   settings: (title: string, draft: boolean) => Record<string, unknown>;
   // the same, read back from the calendar post
-  read: (settings: Record<string, unknown>) => { title: string; draft: boolean };
+  // live: visitors can see it. Neither: the owner chose something else in the
+  // calendar (WordPress's "pending" or "private")
+  read: (settings: Record<string, unknown>) => { title: string; draft: boolean; live: boolean };
 }
 
 export const BLOG_SITES: BlogSite[] = [
@@ -18,7 +20,12 @@ export const BLOG_SITES: BlogSite[] = [
     label: 'WordPress',
     // "posts" is WordPress's own name for blog posts, on every site
     settings: (title, draft) => ({ title, type: 'posts', status: draft ? 'draft' : 'publish' }),
-    read: (settings) => ({ title: String(settings.title ?? ''), draft: settings.status === 'draft' }),
+    // its provider publishes when there's no status
+    read: (settings) => ({
+      title: String(settings.title ?? ''),
+      draft: settings.status === 'draft',
+      live: (settings.status || 'publish') === 'publish',
+    }),
   },
 ];
 

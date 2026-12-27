@@ -29,10 +29,11 @@ export function nameThePost(message: string, content?: string | null) {
 }
 
 // OURS (2026-12-25): the workflows say "published" for every post that went
-// out, also one the owner asked to be saved on their website as a draft.
+// out, also one the owner asked to be saved on their website as a draft, or
+// kept from visitors there.
 const PUBLISHED = /^Your post has been published on /;
-export function draftNotice(subject: string, message: string) {
-  const saved = 'Your post has been saved as a draft on ';
+export function unpublishedNotice(subject: string, message: string, draft: boolean) {
+  const saved = draft ? 'Your post has been saved as a draft on ' : 'Your post has been sent, but visitors can’t see it yet, on ';
   return { subject: subject.replace(PUBLISHED, saved), message: message.replace(PUBLISHED, saved) };
 }
 
@@ -48,7 +49,8 @@ export async function runNotice(db: PrismaClient, organizationId: string, subjec
     });
     if (type === 'success') {
       const site = post && blogSiteFor(post.integration.providerIdentifier);
-      return site?.read(JSON.parse(post.settings || '{}')).draft ? draftNotice(subject, message) : notice;
+      const chosen = site?.read(JSON.parse(post.settings || '{}'));
+      return chosen && !chosen.live ? unpublishedNotice(subject, message, chosen.draft) : notice;
     }
     return post ? { ...notice, message: nameThePost(notice.message, post.content) } : notice;
   } catch {

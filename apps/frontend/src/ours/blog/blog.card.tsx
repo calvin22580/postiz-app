@@ -138,7 +138,12 @@ const TitleBlock: FC<{ post: BlogPost }> = ({ post }) => (
 
 type Mode = 'view' | 'edit' | 'rewrite';
 
-const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = ({ post, data, onChanged }) => {
+const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void; onApproved: () => void }> = ({
+  post,
+  data,
+  onChanged,
+  onApproved,
+}) => {
   const fetch = useFetch();
   const [mode, setMode] = useState<Mode>('view');
   const [expanded, setExpanded] = useState(false);
@@ -168,8 +173,8 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
   };
 
   // the version on the screen, so nothing is approved unseen
-  const approve = () =>
-    site.way === 'copy'
+  const approve = async () => {
+    const approved = await (site.way === 'copy'
       ? act(
           'approve',
           'approve',
@@ -181,7 +186,9 @@ const WaitingPost: FC<{ post: BlogPost; data: Ready; onChanged: () => void }> = 
           'send',
           { method: 'POST', body: JSON.stringify({ version: post.version, ...site.body }) },
           'We couldn’t send this post to your website. Please try again.'
-        );
+        ));
+    if (approved) onApproved();
+  };
 
   const blocks = blogBlocks(post.body).length;
 
@@ -464,7 +471,7 @@ const SendApproved: FC<{ post: BlogPost; sites: BlogSites; onChanged: () => void
   onSent,
 }) => {
   const fetch = useFetch();
-  const site = useSiteChoice(sites);
+  const site = useSiteChoice(sites, false);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -518,7 +525,17 @@ const SendApproved: FC<{ post: BlogPost; sites: BlogSites; onChanged: () => void
   );
 };
 
-const ApprovedPost: FC<{ post: BlogPost; sites: BlogSites; onChanged: () => void }> = ({ post, sites, onChanged }) => {
+const ApprovedPost: FC<{ post: BlogPost; sites: BlogSites; onChanged: () => void; justApproved?: boolean }> = ({
+  post,
+  sites,
+  onChanged,
+  justApproved,
+}) => {
+  // the Approve button has gone, so the keyboard goes on from here
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (justApproved) card.current?.focus({ preventScroll: true });
+  }, [justApproved]);
   const status = useRef<HTMLDivElement>(null);
   // after sending, the picker goes: the keyboard goes on from where the post is
   const [sent, setSent] = useState(false);
@@ -531,7 +548,7 @@ const ApprovedPost: FC<{ post: BlogPost; sites: BlogSites; onChanged: () => void
   }, [sent, state]);
   const [expanded, setExpanded] = useState(false);
   return (
-    <article className="flex flex-col gap-[14px]" data-testid="blog-post" data-status={post.status}>
+    <article ref={card} tabIndex={-1} className="flex flex-col gap-[14px] outline-none" data-testid="blog-post" data-status={post.status}>
       <div className="flex items-center justify-between gap-[12px] flex-wrap">
         <span className="text-[13px] text-textItemBlur">
           {post.words.toLocaleString('en-GB')} words{post.approvedAt ? ` · Approved on ${day(post.approvedAt)}` : ''}
@@ -696,6 +713,7 @@ const WriteForm: FC<{ data: Ready; onChanged: (next: BlogOverview) => void; agai
 
 export const BlogPostsPanel: FC = () => {
   const { data, mutate } = useBlogPosts();
+  const [approved, setApproved] = useState<string | null>(null);
   if (!data?.on) return null;
 
   const [latest, ...earlier] = data.posts;
@@ -729,7 +747,7 @@ export const BlogPostsPanel: FC = () => {
           </div>
         </div>
       ) : open ? (
-        <WaitingPost key={open.id} post={open} data={data} onChanged={() => mutate()} />
+        <WaitingPost key={open.id} post={open} data={data} onChanged={() => mutate()} onApproved={() => setApproved(open.id)} />
       ) : (
         <>
           {latest?.status === 'FAILED' && (
@@ -737,7 +755,15 @@ export const BlogPostsPanel: FC = () => {
               <Notice>{latest.errorMessage || 'Something went wrong while writing your blog post.'}</Notice>
             </div>
           )}
-          {latest?.status === 'APPROVED' && <ApprovedPost key={latest.id} post={latest} sites={data.sites} onChanged={() => mutate()} />}
+          {latest?.status === 'APPROVED' && (
+            <ApprovedPost
+              key={latest.id}
+              post={latest}
+              sites={data.sites}
+              onChanged={() => mutate()}
+              justApproved={approved === latest.id}
+            />
+          )}
           {latest?.status === 'REJECTED' && <RejectedPost post={latest} onChanged={() => mutate()} />}
           <WriteForm data={data} again={!!latest} onChanged={(next) => mutate(next, { revalidate: false })} />
         </>

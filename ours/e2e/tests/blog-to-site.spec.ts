@@ -104,6 +104,8 @@ test('publishes the approved version on its date, and only the version the owner
     const status = page.getByTestId('blog-site-status');
     await expect(status).toHaveAttribute('data-state', 'SCHEDULED');
     await expect(status).toContainText('Goes live on');
+    // the button they pressed has gone: the keyboard goes on from the post
+    await expect(page.getByTestId('blog-post')).toBeFocused();
     await expect(page.getByTestId('blog-send-open')).toHaveCount(0);
     await page.getByTestId('blog-panel').screenshot({ path: 'test-results/blog-site-scheduled.png' });
     const [scheduled, ...others] = await calendarPosts(title);
