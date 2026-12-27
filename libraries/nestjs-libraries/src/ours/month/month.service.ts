@@ -58,6 +58,7 @@ import {
   pieceKey,
   timeOfPost,
   timesFor,
+  trialApprovesTo,
   VIDEO_KEY,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { VideoNotReady } from '@gitroom/nestjs-libraries/ours/month/month.media.service';
@@ -852,6 +853,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
 
   private async present(orgId: string, month: StoredMonth, months: StoredMonth[]) {
     const { captions, status, errorMessage, demo, minLeadMs } = await this.posts(orgId, month);
+    const inTrial = (await this._planService.current(orgId)).status === 'trial';
     const plan = planOf(month);
     const doubts = (month.doubts || []) as unknown as MonthProblem[];
     const about = (...keys: string[]) => doubts.filter((d) => keys.includes(d.key)).map((d) => doubtForOwner(d.problem));
@@ -865,6 +867,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       demo,
       droppedCount: month.droppedCount,
       minLeadMs,
+      // the last day that can be approved in a free trial, or null
+      approveTo: inTrial ? trialApprovesTo(month.monthStart) : null,
       // what we couldn't use yet, and the one thing each is waiting for
       held: plan?.held || [],
       questions: plan?.questions || [],

@@ -224,6 +224,13 @@ describe('starting a month', () => {
     expect(repo.claimMonth).toHaveBeenCalledOnce();
   });
 
+  it('says which week of a month can be approved in a free trial', async () => {
+    const { service, plans } = makeService([row()]);
+    expect((await service.getMonth('org-1')).month).toMatchObject({ monthStart: '2027-01-11', approveTo: null });
+    plans.current.mockResolvedValue({ status: 'trial' });
+    expect((await service.getMonth('org-1')).month).toMatchObject({ approveTo: '2027-01-17' });
+  });
+
   it('starts nothing that could take one customer over their spending limit', async () => {
     const { service, repo, usages } = makeService();
     vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);

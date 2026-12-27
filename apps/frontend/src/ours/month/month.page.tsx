@@ -219,7 +219,10 @@ const MonthPosts: FC<{
   const shown = month.ideas.filter((idea) => idea.posts.length);
   const kept = shown.filter((idea) => idea.posts.some((p) => p.status !== 'REJECTED'));
   const turnedDown = shown.filter((idea) => !kept.includes(idea));
-  const waiting = kept.filter((idea) => waitingIn(idea).length);
+  const allWaiting = kept.filter((idea) => waitingIn(idea).length);
+  // in a free trial, the ideas after the first week wait for the paid plan
+  const waiting = allWaiting.filter((idea) => !month.approveTo || idea.date <= month.approveTo);
+  const forPaidPlan = allWaiting.length - waiting.length;
   const unsure = waiting.filter((idea) => doubtsOf(idea).length && !saidRight(idea));
   const ready = waiting.filter((idea) => !unsure.includes(idea)).flatMap(waitingIn);
   const offCalendar = kept.filter((idea) => idea.posts.some(isOffCalendar));
@@ -279,6 +282,12 @@ const MonthPosts: FC<{
           {month.doubts.map((doubt) => <p key={doubt}>{doubt}</p>)}
         </Notice>
       )}
+      {month.approveTo && forPaidPlan > 0 && (
+        <Notice tone="demo" testId="month-trial">
+          Your whole month is written. In your free trial you can approve the first week, up to {shortDay(month.approveTo)}. The rest waits here, and you
+          can approve it once your paid plan has started.
+        </Notice>
+      )}
       <MonthAtAGlance month={month} brandVersion={review.brandVersion} />
       <NewsPanel month={month} org={org} now={now} onShowMonth={onShowMonth} frozen={batch.busy || batch.reloadFailed} onChanged={onChanged} onSwitched={onSwitched} />
       {availability.error && (
@@ -290,7 +299,7 @@ const MonthPosts: FC<{
         </Notice>
       )}
       {channelsFirst && where}
-      <QuickCheck ideas={waiting} />
+      <QuickCheck ideas={allWaiting} />
       {askedAbout.length > 0 && (
         <section className="flex flex-col gap-[12px]" data-testid="month-unsure">
           <h2 className="text-[18px] font-[600]">
@@ -329,7 +338,7 @@ const MonthPosts: FC<{
           {waiting.length
             ? [approved > 0 && `${approved} approved`, ready.length > 0 && `${ready.length} ready`].filter(Boolean).join(' · ')
             : approved
-              ? `That’s your month. ${count(approved, 'post')} approved.`
+              ? `${forPaidPlan ? 'That’s your first week' : 'That’s your month'}. ${count(approved, 'post')} approved.`
               : 'Nothing is waiting for you.'}
           {unsure.length > 0 && (
             <>

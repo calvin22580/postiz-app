@@ -281,6 +281,10 @@ export const dateOfDay = (from: string, day: number) =>
 // doesn't cost a day.
 export const dayOfDate = (from: string, date: string) => dayjs(date).diff(dayjs(from), 'day');
 
+// In a free trial that comes with a month, the owner can approve its first
+// week. The rest is written and waits for the paid plan.
+export const trialApprovesTo = (monthStart: string) => dateOfDay(monthStart, 6);
+
 // A number for one business and one choice, the same every time it is asked.
 // Pages written by the same hand give themselves away side by side, so what
 // can differ from one business to the next is picked by this.

@@ -10,7 +10,7 @@ import { CaptionPlatform } from '@gitroom/nestjs-libraries/ours/captions/caption
 import { BrandKitRepository } from '@gitroom/nestjs-libraries/ours/graphics/brand.kit.repository';
 import { DEFAULT_BRAND_COLOUR, GRAPHIC_SIZES } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { MonthRepository } from '@gitroom/nestjs-libraries/ours/month/month.repository';
-import { cardsOf, Month, MonthIdea } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { cardsOf, Month, MonthIdea, trialApprovesTo } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { drawCard, flatten, ideaPicture, MediaInput, mediaOf, VIDEO_SIZE } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import { ideaVideo } from '@gitroom/nestjs-libraries/ours/month/month.video';
@@ -59,6 +59,12 @@ export class MonthMediaService {
     const ideas = ((await this._monthRepository.getMonth(orgId, monthId))?.plan as unknown as Month | null)?.ideas || [];
     const photos = await this._photoService.chosen(orgId, photosIn(ideas));
     return new Map(ideas.map((idea) => [idea.id, photoStamp(idea, photos)]));
+  }
+
+  // The last day whose posts can be approved in a free trial.
+  async trialApprovesTo(orgId: string, monthId: string) {
+    const month = await this._monthRepository.getMonth(orgId, monthId);
+    return month && trialApprovesTo(month.monthStart);
   }
 
   // still: a video's first scene, for a list of posts. Null for a post of

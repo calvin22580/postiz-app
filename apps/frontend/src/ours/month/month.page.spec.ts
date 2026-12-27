@@ -122,6 +122,7 @@ const makeMonth = (over: Partial<Month> = {}): Month => ({
   demo: false,
   droppedCount: 0,
   minLeadMs: 300_000,
+  approveTo: null,
   held: [],
   questions: [],
   doubts: [],
@@ -428,6 +429,23 @@ describe('One approval', () => {
       makeIdea('i01', '2027-01-05'),
       makeIdea('i02', '2027-01-14', { doubts: ['We couldn’t find this in your profile: "12 mugs".'] }),
     ],
+  });
+
+  it('approves the first week in a free trial, and keeps the rest for the paid plan', () => {
+    const { reread } = show(makeMonth({ approveTo: '2027-01-10' }));
+    expect(screen.getByTestId('month-trial').textContent).toContain('up to 10/01/2027');
+    expect(bar()).toContain('2 ready');
+    expect(screen.getByRole('button', { name: 'Approve 2 posts' })).toBeTruthy();
+    // the whole month is there to look through
+    expect(idea('i02')).toBeTruthy();
+    const [first, second] = [makeIdea('i01', '2027-01-05'), makeIdea('i02', '2027-01-14')];
+    first.posts = first.posts.map((p) => ({ ...p, status: 'APPROVED' as const }));
+    reread(makeMonth({ approveTo: '2027-01-10', ideas: [first, second] }));
+    expect(bar()).toContain('That’s your first week. 2 posts approved.');
+    // paid
+    reread(makeMonth({ ideas: [first, second] }));
+    expect(screen.queryByTestId('month-trial')).toBeNull();
+    expect(bar()).toContain('2 approved · 2 ready');
   });
 
   it('leaves out what we weren’t sure about until the owner says it is right', async () => {

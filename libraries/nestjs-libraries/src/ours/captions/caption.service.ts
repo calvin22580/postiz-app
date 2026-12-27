@@ -589,6 +589,15 @@ export class CaptionService {
     return labelText(channel.customName || channel.name, channelSuffixes(list.map(namedChannel)).get(id));
   }
 
+  // In a free trial only the first week of a month can be approved.
+  private async assertInTrialWeek(orgId: string, draft: { weekId: string; scheduledFor: Date }) {
+    if ((await this._planService.current(orgId)).status !== 'trial') return;
+    const to = await this._monthMedia?.trialApprovesTo(orgId, draft.weekId);
+    if (to && dayjs(draft.scheduledFor).tz(captionTimezone()).format('YYYY-MM-DD') > to) {
+      throw new HttpException('This post is for after your month’s first week. You can approve it once your paid plan has started.', 403);
+    }
+  }
+
   // choice: what the owner picked from the channel's own list, for platforms
   // that need one (a Discord channel, a Pinterest board)
   // version: the post's version the owner saw (QA R11-003). batch: in an
@@ -648,6 +657,7 @@ export class CaptionService {
     if (draft.scheduledFor.getTime() < Date.now() + MIN_LEAD_MS) {
       throw new HttpException('The planned time for this caption has passed.', 400);
     }
+    if (draft.monthIdea) await this.assertInTrialWeek(orgId, draft);
     const { sandboxEnabled, realEnabled, channels } = await this.getChannels(orgId);
     const channel = channels.find((c) => c.id === integrationId);
     // chosen before it was disabled (in Calendar, perhaps in another tab):
