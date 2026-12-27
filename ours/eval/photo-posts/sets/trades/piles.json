@@ -5,7 +5,7 @@
       "businessName": ["Harker Plumbing & Heating"],
       "whatTheyDo": ["Plumbing, heating and bathroom fitting for homes"],
       "services": ["Bathroom fitting", "Radiators", "Boiler servicing", "Leaks and repairs"],
-      "areasServed": ["Harrogate and Knaresborough"]
+      "serviceArea": ["Harrogate and Knaresborough"]
     },
     "channels": ["facebook", "instagram"],
     "photos": [],
