@@ -168,7 +168,10 @@ final class Walk: XCTestCase {
         XCTAssert(app.buttons["Close"].waitForExistence(timeout: 5))
         for button in app.scrollViews.firstMatch.buttons.matching(NSPredicate(format: "label ENDSWITH ', Brook Lane Farm Shop' OR label BEGINSWITH 'Test channel, '")).allElementsBoundByIndex {
             let wanted = channels.contains { button.label.hasPrefix($0) }
-            if wanted != button.isSelected { button.tap() }
+            if wanted != button.isSelected {
+                if button.frame.maxX > app.frame.maxX { app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Brook Lane Farm Shop'")).element(boundBy: 2).swipeLeft() }
+                button.tap()
+            }
         }
         let text = app.textFields["Your post"].exists ? app.textFields["Your post"] : app.textViews["Your post"]
         text.tap()

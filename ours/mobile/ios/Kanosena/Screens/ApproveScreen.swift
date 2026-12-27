@@ -42,6 +42,7 @@ struct ApproveScreen: View {
         .safeAreaInset(edge: .bottom) { if let value = post.value, shown != nil { answer(value) } }
         .navigationTitle(waiting.count > 1 ? "\(place + 1) of \(waiting.count) waiting" : "Waiting for your yes")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             if waiting.count > 1 {
                 ToolbarItemGroup(placement: .primaryAction) {
@@ -129,7 +130,7 @@ struct ApproveScreen: View {
         // always over the post, so it stays small enough to read what it's about
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .padding(.horizontal, Look.edge).padding(.top, 12)
-        .background(.cloud)
+        .background(Color.cloud, ignoresSafeAreaEdges: .bottom)
         .overlay(alignment: .top) { Divider().overlay(.line) }
     }
 

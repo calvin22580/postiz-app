@@ -47,6 +47,7 @@ struct PostScreen: View {
         .background(.cloud)
         .navigationTitle("Post")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .refreshable { await load() }
         .task(id: Key(group: group, changes: model.changes)) { await load() }
     }
