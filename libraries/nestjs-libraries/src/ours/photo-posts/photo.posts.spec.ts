@@ -595,6 +595,8 @@ describe('from photos to scheduled posts', () => {
     const batch = await t.make();
     const answer = await t.make({ media: [{ id: 'm2' }], note: 'A tap', replaces: { batch: batch.id, post: 'p2' } });
     expect((await t.service.get('org-a', batch.id)).again).toEqual([answer.id]);
+    const o = await t.service.overview('org-a');
+    expect(o.on && o.batches.map((b) => [b.id, b.again])).toEqual([[answer.id, []], [batch.id, [answer.id]]]);
     t.postsService.deletePost.mockImplementationOnce(async () => {
       throw new Error('database busy');
     });

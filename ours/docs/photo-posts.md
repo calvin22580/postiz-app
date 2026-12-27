@@ -32,7 +32,7 @@ The website and the phone apps make the same ones. All need a signed-in person, 
 
 | Call | What it does |
 |---|---|
-| `GET /ours/photo-posts` | `{ on: false }`, or the channels (each with `why` when it can't be used, and `chosen`), the usual choices and the last batches. |
+| `GET /ours/photo-posts` | `{ on: false }`, or the channels (each with `why` when it can't be used, and `chosen`), the usual choices and the last batches in short, each with `again` as below. |
 | `POST /ours/photo-posts` | Starts a batch. The app makes `id` (UUID v4) first and sends the same one until it is answered: the same id with the same request is the same batch. `media` holds media library ids, up to 20. Optional: `note`, `about`, `channels`, `everyDays` (1, 2 or 7), `askPeople`, `replaces`. With `replaces`, the last three are those of the first batch unless sent; 404 or 409 when that post isn't waiting, and nothing is made. |
 | `GET /ours/photo-posts/:id` | The batch: `state` is `writing`, `done`, `failed` or `undone`. Dates and words are read from the calendar, so a change made there shows here. `again` lists the batches with which the owner answered one of its questions, by id: show their posts with these. |
 | `POST /ours/photo-posts/:id/undo` | Takes back every post that hasn't gone out, those of the batches in `again` included. `gone` counts those that had. 503 when one wouldn't come off the calendar: ask the owner to press it again. Until then the batch is `undone` with `still` above 0. |

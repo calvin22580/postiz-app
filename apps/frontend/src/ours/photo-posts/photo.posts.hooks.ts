@@ -28,6 +28,7 @@ export interface PhotoBatchSummary {
   posts: number;
   needsYou: number;
   first: string | null;
+  again: string[];
 }
 
 export type PhotoPostsOverview =
