@@ -153,17 +153,17 @@ The five-post review at `/sample-week/` is a separate roofing exercise.
 
 ## AI assistant guides
 
-Keep these optional guides in Help. Assistant access may be unavailable.
+Keep these optional guides in Help. The directory listings link to them, so
+a reviewer reads them beside the real permission screen.
 Edit `pages/assistants.mjs` for the public connection prompt at
 `/ai-assistants/` and the Claude, ChatGPT, Codex CLI, Claude Code and
 other MCP guides. Each page includes its full prompt plus a static
 `prompt.txt` alongside it. Each page offers a chat-only prompt
 and explains permissions before copying connection instructions.
-Match the consent screen the visitor actually sees. A single Allow access
-can bundle draft saves with public imports and permanent deletion. If
-separate choices appear, read-only can stand alone and a first save needs
-neither extra. Cancel if the grant is too broad. A new connection need
-not replace an old one. Each member manages their own entries in
+Match the consent screen: no ticks is read-only, saving drafts has its own
+tick, and importing and deleting are two optional extras. Leave out platforms
+customers can't connect yet. A new connection may leave an
+old one working. Each member manages their own entries in
 AI assistants → Connected apps for that business.
 Keep the owner in charge of sign-in, consent and a separate confirmation
 for one exact draft. The CLI prompts can offer one missing scoped setting
@@ -185,6 +185,24 @@ The homepage icons and current account cards lead to
 point to the privacy and permissions cards. Each guide has a fictional
 example, a short walkthrough and a link
 to the same example in the simulated calendar.
+
+Under the homepage's logos, `wall: true` in `pages/company.mjs` names the
+platforms still waiting for approval. They show as names, without a logo or a
+link, and join the logos once their status opens. Add only platforms we have
+applied to or are about to. Before adding a logo, read the platform's own rules.
+Checked 26/12/2026: LinkedIn allows its logo only on share and follow buttons for
+an app like ours, Twitch doesn't approve its logos in other companies' marketing,
+Google allows neither its logo nor its G there (its product icons have rules of
+their own), and TikTok wants written permission first. Name those four in words:
+before opening one, give it a tile that shows its name, as X has. Checked 27/12/2026:
+X's developer policy lets an app like ours show its name and logo only to mark posts
+from X as its own, so `platforms/large/x.png` is our own tile with the name in
+Instrument Sans, never X's logo.
+Telegram's bot developer terms (8.1) keep its logo out of a bot's branding and
+advertising, so `platforms/large/telegram.png` is a name tile too.
+Facebook's logo is the white f in a blue circle, never the f on a square.
+Pinterest's is its red circle, and needs a call to action beside it. Tumblr asks
+for the sentence about its API on `/connected-accounts/`.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
 add its logo, 160 pixels square, to `public/platforms/large/`. The small ones in

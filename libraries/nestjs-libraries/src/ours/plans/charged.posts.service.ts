@@ -1,0 +1,127 @@
+// OURS: tells the owner while they schedule, and not when the post is due,
+// that it can't go out on a platform that charges us for each post: its month
+// is full, or its words hold something that costs extra. The rules are the
+// provider's own (SendRules), and hold again as the post is sent, which is
+// what keeps to them when two are saved at once or a post repeats.
+import { BadRequestException, Injectable } from '@nestjs/common';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import type { SendRules } from '../publishing/send.rules';
+import { chargedMonth, chargedPlace, monthFull } from '../publishing/charged.posts';
+import { ChargedPostsRepository } from './charged.posts.repository';
+
+dayjs.extend(utc);
+
+// a post about to be queued: its words, then its replies'
+export type Wanted = {
+  integrationId: string; date: string | Date; texts: string[];
+  // the stored post it replaces, or moves: a drag names it without its replies
+  id?: string; moved?: boolean; every?: number | null;
+  // it repeats and has gone out already, so only its later dates are left
+  again?: boolean;
+};
+type Stored = Awaited<ReturnType<ChargedPostsRepository['threads']>>;
+type Dated = { date: string | Date; every?: number | null; again?: boolean };
+
+// How often it goes out in this month from now on. A post in the queue whose
+// time has passed is about to go.
+function times({ date, every, again }: Dated, month: string, now = dayjs.utc()) {
+  const start = dayjs.utc(`${month}-01`);
+  const end = start.add(1, 'month');
+  let count = 0;
+  let next = dayjs.utc(date);
+  if (!again) {
+    if (chargedMonth(next.isBefore(now) ? now.toDate() : next.toDate()) === month) count++;
+    if (!every) return count;
+    next = next.add(every, 'day');
+  }
+  if (!every) return count;
+  const from = start.isAfter(now) ? start : now;
+  if (next.isBefore(from)) next = next.add(Math.ceil(from.diff(next, 'day', true) / every) * every, 'day');
+  for (; next.isBefore(end); next = next.add(every, 'day')) count++;
+  return count;
+}
+
+const rootOf = (thread?: Stored) => thread?.find((row) => !row.parentPostId);
+
+// A repeating post goes out again after one that failed, until it has failed
+// too often. Then nothing writes to it any more.
+const stopped = (root: Stored[number]) => root.state === 'ERROR' &&
+  dayjs.utc(root.updatedAt).add((root.intervalInDays || 0) + 1, 'day').isBefore(dayjs.utc());
+
+// What a stored thread still sends in this month.
+function left(thread: Stored, month: string) {
+  const root = rootOf(thread);
+  if (!root || !['QUEUE', 'PUBLISHED', 'ERROR'].includes(root.state)) return 0;
+  const { publishDate: date, intervalInDays: every, state } = root;
+  if (state === 'QUEUE' || (every && !stopped(root))) {
+    return thread.length * times({ date, every, again: state !== 'QUEUE' }, month);
+  }
+  // Under a post that is out, the replies still waiting usually follow within
+  // hours. Those of one that failed stay in the queue, and don't go out.
+  const recent = state === 'PUBLISHED' && dayjs.utc(date).add(2, 'day').isAfter(dayjs.utc());
+  return recent && month === chargedMonth() ? thread.filter((row) => row.state === 'QUEUE').length : 0;
+}
+
+@Injectable()
+export class ChargedPostsService {
+  constructor(private _repository: ChargedPostsRepository, private _integrationManager: IntegrationManager) {}
+
+  async check(orgId: string, wanted: Wanted[]) {
+    if (!wanted.length) return;
+    const channels = await this._repository.platforms(orgId, wanted.map((post) => post.integrationId));
+    for (const identifier of new Set(channels.map((channel) => channel.providerIdentifier))) {
+      const provider = this._integrationManager.getSocialIntegration(identifier) as { sending?: SendRules } | undefined;
+      const rules = provider?.sending;
+      if (!rules?.monthly) continue;
+      const posts = wanted.filter(({ integrationId }) =>
+        channels.some((channel) => channel.id === integrationId && channel.providerIdentifier === identifier));
+      for (const text of posts.flatMap((post) => post.texts)) {
+        const reason = rules.refuses?.(stripHtmlValidation('normal', text || '', true));
+        if (reason) throw this.refusal(reason);
+      }
+      await this.checkMonths(orgId, identifier, rules.monthly, posts);
+    }
+  }
+
+  private async checkMonths(orgId: string, identifier: string, monthly: number, posts: Wanted[]) {
+    const rows = await this._repository.threads(orgId, identifier, posts.flatMap(({ id }) => id ?? []));
+    const stored = new Map<string, Stored>();
+    for (const row of rows) {
+      const key = `${row.group} ${row.integrationId}`;
+      stored.set(key, [...(stored.get(key) ?? []), row]);
+    }
+    const threads = [...stored.values()];
+    const replaces = (thread: Stored, { id }: Wanted) => thread.some((row) => row.id === id);
+    const [replaced, others] = [true, false].map((mine) =>
+      threads.filter((thread) => posts.some((post) => replaces(thread, post)) === mine));
+    const now = new Date();
+    // A repeating post is held to its first month here, and to each later one
+    // as it goes out.
+    const months = new Set(posts.map(({ date }) => chargedMonth(dayjs.utc(date).isBefore(now) ? now : date)));
+    for (const month of months) {
+      const count = (some: Stored[]) => some.reduce((sum, thread) => sum + left(thread, month), 0);
+      const asked = posts.reduce((sum, post) => {
+        const thread = threads.find((one) => replaces(one, post));
+        const root = rootOf(thread);
+        if (post.again && root && stopped(root)) return sum;
+        return sum + times(post, month) * ((post.moved && thread?.length) || post.texts.length);
+      }, 0);
+      // A change that asks for no more than it already had is always fine. One
+      // that failed and is scheduled again asks anew.
+      const had = replaced.filter((thread) =>
+        rootOf(thread)?.state !== 'ERROR' || posts.some((post) => post.again && replaces(thread, post)));
+      if (asked <= count(had)) continue;
+      const sent = await this._repository.sent(chargedPlace(orgId, identifier, month));
+      if (sent + count(others) + asked > monthly) throw this.refusal(monthFull(identifier, monthly, month));
+    }
+  }
+
+  // Refused before any write, so the editor may offer a retry at once
+  // (calendar.save.ts).
+  private refusal(message: string) {
+    return new BadRequestException({ statusCode: 400, message, calendarRefused: true });
+  }
+}

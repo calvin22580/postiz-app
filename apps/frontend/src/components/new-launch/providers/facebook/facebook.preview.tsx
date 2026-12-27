@@ -188,7 +188,8 @@ export const FacebookPreview: FC<{
           ))}
         </div>
       )}
-      <div className="flex text-textLinkedin text-[12px] font-[400] items-center">
+      {/* OURS (2026-12-27): no made-up likes and comments */}
+      <div className="hidden text-textLinkedin text-[12px] font-[400] items-center">
         <div className="flex flex-1 gap-[10px] items-center">
           <Icons />
           <div className="">You & 12 other</div>
@@ -332,7 +333,8 @@ export const FacebookPreview: FC<{
                       <div className="font-[700]">Like</div>
                       <div className="font-[700]">Reply</div>
                     </div>
-                    <div className="flex gap-[4px]">
+                    {/* OURS (2026-12-27): no made-up like count */}
+                    <div className="hidden gap-[4px]">
                       <div>2</div>
                       <div>
                         <svg

@@ -5,6 +5,7 @@
 import { FC, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { X_POSTS_A_MONTH } from '@gitroom/nestjs-libraries/ours/x/x.posts';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
@@ -222,9 +223,10 @@ const CurrentPlan: FC<{
   onRefused: () => void;
   // back from paying, still waiting for the plan to show it
   confirming: boolean;
+  unconfirmed: boolean;
   // the plan they pressed on our website, picked for them until they pick another
   choose: string | null;
-}> = ({ data, onChanged, onRefused, confirming, choose }) => {
+}> = ({ data, onChanged, onRefused, confirming, unconfirmed, choose }) => {
   const { busy, message, about, run, running } = useAction(data, onChanged, onRefused);
   const { status, ending, card, trialEndsAt, periodEnd, refundUntil, refundBy } = data;
   const can = data.canManage && data.current;
@@ -235,6 +237,14 @@ const CurrentPlan: FC<{
   const pick = (id: string | null) => {
     setPicked(id);
     if (id) window.history.replaceState(window.history.state, '', planPath(id));
+  };
+  // OURS (2026-12-27): someone who chose on our website sees that plan, and the
+  // others only when they ask, so the start button isn't a long way down a phone
+  const [choosing, setChoosing] = useState(!data.offers.some(({ id }) => id === choose));
+  const others = () => {
+    setChoosing(true);
+    // the button has gone: on to the plan that is picked, for the keyboard too
+    setTimeout(() => document.querySelector<HTMLInputElement>('[data-testid="plan-current"] input:checked')?.focus());
   };
   const offer = status === 'none' || status === 'setting-up' ? data.offers.find(({ id }) => id === picked) ?? data.offers[0] : undefined;
   const name = offer?.name ?? data.planName ?? 'Standard';
@@ -302,6 +312,7 @@ const CurrentPlan: FC<{
     if (ok) await run('cancel', false);
   };
 
+  const starting = status === 'none' && canStart && data.trialOffer !== null && !closed && !unconfirmed;
   const noPlan = refundBy || status === 'none' || status === 'unavailable' || status === 'setting-up';
 
   return (
@@ -309,15 +320,23 @@ const CurrentPlan: FC<{
     <Card testId="plan-current" className="gap-[14px]">
       <div className="flex flex-wrap items-start justify-between gap-[16px]">
         <div className="flex flex-col gap-[4px]">
-          <span className="text-[13px] text-textItemBlur">Your plan</span>
+          {!starting && <span className="text-[13px] text-textItemBlur">Your plan</span>}
           <h2 className="text-[20px] font-[600]" data-testid="plan-current-name" data-status={status}>
-            {noPlan
+            {/* a new owner is about to start one, not missing one */}
+            {starting
+              ? `Start your ${data.trialOffer}-day free trial`
+              : status === 'setting-up' || confirming
+              ? 'Almost ready'
+              : noPlan
               ? 'No plan'
               : status === 'trialing' ? `${name}, free trial` : name}
           </h2>
           <p className="text-[14px] text-textItemBlur">
             {noPlan ? `${name} lets you schedule your own posts in Calendar` : 'Schedule your own posts in Calendar'}
             {offer?.channels ?? data.channels ? `, with up to ${offer?.channels ?? data.channels} connected channels` : ''}.
+          </p>
+          <p className="text-[14px] text-textItemBlur" data-testid="plan-x-posts">
+            Up to {X_POSTS_A_MONTH} X posts a month, without links for now.
           </p>
         </div>
         <span className="text-[15px]">
@@ -426,7 +445,9 @@ const CurrentPlan: FC<{
       )}
 
       {status === 'none' && !confirming && canStart && agreement && <>
-        {offer && <OfferPicker data={data} offers={data.offers} value={offer.id} onChange={pick} label="Choose a plan" />}
+        {offer && (choosing
+          ? <OfferPicker data={data} offers={data.offers} value={offer.id} onChange={pick} label="Choose a plan" />
+          : <div><Button onClick={others} testId="plan-choose-other">Choose a different plan</Button></div>)}
         <Country data={data} plan={name} value={country} onChange={setCountry} />
         {!closed && <Agreement agreement={agreement} />}
       </>}
@@ -551,7 +572,7 @@ export const AutumnPlanScreen: FC<{
   return (
     <Shell>
       <div className="flex flex-col gap-[6px]">
-        <h1 className="k-display text-[28px] leading-[1.15]" data-testid="plan-heading">
+        <h1 className="k-display text-[28px] leading-[1.15] mobile:sr-only" data-testid="plan-heading">
           Plan and usage
         </h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">What your plan includes and how you pay for it.</p>
@@ -589,12 +610,12 @@ export const AutumnPlanScreen: FC<{
                   ? 'We haven’t confirmed your payment yet. Please refresh in a minute or get in touch before paying again.'
                   : 'Thank you. We’re setting up your plan, which takes a moment.'}
               {data.status === 'trialing' && (
-                <>
-                  {' '}
-                  <a href="/launches?onboarding=true" className="underline" data-testid="plan-connect-channel">
-                    Connect your first channel
-                  </a>
-                </>
+                <a
+                  href="/launches?onboarding=true" data-testid="plan-connect-channel"
+                  className="mt-[12px] flex min-h-[44px] w-fit items-center rounded-[10px] bg-btnPrimary px-[22px] text-[15px] font-[600] text-white focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2 mobile:w-full mobile:justify-center"
+                >
+                  Connect your first channel
+                </a>
               )}
             </Notice>
           )}
@@ -611,6 +632,7 @@ export const AutumnPlanScreen: FC<{
           <CurrentPlan
             data={data}
             confirming={confirming}
+            unconfirmed={returned === 'success'}
             choose={choose}
             onChanged={(next) => mutate(next, { revalidate: false })}
             onRefused={() => mutate()}

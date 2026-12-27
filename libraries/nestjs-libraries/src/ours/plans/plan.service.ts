@@ -55,7 +55,7 @@ import { autumnSandbox, type AutumnHold, type AutumnSnapshot } from './autumn';
 // OURS (2026-12-21): the local copy of each workspace's Autumn plan (step 7)
 import { AutumnRepository } from './autumn/autumn.repository';
 import { biggerPlansOnSale, offersOnSale } from './autumn/offers';
-import { type AutumnAccess, autumnPlan, autumnStopped } from './autumn/access';
+import { type AutumnAccess, autumnPlan, autumnStopped, paymentFailed } from './autumn/access';
 import { features, hasFeature } from './autumn/validation';
 
 dayjs.extend(utc);
@@ -479,12 +479,16 @@ export class PlanService {
     if (autumnSandboxMode()) return { weeklyPosts: true, websiteReads: true };
     // in Autumn, or brought over at the next plan check: our scheduler
     // plans are the only ones there
-    const inAutumn = autumnMode() && !!this._autumn &&
-      (!!(await this._autumn.find(orgId)) || (await this._autumn.importable(orgId)));
+    const copy = autumnMode() && this._autumn ? await this._autumn.find(orgId) : null;
+    const inAutumn = !!copy || (autumnMode() && !!this._autumn && (await this._autumn.importable(orgId)));
     const plan = inAutumn
       ? SCHEDULER_STANDARD
       : (await this.planFor(orgId, (await this._planRepository.getPlan(orgId))?.plan ?? TRIAL_PLAN_KEY)).plan;
-    return { weeklyPosts: plan.limits.captionWeeks > 0, websiteReads: plan.limits.profileBuilds > 0 };
+    return {
+      weeklyPosts: plan.limits.captionWeeks > 0, websiteReads: plan.limits.profileBuilds > 0,
+      // OURS (2026-12-27): only sent while it is true, for the calendar's notice
+      ...(copy && paymentFailed(autumnPlan(copy, new Date()).row.billedBy) && { paymentFailed: true }),
+    };
   }
 
   // Takes one unit of a monthly allowance, or explains in plain words why
@@ -1081,6 +1085,12 @@ export class PlanService {
         invoiceId: invoiceId ?? undefined, amount: amount ?? undefined, currency: currency ?? undefined, advice: 'refund-late',
       });
     }
+  }
+
+  // OURS (2026-12-27): see closeRefunded in plan.repository.ts
+  async closeRefunded(providerName: string) {
+    const closed = await this._planRepository.closeRefunded(providerName);
+    if (closed) this._logger.log(`${closed} ${providerName} billing review entries closed: refunded, and the plan has ended.`);
   }
 
   // Never throws: it runs inside payment webhooks, after the entry is saved.

@@ -45,6 +45,10 @@ export const promises = [
 // OURS_RESTRICTED_PROVIDERS (ours/deploy/cloudflare/wrangler.jsonc). That list
 // also holds LinkedIn Page, which the app shows but nobody can connect until
 // LinkedIn approves us, so it stays 'next' here.
+// wall: true names a platform we have applied to, or are about to, under the
+// homepage's logos while new customers can't connect it. Once its status opens
+// it joins the logos. The README lists the platforms whose logo we can't use:
+// they need a tile with their name first.
 export const platforms = [
   {
     name: 'Facebook Pages',
@@ -63,24 +67,28 @@ export const platforms = [
   },
   {
     name: 'LinkedIn Pages',
+    wall: true,
     status: 'next',
     sees: 'Your LinkedIn member ID, name and picture, and the name, ID and logo of the Pages you administer and choose to connect.',
     does: 'Show the Pages you administer so you can pick one, publish the posts you approve, and show you how those posts performed.',
   },
   {
     name: 'Google Business Profile',
+    wall: true,
     status: 'next',
     sees: 'Your Google account ID, name, email address and picture, and the Business Profiles you manage, with the name, address, ID and photos of each location.',
     does: 'Show your profiles so you can pick one, publish the updates you approve, and show you how the profile performed, such as website clicks, calls, direction requests and map views.',
   },
   {
     name: 'YouTube',
+    wall: true,
     status: 'next',
     sees: 'Your Google account ID, name and picture, and the name, ID, picture, web address and subscriber count of your channels.',
     does: 'Upload the videos you approve with the title, description, privacy setting and thumbnail you chose, check YouTube has finished processing them, and show you their views, likes and comments. We never edit or delete your other videos.',
   },
   {
     name: 'TikTok',
+    wall: true,
     limitedAccess: true,
     review: true,
     note: 'Shown in some workspaces while TikTok audits our posting access. Until the audit passes, every video we publish for you is private (“Only me”), and new workspaces can’t connect TikTok.',
@@ -90,12 +98,14 @@ export const platforms = [
   },
   {
     name: 'Pinterest',
+    wall: true,
     status: 'next',
     sees: 'Your Pinterest username, ID and picture, and the names and IDs of your boards.',
     does: 'Publish the pins you approve to the board you pick, and show you impressions, saves and clicks.',
   },
   {
     name: 'Threads',
+    wall: true,
     limitedAccess: true,
     review: true,
     note: 'Shown in some workspaces while Meta reviews our Threads access. Until Meta approves it, only our own test accounts can connect Threads.',
@@ -113,18 +123,19 @@ export const platforms = [
   },
   {
     name: 'X',
-    limitedAccess: true,
-    note: 'New Kanosena accounts can’t connect X. If your account is older, check Add Channel in your calendar to see whether you can.',
+    icon: 'x',
+    // X_POSTS_A_MONTH and the link rule: libraries/nestjs-libraries/src/ours/x/.
+    note: 'Up to 100 X posts a month, without links for now. Each reply you add counts as a post.',
     status: 'now',
     sees: 'Your X user ID, name, username and picture, and whether your account is verified.',
-    does: 'Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers, the posts you’ve liked or statistics.',
+    does: 'Publish the posts you approve, with any replies you wrote under them. We don’t read your timeline, your followers, the posts you’ve liked or statistics.',
   },
   {
     name: 'Telegram channels and groups',
-    limitedAccess: true,
-    note: 'New Kanosena accounts can’t connect Telegram. If your account is older, check Add Channel in your calendar to see whether you can.',
+    icon: 'telegram',
+    note: 'You add our bot, @KanosenaBot, to a channel or group you run.',
     status: 'now',
-    sees: 'The name, ID, public username and picture of the channel or group you add our bot to.',
+    sees: 'The name, ID, public username and picture of the channel or group you add our bot to. In a group, also the Telegram ID of whoever posts the code, for up to an hour.',
     does: 'Publish the posts you approve there. While you connect, our bot looks for the code you post in the chat; we don’t keep other messages.',
   },
   {
@@ -211,6 +222,24 @@ export const platforms = [
 // iso the same date as YYYY-MM-DD.
 export const updates = [
   {
+    date: '29/12/2026',
+    iso: '2026-12-29',
+    anchor: 'telegram',
+    title: 'Telegram is open to new accounts',
+    icons: ['telegram'],
+    bodyHtml:
+      'New accounts can now connect a Telegram channel or group they run. You add our bot as an admin and post a one-time code there. Kanosena then publishes the posts you approve. You write Telegram posts yourself and schedule them in your calendar.',
+  },
+  {
+    date: '29/12/2026',
+    iso: '2026-12-29',
+    anchor: 'x-new-accounts',
+    title: 'X is open to new accounts',
+    icons: ['x'],
+    bodyHtml:
+      'New accounts can now connect X. Every plan includes up to 100 X posts a month, and each reply you add counts as one. Links in X posts aren’t available yet, because X charges extra for them.',
+  },
+  {
     date: '26/12/2026',
     iso: '2026-12-26',
     title: 'Bigger plans, and room for your team',
@@ -264,7 +293,7 @@ export const updates = [
     anchor: 'x',
     title: 'X is open',
     bodyHtml:
-      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. You write X posts yourself and schedule them in your calendar. New accounts can’t connect X.',
+      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. You write X posts yourself and schedule them in your calendar.',
   },
   {
     date: '10/12/2026',

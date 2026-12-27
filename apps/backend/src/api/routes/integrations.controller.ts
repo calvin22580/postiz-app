@@ -34,7 +34,7 @@ import {
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 import { timer } from '@gitroom/helpers/utils/timer';
-import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
+import { OursTelegramProvider as TelegramProvider } from '@gitroom/nestjs-libraries/ours/telegram/telegram.provider'; // OURS (2026-12-26): was upstream's TelegramProvider
 import { MoltbookProvider } from '@gitroom/nestjs-libraries/integrations/social/moltbook.provider';
 import {
   AuthorizationActions,

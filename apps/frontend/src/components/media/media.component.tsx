@@ -55,6 +55,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useDebounce } from 'use-debounce';
 import { keyboardButton, keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable media controls
+import { smallPicture } from '@gitroom/frontend/ours/speed/small.picture'; // OURS (2026-12-27): small copies of pictures in the library
 import { OursIfAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no AI image button without OPENAI_API_KEY
 const Polonto = dynamic(
   () => import('@gitroom/frontend/components/launches/polonto')
@@ -308,6 +309,7 @@ export const MediaBox: FC<{
   const addToUpload = useCallback(
     async (e: ChangeEvent<HTMLInputElement>) => {
       const files = Array.from(e.target.files || []);
+      e.target.value = ''; // OURS (2026-12-27): or picking the same file again after a failed upload does nothing
       const totalSize = files.reduce((acc, file) => acc + file.size, 0);
 
       if (totalSize > MAX_UPLOAD_SIZE) {
@@ -543,6 +545,7 @@ export const MediaBox: FC<{
               hidePauseResumeButton={true}
               hideCancelButton={true}
               hideProgressAfterFinish={true}
+              disableThumbnailGenerator={true} // OURS (2026-12-27): this bar never shows them, and each one froze a phone for seconds
             />
           </div>
           <div className="w-full h-[46px] uppyChange" />
@@ -693,7 +696,7 @@ export const MediaBox: FC<{
                           width="100%"
                           height="100%"
                           className="w-full h-full object-cover"
-                          src={mediaDirectory.set(media.path)}
+                          {...smallPicture(mediaDirectory.set(media.path))} // OURS (2026-12-27): a small copy, once switched on
                           alt="media"
                         />
                       )}
