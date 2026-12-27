@@ -533,8 +533,8 @@ export class AutumnRepository {
         },
         data: {
           ...copy(plan), ...days, paidPlanId: paidPlan(plan, row),
-          // a renewal still to be stopped (customers.ts, keep): tried again soon, then less often, at most an hour apart
-          ...(days.refundAskedAt && plan.status !== 'none' && !plan.ending && {
+          // a renewal still to be stopped, or a payment still to be voided (customers.ts, keep): tried again soon, then less often, at most an hour apart
+          ...(days.refundAskedAt && plan.status !== 'none' && (!plan.ending || plan.status === 'past_due') && {
             nextAttemptAt: new Date(+readAt + Math.min(Math.max(+readAt - +days.refundAskedAt, REFUND_RETRY), 60 * MINUTE)),
           }),
         },
@@ -560,12 +560,13 @@ export class AutumnRepository {
   // OURS (2026-12-23): the owner cancelled for a full refund of the payment
   // made then. True for the one request that counts.
   // OURS (2026-12-28): or ended a plan whose payment didn't go through, so nothing
-  // goes back. lastPaid: when they last did pay, or null (owesRefund).
-  async askRefund(organizationId: string, paidFrom: Date | null, askedAt: Date, lastPaid = paidFrom) {
+  // goes back. lastPaid: when they last did pay, or null (owesRefund). startedAt: the
+  // plan's, in case it was never saved, so it is never taken for the next one's.
+  async askRefund(organizationId: string, paidFrom: Date | null, askedAt: Date, lastPaid = paidFrom, startedAt?: Date | null) {
     const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
       where: { organizationId, state: 'ready', paidFrom, refundAskedAt: null },
       // checked again soon, in case the renewal can't be stopped now
-      data: { refundAskedAt: askedAt, paidFrom: lastPaid, nextAttemptAt: new Date(+askedAt + REFUND_RETRY) },
+      data: { refundAskedAt: askedAt, paidFrom: lastPaid, ...(startedAt && { planStartedAt: startedAt }), nextAttemptAt: new Date(+askedAt + REFUND_RETRY) },
     });
     return count === 1;
   }
