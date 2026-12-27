@@ -69,10 +69,19 @@ describe('cards', () => {
 
   it('leaves out shapes far outside the canvas, and names that only JavaScript knows', () => {
     const colour = brand.colour;
-    expect(artSvg('<line x2="8000000" y2="40" stroke-dasharray="1 1" stroke="ink"/>', colour)).not.toMatch(/8000000/);
+    expect(artSvg('<line x2="8000000" y2="40" stroke="ink"/>', colour)).not.toMatch(/8000000/);
     expect(artSvg('<line x2="8e6" y2="40" stroke="ink"/>', colour)).not.toMatch(/8e6/);
     expect(artSvg('<rect constructor="x" toString="y" fill="constructor" width="9" height="9"/>', colour)).toBe('<rect width="9" height="9"/>');
   });
+
+  it('never spends minutes on thousands of tiny dashes, or on shapes blown up', async () => {
+    const dashed = `<path d="M0 0${'l400 400l-400 -400'.repeat(600)}" fill="none" stroke="ink" stroke-width="20" stroke-linecap="round" stroke-dasharray="1 1"/>`;
+    expect(artSvg(dashed, brand.colour)).not.toMatch(/dasharray/);
+    expect(await artPicture(dashed, brand.colour)).not.toBeNull();
+    const kept = (transform: string) => /transform/.test(artSvg(`<g transform="${transform}"><circle r="9" fill="ink"/></g>`, brand.colour)!);
+    expect(['scale(2000)', 'rotate(9) scale(1 1.5)', 'matrix(9 0 0 9 0 0)', 'skewX(89)'].filter(kept)).toEqual([]);
+    expect(['scale(0.85)', 'scale(-1 1)', 'translate(200 40) rotate(30 9 9) scale(.5)'].filter(kept)).toHaveLength(3);
+  }, 5000);
 
   it('shows a drawing on its own to whoever drew it', async () => {
     const { width, height, format } = await sharp((await artPicture(art, brand.colour))!).metadata();
