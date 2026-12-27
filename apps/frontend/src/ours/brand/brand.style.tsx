@@ -12,6 +12,7 @@
 //    mode, which is our default.
 // 5. A visible ring on the button, link, tick box or list the keyboard is on.
 // 6. The app's cards, menu and spacing (app.look.ts).
+// 7. A tick box that is off looks off.
 import { brand, shade } from '@gitroom/frontend/ours/brand/brand';
 import { appLookCss } from '@gitroom/frontend/ours/brand/app.look';
 import { jakartaSans } from '@gitroom/frontend/fonts/plus-jakarta-sans/plus.jakarta.sans.font';
@@ -102,6 +103,12 @@ export const storyLightCss = () =>
     .map(([name, value]) => `  ${name}: ${value};`)
     .join('\n')}\n}`;
 
+// Upstream's checkbox (form/checkbox.tsx) is a solid box whether it's on or off,
+// so every one looked ticked. Off, it's now hollow with an outline that shows on
+// every panel, in light and dark. Ticked, it's as before.
+export const checkboxCss = () =>
+  `[role="checkbox"][aria-checked="false"]:is(.bg-forth, .border-customColor1) { background: none; border: 2px solid var(--new-textItemBlur); }`;
+
 // global.scss removes every outline with !important, so someone using Tab
 // couldn't see where they were. Same ring as keyboard.choice.ts, only where the
 // browser would show one (never on a mouse click). :where() keeps it weaker than
@@ -138,6 +145,7 @@ export const BrandStyle = () => (
       __html: [
         brandCss(brand.colour),
         storyLightCss(),
+        checkboxCss(),
         appLookCss(),
         focusRingCss(),
         storyCss({
