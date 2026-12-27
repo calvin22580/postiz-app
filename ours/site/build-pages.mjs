@@ -1,7 +1,7 @@
 // OURS (2026-12-16): assembles the home and sample templates with the shared site frame.
 // Builds the kanosena.com guide pages ("Social media for your trade")
 // from pages/trades.mjs, pages/industries.mjs and pages/roofers.mjs, the free guides for any trade from
-// pages/basics.mjs, pages/howtos.mjs, pages/facebook.mjs, pages/reviews.mjs and pages/awareness.mjs, the comparisons from pages/compare.mjs, the pages adverts open from pages/adverts.mjs, the company pages (About us, Connected accounts,
+// pages/basics.mjs, pages/howtos.mjs, pages/facebook.mjs, pages/reviews.mjs and pages/awareness.mjs, the comparisons from pages/compare.mjs and pages/buyers.mjs, the pages adverts open from pages/adverts.mjs, the company pages (About us, Connected accounts,
 // Updates, the app page) from pages/company.mjs, the legal pages (privacy, terms, data
 // deletion) from the app's own legal components via pages/legal.mjs, and the
 // sitemap. The output is plain static
@@ -34,6 +34,7 @@ import { AWARENESS_FILE, awarenessDays, awarenessGuides, awarenessPages } from '
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
 import { INDUSTRIES_CHECKED } from './pages/industries.mjs';
 import { comparePages, comparisons } from './pages/compare.mjs';
+import { buyerGuides, buyerPages } from './pages/buyers.mjs';
 import { START_PATH, advertPages, adverts } from './pages/adverts.mjs';
 import { cards } from './share-cards.mjs';
 import { roofers } from './pages/roofers.mjs';
@@ -76,7 +77,7 @@ const lastModified = (path) => ({
   [CALENDAR_PATH]: '2026-12-29',
   [SCHEDULE_PATH]: '2026-12-29',
   [TIMES_PATH]: '2026-12-29',
-  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-29'])),
+  ...Object.fromEntries([...comparisons, ...buyerGuides].map(c => [c.path, '2026-12-29'])),
   [ROOFERS_PATH]: '2026-12-27',
   [ABOUT_PATH]: '2026-12-29',
   [PRIVACY_PATH]: '2026-12-28',
@@ -162,7 +163,7 @@ const access = OPEN ? {
   offer: '',
 };
 // The comparisons give our price, so they wait for the second part.
-const compared = OPEN ? comparisons : [];
+const compared = OPEN ? [...comparisons, ...buyerGuides] : [];
 
 const esc = (s) =>
   String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -1163,8 +1164,8 @@ write('social-media-for/index.html', hubPage());
 write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
 const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN, allPlans: ALL_PLANS, tiers: TIERS };
-for (const { path } of comparisons) rmSync(join(options.out, path), { recursive: true, force: true });
-for (const page of [...basicsPages(esc, guidePaths), ...howtosPages(esc, guidePaths), ...facebookPages(esc, guidePaths), ...reviewPages(esc), ...awarenessPages(esc, guidePaths), ...(OPEN ? comparePages(esc, guidePaths) : [])]) {
+for (const { path } of [...comparisons, ...buyerGuides]) rmSync(join(options.out, path), { recursive: true, force: true });
+for (const page of [...basicsPages(esc, guidePaths), ...howtosPages(esc, guidePaths), ...facebookPages(esc, guidePaths), ...reviewPages(esc), ...awarenessPages(esc, guidePaths), ...(OPEN ? [...comparePages(esc, guidePaths), ...buyerPages(esc, guidePaths)] : [])]) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media guides', HUB_PATH]] }));
 }
 // Adverts lead to a trial, so their pages wait for the second part too.
