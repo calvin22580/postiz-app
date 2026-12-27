@@ -250,7 +250,8 @@
       "maxMedia": 10,
       "video": "mixed",
       "settings": {},
-      "fields": []
+      "fields": [],
+      "test": true
     }
   ],
   "names": {

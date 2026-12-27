@@ -1,0 +1,177 @@
+package com.kanosena.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.kanosena.app.AppModel
+import com.kanosena.app.Page
+import com.kanosena.app.core.Media
+import com.kanosena.app.core.PostGroup
+import com.kanosena.app.core.PostRow
+import com.kanosena.app.core.PostState
+import com.kanosena.app.core.Problem
+import com.kanosena.app.core.RowChannel
+import com.kanosena.app.core.SaveAs
+import com.kanosena.app.core.Saved
+import com.kanosena.app.core.Words
+import com.kanosena.app.core.instant
+import com.kanosena.app.core.readable
+import com.kanosena.app.core.sameAgain
+import java.time.Instant
+
+/** What a loaded post looks like in a list, for its words and for moving it. */
+fun PostGroup.row(model: AppModel, error: String?) = PostRow(
+    id = first.id, content = first.content, date = first.publishDate, state = first.state, group = group, link = first.releaseURL,
+    repeatsEvery = first.intervalInDays, madeBy = first.creationMethod, error = error,
+    channel = RowChannel(integration, first.integration?.providerIdentifier.orEmpty(), first.integration?.name.orEmpty(), first.integration?.picture),
+)
+
+/** Exactly how it reads: every part of it, with whole pictures. */
+@Composable
+fun WholePost(post: PostGroup, model: AppModel, onPlay: (Media) -> Unit) {
+    val channel = post.first.integration
+    Card {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ChannelMark(channel?.picture, channel?.providerIdentifier.orEmpty(), modifier = Modifier)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(channel?.name ?: Words.A_CHANNEL, style = MaterialTheme.typography.titleMedium)
+                Text(model.kind(post.integration), style = MaterialTheme.typography.bodySmall, color = colours.muted)
+            }
+        }
+        post.posts.forEachIndexed { i, part ->
+            if (i > 0) Text(Words.THEN, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelMedium, color = colours.muted)
+            val words = readable(part.content).trim()
+            if (words.isNotEmpty()) SelectionContainer { Text(words, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge) }
+            if (part.media.isNotEmpty()) Pictures(part.media, onPlay, Modifier.padding(top = 12.dp))
+        }
+        if (model.isTest(channel?.providerIdentifier.orEmpty())) TestLabel(Modifier.padding(top = 12.dp))
+    }
+}
+
+@Composable
+fun PostScreen(model: AppModel, group: String) {
+    var post by remember { mutableStateOf<PostGroup?>(null) }
+    var problem by remember { mutableStateOf<Problem?>(null) }
+    var again by remember { mutableStateOf(0) }
+    var asking by remember { mutableStateOf<String?>(null) }
+    var playing by remember { mutableStateOf<Media?>(null) }
+    var saveProblem by remember { mutableStateOf<String?>(null) }
+    val now = rememberNow()
+    val context = LocalContext.current
+    // the lists have the reason in words for owners, the post itself doesn't
+    val error = remember(group, model.boards?.home?.value) { model.boards?.home?.value?.calendar?.firstOrNull { it.group == group }?.error }
+
+    LaunchedEffect(group, again) {
+        try {
+            problem = null
+            post = model.load(group)
+        } catch (it: Problem) {
+            problem = it
+            if (it is Problem.SignedOut || it is Problem.NotYours) model.failed(it)
+        }
+    }
+    Column {
+        BackBar(Words.POST, model::back)
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.readingWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val loaded = post
+                if (loaded == null || loaded.posts.isEmpty()) {
+                    problem?.let { Trouble(it) { again++ } } ?: Loading(1)
+                    return@Column
+                }
+                val row = loaded.row(model, error)
+                val state = loaded.first.state
+                val name = model.label(loaded.integration)
+                fun send(kind: SaveAs, at: Instant?) {
+                    val same = sameAgain(loaded, model.opened?.business?.id ?: return) ?: return
+                    model.save(at?.let { same.copy(at = it.toEpochMilli()) } ?: same, kind) { _, result ->
+                        when (result) {
+                            Saved.Yes -> model.back()
+                            is Saved.No -> { saveProblem = if (result.changed) Words.CHANGED else result.reason ?: Words.NOT_SAVED; if (result.changed) again++ }
+                            // it waits on Home, where trying again can't post it twice
+                            is Saved.Unsure -> { model.said = Words.UNSURE_HOME; model.back() }
+                        }
+                    }
+                }
+
+                Row(Modifier.semantics(mergeDescendants = true) { }) {
+                    Note(Words.line(row, now, model.zone), when (state) {
+                        PostState.QUEUE -> Icons.Clock
+                        PostState.PUBLISHED -> Icons.Check
+                        PostState.ERROR -> Icons.Alert
+                        PostState.DRAFT -> Icons.Draft
+                    }, danger = state == PostState.ERROR) {
+                        if (state == PostState.ERROR) Text(error ?: Words.NO_REASON, Modifier.padding(start = 30.dp, top = 4.dp), style = MaterialTheme.typography.bodySmall)
+                        if (row.repeats) Text(Words.repeats(row.repeatsEvery!!), Modifier.padding(start = 30.dp, top = 4.dp), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                saveProblem?.let { Note(it, danger = true) }
+                WholePost(loaded, model) { playing = it }
+
+                if (loaded.siblings.isNotEmpty()) {
+                    Heading(Words.ALSO_FOR)
+                    loaded.siblings.filter { it.posts.isNotEmpty() }.forEach { other ->
+                        Card(onClick = { model.go(Page.Post(other.group)) }) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ChannelMark(other.first.integration?.picture, other.first.integration?.providerIdentifier.orEmpty(), 32.dp)
+                                Text(model.label(other.integration), Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.titleSmall)
+                                StateMark(other.first.state)
+                                Text(Words.state(other.first.state), Modifier.padding(start = 5.dp), style = MaterialTheme.typography.bodySmall, color = colours.muted)
+                            }
+                        }
+                    }
+                }
+
+                val wide = Modifier.fillMaxWidth()
+                val waiting = state == PostState.DRAFT && loaded.calendarCheck != null
+                val busy = model.saving
+                if (state == PostState.PUBLISHED) {
+                    loaded.first.releaseURL?.takeIf { it.startsWith("https://") }?.let { link ->
+                        MainButton(Words.viewOn(model.opened?.phone?.names?.get(row.channel.identifier)), wide, Icons.Out) { context.website(link) }
+                    }
+                    SoftButton(Words.SEE_RESULTS, wide, Icons.Results) { model.pages.clear(); model.tab = com.kanosena.app.Tab.Results }
+                } else {
+                    if (waiting) MainButton(Words.LOOK_AND_APPROVE, wide, Icons.Check) { model.go(Page.Approve(group)) }
+                    else if (state == PostState.ERROR) MainButton(Words.TRY_AGAIN_AT, wide, Icons.Repeat, busy = busy) { asking = "again" }
+                    else if (state == PostState.DRAFT) MainButton(Words.SCHEDULE_IT, wide, Icons.Clock, busy = busy) { asking = "again" }
+                    SoftButton(Words.EDIT, wide, Icons.Draft, enabled = !busy) { if (!model.edit(loaded)) asking = "website" }
+                    if (state == PostState.QUEUE && row.movable) SoftButton(Words.MOVE, wide, Icons.Calendar, enabled = !busy) { asking = "move" }
+                    if (!waiting) SoftButton(Words.POST_NOW, wide, Icons.Send, enabled = !busy) { asking = "now" }
+                    SoftButton(Words.DELETE, wide, Icons.Bin, danger = true, enabled = !busy) { asking = "delete" }
+                }
+
+                fun close() { asking = null }
+                when (asking) {
+                    "move" -> PickTime(row.at, model.zone, Words.MOVE, ::close) { close(); model.move(row, it, model::back) }
+                    "again" -> PickTime(row.at, model.zone, Words.SCHEDULE, ::close) { close(); send(SaveAs.SCHEDULE, it) }
+                    "now" -> Ask(Words.NOW_TITLE, Words.nowText(listOf(name)), Words.POST_NOW, onClose = ::close) { send(SaveAs.NOW, null) }
+                    "delete" -> Ask(Words.DELETE_TITLE, Words.deleteText(name, row.repeats), Words.DELETE, danger = true, onClose = ::close) { model.delete(group, model::back) }
+                    "website" -> Ask(Words.WEBSITE_TITLE, Words.WEBSITE_TEXT, Words.OPEN, onClose = ::close) { context.website("/launches") }
+                }
+            }
+        }
+    }
+    playing?.let { Player(it) { playing = null } }
+}

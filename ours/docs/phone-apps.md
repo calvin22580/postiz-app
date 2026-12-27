@@ -14,7 +14,7 @@ The apps use the calendar's own routes, so every rule the website has (plans, li
 | `POST /ours/phone/notifications` | Body `{token, platform: "IPHONE" \| "ANDROID", development?, onSuccess, onFail, onInfo}`. Saves this phone, or changes its choices. Send it after signing in, whenever the token or a choice changes, and once each time the app opens |
 | `POST /ours/phone/notifications/stop` | Body `{token}`. Before signing out. Works while the apps are switched off |
 
-`channels` (`ours/phone/phone.channels.ts`) says, for each kind of channel (`providers`), what the "new post" screen asks for: `maxMedia`, `needsMedia`, `video` (`mixed`, `alone`, `none`, `only`), the `settings` a new post starts with, and the `fields` to show (`choice`, `switch`, `text`, `list`). A channel whose kind isn't listed is written for on the website: the app shows it, with a link. `names` is what to call each kind of channel in a sentence ("View on Facebook"); for one that isn't in it, say "this channel". A kind's picture is `<website>/icons/platforms/<identifier>.png`. Nothing in either app may be written for one platform by name.
+`channels` (`ours/phone/phone.channels.ts`) says, for each kind of channel (`providers`), what the "new post" screen asks for: `maxMedia`, `needsMedia`, `video` (`mixed`, `alone`, `none`, `only`), the `settings` a new post starts with, and the `fields` to show (`choice`, `switch`, `text`, `list`). A channel whose kind isn't listed is written for on the website: the app shows it, with a link. `test: true` marks the Sandbox, whose posts are always labelled "Test channel, not a real post". `names` is what to call each kind of channel in a sentence ("View on Facebook"); for one that isn't in it, say "this channel". A kind's picture is `<website>/icons/platforms/<identifier>.png`. Nothing in either app may be written for one platform by name.
 
 Settings:
 
@@ -65,7 +65,7 @@ Times are UTC. A date without a zone is UTC. Show them in the phone's own time z
 | Waiting for approval | `GET /ours/connector` (`waiting`: drafts from an AI assistant), `GET /ours/captions` (the week of written posts) |
 | Plan | `GET /ours/plan` |
 
-A channel's `picture` can be missing or a path such as `/no-picture.jpg`: show the first letter of its name instead.
+A channel's `picture` can be missing or a path such as `/no-picture.jpg`: show its kind's picture instead (a business's channels often share one name, so letters would look the same).
 
 The week of written posts is only counted in these first versions (`week.captions` with `status` `PENDING_APPROVAL`), with a button that opens it on the website. Approving one there also chooses its channel and picture, and none of the plans on sale has it yet.
 

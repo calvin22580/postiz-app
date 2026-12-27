@@ -15,6 +15,7 @@ import { createHash } from 'crypto';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { SIGNUP_SOURCE_PERIOD } from '@gitroom/helpers/ours/signup.source';
+import { SIGNED_IN_MS } from '@gitroom/nestjs-libraries/ours/phone/phone.repository';
 
 export type ErasureKind = 'organisation' | 'channel';
 
@@ -340,9 +341,11 @@ export class ErasureRepository {
     return !!deleted;
   }
 
-  // The phones of deleted accounts. They belong to people, not to a business,
-  // and an account can be deleted while its business goes on.
+  // Phones not opened for as long as a sign-in lasts, and those of deleted
+  // accounts. They belong to people, not to a business, and an account can be
+  // deleted while its business goes on.
   async erasePhones() {
+    await this._ours.model.oursPhone.deleteMany({ where: { seenAt: { lt: new Date(Date.now() - SIGNED_IN_MS) } } });
     const phones = await this._ours.model.oursPhone.findMany({ distinct: ['userId'], select: { userId: true } });
     if (!phones.length) return;
     const gone = await this._upstream.model.user.findMany({

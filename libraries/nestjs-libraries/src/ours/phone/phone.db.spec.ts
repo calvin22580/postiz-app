@@ -100,11 +100,14 @@ describe.skipIf(!onThisMachine(url))('phones on PostgreSQL', () => {
     expect(await reached()).toEqual(list.slice(2).map(({ token }) => token).sort());
   });
 
-  it('erases the phones of a deleted account and leaves the others', async () => {
+  it('erases the phones of a deleted account and those left for a year, and leaves the others', async () => {
     const [gone, stays] = [await person(org), await person(org)];
     const kept = phone();
     await phones.save(gone, phone());
     await phones.save(stays, kept);
+    const left = phone();
+    await phones.save(stays, left);
+    await db.oursPhone.update({ where: { token: left.token }, data: { seenAt: new Date(Date.now() - SIGNED_IN_MS - 1000) } });
     await db.user.update({ where: { id: gone }, data: { deletedAt: new Date() } });
     await new ErasureRepository(model, model, model).erasePhones();
     expect(await db.oursPhone.findMany({ where: { userId: { in: [gone, stays] } }, select: { token: true } })).toEqual([{ token: kept.token }]);

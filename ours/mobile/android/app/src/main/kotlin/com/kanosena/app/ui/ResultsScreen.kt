@@ -1,0 +1,141 @@
+package com.kanosena.app.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.kanosena.app.AppModel
+import com.kanosena.app.core.Channel
+import com.kanosena.app.core.Metric
+import com.kanosena.app.core.Performance
+import com.kanosena.app.core.Problem
+import com.kanosena.app.core.Words
+import com.kanosena.app.core.bestInsight
+import kotlinx.coroutines.launch
+
+@Composable
+fun ResultsScreen(model: AppModel, inside: PaddingValues) {
+    val board = model.boards?.performance ?: return
+    val now = rememberNow()
+    val scope = rememberCoroutineScope()
+    val channels = model.opened?.channels.orEmpty().filter { it.analyticsDays.isNotEmpty() && !it.disabled }
+    var id by rememberSaveable { mutableStateOf<String?>(null) }
+    val channel = channels.firstOrNull { it.id == id } ?: channels.firstOrNull()
+    Refreshing(model, board, inside) {
+        item("top") { Text(Words.RESULTS, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
+        item("stale") { if (board.value != null) Stale(board, model, now) { scope.launch { model.refresh(board) } } }
+        board.value?.let { item("best") { Best(it) } }
+        if (channel == null) item("none") { Empty(Words.NO_RESULTS, Words.NO_RESULTS_TEXT, Icons.Results) }
+        else {
+            item("channels") {
+                Heading(Words.EACH_CHANNEL)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    channels.forEach { FilterChip(it.id == channel.id, { id = it.id }, { Text(model.label(it.id)) }, leadingIcon = { ChannelMark(it.picture, it.identifier, 22.dp) }) }
+                }
+            }
+            item("numbers") { Numbers(model, channel) }
+        }
+    }
+}
+
+/** What did well, in words, and only from what the server measured. */
+@Composable
+private fun Best(performance: Performance) {
+    Card {
+        val best = bestInsight(performance)
+        if (best != null) {
+            Text(Words.insight(best), style = MaterialTheme.typography.titleLarge)
+            Text(Words.basedOn(best.posts), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = colours.muted)
+        } else {
+            Text(if (performance.enough) Words.NO_DIFFERENCE else Words.TOO_EARLY, style = MaterialTheme.typography.titleLarge)
+            if (!performance.enough) Text(Words.notEnough(performance), Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = colours.muted)
+        }
+        if (performance.source == "simulated") Text(Words.MADE_UP, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = colours.problem)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Numbers(model: AppModel, channel: Channel) {
+    var days by rememberSaveable(channel.id) { mutableStateOf(channel.analyticsDays.first()) }
+    var metrics by remember(channel.id, days) { mutableStateOf<List<Metric>?>(null) }
+    var problem by remember(channel.id, days) { mutableStateOf<Problem?>(null) }
+    var again by remember { mutableStateOf(0) }
+    LaunchedEffect(channel.id, days, again) {
+        try {
+            problem = null
+            metrics = model.api.results(channel.id, days)
+        } catch (it: Problem) {
+            problem = it
+            if (it is Problem.SignedOut || it is Problem.NotYours) model.failed(it)
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            channel.analyticsDays.forEachIndexed { i, length ->
+                SegmentedButton(days == length, { days = length }, SegmentedButtonDefaults.itemShape(i, channel.analyticsDays.size)) { Text(Words.days(length)) }
+            }
+        }
+        if (model.isTest(channel.identifier)) Note(Words.MADE_UP)
+        val shown = metrics?.filter { it.total != null }
+        when {
+            shown == null -> problem?.let { Trouble(it) { again++ } } ?: Loading(2)
+            shown.isEmpty() -> Empty(Words.NO_NUMBERS, Words.NO_NUMBERS_TEXT, Icons.Results)
+            else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), maxItemsInEachRow = 2) {
+                shown.forEach { metric ->
+                    Card(Modifier.weight(1f).widthIn(min = 150.dp).semantics(mergeDescendants = true) { }) {
+                        Text(metric.label, style = MaterialTheme.typography.bodySmall, color = colours.muted)
+                        Text(Words.number(metric.total!!), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.headlineSmall)
+                        if (!metric.notDaily && metric.days.size > 2) Line(metric.days.map { it.second })
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Line(values: List<Double>) {
+    val colour = colours.violetText
+    Canvas(Modifier.fillMaxWidth().padding(top = 10.dp).height(36.dp).clearAndSetSemantics { }) {
+        val top = values.max()
+        val low = minOf(values.min(), 0.0)
+        val room = (top - low).takeIf { it > 0 } ?: 1.0
+        val points = values.mapIndexed { i, value -> Offset(size.width * i / (values.size - 1), (size.height * (1 - (value - low) / room)).toFloat()) }
+        val path = Path().apply { points.forEachIndexed { i, point -> if (i == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y) } }
+        drawPath(path, colour, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}

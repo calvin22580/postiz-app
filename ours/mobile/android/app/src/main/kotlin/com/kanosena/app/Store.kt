@@ -1,0 +1,168 @@
+package com.kanosena.app
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import com.kanosena.app.core.Draft
+import com.kanosena.app.core.Session
+import com.kanosena.app.core.json
+import java.io.File
+import java.io.IOException
+import java.security.GeneralSecurityException
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
+
+/** Replaces a file whole, or not at all: a crash never leaves half of one. */
+fun File.replaceWith(text: String) {
+    parentFile?.mkdirs()
+    val next = File(parentFile, "$name.next")
+    next.writeText(text)
+    if (!next.renameTo(this)) throw IOException("Couldn't replace $name")
+}
+
+/** Who is signed in. The token is locked with a key that never leaves the phone's Keystore. */
+class Vault(context: Context) : Session {
+    private val saved = context.getSharedPreferences("session", Context.MODE_PRIVATE)
+
+    @Volatile override var token: String? = saved.getString("token", null)?.let(::unlock)
+        private set
+    @Volatile override var business: String? = saved.getString("business", null)
+        private set
+
+    fun signIn(token: String) {
+        saved.edit().putString("token", lock(token)).commit()
+        this.token = token
+    }
+
+    fun choose(business: String?) {
+        saved.edit().putString("business", business).apply()
+        this.business = business
+    }
+
+    fun signOut() {
+        saved.edit().clear().commit()
+        token = null
+        business = null
+    }
+
+    private fun key(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(NAME, null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
+            init(
+                KeyGenParameterSpec.Builder(NAME, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .build()
+            )
+            generateKey()
+        }
+    }
+
+    private fun lock(text: String): String {
+        val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.ENCRYPT_MODE, key()) }
+        return Base64.encodeToString(cipher.iv + cipher.doFinal(text.toByteArray()), Base64.NO_WRAP)
+    }
+
+    // A key the phone has lost (after a restore, say) only means signing in again
+    private fun unlock(text: String): String? = try {
+        val bytes = Base64.decode(text, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance(CIPHER).apply { init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, bytes, 0, 12)) }
+        String(cipher.doFinal(bytes, 12, bytes.size - 12))
+    } catch (_: GeneralSecurityException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    private companion object {
+        const val NAME = "session"
+        const val CIPHER = "AES/GCM/NoPadding"
+    }
+}
+
+/** What the owner is writing, one file each, kept until it is saved or thrown away. */
+class Drafts(context: Context) {
+    private val folder = File(context.filesDir, "drafts")
+
+    @Synchronized fun keep(draft: Draft) = File(folder, "${draft.id}.json").replaceWith(json.encodeToString(Draft.serializer(), draft))
+
+    @Synchronized fun all(): List<Draft> = folder.listFiles { file -> file.extension == "json" }.orEmpty()
+        .sortedByDescending(File::lastModified)
+        .mapNotNull { file ->
+            try {
+                json.decodeFromString(Draft.serializer(), file.readText())
+            } catch (_: SerializationException) {
+                null
+            } catch (_: IOException) {
+                null
+            }
+        }
+
+    @Synchronized fun remove(draft: Draft) {
+        File(folder, "${draft.id}.json").delete()
+        draft.media.mapNotNull { it.file }.forEach { File(it).delete() }
+    }
+}
+
+/** The last lists that loaded, to read without a connection. */
+class Kept(context: Context) {
+    private val folder = File(context.cacheDir, "lists")
+
+    data class Copy<T>(val value: T, val at: Long)
+
+    fun <T> save(name: String, type: KSerializer<T>, value: T) {
+        try {
+            File(folder, "$name.json").replaceWith(json.encodeToString(type, value))
+        } catch (_: IOException) {
+            // a full phone: only the offline copy is missing
+        }
+    }
+
+    fun <T> load(name: String, type: KSerializer<T>): Copy<T>? {
+        val file = File(folder, "$name.json")
+        return try {
+            if (file.exists()) Copy(json.decodeFromString(type, file.readText()), file.lastModified()) else null
+        } catch (_: SerializationException) {
+            null
+        } catch (_: IOException) {
+            null
+        }
+    }
+
+    fun clear() {
+        folder.deleteRecursively()
+    }
+}
+
+/** Small choices that aren't secret. */
+class Choices(context: Context) {
+    private val saved = context.getSharedPreferences("choices", Context.MODE_PRIVATE)
+
+    var look: String
+        get() = saved.getString("look", "phone")!!
+        set(value) = saved.edit().putString("look", value).apply()
+    var sent: Boolean
+        get() = saved.getBoolean("sent", true)
+        set(value) = saved.edit().putBoolean("sent", value).apply()
+    var failed: Boolean
+        get() = saved.getBoolean("failed", true)
+        set(value) = saved.edit().putBoolean("failed", value).apply()
+    var other: Boolean
+        get() = saved.getBoolean("other", true)
+        set(value) = saved.edit().putBoolean("other", value).apply()
+
+    /** Asked once by us, after the first scheduled post. */
+    var asked: Boolean
+        get() = saved.getBoolean("asked", false)
+        set(value) = saved.edit().putBoolean("asked", value).apply()
+
+    fun lastChannels(business: String): List<String> = saved.getString("channels $business", "")!!.split(' ').filter(String::isNotEmpty)
+    fun usedChannels(business: String, ids: List<String>) = saved.edit().putString("channels $business", ids.joinToString(" ")).apply()
+}

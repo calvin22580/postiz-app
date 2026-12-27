@@ -15,7 +15,7 @@ A shop owner has two minutes between customers. They want to: see that this week
 
 ## Screens
 
-Four tabs and one button: **Home**, **Calendar**, **Write** (the large button in the middle), **Queue**, **Results**. The business's picture at the top left of Home opens Account.
+Four tabs and one button: **Home**, **Calendar**, **Write** (the large button in the middle), **Queue**, **Results**. The business's picture at the top of Home opens Account. A page above the tabs (a post, Write, Approve, Account) hides them, so they never lie over its own buttons.
 
 1. **Sign in.** Logo, "Welcome back", email, password (with the system's password filling and a show button), Sign in. Underneath: "Use the account you made on kanosena.com." and "Forgotten your password?", which opens the website. The server's own words show for a wrong password.
 2. **Home.** In this order, each part only when it has something:
