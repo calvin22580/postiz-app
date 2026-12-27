@@ -53,8 +53,8 @@ const PLACES: Record<ReplyPlace, { label: string; stars: boolean; paste: string 
 const CARES: Record<ReplyCare, string> = {
   harm: 'It sounds as though someone may have been hurt or made ill. Find out what happened before you post anything. If it could be serious, talk to your insurer first.',
   legal: 'They mention the law, the police or an official complaint. Get advice before you reply in public.',
-  staff: 'They mention someone who works for you. Talk to them first, and leave their name out of the reply.',
-  private: 'This reply doesn’t say whether they’re a patient or client of yours, because anyone can read it. Keep it that way if you change it.',
+  staff: 'They complain about someone who works for you. Talk to them first, and leave names out of the reply.',
+  private: 'Check it doesn’t say or hint that they’re a patient or client of yours. Anyone can read it.',
   spam: 'This looks like spam, or like it’s about another business. It’s usually best not to answer. You can report it where it was posted.',
 };
 
@@ -64,39 +64,49 @@ const STARS = [5, 4, 3, 2, 1];
 // in them included, and which one is on the screen.
 type Written = { ask: ReplyAsk; versions: DraftedReply[]; shown: number };
 
+// stars alone are all there is to go by when nothing was pasted in
 const sameComment = (a: ReplyAsk, b: ReplyAsk) =>
-  a.place === b.place && a.stars === b.stars && a.comment.trim() === b.comment.trim();
+  a.comment.trim() === b.comment.trim() && (!!a.comment.trim() || a.stars === b.stars);
 
 const Result: FC<{
   written: Written;
   busy: boolean;
+  error: string | null;
   onChange: (reply: string) => void;
   onShow: (index: number) => void;
   onAnother: () => void;
+  onNotSpam: () => void;
   onClear: () => void;
-}> = ({ written, busy, onChange, onShow, onAnother, onClear }) => {
+}> = ({ written, busy, error, onChange, onShow, onAnother, onNotSpam, onClear }) => {
   const { versions, shown, ask } = written;
   const { reply, missing, cares } = versions[shown];
+  const spam = cares.includes('spam');
+  const wrote = ask.comment.trim();
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   // a new reply is where the owner looks next, however long the form is
   useEffect(() => {
     heading.current?.focus();
     heading.current?.scrollIntoView({ block: 'nearest' });
-  }, [versions.length]);
+  }, [ask]);
   return (
     <section className="flex flex-col gap-[14px] rounded-[18px] border border-newBorder bg-newBgColor p-[24px] mobile:p-[16px]" data-testid="reply-result">
       <h2 ref={heading} tabIndex={-1} id={id} className="text-[18px] font-[600] outline-none">
-        {cares.includes('spam') ? 'You may not need to answer this one' : 'Your reply'}
+        {spam ? 'You may not need to answer this one' : 'Your reply'}
       </h2>
+      {/* so a reply is never copied to somebody else's comment */}
+      <p className="text-[14px] leading-[1.6] text-textItemBlur [overflow-wrap:anywhere]" data-testid="reply-to">
+        {wrote ? `To: “${wrote.length > 90 ? `${wrote.slice(0, 90).trimEnd()}…` : wrote}”` : `To a review with ${ask.stars} out of 5 stars`}
+      </p>
       {cares.map((care) => (
         <Notice key={care} testId={`reply-care-${care}`}>{CARES[care]}</Notice>
       ))}
-      {!cares.includes('spam') && (
+      {!spam && (
         <>
           <textarea
             aria-labelledby={id}
             value={reply}
+            maxLength={COMMENT_MAX}
             rows={Math.min(12, Math.max(4, Math.ceil(reply.length / 70) + 1))}
             onChange={(e) => onChange(e.target.value)}
             className={clsx(FIELD, 'py-[10px] leading-[1.6]')}
@@ -113,24 +123,37 @@ const Result: FC<{
               <p className="text-textItemBlur">Tell us under “Anything we should know?” and write it again, or add it to the reply yourself.</p>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-[8px]">
-            <CopyButton label="Copy reply" text={reply} testId="reply-copy" />
-            <SecondaryButton onClick={onAnother} disabled={busy} testId="reply-another">{busy ? 'Writing…' : 'Try another'}</SecondaryButton>
-            {versions.length > 1 && (
-              <span className="flex items-center gap-[8px] text-[13px] tabular-nums text-textItemBlur">
-                <SecondaryButton onClick={() => onShow(shown - 1)} disabled={shown === 0} testId="reply-before">Before</SecondaryButton>
-                {shown + 1} of {versions.length}
-                <SecondaryButton onClick={() => onShow(shown + 1)} disabled={shown === versions.length - 1} testId="reply-next">Next</SecondaryButton>
-              </span>
-            )}
-          </div>
-          <p className="text-[14px] leading-[1.6] text-textItemBlur" data-testid="reply-where">
-            Read it through, change anything that isn’t right, then copy it. {PLACES[ask.place].paste}
-          </p>
         </>
       )}
+      {error && (
+        <div role="alert" className="text-[14px] leading-[1.6] text-red-500" data-testid="reply-result-error">
+          <PlanMessage text={error} />
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-[8px]">
+        {spam ? (
+          <SecondaryButton onClick={onNotSpam} disabled={busy} testId="reply-not-spam">{busy ? 'Writing…' : 'It’s real, write a reply'}</SecondaryButton>
+        ) : (
+          <>
+            <CopyButton label="Copy reply" text={reply} testId="reply-copy" />
+            <SecondaryButton onClick={onAnother} disabled={busy} testId="reply-another">{busy ? 'Writing…' : 'Try another'}</SecondaryButton>
+          </>
+        )}
+        {versions.length > 1 && (
+          <span className="flex items-center gap-[8px] text-[13px] tabular-nums text-textItemBlur">
+            <SecondaryButton onClick={() => onShow(shown - 1)} disabled={shown === 0} testId="reply-previous">Previous</SecondaryButton>
+            {shown + 1} of {versions.length}
+            <SecondaryButton onClick={() => onShow(shown + 1)} disabled={shown === versions.length - 1} testId="reply-next">Next</SecondaryButton>
+          </span>
+        )}
+      </div>
+      {!spam && (
+        <p className="text-[14px] leading-[1.6] text-textItemBlur" data-testid="reply-where">
+          Read it through, change anything that isn’t right, then copy it. {PLACES[ask.place].paste}
+        </p>
+      )}
       <div>
-        <SecondaryButton onClick={onClear} testId="reply-clear">Answer a different one</SecondaryButton>
+        <SecondaryButton onClick={onClear} disabled={busy} testId="reply-clear">Answer a different one</SecondaryButton>
       </div>
     </section>
   );
@@ -144,6 +167,8 @@ const ReplyDesk: FC<{ organizationId: string; onSwitched: () => void }> = ({ org
   const [ask, setAsk] = useState<ReplyAsk>(EMPTY);
   const [written, setWritten] = useState<Written | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // whether the last press was under the reply, so a problem shows there
+  const [again, setAgain] = useState(false);
   const [busy, setBusy] = useState(false);
   // one at a time, even from a quick double click
   const sending = useRef(false);
@@ -153,8 +178,9 @@ const ReplyDesk: FC<{ organizationId: string; onSwitched: () => void }> = ({ org
     setError(null);
   };
 
-  const write = async (asked: ReplyAsk) => {
+  const write = async (asked: ReplyAsk, underReply = false) => {
     if (sending.current) return;
+    setAgain(underReply);
     const problem = askProblem({ ...asked, comment: asked.comment.trim() });
     if (problem) return setError(problem);
     sending.current = true;
@@ -179,6 +205,9 @@ const ReplyDesk: FC<{ organizationId: string; onSwitched: () => void }> = ({ org
       setBusy(false);
     }
   };
+
+  // another reply to the same one, with a note added since
+  const latest = written && sameComment(written.ask, ask) ? ask : written?.ask;
 
   return (
     <>
@@ -255,7 +284,7 @@ const ReplyDesk: FC<{ organizationId: string; onSwitched: () => void }> = ({ org
             />
           )}
         </Field>
-        {error && (
+        {error && !again && (
           <div role="alert" className="text-[14px] leading-[1.6] text-red-500" data-testid="reply-error">
             <PlanMessage text={error} />
           </div>
@@ -276,15 +305,18 @@ const ReplyDesk: FC<{ organizationId: string; onSwitched: () => void }> = ({ org
         <Result
           written={written}
           busy={busy}
+          error={again ? error : null}
           onChange={(reply) =>
             setWritten({ ...written, versions: written.versions.map((v, i) => (i === written.shown ? { ...v, reply } : v)) })
           }
           onShow={(shown) => setWritten({ ...written, shown })}
-          onAnother={() => void write({ ...written.ask, before: written.versions[written.shown].reply })}
+          onAnother={() => void write({ ...latest!, before: written.versions[written.shown].reply, notSpam: written.ask.notSpam }, true)}
+          onNotSpam={() => void write({ ...latest!, notSpam: true }, true)}
           onClear={() => {
             setWritten(null);
             setAsk({ ...EMPTY, place: ask.place });
             setError(null);
+            setAgain(false);
           }}
         />
       )}

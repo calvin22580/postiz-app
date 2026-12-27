@@ -11,9 +11,10 @@ import {
   factsForReply,
   REPLY_MAX,
   ReplyAsk,
-  replyProblems,
+  ReplyCare,
   tidyReply,
 } from '@gitroom/nestjs-libraries/ours/replies/reply.plan';
+import { replyProblems } from '@gitroom/nestjs-libraries/ours/replies/reply.checks';
 import {
   AnthropicReplyWriter,
   buildReplyMessage,
@@ -48,32 +49,101 @@ const inputFor = (a: ReplyAsk): ReplyWriterInput => ({ ask: a, facts: factsForRe
 const GOOD = 'Thank you for telling us, Jo. We’re sorry the wait was so long. Please ring us on 01632 960555 so we can talk it through.';
 
 describe('the rules a reply has to pass', () => {
-  const problems = (reply: string, note?: string) => replyProblems(reply, factsForReply(ask({ note }), PROFILE)).join(' ');
+  const HOURS = { id: 'openingHours.0', field: 'openingHours' as const, value: 'Mon to Fri 8am to 5pm' };
+  const problems = (reply: string, note?: string, cares: ReplyCare[] = []) =>
+    replyProblems({ reply, cares }, [...factsForReply(ask({ note }), PROFILE), HOURS], 5).join(' ');
 
-  it('lets a plain, honest reply through', () => {
-    expect(problems(GOOD)).toBe('');
-    expect(problems('Thanks so much. We’re glad the boiler service went well.')).toBe('');
-    expect(problems('We’re sorry to hear this and would like to put it right. Please get in touch.')).toBe('');
+  it.each([
+    GOOD,
+    'Thanks so much. We’re glad the boiler service went well.',
+    'We’re sorry to hear this and would like to put it right. Please get in touch.',
+    'We’re sorry, we weren’t at our best on the day. Feel free to ring us on 01632 960555.',
+    'Thank you for the 5-star review, it made our week. All the best, Kett Plumbing',
+    'We can’t change what happened, but your comment matters to us.',
+    'Glad you like the changes, and thanks for your lovely comment.',
+    'Thank you for updating your review.',
+    'We hope you’ll come back, and thank you for leaving a review.',
+    'We’re open from Monday to Friday, and we’d love to help with your leak.',
+    'That sounds a frustrating morning. Please get in touch so we can look into it properly.',
+    'We’ll be happy to talk it through. Could you give us a ring about your comment?',
+    'We have looked after homes in Exampleford for a long time, so this means a lot.',
+  ])('lets a plain, honest reply through: %s', (reply) => {
+    expect(problems(reply)).toBe('');
   });
 
   it.each([
     ['the person’s own figures', 'We’re sorry you paid £90 for that visit.', /aren’t in the facts.*90/],
     ['a phone number nobody gave', 'Please ring us on 01632 960999 to talk about it.', /aren’t in the facts/],
-    ['a refund', 'We’re sorry about this. We’d like to give you a full refund.', /hasn’t offered.*refund/],
-    ['something free', 'We’re sorry. Your next visit is on the house.', /hasn’t offered/],
-    ['asking for a better review', 'We hope you’ll consider updating your review once we’ve talked.', /change or remove/],
-    ['asking for it to go', 'Please could you remove this comment while we look into it?', /change or remove/],
-    ['work nobody did', 'We’ve spoken to the engineer about how they behaved.', /nobody told you/],
+    ['a link from the comment', 'Please message us at wa.me/kett and we can talk.', /aren’t in the facts.*wa\.me/],
+    ['a day nobody gave', 'Yes, we’re open every Sunday.', /aren’t in the facts.*Sunday/],
     ['a gap', 'Hello [name], thank you for the kind words.', /gap/],
     ['nothing', '', /empty/],
     ['an essay', 'Thank you for this. '.repeat(60), new RegExp(`${REPLY_MAX}`)],
+    ['money they owe', 'We’d love to talk about the unpaid bill with you.', /owe/],
   ])('turns down %s', (_name, reply, message) => {
     expect(problems(reply)).toMatch(message);
+  });
+
+  it.each([
+    'We’d like to give you a full refund.',
+    'Your next visit is on the house.',
+    'We’ll redo the work at no cost to you.',
+    'We’d be glad to come out again without charge.',
+    'Your next service is on us.',
+    'We’d like to knock half off your next visit.',
+    'You can have ten per cent off next time.',
+    'We’d love to make it up to you.',
+  ])('turns down an offer the owner didn’t make: %s', (reply) => {
+    expect(problems(reply)).toMatch(/hasn’t offered/);
+  });
+
+  it.each([
+    'We’ve spoken to the engineer about how they behaved.',
+    'We spoke to the engineer this morning.',
+    'We have had a word with him about it.',
+    'We’ve fully investigated this.',
+    'We’ve made changes to how we book visits.',
+    'He has been retrained and will not be coming out again.',
+    'We are looking into this with the team now.',
+    'We’ll make sure it never happens again.',
+    'We’ll pass this on to the team.',
+  ])('turns down something nobody said was done: %s', (reply) => {
+    expect(problems(reply)).toMatch(/Nobody told you/);
+    // a note about something else is no help
+    expect(problems(reply, 'The engineer was stuck in traffic')).toMatch(/Nobody told you/);
+  });
+
+  it.each([
+    'We hope you’ll consider updating your review once we’ve talked.',
+    'Please could you remove this comment while we talk?',
+    'Please take your review down while we talk.',
+    'We’d be grateful if your review could be taken down.',
+    'We’d love it if you left us a review on Google.',
+    'We hope you’ll give us five stars.',
+  ])('never asks for a review to be left or changed: %s', (reply) => {
+    expect(problems(reply)).toMatch(/leave, change or remove/);
   });
 
   it('allows what the owner’s note says', () => {
     const note = 'We rang them on Monday, talked to the engineer and will give a full refund of £90.';
     expect(problems('We’ve spoken to the engineer, and we’re giving you a full refund of £90. We’re sorry.', note)).toBe('');
+    expect(problems('We’ve changed how we book visits, so this shouldn’t happen again.', 'New booking system since last week')).toBe('');
+    expect(problems('We’d like to come back and put it right at no cost to you.', 'Will go back for nothing')).toBe('');
+  });
+
+  it.each([
+    ['We’d like to offer you a full refund.', 'Do NOT offer a refund, she never paid'],
+    ['Your next service is free.', 'She wanted a free one, no way'],
+    ['We’d like to give you a discount.', 'we don’t do discounts'],
+  ])('doesn’t read a no in the note as a yes: %s', (reply, note) => {
+    expect(problems(reply, note)).toMatch(/hasn’t offered/);
+  });
+
+  it('never hints that somebody is a patient or client where that is private', () => {
+    const reply = 'We’re so glad your treatment went well, and look forward to seeing you again.';
+    expect(problems(reply)).toBe('');
+    expect(problems(reply, undefined, ['private'])).toMatch(/patient or client/);
+    expect(problems('We can’t talk about anyone in public, or say whether they are a patient here. Please ring us.', undefined, ['private'])).toBe('');
   });
 
   it('tidies the answer and guesses nothing', () => {
@@ -135,7 +205,7 @@ describe('what the AI is asked', () => {
     ['a second one', ask({ before: 'Thank you.' })],
   ])('the demo writer’s reply to %s passes the same rules', async (_name, a) => {
     const { raw, usages } = await new DemoReplyWriter().write(inputFor(a));
-    expect(replyProblems(tidyReply(raw).reply, factsForReply(a, PROFILE))).toEqual([]);
+    expect(replyProblems(tidyReply(raw), factsForReply(a, PROFILE), a.stars)).toEqual([]);
     expect(usages).toEqual([]);
   });
 });
@@ -209,6 +279,10 @@ describe('the reply service', () => {
     const writer = writerOf({ reply: 'Visit [link]', missing: ['x'], cares: ['spam'] });
     expect(await service.draft('o1', 'o1', ask(), writer)).toEqual({ reply: '', missing: [], cares: ['spam'] });
     expect(writer.write).toHaveBeenCalledTimes(1);
+    // unless the owner says it isn't
+    const again = writerOf({ reply: GOOD, cares: ['spam'] });
+    expect(await service.draft('o1', 'o1', ask({ notSpam: true }), again)).toEqual({ reply: GOOD, missing: [], cares: [] });
+    expect(buildReplyMessage(again.write.mock.calls[0][0])).toContain('it is real');
   });
 
   it('writes one at a time for a business', async () => {

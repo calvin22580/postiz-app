@@ -39,7 +39,7 @@ Design and reasoning: the "Kanosena content engine and brand memory: design" doc
 | Campaign writer | Built, off ("Promote something") | `OURS_AI_MODEL` (Opus 5.5), one structured call | What the owner told us about one offer, event, new thing or quiet spell; profile facts; brand brief (E4, when on) | Dated posts for each platform, a Google advert, a Facebook and Instagram advert, an email, website words and a window sign | `campaign` |
 | Campaign hard rules | Built, off ("Promote something") | none (code) | Every piece, the facts, each place's limits | Keep or drop, piece by piece. Prices, percentages, savings and dates must be in the facts as that; our code adds the last day and conditions word for word | none |
 | Reply writer | Built, off ("Replies") | `OURS_AI_MODEL` (Opus 5.5), one structured call, a second when the rules turn the first down | A comment or review the owner pasted in, as information only; the owner's note; profile facts; brand brief (E4, when on) | One public reply, questions the facts don't answer, and reasons to stop before posting | `reply` |
-| Reply hard rules | Built, off ("Replies") | none (code) | The reply, the owner's note, profile facts | Figures, refunds, extras and actions the owner didn't give us are turned down, and so is asking for a review to change | none |
+| Reply hard rules | Built, off ("Replies") | none (code) | The reply, the owner's note, profile facts | Known ways of adding figures, refunds, extras or actions the owner didn't give us are turned down, and so is asking for a review to change | none |
 
 ## Platforms
 

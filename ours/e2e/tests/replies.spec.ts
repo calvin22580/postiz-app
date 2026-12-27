@@ -1,6 +1,6 @@
 // OURS: "Replies". The owner pastes in a review, gets a reply to change and
-// copy, and nothing is posted or saved.
-// Needs the stack running with OURS_REPLIES=true,
+// copy, and nothing is posted.
+// Needs the stack running with OURS_REPLIES=true, SANDBOX_CHANNEL_ENABLED=true,
 // OURS_CRAWLER_ALLOW_PRIVATE=true and no ANTHROPIC_API_KEY (demo writer, no
 // AI cost). With OURS_REPLIES off only the "switched off" test runs. See
 // ours/README.md.
@@ -18,6 +18,11 @@ test('a pasted review gets a reply to change and copy, and nothing is posted', a
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await signUp(page);
     test.skip(!(await isOn(page)), 'OURS_REPLIES is off');
+
+    await page.getByText('Sandbox (test only, never publishes)').first().click();
+    await page.fill('input[name="name"]', 'Reply Cafe');
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await page.waitForURL(/added=sandbox/);
 
     // without a profile there is nobody to write as
     await page.goto('/replies');
@@ -37,8 +42,7 @@ test('a pasted review gets a reply to change and copy, and nothing is posted', a
     await page.getByTestId('reply-write').click();
     const reply = page.getByTestId('reply-text');
     await expect(reply).toHaveValue(/sorry/);
-    // their figures are never repeated as ours
-    expect(await reply.inputValue()).not.toMatch(/65|hour/);
+    await expect(page.getByTestId('reply-to')).toContainText('We waited an hour');
     await expect(page.getByTestId('reply-where')).toContainText('Read reviews');
     await page.screenshot({ path: 'test-results/reply.png', fullPage: true });
 
@@ -49,7 +53,7 @@ test('a pasted review gets a reply to change and copy, and nothing is posted', a
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Hi Jo, sorry about the wait. Please ask for Sam next time.');
     await page.getByTestId('reply-another').click();
     await expect(page.getByTestId('reply-result')).toContainText('2 of 2');
-    await page.getByTestId('reply-before').click();
+    await page.getByTestId('reply-previous').click();
     await expect(reply).toHaveValue('Hi Jo, sorry about the wait. Please ask for Sam next time.');
 
     // a different one starts clean, and says what we could not answer
@@ -63,15 +67,30 @@ test('a pasted review gets a reply to change and copy, and nothing is posted', a
     await expect(page.getByTestId('reply-missing')).toContainText('Are you open on Sundays?');
     await expect(page.getByTestId('reply-where')).toContainText('as your Page');
 
+    // called spam, and the owner's own words are still there to go back to
+    await reply.fill('Thanks! We are open until four.');
+    await page.route('**/ours/replies', async (route) =>
+      route.request().method() === 'POST' ? route.fulfill({ json: { reply: '', missing: [], cares: ['spam'] } }) : route.continue()
+    );
+    await page.getByTestId('reply-another').click();
+    await expect(page.getByTestId('reply-care-spam')).toBeVisible();
+    await expect(reply).toHaveCount(0);
+    await page.getByTestId('reply-previous').click();
+    await expect(reply).toHaveValue('Thanks! We are open until four.');
+    await page.unroute('**/ours/replies');
+    await page.getByTestId('reply-next').click();
+    await page.getByTestId('reply-not-spam').click();
+    await expect(page.getByTestId('reply-result')).toContainText('3 of 3');
+    await expect(reply).toBeVisible();
+
     // on a phone
     await page.setViewportSize({ width: 390, height: 844 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await page.screenshot({ path: 'test-results/reply-phone.png', fullPage: true });
 
-    // nothing was scheduled, and a reload starts empty
-    const [{ n }] = await query<{ n: string }>(
-      'select count(*) n from "Post" p join ours_business_profile b on b."organizationId" = p."organizationId" where b."websiteUrl" like $1', [`${site.url}%`]
-    );
+    // nothing was scheduled or sent, and a reload starts empty
+    const { organizationId } = await (await page.request.get(`${BACKEND}/ours/replies`, { headers: { auth: await authOf(page) } })).json();
+    const [{ n }] = await query<{ n: string }>('select count(*) n from "Post" where "organizationId" = $1', [organizationId]);
     expect(Number(n)).toBe(0);
     await page.reload();
     await expect(page.getByTestId('reply-comment')).toHaveValue('');

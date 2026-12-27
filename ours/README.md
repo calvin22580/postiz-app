@@ -918,11 +918,14 @@ change, copy and post themselves. Code:
   and the reply are only on the screen, and are never logged. The cost of each
   call is, under `reply`.
 - **What the person wrote is never a fact.** Only the profile and the owner's
-  note are. `replyProblems` in `reply.plan.ts` turns down figures that aren't
-  in them, refunds and extras the owner didn't offer, asking for a review to be
-  changed, and "we've spoken to the team" when nobody said so. The writer gets
-  one more try with the reasons; after that the owner is asked for a little
-  more detail.
+  note are. `replyProblems` in `reply.checks.ts` turns down figures, links and
+  weekdays that aren't in them, refunds and extras the owner didn't offer,
+  "we've spoken to the team" when the note doesn't say so, asking for a review
+  to be left or changed, money they owe, and hints that somebody is a patient
+  or client. It works by known phrases, so it catches the usual ways of saying
+  these, not every one: the owner reads each reply before posting it. The
+  writer gets one more try with the reasons; after that the owner is asked for
+  a little more detail.
 - **Some need a second thought**: someone hurt, the law, a member of staff, a
   patient or client, or spam. The screen says so above the reply.
 
@@ -938,7 +941,9 @@ started with `OURS_REPLIES=true`).
 
 Before it is turned on: the privacy policy has to say that comments pasted in
 are sent to our AI provider, decide which plans include it, and try it with a
-real key on a set of made-up reviews.
+real key on a set of made-up reviews. If Sentry is ever switched on
+(`NEXT_PUBLIC_SENTRY_DSN`), leave the bodies of these requests out of it. The
+spending limit needs the model's price in `ai.pricing.ts`.
 
 ## Post graphics
 

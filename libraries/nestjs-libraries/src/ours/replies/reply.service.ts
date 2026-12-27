@@ -1,6 +1,6 @@
 // OURS: drafted replies. The owner pastes in a comment or a review, from
 // anywhere, and gets a reply in their own voice: what they pasted + profile
-// facts + their note → writer (AI or demo) → hard rules (reply.plan.ts) → the
+// facts + their note → writer (AI or demo) → hard rules (reply.checks.ts) → the
 // screen, to change, copy and post themselves. Nothing is read from a
 // platform, sent or posted from here, and nothing about the person is kept:
 // what they wrote and the reply are never saved or logged, only what the call
@@ -27,9 +27,9 @@ import {
   DraftedReply,
   factsForReply,
   ReplyAsk,
-  replyProblems,
   tidyReply,
 } from '@gitroom/nestjs-libraries/ours/replies/reply.plan';
+import { replyProblems } from '@gitroom/nestjs-libraries/ours/replies/reply.checks';
 import { ReplyWriter, ReplyWriterInput } from '@gitroom/nestjs-libraries/ours/replies/writers/reply.writer';
 import { AnthropicReplyWriter } from '@gitroom/nestjs-libraries/ours/replies/writers/anthropic.reply.writer';
 import { DemoReplyWriter } from '@gitroom/nestjs-libraries/ours/replies/writers/demo.reply.writer';
@@ -130,9 +130,11 @@ export class ReplyService {
     let rejected: ReplyWriterInput['rejected'];
     for (let i = 0; i < TRIES; i++) {
       const drafted = tidyReply(await this.ask(orgId, writer, { ...input, ...(rejected ? { rejected } : {}) }));
+      // the owner's word on it is final
+      if (input.ask.notSpam) drafted.cares = drafted.cares.filter((c) => c !== 'spam');
       // nothing to say to spam, whatever came with it
       if (drafted.cares.includes('spam')) return { ...drafted, reply: '', missing: [] };
-      const problems = replyProblems(drafted.reply, input.facts);
+      const problems = replyProblems(drafted, input.facts, input.ask.stars);
       if (!problems.length) return drafted;
       this._logger.log(`Reply for org=${orgId} turned down on try ${i + 1}: ${problems.length} problems`);
       rejected = { reply: drafted.reply, problems };

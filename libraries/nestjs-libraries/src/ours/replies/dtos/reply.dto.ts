@@ -1,6 +1,6 @@
 // OURS: the request body for a drafted reply. It only caps sizes; what is
 // needed to write one is checked by the service (askProblem).
-import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import {
   COMMENT_MAX,
   NOTE_MAX,
@@ -36,6 +36,10 @@ export class DraftReplyDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(COMMENT_MAX)
+  @MaxLength(COMMENT_MAX, { message: `Keep the reply under ${COMMENT_MAX} characters.` })
   before?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  notSpam?: boolean;
 }
