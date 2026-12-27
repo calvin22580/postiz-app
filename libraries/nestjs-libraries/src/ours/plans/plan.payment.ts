@@ -58,9 +58,10 @@ export interface BillingReviewNote {
   // refund-asked: the customer cancelled for a full refund (autumn/subscription.ts).
   // refund-late: a week later, that refund still isn't recorded.
   // two-plans: Autumn lists Standard twice for one customer (autumn/customers.ts).
+  // credits-unused: a business closed with bought credits left (ours/credits).
   kind: 'invoice' | 'payment-unconfirmed' | 'refund' | 'partial-refund' | 'dispute' | 'dispute-inquiry' | 'dispute-won' |
     'unapplied' | 'renewal-not-stopped' | 'refund-asked' |
-    'refund-late' | 'two-plans';
+    'refund-late' | 'two-plans' | 'credits-unused';
   reference: string;
   reason: string;
   invoiceId?: string;
@@ -71,7 +72,7 @@ export interface BillingReviewNote {
   // only (never stored): end access today after a dispute marked
   // fraudulent; reply or refund in full to head off a dispute after an
   // inquiry; refund in full someone who cancelled in time; end a second plan.
-  advice?: 'end-access-today' | 'head-off-dispute' | 'refund-in-full' | 'refund-late' | 'two-plans';
+  advice?: 'end-access-today' | 'head-off-dispute' | 'refund-in-full' | 'refund-late' | 'two-plans' | 'credits-unused';
 }
 
 // OURS (2026-12-18): money for a paid period went back (a full refund) or is

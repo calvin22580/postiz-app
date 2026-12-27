@@ -83,6 +83,8 @@ const invoice = z.object({
   total: z.number(),
   currency: z.string(),
   created_at: timestamp,
+  // OURS (2026-12-27): of it, already given back
+  refunded_amount: z.number().nullish(),
   hosted_invoice_url: z.string().nullish(),
 });
 const billingCustomer = customer.extend({ payment_methods: z.array(paymentMethod), invoices: z.array(invoice) });

@@ -91,6 +91,8 @@ export class ErasureRepository {
       | 'oursBlogPost'
       | 'oursTrackedSearch'
       | 'oursCreditHold'
+      | 'oursCreditPurchase'
+      | 'oursCreditAccount'
       | 'oursFirstWeek'
       | 'oursFirstWeekAnswer'
       | 'oursPhoto'
@@ -328,7 +330,8 @@ export class ErasureRepository {
 
   // A deleted organisation: everything the business wrote or uploaded, every
   // credential it stored, and all of our own rows about it. Kept: our AI cost
-  // log, plan and usage counters except the sign-up source (billing records,
+  // log, plan and usage counters except the sign-up source, and what was paid
+  // for credits and taken out of them (billing records,
   // no customer content), and the empty shells of upstream rows that others
   // point at.
   async isDeletedOrganisation(orgId: string) {
@@ -358,7 +361,15 @@ export class ErasureRepository {
     await this._ours.model.oursBrandKit.deleteMany({ where: org });
     await this._ours.model.oursSeasonalSettings.deleteMany({ where: org });
     await this._ours.model.oursTrackedSearch.deleteMany({ where: org });
-    await this._ours.model.oursCreditHold.deleteMany({ where: org });
+    // OURS (2026-12-27): bought credits stay on record, and the billing sweep
+    // looks once more, for any left to refund (credits/credit.top.ups.ts)
+    if (await this._ours.model.oursCreditPurchase.count({ where: org })) {
+      await this._ours.model.oursCreditHold.deleteMany({ where: { ...org, bought: 0 } });
+      await this._ours.model.oursCreditAccount.updateMany({ where: org, data: { checkAt: now } });
+    } else {
+      await this._ours.model.oursCreditHold.deleteMany({ where: org });
+      await this._ours.model.oursCreditAccount.deleteMany({ where: org });
+    }
     await this._ours.model.oursFirstWeek.deleteMany({ where: org });
     await this._ours.model.oursFirstWeekAnswer.deleteMany({ where: org });
     await this._ours.model.oursPhoto.deleteMany({ where: org });

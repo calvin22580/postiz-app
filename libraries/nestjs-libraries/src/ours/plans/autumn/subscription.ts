@@ -18,6 +18,8 @@ import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from '.
 import { AutumnRepository, inTrialPeriod, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { PlanService } from '../plan.service';
+import { creditsOn, creditSalesOpen, findPack } from '../../credits/credit.config';
+import { CreditTopUps, isTopUp } from '../../credits/credit.top.ups';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -84,6 +86,8 @@ export type AutumnPlanView = {
   paysWith: string | null;
   card: { brand: string; last4: string } | null;
   invoices: { id: string; date: string; minor: number; currency: string; status: string; url: string | null }[];
+  // OURS (2026-12-27): credits are in use here (ours/credits), so the screen asks for them
+  credits: boolean;
 };
 
 // OURS (2026-12-24): what moving to another plan means, before they confirm.
@@ -198,7 +202,9 @@ export class AutumnSubscription {
 
   constructor(
     private repository: AutumnRepository, private customers: AutumnCustomers,
-    private plans: PlanService, private notices: AutumnNotices
+    private plans: PlanService, private notices: AutumnNotices,
+    // OURS (2026-12-27): bought credits (ours/credits)
+    private topUps?: CreditTopUps
   ) {}
 
   // Never throws for Autumn being away: shows the saved copy instead.
@@ -458,8 +464,8 @@ export class AutumnSubscription {
   // It goes before the next try, or they could pay for both. One that can't be
   // voided may have been paid just now, so nothing more is taken.
   // Returns whether there was one.
-  private async dropUnpaid({ invoices }: AutumnBillingCustomer) {
-    const open = invoices.filter((i) => i.status === 'open' && i.plan_ids.some(isOurPlan) && +dayjs(i.created_at).add(1, 'day') > Date.now());
+  private async dropUnpaid({ invoices }: AutumnBillingCustomer, ours = (i: Invoice) => i.plan_ids.some(isOurPlan)) {
+    const open = invoices.filter((i) => i.status === 'open' && ours(i) && +dayjs(i.created_at).add(1, 'day') > Date.now());
     for (const { id } of open) {
       if (!id) throw refused(UNSURE);
       await autumn.voidInvoice(id).catch(() => {
@@ -515,6 +521,51 @@ export class AutumnSubscription {
       : when === 'now' ? taken : Math.min(to.minor, taken + Math.ceil((from.minor * PRICE_HOLDS) / SHORTEST_MONTH));
     const quote: AutumnMove = { plan: to.id, today, currency, on: day(on), lines: moveAgreement({ from, to, today, on, currency }) };
     return { quote, when, taken };
+  }
+
+  // OURS (2026-12-27): credits (ours/credits), paid for once, now, with the
+  // saved payment method the owner was shown. The plan stays as it is. Only on a
+  // paid plan that carries on, and only up to the business's own monthly limit.
+  async buyCredits(organizationId: string, canManage: boolean, packId: string, paysWith: string | null) {
+    if (!canManage) throw new HttpException('Only an admin of your team can buy credits.', 403);
+    return this.change(organizationId, canManage, async (customer, plan) => {
+      const pack = findPack(packId);
+      if (!pack || !this.topUps || !creditSalesOpen() || trialOnlyMode()) throw refused('Credits aren’t on sale at the moment.');
+      if (plan.status === 'none') throw refused('You need a plan to buy credits. Start one first.');
+      if (inTrialPeriod(plan)) {
+        throw refused(plan.trialEndsAt! > new Date()
+          ? `You can buy credits once your free trial ends on ${planDate(plan.trialEndsAt!)}.`
+          : 'Your free trial has just ended. Please wait a few minutes, then try again.');
+      }
+      if (plan.status === 'past_due') throw refused('Your last payment didn’t go through. Update your card on your billing page.');
+      if (plan.ending) throw refused('Your plan is set to end. Keep it first, then buy credits.');
+      return this.fenced(organizationId, async () => {
+        if (samePlan(plan, await this.repository.find(organizationId))?.refundAskedAt) throw refused(REFUND_ASKED);
+        if (await this.repository.reversalHold(organizationId)) {
+          throw refused('After a refund or a payment dispute you can’t buy credits this way. Please get in touch and we’ll sort it out.');
+        }
+        const method = savedMethod(customer);
+        if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
+        // as when starting: Autumn might charge one the screen didn't name
+        if (!method && customer.payment_methods.length) throw refused(SEVERAL_METHODS);
+        // one paid for a moment ago counts towards the limit too
+        await this.topUps!.record(organizationId, customer.invoices);
+        await this.topUps!.assertCanBuy(organizationId, pack, (plan.currency || DEFAULT_CURRENCY).toUpperCase());
+        await this.dropUnpaid(customer, isTopUp);
+        await this.topUps!.buying(organizationId);
+        const reply = await autumn.checkout(organizationId, pack.id, appUrl('/plan?credits=success')).catch((e) => {
+          throw e instanceof AutumnUnavailable
+            ? refused('We didn’t get a clear answer from billing. Refresh this page in a minute and check your credits before you try again.') : e;
+        });
+        if (!reply.payment_url && reply.required_action?.code === 'payment_processing') {
+          throw refused('Your payment is being processed. Your credits appear here once it’s confirmed, so please don’t pay again.');
+        }
+        if (!reply.payment_url && reply.required_action) {
+          throw refused('Your card couldn’t be charged, so you haven’t bought any credits. Update it on your billing page, then try again.');
+        }
+        return reply.payment_url ?? undefined;
+      });
+    });
   }
 
   // Takes a cancellation back before it happens.
@@ -641,6 +692,10 @@ export class AutumnSubscription {
       view.offers = view.offers.map((o) => ({ ...o, agreement: agreement(offerOf(o.id)) }));
     }
     if (canManage && 'payment_methods' in customer) {
+      // OURS (2026-12-27): never holds up the plan screen: the sweep looks too
+      await this.topUps?.record(organizationId, customer.invoices).catch(() => {
+        this.logger.warn(`Credits ${organizationId} has paid for could not be added yet; it will be tried again.`);
+      });
       const method = savedMethod(customer);
       view.paysWith = method?.key ?? null;
       view.card = method?.card ?? null;
@@ -751,6 +806,7 @@ export class AutumnSubscription {
       paysWith: null,
       card: null,
       invoices: [],
+      credits: creditsOn(),
     };
   }
 }

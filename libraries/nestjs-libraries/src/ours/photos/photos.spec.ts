@@ -1643,6 +1643,7 @@ describe('erasing an organisation', () => {
             return { count: 0 };
           }),
           updateMany: vi.fn(async () => ({ count: 0 })),
+          count: vi.fn(async () => 0),
         }),
       }
     );
@@ -1651,6 +1652,6 @@ describe('erasing an organisation', () => {
     expect(await repo.storedFiles('org-1')).toEqual(['https://r2/a.jpeg', 'https://r2/b.jpeg']);
     await repo.eraseOrganisation('org-1');
     expect(deleted).toContain('oursPhoto');
-    expect(deleted).toContain('oursCreditHold');
+    expect(deleted).toEqual(expect.arrayContaining(['oursCreditHold', 'oursCreditAccount']));
   });
 });

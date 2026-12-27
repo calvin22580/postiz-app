@@ -83,6 +83,8 @@ const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = 
   'two-plans': 'This customer has two plans, and both carry on until a person ends one. Until then they could pay twice, and ' +
     'Plan and usage can’t show their plan. Follow the steps in ours/docs/autumn-billing.md, “Two plans on one customer”, before you ' +
     'end or refund anything.',
+  'credits-unused': 'This business has closed with bought credits it never used. Refund the amount below in Stripe, which is what ' +
+    'is left of that payment, within 14 days (ours/docs/credits.md, “Refunds”).',
 };
 
 // OURS (2026-12-17): log identifiers only, never free-form provider metadata.
@@ -743,6 +745,15 @@ export class PlanService {
       this._logger.warn(`Fair-use limit reached for paid calls, org=${orgId}: ${spent} USD`);
       throw new HttpException(fairUseMessage(plan, period.end), PLAN_LIMIT_STATUS);
     }
+  }
+
+  // OURS (2026-12-27): before credits are spent (ours/credits). On a plan for
+  // scheduling only, which has no AI spend of its own, the credits are what
+  // pays, so it only has to be usable.
+  async assertCanUseCredits(orgId: string, notIncluded: string, now: Date = new Date()) {
+    const { row, plan, status } = await this.current(orgId, now);
+    if (selected(orgId) || plan.limits.aiSpendUsd) return this.assertCanSpend(orgId, notIncluded, now);
+    this.assertUsable(row, status);
   }
 
   // OURS (2026-12-19): country: the visitor's, which can pick the currency

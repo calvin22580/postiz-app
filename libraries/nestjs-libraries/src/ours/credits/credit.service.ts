@@ -1,34 +1,41 @@
 // OURS: AI credits (22/12/2026). A paid AI tool holds its credits before it
 // calls any AI, then confirms them when the job works or releases them when
 // it fails. The hold is a row of its own, saved with the job, so a restart
-// can't lose it. A stand-in for Autumn's balance for now: billing will put
-// the same three calls in front of its catalogue. Whatever happens here only
-// ever stops an AI job: scheduling and posting never come through it.
+// can't lose it.
+// OURS (2026-12-27): a post that costs credits is charged as it is scheduled
+// (charge), in the transaction that saves it, and gets them back if it never
+// goes out (giveBack). Once it is scheduled nothing here can stop it.
+// Everything is read from our own tables: nothing waits for Autumn.
 import { HttpException, Injectable, Logger } from '@nestjs/common';
+import type { Prisma } from '@prisma/client';
 import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
+  creditsOn,
+  creditSalesOpen,
   CreditTool,
   DAILY_LIMIT_FEATURES,
   dailyLimitUsd,
   HOLD_EXPIRES_MS,
-  monthlyCredits,
+  includedCredits,
 } from '@gitroom/nestjs-libraries/ours/credits/credit.config';
-import { CreditRepository, HoldRefusal } from '@gitroom/nestjs-libraries/ours/credits/credit.repository';
+import { Charge, CreditRepository, HoldRefusal } from '@gitroom/nestjs-libraries/ours/credits/credit.repository';
 import {
   allowancePeriod,
   formatDay,
   PlanService,
   PLAN_LIMIT_STATUS,
+  usagePeriod,
 } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
 const NOT_ON_PLAN = 'AI credits aren’t available on your plan yet.';
+const MORE = ' You can buy more on Plan and usage.';
 
 type Pot = { period: string; limit: number; end: Date; resetsOn: string | null };
 
@@ -44,34 +51,75 @@ export class CreditService {
     private _aiUsageService: AiUsageService
   ) {}
 
-  // The pot and the period it covers; null when the plan has no credits: one
-  // for scheduling only, or a workspace billed by Autumn until its catalogue
-  // has them.
-  private async pot(orgId: string, now: Date) {
-    const { row, plan } = await this._planService.current(orgId, now);
+  // What the plan includes and the period it covers; null for the Autumn test
+  // sandbox, which keeps its own.
+  private async pot(orgId: string, now: Date): Promise<Pot | null> {
+    const { row, plan, status } = await this._planService.current(orgId, now);
+    // OURS (2026-12-27): on a plan billed by Autumn they come back each month on
+    // the day it is paid for, also when that is once a year. Its trial has one
+    // amount for the whole of it.
+    if (row.billedBy) {
+      if (status === 'trial') return { period: 'trial', limit: includedCredits('trial'), end: row.trialEndsAt ?? now, resetsOn: null };
+      const { key, end, resetsOn } = usagePeriod(row.billedBy.monthsFrom ?? row.startedAt, now);
+      return { period: key, limit: status === 'active' ? includedCredits(plan.key) : 0, end, resetsOn };
+    }
     const { key, end, resetsOn } = allowancePeriod(row, now);
-    const limit = monthlyCredits();
-    return row.billedBy || !plan.limits.aiSpendUsd || !key || !limit ? null : { period: key, limit, end, resetsOn };
+    return key ? { period: key, limit: includedCredits(plan.key), end, resetsOn } : null;
   }
 
-  // in the same shape as the plan's own allowances (PlanService.allowance)
+  // used, limit and resetsOn are the plan's included credits, in the same shape
+  // as its other allowances (PlanService.allowance). bought: what is left of
+  // the bought ones. left: both.
   async balance(orgId: string, now: Date = new Date()) {
     const pot = await this.pot(orgId, now);
-    if (!pot) return { used: 0, limit: 0, resetsOn: null as string | null };
-    const used = await this._creditRepository.used(orgId, pot.period, now);
-    return { used: Math.min(used, pot.limit), limit: pot.limit, resetsOn: pot.resetsOn };
+    const bought = Math.max(0, await this._creditRepository.bought(orgId, now));
+    if (!pot?.limit) return { used: 0, limit: 0, resetsOn: null as string | null, bought, left: bought };
+    const used = Math.min(await this._creditRepository.used(orgId, pot.period, now), pot.limit);
+    return { used, limit: pot.limit, resetsOn: pot.resetsOn, bought, left: pot.limit - used + bought };
   }
 
   // Returns the hold's id, to save with the job. Refuses in plain words.
   // credits: what the job takes from the pot. estimateUsd: the most it should
-  // cost us; 0 for one that calls no AI.
-  async hold(orgId: string, tool: CreditTool, credits: number, estimateUsd: number, now: Date = new Date()): Promise<string> {
-    await this._planService.assertCanSpend(orgId, NOT_ON_PLAN, now);
+  // cost us; 0 for one that calls no AI. expiresMs: longer than the slowest job
+  // of a tool that needs more than the usual time.
+  async hold(
+    orgId: string, tool: CreditTool, credits: number, estimateUsd: number, now: Date = new Date(), expiresMs = HOLD_EXPIRES_MS
+  ): Promise<string> {
+    await this._planService.assertCanUseCredits(orgId, NOT_ON_PLAN, now);
     const pot = await this.pot(orgId, now);
-    if (!pot) {
+    if (!pot || !creditsOn()) {
       throw new HttpException(NOT_ON_PLAN, PLAN_LIMIT_STATUS);
     }
-    return this.take(orgId, tool, credits, estimateUsd, now, pot);
+    return this.take(orgId, tool, credits, estimateUsd, now, pot, expiresMs);
+  }
+
+  // OURS (2026-12-27): for work that is scheduled now and done later. Sets what
+  // it costs altogether, in the transaction that saves it: the same amount again
+  // takes nothing, a smaller one gives the rest back, and 0 gives back all of it.
+  // Bought credits only. Refuses in plain words, and then nothing may be saved.
+  async charge(tx: Prisma.TransactionClient, orgId: string, work: Charge, now: Date = new Date()) {
+    if (!Number.isSafeInteger(work.credits) || work.credits < 0) throw new Error('Not a number of credits');
+    if (await this._creditRepository.charge(tx, orgId, work, now)) return;
+    const left = Math.max(0, await this._creditRepository.bought(orgId, now, tx));
+    throw new HttpException(
+      `This needs ${work.credits} credits and you have ${left} left to spend on it.${creditSalesOpen() ? MORE : ''}`, PLAN_LIMIT_STATUS
+    );
+  }
+
+  // It never went out, so everything it paid goes back, once. Never throws:
+  // the caller is already handling a failure, or a post being deleted.
+  async giveBack(orgId: string, tool: string, reference: string) {
+    try {
+      await this._creditRepository.giveBack(orgId, tool, reference);
+    } catch (e) {
+      this._logger.error(`Could not give credits back for org=${orgId} ${tool}=${reference}: ${(e as Error)?.message}`);
+    }
+  }
+
+  // What each piece of work has paid, by its reference.
+  async taken(orgId: string, tool: string, references: string[]) {
+    const rows = references.length ? await this._creditRepository.taken(orgId, tool, references) : [];
+    return new Map(rows.map(({ reference, credits }) => [reference!, credits]));
   }
 
   // For a paid tool that takes no credits, as the plan counts it another way
@@ -83,7 +131,9 @@ export class CreditService {
     });
   }
 
-  private async take(orgId: string, tool: CreditTool, credits: number, estimateUsd: number, now: Date, pot: Pot) {
+  private async take(
+    orgId: string, tool: CreditTool, credits: number, estimateUsd: number, now: Date, pot: Pot, expiresMs = HOLD_EXPIRES_MS
+  ) {
     const held = await this._creditRepository.hold(
       orgId,
       {
@@ -91,7 +141,7 @@ export class CreditService {
         credits,
         period: pot.period,
         estimateUsd,
-        expiresAt: new Date(now.getTime() + HOLD_EXPIRES_MS),
+        expiresAt: new Date(now.getTime() + expiresMs),
       },
       { pot: pot.limit, dailyUsd: dailyLimitUsd(), dayStart: dayStart(now), features: DAILY_LIMIT_FEATURES },
       now
@@ -106,9 +156,10 @@ export class CreditService {
         return new HttpException('We’re still working on your last one. You can start another when it’s ready.', 409);
       case 'pot':
         return new HttpException(
-          pot.resetsOn
-            ? `You don’t have enough AI credits left. You get more on ${formatDay(pot.end)}.`
-            : 'You don’t have enough AI credits left in your free trial.',
+          !pot.resetsOn
+            ? 'You don’t have enough AI credits left in your free trial.'
+            : 'You don’t have enough AI credits left.' + (pot.limit ? ` You get more on ${formatDay(pot.end)}.` : '') +
+              (creditSalesOpen() ? MORE : ''),
           PLAN_LIMIT_STATUS
         );
       case 'daily':

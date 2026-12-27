@@ -7,6 +7,7 @@ import { standard as mirrorStandard, trial as mirrorTrial } from '@gitroom/nestj
 import { MOVED_PLANS, grants } from '@gitroom/nestjs-libraries/ours/plans/autumn/validation';
 import { STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { OFFERS, STANDARD_OFFER } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
+import { CREDIT_PACKS } from '@gitroom/nestjs-libraries/ours/credits/credit.config';
 import { PAID_PLANS, TRIAL_PLAN, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import {
   biggerPlans,
@@ -20,10 +21,11 @@ import {
   TRIAL_DAYS,
   features,
   standard,
+  topUps,
 } from './catalogue';
 import { legacyFeatures, legacyPlans } from './legacy';
 
-const plans = [standard, ...biggerPlans(), ...legacyPlans];
+const plans = [standard, ...biggerPlans(), ...topUps(), ...legacyPlans];
 const featureIds = [...features, ...legacyFeatures].map((f) => f.featureId);
 
 describe('Autumn pricing', () => {
@@ -60,15 +62,15 @@ describe('Autumn pricing', () => {
 
   it('pushes multi-currency and the old sandbox plans only when asked', () => {
     const gbp = pushContents(false, []);
-    expect(gbp.plans).toEqual([standard, ...biggerPlans()]);
+    expect(gbp.plans).toEqual([standard, ...biggerPlans(), ...topUps()]);
     expect(gbp.features).toEqual(features);
     // left out, so a push never turns Autumn's setting off
     expect(gbp.settings).toEqual({ blockOverdueEntitlements: true, invoiceSettings: { voidOnSubscriptionDeletion: false } });
     const multi = pushContents(false, ['eur', 'usd']);
     expect(multi.settings).toEqual({ multiCurrency: true, blockOverdueEntitlements: true, invoiceSettings: { voidOnSubscriptionDeletion: false } });
-    expect(multi.plans).toEqual([standardPlan(['eur', 'usd']), ...biggerPlans(['eur', 'usd'])]);
+    expect(multi.plans).toEqual([standardPlan(['eur', 'usd']), ...biggerPlans(['eur', 'usd']), ...topUps(['eur', 'usd'])]);
     const test = pushContents(true, []);
-    expect(test.plans).toEqual([standard, ...biggerPlans(), ...legacyPlans]);
+    expect(test.plans).toEqual([standard, ...biggerPlans(), ...topUps(), ...legacyPlans]);
     expect(test.features).toEqual([...features, ...legacyFeatures]);
     // the config file builds the push from these, not by hand
     const config = readFileSync(new URL('./autumn.config.ts', import.meta.url), 'utf8');
@@ -126,6 +128,20 @@ describe('Autumn pricing', () => {
     }
     expect(sold.map((p) => p.price!.amount)).toEqual([29, 278, 39, 374, 49, 470, 99, 950]);
     expect(biggerPlans(['usd'])[1].price).toEqual({ amount: 39, interval: 'month', additionalCurrencies: [{ currency: 'usd', amount: 39 }] });
+  });
+
+  // OURS (2026-12-27)
+  it('has every top-up the app sells: paid once on top of a plan, a penny a credit, and nothing in it for Autumn to count', () => {
+    expect(topUps().map((p) => p.planId)).toEqual(CREDIT_PACKS.map((pack) => pack.id));
+    topUps().forEach((row, i) => {
+      const { id, credits, minor } = CREDIT_PACKS[i];
+      expect(minor).toBe(credits);
+      expect(row).toMatchObject({ price: { amount: minor / 100, interval: 'one_off' }, addOn: true, autoEnable: false, items: [] });
+      expect(row.group).not.toBe(standard.group);
+      expect('freeTrial' in row).toBe(false);
+      expect(MOVED_PLANS.has(id)).toBe(true);
+    });
+    expect(topUps(['usd'])[0].price).toEqual({ amount: 5, interval: 'one_off', additionalCurrencies: [{ currency: 'usd', amount: 5 }] });
   });
 
   it('lets the old sandbox mode run beside Standard: listed as moved, never attached by itself', () => {

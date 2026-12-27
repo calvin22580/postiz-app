@@ -72,6 +72,7 @@ import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storag
 import { AdvertService } from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.service';
 import { CreditService } from '@gitroom/nestjs-libraries/ours/credits/credit.service';
 import { CreditRepository } from '@gitroom/nestjs-libraries/ours/credits/credit.repository';
+import { CreditTopUps } from '@gitroom/nestjs-libraries/ours/credits/credit.top.ups';
 import { OwnerInviteAdminController, OwnerRegistrationController } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { OwnerInviteService } from '@gitroom/backend/ours/owner-invite/owner.invite.service';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
@@ -183,6 +184,8 @@ const publicController = [
     // AI credits, and the daily limit on what the paid AI tools cost us
     CreditService,
     CreditRepository,
+    // and buying more of them
+    CreditTopUps,
     // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
     TeamInviteService,
     TeamInviteRepository,

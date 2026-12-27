@@ -17,6 +17,7 @@ import { AutumnNotices } from './notices';
 import { AutumnOutbox } from './outbox';
 import { REFUND_CHASE_DAYS } from './agreement';
 import { PlanService } from '../plan.service';
+import { CreditTopUps } from '../../credits/credit.top.ups';
 
 export type AutumnPlanState = {
   planId: string | null;
@@ -95,7 +96,9 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private running?: Promise<void>;
 
   constructor(
-    private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices, private plans: PlanService
+    private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices, private plans: PlanService,
+    // OURS (2026-12-27): bought credits (ours/credits)
+    private topUps?: CreditTopUps
   ) {}
 
   onApplicationBootstrap() {
@@ -151,6 +154,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     } catch {
       this.logger.warn('Autumn customers: late refunds could not be checked; it is tried again in a minute.');
     }
+    await this.topUps?.sweep();
   }
 
   // OURS (2026-12-23): emails a reminder before a payment, when one is due.

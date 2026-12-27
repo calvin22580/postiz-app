@@ -2,6 +2,7 @@
 // OURS (2026-12-17): accept only the two isolated scheduler entries alongside GBP.
 import { schedulerEntry } from './scheduler.api';
 import { OFFERS } from './offers';
+import { CREDIT_PACKS } from '../../credits/credit.config';
 import { HttpException } from '@nestjs/common';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
@@ -88,7 +89,8 @@ const cataloguePlan = z.object({
 // OURS (2026-12-20): plans from the move to Autumn billing
 // (ours/autumn/catalogue.ts). This sandbox mode never attaches them, so it skips
 // them, as long as they cannot attach themselves to a new customer.
-export const MOVED_PLANS = new Set(OFFERS.map((offer) => offer.id));
+// OURS (2026-12-27): and the credits sold on top of them.
+export const MOVED_PLANS = new Set([...OFFERS, ...CREDIT_PACKS].map(({ id }) => id));
 const moved = (row: unknown) => MOVED_PLANS.has((row as { id?: string })?.id ?? '');
 
 export function validateCatalogue(data: unknown) {

@@ -64,9 +64,12 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
   };
   const plans = { channelsUsed: vi.fn().mockResolvedValue(1), noteReview: vi.fn().mockResolvedValue(undefined) };
   const notices = { refundAsked: vi.fn().mockResolvedValue(undefined) };
+  const topUps = {
+    record: vi.fn().mockResolvedValue(undefined), assertCanBuy: vi.fn().mockResolvedValue(undefined), buying: vi.fn().mockResolvedValue(undefined),
+  };
   return {
-    subscription: new AutumnSubscription(repository as never, customers as never, plans as never, notices as never),
-    repository, customers, plans, notices,
+    subscription: new AutumnSubscription(repository as never, customers as never, plans as never, notices as never, topUps as never),
+    repository, customers, plans, notices, topUps,
   };
 }
 
@@ -872,5 +875,94 @@ describe('newOwnerLanding', () => {
     vi.stubEnv('OURS_BILLING_MODE', 'stripe');
     expect(newOwnerLanding()).toBe('true');
     expect(newOwnerLanding(false, 'business-profile')).toBe('business-profile');
+  });
+});
+
+// OURS (2026-12-27): ours/credits
+describe('buying credits', () => {
+  beforeEach(() => vi.stubEnv('OURS_CREDIT_SALES', 'true'));
+  const paying = (extra: Record<string, unknown> = {}) => customer([paid()], { payment_methods: [visa], ...extra });
+  const why = (promise: Promise<unknown>) => promise.then(() => null, (e) => (e instanceof HttpException ? e.message : e));
+
+  it('charges the card shown, once, and leaves the plan alone', async () => {
+    const { subscription, topUps, repository } = service();
+    const invoices = [invoice({ stripe_id: 'in_9', plan_ids: ['credits_1000'], total: 10 })];
+    request.mockResolvedValueOnce(reply(paying()))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
+      .mockResolvedValueOnce(reply(paying({ invoices })));
+    const view = await subscription.buyCredits(org, true, 'credits_1000', 'card:visa:4242');
+    expect(view).toMatchObject({ status: 'active', planId: 'standard' });
+    expect(view.redirect).toBeUndefined();
+    // the plan's invoices only: a receipt for credits comes by email
+    expect(view.invoices).toEqual([]);
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.attach', 'customers.get']);
+    expect(calls()[1].body).toMatchObject({ plan_id: 'credits_1000', free_trial: null, success_url: 'https://app.example.test/plan?credits=success' });
+    // counted before the limit is checked, looked for from before it is paid, and added after
+    expect(topUps.record.mock.invocationCallOrder[0]).toBeLessThan(topUps.assertCanBuy.mock.invocationCallOrder[0]);
+    expect(topUps.buying).toHaveBeenCalledTimes(1);
+    expect(topUps.record).toHaveBeenLastCalledWith(org, [expect.objectContaining({ stripe_id: 'in_9' })]);
+    expect(repository.clearChange).toHaveBeenCalled();
+  });
+
+  it('goes to Stripe’s page when there is no saved card', async () => {
+    const { subscription, topUps } = service();
+    request.mockResolvedValueOnce(reply(paying({ payment_methods: [] })))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' }));
+    expect((await subscription.buyCredits(org, true, 'credits_500', null)).redirect).toBe('https://checkout.stripe.com/c/1');
+    expect(topUps.buying).toHaveBeenCalledTimes(1);
+  });
+
+  it('is only for a paid plan that carries on', async () => {
+    const cases: [unknown[], string][] = [
+      [[], 'You need a plan to buy credits. Start one first.'],
+      [[standard()], 'You can buy credits once your free trial ends on 03/01/2027.'],
+      [[{ ...paid(), past_due: true }], 'Your last payment didn’t go through. Update your card on your billing page.'],
+      [[{ ...paid(), canceled_at: now }], 'Your plan is set to end. Keep it first, then buy credits.'],
+    ];
+    for (const [subscriptions, words] of cases) {
+      const { subscription, topUps } = service();
+      request.mockReset().mockResolvedValue(reply(customer(subscriptions, { payment_methods: [visa] })));
+      expect(await why(subscription.buyCredits(org, true, 'credits_500', 'card:visa:4242'))).toBe(words);
+      expect([calls().length, topUps.buying.mock.calls.length]).toEqual([1, 0]);
+    }
+  });
+
+  it('refuses before anything is charged: not an admin, not on sale, another card, a refund or the limit', async () => {
+    const { subscription, topUps, repository } = service();
+    request.mockImplementation(async () => reply(paying()));
+    expect(await why(subscription.buyCredits(org, false, 'credits_500', 'card:visa:4242'))).toBe('Only an admin of your team can buy credits.');
+    expect(await why(subscription.buyCredits(org, true, 'standard', 'card:visa:4242'))).toBe('Credits aren’t on sale at the moment.');
+    vi.stubEnv('OURS_CREDIT_SALES', '');
+    expect(await why(subscription.buyCredits(org, true, 'credits_500', 'card:visa:4242'))).toBe('Credits aren’t on sale at the moment.');
+    vi.stubEnv('OURS_CREDIT_SALES', 'true');
+    expect(await why(subscription.buyCredits(org, true, 'credits_500', 'card:visa:1111'))).toBe('Your payment details have changed. Check them below and try again.');
+    repository.reversalHold.mockResolvedValueOnce(true);
+    expect(await why(subscription.buyCredits(org, true, 'credits_500', 'card:visa:4242'))).toContain('After a refund or a payment dispute');
+    topUps.assertCanBuy.mockRejectedValueOnce(new HttpException('over your limit', 409));
+    expect(await why(subscription.buyCredits(org, true, 'credits_500', 'card:visa:4242'))).toBe('over your limit');
+    expect(calls().some((c) => c.method === 'billing.attach')).toBe(false);
+    expect(topUps.buying).not.toHaveBeenCalled();
+  });
+
+  it('voids only a declined top-up’s invoice before another try, and says plainly when a card is declined or the answer is lost', async () => {
+    const { subscription } = service();
+    const open = [invoice({ id: 'inv_9', stripe_id: 'in_9', plan_ids: ['credits_500'], status: 'open', created_at: now - 60_000 }),
+      invoice({ id: 'inv_1', stripe_id: 'in_1', status: 'open', created_at: now - 60_000 })];
+    request.mockResolvedValueOnce(reply(paying({ invoices: open })))
+      .mockResolvedValueOnce(reply({ invoice: { id: 'inv_9', status: 'void' } }))
+      .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null, required_action: { code: 'payment_failed' } }));
+    expect(await why(subscription.buyCredits(org, true, 'credits_500', 'card:visa:4242')))
+      .toBe('Your card couldn’t be charged, so you haven’t bought any credits. Update it on your billing page, then try again.');
+    expect(calls().map((c) => c.method)).toEqual(['customers.get', 'invoices.void', 'billing.attach']);
+    expect(calls()[1].body).toEqual({ invoice_id: 'inv_9' });
+    request.mockResolvedValueOnce(reply(paying())).mockResolvedValueOnce(reply({}, 500));
+    expect(await why(subscription.buyCredits(org, true, 'credits_500', 'card:visa:4242'))).toContain('check your credits before you try again');
+  });
+
+  it('still shows the plan when credits can’t be added yet', async () => {
+    const { subscription, topUps } = service();
+    topUps.record.mockRejectedValue(new Error('db down'));
+    request.mockResolvedValue(reply(paying()));
+    expect(await subscription.overview(org, true)).toMatchObject({ status: 'active', current: true });
   });
 });

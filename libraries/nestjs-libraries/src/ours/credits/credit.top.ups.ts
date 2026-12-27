@@ -1,0 +1,188 @@
+// OURS (2026-12-27): credits a business buys (OURS_CREDIT_SALES,
+// ours/docs/credits.md). Autumn takes the payment and Stripe keeps it; from
+// then on the credits live in our own tables. A payment is found on the plan
+// screen as soon as the admin is back from it, or by the sweep when they never
+// come back. A refund or a dispute takes its share of the credits with it.
+import { HttpException, Injectable, Logger } from '@nestjs/common';
+import dayjs from 'dayjs';
+import timezone from 'dayjs/plugin/timezone';
+import utc from 'dayjs/plugin/utc';
+import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { CREDIT_PACKS, CreditPack, creditSalesOpen, creditUses, findPack, HIGHEST_CAP_MINOR, MONTHLY_CAP_MINOR } from '@gitroom/nestjs-libraries/ours/credits/credit.config';
+import { CreditRepository } from '@gitroom/nestjs-libraries/ours/credits/credit.repository';
+import { CreditService } from '@gitroom/nestjs-libraries/ours/credits/credit.service';
+import { priceOf } from '@gitroom/nestjs-libraries/ours/plans/autumn/agreement';
+import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
+import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
+import { AutumnNotices } from '@gitroom/nestjs-libraries/ours/plans/autumn/notices';
+import type { BillingReviewNote } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
+import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { autumnMode, trialOnlyMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+const MINUTE = 60_000;
+// Stripe's payment page closes after a day
+const LOOK_FOR = 25 * 60 * MINUTE;
+// Autumn's clock and ours can differ a little
+const CLOCKS = 5 * MINUTE;
+
+type Invoice = AutumnBillingCustomer['invoices'][number];
+const packOf = (invoice: Invoice) => invoice.plan_ids.map(findPack).find(Boolean);
+export const isTopUp = (invoice: Invoice) => !!packOf(invoice);
+
+const monthStart = (now: Date) => dayjs(now).tz(captionTimezone()).startOf('month').toDate();
+
+@Injectable()
+export class CreditTopUps {
+  private _logger = new Logger(CreditTopUps.name);
+
+  constructor(
+    private _creditRepository: CreditRepository,
+    private _creditService: CreditService,
+    private _billing: AutumnRepository,
+    private _plans: PlanService,
+    private _notices: AutumnNotices
+  ) {}
+
+  // What Plan and usage shows about credits.
+  async overview(orgId: string, canManage: boolean) {
+    const [balance, { cap, spent }] = await Promise.all([this._creditService.balance(orgId), this.spending(orgId)]);
+    return {
+      organizationId: orgId,
+      ...balance,
+      canManage,
+      // false: none can be bought just now. Whether this business may buy them
+      // depends on its plan (AutumnSubscription.buyCredits).
+      salesOpen: autumnMode() && creditSalesOpen() && !trialOnlyMode(),
+      packs: CREDIT_PACKS,
+      uses: creditUses(),
+      cap,
+      spent,
+      highestCap: HIGHEST_CAP_MINOR,
+    };
+  }
+
+  async setCap(orgId: string, canManage: boolean, cap: number) {
+    if (!canManage) throw new HttpException('Only an admin of your team can change the limit.', 403);
+    await this._creditRepository.setCap(orgId, cap);
+    return this.overview(orgId, canManage);
+  }
+
+  // The most top-ups can cost this month, and what they have, in minor units.
+  async spending(orgId: string, now: Date = new Date()) {
+    const [account, spent] = await Promise.all([
+      this._creditRepository.account(orgId),
+      this._creditRepository.spentMinor(orgId, monthStart(now)),
+    ]);
+    return { cap: account?.monthlyCapMinor ?? MONTHLY_CAP_MINOR, spent };
+  }
+
+  // Refuses a top-up in plain words, before anything is charged.
+  async assertCanBuy(orgId: string, pack: CreditPack, currency: string, now: Date = new Date()) {
+    if ((await this._creditRepository.bought(orgId, now)) < 0) {
+      throw new HttpException('A payment for credits you’ve used was refunded or disputed. Please get in touch before you buy more.', 409);
+    }
+    const { cap, spent } = await this.spending(orgId, now);
+    if (spent + pack.minor > cap) {
+      throw new HttpException(
+        `That would go over your limit of ${priceOf(cap, currency)} a month for credits. You can change the limit on Plan and usage.`, 409
+      );
+    }
+  }
+
+  // An admin is about to pay. Looked for again until it's found.
+  buying(orgId: string, now: Date = new Date()) {
+    return this._creditRepository.startBuying(orgId, now, new Date(+now + 2 * MINUTE));
+  }
+
+  // Adds the credits of every top-up that has been paid for, once each, and
+  // takes off what has been refunded since.
+  async record(orgId: string, invoices: Invoice[]) {
+    const paid = invoices.filter((i) => isTopUp(i) && i.status === 'paid');
+    if (!paid.length) return;
+    const known = new Map((await this._creditRepository.purchases(orgId, paid.map((i) => i.stripe_id))).map((p) => [p.invoiceId, p]));
+    for (const invoice of paid) {
+      const refundedMinor = Math.round((invoice.refunded_amount ?? 0) * 100);
+      const before = known.get(invoice.stripe_id);
+      if (before) {
+        if (refundedMinor > before.refundedMinor) await this._creditRepository.setRefunded(orgId, invoice.stripe_id, refundedMinor);
+        continue;
+      }
+      const { credits } = packOf(invoice)!;
+      const minor = Math.round(invoice.total * 100);
+      const paidAt = new Date(invoice.created_at);
+      const currency = invoice.currency.toLowerCase();
+      if (await this._creditRepository.addPurchase(orgId, { credits, minor, currency, invoiceId: invoice.stripe_id, refundedMinor, paidAt })) {
+        await this._creditRepository.stopChecking(orgId, new Date(+paidAt + CLOCKS));
+        await this._notices.creditsBought(orgId, { credits, minor, currency, paidAt });
+      }
+    }
+  }
+
+  // Part of the billing sweep (autumn/customers.ts): payments nobody came back
+  // to the plan screen for, and what is left when a business has closed. Never
+  // throws.
+  async sweep() {
+    try {
+      for (const { organizationId: orgId, buyingAt, checkAt } of await this._creditRepository.dueChecks(new Date())) {
+        const now = new Date();
+        const age = buyingAt ? +now - +buyingAt : LOOK_FOR;
+        // less often as time goes by, and not at all once the page has closed
+        const next = age < LOOK_FOR ? new Date(+now + Math.max(2 * MINUTE, age / 4)) : null;
+        if (!(await this._creditRepository.claimCheck(orgId, checkAt!, next))) continue;
+        try {
+          if (buyingAt && age < LOOK_FOR + 60 * MINUTE) await this.record(orgId, (await autumn.billingCustomer(orgId)).invoices);
+          if ((await this._billing.closure(orgId)) === 'closed') await this.closed(orgId, now);
+        } catch {
+          this._logger.warn(`Credits: org=${orgId} could not be checked${next ? '; it will be tried again' : ''}.`);
+          // tried again even at the end, when it was the business closing
+          if (!next) await this._creditRepository.lookAgain(orgId, new Date(+now + 60 * MINUTE));
+          // as the daily check: an outage doesn't hold up the sweep
+          return;
+        }
+      }
+    } catch {
+      this._logger.warn('Credits: the check for payments stopped early; it carries on in a minute.');
+    }
+  }
+
+  // Credits a closed business never used are refunded, by a person: one entry
+  // for each payment, emailed once (ours/docs/credits.md, "Refunds").
+  private async closed(orgId: string, now: Date) {
+    for (const { invoiceId, minor, currency } of await this._creditRepository.unused(orgId, now)) {
+      await this._plans.noteReview(AUTUMN_PROVIDER, {
+        orgId, externalId: orgId, kind: 'credits-unused', reference: `unused_${invoiceId}`, reason: 'business-closed',
+        invoiceId, amount: minor, currency, advice: 'credits-unused',
+      });
+    }
+  }
+
+  // Money for a top-up went back, or a bank is taking it back
+  // (autumn/reversals.ts). True when that settles it: a refund of credits says
+  // nothing about the plan. A dispute does, so it carries on from here. Never
+  // throws.
+  async reversed({ orgId, invoiceId, kind, amount }: BillingReviewNote) {
+    if (!invoiceId) return false;
+    try {
+      let [purchase] = await this._creditRepository.purchases(orgId, [invoiceId]);
+      if (!purchase && (await this._creditRepository.account(orgId))?.buyingAt) {
+        // refunded before we had seen it paid
+        await this.record(orgId, (await autumn.billingCustomer(orgId)).invoices);
+        [purchase] = await this._creditRepository.purchases(orgId, [invoiceId]);
+      }
+      if (!purchase) return false;
+      if (kind === 'refund' || kind === 'partial-refund') {
+        await this._creditRepository.setRefunded(orgId, invoiceId, amount ?? purchase.minor);
+        this._logger.log(`Credits: ${kind} of ${invoiceId} for org=${orgId}`);
+        return true;
+      }
+      if (kind === 'dispute') await this._creditRepository.setDisputed(orgId, invoiceId, amount ?? purchase.minor);
+      if (kind === 'dispute-won') await this._creditRepository.setDisputed(orgId, invoiceId, 0);
+    } catch (e) {
+      this._logger.error(`Credits: ${kind} of ${invoiceId} for org=${orgId} could not be taken off: ${(e as Error)?.message}`);
+    }
+    return false;
+  }
+}
