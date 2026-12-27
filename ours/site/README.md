@@ -55,11 +55,15 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   limit on scheduled posts is live in the app, then it is that number for each channel.
 - **Photos into posts (off).** `LIVE_PHOTOS` in `build-pages.mjs` stays `off`
   until owners can turn photos into scheduled posts in the live app and the
-  words are approved. `--photos on` builds the homepage that tells that story
-  (`pages/photo-story.mjs`, `public/photo-story.css`), into a copy of `public`.
-  It changes the homepage only: before switching it on, also change "You write
-  each post" on the About, comparison and Connected accounts pages, and check
-  which plans get it against "from" beside the price.
+  words are approved. `--photos on` builds that version of every page into a
+  copy of `public`: the homepage (`pages/photo-story.mjs`,
+  `public/photo-story.css`), and each line elsewhere that says who writes the
+  posts (search the pages for `photos ?`). To switch it on: set `LIVE_PHOTOS`,
+  the date of `storyUpdate`, and today's date in `lastModified()` for the
+  homepage, About, Connected accounts, Updates, the guides and the adverts.
+  It says every plan and trial has it, and names the channels it can post to
+  (`PHOTO_CHANNELS`, from `PLATFORM_LIST` in the app's `caption.plan.ts`, less
+  those that need a choice). `/app/` is for platform reviewers and stays as it is.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`

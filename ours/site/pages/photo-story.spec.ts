@@ -34,7 +34,7 @@ describe('the photos story', () => {
     for (const desk of desks) {
       expect(desk.querySelectorAll('.pile img')).toHaveLength(5);
       expect(desk.querySelectorAll('.lined li')).toHaveLength(4);
-      expect(words(desk.querySelector('.held'))).toContain('One needs you.');
+      expect(words(desk.querySelector('.held'))).toContain('Needs you');
     }
     expect(words(home.querySelector('.story'))).toContain('Made-up businesses and posts.');
   });
@@ -51,6 +51,24 @@ describe('the photos story', () => {
     expect(home.querySelector('#how .taps')).toBeTruthy();
     expect(home.querySelector('meta[name="description"]')?.getAttribute('content')).toMatch(/^Choose photos/);
     for (const link of home.querySelectorAll('.pile a')) expect(home.querySelector(link.getAttribute('href')!)?.classList.contains('lined')).toBe(true);
+  });
+
+  it('says on every page that Kanosena can write the posts, and never that owners must', () => {
+    const own = /for posts you write yourself|You write your own posts|You write each post once|You bring the words|sends the posts you’ve written|You can still plan your own posts/;
+    const pages = ['about', 'connected-accounts', 'start/facebook', 'start/google', 'social-media-for', 'social-media-for/pubs', 'guides/free-social-media-schedulers', 'guides/hootsuite-and-buffer-alternatives', 'guides/social-media-management-cost-uk', 'guides/schedule-facebook-and-instagram-posts', 'updates'];
+    for (const path of pages) {
+      const main = words(page(join(root, path)).querySelector('main'));
+      expect(main, path).not.toMatch(own);
+      expect(main, path).toMatch(/photos/);
+      expect(words(page(join(PUBLIC, path)).querySelector('main')), path).not.toMatch(/Create and schedule|(Kanosena|it) writes the posts/);
+    }
+  });
+
+  it('says that AI writes them, who gets the photos and which channels they can go to', () => {
+    const answers = words(home.querySelector('.faq'));
+    expect(answers).toMatch(/AI does, from your photos.*We send the photos you choose to Anthropic.*It can still get things wrong/);
+    expect(answers).toContain('Facebook, Instagram, X, Bluesky, Telegram and Tumblr. For Discord, WordPress and Listmonk, write the post yourself');
+    expect(words(home.querySelector('.offers li'))).toContain('Turn photos into scheduled posts');
   });
 
   it('keeps the calendar to try, with one of each id', () => {

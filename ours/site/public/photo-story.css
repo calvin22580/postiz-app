@@ -45,8 +45,8 @@
 .lined li p{padding:0 13px 14px;font-size:15px;line-height:1.42}
 .lined .slot{display:flex;align-items:center;gap:5px;padding:12px 13px 7px;font-size:14px;color:var(--muted)}
 .slot b{color:var(--k-ink)}
-.slot span{display:flex;gap:4px;margin-left:auto}
-.slot img,.to img{border-radius:6px}
+.where{display:flex;align-items:center;gap:6px;margin-top:8px;font-size:15px;color:var(--muted)}
+.where img,.to img{border-radius:6px}
 .held{display:flex;align-items:center;gap:14px;padding:10px 18px 10px 10px;border-radius:14px;background:#FFF6CF;font-size:16px;line-height:1.4}
 .held img{width:64px;height:52px;border-radius:8px;object-fit:cover}
 .held span{flex:1}

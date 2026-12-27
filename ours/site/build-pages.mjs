@@ -25,7 +25,7 @@ import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
 import { calendar, monthOf, otherMonths } from './pages/calendar.mjs';
 import { businesses } from './pages/showcase.mjs';
-import { storyFacts, storyStage, storySteps, storyWords } from './pages/photo-story.mjs';
+import { storyFacts, storyStage, storySteps, storyUpdate, storyWords } from './pages/photo-story.mjs';
 import { channelPage, channelPath, examples } from './pages/channels.mjs';
 import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
@@ -121,11 +121,13 @@ if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(optio
 }
 const OPEN = options['sign-up'] === 'open';
 const ALL_PLANS = options.plans === 'all';
+const PHOTOS = options.photos === 'on';
 // OURS (2026-12-27): what every plan has, on the plan cards. Only what a new
 // customer can use today on that plan (no AI images or videos, and no promise
 // about how many posts). On a phone only Standard lists them, and the others
 // say "Everything in Standard".
 const EVERY_PLAN = [
+  ...(PHOTOS ? ['Turn photos into scheduled posts'] : []),
   'One calendar for every post',
   'Post to several channels at once',
   'Different words on each channel',
@@ -516,7 +518,7 @@ ${ld(graph)}
 <body>
 ${siteHeader({ example: t.slug })}
 
-${guideMain(t, { crumbs: bc.html, closing: siteClosing(t.slug), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, esc })}
+${guideMain(t, { crumbs: bc.html, closing: siteClosing(t.slug), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, photos: PHOTOS, esc })}
 
 ${footer}`;
 }
@@ -657,7 +659,7 @@ ${ld(graph)}
 <body>
 ${siteHeader()}
 
-${hubMain(hub, { crumbs: bc.html, closing: siteClosing(), compared, accountsPath: ACCOUNTS_PATH, email: COMPANY.email, esc })}
+${hubMain(hub, { crumbs: bc.html, closing: siteClosing(), compared, accountsPath: ACCOUNTS_PATH, email: COMPANY.email, photos: PHOTOS, esc })}
 
 ${footer}`;
 }
@@ -731,8 +733,9 @@ ${path === APP_PATH ? reviewFooter : footer}`;
 }
 
 
+const facts = PHOTOS ? storyFacts(promises) : promises;
 const promiseList = () =>
-  promises.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ');
+  facts.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ');
 
 // Four posts from a business's example month.
 const run = (slug) => `<ul class="run">
@@ -753,8 +756,8 @@ function aboutPage() {
     <div class="wrap split what">
       <div class="say">
         <h2>What we do</h2>
-        <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. You write each post once, choose the accounts it goes to and pick the time.</p>
-        <p>In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
+        <p>${PHOTOS ? 'Kanosena helps UK small businesses keep up with social media. Choose photos of your work and press one button, and it writes the posts and puts them in your calendar. You can write your own posts too.' : 'Kanosena helps UK small businesses plan a month of social posts in one calendar. You write each post once, choose the accounts it goes to and pick the time.'}</p>
+        <p>In Calendar, choose Add Channel to connect a supported account. ${PHOTOS ? 'Then choose photos and press Create and schedule, or choose Create Post to write your own' : 'Choose Create Post to write or paste your text. Check the account and time, then select Schedule'}. You can change or cancel a scheduled post before it goes out.</p>
         <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
       </div>
       <div class="card" id="who">
@@ -967,7 +970,7 @@ function updatesPage() {
   const body = `<section id="updates">
     <div class="wrap">
       <ol class="updates">
-        ${updates
+        ${(PHOTOS ? [storyUpdate, ...updates] : updates)
           .map(
             (u) => `<li id="${updateId(u)}">
           <time datetime="${u.iso}">${esc(u.date)}</time>
@@ -1154,7 +1157,7 @@ function template(file, path) {
     .replace(new RegExp(`^ *<!-- ${drop} -->\\n.*?<!-- /${drop} -->\\n`, 'gms'), '')
     .replace(new RegExp(`<!-- ${drop} -->.*?<!-- /${drop} -->`, 'gs'), '')
     .replace(new RegExp(`^ *<!-- /?${keep} -->\\n|<!-- /?${keep} -->`, 'gm'), '');
-  return [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans'], options.photos === 'on' ? ['photos', 'no photos'] : ['no photos', 'photos']]
+  return [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans'], PHOTOS ? ['photos', 'no photos'] : ['no photos', 'photos']]
     .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'))
     .replace('<!-- share image -->', () => shareImage(path))
     .replace('<!-- header -->', () => siteHeader(file === 'home.html' ? { home: '' } : { skip: ['review', 'Skip to drafts'] }))
@@ -1177,7 +1180,7 @@ function template(file, path) {
     .replace('<!-- reach -->', reachRows)
     .replace('<!-- month -->', showcaseMonth)
     .replace('<!-- phone -->', () => phone(monthOf(available, path === '/' ? undefined : 'roofers').posts))
-    .replace('<!-- facts -->', () => (options.photos === 'on' ? storyFacts(promises) : promises).map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
+    .replace('<!-- facts -->', () => facts.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
     .replace('<!-- coming -->', () => platforms.filter(p => p.wall && !available.includes(p)).map(p => `<li>${esc(p.name)}</li>`).join(''))
     .replace('<!-- face -->', () => `<img id="face" src="${showcasePosts[0].posts[0].photo}" width="840" height="600" alt="">`)
@@ -1200,7 +1203,7 @@ for (const guide of [null, ...guides]) {
 write('social-media-for/index.html', hubPage());
 write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
-const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN, allPlans: ALL_PLANS, tiers: TIERS };
+const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN, allPlans: ALL_PLANS, photos: PHOTOS, tiers: TIERS };
 for (const { path } of comparisons) rmSync(join(options.out, path), { recursive: true, force: true });
 for (const page of [...basicsPages(esc, guidePaths), ...(OPEN ? comparePages(esc, guidePaths) : [])]) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media guides', HUB_PATH]] }));

@@ -15,6 +15,7 @@
 
 import { faq, hero, onePost, steps } from './basics.mjs';
 import { COMPANY } from './company.mjs';
+import { PHOTO_CHANNELS } from './photo-story.mjs';
 import { businesses } from './showcase.mjs';
 
 export const START_PATH = '/start/';
@@ -22,6 +23,9 @@ export const START_PATH = '/start/';
 const PASTE = ['Write or paste your posts', 'Choose Create Post and tick the accounts it’s for. Type your words or paste them in, then add a photo.'];
 const CONNECT = ['Connect your accounts', 'In Calendar, choose Add Channel. You sign in with Facebook itself, so we never see your password.'];
 const TIME = ['Pick the times', 'Check the preview, choose a day and time, then Schedule (on a phone, press Post first). You can change or cancel a post until it goes out.'];
+// The same three steps once owners can turn photos into posts (LIVE_PHOTOS in build-pages.mjs).
+const PILE = ['Choose your photos', 'Up to 20 at a time, from your phone or computer. Add a few words if you want to, then press Create and schedule.'];
+const LIST = ['See what’s going out', 'A post a day, from your next free day. Read them, change one or undo them all. Nothing goes out before tomorrow.'];
 
 export const adverts = [
   {
@@ -31,6 +35,11 @@ export const adverts = [
     h1Html: 'Get next week’s posts <span class="hl">done today</span>',
     lede: 'Pick a few photos off your phone and write a line for each. Kanosena puts them on your Facebook Page and Instagram through the week, at the times you choose.',
     steps: [CONNECT, PASTE, TIME],
+    withPhotos: {
+      description: 'Choose photos of your work and press one button. Kanosena writes the posts and puts them on Facebook and Instagram, one a day. For UK small businesses.',
+      lede: 'Pick a few photos off your phone and press one button. Kanosena writes the posts and puts them on your Facebook Page and Instagram, one a day. Change or undo them any time before they go out.',
+      steps: [CONNECT, PILE, LIST],
+    },
     month: ['tradespeople', 'heating engineer'],
     examples: ['tradespeople', 'restaurants-and-cafes', 'hair-and-beauty-salons'],
   },
@@ -63,7 +72,7 @@ const example = (slug, esc) => {
   return `<li><img class="photo" src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt="${esc(alt)}"><h3>${esc(business)}</h3><p>${esc(copy)}</p></li>`;
 };
 
-export const advertPages = (esc, { accountsPath, price, trialDays, trialShort, trialExpiry, trialUrl, allPlans, run }) => adverts.map((advert) => ({
+export const advertPages = (esc, { accountsPath, price, trialDays, trialShort, trialExpiry, trialUrl, allPlans, photos, run }) => adverts.map((advert) => photos ? { ...advert, ...advert.withPhotos } : advert).map((advert) => ({
   path: `${START_PATH}${advert.slug}/`,
   name: advert.title,
   title: `${advert.title} | Kanosena`,
@@ -108,7 +117,7 @@ ${advert.examples ? `
       </div>
       <ul class="helps">
         <li><b>Yes, if you have a Facebook Page</b><span>Instagram works too, with a business or creator account linked to that Page. You can also connect Bluesky, X, Telegram, Discord, Tumblr, and your own WordPress site or Listmonk server.</span></li>
-        <li><b>Yes, if you write your own posts</b><span>You bring the words and the photos. Kanosena gets them out on time.</span></li>
+        <li>${photos ? `<b>Yes, if you have photos but no time</b><span>Choose them and Kanosena writes the posts for ${PHOTO_CHANNELS}. You can write your own too.</span>` : '<b>Yes, if you write your own posts</b><span>You bring the words and the photos. Kanosena gets them out on time.</span>'}</li>
         <li><b>Not yet, if you need other accounts</b><span>New accounts can’t connect LinkedIn, TikTok or Google Business Profile. See <a href="${accountsPath}">every account you can connect</a>.</span></li>
         <li><b>No, if you only have a personal profile</b><span>Kanosena can’t post to a personal Facebook profile or a group. A Page is free to set up.</span></li>
       </ul>
@@ -123,7 +132,7 @@ ${advert.examples ? `
       </div>
       <div class="say">
         <p><b>Today:</b> verify your email, create your account and add a card on Stripe’s secure page. You pay nothing today, and you see the date of your first payment before you start.</p>
-        <p><b>For ${trialDays} days:</b> schedule your own posts to your own accounts. Every new business can start one free trial.</p>
+        <p><b>For ${trialDays} days:</b> ${photos ? 'turn your photos into posts, or write your own' : 'schedule your own posts to your own accounts'}. Every new business can start one free trial.</p>
         <p><b>After that:</b> ${esc(trialExpiry[0].toLowerCase() + trialExpiry.slice(1))}</p>
         <p><b>Not for you?</b> Cancel within 14 days of your first payment and we refund it in full. We email you a reminder before that payment${allPlans ? ', and an earlier one too if you pay by the year. Each yearly renewal gets the same 14 days' : ''}. It’s all in our <a href="/terms/#fees">terms</a>.</p>
         <p class="guide-link"><a class="btn" href="${trialUrl}">Start free trial</a></p>
@@ -134,8 +143,8 @@ ${advert.examples ? `
   </section>
 
   ${faq(esc, [
-    ['Can’t I do this for free?', 'For Facebook and Instagram, yes, with Meta’s own Business Suite. Kanosena is for when you’d rather have one simple calendar, or you post in more places than those two.'],
-    ['Will anything go out without me?', 'No. Only the posts you schedule go out, at the times you picked. You can change or cancel each one until then.'],
+    ['Can’t I do this for free?', `For Facebook and Instagram, yes, with Meta’s own Business Suite. Kanosena is for when you’d rather ${photos ? 'hand over your photos and have the posts written and scheduled' : 'have one simple calendar'}, or you post in more places than those two.`],
+    ['Will anything go out without me?', photos ? 'No. Nothing is scheduled until you press the button, and posts made from your photos never go out before the next day. You can change or cancel each one until it goes out.' : 'No. Only the posts you schedule go out, at the times you picked. You can change or cancel each one until then.'],
     ['What if a post doesn’t go out?', 'If a post fails, or we can’t confirm it went out, we normally email you and leave a note in Kanosena.'],
     ['Who runs Kanosena?', `${COMPANY.legalName}, a company registered in England and Wales, number ${COMPANY.number}. We’re small and new. Email ${COMPANY.email} and we’ll help.`],
   ])}

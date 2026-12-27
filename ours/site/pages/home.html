@@ -22,7 +22,7 @@
 {"@context":"https://schema.org","@graph":[
  {"@type":"Organization","@id":"https://kanosena.com/#organization","name":"Kanosena","legalName":"Steady Lamp Ltd","url":"https://kanosena.com/","logo":"https://kanosena.com/logo-512.png","email":"support@kanosena.com","foundingDate":"2026-10-21","founder":{"@type":"Person","name":"Calvin Holloway","jobTitle":"Founder and director"},"address":{"@type":"PostalAddress","streetAddress":"128 City Road","addressLocality":"London","postalCode":"EC1V 2NX","addressCountry":"GB"},"sameAs":["https://www.linkedin.com/company/147004963/","https://find-and-update.company-information.service.gov.uk/company/17533499"]},
  {"@type":"WebSite","@id":"https://kanosena.com/#website","url":"https://kanosena.com/","name":"Kanosena","inLanguage":"en-GB","publisher":{"@id":"https://kanosena.com/#organization"}},
- {"@type":"WebApplication","@id":"https://kanosena.com/#app","name":"Kanosena","url":"https://kanosena.com/","applicationCategory":"BusinessApplication","operatingSystem":"Any","description":"Schedule social media posts for several accounts from one calendar.",<!-- offer -->"publisher":{"@id":"https://kanosena.com/#organization"}}
+ {"@type":"WebApplication","@id":"https://kanosena.com/#app","name":"Kanosena","url":"https://kanosena.com/","applicationCategory":"BusinessApplication","operatingSystem":"Any","description":"<!-- no photos -->Schedule social media posts for several accounts from one calendar.<!-- /no photos --><!-- photos -->Turn photos of your work into social media posts, and schedule them for several accounts from one calendar.<!-- /photos -->",<!-- offer -->"publisher":{"@id":"https://kanosena.com/#organization"}}
 ]}
 </script>
 <link rel="preload" href="/fonts/DelaGothicOne-Regular-latin.woff2" as="font" type="font/woff2" crossorigin>
@@ -84,7 +84,7 @@
       <ul class="sure">
         <li><h3>Your button, your say-so</h3><p>Nothing is scheduled until you press it.</p></li>
         <li><h3>Time to change your mind</h3><p>Posts go out by themselves at the times shown, unless you change or undo them. The first is never before tomorrow.</p></li>
-        <li><h3>If it’s not sure, it asks</h3><p>Photos it can’t make out, or with someone’s face in, wait for your answer.</p></li>
+        <li><h3>If it’s not sure, it asks</h3><p>A child, a face, a number plate, an address, or a photo it can’t make out: those wait for your answer.</p></li>
       </ul>
       <p class="cap stand-in">Drawings of Kanosena, with a made-up plumber.</p>
     </div>
@@ -228,7 +228,7 @@
         <!-- /all plans -->
         <dl class="stops">
           <div><dt>Today</dt><dd>Verify your email, create your account, then add a card on Stripe’s secure page. You pay nothing that day, and you see the date of your first payment before you start.</dd></div>
-          <div><dt>For <!-- trial days --> days</dt><dd>Schedule your own posts. Every new business can start one free trial.</dd></div>
+          <div><dt>For <!-- trial days --> days</dt><dd><!-- no photos -->Schedule your own posts.<!-- /no photos --><!-- photos -->Turn your photos into posts, or write your own.<!-- /photos --> Every new business can start one free trial.</dd></div>
           <div><dt>After that</dt><dd><!-- trial expiry --></dd></div>
           <div><dt>Not for you?</dt><dd>Cancel within 14 days of your first payment and we refund it in full. We email you a reminder before that payment<!-- all plans -->, and an earlier one too if you pay by the year. Each yearly renewal gets the same 14 days<!-- /all plans -->. It’s all in our <a href="/terms/#fees">terms</a>.</dd></div>
         </dl>
@@ -264,13 +264,18 @@
       </div>
       <div class="faq">
         <details><summary>What is Kanosena?</summary><p>Kanosena is a social media calendar for UK small businesses. <!-- no photos -->You write a post once, choose which of your connected accounts it goes to, and pick the day and time. You write the posts yourself.<!-- /no photos --><!-- photos -->Choose photos of your work and it writes the posts and schedules them, or write your own and pick the day and time. You can change or cancel a post any time before it goes out.<!-- /photos --></p></details>
-        <details><summary>What if I don’t know what to post?</summary><p>Start with <a href="/social-media-for/">the guide for your line of work</a>. Each one has posts to copy, the times of year to plan for and the advertising rules to know. They’re free and you don’t need an account.</p></details>
-        <details><summary>Can’t I do this for free with Meta’s tools?</summary><p>For Facebook and Instagram, yes. Our <a href="/guides/schedule-facebook-and-instagram-posts/">free guide</a> shows you how. Kanosena is for when you post in more places than that, or want one calendar for all of them.</p></details>
+        <!-- photos -->
+        <details><summary>Who writes the posts?</summary><p>AI does, from your photos, any words you add and what we know about your business. We send the photos you choose to Anthropic, whose AI writes the posts. Each one is checked against its photo, and for prices and claims you haven’t given us. It can still get things wrong, so read them before they go out.</p></details>
+        <details><summary>Where can posts from my photos go?</summary><p>Facebook, Instagram, X, Bluesky, Telegram and Tumblr. For Discord, WordPress and Listmonk, write the post yourself in the calendar.</p></details>
+        <details><summary>How many photos can I send?</summary><p>Up to 20 at a time, and about two piles that size a week. After that you can still post photos from the calendar, with your own words.</p></details>
+        <!-- /photos -->
+        <details><summary>What if I don’t know what to post?</summary><p><!-- photos -->Choose photos of your latest work and let Kanosena write the posts. No photos to hand? <!-- /photos -->Start with <a href="/social-media-for/">the guide for your line of work</a>. Each one has posts to copy, the times of year to plan for and the advertising rules to know. They’re free and you don’t need an account.</p></details>
+        <details><summary>Can’t I do this for free with Meta’s tools?</summary><p>For Facebook and Instagram, yes. Our <a href="/guides/schedule-facebook-and-instagram-posts/">free guide</a> shows you how. Kanosena is for when you<!-- no photos --> post in more places than that, or want one calendar for all of them.<!-- /no photos --><!-- photos -->’d rather hand over your photos and have the posts written and scheduled, or you post in more places than that.<!-- /photos --></p></details>
         <details><summary>Do I need to install anything?</summary><p>No. Kanosena works in your web browser, on a computer or a phone. You can close it once a post is scheduled.</p></details>
         <details><summary>Can I use posts I’ve already written?</summary><p>Yes. <!-- open -->Verify your email, create your account and start your free trial.<!-- /open --><!-- invitation -->Once you’re invited, verify your email.<!-- /invitation --> In Calendar, use Add Channel to connect your account. Choose Create Post and paste your text. Check the account and time before you select Schedule. A website is optional.</p></details>
         <details><summary>Which accounts can I use?</summary><p>New Kanosena accounts can connect Facebook Pages, Instagram business or creator accounts linked to a Facebook Page, Bluesky, X, Telegram channels and groups, Discord servers, Tumblr blogs, and your own WordPress site or Listmonk server. Our <a href="/connected-accounts/">account guides</a> explain each one. Personal Facebook profiles aren’t supported. LinkedIn isn’t ready yet: <a href="/connected-accounts/#next">see what’s on the way</a>.</p></details>
         <details><summary>What if a post doesn’t go out?</summary><p>If a post fails, or we can’t confirm it went out, we normally email you and leave a note in Kanosena. Look at the account before you post it again.</p></details>
-        <details><summary>Do I need an AI assistant?</summary><p>No. You can write and schedule your own posts. Our <a href="/ai-assistants/">optional assistant guides</a> show how to connect one.</p></details>
+        <details><summary>Do I need an AI assistant?</summary><p>No. <!-- no photos -->You can write and schedule your own posts.<!-- /no photos --><!-- photos -->Choose your photos in Kanosena, or write your own posts there.<!-- /photos --> Our <a href="/ai-assistants/">optional assistant guides</a> show how to connect one.</p></details>
         <!-- invitation -->
         <details><summary>Can I stop whenever I like?</summary><p>Yes. Cancel any posts that are still waiting, then disconnect your accounts. You can also <a href="/data-deletion/">ask us to delete your data</a>.</p></details>
         <!-- /invitation -->

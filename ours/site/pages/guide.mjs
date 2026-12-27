@@ -34,7 +34,7 @@ const tile = (photo) => photo ? `<img src="/photos/${photo}.webp" width="840" he
 const MONTH = /January|February|March|April|May|June|July|August|September|October|November|December/;
 export const figure = ([h, p, , said]) => said ?? h.match(MONTH)?.[0] ?? p.match(/\d+%/)?.[0];
 
-export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
+export function guideMain(t, { crumbs, closing, more, checked, post, photos, esc }) {
   const page = industries[t.slug];
   const { posts } = exampleWeeks.find(({ slug }) => slug === t.slug);
   const example = ({ day, time, ...rest }, wait) => post({ business: t.example.label, when: `${DAYS[day]} ${time}`, ...rest }, wait);
@@ -93,7 +93,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
         <button class="btn-line" id="every">Show all ${page.drafts.length} posts</button>
       </div>
     </section>
-    <p class="wrap more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">${more}</a></p>
+    <p class="wrap more">${photos ? 'Kanosena can write posts from your photos and schedule them, or send the ones you’ve written.' : 'Kanosena sends the posts you’ve written at the times you pick.'} <a href="/#pricing">${more}</a></p>
 
     <section id="customers">
       <div class="wrap">
@@ -181,7 +181,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
 </main>`;
 }
 
-export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, esc }) {
+export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, photos, esc }) {
   const guide = ({ slug, name, short, also = [], photo = photoOf(slug) }) =>
     `<li data-find="${esc([name, short, ...also].join(' ').toLowerCase())}"><a href="${HUB_PATH}${slug}/">${tile(photo)}<h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
   const page = ({ path, name, short }) => `<li data-find="${esc(`${name} ${short}`.toLowerCase())}"><a href="${path}"><h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
@@ -248,7 +248,7 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
   <section class="group" id="not-listed">
     <div class="wrap split">
       <h2>Can’t find yours?</h2>
-      <div><p>You can still plan your own posts. In Calendar, choose Add Channel to connect a <a href="${accountsPath}">supported account</a>. Choose Create Post to add your text. Check the account and time, then select Schedule.</p>
+      <div><p>${photos ? 'You can still use Kanosena' : 'You can still plan your own posts'}. In Calendar, choose Add Channel to connect a <a href="${accountsPath}">supported account</a>. ${photos ? 'Then choose photos of your work and press Create and schedule, or choose Create Post to write your own' : 'Choose Create Post to add your text. Check the account and time, then select Schedule'}.</p>
         <p>Email <a href="mailto:${email}">${esc(email)}</a> and tell us what you do: it helps us choose the next guide.</p></div>
     </div>
   </section>

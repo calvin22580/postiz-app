@@ -3,6 +3,17 @@
 // are approved: `node ours/site/build-pages.mjs --photos on --out <folder>`.
 // The steps and button words are the app's own. Like the app, an example post
 // says only what its picture shows, and the last photo is one it asks about.
+export const PHOTO_CHANNELS = 'Facebook, Instagram, X, Bluesky, Telegram and Tumblr';
+// On the updates page. Set it to the day the feature goes live.
+export const storyUpdate = {
+  date: '31/12/2026',
+  iso: '2026-12-31',
+  anchor: 'photos',
+  title: 'Choose your photos, and Kanosena writes the posts',
+  bodyHtml:
+    `Choose up to 20 photos of your work and press Create and schedule. Kanosena writes the posts and puts them in your calendar, a post a day. Nothing goes out before the next day, and anything it isn’t sure about waits for you. It works with ${PHOTO_CHANNELS}.`,
+};
+
 const jobs = [
   { word: 'plumbers', business: 'Example Plumbing', held: 'kitchen-and-bathroom-showrooms-1', posts: [
     ['boiler', 'Gloved hands fitting a pipe to a radiator', 'New pipework going on to this radiator. Got one that won’t warm up? Give us a shout.'],
@@ -51,10 +62,11 @@ export const storyStage = esc => `<div class="stage story">
         </div>
         <div class="lined" id="posts-${i + 1}">
           <h2>4 posts are scheduled</h2>
+          <p class="where">${icons} On Facebook and Instagram</p>
           <ol>${job.posts.map(([photo, alt, words], day) => `
-            <li><img src="${src(photo)}" width="840" height="600" alt="${esc(alt)}"${wait(i)}><p class="slot"><b>${DAYS[day]}</b> 09:00<span>${icons}</span></p><p>${esc(words)}</p></li>`).join('')}
+            <li><img src="${src(photo)}" width="840" height="600" alt="${esc(alt)}"${wait(i)}><p class="slot"><b>${DAYS[day]}</b> 12:30</p><p>${esc(words)}</p></li>`).join('')}
           </ol>
-          <p class="held"><img src="${src(job.held)}" width="840" height="600" alt=""${wait(i)}><span><b>One needs you.</b> Is this your work? We weren’t sure what to say.</span> <u aria-hidden="true">Add a few words</u></p>
+          <p class="held"><img src="${src(job.held)}" width="840" height="600" alt=""${wait(i)}><span><b>Needs you</b> What does this photo show?</span> <u aria-hidden="true">Add a few words</u></p>
         </div>
       </div>`).join('\n      ')}
       <p class="note">Made-up businesses and posts.</p>
@@ -72,11 +84,11 @@ export const storySteps = esc => {
         </li>
         <li>
           <div><h3>Press one button</h3><p>Add a few words if you want to. Kanosena writes the posts and finds each one a day.</p></div>
-          ${handset(`<div class="sheet"><h4>5 photos</h4><div class="strip">${photos.map(photo => `<img src="${src(photo)}" width="840" height="600" alt="" loading="lazy">`).join('')}</div><p class="box">Anything to add? You can leave this empty.</p><p class="to">${icons}<span>Daily, from tomorrow</span><u>Change</u></p><span class="btn">Create and schedule</span><p class="undo">You can undo it before they go out.</p></div>`)}
+          ${handset(`<div class="sheet"><h4>5 photos</h4><div class="strip">${photos.map(photo => `<img src="${src(photo)}" width="840" height="600" alt="" loading="lazy">`).join('')}</div><p class="box">Anything to add? You can leave this empty.</p><p class="to">${icons}<span>A post a day, from your next free day</span><u>Change</u></p><span class="btn">Create and schedule</span><p class="undo">Nothing goes out before tomorrow, and you can undo it before then.</p></div>`)}
         </li>
         <li>
-          <div><h3>See what’s going out</h3><p>Every post, with its day, time and accounts. Change one, or undo the lot.</p></div>
-          ${handset(`<h4>4 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul>${job.posts.map(([photo, , words], i) => `<li><img src="${src(photo)}" width="840" height="600" alt="" loading="lazy"><p><b>${DAYS[i]} 09:00</b>${esc(words)}</p></li>`).join('')}</ul><p class="all">Undo all</p>`)}
+          <div><h3>See what’s going out</h3><p>Every post, with its day and time. Read one in full, change it, or undo the lot.</p></div>
+          ${handset(`<h4>4 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul>${job.posts.map(([photo, , words], i) => `<li><img src="${src(photo)}" width="840" height="600" alt="" loading="lazy"><p><b>${DAYS[i]} 12:30</b>${esc(words)}</p></li>`).join('')}</ul><p class="all">Undo all</p>`)}
         </li>
       </ol>`;
 };
@@ -84,6 +96,6 @@ export const storySteps = esc => {
 // The two of our four promises that change once Kanosena can write the posts.
 export const storyFacts = ([, , ...rest]) => [
   ['You press the button', 'Nothing is scheduled until you do. You can change or cancel a post any time before it goes out.'],
-  ['Read it through', 'Posts are written from your photos and the words you add. Check them before they go out, above all any prices, dates and offers.'],
+  ['Read it through', 'AI writes the posts from your photos and the words you add. Check them before they go out, above all any prices, dates and offers.'],
   ...rest,
 ];
