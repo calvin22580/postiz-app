@@ -63,8 +63,7 @@ export const PhotoWordsForm: FC<{
       <div className="flex flex-col gap-[4px]">
         <h3 className="text-[14px] font-[600]">Words on your {photo.advert ? 'advert' : 'photo'}</h3>
         <p className="text-[13px] leading-[1.6] text-textItemBlur">
-          We put your words on exactly as you type them, without AI, so it doesn’t use{' '}
-          {photo.advert ? 'any credits' : 'a touch-up'}.
+          We put your words on exactly as you type them, without AI{photo.advert && ', so it doesn’t use any credits'}.
         </p>
       </div>
       <div className="flex flex-wrap gap-[16px]">

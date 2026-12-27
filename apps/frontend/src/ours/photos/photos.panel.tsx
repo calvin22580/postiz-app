@@ -9,7 +9,6 @@
 // Hidden unless photo touch-ups are switched on.
 import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
-import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
@@ -218,9 +217,9 @@ const UseInPost: FC<{
       {use.noChannels ? (
         <>
           A post needs somewhere to go.{' '}
-          <Link href="/launches" className="underline">
-            Add a channel in your calendar
-          </Link>{' '}
+          <a href="/launches?onboarding=true" className="underline">
+            Add a channel
+          </a>{' '}
           first.
         </>
       ) : unsaved ? (
@@ -230,7 +229,7 @@ const UseInPost: FC<{
           'The words you’ve typed aren’t on the picture yet. Save them below first, or clear them.'
         )
       ) : (
-        'Opens the post editor with this picture in it.'
+        `Opens the post editor with this picture in it${photo.words ? ', words and all' : ''}.`
       )}
     </span>
   </div>

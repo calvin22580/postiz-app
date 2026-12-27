@@ -118,7 +118,7 @@ it('waits for typed words to be saved, and for a channel to post to', () => {
 
   open(use({ noChannels: true }));
   expect(useButton().disabled).toBe(true);
-  expect(screen.getByText('Add a channel in your calendar').getAttribute('href')).toBe('/launches');
+  expect(screen.getByText('Add a channel').getAttribute('href')).toBe('/launches?onboarding=true');
 });
 
 it('shows no touch-ups on a plan without them, and no use for an unfinished advert', () => {

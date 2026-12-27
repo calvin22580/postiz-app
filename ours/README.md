@@ -886,7 +886,7 @@ How it works:
 
 With `OURS_PHOTO_EDITS=true`, the weekly posts screen gets a "Your photos"
 panel, and each post waiting for approval can use one of the owner's photos
-instead of its graphic. Code: `libraries/nestjs-libraries/src/ours/photos/`,
+instead of its graphic. Every plan also gets a Photos screen (below). Code: `libraries/nestjs-libraries/src/ours/photos/`,
 `apps/backend/src/ours/photos.controller.ts`, `apps/frontend/src/ours/photos/`.
 
 The rule: AI only ever improves a photo the owner took. It never makes up a
@@ -929,6 +929,21 @@ output tokens at $30 per million, text and thinking at $7.50, input at $1.50;
 about $0.05 to $0.08 a touch-up at 2K). Deleting a photo puts waiting posts
 back on their graphic; approved posts keep their copy. Deleting the
 organisation's data removes photos and their files.
+
+**The Photos screen** (`/photos`, `photos.page.tsx`). The same panel on a
+screen of its own, in the menu on every plan while touch-ups are on, because
+the scheduling plans have no weekly posts. "Use in a post" saves the photo, as
+posts would show it, to the media library and opens the ordinary post editor
+with it at the next free time; nothing is posted until the owner schedules it.
+The same version of a photo is copied only once, and a photo that changed after
+the owner opened it is refused. A plan with no touch-ups sees none, only its
+photos, the words and the adverts. Each copy, a weekly post's too, is a row in
+`ours_photo_copy` that says whether AI had a part in it, so any post the owner
+saves in the calendar with that picture sets `made_with_ai`, even if they
+unticked it (`CalendarService.labelMadeWithAi`). Not covered: a picture the
+owner edits again in the media library is a new picture with no such record, a
+post made through the public API isn't checked, and TikTok has no such setting
+for photo posts.
 
 **Ask for a change** (`OURS_PHOTO_ASK=true` as well). The owner types what
 they'd like done, up to 300 characters, from their photo or from the touch-up
@@ -1024,13 +1039,15 @@ API: `GET /ours/photos` (with the `organizationId` it is for), `POST /ours/photo
 makes that one again and ignores `words`),
 `PUT /ours/photos/:id/words` (`{ text, line?, place, style, logo }`, no text,
 line or logo takes them off), `GET /ours/photos/:id/image` (the photo as posts
-show it), `DELETE /ours/photos/:id`, `PUT /ours/captions/:id/photo`
+show it), `POST /ours/photos/:id/copy` (`{ version }`; that picture in the media
+library, for a post, refused with 409 if the photo changed),
+`DELETE /ours/photos/:id`, `PUT /ours/captions/:id/photo`
 (`{ photoId }`, null for the graphic). Browser test:
 `ours/e2e/tests/photos.spec.ts`.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `OURS_PHOTO_EDITS` | off | `true` turns photo touch-ups on (panel, API, post picker and plan line). |
+| `OURS_PHOTO_EDITS` | off | `true` turns photo touch-ups on (Photos screen, panel, API, post picker and plan line). |
 | `OURS_PHOTO_ASK` | off | `true` adds "Ask for a change". Needs `OURS_PHOTO_EDITS`, and `ANTHROPIC_API_KEY` whenever `OURS_GEMINI_API_KEY` is set. |
 | `OURS_PHOTO_WORDS` | off | `true` adds "Words on your photo". Needs `OURS_PHOTO_EDITS`. |
 | `OURS_PHOTO_ADVERTS` | off | `true` adds "Turn this photo into an advert". Needs `OURS_PHOTO_EDITS` and `OURS_PHOTO_WORDS`. |

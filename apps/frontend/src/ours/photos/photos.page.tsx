@@ -43,6 +43,7 @@ const usePhotoInPost = (onSaved: () => void): UsePhotoInPost => {
   };
 
   const open: UsePhotoInPost['open'] = async (photo) => {
+    const opener = document.activeElement as HTMLElement | null;
     setBusy(true);
     const ready = await prepare(photo).catch(() => ({ refused: NOT_OPENED }));
     setBusy(false);
@@ -61,12 +62,15 @@ const usePhotoInPost = (onSaved: () => void): UsePhotoInPost => {
         <AddEditModal
           allIntegrations={integrations.map((p: any) => ({ ...p }))}
           integrations={integrations}
+          // with one channel there's nothing to choose
+          selectedChannels={integrations.length === 1 ? [integrations[0].id] : []}
           onlyValues={[{ content: '', image: [ready.image] }]}
           reopenModal={() => open(photo)}
           mutate={() => { saved = true; }}
           onClose={() => {
             modal.closeAll();
             if (saved) onSaved();
+            else opener?.focus();
           }}
           date={fromUtc(ready.date)}
         />

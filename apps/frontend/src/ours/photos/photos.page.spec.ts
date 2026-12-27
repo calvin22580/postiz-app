@@ -63,6 +63,7 @@ it('opens the post editor with the picture, at the next free time, and says when
   expect(editor.props).toMatchObject({
     date: '2026-12-28T09:00:00',
     integrations: [{ id: 'sbx' }],
+    selectedChannels: ['sbx'],
     onlyValues: [{ content: '', image: [{ id: 'media-1', path: 'https://media.example/1.jpeg' }] }],
   });
 
