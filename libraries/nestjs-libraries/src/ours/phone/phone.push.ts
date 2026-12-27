@@ -3,11 +3,14 @@
 // Apple: https://developer.apple.com/documentation/usernotifications/sending-notification-requests-to-apns
 // Google: https://firebase.google.com/docs/cloud-messaging/send/v1-api
 import { connect } from 'node:http2';
+import { Logger } from '@nestjs/common';
 import { JWT } from 'google-auth-library';
 import { sign } from 'jsonwebtoken';
 import { appleKeys, googleKeys, type AppleKeys, type GoogleKeys } from '@gitroom/nestjs-libraries/ours/phone/phone.config';
 
 export interface PhoneNotice {
+  // the same for the same news, so a second try replaces it on the phone
+  id: string;
   title: string;
   body: string;
   // read by the app when the notification is tapped
@@ -21,6 +24,7 @@ export interface Phone {
 // "gone": the app was removed from that phone, so its token can be deleted
 export type PushResult = 'sent' | 'gone' | 'failed';
 
+const logger = new Logger('PhonePush');
 const TIMEOUT_MS = 10_000;
 // a day later the news is old
 const KEEP_SECONDS = 24 * 60 * 60;
@@ -39,16 +43,28 @@ export const appleToken = ({ key, keyId, teamId }: AppleKeys, now = Date.now()) 
 
 export const appleResult = (status: number, body: string): PushResult => {
   if (status === 200) return 'sent';
-  return status === 410 || (status === 400 && /BadDeviceToken|DeviceTokenNotForTopic/.test(body)) ? 'gone' : 'failed';
+  // not "DeviceTokenNotForTopic": a wrong app id of ours would delete every phone
+  return status === 410 || (status === 400 && body.includes('BadDeviceToken')) ? 'gone' : 'failed';
+};
+
+// Their reason code for us, never the token or the words.
+const refused = (service: string, status: number, body: string) => {
+  const reason = /"(?:reason|errorCode)"\s*:\s*"(\w+)"/.exec(body)?.[1] || /"status"\s*:\s*"(\w+)"/.exec(body)?.[1];
+  logger.error(`${service} didn't take a phone notification: ${status || 'no answer'}${reason ? ` ${reason}` : ''}`);
 };
 
 const APPLE = 'https://api.push.apple.com';
 const APPLE_DEVELOPMENT = 'https://api.sandbox.push.apple.com';
 
-export function sendToApple(host: string, keys: AppleKeys, tokens: string[], notice: PhoneNotice): Promise<PushResult[]> {
-  const session = connect(host);
+export function sendToApple(
+  host: string, keys: AppleKeys, tokens: string[], notice: PhoneNotice, timeout = TIMEOUT_MS
+): Promise<PushResult[]> {
+  // Apple takes one request until it has seen the signed token, then says how many
+  const session = connect(host, { peerMaxConcurrentStreams: 1 });
   // every request below fails with it
   session.on('error', () => {});
+  // for all of it, a connection that never comes up included
+  const timer = setTimeout(() => session.destroy(), timeout);
   const payload = JSON.stringify({ aps: { alert: { title: notice.title, body: notice.body }, sound: 'default' }, ...notice.data });
   const one = (token: string) => new Promise<PushResult>((resolve) => {
     const request = session.request({
@@ -58,19 +74,26 @@ export function sendToApple(host: string, keys: AppleKeys, tokens: string[], not
       'apns-topic': keys.bundleId,
       'apns-push-type': 'alert',
       'apns-priority': '10',
+      'apns-collapse-id': notice.id,
       'apns-expiration': String(Math.floor(Date.now() / 1000) + KEEP_SECONDS),
     });
     let status = 0;
     let body = '';
     request.setEncoding('utf8');
-    request.setTimeout(TIMEOUT_MS, () => request.close());
     request.on('response', (headers) => { status = Number(headers[':status']); });
     request.on('data', (part) => { body += part; });
-    request.on('error', () => resolve('failed'));
-    request.on('close', () => resolve(appleResult(status, body)));
+    request.on('error', () => {});
+    request.on('close', () => {
+      const result = appleResult(status, body);
+      if (result === 'failed') refused('Apple', status, body);
+      resolve(result);
+    });
     request.end(payload);
   });
-  return Promise.all(tokens.map(one)).finally(() => session.close());
+  return Promise.all(tokens.map(one)).finally(() => {
+    clearTimeout(timer);
+    session.close();
+  });
 }
 
 let google: { by: string; client: JWT } | undefined;
@@ -98,13 +121,17 @@ async function sendToGoogle(keys: GoogleKeys, tokens: string[], notice: PhoneNot
             token,
             notification: { title: notice.title, body: notice.body },
             data: notice.data,
-            android: { priority: 'HIGH', ttl: `${KEEP_SECONDS}s`, notification: { channel_id: notice.data.type } },
+            android: { priority: 'HIGH', ttl: `${KEEP_SECONDS}s`, notification: { channel_id: notice.data.type, tag: notice.id } },
           },
         }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      return googleResult(response.status, await response.text());
+      const body = await response.text();
+      const result = googleResult(response.status, body);
+      if (result === 'failed') refused('Google', response.status, body);
+      return result;
     } catch {
+      refused('Google', 0, '');
       return 'failed';
     }
   }));
@@ -125,11 +152,9 @@ export async function pushToPhones(phones: Phone[], notice: PhoneNotice): Promis
     const list = tokens.map(({ token }) => token);
     try {
       const results = await send(list);
-      const failed = results.filter((result) => result === 'failed').length;
-      if (failed) console.error(`${failed} of ${list.length} phone notifications could not be sent`);
       return list.filter((_, i) => results[i] === 'gone');
     } catch (err: any) {
-      console.error(`Phone notifications could not be sent: ${err?.message}`);
+      logger.error(`Phone notifications could not be sent: ${err?.message}`);
       return [];
     }
   }));

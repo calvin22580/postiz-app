@@ -5,14 +5,15 @@ import 'reflect-metadata';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync } from 'node:crypto';
 import { createServer, type Http2Server } from 'node:http2';
-import type { AddressInfo } from 'node:net';
+import { createServer as createSilent, type AddressInfo } from 'node:net';
+import { Logger } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { decode, verify } from 'jsonwebtoken';
 import { allProviders } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/all.providers.settings';
 import { PhoneDto } from './dtos/phone.dto';
 import { appleKeys, googleKeys, phoneAppsOn } from './phone.config';
-import { PHONE_CHANNELS, phoneChannel } from './phone.channels';
+import { PHONE_CHANNEL_NAMES, PHONE_CHANNELS, phoneChannel } from './phone.channels';
 import { appleResult, appleToken, googleResult, sendToApple } from './phone.push';
 import { phoneNotice, PhoneService } from './phone.service';
 
@@ -48,6 +49,7 @@ describe('what the apps ask for on each channel', () => {
 
   it('lists each kind of channel once', () => {
     const all = PHONE_CHANNELS.flatMap(({ providers }) => providers);
+    for (const identifier of all) expect(PHONE_CHANNEL_NAMES[identifier]).toBeTruthy();
     expect(new Set(all).size).toBe(all.length);
     expect(phoneChannel('instagram')?.needsMedia).toBe(true);
     expect(phoneChannel('tiktok')).toBeUndefined();
@@ -61,9 +63,10 @@ describe('what the apps ask for on each channel', () => {
     '$name: a new post starts with settings the calendar accepts, and so does every choice',
     async ({ name, info }) => {
       const dto = rules.find((rule) => rule.name === name)?.value;
-      if (!dto) return;
+      // these kinds have no settings of their own to check
+      if (!dto) return expect([...info.fields, ...Object.keys(info.settings)]).toEqual([]);
       const problems = async (extra: object) =>
-        (await validate(plainToInstance(dto, { ...info.settings, ...filledIn(info.fields), ...extra }) as object))
+        (await validate(plainToInstance(dto, { ...info.settings, ...filledIn(info.fields), ...extra }) as object, { whitelist: true, forbidNonWhitelisted: true }))
           .map(({ property }) => property);
       expect(await problems({})).toEqual([]);
       for (const { setting, type, options } of info.fields) {
@@ -78,12 +81,19 @@ describe('the words of a notification', () => {
   it('leaves out web addresses and HTML, and keeps which business it is about', () => {
     const subject = 'Your post has been published on Facebook';
     expect(phoneNotice('o1', subject, `${subject} at https://facebook.com/1_2`, 'success')).toEqual({
-      title: subject, body: 'Tap to see it.', data: { type: 'success', organizationId: 'o1' },
+      id: expect.stringMatching(/^[0-9a-f]{32}$/), title: subject, body: 'Tap to see it.', data: { type: 'success', organizationId: 'o1' },
     });
     expect(phoneNotice('o1', 'A <b>note</b>', 'Fish &amp; chips<br/>today', 'info')).toMatchObject({ title: 'A note', body: 'Fish & chips today' });
   });
 
-  it('is cut to what a lock screen shows', () => {
+  it('is the same notice when it is sent again, and another one for another post', () => {
+    const id = (url: string) => phoneNotice('o1', 'Published', `Published at ${url}`, 'success').id;
+    expect(id('https://a.test/1')).toBe(id('https://a.test/1'));
+    expect(id('https://a.test/1')).not.toBe(id('https://a.test/2'));
+  });
+
+  it('is cut to what a lock screen shows, never through an emoji', () => {
+    expect(phoneNotice('o1', 'a', `x${'🥚'.repeat(300)}`, 'fail').body).toBe(`x${'🥚'.repeat(179)}…`);
     const { body } = phoneNotice('o1', 'Check your post', 'word '.repeat(100), 'fail');
     expect(body.length).toBeLessThan(185);
     expect(body.endsWith('…')).toBe(true);
@@ -105,13 +115,15 @@ describe('Apple', () => {
     expect(appleResult(410, '{"reason":"Unregistered"}')).toBe('gone');
     expect(appleResult(400, '{"reason":"BadDeviceToken"}')).toBe('gone');
     expect(appleResult(400, '{"reason":"BadTopic"}')).toBe('failed');
+    expect(appleResult(400, '{"reason":"DeviceTokenNotForTopic"}')).toBe('failed');
     expect(appleResult(403, '{"reason":"ExpiredProviderToken"}')).toBe('failed');
     expect(appleResult(0, '')).toBe('failed');
   });
 
   const withServer = async (test: (host: string, seen: { headers: any; body: string }[]) => Promise<void>) => {
     const seen: { headers: any; body: string }[] = [];
-    const server: Http2Server = createServer();
+    // as strict as Apple is before it has seen the token
+    const server: Http2Server = createServer({ settings: { maxConcurrentStreams: 1 } });
     server.on('stream', (stream, headers) => {
       let body = '';
       stream.on('data', (part) => { body += part; });
@@ -132,10 +144,10 @@ describe('Apple', () => {
 
   it('sends one request per phone, in Apple’s format', async () => {
     await withServer(async (host, seen) => {
-      const notice = { title: 'Hello', body: 'There', data: { type: 'fail', organizationId: 'o1' } };
-      expect(await sendToApple(host, keys, ['here', 'gone'], notice)).toEqual(['sent', 'gone']);
-      expect(seen).toHaveLength(2);
-      expect(seen[0].headers).toMatchObject({ ':path': '/3/device/here', 'apns-topic': 'com.example.app', 'apns-push-type': 'alert' });
+      const notice = { id: 'n1', title: 'Hello', body: 'There', data: { type: 'fail', organizationId: 'o1' } };
+      expect(await sendToApple(host, keys, ['here', 'gone', 'there'], notice)).toEqual(['sent', 'gone', 'sent']);
+      expect(seen).toHaveLength(3);
+      expect(seen[0].headers).toMatchObject({ ':path': '/3/device/here', 'apns-topic': 'com.example.app', 'apns-push-type': 'alert', 'apns-collapse-id': 'n1' });
       expect(JSON.parse(seen[0].body)).toEqual({
         aps: { alert: { title: 'Hello', body: 'There' }, sound: 'default' }, type: 'fail', organizationId: 'o1',
       });
@@ -143,7 +155,16 @@ describe('Apple', () => {
   });
 
   it('answers "failed" when Apple can’t be reached', async () => {
-    expect(await sendToApple('http://127.0.0.1:1', keys, ['here'], { title: 'a', body: 'b', data: {} })).toEqual(['failed']);
+    expect(await sendToApple('http://127.0.0.1:1', keys, ['here'], { id: 'n', title: 'a', body: 'b', data: {} })).toEqual(['failed']);
+  });
+
+  it('gives up on a connection that never comes up', async () => {
+    const silent = createSilent();
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    const port = (silent.address() as AddressInfo).port;
+    expect(await sendToApple(`https://127.0.0.1:${port}`, keys, ['here', 'there'], { id: 'n', title: 'a', body: 'b', data: {} }, 100))
+      .toEqual(['failed', 'failed']);
+    silent.close();
   });
 });
 
@@ -174,7 +195,7 @@ describe('the phone service', () => {
 
   it('never throws, whatever goes wrong', async () => {
     vi.stubEnv('OURS_PHONE_APPS', 'true');
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
     const service = new PhoneService(repository({ phonesOf: vi.fn().mockRejectedValue(new Error('no database')) }) as never);
     expect(service.notify('o1', 'a', 'b', 'fail')).toBeUndefined();
     await vi.waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining('no database')));

@@ -1,0 +1,281 @@
+package com.kanosena.app.core
+
+import java.io.IOException
+import java.io.InputStream
+import java.time.Instant
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.serialization.DeserializationStrategy
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okio.BufferedSink
+import okio.source
+
+/** Who is signed in, and for which business. The app keeps it in the Keystore. */
+interface Session {
+    val token: String?
+    val business: String?
+}
+
+/** Why a call didn't give an answer. */
+sealed class Problem(message: String? = null) : IOException(message) {
+    /** The server couldn't be reached, or it didn't answer in time. */
+    class Offline : Problem()
+    class SignedOut : Problem()
+
+    /** This person can't open that business any more. */
+    class NotYours : Problem()
+
+    /** The calendar changed since it was loaded. */
+    class Changed : Problem()
+
+    /** The server's own words for the owner. */
+    class Told(message: String) : Problem(message)
+
+    /** Anything else. The status is for us, never for the screen. */
+    class Broken(val status: Int) : Problem()
+}
+
+class Answer(val status: Int, val body: JsonElement?, val signedOut: Boolean = status == 401, val notYours: Boolean = false) {
+    val ok get() = status in 200..299
+    val fields get() = body as? JsonObject
+    fun says(key: String) = (fields?.get(key) as? JsonPrimitive)?.booleanOrNull == true
+
+    /** A list of reasons (from the server's checks) is for developers, so only a sentence counts. */
+    val message: String? get() = fields?.text("message")?.takeIf(String::isNotBlank)
+}
+
+class Api(base: String, private val session: Session, version: String, client: OkHttpClient = OkHttpClient()) {
+    private val base: HttpUrl = base.toHttpUrl().also {
+        require(it.isHttps || it.host in LOCAL) { "The server's address must start with https" }
+    }
+    private val agent = "Kanosena Android/$version"
+    private val client = client.newBuilder()
+        // the token is kept by us, and sent only to our own server
+        .cookieJar(CookieJar.NO_COOKIES)
+        .followRedirects(false)
+        // a post is sent once for each press, never again behind the owner's back
+        .retryOnConnectionFailure(false)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .writeTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    // Signing in
+
+    /** Gives the session's token. */
+    suspend fun signIn(email: String, password: String): String {
+        val request = request("auth/login").post(
+            buildJsonObject {
+                put("provider", "LOCAL")
+                put("email", email.trim())
+                put("password", password)
+            }.toString().toRequestBody(JSON)
+        ).build()
+        return client.newCall(request).await { response ->
+            val text = response.body.string()
+            when {
+                response.isSuccessful -> response.headers("Set-Cookie")
+                    .firstOrNull { it.startsWith("auth=") }
+                    ?.substringAfter('=')?.substringBefore(';')?.takeIf(String::isNotEmpty)
+                    ?: throw Problem.Broken(response.code)
+                response.code == 429 -> throw Problem.Told(Words.TOO_MANY_TRIES)
+                // a plain sentence, not a page or a list of checks
+                response.code == 400 && text.length in 1..200 && text[0] !in "{[<" -> throw Problem.Told(text)
+                else -> throw Problem.Broken(response.code)
+            }
+        }
+    }
+
+    suspend fun user(): User = get("user/self", User.serializer())
+    suspend fun businesses(): List<Business> = get("user/organizations", ListSerializer(Business.serializer()))
+    suspend fun phone(): PhoneInfo = get("ours/phone", PhoneInfo.serializer())
+
+    suspend fun saveNotifications(token: String, sent: Boolean, failed: Boolean, other: Boolean) {
+        done(send("POST", "ours/phone/notifications", buildJsonObject {
+            put("token", token)
+            put("platform", "ANDROID")
+            put("onSuccess", sent)
+            put("onFail", failed)
+            put("onInfo", other)
+        }))
+    }
+
+    suspend fun stopNotifications(token: String) {
+        done(send("POST", "ours/phone/notifications/stop", buildJsonObject { put("token", token) }))
+    }
+
+    // Looking
+
+    suspend fun channels(): List<Channel> = get("integrations/list", Channels.serializer()).integrations
+    suspend fun calendar(from: Instant, to: Instant): List<PostRow> =
+        get("posts", Calendar.serializer(), "startDate" to from.toString(), "endDate" to to.toString()).posts
+    suspend fun posts(state: String, page: Int): PostPage =
+        get("posts/list", PostPage.serializer(), "page" to "$page", "limit" to "20", "state" to state)
+    suspend fun post(group: String): PostGroup = get("posts/group/$group", PostGroup.serializer())
+    suspend fun waiting(): Waiting = get("ours/connector", Waiting.serializer())
+    suspend fun captions(): Captions = get("ours/captions", Captions.serializer())
+    suspend fun performance(): Performance = get("ours/performance", Performance.serializer())
+    suspend fun results(channel: String, days: Int): List<Metric> =
+        get("analytics/$channel", ListSerializer(Metric.serializer()), "date" to "$days")
+    suspend fun unread(): Int = get("notifications", Unread.serializer()).total
+    suspend fun notices(): Notices = get("notifications/list", Notices.serializer())
+    suspend fun plan(): PlanInfo = get("ours/plan", PlanInfo.serializer())
+    suspend fun library(page: Int): MediaPage = get("media", MediaPage.serializer(), "page" to "$page")
+    suspend fun freeTime(channel: String? = null): Instant =
+        get(if (channel == null) "posts/find-slot" else "posts/find-slot/$channel", FreeTime.serializer()).at
+
+    /** A channel's own list, such as its boards. */
+    suspend fun choices(channel: String, list: String): List<Choice> {
+        val answer = done(send("POST", "integrations/function", buildJsonObject {
+            put("id", channel)
+            put("name", list)
+        }))
+        return (answer.body as? JsonArray).orEmpty().mapNotNull { row ->
+            val item = row as? JsonObject ?: return@mapNotNull null
+            Choice(item.text("id") ?: return@mapNotNull null, item.text("name") ?: "")
+        }
+    }
+
+    // Changing
+
+    suspend fun check(body: JsonObject): List<PostCheck> {
+        val answer = done(send("POST", "posts/valid", JsonObject(body.filterKeys { it == "posts" })))
+        return read(answer, ListSerializer(PostCheck.serializer()))
+    }
+
+    /** The bare answer: Saver decides what it means. */
+    suspend fun save(body: JsonObject): Answer = send("POST", "posts", body)
+
+    suspend fun move(post: PostRow, to: Instant) {
+        done(send("PUT", "posts/${post.id}/date", buildJsonObject {
+            put("date", wireTime(to))
+            // a draft that is moved stays a draft
+            put("action", if (post.state == PostState.DRAFT) "update" else "schedule")
+            put("calendarCard", buildJsonObject {
+                put("group", post.group)
+                put("publishDate", post.date)
+                put("state", post.state.name)
+            })
+        }))
+    }
+
+    suspend fun delete(group: String) {
+        done(send("DELETE", "posts/$group", null))
+    }
+
+    /** Sends one photo or video. The answer goes into the post as it came. */
+    suspend fun upload(name: String, type: String, size: Long, progress: (Float) -> Unit, open: () -> InputStream): JsonObject {
+        val file = object : RequestBody() {
+            override fun contentType() = type.toMediaType()
+            override fun contentLength() = size
+            override fun isOneShot() = true
+            override fun writeTo(sink: BufferedSink) {
+                open().source().use { source ->
+                    var sent = 0L
+                    while (true) {
+                        val read = source.read(sink.buffer, 64 * 1024L)
+                        if (read < 0) break
+                        sink.emitCompleteSegments()
+                        sent += read
+                        progress(if (size > 0) (sent.toFloat() / size).coerceAtMost(1f) else 0f)
+                    }
+                }
+            }
+        }
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM).addFormDataPart("file", name, file).build()
+        val answer = done(client.newCall(request("media/upload-simple").post(form).build()).await(::answer))
+        val fields = answer.fields
+        if (fields?.text("id") == null || fields.text("path") == null) throw Problem.Broken(answer.status)
+        // only what a post keeps
+        return JsonObject(fields.filterKeys { it in setOf("id", "path", "alt", "thumbnail") }.filterValues { (it as? JsonPrimitive)?.contentOrNull != null })
+    }
+
+    // Below
+
+    private fun request(path: String, vararg query: Pair<String, String>): Request.Builder {
+        val url = base.newBuilder().addPathSegments(path)
+        for ((name, value) in query) url.addQueryParameter(name, value)
+        return Request.Builder().url(url.build()).header("User-Agent", agent).header("Accept", "application/json").apply {
+            session.token?.let { header("auth", it) }
+            session.business?.let { header("showorg", it) }
+        }
+    }
+
+    private suspend fun send(method: String, path: String, body: JsonObject?): Answer =
+        client.newCall(request(path).method(method, body?.toString()?.toRequestBody(JSON)).build()).await(::answer)
+
+    private suspend fun <T> get(path: String, type: DeserializationStrategy<T>, vararg query: Pair<String, String>): T =
+        read(done(client.newCall(request(path, *query).get().build()).await(::answer)), type)
+
+    private fun answer(response: Response): Answer {
+        val text = response.body.string()
+        val body = try {
+            json.parseToJsonElement(text)
+        } catch (_: SerializationException) {
+            null
+        }
+        return Answer(
+            response.code, body,
+            signedOut = response.code == 401 || response.header("logout") != null,
+            notYours = response.code == 403 && response.header("reload") != null,
+        )
+    }
+
+    private fun <T> read(answer: Answer, type: DeserializationStrategy<T>): T = try {
+        json.decodeFromJsonElement(type, answer.body ?: throw Problem.Broken(answer.status))
+    } catch (_: IllegalArgumentException) {
+        throw Problem.Broken(answer.status)
+    }
+
+    private fun done(answer: Answer): Answer {
+        if (answer.signedOut) throw Problem.SignedOut()
+        if (answer.ok) return answer
+        if (answer.notYours) throw Problem.NotYours()
+        if (answer.status == 409 && answer.says("calendarStale")) throw Problem.Changed()
+        val message = answer.message
+        if (message != null && answer.status in 400..499 && answer.status != 404) throw Problem.Told(message)
+        throw Problem.Broken(answer.status)
+    }
+
+    private companion object {
+        val JSON = "application/json".toMediaType()
+
+        // a private copy of the server, on this computer or beside the emulator
+        val LOCAL = setOf("localhost", "127.0.0.1", "10.0.2.2")
+    }
+}
+
+/** Reads the answer away from the screen's thread, and gives up when the screen does. */
+private suspend fun <T> Call.await(read: (Response) -> T): T = suspendCancellableCoroutine { waiting ->
+    waiting.invokeOnCancellation { cancel() }
+    enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) = waiting.resumeWithException(Problem.Offline())
+        override fun onResponse(call: Call, response: Response) {
+            val result = runCatching { response.use(read) }
+            result.fold(waiting::resume) { waiting.resumeWithException(if (it is Problem) it else if (it is IOException) Problem.Offline() else it) }
+        }
+    })
+}

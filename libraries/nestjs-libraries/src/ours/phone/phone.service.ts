@@ -1,9 +1,10 @@
 // OURS (2026-12-27): what our iPhone and Android apps need besides the
 // calendar's own routes: which channels they can write for, and notifications
 // (ours/docs/phone-apps.md). Off unless OURS_PHONE_APPS is "true".
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { appleKeys, googleKeys, oldestPhoneApp, phoneAppsOn } from '@gitroom/nestjs-libraries/ours/phone/phone.config';
-import { PHONE_CHANNELS } from '@gitroom/nestjs-libraries/ours/phone/phone.channels';
+import { PHONE_CHANNEL_NAMES, PHONE_CHANNELS } from '@gitroom/nestjs-libraries/ours/phone/phone.channels';
 import { pushToPhones, type PhoneNotice } from '@gitroom/nestjs-libraries/ours/phone/phone.push';
 import { PhoneNoticeType, PhoneRepository } from '@gitroom/nestjs-libraries/ours/phone/phone.repository';
 import type { PhoneDto } from '@gitroom/nestjs-libraries/ours/phone/dtos/phone.dto';
@@ -19,16 +20,21 @@ export const phoneNotice = (orgId: string, subject: string, message: string, typ
     .replace(/\s+/g, ' ').trim();
   const title = plain(subject);
   const body = plain(message);
+  // whole characters: half an emoji isn't text
+  const letters = [...body];
   return {
+    id: createHash('sha256').update(JSON.stringify([orgId, subject, message])).digest('hex').slice(0, 32),
     title,
     // a published post's notice says the same thing twice
-    body: body === title ? 'Tap to see it.' : body.length > BODY_LENGTH ? body.slice(0, BODY_LENGTH).trimEnd() + '…' : body,
+    body: body === title ? 'Tap to see it.' : letters.length > BODY_LENGTH ? letters.slice(0, BODY_LENGTH).join('').trimEnd() + '…' : body,
     data: { type, organizationId: orgId },
   };
 };
 
 @Injectable()
 export class PhoneService {
+  private readonly _logger = new Logger(PhoneService.name);
+
   constructor(private _phoneRepository: PhoneRepository) {}
 
   overview() {
@@ -40,6 +46,7 @@ export class PhoneService {
       // asking for permission makes no sense while nothing can be sent
       notifications: { iphone: !!appleKeys(), android: !!googleKeys() },
       channels: PHONE_CHANNELS,
+      names: PHONE_CHANNEL_NAMES,
     };
   }
 
@@ -60,7 +67,7 @@ export class PhoneService {
   notify(orgId: string, subject: string, message: string, type: PhoneNoticeType) {
     if (!phoneAppsOn()) return;
     this.push(orgId, subject, message, type).catch((err) =>
-      console.error(`Phone notifications for ${orgId} failed: ${err?.message}`)
+      this._logger.error(`Phone notifications for ${orgId} failed: ${err?.message}`)
     );
   }
 

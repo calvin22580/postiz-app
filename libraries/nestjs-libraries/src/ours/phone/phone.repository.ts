@@ -8,6 +8,9 @@ import type { PhoneDto } from '@gitroom/nestjs-libraries/ours/phone/dtos/phone.d
 // A lost or replaced phone stays until Apple or Google say it is gone, so one
 // person keeps their latest few.
 export const PHONES_EACH = 10;
+// as long as a sign-in lasts (AuthService.jwt): the app tells us it is there
+// each time it opens, so after this nobody is signed in on that phone
+export const SIGNED_IN_MS = 365 * 24 * 60 * 60 * 1000;
 
 const PREFERENCE = { success: 'onSuccess', fail: 'onFail', info: 'onInfo' } as const;
 export type PhoneNoticeType = keyof typeof PREFERENCE;
@@ -49,13 +52,14 @@ export class PhoneRepository {
       select: { userId: true, user: { select: { sessionsValidAfter: true } } },
     });
     if (!members.length) return [];
+    const signedIn = new Date(Date.now() - SIGNED_IN_MS);
     return this._phones.model.oursPhone.findMany({
       where: {
         [PREFERENCE[type]]: true,
         // a new password signs every phone out: it hears nothing until someone
         // signs in on it again
         OR: members.map(({ userId, user }) => ({
-          userId, ...(user.sessionsValidAfter ? { seenAt: { gt: user.sessionsValidAfter } } : {}),
+          userId, seenAt: { gt: user.sessionsValidAfter && user.sessionsValidAfter > signedIn ? user.sessionsValidAfter : signedIn },
         })),
       },
       select: PHONE_SELECT,

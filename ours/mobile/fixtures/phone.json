@@ -252,5 +252,30 @@
       "settings": {},
       "fields": []
     }
-  ]
+  ],
+  "names": {
+    "facebook": "Facebook",
+    "instagram": "Instagram",
+    "instagram-standalone": "Instagram",
+    "linkedin": "LinkedIn",
+    "linkedin-page": "LinkedIn",
+    "x": "X",
+    "threads": "Threads",
+    "bluesky": "Bluesky",
+    "mastodon": "Mastodon",
+    "mastodon-custom": "Mastodon",
+    "telegram": "Telegram",
+    "discord": "Discord",
+    "tumblr": "Tumblr",
+    "pinterest": "Pinterest",
+    "gmb": "Google Business Profile",
+    "tiktok": "TikTok",
+    "tiktok-business": "TikTok",
+    "youtube": "YouTube",
+    "reddit": "Reddit",
+    "slack": "Slack",
+    "medium": "Medium",
+    "wordpress": "WordPress",
+    "sandbox": "Test channel"
+  }
 }

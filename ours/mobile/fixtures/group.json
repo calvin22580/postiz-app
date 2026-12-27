@@ -1,16 +1,16 @@
 {
-  "group": "4e12f2e4-91df-46e6-bd48-55bda3242aae",
+  "group": "3ee42963-6363-4c75-866a-84a65ef1a666",
   "posts": [
     {
-      "id": "cmy5oomyq000h7dmo5ggf4w2o",
+      "id": "cmy5p39tb000h7d3t31ttzy1o",
       "state": "QUEUE",
       "publishDate": "2026-12-28T12:30:00.000Z",
       "organizationId": "8701b7c1-64ee-48d8-b713-e59a894b3ce3",
-      "integrationId": "cmy5oomy400017dmo97ogi8ni",
+      "integrationId": "cmy5p39sl00017d3tusa2o3e1",
       "content": "<p>Pies for the weekend? Order by Thursday and collect on Saturday morning.</p>",
       "delay": 0,
-      "group": "4e12f2e4-91df-46e6-bd48-55bda3242aae",
-      "batchId": "3ce202eb-fc04-48e8-b403-a95f5275c443",
+      "group": "3ee42963-6363-4c75-866a-84a65ef1a666",
+      "batchId": "7ed6e9ec-4260-421e-949f-fbfe8a4a218c",
       "title": null,
       "description": null,
       "parentPostId": null,
@@ -41,12 +41,12 @@
       "intervalInDays": null,
       "error": null,
       "note": null,
-      "createdAt": "2026-12-27T10:06:40.706Z",
-      "updatedAt": "2026-12-27T10:06:40.706Z",
+      "createdAt": "2026-12-27T10:18:03.503Z",
+      "updatedAt": "2026-12-27T10:18:03.503Z",
       "deletedAt": null,
       "tags": [],
       "integration": {
-        "id": "cmy5oomy400017dmo97ogi8ni",
+        "id": "cmy5p39sl00017d3tusa2o3e1",
         "name": "Brook Lane Farm Shop",
         "picture": null,
         "providerIdentifier": "facebook",
@@ -55,25 +55,25 @@
     }
   ],
   "integrationPicture": null,
-  "integration": "cmy5oomy400017dmo97ogi8ni",
+  "integration": "cmy5p39sl00017d3tusa2o3e1",
   "settings": {
     "__type": "facebook",
     "post_type": "post"
   },
   "siblings": [
     {
-      "group": "81a809dc-365b-4792-bcf9-68730f4e1501",
+      "group": "63db4c32-c430-40ac-90b5-05e4921fbefa",
       "posts": [
         {
-          "id": "cmy5oomyt000j7dmocx67e5lc",
+          "id": "cmy5p39te000j7d3tgi17nrj2",
           "state": "QUEUE",
           "publishDate": "2026-12-28T12:30:00.000Z",
           "organizationId": "8701b7c1-64ee-48d8-b713-e59a894b3ce3",
-          "integrationId": "cmy5oomy800037dmoevat3w51",
+          "integrationId": "cmy5p39sp00037d3tagjzyjo4",
           "content": "<p>Pies for the weekend? Order by Thursday and collect on Saturday morning.</p>",
           "delay": 0,
-          "group": "81a809dc-365b-4792-bcf9-68730f4e1501",
-          "batchId": "3ce202eb-fc04-48e8-b403-a95f5275c443",
+          "group": "63db4c32-c430-40ac-90b5-05e4921fbefa",
+          "batchId": "7ed6e9ec-4260-421e-949f-fbfe8a4a218c",
           "title": null,
           "description": null,
           "parentPostId": null,
@@ -104,12 +104,12 @@
           "intervalInDays": null,
           "error": null,
           "note": null,
-          "createdAt": "2026-12-27T10:06:40.709Z",
-          "updatedAt": "2026-12-27T10:06:40.709Z",
+          "createdAt": "2026-12-27T10:18:03.506Z",
+          "updatedAt": "2026-12-27T10:18:03.506Z",
           "deletedAt": null
         }
       ],
-      "integration": "cmy5oomy800037dmoevat3w51",
+      "integration": "cmy5p39sp00037d3tagjzyjo4",
       "settings": {
         "__type": "instagram",
         "post_type": "post",

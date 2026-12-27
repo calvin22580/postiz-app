@@ -118,7 +118,8 @@ const live = (n) => ({ releaseId: `example-${n}`, releaseURL: `https://example.c
 await post([facebook], 'PUBLISHED', at(-6, '12:30'), 'Leeks, carrots and the last of the squash are in. We’re open until 5 today.', { image: image(0), ...live(1) });
 await post([instagram], 'PUBLISHED', at(-4, '18:30'), 'Sausages made this morning.\nPork and apple, or plain pork.', { image: image(1), ...live(2) });
 await post([sandbox], 'PUBLISHED', at(-2, '10:00'), 'A practice post, to see how it works.', live(3));
-await post([x], 'ERROR', at(-1, '12:00'), 'Fresh eggs back on the shelf from tomorrow morning.', { error: 'X said this post is the same as one you’ve already sent.' });
+// the server only shows owners reasons it knows, so this is one of them
+await post([linkedin], 'ERROR', at(-1, '12:00'), 'Fresh eggs back on the shelf from tomorrow morning.', { error: 'Refresh channel needed' });
 await post([facebook, instagram], 'QUEUE', at(1, '12:30'), 'Pies for the weekend? Order by Thursday and collect on Saturday morning.', { image: image(2, 0) });
 await post([facebook], 'QUEUE', at(2, '09:00'), 'Mud on the boots is fine by us. The kettle’s on in the shop from 9.');
 await post([x], 'QUEUE', at(2, '12:00'), 'New season’s honey is in, from the hives behind the barn.');
@@ -131,7 +132,7 @@ await post([facebook], 'DRAFT', at(5, '12:30'), 'Did you know? Our beetroot is p
 for (const [i, content] of [
   'Your post has been published on Facebook at https://example.com/post/1',
   'Your post has been published on Instagram at https://example.com/post/2',
-  'X said this post is the same as one you’ve already sent. The post: “Fresh eggs back on the shelf from tomorrow morning.”',
+  'Your post didn’t go out. The channel needs to be reconnected. The post: “Fresh eggs back on the shelf from tomorrow morning.”',
   'Could not refresh your linkedin-page channel. Please go back to the system and connect it again',
 ].entries()) await db.notifications.create({ data: { ...org, content, createdAt: new Date(Date.now() - (4 - i) * DAY) } });
 

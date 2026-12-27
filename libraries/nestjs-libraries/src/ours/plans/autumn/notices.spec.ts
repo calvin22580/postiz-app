@@ -316,7 +316,7 @@ describe('AutumnNotices', () => {
     const { sender, notices } = setup();
     await notices.changed('org-1', before('trialing', trialEnd, trialEnd), none);
     // no email from the bell itself: that would go to the whole team
-    expect(sender.inAppNotification.mock.calls).toEqual([['org-1', 'Your free trial has ended', expect.stringContaining('https://app.example.test/plan')]]);
+    expect(sender.inAppNotification.mock.calls).toEqual([['org-1', 'Your free trial has ended', expect.stringContaining('https://app.example.test/plan'), false, false, 'info']]);
     expect(sender.sendEmail.mock.calls).toEqual([['jo@bakery.test', 'Your free trial has ended', expect.stringContaining('href="https://app.example.test/plan"'), 'top']]);
   });
 
