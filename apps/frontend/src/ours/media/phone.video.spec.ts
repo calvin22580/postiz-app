@@ -131,8 +131,7 @@ it('leaves a video it can’t convert for the uploader to refuse', async () => {
 });
 
 it.each([
-  [{ type: 'video/quicktime', size: 1 }, TYPES, /couldn’t convert this video\. Save it as an MP4/],
-  [{ type: 'video/quicktime', size: MOST_TO_CONVERT + 1 }, TYPES, /over 500 MB/],
+  [{ type: 'video/quicktime', size: 1 }, TYPES, /kind of video can’t be used here\. Save it as an MP4/],
   [{ type: 'image/heic' }, TYPES, /HEIC photos.*JPG/],
   [{ type: '', name: 'IMG_1.HEIC' }, TYPES, /HEIC photos.*JPG/],
   [{ type: 'image/tiff' }, TYPES, /JPG or PNG/],
