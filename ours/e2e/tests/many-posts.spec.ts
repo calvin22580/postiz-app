@@ -95,6 +95,34 @@ test.describe('switched on', () => {
     expect(await saved(overview.organizationId)).toHaveLength(0);
   });
 
+  test('a week from an assistant goes out on its own days, without the assistant’s own words', async ({ page }) => {
+    const { overview } = await signUpWithSandbox(page);
+    await page.goto('/many-posts');
+    await page.getByTestId('many-posts-paste').fill(
+      [
+        'Here’s a week of posts for your plumbing business:',
+        '### Monday – Meet the team\n**Caption:** Meet Sam, who joined us this month.\n**Image idea:** Sam next to the van',
+        '### Wednesday – Quick tip\n**Caption:** Radiators cold at the top? Ring us on [your phone number].',
+        '---\nWould you like me to write shorter versions?',
+      ].join('\n\n')
+    );
+    await page.getByTestId('many-posts-look').click();
+    const list = page.getByTestId('many-posts-list').locator('> li');
+    await expect(list).toHaveCount(2);
+    await expect(page.getByTestId('many-posts-said')).toContainText('“Would you like me to write shorter versions?”');
+    await expect(list.nth(0)).toContainText('Mon');
+    await expect(list.nth(0).getByTestId('many-posts-aside')).toHaveText('Left out of this post: Meet the team. Image idea: Sam next to the van');
+    await expect(list.nth(1)).toContainText('Fill in “[your phone number]” first, or take it out.');
+    await list.nth(1).getByTestId('many-posts-edit-button').click();
+    await list.nth(1).getByTestId('many-posts-words').fill('Radiators cold at the top? Ring us.');
+    await expect(page.getByTestId('many-posts-schedule')).toHaveText('Schedule 2 posts');
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('2 posts are scheduled');
+    const posts = await saved(overview.organizationId);
+    expect(posts.map((p) => new Date(`${p.date.slice(0, 10)}T12:00Z`).getUTCDay())).toEqual([1, 3]);
+    expect(posts.map((p) => p.content).join()).not.toMatch(/Monday|Meet the team|Image idea|Here’s/);
+  });
+
   test('on a phone, a lost answer never makes a second post', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const page = await context.newPage();

@@ -274,6 +274,11 @@ export const PostCard: FC<{ looked: Looked; number: number; channels: ManyPostsC
           {text}
         </p>
       ))}
+      {row.aside && (
+        <p className="text-[15px] leading-[1.45] text-textItemBlur [overflow-wrap:anywhere]" data-testid="many-posts-aside">
+          {`Left out of this post: ${row.aside}`}
+        </p>
+      )}
       {open && <Edit looked={looked} channels={channels} />}
       <div className="flex flex-wrap items-center gap-x-[20px] gap-y-[8px] text-[15px]">
         <button type="button" aria-expanded={open} className={clsx(textLink, 'font-[600]')} onClick={() => setOpen(!open)} data-testid="many-posts-edit-button">

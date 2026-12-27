@@ -57,6 +57,7 @@ const EVERY: Record<number, string> = {
   7: 'A post a week',
 };
 const SPLITS: Record<Split, string> = {
+  days: 'at each day',
   dashes: 'at each line of dashes',
   numbers: 'at each number',
   gaps: 'at each blank line',
@@ -196,7 +197,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
   }, [pasted, cellsPasted, split]);
   const found = 'posts' in read ? read.posts.length : 0;
 
-  const lookThrough = ({ posts, unused, sheets = [] }: ReadList) => {
+  const lookThrough = ({ posts, unused, sheets = [], said = [] }: ReadList) => {
     if (!posts.length) {
       setError('There are no posts in this file.');
       return;
@@ -207,7 +208,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
     });
     // what the calendar has of the list before stays known, for "Undo all"
     const out = rows.filter(isOut).map((r) => ({ ...r, dropped: true }));
-    setManyPosts({ step: 'look', rows: [...out, ...next], unused, sheets, left: posts.length - next.length, stopped: '' });
+    setManyPosts({ step: 'look', rows: [...out, ...next], unused, sheets, said, left: posts.length - next.length, stopped: '' });
     for (const row of next) {
       for (const picture of row.pictures) {
         if (/^https?:\/\//i.test(picture.name)) void put(row.key, picture.key, collect(picture.name));
@@ -364,7 +365,7 @@ const nameOf = (file: string) => file.split(/[\\/]/).pop()!.trim().toLowerCase()
 const stemOf = (file: string) => nameOf(file).replace(/\.[a-z0-9]{2,5}$/, '');
 
 const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
-  const { rows: all, every, choices, unused, sheets, left } = useManyPostsStore();
+  const { rows: all, every, choices, unused, sheets, said, left } = useManyPostsStore();
   // those already saved stay out of the way, for "Undo all"
   const rows = useMemo(() => all.filter((r) => !r.dropped && (!r.went.length || placesFor(r, main, data.channels).length)), [all, main, data.channels]);
   const { send, put } = usePictures();
@@ -423,6 +424,7 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
       {unused.length > 0 && (
         <Notice testId="many-posts-unused">{`We didn’t use ${unused.length === 1 ? 'this column' : 'these columns'}: ${unused.join(', ')}.`}</Notice>
       )}
+      {said.length > 0 && <Notice testId="many-posts-said">{`We left out ${said.map((s) => `“${s}”`).join(' and ')}, as ${said.length === 1 ? 'it doesn’t look like a post' : 'they don’t look like posts'}.`}</Notice>}
       {sheets.length > 0 && (
         <Notice testId="many-posts-sheets">{`We didn’t read ${sheets.length === 1 ? 'this sheet' : 'these sheets'} of your file: ${sheets.join(', ')}.`}</Notice>
       )}
@@ -611,7 +613,7 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
               type="button"
               className={clsx(textLink, 'font-[600]')}
               disabled={busy}
-              onClick={() => setManyPosts({ step: 'look', left: 0, unused: [], sheets: [] })}
+              onClick={() => setManyPosts({ step: 'look', left: 0, unused: [], sheets: [], said: [] })}
               data-testid="many-posts-see-rest"
             >
               {rest.length === 1 ? 'Look at it' : 'Look at them'}

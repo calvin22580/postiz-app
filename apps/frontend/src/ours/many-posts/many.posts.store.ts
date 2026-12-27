@@ -26,6 +26,8 @@ export interface Row {
   date: string;
   time: string;
   unread: string;
+  // an assistant's lines that aren't for the post
+  aside: string;
   // the owner wants these words again
   again: boolean;
   // one key for each channel, sent with every try, so a post is saved once
@@ -74,6 +76,8 @@ interface State {
   rows: Row[];
   unused: string[];
   sheets: string[];
+  // what an assistant said around the posts, left out of them
+  said: string[];
   left: number;
   channels: string[] | null;
   choices: Record<string, string>;
@@ -91,7 +95,7 @@ interface State {
 }
 
 const fresh: State = {
-  orgId: '', step: 'start', pasted: '', rows: [], unused: [], sheets: [], left: 0, channels: null, choices: {}, every: 0,
+  orgId: '', step: 'start', pasted: '', rows: [], unused: [], sheets: [], said: [], left: 0, channels: null, choices: {}, every: 0,
   kind: 'schedule', going: [], finished: [], stopped: '', busy: false, gone: 0, lost: 0,
 };
 
@@ -119,6 +123,7 @@ export const rowOf = (post: ReadPost, channels: string[] | null, unknown: string
   date: post.date,
   time: post.time,
   unread: post.unread,
+  aside: post.aside || '',
   again: false,
   saveIds: new Map(),
   sent: null,

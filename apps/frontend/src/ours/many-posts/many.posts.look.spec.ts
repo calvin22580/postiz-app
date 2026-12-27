@@ -89,6 +89,10 @@ describe('what needs the owner', () => {
     expect(looked(row('Hello'), { timeOf: () => null }).problems).toEqual(['There’s no free time left that day. Choose a time.']);
   });
   it('waits for the owner when it couldn’t read a time, or the post is too long', () => {
+    expect(looked(row('Ring us on [your phone number]'))).toMatchObject({ problems: ['Fill in “[your phone number]” first, or take it out.'], ready: false });
+    expect(looked(row('Book at [Booking link]')).problems).toHaveLength(1);
+    expect(looked(row('Only [£XX] this week')).problems).toHaveLength(1);
+    expect(looked(row('[Ad] New van [gifted]')).problems).toEqual([]);
     expect(looked(row('Hello', { unread: 'Monday' }))).toMatchObject({ problems: ['We couldn’t read “Monday”. Choose when this goes.'], ready: false });
     expect(looked(row('a'.repeat(10001)), { checkOf: () => undefined })).toMatchObject({
       problems: ['Too long: 10,001 characters. A post here can have up to 10,000.'], waiting: false, ready: false,

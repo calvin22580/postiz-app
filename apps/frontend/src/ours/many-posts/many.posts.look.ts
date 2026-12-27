@@ -93,6 +93,9 @@ export interface Looked {
   ready: boolean;
 }
 
+// "[your phone number]": an assistant leaves these for the owner to fill in
+const GAP = /\[(?:[^\]\n]{0,40}\b)?(?:your|insert|add|name|phone|address|link|website|date|time|price|location|town|city|email|number|hours|amount|£?x+%?)\b[^\]\n]{0,40}\]|\[£?x+%?\]/i;
+
 export const look = (
   rows: Row[],
   {
@@ -120,6 +123,8 @@ export const look = (
     const repeat = repeats.get(row.key) || '';
     const problems: string[] = [];
     if (row.unread) problems.push(`We couldn’t read “${row.unread}”. Choose when this goes.`);
+    const gap = GAP.exec(row.text)?.[0];
+    if (gap) problems.push(`Fill in “${gap}” first, or take it out.`);
     const long = row.text.length > MAX_POST_CHARACTERS;
     if (long) {
       const number = (n: number) => new Intl.NumberFormat('en-GB').format(n);

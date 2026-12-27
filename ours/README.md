@@ -1679,11 +1679,17 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
 `apps/backend/src/ours/many.posts.controller.ts`,
 `apps/frontend/src/ours/many-posts/`. No table of its own.
 
-- **What it reads.** Pasted text (split at each number, dash line, blank line or
-  new line), cells copied from a spreadsheet, and `.csv`, `.tsv`, `.txt` and
+- **What it reads.** Pasted text (split at each day, number, dash line, blank
+  line or new line), cells copied from a spreadsheet, and `.csv`, `.tsv`, `.txt` and
   `.xlsx` files, up to 100 posts at a time. Column names are forgiving, and
   Buffer's own bulk upload template works as it is. Files are read in the
   browser and never sent to us; only the posts are.
+- **What an assistant writes.** A list with an assistant's marks (markdown
+  headings, "Caption:", "Here's a week of posts for your café:") is read as a
+  week from ChatGPT or Claude: "Monday" becomes the post's day (the next one
+  from tomorrow, or in the week its heading names), "Date:" and "Platform:"
+  lines are followed, headings, photo ideas and its talk are left out, and the
+  screen names each line it left out. A list the owner typed keeps every word.
 - **When.** A post keeps its own date. The others take the calendar's next free
   times from tomorrow, by the same rule as "next free time" there: every free
   time, or a post a day, every other day or a week.
@@ -1694,8 +1700,8 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
 - **Pictures.** Links are kept in the media library (through the same guarded
   fetch as the public API). File names are matched with photos added together.
 - **What waits for the owner.** Anything the calendar would refuse, a day that
-  has passed or that we can't read, a missing photo, a channel they don't have. The same words on the
-  same channel (in the list, coming up, or out in the last 90 days) are left out
+  has passed, that we can't read or that isn't the weekday given with it, a missing photo, a channel they don't have,
+  a gap such as "[your phone number]". The same words on the same channel (in the list, coming up, or out in the last 90 days) are left out
   unless they say "Post it anyway".
 - **Saving.** One post after another through the calendar's own `POST /posts`,
   with its saved-once keys, so plan and trial limits are the calendar's and a
