@@ -14,6 +14,8 @@
         }
       }
     },
+    "%@ clicks" : {},
+    "%@ comments" : {},
     "%@ got about %@ times the likes, comments and shares of your other posts." : {
       "localizations" : {
         "en-GB" : {
@@ -24,6 +26,7 @@
         }
       }
     },
+    "%@ likes" : {},
     "%@ needs connecting again on the website first. Take it off this post to carry on." : {},
     "%@ needs one video, and nothing else." : {},
     "%@ needs this: %@." : {
@@ -36,6 +39,8 @@
         }
       }
     },
+    "%@ posts" : {},
+    "%@ shares" : {},
     "%@ takes %lld photos or videos at most." : {
       "localizations" : {
         "en-GB" : {
@@ -59,6 +64,7 @@
       }
     },
     "%@ takes photos here, not videos." : {},
+    "%@ views" : {},
     "%@, %@" : {
       "localizations" : {
         "en-GB" : {
@@ -167,6 +173,9 @@
     },
     "%lld posts, one or more didn’t go out" : {},
     "+%lld" : {},
+    "1 click" : {},
+    "1 comment" : {},
+    "1 like" : {},
     "1 needs you" : {},
     "1 photo" : {},
     "1 photo couldn’t be opened, so it’s left out." : {},
@@ -174,6 +183,8 @@
     "1 post had already gone out." : {},
     "1 post is scheduled" : {},
     "1 post is still on your calendar. Press the button to try again." : {},
+    "1 share" : {},
+    "1 view" : {},
     "A channel you chose isn’t connected any more, so it’s no longer on this post." : {},
     "A draft for %@. It won’t go out until you schedule it." : {},
     "A few words about it" : {},
@@ -183,6 +194,7 @@
     "A post a week, from your next free day" : {},
     "A post every %lld days, from your next free day" : {},
     "A post every 2 days, from your next free day" : {},
+    "A repeating post counts once, with its latest numbers, so we can’t compare with the %lld days before." : {},
     "A tray of brown eggs on the counter" : {},
     "About" : {},
     "Account" : {},
@@ -204,8 +216,11 @@
     "As my phone" : {},
     "Ask me first when someone’s face can be seen" : {},
     "Back in drafts" : {},
+    "Back to sign in" : {},
     "Back to work. We’ll tell you when they’re scheduled." : {},
     "Back to work. You’ll find them on Home when they’re ready." : {},
+    "Best first" : {},
+    "Best is the most likes, comments and shares together." : {},
     "Business" : {},
     "Calendar" : {},
     "Camera" : {},
@@ -226,7 +241,11 @@
     "Choose photos" : {},
     "Choose when it goes out." : {},
     "Choose where to post it." : {},
+    "Clicks" : {},
     "Close" : {},
+    "Code" : {},
+    "Comments" : {},
+    "Compared with the %lld days before. Newer posts have had less time to be seen, so their numbers can still go up." : {},
     "Connect %@ on the website" : {},
     "Connect a channel on the website first. Its numbers show up here once your posts are out." : {},
     "Connect channels on the website" : {},
@@ -262,15 +281,19 @@
         }
       }
     },
+    "Down from %@" : {},
     "Draft" : {},
     "Draft for %@" : {},
     "Drafts" : {},
+    "Each platform counts these its own way, so see them for each channel." : {},
     "Earlier" : {},
     "Edit" : {},
     "Edit on the website" : {},
     "Edit post" : {},
     "Email" : {},
     "Email us" : {},
+    "Enter a recovery code" : {},
+    "Enter your code" : {},
     "Example posts. No AI looked at these photos, and nothing is published." : {},
     "Filter by channel" : {},
     "Finish your post" : {},
@@ -278,6 +301,16 @@
     "For %@" : {},
     "For people who can’t see it. It’s read out loud to them." : {},
     "Forgotten your password?" : {},
+    "From %@ of %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "From %1$@ of %2$@"
+          }
+        }
+      }
+    },
     "From %@. You’ll find them here when they’re ready." : {},
     "Getting ready" : {},
     "Getting your photos ready, %lld of %lld" : {
@@ -304,6 +337,7 @@
     "Home" : {},
     "How far back" : {},
     "How often" : {},
+    "I’ve lost my phone and my codes" : {},
     "I’ve read the new one" : {},
     "If a post doesn’t go out, you’ll see it here with the reason." : {},
     "If you approve, it goes out %@." : {},
@@ -347,6 +381,7 @@
       }
     },
     "It was changed or deleted since you opened the list." : {},
+    "It was saved. You’ll find it in Queue." : {},
     "It will go out at the new time." : {},
     "It won’t go out on %@." : {},
     "It won’t go out, and it’s removed from your drafts." : {},
@@ -367,16 +402,23 @@
     "Later" : {},
     "Leave it out" : {},
     "Light" : {},
+    "Likes" : {},
     "Load them again" : {},
     "Loading" : {},
     "Loading more" : {},
     "Look again" : {},
+    "Look at %lld days" : {},
     "Look in the queue" : {},
     "Look in your queue first. If the post is already there, saving again would post it twice." : {},
     "Made-up results from your test channel" : {},
     "Month" : {},
     "More" : {},
     "More for %@" : {},
+    "Most clicks" : {},
+    "Most comments" : {},
+    "Most likes" : {},
+    "Most shares" : {},
+    "Most views" : {},
     "Move" : {},
     "Move post" : {},
     "Move to %@" : {},
@@ -385,6 +427,7 @@
     "Needs connecting again" : {},
     "Needs you" : {},
     "New post" : {},
+    "Newest first" : {},
     "Next free time" : {},
     "Next month" : {},
     "Next to go out" : {},
@@ -392,6 +435,8 @@
     "No drafts" : {},
     "No numbers for a test channel" : {},
     "No numbers for this channel" : {},
+    "No posts went out in the %lld days before, so there’s nothing to compare with yet." : {},
+    "No words" : {},
     "No words yet" : {},
     "No words, only pictures" : {},
     "None of your channels can be used for this yet." : {},
@@ -415,6 +460,7 @@
     "Nothing was saved. You can put your version on top, or look at the newer one." : {},
     "Nothing was scheduled" : {},
     "Nothing was scheduled." : {},
+    "Nothing went out in the last %lld days" : {},
     "Notifications" : {},
     "Now" : {},
     "Numbers show up a day or two after a post goes out." : {},
@@ -423,6 +469,7 @@
     "On %@, a video goes on its own, without other photos or videos." : {},
     "On its way" : {},
     "On Kanosena" : {},
+    "Once a post has gone out, you’ll see here how many people saw it, liked it and commented." : {},
     "One photo is taking a while to reach this phone." : {},
     "Only on this phone" : {},
     "Only the first %lld are used." : {},
@@ -434,6 +481,7 @@
     "Open the Kanosena app and sign in. Then share your photos again." : {},
     "Open the website" : {},
     "Open them" : {},
+    "Open your authenticator app and type the 6-digit code for Kanosena." : {},
     "Opens that post" : {},
     "Opens this day" : {},
     "Other news" : {},
@@ -458,6 +506,7 @@
     "Post" : {},
     "Post now" : {},
     "Post now?" : {},
+    "Posts" : {},
     "Posts for %@ are written on the website." : {},
     "Posts for %@ can’t go out until you do." : {},
     "Posts for this channel are written on the website." : {},
@@ -475,6 +524,7 @@
     "Read and approve" : {},
     "Read it in full" : {},
     "Read them and choose their pictures on the website." : {},
+    "Recovery code" : {},
     "Refresh" : {},
     "Remove" : {},
     "Repeats every %lld days" : {
@@ -499,12 +549,15 @@
         }
       }
     },
+    "Repeats, latest time only" : {},
     "Results" : {},
+    "Same as before" : {},
     "Same as the %lld days before" : {},
     "Save as draft" : {},
     "Save changes" : {},
     "Save it again?" : {},
     "Saved in your drafts" : {},
+    "Saved. It goes out once your business’s owner says yes." : {},
     "Schedule" : {},
     "Schedule for %@" : {},
     "Scheduled" : {},
@@ -515,8 +568,10 @@
     "Sending your photos" : {},
     "Sent" : {},
     "Shall we tell you when it’s out?" : {},
+    "Shares" : {},
     "Show" : {},
     "Show less" : {},
+    "Show more" : {},
     "Show password" : {},
     "Show the newer one" : {},
     "Shows it larger" : {},
@@ -526,6 +581,8 @@
     "Sign out of Kanosena?" : {},
     "Signed in as %@" : {},
     "Something went wrong on our side. Nothing was scheduled." : {},
+    "Sort by" : {},
+    "Sorted by: %@" : {},
     "Source code" : {},
     "Stop, and schedule nothing" : {},
     "Switched off" : {},
@@ -548,6 +605,8 @@
     "That didn’t work" : {},
     "That one isn’t waiting any more, so nothing new was made." : {},
     "That time has passed. Choose a later one." : {},
+    "That took too long. Please sign in again." : {},
+    "The channel over time" : {},
     "The first goes out %@." : {},
     "The newer version can only be opened on the website." : {},
     "The next free time is now %@." : {},
@@ -597,6 +656,8 @@
     "Try again" : {},
     "Turn on notifications" : {},
     "Turn your photos into posts" : {},
+    "Two-step login is due to turn off on %@. If you sign in with a code, it stays on." : {},
+    "Type one of the codes you saved when you turned on two-step login. Each one works once." : {},
     "Undo all" : {},
     "Undone" : {},
     "Up %lld%% on the %lld days before" : {
@@ -609,12 +670,16 @@
         }
       }
     },
+    "Up from %@" : {},
     "Uploading, %lld per cent" : {},
+    "Use a recovery code" : {},
+    "Use my authenticator app" : {},
     "Use the account you made on kanosena.com." : {},
     "Use the same words" : {},
     "Version %@" : {},
     "Video" : {},
     "View on %@" : {},
+    "Views" : {},
     "Waiting for you" : {},
     "Waiting for your yes" : {},
     "Waiting for your yes, for %@" : {},
@@ -624,8 +689,16 @@
     "We couldn’t confirm it saved" : {},
     "We couldn’t confirm it was deleted. Check your connection, then try again." : {},
     "We couldn’t confirm this saved" : {},
+    "We don’t know" : {},
+    "We don’t know its numbers yet." : {},
+    "We don’t know the clicks" : {},
+    "We don’t know the comments" : {},
+    "We don’t know the likes" : {},
+    "We don’t know the shares" : {},
+    "We don’t know the views" : {},
     "We fit kitchens and bathrooms around Hove" : {},
     "We write them and schedule them for you." : {},
+    "We’re still getting some of your numbers. They’ll appear here by themselves." : {},
     "Week" : {},
     "Welcome back" : {},
     "Went out %@" : {},
@@ -669,6 +742,7 @@
     "Your post" : {},
     "Your post didn’t go out %@" : {},
     "Your post for %@" : {},
+    "Your posts" : {},
     "Your posts need somewhere to go. You connect your channels on the website, then they show up here." : {},
     "Your words are too long for %@. It takes %lld characters." : {
       "localizations" : {

@@ -95,9 +95,14 @@ private struct CodeStep: View {
     @State private var code = ""
     @State private var recovery = false
     @State private var busy = false
-    @FocusState private var focused: Bool
+    /// Each kind of code has a field of its own: one that goes takes only its own focus with it.
+    @FocusState private var focused: Kind?
+    private enum Kind { case app, recovery }
+    private var kind: Kind { recovery ? .recovery : .app }
 
-    var body: some View {
+    var body: some View { ScrollViewReader { page in screen(page) } }
+
+    private func screen(_ page: ScrollViewProxy) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 Image(.mark).resizable().frame(width: 64, height: 64).rotationEffect(.degrees(-6)).accessibilityLabel("Kanosena")
@@ -109,18 +114,18 @@ private struct CodeStep: View {
                 }
 
                 VStack(alignment: .leading, spacing: 16) {
-                    SignInField(name: recovery ? "Recovery code" : "Code", isFocused: focused, onTap: { focused = true }) {
+                    SignInField(name: recovery ? "Recovery code" : "Code", isFocused: focused != nil, onTap: { focused = kind }) {
                         TextField("", text: $code)
                             .textContentType(recovery ? nil : .oneTimeCode)
                             .keyboardType(recovery ? .asciiCapable : .numberPad)
                             .textInputAutocapitalization(recovery ? .characters : .never).autocorrectionDisabled()
-                            .submitLabel(.go).focused($focused)
+                            .submitLabel(.go).focused($focused, equals: kind)
                             .onSubmit { Task { await send() } }
                             .accessibilityLabel(recovery ? "Recovery code" : "Code")
                             // another field, so that the keyboard changes with it
                             .id(recovery)
                     }
-                    if let problem { WrongLabel(words: problem) }
+                    if let problem { WrongLabel(words: problem).id("wrong") }
                     Button("Sign in") { Task { await send() } }
                         .buttonStyle(.main(busy: busy))
                         .disabled(busy || code.isBlank)
@@ -144,10 +149,12 @@ private struct CodeStep: View {
             .padding(.horizontal, 20).padding(.vertical, 40)
             .frame(maxWidth: 520).frame(maxWidth: .infinity)
         }
+        // large words can be under the keyboard
+        .onChange(of: problem) { if problem != nil { withAnimation { page.scrollTo("wrong", anchor: .bottom) } } }
         .scrollDismissesKeyboard(.interactively)
         .background(.cloud)
-        .onAppear { focused = true }
-        .onChange(of: recovery) { focused = true }
+        .onAppear { focused = .app }
+        .onChange(of: recovery) { focused = kind }
         .onChange(of: code) {
             // a recovery code can begin with digits too, so that one waits for the button
             if !recovery, Ticket.isAppCode(code) { Task { await send() } }

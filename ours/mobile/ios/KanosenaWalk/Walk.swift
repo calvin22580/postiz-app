@@ -43,7 +43,8 @@ final class Walk: XCTestCase {
         picture("calendar", look)
         tab("Results")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Facebook'")).firstMatch.tap()
-        XCTAssert(find(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Viewers'")).firstMatch))
+        // testResults goes further down, on a server with each post's numbers
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Viewers' OR label MATCHES '[0-9,]+ views.*'")).firstMatch.waitForExistence(timeout: 8))
         picture("results", look)
         tab("Queue")
         app.buttons["Scheduled"].tap()
@@ -315,8 +316,10 @@ final class Walk: XCTestCase {
         XCTAssert(find(sort))
         picture("results-posts", look)
         sort.tap()
-        XCTAssert(app.buttons["Newest first"].waitForExistence(timeout: 5))
+        XCTAssert(app.buttons["Most likes"].waitForExistence(timeout: 5))
         picture("results-sort", look)
+        // the menu scrolls when its words are large
+        for _ in 0..<4 where !(app.buttons["Newest first"].exists && app.buttons["Newest first"].isHittable) { app.buttons["Most likes"].firstMatch.swipeUp() }
         app.buttons["Newest first"].tap()
         XCTAssert(app.buttons["Sorted by: Newest first"].waitForExistence(timeout: 8))
         let post = app.buttons.matching(NSPredicate(format: "label CONTAINS 'likes'")).firstMatch
@@ -330,6 +333,8 @@ final class Walk: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Facebook'")).firstMatch.tap()
         XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES '[0-9,]+ views.*'")).firstMatch.waitForExistence(timeout: 8))
         picture("results-channel", look)
+        // below every post, so further than anything else
+        for _ in 0..<40 where !app.staticTexts["The channel over time"].exists { app.swipeUp(velocity: .fast) }
         XCTAssert(find(app.staticTexts["The channel over time"]))
         app.swipeUp(velocity: .slow)
         picture("results-over-time", look)
@@ -385,6 +390,8 @@ final class Walk: XCTestCase {
         field.typeText(Self.code(secret))
         XCTAssert(app.tabBars.firstMatch.waitForExistence(timeout: 15))
         picture("code-in", look)
+        // the others are for the shop
+        signOut()
     }
 
     /// What an authenticator app shows now (RFC 6238).

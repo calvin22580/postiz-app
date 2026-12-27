@@ -222,8 +222,8 @@ private struct PostResultCard: View {
                         .clipShape(.rect(cornerRadius: Look.small)).accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(words).font(.ui(.callout)).lineLimit(2).multilineTextAlignment(.leading)
-                    HStack(spacing: 6) {
+                    Text(words).font(.ui(.callout)).lineLimit(size.isAccessibilitySize ? 4 : 2).multilineTextAlignment(.leading)
+                    HStack(alignment: .firstTextBaseline, spacing: 6) {
                         if let channel { KindMark(kind: channel.identifier, name: channel.name, size: 16) }
                         Text(place).font(.ui(.footnote)).foregroundStyle(.muted)
                     }
