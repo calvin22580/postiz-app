@@ -1,0 +1,94 @@
+package com.kanosena.app.core
+
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class WordsTest {
+    private val london = ZoneId.of("Europe/London")
+    private val now = Instant.parse("2026-12-27T10:00:00Z")
+
+    @Test fun `text goes there and back`() {
+        for (text in listOf("One line", "Two\nlines", "A gap\n\nbetween", "Fish & <chips> at 5 > 4", "&lt; stays", "Ends\n", "", "Café “Brook” £5")) {
+            assertEquals(text, plainFrom(htmlFrom(text)))
+        }
+        assertEquals("A\nB", plainFrom("<p>A<br>B</p>"))
+        assertEquals("It's", plainFrom("It&#39;s"))
+        assertNull(plainFrom("<p>So <strong>good</strong></p>"))
+        assertNull(plainFrom("<ul><li><p>Eggs</p></li></ul>"))
+        assertEquals("Now in:\n• Eggs\n• Milk", readable("<p>Now in:</p><ul><li><p>Eggs</p></li><li><p>Milk</p></li></ul>"))
+        assertEquals("So good", readable("<p>So <strong>good</strong></p>"))
+    }
+
+    @Test fun `times are said like a person`() {
+        fun at(text: String) = Words.at(Instant.parse(text), now, london)
+        assertEquals("today at 12:30", at("2026-12-27T12:30:00Z"))
+        assertEquals("tomorrow at 09:00", at("2026-12-28T09:00:00Z"))
+        assertEquals("yesterday at 23:59", at("2026-12-26T23:59:00Z"))
+        assertEquals("Wed 30 Dec at 09:05", at("2026-12-30T09:05:00Z"))
+        assertEquals("Mon 4 Jan 2027 at 09:00", at("2027-01-04T09:00:00Z"))
+        assertEquals("Tomorrow, Monday 28 December", Words.dayHeading(LocalDate.of(2026, 12, 28), LocalDate.of(2026, 12, 27)))
+        assertEquals("Schedule for tomorrow, 09:00", Words.button(SaveAs.SCHEDULE, Instant.parse("2026-12-28T09:00:00Z"), now, london))
+        assertEquals("Schedule for Tue 29 Dec, 09:00", Words.button(SaveAs.SCHEDULE, Instant.parse("2026-12-29T09:00:00Z"), now, london))
+        // summer time
+        assertEquals("Tue 1 Jun 2027 at 10:00", at("2027-06-01T09:00:00Z"))
+    }
+
+    @Test fun `the server's times are UTC`() {
+        assertEquals(Instant.parse("2026-12-27T12:30:00Z"), instant("2026-12-27T12:30:00"))
+        assertEquals(Instant.parse("2026-12-27T12:30:00Z"), instant("2026-12-27T12:30:00.000Z"))
+        assertEquals(Instant.parse("2026-12-27T12:30:00Z"), instant("2026-12-27T13:30:00+01:00"))
+        assertEquals("2026-12-27T12:30:00", wireTime(Instant.parse("2026-12-27T12:30:00.900Z")))
+    }
+
+    @Test fun `months start on Monday and hold whole weeks`() {
+        for (month in 1..12) {
+            val days = monthDays(YearMonth.of(2027, month))
+            assertEquals(0, days.size % 7)
+            assertEquals(1, days.first().dayOfWeek.value)
+            assertTrue(LocalDate.of(2027, month, 1) in days && YearMonth.of(2027, month).atEndOfMonth() in days)
+        }
+        assertEquals(LocalDate.of(2026, 12, 21), weekOf(LocalDate.of(2026, 12, 27)).first())
+        // the day the clocks change has 23 hours
+        val (from, to) = range(LocalDate.of(2027, 3, 28), LocalDate.of(2027, 3, 28), london)
+        assertEquals(23 * 3600L, java.time.Duration.between(from, to.plusMillis(1)).seconds)
+    }
+
+    @Test fun `channels with one name are told apart`() {
+        val names = mapOf("facebook" to "Facebook", "linkedin" to "LinkedIn", "linkedin-page" to "LinkedIn")
+        fun labels(vararg channels: Channel) = channelLabels(channels.toList(), names)
+        assertEquals(mapOf("a" to "Shop", "b" to "Shop"), labels(Channel("a", "Shop", "facebook"), Channel("b", "Shop", "linkedin")))
+        assertEquals(mapOf("b" to "Shop (2)", "a" to "Shop"), labels(Channel("b", "Shop", "linkedin"), Channel("a", "Shop", "linkedin-page")))
+        assertEquals("Shop (one)", labels(Channel("a", "Shop", "facebook", display = "one"), Channel("b", "shop", "facebook", display = "two"))["a"])
+    }
+
+    @Test fun `versions are compared as numbers`() {
+        assertTrue(olderThan("1.2.0", "1.10"))
+        assertFalse(olderThan("1.0", "1.0.0"))
+        assertFalse(olderThan("2.0", "1.9.9"))
+        assertFalse(olderThan("1.0.0-debug", "1.0.0"))
+    }
+
+    @Test fun `numbers are added or averaged as they should be`() {
+        val days = """"data":[{"total":"10","date":"2026-12-26"},{"total":20,"date":"2026-12-27"},{"total":null,"date":"x"}]"""
+        fun metric(more: String) = json.decodeFromString(Metric.serializer(), """{"label":"Reach",$days$more}""")
+        assertEquals(30.0, metric("").total)
+        assertEquals(15.0, metric(""","average":true""").total)
+        assertNull(json.decodeFromString(Metric.serializer(), """{"label":"Reach","data":[]}""").total)
+        assertEquals("1,234", Words.number(1234.0))
+        assertEquals("4.3", Words.number(4.26))
+    }
+
+    @Test fun `the server's checks become sentences`() {
+        fun check(more: String) = Words.check(json.decodeFromString(PostCheck.serializer(), """{"id":"a","valid":true,"settingsError":"","errors":true$more}"""), "X")
+        assertNull(check(""))
+        assertEquals("X: too long, the most is 1,000 characters.", check(""","tooLong":true,"maximumCharacters":1000"""))
+        assertEquals("X: Add a photo", check(""","errors":"Add a photo""""))
+    }
+}
