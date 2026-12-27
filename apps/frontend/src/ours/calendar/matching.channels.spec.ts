@@ -148,6 +148,18 @@ it('asks about the time when only that changed', async () => {
   );
 });
 
+it('asks about both when both changed, as a yes changes both', async () => {
+  open(three);
+  mock.open.mockResolvedValue(true);
+  const posts = [written('york', '<p>New</p>', at(3)), written('hull'), written('leeds')];
+  await hook.match(posts, day);
+  expect(mock.open.mock.calls[0][0].description).toBe(
+    'You changed the text or pictures for Helens York only. They’re still the old ones for Helens Hull, Helens Leeds. ' +
+      'You changed the time for Helens York only. It’s still the old time for Helens Hull, Helens Leeds.'
+  );
+  expect(posts.map((post) => [post.value[0].content, post.date])).toEqual(three.map(() => ['<p>New</p>', at(3)]));
+});
+
 it('counts the channels when there are many', async () => {
   const ids = Object.keys(names);
   open(ids.map((id) => opened(id)));
