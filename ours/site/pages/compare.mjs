@@ -15,7 +15,7 @@
 // - British English, DD/MM/YYYY. Field text is plain (escaped by the build).
 import { BASICS_PATH, CALENDAR_PATH, SCHEDULE_PATH, answers, faq, hero, sourceList, steps, table } from './basics.mjs';
 
-export const COMPARE_CHECKED = '22/12/2026';
+export const COMPARE_CHECKED = '27/12/2026';
 export const FREE_PATH = BASICS_PATH + 'free-social-media-schedulers/';
 export const PRICES_PATH = BASICS_PATH + 'hootsuite-and-buffer-alternatives/';
 export const AI_TOOLS_PATH = BASICS_PATH + 'ai-social-media-tools-uk/';
@@ -29,8 +29,8 @@ export const comparisons = [
   { path: COST_PATH, name: 'What social media management costs', short: 'UK prices for doing it yourself, a tool, a freelancer, an agency or a new hire.' },
 ];
 
-// HMRC's monthly rates for December 2026, to £1.
-export const RATES = { $: 1.3158, '€': 1.2003 };
+// HMRC's monthly rates for January 2027, to £1.
+export const RATES = { $: 1.2757, '€': 1.1944 };
 const VAT = 1.2;
 export const inPounds = (currency, amount) => '£' + Math.round((amount / RATES[currency]) * VAT);
 
@@ -41,10 +41,9 @@ export const prices = [
   { tool: 'Buffer Essentials', covers: '5 accounts', currency: '$', monthly: 30, yearly: 25 },
   { tool: 'Later Starter', covers: '1 account on each of 8 networks, without X or Google Business Profile', currency: '$', monthly: 25, yearly: 18.75 },
   { tool: 'Metricool Starter', covers: 'Up to 5 brands, with 1 account per network in each. X costs extra', currency: '€', monthly: 20, yearly: 16 },
-  { tool: 'Hootsuite Essentials', covers: '5 accounts', currency: '$', yearly: 69 },
+  { tool: 'Hootsuite Essentials', covers: '5 accounts', currency: '$', monthly: 99, yearly: 69 },
 ];
-const listed = ({ currency }, amount) =>
-  amount ? `${inPounds(currency, amount)} (${currency}${Number.isInteger(amount) ? amount : amount.toFixed(2)} before VAT)` : 'Not shown on its pricing page';
+const listed = ({ currency }, amount) => `${inPounds(currency, amount)} (${currency}${Number.isInteger(amount) ? amount : amount.toFixed(2)} before VAT)`;
 
 const SOURCES = {
   buffer: ['Buffer and Hootsuite plans (Buffer, December 2026)', 'https://buffer.com/resources/buffer-vs-hootsuite/'],
@@ -64,11 +63,11 @@ const SOURCES = {
   meta: ['Schedule in Meta Business Suite (Meta)', 'https://www.facebook.com/business/help/942827662903020'],
   canva: ['Canva’s scheduler', 'https://www.canva.com/help/content-planner/'],
   canvaPricing: ['Canva pricing', 'https://www.canva.com/en_gb/pricing/'],
-  hmrc: ['HMRC exchange rates, December 2026', 'https://www.trade-tariff.service.gov.uk/exchange_rates/view/2026-12'],
+  hmrc: ['HMRC exchange rates, January 2027', 'https://www.trade-tariff.service.gov.uk/exchange_rates/view/2027-1'],
 };
 
 // The AI tools, each read on its own site on this date.
-export const AI_TOOLS_CHECKED = '24/12/2026';
+export const AI_TOOLS_CHECKED = '27/12/2026';
 const AI_SOURCES = {
   readyPip: ['Ready Pip pricing', 'https://readypip.com/pricing'],
   readyPipTerms: ['Ready Pip terms', 'https://readypip.com/terms-of-service'],
@@ -179,8 +178,8 @@ function freePage(esc, { accountsPath, trialShort }) {
 // Each tool's price for up to five accounts when paying monthly, with VAT, dearest first.
 const bars = (esc, price) => {
   const least = (tool, covers) => {
-    const { currency, monthly, yearly } = prices.find((p) => p.tool === tool && p.covers.startsWith(covers));
-    return [tool, Number(inPounds(currency, monthly ?? yearly).slice(1))];
+    const { currency, monthly } = prices.find((p) => p.tool === tool && p.covers.startsWith(covers));
+    return [tool, Number(inPounds(currency, monthly).slice(1))];
   };
   const rows = [
     least('Hootsuite Essentials', '5'), least('Buffer Essentials', '5'), least('Later Starter', '1'), least('Metricool Starter', 'Up to 5'),
@@ -188,7 +187,7 @@ const bars = (esc, price) => {
   ].sort(([, a], [, b]) => b - a);
   return `<figure class="bars"><figcaption>A month, for up to five accounts</figcaption>
         <dl>${rows.map(([tool, pounds]) => `<div${tool.startsWith('Kanosena') ? ' class="ours"' : ''} style="--share:${Math.round((pounds / rows[0][1]) * 100)}%"><dt>${esc(tool)}</dt><dd>£${pounds}</dd></div>`).join('')}</dl>
-        <p>With VAT where the tool adds it. Hootsuite’s is for paying a year at once, the only price on its page. Later covers one account on each network.</p>
+        <p>With VAT where the tool adds it, paying month by month. Later covers one account on each network.</p>
       </figure>`;
 };
 
@@ -214,9 +213,9 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
       </div>
       ${table(esc, 'Monthly prices in pounds, including VAT', ['Tool and plan', 'Covers', 'Paying monthly', 'Paying for a year'], [
         ...prices.map((p) => [p.tool, p.covers, listed(p, p.monthly), listed(p, p.yearly)]),
-        ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, allPlans ? `About £${Math.round(tiers[0][3].slice(1) / 12)} (${tiers[0][3]} once a year, no VAT added)` : 'No yearly plan'],
+        ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, allPlans ? `£${Math.round(tiers[0][3].slice(1) / 12)} (${tiers[0][3]} once a year, no VAT added)` : 'No yearly plan'],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hmrc])}. We used HMRC’s December 2026 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Your bank’s rate will differ and it may add a fee.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hmrc])}. We used HMRC’s January 2027 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Your bank’s rate will differ and it may add a fee.</p>
       <p class="fine">Publer is worth a look too. Its Professional plan starts at $5 a month before VAT for one account. The price for more is set by a selector on its site that we couldn’t read, so it isn’t in the table. Source: ${sourceList(esc, [SOURCES.publerPricing, SOURCES.publerVat])}.</p>
     </div>
   </section>
@@ -275,7 +274,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
 
   ${faq(esc, [
     ['What is the cheapest alternative to Hootsuite?', 'Free, if Meta Business Suite or a free plan from Buffer or Metricool covers your accounts. Of the paid plans we priced, Buffer Essentials costs least for two accounts.'],
-    ['How much does Hootsuite cost in the UK?', `Its smallest plan, Essentials, is $69 a month when you pay for a year, before tax. That’s about ${inPounds('$', 69)} a month with VAT, at December 2026 rates.`],
+    ['How much does Hootsuite cost in the UK?', `Its smallest plan, Essentials, is $99 a month before tax, or $69 a month if you pay for a year. With VAT that’s about ${inPounds('$', 99)} or ${inPounds('$', 69)} a month, at January 2027 rates.`],
     ['Does Buffer charge VAT in the UK?', 'Yes, unless you enter a VAT number at checkout. It bills in US dollars, so the amount in pounds changes with the exchange rate.'],
   ])}`,
   };
@@ -290,14 +289,14 @@ function costPage(esc, { hubPath, price, allPlans }) {
     heroContent: hero(esc, {
       h1Html: 'What social media management <span class="hl">costs in the UK</span>',
       long: true,
-      lede: 'Two UK companies we compared charge £350 to £1,500 a month, before any VAT, to write and post for you. The smallest plan of a scheduling tool costs from nothing to about £63, and you do the writing.',
+      lede: `Two UK companies we compared charge £350 to £1,500 a month, before any VAT, to write and post for you. The smallest plan of a scheduling tool costs from nothing to about ${inPounds('$', 99)}, and you do the writing.`,
       ctas: `<a class="btn btn-butter" href="#compare">Compare the options</a>
         <a class="btn btn-ghost" href="#questions-to-ask">Questions to ask first</a>`,
       small: `Published prices, checked on ${COMPARE_CHECKED}. We make a scheduling tool, so weigh our view with that in mind.`,
     }),
     panel: answers(esc, [
       ['Do it yourself', 'Free', 'Plus your own time'],
-      ['A scheduling tool', `Free to ${inPounds('$', 69)} a month`, 'For the smallest plan. You do the writing'],
+      ['A scheduling tool', `Free to ${inPounds('$', 99)} a month`, 'For the smallest plan. You do the writing'],
       ['A freelancer', '£326 a day', 'On average'],
       ['A monthly package', '£350 to £1,500 a month', 'Some start at £99'],
       ['A full-time employee', '£25,000 a year or more', 'Plus National Insurance and pension'],
@@ -310,7 +309,7 @@ function costPage(esc, { hubPath, price, allPlans }) {
       </div>
       ${table(esc, 'Ways to manage social media and what they cost', ['Option', 'Cost', 'What you get', 'What you still do'], [
         ['Do it yourself', 'Free | Plus your time. Two hours a week is about £110 a month at the National Living Wage', 'Full control, with free tools such as Meta Business Suite', 'Everything'],
-        ['A scheduling tool', `Free, or up to about ${inPounds('$', 69)} a month | With VAT, for the smallest paid plans we compared. Some only show a yearly price`, 'A calendar that posts for you at the times you choose', 'Ideas, words, pictures and replies'],
+        ['A scheduling tool', `Free, or up to about ${inPounds('$', 99)} a month | With VAT, for the smallest paid plans we compared`, 'A calendar that posts for you at the times you choose', 'Ideas, words, pictures and replies'],
         ['A freelancer by the day', '£326 a day | On average', 'Someone experienced for a set piece of work, such as a month of posts', 'Brief them, check the work and usually reply to customers'],
         ['A monthly package', '£350 to £1,500 a month | Before any VAT, in the examples below. Some start at £99', 'Posts written and scheduled for you', 'Approve posts, send photos and answer enquiries unless it’s included'],
         ['A full-time employee', '£25,000 to £50,000 a year | Plus National Insurance and pension', 'Someone who knows your business and can react the same day', 'Manage them, and cover holidays'],
@@ -430,7 +429,7 @@ function aiToolsPage(esc, { hubPath, price, allPlans }) {
         ['Postra', 'Any business', '£19. No VAT added', '4 accounts and 400 posts, with AI for words, pictures and video. Facebook, Instagram, TikTok, LinkedIn and Pinterest. Others need a bigger plan', '5 days, card not needed'],
         ['Venuesmith', 'Pubs, bars, restaurants and cafés', '£49', '1 location and 60 posts on Instagram and Facebook', '14 days, card not needed'],
         ['Meet Meg', 'Any business', '£50', 'Up to 8 posts on LinkedIn, Facebook and X. No Instagram. It reads your website first. There’s a small free plan after the trial', '14 days, card not needed'],
-        ['Ready Pip', 'Hospitality', '£59', 'Up to 20 posts on Instagram and Facebook, with one picture each. It’s early access. The pricing page lists Google Business too, but its terms don’t', '14 days, card not needed'],
+        ['Ready Pip', 'Hospitality', '£59', 'Up to 20 posts on Instagram and Facebook, with one picture each. It’s early access. The pricing page lists Google Business and review alerts too, but its terms don’t', '14 days, card not needed'],
         ['Mitch', 'Trades', '£79', 'Facebook and Instagram posts from photos your team sends in, for 3 people. Its terms, dated August 2026, still describe a waiting list, so check it’s open', '14 days, card not needed'],
         ['Pip Social', 'Pubs and restaurants', '£79 plus VAT, so about £95', '1 venue, paid three months at a time. Includes £20 a month of adverts on Facebook and Instagram', '45 days. Doesn’t say if you need a card'],
       ], ' stacked')}

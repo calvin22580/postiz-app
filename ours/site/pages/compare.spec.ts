@@ -51,7 +51,7 @@ it('dates every comparison, says whose site it is and links a source under each 
 });
 
 it('works out the pound prices from the list prices, with VAT', () => {
-  expect(inPounds('$', 69)).toBe('£63');
+  expect(inPounds('$', 69)).toBe('£65');
   expect(inPounds('€', 20)).toBe('£20');
   const pounds = (tool: string, covers: string, when: 'monthly' | 'yearly') => {
     const row = prices.find((p) => p.tool.startsWith(tool) && p.covers.startsWith(covers))!;
@@ -63,7 +63,7 @@ it('works out the pound prices from the list prices, with VAT', () => {
   expect(Math.max(...others)).toBeLessThan(pounds('Buffer', '5', 'yearly'));
   expect(pounds('Buffer', '5', 'monthly')).toBeLessThan(29);
   expect(pounds('Hootsuite', '5', 'yearly')).toBeGreaterThan(29);
-  expect(html(PRICES_PATH).querySelector('#prices table')!.textContent).toContain('£63 ($69 before VAT)');
+  expect(html(PRICES_PATH).querySelector('#prices table')!.textContent).toContain('£93 ($99 before VAT)£65 ($69 before VAT)');
 });
 
 it('gives our price and the automatic charge, and says what we can’t do', () => {

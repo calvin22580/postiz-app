@@ -32,7 +32,7 @@ import { facebookGuides, facebookPages } from './pages/facebook.mjs';
 import { QR_PATH, reviewGuides, reviewPages } from './pages/reviews.mjs';
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
 import { INDUSTRIES_CHECKED } from './pages/industries.mjs';
-import { AI_TOOLS_PATH, COST_PATH, comparePages, comparisons } from './pages/compare.mjs';
+import { comparePages, comparisons } from './pages/compare.mjs';
 import { cards } from './share-cards.mjs';
 import { roofers } from './pages/roofers.mjs';
 import { renderLegalPages } from './pages/legal.mjs';
@@ -67,9 +67,7 @@ const lastModified = (path) => ({
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-27'])),
   ...Object.fromEntries([...howtos, ...facebookGuides, ...reviewGuides].map(h => [h.path, '2026-12-29'])),
   [SCHEDULE_PATH]: '2026-12-29',
-  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-27'])),
-  [AI_TOOLS_PATH]: '2026-12-29',
-  [COST_PATH]: '2026-12-29',
+  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-29'])),
   [ROOFERS_PATH]: '2026-12-27',
   [ABOUT_PATH]: '2026-12-29',
   [PRIVACY_PATH]: '2026-12-27',
