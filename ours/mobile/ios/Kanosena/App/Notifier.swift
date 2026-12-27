@@ -1,0 +1,157 @@
+import SwiftUI
+import UserNotifications
+
+/// What the owner wants to hear about on this phone.
+struct NoticeChoices: Codable, Equatable, Sendable {
+    var sent = true
+    var failed = true
+    var other = true
+}
+
+/// What a tapped notification says about where to go.
+struct Tap: Equatable, Sendable {
+    let type: String
+    let business: String?
+
+    init?(_ payload: [AnyHashable: Any]) {
+        guard let type = payload["type"] as? String else { return nil }
+        self.type = type
+        business = payload["organizationId"] as? String
+    }
+}
+
+/// Notifications on this phone: asking, telling the server where to send
+/// them and what for, and opening the right screen
+/// (ours/docs/phone-apps.md, "Notifications").
+@MainActor @Observable
+final class Notifier {
+    static let shared = Notifier()
+
+    private(set) var permission: UNAuthorizationStatus = .notDetermined
+    private(set) var choices: NoticeChoices
+    /// The last thing to go wrong when a choice was changed.
+    private(set) var problem: Problem?
+    private var token: String?
+    weak var model: AppModel?
+    /// Tapped before the app had finished opening.
+    var waiting: Tap?
+
+    private enum Kept { static let choices = "notices", asked = "notices.asked" }
+
+    private init() {
+        choices = UserDefaults.standard.data(forKey: Kept.choices).flatMap { try? JSONDecoder().decode(NoticeChoices.self, from: $0) } ?? NoticeChoices()
+    }
+
+    /// Every time the app opens.
+    func opened() async {
+        permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        await finishLeaving()
+        if allowed { UIApplication.shared.registerForRemoteNotifications() }
+    }
+
+    var allowed: Bool { [.authorized, .provisional, .ephemeral].contains(permission) }
+
+    /// Asked once, after the first post is scheduled.
+    func offer() {
+        guard let model, model.overview?.notifications?.iphone == true, permission == .notDetermined, !UserDefaults.standard.bool(forKey: Kept.asked) else { return }
+        UserDefaults.standard.set(true, forKey: Kept.asked)
+        model.sheet = .askNotices
+    }
+
+    func ask() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+        await opened()
+    }
+
+    func choose(_ new: NoticeChoices) async {
+        let old = choices
+        keep(new)
+        if await !tell() { keep(old) }
+    }
+
+    private func keep(_ new: NoticeChoices) {
+        choices = new
+        UserDefaults.standard.set(try? JSONEncoder().encode(new), forKey: Kept.choices)
+    }
+
+    // MARK: Telling the server
+
+    private struct Phone: Encodable { let token: String, platform = "IPHONE", development: Bool, onSuccess: Bool, onFail: Bool, onInfo: Bool }
+    private struct Leaving: Codable { let session: String, token: String }
+    private struct Token: Encodable { let token: String }
+
+    func registered(_ data: Data) async {
+        token = data.map { String(format: "%02x", $0) }.joined()
+        await tell()
+    }
+
+    /// After signing in, and whenever something about this phone changes.
+    @discardableResult
+    func tell() async -> Bool {
+        problem = nil
+        guard let token, let api = model?.api, api.token != nil, allowed else { return true }
+        #if DEBUG
+        let development = true
+        #else
+        let development = false
+        #endif
+        do {
+            try await api.send("POST", "ours/phone/notifications", Phone(token: token, development: development, onSuccess: choices.sent, onFail: choices.failed, onInfo: choices.other))
+            // whoever left before, this phone is this person's now
+            Keychain.leaving.remove()
+            return true
+        } catch {
+            problem = Problem(error)
+            return false
+        }
+    }
+
+    /// Before signing out. Kept and tried again when it can't be said now, so
+    /// that this phone never goes on hearing about someone who left.
+    func leave() async {
+        guard let token, let session = model?.api.token, let data = try? JSONEncoder().encode(Leaving(session: session, token: token)) else { return }
+        _ = Keychain.leaving.save(String(decoding: data, as: UTF8.self))
+        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
+        await finishLeaving()
+    }
+
+    private func finishLeaving() async {
+        guard let kept = Keychain.leaving.load(), let leaving = try? JSONDecoder().decode(Leaving.self, from: Data(kept.utf8)) else { return }
+        let api = API(server: AppModel.server, token: leaving.session)
+        var request = api.request("POST", "ours/phone/notifications/stop")
+        request.httpBody = try? JSONEncoder().encode(Token(token: leaving.token))
+        request.setValue("application/json", forHTTPHeaderField: "content-type")
+        request.timeoutInterval = 5
+        // a session that has ended can't stop anything any more, and the server stops by itself then
+        if let answer = try? await api.carrier.carry(request), (200..<300).contains(answer.status) || answer.status == 401 { Keychain.leaving.remove() }
+    }
+
+    // MARK: Tapping one
+
+    func tapped(_ tap: Tap) {
+        if let model { model.open(tap) } else { waiting = tap }
+    }
+}
+
+final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // set this early, or the tap that opened the app is lost
+        UNUserNotificationCenter.current().delegate = self
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        Task { await Notifier.shared.registered(token) }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        // something just went out, or didn't: what is on screen is old
+        await Notifier.shared.model?.changed()
+        return [.banner, .list, .sound]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let tap = Tap(response.notification.request.content.userInfo) else { return }
+        await Notifier.shared.tapped(tap)
+    }
+}

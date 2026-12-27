@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct KanosenaApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    @Environment(\.scenePhase) private var scene
     @State private var model = AppModel()
 
     init() {
@@ -22,7 +24,11 @@ struct KanosenaApp: App {
                 .font(.ui())
                 .foregroundStyle(.ink)
                 .tint(.violetText)
-                .task { await model.start() }
+                .task {
+                    (UserDefaults.standard.string(forKey: Appearance.key).flatMap(Appearance.init) ?? .phone).apply()
+                    await model.start()
+                }
+                .onChange(of: scene, initial: true) { _, scene in if scene == .active { Task { await Notifier.shared.opened() } } }
         }
     }
 }

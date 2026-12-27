@@ -15,6 +15,7 @@ struct PostScreen: View {
     @State private var deleting = false
     @State private var busy = false
     @State private var problem: String?
+    @State private var asksNow = false
 
     /// Which post this is, whatever group its last save gave it.
     @State private var postId: String?
@@ -92,6 +93,7 @@ struct PostScreen: View {
             Link(destination: link) { Label("View on \(model.kindName(kind))", systemImage: "arrow.up.right") }.buttonStyle(.quiet(wide: true))
         }
 
+        if post.first.state == .sent, !model.isPractice(kind) { PostNumbers(postId: post.first.id) }
         if !post.siblings.isEmpty { siblings(post) }
         if let problem { Label(problem, systemImage: "exclamationmark.circle").font(.ui(.callout, .medium)).foregroundStyle(.problem) }
         actions(post, kind)
@@ -127,6 +129,13 @@ struct PostScreen: View {
 
     private func actions(_ post: PostGroup, _ kind: String) -> some View {
         VStack(spacing: 10) {
+            if post.first.state == .failed, model.channel(post.channelId)?.needsConnecting == true {
+                Link("Connect \(model.kindName(kind)) on the website", destination: AppModel.website).buttonStyle(.main)
+            } else if post.first.state == .failed {
+                Button("Try again") { asksNow = true }.buttonStyle(.main(busy: busy))
+            } else if post.first.state == .draft, post.byAssistant {
+                NavigationLink("Read and approve", value: ApproveRef(postId: post.first.id)).buttonStyle(.main)
+            }
             if post.first.state != .sent {
                 if Draft(editing: post, business: "") != nil {
                     Button("Edit", systemImage: "pencil") { model.edit(post) }.buttonStyle(.quiet(wide: true))
@@ -137,8 +146,14 @@ struct PostScreen: View {
             if post.first.state != .sent, !post.byAssistant, post.first.repeatsEveryDays == nil {
                 Button(post.first.state == .failed ? "Choose a new time" : "Move", systemImage: "calendar") { moving = true }.buttonStyle(.quiet(wide: true))
             }
+            if post.first.state == .scheduled, post.first.repeatsEveryDays == nil {
+                Button("Post now", systemImage: "paperplane") { asksNow = true }.buttonStyle(.quiet(wide: true))
+            }
             Button("Delete", systemImage: "trash") { deleting = true }.buttonStyle(.words(.problem))
         }
+        .confirmationDialog("Post now?", isPresented: $asksNow, titleVisibility: .visible) {
+            Button("Post now") { Task { await send(post) } }
+        } message: { Text("It goes out straight away on \(model.kindName(kind)).") }
         .frame(maxWidth: .infinity)
         .disabled(busy)
         .sheet(isPresented: $moving) { MoveSheet(post: post.moveable) }
@@ -151,6 +166,12 @@ struct PostScreen: View {
         if post.first.state == .sent { return String(localized: "This only removes it from Kanosena. It stays on \(name).") }
         if let days = post.first.repeatsEveryDays { return String(localized: "It repeats every \(days) days. This stops all of them on \(name).") }
         return String(localized: "It won't go out on \(name).")
+    }
+
+    private func send(_ post: PostGroup) async {
+        busy = true
+        problem = await model.send(post, as: .now).first
+        busy = false
     }
 
     private func delete(_ post: PostGroup) async {

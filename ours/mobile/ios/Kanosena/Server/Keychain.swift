@@ -3,12 +3,18 @@ import Security
 
 /// The one place the session token is kept. It never leaves this phone, in a
 /// backup or otherwise.
-enum Keychain {
-    private static var item: [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.kanosena.app", kSecAttrAccount: "session"]
+struct Keychain: Sendable {
+    static let session = Keychain(account: "session")
+    /// A session that was left offline, until the server has been told.
+    static let leaving = Keychain(account: "leaving")
+
+    let account: String
+
+    private var item: [CFString: Any] {
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: "com.kanosena.app", kSecAttrAccount: account]
     }
 
-    static func save(_ token: String) -> Bool {
+    func save(_ token: String) -> Bool {
         remove()
         var new = item
         new[kSecValueData] = Data(token.utf8)
@@ -16,7 +22,7 @@ enum Keychain {
         return SecItemAdd(new as CFDictionary, nil) == errSecSuccess
     }
 
-    static func load() -> String? {
+    func load() -> String? {
         var query = item
         query[kSecReturnData] = true
         var found: CFTypeRef?
@@ -24,5 +30,5 @@ enum Keychain {
         return String(decoding: data, as: UTF8.self)
     }
 
-    static func remove() { SecItemDelete(item as CFDictionary) }
+    func remove() { SecItemDelete(item as CFDictionary) }
 }

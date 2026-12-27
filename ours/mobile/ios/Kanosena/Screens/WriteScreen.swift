@@ -17,7 +17,7 @@ struct WriteScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if composer.draft.unsure != nil { unsure }
-                    if composer.isStale { stale }
+                    if composer.isStale, !composer.draft.asItIs { stale }
                     Group {
                         ChannelRow(composer: composer)
                         words
@@ -63,19 +63,13 @@ struct WriteScreen: View {
     }
 
     private func leave(_ done: Composer.Done) {
-        switch done {
-        case .saved(.draft, _): model.say(String(localized: "Saved in your drafts"))
-        case .saved(.now, _): model.say(String(localized: "On its way"))
-        case .saved(.update, _): model.say(String(localized: "Changes saved"))
-        case .saved(.schedule, let date): model.say(date.map { String(localized: "Scheduled for \(When().near($0))") } ?? String(localized: "Scheduled"))
-        case .leave: break
-        }
+        model.tell(done)
         dismiss()
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() }.disabled(composer.step != .writing) }
-        if composer.draft.unsure == nil, !composer.draft.isEmpty {
+        if composer.draft.unsure == nil, !composer.draft.asItIs, !composer.draft.isEmpty {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     if composer.draft.original == nil || composer.draft.original?.state == .draft {
@@ -149,6 +143,8 @@ struct WriteScreen: View {
             }
             if composer.draft.unsure != nil {
                 Button("Try again") { Task { await composer.tryAgain() } }.buttonStyle(.main(busy: composer.step == .saving)).disabled(composer.step != .writing)
+            } else if composer.draft.asItIs {
+                Button("Go back to the post") { composer.throwAway() }.buttonStyle(.main)
             } else if !composer.isStale {
                 Button(label) { press() }.buttonStyle(.main(busy: composer.step != .writing)).disabled(composer.step != .writing)
             }
@@ -178,7 +174,7 @@ struct WriteScreen: View {
     private var unsure: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("We couldn't confirm it saved").font(.ui(.headline, .semibold))
-            Text("It may be in your queue already. Trying again is safe: it can't be posted twice.").font(.ui(.callout))
+            Text("It may have worked. Trying again is safe: it can't be posted twice.").font(.ui(.callout))
             Button("Look in the queue") {
                 model.queueList = .scheduled
                 model.tab = .queue

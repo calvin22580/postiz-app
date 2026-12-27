@@ -34,12 +34,18 @@ final class AppModel {
     /// The post being written, over everything else.
     var writing: Draft?
 
+    enum Sheet: String, Identifiable { case account, notices, askNotices; var id: Self { self } }
+    var sheet: Sheet?
+    /// How many notifications haven't been read.
+    private(set) var unread = 0
+
     var tab: AppTab = .home
     var queueList: QueueList = .scheduled
     var calendarDay: Date = .now
 
     static let server = address("KanosenaServer")
     static let website = address("KanosenaWebsite")
+    static let sourceCode = URL(string: "https://github.com/calvin22580/postiz-app")!
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0"
 
     private static func address(_ key: String) -> URL {
@@ -53,6 +59,7 @@ final class AppModel {
 
     init() {
         api = API(server: Self.server)
+        Notifier.shared.model = self
         api.onProblem = { [weak self] problem in Task { @MainActor in self?.lost(problem) } }
     }
 
@@ -63,10 +70,10 @@ final class AppModel {
     func start() async {
         // the Keychain outlives the app: a fresh install starts signed out
         if !UserDefaults.standard.bool(forKey: Kept.installed) {
-            Keychain.remove()
+            Keychain.session.remove()
             UserDefaults.standard.set(true, forKey: Kept.installed)
         }
-        guard let token = Keychain.load() else { phase = .signedOut; return }
+        guard let token = Keychain.session.load() else { phase = .signedOut; return }
         api.token = token
         if let data = UserDefaults.standard.data(forKey: Kept.business), let last = try? JSONDecoder().decode(Business.self, from: data) {
             choose(last)
@@ -77,7 +84,7 @@ final class AppModel {
 
     func signIn(email: String, password: String) async throws {
         let token = try await api.signIn(email: email, password: password)
-        guard Keychain.save(token) else { throw Problem.unavailable }
+        guard Keychain.session.save(token) else { throw Problem.unavailable }
         api.token = token
         api.business = nil
         signInNote = nil
@@ -107,7 +114,9 @@ final class AppModel {
                 business = same
             }
             phase = .signedIn
+            if let tap = Notifier.shared.waiting { open(tap) }
             await loadChannels()
+            await Notifier.shared.tell()
         } catch {
             let problem = Problem(error)
             if problem == .signedOut || problem == .businessGone { return }
@@ -150,6 +159,7 @@ final class AppModel {
     // MARK: Leaving
 
     func signOut() {
+        Task { await Notifier.shared.leave() }
         forget()
         signInNote = nil
     }
@@ -170,7 +180,7 @@ final class AppModel {
     }
 
     private func forget() {
-        Keychain.remove()
+        Keychain.session.remove()
         DiskCache.clear()
         UserDefaults.standard.removeObject(forKey: Kept.business)
         api.token = nil
@@ -181,6 +191,8 @@ final class AppModel {
         overview = nil
         channels.forget()
         writing = nil
+        sheet = nil
+        unread = 0
         tab = .home
         phase = .signedOut
     }
@@ -188,6 +200,39 @@ final class AppModel {
     // MARK: Shared by the screens
 
     func changed() { changes += 1 }
+
+    func countNotices() async {
+        if let count: NoticeCount = try? await api.get("notifications") { unread = count.total }
+    }
+
+    /// Opens what a notification is about, in the business it belongs to.
+    func open(_ tap: Tap) {
+        guard phase == .signedIn, !businesses.isEmpty else { Notifier.shared.waiting = tap; return }
+        Notifier.shared.waiting = nil
+        if let id = tap.business, id != business?.id {
+            // not one of theirs any more: nothing of it to show
+            guard let other = businesses.first(where: { $0.id == id }) else { return }
+            Task { await `switch`(to: other); show(tap) }
+        } else { show(tap) }
+    }
+
+    private func show(_ tap: Tap) {
+        // what they were writing is on the phone already
+        writing = nil
+        sheet = nil
+        changed()
+        switch tap.type {
+        case "success": queueList = .sent; tab = .queue
+        case "fail": queueList = .attention; tab = .queue
+        default:
+            tab = .home
+            Task {
+                // one screen has to be gone before the next can open
+                try? await Task.sleep(for: .milliseconds(600))
+                sheet = .notices
+            }
+        }
+    }
 
     /// Opens the post they were writing, or a new one (for the day they pressed).
     func write(on day: Date? = nil) {

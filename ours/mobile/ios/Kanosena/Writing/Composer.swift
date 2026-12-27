@@ -43,12 +43,12 @@ final class Composer {
     }
 
     var channels: [Channel] { model.channels.value ?? [] }
-    var isLocked: Bool { draft.unsure != nil || step != .writing }
+    var isLocked: Bool { draft.unsure != nil || draft.asItIs || step != .writing }
     var isEditing: Bool { draft.original != nil }
 
     /// Every change goes through here, so that it is on the phone at once.
     func change(_ change: (inout Draft) -> Void) {
-        guard draft.unsure == nil else { return }
+        guard draft.unsure == nil, !draft.asItIs else { return }
         let before = draft
         change(&draft)
         guard draft != before else { return }
@@ -244,6 +244,8 @@ final class Composer {
 
     /// The owner looked, and it isn't there.
     func startOver() {
+        // the post itself is still on the server, to press again
+        guard !draft.asItIs else { return throwAway() }
         draft.unsure = nil
         tries = 0
         try? store.keep(draft)
@@ -262,6 +264,13 @@ final class Composer {
             store.remove(draft.id)
             model.changed()
             done = .saved(kind, date)
+            if kind == .schedule {
+                Task {
+                    // after the screen it was written on has gone
+                    try? await Task.sleep(for: .seconds(1.5))
+                    Notifier.shared.offer()
+                }
+            }
         case .no(.reason(let reason)): problems = [reason ?? String(localized: "Kanosena couldn't take this post. Nothing was saved.")]
         case .no(.changed): isStale = true
         case .no(.signedOut): api.onProblem(.signedOut)

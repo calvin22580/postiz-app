@@ -55,6 +55,7 @@ struct When: Sendable {
         }
     }
 
+    func dayAndMonth(_ date: Date) -> String { text(date, "EEE d MMM") }
     func month(_ date: Date) -> String { text(date, "MMMM yyyy") }
     func weekday(_ date: Date) -> String { text(date, "EEE") }
     func dayNumber(_ date: Date) -> String { text(date, "d") }
@@ -76,4 +77,9 @@ struct When: Sendable {
         let days = calendar.dateComponents([.day], from: first, to: month.end).day ?? 35
         return (0..<((days + 6) / 7 * 7)).map { adding(days: $0, to: first) }
     }
+}
+
+extension String {
+    /// "Today at 12:30", where a line starts with it.
+    var capitalisedFirst: String { prefix(1).uppercased() + dropFirst() }
 }

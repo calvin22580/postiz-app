@@ -30,7 +30,6 @@ struct HomeData: Sendable {
 struct HomeScreen: View {
     @Environment(AppModel.self) private var model
     @State private var home = Loader<HomeData>()
-    @State private var account = false
 
     var body: some View {
         ScrollView {
@@ -58,8 +57,15 @@ struct HomeScreen: View {
         .refreshable { await load(); await model.loadChannels() }
         .task(id: model.changes) { await load() }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { model.sheet = .notices } label: {
+                    Image(systemName: model.unread > 0 ? "bell.badge" : "bell")
+                }
+                .accessibilityLabel("Notifications")
+                .accessibilityValue(model.unread > 0 ? "\(model.unread) new" : "")
+            }
             ToolbarItem(placement: .topBarLeading) {
-                Button { account = true } label: {
+                Button { model.sheet = .account } label: {
                     Text(initials).font(.ui(.footnote, .bold)).foregroundStyle(.onButter)
                         .dynamicTypeSize(...DynamicTypeSize.large)
                         .frame(width: 34, height: 34).background(.butter, in: .circle)
@@ -68,7 +74,6 @@ struct HomeScreen: View {
                 .accessibilityLabel("Account, \(model.business?.name ?? "")")
             }
         }
-        .sheet(isPresented: $account) { AccountScreen() }
     }
 
     private var greeting: LocalizedStringKey {
@@ -85,6 +90,7 @@ struct HomeScreen: View {
         let source = Source(api: model.api, cache: model.cache)
         if home.value == nil, let kept = try? await HomeData.load(source.offline), let date = model.cache?.load("home/week")?.date { home.show(kept, from: date) }
         await home.load { try await HomeData.load(source) }
+        await model.countNotices()
     }
 
     // MARK: The parts, in order
@@ -99,7 +105,7 @@ struct HomeScreen: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(draft.unsure == nil ? "Finish your post" : "We couldn't confirm this saved").font(.ui(.callout, .semibold))
                             Text(draft.text.isBlank ? String(localized: "No words yet") : draft.text).font(.ui(.callout)).lineLimit(2).multilineTextAlignment(.leading)
-                            Text("Only on this phone").font(.ui(.footnote)).foregroundStyle(.muted)
+                            Text(draft.unsure == nil ? "Only on this phone" : "Open it to try again. It can't be posted twice.").font(.ui(.footnote)).foregroundStyle(.muted)
                         }
                         .card(fill: .violetSoft)
                     }
@@ -132,16 +138,25 @@ struct HomeScreen: View {
     @ViewBuilder private func waiting(_ data: HomeData) -> some View {
         if data.waitingCount > 0 {
             Part(title: "Waiting for your yes", count: data.waitingCount) {
-                VStack(alignment: .leading, spacing: 0) {
+                if !data.assistant.isEmpty { VStack(alignment: .leading, spacing: 0) {
                     ForEach(data.assistant.prefix(3)) { post in
-                        NavigationLink(value: PostRef(group: post.group)) {
+                        NavigationLink(value: ApproveRef(postId: post.id)) {
                             WaitingRow(kind: post.channel.identifier, picture: post.channel.picture, text: post.text, date: post.publishDate, image: post.image)
                         }
                         if post.id != data.assistant.prefix(3).last?.id { Divider().overlay(.line).padding(.vertical, 12) }
                     }
                 }
                 .buttonStyle(.plain)
-                .card()
+                .card() }
+                if let first = data.assistant.first { NavigationLink("Read and approve", value: ApproveRef(postId: first.id)).buttonStyle(.main) }
+                if !data.captions.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("\(data.captions.count) posts Kanosena wrote for your week").font(.ui(.callout, .semibold))
+                        Text("Read them and choose their pictures on the website.").font(.ui(.callout)).foregroundStyle(.muted)
+                        Link("Open them", destination: AppModel.website).buttonStyle(.quiet)
+                    }
+                    .card()
+                }
             }
         }
     }

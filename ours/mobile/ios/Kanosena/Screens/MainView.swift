@@ -11,8 +11,16 @@ struct MainView: View {
             Tab("Calendar", systemImage: "calendar", value: AppTab.calendar) { stack { CalendarScreen() } }
             Tab(value: AppTab.write) { Color.cloud } label: { Label { Text("Write") } icon: { Image(uiImage: Self.plus) } }
             Tab("Queue", systemImage: "tray.full", value: AppTab.queue) { stack { QueueScreen() } }
+            Tab("Results", systemImage: "chart.bar", value: AppTab.results) { stack { ResultsScreen() } }
         }
         .fullScreenCover(item: $model.writing) { WriteScreen($0, model: model).id($0.id) }
+        .sheet(item: $model.sheet) { sheet in
+            switch sheet {
+            case .account: AccountScreen()
+            case .notices: NoticesScreen()
+            case .askNotices: AskNoticesSheet()
+            }
+        }
         .overlay(alignment: .top) { ToastView() }
         .sensoryFeedback(.success, trigger: model.toast) { _, new in new != nil }
     }
@@ -34,6 +42,7 @@ struct MainView: View {
             root()
                 .navigationDestination(for: PostSummary.self) { PostScreen(group: $0.group, postId: $0.postId, reason: $0.reason) }
                 .navigationDestination(for: PostRef.self) { PostScreen(group: $0.group) }
+                .navigationDestination(for: ApproveRef.self) { ApproveScreen($0) }
         }
     }
 }

@@ -86,10 +86,33 @@ struct PlanAnswer: Decodable, Sendable {
 
 /// What did well, from GET /ours/performance.
 struct Performance: Decodable, Sendable {
-    struct Dimension: Decodable, Sendable { let key: String, title: String }
+    struct Dimension: Decodable, Sendable { let key: String, title: String, groups: [Group] }
+    struct Group: Decodable, Sendable { let key: String, label: String, posts: Int, ratio: Double?, verdict: String }
     let source: String?
     let measuredPosts: Int
     let minPosts: Int
     let enough: Bool
     let dimensions: [Dimension]
+}
+
+extension Performance {
+    var isSimulated: Bool { source == "simulated" }
+
+    /// Only what the server is sure of, each as a sentence.
+    var findings: [String] {
+        guard enough else { return [] }
+        return dimensions.flatMap { dimension in
+            dimension.groups.compactMap { group in
+                guard let ratio = group.ratio, group.verdict == "better" || group.verdict == "worse" else { return nil }
+                let what = switch (dimension.key, group.key) {
+                case ("day", _): String(localized: "Posts on \(group.label)s")
+                case ("layout", "none"): String(localized: "Posts without a graphic")
+                case ("layout", "photo"): String(localized: "Posts with your own photo")
+                case ("layout", _): String(localized: "Posts with the “\(group.label)” graphic")
+                default: String(localized: "“\(group.label)” posts")
+                }
+                return String(localized: "\(what) got about \(ratio.formatted(.number.locale(When.locale))) times the likes, comments and shares of your other posts.")
+            }
+        }
+    }
 }
