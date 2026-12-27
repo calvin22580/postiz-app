@@ -140,6 +140,14 @@ it('changes them all when the answer is yes, and says nothing special after', as
   expect(hook.saved(posts, day)).toBeUndefined();
 });
 
+it('asks about the time when only that changed', async () => {
+  open(three);
+  await hook.match([written('york', old, at(3)), written('hull'), written('leeds')], day);
+  expect(mock.open.mock.calls[0][0].description).toBe(
+    'You changed the time for Helens York only. It’s still the old time for Helens Hull, Helens Leeds.'
+  );
+});
+
 it('counts the channels when there are many', async () => {
   const ids = Object.keys(names);
   open(ids.map((id) => opened(id)));

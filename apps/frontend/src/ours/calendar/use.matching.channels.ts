@@ -27,16 +27,23 @@ export const useMatchingChannels = (
       const alone = opened.length > 1 && changedAlone(opened, written, date, (id) => channel(id).identifier);
       if (!alone) return;
       const one = names([alone.one.was.integration]);
+      const values = { one, others: names(alone.others.map((channel) => channel.was.integration)), ...plain };
       if (
         await decision.open({
           title: t('ours_match_channels', 'Change the other channels too?'),
-          description: t(
-            'ours_match_channels_text',
-            'You changed this post for {{one}} only. It’s still the old version for {{others}}.',
-            { one, others: names(alone.others.map((channel) => channel.was.integration)), ...plain }
-          ),
+          description: alone.one.text
+            ? t(
+                'ours_match_channels_text',
+                'You changed this post for {{one}} only. It’s still the old version for {{others}}.',
+                values
+              )
+            : t(
+                'ours_match_channels_time',
+                'You changed the time for {{one}} only. It’s still the old time for {{others}}.',
+                values
+              ),
           approveLabel: t('ours_match_channels_yes', 'Change them too'),
-          cancelLabel: t('ours_match_channels_no', 'Only {{one}}', { one, ...plain }),
+          cancelLabel: t('ours_match_channels_no', 'Only {{one}}', values),
         })
       ) {
         matchOthers(alone, date);
