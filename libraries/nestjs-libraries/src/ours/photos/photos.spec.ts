@@ -103,6 +103,7 @@ describe('photo settings', () => {
     for (const link of [
       { id: 'user-1', type: 'forgot' },
       { id: 'user-1', type: 'delete-account' },
+      { id: 'user-1', orgId: 'org-1', role: 'USER', timeLimit: '2030-01-01 00:00:00' },
       { id: 'user-1', activated: false },
       { email: 'someone@example.test' },
     ]) {
