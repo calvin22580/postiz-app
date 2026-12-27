@@ -268,6 +268,8 @@ export interface PlanFeatures {
   weeklyPosts: boolean;
   // filling in the business profile from the owner's website
   websiteReads: boolean;
+  // the Ideas screen and saved words in the editor, on every plan
+  ideas: boolean;
 }
 
 export const usePlanFeatures = (orgId: string | undefined) => {

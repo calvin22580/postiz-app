@@ -22,7 +22,7 @@ vi.mock('@gitroom/frontend/ours/connector/connector.hooks', () => ({
   useConnectorStatus: () => ({ data: { on: true } }),
 }));
 
-const features = vi.hoisted(() => ({ value: undefined as { weeklyPosts: boolean } | undefined, error: undefined as Error | undefined }));
+const features = vi.hoisted(() => ({ value: undefined as { weeklyPosts: boolean; ideas?: boolean } | undefined, error: undefined as Error | undefined }));
 vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
   usePlanFeatures: () => ({ data: features.value, error: features.error }),
 }));
@@ -91,4 +91,14 @@ it('keeps them in the menu when the plan could not be read', () => {
   const paths = screen.getAllByRole('link').map((link) => link.getAttribute('href'));
   expect(paths).toContain('/captions');
   expect(paths).toContain('/results');
+});
+
+// OURS (2026-12-27)
+it('shows Ideas only while they are switched on', () => {
+  render(createElement(TopMenu));
+  expect(screen.queryByRole('link', { name: 'Ideas' })).toBeNull();
+  cleanup();
+  features.value = { weeklyPosts: false, ideas: true };
+  render(createElement(TopMenu));
+  expect(screen.getByRole('link', { name: 'Ideas' }).getAttribute('href')).toBe('/ideas');
 });

@@ -69,6 +69,9 @@ import { PhotosController } from '@gitroom/backend/ours/photos.controller';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { PhotoRepository } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
+import { IdeasController, SavedWordsController } from '@gitroom/backend/ours/ideas.controller';
+import { IdeaService } from '@gitroom/nestjs-libraries/ours/ideas/idea.service';
+import { IdeaRepository } from '@gitroom/nestjs-libraries/ours/ideas/idea.repository';
 import { OwnerInviteAdminController, OwnerRegistrationController } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { OwnerInviteService } from '@gitroom/backend/ours/owner-invite/owner.invite.service';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
@@ -101,6 +104,8 @@ const authenticatedController = [
   ConnectorController,
   FirstWeekController,
   PhotosController,
+  IdeasController,
+  SavedWordsController,
   TeamInvitesController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
@@ -176,6 +181,9 @@ const publicController = [
     PhotoService,
     PhotoRepository,
     PhotoStorage,
+    // Ideas, saved captions and hashtags. Off unless OURS_IDEAS=true
+    IdeaService,
+    IdeaRepository,
     // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
     TeamInviteService,
     TeamInviteRepository,

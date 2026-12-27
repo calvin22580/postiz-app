@@ -130,7 +130,7 @@ export const STARTERS: Starter[] = [
   },
 ];
 
-const escapeHtml = (text: string) =>
+export const escapeHtml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // One space between words, and no full stop where the post adds its own.
