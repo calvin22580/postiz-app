@@ -6,9 +6,10 @@ import { SCHEDULER_STANDARD } from '@gitroom/nestjs-libraries/ours/plans/schedul
 import { standard as mirrorStandard, trial as mirrorTrial } from '@gitroom/nestjs-libraries/ours/plans/autumn/scheduler.api';
 import { MOVED_PLANS, grants } from '@gitroom/nestjs-libraries/ours/plans/autumn/validation';
 import { STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
-import { STANDARD_MONTHLY_MINOR } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
-import { PAID_PLANS, TRIAL_PLAN, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { OFFERS, STANDARD_OFFER } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
+import { PAID_PLANS, TRIAL_PLAN } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import {
+  biggerPlans,
   STANDARD_CHANNELS,
   EXTRA_CURRENCIES,
   STANDARD_MONTHLY,
@@ -22,7 +23,7 @@ import {
 } from './catalogue';
 import { legacyFeatures, legacyPlans } from './legacy';
 
-const plans = [standard, ...legacyPlans];
+const plans = [standard, ...biggerPlans(), ...legacyPlans];
 const featureIds = [...features, ...legacyFeatures].map((f) => f.featureId);
 
 describe('Autumn pricing', () => {
@@ -59,15 +60,15 @@ describe('Autumn pricing', () => {
 
   it('pushes multi-currency and the old sandbox plans only when asked', () => {
     const gbp = pushContents(false, []);
-    expect(gbp.plans).toEqual([standard]);
+    expect(gbp.plans).toEqual([standard, ...biggerPlans()]);
     expect(gbp.features).toEqual(features);
     // left out, so a push never turns Autumn's setting off
     expect(gbp.settings).toEqual({ blockOverdueEntitlements: true, invoiceSettings: { voidOnSubscriptionDeletion: false } });
     const multi = pushContents(false, ['eur', 'usd']);
     expect(multi.settings).toEqual({ multiCurrency: true, blockOverdueEntitlements: true, invoiceSettings: { voidOnSubscriptionDeletion: false } });
-    expect(multi.plans).toEqual([standardPlan(['eur', 'usd'])]);
+    expect(multi.plans).toEqual([standardPlan(['eur', 'usd']), ...biggerPlans(['eur', 'usd'])]);
     const test = pushContents(true, []);
-    expect(test.plans).toEqual([standard, ...legacyPlans]);
+    expect(test.plans).toEqual([standard, ...biggerPlans(), ...legacyPlans]);
     expect(test.features).toEqual([...features, ...legacyFeatures]);
     // the config file builds the push from these, not by hand
     const config = readFileSync(new URL('./autumn.config.ts', import.meta.url), 'utf8');
@@ -82,10 +83,9 @@ describe('Autumn pricing', () => {
     expect(scripts.push).toBe('OURS_AUTUMN_OLD_PLANS=true atmn push --yes #');
   });
 
-  it('gives a 14-day free trial that starts with a card and pays for Standard when it ends', () => {
-    expect(TRIAL_DAYS).toBe(trialDays({}));
+  it('gives a 7-day free trial that starts with a card and pays for Standard when it ends', () => {
     expect(STANDARD_TRIAL_DAYS).toBe(TRIAL_DAYS);
-    expect(standard.freeTrial).toEqual({ durationLength: 14, durationType: 'day', cardRequired: true, onEnd: 'bill' });
+    expect(standard.freeTrial).toEqual({ durationLength: 7, durationType: 'day', cardRequired: true, onEnd: 'bill' });
     expect(standard.autoEnable).toBe(false);
   });
 
@@ -107,7 +107,24 @@ describe('Autumn pricing', () => {
   it('uses the plan id the app\'s Autumn client asks for', () => {
     expect(standard.planId).toBe(STANDARD_PLAN_ID);
     // the price the Autumn plan screen shows
-    expect(STANDARD_MONTHLY_MINOR).toBe(STANDARD_MONTHLY * 100);
+    expect(STANDARD_OFFER.minor).toBe(STANDARD_MONTHLY * 100);
+  });
+
+  // OURS (2026-12-24)
+  it('has every plan the app sells, at the same price, limits and interval', () => {
+    const sold = [standard, ...biggerPlans()];
+    expect(sold.map((p) => p.planId).sort()).toEqual(OFFERS.map((o) => o.id).sort());
+    for (const { id, plan, interval, minor } of OFFERS) {
+      const row = sold.find((p) => p.planId === id)!;
+      expect(row.price).toEqual({ amount: minor / 100, interval });
+      expect(row.items?.map((i) => i.included)).toEqual([plan.limits.channels, plan.limits.postsScheduled]);
+      expect(row.group).toBe(standard.group);
+      // a trial in the catalogue would start again on every move
+      expect('freeTrial' in row).toBe(id === 'standard');
+      expect(MOVED_PLANS.has(id)).toBe(true);
+    }
+    expect(sold.map((p) => p.price!.amount)).toEqual([29, 278, 39, 374, 49, 470, 99, 950]);
+    expect(biggerPlans(['usd'])[1].price).toEqual({ amount: 39, interval: 'month', additionalCurrencies: [{ currency: 'usd', amount: 39 }] });
   });
 
   it('lets the old sandbox mode run beside Standard: listed as moved, never attached by itself', () => {

@@ -223,7 +223,7 @@ describe('planState', () => {
     expect(parse({ canceled_at: now }).status).toBe('canceling');
     expect(parse({ past_due: true }).status).toBe('past_due');
     expect(parse()).toMatchObject({ planId: null, status: 'none', trialEndsAt: null });
-    expect(parse({ status: 'scheduled' }).status).toBe('none');
+    expect(parse({ status: 'scheduled', started_at: now + 14 * day }).status).toBe('none');
     expect(parse({ plan_id: 'ks_scheduler_standard_v1' }).status).toBe('none');
   });
 
@@ -602,7 +602,9 @@ describe('AutumnRepository', () => {
       held.before?.();
       held.before = undefined;
       const same = (v: unknown) => (v instanceof Date ? +v : v ?? null);
-      if (!held.row || Object.entries(where).some(([k, v]) => same(held.row![k]) !== same(v))) return { count: 0 };
+      const { OR, ...all } = where as { OR?: Record<string, unknown>[] };
+      const fits = (some: object) => Object.entries(some).every(([k, v]) => same(held.row![k]) === same(v));
+      if (!held.row || !fits(all) || (OR && !OR.some(fits))) return { count: 0 };
       held.row = { ...held.row, ...data };
       return { count: 1 };
     });
@@ -744,8 +746,10 @@ describe('AutumnRepository', () => {
         if (!row.reminderAt || +row.reminderAt > t) continue;
         const payment = reminderPayment(row, row)!;
         const ahead = (+payment - t) / day;
-        expect(ahead).toBeGreaterThanOrEqual(5);
-        expect(ahead).toBeLessThanOrEqual(8);
+        // OURS (2026-12-25): nearer to the end of a 7-day trial
+        const [least, most] = trial && trialDays === 7 ? [2, 4] : [5, 8];
+        expect(ahead).toBeGreaterThanOrEqual(least);
+        expect(ahead).toBeLessThanOrEqual(most);
         // only one worker sends it
         expect(await repository.claimReminder(org, new Date(t))).toBe(true);
         expect(await repository.claimReminder(org, new Date(t))).toBe(false);
@@ -754,6 +758,8 @@ describe('AutumnRepository', () => {
       }
       return sent;
     };
+    expect(await run(now, 7)).toEqual(['2026-12-27', '2027-06-27', '2027-12-27', '2028-06-27', '2028-12-27']);
+    // one that started when it was 14 days
     expect(await run(now, 14)).toEqual(['2027-01-03', '2027-07-03', '2028-01-03', '2028-07-03', '2029-01-03']);
     // paying from the first day: the contract starts the six months
     expect(await run(now, 0)).toEqual(['2027-06-20', '2027-12-20', '2028-06-20', '2028-12-20']);
@@ -949,6 +955,9 @@ describe('AutumnRepository', () => {
       held.row = ready({ ...waiting, ...extra });
       await repository.save(org, plan, after);
     }
+    // changed to paying by the year first, so that payment never came
+    held.row = ready({ ...waiting, status: 'active', trialEndsAt: null, reminderFrom: new Date(+sooner - 200 * day) });
+    await repository.save(org, saved('active', { trialEndsAt: null, periodEnd: new Date(+sooner + 360 * day) }), new Date(+sooner - day));
     expect(warn).not.toHaveBeenCalled();
     held.row = ready(waiting);
     await repository.claimReminder(org, after);
