@@ -1,5 +1,6 @@
 import { pageHoldMessage, assertChangeable, assertEditable, cancelIntent, prepareCalendarWrite } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent'; // OURS (2026-12-17): guard ordinary Calendar intents
 import { asOneStep, canEndRuns, clearSends } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
+import { pausedNow } from '@gitroom/nestjs-libraries/ours/publishing/paused.posts'; // OURS (2026-12-27): the owner paused their posts
 import { missedMessage, notSentMessage } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): never publish twice
 import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): verify new schedules at commit
 import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
@@ -41,7 +42,7 @@ dayjs.extend(utc);
 @Injectable()
 export class PostsRepository {
   constructor(
-    private _post: PrismaRepository<'post' | 'oursPlanSubscription' | '$transaction' | keyof import('@gitroom/nestjs-libraries/ours/publishing/facebook.authority').PageStore>, // OURS (2026-12-17): resolve stored destinations
+    private _post: PrismaRepository<'post' | 'oursPostPause' | 'oursPlanSubscription' | '$transaction' | keyof import('@gitroom/nestjs-libraries/ours/publishing/facebook.authority').PageStore>, // OURS (2026-12-17): resolve stored destinations; (2026-12-27) pauses
     private _popularPosts: PrismaRepository<'popularPosts'>,
     private _comments: PrismaRepository<'comments' | '$transaction'>, // OURS (2026-12-15): recheck preview on write
     private _tags: PrismaRepository<'tags'>,
@@ -102,6 +103,7 @@ export class PostsRepository {
   clearSends(orgId: string, id: string) {
     return clearSends(this._post.model, orgId, id);
   }
+  pausedNow(orgId: string, channelId: string) { return pausedNow(this._post.model, orgId, channelId); } // OURS (2026-12-27): no Post now on a paused channel
   canEndRuns(orgId: string, id: string) { return canEndRuns(this._post.model, orgId, id); } // OURS (2026-12-22): never cut off a send
 
   getPostState(id: string) {

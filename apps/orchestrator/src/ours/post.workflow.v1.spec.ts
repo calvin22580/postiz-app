@@ -790,3 +790,172 @@ it('sends nothing on a channel that is off or signed out, and says which', async
     expect.stringContaining('switched off'), expect.stringContaining('needs to be reconnected'),
   ]);
 });
+
+// OURS (2026-12-27): the owner paused their posts (paused.run.ts).
+describe('while posts are paused', () => {
+  const due = NOW + 10 * MINUTE;
+  const pause = (startedAt = NOW, channelId: string | null = null, change: object = {}) =>
+    db.pauses.push({ id: 'pause-' + db.pauses.length, organizationId: 'org', channelId, startedAt: new Date(startedAt), endedAt: null, toldAt: null, ...change });
+  const start = () => db.pauses.forEach(row => { row.endedAt ??= new Date(); });
+  // the hourly search, on the hour, and the runs it starts
+  const search = async () => {
+    const started: string[] = [];
+    Object.assign(activities, {
+      _temporalService: { client: { getRawClient: () => ({ workflow: {
+        signalWithStart: async (_type: string, { workflowId }: any) => { started.push(workflowId); },
+        list: async function* () {}, getHandle: () => ({ terminate: async () => {} }),
+      } }) } },
+    });
+    (activities as any)._postService.searchForMissingThreeHoursPosts = async () => (root.state === 'QUEUE' ? [{ ...root }] : []);
+    db.post.findMany = (find => async (query: any) => (query.where.publishDate ? [] : find(query)))(db.post.findMany);
+    activity.info = { ...activity.info, attempt: 1 };
+    await activities.searchForMissingThreeHoursPosts();
+    return started;
+  };
+
+  it.each([['every channel', null], ['its channel', 'channel']])('keeps a post in the queue when %s is paused, and tells the owner once', async (_, channelId) => {
+    pause(NOW, channelId);
+    await run();
+    await run();
+    expect(sent).toEqual([]);
+    expect(root).toMatchObject({ state: 'QUEUE', error: null, publishDate: new Date(due) });
+    expect(notices).toEqual([{ at: due, type: 'info', subject: 'A post is waiting because your posts are paused', message: expect.stringContaining('The post: “Fresh loaves cakes”') }]);
+  });
+
+  it('sends as usual when another channel or another business is paused, or the pause ended before', async () => {
+    pause(NOW, 'other');
+    pause(NOW, null, { organizationId: 'other' });
+    pause(NOW, null, { endedAt: new Date(NOW + MINUTE) });
+    await run();
+    expect(sent).toEqual([{ at: due, what: 'post' }]);
+  });
+
+  it.each([[1], [90], [5 * 60], [3 * 24 * 60]])('never sends it by itself once the owner starts again %i minutes later', async (minutes) => {
+    pause();
+    await run();
+    vi.setSystemTime(due + minutes * MINUTE);
+    start();
+    expect(await search()).toEqual([]);
+    await run();
+    expect(sent).toEqual([]);
+    expect(root.state).toBe('QUEUE');
+  });
+
+  it('sends it at the new time the owner gives it, or straight away with Post now', async () => {
+    pause();
+    await run();
+    vi.setSystemTime(due + HOUR + 20_000);
+    start();
+    Object.assign(root, { publishDate: new Date(due + 5 * HOUR), updatedAt: new Date() });
+    await run();
+    // Post now saves the start of this minute, which is before the pause ended
+    db.sends.length = 0;
+    vi.setSystemTime(due + 6 * HOUR + 50_000);
+    pause(due + 5.5 * HOUR);
+    start();
+    vi.setSystemTime(due + 6 * HOUR + 55_000);
+    Object.assign(root, { state: 'QUEUE', publishDate: new Date(due + 6 * HOUR), updatedAt: new Date() });
+    await run();
+    expect(sent.map(({ at: time }) => time)).toEqual([due + 5 * HOUR, due + 6 * HOUR + 55_000]);
+  });
+
+  it('is seen at the last moment, before the platform is asked', async () => {
+    const { post } = provider;
+    provider.post = async (...args) => { if (!db.pauses.length) pause(due); return post(...args); };
+    try {
+      await run();
+    } finally {
+      provider.post = post;
+    }
+    expect(sent).toEqual([]);
+    expect(root).toMatchObject({ state: 'QUEUE', error: null });
+    expect(db.sends[0].state).toBe('PREPARING');
+  });
+
+  it('holds a post the platform was too busy for, and one of a platform that takes the media first', async () => {
+    answers = [busy];
+    at(due + 1, () => pause(due + 1));
+    await run();
+    expect(sent).toEqual([]);
+    expect(root.state).toBe('QUEUE');
+    db.pauses.length = db.sends.length = 0;
+    platform = prepares;
+    checks = [() => { pause(due); return undefined; }];
+    await run();
+    expect(sent).toEqual([]);
+    expect(root).toMatchObject({ state: 'QUEUE', error: null });
+  });
+
+  it('finishes a post that is already partly live', async () => {
+    platform = prepares;
+    parts = 2;
+    checks = [undefined!, undefined!, () => { pause(Date.now()); return undefined; }].map(check => check ?? (() => undefined));
+    await run();
+    expect(sent.map(({ what }) => what)).toEqual(['part 1', 'part 2']);
+    expect(root.state).toBe('PUBLISHED');
+  });
+
+  it('leaves out a delayed comment and says so, and lets the others follow their post', async () => {
+    const add = (id: string, delay: number) => db.posts.push({ ...root, id, parentPostId: 'root', delay });
+    add('one', 0);
+    add('two', 30);
+    at(due + MINUTE, () => pause(due + MINUTE));
+    await run();
+    expect(sent.map(({ what }) => what)).toEqual(['post', 'comment']);
+    expect(root.state).toBe('PUBLISHED');
+    expect(comments().map(({ state }) => state)).toEqual(['PUBLISHED', 'ERROR']);
+    expect(notices.at(-1)!.message).toContain('were paused before this comment was due');
+  });
+
+  it('leaves out automatic reposts and comments', async () => {
+    const service = { processPlugs: vi.fn(), processInternalPlug: vi.fn() };
+    Object.assign(activities, { _integrationService: service });
+    Object.assign(db, { plugs: { findUnique: async () => ({ organizationId: 'org', integrationId: 'channel' }) } });
+    pause(NOW, 'channel');
+    const plug = { plugId: 'plug', postId: 'live', delay: 1, totalRuns: 3, currentRun: 1 };
+    const repost = { post: 'live', originalIntegration: 'other', integration: 'channel', plugName: 'p', orgId: 'org', delay: 0, information: {} };
+    expect(await activities.processPlug(plug)).toBe(false);
+    await activities.processInternalPlug(repost);
+    expect(service.processPlugs).not.toHaveBeenCalled();
+    expect(service.processInternalPlug).not.toHaveBeenCalled();
+  });
+
+  describe('a repeating post', () => {
+    beforeEach(() => { root.intervalInDays = 1; });
+
+    it('skips the dates of the pause and carries on with the next one', async () => {
+      pause();
+      await run();
+      expect(root.state).toBe('QUEUE');
+      // the search finds it, and its run waits for the next date
+      for (const hours of [1, 2, 3]) {
+        vi.setSystemTime(due + hours * HOUR);
+        expect(await search()).toEqual(['post_root']);
+        await run();
+      }
+      // the last of these waited for a date that is paused too
+      expect(Date.now()).toBe(due + DAY);
+      expect(sent).toEqual([]);
+      at(due + DAY + 5 * HOUR, start);
+      vi.setSystemTime(due + DAY + 3 * HOUR);
+      await run();
+      expect(sent).toEqual([{ at: due + 2 * DAY, what: 'post' }]);
+      expect(notices.map(({ type }) => type)).toEqual(['success']);
+    });
+
+    it.each([['PUBLISHED'], ['ERROR']])('does so when an earlier date was %s', async (state) => {
+      Object.assign(root, { state });
+      db.sends.push({ workflowId: 'post_root', postId: 'root', rootId: 'root', organizationId: 'org', state: 'SENT', releaseId: 'old', releaseURL: 'old', runId: 'old' });
+      vi.setSystemTime(due + DAY - MINUTE);
+      pause(due + HOUR);
+      await run({ dueAt: due + DAY });
+      expect(sent).toEqual([]);
+      expect(root.state).toBe('QUEUE');
+      vi.setSystemTime(due + DAY + HOUR);
+      start();
+      await run();
+      expect(sent).toEqual([{ at: due + 2 * DAY, what: 'post' }]);
+      expect(root.releaseId).not.toBe('old');
+    });
+  });
+});

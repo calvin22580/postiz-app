@@ -33,6 +33,7 @@ vi.mock('@temporalio/activity', async (original) => ({
 const sends = {
   post: { findUnique: async () => ({ organizationId: 'org' }) },
   oursPostSend: { findMany: async (): Promise<object[]> => [], updateMany: async () => ({ count: 0 }) },
+  oursPostPause: { findMany: async (): Promise<object[]> => [] },
 };
 
 const day = 24 * 60 * 60 * 1000;

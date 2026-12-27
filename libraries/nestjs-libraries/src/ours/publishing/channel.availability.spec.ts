@@ -8,6 +8,7 @@ import {
   assertChannelsAvailable,
   channelDisabledMessage,
   CHANNEL_REMOVED_MESSAGE,
+  PAUSED_POST_NOW_MESSAGE,
 } from './channel.availability';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { sendChannels, type Save } from '@gitroom/frontend/ours/calendar/calendar.save';
@@ -62,7 +63,8 @@ const setup = () => {
     return post ? { ...post, integration: channels.find((c) => c.id === post.integrationId) } : null;
   });
   const changeState = vi.fn(async () => undefined);
-  const repository = { createOrUpdatePost, getPostById, changeState, countPostsOfOtherOrganizations: vi.fn(async () => 0) };
+  const pausedNow = vi.fn(async (_org: string, _id: string) => false);
+  const repository = { createOrUpdatePost, getPostById, changeState, pausedNow, countPostsOfOtherOrganizations: vi.fn(async () => 0) };
   const posts = new PostsService(
     repository as never, { getSocialIntegration: () => ({}) } as never, { getIntegrationById } as never,
     null as never, null as never, null as never, null as never, null as never, null as never
@@ -81,7 +83,7 @@ const setup = () => {
     }),
   } as never, method);
   const save = (type: string, ...ids: string[]) => send('WEB', type, ...ids);
-  return { posts, save, send, getIntegrationById, getPostById, createOrUpdatePost, changeState, workflow };
+  return { posts, save, send, getIntegrationById, getPostById, createOrUpdatePost, changeState, pausedNow, workflow };
 };
 
 afterEach(() => {
@@ -102,6 +104,21 @@ describe('saving a post on a channel disabled or removed since it was chosen (R1
     expect(app.createOrUpdatePost).not.toHaveBeenCalled();
     expect(app.workflow).not.toHaveBeenCalled();
     expect(app.getIntegrationById).toHaveBeenCalledWith(ORG, 'off');
+  });
+
+  it('refuses Post now while posts are paused, and still saves a schedule or a draft', async () => {
+    const app = setup();
+    app.pausedNow.mockImplementation(async (org, id) => org === ORG && id === 'live');
+    for (const method of ['WEB', 'API', 'MCP'] as const) {
+      vi.stubEnv('OURS_ALLOW_DIRECT_POSTING', 'true');
+      await expect(app.send(method, 'now', 'live')).rejects.toMatchObject({
+        status: 400, response: { message: PAUSED_POST_NOW_MESSAGE, calendarRefused: true },
+      });
+    }
+    expect(app.createOrUpdatePost).not.toHaveBeenCalled();
+    await app.save('schedule', 'live');
+    await app.save('draft', 'live');
+    expect(app.createOrUpdatePost).toHaveBeenCalledTimes(2);
   });
 
   it('says plainly what to do', () => {

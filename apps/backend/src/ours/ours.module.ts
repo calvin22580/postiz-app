@@ -84,6 +84,9 @@ import { LoginLimitRepository } from '@gitroom/nestjs-libraries/ours/sign-in/log
 import { ResetPasswordRuleInterceptor } from '@gitroom/backend/ours/sign-in/reset.password.interceptor';
 import { ClientRegistrationInterceptor } from '@gitroom/backend/ours/oauth/client.registration.interceptor';
 import { ClientRegistrationLimitRepository, ClientRegistrationLimitService } from '@gitroom/nestjs-libraries/ours/oauth/client.registration.limit';
+import { PostPauseController } from '@gitroom/backend/ours/post.pause.controller';
+import { PostPauseRepository } from '@gitroom/nestjs-libraries/ours/publishing/post.pause.repository';
+import { PostPauseService } from '@gitroom/nestjs-libraries/ours/publishing/post.pause.service';
 import { HealthController } from '@gitroom/backend/ours/health.controller';
 import { HealthService } from '@gitroom/nestjs-libraries/ours/health/health.service';
 import { HealthRepository } from '@gitroom/nestjs-libraries/ours/health/health.repository';
@@ -102,6 +105,7 @@ const authenticatedController = [
   FirstWeekController,
   PhotosController,
   TeamInvitesController,
+  PostPauseController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
@@ -179,6 +183,9 @@ const publicController = [
     // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
     TeamInviteService,
     TeamInviteRepository,
+    // Pausing every post, or one channel's. Offered with OURS_PAUSE_POSTS=true
+    PostPauseService,
+    PostPauseRepository,
     HealthService,
     HealthRepository,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"

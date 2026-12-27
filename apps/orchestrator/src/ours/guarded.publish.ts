@@ -10,6 +10,7 @@ import type { PostsService } from '@gitroom/nestjs-libraries/database/prisma/pos
 import { dispatching } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { publishPage } from './facebook.publish';
 import { keepsWithdrawnState } from './withdrawn.post';
+import { waitsForOwner } from './paused.run';
 
 export async function guardedPublish(
   db: PrismaClient,
@@ -61,6 +62,8 @@ export async function recordHeldOutcome(
 ) {
   // OURS (2026-12-22): a run that outlived the owner's draft, stopped repeat or failure leaves the post as it is.
   if (await keepsWithdrawnState(posts, id, body, err)) return true;
+  // OURS (2026-12-27): nor does a run that found the post paused.
+  if (!body && await waitsForOwner(db, id)) return true;
   const root = Array.isArray(body) && body[0];
   if (!root || root.id !== id || !root.organizationId || !root.group || !root.integration) {
     return guardedStatus(db, posts, id);

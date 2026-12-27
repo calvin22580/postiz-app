@@ -5,6 +5,8 @@ import { requireOrdinaryDelivery } from '../ours/facebook.publish';
 import { runNotice } from '../ours/delivery.notice';
 import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
 import { holdBackForgotten, keepSearching, leaveUnsent, skipBadPost, waitingRepeats } from '../ours/late.post'; // OURS (2026-12-22): draft, stopped repeat, moved or late
+import { pausedPlug, requireUnpausedComment, waitsForOwner } from '../ours/paused.run'; // OURS (2026-12-27): the owner paused their posts
+import { pausedNow } from '@gitroom/nestjs-libraries/ours/publishing/paused.posts'; // OURS (2026-12-27): the owner paused their posts
 import { recordRunFailure } from '../ours/failed.comment'; // OURS (2026-12-22): a failed comment leaves its live post alone
 import { canEndRuns, recordSent, sendOnce, sendUnrecorded, whileProcessing } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
 import { LiveWithError } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22): a live post is never reported as not sent
@@ -142,6 +144,7 @@ export class PostActivity {
         continue;
       }
 
+      if (!post.intervalInDays && await waitsForOwner(this.publishDb, post.id)) continue; // OURS (2026-12-27): paused, or its time passed during a pause
       if (post.intervalInDays && !await canEndRuns(this.publishDb, post.organizationId, post.id)) continue; // OURS (2026-12-22): its old series is sending it, or just did
       if (post.intervalInDays) await endRepeats(this._temporalService, post.id); // OURS (2026-12-22): saved again, but its old series wasn't ended
       await this._temporalService.client
@@ -281,6 +284,7 @@ export class PostActivity {
           posts
         );
 
+        await requireUnpausedComment(this.publishDb, integration, posts[0]); // OURS (2026-12-27): a delayed comment of a paused channel
         await requireOrdinaryDelivery(this.publishDb, integration); // OURS (2026-12-17): queued comments
         return getIntegration.comment(
           integration.internalId,
@@ -695,6 +699,7 @@ export class PostActivity {
     totalRuns: number;
     currentRun: number;
   }) {
+    if (await pausedPlug(this.publishDb, data.plugId)) return false; // OURS (2026-12-27): its later runs try again
     return sendUnrecorded(() => this._integrationService.processPlugs(data)); // OURS (2026-12-22): never publish twice
   }
 
@@ -708,6 +713,7 @@ export class PostActivity {
     delay: number;
     information: any;
   }) {
+    if (await pausedNow(this.publishDb, data.orgId, data.integration)) return; // OURS (2026-12-27): no repost by a paused channel
     await sendUnrecorded(() => this._integrationService.processInternalPlug(data)); // OURS (2026-12-22): never publish twice
   }
 

@@ -28,9 +28,12 @@ vi.mock('@temporalio/activity', async (original) => ({
   ...await original<typeof import('@temporalio/activity')>(),
   Context: { current: () => ({ info: { workflowExecution: { workflowId: 'post_post', runId: 'run' }, workflowType: 'postWorkflowV113' } }) },
 }));
+let pauses: object[] = [];
 const sends = {
-  post: { findUnique: async () => ({ organizationId: 'org' }) },
-  oursPostSend: { findMany: async (): Promise<object[]> => [], updateMany: async () => ({ count: 0 }) },
+  post: { findUnique: async () => ({ ...row }), updateMany: async ({ data }: any) => { Object.assign(row, data); return { count: 1 }; } },
+  oursPostSend: { findMany: async (): Promise<object[]> => [], findFirst: async (): Promise<object> => null!, updateMany: async () => ({ count: 0 }), deleteMany: async () => ({ count: 0 }) },
+  oursPostPause: { findMany: async () => pauses, updateMany: async () => ({ count: 0 }) },
+  $transaction: async (run: (tx: unknown) => unknown) => run(sends),
 };
 
 const post = {
@@ -52,6 +55,7 @@ const run = (postNow = false) =>
 
 beforeEach(() => {
   vi.resetAllMocks();
+  pauses = [];
   row = { ...post };
   posts.changeState.mockImplementation(async (_id, state) => { row.state = state; });
   posts.updatePost.mockImplementation(async () => { row.state = 'PUBLISHED'; });
@@ -121,4 +125,16 @@ it('leaves a post saved again as an old run was about to send it to its new run'
   fails([]);
   await run();
   expect(row.state).toBe('ERROR');
+});
+
+// OURS (2026-12-27): the owner paused their posts (paused.run.ts).
+it('keeps a paused post in the queue, and a repeating one going', async () => {
+  pauses = [{ id: 'pause', channelId: null, startedAt: new Date(0), endedAt: null }];
+  await run();
+  expect(row.state).toBe('QUEUE');
+  row = { ...row, state: 'PUBLISHED', intervalInDays: 7 } as typeof row;
+  await run(true);
+  // back in the queue, so the hourly search gives it a new run
+  expect(row.state).toBe('QUEUE');
+  expect(publish).not.toHaveBeenCalled();
 });

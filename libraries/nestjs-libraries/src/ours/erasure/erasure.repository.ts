@@ -81,6 +81,7 @@ export class ErasureRepository {
       | 'oursBrandKit'
       | 'oursCalendarSave'
       | 'oursPostSend'
+      | 'oursPostPause'
       | 'oursCaptionDraft'
       | 'oursCaptionWeek'
       | 'oursSeasonalSettings'
@@ -303,6 +304,7 @@ export class ErasureRepository {
         data: { releaseURL: null, releaseId: null },
       });
     }
+    await this._ours.model.oursPostPause.deleteMany({ where: { organizationId: orgId, channelId } });
     await this._upstream.model.integration.updateMany({
       where: { id: channelId, organizationId: orgId, deletedAt: { not: null } },
       data: {
@@ -346,6 +348,7 @@ export class ErasureRepository {
     // our own rows
     await this._ours.model.oursCalendarSave.deleteMany({ where: org });
     await this._ours.model.oursPostSend.deleteMany({ where: org });
+    await this._ours.model.oursPostPause.deleteMany({ where: org });
     await this._ours.model.oursPostPerformance.deleteMany({ where: org });
     await this._ours.model.oursBrandSignal.deleteMany({ where: org });
     await this._ours.model.oursBrandMemory.deleteMany({ where: org });

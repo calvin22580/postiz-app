@@ -3137,3 +3137,20 @@ model OursInvitedAccount {
   @@index([leftAt])
   @@map("ours_invited_account")
 }
+
+// OURS (2026-12-27): the owner paused every post of the business, or one
+// channel's (ours/publishing/paused.posts.ts). Kept after it ends: a post
+// whose time passed meanwhile still waits for the owner to decide.
+model OursPostPause {
+  id             String    @id @default(uuid())
+  organizationId String
+  // null: every channel
+  channelId      String?
+  startedAt      DateTime  @default(now())
+  endedAt        DateTime?
+  // the owner was told that a post is waiting
+  toldAt         DateTime?
+
+  @@index([organizationId, endedAt])
+  @@map("ours_post_pause")
+}

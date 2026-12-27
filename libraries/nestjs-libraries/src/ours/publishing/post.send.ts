@@ -16,8 +16,10 @@ import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-librari
 import { isOurWorkflow, partlyLive, platformName, publishedWithoutId, sendOutcome } from './send.outcome';
 import { LostAnswer, neverSent, PartlyLive, PlatformBusy, PostWithdrawn } from './send.errors';
 import type { SendRules } from './send.rules';
+import { pausedNow } from './paused.posts';
 
 export type SendStore = Pick<Prisma.TransactionClient, 'oursPostSend' | 'post'>;
+type SendingStore = SendStore & Pick<Prisma.TransactionClient, 'oursPostPause'>;
 
 // Asked, and not settled yet.
 const OPEN: OursPostSendState[] = ['SENDING', 'PROCESSING', 'PARTLY'];
@@ -66,7 +68,7 @@ export class PostSend {
   private identifier: string;
 
   constructor(
-    private db: SendStore, private subject: Subject, private provider: Provider,
+    private db: SendingStore, private subject: Subject, private provider: Provider,
     // the provider doesn't say which request publishes
     private atDispatch: boolean
   ) {
@@ -134,7 +136,7 @@ export class PostSend {
     try {
       for (let tries = 0; tries < 3; tries++) {
         const row = await this.stillWanted();
-        if (!row) break;
+        if (!row || await this.paused(row)) break;
         if (await this.pin(row)) return;
       }
     } catch (err) {
@@ -161,7 +163,7 @@ export class PostSend {
     const { organizationId, rootId, postId, postGroup } = this.subject;
     const rows = await this.db.post.findMany({
       where: { organizationId, id: { in: [rootId, postId] }, deletedAt: null },
-      select: { id: true, state: true, publishDate: true, intervalInDays: true, group: true, updatedAt: true },
+      select: { id: true, state: true, publishDate: true, intervalInDays: true, group: true, updatedAt: true, integrationId: true },
     });
     const root = rows.find(({ id }) => id === rootId);
     const row = rows.find(({ id }) => id === postId);
@@ -171,6 +173,13 @@ export class PostSend {
       !(root.state === 'PUBLISHED' && !((root.intervalInDays ?? 0) > 0)) &&
       (!postGroup || root.group === postGroup);
     return wanted ? root : undefined;
+  }
+
+  // The owner paused it a moment ago. What belongs to a post that is already
+  // out (its next story, its comments) still goes.
+  private async paused({ id, integrationId }: Pick<Post, 'id' | 'integrationId'>) {
+    const { organizationId, rootId } = this.subject;
+    return id === rootId && this.from === 'PREPARING' && pausedNow(this.db, organizationId, integrationId);
   }
 
   // The platform surely didn't publish it.
@@ -256,7 +265,7 @@ const noted = <R extends { status?: string; postId?: string; note?: string }>(id
 // A provider that declares its rules claims the send at the request that
 // publishes (send.rules.ts), any other when it is called (dispatching).
 export async function sendOnce<T extends Outcome>(
-  db: SendStore, provider: Provider, organizationId: string,
+  db: SendingStore, provider: Provider, organizationId: string,
   step: 'post' | 'prepare' | 'comment' | 'finish', post: Pick<Post, 'id' | 'group'> | undefined, run: () => Promise<T>
 ): Promise<T> {
   const context = Context.current();
