@@ -3,7 +3,7 @@
 // (ours/docs/phone-apps.md). Off unless OURS_PHONE_APPS is "true".
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { appleKeys, googleKeys, oldestPhoneApp, phoneAppsOn } from '@gitroom/nestjs-libraries/ours/phone/phone.config';
-import { PHONE_CHANNELS } from '@gitroom/nestjs-libraries/ours/phone/phone.channels';
+import { PHONE_CHANNEL_NAMES, PHONE_CHANNELS } from '@gitroom/nestjs-libraries/ours/phone/phone.channels';
 import { pushToPhones, type PhoneNotice } from '@gitroom/nestjs-libraries/ours/phone/phone.push';
 import { PhoneNoticeType, PhoneRepository } from '@gitroom/nestjs-libraries/ours/phone/phone.repository';
 import type { PhoneDto } from '@gitroom/nestjs-libraries/ours/phone/dtos/phone.dto';
@@ -40,6 +40,7 @@ export class PhoneService {
       // asking for permission makes no sense while nothing can be sent
       notifications: { iphone: !!appleKeys(), android: !!googleKeys() },
       channels: PHONE_CHANNELS,
+      names: PHONE_CHANNEL_NAMES,
     };
   }
 

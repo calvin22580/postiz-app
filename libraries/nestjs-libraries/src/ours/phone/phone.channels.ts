@@ -117,5 +117,33 @@ export const PHONE_CHANNELS: readonly PhoneChannelInfo[] = [
   { providers: ['sandbox'], maxMedia: 10, video: 'mixed', settings: {}, fields: [] },
 ];
 
+// What to call each kind of channel in a sentence ("View on Facebook"). Every
+// kind an owner can have, also the ones written for on the website.
+export const PHONE_CHANNEL_NAMES: Readonly<Record<string, string>> = {
+  facebook: 'Facebook',
+  instagram: 'Instagram',
+  'instagram-standalone': 'Instagram',
+  linkedin: 'LinkedIn',
+  'linkedin-page': 'LinkedIn',
+  x: 'X',
+  threads: 'Threads',
+  bluesky: 'Bluesky',
+  mastodon: 'Mastodon',
+  'mastodon-custom': 'Mastodon',
+  telegram: 'Telegram',
+  discord: 'Discord',
+  tumblr: 'Tumblr',
+  pinterest: 'Pinterest',
+  gmb: 'Google Business Profile',
+  tiktok: 'TikTok',
+  'tiktok-business': 'TikTok',
+  youtube: 'YouTube',
+  reddit: 'Reddit',
+  slack: 'Slack',
+  medium: 'Medium',
+  wordpress: 'WordPress',
+  sandbox: 'Test channel',
+};
+
 export const phoneChannel = (identifier: string) =>
   PHONE_CHANNELS.find(({ providers }) => providers.includes(identifier));

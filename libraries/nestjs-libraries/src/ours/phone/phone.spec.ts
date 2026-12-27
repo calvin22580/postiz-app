@@ -12,7 +12,7 @@ import { decode, verify } from 'jsonwebtoken';
 import { allProviders } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/all.providers.settings';
 import { PhoneDto } from './dtos/phone.dto';
 import { appleKeys, googleKeys, phoneAppsOn } from './phone.config';
-import { PHONE_CHANNELS, phoneChannel } from './phone.channels';
+import { PHONE_CHANNEL_NAMES, PHONE_CHANNELS, phoneChannel } from './phone.channels';
 import { appleResult, appleToken, googleResult, sendToApple } from './phone.push';
 import { phoneNotice, PhoneService } from './phone.service';
 
@@ -48,6 +48,7 @@ describe('what the apps ask for on each channel', () => {
 
   it('lists each kind of channel once', () => {
     const all = PHONE_CHANNELS.flatMap(({ providers }) => providers);
+    for (const identifier of all) expect(PHONE_CHANNEL_NAMES[identifier]).toBeTruthy();
     expect(new Set(all).size).toBe(all.length);
     expect(phoneChannel('instagram')?.needsMedia).toBe(true);
     expect(phoneChannel('tiktok')).toBeUndefined();

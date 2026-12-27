@@ -10,11 +10,11 @@ The apps use the calendar's own routes, so every rule the website has (plans, li
 
 | Route | Answer |
 |---|---|
-| `GET /ours/phone` | `{"on":false}` while off. Otherwise `oldest` (the oldest app version still allowed), `timezone`, `notifications` (`{iphone, android}`: whether they can be sent at all) and `channels` (below) |
+| `GET /ours/phone` | `{"on":false}` while off. Otherwise `oldest` (the oldest app version still allowed), `timezone`, `notifications` (`{iphone, android}`: whether they can be sent at all) `channels` and `names` (both below) |
 | `POST /ours/phone/notifications` | Body `{token, platform: "IPHONE" \| "ANDROID", development?, onSuccess, onFail, onInfo}`. Saves this phone, or changes its choices. Send it after signing in, whenever the token or a choice changes, and once each time the app opens |
 | `POST /ours/phone/notifications/stop` | Body `{token}`. Before signing out. Works while the apps are switched off |
 
-`channels` (`ours/phone/phone.channels.ts`) says, for each kind of channel (`providers`), what the "new post" screen asks for: `maxMedia`, `needsMedia`, `video` (`mixed`, `alone`, `none`, `only`), the `settings` a new post starts with, and the `fields` to show (`choice`, `switch`, `text`, `list`). A channel whose kind isn't listed is written for on the website: the app shows it, with a link. Nothing in either app may be written for one platform by name.
+`channels` (`ours/phone/phone.channels.ts`) says, for each kind of channel (`providers`), what the "new post" screen asks for: `maxMedia`, `needsMedia`, `video` (`mixed`, `alone`, `none`, `only`), the `settings` a new post starts with, and the `fields` to show (`choice`, `switch`, `text`, `list`). A channel whose kind isn't listed is written for on the website: the app shows it, with a link. `names` is what to call each kind of channel in a sentence ("View on Facebook"); for one that isn't in it, say "this channel". A kind's picture is `<website>/icons/platforms/<identifier>.png`. Nothing in either app may be written for one platform by name.
 
 Settings:
 
@@ -37,7 +37,7 @@ What arrives: a title, a short text without web addresses, and `type` (`success`
 
 1. `POST /auth/login` with `{provider: "LOCAL", email, password}`. The session token is the `auth` cookie of the answer (`Set-Cookie: auth=…`). Keep it in the Keychain or the Keystore, and nowhere else. Turn the HTTP client's own cookies off.
 2. Every call sends it as the header `auth`, and the chosen business as `showorg`.
-3. `401`, or an answer with a `logout` header, means signed out: forget the token, keep unsent drafts, show the sign-in screen. `403` with `reload: true` means the business is no longer theirs: forget `showorg` and load again.
+3. `401`, or an answer with a `logout` header, means signed out: forget the token, keep unsent drafts, show the sign-in screen. `403` with the header `reload: true` (the body is empty) means the business is no longer theirs: forget `showorg` and load again.
 4. A wrong email or password is `400` with a plain-text reason, which is shown as it is. Too many attempts is `429`.
 
 Never log the token, nor the answer of `/user/self`, which holds an API key.
@@ -64,6 +64,10 @@ Times are UTC. A date without a zone is UTC. Show them in the phone's own time z
 | Results | `GET /ours/performance`, `GET /analytics/:channel?date=` |
 | Waiting for approval | `GET /ours/connector` (`waiting`: drafts from an AI assistant), `GET /ours/captions` (the week of written posts) |
 | Plan | `GET /ours/plan` |
+
+A channel's `picture` can be missing or a path such as `/no-picture.jpg`: show the first letter of its name instead.
+
+The week of written posts is only counted in these first versions (`week.captions` with `status` `PENDING_APPROVAL`), with a button that opens it on the website. Approving one there also chooses its channel and picture, and none of the plans on sale has it yet.
 
 A failed post's reason: show `error` as the calendar and the list give it, which is written for owners, and "It didn't say why" when it is `null`. Never show the `error` of `GET /posts/group/:group`: that is the platform's raw answer.
 
@@ -95,8 +99,8 @@ As on the website (`apps/frontend/src/ours/calendar/calendar.save.ts`):
 - When the loaded answer has a `calendarCheck` (posts an assistant wrote), send it back as `calendarCheck` on that channel's post. Its `settings`, part `id`s, `delay`s and `image`s go back too.
 - Channels in one request share its `type` and are saved one after the other. `201` answers `[{postId, integration}]`, one for each channel. Anything else, or fewer, isn't a success.
 - The owner's text is escaped (`&`, `<`, `>`) and each line becomes a `<p>`. A post that comes back with anything else in it (bold, lists, mentions) is opened on the website instead, so nothing is lost.
-- When an existing post is changed, its loaded `settings`, `group` and part ids go back as they were, except for the fields the owner changed.
-- **An answer that never came is not a failure.** Keep the same `calendarSaveId`s and try again: the server saves each only once. `409` with `calendarAlreadySaved` and the ids in `savedIntegrationIds` means it had worked. `409` with `calendarStale` means someone changed the post since: load it again and say so. `400` or `403` with `calendarRefused` means nothing was saved: show the reason. The other answers that mean nothing was saved: `401`, `402` and `406`, and with a single channel also `400`, `403`, `404` and `422`. Only after one of those, or after a success, make new ids. Everything else is unknown: say "We couldn't confirm it saved" and offer Try again, with the same ids and the same content.
+- When an existing post is changed, its loaded `settings`, `group` and part ids go back as they were, except for the fields the owner changed. So do its tags, as `tags: [{"value": name, "label": name}]` from `posts[0].tags[].tag.name`, and `intervalInDays` as `inter` (both beside `date`): a save without them removes them. `settings.automationId` moves out of `settings` to `automationId` on the channel's post, empty when there is none.
+- **An answer that never came is not a failure.** Keep the same `calendarSaveId`s and try again: the server saves each only once. `409` with `calendarAlreadySaved` and the ids in `savedIntegrationIds` means it had worked. `409` with `calendarStale` means someone changed the post since: load it again and say so. `400` or `403` with `calendarRefused` means nothing was saved: show the reason. The other answers that mean nothing was saved: `401`, `402` and `406`, and with a single channel also `400`, `403`, `404` and `422`. Only after one of those, or after a success, make new ids. After an unknown answer the first save may still have worked, and some refusals come before the server looks for it. So on a second try only `calendarAlreadySaved`, `calendarStale` and `calendarRefused` settle it, and `savedIntegrationIds` can name some of the channels: send the others again with the ids they had. Everything else is unknown: say "We couldn't confirm it saved" and offer Try again, with the same ids and the same content. If that keeps failing, the owner can look in the queue and choose "It isn't there, save it again", which makes new ids.
 - "Post now" always asks first, and names the channels.
 - A post an AI assistant wrote can't be moved with `PUT /posts/:id/date` (`409`): it needs approving in the editor, with the whole text on screen.
 
