@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { unreleased } from './pages/professions.mjs';
 import { trades, hub, CHECKED } from './pages/trades.mjs';
-import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
+import { COMPANY, connectable as available, notYetLine, promises, platforms, updates } from './pages/company.mjs';
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
 import { calendar, monthOf, otherMonths } from './pages/calendar.mjs';
 import { businesses } from './pages/showcase.mjs';
@@ -43,7 +43,6 @@ const APP_PATH = '/app/';
 const PRIVACY_PATH = '/privacy/';
 const TERMS_PATH = '/terms/';
 const DELETION_PATH = '/data-deletion/';
-const available = platforms.filter(p => p.status === 'now' && !p.limitedAccess);
 const channelPaths = available.map(channelPath);
 // Self-service sign-up in the app. OURS (2026-12-22): only publish links to it once sign-up is open.
 const TRIAL_URL = 'https://app.kanosena.com/auth/trial';
@@ -1126,6 +1125,7 @@ function template(file, path) {
     .replace('<!-- phone -->', () => phone(monthOf(available, path === '/' ? undefined : 'roofers').posts))
     .replace('<!-- facts -->', () => promises.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
+    .replace('<!-- not yet -->', () => notYetLine(ACCOUNTS_PATH))
     .replace('<!-- coming -->', () => platforms.filter(p => p.wall && !available.includes(p)).map(p => `<li>${esc(p.name)}</li>`).join(''))
     .replace('<!-- face -->', () => `<img id="face" src="${showcasePosts[0].posts[0].photo}" width="840" height="600" alt="">`)
     .replace('<!-- industries -->', industryCards)

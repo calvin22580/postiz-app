@@ -14,6 +14,7 @@
 //   list price or the rate and run the build.
 // - British English, DD/MM/YYYY. Field text is plain (escaped by the build).
 import { BASICS_PATH, CALENDAR_PATH, SCHEDULE_PATH, answers, faq, hero, sourceList, steps, table } from './basics.mjs';
+import { list, notYet } from './company.mjs';
 
 export const COMPARE_CHECKED = '22/12/2026';
 export const FREE_PATH = BASICS_PATH + 'free-social-media-schedulers/';
@@ -136,7 +137,7 @@ function freePage(esc, { accountsPath, trialShort }) {
       <h2>When it’s worth paying</h2>
       <div class="say">
       <p>Pay when a limit costs you time every week. That might be topping up a queue, swapping between tools or having no one else able to help. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> shows what the paid plans cost in pounds.</p>
-      <p>Kanosena is a paid calendar for posts you write yourself. New accounts can only connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, Discord, Tumblr, and your own WordPress site or Listmonk server. LinkedIn, Google Business Profile, TikTok, X and the rest aren’t open to new accounts yet, so choose another tool if you need one now. See <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>Kanosena is a paid calendar for posts you write yourself. New accounts can only connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, Discord, Tumblr, and your own WordPress site or Listmonk server. ${list([...notYet, 'the rest'], 'conjunction')} aren’t open to new accounts yet, so choose another tool if you need one now. See <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p>Whichever you pick, the <a href="${CALENDAR_PATH}">UK social media calendar for 2027</a> is free to download and works alongside all of them.</p>
       </div>
     </div>
@@ -228,7 +229,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
     <div class="wrap split">
       <h2>When not to choose Kanosena</h2>
       <div class="say">
-      <p>We’re new and we do less than the bigger names. New Kanosena accounts can only connect Facebook Pages, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk. Pick another tool if you need LinkedIn, Google Business Profile, TikTok, X or YouTube today. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
+      <p>We’re new and we do less than the bigger names. New Kanosena accounts can only connect Facebook Pages, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk. Pick another tool if you need ${list(notYet)} today. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
       <p>If we do sound right, ${allPlans ? 'pick from four plans by how many channels you need.' : 'there’s one plan.'} ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>
     </div>

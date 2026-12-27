@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { STANDARD_CHANNELS, TIERS } from '../../autumn/catalogue';
+import { LOOKED_FOR, notYet, platforms } from './company.mjs';
 import { months } from './months.mjs';
 import { businesses, exampleWeeks } from './showcase.mjs';
 import { trades } from './trades.mjs';
@@ -63,6 +64,32 @@ it('has a complete static sample and limits new connections to supported account
   expect(accounts.querySelector('#earlier')?.textContent).toContain('New Kanosena accounts can’t connect these.');
   expect(accounts.querySelector('#now')?.textContent).toContain('Every new Kanosena account can connect these');
   expect(accounts.querySelector('#now')?.textContent).not.toMatch(/Available now|Check workspace/);
+});
+
+it('says beside each trial button which accounts can’t be connected yet', () => {
+  for (const name of LOOKED_FOR) expect(platforms.map((p) => p.name), name).toContain(name);
+  const line = `New accounts can’t connect ${notYet.slice(0, -1).join(', ')} or ${notYet.at(-1)}. See every account you can connect.`;
+  for (const [dir, near] of [['', '#pricing .plan > div'], ['start/facebook/', '#pricing .say'], ['start/google/', '#pricing .say']]) {
+    const block = page(dir).querySelector(near)!;
+    expect(block.querySelector('a[href^="https://app.kanosena.com/auth/trial"]'), dir).toBeTruthy();
+    expect(block.textContent, dir).toContain(line);
+    expect(block.querySelector('a[href="/connected-accounts/"]'), dir).toBeTruthy();
+  }
+  for (const guide of ['free-social-media-schedulers', 'hootsuite-and-buffer-alternatives']) {
+    for (const name of notYet) expect(page(`guides/${guide}/`).querySelector('.band')!.textContent, guide).toContain(name);
+  }
+  // no name new customers can connect
+  const open = Array.from(page().querySelectorAll('.networks li'), (el) => el.textContent!);
+  for (const name of notYet) expect(open.some((account) => account.startsWith(name)), name).toBe(false);
+});
+
+it('answers the free question in under 60 words, and links the free guide', () => {
+  const answer = (dir: string) => Array.from(page(dir).querySelectorAll('.faq details')).find((item) => item.textContent!.includes('do this for free'))!.querySelector('p')!;
+  for (const dir of ['', 'start/facebook/', 'start/google/']) {
+    expect(answer(dir).textContent, dir).toMatch(/^Yes, for one Page and one Instagram account planned a few weeks ahead/);
+    expect(answer(dir).textContent!.split(/\s+/).length, dir).toBeLessThan(60);
+  }
+  expect(answer('').querySelector('a')!.getAttribute('href')).toBe('/guides/schedule-facebook-and-instagram-posts/');
 });
 
 it('offers optional guidance without implying access or scheduling from chat', () => {

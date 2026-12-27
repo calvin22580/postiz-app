@@ -14,7 +14,7 @@
 // - The pages are not for search engines and nothing links to them.
 
 import { faq, hero, onePost, steps } from './basics.mjs';
-import { COMPANY } from './company.mjs';
+import { COMPANY, notYetLine } from './company.mjs';
 import { businesses } from './showcase.mjs';
 
 export const START_PATH = '/start/';
@@ -22,6 +22,7 @@ export const START_PATH = '/start/';
 const PASTE = ['Write or paste your posts', 'Choose Create Post and tick the accounts it’s for. Type your words or paste them in, then add a photo.'];
 const CONNECT = ['Connect your accounts', 'In Calendar, choose Add Channel. You sign in with Facebook itself, so we never see your password.'];
 const TIME = ['Pick the times', 'Check the preview, choose a day and time, then Schedule (on a phone, press Post first). You can change or cancel a post until it goes out.'];
+const FREE = 'Yes, for one Page and one Instagram account planned a few weeks ahead, with Meta’s own Business Suite. With Kanosena you can schedule months ahead, send one post to two or more Pages with different words on each, and set a post to repeat every week. If a post fails, we normally email you.';
 
 export const adverts = [
   {
@@ -30,7 +31,7 @@ export const adverts = [
     description: 'Write a week of Facebook and Instagram posts in one go, and Kanosena puts them out at the times you pick. For UK small businesses.',
     h1Html: 'Get next week’s posts <span class="hl">done today</span>',
     lede: 'Pick a few photos off your phone and write a line for each. Kanosena puts them on your Facebook Page and Instagram through the week, at the times you choose.',
-    steps: [CONNECT, PASTE, TIME],
+    steps: [CONNECT, PASTE, [TIME[0], `${TIME[1]} Something on every week? Set the post to repeat weekly until you stop it.`]],
     month: ['tradespeople', 'heating engineer'],
     examples: ['tradespeople', 'restaurants-and-cafes', 'hair-and-beauty-salons'],
   },
@@ -44,6 +45,9 @@ export const adverts = [
   },
   {
     slug: 'chatgpt',
+    // Its own words, kept apart from the shared ones while this page is rebuilt.
+    free: 'For Facebook and Instagram, yes, with Meta’s own Business Suite. Kanosena is for when you’d rather have one simple calendar, or you post in more places than those two.',
+    notYet: (path) => `New accounts can’t connect LinkedIn, TikTok, X or Google Business Profile. See <a href="${path}">every account you can connect</a>.`,
     title: 'Turn your post ideas into a planned week',
     description: 'Paste in the posts you’ve worked out, add your own photos and choose when each one goes out on Facebook and Instagram.',
     h1Html: 'You’ve got the ideas. <span class="hl">Now plan the week</span>',
@@ -109,7 +113,7 @@ ${advert.examples ? `
       <ul class="helps">
         <li><b>Yes, if you have a Facebook Page</b><span>Instagram works too, with a business or creator account linked to that Page. You can also connect Bluesky, Discord, Tumblr, and your own WordPress site or Listmonk server.</span></li>
         <li><b>Yes, if you write your own posts</b><span>You bring the words and the photos. Kanosena gets them out on time.</span></li>
-        <li><b>Not yet, if you need other accounts</b><span>New accounts can’t connect LinkedIn, TikTok, X or Google Business Profile. See <a href="${accountsPath}">every account you can connect</a>.</span></li>
+        <li><b>Not yet, if you need other accounts</b><span>${(advert.notYet ?? notYetLine)(accountsPath)}</span></li>
         <li><b>No, if you only have a personal profile</b><span>Kanosena can’t post to a personal Facebook profile or a group. A Page is free to set up.</span></li>
       </ul>
     </div>
@@ -126,7 +130,8 @@ ${advert.examples ? `
         <p><b>For ${trialDays} days:</b> schedule your own posts to your own accounts. Every new business can start one free trial.</p>
         <p><b>After that:</b> ${esc(trialExpiry[0].toLowerCase() + trialExpiry.slice(1))}</p>
         <p><b>Not for you?</b> Cancel within 14 days of your first payment and we refund it in full. We email you a reminder before that payment${allPlans ? ', and an earlier one too if you pay by the year. Each yearly renewal gets the same 14 days' : ''}. It’s all in our <a href="/terms/#fees">terms</a>.</p>
-        <p class="guide-link"><a class="btn" href="${trialUrl}">Start free trial</a></p>
+${advert.notYet ? '' : `        <p><b>Check your channels first.</b> ${notYetLine(accountsPath)}</p>
+`}        <p class="guide-link"><a class="btn" href="${trialUrl}">Start free trial</a></p>
         <p class="fine">${esc(trialShort)}</p>
         <p class="fine">Disabled channels still count towards ${allPlans ? 'your plan’s limit' : 'the 5'}. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:${COMPANY.email}">email us</a>.</p>
       </div>
@@ -134,7 +139,7 @@ ${advert.examples ? `
   </section>
 
   ${faq(esc, [
-    ['Can’t I do this for free?', 'For Facebook and Instagram, yes, with Meta’s own Business Suite. Kanosena is for when you’d rather have one simple calendar, or you post in more places than those two.'],
+    ['Can’t I do this for free?', advert.free ?? FREE],
     ['Will anything go out without me?', 'No. Only the posts you schedule go out, at the times you picked. You can change or cancel each one until then.'],
     ['What if a post doesn’t go out?', 'If a post fails, or we can’t confirm it went out, we normally email you and leave a note in Kanosena.'],
     ['Who runs Kanosena?', `${COMPANY.legalName}, a company registered in England and Wales, number ${COMPANY.number}. We’re small and new. Email ${COMPANY.email} and we’ll help.`],

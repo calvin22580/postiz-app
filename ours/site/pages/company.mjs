@@ -217,6 +217,16 @@ export const platforms = [
   },
 ];
 
+// The accounts a new customer can connect today.
+export const connectable = platforms.filter((p) => p.status === 'now' && !p.limitedAccess);
+
+// The names people look for before they sign up. Each leaves these sentences by
+// itself once new customers can connect it.
+export const LOOKED_FOR = ['LinkedIn Pages', 'TikTok', 'YouTube', 'Pinterest', 'Threads', 'X', 'Google Business Profile'];
+export const notYet = LOOKED_FOR.filter((name) => !connectable.some((p) => p.name === name)).map((name) => name.replace(' Pages', ''));
+export const list = (names, type = 'disjunction') => new Intl.ListFormat('en-GB', { type }).format(names);
+export const notYetLine = (accountsPath) => `New accounts can’t connect ${list(notYet)}. See <a href="${accountsPath}">every account you can connect</a>.`;
+
 // Updates, newest first. Only things that have happened. date is DD/MM/YYYY,
 // iso the same date as YYYY-MM-DD.
 export const updates = [

@@ -188,6 +188,10 @@ Facebook's logo is the white f in a blue circle, never the f on a square.
 Pinterest's is its red circle, and needs a call to action beside it. Tumblr asks
 for the sentence about its API on `/connected-accounts/`.
 
+The names beside the trial buttons and in the comparison guides (“New accounts can’t
+connect …”) come from `LOOKED_FOR` in `company.mjs`, and each goes once new customers
+can connect it. `/start/chatgpt/` has its own words.
+
 For newly available channels, set the `icon` in `pages/company.mjs` and
 add its logo, 160 pixels square, to `public/platforms/large/`. The small ones in
 `public/platforms/` are for the legal pages only. Add the guide in `pages/channels.mjs`. Where
