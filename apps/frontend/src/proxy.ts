@@ -19,6 +19,7 @@ acceptLanguage.languages(languages);
 // This function can be marked `async` if using `await` inside
 export async function proxy(request: NextRequest) {
   const nextUrl = request.nextUrl;
+  if (nextUrl.pathname.startsWith('/l/')) return NextResponse.next(); // OURS (2026-12-27): a business's public link page is for everyone, and sets no cookie
   // the mobile app's ?loggedAuth= only signs in its /provider/ pages, which
   // are let through below
   const authCookie = request.cookies.get('auth') || request.headers.get('auth');

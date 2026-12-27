@@ -1613,6 +1613,40 @@ per business.
 API: `GET /ours/search`, `POST /ours/search/suggest`, `POST /ours/search/track`
 (`{ ids }`), `POST /ours/search/add` (`{ keyword }`), `DELETE /ours/search/:id`.
 
+## Link page (off by default)
+
+One public page per business, for the single link an Instagram or TikTok bio
+allows: `FRONTEND_URL/l/<name>`. Phone, WhatsApp, email, up to ten buttons and
+the latest pictures sent from one channel, in the brand kit's colour and logo.
+Screen: "Link page" in the menu. Code:
+`libraries/nestjs-libraries/src/ours/link-page/`,
+`apps/backend/src/ours/link.page.controller.ts`,
+`apps/frontend/src/ours/link-page/`, `apps/frontend/src/app/(links)/`.
+
+- Nothing is online until an owner or admin presses "Put my page online". The
+  form starts from what the business profile already says and saves none of it
+  by itself. A member can look but not change it.
+- The address can't change once the page has been online, because it may be
+  printed or in a bio. Names we use ourselves can't be taken (`isReservedName`).
+- Putting it online and changing it need an active plan. Taking it down never
+  does, and a page that is online stays online when a plan ends.
+- A visitor gets the page's own words, links and post pictures, and nothing
+  else about the business. Visits aren't counted, no cookie is set, and search
+  engines are asked to leave the pages out.
+- Posts shown are published ones with a picture and a link to the post, from
+  the chosen channel only. Disconnecting the channel takes them off the page.
+- Every page has "Report this page", which writes to support. To look at a
+  reported page: `DATABASE_URL="…" node ours/scripts/link-page.mjs <name>`; add
+  `--off` to take it down for good, or `--on` to give it back.
+- The page is erased with the business's account (`ours_link_page`).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_LINK_PAGE` | off | `true`, on the backend and the frontend server, turns the screen, the API and every public page on. Turning it off takes every page down. |
+
+Browser test: `E2E_LINK_PAGE=on pnpm exec playwright test link-page`, with the
+stack started with `OURS_LINK_PAGE=true`.
+
 ## Guided first week (off by default)
 
 Takes a new owner from sign-up to a first published post: five steps at
@@ -1627,7 +1661,7 @@ Upstream only marks a deleted account's organisation and a disconnected
 channel as deleted. Ours then erases the data, so the data deletion page is true:
 
 - **Account deleted** (Settings > Global Settings > Delete Account): our
-  business profile, captions, weeks, brand kit, UK date choices, post
+  business profile, captions, weeks, brand kit, link page, UK date choices, post
   results, owner signals and first-week progress and answers are deleted; upstream's post text, comments, signatures, sets,
   webhooks, auto-post feeds, plugs, error logs and notifications are deleted or
   emptied; uploaded files and approved graphics are removed from storage; stored

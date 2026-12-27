@@ -1,0 +1,65 @@
+// OURS (2026-12-27): the link page, under /ours/link-page. The organisation
+// always comes from the signed-in session. Everything answers 404 unless
+// OURS_LINK_PAGE=true, except the status, which says it is off.
+import { Body, Controller, Get, Param, Put, Query, Res } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
+import { Organization } from '@prisma/client';
+import { Response } from 'express';
+import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
+import { LinkPageDto } from '@gitroom/nestjs-libraries/ours/link-page/dtos/link.page.dto';
+import { LinkPageService } from '@gitroom/nestjs-libraries/ours/link-page/link.page.service';
+
+// The signed-in user's role in this organisation is users[0], as in
+// plan.controller.ts. The page speaks for the business, so someone with the
+// User role sees it but can't change it.
+const canChange = (org: Organization) =>
+  // @ts-ignore
+  ['SUPERADMIN', 'ADMIN'].includes(org?.users?.[0]?.role);
+
+@ApiTags('Link page')
+@Controller('/ours/link-page')
+export class LinkPageController {
+  constructor(private _linkPageService: LinkPageService) {}
+
+  @Get('/status')
+  status() {
+    return this._linkPageService.status();
+  }
+
+  @Get('/')
+  overview(@GetOrgFromRequest() org: Organization) {
+    return this._linkPageService.overview(org.id, canChange(org));
+  }
+
+  @Get('/posts')
+  posts(@GetOrgFromRequest() org: Organization, @Query('channel') channel?: string) {
+    return this._linkPageService.posts(org.id, channel ? String(channel) : null);
+  }
+
+  @Put('/')
+  save(@GetOrgFromRequest() org: Organization, @Body() body: LinkPageDto) {
+    return this._linkPageService.save(org.id, canChange(org), body);
+  }
+}
+
+// No sign-in: what anyone who opens the page's address gets. Nothing about
+// them is kept.
+@ApiTags('Link page')
+@Controller('/ours/l')
+export class PublicLinkPageController {
+  constructor(private _linkPageService: LinkPageService) {}
+
+  @Get('/:name')
+  visit(@Param('name') name: string) {
+    return this._linkPageService.visit(name);
+  }
+
+  @Get('/:name/logo')
+  async logo(@Param('name') name: string, @Res() res: Response) {
+    const png = await this._linkPageService.logo(name);
+    res.setHeader('Content-Type', 'image/png');
+    // its address changes with the logo
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send(png);
+  }
+}
