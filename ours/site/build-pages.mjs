@@ -60,6 +60,7 @@ const lastModified = (path) => ({
   [ACCOUNTS_PATH]: '2026-12-29',
   [UPDATES_PATH]: '2026-12-29',
   ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-27'])),
+  [`${HUB_PATH}dental-practices/`]: '2026-12-29',
   [AI_PATH]: '2026-12-27',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-27'])),
   [HUB_PATH]: '2026-12-27',

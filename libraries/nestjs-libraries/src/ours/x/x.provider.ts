@@ -35,8 +35,8 @@ export class OursXProvider extends XProvider {
     monthly: X_POSTS_A_MONTH,
     // X's own reading of what is a link: "kanosena.com" is one, with or
     // without https://, and an email address isn't. Its list of endings is
-    // older than some (.spa), so a full address is always one.
-    refuses: (text) => (/https?:\/\/\S/i.test(text) || twitter.extractUrls(text).length ? X_LINK_MESSAGE : undefined),
+    // older than some (.spa), so a full address, or one with www., is always one.
+    refuses: (text) => (/(https?:\/\/|(?<![\w@])www\.)\S/i.test(text) || twitter.extractUrls(text).length ? X_LINK_MESSAGE : undefined),
     wording: ({ body }) => (body && JSON.parse(String(body)).text) || '',
   };
 

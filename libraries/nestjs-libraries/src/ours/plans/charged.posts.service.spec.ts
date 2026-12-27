@@ -23,7 +23,7 @@ const service = new ChargedPostsService(
   } as any
 );
 const row = (id: string, date: string, extra: Row = {}) => ({
-  id, parentPostId: null as string | null, group: id, integrationId: 'x-1', state: 'QUEUE', publishDate: new Date(date), intervalInDays: null as number | null, ...extra,
+  id, parentPostId: null as string | null, group: id, integrationId: 'x-1', state: 'QUEUE', publishDate: new Date(date), updatedAt: new Date(date), intervalInDays: null as number | null, ...extra,
 });
 const rows = (count: number, date: string) => Array.from({ length: count }, (_, i) => row(`${date}-${i}`, date));
 const post = (date: string, extra: Partial<Wanted> = {}): Wanted => ({ integrationId: 'x-1', date, texts: ['Hello'], ...extra });
@@ -104,6 +104,15 @@ describe('the month', () => {
     expect(await check(post('2027-01-20T09:00:00', { texts: ['Hello', 'One', 'Two'] }))).toBe(full('January', 'February'));
   });
 
+  it('forgets replies that never followed a post from days ago', async () => {
+    waiting = [
+      row('live', '2027-01-12T09:00:00Z', { state: 'PUBLISHED' }),
+      row('stuck', '2027-01-12T09:00:00Z', { group: 'live', parentPostId: 'live' }),
+      ...rows(4, '2027-01-20T09:00:00Z'),
+    ];
+    expect(await check(post('2027-01-21T09:00:00'))).toBe('fine');
+  });
+
   it('counts a thread that was dragged in the month of its first post', async () => {
     waiting = [row('mine', '2027-02-20T09:00:00Z'), row('reply', '2027-01-20T09:00:00Z', { group: 'mine', parentPostId: 'mine' })];
     expect(await check(post('2027-02-21T09:00:00', { texts: ['1', '2', '3'] }))).toBe('fine');
@@ -140,6 +149,34 @@ describe('the month', () => {
     expect(await check(post('2027-01-30T09:00:00', { texts: ['Hello', 'A reply'] }))).toBe(full('January', 'February'));
     expect(await check(post('2027-02-02T09:00:00', { texts: ['Hello', 'A reply'] }))).toBe(full('February', 'March'));
   });
+
+  it('counts a repeating post on after a date that failed, until it has stopped', async () => {
+    const failed = { state: 'ERROR', intervalInDays: 7 };
+    // 22 and 29 January are left
+    waiting = [row('weekly', '2027-01-01T09:00:00Z', { ...failed, updatedAt: new Date('2027-01-08T09:01:00Z') }), ...rows(3, '2027-01-20T09:00:00Z')];
+    expect(await check(post('2027-01-30T09:00:00'))).toBe(full('January', 'February'));
+    waiting[0].updatedAt = new Date('2027-01-06T09:01:00Z');
+    expect(await check(post('2027-01-30T09:00:00'))).toBe('fine');
+  });
+
+  it('holds a failed repeating post to the month when it is scheduled again, not when it is only changed', async () => {
+    waiting = [row('weekly', '2027-01-01T09:00:00Z', { state: 'ERROR', intervalInDays: 7, updatedAt: new Date('2027-01-08T09:01:00Z') })];
+    sent['2027-01'] = 5;
+    expect(await check(post('2027-01-20T09:00:00', { id: 'weekly', every: 7 }))).toBe(full('January', 'February'));
+    expect(await check(post('2027-01-01T09:00:00', { id: 'weekly', every: 7, again: true }))).toBe('fine');
+    // stopped a week ago: a change sends nothing
+    waiting[0].updatedAt = new Date('2027-01-06T09:01:00Z');
+    expect(await check(post('2027-01-01T09:00:00', { id: 'weekly', every: 7, again: true }))).toBe('fine');
+  });
+
+  it('lets a repeating post that has gone out be changed, whatever is left', async () => {
+    waiting = [row('weekly', '2027-01-01T09:00:00Z', { state: 'PUBLISHED', intervalInDays: 7 })];
+    sent['2027-01'] = 5;
+    const change = { id: 'weekly', every: 7, again: true };
+    expect(await check(post('2027-01-01T09:00:00', change))).toBe('fine');
+    expect(await check(post('2027-01-01T09:00:00', { ...change, texts: ['See shop.com'] }))).toBe(LINK);
+    expect(await check(post('2027-01-01T09:00:00', { ...change, texts: ['Hello', 'A reply'] }))).toBe(full('January', 'February'));
+  });
 });
 
 describe('the calendar', () => {
@@ -166,7 +203,7 @@ describe('the calendar', () => {
     const one = calendar();
     await expect(one.service.createPost('org', body(type, { inter: 7 }))).rejects.toBe(refusal);
     expect(one.charged.check).toHaveBeenCalledWith('org', [{
-      integrationId: 'x-1', id: 'a', texts: ['Hello', 'A reply'], every: 7,
+      integrationId: 'x-1', id: 'a', texts: ['Hello', 'A reply'], every: 7, again: false,
       date: type === 'now' ? new Date('2027-01-15T10:00:00Z') : '2027-01-20T09:00:00',
     }]);
     expect(one.plans.claim).not.toHaveBeenCalled();
@@ -175,6 +212,27 @@ describe('the calendar', () => {
 
   it('leaves drafts alone', async () => {
     expect(await calendar().service.createPost('org', body('draft'))).toBe('created');
+    const draft = calendar([row('a', '2027-01-20T09:00:00Z', { state: 'DRAFT' })]);
+    expect(await draft.service.createPost('org', body('update', { inter: 7 }))).toBe('created');
+  });
+
+  it('asks about changed words of a post that is out only when it was already repeating', async () => {
+    const once = calendar([row('a', '2027-01-10T09:00:00Z', { state: 'PUBLISHED' })]);
+    expect(await once.service.createPost('org', body('update'))).toBe('created');
+    // an update starts nothing, so a repeat added to it now sends nothing more
+    expect(await once.service.createPost('org', body('update', { inter: 7 }))).toBe('created');
+    const one = calendar([row('a', '2027-01-10T09:00:00Z', { state: 'PUBLISHED', intervalInDays: 7 })]);
+    await expect(one.service.createPost('org', body('update', { inter: 7 }))).rejects.toBe(refusal);
+    expect(one.charged.check).toHaveBeenLastCalledWith('org', [expect.objectContaining({ id: 'a', every: 7, again: true })]);
+  });
+
+  it('tells a retry that its first copy was saved, not that the month is full', async () => {
+    const one = calendar();
+    const saved = new Error('already saved');
+    one.store.assertUnsaved.mockResolvedValueOnce(undefined).mockRejectedValueOnce(saved);
+    const again = body('schedule');
+    again.posts[0].calendarSaveId = '2f0c2a52-6d1e-4f0f-8a53-0a3f3f1c9d11';
+    await expect(one.service.createPost('org', again)).rejects.toBe(saved);
   });
 
   it('asks when a post is dragged to another date, and not for a draft', async () => {

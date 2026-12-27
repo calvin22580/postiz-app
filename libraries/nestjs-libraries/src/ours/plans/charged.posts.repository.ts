@@ -31,7 +31,9 @@ export class ChargedPostsRepository {
     });
     return this._db.model.post.findMany({
       where: { ...where, group: { in: found.map(({ group }) => group) } },
-      select: { id: true, parentPostId: true, group: true, integrationId: true, state: true, publishDate: true, intervalInDays: true },
+      select: {
+        id: true, parentPostId: true, group: true, integrationId: true, state: true, publishDate: true, intervalInDays: true, updatedAt: true,
+      },
     });
   }
 }

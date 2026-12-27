@@ -102,13 +102,23 @@ export class CalendarService {
     const pending = new Map<Post, UsageTicket>();
     // After the retry and stale-edit checks, before any reservation or write.
     assertFailedRetryChosen(body, existing);
-    await this._charged?.check(orgId, body.posts.filter((post) => {
+    // An update leaves a post that is out, or a draft, as it is. One that is
+    // out and was already repeating goes out again with the new words.
+    const kept = (post: Post) => {
       const root = existing.get(rootId(post));
-      return body.type !== 'draft' && !(body.type === 'update' && root && root.state !== 'QUEUE');
-    }).map((post) => ({
+      return body.type === 'update' && root && root.state !== 'QUEUE' ? root : undefined;
+    };
+    const again = (post: Post) => !!body.inter && !!kept(post)?.intervalInDays && kept(post).state !== 'DRAFT';
+    await this._charged?.check(orgId, body.posts.filter((post) =>
+      body.type !== 'draft' && (!kept(post) || again(post))
+    ).map((post) => ({
       integrationId: post.integration.id, id: rootId(post), texts: post.value.map((part) => part.content),
-      date: body.type === 'now' ? new Date() : post.date || body.date, every: body.inter ? +body.inter : null,
-    })));
+      date: body.type === 'now' ? new Date() : post.date || body.date, every: body.inter ? +body.inter : null, again: again(post),
+    }))).catch(async (error) => {
+      // A retry may have waited for its own first copy, which is saved by now.
+      if (requested.length) await this._calendar.assertUnsaved(orgId, requested);
+      throw error;
+    });
     try {
       // Reserve the entire request before starting any channel's workflow.
       for (const post of body.posts) {

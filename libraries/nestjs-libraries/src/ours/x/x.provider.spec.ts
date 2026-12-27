@@ -68,8 +68,8 @@ it('keeps upstream’s rule for which request publishes', () => {
 });
 
 it.each([
-  ['See https://kanosena.com/guides', true], ['See kanosena.com', true], ['Book at salon.london', true], ['bit.ly/abc', true], ['See https://glow.spa/book', true],
-  ['Email hello@shop.co.uk', false], ['Open 9.30am to 5pm, £4.50 each', false], ['With @bakery and #bread', false],
+  ['See https://kanosena.com/guides', true], ['See kanosena.com', true], ['Book at salon.london', true], ['bit.ly/abc', true], ['See https://glow.spa/book', true], ['See www.glow.spa', true],
+  ['Email hello@shop.co.uk', false], ['Email hello@www.shop.co.uk', false], ['Open 9.30am to 5pm, £4.50 each', false], ['With @bakery and #bread', false],
 ])('reads "%s" as X does', (text, link) => {
   expect(provider.sending.refuses!(text)).toBe(link ? X_LINK_MESSAGE : undefined);
 });

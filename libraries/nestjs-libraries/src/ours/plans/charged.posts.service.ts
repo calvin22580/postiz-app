@@ -19,6 +19,8 @@ export type Wanted = {
   integrationId: string; date: string | Date; texts: string[];
   // the stored post it replaces, or moves: a drag names it without its replies
   id?: string; moved?: boolean; every?: number | null;
+  // it repeats and has gone out already, so only its later dates are left
+  again?: boolean;
 };
 type Stored = Awaited<ReturnType<ChargedPostsRepository['threads']>>;
 type Dated = { date: string | Date; every?: number | null; again?: boolean };
@@ -42,17 +44,25 @@ function times({ date, every, again }: Dated, month: string, now = dayjs.utc()) 
   return count;
 }
 
+const rootOf = (thread?: Stored) => thread?.find((row) => !row.parentPostId);
+
+// A repeating post goes out again after one that failed, until it has failed
+// too often. Then nothing writes to it any more.
+const stopped = (root: Stored[number]) => root.state === 'ERROR' &&
+  dayjs.utc(root.updatedAt).add((root.intervalInDays || 0) + 1, 'day').isBefore(dayjs.utc());
+
 // What a stored thread still sends in this month.
 function left(thread: Stored, month: string) {
-  const root = thread.find((row) => !row.parentPostId);
-  // The replies of a post that failed stay in the queue, and don't go out.
-  if (!root || !['QUEUE', 'PUBLISHED'].includes(root.state)) return 0;
-  const every = root.intervalInDays;
-  if (root.state === 'QUEUE' || every) {
-    return thread.length * times({ date: root.publishDate, every, again: root.state === 'PUBLISHED' }, month);
+  const root = rootOf(thread);
+  if (!root || !['QUEUE', 'PUBLISHED', 'ERROR'].includes(root.state)) return 0;
+  const { publishDate: date, intervalInDays: every, state } = root;
+  if (state === 'QUEUE' || (every && !stopped(root))) {
+    return thread.length * times({ date, every, again: state !== 'QUEUE' }, month);
   }
-  // Under a post that is out, the replies still waiting follow within hours.
-  return month === chargedMonth() ? thread.filter((row) => row.state === 'QUEUE').length : 0;
+  // Under a post that is out, the replies still waiting usually follow within
+  // hours. Those of one that failed stay in the queue, and don't go out.
+  const recent = state === 'PUBLISHED' && dayjs.utc(date).add(2, 'day').isAfter(dayjs.utc());
+  return recent && month === chargedMonth() ? thread.filter((row) => row.state === 'QUEUE').length : 0;
 }
 
 @Injectable()
@@ -93,11 +103,17 @@ export class ChargedPostsService {
     const months = new Set(posts.map(({ date }) => chargedMonth(dayjs.utc(date).isBefore(now) ? now : date)));
     for (const month of months) {
       const count = (some: Stored[]) => some.reduce((sum, thread) => sum + left(thread, month), 0);
-      const asked = posts.reduce((sum, post) => sum + times(post, month) * (
-        (post.moved && threads.find((thread) => replaces(thread, post))?.length) || post.texts.length
-      ), 0);
-      // a change that asks for no more than it already had is always fine
-      if (asked <= count(replaced)) continue;
+      const asked = posts.reduce((sum, post) => {
+        const thread = threads.find((one) => replaces(one, post));
+        const root = rootOf(thread);
+        if (post.again && root && stopped(root)) return sum;
+        return sum + times(post, month) * ((post.moved && thread?.length) || post.texts.length);
+      }, 0);
+      // A change that asks for no more than it already had is always fine. One
+      // that failed and is scheduled again asks anew.
+      const had = replaced.filter((thread) =>
+        rootOf(thread)?.state !== 'ERROR' || posts.some((post) => post.again && replaces(thread, post)));
+      if (asked <= count(had)) continue;
       const sent = await this._repository.sent(chargedPlace(orgId, identifier, month));
       if (sent + count(others) + asked > monthly) throw this.refusal(monthFull(identifier, monthly, month));
     }
