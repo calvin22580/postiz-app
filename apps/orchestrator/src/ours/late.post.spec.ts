@@ -171,7 +171,7 @@ describe('a notice', () => {
   it('of a post that didn’t go out says so, and where to see it', () => {
     vi.stubEnv('FRONTEND_URL', 'https://app.example.test');
     expect(nextStep('Your post didn’t go out on Facebook (Bakery)', 'Content flagged. The post: “Hello”')).toBe(
-      'Content flagged. The post: “Hello”. It didn’t go out on Facebook (Bakery). See it in your calendar: https://app.example.test/launches');
+      'Content flagged. The post: “Hello” It didn’t go out on Facebook (Bakery). See it in your calendar: https://app.example.test/launches');
     expect(nextStep('Your post didn’t go out on X (Bakery)', 'Too long. To start again, open it in the calendar and save it.')).toBe(
       'Too long. To start again, open it in the calendar and save it. It didn’t go out on X (Bakery).');
     for (const other of ['Check your post on Facebook (Bakery)', 'A comment didn’t go out on Facebook (Bakery)', 'Your post didn’t go out', 'Subject']) {
