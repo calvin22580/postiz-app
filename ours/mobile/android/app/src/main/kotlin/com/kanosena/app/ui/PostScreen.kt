@@ -47,7 +47,7 @@ fun PostGroup.row(model: AppModel, error: String?) = PostRow(
 
 /** Exactly how it reads: every part of it, with whole pictures. */
 @Composable
-fun WholePost(post: PostGroup, model: AppModel, onPictureMissing: () -> Unit = {}, onPlay: (Media) -> Unit) {
+fun WholePost(post: PostGroup, model: AppModel, onPicture: (Media, Boolean) -> Unit = { _, _ -> }, onPlay: (Media) -> Unit) {
     val channel = post.first.integration
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -61,7 +61,7 @@ fun WholePost(post: PostGroup, model: AppModel, onPictureMissing: () -> Unit = {
             if (i > 0) Text(Words.THEN, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelMedium, color = colours.muted)
             val words = readable(part.content).trim()
             if (words.isNotEmpty()) SelectionContainer { Text(words, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge) }
-            if (part.media.isNotEmpty()) Pictures(part.media, onPlay, Modifier.padding(top = 12.dp), onPictureMissing)
+            if (part.media.isNotEmpty()) Pictures(part.media, onPlay, Modifier.padding(top = 12.dp), onPicture)
         }
         if (model.isTest(channel?.providerIdentifier.orEmpty())) TestLabel(Modifier.padding(top = 12.dp))
     }

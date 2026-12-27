@@ -17,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -34,6 +35,7 @@ import com.kanosena.app.core.Saved
 import com.kanosena.app.core.Words
 import com.kanosena.app.core.sameAgain
 import java.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** One waiting post at a time, with all of it on screen before the owner can say yes. */
@@ -69,20 +71,34 @@ fun ApproveScreen(model: AppModel, first: String?) {
 private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onGone: () -> Unit) {
     var post by remember { mutableStateOf<PostGroup?>(null) }
     var problem by remember { mutableStateOf<Problem?>(null) }
+    var pictures by remember { mutableStateOf(0) }
     var again by remember { mutableStateOf(0) }
     var picking by remember { mutableStateOf(false) }
     var asking by remember { mutableStateOf(false) }
     var website by remember { mutableStateOf(false) }
     var wrong by remember { mutableStateOf<String?>(null) }
     var playing by remember { mutableStateOf<Media?>(null) }
-    var pictureMissing by remember { mutableStateOf(false) }
+    var changed by remember { mutableStateOf(false) }
+    // the next post never appears under a finger that is still pressing
+    var settled by remember { mutableStateOf(false) }
+    // which pictures are really on screen: true, or false when one didn't load
+    val shown = remember { mutableStateMapOf<String, Boolean>() }
     var at by remember { mutableStateOf<Instant?>(null) }
     val context = LocalContext.current
     LaunchedEffect(group, again) {
         try {
             problem = null
-            pictureMissing = false
-            post = model.load(group).also { at = at ?: it.first.at }
+            val before = post
+            val latest = model.load(group)
+            // it was changed while they were reading: they say so before they can say yes
+            if (before != null && before.version != latest.version) changed = true
+            if (before?.version != latest.version) {
+                post = latest
+                at = latest.first.at
+                settled = false
+                delay(800)
+            }
+            settled = true
         } catch (it: Problem) {
             problem = it
             if (it is Problem.SignedOut || it is Problem.NotYours) model.failed(it)
@@ -90,6 +106,7 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
     }
     val loaded = post
     val time = at
+    val needed = loaded?.posts.orEmpty().flatMap { it.media }.filterNot { it.isVideo }
     Column {
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -98,8 +115,8 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
             Column(Modifier.readingWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (loaded == null || time == null) problem?.let { Trouble(it) { again++ } } ?: Loading(1)
                 else {
-                    WholePost(loaded, model, { pictureMissing = true }) { playing = it }
-                    if (pictureMissing) Note(Words.NO_PICTURE, danger = true) { SoftButton(Words.AGAIN, Modifier.padding(top = 10.dp)) { post = null; again++ } }
+                    key(pictures) { WholePost(loaded, model, { item, there -> shown[item.path] = there }) { playing = it } }
+                    if (needed.any { shown[it.path] == false }) Note(Words.NO_PICTURE, danger = true) { SoftButton(Words.AGAIN, Modifier.padding(top = 10.dp)) { shown.clear(); pictures++ } }
                     Card {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
@@ -109,6 +126,7 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
                             TextButton({ picking = true }) { Text(Words.CHANGE_TIME) }
                         }
                     }
+                    if (changed) Note(Words.CHANGED_HERE) { SoftButton(Words.SEEN, Modifier.padding(top = 10.dp)) { changed = false } }
                     wrong?.let { Note(it, danger = true) }
                 }
             }
@@ -118,14 +136,14 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SoftButton(Words.EDIT, Modifier.weight(1f), Icons.Draft, enabled = !model.saving) { if (!model.edit(loaded)) website = true }
-                    MainButton(Words.APPROVE, Modifier.weight(1f), Icons.Check, enabled = time > now && !pictureMissing, busy = model.saving) {
+                    MainButton(Words.APPROVE, Modifier.weight(1f), Icons.Check, enabled = time > now && needed.all { shown[it.path] == true } && !changed && settled, busy = model.saving) {
                         val business = model.opened?.business?.id ?: return@MainButton
                         val same = sameAgain(loaded, business)?.copy(at = time.toEpochMilli()) ?: return@MainButton
                         wrong = null
                         model.save(same, SaveAs.SCHEDULE) { result ->
                             when (result) {
                                 Saved.Yes -> onGone()
-                                is Saved.No -> if (result.changed) { model.said = Words.CHANGED_HERE; post = null; again++ } else wrong = result.reason ?: Words.NOT_SAVED
+                                is Saved.No -> if (result.changed) again++ else wrong = result.reason ?: Words.NOT_SAVED
                                 is Saved.Unsure -> onGone()
                             }
                         }

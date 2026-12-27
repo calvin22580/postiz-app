@@ -280,7 +280,7 @@ fun <T> Stale(board: Board<T>, model: AppModel, now: Instant, onAgain: () -> Uni
 }
 
 @Composable
-fun Pictures(media: List<Media>, onPlay: (Media) -> Unit, modifier: Modifier = Modifier, onMissing: () -> Unit = {}) {
+fun Pictures(media: List<Media>, onPlay: (Media) -> Unit, modifier: Modifier = Modifier, onPicture: (Media, Boolean) -> Unit = { _, _ -> }) {
     val one: @Composable (Media, Modifier) -> Unit = { item, inside ->
         Box(
             inside.clip(RoundedCornerShape(16.dp)).background(colours.line)
@@ -293,7 +293,7 @@ fun Pictures(media: List<Media>, onPlay: (Media) -> Unit, modifier: Modifier = M
                     Icons.Play, if (item.thumbnail == null) item.alt ?: Words.VIDEO else null,
                     Modifier.size(56.dp).clip(CircleShape).background(Color(0xCC121212)).padding(14.dp), tint = Color.White,
                 )
-            } else AsyncImage(item.path, item.alt ?: Words.PHOTO, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth, onError = { onMissing() })
+            } else AsyncImage(item.path, item.alt ?: Words.PHOTO, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth, onSuccess = { onPicture(item, true) }, onError = { onPicture(item, false) })
         }
     }
     // whole pictures, one under the other: nothing about a post is hidden

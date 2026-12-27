@@ -386,6 +386,7 @@ object Words {
     const val NOT_THIS_TEXT = "It won't go out, and you can't undo this."
     const val LATER = "Decide later"
     const val CHANGED_HERE = "This post has just changed. Here is the latest version."
+    const val SEEN = "I've read it"
     const val ALL_ANSWERED = "All done"
     const val ALL_ANSWERED_TEXT = "Nothing is waiting for your yes."
 
