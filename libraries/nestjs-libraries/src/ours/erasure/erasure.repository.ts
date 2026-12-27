@@ -222,11 +222,13 @@ export class ErasureRepository {
   }
 
   // Which of these stored files another organisation still points at, so
-  // erasing one organisation never removes a file someone else uses. Storage
-  // deletes by file name, so a file counts as used when another organisation
-  // has any address ending in the same name (the bucket's older address
-  // included). Only the matching paths come back, nothing else from those rows.
-  async filesUsedElsewhere(orgId: string, paths: string[]) {
+  // erasing one organisation never removes a file someone else uses. Without
+  // an organisation: those that anyone still points at. Storage deletes by file
+  // name, so a file counts as used when a row has any address ending in the
+  // same name (the bucket's older address included). A post can name a file
+  // that isn't in its own media library, so posts are looked through too. Only
+  // the matching paths come back, nothing else from those rows.
+  async filesUsedElsewhere(orgId: string | undefined, paths: string[]) {
     // An address without a file name can't be checked, so it counts as used.
     const used = new Set<string>(paths.filter((path) => !storedFileName(path)));
     const names = [...new Set(paths.map(storedFileName).filter((name) => !!name))];
@@ -235,8 +237,8 @@ export class ErasureRepository {
       const batch = names.slice(i, i + 100);
       const endings = (column: string) =>
         batch.map((name) => ({ [column]: { endsWith: '/' + name } }));
-      const other = { not: orgId };
-      const [media, drafts, clippings, clips, channels] = await Promise.all([
+      const other = orgId ? { not: orgId } : undefined;
+      const [media, drafts, clippings, clips, channels, photos, posts] = await Promise.all([
         this._upstream.model.media.findMany({
           where: { organizationId: other, OR: [...endings('path'), ...endings('thumbnail')] },
           select: { path: true, thumbnail: true },
@@ -257,6 +259,18 @@ export class ErasureRepository {
           where: { organizationId: other, OR: endings('picture') },
           select: { picture: true },
         }),
+        this._ours.model.oursPhoto.findMany({
+          where: { organizationId: other, OR: [...endings('originalPath'), ...endings('editedPath')] },
+          select: { originalPath: true, editedPath: true },
+        }),
+        this._upstream.model.post.findMany({
+          where: {
+            organizationId: other,
+            deletedAt: null,
+            OR: batch.flatMap((name) => [{ image: { contains: '/' + name } }, { settings: { contains: '/' + name } }]),
+          },
+          select: { image: true, settings: true },
+        }),
       ]);
       for (const path of [
         ...media.flatMap((item) => [item.path, item.thumbnail]),
@@ -264,8 +278,14 @@ export class ErasureRepository {
         ...clippings.map((clipping) => clipping.thumbnail),
         ...clips.flatMap((clip) => [clip.path, clip.thumbnail]),
         ...channels.map((channel) => channel.picture),
+        ...photos.flatMap((photo) => [photo.originalPath, photo.editedPath]),
       ]) {
         if (path) found.add(storedFileName(path));
+      }
+      for (const { image, settings } of posts) {
+        for (const name of batch) {
+          if (image?.includes('/' + name) || settings?.includes('/' + name)) found.add(name);
+        }
       }
     }
     for (const path of paths) {
@@ -285,7 +305,7 @@ export class ErasureRepository {
   // Copies of one login's channel can show the same stored picture, and a
   // Slack bot picture is chosen from the media library, so the file stays
   // while anything else in the organisation uses it.
-  async pictureInUse(orgId: string, channelId: string | undefined, picture: string) {
+  async pictureInUse(orgId: string, channelId: string, picture: string) {
     const [channel, media] = await Promise.all([
       this._upstream.model.integration.findFirst({
         where: { organizationId: orgId, picture, id: { not: channelId } },

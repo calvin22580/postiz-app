@@ -24,6 +24,7 @@ const onThisMachine = (value?: string) => {
 
 describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on PostgreSQL', () => {
   const org = randomUUID();
+  const other = randomUUID();
   const before = { ...process.env };
   let folder: string;
   let db: PrismaClient;
@@ -49,8 +50,12 @@ describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on Postg
 
   afterAll(async () => {
     await db.oursFileRemoval.deleteMany({ where: { organizationId: org } });
-    await db.media.deleteMany({ where: { organizationId: org } });
-    await db.organization.deleteMany({ where: { id: org } });
+    const both = { organizationId: { in: [org, other] } };
+    await db.media.deleteMany({ where: both });
+    await db.oursPhoto.deleteMany({ where: both });
+    await db.post.deleteMany({ where: both });
+    await db.integration.deleteMany({ where: both });
+    await db.organization.deleteMany({ where: { id: { in: [org, other] } } });
     await db.$disconnect();
     rmSync(folder, { recursive: true });
     process.env = before;
@@ -77,16 +82,45 @@ describe.skipIf(!onThisMachine(url))('files that couldn’t be removed, on Postg
     expect(existsSync(join(folder, 'photo.jpg'))).toBe(false);
   });
 
-  it('leaves a file its business uses again', async () => {
-    stuck('picture.png');
-    expect(await service.removeFile(org, address('picture.png'))).toBe(false);
-    rmdirSync(join(folder, 'picture.png'));
-    file('picture.png');
-    await db.organization.create({ data: { id: org, name: 'Files' } });
-    await db.media.create({ data: { organizationId: org, name: 'picture.png', path: address('picture.png') } });
+  it('leaves a file that anything still points at, in its own business or another', async () => {
+    for (const id of [org, other]) {
+      await db.organization.create({ data: { id, name: 'Files' } });
+      await db.integration.create({
+        data: { id, internalId: id, organizationId: id, name: 'Page', providerIdentifier: 'sandbox', type: 'social', token: 'x', picture: address(`channel-${id}.png`) },
+      });
+    }
+    const post = (organizationId: string, data: { image?: string; settings?: string; deletedAt?: Date }) =>
+      db.post.create({ data: { organizationId, integrationId: organizationId, publishDate: new Date(), content: '', group: randomUUID(), ...data } });
+    // the bucket's older address of the same file
+    await db.media.create({ data: { organizationId: org, name: 'x', path: 'https://old.example.test/library.png' } });
+    await db.oursPhoto.create({ data: { organizationId: org, originalPath: address('original.jpg'), editedPath: address('touched-up.jpg'), width: 1, height: 1 } });
+    // named by a post only, with no picture in the media library
+    await post(org, { image: JSON.stringify([{ path: address('own-post.png') }]) });
+    await post(other, { image: JSON.stringify([{ path: address('their-post.png') }]) });
+    await post(other, { settings: JSON.stringify({ thumbnail: { path: address('their-cover.png') } }) });
+    await post(other, { image: JSON.stringify([{ path: address('deleted-post.png') }]), deletedAt: new Date() });
+
+    const used = [
+      'library.png', 'original.jpg', 'touched-up.jpg', 'own-post.png', 'their-post.png', 'their-cover.png',
+      `channel-${org}.png`, `channel-${other}.png`,
+    ];
+    const unused = ['deleted-post.png', 'post.png', 'nobody.png'];
+    for (const name of [...used, ...unused]) {
+      stuck(name);
+      expect(await service.removeFile(org, address(name))).toBe(false);
+      rmdirSync(join(folder, name));
+      file(name);
+    }
     await sweep();
     expect(await waiting()).toEqual([]);
-    expect(existsSync(join(folder, 'picture.png'))).toBe(true);
+    expect(used.filter((name) => !existsSync(join(folder, name)))).toEqual([]);
+    expect(unused.filter((name) => existsSync(join(folder, name)))).toEqual([]);
+  });
+
+  it('keeps a file of a closed business that another one’s post shows', async () => {
+    const closed = [address('their-post.png'), address('own-post.png'), address('nobody.png')];
+    const repository = new ErasureRepository({ model: db } as never, { model: db } as never, { model: db } as never);
+    expect([...(await repository.filesUsedElsewhere(org, closed))]).toEqual([address('their-post.png')]);
   });
 
   it('never fails the caller when the file can’t be written down either', async () => {

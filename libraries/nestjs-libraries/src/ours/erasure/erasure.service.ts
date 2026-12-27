@@ -190,8 +190,8 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
     return true;
   }
 
-  // The files written down before this sweep started. One that something else
-  // uses by now is left where it is.
+  // The files written down before this sweep started. One that anything in the
+  // app points at by now, of any business, is left where it is.
   async sweepFiles(started = new Date()) {
     const storage = UploadFactory.createStorage();
     let removed = 0;
@@ -201,16 +201,12 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
       if (!page.length) {
         break;
       }
-      const shared = new Map<string, Set<string>>();
-      for (const orgId of new Set(page.map((file) => file.organizationId))) {
-        const paths = page.filter((file) => file.organizationId === orgId).map((file) => file.path);
-        shared.set(orgId, await this._repository.filesUsedElsewhere(orgId, paths));
-      }
+      const inUse = await this._repository.filesUsedElsewhere(
+        undefined,
+        page.map((file) => file.path)
+      );
       for (const { id, organizationId, path } of page) {
-        const inUse =
-          shared.get(organizationId)?.has(path) ||
-          (await this._repository.pictureInUse(organizationId, undefined, path));
-        if (!inUse) {
+        if (!inUse.has(path)) {
           if (!(await this.removeFile(organizationId, path, storage))) {
             if (++failedInARow === STORAGE_DOWN_AFTER) {
               break;

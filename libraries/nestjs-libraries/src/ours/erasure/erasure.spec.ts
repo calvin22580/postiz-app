@@ -30,7 +30,7 @@ const fakeRepository = (state: {
   files?: Record<string, string[]>;
   failOrg?: string;
   picturesInUse?: string[];
-  // files another organisation also points at
+  // files another organisation (or, for a later try, anyone) also points at
   usedElsewhere?: string[];
   // files an earlier try couldn't remove
   toRemove?: string[];
@@ -105,7 +105,7 @@ const fakeRepository = (state: {
       pictureInUse: vi.fn(async (_orgId: string, _id: string, picture: string) =>
         (state.picturesInUse || []).includes(picture)
       ),
-      filesUsedElsewhere: vi.fn(async (_orgId: string, paths: string[]) =>
+      filesUsedElsewhere: vi.fn(async (_orgId: string | undefined, paths: string[]) =>
         new Set(paths.filter((p) => (state.usedElsewhere || []).includes(p)))
       ),
       eraseChannel: vi.fn(async () => undefined),
@@ -264,9 +264,7 @@ describe('erasure sweep', () => {
       orgs: [],
       channels: [],
       toRemove: ['/uploads/1.png', '/uploads/2.png', '/uploads/3.png', '/uploads/4.png', '/uploads/5.png', '/uploads/6.png'],
-      usedElsewhere: ['/uploads/4.png'],
-      // a channel connected again kept its old picture
-      picturesInUse: ['/uploads/6.png'],
+      usedElsewhere: ['/uploads/4.png', '/uploads/6.png'],
     });
     removeFile.mockImplementation(async (path: string) => {
       if (path === '/uploads/1.png' || path === '/uploads/3.png') throw new Error('storage is down');
@@ -275,6 +273,8 @@ describe('erasure sweep', () => {
     await service(repo).sweep();
     expect(waiting.map((file) => file.path)).toEqual(['/uploads/1.png', '/uploads/3.png']);
     expect(removeFile.mock.calls.map((c) => c[0])).toEqual(['/uploads/1.png', '/uploads/2.png', '/uploads/3.png', '/uploads/5.png']);
+    // whoever uses it, not only another business
+    expect(repo.filesUsedElsewhere.mock.calls.every(([orgId]) => orgId === undefined)).toBe(true);
   });
 
   it('stops trying while storage is down, and starts with the others next time', async () => {
