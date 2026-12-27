@@ -138,7 +138,7 @@ def lines(text, width):
 
 first = date(YEAR, 1, 1)
 slots = [day for day in (first + timedelta(n) for n in range(366)) if day.year == YEAR and day.weekday() in (0, 2, 4)]
-# Kanosena's own reader (many.posts.read.ts) knows the columns by these names.
+# Kanosena's own reader (many.posts.read.ts) needs Post. It takes a column called Day for a date.
 PLAN = ['Date', 'Weekday', 'Time', 'Account', 'Post', 'Picture', 'Link', 'Status']
 
 book = Workbook()

@@ -86,7 +86,7 @@ it('works out each tool’s price for the accounts, people, payment and VAT chos
   accounts({ 'Facebook Pages': 1, X: 1 });
   expect(prices()).toEqual({ 'Buffer Essentials': '£11', 'Metricool Starter': '£25', 'Sprout Social Essentials': '£93', 'Kanosena Standard': '£29', 'Hootsuite Essentials': '£93' });
   expect(said()).toContain('Later doesn’t post to X.');
-  expect(said()).toContain('Kanosena takes up to 100 X posts a month, without links for now.');
+  expect(said()).toContain('Kanosena sends up to 100 posts a month to X, counting replies, without links for now.');
   accounts({ 'Facebook Pages': 3, Instagram: 3 });
   people(2);
   expect(Object.entries(prices())[0]).toEqual(['Kanosena Team', '£39']);
@@ -110,4 +110,12 @@ it('only says Kanosena costs least where it does', () => {
     const [ours, ...others] = [...tools].reverse().map((tool) => cost(tool, accounts));
     expect(ours, `${accounts} accounts`).toBeLessThan(Math.min(...others));
   }
+});
+
+it('says Kanosena reads the planner once many posts at once is on', () => {
+  const on = /"OURS_MANY_POSTS": "true"/.test(readFileSync('ours/deploy/cloudflare/wrangler.jsonc', 'utf8'));
+  const enough = html('/guides/social-media-planner-template/').querySelector('#enough')!.textContent;
+  expect(enough).toContain(on ? 'It can read this planner too, as an Excel or .csv file.' : 'It can’t read this spreadsheet');
+  // The columns its reader needs.
+  expect(read('/guides/social-media-planner-template/uk-social-media-planner-2027.csv').split(/\r?\n/)[0]).toBe('\ufeffDate,Weekday,Time,Account,Post,Picture,Link,Status');
 });

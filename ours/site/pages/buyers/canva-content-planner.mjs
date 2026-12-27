@@ -184,7 +184,7 @@ export function page(esc, { accountsPath, trialShort }) {
       <h2>Where Kanosena fits</h2>
       <div class="say">
       <p>Kanosena is a paid calendar for posts you write yourself. It isn’t a design tool and it doesn’t connect to Canva. You can upload a picture you’ve finished in Canva, keep it in the media library and use it in a post.</p>
-      <p>Choose Canva if you work alone and already pay for Pro. It costs less than we do and posts to networks we can’t offer new accounts, including LinkedIn, TikTok and Pinterest. We may suit you if you want a calendar that starts with your words, or you have an Instagram creator account linked to a Page.</p>
+      <p>Choose Canva if you work alone and already pay for Pro. It costs less than we do and posts to networks we can’t offer new accounts, including LinkedIn, TikTok and Pinterest. We do post to X, up to 100 times a month and without links for now. We may suit you if you want a calendar that starts with your words, or you have an Instagram creator account linked to a Page.</p>
       <p>${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>
     </div>
