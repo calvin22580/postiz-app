@@ -54,9 +54,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
 import com.kanosena.app.AppModel
+import com.kanosena.app.Board
 import com.kanosena.app.Page
 import com.kanosena.app.core.ChannelResults
 import com.kanosena.app.core.Count
+import com.kanosena.app.core.Performance
 import com.kanosena.app.core.PostResult
 import com.kanosena.app.core.PostResults
 import com.kanosena.app.core.Problem
@@ -74,8 +76,7 @@ private val PERIODS = listOf(7, 30, 90)
 
 /** How each post did, the best first, for all channels or one. */
 @Composable
-fun PostResultsScreen(model: AppModel, boards: AppModel.Boards, inside: PaddingValues) {
-    val feed = boards.postResults
+fun PostResultsScreen(model: AppModel, feed: ResultsFeed, performance: Board<Performance>, inside: PaddingValues) {
     val state by feed.state.collectAsStateWithLifecycle()
     val now = rememberNow()
     val scope = rememberCoroutineScope()
@@ -84,7 +85,7 @@ fun PostResultsScreen(model: AppModel, boards: AppModel.Boards, inside: PaddingV
     var again by remember { mutableIntStateOf(0) }
     val choice = state.choice
     LaunchedEffect(feed, choice, again, model.changes) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { feed.watch() } }
-    LaunchedEffect(boards.performance, model.changes) { model.refresh(boards.performance) }
+    LaunchedEffect(performance, model.changes) { model.refresh(performance) }
     val over = state.problem ?: state.problemMore
     LaunchedEffect(over) { if (over is Problem.SignedOut || over is Problem.NotYours) model.failed(over) }
 
@@ -113,7 +114,7 @@ fun PostResultsScreen(model: AppModel, boards: AppModel.Boards, inside: PaddingV
             Empty(Words.nothingWentOut(data.days), Words.NOTHING_WENT_OUT_TEXT, Icons.Results, longer?.let(Words::lookAt)) { feed.choose(choice.copy(days = longer ?: data.days)) }
         } else {
             if (channel?.noNumbers == null) item("totals") { InShort(data, faded) }
-            if (channel == null) boards.performance.value?.takeIf { bestInsight(it) != null }?.let { item("best") { Best(it) } }
+            if (channel == null) performance.value?.takeIf { bestInsight(it) != null }?.let { item("best") { Best(it) } }
             item("posts") { PostsHeading(data, choice, feed::choose) }
             items(data.list, { "post ${it.id}" }) { post -> PostNumbers(model, post, data.channels.firstOrNull { it.id == post.channelId }, now, faded) { model.go(Page.Post(post.group)) } }
             if (data.more > 0) item("more") {

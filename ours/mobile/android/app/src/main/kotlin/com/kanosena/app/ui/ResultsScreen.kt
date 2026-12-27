@@ -54,7 +54,7 @@ fun ResultsScreen(model: AppModel, inside: PaddingValues) {
     val status = boards.resultsStatus
     LaunchedEffect(status, model.changes) { model.refresh(status) }
     when {
-        status.value?.on == true -> PostResultsScreen(model, boards, inside)
+        status.value?.on == true -> PostResultsScreen(model, boards.postResults, boards.performance, inside)
         status.value == null && status.problem == null -> Refreshing(inside, {}) {
             item("top") { ResultsTitle() }
             item("wait") { Loading() }

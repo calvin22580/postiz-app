@@ -150,7 +150,8 @@ private fun CodeStep(model: AppModel, ticket: Ticket, busy: Boolean, wrong: Stri
                 readOnly = busy, label = { Text(if (recovery) Words.RECOVERY_CODE else Words.CODE) }, singleLine = true, shape = MaterialTheme.shapes.medium,
                 keyboardOptions = KeyboardOptions(
                     if (recovery) KeyboardCapitalization.Characters else KeyboardCapitalization.None, autoCorrectEnabled = false,
-                    keyboardType = if (recovery) KeyboardType.Text else KeyboardType.Number, imeAction = ImeAction.Go,
+                    // the password keyboard, so that no keyboard learns a recovery code and offers it later
+                    keyboardType = if (recovery) KeyboardType.Password else KeyboardType.Number, imeAction = ImeAction.Go,
                 ),
                 keyboardActions = KeyboardActions(onGo = { if (code.isNotBlank()) onSend(code) }),
             ) }
