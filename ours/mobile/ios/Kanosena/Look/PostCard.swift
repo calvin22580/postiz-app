@@ -6,7 +6,7 @@ extension PostSummary {
         switch state {
         case .scheduled: String(localized: "Goes out \(when.near(date))")
         case .sent: String(localized: "Went out \(when.near(date))")
-        case .failed: String(localized: "Didn't go out \(when.near(date))")
+        case .failed: String(localized: "Didn’t go out \(when.near(date))")
         case .draft: byAssistant ? String(localized: "Waiting for your yes, for \(when.near(date))") : String(localized: "Draft for \(when.near(date))")
         case .unknown: when.exact(date)
         }
@@ -68,7 +68,7 @@ struct PostCard: View {
                 .lineLimit(size.isAccessibilitySize ? 8 : 3).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if post.state == .failed {
-                Text(post.reason ?? String(localized: "It didn't say why.")).font(.ui(.footnote)).foregroundStyle(.problem)
+                Text(post.reason ?? String(localized: "It didn’t say why.")).font(.ui(.footnote)).foregroundStyle(.problem)
             }
             if model.isPractice(post.channel.kind) { PracticeLabel() }
         }
@@ -83,7 +83,7 @@ struct PostCard: View {
         return switch post.state {
         case .scheduled: time
         case .sent: String(localized: "Went out at \(time)")
-        case .failed: String(localized: "Didn't go out at \(time)")
+        case .failed: String(localized: "Didn’t go out at \(time)")
         case .draft: post.byAssistant ? String(localized: "\(time), waiting for your yes") : String(localized: "\(time), draft")
         case .unknown: time
         }

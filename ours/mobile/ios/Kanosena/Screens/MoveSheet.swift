@@ -72,7 +72,7 @@ struct MoveSheet: View {
         } catch {
             problem = switch Problem(error) {
             case .refused(let words, _): words
-            case .offline: String(localized: "We couldn't confirm it moved. Check your connection, then look at the calendar before you try again.")
+            case .offline: String(localized: "We couldn’t confirm it moved. Check your connection, then look at the calendar before you try again.")
             case let other: other.words
             }
             // someone else may have changed it: show what's there now behind this sheet

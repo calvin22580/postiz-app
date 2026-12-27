@@ -138,7 +138,7 @@ struct CalendarScreen: View {
         .buttonStyle(.plain)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityLabel(when.heading(day))
-        .accessibilityValue(mine.isEmpty ? String(localized: "Nothing planned") : failed ? String(localized: "\(mine.count) posts, one or more didn't go out") : String(localized: "\(mine.count) posts"))
+        .accessibilityValue(mine.isEmpty ? String(localized: "Nothing planned") : failed ? String(localized: "\(mine.count) posts, one or more didn’t go out") : String(localized: "\(mine.count) posts"))
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 

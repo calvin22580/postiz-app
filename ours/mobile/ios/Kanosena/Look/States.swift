@@ -26,7 +26,7 @@ struct ProblemBar: View {
         let when = Calendar.current.isDateInToday(updated) ? When().time(updated) : When().near(updated)
         return problem == .offline
             ? String(localized: "Offline. Last updated \(when).")
-            : String(localized: "Couldn't refresh. Last updated \(when).")
+            : String(localized: "Couldn’t refresh. Last updated \(when).")
     }
 }
 

@@ -12,9 +12,9 @@ extension QueueList {
     var empty: (LocalizedStringKey, LocalizedStringKey, String) {
         switch self {
         case .scheduled: ("Nothing is scheduled", "Posts you schedule wait here until they go out.", "clock")
-        case .attention: ("All good", "If a post doesn't go out, you'll see it here with the reason.", "checkmark.circle")
-        case .drafts: ("No drafts", "Posts you haven't finished are kept here.", "pencil.line")
-        case .sent: ("Nothing has gone out yet", "Posts show up here once they're out.", "paperplane")
+        case .attention: ("All good", "If a post doesn’t go out, you’ll see it here with the reason.", "checkmark.circle")
+        case .drafts: ("No drafts", "Posts you haven’t finished are kept here.", "pencil.line")
+        case .sent: ("Nothing has gone out yet", "Posts show up here once they’re out.", "paperplane")
         }
     }
     /// What the server calls the list. The failed ones are picked out of all.

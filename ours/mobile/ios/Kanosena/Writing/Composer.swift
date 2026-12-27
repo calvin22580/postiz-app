@@ -228,9 +228,9 @@ final class Composer {
             step = .saving
             try await finish(kind) { try await $0.save(self.draft, as: kind, known: self.channels, overview: self.model.overview) }
         } catch let problem as Problem {
-            problems = [problem == .offline ? String(localized: "You're offline, so nothing was sent. Your post is safe on this phone.") : problem.words]
+            problems = [problem == .offline ? String(localized: "You’re offline, so nothing was sent. Your post is safe on this phone.") : problem.words]
         } catch {
-            problems = [String(localized: "This phone couldn't store your post, so nothing was sent. Free up some space, then try again.")]
+            problems = [String(localized: "This phone couldn’t store your post, so nothing was sent. Free up some space, then try again.")]
         }
     }
 
@@ -271,7 +271,7 @@ final class Composer {
                     Notifier.shared.offer()
                 }
             }
-        case .no(.reason(let reason)): problems = [reason ?? String(localized: "Kanosena couldn't take this post. Nothing was saved.")]
+        case .no(.reason(let reason)): problems = [reason ?? String(localized: "Kanosena couldn’t take this post. Nothing was saved.")]
         case .no(.changed): isStale = true
         case .no(.signedOut): api.onProblem(.signedOut)
         case .no(.businessGone): api.onProblem(.businessGone)
@@ -288,12 +288,12 @@ final class Composer {
         defer { step = .writing }
         do {
             guard let group = try await Source(api: api, cache: nil).group(ofPost: id) else {
-                problems = [String(localized: "This post isn't there any more.")]
+                problems = [String(localized: "This post isn’t there any more.")]
                 return
             }
             let post: PostGroup = try await api.get("posts/group/\(group)")
             guard post.first.state != .sent else {
-                problems = [String(localized: "This post has gone out, so it can't be changed any more.")]
+                problems = [String(localized: "This post has gone out, so it can’t be changed any more.")]
                 return
             }
             if keepingMine {
@@ -327,7 +327,7 @@ final class Composer {
         case .channel: String(localized: "Choose where to post it.")
         case .words: String(localized: "Write something, or add a photo.")
         case .uploading: uploads.values.contains { if case .failed = $0 { true } else { false } }
-            ? String(localized: "A photo or video didn't upload. Try it again, or remove it.")
+            ? String(localized: "A photo or video didn’t upload. Try it again, or remove it.")
             : String(localized: "Your photos and videos are still uploading.")
         case .time: String(localized: "Choose when it goes out.")
         case .past: String(localized: "That time has passed. Choose a later one.")

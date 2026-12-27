@@ -37,7 +37,7 @@ struct AccountScreen: View {
                     }
                     Section("Help") {
                         link("Help with your first post", AppModel.website.appending(path: "help-first-post.html"))
-                        link("When a post doesn't go out", AppModel.website.appending(path: "help-post-problem.html"))
+                        link("When a post doesn’t go out", AppModel.website.appending(path: "help-post-problem.html"))
                         link("Email us", URL(string: "mailto:support@kanosena.com")!, symbol: "envelope")
                     }
                     Section("About") {
@@ -51,7 +51,7 @@ struct AccountScreen: View {
                             .foregroundStyle(.problem)
                             .confirmationDialog("Sign out of Kanosena?", isPresented: $leaving, titleVisibility: .visible) {
                                 Button("Sign out", role: .destructive) { model.signOut() }
-                            } message: { if hasDrafts { Text("The post you haven't finished stays on this phone until you sign in again.") } }
+                            } message: { if hasDrafts { Text("The post you haven’t finished stays on this phone until you sign in again.") } }
                     } footer: {
                         VStack(alignment: .leading, spacing: 4) {
                             if let email = model.email { Text("Signed in as \(email)") }
@@ -108,13 +108,14 @@ struct AccountScreen: View {
         Section("Channels") {
             ForEach(model.channels.value ?? []) { channel in
                 HStack(spacing: 12) {
-                    ChannelBadge(kind: channel.kind, picture: channel.picture, size: 32)
+                    ChannelBadge(kind: channel.kind, picture: channel.picture, size: 32).alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(channel.name)
-                        if model.isPractice(channel.kind) { Text("Test channel, not a real one").font(.ui(.footnote)).foregroundStyle(.muted) }
-                        else if channel.needsConnecting { Label("Needs connecting again", systemImage: "link").font(.ui(.footnote, .medium)).foregroundStyle(.problem) }
-                        else if channel.disabled { Text("Switched off").font(.ui(.footnote)).foregroundStyle(.muted) }
-                        else { Text(model.kindTitle(channel.kind)).font(.ui(.footnote)).foregroundStyle(.muted) }
+                        Text(model.kindTitle(channel.kind)).font(.ui(.callout, .medium))
+                        Text(channel.name).font(.ui(.footnote)).foregroundStyle(.muted)
+                        if model.isPractice(channel.kind) { Text("Its posts never leave Kanosena").font(.ui(.footnote)).foregroundStyle(.muted) }
+                        else if channel.needsConnecting {
+                            HStack(spacing: 6) { Image(systemName: "link"); Text("Needs connecting again") }.font(.ui(.footnote, .medium)).foregroundStyle(.problem)
+                        } else if channel.disabled { Text("Switched off").font(.ui(.footnote)).foregroundStyle(.muted) }
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -129,11 +130,11 @@ struct AccountScreen: View {
                 switch notifier.permission {
                 case .notDetermined: Button("Turn on notifications") { Task { await notifier.ask() } }
                 case .denied:
-                    Text("They're turned off for Kanosena in your phone's settings.")
+                    Text("They’re turned off for Kanosena in your phone’s settings.")
                     Button("Open settings") { if let url = URL(string: UIApplication.openNotificationSettingsURLString) { openURL(url) } }
                 default:
                     toggle("When a post goes out", \.sent)
-                    toggle("When a post doesn't go out", \.failed)
+                    toggle("When a post doesn’t go out", \.failed)
                     toggle("Other news", \.other)
                 }
                 if let problem = notifier.problem { Text(problem.words).font(.ui(.footnote)).foregroundStyle(.problem) }

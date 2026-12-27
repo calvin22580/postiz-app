@@ -49,7 +49,7 @@ struct WriteScreen: View {
             Button(composer.isEditing ? "Throw away my changes" : "Throw away", role: .destructive) { composer.throwAway() }
         } message: { Text(composer.isEditing ? "The post itself stays as it was." : "What you wrote will be gone from this phone.") }
         .confirmationDialog("Save it again?", isPresented: $asksOver, titleVisibility: .visible) {
-            Button("It isn't there, save it again") { composer.startOver() }
+            Button("It isn’t there, save it again") { composer.startOver() }
         } message: { Text("Look in your queue first. If the post is already there, saving again would post it twice.") }
     }
 
@@ -173,14 +173,14 @@ struct WriteScreen: View {
 
     private var unsure: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("We couldn't confirm it saved").font(.ui(.headline, .semibold))
-            Text("It may have worked. Trying again is safe: it can't be posted twice.").font(.ui(.callout))
+            Text("We couldn’t confirm it saved").font(.ui(.headline, .semibold))
+            Text("It may have worked. Trying again is safe: it can’t be posted twice.").font(.ui(.callout))
             Button("Look in the queue") {
                 model.queueList = .scheduled
                 model.tab = .queue
                 dismiss()
             }.buttonStyle(.words)
-            if composer.tries > 0 { Button("It isn't there, save it again") { asksOver = true }.buttonStyle(.words) }
+            if composer.tries > 0 { Button("It isn’t there, save it again") { asksOver = true }.buttonStyle(.words) }
         }
         .card(fill: .violetSoft)
         .disabled(composer.step != .writing)

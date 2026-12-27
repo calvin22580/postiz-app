@@ -19,7 +19,7 @@ struct ResultsScreen: View {
     @Environment(AppModel.self) private var model
     @State private var results = Loader<ChannelResults>()
     @State private var well = Loader<Performance>()
-    @State private var chosen: String?
+    @AppStorage("results.channel") private var chosen: String?
     @State private var days = 30
 
     private var channels: [Channel] { model.channels.value ?? [] }
@@ -109,7 +109,7 @@ struct ResultsScreen: View {
             if model.isPractice(channel.kind) {
                 Nothing(title: "No numbers for a test channel", text: "Its posts never leave Kanosena, so nobody sees them.", symbol: "testtube.2")
             } else {
-                Nothing(title: "No numbers for this channel", text: "It doesn't share them with other apps. You can see them in its own app.", symbol: "chart.bar")
+                Nothing(title: "No numbers for this channel", text: "It doesn’t share them with other apps. You can see them in its own app.", symbol: "chart.bar")
             }
         } else {
             Picker("How far back", selection: $days) {

@@ -53,7 +53,7 @@ struct ApproveScreen: View {
         .task(id: model.changes) { await load() }
         .confirmationDialog("Delete this draft?", isPresented: $refusing, titleVisibility: .visible) {
             Button("Delete", role: .destructive) { Task { await refuse() } }
-        } message: { Text("It won't go out, and it's removed from your drafts.") }
+        } message: { Text("It won’t go out, and it’s removed from your drafts.") }
     }
 
     private func go(to new: Int) {

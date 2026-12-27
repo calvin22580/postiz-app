@@ -103,9 +103,9 @@ struct HomeScreen: View {
                 ForEach(drafts) { draft in
                     Button { model.writing = draft } label: {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(draft.unsure == nil ? "Finish your post" : "We couldn't confirm this saved").font(.ui(.callout, .semibold))
+                            Text(draft.unsure == nil ? "Finish your post" : "We couldn’t confirm this saved").font(.ui(.callout, .semibold))
                             Text(draft.text.isBlank ? String(localized: "No words yet") : draft.text).font(.ui(.callout)).lineLimit(2).multilineTextAlignment(.leading)
-                            Text(draft.unsure == nil ? "Only on this phone" : "Open it to try again. It can't be posted twice.").font(.ui(.footnote)).foregroundStyle(.muted)
+                            Text(draft.unsure == nil ? "Only on this phone" : "Open it to try again. It can’t be posted twice.").font(.ui(.footnote)).foregroundStyle(.muted)
                         }
                         .card(fill: .violetSoft)
                     }
@@ -229,7 +229,7 @@ struct ReconnectCard: View {
                     Label("Needs connecting again", systemImage: "link").font(.ui(.footnote, .medium)).foregroundStyle(.problem)
                 }
             }
-            Text("Posts for \(channel.name) can't go out until you do.").font(.ui(.callout))
+            Text("Posts for \(channel.name) can’t go out until you do.").font(.ui(.callout))
             Link("Connect on the website", destination: AppModel.website).buttonStyle(.quiet)
         }
         .card()

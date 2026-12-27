@@ -97,7 +97,7 @@ private struct MediaTile: View {
         switch upload {
         case .preparing: String(localized: "Getting ready")
         case .sending(let done): String(localized: "Uploading, \(Int(done * 100)) per cent")
-        case .failed: String(localized: "Didn't upload")
+        case .failed: String(localized: "Didn’t upload")
         case nil: item.alt
         }
     }
@@ -126,7 +126,7 @@ private struct MediaSheet: View {
                             .frame(maxWidth: .infinity, maxHeight: 340).clipShape(.rect(cornerRadius: Look.small)).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Describe it").font(.ui(.headline, .semibold))
-                            Text("For people who can't see it. It's read out loud to them.").font(.ui(.footnote)).foregroundStyle(.muted)
+                            Text("For people who can’t see it. It’s read out loud to them.").font(.ui(.footnote)).foregroundStyle(.muted)
                             TextField("A tray of brown eggs on the counter", text: Binding { item.alt } set: { text in composer.update(id) { $0.alt = text } }, axis: .vertical)
                                 .font(.ui()).lineLimit(2...).accessibilityLabel("Description")
                         }

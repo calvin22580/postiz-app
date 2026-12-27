@@ -34,7 +34,7 @@ struct PostScreen: View {
                     content(shown)
                 } else if let problem = post.problem {
                     if case .refused(_, 404) = problem {
-                        Nothing(title: "This post isn't here any more", text: "It was changed or deleted since you opened the list.", symbol: "questionmark.folder") {
+                        Nothing(title: "This post isn’t here any more", text: "It was changed or deleted since you opened the list.", symbol: "questionmark.folder") {
                             Button("Go back") { model.changed(); dismiss() }.buttonStyle(.quiet)
                         }
                     } else { ProblemScreen(problem: problem, retry: load) }
@@ -165,7 +165,7 @@ struct PostScreen: View {
     private func warning(_ post: PostGroup, _ name: String) -> String {
         if post.first.state == .sent { return String(localized: "This only removes it from Kanosena. It stays on \(name).") }
         if let days = post.first.repeatsEveryDays { return String(localized: "It repeats every \(days) days. This stops all of them on \(name).") }
-        return String(localized: "It won't go out on \(name).")
+        return String(localized: "It won’t go out on \(name).")
     }
 
     private func send(_ post: PostGroup) async {
@@ -184,7 +184,7 @@ struct PostScreen: View {
             model.changed()
         } catch {
             let found = Problem(error)
-            problem = found == .offline ? String(localized: "We couldn't confirm it was deleted. Check your connection, then try again.") : found.words
+            problem = found == .offline ? String(localized: "We couldn’t confirm it was deleted. Check your connection, then try again.") : found.words
         }
         busy = false
     }
@@ -195,7 +195,7 @@ extension PostState {
         switch self {
         case .scheduled: String(localized: "Scheduled")
         case .sent: String(localized: "Sent")
-        case .failed: String(localized: "Didn't go out")
+        case .failed: String(localized: "Didn’t go out")
         case .draft: String(localized: "Draft")
         case .unknown: ""
         }
@@ -213,7 +213,7 @@ struct StateBanner: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title(state, time)).font(.ui(.callout, .semibold))
                 if state == .failed {
-                    Text(reason ?? String(localized: "It didn't say why.")).font(.ui(.callout))
+                    Text(reason ?? String(localized: "It didn’t say why.")).font(.ui(.callout))
                 }
                 if let days = post.first.repeatsEveryDays { Text("Repeats every \(days) days").font(.ui(.footnote)) }
             }
@@ -229,8 +229,8 @@ struct StateBanner: View {
         switch state {
         case .scheduled: String(localized: "Goes out \(time)")
         case .sent: String(localized: "Went out \(time)")
-        case .failed: String(localized: "Your post didn't go out \(time)")
-        case .draft: post.byAssistant ? String(localized: "Waiting for your yes, for \(time)") : String(localized: "A draft for \(time). It won't go out until you schedule it.")
+        case .failed: String(localized: "Your post didn’t go out \(time)")
+        case .draft: post.byAssistant ? String(localized: "Waiting for your yes, for \(time)") : String(localized: "A draft for \(time). It won’t go out until you schedule it.")
         case .unknown: time
         }
     }
@@ -275,7 +275,7 @@ struct MediaView: View {
             } else {
                 Color.cloud.aspectRatio(1, contentMode: .fit).overlay {
                     RemoteImage(url: AppModel.address(of: item.path), size: 1200) { failed in
-                        if failed { Label("This picture couldn't be loaded", systemImage: "photo").font(.ui(.footnote)).foregroundStyle(.muted) }
+                        if failed { Label("This picture couldn’t be loaded", systemImage: "photo").font(.ui(.footnote)).foregroundStyle(.muted) }
                     }
                 }
                 .clipped()

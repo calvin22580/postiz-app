@@ -32,11 +32,10 @@ struct ResultsTests {
     }
 
     @Test func takesTheAddressOutOfANotice() {
-        let sent = Notice(content: "Your post has been published on Facebook at https://example.com/post/1", createdAt: .now).reading([:])
+        let sent = Notice(content: "Your post has been published on Facebook at https://example.com/post/1", createdAt: .now).reading
         #expect(sent.text == "Your post has been published on Facebook")
         #expect(sent.link?.absoluteString == "https://example.com/post/1")
-        let channel = Notice(content: "Could not refresh your linkedin-page channel.", createdAt: .now).reading(["linkedin-page": "LinkedIn", "x": "X"])
-        #expect(channel.text == "Could not refresh your LinkedIn channel.")
+        #expect(Notice(content: "Nothing to see here", createdAt: .now).reading.link == nil)
     }
 
     @Test func readsWhereANotificationLeads() {

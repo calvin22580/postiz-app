@@ -44,3 +44,12 @@ struct WordsTests {
         #expect(when.weekday(when.monthGrid(of: when.now)[0]) == "Mon")
     }
 }
+
+struct PluralTests {
+    @Test func countsOneAsOne() {
+        #expect(String(localized: "\(1) posts") == "1 post")
+        #expect(String(localized: "\(3) posts") == "3 posts")
+        #expect(String(localized: "\("Instagram") takes \(1) photos or videos at most.") == "Instagram takes 1 photo or video at most.")
+        #expect(String(localized: "Repeats every \(1) days") == "Repeats every day")
+    }
+}
