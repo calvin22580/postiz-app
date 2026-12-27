@@ -172,9 +172,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
         {facts.threePosts && (
           <p>
             <strong>Our free posts page:</strong> you can use it without an
-            account. We keep the website address you give us, or what you tell
-            us your business does, the posts AI writes, and the sentences and
-            pages they rest on. If you add photos, your browser takes out
+            account. We keep the website address you give us and your
+            business&apos;s name from it, or what you tell us your business
+            does, the posts AI writes, and the sentences and pages they rest
+            on. If you add photos, your browser takes out
             details such as where they were taken before it sends them. We use
             them to write the posts and never store them, but we do keep a note
             of anything you should check in one, such as a face or a number
@@ -1170,7 +1171,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ...(facts.threePosts
               ? [
                   [
-                    'Free posts from our free posts page, the website address or few words they were written from, and our notes on any photos',
+                    'Free posts from our free posts page, your business’s name, the website address or few words they were written from, and our notes on any photos',
                     '7 days. If you start a free trial with them, they go into your account and are deleted with it',
                   ],
                   [
