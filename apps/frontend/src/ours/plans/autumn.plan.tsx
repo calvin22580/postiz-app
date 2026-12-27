@@ -278,11 +278,13 @@ const CurrentPlan: FC<{
     let ok = false;
     try {
       ok = await deleteDialog(
-        status === 'past_due'
+        (status === 'past_due'
           ? `${name} ends ${ends ? `on ${formatDate(ends)}` : 'at the end of this period'} and won’t renew. ` +
             `Your last payment didn’t go through. It’s for the current ${interval}, so we may still try to take it.`
           : `${name} stays on until ${ends ? formatDate(ends) : 'the end of this period'} and you won’t be charged${status === 'trialing' ? '' : ' again'}. ` +
-            'After that, new scheduling and channel connections pause. You can keep your plan any time before then.',
+            'After that, new scheduling and channel connections pause. You can keep your plan any time before then.') +
+          // nothing asks for a plan when a queued post goes out, after a failed payment too
+          ' We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
         withdraws && status === 'trialing' ? 'Confirm withdrawal' : 'Cancel my plan',
         `Cancel ${name}?`,
         'Keep my plan',
