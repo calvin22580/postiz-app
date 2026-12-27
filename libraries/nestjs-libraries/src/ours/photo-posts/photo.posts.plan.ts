@@ -1,0 +1,208 @@
+// OURS: photos into scheduled posts (27/12/2026). An owner sends a pile of
+// photos of their work and presses one button: we group them, write a post for
+// each, check it, and schedule it. Off unless OURS_PHOTO_POSTS is "true".
+// Pressing the button is the owner's yes, so nothing goes out before the next
+// day, everything can be undone in one go, and anything we aren't sure of (a
+// face, a child, a number plate, a photo we can't make out) waits for them.
+// What a batch looks like, its limits, and the rules no model decides.
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
+import {
+  CAPTION_PLATFORMS,
+  CaptionFact,
+  CaptionPlatform,
+  platformForProvider,
+} from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { platformProblem, unsupportedDetails } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
+import { SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
+
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+export const isPhotoPostsEnabled = (env: NodeJS.ProcessEnv = process.env) =>
+  (env.OURS_PHOTO_POSTS || '').trim().toLowerCase() === 'true';
+
+export const photoPostsModel = (env: NodeJS.ProcessEnv = process.env) =>
+  (env.OURS_PHOTO_POSTS_MODEL || '').trim() || 'claude-opus-5-6';
+export const photoPostsCheckModel = (env: NodeJS.ProcessEnv = process.env) =>
+  (env.OURS_PHOTO_POSTS_CHECK_MODEL || '').trim() || 'claude-sonnet-5-6';
+
+export const MAX_BATCH_PHOTOS = 20;
+// before and after, and a detail or two: more is an album, not a post
+export const MAX_POST_PHOTOS = 4;
+export const NOTE_MAX = 500;
+export const ABOUT_MAX = 300;
+export const EVERY_DAYS = [1, 2, 7];
+
+// The most the AI may cost one business in 28 days. A batch of 20 photos costs
+// about US$0.27 (ours/docs/photo-posts.md), and one still being written counts
+// as BATCH_USD, more than any has needed.
+export const SPEND_DAYS = 28;
+export const BATCH_USD = 0.4;
+export const customerMaxUsd = (env: NodeJS.ProcessEnv = process.env) => {
+  const max = Number((env.OURS_PHOTO_POSTS_CUSTOMER_MAX_USD || '').trim() || 4);
+  return Number.isFinite(max) && max >= 0 ? max : 4;
+};
+
+// A photo of the batch: the media library's file, and the copy its posts use
+// where that had to be cropped or cleaned.
+export interface BatchPhoto {
+  id: string;
+  path: string;
+  copy?: { id: string; path: string };
+}
+
+export interface BatchChannel {
+  // the channel (Integration)
+  id: string;
+  platform: CaptionPlatform;
+  // made before anything is saved, so a second try can never schedule the same
+  // post twice (calendar.attempt.ts)
+  saveId: string;
+  // the calendar's post, once it is there
+  postId: string | null;
+  scheduled: boolean;
+  // why the calendar refused it
+  problem?: string;
+}
+
+export interface BatchPost {
+  key: string;
+  photos: string[];
+  // by platform; emptied once scheduled, when the calendar has them
+  texts: Partial<Record<CaptionPlatform, string>>;
+  channels: BatchChannel[];
+  // waits for the owner. question: it needs a few words from them first
+  held: { reason: string; question: boolean } | null;
+  // the owner left it out, or sent its photos again
+  left?: boolean;
+}
+
+export const PEOPLE = ['none', 'not-recognisable', 'face', 'child'] as const;
+export const PRIVATE = ['none', 'number-plate', 'address', 'document'] as const;
+export const PHOTO_USES = ['post', 'unclear', 'blurred', 'not-a-photo', 'awkward', 'duplicate'] as const;
+export type PhotoPeople = (typeof PEOPLE)[number];
+export type PhotoPrivate = (typeof PRIVATE)[number];
+export type PhotoUse = (typeof PHOTO_USES)[number];
+
+export interface SeenPhoto {
+  photo: string;
+  people: PhotoPeople;
+  private: PhotoPrivate;
+}
+// What a maker returns, before any check. Photos are "1", "2" and so on, in
+// the order the owner sent them.
+export interface RawPhotoPosts {
+  photos?: (SeenPhoto & { shows: string; use: PhotoUse; question: string })[];
+  posts?: { photos?: string[]; texts?: { platform?: string; text?: string }[] }[];
+}
+export interface WrittenPost {
+  key: string;
+  photos: string[];
+  texts: Partial<Record<CaptionPlatform, string>>;
+}
+
+const USE_REASONS: Record<Exclude<PhotoUse, 'post'>, string> = {
+  unclear: 'What does this photo show?',
+  blurred: 'This photo is too dark or blurred to post well.',
+  'not-a-photo': 'This doesn’t look like a photo of your work.',
+  awkward: 'This photo may not show your work at its best.',
+  duplicate: 'This is nearly the same as another of your photos.',
+};
+const PRIVATE_REASONS: Record<Exclude<PhotoPrivate, 'none'>, string> = {
+  'number-plate': 'A number plate can be read in this photo. Are you happy to show it?',
+  address: 'A house number or address can be read in this photo. Are you happy to show it?',
+  document: 'Writing or a screen that may be private can be read in this photo. Are you happy to show it?',
+};
+export const CHILD_REASON = 'A child can be seen. Only post this if their parent has said yes.';
+export const FACE_REASON = 'Someone’s face can be seen. Have they said yes to being in your post?';
+export const GUESS_REASON = 'We couldn’t write this one without guessing. What was the job?';
+export const FILE_REASON = 'We couldn’t open this photo. Try sending it again.';
+const QUESTION_MAX = 140;
+
+const mostCautious = <T extends string>(order: readonly T[], values: (T | undefined)[]) =>
+  values.reduce<T>((most, v) => (v && order.indexOf(v) > order.indexOf(most) ? v : most), order[0]);
+
+// Why a post waits for the owner, from everything anyone saw in its photos:
+// the most cautious reading wins.
+export const holdFor = (photos: string[], seen: SeenPhoto[], askPeople: boolean) => {
+  const about = seen.filter((s) => photos.includes(s.photo));
+  const people = mostCautious(PEOPLE, about.map((s) => s.people));
+  if (people === 'child') return CHILD_REASON;
+  if (people === 'face' && askPeople) return FACE_REASON;
+  const found = mostCautious(PRIVATE, about.map((s) => s.private));
+  return found === 'none' ? null : PRIVATE_REASONS[found];
+};
+
+// The channels a post could go to. The Sandbox takes any platform's post.
+export const platformOfChannel = (identifier: string) =>
+  identifier === SANDBOX_IDENTIFIER ? CAPTION_PLATFORMS[0] : platformForProvider(identifier);
+
+// What is wrong with a post's words, or '' when they can go out.
+export const textProblem = (platform: CaptionPlatform, text: string, facts: Pick<CaptionFact, 'value'>[]) => {
+  const broken = platformProblem(platform, text);
+  const unsupported = unsupportedDetails(text, facts);
+  return broken || (unsupported.length ? `not in the facts: ${unsupported.join(', ')}` : '');
+};
+
+// The maker's answer as posts: each photo in one post at most, none lost.
+export const readPosts = (raw: RawPhotoPosts, count: number, platforms: CaptionPlatform[]) => {
+  const names = Array.from({ length: count }, (_, i) => String(i + 1));
+  const about = new Map((raw?.photos || []).map((p) => [String(p?.photo), p]));
+  const used = new Set<string>();
+  const written: WrittenPost[] = [];
+  for (const post of raw?.posts || []) {
+    const photos = (post?.photos || [])
+      .map(String)
+      .filter((p, i, all) => names.includes(p) && all.indexOf(p) === i && !used.has(p))
+      .filter((p) => (about.get(p)?.use || 'post') === 'post')
+      .slice(0, MAX_POST_PHOTOS);
+    if (!photos.length) continue;
+    photos.forEach((p) => used.add(p));
+    const texts: WrittenPost['texts'] = {};
+    for (const t of post?.texts || []) {
+      const platform = platforms.find((p) => p === t?.platform);
+      if (platform && !texts[platform]) texts[platform] = String(t?.text || '').trim();
+    }
+    written.push({ key: `p${written.length + 1}`, photos, texts });
+  }
+  const left = names
+    .filter((p) => !used.has(p))
+    .map((p) => {
+      const seen = about.get(p);
+      const use = seen && seen.use !== 'post' && USE_REASONS[seen.use] ? seen.use : 'unclear';
+      const question = use === 'unclear' ? String(seen?.question || '').trim() : '';
+      return { photo: p, reason: question.endsWith('?') && question.length <= QUESTION_MAX ? question : USE_REASONS[use] };
+    });
+  return { written, left };
+};
+
+// The next free days for posts, a post a day at most and never before
+// tomorrow, a day being one no chosen channel has anything waiting on yet.
+export const freeDays = (count: number, everyDays: number, busy: Set<string>, tz: string, now: Date = new Date()) => {
+  const days: string[] = [];
+  const today = dayjs(now).tz(tz).format('YYYY-MM-DD');
+  let ahead = 1;
+  while (days.length < count) {
+    const day = dayjs(today).add(ahead, 'day').format('YYYY-MM-DD');
+    // a year of busy days is a business that posts daily anyway
+    const free = !busy.has(day) || ahead > 365;
+    if (free) days.push(day);
+    ahead += free ? everyDays : 1;
+  }
+  return days;
+};
+
+export const goesOutAt = (day: string, platform: CaptionPlatform, tz: string) =>
+  dayjs.tz(`${day} ${CAPTION_PLATFORMS.find((p) => p.key === platform)!.time}`, 'YYYY-MM-DD HH:mm', tz).toDate();
+
+export const dayIn = (date: Date, tz: string) => dayjs(date).tz(tz).format('YYYY-MM-DD');
+
+export const isTimezone = (tz: string) => {
+  try {
+    return !!new Intl.DateTimeFormat('en-GB', { timeZone: tz });
+  } catch {
+    return false;
+  }
+};
