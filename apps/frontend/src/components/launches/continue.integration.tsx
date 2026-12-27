@@ -65,7 +65,7 @@ export const ContinueIntegration: FC<{
   const [successState, setSuccessState] = useState<SuccessState | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const started = useStartedHere(provider); // OURS (2026-12-27): the sign-in this tab opened, for Try again
+  const started = useStartedHere(provider, searchParams); // OURS (2026-12-27): the sign-in this tab opened, for Try again
   const { data: self } = useSelf(logged);
   // loaded once the login's row exists, to tell it is in this workspace
   const { data: channels } = useChannelList(logged && !!twoStepState);

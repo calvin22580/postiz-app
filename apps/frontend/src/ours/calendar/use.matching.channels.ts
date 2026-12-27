@@ -34,7 +34,7 @@ export const useMatchingChannels = (
           description: alone.one.text
             ? t(
                 'ours_match_channels_text',
-                'You changed this post for {{one}} only. It’s still the old version for {{others}}.',
+                'You changed the text or pictures for {{one}} only. They’re still the old ones for {{others}}.',
                 values
               )
             : t(
@@ -55,10 +55,10 @@ export const useMatchingChannels = (
       if (!changed) return undefined;
       const channels = { channels: names(changed.ids), ...plain };
       return !changed.moved
-        ? t('ours_changed_post_only', 'Post changed for {{channels}} only', channels)
+        ? t('ours_changed_post_only', 'Text or pictures changed for {{channels}} only', channels)
         : !changed.text
         ? t('ours_changed_time_only', 'Time changed for {{channels}} only', channels)
-        : t('ours_changed_both_only', 'Post and time changed for {{channels}} only', channels);
+        : t('ours_changed_both_only', 'Text or pictures, and time, changed for {{channels}} only', channels);
     },
   };
 };

@@ -7,10 +7,18 @@
 const KEY = 'kanosena.connecting';
 const LIFETIME = 60 * 60_000;
 
-const rememberStart = (address: string) => {
+type Query = Record<string, string | string[] | undefined>;
+
+// What a platform hands back unchanged to say which sign-in this was: OAuth's
+// state, or X's older token, which comes back as ?denied= after Cancel.
+const ticket = ({ state, oauth_token, denied }: Query) => state || oauth_token || denied;
+
+const rememberStart = (address: string, { searchParams }: URL) => {
   const [path, provider] = /\/integrations\/social\/([^/?]+)(?:\?.*)?$/.exec(address) || [];
+  const mark = ticket(Object.fromEntries(searchParams));
   try {
-    if (path) sessionStorage.setItem(KEY, JSON.stringify({ path, provider, at: Date.now() }));
+    if (path && mark) sessionStorage.setItem(KEY, JSON.stringify({ path, provider, mark, at: Date.now() }));
+    else sessionStorage.removeItem(KEY);
   } catch {
     // Storage may be blocked: the way back is then only the Calendar.
   }
@@ -18,11 +26,14 @@ const rememberStart = (address: string) => {
 
 // The request that opened this tab's sign-in to a platform. Without one the
 // sign-in came from somewhere else, such as a link to connect a channel for
-// another business, or was a reconnection.
-export const startedHere = (provider: string): string | undefined => {
+// another business, or was a reconnection. The mark tells those apart from a
+// sign-in this tab opened earlier and never finished.
+export const startedHere = (provider: string, query: Query): string | undefined => {
   try {
     const start = JSON.parse(sessionStorage.getItem(KEY) || 'null');
-    return start?.provider === provider && Date.now() - start.at < LIFETIME ? start.path : undefined;
+    return start?.provider === provider && start.mark === ticket(query) && Date.now() - start.at < LIFETIME
+      ? start.path
+      : undefined;
   } catch {
     return;
   }
@@ -44,7 +55,7 @@ export const connectionLink = async (response: Response): Promise<string | undef
     const parsed = new URL(url);
     if (parsed.username || parsed.password) return;
     if (parsed.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)) return;
-    rememberStart(response.url);
+    rememberStart(response.url, parsed);
     return url;
   } catch {
     return;

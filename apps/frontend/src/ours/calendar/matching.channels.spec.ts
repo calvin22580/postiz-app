@@ -123,12 +123,12 @@ it('asks by name, and changes nothing else when the answer is no', async () => {
   await hook.match(posts, day);
   expect(mock.open.mock.calls[0][0]).toMatchObject({
     title: 'Change the other channels too?',
-    description: 'You changed this post for Helens Hull only. It’s still the old version for Helens York, Helens Leeds.',
+    description: 'You changed the text or pictures for Helens Hull only. They’re still the old ones for Helens York, Helens Leeds.',
     approveLabel: 'Change them too',
     cancelLabel: 'Only Helens Hull',
   });
   expect(posts[0].value[0].content).toBe(old);
-  expect(hook.saved(posts, day)).toBe('Post changed for Helens Hull only');
+  expect(hook.saved(posts, day)).toBe('Text or pictures changed for Helens Hull only');
 });
 
 it('changes them all when the answer is yes, and says nothing special after', async () => {

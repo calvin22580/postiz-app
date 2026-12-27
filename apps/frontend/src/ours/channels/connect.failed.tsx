@@ -28,8 +28,8 @@ export const reason = (message: unknown) =>
 
 // Read when the tab comes back, and good for that once: a later sign-in that
 // isn't remembered must not repeat this one.
-export const useStartedHere = (provider: string) => {
-  const [start] = useState(() => (typeof window === 'undefined' ? undefined : startedHere(provider)));
+export const useStartedHere = (provider: string, query: Record<string, string | string[] | undefined>) => {
+  const [start] = useState(() => (typeof window === 'undefined' ? undefined : startedHere(provider, query)));
   useEffect(forgetStart, []);
   return start;
 };

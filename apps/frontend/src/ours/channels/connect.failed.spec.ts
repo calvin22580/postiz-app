@@ -16,15 +16,15 @@ const show = (query: Record<string, string> = {}, message: string | null = 'Coul
   render(h(ConnectFailed, { start: '/integrations/social/somewhere?onboarding=true', query, message }));
 
 // what the app asks to open a sign-in, answered from this address
-const opens = (address: string, url = 'https://platform.example/oauth') => {
+const opens = (address: string, url = 'https://platform.example/oauth?state=first') => {
   const response = new Response(JSON.stringify({ url }));
   Object.defineProperty(response, 'url', { value: address });
   return response;
 };
 let start: string | undefined;
-const comesBack = (provider: string) => {
+const comesBack = (provider: string, query: Record<string, string> = { state: 'first', error: 'access_denied' }) => {
   const Page = () => {
-    start = useStartedHere(provider);
+    start = useStartedHere(provider, query);
     return null;
   };
   render(h(Page));
@@ -113,6 +113,22 @@ it('repeats the sign-in this tab opened, once, and no other', async () => {
   await connectionLink(opens('https://app.example/api/integrations/social/somewhere?onboarding=true'));
   expect(comesBack('somewhere')).toBe('/integrations/social/somewhere?onboarding=true');
   expect(comesBack('somewhere')).toBeUndefined();
+});
+
+it('knows X’s older sign-in by its token', async () => {
+  await connectionLink(opens('https://app.example/api/integrations/social/somewhere', 'https://platform.example/oauth?oauth_token=first'));
+  expect(comesBack('somewhere', { denied: 'first' })).toBe('/integrations/social/somewhere');
+});
+
+// begun and left with the browser's Back, or only copied as a link to send
+it('does not repeat an unfinished sign-in when a different one comes back', async () => {
+  const address = 'https://app.example/api/integrations/social/somewhere';
+  await connectionLink(opens(address));
+  expect(comesBack('somewhere', { state: 'second', error: 'access_denied' })).toBeUndefined();
+  await connectionLink(opens(address));
+  expect(comesBack('somewhere', { error: 'access_denied' })).toBeUndefined();
+  await connectionLink(opens(address, 'https://platform.example/oauth'));
+  expect(comesBack('somewhere', {})).toBeUndefined();
 });
 
 // a link to connect a channel for another business, or a reconnection
