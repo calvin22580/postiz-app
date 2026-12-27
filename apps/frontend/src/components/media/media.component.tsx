@@ -34,7 +34,7 @@ import { ReactSortable } from 'react-sortablejs';
 import { MediaComponentInner } from '@gitroom/frontend/components/launches/helpers/media.settings.component';
 import { AiVideo } from '@gitroom/frontend/components/launches/ai.video';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
-import { ThirdPartyMediaLibrary } from '@gitroom/frontend/components/third-parties/third-party.media-library';
+import { OursMediaImports as ThirdPartyMediaLibrary } from '@gitroom/frontend/ours/media/picture.link'; // OURS (2026-12-27): upstream's Import button, with "From a link" beside it
 import { Dashboard } from '@uppy/react';
 import {
   ChevronLeftIcon,

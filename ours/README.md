@@ -1653,6 +1653,27 @@ Screen: "Link page" in the menu. Code:
 Browser test: `E2E_LINK_PAGE=on pnpm exec playwright test link-page`, with the
 stack started with `OURS_LINK_PAGE=true`.
 
+## Pictures from a web link (off by default)
+
+"From a link", beside Upload in the media library: the owner pastes a
+picture's web address and a copy is added to their library.
+
+- Only public web addresses are opened, with the same checks as the website
+  reader (`ours/crawler/url.safety.ts`) and upstream's guard on every
+  connection, redirects included. 20 seconds and 20 MB at most.
+- JPG, PNG and WebP. The copy is saved as a JPEG of at most 2048 pixels, as
+  photo uploads are (`cleanUpload`), so location and camera details are left
+  out. A see-through background turns white.
+- A link to a page (Google Photos, Drive, Dropbox) is refused with an
+  explanation. Those services need their own developer accounts and reviews.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_PICTURE_LINKS` | off | `true`, on the backend, shows the button and accepts links. |
+
+Browser test: `E2E_PICTURE_LINKS=on pnpm exec playwright test picture-link`,
+with the usual browser-test settings and `OURS_PICTURE_LINKS=true`.
+
 ## Guided first week (off by default)
 
 Takes a new owner from sign-up to a first published post: five steps at
