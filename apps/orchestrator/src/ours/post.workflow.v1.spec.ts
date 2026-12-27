@@ -973,6 +973,25 @@ describe('a repeating post and the clocks', () => {
       expect(next()).toMatchObject({ dueAt: due + 7 * DAY + 6 * HOUR });
     });
 
+    // the last look has been, and the platform hasn't been asked yet
+    it('goes out at the new time when they move it just before its last step', async () => {
+      const { call } = flow;
+      let steps = 0;
+      flow.call = async (name: string, args: any[], options: any) => {
+        // the second one publishes
+        if (name === 'finalizeRepeat' && ++steps === 2) root.publishDate = new Date(due + 6 * HOUR);
+        return call(name, args, options);
+      };
+      platform = prepares;
+      Object.assign(root, { publishDate: new Date(due - 7 * DAY), intervalInDays: 7, state: 'PUBLISHED' });
+      vi.setSystemTime(due);
+      await run({ dueAt: due });
+      expect(sent).toHaveLength(1);
+      expect(sent[0].at).toBeGreaterThanOrEqual(due + 6 * HOUR);
+      expect(sent[0].at - due - 6 * HOUR).toBeLessThan(MINUTE);
+      expect(notices.map(({ type }) => type)).toEqual(['success']);
+    });
+
     it('is never early when its date could not be read for a day', async () => {
       const { call } = flow;
       let asked = 0;

@@ -41,6 +41,7 @@ export const movedLater = (post: Pick<Post, 'state' | 'publishDate'>) =>
   post.state === 'QUEUE' && +new Date(post.publishDate) > Date.now() + EARLY_MS;
 
 const SEND = Symbol.for('ours.postSend');
+const READ_WITH = Symbol.for('ours.readWith');
 export function currentSend(): PostSend | undefined {
   try {
     return (Context.current() as any)[SEND];
@@ -281,7 +282,7 @@ export async function sendOnce<T extends Outcome>(
     db, { organizationId, rootId, postId: post?.id ?? rootId, workflowId, runId, postGroup: post?.group },
     provider, !sending && step !== 'prepare',
     // the frozen workflows would fail the post instead of reading its date again
-    patient ? root?.publishDate : undefined
+    patient ? root?.publishDate ?? (context as any)[READ_WITH] : undefined
   );
   try {
     const published = await send.begin(step === 'finish');
@@ -297,6 +298,11 @@ export async function sendOnce<T extends Outcome>(
     throw report(await send.failed(err, patient));
   }
 }
+
+// finalizePost isn't given the post: the date our workflow read it with.
+export const readWith = (publishDate: Date) => {
+  (Context.current() as any)[READ_WITH] = publishDate;
+};
 
 // The provider is called next (guarded.publish.ts, facebook.publish.ts).
 export const dispatching = () => currentSend()?.dispatch();

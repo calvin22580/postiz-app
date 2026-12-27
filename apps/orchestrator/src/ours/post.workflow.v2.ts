@@ -153,7 +153,7 @@ export async function oursPostWorkflowV2({
     retry: { maximumAttempts: 3, backoffCoefficient: 1, initialInterval: '10 seconds' },
   });
   // No retries by the scheduler: `send` decides.
-  const { postSocialPending, postComment, finalizePost } = proxyActivities<PostActivity>({
+  const { postSocialPending, postComment, finalizePost, finalizeRepeat } = proxyActivities<PostActivity>({
     startToCloseTimeout: '30 minute',
     heartbeatTimeout: '3 minutes',
     taskQueue,
@@ -341,13 +341,15 @@ export async function oursPostWorkflowV2({
       try {
         let result: PendingCheckResponse = await checkPostStatus(integration, pendingData);
         if (result.status === 'ready') {
-          // A repeat the owner moved while its media was being prepared.
-          // finalizePost isn't given the post, so it can't tell. Once it has
-          // asked the platform, the post can't be moved any more.
+          // A repeat the owner moved while its media was being prepared. A move
+          // after this look is seen by finalizeRepeat, just before it asks the
+          // platform. Once it has asked, the post can't be moved any more.
           const post = repeat && (await getPost(organizationId, postId));
           if (post && savedDates(post) !== savedDates(thread[0])) return WITHDRAWN;
           finishing = true;
-          result = await finalizePost(integration, result.pendingData);
+          result = await (repeat
+            ? finalizeRepeat(integration, result.pendingData, thread[0].publishDate)
+            : finalizePost(integration, result.pendingData));
         }
         if (result.status === 'completed') return out(result);
         pendingData = result.pendingData;
