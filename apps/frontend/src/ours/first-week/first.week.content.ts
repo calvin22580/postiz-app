@@ -8,6 +8,9 @@ export interface ChannelNeeds {
   name?: string;
   // what to have ready, one line each
   before: string[];
+  // what signing in lets us do, for a platform that asks for a long list
+  // OURS (2026-12-27): shown under Before you connect
+  allows?: string[];
   // our help page about it, where there is one
   help?: string;
   // what the editor will ask for, said beside the starter posts
@@ -15,6 +18,15 @@ export interface ChannelNeeds {
   // for someone who signed in and had nothing there to post to
   none?: { title: string; lines: string[] };
 }
+
+// OURS (2026-12-27): Facebook and Instagram share one sign-in and one list of
+// permissions. In step with the privacy policy, the help pages' table and the
+// scopes the two providers ask for.
+const META_ALLOWS = [
+  'You type your password on Facebook’s own page. We never see it.',
+  'Facebook’s list looks long. We use it to find your Pages, publish the posts you schedule and show you how they did.',
+  'You can remove us whenever you like, here or in your Facebook settings. Your Page and what’s already on it stay.',
+];
 
 // By provider identifier. A channel without an entry can still be connected,
 // just without this advice.
@@ -25,6 +37,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'The Facebook login that manages that Page, with permission to post on it.',
       'When Facebook asks, tick your Page and leave every permission on.',
     ],
+    allows: META_ALLOWS,
     help: '/help-facebook.html',
     none: {
       title: 'We didn’t find a Facebook Page',
@@ -41,6 +54,7 @@ export const CHANNEL_NEEDS: Record<string, ChannelNeeds> = {
       'That account linked to a Facebook Page you manage. You sign in through Facebook.',
       'A photo or video for every post. Instagram doesn’t take words on their own.',
     ],
+    allows: META_ALLOWS,
     help: '/help-instagram.html',
     none: {
       title: 'We didn’t find an Instagram account',

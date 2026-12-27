@@ -51,7 +51,7 @@ describe('deleteChannelWarning', () => {
     expect(t).toHaveBeenCalledWith('ours_delete_channel_warning', message);
     expect(message).toMatch(/scheduled posts, drafts and the record of posts already published/);
     expect(message).toMatch(/won’t be published/);
-    expect(message).toMatch(/stay on the platform/);
+    expect(message).toMatch(/account itself isn’t touched, and posts already published stay on it/);
     expect(message).toMatch(/Reconnecting the channel won’t bring any of them back/);
   });
 

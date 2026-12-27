@@ -28,6 +28,26 @@ const Before: FC<{ channel: string }> = ({ channel }) => (
   <List>{CHANNEL_NEEDS[channel].before.map((line) => <li key={line}>{line}</li>)}</List>
 );
 
+// OURS (2026-12-27): what Facebook's sign-in asks for, and what each part is
+// for. In step with the scopes in facebook.provider.ts and instagram.provider.ts.
+const MetaAllows: FC<{ instagram?: boolean }> = ({ instagram }) => (
+  <Section id="permissions" title="What Facebook asks you to allow, and why">
+    <p>You sign in on Facebook’s own page, so we never see your password. Facebook then lists what {brand.name} would like to do:</p>
+    <List>
+      <li><strong>See your Pages, and the business account they may belong to.</strong> So you can choose the right one from a list.</li>
+      <li><strong>Create posts.</strong> So the posts you schedule can go out. Nothing is posted until you schedule it.</li>
+      <li><strong>Manage comments.</strong> So a first comment or reply you write with your own post goes under it.</li>
+      <li><strong>Read {instagram ? 'your account’s' : 'your Page’s'} posts and results.</strong> So you can see how your posts did.</li>
+    </List>
+    <p>If you turn one off, connecting or posting may not work.</p>
+    <p>
+      To stop, disconnect the channel in {brand.name}, or remove {brand.name} in your Facebook settings, under Apps and business
+      integrations. {instagram ? 'Your Instagram account' : 'Your Page'} and what’s already on it stay as they are.{' '}
+      <Link href={legalPaths.dataDeletion}>How to delete your data</Link> has the other platforms.
+    </p>
+  </Section>
+);
+
 const firstWeek = <Link href="/first-week">Your first week</Link>;
 const plan = <Link href="/plan">Plan and usage</Link>;
 // OURS (2026-12-25): words about paying by the year and changing plan, shown
@@ -61,6 +81,7 @@ export const HELP_PAGES = {
             <li>Back in {brand.name}, choose the Page and save. It’s now a channel.</li>
           </Steps>
         </Section>
+        <MetaAllows />
         <Section id="missing" title="If your Page isn’t in the list">
           <List>
             <li>Check you signed in with the Facebook login that manages the Page, not another one saved on your phone or computer.</li>
@@ -93,6 +114,7 @@ export const HELP_PAGES = {
             <li>Back in {brand.name}, choose the Instagram account and save.</li>
           </Steps>
         </Section>
+        <MetaAllows instagram />
         <Section id="missing" title="If your account isn’t in the list">
           <List>
             <li>Check it’s a business or creator account, not a personal one.</li>
@@ -335,6 +357,7 @@ export const HELP_PAGES = {
             <li>Deleting your account can’t be undone. If the business is yours, it’s deleted from {brand.name} too, with its channels and posts. Scheduled posts won’t go out, and anyone you invited loses access.</li>
             <li>If the business is yours and you’ve paid for a plan, <Link href="/help-cancel-refund.html">cancel it</Link> first. If you’re due a refund, ask for it before you delete your account. Any days left on your plan end with your account.</li>
             <li>If you’re on a free trial, you don’t need to cancel. Deleting your account ends the trial and you won’t be charged.</li>
+            <li>If you want a copy of your posts and photos, email <Email address={legalFacts().contactEmail} /> first and wait for it. We can’t get them back afterwards.</li>
             <li>If someone invited you to their business, that business isn’t deleted. You leave it, and its plan, channels and posts stay. Don’t cancel its plan.</li>
           </List>
         </Section>

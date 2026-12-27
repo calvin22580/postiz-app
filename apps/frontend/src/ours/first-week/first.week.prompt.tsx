@@ -98,8 +98,8 @@ export const FirstWeekPrompt: FC = () => {
           Continue your first week ({done} of {Object.keys(data.steps).length} done)
         </Link>
       )}
-      {/* not over the plan screen, where they may be deciding */}
-      {data.question && path !== '/plan' && <Question key={data.question.key} question={data.question} />}
+      {/* not over the plan screen, where they may be deciding, or Settings: on a phone it covered Delete Account */}
+      {data.question && !['/plan', '/settings'].includes(path) && <Question key={data.question.key} question={data.question} />}
     </>
   );
 };

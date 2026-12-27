@@ -166,6 +166,7 @@ describe('confirmation shared with the deletion-link page', () => {
     mountConfirm();
     fireEvent.click(screen.getByText('Confirm'));
     await vi.waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    expect(confirm.mock.calls[0][0]).toMatch(/^If you want a copy of your posts and photos, email \S+@\S+ before you delete your account\. /);
     expect(toast).not.toHaveBeenCalled();
   });
 });
