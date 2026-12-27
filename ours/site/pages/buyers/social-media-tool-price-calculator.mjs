@@ -2,7 +2,7 @@
 // compare.mjs apply here too. Each tool's prices come from `quotes` in its own
 // pricing guide, so change them there. public/tool-prices.js does the sums the
 // visitor asks for, from the figures this page carries.
-import { BASICS_PATH, answers, faq, hero, sourceList, table } from '../basics.mjs';
+import { BASICS_PATH, TELEGRAM, answers, faq, hero, sourceList, table } from '../basics.mjs';
 import { FREE_PATH, RATES, VAT, inPounds } from '../compare.mjs';
 import * as buffer from './buffer-pricing-uk.mjs';
 import * as hootsuite from './hootsuite-pricing-uk.mjs';
@@ -182,7 +182,7 @@ export function page(esc, { accountsPath, price, trialShort, tiers }) {
       <h2>Where Kanosena fits</h2>
       <div class="say">
       <p>Kanosena is a paid calendar for posts you write yourself, from ${price} a month. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts. For two people sharing four to ten accounts on Facebook, Instagram, Bluesky and X, our Team plan costs least of the six here at ${tiers[1][2]} a month, if you pay monthly and aren’t VAT registered. Sendible isn’t in the calculator and costs less for up to six accounts, at about ${inPounds('£', 27)} with VAT. We have no inbox, and new accounts can’t connect Google Business Profile, LinkedIn, TikTok, Threads, Pinterest or YouTube.</p>
-      <p>It can also post to Discord, Tumblr, and your own WordPress site or Listmonk server. You can send up to 100 posts a month to X, counting replies, without links for now. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>It can also post to${TELEGRAM} Discord, Tumblr, and your own WordPress site or Listmonk server. You can send up to 100 posts a month to X, counting replies, without links for now. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p class="fine">Source: ${sourceList(esc, [SOURCES.sendible])}. Sendible adds VAT for UK customers.</p>
       </div>
     </div>

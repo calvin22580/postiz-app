@@ -1,6 +1,6 @@
 // OURS (2026-12-27): Post to all your social media at once (/guides/post-to-all-social-media-at-once/). The rules at the top of
 // compare.mjs apply here too.
-import { BASICS_PATH, SCHEDULE_PATH, answers, faq, hero, sourceList, steps, table } from '../basics.mjs';
+import { BASICS_PATH, SCHEDULE_PATH, TELEGRAM, answers, faq, hero, sourceList, steps, table } from '../basics.mjs';
 import { FREE_PATH, PRICES_PATH, RATES, inPounds, prices } from '../compare.mjs';
 import { SIZES_PATH } from '../howtos.mjs';
 
@@ -87,7 +87,7 @@ export function page(esc, { accountsPath, price, trialShort }) {
         ['Metricool', 'All ten, if you pay', `LinkedIn needs a paid plan. X does too, plus about ${inPounds('€', 10, 1)} a month for each X account (€10, no VAT added)`, `Free for 1 of each network | Then ${metricool.pounds} for up to 5 brands (${metricool.before})`],
         ['Later', 'Facebook Pages, Instagram, LinkedIn, TikTok, Threads, Pinterest and YouTube', 'Google Business Profile, X and Bluesky. YouTube Shorts only', `${later.pounds} for 1 of each network | ${later.before}. Its help pages list a free plan but its price page doesn’t`],
         ['Hootsuite', 'All but Google Business Profile', 'Google Business Profile connects for replying to customers, not for posts', `${hootsuite.pounds} for 5 accounts | ${hootsuite.before}. No free plan`],
-        ['Kanosena', 'Facebook Pages, Instagram, Bluesky and X', 'The other six. We limit X to 100 posts a month, without links. It also posts to Discord, Tumblr, and your own WordPress site or Listmonk server', `From ${price} for 5 accounts | No VAT added. No free plan`],
+        ['Kanosena', 'Facebook Pages, Instagram, Bluesky and X', `The other six. We limit X to 100 posts a month, without links. It also posts to${TELEGRAM} Discord, Tumblr, and your own WordPress site or Listmonk server`, `From ${price} for 5 accounts | No VAT added. No free plan`],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.meta, SOURCES.metaThreads, SOURCES.buffer, SOURCES.bufferPricing, SOURCES.publer, SOURCES.publerFree, SOURCES.publerPricing, SOURCES.publerVat, SOURCES.metricool, SOURCES.metricoolPricing, SOURCES.metricoolVat, SOURCES.later, SOURCES.laterPricing, SOURCES.laterFree, SOURCES.hootsuite, SOURCES.hootsuitePricing, SOURCES.hmrc])}. Prices are for paying month by month, at HMRC’s January 2027 rates of $${RATES.$} and €${RATES['€']} to the pound. They include 20% VAT, except at Metricool, which doesn’t charge it outside the EU (that may change on 01/04/2027), and Kanosena. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> has the yearly prices too.</p>
       <p class="guide-link">Most of these need an Instagram business or creator account and a Facebook Page, not your own profile. Want to pay nothing? See <a href="${FREE_PATH}">six free schedulers compared</a>.</p>

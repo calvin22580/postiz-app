@@ -1,6 +1,6 @@
 // OURS (2026-12-27): What Buffer costs in the UK (/guides/buffer-pricing-uk/). The rules at the top of
 // compare.mjs apply here too.
-import { BASICS_PATH, answers, faq, hero, sourceList, table } from '../basics.mjs';
+import { BASICS_PATH, TELEGRAM, answers, faq, hero, sourceList, table } from '../basics.mjs';
 import { FREE_PATH, PRICES_PATH, RATES, inPounds } from '../compare.mjs';
 
 export const CHECKED = '27/12/2026';
@@ -179,7 +179,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       <h2>Buffer or Kanosena?</h2>
       <div class="say">
         <p><b>Choose Buffer</b> if you want a free plan, work alone with a few accounts, or need LinkedIn, TikTok, Google Business Profile, YouTube, Pinterest or Threads. It also lets you reply to comments, which Kanosena doesn’t. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
-        <p>Kanosena is a paid calendar for posts you write yourself, from ${esc(price)} a month with no VAT added. New accounts can connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, X, Discord, Tumblr, and your own WordPress site or Listmonk server. You can send up to 100 posts a month to X, counting replies, without links for now.</p>
+        <p>Kanosena is a paid calendar for posts you write yourself, from ${esc(price)} a month with no VAT added. New accounts can connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, X,${TELEGRAM} Discord, Tumblr, and your own WordPress site or Listmonk server. You can send up to 100 posts a month to X, counting replies, without links for now.</p>
         ${allPlans ? `<p>With more people and accounts, we can cost less. For two people sharing ${ourTeam[1]} accounts, Buffer Team is ${pounds(byMonth('Team', ourTeam[1]))} a month with VAT and Kanosena Team is ${esc(ourTeam[2])}.</p>` : ''}
         <p>${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
         <p>To compare more tools, see <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> or put your own numbers in the <a href="${BASICS_PATH}social-media-tool-price-calculator/">price calculator</a>.</p>

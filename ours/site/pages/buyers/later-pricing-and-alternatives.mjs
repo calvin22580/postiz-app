@@ -1,6 +1,6 @@
 // OURS (2026-12-27): Later: UK prices and alternatives (/guides/later-pricing-and-alternatives/). The rules at the top of
 // compare.mjs apply here too.
-import { BASICS_PATH, answers, faq, hero, sourceList, table } from '../basics.mjs';
+import { BASICS_PATH, TELEGRAM, answers, faq, hero, sourceList, table } from '../basics.mjs';
 import { FREE_PATH, PRICES_PATH, RATES, inPounds, prices } from '../compare.mjs';
 import { ACCESS_PATH } from '../facebook.mjs';
 
@@ -219,7 +219,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       <h2>When to stay with Later</h2>
       <div class="say">
       <p>Stay with Later if you work alone, have one account on each network and post up to about six times a week on each. It costs less than we do, and it posts to TikTok, Pinterest, LinkedIn, YouTube, Threads and Snapchat, which new Kanosena accounts can’t connect.</p>
-      <p>Kanosena is a paid calendar for posts you write yourself. New accounts can connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, X, Discord, Tumblr, and your own WordPress site or Listmonk server. You can send up to 100 posts a month to X, counting replies, without links for now. It has no inbox for comments and messages.</p>
+      <p>Kanosena is a paid calendar for posts you write yourself. New accounts can connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, X,${TELEGRAM} Discord, Tumblr, and your own WordPress site or Listmonk server. You can send up to 100 posts a month to X, counting replies, without links for now. It has no inbox for comments and messages.</p>
       <p>${allPlans ? `If you need a second person, our Team plan is ${esc(teamPrice)} a month for up to ${teamAccounts} accounts. ` : ''}${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>
     </div>

@@ -11,8 +11,8 @@ import { site } from './site';
 // Once sign-up opens. access.spec.ts checks the site before that.
 const root = site('open', 'one');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
-// X's page is written, and is built once new accounts can connect X.
-const isOpen = ([slug]: string[]) => slug !== 'x' || platforms.some((p) => p.name === 'X' && !p.limitedAccess);
+// The pages for X and Telegram are written, and are built once new accounts can connect them.
+const isOpen = ([slug]: string[]) => platforms.some((p) => p.icon === slug && !p.limitedAccess);
 const channels = [
   ['facebook', 'publish on your business Page', 'text only'],
   ['instagram', 'business or creator account linked to a Facebook Page', 'attach your own picture'],
@@ -20,6 +20,7 @@ const channels = [
   ['tumblr', 'publish on your chosen blog', 'separate topics with commas'],
   ['bluesky', 'Never use your main Bluesky password', 'up to 300 characters'],
   ['x', 'up to 100 X posts a month, without links', 'Leave links out'],
+  ['telegram', 'admin of the Telegram channel or group', '1,024 with a picture'],
   ['wordpress', 'your own WordPress site with an https:// address', 'Attached pictures aren’t published'],
   ['listmonk', 'run their own Listmonk newsletter server', 'Attached pictures aren’t sent'],
 ].filter(isOpen);
@@ -31,6 +32,7 @@ const searches = [
   ['tumblr', 'Tumblr queue', 'Tumblr can schedule posts itself'],
   ['bluesky', 'Bluesky scheduler', 'Not in the Bluesky app'],
   ['x', 'Schedule posts on X', 'You can do it for free on X itself'],
+  ['telegram', 'Schedule Telegram channel posts', 'Telegram does it for free'],
   ['wordpress', 'schedule WordPress posts', 'WordPress schedules its own posts'],
   ['listmonk', 'schedule a Listmonk campaign', 'Listmonk schedules its own campaigns'],
 ].filter(isOpen);
