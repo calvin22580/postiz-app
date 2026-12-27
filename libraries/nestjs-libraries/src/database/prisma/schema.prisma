@@ -2275,8 +2275,9 @@ model OursErasure {
   @@map("ours_erasure")
 }
 
-// Stored files that should be gone but couldn't be removed (27/12/2026), tried
-// again by the erasure sweep until they are. The row they belonged to is
+// Stored files that should be gone (27/12/2026): ones that couldn't be removed,
+// and the channel pictures of an account that closes. The erasure sweep tries
+// them until they are. The row they belonged to is
 // deleted or scrubbed by then, so this is the only record of where they are.
 // Kept when an organisation is erased, until the file is gone. Holds only the
 // file's address, a random name.

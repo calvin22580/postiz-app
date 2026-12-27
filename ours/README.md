@@ -1649,7 +1649,8 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
   owner deleted) is listed in `ours_file_removal` and tried again by every
   start-up and daily sweep, and after an account is closed, until it is gone.
   The channel pictures of an account are listed as it closes, because upstream
-  clears their links before our sweep.
+  clears their links before our sweep. A picture under an older storage address
+  (media.steadylamp.com) isn't listed and stays in storage.
   Before each try we look for the file's name in every business's media, photos,
   posts, saved sets, channel pictures, captions and clips. One that is used stays,
   marked `inUse`, and goes once nothing uses it.

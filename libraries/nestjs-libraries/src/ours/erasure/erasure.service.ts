@@ -204,7 +204,7 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
       }
     }
     if (removed) {
-      this._logger.log(`Removed ${removed} stored file(s) that couldn't be removed before`);
+      this._logger.log(`Removed ${removed} stored file(s) from the list of files to remove`);
     }
     const left = await this._repository.filesLeft();
     if (left._count) {

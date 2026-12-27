@@ -29,6 +29,8 @@ const SAFE_PART = /^[A-Za-z0-9._-]+$/;
 const safeParts = (rest: string) =>
   rest.split('/').every((part) => SAFE_PART.test(part) && part !== '.' && part !== '..');
 export const isOurStoredFile = (path: string) => {
+  // far longer than any we hand out, and too long for the list of files to remove
+  if (path.length > 1000) return false;
   if (process.env.STORAGE_PROVIDER !== 'cloudflare') {
     const site = process.env.FRONTEND_URL || '';
     const local = site && path.startsWith(site + '/uploads/') ? path.slice(site.length) : path;

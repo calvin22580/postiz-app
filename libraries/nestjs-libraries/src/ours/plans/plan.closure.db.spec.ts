@@ -725,8 +725,10 @@ describe.skipIf(!onThisMachine(url))('account closure and payment pages on Postg
         data: { internalId: randomUUID(), organizationId, name: 'Page', providerIdentifier: 'sandbox', type: 'social', token: 'x', picture: link },
       });
     for (const org of [a, b, shared]) await channel(org, picture(org));
-    // two channels of one login, one without a picture and one on the platform's own site
-    for (const link of [picture(a), null, `https://platform.example.test/uploads/${a}-theirs.png`]) await channel(a, link);
+    // two channels of one login, one without a picture, one on the platform's own
+    // site, and an address too long to list, which must not stop the closure
+    const long = picture(a, Array.from({ length: 100 }, () => randomUUID()).join(''));
+    for (const link of [picture(a), null, `https://platform.example.test/uploads/${a}-theirs.png`, long]) await channel(a, link);
     const listed = async () =>
       (await main.db.oursFileRemoval.findMany({ where: { organizationId: { in: [a, b, shared] } } })).map((file) => file.path).sort();
     try {
