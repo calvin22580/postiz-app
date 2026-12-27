@@ -9,7 +9,7 @@ import { listWithRepeating } from '@gitroom/nestjs-libraries/ours/publishing/rep
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { Prisma } from '@prisma/client'; // OURS (2026-12-12): optional calendar transaction
 import { Injectable } from '@nestjs/common';
-import { Post as PostBody } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
+import { CreatePostDto, Post as PostBody } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import {
   APPROVED_SUBMIT_FOR_ORDER,
   CreationMethod,
