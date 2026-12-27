@@ -15,7 +15,7 @@ export const PlanMessage: FC<{ text: string; newTab?: boolean }> = ({ text, newT
         <Fragment key={i}>
           {part}
           {i < parts.length - 1 && (
-            <Link href="/plan" className="underline" data-testid="plan-link" {...(newTab && { target: '_blank' })}>
+            <Link href="/plan" className="underline" data-testid="plan-link" {...(newTab && { target: '_blank', rel: 'noopener noreferrer' })}>
               {SCREEN}
             </Link>
           )}

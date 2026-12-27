@@ -50,8 +50,12 @@ export const useMatchingChannels = (
         matchOthers(alone, date);
       }
     },
-    // after it, for a new post or a draft that was scheduled
-    added: (saved: Parameters<typeof scheduledMessage>[1]) => scheduledMessage(t, saved, names),
+    // after it, for a new post or a draft that was scheduled: undefined for any
+    // other change. before: each channel's state, and what it was saved as
+    added: (saved: Parameters<typeof scheduledMessage>[1], before: { was: string; now: string }[]) =>
+      before.every(({ was, now }) => was === 'draft' && (now === 'schedule' || now === 'now') && now === saved.type)
+        ? scheduledMessage(t, saved, names)
+        : undefined,
     // after it: undefined when the change reached every channel, or none
     saved: (written: Written[], date: string) => {
       const changed = opened.length > 1 && changedOnly(opened, written, date);

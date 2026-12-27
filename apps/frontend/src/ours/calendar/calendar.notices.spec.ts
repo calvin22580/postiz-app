@@ -20,7 +20,7 @@ import { CalendarNotices } from './calendar.notices';
 const channel = (name: string, over = {}) => ({ id: name, name, identifier: 'facebook', internalId: name, refreshNeeded: true, ...over });
 const opened = vi.fn();
 const show = (channels: ReturnType<typeof channel>[] = []) =>
-  render(h(CalendarNotices, { channels, reconnect: (one: { id: string }) => async () => opened(one.id) }));
+  render(h(CalendarNotices, { channels, reconnect: (one: { id: string }) => async () => opened(one.id), finish: (one: { id: string }) => async () => opened(`finish ${one.id}`) }));
 
 beforeEach(() => {
   mock.role = 'SUPERADMIN';
@@ -62,9 +62,16 @@ it('names a stopped channel and connects it again', () => {
   expect(opened).toHaveBeenCalledWith('York');
 });
 
+it('finishes one that was left half connected', () => {
+  show([channel('York', { refreshNeeded: false, inBetweenSteps: true })]);
+  expect(screen.getByRole('status').textContent).toContain('York isn’t fully connected');
+  fireEvent.click(screen.getByRole('button', { name: 'Finish connecting' }));
+  expect(opened).toHaveBeenCalledWith('finish York');
+});
+
 it('gives each of several its own button', () => {
   show([channel('York'), channel('Hull')]);
-  expect(screen.getByRole('status').textContent).toContain('2 channels need connecting again');
-  fireEvent.click(screen.getByRole('button', { name: 'Connect Hull again' }));
+  expect(screen.getByRole('status').textContent).toContain('2 channels need connecting');
+  fireEvent.click(screen.getByRole('button', { name: 'Connect Hull' }));
   expect(opened).toHaveBeenCalledWith('Hull');
 });

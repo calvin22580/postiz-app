@@ -286,6 +286,8 @@ export const usePlanFeatures = (orgId: string | undefined) => {
     {
       revalidateOnFocus: false,
       dedupingInterval: 60_000,
+      // the calendar's notice goes away by itself once the payment is through
+      refreshInterval: (latest) => (latest?.paymentFailed ? 61_000 : 0),
       shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError),
     }
   );

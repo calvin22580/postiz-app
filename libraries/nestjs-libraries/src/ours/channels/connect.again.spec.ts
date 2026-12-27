@@ -26,6 +26,7 @@ it.each([
   'Threads access token expired',
   'X authentication has expired, please reconnect your account',
   'Unknown Error',
+  "Cannot read properties of undefined (reading 'name')",
 ])('leaves out a reason that says nothing more: %s', (reason) => {
   expect(connectAgain(channel, reason).message).toBe(plain);
 });
@@ -34,6 +35,9 @@ it('keeps a reason the owner can act on', () => {
   const reason = 'Instagram requires you to log in at instagram.com and follow its instructions before posting can resume. After that, please reconnect this channel.';
   expect(connectAgain({ ...channel, providerIdentifier: 'instagram-standalone' }, reason).message).toBe(
     `Your Instagram channel Ferry Lane Bakery needs connecting again. ${reason} Posts to it won’t go out until you do. Connect it again here: https://app.example/launches`
+  );
+  expect(connectAgain(channel, 'Page publishing authorization required, please re-authenticate').message).toContain(
+    'needs connecting again. Page publishing authorization required. Posts'
   );
   expect(connectAgain(channel, 'Your login is currently disabled').message).toContain('Your login is currently disabled. Posts');
 });

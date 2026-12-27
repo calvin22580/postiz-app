@@ -39,7 +39,20 @@ it('says when and where, on the owner’s clock', () => {
 it('says when the next one goes out if there are more times than one', () => {
   expect(say({ inter: 7 })).toBe('Scheduled for York, Hull. The next one goes out on 01/07/2027 at 09:00.');
   expect(say({ posts: [{ integration: { id: 'York' } }, { integration: { id: 'Hull' }, date: '2027-01-02T09:30:00' }] })).toBe(
-    'Scheduled for York, Hull. The next one goes out on 02/01/2027 at 09:30.'
+    'Scheduled for Hull, York. The next one goes out on 02/01/2027 at 09:30.'
+  );
+});
+
+it('says a repeating post waits for its next date, unless it is only just late', () => {
+  expect(say({ inter: 7, date: '2026-12-24T09:00:00' })).toBe(
+    'Scheduled for York, Hull. The next one goes out on 31/12/2026 at 09:00.'
+  );
+  expect(say({ inter: 7, date: '2026-12-27T09:00:00' })).toBe('Posting now to York, Hull');
+});
+
+it('says which goes now and which later', () => {
+  expect(say({ posts: [{ integration: { id: 'York' }, date: '2026-12-27T09:00:00' }, { integration: { id: 'Hull' } }] })).toBe(
+    'Posting now to York. Scheduled for 01/07/2027 at 09:00 on Hull'
   );
 });
 

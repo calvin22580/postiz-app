@@ -5,13 +5,17 @@
 import { escapeHtml } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { platformName, sentence } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 
-// A platform's reason that only says to connect again, in words about tokens.
-const TELLS_NOTHING = /authenticat|token|unknown error/i;
+// A reason that says no more than "connect again" (tokens), or is a fault of
+// ours in words for programmers.
+const TELLS_NOTHING = /token|authenticat|unknown error|undefined|null|not a function|fetch failed|^\W*$/i;
+const usefulPart = (reason: string) => {
+  const said = reason.replace(/[,.]?\s*please re-?authenticate.*$/i, '');
+  return TELLS_NOTHING.test(said) ? '' : ` ${sentence(said)}`;
+};
 
 export const connectAgain = (channel: { name: string; providerIdentifier: string }, reason = '') => {
   const platform = platformName(channel.providerIdentifier);
-  const why = reason && !TELLS_NOTHING.test(reason) ? ` ${sentence(reason)}` : '';
-  const text = `Your ${platform} channel ${channel.name} needs connecting again.${why} Posts to it won’t go out until you do.`;
+  const text = `Your ${platform} channel ${channel.name} needs connecting again.${usefulPart(reason)} Posts to it won’t go out until you do.`;
   const calendar = `${process.env.FRONTEND_URL}/launches`;
   return {
     subject: `Connect ${platform} again (${channel.name})`,
