@@ -12,6 +12,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.IntentCompat
+import androidx.core.os.BundleCompat
 import com.kanosena.app.ui.KanosenaTheme
 import com.kanosena.app.ui.Shell
 
@@ -24,7 +25,7 @@ class MainActivity : ComponentActivity() {
         // not again when the phone is only turned round
         if (savedInstanceState == null) tapped(intent)
         // but the system may have closed the app while someone was still signing in
-        else if (savedInstanceState.getBoolean(WAITING) && model.waitingPhotos.isEmpty()) model.share(shared(intent))
+        else BundleCompat.getParcelableArrayList(savedInstanceState, WAITING, Uri::class.java)?.let { if (model.waitingPhotos.isEmpty()) model.share(it) }
         setContent {
             val dark = model.look == "dark" || (model.look != "light" && isSystemInDarkTheme())
             LaunchedEffect(dark) {
@@ -38,13 +39,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        setIntent(intent)
         tapped(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        outState.putBoolean(WAITING, model.waitingPhotos.isNotEmpty())
+        if (model.waitingPhotos.isNotEmpty()) outState.putParcelableArrayList(WAITING, ArrayList(model.waitingPhotos))
     }
 
     override fun onStop() {
