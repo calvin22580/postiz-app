@@ -494,15 +494,13 @@ export class IntegrationService {
     integration: Integration,
     err = ''
   ) {
-    const { subject, message } = connectAgain(integration, err); // OURS (2026-12-27): plain words, and the channel's name
+    const { subject, message, email } = connectAgain(integration, err); // OURS (2026-12-27): plain words, and the channel's name
     await this._notificationService.inAppNotification(
       orgId,
       subject, // OURS (2026-12-27): as above
-      message, // OURS (2026-12-27): as above
-      true,
-      false,
-      'info'
+      message // OURS (2026-12-27): as above; the email goes on its own below, with a link
     );
+    await this._notificationService.sendEmailsToOrg(orgId, subject, email, 'info'); // OURS (2026-12-27)
   }
 
   async refreshNeeded(org: string, id: string) {

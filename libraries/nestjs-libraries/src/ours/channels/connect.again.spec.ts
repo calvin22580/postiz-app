@@ -11,7 +11,13 @@ beforeEach(() => vi.stubEnv('FRONTEND_URL', 'https://app.example'));
 afterEach(() => vi.unstubAllEnvs());
 
 it('names the channel, what it means and where to go', () => {
-  expect(connectAgain(channel)).toEqual({ subject: 'Connect Facebook again (Ferry Lane Bakery)', message: plain });
+  expect(connectAgain(channel)).toEqual({
+    subject: 'Connect Facebook again (Ferry Lane Bakery)',
+    message: plain,
+    email:
+      '<p>Your Facebook channel Ferry Lane Bakery needs connecting again. Posts to it won’t go out until you do.</p>' +
+      '<p>Connect it again here: <a href="https://app.example/launches">https://app.example/launches</a></p>',
+  });
 });
 
 it.each([
@@ -33,12 +39,14 @@ it('keeps a reason the owner can act on', () => {
 });
 
 it('keeps a channel’s name out of the email’s HTML', () => {
-  expect(connectAgain({ ...channel, name: '<b>Ferry</b>' }).message).not.toMatch(/[<>]/);
+  expect(connectAgain({ ...channel, name: '<b>Ferry</b> & Co' }).email).toContain('channel &lt;b&gt;Ferry&lt;/b&gt; &amp; Co needs');
 });
 
 it('is what the app sends, as a notice and an email', async () => {
   const inAppNotification = vi.fn();
-  const service = Object.assign(Object.create(IntegrationService.prototype), { _notificationService: { inAppNotification } });
+  const sendEmailsToOrg = vi.fn();
+  const service = Object.assign(Object.create(IntegrationService.prototype), { _notificationService: { inAppNotification, sendEmailsToOrg } });
   await service.informAboutRefreshError('org', channel, 'Please re-authenticate your Facebook account');
-  expect(inAppNotification).toHaveBeenCalledWith('org', 'Connect Facebook again (Ferry Lane Bakery)', plain, true, false, 'info');
+  expect(inAppNotification).toHaveBeenCalledWith('org', 'Connect Facebook again (Ferry Lane Bakery)', plain);
+  expect(sendEmailsToOrg).toHaveBeenCalledWith('org', 'Connect Facebook again (Ferry Lane Bakery)', connectAgain(channel).email, 'info');
 });
