@@ -7,11 +7,13 @@
 // (backend/ours/account-notices), so nothing here may fail or hold up the
 // request: every problem ends up in the log, without an address in it.
 import { Injectable, Logger } from '@nestjs/common';
+import { timer } from '@gitroom/helpers/utils/timer';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { oursEmailLayout } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import {
-  accountDeletedEmail, AccountEmail, assistantConnectedEmail, channelConnectedEmail, channelRemovedEmail, passwordChangedEmail,
+  accountDeletedEmail, AccountEmail, assistantConnectedEmail, channelConnectedEmail, channelRemovedEmail, FOOTER, passwordChangedEmail,
 } from './account.notices.emails';
 import { AccountNoticesRepository } from './account.notices.repository';
 
@@ -34,16 +36,18 @@ export class AccountNoticesService {
 
   // The channels a business has now, or null when they couldn't be read (then
   // nothing is said about them). One waiting for a Page to be chosen isn't a
-  // channel yet. Upstream also marks a working channel that way when its login
-  // fails; that one has its Page's id, not the login's.
+  // channel yet (the same test as unfinished.channel.service.ts).
   async channels(orgId: string): Promise<Channel[] | null> {
     try {
       return (await this._repository.channels(orgId))
-        .filter((row) => !row.inBetweenSteps || row.internalId !== row.rootInternalId)
-        .map((row) => ({
+        .map((row) => ({ row, provider: this._providers.getSocialIntegration(row.providerIdentifier) }))
+        .filter(({ row, provider }) =>
+          !(row.inBetweenSteps && row.internalId === row.rootInternalId && provider?.pageRequiredToPost && !provider.isPageId?.(row.internalId))
+        )
+        .map(({ row, provider }) => ({
           id: row.id,
           name: row.customName || row.name,
-          platform: this._providers.getSocialIntegration(row.providerIdentifier)?.name || row.providerIdentifier,
+          platform: provider?.name || row.providerIdentifier,
         }));
     } catch {
       return null;
@@ -90,7 +94,9 @@ export class AccountNoticesService {
     const at = new Date();
     await this.quietly(async () => {
       const [business, app] = await Promise.all([this._repository.business(orgId), this._repository.app(clientId)]);
-      if (business) await this.send(email, assistantConnectedEmail(business.name, app?.name || '', at));
+      if (!business) return;
+      const people = new Set([email, ...(await this._repository.owners(orgId)).map(({ user }) => user.email)]);
+      for (const to of people) await this.send(to, assistantConnectedEmail(business.name, app?.name || '', at, to !== email));
     });
   }
 
@@ -106,8 +112,22 @@ export class AccountNoticesService {
     }
   }
 
+  // Straight to the provider, as our team invitations are (team.invite.service.ts):
+  // these can't be switched off, so upstream's line about email choices would
+  // be wrong. Tried three times, as upstream does. Provider errors can include
+  // the address.
   private async send(to: string, { subject, html }: AccountEmail) {
-    const sent = this._mail.hasProvider() && (await this._mail.sendEmailSync(to, subject, html, undefined, true).catch(() => false));
-    if (!sent) this._logger.warn('One email about a change to an account could not be sent.');
+    const { FRONTEND_URL, EMAIL_FROM_NAME, EMAIL_FROM_ADDRESS } = process.env;
+    for (let attempt = 0; this._mail.hasProvider() && EMAIL_FROM_NAME && EMAIL_FROM_ADDRESS && attempt < 3; attempt++) {
+      try {
+        if (attempt) await timer(700);
+        await this._mail.emailService.sendEmail(
+          to, subject, oursEmailLayout({ subject, html, footer: FOOTER, settingsUrl: `${FRONTEND_URL}/settings` }) ?? `${html}<p>${FOOTER}</p>`,
+          EMAIL_FROM_NAME, EMAIL_FROM_ADDRESS
+        );
+        return;
+      } catch {}
+    }
+    this._logger.warn('One email about a change to an account could not be sent.');
   }
 }

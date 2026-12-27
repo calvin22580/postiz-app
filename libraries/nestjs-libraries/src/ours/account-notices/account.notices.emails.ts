@@ -2,7 +2,7 @@
 // account. Always sent, whatever the email choices on the account say: they
 // are how someone finds out about a change they didn't make. Channel,
 // business and assistant names are typed by other people, so they are always
-// escaped and kept short.
+// escaped, kept short and left out when they carry a web address.
 import { brandName } from '@gitroom/nestjs-libraries/ours/brand/brand';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { COMPANY, escapeHtml } from '@gitroom/nestjs-libraries/ours/email/email.layout';
@@ -10,6 +10,9 @@ import { businessLabel } from '@gitroom/nestjs-libraries/ours/team/team.invite.e
 
 export type AccountEmail = { subject: string; html: string };
 export type ChannelLabel = { name: string; platform: string };
+
+// in place of the line about email choices, which don't stop these
+export const FOOTER = 'We always send these emails, to help you keep your account safe.';
 
 const NAME = 60;
 
@@ -23,7 +26,9 @@ const moment = (at: Date) =>
   }).format(at);
 
 const short = (text: string) => {
-  const letters = [...text.replace(/[\p{C}\p{Z}\s]+/gu, ' ').trim()];
+  const line = text.replace(/[\p{C}\p{Z}\s]+/gu, ' ').trim();
+  if (/:\/\/|\bwww\.|[\p{L}\d]\.\p{L}{2,}/iu.test(line)) return '';
+  const letters = [...line];
   return letters.length > NAME ? letters.slice(0, NAME - 1).join('').trimEnd() + '…' : letters.join('');
 };
 
@@ -60,12 +65,14 @@ export const channelRemovedEmail = (business: string, channels: ChannelLabel[], 
     wasntYou(`and nobody you invited did it, ${reset()}`),
 });
 
-export const assistantConnectedEmail = (business: string, assistant: string, at: Date): AccountEmail => ({
+// `other`: for an owner, when someone else in the business let it in
+export const assistantConnectedEmail = (business: string, assistant: string, at: Date, other = false): AccountEmail => ({
   subject: 'An AI assistant was connected',
   html:
     `<p>An AI assistant${short(assistant) ? ` that calls itself “${escapeHtml(short(assistant))}”` : ''} was allowed to use ${escapeHtml(businessLabel(business))} on ${escapeHtml(brandName())}, on ${moment(at)}. It can do only what was agreed to on that screen.</p>` +
-    `<p>You can see or disconnect it in ${link('/connect-claude', 'AI assistants')}.</p>` +
-    wasntYou(`disconnect it, then ${reset()}`),
+    (other
+      ? `<p>Someone in your business let it in. Only they can see it in AI assistants, so ask them about it if you weren’t expecting this. To stop it yourself, remove them in ${link('/settings?tab=teams', 'Settings, Teams')}.</p>`
+      : `<p>You can see or disconnect it in ${link('/connect-claude', 'AI assistants')}.</p>` + wasntYou(`disconnect it, then ${reset()}`)),
 });
 
 export const accountDeletedEmail = (at: Date): AccountEmail => ({

@@ -23,6 +23,13 @@ it('emails the link once, and says where to look', async () => {
   expect((screen.getByRole('button') as HTMLButtonElement).disabled).toBe(true);
 });
 
+it('says to wait once it has sent a few', async () => {
+  request.mockResolvedValue({ ok: false, status: 429 });
+  render(createElement(OursChangePassword, { email: 'owner@example.co.uk' }));
+  press();
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('try again tomorrow'));
+});
+
 it('says so when it couldn’t, and can be tried again', async () => {
   for (const outcome of [() => Promise.resolve({ ok: false }), () => Promise.reject(new Error('offline'))]) {
     request.mockImplementation(outcome);

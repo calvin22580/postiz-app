@@ -10,13 +10,13 @@ import { Button } from '@gitroom/react/form/button';
 export const OursChangePassword = ({ email }: { email: string }) => {
   const t = useT();
   const fetchData = useFetch();
-  const [state, setState] = useState<'ready' | 'sending' | 'sent' | 'failed'>('ready');
+  const [state, setState] = useState<'ready' | 'sending' | 'sent' | 'failed' | 'enough'>('ready');
 
   const send = async () => {
     setState('sending');
     try {
-      const { ok } = await fetchData('/auth/forgot', { method: 'POST', body: JSON.stringify({ email, provider: 'LOCAL' }) });
-      setState(ok ? 'sent' : 'failed');
+      const { ok, status } = await fetchData('/auth/forgot', { method: 'POST', body: JSON.stringify({ email, provider: 'LOCAL' }) });
+      setState(ok ? 'sent' : status === 429 ? 'enough' : 'failed');
     } catch {
       setState('failed');
     }
@@ -31,7 +31,9 @@ export const OursChangePassword = ({ email }: { email: string }) => {
             ? t('ours_password_link_sent', 'Check your email for the link. It works for 20 minutes.')
             : state === 'failed'
               ? t('ours_password_link_failed', 'We couldn’t send the link. Please try again in a few minutes.')
-              : t('ours_password_link', 'We’ll email you a link to choose a new one.')}
+              : state === 'enough'
+                ? t('ours_password_link_enough', 'You’ve asked for a few links already. Use the newest one, or try again tomorrow.')
+                : t('ours_password_link', 'We’ll email you a link to choose a new one.')}
         </div>
       </div>
       <Button className="rounded-[8px]" loading={state === 'sending'} disabled={state === 'sent'} onClick={send}>

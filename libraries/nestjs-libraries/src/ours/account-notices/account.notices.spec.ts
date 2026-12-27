@@ -1,6 +1,7 @@
 // The emails about account changes: who gets which, and what they say. The
 // database and the mail provider are stand-ins.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
 import type { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import type { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import type { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
@@ -30,21 +31,29 @@ const make = ({ age = 30, rows = [] as ReturnType<typeof row>[] } = {}) => {
     disconnectApps: vi.fn(async () => 0),
   };
   const organisations = { updateApiKey: vi.fn(async () => ({ id: 'x' })) };
-  const mail = { hasProvider: vi.fn(() => true), sendEmailSync: vi.fn(async (..._: any[]): Promise<any> => true) };
+  const deliver = vi.fn(async (..._: any[]): Promise<any> => ({}));
+  const mail = { hasProvider: vi.fn(() => true), emailService: { sendEmail: deliver } };
   const service = new AccountNoticesService(
     repository as unknown as AccountNoticesRepository,
     organisations as unknown as OrganizationService,
-    { getSocialIntegration: (id: string) => (id === 'facebook' ? { name: 'Facebook Page' } : undefined) } as unknown as IntegrationManager,
+    {
+      getSocialIntegration: (id: string) =>
+        ({ facebook: { name: 'Facebook Page', pageRequiredToPost: true }, tumblr: { name: 'Tumblr' } })[id],
+    } as unknown as IntegrationManager,
     mail as unknown as EmailService
   );
-  const sent = () => mail.sendEmailSync.mock.calls.map(([to, subject]) => [to, subject]);
-  return { service, repository, organisations, mail, sent };
+  const sent = () => deliver.mock.calls.map(([to, subject]) => [to, subject]);
+  return { service, repository, organisations, mail, deliver, sent };
 };
 
 beforeEach(() => {
   vi.stubEnv('FRONTEND_URL', 'https://app.example.test');
+  vi.stubEnv('EMAIL_FROM_NAME', 'Kanosena');
+  vi.stubEnv('EMAIL_FROM_ADDRESS', 'no-reply@example.test');
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
+
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('a new password', () => {
   it('disconnects assistants, replaces the keys of the businesses they own, then says so', async () => {
@@ -54,9 +63,10 @@ describe('a new password', () => {
     expect(repository.disconnectApps).toHaveBeenCalledWith('user-1');
     expect(organisations.updateApiKey.mock.calls).toEqual([['org-1'], ['org-2']]);
     await vi.waitFor(() => expect(sent()).toEqual([['owner@example.co.uk', 'Your password has been changed']]));
-    expect(mail.sendEmailSync.mock.calls[0][2]).toContain('disconnected your AI assistants');
-    // the address stays out of the logs
-    expect(mail.sendEmailSync.mock.calls[0][4]).toBe(true);
+    expect(mail.emailService.sendEmail.mock.calls[0][2]).toContain('disconnected your AI assistants');
+    // these can't be switched off, so no line about email choices
+    expect(mail.emailService.sendEmail.mock.calls[0][2]).toContain('We always send these emails');
+    expect(mail.emailService.sendEmail.mock.calls[0][2]).not.toContain('preferences');
   });
 
   it('never fails the reset, whatever goes wrong', async () => {
@@ -69,23 +79,26 @@ describe('a new password', () => {
     repository.account.mockRejectedValue(new Error('down'));
     await expect(service.passwordChanged('user-1')).resolves.toBeUndefined();
     repository.account.mockResolvedValue({ email: 'owner@example.co.uk' });
-    mail.sendEmailSync.mockRejectedValue(new Error('down'));
+    mail.emailService.sendEmail.mockRejectedValue(new Error('down'));
     await expect(service.passwordChanged('user-1')).resolves.toBeUndefined();
   });
 });
 
 describe('channels', () => {
-  it('leaves out one still waiting for a Page, but not a working one whose login failed', async () => {
+  // Tumblr's own blog has its login's id, and signing in again marks it the same way
+  it('leaves out one still waiting for a Page, but not a working one', async () => {
     const { service } = make({ rows: [
       row('a', { customName: 'High Street' }),
       row('b', { inBetweenSteps: true, internalId: 'login' }),
       row('c', { inBetweenSteps: true }),
       row('d', { providerIdentifier: 'gone' }),
+      row('e', { providerIdentifier: 'tumblr', inBetweenSteps: true, internalId: 'login' }),
     ] });
     expect(await service.channels('org-1')).toEqual([
       { id: 'a', name: 'High Street', platform: 'Facebook Page' },
       { id: 'c', name: 'Channel c', platform: 'Facebook Page' },
       { id: 'd', name: 'Channel d', platform: 'gone' },
+      { id: 'e', name: 'Channel e', platform: 'Tumblr' },
     ]);
   });
 
@@ -98,14 +111,14 @@ describe('channels', () => {
       ['owner@example.co.uk', 'A channel was connected'],
       ['partner@example.co.uk', 'A channel was connected'],
     ]);
-    expect(added.mail.sendEmailSync.mock.calls[0][2]).toContain('“Channel new” (Facebook Page)');
+    expect(added.mail.emailService.sendEmail.mock.calls[0][2]).toContain('“Channel new” (Facebook Page)');
     const removed = make();
     await removed.service.channelsChanged('org-1', [old]);
     expect(removed.sent()).toEqual([
       ['owner@example.co.uk', 'A channel was disconnected'],
       ['partner@example.co.uk', 'A channel was disconnected'],
     ]);
-    expect(removed.mail.sendEmailSync.mock.calls[0][2]).toContain('“Old Page” (Facebook Page)');
+    expect(removed.mail.emailService.sendEmail.mock.calls[0][2]).toContain('“Old Page” (Facebook Page)');
   });
 
   it('says nothing about signing in again, or when it can’t tell', async () => {
@@ -129,24 +142,39 @@ describe('channels', () => {
   });
 });
 
-it('an assistant and a deleted account go to the person themselves', async () => {
-  const { service, sent, repository, mail } = make();
-  await service.assistantConnected('me@example.co.uk', 'org-1', 'app');
-  await service.accountDeleted('me@example.co.uk');
+it('an assistant goes to whoever let it in and the owners, a deleted account to the person themselves', async () => {
+  const { service, sent, repository, deliver } = make();
+  await service.assistantConnected('partner@example.co.uk', 'org-1', 'app');
+  await service.accountDeleted('partner@example.co.uk');
   expect(sent()).toEqual([
-    ['me@example.co.uk', 'An AI assistant was connected'],
-    ['me@example.co.uk', 'Your Kanosena account has been deleted'],
+    ['partner@example.co.uk', 'An AI assistant was connected'],
+    ['owner@example.co.uk', 'An AI assistant was connected'],
+    ['partner@example.co.uk', 'Your Kanosena account has been deleted'],
   ]);
+  // only the person who let it in can see it in AI assistants
+  expect(deliver.mock.calls[0][2]).toContain('/connect-claude');
+  expect(deliver.mock.calls[1][2]).not.toContain('/connect-claude');
+  expect(deliver.mock.calls[1][2]).toContain('Someone in your business let it in');
   repository.app.mockResolvedValue(null);
-  await service.assistantConnected('me@example.co.uk', 'org-1', 'app');
-  expect(mail.sendEmailSync.mock.calls[2][2]).toContain('<p>An AI assistant was allowed to use Smith &amp; Sons');
+  await service.assistantConnected('partner@example.co.uk', 'org-1', 'app');
+  expect(deliver.mock.calls[3][2]).toContain('<p>An AI assistant was allowed to use Smith &amp; Sons');
+});
+
+it('tries three times, and never puts the address in the log', async () => {
+  const { service, deliver } = make();
+  const logged = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  deliver.mockRejectedValue(new Error('refused me@example.co.uk'));
+  await service.accountDeleted('me@example.co.uk');
+  expect(deliver).toHaveBeenCalledTimes(3);
+  expect(logged).toHaveBeenCalled();
+  expect(JSON.stringify(logged.mock.calls)).not.toContain('example.co.uk');
 });
 
 it('sends nothing without an email provider', async () => {
   const { service, mail } = make();
   mail.hasProvider.mockReturnValue(false);
   await service.accountDeleted('me@example.co.uk');
-  expect(mail.sendEmailSync).not.toHaveBeenCalled();
+  expect(mail.emailService.sendEmail).not.toHaveBeenCalled();
 });
 
 describe('the words', () => {
@@ -162,7 +190,11 @@ describe('the words', () => {
     ]) {
       expect(html).not.toContain('<img');
       expect(html).not.toContain('a'.repeat(60));
+      expect(html).not.toMatch(/undefined|“”/);
     }
+    // a name can't carry an address into our email
+    expect(assistantConnectedEmail('Smith', 'secure-login.example.com', at).html).toContain('<p>An AI assistant was allowed');
+    expect(channelConnectedEmail('Smith', [{ name: 'https://bad.example', platform: 'Tumblr' }], at).html).toContain('<p>Tumblr was connected');
   });
 
   it('give the UK time, and say how to undo it', () => {
