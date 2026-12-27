@@ -301,6 +301,10 @@ describe('asking for reminders', () => {
       ['2026-12-22T08:00:00Z', '2026-12-24T06:30:00Z', true], ['2026-12-22T08:00:00Z', '2026-12-24T16:59:00Z', true],
       ['2026-12-22T08:00:00Z', '2026-12-24T17:45:00Z', false], ['2026-12-22T08:00:00Z', '2026-12-24T23:30:00Z', false],
       ['2026-12-22T17:55:00Z', '2026-12-24T23:30:00Z', true], ['2026-12-22T17:55:00Z', '2026-12-25T17:50:00Z', false],
+      // the quiet days begin a quarter of an hour after the first sending time
+      ['2026-12-22T09:15:00Z', '2026-12-24T23:30:00Z', false],
+      // the clocks go forward on 28/03/2027
+      ['2027-03-25T08:00:00Z', '2027-03-27T08:10:00Z', true], ['2027-03-25T08:00:00Z', '2027-03-27T16:30:00Z', false],
     ] as const) {
       const started = new Date(start), ends = new Date(+started + 7 * DAY), yes = new Date(asked);
       vi.setSystemTime(yes);

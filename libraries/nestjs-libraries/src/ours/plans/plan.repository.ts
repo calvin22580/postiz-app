@@ -1109,23 +1109,28 @@ export class PlanRepository {
   // Returns how many were closed.
   closeRefunded(paymentProvider: string, now = new Date()) {
     return this._transaction.model.$transaction(async ({ oursBillingReview, oursAutumnCustomer }) => {
-      const asked = await oursBillingReview.findMany({
+      const open = await oursBillingReview.findMany({
         where: { paymentProvider, kind: 'refund-asked', resolvedAt: null, invoiceId: { not: null }, amount: { gt: 0 } },
         select: { id: true, organizationId: true, reference: true, createdAt: true, invoiceId: true, amount: true },
       });
+      if (!open.length) return 0;
+      // refundAskedAt: they have asked for the plan they have now back too
+      const plans = await oursAutumnCustomer.findMany({
+        where: { organizationId: { in: [...new Set(open.map((a) => a.organizationId))] }, status: { not: 'none' }, refundAskedAt: null },
+        select: { organizationId: true, planStartedAt: true },
+      });
+      const asked = open.filter((a) => plans.some((p) => p.organizationId === a.organizationId && !!p.planStartedAt && p.planStartedAt > a.createdAt));
       if (!asked.length) return 0;
-      const organizationId = { in: asked.map((a) => a.organizationId) };
-      const [plans, others] = await Promise.all([
-        oursAutumnCustomer.findMany({ where: { organizationId, status: { not: 'none' } }, select: { organizationId: true, planStartedAt: true } }),
-        oursBillingReview.findMany({
-          where: { paymentProvider, organizationId, kind: { in: ['refund', 'partial-refund', 'refund-late', 'dispute'] } },
-          select: { id: true, organizationId: true, kind: true, reference: true, createdAt: true, invoiceId: true, amount: true, resolvedAt: true },
-        }),
-      ]);
+      const others = await oursBillingReview.findMany({
+        where: {
+          paymentProvider, organizationId: { in: [...new Set(asked.map((a) => a.organizationId))] }, resolvedAt: null,
+          kind: { in: ['refund', 'partial-refund', 'refund-late', 'dispute'] },
+        },
+        select: { id: true, organizationId: true, kind: true, reference: true, createdAt: true, invoiceId: true, amount: true },
+      });
       const done = asked.flatMap((a) => {
-        const plan = plans.find((p) => p.organizationId === a.organizationId);
         const own = others.filter((o) => o.organizationId === a.organizationId);
-        if (!plan?.planStartedAt || plan.planStartedAt <= a.createdAt || own.some((o) => o.kind === 'dispute' && !o.resolvedAt)) return [];
+        if (own.some((o) => o.kind === 'dispute')) return [];
         const sent = own.filter((o) => ['refund', 'partial-refund'].includes(o.kind) && o.invoiceId === a.invoiceId && o.createdAt >= a.createdAt);
         if (!sent.some((o) => (o.amount ?? 0) >= a.amount!)) return [];
         return [a, ...sent, ...own.filter((o) => o.kind === 'refund-late' && o.reference === a.reference)].map((o) => o.id);

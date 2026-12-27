@@ -442,7 +442,7 @@ describe('late refunds', () => {
   // OURS (2026-12-27)
   it('closes a refund they asked for once it was sent and they have a later plan, and leaves the rest to a person', async () => {
     const sent = (id: string, over: object = {}) => ({
-      id: `r_${id}`, organizationId: id, kind: 'refund', reference: `ch_${id}`, createdAt: new Date(now), invoiceId: 'in_1', amount: 2900, resolvedAt: null, ...over,
+      id: `r_${id}`, organizationId: id, kind: 'refund', reference: `ch_${id}`, createdAt: new Date(now), invoiceId: 'in_1', amount: 2900, ...over,
     });
     const later = new Date(now), first = new Date(now - 9 * 86_400_000);
     // the business, when the plan it has now started, what else is noted, and what is closed
@@ -450,9 +450,8 @@ describe('late refunds', () => {
       ['bought-again', later, [sent('bought-again')], ['a_bought-again', 'r_bought-again']],
       ['reminded', later, [sent('reminded'), sent('reminded', { id: 'l', kind: 'refund-late', reference: 'asked_reminded', invoiceId: null })], ['a_reminded', 'r_reminded', 'l']],
       ['part-of-a-year', later, [sent('part-of-a-year', { kind: 'partial-refund' })], ['a_part-of-a-year', 'r_part-of-a-year']],
-      ['dispute-closed', later, [sent('dispute-closed'), sent('dispute-closed', { id: 'd', kind: 'dispute', resolvedAt: later })], ['a_dispute-closed', 'r_dispute-closed']],
       // two payments asked back, one sent so far (the second request is added below)
-      ['two', later, [sent('two')], ['a_two', 'r_two']],
+      ['two', later, [sent('two'), sent('two', { id: 'l2', kind: 'refund-late', reference: 'asked_two_2', invoiceId: null })], ['a_two', 'r_two']],
       ['still-running', first, [sent('still-running')], []],
       // no plan, or none listed for a moment: the old one may still have to be ended
       ['no-plan', null, [sent('no-plan')], []],
@@ -465,7 +464,8 @@ describe('late refunds', () => {
     const requests = [...cases.map(([id]) => ({ ...asked(id), id: `a_${id}` })), { ...asked('two'), id: 'a_two_2', reference: 'asked_two_2', invoiceId: 'in_2' }];
     const run = async (left: typeof cases) => {
       const oursBillingReview = {
-        findMany: vi.fn().mockResolvedValueOnce(requests.filter((r) => left.some(([id]) => id === r.organizationId))).mockResolvedValueOnce(left.flatMap(([, , entries]) => entries)),
+        findMany: vi.fn(async ({ where }: { where: { kind: unknown } }): Promise<object[]> => (where.kind === 'refund-asked'
+          ? requests.filter((r) => left.some(([id]) => id === r.organizationId)) : left.flatMap(([, , entries]) => entries))),
         updateMany: vi.fn().mockResolvedValue({ count: 9 }),
       };
       const oursAutumnCustomer = { findMany: vi.fn().mockResolvedValue(left.flatMap(([organizationId, planStartedAt]) => (planStartedAt ? [{ organizationId, planStartedAt }] : []))) };
@@ -478,16 +478,23 @@ describe('late refunds', () => {
     expect(oursBillingReview.updateMany.mock.calls).toEqual([[{
       where: { id: { in: cases.flatMap(([, , , ids]) => ids) }, resolvedAt: null }, data: { resolvedAt: later, resolution: 'refunded' },
     }]]);
-    const organizationId = { in: requests.map((r) => r.organizationId) };
+    // only what is still open is read, and only for those with a later plan
+    const all = cases.map(([id]) => id);
     expect(oursBillingReview.findMany.mock.calls.map(([{ where }]) => where)).toEqual([
       { paymentProvider: 'autumn', kind: 'refund-asked', resolvedAt: null, invoiceId: { not: null }, amount: { gt: 0 } },
-      { paymentProvider: 'autumn', organizationId, kind: { in: ['refund', 'partial-refund', 'refund-late', 'dispute'] } },
+      {
+        paymentProvider: 'autumn', resolvedAt: null, kind: { in: ['refund', 'partial-refund', 'refund-late', 'dispute'] },
+        organizationId: { in: all.filter((id) => !['still-running', 'no-plan'].includes(id)) },
+      },
     ]);
-    expect(oursAutumnCustomer.findMany.mock.calls[0][0].where).toEqual({ organizationId, status: { not: 'none' } });
-    // some asked for, none finished; and nothing asked for at all
-    for (const left of [cases.filter(([, , , ids]) => !ids.length), []]) {
-      const none = await run(left);
+    expect(oursAutumnCustomer.findMany.mock.calls[0][0].where).toEqual({
+      organizationId: { in: all }, status: { not: 'none' }, refundAskedAt: null,
+    });
+    // none finished, none with a later plan, and nothing asked for at all
+    for (const [left, reads] of [[cases.filter(([, , , ids]) => !ids.length), 2], [cases.filter(([id]) => id === 'still-running'), 1], [[], 1]] as const) {
+      const none = await run([...left]);
       expect(none.closed).toBe(0);
+      expect(none.oursBillingReview.findMany).toHaveBeenCalledTimes(reads);
       expect(none.oursBillingReview.updateMany).not.toHaveBeenCalled();
     }
   });
