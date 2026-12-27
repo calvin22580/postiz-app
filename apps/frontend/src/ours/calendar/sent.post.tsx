@@ -25,6 +25,7 @@ import { nothingToLose, quietLeave } from '@gitroom/frontend/ours/editor/quiet.l
 import { isSandboxChannel } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
 
 type Opened = ReturnType<typeof useExistingData>;
+// what the post's calendar card can do, handed over by calendar.tsx
 type CardActions = {
   see: () => void;
   // left out where the channel's statistics are switched off
@@ -33,12 +34,6 @@ type CardActions = {
   connect: () => void;
   again: () => Promise<void>;
 };
-
-// the post as loaded for the editor, with what its calendar card can do
-export const withCardActions = <T extends object>(data: T, cardActions: CardActions) => ({
-  ...data,
-  cardActions,
-});
 
 const isOut = ({ posts }: Pick<Opened, 'posts'>) =>
   posts?.[0]?.state === 'PUBLISHED' && !posts[0].intervalInDays;

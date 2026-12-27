@@ -33,7 +33,7 @@ import {
   useExistingData,
 } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
-import { SentPostNotice, useSentPost, withCardActions } from './sent.post';
+import { SentPostNotice, useSentPost } from './sent.post';
 
 const post = (change: Record<string, unknown> = {}) => ({
   state: 'PUBLISHED', publishDate: '2026-12-27T09:00:00.000Z', intervalInDays: null as number | null,
@@ -42,7 +42,7 @@ const post = (change: Record<string, unknown> = {}) => ({
 const group = (integration: string, change?: Record<string, unknown>) => ({ integration, posts: [post(change)] });
 const card = () => ({ see: vi.fn(), results: vi.fn(), connect: vi.fn(), again: vi.fn(async () => undefined) });
 const strip = (opened: object, actions: ReturnType<typeof card> | (Omit<ReturnType<typeof card>, 'results'> & { results?: undefined }) = card()) =>
-  render(h(ExistingDataContextProvider, { value: withCardActions(opened, actions), children: h(SentPostNotice) }));
+  render(h(ExistingDataContextProvider, { value: { ...opened, cardActions: actions }, children: h(SentPostNotice) }));
 const said = () => screen.getByRole('status').textContent;
 const buttons = () => screen.queryAllByRole('button').map((button) => button.textContent);
 
@@ -141,7 +141,7 @@ describe('leaving', () => {
     await act(async () =>
       modals.openModal({
         id: 'add-edit-modal', askClose: true, removeLayout: true, fullScreen: true,
-        children: h(ExistingDataContextProvider, { value: withCardActions(opened, actions), children: h(Editor) }),
+        children: h(ExistingDataContextProvider, { value: { ...opened, cardActions: actions }, children: h(Editor) }),
       })
     );
     return actions;

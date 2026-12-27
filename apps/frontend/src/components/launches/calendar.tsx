@@ -78,7 +78,6 @@ import { SandboxCalendarMarker } from '@gitroom/frontend/ours/sandbox/sandbox.ma
 import { canSharePreview } from '@gitroom/nestjs-libraries/ours/connector/preview.policy'; // OURS (2026-12-15): public preview eligibility
 import { CalendarReview, DraftMarker, useReviewedPost } from '@gitroom/frontend/ours/connector/calendar.review'; // OURS (2026-12-15): mark a verified waiting draft
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable posts
-import { withCardActions } from '@gitroom/frontend/ours/calendar/sent.post'; // OURS (2026-12-27): the editor of a post that has gone out leads to it
 import { withFailedReason } from '@gitroom/frontend/ours/calendar/failed.post.notice'; // OURS (2026-12-23): the reason a post failed, in its editor
 import { FailedPostName, PhoneMonthPostName, cardAction } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are, failed posts why, hover actions reachable by keyboard
 import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
@@ -239,11 +238,11 @@ export const usePostActions = (
         },
         children: (
           <ExistingData
-            value={withCardActions(withFailedReason(data, loadPost), { // OURS (2026-12-23): the editor says why a post failed
-              // OURS (2026-12-27): and one that has gone out offers what its card does
+            value={{ ...withFailedReason(data, loadPost), cardActions: { // OURS (2026-12-23): the editor says why a post failed
+              // OURS (2026-12-27): and one that has gone out offers what its card does (ours/calendar/sent.post.tsx)
               see: openPost(loadPost), connect: openMissingRelease(loadPost.id), again: editPost(loadPost, true),
               results: disableXAnalytics && loadPost.integration?.providerIdentifier === 'x' ? undefined : openStatistics(loadPost.id),
-            })}
+            } }}
           >
             <AddEditModal
               {...(isDuplicate
