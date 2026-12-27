@@ -52,6 +52,9 @@ export const withOurs = (config) => {
 
   return {
     ...config,
+    // app/global-not-found.tsx: the app has several root layouts, so one
+    // not-found page can't belong to any of them
+    experimental: { ...config.experimental, globalNotFound: true },
     turbopack: {
       ...turbopack,
       resolveAlias: { ...(turbopack.resolveAlias || {}), ...aliases },

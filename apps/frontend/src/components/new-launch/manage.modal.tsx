@@ -1092,7 +1092,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             )}
           >
             <div className="bg-newBgColor h-[65px] rounded-s-[20px] !rounded-b-[0] mobile:hidden flex items-center gap-[12px] px-[20px] text-[20px] font-[600]">
-              {t('create_post_title', 'Create Post')}
+              {existingData.integration ? t('ours_edit_post_title', 'Edit Post') : t('create_post_title', 'Create Post')}{/* OURS (2026-12-27): an existing post was headed "Create Post" */}
               <CreationMethodBadge
                 creationMethod={existingData?.posts?.[0]?.creationMethod}
                 size="sm"

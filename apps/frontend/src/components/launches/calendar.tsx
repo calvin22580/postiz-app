@@ -1,6 +1,6 @@
 'use client';
 
-import { deleteCalendarPosts, repeatingDeleteWarning } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation; (2026-12-22) say a repeating post goes as a whole
+import { deleteCalendarPosts, deletePostNote } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation; (2026-12-22) say a repeating post goes as a whole
 import { calendarDropDate, droppedInOwnCell, recheckDropDate } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-21): a month drop keeps the post's time of day; (2026-12-22) a drop in the card's own cell does nothing
 import { calendarCardText } from '@gitroom/frontend/ours/calendar/calendar.card.text'; // OURS (2026-12-21): card text keeps a gap between lines
 import { calendarCardVersion, cardHeld, CardSaving, useCalendarMove, useCardHeld } from '@gitroom/frontend/ours/calendar/calendar.move'; // OURS (2026-12-22): refuse a move from a stale card; hold a card while it saves
@@ -299,7 +299,7 @@ export const usePostActions = (
           t(
             'are_you_sure_you_want_to_delete_post',
             'Are you sure you want to delete post?'
-          ) + repeatingDeleteWarning(t, post.intervalInDays), // OURS (2026-12-22): every occurrence goes with it (QA R11-002)
+          ) + deletePostNote(t, post, integrations), // OURS (2026-12-22, 2026-12-27): names its channel, and every occurrence goes with it (QA R11-002)
           undefined,
           undefined,
           undefined,
@@ -317,7 +317,7 @@ export const usePostActions = (
         'success'
       );
     },
-    [toaster, t, fetch, mutate]
+    [toaster, t, fetch, mutate, integrations]
   );
 
   const openStatistics = useCallback(
