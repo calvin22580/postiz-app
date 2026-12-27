@@ -994,6 +994,7 @@ export const Editor: FC<{
                   hidePauseResumeButton={true}
                   hideCancelButton={true}
                   hideProgressAfterFinish={true}
+                  disableThumbnailGenerator={true} // OURS (2026-12-27): this bar never shows them, and each one froze a phone for seconds
                 />
               </div>
             </div>
