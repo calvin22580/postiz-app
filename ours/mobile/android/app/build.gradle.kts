@@ -5,7 +5,9 @@ plugins {
 }
 
 // The server this build talks to. A debug build can use a private copy:
-// ./gradlew :app:installDebug -Pkanosena.api=http://10.0.2.2:3000 -Pkanosena.site=http://10.0.2.2:4200
+// adb reverse tcp:3000 tcp:3000 && adb reverse tcp:4200 tcp:4200
+// ./gradlew :app:installDebug -Pkanosena.api=http://localhost:3000 -Pkanosena.site=http://localhost:4200
+// (Android 17 keeps apps away from 10.0.2.2 without a permission this app has no use for.)
 fun setting(name: String, usual: String) = providers.gradleProperty("kanosena.$name").getOrElse(usual)
 
 android {

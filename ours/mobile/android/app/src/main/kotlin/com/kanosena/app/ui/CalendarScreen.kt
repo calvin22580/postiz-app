@@ -105,7 +105,7 @@ fun CalendarScreen(model: AppModel, inside: PaddingValues) {
             // room for seven days that are wide enough to press
             Card(inside = 4.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(Words.month(month), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                    Text(Words.month(month), Modifier.weight(1f).padding(start = 12.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                     IconButton({ step(-1) }, Modifier.size(48.dp)) { Icon(Icons.Back, if (whole) Words.MONTH_BEFORE else Words.WEEK_BEFORE, tint = colours.violetText) }
                     IconButton({ step(1) }, Modifier.size(48.dp)) { Icon(Icons.Next, if (whole) Words.MONTH_AFTER else Words.WEEK_AFTER, tint = colours.violetText) }
                 }

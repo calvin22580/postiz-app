@@ -20,6 +20,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -81,7 +82,13 @@ class Api(base: String, private val session: Session, version: String, client: O
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
+        // and never on a connection that was kept: the server may have closed it, and
+        // then nobody could say whether the post arrived
+        .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
         .build()
+
+    /** Looking twice is harmless, so these keep a connection, and try again when it was closed. */
+    private val looking = this.client.newBuilder().connectionPool(client.connectionPool).retryOnConnectionFailure(true).build()
 
     // Signing in
 
@@ -229,7 +236,7 @@ class Api(base: String, private val session: Session, version: String, client: O
         client.newCall(request(path).method(method, body?.toString()?.toRequestBody(JSON)).build()).await(::answer)
 
     private suspend fun <T> get(path: String, type: DeserializationStrategy<T>, vararg query: Pair<String, String>): T =
-        read(done(client.newCall(request(path, *query).get().build()).await(::answer)), type)
+        read(done(looking.newCall(request(path, *query).get().build()).await(::answer)), type)
 
     private fun answer(response: Response): Answer {
         val text = response.body.string()

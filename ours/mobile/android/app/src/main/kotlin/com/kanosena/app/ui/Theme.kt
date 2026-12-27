@@ -3,6 +3,7 @@ package com.kanosena.app.ui
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -97,7 +98,8 @@ fun KanosenaTheme(look: String, content: @Composable () -> Unit) {
         else -> isSystemInDarkTheme()
     }
     val colours = if (dark) Dark else Light
-    CompositionLocalProvider(LocalColours provides colours) {
+    // words outside a card or a tab would be black, also in the dark
+    CompositionLocalProvider(LocalColours provides colours, LocalContentColor provides colours.ink) {
         MaterialTheme(
             colorScheme = colours.scheme(dark),
             typography = Type,

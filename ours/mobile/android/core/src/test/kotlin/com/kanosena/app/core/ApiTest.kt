@@ -9,8 +9,10 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
+import mockwebserver3.SocketEffect
 
 class ApiTest {
     private val server = MockWebServer()
@@ -66,6 +68,22 @@ class ApiTest {
         server.close()
         assertFailsWith<Problem.Offline> { api.user() }
         Unit
+    }
+
+    @Test fun `looks again when the kept connection was closed, but never saves twice`() = runBlocking {
+        server.enqueue(MockResponse.Builder().body("[]").onResponseEnd(SocketEffect.ShutdownConnection).build())
+        api.businesses()
+        Thread.sleep(200)
+        server.enqueue(MockResponse.Builder().body("[]").onResponseEnd(SocketEffect.ShutdownConnection).build())
+        assertEquals(emptyList(), api.businesses())
+        Thread.sleep(200)
+        next(200, "[]")
+        assertTrue(api.save(JsonObject(emptyMap())).ok)
+        // the answer is lost after the post arrived
+        server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build())
+        next(200, "[]")
+        assertFailsWith<Problem.Offline> { api.save(JsonObject(emptyMap())) }
+        assertEquals(4, server.requestCount)
     }
 
     @Test fun `a post that was changed meanwhile isn't called deleted`() = runBlocking {
