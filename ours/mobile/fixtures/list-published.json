@@ -1,0 +1,65 @@
+{
+  "p": [
+    {
+      "i": "cmy5oomyk000d7dmoe60iqdz6",
+      "c": "<p>A practice post, to see how it works.</p>",
+      "d": "2026-12-25T10:00:00.000Z",
+      "u": "https://example.com/post/3",
+      "ri": "example-3",
+      "s": "PUBLISHED",
+      "error": null,
+      "iv": null,
+      "g": "a2628374-21bc-4eaa-ab08-82506d685728",
+      "cm": "WEB",
+      "tg": [],
+      "n": {
+        "i": "cmy5oomxu00057dhlmm3cn23z",
+        "pi": "sandbox",
+        "n": "Sandbox · Practice",
+        "p": null
+      }
+    },
+    {
+      "i": "cmy5oomyi000b7dmocg1dvbb4",
+      "c": "<p>Sausages made this morning.</p><p>Pork and apple, or plain pork.</p>",
+      "d": "2026-12-23T18:30:00.000Z",
+      "u": "https://example.com/post/2",
+      "ri": "example-2",
+      "s": "PUBLISHED",
+      "error": null,
+      "iv": null,
+      "g": "4095c75e-e7b8-4a84-86a1-c1eace0a0104",
+      "cm": "WEB",
+      "tg": [],
+      "n": {
+        "i": "cmy5oomy800037dmoevat3w51",
+        "pi": "instagram",
+        "n": "Brook Lane Farm Shop",
+        "p": null
+      }
+    },
+    {
+      "i": "cmy5oomyf00097dmojhfr27ya",
+      "c": "<p>Leeks, carrots and the last of the squash are in. We’re open until 5 today.</p>",
+      "d": "2026-12-21T12:30:00.000Z",
+      "u": "https://example.com/post/1",
+      "ri": "example-1",
+      "s": "PUBLISHED",
+      "error": null,
+      "iv": null,
+      "g": "3610493e-eeca-43b7-8f37-7c33d7200be8",
+      "cm": "WEB",
+      "tg": [],
+      "n": {
+        "i": "cmy5oomy400017dmo97ogi8ni",
+        "pi": "facebook",
+        "n": "Brook Lane Farm Shop",
+        "p": null
+      }
+    }
+  ],
+  "t": 3,
+  "pg": 0,
+  "l": 20,
+  "hm": false
+}

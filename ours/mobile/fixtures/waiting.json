@@ -1,0 +1,69 @@
+{
+  "on": true,
+  "url": "http://localhost:3000/connector",
+  "installLink": "https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=Kanosena&connectorUrl=http%3A%2F%2Flocalhost%3A3000%2Fconnector",
+  "profileShared": true,
+  "connections": [],
+  "waiting": [
+    {
+      "id": "cmy5oomz4000v7dmod6cr2mta",
+      "handle": "acfbd8c80816c5291dae7558722e97a5",
+      "updatedAt": "2026-12-27T10:06:40.721Z",
+      "group": "09edf789-b180-45ed-b962-73c313fcc746",
+      "text": "The shop is closed on Monday for stocktaking. Back on Tuesday from 9.",
+      "image": "http://localhost:4200/uploads/2026/12/27/ef4499b1b104a5a504925cde036f3d999.jpg",
+      "publishDate": "2026-12-30T12:30:00.000Z",
+      "createdAt": "2026-12-27T10:06:40.721Z",
+      "channel": {
+        "id": "cmy5oomy800037dmoevat3w51",
+        "name": "Brook Lane Farm Shop",
+        "picture": null,
+        "identifier": "instagram",
+        "disabled": false
+      },
+      "calendarMark": "1e6c0efacd1b33d853258e5b40367ece5ab242213e2151975767f5729cac3daa"
+    },
+    {
+      "id": "cmy5oomz6000x7dmo3d536adv",
+      "handle": "ebe78e9ce8130c3da49c6f158fbf4fb0",
+      "updatedAt": "2026-12-27T10:06:40.722Z",
+      "group": "47b11a8d-d006-4970-9e1c-8d58c14be63a",
+      "text": "The shop is closed on Monday for stocktaking. Back on Tuesday from 9.",
+      "image": "http://localhost:4200/uploads/2026/12/27/ef4499b1b104a5a504925cde036f3d999.jpg",
+      "publishDate": "2026-12-30T12:30:00.000Z",
+      "createdAt": "2026-12-27T10:06:40.722Z",
+      "channel": {
+        "id": "cmy5oomy400017dmo97ogi8ni",
+        "name": "Brook Lane Farm Shop",
+        "picture": null,
+        "identifier": "facebook",
+        "disabled": false
+      },
+      "calendarMark": "ccc7f4cd9d699c09025110d583494a05875f678fde3597e0f008b573d0c5992c"
+    },
+    {
+      "id": "cmy5oomz8000z7dmodmzbks4l",
+      "handle": "cd7aeceb2565d772af1843213e783d58",
+      "updatedAt": "2026-12-27T10:06:40.725Z",
+      "group": "c8e4e53f-b142-41fb-bb8b-47cdbd74f9ec",
+      "text": "Did you know? Our beetroot is pulled the same morning it’s sold.",
+      "image": null,
+      "publishDate": "2027-01-01T12:30:00.000Z",
+      "createdAt": "2026-12-27T10:06:40.725Z",
+      "channel": {
+        "id": "cmy5oomy400017dmo97ogi8ni",
+        "name": "Brook Lane Farm Shop",
+        "picture": null,
+        "identifier": "facebook",
+        "disabled": false
+      },
+      "calendarMark": "89a432a131553f514c352b7fbbb3ee0885bb9a8a27380296eb095ed57509ab81"
+    }
+  ],
+  "waitingTotal": 3,
+  "userId": "88f13071-75d2-4f99-8efb-2c4598f2672c",
+  "workspace": {
+    "id": "8701b7c1-64ee-48d8-b713-e59a894b3ce3",
+    "name": "Brook Lane Farm Shop (example)"
+  }
+}

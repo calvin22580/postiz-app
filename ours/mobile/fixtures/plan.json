@@ -1,0 +1,118 @@
+{
+  "organizationId": "8701b7c1-64ee-48d8-b713-e59a894b3ce3",
+  "plan": {
+    "key": "trial",
+    "name": "Free trial",
+    "summary": "One full week of posts on every platform, free.",
+    "monthlyPence": null,
+    "status": "trial",
+    "trialEndsAt": "2027-01-10"
+  },
+  "period": {
+    "start": "2026-12-27",
+    "resetsOn": null
+  },
+  "usage": [
+    {
+      "key": "captionWeeks",
+      "title": "Weeks of posts written",
+      "used": 0,
+      "limit": 2
+    },
+    {
+      "key": "postsScheduled",
+      "title": "Posts scheduled",
+      "used": 0,
+      "limit": 15
+    },
+    {
+      "key": "rewrites",
+      "title": "New versions of a post",
+      "used": 0,
+      "limit": 15
+    },
+    {
+      "key": "profileBuilds",
+      "title": "Website reads for your profile",
+      "used": 0,
+      "limit": 3
+    }
+  ],
+  "channels": {
+    "used": 5,
+    "limit": 3
+  },
+  "fairUseReached": false,
+  "plans": [
+    {
+      "key": "starter",
+      "name": "Starter",
+      "summary": "A post every weekday on one platform.",
+      "monthlyPence": 7900,
+      "limits": {
+        "captionWeeks": 5,
+        "postsScheduled": 25,
+        "rewrites": 20,
+        "profileBuilds": 3,
+        "channels": 2
+      }
+    },
+    {
+      "key": "growth",
+      "name": "Growth",
+      "summary": "A post every weekday on two platforms.",
+      "monthlyPence": 14900,
+      "limits": {
+        "captionWeeks": 5,
+        "postsScheduled": 50,
+        "rewrites": 60,
+        "profileBuilds": 4,
+        "channels": 4
+      }
+    },
+    {
+      "key": "pro",
+      "name": "Pro",
+      "summary": "A post every weekday on three platforms, with room to spare.",
+      "monthlyPence": 29900,
+      "limits": {
+        "captionWeeks": 5,
+        "postsScheduled": 100,
+        "rewrites": 150,
+        "profileBuilds": 10,
+        "channels": 8
+      }
+    }
+  ],
+  "metrics": [
+    {
+      "key": "captionWeeks",
+      "title": "Weeks of posts written"
+    },
+    {
+      "key": "postsScheduled",
+      "title": "Posts scheduled"
+    },
+    {
+      "key": "rewrites",
+      "title": "New versions of a post"
+    },
+    {
+      "key": "profileBuilds",
+      "title": "Website reads for your profile"
+    }
+  ],
+  "pricing": {
+    "currency": "GBP",
+    "locale": "en-GB",
+    "vatRegistered": false,
+    "vatRate": 0.2
+  },
+  "billing": {
+    "mode": "test",
+    "trialOnly": false,
+    "canChange": true,
+    "canManage": false,
+    "testPayments": false
+  }
+}

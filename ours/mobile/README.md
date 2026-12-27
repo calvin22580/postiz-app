@@ -2,7 +2,7 @@
 
 - `ios/`: the iPhone app. Swift 6 and SwiftUI, iOS 18 and later. The project file is made with XcodeGen from `project.yml` and isn't committed.
 - `android/`: the Android app. Kotlin and Jetpack Compose, Android 9 (API 28) and later.
-- `seed.mjs`: fills a private local copy of the server with a made-up bakery, so every screen has something to show.
+- `seed.mjs`: fills a private local copy of the server with a made-up farm shop, so every screen has something to show.
 - `fixtures/`: real answers of that local server, for both apps' unit tests.
 
 How they talk to the server: [`ours/docs/phone-apps.md`](../docs/phone-apps.md). Read that first.

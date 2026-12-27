@@ -54,9 +54,9 @@ Times are UTC. A date without a zone is UTC. Show them in the phone's own time z
 | Queue, drafts, sent | `GET /posts/list?page&limit&state=scheduled\|draft\|published\|all` |
 | One post | `GET /posts/group/:group` |
 | Free time | `GET /posts/find-slot`, `/posts/find-slot/:channel` |
-| Check before saving | `POST /posts/valid` |
+| Check before saving | `POST /posts/valid` with `{posts}` as in a save. One answer for each: `valid` and `settingsError`, `errors` (`true` is good, otherwise the reason), `emptyContent`, `tooLong`, `maximumCharacters` |
 | Save | `POST /posts` |
-| Move | `PUT /posts/:id/date` |
+| Move | `PUT /posts/:id/date` with `{date, action: "schedule", calendarCard: {group, publishDate, state}}`, the last three as the list gave them. `409` with `calendarStale` means it changed since |
 | Delete | `DELETE /posts/:group` |
 | Photos and videos | `POST /media/upload-simple` (form field `file`), `GET /media?page` |
 | A channel's own list | `POST /integrations/function` |
@@ -84,10 +84,13 @@ As on the website (`apps/frontend/src/ours/calendar/calendar.save.ts`):
 }
 ```
 
-- `type`: `draft`, `schedule`, `now`, or `update` for a change that keeps the post's state.
+- `type`: `schedule` (a new post, a draft that is now approved, or a waiting post whose time changes), `draft`, `now`, or `update`. **`update` keeps both the post's state and its time**: it is for new words, pictures or settings only, and a changed `date` in it is ignored.
+- Each channel's post is a `group` of its own. Posts written together are each other's `siblings` in `GET /posts/group/:group`. Every save gives a post a new `group` and `updatedAt`, so load it again before the next change.
+- When the loaded answer has a `calendarCheck` (posts an assistant wrote), send it back as `calendarCheck` on that channel's post. Its `settings`, part `id`s, `delay`s and `image`s go back too.
+- Channels in one request share its `type` and are saved one after the other. `201` answers `[{postId, integration}]`, one for each channel. Anything else, or fewer, isn't a success.
 - The owner's text is escaped (`&`, `<`, `>`) and each line becomes a `<p>`. A post that comes back with anything else in it (bold, lists, mentions) is opened on the website instead, so nothing is lost.
 - When an existing post is changed, its loaded `settings`, `group` and part ids go back as they were, except for the fields the owner changed.
-- **An answer that never came is not a failure.** Keep the same `calendarSaveId`s and try again: the server saves each only once. `409` with `calendarAlreadySaved` and the ids in `savedIntegrationIds` means it had worked. `409` with `calendarStale` means someone changed the post since: load it again and say so. `400` or `403` with `calendarRefused` means nothing was saved: show the reason. Only then, or after success, make new ids.
+- **An answer that never came is not a failure.** Keep the same `calendarSaveId`s and try again: the server saves each only once. `409` with `calendarAlreadySaved` and the ids in `savedIntegrationIds` means it had worked. `409` with `calendarStale` means someone changed the post since: load it again and say so. `400` or `403` with `calendarRefused` means nothing was saved: show the reason. The other answers that mean nothing was saved: `401`, `402` and `406`, and with a single channel also `400`, `403`, `404` and `422`. Only after one of those, or after a success, make new ids. Everything else is unknown: say "We couldn't confirm it saved" and offer Try again, with the same ids and the same content.
 - "Post now" always asks first, and names the channels.
 - A post an AI assistant wrote can't be moved with `PUT /posts/:id/date` (`409`): it needs approving in the editor, with the whole text on screen.
 

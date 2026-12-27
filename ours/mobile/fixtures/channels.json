@@ -1,0 +1,204 @@
+{
+  "integrations": [
+    {
+      "name": "Brook Lane Farm Shop",
+      "originalName": "Brook Lane Farm Shop",
+      "id": "cmy5oomya00057dmo3x2hrv1v",
+      "internalId": "100001",
+      "disabled": false,
+      "editor": "html",
+      "stripLinks": false,
+      "picture": "/no-picture.jpg",
+      "identifier": "x",
+      "inBetweenSteps": false,
+      "refreshNeeded": false,
+      "isCustomFields": false,
+      "isChromeExtension": false,
+      "display": "brooklanefarmshop",
+      "type": "social",
+      "time": [
+        {
+          "time": 540
+        },
+        {
+          "time": 750
+        },
+        {
+          "time": 1110
+        }
+      ],
+      "changeProfilePicture": false,
+      "changeNickName": false,
+      "analyticsDays": [
+        7,
+        30,
+        90
+      ],
+      "customer": null,
+      "additionalSettings": "[]",
+      "automations": [],
+      "missingFeatures": []
+    },
+    {
+      "name": "Brook Lane Farm Shop",
+      "originalName": "Brook Lane Farm Shop",
+      "id": "cmy5oomyc00077dmoz0zm95bl",
+      "internalId": "1000013",
+      "disabled": false,
+      "editor": "normal",
+      "stripLinks": false,
+      "picture": "/no-picture.jpg",
+      "identifier": "linkedin-page",
+      "inBetweenSteps": false,
+      "refreshNeeded": true,
+      "isCustomFields": false,
+      "isChromeExtension": false,
+      "display": "brooklanefarmshop",
+      "type": "social",
+      "time": [
+        {
+          "time": 540
+        },
+        {
+          "time": 750
+        },
+        {
+          "time": 1110
+        }
+      ],
+      "changeProfilePicture": false,
+      "changeNickName": false,
+      "analyticsDays": [
+        7,
+        30,
+        90
+      ],
+      "customer": null,
+      "additionalSettings": "[]",
+      "automations": [],
+      "missingFeatures": []
+    },
+    {
+      "name": "Brook Lane Farm Shop",
+      "originalName": "Brook Lane Farm Shop",
+      "id": "cmy5oomy400017dmo97ogi8ni",
+      "internalId": "100008",
+      "disabled": false,
+      "editor": "normal",
+      "stripLinks": false,
+      "picture": "/no-picture.jpg",
+      "identifier": "facebook",
+      "inBetweenSteps": false,
+      "refreshNeeded": false,
+      "isCustomFields": false,
+      "isChromeExtension": false,
+      "display": "brooklanefarmshop",
+      "type": "social",
+      "time": [
+        {
+          "time": 540
+        },
+        {
+          "time": 750
+        },
+        {
+          "time": 1110
+        }
+      ],
+      "changeProfilePicture": false,
+      "changeNickName": false,
+      "analyticsDays": [
+        7,
+        30,
+        90
+      ],
+      "customer": null,
+      "additionalSettings": "[]",
+      "automations": [],
+      "missingFeatures": []
+    },
+    {
+      "name": "Brook Lane Farm Shop",
+      "originalName": "Brook Lane Farm Shop",
+      "id": "cmy5oomy800037dmoevat3w51",
+      "internalId": "100009",
+      "disabled": false,
+      "editor": "normal",
+      "stripLinks": false,
+      "picture": "/no-picture.jpg",
+      "identifier": "instagram",
+      "inBetweenSteps": false,
+      "refreshNeeded": false,
+      "isCustomFields": false,
+      "isChromeExtension": false,
+      "display": "brooklanefarmshop",
+      "type": "social",
+      "time": [
+        {
+          "time": 540
+        },
+        {
+          "time": 750
+        },
+        {
+          "time": 1110
+        }
+      ],
+      "changeProfilePicture": false,
+      "changeNickName": false,
+      "analyticsDays": [
+        7,
+        30
+      ],
+      "customer": null,
+      "additionalSettings": "[]",
+      "automations": [],
+      "missingFeatures": []
+    },
+    {
+      "name": "Sandbox · Practice",
+      "originalName": "Sandbox · Practice",
+      "id": "cmy5oomxu00057dhlmm3cn23z",
+      "internalId": "sandbox-239415da94d87586",
+      "disabled": false,
+      "editor": "normal",
+      "stripLinks": false,
+      "picture": "/no-picture.jpg",
+      "identifier": "sandbox",
+      "inBetweenSteps": false,
+      "refreshNeeded": false,
+      "isCustomFields": true,
+      "isChromeExtension": false,
+      "customFields": [
+        {
+          "key": "name",
+          "label": "Sandbox channel name",
+          "defaultValue": "Test channel",
+          "validation": "/^.{1,60}$/",
+          "type": "text",
+          "hint": "Only used for testing. Nothing is ever published."
+        }
+      ],
+      "display": "sandbox",
+      "type": "social",
+      "time": [
+        {
+          "time": 560
+        },
+        {
+          "time": 850
+        },
+        {
+          "time": 1140
+        }
+      ],
+      "changeProfilePicture": false,
+      "changeNickName": false,
+      "analyticsDays": [],
+      "customer": null,
+      "additionalSettings": "[]",
+      "automations": [],
+      "missingFeatures": []
+    }
+  ]
+}

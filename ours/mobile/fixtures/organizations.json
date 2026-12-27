@@ -1,0 +1,13 @@
+[
+  {
+    "id": "8701b7c1-64ee-48d8-b713-e59a894b3ce3",
+    "name": "Brook Lane Farm Shop (example)",
+    "users": [
+      {
+        "disabled": false,
+        "role": "SUPERADMIN"
+      }
+    ],
+    "subscription": null
+  }
+]

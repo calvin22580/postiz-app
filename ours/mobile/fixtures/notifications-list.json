@@ -1,0 +1,21 @@
+{
+  "lastReadNotifications": "2026-12-27T10:06:26.107Z",
+  "notifications": [
+    {
+      "createdAt": "2026-12-26T10:06:40.731Z",
+      "content": "Could not refresh your linkedin-page channel. Please go back to the system and connect it again"
+    },
+    {
+      "createdAt": "2026-12-25T10:06:40.730Z",
+      "content": "X said this post is the same as one you’ve already sent. The post: “Fresh eggs back on the shelf from tomorrow morning.”"
+    },
+    {
+      "createdAt": "2026-12-24T10:06:40.728Z",
+      "content": "Your post has been published on Instagram at https://example.com/post/2"
+    },
+    {
+      "createdAt": "2026-12-23T10:06:40.726Z",
+      "content": "Your post has been published on Facebook at https://example.com/post/1"
+    }
+  ]
+}
