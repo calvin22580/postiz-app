@@ -1,17 +1,42 @@
-// OURS (2026-12-23): first posts for the current public channels. All examples are fictional.
-import { SCHEDULE_PATH } from './basics.mjs';
+// OURS (2026-12-23): a scheduling guide with a first post for each current public channel. All examples are fictional.
+//
+// Rules for this file (FORK_RULES.md, product rules):
+// - What a platform can do by itself comes from its own pages, or a named and
+//   dated source where they don't say, linked under the table and read on
+//   CHANNELS_CHECKED. Say when a page gives no limit.
+// - Say when the platform's own tool is enough. The limits in the Kanosena rows
+//   come from each channel's provider and its settings screen in the app.
+import { SCHEDULE_PATH, faq, sourceList, table } from './basics.mjs';
 
 export const CHANNELS_PATH = '/channels/';
 export const channelPath = platform => CHANNELS_PATH + platform.icon + '/';
+export const CHANNELS_CHECKED = '27/12/2026';
 
 export const examples = {
   facebook: {
     name: 'Facebook',
-    title: 'Schedule your first Facebook Page post',
+    title: 'Facebook post scheduler for business Pages',
     metaTools: true,
-    description: 'Write a local update for your Facebook Page. See a cycle shop example, check Page access and choose when to share it in Kanosena.',
-    heading: 'Schedule a post for a <span class="hl">Facebook Page</span>',
-    intro: 'Use a Facebook account that can publish on your business Page. You can’t post to a personal profile or group here.',
+    description: 'Schedule Facebook posts free with Meta Business Suite, from 20 minutes ahead. See its limits, and when a calendar for all your accounts helps.',
+    heading: 'A <span class="hl">Facebook post scheduler</span> for your Page',
+    intro: 'Yes, you can schedule posts to a business Page, and Meta Business Suite does it for free. Kanosena is a paid calendar for planning Facebook alongside your other accounts.',
+    needs: 'Use a Facebook account that can publish on your business Page. You can’t post to a personal profile or group here.',
+    choose: 'Start with Meta’s free tools if Facebook and Instagram are all you use. A separate calendar is for seeing your Page beside Bluesky, Tumblr, Discord or your website, with one place to change or cancel a post.',
+    options: [
+      ['Meta Business Suite', 'Yes, to Facebook Pages and Instagram', 'From 20 minutes ahead. Guides give the furthest date as 29 or 75 days', 'A Page, with or without Instagram'],
+      ['Kanosena', 'Yes, to Pages you manage', 'Words alone, with photos or with one video. Not photos and a video together', 'A Page and other kinds of account'],
+    ],
+    sources: [
+      ['Posts in Meta Business Suite (Meta)', 'https://www.facebook.com/business/help/942827662903020'],
+      ['20 minutes to 29 days (Hootsuite, 14/10/2026)', 'https://blog.hootsuite.com/how-to-schedule-facebook-posts/'],
+      ['75 days (OneUp, 11/11/2026)', 'https://www.oneupapp.io/blog/schedule-facebook-and-instagram-posts-more-than-29-days-into-future'],
+    ],
+    questions: [
+      ['Is there a free Facebook post scheduler?', 'Yes. Meta Business Suite is free and schedules posts to a Facebook Page, an Instagram account or both. You need full control of the Page, or the Content permission for it.'],
+      ['How far ahead can I schedule a Facebook post?', 'Meta’s help page doesn’t say. Hootsuite gives 20 minutes to 29 days and OneUp gives 75 days, so look at the latest date your own account offers.'],
+      ['Where do I find my scheduled Facebook posts?', 'In Meta Business Suite, open Content and choose the Scheduled tab. You can edit, reschedule or delete a post there. Posts you plan in Kanosena wait in the Kanosena calendar instead.'],
+      ['Can I schedule posts to a personal profile or a group?', 'Not with Kanosena, which only posts to Pages. Meta lists Facebook Groups among the places Business Suite can post to, so check whether yours appears under Post to.'],
+    ],
     business: 'Towpath Cycles',
     photo: 'tools',
     alt: 'Spanners laid out on a workbench',
@@ -25,11 +50,28 @@ export const examples = {
   },
   instagram: {
     name: 'Instagram',
-    title: 'Schedule your first Instagram feed post',
+    title: 'Instagram scheduler: schedule Instagram posts',
     metaTools: true,
-    description: 'Pair a potter’s picture with a caption. Check the Facebook Page link for your Instagram professional account and plan a feed post in Kanosena.',
-    heading: 'Schedule a post on <span class="hl">Instagram</span>',
-    intro: 'You’ll need an Instagram business or creator account linked to a Facebook Page you manage. Bring a picture for your feed post.',
+    description: 'You can schedule Instagram posts in the app, up to 30 days ahead. See the limits, Meta’s other free tool and when a separate calendar helps.',
+    heading: 'How to <span class="hl">schedule Instagram posts</span>',
+    intro: 'Yes, the Instagram app can schedule posts itself, up to 30 days ahead from a public account. Kanosena is a paid calendar for when Instagram is one of several accounts you post to.',
+    needs: 'You’ll need an Instagram business or creator account linked to a Facebook Page you manage. Bring a picture for your feed post.',
+    choose: 'The Instagram app is enough if Instagram is all you use, and Meta Business Suite adds your Facebook Page. A separate calendar is for planning Instagram beside Bluesky, Tumblr, Discord or your website.',
+    options: [
+      ['Instagram app', 'Yes, posts, reels and carousels', 'Public accounts. Up to 30 days ahead and 25 posts a day', 'Instagram by itself'],
+      ['Meta Business Suite', 'Yes, to Instagram and Facebook', 'Up to 10 photos in an Instagram post', 'Instagram and a Facebook Page'],
+      ['Kanosena', 'Yes, to business and creator accounts', 'A picture or video every time. Captions up to 2,200 characters', 'Instagram and other kinds of account'],
+    ],
+    sources: [
+      ['Scheduled posts and reels (Instagram)', 'https://help.instagram.com/439971288310029'],
+      ['Posts in Meta Business Suite (Meta)', 'https://www.facebook.com/business/help/942827662903020'],
+    ],
+    questions: [
+      ['Is there a free Instagram scheduler?', 'Yes, Meta has two. The Instagram app schedules posts and reels from a public account. Meta Business Suite schedules to Instagram and a Facebook Page together.'],
+      ['How far in advance can I schedule Instagram posts?', 'Up to 30 days in the Instagram app, with no more than 25 posts a day.'],
+      ['Why can’t I schedule some Instagram posts?', 'Instagram says product tags, collaborative posts, sponsored posts and fundraisers don’t work with scheduled content at the moment. Your account also has to be public.'],
+      ['Do I need a business account to schedule on Instagram?', 'Not in the Instagram app, which asks for a public account. To use Kanosena you need a business or creator account linked to a Facebook Page you manage.'],
+    ],
     business: 'Kiln Lane Pottery',
     photo: 'mugs',
     alt: 'Stoneware mugs on a shelf',
@@ -43,10 +85,26 @@ export const examples = {
   },
   bluesky: {
     name: 'Bluesky',
-    title: 'Schedule your first Bluesky post',
-    description: 'Turn a bookshop’s shelf find into a Bluesky post. Connect with an app password, keep to 300 characters and choose a time in Kanosena.',
-    heading: 'Schedule a post for <span class="hl">Bluesky</span>',
-    intro: 'You’ll need your Bluesky handle and an app password you make for Kanosena. Never use your main Bluesky password here.',
+    title: 'Bluesky scheduler: how to schedule Bluesky posts',
+    description: 'Can you schedule posts on Bluesky? Not in its own app, which only saves drafts. See how to schedule Bluesky posts safely with an app password.',
+    heading: 'How to <span class="hl">schedule Bluesky posts</span>',
+    intro: 'Can you schedule posts on Bluesky? Not in the Bluesky app. It saves drafts, but you have to come back and post them yourself. To pick a time in advance you need a separate tool, and Kanosena is one.',
+    needs: 'You’ll need your Bluesky handle and an app password you make for Kanosena. Never use your main Bluesky password here.',
+    choose: 'Drafts are fine if you’re happy to press the button yourself. If Bluesky is your only account, compare other schedulers too, as Kanosena is paid. Ours is for planning Bluesky beside Facebook, Instagram or your website.',
+    options: [
+      ['Bluesky app', 'No, it only saves drafts', 'A draft waits until you open the app and post it', 'Posting in the moment'],
+      ['Kanosena', 'Yes, at the time you pick', 'Up to 300 characters, with up to 4 pictures or one video', 'Bluesky and other kinds of account'],
+    ],
+    sources: [
+      ['The open request for scheduled posts (Bluesky’s app on GitHub)', 'https://github.com/bluesky-social/social-app/issues/4810'],
+      ['Bluesky adds drafts (TechCrunch, 09/02/2026)', 'https://techcrunch.com/2026/02/09/bluesky-finally-adds-drafts/'],
+      ['Bluesky only posts in real time (Hootsuite, 01/06/2026)', 'https://blog.hootsuite.com/schedule-bluesky-posts/'],
+    ],
+    questions: [
+      ['Does Bluesky have scheduled posts?', 'No. When we checked, the request for them was still open on the public list for Bluesky’s app. Drafts arrived in February 2026, but a draft doesn’t post itself.'],
+      ['Is it safe to connect Bluesky to a scheduler?', 'Never give a tool your main password. Make an app password in Bluesky for that tool alone. You can delete it at any time.'],
+      ['Can I schedule a Bluesky thread?', 'Yes, with Kanosena. Add more posts under the first one and they go out as replies, one after another. Each can hold up to 300 characters.'],
+    ],
     business: 'Saltmarsh Books',
     photo: 'chambers',
     alt: 'Tall shelves of books beside a window',
@@ -60,10 +118,27 @@ export const examples = {
   },
   discord: {
     name: 'Discord',
-    title: 'Schedule your first Discord server post',
-    description: 'Plan a games night message for a Discord text channel. Check server access, bot permissions and the exact destination in Kanosena.',
-    heading: 'Schedule a post for <span class="hl">Discord</span>',
-    intro: 'You need permission to manage the server. The Kanosena bot needs to see the text channel and send messages there.',
+    title: 'How to schedule Discord messages on your server',
+    description: 'Discord can now schedule messages from its plus button. See when that’s enough, and when a Discord message scheduler with a calendar helps.',
+    heading: 'How to <span class="hl">schedule Discord messages</span>',
+    intro: 'Yes, you can schedule messages on Discord. Since November 2026 the plus button beside the message box can do it. Kanosena is a paid calendar that posts to your server through a bot, next to your other accounts.',
+    needs: 'You need permission to manage the server. The Kanosena bot needs to see the text channel and send messages there.',
+    choose: 'Use Discord’s own button for a message from you. A separate calendar is for planning server news beside your Facebook, Instagram or website posts, so you can see the whole month at once.',
+    options: [
+      ['Discord', 'Yes, in direct messages and channels', 'Its own pages don’t say how far ahead you can go. Its help page still lists this as a beta feature', 'A message from you'],
+      ['Kanosena', 'Yes, in text channels the bot can post in', 'Up to 1,980 characters. The bot’s name shows, not yours', 'Server news and other kinds of account'],
+    ],
+    sources: [
+      ['Patch notes, 09/11/2026 (Discord)', 'https://discord.com/blog/discord-patch-notes-november-9-2026'],
+      ['Update, 19/11/2026 (Discord)', 'https://discord.com/blog/discord-update-november-19-2026'],
+      ['Beta features (Discord)', 'https://support.discord.com/hc/en-us/articles/42536197426071-Discord-s-Beta-Programs-FAQ'],
+    ],
+    questions: [
+      ['Does Discord have its own message scheduler?', 'Yes, announced in November 2026. Press the plus button you use for attachments and choose to schedule the message. If you can’t see it, your account may not have it yet.'],
+      ['How far ahead can I schedule a Discord message?', 'Discord’s own pages don’t give a limit. Check the latest date it offers you before you rely on it for an event.'],
+      ['Do I need a bot to schedule Discord messages?', 'Not for a message you send yourself. Kanosena posts through a bot, so someone who manages the server has to add it and let it send messages in the channel.'],
+      ['Can Kanosena schedule a Discord poll or direct message?', 'No. It posts words and pictures to a channel on your server.'],
+    ],
     business: 'Dice Cup Café',
     photo: 'evening',
     alt: 'Café windows lit up in the evening',
@@ -78,10 +153,27 @@ export const examples = {
   },
   tumblr: {
     name: 'Tumblr',
-    title: 'Schedule your first Tumblr blog post',
-    description: 'Turn a printmaker’s studio note into a Tumblr post. Pick the right blog, try a title and tags, and schedule your post in Kanosena.',
-    heading: 'Schedule a <span class="hl">Tumblr</span> post',
-    intro: 'Use a Tumblr account that can publish on your chosen blog. You can start with text alone. The title is optional.',
+    title: 'Tumblr queue: how to schedule Tumblr posts',
+    description: 'Tumblr has its own queue and can schedule posts for a set time. See how the two differ, the queue’s limit and when a separate calendar helps.',
+    heading: '<span class="hl">Tumblr queue</span> or a set time?',
+    intro: 'Tumblr can schedule posts itself. Its queue sends them out in turn, or you can give one post an exact time. Kanosena is a paid calendar for planning Tumblr alongside your other accounts.',
+    needs: 'Use a Tumblr account that can publish on your chosen blog. You can start with text alone. The title is optional.',
+    choose: 'If Tumblr is the only place you post, its own queue may be all you need. A separate calendar is for seeing your blog beside Facebook, Instagram, Bluesky or your website, with one place to change a post.',
+    options: [
+      ['Tumblr’s queue', 'Yes, one after another', 'Up to 1,000 posts waiting on each blog', 'A steady flow when the exact time doesn’t matter'],
+      ['Tumblr’s schedule', 'Yes, at an exact time', 'The date has to be in the future', 'One post with a date that matters'],
+      ['Kanosena', 'Yes, at an exact time', 'Up to 30 pictures, or one uploaded video. Title and tags are optional', 'Tumblr and other kinds of account'],
+    ],
+    sources: [
+      ['Queued and scheduled posts (Tumblr’s documentation for developers)', 'https://github.com/tumblr/docs/blob/master/api.md'],
+      ['Queue or schedule (TimeToPost, 01/12/2026)', 'https://timetopost.co/blog/tumblr-queue-vs-schedule/'],
+    ],
+    questions: [
+      ['What’s the difference between queue and schedule on Tumblr?', 'The queue publishes waiting posts in order, a set number of times a day. Schedule gives one post its own date and time.'],
+      ['How many posts can you queue on Tumblr?', 'Up to 1,000 at a time on each blog, according to Tumblr’s documentation.'],
+      ['Will my Kanosena posts show in my Tumblr queue?', 'No. They wait in the Kanosena calendar and go straight to your blog at the time you picked.'],
+      ['Can I schedule a reblog?', 'Not with Kanosena, which only publishes new posts. Use Tumblr for reblogs.'],
+    ],
     business: 'Orchard Press',
     subject: 'A lighter wing',
     post: 'In the first proof the blackbird looked like a pebble. I cut a few white lines into the wing and pulled another print. Now it looks ready to fly.',
@@ -95,10 +187,27 @@ export const examples = {
   },
   wordpress: {
     name: 'WordPress',
-    title: 'Schedule your first WordPress article',
-    description: 'Plan a helpful article for your own WordPress site. See a blind maker’s example, connect safely and choose a publishing time in Kanosena.',
-    heading: 'Schedule an article for <span class="hl">WordPress</span>',
-    intro: 'You’ll need your own WordPress site with an https:// address, and a WordPress username that can publish posts.',
+    title: 'How to schedule WordPress posts on your own site',
+    description: 'WordPress can schedule posts itself: set a future publish date. See why some miss their time, and when a calendar beside your social posts helps.',
+    heading: 'How to <span class="hl">schedule WordPress posts</span>',
+    intro: 'WordPress schedules its own posts. Change the publish date to one in the future, then choose Schedule. Kanosena is a paid calendar for planning articles beside your social posts.',
+    needs: 'You’ll need your own WordPress site with an https:// address, and a WordPress username that can publish posts.',
+    choose: 'If you only want an article to go live later, use WordPress. A separate calendar is for lining up the article with the Facebook, Instagram or Bluesky posts that tell people about it.',
+    options: [
+      ['WordPress', 'Yes, posts and pages', 'It checks for due posts when someone loads a page, so a quiet site can publish late', 'Your website by itself'],
+      ['Kanosena', 'Yes, on your own https:// site', 'Needs a title. Categories, tags and a cover picture are optional', 'Articles and social media posts'],
+    ],
+    sources: [
+      ['Post settings (WordPress)', 'https://wordpress.org/documentation/article/page-post-settings-sidebar/'],
+      ['Scheduling posts and pages (WordPress)', 'https://learn.wordpress.org/tutorial/scheduling-posts-and-pages/'],
+      ['How WordPress runs scheduled tasks (WordPress)', 'https://developer.wordpress.org/plugins/cron/'],
+    ],
+    questions: [
+      ['How do I schedule a post in WordPress?', 'Open the post’s settings, select the date beside Publish and pick a future day and time. The Publish button changes to Schedule. Press it and confirm.'],
+      ['Why did my scheduled WordPress post not publish on time?', 'WordPress looks for due posts when someone loads a page on your site. With no visitors at that moment, the post waits for the next one.'],
+      ['Which time zone does WordPress use?', 'The one under Settings, General. Choose London there so your scheduled posts follow UK time.'],
+      ['Will a post I plan in Kanosena show in WordPress first?', 'No. It waits in the Kanosena calendar and is sent to your site at the time you picked.'],
+    ],
     business: 'Latch & Sill Blinds',
     photo: 'room',
     alt: 'A living room with two tall windows',
@@ -115,10 +224,25 @@ export const examples = {
   },
   listmonk: {
     name: 'Listmonk',
-    title: 'Schedule your first Listmonk email',
-    description: 'Plan an email campaign for your own Listmonk server. See a potter’s example, set up a limited API user and choose a sending time in Kanosena.',
-    heading: 'Schedule an email with <span class="hl">Listmonk</span>',
-    intro: 'This one is for businesses that already run their own Listmonk newsletter server. You’ll need its https:// address and an API user.',
+    title: 'How to schedule a Listmonk campaign',
+    description: 'Listmonk can schedule its own campaigns with Send later. See how to change one, and when to plan your newsletter beside your social media posts.',
+    heading: 'How to <span class="hl">schedule a Listmonk campaign</span>',
+    intro: 'Listmonk schedules its own campaigns. Turn on Send later, set a date and choose Schedule campaign. Kanosena is a paid calendar for planning your newsletter beside your social media posts.',
+    needs: 'This one is for businesses that already run their own Listmonk newsletter server. You’ll need its https:// address and an API user.',
+    choose: 'If the newsletter is all you send, Listmonk doesn’t need any help from us. A separate calendar is for seeing the email beside the Facebook, Instagram or website posts that go with it.',
+    options: [
+      ['Listmonk', 'Yes, any draft or paused campaign', 'Set a future date first. To stop it, change it back to a draft', 'Newsletters by themselves'],
+      ['Kanosena', 'Yes, on your own https:// server', 'One list for each email. Pictures go among the words, not attached', 'A newsletter and social media posts'],
+    ],
+    sources: [
+      ['Campaigns (Listmonk’s documentation)', 'https://listmonk.app/docs/apis/campaigns/'],
+      ['The words on Listmonk’s screens (Listmonk on GitHub)', 'https://github.com/knadh/listmonk/blob/master/i18n/en.json'],
+    ],
+    questions: [
+      ['How do I schedule a campaign in Listmonk?', 'Open the draft, turn on Send later and set a date in the future. Then choose Schedule campaign. It starts by itself at that time.'],
+      ['Can I edit a scheduled Listmonk campaign?', 'Yes. Listmonk’s documentation says drafts, paused campaigns and scheduled campaigns can all be edited.'],
+      ['Will a campaign I plan in Kanosena show in Listmonk first?', 'No. Kanosena creates it on your server at the time you picked and starts it straight away. Until then, change or cancel it in Kanosena.'],
+    ],
     business: 'Fen Street Pottery',
     subject: 'The green mugs are ready',
     post: 'Our winter glaze came out greener than we planned, and we like it. The new mugs go on the shelf on Saturday morning. Come early if you’d like first pick.',
@@ -137,7 +261,7 @@ export function channelPage(platform, esc, accountsPath, more, available) {
   const { icon } = platform;
   const example = examples[icon];
   if (!example) throw new Error('Missing first post guide for ' + icon);
-  const { name, title, description, heading, intro, business, photo, alt, subject, post, tags, guide, steps, metaTools, attached = true } = example;
+  const { name, title, description, heading, intro, needs, choose, options, sources, questions, business, photo, alt, subject, post, tags, guide, steps, metaTools, attached = true } = example;
   const others = available.filter(other => other !== platform);
   const mark = (of, size) => `<img src="/platforms/large/${of}.png" width="${size}" height="${size}" loading="lazy" alt="">`;
   // One drawing of the app for each step, with this page's example in it.
@@ -157,7 +281,8 @@ export function channelPage(platform, esc, accountsPath, more, available) {
       <div class="ctas">
         <a class="btn btn-butter" href="/?example=${icon}#try">Plan this post in the demo</a>
         <a href="#steps">How to schedule</a>
-      </div>`,
+      </div>
+      <p class="small">Checked on ${CHANNELS_CHECKED}. We make Kanosena.</p>`,
     panel: `<figure class="single post-example">
         <figcaption><img src="/platforms/large/${icon}.png" width="40" height="40" alt=""><span><b>${esc(business)}</b>Fictional example</span></figcaption>${photo ? `
         <img class="post-art" src="/photos/${photo}.webp" width="840" height="600" alt="${esc(alt)}">` : ''}
@@ -167,11 +292,22 @@ export function channelPage(platform, esc, accountsPath, more, available) {
           <small>Tags · ${esc(tags)}</small>` : ''}
         </blockquote>
       </figure>`,
-    body: `<section id="steps">
+    body: `<section id="options">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Do you need <span class="hl">a separate calendar?</span></h2>
+        <p>${esc(choose)}</p>
+      </div>
+      ${table(esc, `Ways to schedule on ${name}`, ['Where', 'Can it schedule?', 'Limits to know', 'Best for'], options, ' stacked')}
+      <p class="fine">Checked on ${CHANNELS_CHECKED}. Sources: ${sourceList(esc, sources)}.</p>
+    </div>
+  </section>
+
+  <section id="steps">
     <div class="wrap">
       <div class="section-head">
         <h2>${esc(guide)}</h2>
-        <p>New to Kanosena? <a href="/#pricing">${more}</a>. Already have an account? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for ${esc(name)} under <b>Add Channel</b>. <a href="${accountsPath}#${icon}">See what we access</a>.</p>
+        <p>${esc(needs)} New to Kanosena? <a href="/#pricing">${more}</a>. Already have an account? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for ${esc(name)} under <b>Add Channel</b>. <a href="${accountsPath}#${icon}">See what we access</a>.</p>
       </div>
       <ol class="ideas drawn" role="list">
         ${steps.map(([label, text], i) => `<li><h3>${esc(label)}</h3><p>${esc(text)}</p><div aria-hidden="true">${drawings[i]}</div></li>`).join('\n        ')}
@@ -190,6 +326,8 @@ export function channelPage(platform, esc, accountsPath, more, available) {
       </div>
     </div>
   </section>
+
+  ${faq(esc, questions)}
 
   <section id="others">
     <div class="wrap">

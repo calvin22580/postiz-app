@@ -1164,7 +1164,7 @@ write('social-media-for/index.html', hubPage());
 write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
 const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN, allPlans: ALL_PLANS, tiers: TIERS };
-for (const { path } of [...comparisons, ...buyerGuides]) rmSync(join(options.out, path), { recursive: true, force: true });
+for (const { path } of [...comparisons, ...buyerGuides]) rmSync(join(options.out, path, 'index.html'), { force: true });
 for (const page of [...basicsPages(esc, guidePaths), ...howtosPages(esc, guidePaths), ...facebookPages(esc, guidePaths), ...reviewPages(esc), ...awarenessPages(esc, guidePaths), ...(OPEN ? [...comparePages(esc, guidePaths), ...buyerPages(esc, guidePaths)] : [])]) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media guides', HUB_PATH]] }));
 }
