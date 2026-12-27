@@ -34,6 +34,7 @@ import {
   readPosts,
   SMALL_REASON,
   textProblem,
+  UNSAFE_REASON,
   UNSEEN_REASON,
 } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
 import { captionToHtml } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
@@ -122,6 +123,11 @@ describe('the rules no model decides', () => {
     // a child comes first, and a remark isn't a question
     expect(holdFor(['1'], [[{ ...clear, question: wires, people: 'child' }], [clear]], true)).toBe(CHILD_REASON);
     expect(holdFor(['1'], [[{ ...clear, question: 'Nice joint.' }], [clear]], true)).toBeNull();
+    // one look calling it unsafe is enough, with or without a question
+    const torn = 'The icing is torn on the left. Are you happy to show it?';
+    expect(holdFor(['1'], [[clear], [{ ...clear, unsafe: true }]], true)).toBe(UNSAFE_REASON);
+    expect(holdFor(['1'], [[{ ...clear, question: torn }], [{ ...clear, unsafe: true, question: wires }]], true)).toBe(wires);
+    expect(holdFor(['1'], [[{ ...clear, unsafe: false }], [{ ...clear, unsafe: false }]], true)).toBeNull();
   });
 
   it('says what else can be seen in a photo it asks about', () => {

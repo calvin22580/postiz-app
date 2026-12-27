@@ -92,6 +92,8 @@ export interface SeenPhoto {
   photo: string;
   people: PhotoPeople;
   private: PhotoPrivate;
+  // something in it could hurt somebody, such as bare wires
+  unsafe?: boolean;
   // for the owner, about something wrong in the work it shows
   question?: string;
 }
@@ -121,6 +123,7 @@ const PRIVATE_REASONS: Record<Exclude<PhotoPrivate, 'none'>, string> = {
   address: 'A house number or address can be read in this photo. Are you happy to show it?',
   document: 'Writing or a screen that may be private can be read in this photo. Are you happy to show it?',
 };
+export const UNSAFE_REASON = 'Something in this photo may look unsafe. Are you happy to show it?';
 export const CHILD_REASON = 'A child can be seen. Only post this if their parent has said yes.';
 export const FACE_REASON = 'Someone’s face can be seen. Have they said yes to being in your post?';
 export const GUESS_REASON = 'We couldn’t write this one without guessing. What was the job?';
@@ -154,8 +157,10 @@ export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boole
   if (people === 'face' && askPeople) return FACE_REASON;
   const found = mostCautious(PRIVATE, about.map((s) => s.private));
   if (found !== 'none') return PRIVATE_REASONS[found];
-  const doubt = about.map((s) => asQuestion(s.question)).find(Boolean);
+  // a question about what is unsafe comes before one about a torn finish
+  const doubt = [...about.filter((s) => s.unsafe === true), ...about].map((s) => asQuestion(s.question)).find(Boolean);
   if (doubt) return doubt;
+  if (about.some((s) => s.unsafe === true)) return UNSAFE_REASON;
   return read.every((seen) => photos.every((p) => seen.some((s) => photoNumber(s.photo) === p))) ? null : UNSEEN_REASON;
 };
 

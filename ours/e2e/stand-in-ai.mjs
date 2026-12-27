@@ -74,6 +74,7 @@ const write = (text) => {
       shows: 'a photo',
       people: n === 1 && note.includes('child') ? 'child' : n === 1 && note.includes('face') ? 'face' : 'none',
       private: n === 1 && note.includes('number plate') ? 'number-plate' : 'none',
+      unsafe: false,
       use: used.has(String(n)) ? 'post' : 'unclear',
       question: used.has(String(n)) ? '' : asks[n] || 'What does this photo show?',
     })),
@@ -83,7 +84,7 @@ const write = (text) => {
 
 // passes every post as it is, apart from one with a made-up price
 const check = (text) => ({
-  photos: (text.match(/^Photo (\d+):$/gm) || []).map((t) => ({ photo: t.match(/\d+/)[0], people: 'none', private: 'none' })),
+  photos: (text.match(/^Photo (\d+):$/gm) || []).map((t) => ({ photo: t.match(/\d+/)[0], people: 'none', private: 'none', unsafe: false, question: '' })),
   texts: [...text.matchAll(/<post key="(\w+)" platform="(\w+)"[^>]*>\n([\s\S]*?)\n<\/post>/g)].map(([, key, platform, words]) => ({
     key, platform, ok: !words.includes('£'), text: words.includes('£') ? '' : words,
   })),

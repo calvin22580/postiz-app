@@ -16,7 +16,7 @@ A business we know nothing about is asked one question first: what it does.
 ## The rules no model decides
 
 - **Pressing the button is the owner's yes.** So nothing goes out before the next day in their time zone, and everything can be undone until it does. They read the whole list, not a sample.
-- **It waits for the owner** when either model sees a child, a number plate, a house number or address, a private document, or a date the camera printed in a photo; something wrong in the work it shows, such as bare wires or a torn finish; a face that can be recognised, unless they switched that off; or a photo it can't make out. It also waits when either model said nothing about one of its photos. A photo we couldn't open, or too small to post, is never in a post.
+- **It waits for the owner** when either model sees a child, a number plate, a house number or address, a private document, or a date the camera printed in a photo; something unsafe, such as bare wires; a fault in the finished work that a customer would see at a glance, such as torn icing; a face that can be recognised, unless they switched that off; or a photo it can't make out. It also waits when either model said nothing about one of its photos. A photo we couldn't open, or too small to post, is never in a post.
 - **Words are checked twice.** A second model checks each text against the photo and what we know of the business. Our own check then removes a text with a price, a number or one of the claims it knows (`caption.grounding.ts`, and `WORDED_CLAIM` here for "half price", "lifetime warranty", "Gas Safe" and the like) that nobody gave us. A claim in other words is only caught by the second model. A post with no text left waits for the owner.
 - **Only the calendar schedules.** Posts go through the same checks, plan limits and save as any other post, and never on a day one of the chosen channels already has a post. A post the owner says yes to later keeps the pace they chose.
 - **Copies are cleaned.** Unless the file has nothing to clean, posts carry a copy without the camera's details (which can hold the location), the right way up, in a shape every feed takes.
@@ -65,7 +65,7 @@ Only with the owner's word on each of these:
 2. Which plans get it, and whether free trials do. Today every active plan would, trials included.
 3. The new words customers read, and a line in the privacy policy: photos chosen here are sent to Anthropic to write the posts.
 4. The free trial's post limit, once it is on: posts taken back by "Undo all" must not count as used (`PlanService.giveBackUndone`, from pull request 297, called in `takeBack` with the ids it removed). A post over a plan's limit waits under "Needs you" with the plan's own words.
-5. That the posts are good enough to go out unread. In the first paid run (27/12/2026), 18 of the 29 ready posts were, by a strict reading beside their photos. The writing instructions were changed from it, and need another run.
+5. That the posts are good enough to go out unread. Two paid runs on the same 50 photos (27/12/2026), read strictly beside them: first 18 of the 29 ready posts were, then 13 of 15, with nothing made up but 26 questions for the owner instead of 16. The instructions were changed after each, the second time to ask less, to look for danger separately and to say who did the work. The last change hasn't been run on real photos yet.
 
 Then:
 
