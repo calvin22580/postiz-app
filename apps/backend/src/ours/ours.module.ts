@@ -33,11 +33,16 @@ import { CalendarPlanGuard } from '@gitroom/backend/ours/calendar.plan.guard';
 import { TrialOnlyCheckoutGuard } from '@gitroom/backend/ours/trial.only.checkout.guard';
 import { OpenAiHelpersGuard } from '@gitroom/backend/ours/openai.helpers.guard';
 import { TeamInvitesGuard } from '@gitroom/backend/ours/team.invites.guard';
+import { TeamRolesGuard } from '@gitroom/backend/ours/team.roles.guard';
+import { JoinTeamController, TeamInvitesController } from '@gitroom/backend/ours/team.invite.controller';
+import { TeamInviteService } from '@gitroom/nestjs-libraries/ours/team/team.invite.service';
+import { TeamInviteRepository } from '@gitroom/nestjs-libraries/ours/team/team.invite.repository';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
 import { ErasureRepository } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
 import { AutumnCustomers } from '@gitroom/nestjs-libraries/ours/plans/autumn/customers';
+import { AutumnNotices } from '@gitroom/nestjs-libraries/ours/plans/autumn/notices';
 import { AutumnOutbox } from '@gitroom/nestjs-libraries/ours/plans/autumn/outbox';
 import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
 import { AutumnSubscription } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
@@ -102,17 +107,20 @@ const authenticatedController = [
   ConnectorController,
   FirstWeekController,
   PhotosController,
+  TeamInvitesController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
 // No sign-in: callers prove who they are another way (Stripe and Autumn sign
-// their webhooks, a reminder's stop link carries our own signature), or are
-// kept from visitors by our Worker (health)
+// their webhooks, a reminder's stop link carries our own signature, a team
+// invitation has its own secret), or are kept from visitors by our Worker
+// (health)
 const publicController = [
   StripeWebhookController,
   AutumnWebhookController,
   HealthController,
   StopRemindersController,
+  JoinTeamController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
   ...(publicTrialsOn() ? [TrialSignupController] : []),
 ];
@@ -150,6 +158,7 @@ const publicController = [
     // Autumn billing (OURS_BILLING_MODE=autumn): customers, the local plan
     // copy and the usage outbox. Idle in every other mode.
     AutumnCustomers,
+    AutumnNotices,
     AutumnOutbox,
     AutumnRepository,
     AutumnSubscription,
@@ -177,6 +186,9 @@ const publicController = [
     PhotoService,
     PhotoRepository,
     PhotoStorage,
+    // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
+    TeamInviteService,
+    TeamInviteRepository,
     HealthService,
     HealthRepository,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"
@@ -207,10 +219,17 @@ const publicController = [
       provide: APP_GUARD,
       useClass: OpenAiHelpersGuard,
     },
-    // Team invitations are off unless OURS_TEAM_INVITES=true
+    // OURS (2026-12-24): upstream's own team invitations stay off; ours
+    // replace them (ours/team/team.invites.ts)
     {
       provide: APP_GUARD,
       useClass: TeamInvitesGuard,
+    },
+    // OURS (2026-12-24): turning off and deleting channels is for the owner and
+    // admins while team members are on
+    {
+      provide: APP_GUARD,
+      useClass: TeamRolesGuard,
     },
     // Pre-launch: erase the data upstream only marks as deleted, straight
     // after an account is deleted or a channel disconnected

@@ -10,6 +10,7 @@ import dayjs from 'dayjs';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { Organization, ShortLinkPreference, User } from '@prisma/client';
 import { AutopostService } from '@gitroom/nestjs-libraries/database/prisma/autopost/autopost.service';
+import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites'; // OURS (2026-12-24)
 
 @Injectable()
 export class OrganizationService {
@@ -89,6 +90,7 @@ export class OrganizationService {
       return true;
     }
 
+    if (teamInvitesOn()) return false; // OURS (2026-12-24): with team members on, the key is the owner's
     return !(await this._organizationRepository.getSuperAdminUser(orgId));
   }
 

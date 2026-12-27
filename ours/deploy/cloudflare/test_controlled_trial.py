@@ -227,8 +227,10 @@ class ReleaseTest(unittest.TestCase):
         shutil.copy(HERE / "prisma-push.sh", folder)
         shutil.copy(HERE.parents[2] / "package.json", self.root)
         (self.root / "bash").symlink_to("/bin/bash")
-        (self.root / "node").symlink_to(shutil.which("node"))
+        for name in ["node", "mkdir", "tee"]:
+            (self.root / name).symlink_to(shutil.which(name))
         for name, script in {
+            "sleep": 'echo "sleep $*" >> calls',
             "redis-server": "echo redis >> calls",
             "nginx": "echo nginx >> calls",
             "pm2": '[[ "$OURS_HOSTED_TRIAL_GUARD" = true ]] && echo "pm2 $*" >> calls',
@@ -258,7 +260,8 @@ class ReleaseTest(unittest.TestCase):
         def start(**env):
             return subprocess.run(
                 ["/bin/bash", str(HERE / "start.sh")], cwd=self.root, capture_output=True,
-                text=True, env={"PATH": str(self.root), "OURS_HOSTED_TRIAL_GUARD": "false", **env},
+                text=True, env={"PATH": str(self.root), "PM2_HOME": str(self.root / "pm2-home"),
+                                "OURS_HOSTED_TRIAL_GUARD": "false", **env},
             )
 
         # OURS (2026-12-18): the production Worker supplies no boot ID. A
@@ -275,8 +278,12 @@ class ReleaseTest(unittest.TestCase):
                 result = start(FAIL=fail)
                 self.assertEqual(result.returncode, status, result.stderr)
                 if fail in ("prisma", "@prisma/client"):
-                    self.assertIn(f"Expected pinned and installed {fail}", result.stderr)
-                self.assertEqual(calls.read_text().splitlines(), steps[:count])
+                    # OURS (2026-12-23): also kept for the Worker to read.
+                    for output in [result.stdout, (self.root / "pm2-home/logs/schema-push.log").read_text()]:
+                        self.assertIn(f"Expected pinned and installed {fail}", output)
+                # A failed push waits, so that its output can be read.
+                waited = ["sleep 10"] if fail else []
+                self.assertEqual(calls.read_text().splitlines(), steps[:count] + waited)
 
     def test_every_deploy_route_runs_the_release_gate(self):
         # OURS (2026-12-19): the build command and pnpm run deploy run the release gate.
@@ -575,9 +582,28 @@ esac
                 for value in ["false", "1", "", "TRUE", " true"]:
                     self.check({**CONFIG, "vars": {**CONFIG["vars"], name: value}}, CLOSED, "")
 
-    # OURS (2026-12-19): the committed file is what production runs:
-    # standard-recognise in test mode, sign-up and sales closed.
+    # OURS (2026-12-19): the committed file is what production runs.
     def test_committed_config(self):
+        # OURS (2026-12-24): billing through Autumn's live side, as go-live.md
+        # opens it: recognised (C3), sold (D2), then with sign-up open (D6).
+        committed = COMMITTED["vars"]
+        if committed["OURS_BILLING_MODE"] == "autumn":
+            env, expected, name = CLOSED, AUTUMN_LIVE, "autumn-live"
+            if committed["OURS_TRIAL_ONLY"] == "false":
+                env, expected, name = AUTUMN_LIVE_OK, AUTUMN_LIVE_SALES, "autumn-live-sales"
+            if committed["OURS_PUBLIC_TRIALS"] == "true":
+                cap = committed["OURS_PUBLIC_TRIAL_CAP"]
+                expected = first_five(expected, OURS_PUBLIC_TRIAL_CAP=cap, OURS_TRIAL_CODE_CAP=committed["OURS_TRIAL_CODE_CAP"])
+                env, name = {**env, "FIRST_FIVE_CONFIRMED": "true"}, "first-five+" + name
+                if cap != "6":
+                    env["TRIAL_PLACES_CONFIRMED"] = cap
+            self.assertEqual(committed, expected["vars"])
+            self.check(COMMITTED_SOURCE, env, autumn_stored("live"), name)
+            self.locks(COMMITTED_SOURCE, env, autumn_stored("live"))
+            # the locks and keys of the test side, or of the old path
+            self.locks(COMMITTED_SOURCE, env, autumn_stored("test"), "does not match the lock")
+            self.locks(COMMITTED_SOURCE, env, stored("live"), "does not match the lock")
+            return
         # OURS (2026-12-19): the rehearsal's first step commits admission
         # beside test recognition (stripe-rollout.md); otherwise it is closed.
         if COMMITTED["vars"].get("OURS_PUBLIC_TRIALS") == "true":

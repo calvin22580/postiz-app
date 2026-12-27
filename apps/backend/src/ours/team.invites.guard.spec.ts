@@ -54,17 +54,12 @@ describe('teamInvitesOn', () => {
 });
 
 describe('TeamInvitesGuard', () => {
-  it('refuses to make an invitation by default', () => {
-    vi.stubEnv('OURS_TEAM_INVITES', '');
+  it.each(['', 'true'])('refuses one of upstream’s invitations, with OURS_TEAM_INVITES=%j', (setting) => {
+    vi.stubEnv('OURS_TEAM_INVITES', setting);
     const error = refusal(ctx(settings.inviteTeamMember, 'POST'));
     expect(error).toBeInstanceOf(HttpException);
     expect((error as HttpException).getStatus()).toBe(503);
     expect((error as HttpException).message).toBe(TEAM_INVITES_OFF_MESSAGE);
-  });
-
-  it('leaves invitations to upstream once they are on', () => {
-    vi.stubEnv('OURS_TEAM_INVITES', 'true');
-    expect(guard.canActivate(ctx(settings.inviteTeamMember, 'POST'))).toBe(true);
   });
 
   it('still lets an owner see their team, change a role and remove someone', () => {
