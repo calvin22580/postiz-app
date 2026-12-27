@@ -195,8 +195,8 @@ export class UsersRepository {
     });
   }
 
-  async deleteAccount(userId: string) {
-    const user = await this._user.model.user.findUnique({
+  async deleteAccount(userId: string, client = this._user.model) { // OURS (2026-12-24): can run inside a transaction
+    const user = await client.user.findUnique({ // OURS (2026-12-24)
       where: {
         id: userId,
       },
@@ -212,7 +212,7 @@ export class UsersRepository {
     // Hash the identifying fields instead of removing the row, the random
     // suffix keeps [email, providerName] unique if the same email is deleted
     // more than once
-    return this._user.model.user.update({
+    return client.user.update({ // OURS (2026-12-24)
       where: {
         id: userId,
       },

@@ -12,13 +12,15 @@
 //   restarted if it crashed, and is replaced when a new image is deployed or
 //   a var, secret or the instance size changes (for example after rotating a
 //   key). It then checks that the app works and emails the operator when it
-//   doesn't (alerts.ts).
+//   doesn't (alerts.ts), and the app's own logs are copied into this Worker's
+//   (app.logs.ts).
 // - All string vars and secrets on this Worker are passed to the container as
 //   environment variables. Secrets are set with `wrangler secret put`, never in
 //   the repo. See README.md in this folder.
 
 import { DurableObject } from 'cloudflare:workers';
 import { AlertState, firstState, Health, nextAlert } from './alerts';
+import { copyAppLogs } from './app.logs';
 import { withSecurityHeaders } from './headers';
 import { containerUrl, isHiddenPath, notFound } from './hidden.paths';
 import { cachedAsset } from './static.cache';
@@ -40,6 +42,8 @@ const READY_TIMEOUT_MS = 10 * 60 * 1000;
 // How long a container being replaced may take to finish the posts it is
 // publishing. start.sh gives up after 200 seconds.
 const STOP_TIMEOUT_MS = 4 * 60 * 1000;
+// How long the minute's other work waits for the app's logs to be copied.
+const LOGS_WAIT_MS = 10 * 1000;
 const SIGTERM = 15;
 // Memory is most of the bill. The app uses about 2 GiB (2.5 GiB at most, at
 // start-up), so 3 GiB leaves room (cut from 4 GiB on 11/12/2026). The disk
@@ -57,6 +61,7 @@ export class AppContainer extends DurableObject<Env> {
   private starting?: Promise<void>;
   private stopping?: Promise<void>;
   private checking?: Promise<void>;
+  private copying?: Promise<void>;
   private ready = false;
   // Bumped when a container is replaced, so a start-up check for the old one stops.
   private generation = 0;
@@ -109,6 +114,9 @@ export class AppContainer extends DurableObject<Env> {
     if (!container) {
       throw new Error('No container is attached to this Durable Object instance');
     }
+    // First, so a container about to be replaced is asked once more. While it
+    // stops, each minute's call asks again. Only its last lines are lost.
+    await this.copyLogs(container);
     const current = await fingerprint(container.images.base, containerEnv(this.env));
     const startedWith = await this.ctx.storage.get<string>('fingerprint');
     if (container.running && startedWith !== current) {
@@ -158,6 +166,21 @@ export class AppContainer extends DurableObject<Env> {
       scheduler.wait(30 * 1000).then(() => { throw new Error('The alert email was not accepted in 30 seconds'); }),
     ]);
     await this.ctx.storage.put('alerts', sent);
+  }
+
+  // One at a time, so no line is copied twice. A slow copy carries on, but
+  // nothing else waits for it for long.
+  private async copyLogs(container: Container): Promise<void> {
+    if (!container.running) return;
+    if (!this.copying) {
+      const copying: Promise<void> = copyAppLogs(container).finally(() => {
+        if (this.copying === copying) {
+          this.copying = undefined;
+        }
+      });
+      this.copying = copying;
+    }
+    await Promise.race([this.copying, scheduler.wait(LOGS_WAIT_MS)]);
   }
 
   // Undefined when the app doesn't answer.
@@ -249,6 +272,8 @@ export class AppContainer extends DurableObject<Env> {
         enableInternet: true,
         env,
       });
+      // One still waiting for the old container must not hold up this one's.
+      this.copying = undefined;
       this.watch();
     }
     await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
@@ -264,6 +289,8 @@ export class AppContainer extends DurableObject<Env> {
         this.ready = true;
         return;
       }
+      // An app that can't start may not last until the next minute's copy.
+      void this.copyLogs(container);
       await scheduler.wait(2000);
     }
     throw new Error(`App did not become ready on port ${PORT}`);

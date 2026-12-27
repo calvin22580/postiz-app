@@ -88,7 +88,7 @@ export const TRIAL_COMPLETE_ERROR_MESSAGES: Record<
   network:
     'We lost the connection before we could confirm your trial. Your details are still here — try again once you’re back online, or try signing in if your account was already created.',
   validation:
-    'That code may be invalid or expired, or one of your details couldn’t be accepted. Check your 8-digit code, business name and password, or request a new code and try again.',
+    'That code may be invalid or expired, or one of your details couldn’t be accepted. Check your 8-digit code, name and password, or request a new code and try again.',
   duplicate:
     'An account already exists for this email address. Sign in instead, or reset your password if you’ve forgotten it.',
   disabled:
@@ -196,11 +196,11 @@ export function validateTrialCompleteForm(
 
   const companyLength = validatorCharLength(company);
   if (!company) {
-    errors.company = 'Enter your business name.';
+    errors.company = 'Enter your business name, or your own.';
   } else if (companyLength < COMPANY_MIN_LENGTH) {
-    errors.company = `Business name must be at least ${COMPANY_MIN_LENGTH} characters.`;
+    errors.company = `This name must be at least ${COMPANY_MIN_LENGTH} characters.`;
   } else if (companyLength > COMPANY_MAX_LENGTH) {
-    errors.company = `Business name must be ${COMPANY_MAX_LENGTH} characters or fewer.`;
+    errors.company = `This name must be ${COMPANY_MAX_LENGTH} characters or fewer.`;
   }
 
   const passwordLength = validatorCharLength(password);

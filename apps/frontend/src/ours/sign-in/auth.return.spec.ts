@@ -93,6 +93,12 @@ it('takes a new sign-up on to the plan page after signing in', () => {
   expect(takeLoginReturn()).toBe(window.location.origin + '/plan');
 });
 
+// OURS (2026-12-24): QA R30-001, the settings link in our emails
+it('takes an owner signing in from a settings link on to Settings', () => {
+  visit(login('/settings'));
+  expect(takeLoginReturn()).toBe(window.location.origin + '/settings');
+});
+
 it('keeps the assistants return fixed even for an absolute link with extra parameters', () => {
   const assistants = window.location.origin + '/connect-claude';
   visit(login(assistants + '?org=other&returnUrl=elsewhere' + draft + '&text=private'));

@@ -20,6 +20,17 @@
     };
   }
 
+  // A phone starts with three posts to copy (guide.css).
+  const every = get('every');
+  if (every) {
+    const drafts = every.previousElementSibling;
+    drafts.classList.add('short-list');
+    every.onclick = () => {
+      drafts.classList.remove('short-list');
+      drafts.children[3].querySelector('button').focus();
+    };
+  }
+
   const find = get('find');
   if (!find) return;
   const items = [...document.querySelectorAll('[data-find]')];
@@ -39,11 +50,22 @@
     const count = words.length ? items.filter((item) => !item.hidden).length : 0;
     for (const group of groups) group.hidden = words.length > 0 && group.id !== 'not-listed' && !group.querySelector('li:not([hidden])');
     get('found').textContent = !words.length ? '' : count ? `${count} ${count === 1 ? 'guide' : 'guides'}` : 'No guide for that yet. The ideas for any business still help.';
+    get('guides').classList.toggle('finding', words.length > 0);
+    // The first match, beside the box: the list itself may be further down.
+    const first = count && items.find((item) => !item.hidden);
+    get('best').hidden = !first;
+    if (first) {
+      get('best').textContent = first.querySelector('h3').textContent;
+      get('best').href = first.querySelector('a').href;
+    }
     if (words.length && !count) {
       const any = get('any-trade');
       any.hidden = false;
       for (const item of any.querySelectorAll('li')) item.hidden = false;
     }
+  };
+  find.onkeydown = (event) => {
+    if (event.key === 'Enter' && !get('best').hidden) get('best').click();
   };
   find.closest('.find').hidden = false;
   if (find.value) find.oninput();

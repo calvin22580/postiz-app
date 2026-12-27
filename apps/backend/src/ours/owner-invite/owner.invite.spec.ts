@@ -18,6 +18,7 @@ import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { OwnerEmailDto, OwnerRegistrationDto } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.dto';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
 import { ownerActivation } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
+import { TrialChannelRepository } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.repository';
 import { OwnerInviteService } from './owner.invite.service';
 import { OwnerInviteAdminController, OwnerRegistrationController } from './owner.invite.controller';
 
@@ -86,7 +87,25 @@ function setup() {
   const organisations = new OrganizationService(repository, { hasEmailProvider: () => mail.hasProvider() } as any);
   const join = vi.spyOn(organisations, 'addUserToOrg');
   const auth = new AuthService(users as any, organisations, mail, null, { lead: async () => {} } as any, null);
-  const service = new OwnerInviteService(new OwnerInviteRepository(), auth, users as any, organisations, mail);
+  // Only the transaction's own create: outside it, a failed write leaves an owner behind.
+  const createInTx = vi.fn((args: Parameters<typeof create>[0]) => create(args));
+  const recordSignup = vi.fn(async () => ({ id: 'signup' }));
+  const billing = vi.fn(async () => ({ id: 'billing' }));
+  const channels = new TrialChannelRepository(null!, { model: {
+    $transaction: async (run: (tx: unknown) => Promise<unknown>) => {
+      try {
+        return await run({
+          organization: { create: createInTx, update: async ({ where }: { where: { id: string } }) => ({ id: where.id }) },
+          oursUsageCounter: { create: recordSignup },
+          oursAutumnCustomer: { create: billing },
+        });
+      } catch (e) {
+        account = undefined!; // rolled back
+        throw e;
+      }
+    },
+  } } as any);
+  const service = new OwnerInviteService(new OwnerInviteRepository(), auth, users as any, repository, mail, channels);
   const control = new OwnerInviteAdminController(service);
   const owners = new OwnerRegistrationController(service);
 
@@ -105,7 +124,7 @@ function setup() {
   const signup = () => auth.routeAuth('LOCAL', Object.assign(new CreateOrgUserDto(), {
     email, password, provider: 'LOCAL', company: 'Normal registration',
   }), '', '');
-  return { issue, revoke, register, login, signup, email, password, create, count, sendEmail,
+  return { issue, revoke, register, login, signup, email, password, create, createInTx, recordSignup, billing, count, sendEmail,
     users, auth, mail, join, expire: () => { slot = undefined; } };
 }
 
@@ -223,6 +242,28 @@ describe('invited workspace', () => {
     expect(NewsletterService.register).not.toHaveBeenCalled();
     await expect(f.auth.activate('mock', '')).resolves.toBe(false);
     await expect(f.login()).resolves.toMatchObject({ addedOrg: false });
+  });
+
+  // OURS (2026-12-23): without the row, an invited owner could connect X.
+  it.each(['stripe', 'autumn'])('gives the new workspace the channels of a public sign-up (billing %s)', async (mode) => {
+    vi.stubEnv('OURS_BILLING_MODE', mode);
+    const f = setup();
+    await f.register((await f.issue()).code);
+    expect(f.createInTx).toHaveBeenCalledTimes(1);
+    expect(f.recordSignup.mock.calls).toEqual([[{
+      data: { organizationId: 'new', period: 'lifetime', metric: 'publicTrialSignups', used: 1 }, select: { id: true },
+    }]]);
+    // The address isn't verified yet, so nothing is queued for Autumn.
+    expect(f.billing).not.toHaveBeenCalled();
+  });
+
+  it('creates no owner when the channel limit cannot be recorded', async () => {
+    const f = setup();
+    f.recordSignup.mockRejectedValueOnce(new Error());
+    await expect(f.register((await f.issue()).code)).rejects.toThrow(BadRequestException);
+    expect(f.createInTx).toHaveBeenCalledTimes(1);
+    expect(f.sendEmail).not.toHaveBeenCalled();
+    await expect(f.login()).rejects.toThrow('Invalid user name or password');
   });
 
   // OURS (2026-12-15): two logins in one JWT timestamp must still invalidate old consent.

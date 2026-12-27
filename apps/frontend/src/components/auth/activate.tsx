@@ -123,7 +123,7 @@ export function Activate() {
           </div>
         ) : (
           <FormProvider {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">
+            <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-4">{/* OURS (2026-12-24): the form is sent by POST (QA R36-001) */}
               <Input
                 label={t('label_email', 'Email')}
                 translationKey="label_email"

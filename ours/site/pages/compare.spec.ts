@@ -5,12 +5,13 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { COMPARE_CHECKED, COST_PATH, FREE_PATH, PRICES_PATH, comparisons, inPounds, prices } from './compare.mjs';
 import { site } from './site';
+import { TRIAL_DAYS } from '../../autumn/catalogue';
 
 // Once sign-up opens. access.spec.ts checks the site before that.
-const root = site('open');
+const root = site('open', 'one');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const html = (path: string) => new DOMParser().parseFromString(read(path + 'index.html'), 'text/html');
-const TRIAL = '14-day free trial, then £29 a month, charged automatically unless you cancel';
+const TRIAL = `${TRIAL_DAYS}-day free trial, then £29 a month, charged automatically unless you cancel`;
 
 it('publishes each comparison with its own search details and links it from the hub', () => {
   const sitemap = read('sitemap.xml');
@@ -25,7 +26,7 @@ it('publishes each comparison with its own search details and links it from the 
     expect(description.length, path).toBeGreaterThan(70);
     expect(description.length, path).toBeLessThanOrEqual(160);
     expect(sitemap).toContain(`<loc>${url}</loc>`);
-    expect(hub.querySelector(`#compare a[href="${path}"] h3`)?.textContent).toBe(name);
+    expect(hub.querySelector(`.tiles a[href="${path}"] h3`)?.textContent).toBe(name);
     for (const link of page.querySelectorAll<HTMLAnchorElement>('main a[href^="#"]')) {
       expect(page.getElementById(link.getAttribute('href')!.slice(1)), link.outerHTML).toBeTruthy();
     }
