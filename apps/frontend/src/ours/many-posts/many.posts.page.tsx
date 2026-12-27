@@ -1,0 +1,800 @@
+'use client';
+// OURS: many posts at once: paste a list or add a spreadsheet, look every
+// post through, then schedule them all into the next free times. That last
+// press is the owner's yes. A post that can't go as it is says why and waits,
+// and "Undo all" takes the others back.
+import { ChangeEvent, DragEvent, FC, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import clsx from 'clsx';
+import Link from 'next/link';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils';
+import { PLATFORMS } from '@gitroom/frontend/ours/captions/caption.card';
+import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
+import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
+import { Notice } from '@gitroom/frontend/ours/plans/plan.ui';
+import { BusinessSwitchedError, profileNavigation } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { isSandboxChannel, SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
+import { SandboxNotice } from '@gitroom/frontend/ours/sandbox/sandbox.notice';
+import { BoardChoice, ChannelIcon, PostCard } from '@gitroom/frontend/ours/many-posts/many.posts.card';
+import {
+  isCells,
+  ReadError,
+  ReadList,
+  readCells,
+  readFile,
+  readPieces,
+  Split,
+  splitsOf,
+} from '@gitroom/frontend/ours/many-posts/many.posts.read';
+import {
+  ManyPostsChannel,
+  ManyPostsReady,
+  useChecks,
+  useFreeTimes,
+  useManyPosts,
+  usePictures,
+  useSaving,
+} from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
+import { channelName, look, placesFor, placesOf, repeatsOf, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
+import {
+  changeRow,
+  Goes,
+  isOut,
+  Kind,
+  Row,
+  rowOf,
+  setManyPosts,
+  startAfresh,
+  useManyPostsStore,
+} from '@gitroom/frontend/ours/many-posts/many.posts.store';
+import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+
+const EVERY: Record<number, string> = {
+  0: 'At every free time',
+  1: 'A post a day',
+  2: 'A post every other day',
+  7: 'A post a week',
+};
+const SPLITS: Record<Split, string> = {
+  days: 'at each day',
+  dashes: 'at each line of dashes',
+  numbers: 'at each number',
+  gaps: 'at each blank line',
+  lines: 'at each new line',
+  one: 'nowhere, it’s one post',
+};
+
+const primary = clsx(
+  'flex min-h-[48px] items-center justify-center rounded-full bg-btnPrimary px-[24px] py-[10px] text-[16px] font-[600] text-white disabled:opacity-60',
+  focusRing
+);
+const textLink = clsx('rounded-[4px] underline underline-offset-4 disabled:opacity-60', focusRing);
+const panel = 'rounded-[20px] border border-newBorder bg-newBgColorInner';
+
+const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
+const list = (names: string[]) =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+const platformName = (identifier: string) => {
+  const platform = platformForProvider(identifier);
+  return platform ? PLATFORMS[platform.key].label : isSandboxChannel(identifier) ? 'the Sandbox' : '';
+};
+const today = () => newDayjs().format('YYYY-MM-DD');
+
+// The other pages' Shell scrolls by itself, which would hold the look-through's
+// bar at the end of the list. Here the window scrolls.
+const Shell: FC<{ children: ReactNode }> = ({ children }) => (
+  <div className="min-w-0 flex-1 bg-newBgColorInner p-[40px] mobile:p-[16px]">
+    <div className="mx-auto flex max-w-[820px] flex-col gap-[28px]">{children}</div>
+  </div>
+);
+
+const Heading: FC<{ children: ReactNode; focus?: boolean }> = ({ children, focus }) => {
+  const ref = useRef<HTMLHeadingElement>(null);
+  // a new step is read out, and Tab carries on from it
+  useEffect(() => {
+    if (focus) ref.current?.focus({ preventScroll: true });
+  }, [focus]);
+  return (
+    <h1 ref={ref} tabIndex={-1} className="k-display text-[30px] leading-[1.15] outline-none mobile:text-[25px]">
+      {children}
+    </h1>
+  );
+};
+
+const ChooseFiles: FC<{
+  accept: string;
+  multiple?: boolean;
+  onChosen: (files: File[]) => void;
+  className?: string;
+  children: ReactNode;
+  testId: string;
+}> = ({ accept, multiple, onChosen, className = textLink, children, testId }) => {
+  const input = useRef<HTMLInputElement>(null);
+  const chosen = (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length) onChosen(files);
+  };
+  return (
+    <>
+      <input ref={input} type="file" multiple={multiple} accept={accept} className="hidden" aria-hidden="true" tabIndex={-1} data-testid={`${testId}-input`} onChange={chosen} />
+      <button type="button" className={className} data-testid={testId} onClick={() => input.current?.click()}>
+        {children}
+      </button>
+    </>
+  );
+};
+
+const holdsFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types || []).includes('Files');
+const DropFiles: FC<{ onChosen: (files: File[]) => void; className?: string; children: ReactNode; testId?: string }> = ({
+  onChosen,
+  className,
+  children,
+  testId,
+}) => {
+  const [over, setOver] = useState(false);
+  return (
+    <section
+      data-testid={testId}
+      className={clsx(className, over && 'ring-2 ring-btnPrimary ring-offset-2 ring-offset-newBgColorInner')}
+      onDragOver={(e) => {
+        if (!holdsFiles(e)) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false);
+      }}
+      onDrop={(e) => {
+        if (!holdsFiles(e)) return;
+        e.preventDefault();
+        setOver(false);
+        const files = Array.from(e.dataTransfer.files);
+        if (files.length) onChosen(files);
+      }}
+    >
+      {children}
+    </section>
+  );
+};
+
+// ------------------------------------------------------------------ start
+
+const downloadExample = (channels: ManyPostsChannel[]) => {
+  const date = newDayjs().add(14, 'day').format(isUSCitizen() ? 'MM/DD/YYYY' : 'DD/MM/YYYY');
+  const channel = (channels.find((c) => !c.why)?.name || '').replace(/"/g, '""');
+  const lines = [
+    'Post,Photo,Date,Time,Channels',
+    '"Write your first post here.\nA post can have more than one line.",van.jpg,,,',
+    '"Leave the date empty, and the post takes your next free time.",,,,',
+    `"Or say when and where it goes out.",,${date},09:30,"${channel}"`,
+  ];
+  // the first character tells Excel which letters these are
+  const url = URL.createObjectURL(new Blob([`\uFEFF${lines.join('\r\n')}\r\n`], { type: 'text/csv' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'my-posts.csv';
+  link.click();
+  URL.revokeObjectURL(url);
+};
+
+const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
+  const { pasted, rows } = useManyPostsStore();
+  const [chosen, setChosen] = useState<Split | null>(null);
+  const [error, setError] = useState('');
+  const { collect, put } = usePictures();
+  const cellsPasted = isCells(pasted);
+  const splits = useMemo(() => (cellsPasted ? [] : splitsOf(pasted)), [pasted, cellsPasted]);
+  const split = chosen && splits.includes(chosen) ? chosen : splits[0];
+  const read = useMemo((): ReadList | { error: string } => {
+    try {
+      if (cellsPasted) return readCells(pasted, isUSCitizen(), today());
+      return split ? readPieces(pasted, split, isUSCitizen(), today()) : { posts: [], unused: [] };
+    } catch (e) {
+      return { error: e instanceof ReadError ? e.message : 'We couldn’t read this. Paste it again, one post after another.' };
+    }
+  }, [pasted, cellsPasted, split]);
+  const found = 'posts' in read ? read.posts.length : 0;
+
+  const lookThrough = ({ posts, unused, sheets = [], said = [] }: ReadList) => {
+    if (!posts.length) {
+      setError('There are no posts in this file.');
+      return;
+    }
+    const next = posts.slice(0, data.most).map((post) => {
+      const { ids, unknown } = placesOf(post.channels, data.channels);
+      return rowOf(post, ids, unknown);
+    });
+    // what the calendar has of the list before stays known, for "Undo all"
+    const out = rows.filter(isOut).map((r) => ({ ...r, dropped: true }));
+    setManyPosts({ step: 'look', rows: [...out, ...next], unused, sheets, said, left: posts.length - next.length, stopped: '' });
+    for (const row of next) {
+      for (const picture of row.pictures) {
+        if (/^https?:\/\//i.test(picture.name)) void put(row.key, picture.key, collect(picture.name));
+      }
+    }
+  };
+  const open = async (files: File[]) => {
+    setError('');
+    if (files.every((f) => f.type.startsWith('image/'))) {
+      setError('Start with your words. You can add the photos in the next step.');
+      return;
+    }
+    try {
+      const answer = await readFile(files.find((f) => !f.type.startsWith('image/'))!, isUSCitizen(), today());
+      if ('text' in answer) setManyPosts({ pasted: answer.text });
+      else lookThrough(answer);
+    } catch (e) {
+      setError(e instanceof ReadError ? e.message : 'We couldn’t open this file. Copy the posts and paste them here instead.');
+    }
+  };
+
+  return (
+    <DropFiles onChosen={open} testId="many-posts-start" className={clsx(panel, 'flex flex-col gap-[18px] p-[28px] mobile:p-[16px]')}>
+      <div className="flex flex-col gap-[8px]">
+        <Heading>Add many posts at once</Heading>
+        <p className="text-[16px] leading-[1.5]">Paste your posts, or add a spreadsheet. You see every post before anything is scheduled.</p>
+      </div>
+      <textarea
+        rows={9}
+        aria-label="Your posts"
+        placeholder={'Our winter opening hours start on Monday.\n\nMeet Sam, who joined the team this week.'}
+        className={clsx(
+          'w-full resize-y rounded-[14px] border border-newBorder bg-newBgColorInner px-[14px] py-[12px] text-[16px] leading-[1.5] text-textColor placeholder:text-textItemBlur',
+          focusRing
+        )}
+        value={pasted}
+        onChange={(e) => {
+          setError('');
+          setManyPosts({ pasted: e.target.value });
+        }}
+        data-testid="many-posts-paste"
+      />
+      {found > 0 && !cellsPasted && splits.length > 1 && (
+        <label className="flex flex-wrap items-center gap-x-[10px] gap-y-[6px] text-[15px]">
+          Split into posts
+          <select
+            className={clsx('min-h-[40px] max-w-full rounded-[10px] border border-newBorder bg-newBgColorInner px-[10px] text-[15px]', focusRing)}
+            value={split}
+            onChange={(e) => setChosen(e.target.value as Split)}
+            data-testid="many-posts-split"
+          >
+            {splits.map((s) => (
+              <option key={s} value={s}>
+                {SPLITS[s]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {(error || 'error' in read) && (
+        <Notice tone="attention" testId="many-posts-problem">
+          {error || ('error' in read ? read.error : '')}
+        </Notice>
+      )}
+      <div className="flex flex-wrap items-center gap-x-[20px] gap-y-[14px] text-[15px]">
+        {pasted.trim() ? (
+          <button
+            type="button"
+            className={clsx(primary, 'mobile:w-full')}
+            disabled={!found}
+            onClick={() => 'posts' in read && lookThrough(read)}
+            data-testid="many-posts-look"
+          >
+            {found ? `Look through ${count(found, 'post', 'posts')}` : 'Look through your posts'}
+          </button>
+        ) : (
+          <ChooseFiles accept=".csv,.tsv,.txt,.xlsx" onChosen={open} className={clsx(primary, 'mobile:w-full')} testId="many-posts-file">
+            Choose a spreadsheet
+          </ChooseFiles>
+        )}
+        <button type="button" className={textLink} onClick={() => downloadExample(data.channels)} data-testid="many-posts-example">
+          Download an example spreadsheet
+        </button>
+        {rows.some((r) => !r.dropped) && (
+          <button type="button" className={textLink} onClick={() => setManyPosts({ step: 'look' })} data-testid="many-posts-back-to-list">
+            Back to your list
+          </button>
+        )}
+      </div>
+    </DropFiles>
+  );
+};
+
+// ----------------------------------------------------------- look through
+
+const Choices: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
+  const every = useManyPostsStore((s) => s.every);
+  const [open, setOpen] = useState(!main.length);
+  const box = 'mt-[2px] h-[18px] w-[18px] shrink-0 accent-btnPrimary';
+  const chosen = data.channels.filter((c) => main.includes(c.id));
+  return (
+    <div className={clsx(panel, 'flex flex-col gap-[14px] p-[16px]')}>
+      <div className="flex items-center gap-[10px]">
+        <div className="flex shrink-0 gap-[6px]">
+          {chosen.slice(0, 5).map((c) => (
+            <ChannelIcon key={c.id} {...c} />
+          ))}
+        </div>
+        <span className="min-w-0 flex-1 text-[15px] leading-[1.4]" data-testid="many-posts-summary">
+          {chosen.length ? `${EVERY[every]}, from tomorrow` : 'Choose where your posts go'}
+        </span>
+        <button type="button" aria-expanded={open} className={clsx(textLink, 'text-[15px] font-[600]')} data-testid="many-posts-change" onClick={() => setOpen(!open)}>
+          {open ? 'Close' : 'Change'}
+        </button>
+      </div>
+      {open && (
+        <div className="flex flex-col gap-[18px] border-t border-newBorder pt-[16px] text-[15px]" data-testid="many-posts-choices">
+          <fieldset className="flex flex-col gap-[10px]">
+            <legend className="mb-[8px] font-[600]">Where</legend>
+            {data.channels.map((c) => (
+              <label key={c.id} className={clsx('flex items-start gap-[10px]', c.why && 'opacity-60')}>
+                <input
+                  type="checkbox"
+                  className={box}
+                  disabled={!!c.why}
+                  checked={main.includes(c.id)}
+                  onChange={(e) => setManyPosts({ channels: e.target.checked ? [...main, c.id] : main.filter((id) => id !== c.id) })}
+                />
+                <ChannelIcon {...c} />
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  <SandboxChannelName name={channelName(c)} identifier={c.identifier} />
+                  {c.why && <span className="block text-[13px]">{c.why}</span>}
+                </span>
+              </label>
+            ))}
+          </fieldset>
+          <fieldset className="flex flex-col gap-[10px]">
+            <legend className="mb-[8px] font-[600]">How often</legend>
+            {Object.entries(EVERY).map(([days, label]) => (
+              <label key={days} className="flex items-start gap-[10px]">
+                <input type="radio" name="many-posts-every" className={box} checked={every === Number(days)} onChange={() => setManyPosts({ every: Number(days) })} />
+                {label}
+              </label>
+            ))}
+            <p className="text-[13px] text-textItemBlur">Posts with their own date keep it.</p>
+          </fieldset>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const nameOf = (file: string) => file.split(/[\\/]/).pop()!.trim().toLowerCase();
+const stemOf = (file: string) => nameOf(file).replace(/\.[a-z0-9]{2,5}$/, '');
+
+const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
+  const { rows: all, every, choices, unused, sheets, said, left } = useManyPostsStore();
+  // those already saved stay out of the way, for "Undo all"
+  const rows = useMemo(() => all.filter((r) => !r.dropped && (!r.went.length || placesFor(r, main, data.channels).length)), [all, main, data.channels]);
+  const { send, put } = usePictures();
+  const { start } = useSaving(data.channels);
+  const [strays, setStrays] = useState<string[]>([]);
+  const channelsOf = useCallback((row: Row) => placesFor(row, main, data.channels), [main, data.channels]);
+  const checks = useChecks(rows, channelsOf, choices);
+  const repeated = repeatsOf(rows, channelsOf, checks.of);
+  const times = useFreeTimes(rows.filter((r) => !repeated.has(r.key)), main, every);
+  const looked = look(rows, {
+    channelsOf, timeOf: times.of, timesSettled: times.settled, checkOf: checks.of, repeats: repeated, channels: data.channels, main,
+  });
+  const ready = looked.filter((l) => l.ready);
+  const needing = looked.filter((l) => l.problems.length);
+  const repeats = looked.filter((l) => l.repeat);
+  const waiting = looked.some((l) => l.waiting);
+  const uses = ready.reduce((sum, l) => sum + l.channels.length, 0);
+  const first = ready.map((l) => l.date!).sort()[0];
+  const boards = data.channels.filter((c) => c.choose && !c.why && looked.some((l) => l.channels.includes(c.id)));
+  const isTest = (id: string) => isSandboxChannel(data.channels.find((c) => c.id === id)?.identifier);
+  const tests = looked.some((l) => l.channels.some(isTest));
+  const allTests = ready.every((l) => l.channels.every(isTest));
+  const unread = rows.filter((r) => r.unread);
+  const wanted = rows.flatMap((r) => r.pictures.filter((p) => p.state === 'wanted'));
+
+  const addPhotos = (files: File[]) => {
+    const unmatched: string[] = [];
+    for (const file of files) {
+      const places = rows.flatMap((r) =>
+        r.pictures.filter((p) => (p.state === 'wanted' || p.state === 'lost') && [nameOf(p.name), stemOf(p.name)].some((n) => n === nameOf(file.name) || n === stemOf(file.name))).map((p) => ({ row: r.key, key: p.key }))
+      );
+      if (!places.length) {
+        unmatched.push(file.name);
+        continue;
+      }
+      const sent = send(file);
+      places.forEach((p) => void put(p.row, p.key, sent));
+    }
+    setStrays(unmatched);
+  };
+  const go = (kind: Kind) => {
+    void start(kind, ready.map((l): Goes => ({ key: l.row.key, date: l.date!, channels: l.channels })));
+  };
+
+  return (
+    <DropFiles onChosen={addPhotos} className="flex flex-col gap-[18px]" testId="many-posts-look-through">
+      {/* the app's frame would otherwise hold the bar at the end of the list */}
+      <style>{`.blurMe {overflow: clip !important;}`}</style>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-[16px] gap-y-[6px]">
+        <Heading focus>{`Look through ${count(rows.length, 'post', 'posts')}`}</Heading>
+        <button type="button" className={clsx(textLink, 'text-[15px]')} onClick={() => setManyPosts({ step: 'start' })} data-testid="many-posts-back">
+          Start again
+        </button>
+      </div>
+      {left > 0 && <Notice testId="many-posts-left">{`You can add ${data.most} posts at a time. We left out the last ${left === 1 ? 'one' : left}.`}</Notice>}
+      {unused.length > 0 && (
+        <Notice testId="many-posts-unused">{`We didn’t use ${unused.length === 1 ? 'this column' : 'these columns'}: ${unused.join(', ')}.`}</Notice>
+      )}
+      {said.length > 0 && <Notice testId="many-posts-said">{`We left out ${said.map((s) => `“${s}”`).join(' and ')}, as ${said.length === 1 ? 'it doesn’t look like a post' : 'they don’t look like posts'}.`}</Notice>}
+      {sheets.length > 0 && (
+        <Notice testId="many-posts-sheets">{`We didn’t read ${sheets.length === 1 ? 'this sheet' : 'these sheets'} of your file: ${sheets.join(', ')}.`}</Notice>
+      )}
+      <Choices data={data} main={main} />
+      {tests && <SandboxNotice text="Posts to the Sandbox are tests. They’re recorded here and never published." />}
+      {unread.length > 1 && (
+        <Notice tone="attention" testId="many-posts-unread">
+          <span className="flex flex-wrap items-center justify-between gap-[12px]">
+            <span>{`We couldn’t read when ${unread.length} posts go out.`}</span>
+            <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => unread.forEach((r) => changeRow(r.key, { unread: '' }))} data-testid="many-posts-all-free">
+              Use the next free times
+            </button>
+          </span>
+        </Notice>
+      )}
+      {boards.map((c) => (
+        <BoardChoice key={c.id} channel={c} chosen={choices[c.id]} />
+      ))}
+      {wanted.length > 0 && (
+        <Notice tone="attention" testId="many-posts-photos">
+          <span className="flex flex-wrap items-center justify-between gap-[12px]">
+            <span>{`Your list names ${count(wanted.length, 'photo', 'photos')}. Add them all at once, and we match them by name.`}</span>
+            <ChooseFiles accept="image/jpeg,image/png,image/webp" multiple onChosen={addPhotos} className={clsx(textLink, 'font-[600]')} testId="many-posts-add-photos">
+              Add the photos
+            </ChooseFiles>
+          </span>
+        </Notice>
+      )}
+      {strays.length > 0 && (
+        <Notice testId="many-posts-strays">{`No post names ${list(strays.slice(0, 5))}${strays.length > 5 ? ` and ${strays.length - 5} more` : ''}. Add a photo to a post with “Edit”.`}</Notice>
+      )}
+      {(times.error || checks.error) && (
+        <Notice tone="attention" testId="many-posts-problem">
+          {times.error || checks.error}{' '}
+          <button
+            type="button"
+            className={textLink}
+            onClick={() => {
+              times.again();
+              checks.again();
+            }}
+          >
+            Try again
+          </button>
+        </Notice>
+      )}
+      <ul className="flex flex-col gap-[12px]" data-testid="many-posts-list">
+        {looked.map((l, i) => (
+          <PostCard key={l.row.key} looked={l} number={i + 1} channels={data.channels} above={rows[i - 1]} />
+        ))}
+      </ul>
+      <div className="sticky bottom-0 z-10 -mx-[16px] flex flex-col gap-[10px] border-t border-newBorder bg-newBgColorInner px-[16px] pb-[16px] pt-[14px]" data-testid="many-posts-bar">
+        {(needing.length > 0 || repeats.length > 0) && !waiting && (
+          <p className="text-[15px] leading-[1.45]" role="status" data-testid="many-posts-needs-you">
+            {needing.length > 0 && (
+              <>
+                {`${count(needing.length, 'post needs', 'posts need')} you. `}
+                <a href={`#many-posts-${needing[0].row.key}`} className={textLink}>
+                  Show the first
+                </a>
+                {'. '}
+              </>
+            )}
+            {repeats.length > 0 && `${count(repeats.length, 'repeat is', 'repeats are')} left out.`}
+          </p>
+        )}
+        {data.stopped ? (
+          <Notice tone="attention">
+            <PlanMessage text={data.stopped} />
+          </Notice>
+        ) : (
+          data.room !== null && uses > data.room && (
+            <Notice tone="attention" testId="many-posts-room">
+              <PlanMessage
+                text={`Your plan has room for ${count(data.room, 'more scheduled post', 'more scheduled posts')} now, and these need ${uses}: a post to three channels counts as three. We’ll schedule them in order until it’s full, and keep the rest here. See Plan and usage.`}
+              />
+            </Notice>
+          )
+        )}
+        <div className="flex items-center gap-[20px] mobile:flex-col mobile:gap-[12px]">
+          <button type="button" className={clsx(primary, 'mobile:w-full')} disabled={waiting || !ready.length || !!data.stopped} onClick={() => go('schedule')} data-testid="many-posts-schedule">
+            {waiting ? 'Checking your posts' : ready.length ? `Schedule ${count(ready.length, 'post', 'posts')}` : 'Nothing to schedule yet'}
+          </button>
+          <button type="button" className={clsx(textLink, 'text-[15px]')} disabled={waiting || !ready.length} onClick={() => go('draft')} data-testid="many-posts-draft">
+            Save as drafts instead
+          </button>
+        </div>
+        {!waiting && first && !data.stopped && (
+          <p className="text-[14px] leading-[1.5] text-textItemBlur">{allTests ? 'You can undo it all afterwards.' : `The first goes out ${when(first)}. You can undo it all before then.`}</p>
+        )}
+      </div>
+    </DropFiles>
+  );
+};
+
+// ------------------------------------------------------------ saving, done
+
+const Saving: FC<{ data: ManyPostsReady }> = ({ data }) => {
+  const { going, finished, stopped, kind, busy } = useManyPostsStore();
+  const { carryOn, stopHere } = useSaving(data.channels);
+  const done = finished.length;
+  return (
+    <section className={clsx(panel, 'flex flex-col gap-[16px] p-[28px] mobile:p-[16px]')} data-testid="many-posts-saving">
+      <Heading focus>{stopped ? 'We had to stop' : kind === 'draft' ? 'Saving your drafts' : 'Scheduling your posts'}</Heading>
+      <p className="text-[16px]" role="status">{`${done} of ${going.length} done`}</p>
+      <div className="h-[8px] overflow-hidden rounded-full bg-newBgLineColor" aria-hidden="true">
+        <div className="h-full rounded-full bg-btnPrimary transition-[width]" style={{ width: `${(done / going.length) * 100}%` }} />
+      </div>
+      {stopped ? (
+        <>
+          <Notice tone="attention" testId="many-posts-stopped">
+            <PlanMessage text={stopped} />
+          </Notice>
+          <div className="flex flex-wrap items-center gap-[20px]">
+            <button type="button" className={primary} disabled={busy} onClick={() => void carryOn()} data-testid="many-posts-carry-on">
+              Carry on
+            </button>
+            <button type="button" className={clsx(textLink, 'text-[15px]')} disabled={busy} onClick={() => void stopHere()} data-testid="many-posts-stop-here">
+              Stop here
+            </button>
+          </div>
+        </>
+      ) : (
+        <p className="text-[15px] leading-[1.5] text-textItemBlur">Keep this page open until it’s finished.</p>
+      )}
+    </section>
+  );
+};
+
+const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) => {
+  const { rows, busy } = useManyPostsStore();
+  const { undo, checkNow } = useSaving(data.channels);
+  const [sure, setSure] = useState(false);
+  const [error, setError] = useState('');
+  const saved = rows
+    .flatMap((r) => r.went.map((w) => ({ row: r, ...w })))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const unsure = rows.filter((r) => r.doubt.length);
+  const rest = rows.filter((r) => !r.dropped && !r.doubt.length && (!r.went.length || placesFor(r, [], data.channels).length));
+  const scheduled = saved.filter((s) => s.as === 'schedule');
+  const posts = new Set(scheduled.map((s) => s.row.key)).size;
+  const drafts = saved.length - scheduled.length;
+  const tests = scheduled.length > 0 && scheduled.every((s) => s.saved.every((id) => isSandboxChannel(data.channels.find((c) => c.id === id)?.identifier)));
+  const places = [
+    ...new Set(
+      scheduled.flatMap((s) => s.saved.map((id) => platformName(data.channels.find((c) => c.id === id)?.identifier || ''))).filter(Boolean)
+    ),
+  ];
+  const act = async (work: () => Promise<string>) => setError(await work());
+  return (
+    <>
+      <div className="flex flex-col gap-[6px]" role="status" data-testid="many-posts-done">
+        <Heading focus>
+          {scheduled.length
+            ? count(posts, 'post is scheduled', 'posts are scheduled')
+            : drafts
+            ? count(drafts, 'draft is in your calendar', 'drafts are in your calendar')
+            : unsure.length
+            ? 'We lost the connection'
+            : 'Nothing is scheduled yet'}
+        </Heading>
+        {scheduled.length > 0 && (
+          <p className="text-[16px] text-textItemBlur">{tests ? 'On the Sandbox. These are tests, and nothing is published.' : `On ${list(places)}. The first goes out ${when(scheduled[0].date)}.`}</p>
+        )}
+        {drafts > 0 && (
+          <p className="text-[16px] text-textItemBlur">
+            {scheduled.length ? `${count(drafts, 'more is a draft', 'more are drafts')} in your calendar.` : 'Nothing goes out until you schedule them.'}
+          </p>
+        )}
+      </div>
+      {unsure.length > 0 && (
+        <Notice tone="attention" testId="many-posts-unsure">
+          <span className="flex flex-wrap items-center justify-between gap-[12px]">
+            <span>{`${count(unsure.length, 'post', 'posts')} may or may not be in your calendar.`}</span>
+            <button type="button" className={clsx(textLink, 'font-[600]')} disabled={busy} onClick={() => act(checkNow)} data-testid="many-posts-check-now">
+              Check now
+            </button>
+          </span>
+        </Notice>
+      )}
+      {rest.length > 0 && (
+        <Notice tone="attention" testId="many-posts-rest">
+          <span className="flex flex-wrap items-center justify-between gap-[12px]">
+            <span>{`${count(rest.length, 'post isn’t', 'posts aren’t')} scheduled yet.`}</span>
+            <button
+              type="button"
+              className={clsx(textLink, 'font-[600]')}
+              disabled={busy}
+              onClick={() => setManyPosts({ step: 'look', left: 0, unused: [], sheets: [], said: [] })}
+              data-testid="many-posts-see-rest"
+            >
+              {rest.length === 1 ? 'Look at it' : 'Look at them'}
+            </button>
+          </span>
+        </Notice>
+      )}
+      {saved.length > 0 && (
+        <ul className={panel} data-testid="many-posts-scheduled">
+          {saved.map(({ row, text, date, saved: on }) => (
+            <li key={`${row.key} ${date} ${text}`} className="flex items-start gap-[14px] border-t border-newBorder p-[16px] first:border-t-0">
+              {row.pictures[0]?.media && <img src={row.pictures[0].media.path} alt="" className="h-[56px] w-[56px] shrink-0 rounded-[12px] bg-newBgLineColor object-cover" />}
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-[600]">{when(date)}</p>
+                <p className="line-clamp-2 text-[15px] leading-[1.45] [overflow-wrap:anywhere]">{text}</p>
+                {text !== row.text && (
+                  <p className="mt-[4px] text-[14px] leading-[1.45] text-textItemBlur" data-testid="many-posts-earlier">
+                    This is the version from before you changed it. Change it in your calendar.
+                  </p>
+                )}
+              </div>
+              <div className="flex shrink-0 gap-[6px]">
+                {data.channels.filter((c) => on.includes(c.id)).map((c) => (
+                  <ChannelIcon key={c.id} {...c} />
+                ))}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <Notice tone="attention">{error}</Notice>}
+      <div className="flex flex-wrap items-center justify-between gap-[16px] text-[15px]">
+        <div className="flex flex-wrap items-center gap-[20px]">
+          <Link href="/launches" className={primary}>
+            Open your calendar
+          </Link>
+          <button type="button" className={textLink} disabled={busy} onClick={onNew} data-testid="many-posts-new">
+            Add more posts
+          </button>
+        </div>
+        {(saved.length > 0 || unsure.length > 0) &&
+          (sure ? (
+            <span className="flex flex-wrap items-center gap-[16px]">
+              Take them all off your calendar?
+              <button type="button" className={clsx(textLink, 'font-[600]')} disabled={busy} onClick={() => act(undo)} data-testid="many-posts-undo-yes">
+                {busy ? 'Undoing' : 'Yes, undo all'}
+              </button>
+              <button type="button" className={textLink} disabled={busy} onClick={() => setSure(false)}>
+                Keep them
+              </button>
+            </span>
+          ) : (
+            <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => setSure(true)} data-testid="many-posts-undo">
+              Undo all
+            </button>
+          ))}
+      </div>
+    </>
+  );
+};
+
+const Undone: FC<{ onNew: () => void }> = ({ onNew }) => {
+  const { gone, lost, rows } = useManyPostsStore();
+  return (
+    <>
+      <Heading focus>Undone</Heading>
+      <p className="text-[16px] leading-[1.5]" role="status" data-testid="many-posts-undone">
+        {lost
+          ? `We couldn’t find ${count(lost, 'post', 'posts')} to take back, so look for ${lost === 1 ? 'it' : 'them'} in your calendar. `
+          : ''}
+        {gone
+          ? `${count(gone, 'post had', 'posts had')} already gone out. The rest are off your calendar.`
+          : lost
+          ? 'The rest are off your calendar.'
+          : 'Nothing from this list will go out.'}
+      </p>
+      <div className="flex flex-wrap items-center gap-[20px] text-[15px]">
+        {rows.some((r) => !r.dropped) && (
+          <button type="button" className={primary} onClick={() => setManyPosts({ step: 'look' })} data-testid="many-posts-look-again">
+            Back to your list
+          </button>
+        )}
+        <button type="button" className={textLink} onClick={onNew}>
+          Start with a new list
+        </button>
+      </div>
+    </>
+  );
+};
+
+// ------------------------------------------------------------------- page
+
+const Loading: FC = () => <div className="h-[320px] animate-pulse rounded-[20px] bg-newBgLineColor" aria-busy="true" aria-label="Loading" />;
+
+const Switched: FC = () => (
+  <Notice tone="attention">
+    You’ve switched to another business.{' '}
+    <button type="button" className={textLink} onClick={() => profileNavigation.reload()}>
+      Reload this page
+    </button>
+  </Notice>
+);
+
+// Where posts go until the owner says: every channel that can take them as
+// they are, and the Sandbox only when there is nothing else.
+const usual = (channels: ManyPostsChannel[]) => {
+  const usable = channels.filter((c) => !c.why && !c.choose);
+  const real = usable.filter((c) => !isSandboxChannel(c.identifier));
+  return (real.length ? real : usable).map((c) => c.id);
+};
+
+const Flow: FC<{ data: ManyPostsReady; refresh: () => void }> = ({ data, refresh }) => {
+  const { orgId, step, channels, rows } = useManyPostsStore();
+  const mine = orgId === data.organizationId;
+  useEffect(() => {
+    if (!mine) startAfresh(data.organizationId);
+  }, [mine, data.organizationId]);
+  const main = useMemo(
+    () => (channels || usual(data.channels)).filter((id) => data.channels.some((c) => c.id === id && !c.why)),
+    [channels, data.channels]
+  );
+  // closing the page now would lose the list
+  const unfinished = step === 'done' && rows.some((r) => r.doubt.length || (!r.dropped && !r.went.length));
+  const busy = mine && (step === 'look' || step === 'saving' || unfinished);
+  useEffect(() => {
+    if (!busy) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [busy]);
+  // the plan has less room after a run
+  useEffect(() => {
+    if (step === 'done' || step === 'undone') refresh();
+  }, [step, refresh]);
+
+  if (!mine) return <Loading />;
+  if (!data.channels.some((c) => !c.why)) {
+    return (
+      <section className={clsx(panel, 'flex flex-col items-start gap-[12px] p-[24px] mobile:p-[16px]')} data-testid="many-posts-no-channel">
+        <Heading>Add many posts at once</Heading>
+        <p className="text-[16px] leading-[1.5]">
+          {data.channels.length
+            ? 'None of your channels can take these posts now. Connect one again, or add another.'
+            : 'Connect a channel first, so your posts have somewhere to go.'}
+        </p>
+        <Link href="/launches" className={primary}>
+          Open your channels
+        </Link>
+      </section>
+    );
+  }
+  const onNew = () => startAfresh(data.organizationId);
+  if (step === 'look') return <Look data={data} main={main} />;
+  if (step === 'saving') return <Saving data={data} />;
+  if (step === 'done') return <Done data={data} onNew={onNew} />;
+  if (step === 'undone') return <Undone onNew={onNew} />;
+  return <Start data={data} />;
+};
+
+export const ManyPostsPage: FC = () => {
+  const user = useUser();
+  const { data, error, mutate } = useManyPosts();
+  const refresh = useCallback(() => void mutate(), [mutate]);
+  return (
+    <Shell>
+      {error instanceof BusinessSwitchedError ? (
+        <Switched />
+      ) : data?.on ? (
+        <Flow key={`${user?.orgId}`} data={data} refresh={refresh} />
+      ) : data ? (
+        <Notice>This isn’t switched on yet. You can write your posts in the calendar.</Notice>
+      ) : error ? (
+        <Notice>
+          We couldn’t load this page.{' '}
+          <button type="button" className={textLink} onClick={refresh}>
+            Try again
+          </button>
+        </Notice>
+      ) : (
+        <Loading />
+      )}
+    </Shell>
+  );
+};

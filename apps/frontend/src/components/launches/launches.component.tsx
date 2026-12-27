@@ -49,6 +49,7 @@ import { Button } from '@gitroom/react/form/button';
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
 import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R08-003)
 import { useCalendarChannels } from '@gitroom/frontend/ours/calendar/calendar.channels'; // OURS (2026-12-21): channel list read again after a channel is added
+import { ManyPostsLink } from '@gitroom/frontend/ours/many-posts/many.posts.link'; // OURS (2026-12-27): many posts at once, above the calendar
 
 export const SVGLine = () => {
   return (
@@ -843,6 +844,7 @@ export const LaunchesComponent = () => {
               </div>
             )}
           </div>
+          <ManyPostsLink /> {/* OURS (2026-12-27): many posts at once, nothing while it is off */}
           <ReviewAskBanner />
           <Filters />
           <div className="flex-1 flex">

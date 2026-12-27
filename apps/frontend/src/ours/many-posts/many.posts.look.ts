@@ -1,0 +1,164 @@
+// OURS: what the look-through says about each post: when and where it goes,
+// what stands in its way, and whether its words are a repeat.
+import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import { MAX_POST_CHARACTERS } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
+import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import type { Checked, ManyPostsChannel } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
+import { Row, savedOn } from '@gitroom/frontend/ours/many-posts/many.posts.store';
+
+const localOf = (date: string) => newDayjs(date.endsWith('Z') ? date : `${date}Z`);
+export const when = (date: string) => {
+  const local = localOf(date);
+  // a post a week runs into the year after next
+  return local.format(local.diff(newDayjs(), 'day') > 300 ? 'ddd D MMM YYYY, HH:mm' : 'ddd D MMM, HH:mm');
+};
+
+export const channelName = (c: ManyPostsChannel) => `${c.name}${c.suffix ? ` (${c.suffix})` : ''}`;
+
+// what people call the platforms, where it isn't the platform's own name
+const ALSO: Record<string, string> = {
+  fb: 'facebook', ig: 'instagram', insta: 'instagram', twitter: 'x', google: 'gmb', googlebusiness: 'gmb', gbp: 'gmb',
+};
+const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+// The owner's channels a list means by "Facebook, Insta", and what it names
+// that none of them is. Null means wherever the whole list goes.
+export const placesOf = (written: string, channels: ManyPostsChannel[]): { ids: string[] | null; unknown: string } => {
+  const names = written.split(/[,;/&|+\n]|\sand\s/i).map((n) => n.trim()).filter(Boolean);
+  if (!names.length || names.some((n) => /^all(\schannels|\splatforms)?$/i.test(n))) return { ids: null, unknown: '' };
+  const ids = new Set<string>();
+  const unknown: string[] = [];
+  const whole = plain(written);
+  for (const name of names) {
+    const wanted = plain(name);
+    const found = channels.filter((c) => {
+      const platform = platformForProvider(c.identifier);
+      const called = [c.name, channelName(c), c.identifier, platform?.label || '', platform?.key || ''].map(plain);
+      return called.includes(wanted) || called.includes(ALSO[wanted]) || plain(c.name) === whole;
+    });
+    found.forEach((c) => ids.add(c.id));
+    if (!found.length) unknown.push(name);
+  }
+  return { ids: [...ids], unknown: unknown.join(', ') };
+};
+
+// Where a post still has to go: where the owner or the list says, otherwise
+// wherever the whole list goes. There a channel that takes only pictures is
+// skipped for a post without one, unless it is the only channel.
+export const placesFor = (row: Row, main: string[], channels: ManyPostsChannel[]) => {
+  if (row.dropped) return [];
+  const said = row.channels || (row.went.length ? row.sent!.to : null);
+  if (said) return said.filter((id) => !savedOn(row).includes(id));
+  const fit = row.pictures.length ? main : main.filter((id) => !channels.find((c) => c.id === id)?.needsPicture);
+  return fit.length ? fit : main;
+};
+export const skippedFor = (row: Row, main: string[], channels: ManyPostsChannel[]) => {
+  const goes = placesFor(row, main, channels);
+  return row.channels || row.went.length ? [] : channels.filter((c) => main.includes(c.id) && !goes.includes(c.id));
+};
+
+const sameWords = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
+
+// Posts whose words are in the list already, or on the calendar, on one of
+// the same channels. They are left out until the owner says otherwise.
+export const repeatsOf = (rows: Row[], channelsOf: (row: Row) => string[], checkOf: (row: Row) => Checked | undefined) => {
+  const repeats = new Map<string, string>();
+  const seen = new Map<string, number>();
+  rows.forEach((row, i) => {
+    const words = sameWords(row.text);
+    if (!words) return;
+    const keys = channelsOf(row).map((id) => `${id} ${words}`);
+    const twin = keys.map((k) => seen.get(k)).find((n) => n !== undefined);
+    const already = checkOf(row)?.already;
+    keys.forEach((k) => seen.has(k) || seen.set(k, i));
+    if (row.again) return;
+    if (twin !== undefined) repeats.set(row.key, `The same words as post ${twin + 1}.`);
+    else if (already) {
+      const date = localOf(already);
+      repeats.set(row.key, `These words ${date.isAfter(newDayjs()) ? 'are already in your calendar for' : 'already went out on'} ${date.format('DD/MM/YYYY')}.`);
+    }
+  });
+  return repeats;
+};
+
+export interface Looked {
+  row: Row;
+  channels: string[];
+  date: string | null | undefined;
+  problems: string[];
+  // nothing to do about it, but the owner may want to
+  note: string;
+  repeat: string;
+  waiting: boolean;
+  ready: boolean;
+}
+
+// "[your phone number]": an assistant leaves these for the owner to fill in
+const GAP = /\[(?:[^\]\n]{0,40}\b)?(?:your|insert|add|name|phone|address|link|website|date|time|price|location|town|city|email|number|hours|amount|£?x+%?)\b[^\]\n]{0,40}\]|\[£?x+%?\]/i;
+
+export const look = (
+  rows: Row[],
+  {
+    channelsOf,
+    timeOf,
+    timesSettled,
+    checkOf,
+    repeats,
+    channels,
+    main,
+  }: {
+    channelsOf: (row: Row) => string[];
+    timeOf: (row: Row) => string | null | undefined;
+    timesSettled: boolean;
+    checkOf: (row: Row) => Checked | undefined;
+    repeats: Map<string, string>;
+    channels: ManyPostsChannel[];
+    main: string[];
+  }
+): Looked[] =>
+  rows.map((row) => {
+    const goes = channelsOf(row);
+    const date = timeOf(row);
+    const checked = checkOf(row);
+    const repeat = repeats.get(row.key) || '';
+    const problems: string[] = [];
+    if (row.unread) problems.push(`We couldn’t read “${row.unread}”. Choose when this goes.`);
+    const gap = GAP.exec(row.text)?.[0];
+    if (gap) problems.push(`Fill in “${gap}” first, or take it out.`);
+    const long = row.text.length > MAX_POST_CHARACTERS;
+    if (long) {
+      const number = (n: number) => new Intl.NumberFormat('en-GB').format(n);
+      problems.push(`Too long: ${number(row.text.length)} characters. A post here can have up to ${number(MAX_POST_CHARACTERS)}.`);
+    }
+    if (row.unknown) {
+      problems.push(`Your list says “${row.unknown}”, which isn’t one of your channels. Choose where this goes.`);
+    } else if (!goes.length) problems.push('Choose where this goes.');
+    for (const p of row.pictures) {
+      if (p.state === 'wanted') problems.push(`Add the photo “${p.name}”, or take it out.`);
+      if (p.state === 'lost') problems.push(p.problem || 'A photo didn’t send.');
+    }
+    const day = newDayjs().format('YYYY-MM-DD');
+    if (row.date && row.date < day) problems.push('This day has passed. Choose a later one.');
+    else if (date && !localOf(date).isAfter(newDayjs())) problems.push('This time has passed. Choose a later one.');
+    else if (date === null && timesSettled) problems.push('There’s no free time left that day. Choose a time.');
+    // the same words for each channel are said once
+    const said = new Map<string, string[]>();
+    // a photo on its way may be all that is missing
+    if (goes.length && row.pictures.every((p) => p.state === 'ready')) {
+      for (const { channel, problem } of checked?.problems || []) said.set(problem, [...(said.get(problem) || []), channel]);
+    }
+    for (const [problem, ids] of said) {
+      const names = ids.map((id) => channels.find((c) => c.id === id)).filter((c) => !!c).map((c) => channelName(c!));
+      problems.push(!names.length || (ids.length === goes.length && goes.length > 1) ? problem : `${names.join(', ')}: ${problem}`);
+    }
+    const skipped = skippedFor(row, main, channels);
+    const note = [
+      skipped.length
+        ? `Not going to ${[...new Set(skipped.map((c) => platformForProvider(c.identifier)?.label || c.name))].join(' or ')} without a photo.`
+        : '',
+      row.problem,
+    ].filter(Boolean).join(' ');
+    const waiting =
+      !repeat && !!goes.length && (row.pictures.some((p) => p.state === 'sending') || (!checked && !long) || !timesSettled || date === undefined);
+    return { row, channels: goes, date, problems, note, repeat, waiting, ready: !waiting && !problems.length && !repeat && !!goes.length && !!date };
+  });

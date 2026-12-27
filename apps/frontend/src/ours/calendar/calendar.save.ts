@@ -172,7 +172,8 @@ export async function sendChannels(
           return typeof receipt?.postId === 'string' && !!receipt.postId &&
             (!original || receipt.postId === original);
         })) {
-      return { status: 'saved' } as const;
+      // which posts they became, for a screen that can take them back (ours/many-posts)
+      return { status: 'saved', posts: result.map(row => row.postId as string) } as const;
     }
   } catch {
     // Transport loss or unreadable response, possibly after a commit.

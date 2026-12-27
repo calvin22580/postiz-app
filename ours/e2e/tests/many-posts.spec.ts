@@ -1,0 +1,243 @@
+// OURS: "Add many posts at once" (ours/README.md). A pasted list and
+// a spreadsheet are looked through and scheduled on the Sandbox channel, on a
+// computer and on a phone. A lost answer never makes a second post, a full
+// plan stops the run and keeps the rest, and one press takes it all back.
+// Needs the stack started with OURS_MANY_POSTS=true, SANDBOX_CHANNEL_ENABLED=true
+// and OURS_BILLING_MODE=test:
+//   E2E_MANY_POSTS=on pnpm exec playwright test many-posts
+// With a stack that hasn't got OURS_MANY_POSTS, E2E_MANY_POSTS=off checks that
+// nothing of it shows.
+import { expect, Page, test } from '@playwright/test';
+import { BACKEND, query, signUp } from './helpers';
+
+const MODE = process.env.E2E_MANY_POSTS;
+
+const signUpWithSandbox = async (page: Page) => {
+  await signUp(page);
+  // a press while the page is still settling can go missing
+  const name = page.locator('input[name="name"]');
+  await expect(async () => {
+    if (!(await name.isVisible())) await page.getByText('Sandbox (test only, never publishes)').first().click({ timeout: 4_000 });
+    await expect(name).toBeVisible({ timeout: 4_000 });
+  }).toPass({ timeout: 60_000 });
+  await name.fill('Hove Heating');
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await page.waitForURL(/added=sandbox/);
+  const auth = (await page.context().cookies()).find((c) => c.name === 'auth')!.value;
+  const res = await page.request.get(`${BACKEND}/ours/many-posts`, { headers: { auth } });
+  return { auth, overview: await res.json() };
+};
+
+const saved = (organizationId: string) =>
+  query<{ content: string; state: string; date: string; image: string }>(
+    `SELECT content, state, image, to_char("publishDate", 'YYYY-MM-DD HH24:MI') AS date
+       FROM "Post" WHERE "organizationId" = $1 AND "deletedAt" IS NULL ORDER BY "publishDate", content`,
+    [organizationId]
+  );
+
+const paste = async (page: Page, posts: string[]) => {
+  await page.goto('/many-posts');
+  await page.getByTestId('many-posts-paste').fill(posts.map((p, i) => `${i + 1}. ${p}`).join('\n\n'));
+  await page.getByTestId('many-posts-look').click();
+  await expect(page.getByTestId('many-posts-schedule')).toHaveText(`Schedule ${posts.length} posts`);
+};
+
+test.describe('switched on', () => {
+  test.skip(MODE !== 'on', 'needs a stack started with OURS_MANY_POSTS=true (set E2E_MANY_POSTS=on)');
+
+  test('a spreadsheet is looked through, scheduled into free times and taken back', async ({ page }) => {
+    const { overview } = await signUpWithSandbox(page);
+    await page.goto('/launches');
+    await page.getByTestId('many-posts-link').click();
+    const day = new Date(Date.now() + 9 * 86400000).toISOString().slice(0, 10);
+    const uk = day.split('-').reverse().join('/');
+    const csv = [
+      'Text,Image URL,Posting Time,Channel',
+      `"Our new van is on the road, look out for us.",,${uk} 09:35,`,
+      '"Bleed the radiators first.\n\nStill banging? Give us a ring.",,,',
+      'bleed the radiators first. still banging? give us a ring.,,,',
+      'Meet Sam.,sam.png,,',
+      'We closed early.,,05/01/2026 10:00,',
+      'Look at this.,,,TikTok',
+    ].join('\r\n');
+    await page.getByTestId('many-posts-file-input').setInputFiles({ name: 'posts.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+
+    const list = page.getByTestId('many-posts-list').locator('> li');
+    await expect(list).toHaveCount(6);
+    await expect(page.getByTestId('many-posts-needs-you')).toHaveText('3 posts need you. Show the first. 1 repeat is left out.');
+    await expect(list.nth(0)).toContainText('09:35');
+    await expect(list.nth(2)).toContainText('The same words as post 2.');
+    await expect(list.nth(3)).toContainText('Add the photo “sam.png”');
+    await expect(list.nth(4)).toContainText('This day has passed.');
+    await expect(list.nth(5)).toContainText('“TikTok”, which isn’t one of your channels');
+    expect(await saved(overview.organizationId)).toHaveLength(0);
+
+    // the photo is matched by its name
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64'
+    );
+    await page.getByTestId('many-posts-add-photos-input').setInputFiles({ name: 'Sam.PNG', mimeType: 'image/png', buffer: png });
+    await expect(page.getByTestId('many-posts-schedule')).toHaveText('Schedule 3 posts');
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('3 posts are scheduled');
+    await expect(page.getByTestId('many-posts-rest')).toContainText('3 posts aren’t scheduled yet.');
+
+    const posts = await saved(overview.organizationId);
+    expect(posts.map((p) => p.state)).toEqual(['QUEUE', 'QUEUE', 'QUEUE']);
+    expect(new Set(posts.map((p) => p.date)).size).toBe(3);
+    expect(posts.find((p) => p.content.includes('new van'))!.date.slice(0, 10)).toBe(day);
+    expect(JSON.parse(posts.find((p) => p.content.includes('Meet Sam'))!.image)).toHaveLength(1);
+
+    await page.getByTestId('many-posts-undo').click();
+    await page.getByTestId('many-posts-undo-yes').click();
+    await expect(page.getByTestId('many-posts-undone')).toBeVisible();
+    expect(await saved(overview.organizationId)).toHaveLength(0);
+  });
+
+  test('a week from an assistant goes out on its own days, without the assistant’s own words', async ({ page }) => {
+    const { overview } = await signUpWithSandbox(page);
+    await page.goto('/many-posts');
+    await page.getByTestId('many-posts-paste').fill(
+      [
+        'Here’s a week of posts for your plumbing business:',
+        '### Monday – Meet the team\n**Caption:** Meet Sam, who joined us this month.\n**Image idea:** Sam next to the van',
+        '### Wednesday – Quick tip\n**Caption:** Radiators cold at the top? Ring us on [your phone number].',
+        '---\nWould you like me to write shorter versions?',
+      ].join('\n\n')
+    );
+    await page.getByTestId('many-posts-look').click();
+    const list = page.getByTestId('many-posts-list').locator('> li');
+    await expect(list).toHaveCount(2);
+    await expect(page.getByTestId('many-posts-said')).toContainText('“Would you like me to write shorter versions?”');
+    await expect(list.nth(0)).toContainText('Mon');
+    await expect(list.nth(0).getByTestId('many-posts-aside')).toHaveText('Left out of this post: Meet the team. Image idea: Sam next to the van');
+    await expect(list.nth(1)).toContainText('Fill in “[your phone number]” first, or take it out.');
+    await list.nth(1).getByTestId('many-posts-edit-button').click();
+    await list.nth(1).getByTestId('many-posts-words').fill('Radiators cold at the top? Ring us.');
+    await expect(page.getByTestId('many-posts-schedule')).toHaveText('Schedule 2 posts');
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('2 posts are scheduled');
+    const posts = await saved(overview.organizationId);
+    expect(posts.map((p) => new Date(`${p.date.slice(0, 10)}T12:00Z`).getUTCDay())).toEqual([1, 3]);
+    expect(posts.map((p) => p.content).join()).not.toMatch(/Monday|Meet the team|Image idea|Here’s/);
+  });
+
+  test('on a phone, a lost answer never makes a second post', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await context.newPage();
+    try {
+      const { overview } = await signUpWithSandbox(page);
+      await paste(page, ['Our new van is on the road.', 'Bleed the radiators first.', 'Meet Sam.', 'Turn outside taps off before a frost.']);
+      // the way to schedule stays in sight, and nothing is wider than the phone
+      await expect(page.getByTestId('many-posts-schedule')).toBeInViewport();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+      // the second post is saved, but its answer never arrives
+      let sent = 0;
+      await page.route(/\/posts$/, async (route) => {
+        if (route.request().method() !== 'POST' || ++sent !== 2) return route.continue();
+        await route.fetch();
+        return route.abort();
+      });
+      await page.getByTestId('many-posts-schedule').click();
+      await expect(page.getByTestId('many-posts-done')).toContainText('4 posts are scheduled');
+      expect(sent).toBeGreaterThan(4);
+      const posts = await saved(overview.organizationId);
+      expect(posts).toHaveLength(4);
+      expect(new Set(posts.map((p) => p.date)).size).toBe(4);
+
+      // the one whose answer was lost is taken back with the others
+      await page.getByTestId('many-posts-undo').click();
+      await page.getByTestId('many-posts-undo-yes').click();
+      await expect(page.getByTestId('many-posts-undone')).toBeVisible();
+      expect(await saved(overview.organizationId)).toHaveLength(0);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('with the connection gone for good, the owner is told, and “Undo all” still finds the post', async ({ page }) => {
+    const { overview } = await signUpWithSandbox(page);
+    await paste(page, ['Our new van is on the road.', 'Bleed the radiators first.', 'Meet Sam.']);
+    let sent = 0;
+    await page.route(/\/posts$/, async (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      if (++sent === 1) return route.continue();
+      if (sent === 2) await route.fetch();
+      return route.abort();
+    });
+    await page.route(/\/many-posts\/find$/, (route) => route.abort());
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-stopped')).toContainText('We couldn’t reach Kanosena.');
+    await page.getByTestId('many-posts-stop-here').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('1 post is scheduled');
+    await expect(page.getByTestId('many-posts-unsure')).toContainText('1 post may or may not be in your calendar');
+    await expect(page.getByTestId('many-posts-rest')).toContainText('1 post isn’t scheduled yet.');
+    // it can't promise to take back what it can't see
+    await page.getByTestId('many-posts-undo').click();
+    await page.getByTestId('many-posts-undo-yes').click();
+    await expect(page.getByText('We couldn’t reach Kanosena.')).toBeVisible();
+    expect(await saved(overview.organizationId)).toHaveLength(2);
+
+    // changed in the meantime: the calendar's version is the one shown
+    await page.unroute(/\/posts$/);
+    await page.unroute(/\/many-posts\/find$/);
+    await page.getByTestId('many-posts-see-rest').click();
+    const list = page.getByTestId('many-posts-list').locator('> li');
+    await expect(list).toHaveCount(2);
+    await list.nth(0).getByTestId('many-posts-edit-button').click();
+    await list.nth(0).getByTestId('many-posts-words').fill('Bleed the radiators, then ring us.');
+    await expect(page.getByTestId('many-posts-schedule')).toHaveText('Schedule 2 posts');
+    await page.getByTestId('many-posts-draft').click();
+    await expect(page.getByTestId('many-posts-earlier')).toBeVisible();
+    await expect(page.getByTestId('many-posts-scheduled')).toContainText('Bleed the radiators first.');
+    expect((await saved(overview.organizationId)).map((p) => p.state).sort()).toEqual(['DRAFT', 'QUEUE', 'QUEUE']);
+    await page.getByTestId('many-posts-undo').click();
+    await page.getByTestId('many-posts-undo-yes').click();
+    await expect(page.getByTestId('many-posts-undone')).toContainText('Nothing from this list will go out.');
+    expect(await saved(overview.organizationId)).toHaveLength(0);
+  });
+
+  test('a full plan stops the run, says why, and keeps the rest', async ({ page }) => {
+    const { overview } = await signUpWithSandbox(page);
+    await paste(page, ['Our new van is on the road.', 'Bleed the radiators first.', 'Meet Sam.']);
+    let sent = 0;
+    await page.route(/\/posts$/, (route) =>
+      route.request().method() === 'POST' && ++sent > 1
+        ? route.fulfill({ status: 402, contentType: 'application/json', body: JSON.stringify({ message: 'You’ve used all your scheduled posts.' }) })
+        : route.continue()
+    );
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-stopped')).toContainText('You’ve used all your scheduled posts.');
+    expect(sent).toBe(2);
+    // the app's own question about the plan, over it
+    await page.getByRole('button', { name: 'No, cancel!' }).click();
+    await page.getByTestId('many-posts-stop-here').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('1 post is scheduled');
+    await expect(page.getByTestId('many-posts-rest')).toContainText('2 posts aren’t scheduled yet.');
+    expect(await saved(overview.organizationId)).toHaveLength(1);
+
+    // with room again, the rest go out and the first isn't doubled
+    await page.unroute(/\/posts$/);
+    await page.getByTestId('many-posts-see-rest').click();
+    await expect(page.getByTestId('many-posts-schedule')).toHaveText('Schedule 2 posts');
+    await page.getByTestId('many-posts-draft').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('1 post is scheduled');
+    await expect(page.getByTestId('many-posts-done')).toContainText('2 more are drafts');
+    expect((await saved(overview.organizationId)).map((p) => p.state).sort()).toEqual(['DRAFT', 'DRAFT', 'QUEUE']);
+  });
+});
+
+test('switched off, nothing of it shows', async ({ page }) => {
+  test.skip(MODE !== 'off', 'needs a stack without OURS_MANY_POSTS (set E2E_MANY_POSTS=off)');
+  const { overview, auth } = await signUpWithSandbox(page);
+  expect(overview).toEqual({ on: false });
+  await page.goto('/launches');
+  await expect(page.getByText('Create Post').first()).toBeVisible();
+  await expect(page.getByTestId('many-posts-link')).toHaveCount(0);
+  await page.goto('/many-posts');
+  await expect(page.getByText('This isn’t switched on yet.')).toBeVisible();
+  const res = await page.request.post(`${BACKEND}/ours/many-posts/undo`, { headers: { auth }, data: { posts: ['x'] } });
+  expect(res.ok()).toBeFalsy();
+});
