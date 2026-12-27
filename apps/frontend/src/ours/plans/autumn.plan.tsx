@@ -236,6 +236,14 @@ const CurrentPlan: FC<{
     setPicked(id);
     if (id) window.history.replaceState(window.history.state, '', planPath(id));
   };
+  // OURS (2026-12-27): someone who chose on our website sees that plan, and the
+  // others only when they ask, so the start button isn't a long way down a phone
+  const [choosing, setChoosing] = useState(!data.offers.some(({ id }) => id === choose));
+  const others = () => {
+    setChoosing(true);
+    // the button has gone: on to the plan that is picked, for the keyboard too
+    setTimeout(() => document.querySelector<HTMLInputElement>('[data-testid="plan-current"] input:checked')?.focus());
+  };
   const offer = status === 'none' || status === 'setting-up' ? data.offers.find(({ id }) => id === picked) ?? data.offers[0] : undefined;
   const name = offer?.name ?? data.planName ?? 'Standard';
   const agreement = offer ? offer.agreement : data.agreement;
@@ -302,6 +310,7 @@ const CurrentPlan: FC<{
     if (ok) await run('cancel', false);
   };
 
+  const starting = status === 'none' && canStart && data.trialOffer !== null && !confirming;
   const noPlan = refundBy || status === 'none' || status === 'unavailable' || status === 'setting-up';
 
   return (
@@ -309,10 +318,10 @@ const CurrentPlan: FC<{
     <Card testId="plan-current" className="gap-[14px]">
       <div className="flex flex-wrap items-start justify-between gap-[16px]">
         <div className="flex flex-col gap-[4px]">
-          <span className="text-[13px] text-textItemBlur">Your plan</span>
+          {!starting && <span className="text-[13px] text-textItemBlur">Your plan</span>}
           <h2 className="text-[20px] font-[600]" data-testid="plan-current-name" data-status={status}>
             {/* a new owner is about to start one, not missing one */}
-            {status === 'none' && canStart && data.trialOffer !== null && !confirming
+            {starting
               ? `Start your ${data.trialOffer}-day free trial`
               : status === 'setting-up' || confirming
               ? 'Almost ready'
@@ -431,7 +440,9 @@ const CurrentPlan: FC<{
       )}
 
       {status === 'none' && !confirming && canStart && agreement && <>
-        {offer && <OfferPicker data={data} offers={data.offers} value={offer.id} onChange={pick} label="Choose a plan" />}
+        {offer && (choosing
+          ? <OfferPicker data={data} offers={data.offers} value={offer.id} onChange={pick} label="Choose a plan" />
+          : <div><Button onClick={others} testId="plan-choose-other">Choose a different plan</Button></div>)}
         <Country data={data} plan={name} value={country} onChange={setCountry} />
         {!closed && <Agreement agreement={agreement} />}
       </>}

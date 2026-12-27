@@ -499,7 +499,11 @@ describe('Autumn plan screen', () => {
     // and they can still pick another
     request.mockResolvedValueOnce(reply(plan({ ...none, trialUsed: false, trialOffer: 7, offers })));
     mount();
-    fireEvent.click(await screen.findByTestId('plan-offer-standard_year'));
+    // the other plans wait behind a button, so what they chose and the start button are close together
+    const other = await screen.findByTestId('plan-choose-other');
+    expect(screen.queryByTestId('plan-offer-standard_year')).toBeNull();
+    fireEvent.click(other);
+    fireEvent.click(screen.getByTestId('plan-offer-standard_year'));
     expect(text(screen.getByTestId('plan-start'))).toBe('Start free trial, then pay £278 a year');
     // and a reload keeps the one they picked
     expect(new URL(document.URL).search).toBe('?choose=standard_year');
