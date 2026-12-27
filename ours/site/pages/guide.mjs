@@ -1,7 +1,7 @@
 // OURS (2026-12-22): the layout of every guide by trade or profession, and of the
 // page that lists them. The words come from trades.mjs, industries.mjs and
 // professions.mjs: a new guide is a new entry there. Only roofers, a page of its
-// own, is named here.
+// own, and the electricians it sits beside are named here.
 import { CALENDAR_PATH, SCHEDULE_PATH, basics } from './basics.mjs';
 import { facebookGuides } from './facebook.mjs';
 import { reviewGuides } from './reviews.mjs';
@@ -26,7 +26,7 @@ const blanks = (esc, text) => esc(text).replace(/\[[^\]]+\]/g, '<mark>$&</mark>'
 // The example post whose photo says most about the work, counted from 0. The rest use their first.
 const COVERS = {
   'restaurants-and-cafes': 2, 'law-firms': 1, banks: 2, architects: 1, 'gyms-and-studios': 1, 'pet-businesses': 2, 'bnbs-and-holiday-lets': 1,
-  builders: 2, vets: 1, opticians: 1, tutors: 1, 'car-dealers': 1, 'driving-instructors': 1, 'aesthetic-clinics': 2, audiologists: 1, 'solar-and-heat-pump-installers': 1,
+  builders: 2, electricians: 2, vets: 1, opticians: 1, tutors: 1, 'car-dealers': 1, 'driving-instructors': 1, 'aesthetic-clinics': 2, audiologists: 1, 'solar-and-heat-pump-installers': 1,
   'visitor-attractions': 1, 'childrens-classes': 2, 'travel-agents': 2, 'kitchen-and-bathroom-showrooms': 2, 'bed-and-furniture-shops': 1, 'hauliers-and-couriers': 1,
 };
 const photoOf = (slug) => exampleWeeks.find(week => week.slug === slug)?.posts[COVERS[slug] ?? 0].photo;
@@ -116,6 +116,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
           <ul>
             ${t.ideas.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n            ')}
           </ul>${t.slug === 'tradespeople' ? `
+          <p class="more"><a href="${HUB_PATH}electricians/">Social media posts for electricians</a>, with their own rules and busy months.</p>
           <p class="more"><a href="${ROOFERS_PATH}">5 Facebook posts for roofers</a> to invite quote requests, with a reply you can adapt for private messages.</p>` : ''}
         </div>
         ${example(posts[2], true)}

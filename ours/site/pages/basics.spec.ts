@@ -122,6 +122,10 @@ it('names the studies it quotes and says who can use Kanosena', () => {
   for (const host of ['sproutsocial.com', 'buffer.com', 'blog.hootsuite.com']) {
     expect(times.querySelector(`#facebook a[href^="https://${host}/"]`), host).toBeTruthy();
   }
+  const day = (name: string) => [...times.querySelectorAll('#days tbody tr')].find((row) => row.querySelector('th')!.textContent === name)!.textContent;
+  expect(day('Monday')).toContain('6pm to 9pm All three studies agree');
+  expect(day('Thursday')).toContain('5pm to 10pm The UK study. No two agree');
+  expect(day('Sunday')).toContain('8am The two worldwide studies. The UK one says 5pm to 7pm');
   const pitch = html(SCHEDULE_PATH).querySelector('#kanosena')!.textContent;
   expect(pitch).toMatch(new RegExp(`${TRIAL_DAYS}-day free trial, then £29 a month, charged automatically unless you cancel on the Plan and usage page.*You need a card`));
   expect(pitch).toContain('which accounts you can connect');

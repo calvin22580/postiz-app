@@ -26,7 +26,7 @@ import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assist
 import { calendar, monthOf, otherMonths } from './pages/calendar.mjs';
 import { businesses } from './pages/showcase.mjs';
 import { channelPage, channelPath, examples } from './pages/channels.mjs';
-import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
+import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, SCHEDULE_PATH, TIMES_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
 import { SAFE_PATH, howtos, howtosPages } from './pages/howtos.mjs';
 import { facebookGuides, facebookPages } from './pages/facebook.mjs';
 import { QR_PATH, reviewGuides, reviewPages } from './pages/reviews.mjs';
@@ -61,12 +61,15 @@ const lastModified = (path) => ({
   [UPDATES_PATH]: '2026-12-27',
   ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-27'])),
   [HUB_PATH + 'vets/']: '2026-12-29',
+  [HUB_PATH + 'electricians/']: '2026-12-29',
+  [HUB_PATH + 'tradespeople/']: '2026-12-29',
   [AI_PATH]: '2026-12-27',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-27'])),
   [HUB_PATH]: '2026-12-27',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-27'])),
   ...Object.fromEntries([...howtos, ...facebookGuides, ...reviewGuides].map(h => [h.path, '2026-12-29'])),
   [SCHEDULE_PATH]: '2026-12-29',
+  [TIMES_PATH]: '2026-12-29',
   ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-29'])),
   [ROOFERS_PATH]: '2026-12-27',
   [ABOUT_PATH]: '2026-12-29',

@@ -83,6 +83,7 @@ export const SIGNUP_SOURCES = [
   'trade-audiologists',
   'trade-pharmacies',
   'trade-solar-and-heat-pump-installers',
+  'trade-electricians',
   'trade-it-support',
   'trade-letting-agents',
   'trade-visitor-attractions',

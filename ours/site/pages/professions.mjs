@@ -45,6 +45,7 @@ const hearingSurvey = ['EuroTrak UK 2025 (Anovum for BIHIMA)', 'https://www.bihi
 const pharmacyFirst = ['How is Pharmacy First working for patients? (Healthwatch England)', 'https://nds.healthwatch.co.uk/sites/default/files/reports_library/20250630%20How%20is%20Pharmacy%20First%20working%20for%20patients.pdf'];
 const greenHeating = ['Marketing green heating and insulation: checklists (CMA)', 'https://www.gov.uk/government/publications/marketing-green-heating-and-insulation-products/product-and-pricing-checklists-and-videos'];
 const energyAttitudes = ['Public Attitudes Tracker, spring 2026 (DESNZ)', 'https://www.gov.uk/government/statistics/desnz-public-attitudes-tracker-spring-2026/desnz-public-attitudes-tracker-heat-and-energy-use-in-the-home-spring-2026-uk'];
+const electricianChoice = ['Choosing a tradesperson, December 2026 (OnePoll for NICEIC)', 'https://talkingpoints.72point.com/2026/12/eight-in-10-brits-arent-thorough-enough-when-choosing-a-tradesperson/'];
 const cyberSurvey = ['Cyber security breaches survey 2025/2026 (GOV.UK)', 'https://www.gov.uk/government/statistics/cyber-security-breaches-survey-20252026/cyber-security-breaches-survey-20252026'];
 const cyberEssentials = ['Cyber Essentials terms and conditions (IASME)', 'https://iasme.co.uk/cyber-essentials/terms-and-conditions/'];
 const rentersGuide = ['Guide to the Renters’ Rights Act (GOV.UK)', 'https://www.gov.uk/government/publications/guide-to-the-renters-rights-act/guide-to-the-renters-rights-act'];
@@ -1979,6 +1980,87 @@ export const professions = [
   },
 
   {
+    slug: 'electricians',
+    group: 'Home and property',
+    one: 'an electrician',
+    also: ['electrician', 'electrical contractor', 'EV charger installer', 'rewiring', 'EICR', 'fuse box'],
+    related: ['tradespeople', 'solar-and-heat-pump-installers'],
+    checked: '27/12/2026',
+    name: 'Electricians',
+    short: 'Tidy work, plain safety tips and logos you’re entitled to.',
+    title: 'Social media posts for electricians: ideas to copy',
+    description:
+      'Six social media posts for UK electricians to copy and fill in, what to photograph, when customers look for you, and the rules on logos and EV grants.',
+    h1Html: '<span class="hl">Social media</span> for electricians',
+    lede:
+      'Most of your best work ends up behind plaster. Take the photo before it’s covered, say what you did in plain words, and show people how to check you’re registered.',
+    ideasIntro: 'Most of these take one photo, and you’re already standing in front of it.',
+    ideas: [
+      ['Before the plaster goes on', 'Straight cable runs and boxes in the right place. Say which room it is and what it’s for.'],
+      ['The old fuse box and the new one', 'Two photos from the same spot. Explain what the new one does that the old one couldn’t.'],
+      ['Where the sockets should go', 'By the bed, behind the telly, inside the cupboard for the vacuum. What people wish they’d asked for.'],
+      ['What tripped it', 'The kettle, the outdoor light, the old freezer. How you found it, without making anyone feel silly.'],
+      ['A car charger, start to finish', 'Where the cable ran, how long it took and what you checked first.'],
+      ['Which jobs need a certificate', 'What you’ll hand over at the end, and why they should keep it.'],
+    ],
+    yearIntro: 'Searches for an electrician rise when the evenings get dark.',
+    year: [
+      ['January', 'One of the three busiest months for searches. Post about faults, and the jobs people put off until after Christmas.'],
+      ['31 March', 'The last day for renters and flat owners to apply for the electric car charger grant, unless it’s extended.'],
+      ['May and June', 'The quietest months for searches. Show garden lighting, outdoor sockets and jobs you’ve finished.'],
+      ['September', 'Work picks up. Get landlords to look at the date on their last report.'],
+      ['October and November', 'Busy again. The clocks go back on 31 October, so talk about outside lights and dark hallways.'],
+      ['December', 'Say when you’re closed, and who to ring if the power goes off.'],
+    ],
+    yearSrc: [
+      ['Chargepoint grant for renters and flat owners (GOV.UK)', 'https://www.find-government-grants.service.gov.uk/grants/electric-vehicle-chargepoint-grant-for-renters-and-flat-owners-1'],
+    ],
+    rules: [
+      {
+        h: 'Show a scheme’s logo only while you’re registered',
+        p: 'Using a membership logo you’re not entitled to, or claiming an approval you don’t have, is against the law. If your registration lapses, take the logo off your cover picture and your van photos too.',
+        src: logos,
+      },
+      {
+        h: 'Say which jobs have to be signed off',
+        p: 'In homes in England, that includes a new fuse box, a new circuit, and changes to a circuit near a bath or shower. A registered electrician can certify their own work. The rules are different in the rest of the UK.',
+        src: ['Building Regulations for electrics (Planning Portal)', 'https://www.planningportal.co.uk/permission/common-projects/electrics/building-regulations/'],
+      },
+      {
+        h: 'Don’t turn advice into law',
+        p: 'Landlords in England must have the electrics checked at least every five years. For people who own the home they live in, every ten years is a safety charity’s advice. Say which one you mean.',
+        src: ['Electrical safety in rented homes (GOV.UK)', 'https://www.gov.uk/government/publications/electrical-safety-standards-in-the-private-rented-sector-guidance-for-landlords-tenants-and-local-authorities'],
+        src2: ['How often to have your electrics checked (Electrical Safety First)', 'https://electricalsafetyfirst.org.uk/guidance/your-questions-answered/questions/i-live-in-a-privately-owned-property-how-often-do-i-have-to-get-the-electrics-checked'],
+      },
+      {
+        h: 'Say who can get the car charger grant',
+        p: 'It pays up to £500 towards a socket. This one is for people who rent, or who own and live in a flat, with their own off-street parking. Only an authorised installer can fit it, so don’t offer it unless that’s you.',
+        src: ['Chargepoint grant for renters and flat owners (GOV.UK)', 'https://www.find-government-grants.service.gov.uk/grants/electric-vehicle-chargepoint-grant-for-renters-and-flat-owners-1'],
+        src2: ['Chargepoint grant guidance for installers (GOV.UK)', 'https://www.gov.uk/guidance/electric-vehicle-chargepoint-and-infrastucture-grant-guidance-for-installers'],
+      },
+      {
+        h: 'Put the whole price in the post',
+        p: 'If you give homeowners a price, include VAT and any charge they can’t avoid, such as a call-out fee. A “from” price must include them too.',
+        src: fullPrices,
+      },
+    ],
+    example: {
+      label: 'Example electrician',
+      cards: [
+        { day: 1, time: '18:30', channel: 'facebook', cp: 'Planning an extension? Tell us where the sofa and the telly are going. It’s much easier to move a socket on paper than after the plaster’s dry.', photo: 'builders-3', alt: 'A tape measure lying across a floor plan' },
+        { day: 3, time: '12:00', channel: 'instagram', cp: 'Just got the keys? Find the fuse box before you unpack, and make sure everyone at home knows where it is.', photo: 'keys', alt: 'A hand holding house keys in a doorway' },
+        { day: 5, time: '09:00', channel: 'facebook', cp: 'Having work done? Before we start, we’ll tell you which rooms will lose power and for how long, so you can plan around it.', photo: 'tools', alt: 'Spanners and pliers on a workbench' },
+      ],
+    },
+    faq: [
+      ['What should an electrician post on social media?', 'Start with one finished job a week: what the problem was, what you did and the town. Add a safety tip, or a reminder of how to check you’re registered.'],
+      ['Is Facebook or Instagram better for electricians?', 'Start with a Facebook Page, because local homeowners and landlords can find your number, area and reviews there. Add Instagram if you take tidy photos of your work.'],
+      ['Can I post photos of bad wiring I find?', 'Yes, if the customer agrees and nobody can tell whose home it is. Explain the danger and how it was put right. Don’t name whoever did it.'],
+      ['Should I tell people how to fix things themselves?', 'Keep to safe things anyone can do, such as finding the fuse box or unplugging what tripped it. For anything behind a cover, tell them to call an electrician.'],
+    ],
+  },
+
+  {
     slug: 'it-support',
     group: 'Professional services and industry',
     one: 'an IT support company',
@@ -3468,6 +3550,33 @@ export const professionResearch = {
       ['The grant', 'You may get [amount] towards [system] if [main conditions]. You can’t if [exclusion]. In England and Wales, [your firm or certified partner] applies for you. Check the rules at [official page].', 'The form on a screen, blank', 'Once a month', 'Put the conditions in the post, not the comments.'],
       ['The day itself', 'We arrive at [time]. The power is off for about [length of time]. We’ll need [access]. You’ll be left with [documents].', 'The van, unpacked', 'Any week', 'Match what you tell customers.'],
       ['Is it noisy?', 'This is [model] running at [setting], from [distance] away. Sound on. Your garden is different, so we [what you check].', 'A short video', 'Autumn', 'Don’t edit the sound.'],
+    ],
+  },
+  electricians: {
+    lead: 'Tell people how to check you before they ask. Nearly everyone says it matters that an electrician is certified, but only about a quarter of homeowners check a tradesperson’s qualifications.',
+    facts: [
+      ['They want to see you’re certified', 'In a December 2026 poll of 2,000 homeowners, 94% said it was important that an electrician is certified by a recognised body. The poll was for NICEIC, which certifies electricians.', electricianChoice],
+      ['Reviews get read more than qualifications', 'In the same poll, 57% said they check a tradesperson’s online reviews and 26% check their qualifications. Put a link to your entry on the register next to your reviews.', electricianChoice],
+      ['January, October and November stand out', '“Electrician near me” is searched about a fifth more than usual in all three. It’s quietest in spring and early summer.', ownSearches],
+    ],
+    plan: [
+      ['Where', 'Start with a Facebook Page, where local homeowners and landlords will look you up. Add Instagram for photos of the work. In local groups, write each reply yourself.'],
+      ['How often', 'Twice a week: one job and one useful tip. Take the photo while the wall’s still open.'],
+    ],
+    dates: [
+      ['New Year jobs', 'January', 'Mid December', 'Your first free day, and what you can fit in'],
+      ['Car charger grant', '31/03/2027', 'Late January', 'Who can still apply, and how long it takes you'],
+      ['Garden lighting', 'April to June', 'Mid March', 'Outside sockets and lights before the warm evenings'],
+      ['Student lets', 'July and August', 'Early June', 'Landlords: when does your report run out?'],
+      ['Dark evenings', 'October and November', 'Early September', 'Outside lights, hallways and sockets that keep tripping'],
+    ],
+    drafts: [
+      ['A finished job', 'Finished in [town]: [job]. The old [thing] was [problem]. We fitted [what], tested it and left the customer with [certificate]. It took [time].', 'Before and after, from the same spot', 'The day you finish', 'Ask the customer. Leave out the street and the alarm panel.'],
+      ['How to check us', 'Before you let any electrician start, look them up. We’re registered with [scheme] and our number is [number]. You can check it at [link].', 'You at work, with your face in it if you’re happy to', 'Every couple of months', 'It must be current on the day you post.'],
+      ['Before the wall’s closed', 'This is what’s behind the wall at a job in [town]. [Number] new sockets, [what else], and [detail you’re proud of]. In [time], nobody will see any of it.', 'Cable runs in good light', 'While the wall’s open', 'Check there’s nothing in shot that shows whose home it is.'],
+      ['Why it keeps tripping', 'A customer in [area] rang because [what kept happening]. It turned out to be [cause]. If yours does the same, unplug [item] first. If it still trips, call us on [number].', 'The culprit, unplugged', 'October to January', 'Only suggest what’s safe for anyone to do.'],
+      ['For landlords', 'Landlords in England: your electrics need checking at least every five years. Look for the date on your last report. We have [number] slots in [month], from [price].', 'A blank report on a clipboard', 'Early summer and September', 'Give the full price, and leave out names and addresses.'],
+      ['What it costs', 'What does [job] cost? Ours start at [price], including [what]. It’ll be more if [reason] or [reason]. We’ll give you the price in writing before we start.', 'The parts laid out', 'Any week', 'Include VAT if you charge it. Only promise what you always do.'],
     ],
   },
   'it-support': {

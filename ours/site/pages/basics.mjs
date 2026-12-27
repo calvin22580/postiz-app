@@ -494,6 +494,20 @@ const squares = (rows, from, length) => {
         }).join('')}`).join('\n          ')}
       </div>`;
 };
+// The hours most of the studies share on one day, in words.
+const agreed = ([, ...studies]) => {
+  const votes = Array.from({ length: 24 }, (_, hour) => studies.filter((cell) => hours(cell).includes(hour)).length);
+  const most = Math.max(...votes);
+  if (most === 1) return `${studies[0]} | The UK study. No two agree`;
+  const best = votes.flatMap((count, hour) => count === most ? [hour] : []);
+  const spells = best.filter((hour) => !best.includes(hour - 1)).map((from) => {
+    let to = from + 1;
+    while (best.includes(to)) to += 1;
+    return to - from > 1 ? `${spoken(from)} to ${spoken(to)}` : spoken(from);
+  });
+  const uk = best.some((hour) => hours(studies[0]).includes(hour));
+  return `${spells.join(' or ')} | ${most === 3 ? 'All three studies agree' : uk ? 'Two of three, with the UK one' : `The two worldwide studies. The UK one says ${studies[0]}`}`;
+};
 const chart = (esc, name, rows) => {
   return `<figure class="heat">
         <figcaption>How many of the three studies pick each hour for ${name}</figcaption>
@@ -513,6 +527,15 @@ const INSTAGRAM = [
   ['Saturday', '3pm to 4pm, 5pm to 7pm', '9pm, 10pm, 8pm', '11am, 5pm'],
   ['Sunday', '6pm to 7pm', '9pm, 10pm, 8pm', '12pm to 3pm'],
 ];
+const FACEBOOK = [
+  ['Monday', '4pm to 8pm', '9pm, 10pm, 7pm', '5pm'],
+  ['Tuesday', '3pm to 9pm', '8am, 7pm, 7am', '5am'],
+  ['Wednesday', '4pm to 9pm', '8am, 9am, 6pm', '6am'],
+  ['Thursday', '3pm to 9pm', '9am, 8am, 10am', '6am'],
+  ['Friday', '4pm to 7pm', '8am, 7am, 6am', '6am'],
+  ['Saturday', '5pm to 7pm', '10pm, 6am, 9pm', '6am'],
+  ['Sunday', '5pm to 7pm', '10am, 9am, 8am', '8am'],
+];
 
 function timesPage(esc, { hubPath }) {
   return {
@@ -523,9 +546,9 @@ function timesPage(esc, { hubPath }) {
     heroContent: `${hero(esc, {
       h1Html: 'Best time to post on <span class="hl">Instagram and Facebook</span> in the UK',
       lede: 'For Instagram, start with Monday to Wednesday between 5pm and 7pm. For Facebook, test 8am to 9am against 4pm to 6pm, because the big studies don’t agree. Then let your own customers settle it.',
-      ctas: `<a class="btn btn-butter" href="#instagram">See the times by day</a>
+      ctas: `<a class="btn btn-butter" href="#days">See the times by day</a>
         <a class="btn btn-ghost" href="#test">Find your own time</a>`,
-      small: `Studies checked on ${BASICS_CHECKED}.`,
+      small: 'Studies checked on 27/12/2026.',
     })}`,
     panel: answers(esc, [
       ['Instagram', '5pm to 7pm', 'Monday to Wednesday', 'instagram'],
@@ -535,10 +558,20 @@ function timesPage(esc, { hubPath }) {
         <figcaption>Instagram: how many of three studies pick each hour</figcaption>
         ${squares(INSTAGRAM.slice(0, 3), 14, 9)}
       </figure>`,
-    body: `<section id="instagram">
+    body: `<section id="days">
     <div class="wrap">
       <div class="section-head">
-        <h2>Instagram, <span class="hl">day by day</span></h2>
+        <h2>The best time <span class="hl">each day</span></h2>
+        <p>The hours that most of three big studies share, in UK time. Where no two agree, we’ve given the one study that looks at the UK alone.</p>
+      </div>
+      ${table(esc, 'Best time to post on Instagram and Facebook, by day of the week', ['Day', 'Instagram', 'Facebook'], INSTAGRAM.map((row, day) => [row[0], agreed(row), agreed(FACEBOOK[day])]), ' fit')}
+    </div>
+  </section>
+
+  <section id="instagram">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Instagram, <span class="hl">hour by hour</span></h2>
         <p>Early evening from Monday to Wednesday is where the studies overlap most. Later in the week they drift apart. Only Sprout Social’s figures are for the UK alone.</p>
       </div>
       ${chart(esc, 'Instagram', INSTAGRAM)}
@@ -548,18 +581,10 @@ function timesPage(esc, { hubPath }) {
   <section id="facebook">
     <div class="wrap">
       <div class="section-head">
-        <h2>Facebook, <span class="hl">day by day</span></h2>
+        <h2>Facebook, <span class="hl">hour by hour</span></h2>
         <p>The UK study points to late afternoon. The two worldwide studies mostly favour mornings. That’s a good reason to test both.</p>
       </div>
-      ${chart(esc, 'Facebook', [
-        ['Monday', '4pm to 8pm', '9pm, 10pm, 7pm', '5pm'],
-        ['Tuesday', '3pm to 9pm', '8am, 7pm, 7am', '5am'],
-        ['Wednesday', '4pm to 9pm', '8am, 9am, 6pm', '6am'],
-        ['Thursday', '3pm to 9pm', '9am, 8am, 10am', '6am'],
-        ['Friday', '4pm to 7pm', '8am, 7am, 6am', '6am'],
-        ['Saturday', '5pm to 7pm', '10pm, 6am, 9pm', '6am'],
-        ['Sunday', '5pm to 7pm', '10am, 9am, 8am', '8am'],
-      ])}
+      ${chart(esc, 'Facebook', FACEBOOK)}
       <p class="fine">Sources: ${sourceList(esc, [
         ['Sprout Social, UK times', 'https://sproutsocial.com/insights/best-times-to-post-on-social-media-uk/'],
         ['Buffer, Instagram', 'https://buffer.com/resources/when-is-the-best-time-to-post-on-instagram'],

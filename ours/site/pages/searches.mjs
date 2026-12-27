@@ -25,7 +25,7 @@ export const searches = [
     rows: [
       ['Builders', 'builder near me', 'builders', [125, 110, 105, 95, 100, 95, 105, 100, 90, 110, 95, 75], [0], [11]],
       ['Loft conversions', 'loft conversion', 'builders', [135, 115, 110, 105, 100, 80, 85, 85, 110, 95, 95, 90], [0], [5, 6]],
-      ['Electricians', 'electrician near me', 'tradespeople', [120, 100, 105, 85, 85, 85, 90, 100, 105, 120, 120, 95], [0, 9, 10], [4, 5]],
+      ['Electricians', 'electrician near me', 'electricians', [120, 100, 105, 85, 85, 85, 90, 100, 105, 120, 120, 95], [0, 9, 10], [4, 5]],
       ['Plumbers', 'plumber near me', 'tradespeople', [110, 95, 105, 90, 90, 85, 90, 95, 105, 115, 110, 105], [9], []],
       ['Boiler servicing', 'boiler service', 'tradespeople', [125, 90, 90, 75, 70, 65, 70, 90, 135, 150, 140, 100], [0, 8, 9, 10], [3, 4, 5, 6]],
       ['Boiler repairs', 'boiler repair', 'tradespeople', [140, 100, 110, 90, 75, 65, 60, 65, 105, 125, 130, 140], [0, 10, 11], [4, 5, 6, 7]],
