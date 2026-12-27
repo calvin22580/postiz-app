@@ -93,6 +93,14 @@ export class BusinessFactRepository {
     });
   }
 
+  // The same words, put a little better ("mot" to "MOT"): still from the same page.
+  async setWords(orgId: string, id: string, value: string) {
+    await this._transaction.model.$transaction([
+      this._facts.model.oursBusinessFact.updateMany({ where: { organizationId: orgId, id }, data: { value } }),
+      this._facts.model.oursBusinessFact.updateMany({ where: { organizationId: orgId, otherId: id }, data: { otherValue: value } }),
+    ]);
+  }
+
   // The words stay as they were found, so where they are from does too.
   async setLastDay(orgId: string, id: string, trueUntil: string | null) {
     await this._transaction.model.$transaction([
@@ -138,7 +146,7 @@ export class BusinessFactRepository {
       const saved = await tx.oursBusinessFact.upsert({
         where: { organizationId_matchKey: { organizationId: orgId, matchKey } },
         create: { organizationId: orgId, value: fact.value, matchKey, ...data },
-        update: { ...data, quote: null, statedOn: null, otherId: null, replacedById: null },
+        update: { ...data, value: fact.value, quote: null, statedOn: null, otherId: null, replacedById: null },
         select: FACT_SELECT,
       });
       await this.replace(tx, orgId, [...changed, ...before.flatMap((f) => f.otherId || [])], saved);
@@ -159,7 +167,7 @@ export class BusinessFactRepository {
       data: { status: 'replaced', replacedById: by.id, decidedAt: new Date() },
     });
     await tx.oursBusinessFact.updateMany({
-      where: { organizationId: orgId, otherId: { in: old }, id: { not: by.id } },
+      where: { organizationId: orgId, otherId: { in: [...old, by.id] }, id: { not: by.id } },
       data: { otherId: by.id, otherValue: by.value, otherUntil: by.trueUntil },
     });
   }

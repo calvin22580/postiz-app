@@ -1,7 +1,10 @@
 // OURS: business learning: what counts as a fact, what counts as a lesson,
 // how Claude is asked, and that nothing is used before the owner's yes.
+import 'reflect-metadata';
 import dayjs from 'dayjs';
 import Anthropic from '@anthropic-ai/sdk';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BLOG_ORIGIN, blogFetch } from '@gitroom/nestjs-libraries/ours/crawler/__fixtures__/blog.site';
 import { SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
@@ -13,6 +16,7 @@ import { groundLessons, VoiceSample, voiceSamples } from '@gitroom/nestjs-librar
 import { AnthropicBusinessLearner, factBatches } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
 import { BusinessLearner, LearnerError } from '@gitroom/nestjs-libraries/ours/learning/learners/business.learner';
 import { DemoBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/demo.business.learner';
+import { AddSampleDto, ChangeFactDto } from '@gitroom/nestjs-libraries/ours/learning/dtos/business.learning.dto';
 import { groundCaptions, leavesOutVat, pricesBeforeVat } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { CaptionFact } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 
@@ -51,6 +55,25 @@ describe('facts from a website', () => {
     expect(why({ value: 'Award-winning classes, £45 each' })).toMatch(/not in its quote/);
     expect(why({ url: 'https://a.example/other' })).toBe('no such page');
     expect(why({ category: 'gossip' })).toBe('no such category');
+  });
+
+  it('drops a day in another month than its quote gives', () => {
+    const on = (value: string, quote: string) => why({ category: 'event', value, quote }, { text: quote });
+    expect(on('Open day on 14 March 2027', 'Our open day is on 14 February 2027')).toMatch(/not in its quote: month/);
+    expect(on('Open day on 14 March 2027', 'Our open day is on 14/02/2027')).toMatch(/not in its quote: month/);
+    expect(on('Open day on 4 February 2027', 'Open days on 4 January and 6 February 2027')).toMatch(/not in its quote: month/);
+    for (const [value, quote] of [
+      ['Open day on 14 February 2027', 'Our open day is on 14 Feb 2027'],
+      ['Open day on 14 February 2027', 'Our open day is on 14/02/2027'],
+      ['Open day on 14 February 2027, book by 31 January', 'Open day 14/02/2027. Book by 31 January'],
+      ['Open from 1 May to 5 May, and on 1 June 2027', 'We open 1st to 5th May and 1st June 2027'],
+      ['Strawberries in June, July and August', 'Come and pick strawberries from June to August'],
+      ['Open from May to September', 'We are open from may to september'],
+      ['June’s Café opens a second shop on 4 July 2027', 'Our second shop opens on 4 July 2027'],
+      ['Up to 6 may join on 14 February 2027', 'Up to 6 may join us on 14 February 2027'],
+    ]) {
+      expect(on(value, quote)).toBeUndefined();
+    }
   });
 
   it('drops facts about people, contact details and instructions', () => {
@@ -461,6 +484,22 @@ describe('asking Claude', () => {
     expect(always.sent).toHaveLength(7);
   });
 
+  it('says what each call cost as soon as it ends, and makes no more once told to stop', async () => {
+    const pages = Array.from({ length: 12 }, (_, i) => page({ url: `https://a.example/${i}`, text: 'a'.repeat(50_000) }));
+    expect(factBatches(pages)).toHaveLength(12);
+    const answers = () => pages.map((_, i) => (i === 1 ? { stop_reason: 'refusal', content: [] } : text({ facts: [] })));
+    const all = vi.fn(async (_usages: object[]) => undefined);
+    const { usages } = await new AnthropicBusinessLearner(client(answers()), 's', 'b').readFacts(pages, all);
+    expect(all.mock.calls.flatMap(([u]) => u)).toEqual(usages);
+    expect(usages).toHaveLength(12);
+    const c = client(answers());
+    await expect(new AnthropicBusinessLearner(c, 's', 'b').readFacts(pages, async () => { throw new Error('given up'); })).rejects.toThrow('given up');
+    const made = c.sent.length;
+    expect(made).toBeLessThan(12);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(c.sent).toHaveLength(made);
+  });
+
   it('looks over the facts and their quotes, by number', async () => {
     const answer = { repeats: [{ fact: 2, keep: 1, disagree: false }], unproven: [1] };
     const c = client([text(answer)]);
@@ -690,6 +729,17 @@ describe('the facts bank', () => {
     expect(await learned('2027-01-15')).toEqual(['Dogs are welcome']);
   });
 
+  it("doesn't tell a week about a closure that is over before its first post", async () => {
+    vi.useFakeTimers({ now: NOW });
+    const { service } = bank([
+      stored({ id: 'a', status: 'confirmed', category: 'closed', value: 'Closed for Christmas', trueUntil: '2026-12-27' }),
+      stored({ id: 'b', status: 'confirmed', category: 'closed', value: 'Fully booked', trueUntil: '2026-12-28' }),
+    ]);
+    const learned = async (goodUntil: string, from?: string) => (await service.forPosts('org', [], goodUntil, from)).map((f) => f.value);
+    expect(await learned('2027-01-01', '2026-12-28')).toEqual(['Fully booked (only until 28 December 2026)']);
+    expect(await learned('2027-01-01')).toHaveLength(2);
+  });
+
   it("leaves out what the profile says when the owner has told us it isn't right", async () => {
     const { service } = bank([
       stored({ id: 'a', status: 'turned-down', category: 'credentials', value: 'Baker of the Year 2019' }),
@@ -774,6 +824,32 @@ describe('the facts bank', () => {
     expect(changed).toMatchObject({ category: 'service', status: 'confirmed', sourceKind: 'owner', sourceUrl: null, quote: null });
     expect(fact).toMatchObject({ status: 'replaced', replacedById: changed.id });
     await expect(service.change('org', 'f1', 'Something else')).rejects.toThrow(/no longer here/);
+  });
+
+  it('saves a small correction in the same fact, and keeps its page', async () => {
+    const { service, row } = bank([
+      stored({ value: 'We do mot tests', sourceKind: 'blog', quote: 'we do mot tests while you wait', statedOn: '2026-11-20' }),
+      stored({ id: 'f2', value: 'Open Sundays' }),
+      stored({ id: 'f3', value: 'We do MOTs on Mondays', otherId: 'f1', otherValue: 'We do mot tests' }),
+    ]);
+    await service.change('org', 'f1', 'We do MOT tests');
+    expect(row('We do mot tests')).toBeUndefined();
+    expect(row('We do MOT tests')).toMatchObject({
+      id: 'f1', status: 'confirmed', sourceKind: 'blog', sourceUrl: 'https://a.example/', quote: 'we do mot tests while you wait', statedOn: '2026-11-20',
+    });
+    // also beside the one that was held against it
+    expect(row('We do MOTs on Mondays').otherValue).toBe('We do MOT tests');
+    await service.change('org', 'f2', 'Open Sundays!');
+    expect(row('Open Sundays!')).toMatchObject({ id: 'f2', status: 'confirmed', sourceUrl: 'https://a.example/' });
+    expect(row('Open Sundays')).toBeUndefined();
+  });
+
+  it('takes no spaces for words', async () => {
+    const wrong = async (dto: typeof ChangeFactDto | typeof AddSampleDto, body: object) => (await validate(plainToInstance<object, object>(dto, body))).map((e) => e.property);
+    expect(await wrong(ChangeFactDto, { value: '     ' })).toEqual(['value']);
+    expect(await wrong(ChangeFactDto, { value: '  Open Sundays  ' })).toEqual([]);
+    expect(await wrong(ChangeFactDto, { value: 5 })).toEqual(['value']);
+    expect(await wrong(AddSampleDto, { text: `Hello${' '.repeat(60)}` })).toEqual(['text']);
   });
 
   it('keeps the page of the one the owner picked', async () => {
@@ -891,7 +967,7 @@ describe('learned facts in posts', () => {
 });
 
 describe('a whole read', () => {
-  const setUp = (learner: Partial<BusinessLearner> = {}) => {
+  const setUp = (learner: Partial<BusinessLearner> = {}, fetchImpl: ReturnType<typeof blogFetch> = blogFetch()) => {
     const demo = new DemoBusinessLearner();
     const startedAt = new Date('2026-12-22T12:00:00Z');
     const readings = {
@@ -923,7 +999,7 @@ describe('a whole read', () => {
     };
     const crawler = new WebsiteCrawler();
     const site = crawler.crawlSite.bind(crawler);
-    crawler.crawlSite = (url, options) => site(url, { ...options, fetchImpl: blogFetch(), allowPrivate: true, pauseMs: 0 });
+    crawler.crawlSite = (url, options) => site(url, { ...options, fetchImpl, allowPrivate: true, pauseMs: 0 });
     const service = new BusinessLearningService(readings as never, facts as never, profiles as never, memory as never, crawler, usage as never, plans as never);
     const run = () =>
       service.run('org', new URL(BLOG_ORIGIN), startedAt, { metric: 'profileBuilds', period: '2026-12' } as never, {
@@ -1004,6 +1080,45 @@ describe('a whole read', () => {
     expect(t.plans.giveBack).not.toHaveBeenCalled();
   });
 
+  it('logs every call as it ends, and makes no more once it was given up on', async () => {
+    const paid = [{ provider: 'anthropic', model: 'm' }] as never[];
+    let after = 0;
+    const t = setUp({
+      readFacts: async (_pages, onCall) => {
+        await onCall!(paid);
+        after++;
+        await onCall!(paid);
+        after++;
+        return { facts: [], usages: [...paid, ...paid] };
+      },
+    });
+    await t.run();
+    // once each, not again at the end
+    expect(t.usage.logCall).toHaveBeenCalledTimes(2);
+    expect(after).toBe(2);
+    after = 0;
+    t.usage.logCall.mockClear();
+    t.facts.suggest.mockClear();
+    t.usage.logCall.mockImplementation(async () => {
+      t.readings.progress.mockResolvedValue({ count: 0 });
+      return null;
+    });
+    await t.run();
+    expect(t.usage.logCall).toHaveBeenCalledTimes(1);
+    expect(after).toBe(0);
+    expect(t.facts.suggest).not.toHaveBeenCalled();
+    expect(t.plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('gives the allowance back for a website without words, and asks Claude nothing', async () => {
+    const readFacts = vi.fn();
+    const t = setUp({ readFacts }, async () => new Response('<title>Our café</title><div id="root"></div>', { headers: { 'content-type': 'text/html' } }));
+    await t.run();
+    expect(readFacts).not.toHaveBeenCalled();
+    expect(t.plans.giveBack).toHaveBeenCalledTimes(1);
+    expect(t.readings.fail).toHaveBeenCalledWith('org', t.startedAt, expect.stringMatching(/hardly any words/));
+  });
+
   it('starts one read at a time, and gives back what the second one claimed', async () => {
     vi.stubEnv('OURS_BUSINESS_LEARNING', 'true');
     const t = setUp();
@@ -1074,8 +1189,11 @@ describe('a whole read', () => {
     expect(await t.service.overview('org')).toMatchObject({ reading: { status: 'LEARNING' } });
     expect(t.readings.fail).not.toHaveBeenCalled();
     t.readings.get.mockResolvedValueOnce(cutOff).mockResolvedValue({ ...cutOff, status: 'FAILED' });
+    t.plans.allowance.mockClear();
     expect(await t.service.overview('org')).toMatchObject({ on: true, reading: { status: 'FAILED' } });
     expect(t.plans.giveBack).toHaveBeenCalledWith('org', { metric: 'profileBuilds', period: '2026-12' });
+    // and the screen shows it at once
+    expect(t.plans.giveBack.mock.invocationCallOrder[0]).toBeLessThan(t.plans.allowance.mock.invocationCallOrder[0]);
     // two screens asking at once: only the one that ended it gives it back
     t.readings.get.mockResolvedValueOnce(cutOff);
     t.readings.fail.mockResolvedValueOnce({ count: 0 });

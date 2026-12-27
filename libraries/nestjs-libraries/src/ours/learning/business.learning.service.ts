@@ -72,8 +72,9 @@ export class BusinessLearningService {
     if (!businessLearningOn()) {
       return { on: false as const };
     }
-    const [reading, facts, samples, { profile }, allowance] = await Promise.all([
-      this.settle(orgId),
+    // one that is given up on here gives its allowance back first
+    const reading = await this.settle(orgId);
+    const [facts, samples, { profile }, allowance] = await Promise.all([
       this._businessFactService.overview(orgId),
       this._businessReadingRepository.samples(orgId),
       this._businessProfileService.getProfile(orgId),
@@ -178,13 +179,14 @@ export class BusinessLearningService {
     };
     try {
       const pages = await this.readSite(orgId, url, (p) => progress(OursReadingStatus.READING, { ...p }));
-      await progress(OursReadingStatus.LEARNING, { stage: 'learning', done: pages.length, total: pages.length });
+      const learning = () => progress(OursReadingStatus.LEARNING, { stage: 'learning', done: pages.length, total: pages.length });
+      await learning();
 
       // The facts are what the owner came for. The profile can be filled in
       // on its own screen, and posts can be written without a voice, so
       // those two failing doesn't undo the rest.
       const [facts, voice] = await Promise.all([
-        this.learnFacts(orgId, pages, learner),
+        this.learnFacts(orgId, pages, learner, learning),
         this.learnVoice(orgId, pages, learner).catch((e) => {
           this._logger.error(`Could not learn the voice for org=${orgId}: ${(e as Error)?.message}`);
           return null;
@@ -197,7 +199,7 @@ export class BusinessLearningService {
       const { facts: found, dropped } = groundFacts([...(voice?.facts || []), ...facts], pages);
       const { unanswered, settled } = await this._businessFactService.unanswered(orgId, found);
       // it moved, so a slow second look doesn't count as stuck
-      await progress(OursReadingStatus.LEARNING, { stage: 'learning', done: pages.length, total: pages.length });
+      await learning();
       const toCheck = await this.lookOver(orgId, unanswered, settled, learner);
 
       // still ours to save?
@@ -253,8 +255,14 @@ export class BusinessLearningService {
     }
   }
 
-  private async learnFacts(orgId: string, pages: SitePage[], learner: BusinessLearner) {
-    const { facts } = await this.counted(orgId, LEARNING_FACTS_FEATURE, () => learner.readFacts(pages));
+  // Many calls, for minutes on a big website. Each is logged as it ends, so
+  // that a restart half-way doesn't hide what was spent, and shows that the
+  // read still moves. Once it was given up on, no more are made.
+  private async learnFacts(orgId: string, pages: SitePage[], learner: BusinessLearner, moved: () => Promise<void>) {
+    const { facts } = await learner.readFacts(pages, async (usages) => {
+      await this.logCalls(orgId, LEARNING_FACTS_FEATURE, usages);
+      await moved();
+    });
     return facts;
   }
 
@@ -286,17 +294,18 @@ export class BusinessLearningService {
 
   // Every call is paid for, also when what came back couldn't be used.
   private async counted<T extends { usages: LearnerError['usages'] }>(orgId: string, feature: string, call: () => Promise<T>) {
-    const log = async (usages: LearnerError['usages']) => {
-      for (const usage of usages) await this._aiUsageService.logCall(orgId, feature, usage);
-    };
     try {
       const output = await call();
-      await log(output.usages);
+      await this.logCalls(orgId, feature, output.usages);
       return output;
     } catch (e) {
-      if (e instanceof LearnerError) await log(e.usages);
+      if (e instanceof LearnerError) await this.logCalls(orgId, feature, e.usages);
       throw e;
     }
+  }
+
+  private async logCalls(orgId: string, feature: string, usages: LearnerError['usages']) {
+    for (const usage of usages) await this._aiUsageService.logCall(orgId, feature, usage);
   }
 
   // ---- posts the owner pasted in ----

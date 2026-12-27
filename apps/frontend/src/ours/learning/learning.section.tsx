@@ -184,10 +184,14 @@ const Reading: FC<{ reading: BusinessReading }> = ({ reading }) => {
   return (
     <Card testId="learning-progress">
       <h2 className="text-[17px] font-[600]">Getting to know {hostOf(reading.websiteUrl)}</h2>
-      <ol className="flex flex-col gap-[14px]" aria-live="polite">
+      <span className="sr-only" role="status">
+        {STAGES[current].label}
+      </span>
+      <ol className="flex flex-col gap-[14px]">
         {STAGES.map((stage, i) => (
-          <li key={stage.key} className="flex items-start gap-[12px]">
+          <li key={stage.key} className="flex items-start gap-[12px]" aria-current={i === current ? 'step' : undefined}>
             <span
+              aria-hidden="true"
               className={clsx(
                 'flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border text-[12px]',
                 i < current && 'border-btnPrimary bg-btnPrimary text-white',
@@ -198,7 +202,10 @@ const Reading: FC<{ reading: BusinessReading }> = ({ reading }) => {
               {i < current ? '✓' : i === current ? <span className="h-[8px] w-[8px] rounded-full bg-btnPrimary animate-pulse" /> : null}
             </span>
             <span className={clsx('flex flex-col gap-[2px] min-w-0 text-[15px]', i > current && 'text-textItemBlur')}>
-              {stage.label}
+              <span>
+                {stage.label}
+                {i < current && <span className="sr-only"> (done)</span>}
+              </span>
               {stage.key === 'reading' && i === current && progress && (
                 <span className="text-[13px] text-textItemBlur truncate">
                   {progress.done} of {progress.total}
@@ -308,8 +315,12 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
             setWholePrice(false);
           }}
           onSave={async (value) => {
-            const problem = await act(`/facts/${fact.id}`, 'PUT', { value, trueUntil: until || null, wholePrice });
-            if (!problem) toaster.show('Saved in your words', 'success');
+            const problem = await act(`/facts/${fact.id}`, 'PUT', { value, trueUntil: until || null, wholePrice }, true);
+            if (!problem) {
+              toaster.show('Saved in your words', 'success');
+              setEditing(false);
+              setWholePrice(false);
+            }
             return problem;
           }}
         >
@@ -671,11 +682,15 @@ export const LearningFacts: FC = () => {
   const running = isReading(reading);
   const wasRunning = useRef(false);
 
-  // how they sound is learned in the same read, and shows further down
+  // how they sound is learned in the same read, and shows further down. One
+  // that failed gives its allowance back just after it says so.
   useEffect(() => {
-    if (wasRunning.current && !running) void reloadLessons();
+    if (wasRunning.current && !running) {
+      void reloadLessons();
+      void mutate();
+    }
     wasRunning.current = running;
-  }, [running, reloadLessons]);
+  }, [running, reloadLessons, mutate]);
 
   if (error && !data) {
     return (

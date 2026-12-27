@@ -111,9 +111,10 @@ export class BusinessFactService {
     const value = this.clean(text);
     const until = trueUntil === undefined ? current.trueUntil : trueUntil;
     if (until !== current.trueUntil) this.assertNotOver(until);
-    const same = normaliseForMatch(value) === normaliseForMatch(current.value);
+    const same = factKey(value) === factKey(current.value);
     this.assertWholePrice(value, wholePrice || (!asksForVat(current) && (same || !leavesOutVat({ value }))), asksForVat(current));
     if (same) {
+      if (value !== current.value) await this._businessFactRepository.setWords(orgId, id, value);
       if (until !== current.trueUntil) await this._businessFactRepository.setLastDay(orgId, id, until);
       await this._businessFactRepository.confirm(orgId, [id]);
       return;
@@ -160,14 +161,15 @@ export class BusinessFactService {
   // has since told us are wrong, and the learned ones they said yes to.
   // goodUntil is the last day the post is for, so an offer that ends before
   // it isn't used. That the business is shut is, first of all and with its last
-  // day when it gave one: posts for the days before it need to know. Null is
-  // for writing that stays up, such as a blog post: it gets nothing that ends.
+  // day when it gave one: posts for the days before it need to know, from the
+  // first one on. Null is for writing that stays up, such as a blog post: it
+  // gets nothing that ends.
   // While learning is off, or if this fails, posts are written from the profile
   // alone.
-  async forPosts(orgId: string, profileFacts: CaptionFact[], goodUntil: string | null = today()): Promise<CaptionFact[]> {
+  async forPosts(orgId: string, profileFacts: CaptionFact[], goodUntil: string | null = today(), from = today()): Promise<CaptionFact[]> {
     if (!businessLearningOn()) return profileFacts;
     try {
-      const ended = (f: StoredFact) => (goodUntil ? over(f, f.category === 'closed' ? today() : goodUntil) : !!f.trueUntil);
+      const ended = (f: StoredFact) => (goodUntil ? over(f, f.category === 'closed' ? from : goodUntil) : !!f.trueUntil);
       const said = (f: StoredFact) =>
         goodUntil && over(f, goodUntil) && f.untilGiven ? `${f.value} (only until ${dayjs(f.trueUntil).format('D MMMM YYYY')})` : f.value;
       const facts = await this._businessFactRepository.list(orgId, ['suggested', 'confirmed', 'turned-down', 'replaced']);
