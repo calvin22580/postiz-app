@@ -27,9 +27,8 @@ import {
   planBrief,
   TRUTH,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.prompts';
-import { checkMonth, MonthChecked, MonthSpend, NOT_CHECKED } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
+import { checkMonth, MonthChecked, MonthSpend, NOT_CHECKED, priced } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
-import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { timer } from '@gitroom/helpers/utils/timer';
 
 const BETA = 'managed-agents-2026-04-01';
@@ -190,10 +189,19 @@ export interface ManagedMonthOptions {
 
 type SessionEvent = Anthropic.Beta.Sessions.BetaManagedAgentsSessionEvent;
 
+// What one month has at Anthropic while it is being written.
+interface OpenMonth {
+  uploads: string[];
+  // the one on its way there
+  upload?: Promise<string>;
+  session?: Promise<{ id: string }>;
+}
+
 export class ManagedMonthMaker implements MonthMaker {
   readonly name = 'managed' as const;
   private _logger = new Logger(ManagedMonthMaker.name);
-  private _open: { session?: Promise<{ id: string }>; uploads: string[]; stopped?: boolean } | null = null;
+  private _open = new Set<OpenMonth>();
+  private _stopped = false;
 
   constructor(
     private _options: ManagedMonthOptions,
@@ -205,7 +213,7 @@ export class ManagedMonthMaker implements MonthMaker {
     const { agentId, environmentId, checkScript, budgetUsd, iterations = 3, onEvents, onResult, keepSession } = this._options;
     const started = Date.now();
     const spend: MonthSpend = { usages: [], checkUsages: [] };
-    const uploads: string[] = [];
+    const open: OpenMonth = { uploads: [] };
     let sessionId = '';
     let raw: unknown = null;
     let unread = false;
@@ -213,11 +221,18 @@ export class ManagedMonthMaker implements MonthMaker {
     let extraCostUsd = 0;
     const failed = (message: string) => new MonthMakerError(message, spend.usages, spend.checkUsages, extraCostUsd, NOT_WRITTEN);
     try {
-      this._open = { uploads };
+      this._open.add(open);
+      const goOn = () => {
+        if (this._stopped) throw new MonthMakerError('Stopped before the session was made.', [], [], 0, NOT_WRITTEN);
+      };
       const mount = async (name: string, content: string) => {
-        const { id } = await this._client.beta.files.upload({ file: await toFile(Buffer.from(content), name) });
-        uploads.push(id);
-        return { type: 'file' as const, file_id: id, mount_path: `/${name}` };
+        const file = await toFile(Buffer.from(content), name);
+        goOn();
+        open.upload = this._client.beta.files.upload({ file }).then(({ id }) => {
+          open.uploads.push(id);
+          return id;
+        });
+        return { type: 'file' as const, file_id: await open.upload, mount_path: `/${name}` };
       };
       const resources = [
         await mount('brief.md', `${businessBlock(input)}${channelsBlock(input)}\n\n${planBrief(input)}\n`),
@@ -227,8 +242,8 @@ export class ManagedMonthMaker implements MonthMaker {
         ),
         await mount('check.cjs', checkScript),
       ];
-      if (this._open.stopped) throw new MonthMakerError('Stopped before the session was made.', [], [], 0, NOT_WRITTEN);
-      this._open.session = this.create({
+      goOn();
+      open.session = this.create({
         agent: agentId,
         environment_id: environmentId,
         title: TITLE,
@@ -243,13 +258,14 @@ export class ManagedMonthMaker implements MonthMaker {
           },
         ],
       });
-      sessionId = (await this._open.session).id;
+      sessionId = (await open.session).id;
       this._logger.log(`Session ${sessionId} started`);
       ended = (await this.finished(sessionId)) || 'it took too long and was stopped';
     } catch (e) {
-      if (!(e instanceof Anthropic.AnthropicError)) throw e;
+      // once there is a session, what it wrote is read whatever went wrong
+      if (!(e instanceof Anthropic.AnthropicError) && !sessionId) throw e;
       const status = (e instanceof Anthropic.APIError && e.status) || 'network';
-      this._logger.error(`Managed month failed (${status}): ${e.message}`);
+      this._logger.error(`Managed month failed (${status}): ${(e as Error).message}`);
       ended = `The AI service returned an error (${status}). Please try again.`;
     } finally {
       // whatever happened, the session is stopped, what it wrote and what it
@@ -270,8 +286,8 @@ export class ManagedMonthMaker implements MonthMaker {
         extraCostUsd = cost.extraCostUsd;
         ended = [ended, `graded: ${cost.grades || 'no'}`].filter(Boolean).join('; ');
       }
-      if (!keepSession && !unread) await this.forget(sessionId, uploads);
-      this._open = null;
+      if (!keepSession && !unread) await this.forget(sessionId, open.uploads);
+      this._open.delete(open);
     }
     if (!raw) throw failed(`There is no month: ${ended}`);
 
@@ -288,7 +304,7 @@ export class ManagedMonthMaker implements MonthMaker {
     }
     const dropped = monthProblems(month, input).filter((p) => p.hard);
     const gone = new Set(dropped.map((p) => p.key));
-    month = withOutside(withoutPieces(month, gone), found.outside.filter((o) => !gone.has(o.key)));
+    month = withOutside(withoutPieces(month, gone, input), found.outside.filter((o) => !gone.has(o.key)));
     if (!month.ideas.length) throw failed('Nothing in this month could be used. Please try again.');
     this._logger.log(`Session ${sessionId}: ${ended}`);
     return {
@@ -305,19 +321,21 @@ export class ManagedMonthMaker implements MonthMaker {
     };
   }
 
-  // For whoever has to stop halfway: ends the session and deletes it, so that
+  // For whoever has to stop halfway: ends every session and deletes it, so that
   // it doesn't go on spending or keep the business's facts. One that is only
-  // just being made is waited for, because it would start all the same.
+  // just being made is waited for, because it would start all the same, and so
+  // is a file on its way there. It writes no other month after that.
   async abandon() {
-    if (!this._open) return;
-    this._open.stopped = true;
-    const { session, uploads } = this._open;
-    const sessionId = await Promise.resolve(session).then((s) => s?.id || '', (e: Error) => {
-      this._logger.error(e.message);
-      return '';
-    });
-    if (sessionId) await this.stop(sessionId);
-    await this.forget(sessionId, uploads);
+    this._stopped = true;
+    for (const { upload, session, uploads } of [...this._open]) {
+      await Promise.resolve(upload).catch((e: Error) => this._logger.error(e.message));
+      const sessionId = await Promise.resolve(session).then((s) => s?.id || '', (e: Error) => {
+        this._logger.error(e.message);
+        return '';
+      });
+      if (sessionId) await this.stop(sessionId);
+      await this.forget(sessionId, uploads);
+    }
   }
 
   // Asked once only: a second try after a lost reply would start, and pay for,
@@ -353,7 +371,7 @@ export class ManagedMonthMaker implements MonthMaker {
         const last = (await this.events(sessionId)).filter((e) => e.type === 'session.status_idle').pop();
         if (last) return last.stop_reason.type;
       } catch (e) {
-        if (!(e instanceof Anthropic.AnthropicError) || ++misses === MAX_MISSES) throw e;
+        if (++misses === MAX_MISSES) throw e;
       }
     }
     return '';
@@ -400,7 +418,7 @@ export class ManagedMonthMaker implements MonthMaker {
           cacheWriteTokens: used.cache_creation_input_tokens || 0,
         });
       }
-      const tokens = usages.reduce((sum, u) => sum + (costUsd(u.model, u) || 0), 0);
+      const tokens = usages.reduce((sum, u) => sum + priced(u.model, u), 0);
       // one that is still running may yet spend the rest of its budget
       const total = Math.max(Number(usage.list_cost?.amount || 0) / 100, stopped ? 0 : this._options.budgetUsd);
       return {

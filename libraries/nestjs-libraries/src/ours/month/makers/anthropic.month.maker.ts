@@ -23,7 +23,7 @@ import {
   pieceKey,
   VIDEO_KEY,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
-import { doubtsLeft, MonthProblem, monthProblems, readMonth, undrawn, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { doubtsLeft, MonthProblem, monthProblems, MonthRules, readMonth, undrawn, usableThen, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { artPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import {
   monthCheckModel,
@@ -139,7 +139,7 @@ export interface MonthDrawing {
 type Begun = ReturnType<AnthropicMonthMaker['begin']>;
 
 // The month with the editor's new wording in place, and the keys it changed.
-export const applyChanges = (month: Month, changes?: Change[]) => {
+export const applyChanges = (month: Month, changes: Change[] | undefined, rules: MonthRules) => {
   const byKey = new Map((changes || []).map((c) => [c.key, c]));
   const changed = new Set<string>();
   const take = (key: string) => {
@@ -151,14 +151,21 @@ export const applyChanges = (month: Month, changes?: Change[]) => {
     const picture = idea.format === 'picture' && take(pieceKey(idea, PICTURE_KEY));
     const video = idea.format === 'video' && take(pieceKey(idea, VIDEO_KEY));
     const cards = picture || video;
+    const reworded = idea.format === 'text' && idea.platforms.some((p) => byKey.get(pieceKey(idea, p))?.text?.trim());
+    const usable = usableThen(idea, idea.factIds, rules);
+    // a post that is left alone goes on leaning on the facts its idea had
+    const had = reworded ? idea.factIds : cards?.factIds ? usable : [];
     return {
       ...idea,
-      factIds: cards?.factIds || idea.factIds,
+      factIds: cards?.factIds || (reworded ? usable : idea.factIds),
       picture: picture?.cards?.[0] || idea.picture,
       scenes: video?.cards?.length ? video.cards : idea.scenes,
-      posts: idea.posts.map((p) => {
-        const change = take(pieceKey(idea, p.platform));
-        return change?.text?.trim() ? { ...p, text: change.text.trim(), factIds: change.factIds || p.factIds } : p;
+      // for every channel it goes to: the editor may write one that is missing
+      posts: idea.platforms.flatMap((platform) => {
+        const post = idea.posts.find((p) => p.platform === platform);
+        const change = take(pieceKey(idea, platform));
+        if (change?.text?.trim()) return [{ platform, text: change.text.trim(), factIds: change.factIds || post?.factIds || [] }];
+        return post ? [{ ...post, factIds: [...new Set([...post.factIds, ...had])] }] : [];
       }),
     };
   });
@@ -271,7 +278,7 @@ export class AnthropicMonthMaker implements MonthMaker {
               `<problems_found>\n${problemLines(problems) || '- none'}\n</problems_found>\n\n${instruction}`,
             editSchema
           );
-          const applied = applyChanges(month, answer?.changes);
+          const applied = applyChanges(month, answer?.changes, input);
           month = readMonth(applied.month, input);
           return applied.changed;
         },
@@ -294,7 +301,7 @@ export class AnthropicMonthMaker implements MonthMaker {
 
     const dropped = monthProblems(month, input).filter((p) => p.hard);
     const gone = new Set(dropped.map((p) => p.key));
-    month = withOutside(withoutPieces(month, gone), outside.filter((o) => !gone.has(o.key)));
+    month = withOutside(withoutPieces(month, gone, input), outside.filter((o) => !gone.has(o.key)));
     if (!month.ideas.length) {
       throw new MonthMakerError('Nothing in this month could be used. Please try again.', spend.usages, spend.checkUsages);
     }
