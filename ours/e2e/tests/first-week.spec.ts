@@ -61,9 +61,9 @@ const publicSignUp = async (orgId: string) => {
   );
 };
 
-// The trial as Autumn reports it, `days` into its 14.
+// The trial as Autumn reports it, `days` into its 7.
 const startTrial = (orgId: string, days = 0) => {
-  const ends = new Date(Date.now() + (14 - days) * DAY);
+  const ends = new Date(Date.now() + (7 - days) * DAY);
   return query(
     `update ours_autumn_customer set "planId" = 'standard', status = 'trialing', "trialEndsAt" = $2, "periodEnd" = $2
      where "organizationId" = $1`, [orgId, ends]

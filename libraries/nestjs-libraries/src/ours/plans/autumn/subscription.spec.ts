@@ -16,14 +16,14 @@ const calls = () => request.mock.calls.map(([url, options]) => ({
 }));
 const now = Date.UTC(2026, 11, 20, 12);
 const today = '20/12/2026';
-const withTrial = '20/12/2026 03/01/2027';
+const withTrial = '20/12/2026 27/12/2026';
 const day = 86_400_000;
 const org = 'org-1';
 
 function standard(overrides: Record<string, unknown> = {}) {
   return {
     plan_id: 'standard', status: 'active', add_on: false, scope: 'customer', past_due: false, canceled_at: null, started_at: now,
-    trial_ends_at: now + 14 * day, current_period_end: now + 14 * day, ...overrides,
+    trial_ends_at: now + 7 * day, current_period_end: now + 7 * day, ...overrides,
   };
 }
 const paid = () => standard({ trial_ends_at: null, current_period_end: now + 30 * day });
@@ -125,7 +125,7 @@ describe('Autumn client: billing pages', () => {
       // a card up front, nothing today, Standard charged when the trial ends
       { method: 'billing.attach', body: {
         customer_id: org, plan_id: 'standard', redirect_mode: 'if_required', success_url: 'https://a.test/plan',
-        customize: { free_trial: { duration_length: 14, duration_type: 'day', card_required: true, on_end: 'bill' } },
+        customize: { free_trial: { duration_length: 7, duration_type: 'day', card_required: true, on_end: 'bill' } },
         checkout_session_params: { allow_promotion_codes: false, adaptive_pricing: { enabled: false } },
       } },
       { method: 'billing.open_customer_portal', body: { customer_id: org, return_url: 'https://a.test/plan' } },
@@ -160,7 +160,7 @@ describe('AutumnSubscription.overview', () => {
     const view = await subscription.overview(org, true);
     expect(view).toMatchObject({
       organizationId: org, mode: 'autumn', status: 'trialing', current: true, testPayments: true,
-      trialEndsAt: '2027-01-03', trialUsed: true, channels: 5,
+      trialEndsAt: '2026-12-27', trialUsed: true, channels: 5,
       price: { minor: STANDARD_OFFER.minor, currency: 'GBP' }, card: { brand: 'visa', last4: '4242' },
       paysWith: 'card:visa:4242', salesOpen: true, trialOffer: null, trialCharges: true,
     });
@@ -255,7 +255,7 @@ describe('AutumnSubscription changes', () => {
     expect(repository.claimTrial).toHaveBeenCalledWith(org, trialFingerprint('jo@bakery.test'));
     expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.attach']);
     expect(calls()[1].body.customize.free_trial).toEqual({
-      duration_length: 14, duration_type: 'day', card_required: true, on_end: 'bill',
+      duration_length: 7, duration_type: 'day', card_required: true, on_end: 'bill',
     });
   });
 
@@ -287,7 +287,7 @@ describe('AutumnSubscription changes', () => {
       request.mockReset().mockResolvedValue(reply(body));
       return (await r.subscription.overview(org, true)).trialOffer;
     };
-    expect(await offer(service(), customer())).toBe(14);
+    expect(await offer(service(), customer())).toBe(7);
     expect(await offer(service(), customer([], used))).toBeNull();
     expect(await offer(service(), customer([paid()]))).toBeNull();
     const taken = service();
@@ -666,17 +666,17 @@ describe('AutumnSubscription changes', () => {
     expect((await subscription.start(org, true, null, true, 'GB', fresh.agreement!.dates)).redirect).toBe('https://checkout.stripe.com/c/1');
   });
 
-  // the clocks go forward on 28/03/2027, so 14 days on is past midnight an hour early
+  // the clocks go forward on 28/03/2027, so 7 days on is past midnight an hour early
   it('also starts nothing when only the first payment’s date has moved', async () => {
     const { subscription } = service();
     request.mockImplementation(async (url) => reply(String(url).endsWith('billing.attach')
       ? { customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' } : customer()));
-    vi.setSystemTime(Date.UTC(2027, 2, 20, 12));
+    vi.setSystemTime(Date.UTC(2027, 2, 21, 12));
     const shown = (await subscription.overview(org, true)).agreement!.dates;
-    expect(shown).toBe('20/03/2027 03/04/2027');
-    vi.setSystemTime(Date.UTC(2027, 2, 20, 23, 30));
+    expect(shown).toBe('21/03/2027 28/03/2027');
+    vi.setSystemTime(Date.UTC(2027, 2, 21, 23, 30));
     await expect(subscription.start(org, true, null, true, 'GB', shown)).rejects.toMatchObject({ status: 409 });
-    expect((await subscription.start(org, true, null, true, 'GB', '20/03/2027 04/04/2027')).redirect).toBe('https://checkout.stripe.com/c/1');
+    expect((await subscription.start(org, true, null, true, 'GB', '21/03/2027 29/03/2027')).redirect).toBe('https://checkout.stripe.com/c/1');
   });
 
   // OURS (2026-12-23)
@@ -716,8 +716,8 @@ describe('AutumnSubscription changes', () => {
     const { subscription } = service();
     request.mockImplementation(async () => reply(customer()));
     const trial = await subscription.overview(org, true);
-    expect(trial).toMatchObject({ status: 'none', trialOffer: 14 });
-    expect(trial.agreement?.key.join(' ')).toContain('your first payment of £29 is taken on 03/01/2027');
+    expect(trial).toMatchObject({ status: 'none', trialOffer: 7 });
+    expect(trial.agreement?.key.join(' ')).toContain('your first payment of £29 is taken on 27/12/2026');
     request.mockImplementation(async () => reply(customer([], { trials_used: [{ plan_id: 'standard', customer_id: org }] })));
     expect((await subscription.overview(org, true)).agreement?.key.join(' ')).toContain('is taken today (20/12/2026)');
     // nothing to agree to: a team member, sales closed, or a plan already running
