@@ -4,7 +4,7 @@
 // "Your photos". AI only makes the setting: what they sell stays exactly as
 // they photographed it, and their words are drawn by us, so changing them
 // later is free. An advert's own screen shows it as posts will.
-import { FC, useEffect, useRef, useState } from 'react';
+import { FC, ReactNode, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { PrimarySmallButton, SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
 import { usePhotoImage } from '@gitroom/frontend/ours/graphics/graphics.hooks';
@@ -185,7 +185,7 @@ export const PhotoAdvertForm: FC<{
         {options.demo
           ? 'Demo mode: no AI photo service is connected, so an advert shows your whole photo on a plain background, made without AI.'
           : 'AI only cuts out what you’re selling and makes the setting around it. Those adverts are labelled “made with AI” on Facebook and Instagram.'}{' '}
-        Nothing is posted until you approve the post.
+        Nothing is posted until you say so.
       </p>
     </div>
   );
@@ -221,8 +221,13 @@ export const PhotoAdvertCard: FC<React.ComponentProps<typeof PhotoAdvertForm>> =
 
 // An advert's own screen: the finished picture, its words, and another look.
 export const AdvertDetail: FC<
-  Omit<React.ComponentProps<typeof PhotoAdvertForm>, 'options'> & { options: PhotosOn['adverts'] }
-> = ({ photo, options, words, brandColour, ...props }) => {
+  Omit<React.ComponentProps<typeof PhotoAdvertForm>, 'options'> & {
+    options: PhotosOn['adverts'];
+    // what to do with the finished advert, under its picture
+    children?: ReactNode;
+    onUnsaved?: (unsaved: boolean) => void;
+  }
+> = ({ photo, options, words, brandColour, children, onUnsaved, ...props }) => {
   const making = photo.edit?.status === 'EDITING';
   const ready = photo.useEdited;
   const { data: image, error } = usePhotoImage(photo.id, ready ? photo.version : null);
@@ -278,8 +283,16 @@ export const AdvertDetail: FC<
           {photo.edit.error}
         </Notice>
       )}
+      {children}
       {words && (
-        <PhotoWordsForm photo={photo} options={words} brandColour={brandColour} busy={props.busy} send={props.send} />
+        <PhotoWordsForm
+          photo={photo}
+          options={words}
+          brandColour={brandColour}
+          busy={props.busy}
+          send={props.send}
+          onUnsaved={onUnsaved}
+        />
       )}
       {options && (
         <PhotoAdvertCard {...props} photo={photo} options={options} words={words} brandColour={brandColour} />

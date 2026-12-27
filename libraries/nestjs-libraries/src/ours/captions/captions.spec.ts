@@ -482,6 +482,7 @@ const makeService = () => {
     summary: vi.fn(async (): Promise<any> => null),
     summaries: vi.fn(async (): Promise<any[]> => []),
     photoForPost: vi.fn(async (): Promise<any> => null),
+    saveCopy: vi.fn(async () => ({ id: 'media-1', path: 'http://localhost:4200/uploads/2030/01/01/abc.png' })),
   };
   const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never, photos as never);
   return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory, photos };
@@ -1065,12 +1066,14 @@ describe('CaptionService photos (photo touch-ups)', () => {
     const { service, repo, posts, graphics, photos } = makeService();
     repo.getDraft.mockResolvedValue(draft());
     photos.summary.mockResolvedValue({ id: 'p1', version: 5 });
-    photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 5 });
+    const photo = { jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 5 };
+    photos.photoForPost.mockResolvedValueOnce(photo);
     await service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, undefined, 5);
 
     expect(photos.photoForPost).toHaveBeenCalledWith('org-1', 'p1');
     expect(graphics.render).not.toHaveBeenCalled();
-    expect(graphics.saveToMediaLibrary).toHaveBeenCalledWith('org-1', Buffer.from('jpeg'), 'image/jpeg');
+    expect(photos.saveCopy).toHaveBeenCalledWith('org-1', 'p1', photo);
+    expect(graphics.saveToMediaLibrary).not.toHaveBeenCalled();
     const [, body] = posts.createPost.mock.calls[0] as unknown as [string, any];
     expect(body.posts[0].settings).toEqual({ __type: 'sandbox', made_with_ai: true });
     expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', 'http://localhost:4200/uploads/2030/01/01/abc.png', true, true);

@@ -70,7 +70,9 @@ export const BrandKitPanel: FC<{
   onSaved?: () => unknown;
   onBusy?: (busy: boolean) => void;
   locked?: boolean;
-}> = ({ onSaved, onBusy, locked = false }) => {
+  // what the colour and logo are for, where that isn't the weekly posts
+  about?: string;
+}> = ({ onSaved, onBusy, locked = false, about = 'Use your colour and logo on post graphics.' }) => {
   const { data: kit, error, mutate } = useBrandKit();
   const fetch = useFetch();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -182,7 +184,7 @@ export const BrandKitPanel: FC<{
   return (
     <WeekOption testId="brand-kit" title="Your graphics" message={message}>
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        Use your colour and logo on post graphics.
+        {about}
         {!kit.chosen && ' Pick your brand colour to replace the neutral grey.'}
       </p>
       <div className="flex flex-wrap items-end gap-x-[32px] gap-y-[16px]">

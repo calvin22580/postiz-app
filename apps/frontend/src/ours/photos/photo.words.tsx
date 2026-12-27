@@ -2,7 +2,7 @@
 // OURS: "Words on your photo" (photo touch-ups). The owner's own words and,
 // if they like, their logo, drawn over one of their photos by us: no AI, no
 // cost, and exactly as they typed them. Shown as posts would show it.
-import { FC, useState } from 'react';
+import { FC, useEffect, useState } from 'react';
 import { PrimarySmallButton } from '@gitroom/frontend/ours/captions/caption.card';
 import { usePhotoImage } from '@gitroom/frontend/ours/graphics/graphics.hooks';
 import { fieldClass, LogoField, WordsFields } from '@gitroom/frontend/ours/photos/photo.ui';
@@ -14,7 +14,9 @@ export const PhotoWordsForm: FC<{
   brandColour: string;
   busy: boolean;
   send: SendPhoto;
-}> = ({ photo, options, brandColour, busy, send }) => {
+  // whether what's typed here isn't on the photo yet
+  onUnsaved?: (unsaved: boolean) => void;
+}> = ({ photo, options, brandColour, busy, send, onUnsaved }) => {
   const [text, setText] = useState(photo.words?.text || '');
   const [line, setLine] = useState(photo.words?.line || '');
   const [place, setPlace] = useState<PhotoWords['place']>(photo.words?.place || options.places[0].key);
@@ -33,6 +35,12 @@ export const PhotoWordsForm: FC<{
     saved.place === place &&
     saved.style === style &&
     saved.logo === withLogo;
+  const empty = !(text.trim() || line.trim() || withLogo);
+  const unsaved = saved ? !unchanged : !empty;
+  useEffect(() => {
+    onUnsaved?.(unsaved);
+    return () => onUnsaved?.(false);
+  }, [unsaved]);
 
   const save = (words: PhotoWords) =>
     send(
@@ -118,7 +126,7 @@ export const PhotoWordsForm: FC<{
           <div className="flex flex-wrap items-center gap-[12px]">
             <PrimarySmallButton
               onClick={() => save({ text: text.trim(), line: line.trim(), place, style, logo: withLogo })}
-              disabled={busy || unchanged || !(text.trim() || line.trim() || withLogo)}
+              disabled={busy || unchanged || empty}
               testId="photo-words-save"
             >
               {photo.advert ? 'Update advert' : saved ? 'Update photo' : 'Put on photo'}

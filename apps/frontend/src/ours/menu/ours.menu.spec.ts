@@ -22,7 +22,7 @@ vi.mock('@gitroom/frontend/ours/connector/connector.hooks', () => ({
   useConnectorStatus: () => ({ data: { on: true } }),
 }));
 
-const features = vi.hoisted(() => ({ value: undefined as { weeklyPosts: boolean } | undefined, error: undefined as Error | undefined }));
+const features = vi.hoisted(() => ({ value: undefined as { weeklyPosts: boolean; photos?: boolean } | undefined, error: undefined as Error | undefined }));
 vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
   usePlanFeatures: () => ({ data: features.value, error: features.error }),
 }));
@@ -55,6 +55,7 @@ it('labels our menu entries short enough for the rail, once each', () => {
 it.each([
   ['/business-profile', 'Business profile'],
   ['/plan', 'Plan and usage'],
+  ['/photos', 'Photos'],
   ['/captions', 'Weekly posts'],
   ['/results', 'What worked'],
   ['/connect-claude', 'AI assistants'],
@@ -80,6 +81,19 @@ it.each([
     state.path = path;
     render(createElement(Title));
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(title);
+    cleanup();
+  }
+});
+
+it('shows Photos on every plan, once they are known to be switched on', () => {
+  features.value = { weeklyPosts: false, photos: true };
+  render(createElement(TopMenu));
+  expect(screen.getAllByRole('link').map((link) => link.textContent).slice(3, 5)).toEqual(['Business', 'Photos']);
+  cleanup();
+  for (const [value, error] of [[{ weeklyPosts: true, photos: false }, undefined], [undefined, new Error('down')]] as const) {
+    Object.assign(features, { value, error });
+    render(createElement(TopMenu));
+    expect(screen.queryByText('Photos')).toBeNull();
     cleanup();
   }
 });

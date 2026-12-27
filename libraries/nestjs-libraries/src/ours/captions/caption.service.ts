@@ -725,12 +725,14 @@ export class CaptionService {
         throw new Error('the profile or brand kit changed after the version was checked');
       }
       if (picture) {
-        const media = await this._graphicService.saveToMediaLibrary(orgId, picture.image, picture.mime);
+        const media = picture.photo
+          ? await this._photoService.saveCopy(orgId, draft.photoId!, picture.photo)
+          : await this._graphicService.saveToMediaLibrary(orgId, picture.image, picture.mime);
         image.push(media);
         graphicPath = media.path;
         mediaId = media.id;
         madeWithAi = picture.madeWithAi;
-        photoAttached = picture.photo;
+        photoAttached = !!picture.photo;
       }
       const body = await this._postsService.mapTypeToPost(
         {
@@ -1156,7 +1158,7 @@ export class CaptionService {
       if (photoVersion !== undefined && photo.version !== photoVersion) {
         throw changedSinceSeen(PHOTO_CHANGED);
       }
-      return { image: photo.jpeg, mime: 'image/jpeg', madeWithAi: photo.madeWithAi, drawnFrom: null, photo: true };
+      return { image: photo.jpeg, mime: 'image/jpeg', madeWithAi: photo.madeWithAi, drawnFrom: null, photo };
     }
     if (photoVersion !== undefined && photoVersion !== null) {
       // the owner saw a photo that this post no longer carries (taken off, or
@@ -1165,7 +1167,7 @@ export class CaptionService {
     }
     const graphic = await this.renderDraftGraphic(orgId, draft);
     return graphic
-      ? { image: graphic.png, mime: 'image/png', madeWithAi: false, drawnFrom: graphic.drawnFrom, photo: false }
+      ? { image: graphic.png, mime: 'image/png', madeWithAi: false, drawnFrom: graphic.drawnFrom, photo: null }
       : null;
   }
 

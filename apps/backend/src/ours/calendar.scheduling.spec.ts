@@ -77,6 +77,8 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   let serial = 0;
   // Committed Calendar save keys (no rollback: only committed saves add one).
   const receipts: { organizationId: string; integrationId: string; saveId: string }[] = [];
+  // Pictures in the media library that AI had a part in (ours/photos).
+  const madeWithAi = new Set<string>();
   // Posts a run is sending now (post.send.ts).
   const sends: { rootId: string; state: string }[] = [];
   const member = {
@@ -160,6 +162,10 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     tagsPosts: { deleteMany: vi.fn() },
     comments: { findMany: async (): Promise<never[]> => [] },
     oursPostSend: { findMany: async ({ where }: any) => sends.filter((row) => where.rootId.in.includes(row.rootId)) },
+    oursPhotoCopy: { findMany: async ({ where }: any) => {
+      expect(where).toMatchObject({ organizationId: org.id, madeWithAi: true });
+      return where.mediaId.in.filter((id: string) => madeWithAi.has(id)).map((mediaId: string) => ({ mediaId }));
+    } },
     oursCalendarSave: {
       create: async ({ data }: any) => (receipts.push(data), { id: 'receipt-' + receipts.length }),
       findMany: async ({ where }: any) => receipts.filter((row) => row.organizationId === where.organizationId &&
@@ -206,7 +212,7 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     await guard.canActivate(new ExecutionContextHost([request], PostsController, controller.changeDate));
     return controller.changeDate(org, id, when, action, calendarCard && { calendarCard });
   };
-  return { access, member, save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, off, removed, sends, used: () => used };
+  return { access, member, save, move, controller, plans, plan, posts, workflow, refund, usage, rows, onWrite, beforeSave, off, removed, sends, madeWithAi, used: () => used };
 }
 
 describe('signed-in calendar scheduling', () => {
@@ -222,6 +228,24 @@ describe('signed-in calendar scheduling', () => {
     expect(app.usage.updateMany).not.toHaveBeenCalled();
     expect(app.onWrite).not.toHaveBeenCalled();
     expect(app.workflow).not.toHaveBeenCalled();
+  });
+
+  it('asks for the “made with AI” label on every channel’s post with one of our AI-made pictures', async () => {
+    const app = setup();
+    app.madeWithAi.add('advert');
+    const saved = vi.spyOn(app.posts, 'createPost');
+    const withPictures = (integration: string, settings: object, ...images: string[][]) => {
+      const post = channel(undefined, integration, ...images.slice(1).map(() => undefined as string));
+      return { ...post, settings, value: post.value.map((part, i) => ({
+        ...part, image: images[i].map((id) => ({ id, path: `https://media.invalid/${id}.jpg` })) as never[],
+      })) };
+    };
+    await app.save(body('schedule',
+      // the owner unticked it, and it's in a comment
+      withPictures('a', { made_with_ai: false }, ['own'], ['own', 'advert']),
+      withPictures('b', {}, ['own']), withPictures('c', { made_with_ai: true }, ['own']), channel(undefined, 'd')));
+    const settings = saved.mock.calls[0][1].posts.map((post) => (post.settings as { made_with_ai?: boolean }).made_with_ai);
+    expect(settings).toEqual([true, undefined, true, undefined]);
   });
 
   it('refuses to edit or move a post while it is being sent, and uses no allowance', async () => {

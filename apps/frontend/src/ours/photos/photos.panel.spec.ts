@@ -14,7 +14,7 @@ vi.mock('@gitroom/frontend/ours/photos/photos.hooks', async (importOriginal) => 
 }));
 vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({ usePhotoImage: () => ({ data: undefined, error: undefined }) }));
 
-import { PhotosPanel } from './photos.panel';
+import { PhotosPanel, type UsePhotoInPost } from './photos.panel';
 
 afterEach(cleanup);
 
@@ -46,6 +46,7 @@ const overview = {
       edit: null,
       editsLeft: 5,
       useEdited: false,
+      canPost: true,
       words: null,
       version: 1,
     },
@@ -80,4 +81,71 @@ it('shows nothing when the first read fails, or touch-ups are off', () => {
     expect(render(panel()).container.innerHTML).toBe('');
     cleanup();
   }
+});
+
+// The Photos screen: a photo opens in the post editor
+const use = (over: Partial<UsePhotoInPost> = {}): UsePhotoInPost => ({ open: vi.fn(async () => null), busy: false, noChannels: false, ...over });
+const open = (props: UsePhotoInPost, data = overview, weeklyPosts = false) => {
+  photos.value = { data, mutate: vi.fn() };
+  render(createElement(PhotosPanel, { use: props, weeklyPosts }));
+  fireEvent.click(screen.getByTestId('photo-tile'));
+};
+const useButton = () => screen.getByTestId<HTMLButtonElement>('photo-use-button');
+const on = overview as Extract<PhotosOverview, { on: true }>;
+
+it('opens the photo in a post, and says why when it can’t', async () => {
+  const props = use();
+  open(props);
+  fireEvent.click(useButton());
+  expect(props.open).toHaveBeenCalledWith(on.photos[0]);
+  cleanup();
+
+  open(use({ open: vi.fn(async () => ({ message: 'This photo changed after you opened it. Check it, then try again.', reload: true })) }));
+  fireEvent.click(useButton());
+  expect(await screen.findByText('This photo changed after you opened it. Check it, then try again.')).toBeTruthy();
+  expect(photos.value.mutate).toHaveBeenCalledTimes(1);
+});
+
+it('waits for typed words to be saved, and for a channel to post to', () => {
+  open(use());
+  expect(useButton().disabled).toBe(false);
+  fireEvent.change(words(), { target: { value: 'Open on Sundays' } });
+  expect(useButton().disabled).toBe(true);
+  expect(screen.getByTestId('photo-use').textContent).toContain('aren’t on the picture yet');
+  fireEvent.change(words(), { target: { value: '' } });
+  expect(useButton().disabled).toBe(false);
+  cleanup();
+
+  open(use({ noChannels: true }));
+  expect(useButton().disabled).toBe(true);
+  expect(screen.getByText('Add a channel in your calendar').getAttribute('href')).toBe('/launches');
+});
+
+it('shows no touch-ups on a plan without them, and no use for an unfinished advert', () => {
+  const none = { ...on, allowance: { used: 0, limit: 0, resetsOn: null as string | null } };
+  open(use(), none);
+  for (const id of ['photos-allowance', 'photo-edit-kind', 'photo-edited']) expect(screen.queryByTestId(id)).toBeNull();
+  expect(screen.getByTestId('photo-original')).toBeTruthy();
+  cleanup();
+
+  open(use(), { ...none, photos: [{ ...on.photos[0], canPost: false }] });
+  expect(screen.queryByTestId('photo-use')).toBeNull();
+  cleanup();
+
+  // on the weekly posts screen each post has its own photo picker
+  photos.value = { data: overview, mutate: vi.fn() };
+  render(panel());
+  fireEvent.click(screen.getByTestId('photo-tile'));
+  expect(screen.queryByTestId('photo-use')).toBeNull();
+  expect(screen.getByTestId('photo-edit-kind')).toBeTruthy();
+});
+
+it('says so when the open photo was deleted somewhere else', () => {
+  photos.value = { data: overview, mutate: vi.fn() };
+  const { rerender } = render(createElement(PhotosPanel, { use: use() }));
+  fireEvent.click(screen.getByTestId('photo-tile'));
+  expect(screen.queryByTestId('photo-gone')).toBeNull();
+  photos.value = { data: { ...on, photos: [] }, mutate: vi.fn() };
+  rerender(createElement(PhotosPanel, { use: use() }));
+  expect(screen.getByTestId('photo-gone')).toBeTruthy();
 });

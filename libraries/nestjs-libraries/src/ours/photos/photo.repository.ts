@@ -60,7 +60,9 @@ const notEditing: Prisma.OursPhotoWhereInput = {
 export class PhotoRepository {
   constructor(
     private _photo: PrismaRepository<'oursPhoto'>,
-    private _draft: PrismaRepository<'oursCaptionDraft'>
+    private _draft: PrismaRepository<'oursCaptionDraft'>,
+    private _copy: PrismaRepository<'oursPhotoCopy'>,
+    private _media: PrismaRepository<'media'>
   ) {}
 
   // newest first
@@ -272,6 +274,27 @@ export class PhotoRepository {
     return this._draft.model.oursCaptionDraft.updateMany({
       where: { organizationId: orgId, photoId, status: { not: OursCaptionStatus.APPROVED } },
       data: { photoId: null },
+    });
+  }
+
+  // The picture in the media library that is this photo as it looks now, if
+  // the owner has used it before and hasn't deleted it there.
+  async copyOf(orgId: string, photoId: string, photoVersion: string) {
+    const copies = await this._copy.model.oursPhotoCopy.findMany({
+      where: { organizationId: orgId, photoId, photoVersion },
+      select: { mediaId: true },
+    });
+    if (!copies.length) return null;
+    return this._media.model.media.findFirst({
+      where: { organizationId: orgId, id: { in: copies.map((copy) => copy.mediaId) }, deletedAt: null },
+      select: { id: true, path: true },
+    });
+  }
+
+  recordCopy(orgId: string, copy: { mediaId: string; photoId: string; photoVersion: string; madeWithAi: boolean }) {
+    return this._copy.model.oursPhotoCopy.create({
+      data: { organizationId: orgId, ...copy },
+      select: { id: true },
     });
   }
 }

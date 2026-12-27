@@ -52,6 +52,8 @@ export const useOursFirstMenu = (
   // when it can't be read they show, and the pages explain.
   const { data: features, error } = usePlanFeatures(useUser()?.orgId);
   const hide = features ? !features.weeklyPosts : !error;
+  // "Photos" is on every plan, and shows once it is known to be switched on
+  const photos = !!features?.photos;
   return [
     ...headerTitles(t),
     ...(firstWeek?.on && firstWeek.active
@@ -99,6 +101,28 @@ export const useOursFirstMenu = (
         </svg>
       ),
       path: '/business-profile',
+    },
+    {
+      name: t('ours_photos', 'Photos'),
+      icon: (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="21"
+          height="21"
+          viewBox="0 0 24 24"
+          fill="none"
+        >
+          <path
+            d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1ZM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ),
+      path: '/photos',
+      hide: !photos,
     },
     {
       name: t('ours_weekly_posts', 'Weekly posts'),

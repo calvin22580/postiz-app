@@ -1,13 +1,15 @@
 'use client';
-// OURS: "Your photos" on the weekly posts screen (photo touch-ups). The owner
-// adds their own photos, can ask for one touch-up at a time (from a list, or
-// in their own words), sees it next to the original and chooses which version
-// their posts get, with words and a logo on it if they like. A photo can also
-// be turned into an advert, which joins the photos. Each post below
-// can then use one of these photos instead of its graphic. Hidden unless
-// photo touch-ups are switched on.
+// OURS: "Your photos" on the weekly posts and Photos screens (photo
+// touch-ups). The owner adds their own photos, can ask for one touch-up at a
+// time (from a list, or in their own words), sees it next to the original and
+// chooses which version their posts get, with words and a logo on it if they
+// like. A photo can also be turned into an advert, which joins the photos. On
+// the weekly posts screen each post below can then use one of these photos
+// instead of its graphic; on the Photos screen one opens in the post editor.
+// Hidden unless photo touch-ups are switched on.
 import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
@@ -35,6 +37,27 @@ const readAsDataUrl = (file: File) =>
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
+
+// On the Photos screen: opens a photo in the post editor. Answers with why it
+// couldn't, and whether the photos should be read again.
+export interface UsePhotoInPost {
+  open: (photo: Photo) => Promise<{ message: string; reload: boolean } | null>;
+  busy: boolean;
+  // a post needs a channel to go to
+  noChannels: boolean;
+}
+
+// what the owner can do with their photos, on their plan
+export const aboutPhotos = (data: PhotosOn) =>
+  [
+    'Use your own photos in your posts.',
+    data.allowance.limit > 0 &&
+      'You can ask for a touch-up: we only ever improve the photo you took, we never make one up.',
+    data.adverts &&
+      'You can also turn a photo of something you sell into an advert, where only the setting around it is made for you.',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
 // for screen readers, which can't see that it is still being made
 const tileState = (p: Photo) => {
@@ -179,13 +202,49 @@ const Version: FC<{
   </figure>
 );
 
+const UseInPost: FC<{
+  photo: Photo;
+  use: UsePhotoInPost;
+  onUse: () => void;
+  // words typed but not on the photo yet
+  unsaved: boolean;
+  busy: boolean;
+}> = ({ photo, use, onUse, unsaved, busy }) => (
+  <div className="flex flex-wrap items-center gap-[12px]" data-testid="photo-use">
+    <PrimarySmallButton onClick={onUse} disabled={busy || use.busy || use.noChannels || unsaved} testId="photo-use-button">
+      {use.busy ? 'Opening…' : 'Use in a post'}
+    </PrimarySmallButton>
+    <span className="min-w-0 flex-1 basis-[220px] text-[13px] leading-[1.5] text-textItemBlur">
+      {use.noChannels ? (
+        <>
+          A post needs somewhere to go.{' '}
+          <Link href="/launches" className="underline">
+            Add a channel in your calendar
+          </Link>{' '}
+          first.
+        </>
+      ) : unsaved ? (
+        photo.words ? (
+          'You’ve changed the words. Save them below first, or take them off.'
+        ) : (
+          'The words you’ve typed aren’t on the picture yet. Save them below first, or clear them.'
+        )
+      ) : (
+        'Opens the post editor with this picture in it.'
+      )}
+    </span>
+  </div>
+);
+
 const PhotoDetail: FC<{
   photo: Photo;
   data: PhotosOn;
+  use?: UsePhotoInPost;
+  weeklyPosts: boolean;
   onChanged: (next?: PhotosOverview) => void;
   // an advert made from this photo has joined the photos
   onAdvert: (next: PhotosOverview) => void;
-}> = ({ photo, data, onChanged, onAdvert }) => {
+}> = ({ photo, data, use, weeklyPosts, onChanged, onAdvert }) => {
   const fetch = useFetch();
   const [kind, setKind] = useState<string>(photo.edit?.kind || data.kinds[0].key);
   const [note, setNote] = useState('');
@@ -197,7 +256,10 @@ const PhotoDetail: FC<{
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unsaved, setUnsaved] = useState(false);
   const editing = photo.edit?.status === 'EDITING';
+  // a plan without touch-ups isn't shown any
+  const touchUps = data.allowance.limit > 0;
   // "Ask for a change" may have been switched off since it was last used
   const chosen = data.kinds.find((k) => k.key === kind) || data.kinds[0];
   const allowanceUsed = data.allowance.used >= data.allowance.limit;
@@ -239,7 +301,7 @@ const PhotoDetail: FC<{
       'We couldn’t start the touch-up. Please try again.'
     );
 
-  const use = (version: 'edited' | 'original') =>
+  const choose = (version: 'edited' | 'original') =>
     send(
       `/ours/photos/${photo.id}/version`,
       { method: 'PUT', body: JSON.stringify({ version }) },
@@ -248,6 +310,18 @@ const PhotoDetail: FC<{
 
   const remove = () =>
     send(`/ours/photos/${photo.id}`, { method: 'DELETE' }, 'We couldn’t delete this photo. Please try again.');
+
+  const openInPost = async () => {
+    setError(null);
+    const refused = await use?.open(photo);
+    if (!refused) return;
+    setError(refused.message);
+    if (refused.reload) onChanged();
+  };
+  // an advert that has never been finished can't go on a post
+  const useInPost = use && photo.canPost && (
+    <UseInPost photo={photo} use={use} onUse={openInPost} unsaved={unsaved} busy={busy} />
+  );
 
   const advert = {
     photo,
@@ -265,30 +339,32 @@ const PhotoDetail: FC<{
         <Version
           title="Your photo"
           src={photo.originalPath}
-          used={!photo.useEdited}
-          onUse={photo.edit?.path ? () => use('original') : undefined}
+          used={!photo.useEdited && (touchUps || !!photo.edit)}
+          onUse={photo.edit?.path ? () => choose('original') : undefined}
           busy={busy}
           testId="photo-original"
         />
-        <Version
-          title="Touched up"
-          src={photo.edit?.path || null}
-          badge={photo.edit?.path ? `${photo.edit.pathLabel}. ${editedLabel(photo.edit.demo)}` : undefined}
-          used={photo.useEdited}
-          onUse={() => use('edited')}
-          busy={busy}
-          testId="photo-edited"
-        >
-          {editing ? (
-            <div className="flex flex-col items-center gap-[8px] px-[16px] text-center" aria-live="polite" data-testid="photo-editing">
-              <span className="h-[10px] w-[10px] rounded-full bg-btnPrimary animate-pulse" />
-              <span className="text-[14px]">Touching up your photo</span>
-              <span className="text-[13px] text-textItemBlur">This usually takes under a minute.</span>
-            </div>
-          ) : (
-            <span className="px-[16px] text-center text-[13px] text-textItemBlur">No touch-up yet</span>
-          )}
-        </Version>
+        {(touchUps || photo.edit) && (
+          <Version
+            title="Touched up"
+            src={photo.edit?.path || null}
+            badge={photo.edit?.path ? `${photo.edit.pathLabel}. ${editedLabel(photo.edit.demo)}` : undefined}
+            used={photo.useEdited}
+            onUse={() => choose('edited')}
+            busy={busy}
+            testId="photo-edited"
+          >
+            {editing ? (
+              <div className="flex flex-col items-center gap-[8px] px-[16px] text-center" aria-live="polite" data-testid="photo-editing">
+                <span className="h-[10px] w-[10px] rounded-full bg-btnPrimary animate-pulse" />
+                <span className="text-[14px]">Touching up your photo</span>
+                <span className="text-[13px] text-textItemBlur">This usually takes under a minute.</span>
+              </div>
+            ) : (
+              <span className="px-[16px] text-center text-[13px] text-textItemBlur">No touch-up yet</span>
+            )}
+          </Version>
+        )}
       </div>
 
       {editing && photo.edit?.path && (
@@ -300,150 +376,167 @@ const PhotoDetail: FC<{
         </Notice>
       )}
 
-      <div className="flex flex-col gap-[12px] rounded-[12px] bg-newBgColorInner p-[16px]">
-        <div className="flex flex-wrap items-end gap-[12px]">
-          <label className="flex flex-col gap-[6px]">
-            <span className="text-[13px] text-textItemBlur">Touch-up</span>
-            <select
-              value={chosen.key}
-              disabled={editing || busy}
-              onChange={(e) => {
-                setKind(e.target.value);
-                setNote('');
-              }}
-              data-testid="photo-edit-kind"
-              className="h-[38px] min-w-[220px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px]"
-            >
-              {data.kinds.map((k) => (
-                <option key={k.key} value={k.key}>
-                  {k.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          {chosen.key === 'ask' && photo.edit?.path && (
+      {useInPost}
+
+      {touchUps && (
+        <div className="flex flex-col gap-[12px] rounded-[12px] bg-newBgColorInner p-[16px]">
+          <div className="flex flex-wrap items-end gap-[12px]">
             <label className="flex flex-col gap-[6px]">
-              <span className="text-[13px] text-textItemBlur">Start from</span>
+              <span className="text-[13px] text-textItemBlur">Touch-up</span>
               <select
-                value={startFrom}
+                value={chosen.key}
                 disabled={editing || busy}
-                onChange={(e) => setFrom(e.target.value as 'original' | 'edited')}
-                data-testid="photo-edit-from"
-                className="h-[38px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px]"
+                onChange={(e) => {
+                  setKind(e.target.value);
+                  setNote('');
+                }}
+                data-testid="photo-edit-kind"
+                className="h-[38px] min-w-[220px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px]"
               >
-                <option value="edited">The touched-up photo</option>
-                <option value="original">Your photo</option>
+                {data.kinds.map((k) => (
+                  <option key={k.key} value={k.key}>
+                    {k.label}
+                  </option>
+                ))}
               </select>
             </label>
-          )}
-          {chosen.key === 'ask' && (
-            <div className="flex basis-full flex-col gap-[8px]">
+            {chosen.key === 'ask' && photo.edit?.path && (
               <label className="flex flex-col gap-[6px]">
-                <span className="text-[13px] text-textItemBlur">What would you like changed?</span>
-                <textarea
-                  rows={2}
-                  value={note}
-                  maxLength={data.askNoteMax}
+                <span className="text-[13px] text-textItemBlur">Start from</span>
+                <select
+                  value={startFrom}
                   disabled={editing || busy}
+                  onChange={(e) => setFrom(e.target.value as 'original' | 'edited')}
+                  data-testid="photo-edit-from"
+                  className="h-[38px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px]"
+                >
+                  <option value="edited">The touched-up photo</option>
+                  <option value="original">Your photo</option>
+                </select>
+              </label>
+            )}
+            {chosen.key === 'ask' && (
+              <div className="flex basis-full flex-col gap-[8px]">
+                <label className="flex flex-col gap-[6px]">
+                  <span className="text-[13px] text-textItemBlur">What would you like changed?</span>
+                  <textarea
+                    rows={2}
+                    value={note}
+                    maxLength={data.askNoteMax}
+                    disabled={editing || busy}
+                    onChange={(e) => setNote(e.target.value)}
+                    data-testid="photo-ask-note"
+                    className="rounded-[8px] border border-newBorder bg-newBgColor px-[10px] py-[8px] text-[14px] leading-[1.5]"
+                  />
+                </label>
+                <div className="flex flex-wrap items-center gap-[6px]">
+                  <span className="text-[13px] text-textItemBlur">For example:</span>
+                  {data.askExamples.map((example) => (
+                    <button
+                      key={example}
+                      type="button"
+                      disabled={editing || busy}
+                      onClick={() => setNote(example)}
+                      data-testid="photo-ask-example"
+                      className="rounded-full border border-newBorder bg-newBgColor px-[10px] py-[3px] text-[13px] disabled:opacity-60"
+                    >
+                      {example}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {chosen.key === 'remove' && (
+              <label className="flex min-w-[220px] flex-1 flex-col gap-[6px]">
+                <span className="text-[13px] text-textItemBlur">What should we remove?</span>
+                <input
+                  type="text"
+                  value={note}
+                  maxLength={data.removeNoteMax}
                   onChange={(e) => setNote(e.target.value)}
-                  data-testid="photo-ask-note"
-                  className="rounded-[8px] border border-newBorder bg-newBgColor px-[10px] py-[8px] text-[14px] leading-[1.5]"
+                  placeholder="the bin by the door"
+                  data-testid="photo-edit-note"
+                  className="h-[38px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px]"
                 />
               </label>
-              <div className="flex flex-wrap items-center gap-[6px]">
-                <span className="text-[13px] text-textItemBlur">For example:</span>
-                {data.askExamples.map((example) => (
-                  <button
-                    key={example}
-                    type="button"
-                    disabled={editing || busy}
-                    onClick={() => setNote(example)}
-                    data-testid="photo-ask-example"
-                    className="rounded-full border border-newBorder bg-newBgColor px-[10px] py-[3px] text-[13px] disabled:opacity-60"
-                  >
-                    {example}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {chosen.key === 'remove' && (
-            <label className="flex min-w-[220px] flex-1 flex-col gap-[6px]">
-              <span className="text-[13px] text-textItemBlur">What should we remove?</span>
-              <input
-                type="text"
-                value={note}
-                maxLength={data.removeNoteMax}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder="the bin by the door"
-                data-testid="photo-edit-note"
-                className="h-[38px] rounded-[8px] border border-newBorder bg-newBgColor px-[10px] text-[14px]"
-              />
-            </label>
-          )}
-          {chosen.key === 'background' && (
-            <fieldset className="flex flex-col gap-[6px]">
-              <legend className="text-[13px] text-textItemBlur">Background</legend>
-              <div className="flex h-[38px] items-center gap-[16px] text-[14px]">
-                <label className="flex items-center gap-[6px]">
-                  <input
-                    type="radio"
-                    name={`bg-${photo.id}`}
-                    checked={background === 'white'}
-                    onChange={() => setBackground('white')}
-                    className="accent-btnPrimary"
-                  />
-                  <span className="h-[16px] w-[16px] rounded-[4px] border border-newBorder bg-white" aria-hidden="true" />
-                  White
-                </label>
-                <label className="flex items-center gap-[6px]">
-                  <input
-                    type="radio"
-                    name={`bg-${photo.id}`}
-                    checked={background === 'brand'}
-                    onChange={() => setBackground('brand')}
-                    className="accent-btnPrimary"
-                    data-testid="photo-edit-brand-bg"
-                  />
-                  <span className="h-[16px] w-[16px] rounded-[4px] border border-newBorder" style={{ background: data.brandColour }} aria-hidden="true" />
-                  Your brand colour
-                </label>
-              </div>
-            </fieldset>
-          )}
-          <PrimarySmallButton
-            onClick={touchUp}
-            disabled={editing || busy || photo.editsLeft === 0 || allowanceUsed || (takesNote && !note.trim())}
-            testId="photo-edit-button"
-          >
-            {editing ? 'Touching up…' : photo.edit ? 'Touch up again' : 'Touch up'}
-          </PrimarySmallButton>
+            )}
+            {chosen.key === 'background' && (
+              <fieldset className="flex flex-col gap-[6px]">
+                <legend className="text-[13px] text-textItemBlur">Background</legend>
+                <div className="flex h-[38px] items-center gap-[16px] text-[14px]">
+                  <label className="flex items-center gap-[6px]">
+                    <input
+                      type="radio"
+                      name={`bg-${photo.id}`}
+                      checked={background === 'white'}
+                      onChange={() => setBackground('white')}
+                      className="accent-btnPrimary"
+                    />
+                    <span className="h-[16px] w-[16px] rounded-[4px] border border-newBorder bg-white" aria-hidden="true" />
+                    White
+                  </label>
+                  <label className="flex items-center gap-[6px]">
+                    <input
+                      type="radio"
+                      name={`bg-${photo.id}`}
+                      checked={background === 'brand'}
+                      onChange={() => setBackground('brand')}
+                      className="accent-btnPrimary"
+                      data-testid="photo-edit-brand-bg"
+                    />
+                    <span className="h-[16px] w-[16px] rounded-[4px] border border-newBorder" style={{ background: data.brandColour }} aria-hidden="true" />
+                    Your brand colour
+                  </label>
+                </div>
+              </fieldset>
+            )}
+            <PrimarySmallButton
+              onClick={touchUp}
+              disabled={editing || busy || photo.editsLeft === 0 || allowanceUsed || (takesNote && !note.trim())}
+              testId="photo-edit-button"
+            >
+              {editing ? 'Touching up…' : photo.edit ? 'Touch up again' : 'Touch up'}
+            </PrimarySmallButton>
+          </div>
+          <p className="text-[13px] leading-[1.6] text-textItemBlur">
+            {chosen.hint}{' '}
+            {photo.editsLeft === 0
+              ? 'This photo has had all its touch-ups. Upload it again to start afresh.'
+              : `${photo.editsLeft} ${photo.editsLeft === 1 ? 'touch-up' : 'touch-ups'} left for this photo.`}
+          </p>
+          <p className="text-[13px] leading-[1.6] text-textItemBlur" data-testid="photo-ai-note">
+            {data.demo
+              ? 'Demo touch-ups use no AI, so they aren’t labelled “made with AI”.'
+              : 'A touched-up photo is labelled “made with AI” on Facebook and Instagram, and Google adds an invisible SynthID watermark to it.'}{' '}
+            Nothing is posted until you say so.
+          </p>
         </div>
-        <p className="text-[13px] leading-[1.6] text-textItemBlur">
-          {chosen.hint}{' '}
-          {photo.editsLeft === 0
-            ? 'This photo has had all its touch-ups. Upload it again to start afresh.'
-            : `${photo.editsLeft} ${photo.editsLeft === 1 ? 'touch-up' : 'touch-ups'} left for this photo.`}
-        </p>
-        <p className="text-[13px] leading-[1.6] text-textItemBlur" data-testid="photo-ai-note">
-          {data.demo
-            ? 'Demo touch-ups use no AI, so they aren’t labelled “made with AI”.'
-            : 'A touched-up photo is labelled “made with AI” on Facebook and Instagram, and Google adds an invisible SynthID watermark to it.'}{' '}
-          Nothing is posted until you approve the post.
-        </p>
-      </div>
+      )}
 
       {data.adverts && <PhotoAdvertCard {...advert} options={data.adverts} onStarted={onAdvert} />}
 
       {data.words && (
-        <PhotoWordsForm photo={photo} options={data.words} brandColour={data.brandColour} busy={busy} send={send} />
+        <PhotoWordsForm
+          photo={photo}
+          options={data.words}
+          brandColour={data.brandColour}
+          busy={busy}
+          send={send}
+          onUnsaved={setUnsaved}
+        />
       )}
     </>
   );
 
   return (
     <div className="flex flex-col gap-[16px] border-t border-newBorder pt-[16px]" data-testid="photo-detail">
-      {photo.advert ? <AdvertDetail {...advert} options={data.adverts} /> : versions}
+      {photo.advert ? (
+        <AdvertDetail {...advert} options={data.adverts} onUnsaved={setUnsaved}>
+          {useInPost}
+        </AdvertDetail>
+      ) : (
+        versions
+      )}
 
       {error && (
         <div role="alert" className="text-[14px]" data-testid="photo-error">
@@ -455,7 +548,9 @@ const PhotoDetail: FC<{
         {confirmDelete ? (
           <>
             <span className="text-[14px]">
-              Delete this {photo.advert ? 'advert' : 'photo'}? Posts waiting for approval go back to their graphic.
+              Delete this {photo.advert ? 'advert' : 'photo'}?
+              {use && ' Posts in your calendar keep their own copy.'}
+              {weeklyPosts && ` ${use ? 'Weekly posts' : 'Posts'} waiting for approval go back to their graphic.`}
               {photo.advert && photo.edit?.status === 'EDITING' && ' It’s still being made, so its credits may not come back.'}
             </span>
             <SecondaryButton onClick={remove} disabled={busy} testId="photo-delete-confirm">
@@ -475,8 +570,14 @@ const PhotoDetail: FC<{
   );
 };
 
-// onChanged: the weekly posts reload, as after a change on one post
-export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChanged }) => {
+// onChanged: the weekly posts reload, as after a change on one post.
+// use: on the Photos screen, which says what the photos are for itself.
+// weeklyPosts: posts we write can use these photos.
+export const PhotosPanel: FC<{ onChanged?: () => Promise<unknown>; use?: UsePhotoInPost; weeklyPosts?: boolean }> = ({
+  onChanged,
+  use,
+  weeklyPosts = true,
+}) => {
   const { data, error, mutate } = usePhotos();
   const user = useUser();
   const orgId = typeof user?.orgId === 'string' ? user.orgId : '';
@@ -490,7 +591,7 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
   const fingerprint = data?.on ? data.photos.map((p) => `${p.id}:${p.version}`).join(',') : '';
   useEffect(() => {
     if (previous.current && previous.current !== fingerprint) {
-      onChanged().catch((): undefined => undefined);
+      onChanged?.().catch((): undefined => undefined);
     }
     previous.current = fingerprint;
   }, [fingerprint]);
@@ -522,6 +623,7 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
   if (!data?.on) return null;
 
   const selected = data.photos.find((p) => p.id === selectedId) || null;
+  const touchUps = data.allowance.limit > 0;
   const changed = (next?: PhotosOverview) => {
     // a change answered for another business is never kept as this one's:
     // reading the photos again shows the switch
@@ -529,6 +631,8 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
       void mutate();
       return;
     }
+    // the owner deleted it themselves
+    if (next.on && !next.photos.some((p) => p.id === selectedId)) setSelectedId(null);
     mutate(next, { revalidate: false });
   };
 
@@ -540,17 +644,14 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
       <div className="flex flex-wrap items-start justify-between gap-[12px]">
         <div className="flex max-w-[620px] flex-col gap-[4px]">
           <h2 className="text-[17px] font-[600]">Your photos</h2>
-          <p className="text-[14px] leading-[1.6] text-textItemBlur">
-            Use your own photos in your posts. You can ask for a touch-up: we only ever improve the photo you took,
-            we never make one up.
-            {data.adverts &&
-              ' You can also turn a photo of something you sell into an advert, where only the setting around it is made for you.'}
-          </p>
+          {!use && <p className="text-[14px] leading-[1.6] text-textItemBlur">{aboutPhotos(data)}</p>}
         </div>
-        <span className="text-[13px] text-textItemBlur" data-testid="photos-allowance">
-          {data.allowance.used} of {data.allowance.limit} touch-ups used{' '}
-          {data.allowance.resetsOn ? 'this month' : 'in your free trial'}
-        </span>
+        {touchUps && (
+          <span className="text-[13px] text-textItemBlur" data-testid="photos-allowance">
+            {data.allowance.used} of {data.allowance.limit} touch-ups used{' '}
+            {data.allowance.resetsOn ? 'this month' : 'in your free trial'}
+          </span>
+        )}
       </div>
 
       {/* Only once photo touch-ups are known to be on: switched off, or before
@@ -565,7 +666,7 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
         </div>
       )}
 
-      {data.demo && (
+      {data.demo && touchUps && (
         <Notice tone="demo" testId="photos-demo-notice">
           Demo mode: no AI photo service is connected, so touch-ups are simple adjustments made without AI, and{' '}
           {data.kinds.some((k) => k.key === 'ask')
@@ -605,7 +706,8 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
         </div>
       ) : (
         <p className="text-[14px] leading-[1.6]" data-testid="photos-empty">
-          No photos yet. Add one of your work, your premises or your team, then choose it for any post below.
+          No photos yet. Add one of your work, your premises or your team, then{' '}
+          {use ? 'use it in a post.' : 'choose it for any post below.'}
         </p>
       )}
 
@@ -620,11 +722,20 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
         />
       )}
 
+      {/* deleted in another tab, or by someone else in the business */}
+      {selectedId && !selected && (
+        <Notice role="alert" testId="photo-gone">
+          That photo isn’t here any more, so it was probably deleted.
+        </Notice>
+      )}
+
       {selected && (
         <PhotoDetail
           key={selected.id}
           photo={selected}
           data={data}
+          use={use}
+          weeklyPosts={weeklyPosts}
           onChanged={changed}
           onAdvert={(next) => {
             // show the new advert being made

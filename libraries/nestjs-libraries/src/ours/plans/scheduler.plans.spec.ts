@@ -309,8 +309,9 @@ it('requires the verified interval before enabling local Stripe Standard', () =>
 
 // OURS (2026-12-23): what the menu and our screens may offer
 it('says which plans cover weekly posts and website reads, without starting a trial or moving a workspace', async () => {
-  const both = { weeklyPosts: true, websiteReads: true };
-  const neither = { weeklyPosts: false, websiteReads: false };
+  vi.stubEnv('OURS_PHOTO_EDITS', undefined);
+  const both = { weeklyPosts: true, websiteReads: true, photos: false };
+  const neither = { weeklyPosts: false, websiteReads: false, photos: false };
   const at = (plan: string | null, { signups = {}, copy = null as object | null, importable = false } = {}) => {
     // only reads: anything else current() may call would throw here
     const repo = { getPlan: async () => plan && { plan }, getUsage: async () => signups };
@@ -335,6 +336,13 @@ it('says which plans cover weekly posts and website reads, without starting a tr
   expect(await at('growth')).toEqual(neither);
   vi.stubEnv('OURS_SCHEDULER_AUTUMN_ORG_ID', 'another');
   expect(await at('growth')).toEqual(both);
+
+  // the Photos screen, on every plan once photo touch-ups are switched on
+  vi.stubEnv('OURS_PHOTO_EDITS', 'true');
+  expect(await at('growth')).toEqual({ ...both, photos: true });
+  expect(await at('growth', { copy: {} })).toEqual({ ...neither, photos: true });
+  vi.stubEnv('OURS_SCHEDULER_AUTUMN_ORG_ID', 'org');
+  expect(await at('growth')).toEqual({ ...neither, photos: true });
 });
 
 it('uses the plan bought while the free trial was being started', async () => {
