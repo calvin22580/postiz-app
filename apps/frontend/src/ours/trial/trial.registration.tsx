@@ -17,7 +17,7 @@ import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { TrialEarlyAccess } from './trial.early.access';
-import { clearLegacyReturn, keepTrialReturn, useAuthReturnLink } from '../sign-in/auth.return';
+import { takeTrialReturn, keepTrialReturn, useAuthReturnLink } from '../sign-in/auth.return';
 import { planPath } from '../sign-in/checkout.return';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
@@ -390,7 +390,7 @@ export function TrialRegistration({ takesCard = false, source, plan }: {
       { email: email.toLowerCase(), password: newPassword, provider: 'LOCAL', providerToken: '' },
       async (response) => response.ok
     ).catch(() => false);
-    if (!signedIn) clearLegacyReturn();
+    if (!signedIn) takeTrialReturn();
     return signedIn;
   }
 
@@ -445,6 +445,7 @@ export function TrialRegistration({ takesCard = false, source, plan }: {
         clearPrivacyStorage();
         if (takesCard && (await signIn(requestedEmail, password))) {
           leaving = true;
+          setPassword(''); // Back can bring this page back as it was left
           return;
         }
         if (!mountedRef.current) return;

@@ -21,6 +21,7 @@ import TrialPage, { generateMetadata } from '@gitroom/frontend/app/(app)/auth/tr
 import TrialNotFound from '@gitroom/frontend/app/(app)/auth/trial/not-found';
 import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { TrialRegistration } from './trial.registration';
+import { takeTrialReturn } from '../sign-in/auth.return';
 import { trialPlan, trialSource, trialTakesCard } from './trial.sign.up';
 import {
   classifyTrialCompleteResponse,
@@ -719,13 +720,18 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
 
   // OURS (2026-12-27): no second sign-in with the password they have just typed
   it('signs a new account in and leaves for the plan they chose, without the last screen', async () => {
-    const setItem = vi.fn();
-    vi.stubGlobal('localStorage', { getItem: () => null, setItem, removeItem: vi.fn() });
+    const local = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: local, removeItem: vi.fn() });
+    let next: string | null = null;
     render(createElement(TrialRegistration, { takesCard: true, plan: { id: 'team_year', name: 'Team', interval: 'year' } }));
     mock.fetch
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sent: true }) })
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ login: true }) });
+      .mockImplementationOnce(async () => {
+        // the layout reads this as the answer arrives
+        next = takeTrialReturn();
+        return { ok: true, status: 200, json: async () => ({ login: true }) };
+      });
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'Owner@Example.Invalid' } });
     await act(async () => {
       screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
@@ -740,8 +746,9 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(JSON.parse(init.body)).toEqual({
       email: 'owner@example.invalid', password: 'a-long-test-password', provider: 'LOCAL', providerToken: '',
     });
-    // where the layout goes next, and nothing else is kept
-    expect(setItem.mock.calls).toEqual([['returnUrl', new URL('/plan?choose=team_year', window.location.origin).href]]);
+    expect(next).toBe(window.location.origin + '/plan?choose=team_year');
+    expect(local).not.toHaveBeenCalled();
+    expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
     // still on the form, busy, until the page has gone
     expect(screen.queryByTestId('trial-created')).toBeNull();
     expect((screen.getByRole('button', { name: 'Creating your account…' }) as HTMLButtonElement).disabled).toBe(true);

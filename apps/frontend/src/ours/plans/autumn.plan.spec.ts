@@ -250,6 +250,8 @@ describe('Autumn plan screen', () => {
     expect(await heading({ trialOffer: 7 })).toBe('Start your 7-day free trial');
     expect(await heading({ trialOffer: 7 }, 'checkout=success')).toBe('Almost ready');
     expect(await heading({ status: 'setting-up' })).toBe('Almost ready');
+    // never an invitation to start in a country we can't sell to
+    expect(await heading({ trialOffer: 7, country: 'DE', closedCountries: ['DE'] })).toBe('No plan');
     expect(await heading({ trialOffer: null })).toBe('No plan');
     expect(await heading({ trialOffer: 7, canManage: false })).toBe('No plan');
     expect(await heading({ trialOffer: 7, salesOpen: false })).toBe('No plan');

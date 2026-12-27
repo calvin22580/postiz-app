@@ -222,9 +222,10 @@ const CurrentPlan: FC<{
   onRefused: () => void;
   // back from paying, still waiting for the plan to show it
   confirming: boolean;
+  unconfirmed: boolean;
   // the plan they pressed on our website, picked for them until they pick another
   choose: string | null;
-}> = ({ data, onChanged, onRefused, confirming, choose }) => {
+}> = ({ data, onChanged, onRefused, confirming, unconfirmed, choose }) => {
   const { busy, message, about, run, running } = useAction(data, onChanged, onRefused);
   const { status, ending, card, trialEndsAt, periodEnd, refundUntil, refundBy } = data;
   const can = data.canManage && data.current;
@@ -310,7 +311,7 @@ const CurrentPlan: FC<{
     if (ok) await run('cancel', false);
   };
 
-  const starting = status === 'none' && canStart && data.trialOffer !== null && !confirming;
+  const starting = status === 'none' && canStart && data.trialOffer !== null && !closed && !unconfirmed;
   const noPlan = refundBy || status === 'none' || status === 'unavailable' || status === 'setting-up';
 
   return (
@@ -622,6 +623,7 @@ export const AutumnPlanScreen: FC<{
           <CurrentPlan
             data={data}
             confirming={confirming}
+            unconfirmed={returned === 'success'}
             choose={choose}
             onChanged={(next) => mutate(next, { revalidate: false })}
             onRefused={() => mutate()}

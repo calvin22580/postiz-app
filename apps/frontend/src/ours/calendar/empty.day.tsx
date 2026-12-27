@@ -9,9 +9,10 @@ import { useAddProvider } from '@gitroom/frontend/components/launches/add.provid
 
 export const EmptyDay: FC = () => {
   const t = useT();
-  const { integrations } = useCalendar();
+  const { integrations, loading } = useCalendar();
   const addChannel = useAddProvider();
   const none = !integrations.length;
+  if (loading && !none) return null; // its posts may be on their way
   return (
     <div
       className="flex flex-1 flex-col items-center justify-center gap-[8px] px-[16px] py-[32px] text-center"
@@ -20,7 +21,7 @@ export const EmptyDay: FC = () => {
       <h2 className="text-[18px] font-[600] leading-[1.35]">
         {none
           ? t('ours_empty_day_title', 'Connect your first channel')
-          : t('ours_empty_day_no_posts', 'Nothing planned for this day')}
+          : t('ours_empty_day_no_posts', 'No posts to show for this day')}
       </h2>
       <p className="max-w-[300px] text-[14px] leading-[1.5] text-textItemBlur">
         {none

@@ -7,6 +7,7 @@ import { isCheckoutReturn } from './checkout.return'; // OURS (2026-12-18): fixe
 import { draftHandle } from '../connector/draft.link';
 
 const key = 'kanosena.authReturn';
+const afterTrial = 'kanosena.afterTrial';
 const lifetime = 30 * 60_000;
 
 function destination(value: string | null, inheritedHash = '') {
@@ -46,7 +47,7 @@ function savedReturn(url: URL) {
   }
 }
 
-export function clearLegacyReturn() {
+function clearLegacyReturn() {
   try {
     localStorage.removeItem('returnUrl');
   } catch {
@@ -109,15 +110,25 @@ export function useAuthReturnLink(path: '/auth' | '/auth/login') {
   return id ? path + '?resume=' + encodeURIComponent(id) : path;
 }
 
-// OURS (2026-12-27): a new account is signed in on the trial page itself, and
-// away from /auth/login upstream reads where to go next from localStorage. An
-// unfinished return (AI assistants, a connect link) comes before `path`.
+// OURS (2026-12-27): a new account is signed in on the trial page itself, so
+// this says where it goes next, in this tab only. An unfinished return (AI
+// assistants, a connect link) comes before `path`.
 export function keepTrialReturn(path: string) {
   try {
     const target = savedReturn(new URL(window.location.href)) || destination(path);
-    if (target) localStorage.setItem('returnUrl', target);
+    if (target) sessionStorage.setItem(afterTrial, target);
   } catch {
     // Storage may be blocked. A new owner is then sent to the plan page.
+  }
+}
+
+export function takeTrialReturn() {
+  try {
+    const target = destination(sessionStorage.getItem(afterTrial));
+    sessionStorage.removeItem(afterTrial);
+    return target;
+  } catch {
+    return null;
   }
 }
 
