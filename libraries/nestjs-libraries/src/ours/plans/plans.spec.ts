@@ -387,6 +387,8 @@ describe('PlanService', () => {
     for (const metric of AI_METRICS) {
       await expect(service.claim('org-1', metric)).rejects.toThrow('fair-use limit for AI writing');
     }
+    await expect(service.assertWithinFairUse('org-1')).rejects.toThrow('fair-use limit for AI writing');
+    await expect(makeService({ plan: active('starter'), spent: 7.99 }).service.assertWithinFairUse('org-1')).resolves.toBeUndefined();
     await expect(service.claim('org-1', 'postsScheduled')).resolves.toMatchObject({ metric: 'postsScheduled' });
   });
 

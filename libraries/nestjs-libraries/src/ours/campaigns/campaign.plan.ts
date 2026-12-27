@@ -63,6 +63,16 @@ export type CampaignFact = Omit<CaptionFact, 'field'> & {
 // is left out: nothing runs for longer than two months.
 export const dayInWords = (date: string) => dayjs(date).format('dddd D MMMM');
 
+// What the owner is told when they can't have another one yet.
+export const campaignsUsedMessage = (limit: number, trial: boolean) => {
+  const many = `${limit} ${limit === 1 ? 'campaign' : 'campaigns'}`;
+  return trial
+    ? limit
+      ? `Your free trial comes with ${many}. You can have more once your paid plan starts.`
+      : 'You can have campaigns written once your paid plan starts.'
+    : `You’ve had ${many} in the last 30 days, which is as many as we can write for now.`;
+};
+
 // What a business's own prices are in: pounds, unless OURS_DEFAULT_CURRENCY
 // says otherwise (as OURS_DEFAULT_TIMEZONE does for times).
 export const campaignCurrency = () => process.env.OURS_DEFAULT_CURRENCY || 'GBP';
