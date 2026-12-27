@@ -36,7 +36,7 @@ UK reach figures: Ofcom Online Nation 2025 (share of UK online adults each month
 
 **Update (21/12/2026):** "shown on the live site" is not the same as "offered to new customers". A workspace made by public sign-up can connect only the channels listed in `publicChannels` (`libraries/nestjs-libraries/src/ours/trial-channels/trial.channel.service.ts`): Facebook, Instagram, Tumblr, Discord, Bluesky, WordPress and Listmonk (the last three since 21/12/2026). So each channel needs two switches: out of `HIDDEN_PROVIDERS`, and into `publicChannels`. Telegram, X, Threads, TikTok and LinkedIn Page have only the first. X stays out of the second on purpose, because each post costs us money.
 
-**Update (26/12/2026):** Telegram is now in `publicChannels` too, with our own connect code (`ours/telegram/telegram.provider.ts`): an administrator connects a group, and customers can connect at the same time. X, Threads, TikTok and LinkedIn Page still have only the first switch.
+**Update (26/12/2026):** Telegram is now in `publicChannels` too, with our own connect code (`ours/telegram/telegram.provider.ts`): an administrator connects a group, and customers can connect at the same time. The same file tells an owner while scheduling when Telegram would refuse a post: over 1,024 characters with a picture or video, a picture over 5 MB or a video over 20 MB. X, Threads, TikTok and LinkedIn Page still have only the first switch.
 
 ### Can't work, or not safe for customers
 

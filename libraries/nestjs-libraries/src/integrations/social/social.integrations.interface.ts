@@ -233,7 +233,8 @@ export interface SocialProvider
   checkValidity(
     posts: Array<{ path: string; thumbnail?: string; alt?: string }[]>,
     settings: any,
-    additionalSettings: any[]
+    additionalSettings: any[],
+    value?: { content?: string }[] // OURS (2026-12-27): the words that go with each entry's media
   ): Promise<string | true>;
   checkPostStatus(
     accessToken: string,
