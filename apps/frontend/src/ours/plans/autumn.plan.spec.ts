@@ -472,8 +472,13 @@ describe('Autumn plan screen', () => {
       expect(text(await screen.findByTestId('plan-start')), search).toBe(`Start free trial, then pay ${start}`);
       cleanup();
     }
-    // and they can still pick another
+    // their price from the start, while the account is still being set up
     session.search = 'choose=pro_year';
+    request.mockResolvedValueOnce(reply(plan({ ...none, status: 'setting-up', offers })));
+    mount();
+    expect(text(await screen.findByTestId('plan-current'))).toContain('Pro lets you schedule your own posts in Calendar, with up to 30 connected channels.£470 a year');
+    cleanup();
+    // and they can still pick another
     request.mockResolvedValueOnce(reply(plan({ ...none, trialUsed: false, trialOffer: 7, offers })));
     mount();
     fireEvent.click(await screen.findByTestId('plan-offer-standard_year'));

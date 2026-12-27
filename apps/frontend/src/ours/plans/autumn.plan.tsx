@@ -236,7 +236,7 @@ const CurrentPlan: FC<{
     setPicked(id);
     if (id) window.history.replaceState(window.history.state, '', planPath(id));
   };
-  const offer = status === 'none' ? data.offers.find(({ id }) => id === picked) ?? data.offers[0] : undefined;
+  const offer = status === 'none' || status === 'setting-up' ? data.offers.find(({ id }) => id === picked) ?? data.offers[0] : undefined;
   const name = offer?.name ?? data.planName ?? 'Standard';
   const agreement = offer ? offer.agreement : data.agreement;
   const { interval } = offer ?? data;
