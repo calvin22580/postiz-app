@@ -73,7 +73,7 @@ Upstream's `POST /auth/forgot` emails a reset link to any local account, activat
 
 1. Takes same-origin JSON from the app only, with no query data and no fields beyond the app's own: `email` and `provider` for the reset, `email` for the resend. Anything else is refused with 400, uncounted.
 2. Leaves an address upstream's validation would refuse (checked exactly as sent, untrimmed) to upstream's 400, uncounted.
-3. Answers 503 if the email setup is not ready (as for step one) or the mail server cannot be reached, then counts the request against the route's own limits (below), before upstream reads any account: 429 when full, 503 without Redis.
+3. Answers 503 if the email setup is not ready (as for step one) or the mail server cannot be reached (once it has been since the app started), then counts the request against the route's own limits (below), before upstream reads any account: 429 when full, 503 without Redis.
 4. Lets upstream's handler do the work unchanged: the same lookup, reset link, 20-minute token, activation link and email.
 5. Answers `{"forgot": true}` or `{"success": true}` whatever happened: unknown address, another sign-in method, already activated, sent, or failed.
 

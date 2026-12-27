@@ -17,22 +17,32 @@ const UP_MS = 30_000;
 const DOWN_MS = 15_000;
 
 let known: { up: boolean; until: number } | undefined;
+// Refuses nobody until the check has worked once since the app started: where
+// it never works, although emails do go out, it must not close sign-up.
+let proven = false;
 let checking: Promise<boolean> | undefined;
 
 // Connects and signs in, and sends nothing. A provider without a check of its
 // own counts as there.
 export async function mailReady({ verify }: Pick<EmailInterface, 'verify'>) {
   if (!verify) return true;
-  if (known && Date.now() < known.until) return known.up;
+  if (known && Date.now() < known.until) return known.up || !proven;
   checking ??= new Promise<boolean>((resolve) => {
     const timer = setTimeout(() => resolve(false), CHECK_MS);
     verify().then(() => resolve(true), () => resolve(false)).finally(() => clearTimeout(timer));
   }).then((up) => {
-    if (!up) console.error('The email provider can’t be reached, so sign-up codes and reset links are refused for now.');
+    if (up && !proven) console.log('The email provider answered our check for the first time since the app started.');
+    if (!up) {
+      console.error(proven
+        ? 'The email provider can’t be reached, so sign-up codes and reset links are refused for now.'
+        : 'The email provider hasn’t answered our check since the app started, so nobody is refused because of it.');
+    }
+    proven ||= up;
     known = { up, until: Date.now() + (up ? UP_MS : DOWN_MS) };
     return up;
   }).finally(() => { checking = undefined; });
-  return checking;
+  // nobody waits for a check that can't refuse them
+  return proven ? checking : true;
 }
 
 // Certainly not taken, for a reason that passes: no connection was made, or the
@@ -46,4 +56,7 @@ export const canSendAgain = (err: unknown) => {
   return ['connect', 'getaddrinfo'].includes(syscall!) || ['CONNECT_TIMEOUT', 'GREETING_TIMEOUT'].includes(timeoutType!);
 };
 
-export const forgetMailCheck = () => { known = checking = undefined; };
+export const forgetMailCheck = () => {
+  known = checking = undefined;
+  proven = false;
+};

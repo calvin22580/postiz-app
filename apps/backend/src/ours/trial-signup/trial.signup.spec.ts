@@ -49,7 +49,7 @@ import {
 } from './trial.signup.service';
 import { TrialSignupController } from './trial.signup.controller';
 import { TrialRecoveryInterceptor } from './trial.recovery.interceptor';
-import { EMAIL_UNAVAILABLE, forgetMailCheck } from '@gitroom/nestjs-libraries/ours/email/mail.ready';
+import { EMAIL_UNAVAILABLE, forgetMailCheck, mailReady } from '@gitroom/nestjs-libraries/ours/email/mail.ready';
 import { RecoveryLimitService } from '@gitroom/nestjs-libraries/ours/trial-signup/recovery.limit.service';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
@@ -2117,6 +2117,11 @@ describe('hosted first-five code attempts', () => {
     quiet();
     const f = setup();
     f.seed({ activated: false });
+    // the check has worked before (mail.ready.ts)
+    f.mail.emailService.verify = vi.fn(async () => true);
+    await mailReady(f.mail.emailService);
+    await settle();
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 30_000);
     f.mail.emailService.verify = vi.fn(async () => { throw new Error('connection refused'); });
     for (const email of [f.email, address()]) {
       await expect(f.send({ email })).rejects.toThrow(EMAIL_UNAVAILABLE);
