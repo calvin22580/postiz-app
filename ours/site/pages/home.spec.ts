@@ -45,6 +45,10 @@ it('has a complete static sample and limits new connections to supported account
   expect(names.sort()).toEqual([
     'Bluesky', 'Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Listmonk', 'Tumblr', 'WordPress',
   ]);
+  // Platforms still waiting for approval are named under the logos, never shown as open.
+  const coming = Array.from(home.querySelectorAll('.coming li'), (el) => el.textContent);
+  expect(coming).toEqual(['LinkedIn Pages', 'Google Business Profile', 'YouTube', 'TikTok', 'Pinterest', 'Threads']);
+  expect(home.querySelector('.coming :is(a, img)')).toBeNull();
   // OURS (2026-12-20): every platform the app shows outside the public list,
   // with those a review still limits last and labelled.
   expect(Array.from(accounts.querySelectorAll('#earlier summary span'), (el) => el.textContent))
