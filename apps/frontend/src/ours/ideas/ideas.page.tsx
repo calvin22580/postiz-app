@@ -2,7 +2,7 @@
 // OURS (2026-12-27): "Ideas": somewhere to jot down what to post about, and to
 // keep the captions and hashtags used again and again. "Make a post" opens the
 // usual editor with the idea in it; nothing is posted from here.
-import { FC, useRef, useState } from 'react';
+import { FC, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -21,6 +21,7 @@ import { MediaBox, mediaLibrarySize } from '@gitroom/frontend/components/media/m
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { escapeHtml } from '@gitroom/frontend/ours/first-week/first.week.content';
 import { Button, Card, Notice, Shell } from '@gitroom/frontend/ours/plans/plan.ui';
+import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import {
   Idea,
@@ -32,23 +33,14 @@ import {
   useSavedWords,
   WordsKind,
 } from '@gitroom/frontend/ours/ideas/ideas.hooks';
-import { field, HashtagChips, Problem, quiet, SavedWordsForm, WordsPreview } from '@gitroom/frontend/ours/ideas/saved.words.ui';
-
-const link = 'underline underline-offset-4';
+import {
+  field, HashtagChips, link, LoadProblem, Problem, quiet, SavedWordsForm, WordsPreview,
+} from '@gitroom/frontend/ours/ideas/saved.words.ui';
 
 const Loading: FC = () => <div className="h-[140px] animate-pulse rounded-[18px] bg-newBgLineColor" aria-busy="true" />;
 
-const LoadProblem: FC<{ error: Error; retry: () => unknown }> = ({ error, retry }) => (
-  <Notice tone="attention">
-    {error instanceof BusinessSwitchedError ? (
-      'You switched to another business in another tab or window. Reload this page to see what it has saved.'
-    ) : (
-      <>
-        We couldn’t load this. <button type="button" className={link} onClick={() => retry()}>Try again</button>
-      </>
-    )}
-  </Notice>
-);
+// where to go on from, once the card that had the focus is deleted
+const toHeading = () => document.getElementById('ideas-heading')?.focus();
 
 const Thumbnails: FC<{ media: IdeaMedia[]; onRemove?: (id: string) => void }> = ({ media, onRemove }) => {
   const directory = useMediaDirectory();
@@ -67,7 +59,9 @@ const Thumbnails: FC<{ media: IdeaMedia[]; onRemove?: (id: string) => void }> = 
               type="button"
               aria-label={`Take off photo or video ${index + 1}`}
               onClick={() => onRemove(item.id)}
-              className="absolute -end-[8px] -top-[8px] flex h-[28px] w-[28px] items-center justify-center rounded-full border border-newBorder bg-newBgColor outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary"
+              className={clsx(
+                'absolute -end-[8px] -top-[8px] flex h-[28px] w-[28px] items-center justify-center rounded-full border border-newBorder bg-newBgColor', focusRing
+              )}
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
@@ -84,6 +78,7 @@ const IdeaForm: FC<{ idea?: Idea; onSaved: () => Promise<unknown>; onCancel?: ()
   const t = useT();
   const modal = useModals();
   const action = useIdeasAction();
+  const organizationId = useUser()?.orgId;
   // kept until the save is answered, so trying again never makes a second one
   const id = useRef(idea?.id ?? newId());
   const [text, setText] = useState(idea?.text ?? '');
@@ -115,15 +110,13 @@ const IdeaForm: FC<{ idea?: Idea; onSaved: () => Promise<unknown>; onCancel?: ()
   const save = async () => {
     if (empty || saving) return;
     setSaving(true);
-    const error = await action(`/ideas/${id.current}`, 'PUT', { text, mediaIds: media.map((item) => item.id) });
-    if (!error) {
-      await onSaved();
-      if (!idea) {
-        id.current = newId();
-        setText('');
-        setMedia([]);
-      }
+    const error = await action(`/ideas/${id.current}`, 'PUT', { text, mediaIds: media.map((item) => item.id), organizationId });
+    if (!error && !idea) {
+      id.current = newId();
+      setText('');
+      setMedia([]);
     }
+    if (!error) await onSaved();
     setSaving(false);
     setProblem(error);
   };
@@ -136,18 +129,20 @@ const IdeaForm: FC<{ idea?: Idea; onSaved: () => Promise<unknown>; onCancel?: ()
         rows={idea ? 5 : 3}
         maxLength={WORDS_MAX}
         className={field}
+        // nothing typed while it saves, so nothing typed is lost
+        readOnly={saving}
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder="A job you’ve just finished, a question customers keep asking, something new…"
       />
-      <Thumbnails media={media} onRemove={(gone) => setMedia(media.filter((item) => item.id !== gone))} />
+      <Thumbnails media={media} onRemove={saving ? undefined : (gone) => setMedia(media.filter((item) => item.id !== gone))} />
       <Problem>{problem}</Problem>
       <div className="flex flex-wrap items-center gap-[12px]">
         <Button primary disabled={empty || saving} onClick={save}>
           {saving ? 'Saving…' : idea ? 'Save changes' : 'Save idea'}
         </Button>
         <Button disabled={saving} onClick={addMedia}>Add photos or videos</Button>
-        {onCancel && <button type="button" className={quiet} onClick={onCancel}>Cancel</button>}
+        {onCancel && <button type="button" className={quiet} disabled={saving} onClick={onCancel}>Cancel</button>}
       </div>
     </div>
   );
@@ -160,22 +155,32 @@ const useMakePost = (onMade: () => void) => {
   const modal = useModals();
   const toaster = useToaster();
   const action = useIdeasAction();
-  const { data: integrations } = useIntegrationList();
+  const { mutate: readChannels } = useIntegrationList();
   const [busy, setBusy] = useState(false);
 
   const open = async (idea: Idea) => {
     if (busy) return;
+    const opener = document.activeElement as HTMLElement | null;
     let saved = false;
     setBusy(true);
-    const slot = await fetch('/posts/find-slot').then((res) => (res.ok ? res.json() : null)).catch(() => null);
+    const [slot, integrations] = await Promise.all([
+      fetch('/posts/find-slot').then((res) => (res.ok ? res.json() : null)).catch(() => null),
+      // read again, so a failure is never taken for having no channels
+      readChannels().catch(() => null),
+    ]);
     setBusy(false);
-    if (!slot?.date || !integrations) {
+    if (!slot?.date || !Array.isArray(integrations)) {
       toaster.show('We couldn’t open the editor. Please try again.', 'warning');
       return;
     }
     const ready = integrations.filter((channel: any) => !channel.disabled && !channel.inBetweenSteps && !channel.refreshNeeded);
     if (!ready.length) {
-      toaster.show('Connect a channel in your calendar first, then make the post.', 'warning');
+      toaster.show(
+        integrations.length
+          ? 'None of your channels can take a post at the moment. Open your calendar to sign in to them again.'
+          : 'Connect a channel in your calendar first, then make the post.',
+        'warning'
+      );
       return;
     }
     modal.openModal({
@@ -199,10 +204,19 @@ const useMakePost = (onMade: () => void) => {
             },
           ]}
           reopenModal={() => open(idea)}
-          mutate={() => { saved = true; }}
+          // The editor also calls this when it can't tell whether a save went
+          // through. Only a confirmed save closes the editor in the same step.
+          mutate={() => {
+            saved = true;
+            setTimeout(() => { saved = false; });
+          }}
           onClose={async () => {
+            const confirmed = saved;
             modal.closeAll();
-            if (!saved) return;
+            if (!confirmed) {
+              opener?.focus();
+              return;
+            }
             // the post is saved whatever happens to the mark
             await action(`/ideas/${idea.id}/used`, 'POST');
             onMade();
@@ -224,14 +238,25 @@ const IdeaCard: FC<{ idea: Idea; busy: boolean; onMake: () => void; onChanged: (
   onChanged,
 }) => {
   const action = useIdeasAction();
+  const words = useId();
   const [changing, setChanging] = useState(false);
+  // the button to go back to once the form has gone
+  const [changed, setChanged] = useState(false);
+  const change = (open: boolean) => {
+    setChanging(open);
+    setChanged(!open);
+  };
   const [problem, setProblem] = useState<string | null>(null);
 
   const remove = async () => {
-    if (!(await deleteDialog('This idea will be deleted. Posts you made from it stay in your calendar.', 'Delete idea', undefined, 'Keep it'))) return;
+    if (!(await deleteDialog('Posts you made from it stay in your calendar.', 'Delete idea', 'Delete this idea?', 'Keep it', true))) return;
     const error = await action(`/ideas/${idea.id}`, 'DELETE');
-    if (error) setProblem(error);
-    else await onChanged();
+    if (error) {
+      setProblem(error);
+      return;
+    }
+    await onChanged();
+    toHeading();
   };
 
   return (
@@ -242,14 +267,14 @@ const IdeaCard: FC<{ idea: Idea; busy: boolean; onMake: () => void; onChanged: (
             idea={idea}
             onSaved={async () => {
               await onChanged();
-              setChanging(false);
+              change(false);
             }}
-            onCancel={() => setChanging(false)}
+            onCancel={() => change(false)}
           />
         ) : (
           <>
             {!!idea.text && (
-              <p className="line-clamp-6 whitespace-pre-line text-[15px] leading-[1.6] [overflow-wrap:anywhere]">{idea.text}</p>
+              <p id={words} className="line-clamp-6 whitespace-pre-line text-[15px] leading-[1.6] [overflow-wrap:anywhere]">{idea.text}</p>
             )}
             <Thumbnails media={idea.media} />
             {!idea.text && !idea.media.length && (
@@ -262,8 +287,8 @@ const IdeaCard: FC<{ idea: Idea; busy: boolean; onMake: () => void; onChanged: (
               <Button primary={!idea.usedAt} disabled={busy} onClick={onMake}>
                 {idea.usedAt ? 'Make another post' : 'Make a post'}
               </Button>
-              <button type="button" className={quiet} onClick={() => setChanging(true)}>Change</button>
-              <button type="button" className={quiet} onClick={remove}>Delete</button>
+              <button type="button" autoFocus={changed} aria-describedby={words} className={quiet} onClick={() => change(true)}>Change</button>
+              <button type="button" aria-describedby={words} className={quiet} onClick={remove}>Delete</button>
               <span className="ms-auto text-[13px] text-textItemBlur">
                 {idea.usedAt
                   ? `Made into a post on ${newDayjs(idea.usedAt).format('DD/MM/YYYY')}`
@@ -284,7 +309,7 @@ const IdeasTab: FC = () => {
     setMade(true);
     mutate();
   });
-  if (error) return <LoadProblem error={error} retry={mutate} />;
+  if (error instanceof BusinessSwitchedError || (error && !data)) return <LoadProblem error={error} retry={mutate} />;
   if (!data) return <Loading />;
   if (!data.on) return <SwitchedOff />;
   const fresh = data.ideas.filter((idea) => !idea.usedAt);
@@ -307,6 +332,7 @@ const IdeasTab: FC = () => {
   );
   return (
     <>
+      {error && <LoadProblem error={error} retry={mutate} />}
       {made && (
         <div role="status">
           <Notice testId="idea-made">
@@ -337,22 +363,34 @@ const IdeasTab: FC = () => {
 
 const WordsCard: FC<{ saved: SavedWords; onChanged: () => Promise<unknown> }> = ({ saved, onChanged }) => {
   const action = useIdeasAction();
+  const words = useId();
   const [changing, setChanging] = useState(false);
+  // the button to go back to once the form has gone
+  const [changed, setChanged] = useState(false);
+  const change = (open: boolean) => {
+    setChanging(open);
+    setChanged(!open);
+  };
   const [problem, setProblem] = useState<string | null>(null);
   const hashtags = saved.kind === 'HASHTAGS';
 
   const remove = async () => {
     if (
       !(await deleteDialog(
-        `${hashtags ? 'This hashtag group' : 'This caption'} will be deleted. Posts you’ve already used it in stay as they are.`,
+        'Posts you’ve already used it in stay as they are.',
         hashtags ? 'Delete hashtags' : 'Delete caption',
-        undefined,
-        'Keep it'
+        hashtags ? 'Delete this hashtag group?' : 'Delete this caption?',
+        'Keep it',
+        true
       ))
     ) return;
     const error = await action(`/saved-words/${saved.id}`, 'DELETE');
-    if (error) setProblem(error);
-    else await onChanged();
+    if (error) {
+      setProblem(error);
+      return;
+    }
+    await onChanged();
+    toHeading();
   };
 
   return (
@@ -364,24 +402,24 @@ const WordsCard: FC<{ saved: SavedWords; onChanged: () => Promise<unknown> }> = 
             saved={saved}
             onSaved={async () => {
               await onChanged();
-              setChanging(false);
+              change(false);
             }}
-            onCancel={() => setChanging(false)}
+            onCancel={() => change(false)}
           />
         ) : (
           <>
             {hashtags ? (
-              <div className="flex flex-col gap-[10px]">
+              <div id={words} className="flex flex-col gap-[10px]">
                 {!!saved.name && <span className="text-[15px] font-[600] [overflow-wrap:anywhere]">{saved.name}</span>}
                 <HashtagChips tags={saved.text.split(' ')} />
               </div>
             ) : (
-              <WordsPreview name={saved.name} text={saved.text} />
+              <div id={words}><WordsPreview name={saved.name} text={saved.text} /></div>
             )}
             <Problem>{problem}</Problem>
             <div className="flex items-center gap-[16px]">
-              <button type="button" className={quiet} onClick={() => setChanging(true)}>Change</button>
-              <button type="button" className={quiet} onClick={remove}>Delete</button>
+              <button type="button" autoFocus={changed} aria-describedby={words} className={quiet} onClick={() => change(true)}>Change</button>
+              <button type="button" aria-describedby={words} className={quiet} onClick={remove}>Delete</button>
             </div>
           </>
         )}
@@ -393,13 +431,20 @@ const WordsCard: FC<{ saved: SavedWords; onChanged: () => Promise<unknown> }> = 
 const WordsTab: FC<{ kind: WordsKind }> = ({ kind }) => {
   const { data, error, mutate } = useSavedWords(useUser()?.orgId);
   const [adding, setAdding] = useState(false);
-  if (error) return <LoadProblem error={error} retry={mutate} />;
+  // the button to go back to once the form has gone
+  const [added, setAdded] = useState(false);
+  const done = () => {
+    setAdding(false);
+    setAdded(true);
+  };
+  if (error instanceof BusinessSwitchedError || (error && !data)) return <LoadProblem error={error} retry={mutate} />;
   if (!data) return <Loading />;
   if (!data.on) return <SwitchedOff />;
   const words = data.words.filter((saved) => saved.kind === kind);
   const hashtags = kind === 'HASHTAGS';
   return (
     <>
+      {error && <LoadProblem error={error} retry={mutate} />}
       <p className="text-[15px] leading-[1.6]">
         {hashtags
           ? 'Save the hashtags you use together, then add the whole group to a post in one go.'
@@ -412,14 +457,14 @@ const WordsTab: FC<{ kind: WordsKind }> = ({ kind }) => {
             kind={kind}
             onSaved={async () => {
               await mutate();
-              setAdding(false);
+              done();
             }}
-            onCancel={() => setAdding(false)}
+            onCancel={done}
           />
         </Card>
       ) : (
         <div>
-          <Button primary={!words.length} onClick={() => setAdding(true)}>
+          <Button primary={!words.length} focus={added} onClick={() => setAdding(true)}>
             {hashtags ? 'New hashtag group' : 'New caption'}
           </Button>
         </div>
@@ -444,7 +489,7 @@ export const IdeasPage: FC = () => {
   return (
     <Shell>
       <header className="flex flex-col gap-[8px]">
-        <h1 className="k-display text-[28px] leading-[1.15]">Ideas and saved words</h1>
+        <h1 id="ideas-heading" tabIndex={-1} className={clsx('k-display rounded-[4px] text-[28px] leading-[1.15]', focusRing)}>Ideas and saved words</h1>
         <p className="text-[15px] leading-[1.6]">
           Jot down ideas when they come to you, and keep the captions and hashtags you use again and again.
         </p>
@@ -457,15 +502,20 @@ export const IdeasPage: FC = () => {
             aria-pressed={tab === key}
             onClick={() => setTab(key)}
             className={clsx(
-              'min-h-[40px] rounded-full border px-[16px] text-[14px] font-[600] outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary',
-              tab === key ? 'border-btnPrimary bg-btnPrimary text-white' : 'border-newBorder hover:bg-newBgLineColor'
+              'min-h-[40px] rounded-full border px-[16px] text-[14px] font-[600]',
+              tab === key ? 'border-btnPrimary bg-btnPrimary text-white' : 'border-newBorder hover:bg-newBgLineColor', focusRing
             )}
           >
             {title}
           </button>
         ))}
       </div>
-      {tab === 'ideas' ? <IdeasTab /> : <WordsTab key={tab} kind={tab === 'captions' ? 'CAPTION' : 'HASHTAGS'} />}
+      {/* all kept, so looking at another one loses nothing half-written */}
+      {TABS.map(({ key }) => (
+        <div key={key} className={tab === key ? 'flex flex-col gap-[28px]' : 'hidden'}>
+          {key === 'ideas' ? <IdeasTab /> : <WordsTab kind={key === 'captions' ? 'CAPTION' : 'HASHTAGS'} />}
+        </div>
+      ))}
     </Shell>
   );
 };

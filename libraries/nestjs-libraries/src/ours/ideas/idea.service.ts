@@ -13,6 +13,9 @@ import {
   WORDS_MAX,
 } from '@gitroom/nestjs-libraries/ours/ideas/idea.config';
 
+const BUSINESS_SWITCHED =
+  'You switched to another business in another tab or window. Copy your words, then reload this page.';
+
 // PostgreSQL can't store a NUL, and a phone or a paste may send either kind of
 // line ending
 const clean = (text: string) => text.replace(/\u0000/g, '').replace(/\r\n?/g, '\n').trim();
@@ -41,6 +44,7 @@ export class IdeaService {
 
   async saveIdea(orgId: string, id: string, body: IdeaDto) {
     this.assertOn();
+    this.assertShown(orgId, body.organizationId);
     const text = clean(body.text);
     const mediaIds = [...new Set(body.mediaIds)];
     if (!text && !mediaIds.length) {
@@ -81,6 +85,7 @@ export class IdeaService {
 
   async saveWords(orgId: string, id: string, body: SavedWordsDto) {
     this.assertOn();
+    this.assertShown(orgId, body.organizationId);
     const hashtags = body.kind === 'HASHTAGS';
     const text = hashtags ? readHashtags(clean(body.text)).join(' ') : clean(body.text);
     if (!text) {
@@ -126,6 +131,10 @@ export class IdeaService {
       if (!(await change())) throw new HttpException('We couldn’t save that. Please try again.', 409);
     }
     return { id };
+  }
+
+  private assertShown(orgId: string, shownOrgId: string) {
+    if (shownOrgId !== orgId) throw new HttpException(BUSINESS_SWITCHED, 409);
   }
 
   private assertOn() {

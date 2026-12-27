@@ -51,10 +51,10 @@ describe('switched off', () => {
     expect(await service.ideas(ORG)).toEqual({ on: false });
     expect(await service.words(ORG)).toEqual({ on: false });
     for (const change of [
-      service.saveIdea(ORG, ID, { text: 'a', mediaIds: [] }),
+      service.saveIdea(ORG, ID, { text: 'a', mediaIds: [], organizationId: ORG }),
       service.usedIdea(ORG, ID),
       service.deleteIdea(ORG, ID),
-      service.saveWords(ORG, ID, { kind: 'CAPTION', name: '', text: 'a' }),
+      service.saveWords(ORG, ID, { kind: 'CAPTION', name: '', text: 'a', organizationId: ORG }),
       service.deleteWords(ORG, ID),
     ]) await expect(change).rejects.toMatchObject({ status: 404 });
     for (const call of Object.values(repo)) expect(call).not.toHaveBeenCalled();
@@ -63,26 +63,26 @@ describe('switched off', () => {
 
 describe('ideas', () => {
   it('adds one, tidied', async () => {
-    await service.saveIdea(ORG, ID, { text: '  New roof\r\nin Ely\u0000 ', mediaIds: ['ours-2', 'ours-1', 'ours-2'] });
+    await service.saveIdea(ORG, ID, { text: '  New roof\r\nin Ely\u0000 ', mediaIds: ['ours-2', 'ours-1', 'ours-2'], organizationId: ORG });
     expect(repo.addIdea).toHaveBeenCalledWith(ORG, ID, { text: 'New roof\nin Ely', mediaIds: ['ours-2', 'ours-1'] });
   });
 
   it('changes one that is there, even when the list is full', async () => {
     repo.changeIdea.mockResolvedValue(true);
     repo.countIdeas.mockResolvedValue(MAX_IDEAS);
-    expect(await service.saveIdea(ORG, ID, { text: 'New', mediaIds: [] })).toEqual({ id: ID });
+    expect(await service.saveIdea(ORG, ID, { text: 'New', mediaIds: [], organizationId: ORG })).toEqual({ id: ID });
     expect(repo.addIdea).not.toHaveBeenCalled();
   });
 
   it('refuses an empty one, and one more than we keep', async () => {
-    await expect(service.saveIdea(ORG, ID, { text: ' \n ', mediaIds: [] })).rejects.toMatchObject({ status: 400 });
+    await expect(service.saveIdea(ORG, ID, { text: ' \n ', mediaIds: [], organizationId: ORG })).rejects.toMatchObject({ status: 400 });
     repo.countIdeas.mockResolvedValue(MAX_IDEAS);
-    await expect(service.saveIdea(ORG, ID, { text: 'New', mediaIds: [] })).rejects.toMatchObject({ status: 400 });
+    await expect(service.saveIdea(ORG, ID, { text: 'New', mediaIds: [], organizationId: ORG })).rejects.toMatchObject({ status: 400 });
     expect(repo.addIdea).not.toHaveBeenCalled();
   });
 
   it('refuses a photo that isn’t in this business’s media library', async () => {
-    await expect(service.saveIdea(ORG, ID, { text: 'New', mediaIds: ['ours-1', 'theirs-1'] })).rejects.toMatchObject({ status: 400 });
+    await expect(service.saveIdea(ORG, ID, { text: 'New', mediaIds: ['ours-1', 'theirs-1'], organizationId: ORG })).rejects.toMatchObject({ status: 400 });
     expect(repo.media).toHaveBeenCalledWith(ORG, ['ours-1', 'theirs-1']);
     expect(repo.changeIdea).not.toHaveBeenCalled();
   });
@@ -90,17 +90,17 @@ describe('ideas', () => {
   it('saves the same one twice at once only once', async () => {
     repo.changeIdea.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     repo.addIdea.mockRejectedValue(taken());
-    expect(await service.saveIdea(ORG, ID, { text: 'New', mediaIds: [] })).toEqual({ id: ID });
+    expect(await service.saveIdea(ORG, ID, { text: 'New', mediaIds: [], organizationId: ORG })).toEqual({ id: ID });
   });
 
   it('never takes over an id that belongs to another business', async () => {
     repo.addIdea.mockRejectedValue(taken());
-    await expect(service.saveIdea(ORG, ID, { text: 'New', mediaIds: [] })).rejects.toMatchObject({ status: 409 });
+    await expect(service.saveIdea(ORG, ID, { text: 'New', mediaIds: [], organizationId: ORG })).rejects.toMatchObject({ status: 409 });
   });
 
   it('passes on a failure of the database', async () => {
     repo.addIdea.mockRejectedValue(new Error('down'));
-    await expect(service.saveIdea(ORG, ID, { text: 'New', mediaIds: [] })).rejects.toThrow('down');
+    await expect(service.saveIdea(ORG, ID, { text: 'New', mediaIds: [], organizationId: ORG })).rejects.toThrow('down');
   });
 
   it('lists the photos in the order chosen, without any deleted since', async () => {
@@ -120,11 +120,18 @@ describe('ideas', () => {
   });
 });
 
+it('refuses anything written while another business was showing', async () => {
+  const organizationId = 'org-2';
+  await expect(service.saveIdea(ORG, ID, { text: 'New', mediaIds: [], organizationId })).rejects.toMatchObject({ status: 409 });
+  await expect(service.saveWords(ORG, ID, { kind: 'CAPTION', name: '', text: 'New', organizationId })).rejects.toMatchObject({ status: 409 });
+  for (const call of Object.values(repo)) expect(call).not.toHaveBeenCalled();
+});
+
 describe('saved words', () => {
   it('keeps a caption as written and tidies hashtags', async () => {
-    await service.saveWords(ORG, ID, { kind: 'CAPTION', name: ' Booking ', text: 'Call us.\n\n#1 in Ely ' });
+    await service.saveWords(ORG, ID, { kind: 'CAPTION', name: ' Booking ', text: 'Call us.\n\n#1 in Ely ', organizationId: ORG });
     expect(repo.addWords).toHaveBeenLastCalledWith(ORG, ID, { kind: 'CAPTION', name: 'Booking', text: 'Call us.\n\n#1 in Ely' });
-    await service.saveWords(ORG, ID, { kind: 'HASHTAGS', name: '', text: 'roofing, Ely' });
+    await service.saveWords(ORG, ID, { kind: 'HASHTAGS', name: '', text: 'roofing, Ely', organizationId: ORG });
     expect(repo.addWords).toHaveBeenLastCalledWith(ORG, ID, { kind: 'HASHTAGS', name: '', text: '#roofing #Ely' });
   });
 
@@ -133,7 +140,7 @@ describe('saved words', () => {
       { kind: 'CAPTION' as const, name: 'Empty', text: '  ' },
       { kind: 'HASHTAGS' as const, name: '', text: '# !!' },
       { kind: 'HASHTAGS' as const, name: '', text: Array.from({ length: WORDS_MAX / 5 }, (_, i) => `a${1000 + i}`).join(' ').slice(0, WORDS_MAX) },
-    ]) await expect(service.saveWords(ORG, ID, body)).rejects.toMatchObject({ status: 400 });
+    ]) await expect(service.saveWords(ORG, ID, { ...body, organizationId: ORG })).rejects.toMatchObject({ status: 400 });
     expect(repo.addWords).not.toHaveBeenCalled();
   });
 });

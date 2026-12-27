@@ -19,6 +19,7 @@ vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: ()
 vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
   usePlanFeatures: () => ({ data: state.ideas === undefined ? undefined : { ideas: state.ideas } }),
 }));
+vi.mock('@gitroom/frontend/ours/first-week/first.week.prompt', () => ({ focusRing: '' }));
 vi.mock('@gitroom/frontend/ours/ideas/ideas.hooks', () => ({
   useSavedWords: () => ({ data: { on: true, words: state.words }, mutate: vi.fn() }),
   useSignatures: () => ({ data: [{ id: 's', content: 'The team' }] }),

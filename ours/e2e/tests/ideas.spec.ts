@@ -72,7 +72,7 @@ for (const [device, viewport] of [
     await page.getByLabel('Caption').fill('Call us on 01353 000000.\nWe answer every day.');
     await page.getByLabel(/^Name/).fill('How to book');
     await page.getByRole('button', { name: 'Save caption' }).click();
-    await expect(page.getByTestId('saved-words')).toContainText('How to book');
+    await expect(page.getByTestId('saved-words').filter({ visible: true })).toContainText('How to book');
     await page.getByRole('button', { name: 'Hashtags', exact: true }).click();
     await page.getByRole('button', { name: 'New hashtag group' }).click();
     await page.getByLabel('Hashtags', { exact: true }).last().fill('roofing, slate-repairs #Ely ely local builder');
@@ -80,7 +80,7 @@ for (const [device, viewport] of [
     await expect(page.getByTestId('saved-words-hashtags').getByRole('listitem')).toHaveCount(5);
     await picture('hashtags-form');
     await page.getByRole('button', { name: 'Save hashtags' }).click();
-    await expect(page.getByTestId('saved-words')).toContainText('#slaterepairs');
+    await expect(page.getByTestId('saved-words').filter({ visible: true })).toContainText('#slaterepairs');
     await noSidewaysScroll(page);
 
     // make the post
@@ -139,8 +139,8 @@ test('one business never sees or changes another’s ideas and saved words', asy
   const id = crypto.randomUUID();
   const save = (who: Page, headers: { auth: string }, path: string, data: object) =>
     who.request.put(`${BACKEND}/ours${path}/${id}`, { headers, data });
-  const idea = { text: 'Mine', mediaIds: [] };
-  const words = { kind: 'CAPTION', name: '', text: 'Mine' };
+  const idea = { organizationId: answer.organizationId, text: 'Mine', mediaIds: [] };
+  const words = { organizationId: answer.organizationId, kind: 'CAPTION', name: '', text: 'Mine' };
   // sent twice, saved once
   for (let i = 0; i < 2; i++) {
     expect((await save(page, mine, '/ideas', idea)).ok()).toBeTruthy();
@@ -151,8 +151,12 @@ test('one business never sees or changes another’s ideas and saved words', asy
   const theirs = await other.newPage();
   await signUp(theirs);
   const headers = await authOf(theirs);
-  expect((await save(theirs, headers, '/ideas', { ...idea, text: 'Taken' })).status()).toBe(409);
-  expect((await save(theirs, headers, '/saved-words', { ...words, text: 'Taken' })).status()).toBe(409);
+  const { organizationId } = await (await theirs.request.get(`${BACKEND}/ours/ideas`, { headers })).json();
+  // the id is taken, and so is anything written while the other business was showing
+  for (const shown of [{ organizationId }, {}]) {
+    expect((await save(theirs, headers, '/ideas', { ...idea, ...shown, text: 'Taken' })).status()).toBe(409);
+    expect((await save(theirs, headers, '/saved-words', { ...words, ...shown, text: 'Taken' })).status()).toBe(409);
+  }
   expect((await theirs.request.post(`${BACKEND}/ours/ideas/${id}/used`, { headers })).status()).toBe(404);
   await theirs.request.delete(`${BACKEND}/ours/ideas/${id}`, { headers });
   await theirs.request.delete(`${BACKEND}/ours/saved-words/${id}`, { headers });
@@ -165,4 +169,40 @@ test('one business never sees or changes another’s ideas and saved words', asy
     { id, text: 'Mine' },
   ]);
   await other.close();
+});
+
+test('a save that may not have gone through never counts as a post, and nothing half-written is lost', async ({ page }) => {
+  await start(page);
+  await page.goto('/ideas');
+  const text = page.getByLabel('Your idea');
+  await text.fill('First');
+  await page.getByRole('button', { name: 'Save idea' }).click();
+  const idea = page.getByTestId('idea');
+  await expect(idea).toHaveCount(1);
+
+  // half-written, while looking at another tab and while the list can't be read
+  await text.fill('Half written');
+  await page.getByRole('button', { name: 'Captions', exact: true }).click();
+  await page.getByRole('button', { name: 'Ideas', exact: true }).click();
+  await expect(text).toHaveValue('Half written');
+  await page.route('**/ours/ideas', (route) => route.fulfill({ status: 503, body: '{}' }));
+  await idea.getByRole('button', { name: 'Change' }).click();
+  await page.getByTestId('idea-change').getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('We couldn’t load what you’ve saved.').filter({ visible: true })).toBeVisible();
+  await expect(text).toHaveValue('Half written');
+  await page.unroute('**/ours/ideas');
+
+  // no answer from the server: the editor says so, and the idea stays as it was
+  await page.route('**/posts', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 500, body: '{}' }) : route.continue()
+  );
+  await idea.getByRole('button', { name: 'Make a post' }).click();
+  await expect(page.locator('[contenteditable=true]').first()).toContainText('First');
+  await page.locator('button.btnSub').filter({ hasText: /^Schedule$/ }).click({ position: { x: 40, y: 22 } });
+  await expect(page.getByText('Unconfirmed').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Yes, close it!' }).click();
+  await expect(page.getByText('Create Post')).toBeHidden();
+  await expect(idea.getByRole('button', { name: 'Make a post' })).toBeVisible();
+  await expect(page.getByTestId('idea-made')).toHaveCount(0);
 });

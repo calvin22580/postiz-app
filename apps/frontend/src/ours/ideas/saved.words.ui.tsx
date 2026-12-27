@@ -4,19 +4,39 @@
 import { FC, useId, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { NAME_MAX, readHashtags, WORDS_MAX } from '@gitroom/nestjs-libraries/ours/ideas/idea.config';
-import { Button } from '@gitroom/frontend/ours/plans/plan.ui';
+import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { Button, Notice } from '@gitroom/frontend/ours/plans/plan.ui';
+import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { newId, SavedWords, useIdeasAction, WordsKind } from '@gitroom/frontend/ours/ideas/ideas.hooks';
 
-export const field =
-  'w-full rounded-[10px] border border-newBorder bg-newBgColorInner px-[14px] py-[10px] text-[15px] mobile:text-[16px] leading-[1.6] outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary';
-export const quiet =
-  'min-h-[40px] rounded-[4px] text-[14px] text-textItemBlur underline-offset-[3px] hover:text-newTextColor hover:underline outline-none focus-visible:ring-2 focus-visible:ring-btnPrimary';
+export const field = clsx(
+  'w-full rounded-[10px] border border-newBorder bg-newBgColorInner px-[14px] py-[10px] text-[15px] mobile:text-[16px] leading-[1.6] outline-none', focusRing
+);
+export const quiet = clsx(
+  'min-h-[40px] rounded-[4px] text-[14px] text-textItemBlur underline-offset-[3px] hover:text-newTextColor hover:underline', focusRing
+);
+export const link = clsx('rounded-[4px] underline underline-offset-4', focusRing);
 
-// Instagram's own limit for one post since December 2025
+// Instagram's own limit for one post since December 2025 (maxHashtags in
+// caption.plan.ts, which the posts we write keep to)
 const INSTAGRAM_HASHTAGS = 5;
 
 export const Problem: FC<{ children: string | null }> = ({ children }) =>
   children && <div role="alert" className="text-[14px] leading-[1.6]">{children}</div>;
+
+export const LoadProblem: FC<{ error: Error; retry: () => unknown }> = ({ error, retry }) => (
+  <Notice tone="attention">
+    {error instanceof BusinessSwitchedError ? (
+      'You switched to another business in another tab or window. Reload this page to see what it has saved.'
+    ) : (
+      <>
+        We couldn’t load what you’ve saved.{' '}
+        <button type="button" className={link} onClick={() => retry()}>Try again</button>
+      </>
+    )}
+  </Notice>
+);
 
 export const HashtagChips: FC<{ tags: string[] }> = ({ tags }) => (
   <ul className="flex flex-wrap gap-[6px]">
@@ -38,6 +58,7 @@ export const SavedWordsForm: FC<{
   onCancel: () => void;
 }> = ({ kind, saved, initialText = '', onSaved, onCancel }) => {
   const action = useIdeasAction();
+  const organizationId = useUser()?.orgId;
   const labels = useId();
   const id = useRef(saved?.id ?? newId());
   const [name, setName] = useState(saved?.name ?? '');
@@ -51,7 +72,7 @@ export const SavedWordsForm: FC<{
   const save = async () => {
     if (empty || saving) return;
     setSaving(true);
-    const error = await action(`/saved-words/${id.current}`, 'PUT', { kind, name, text });
+    const error = await action(`/saved-words/${id.current}`, 'PUT', { kind, name, text, organizationId });
     if (!error) await onSaved();
     setSaving(false);
     setProblem(error);
@@ -64,6 +85,7 @@ export const SavedWordsForm: FC<{
         <textarea
           id={`${labels}-text`}
           autoFocus
+          readOnly={saving}
           rows={hashtags ? 3 : 5}
           maxLength={WORDS_MAX}
           className={field}
@@ -89,6 +111,7 @@ export const SavedWordsForm: FC<{
         <input
           id={`${labels}-name`}
           type="text"
+          readOnly={saving}
           maxLength={NAME_MAX}
           className={field}
           value={name}
@@ -103,7 +126,7 @@ export const SavedWordsForm: FC<{
         <Button primary disabled={empty || saving} onClick={save}>
           {saving ? 'Saving…' : saved ? 'Save changes' : hashtags ? 'Save hashtags' : 'Save caption'}
         </Button>
-        <button type="button" className={quiet} onClick={onCancel}>Cancel</button>
+        <button type="button" className={quiet} disabled={saving} onClick={onCancel}>Cancel</button>
       </div>
     </div>
   );

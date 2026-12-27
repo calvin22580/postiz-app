@@ -2,15 +2,16 @@
 // OURS (2026-12-27): the "Saved words" button in the post editor. It takes the
 // place of upstream's signature button and holds the signatures too, so there
 // is one place to look. While ideas are off it is upstream's button, untouched.
-import { FC, ReactNode, useState } from 'react';
+import { FC, ReactNode } from 'react';
+import clsx from 'clsx';
 import { SignatureBox as UpstreamSignatureBox } from '@gitroom/frontend/components/signature';
 import { SignaturesComponent } from '@gitroom/frontend/components/settings/signatures.component';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
-import { Notice } from '@gitroom/frontend/ours/plans/plan.ui';
+import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { useSavedWords, useSignatures, WordsKind } from '@gitroom/frontend/ours/ideas/ideas.hooks';
-import { quiet, SavedWordsForm, WordsPreview } from '@gitroom/frontend/ours/ideas/saved.words.ui';
+import { LoadProblem, quiet, SavedWordsForm, WordsPreview } from '@gitroom/frontend/ours/ideas/saved.words.ui';
 
 // The words go in as text, a paragraph for each line, after a blank line at the
 // end of the post. Never as HTML: they are whatever the owner typed.
@@ -50,11 +51,11 @@ const Section: FC<{ title: string; empty: string; action: string; onAction: () =
   </section>
 );
 
-const Pick: FC<{ name?: string; text: string; onPick: (text: string) => void }> = ({ name, text, onPick }) => (
+const Choice: FC<{ name?: string; text: string; onPick: (text: string) => void }> = ({ name, text, onPick }) => (
   <button
     type="button"
     onClick={() => onPick(text)}
-    className="w-full rounded-[10px] border border-newBorder bg-newBgColor px-[14px] py-[10px] text-start outline-none hover:border-btnPrimary focus-visible:ring-2 focus-visible:ring-btnPrimary"
+    className={clsx('w-full rounded-[10px] border border-newBorder bg-newBgColor px-[14px] py-[10px] text-start hover:border-btnPrimary', focusRing)}
   >
     <WordsPreview name={name} text={text} short />
   </button>
@@ -63,8 +64,7 @@ const Pick: FC<{ name?: string; text: string; onPick: (text: string) => void }> 
 export const SavedWordsPicker: FC<{ editor: any; close: () => void }> = ({ editor, close }) => {
   const modal = useModals();
   const { data, error, mutate } = useSavedWords(useUser()?.orgId);
-  const { data: signatures } = useSignatures();
-  const [adding, setAdding] = useState<WordsKind | null>(null);
+  const { data: signatures, error: signaturesError } = useSignatures();
   const words = data?.on ? data.words : [];
 
   const pick = (text: string) => {
@@ -72,34 +72,40 @@ export const SavedWordsPicker: FC<{ editor: any; close: () => void }> = ({ edito
     close();
   };
 
-  if (adding) {
-    return (
-      <SavedWordsForm
-        key={adding}
-        kind={adding}
-        initialText={adding === 'CAPTION' ? editor?.getText({ blockSeparator: '\n' }).trim() : ''}
-        onSaved={async () => {
-          await mutate();
-          setAdding(null);
-        }}
-        onCancel={() => setAdding(null)}
-      />
-    );
-  }
+  // in a window of its own, which asks before throwing away what was typed
+  const add = (kind: WordsKind) => {
+    const id = 'saved-words-form';
+    const done = () => modal.closeById(id);
+    modal.openModal({
+      id,
+      title: kind === 'CAPTION' ? 'New caption' : 'New hashtag group',
+      withCloseButton: true,
+      askClose: true,
+      children: (
+        <SavedWordsForm
+          kind={kind}
+          // the words in the post, to keep them for next time
+          initialText={kind === 'CAPTION' ? editor?.getText({ blockSeparator: '\n' }).trim() : ''}
+          onSaved={async () => {
+            await mutate();
+            done();
+          }}
+          onCancel={done}
+        />
+      ),
+    });
+  };
 
   const list = (kind: WordsKind) =>
     words
       .filter((saved) => saved.kind === kind)
-      .map((saved) => <Pick key={saved.id} name={saved.name} text={saved.text} onPick={pick} />);
+      .map((saved) => <Choice key={saved.id} name={saved.name} text={saved.text} onPick={pick} />);
 
   return (
     <div className="flex w-[600px] max-w-full flex-col gap-[24px] mobile:w-full" data-testid="saved-words-picker">
       <p className="text-[14px] leading-[1.6] text-textItemBlur">Choose one to add it to the end of your post.</p>
       {error ? (
-        <Notice tone="attention">
-          We couldn’t load your saved words.{' '}
-          <button type="button" className="underline underline-offset-4" onClick={() => mutate()}>Try again</button>
-        </Notice>
+        <LoadProblem error={error} retry={mutate} />
       ) : !data ? (
         <div className="h-[120px] animate-pulse rounded-[10px] bg-newBgLineColor" aria-busy="true" />
       ) : (
@@ -108,7 +114,7 @@ export const SavedWordsPicker: FC<{ editor: any; close: () => void }> = ({ edito
             title="Captions"
             empty="Save words you use often, such as your opening hours or how to book."
             action="New caption"
-            onAction={() => setAdding('CAPTION')}
+            onAction={() => add('CAPTION')}
           >
             {list('CAPTION')}
           </Section>
@@ -116,7 +122,7 @@ export const SavedWordsPicker: FC<{ editor: any; close: () => void }> = ({ edito
             title="Hashtags"
             empty="Save a group of hashtags to add them all in one go."
             action="New hashtag group"
-            onAction={() => setAdding('HASHTAGS')}
+            onAction={() => add('HASHTAGS')}
           >
             {list('HASHTAGS')}
           </Section>
@@ -124,14 +130,18 @@ export const SavedWordsPicker: FC<{ editor: any; close: () => void }> = ({ edito
       )}
       <Section
         title="Signatures"
-        empty="A signature can be added to every new post for you."
+        empty={
+          Array.isArray(signatures)
+            ? 'Save how you like to sign off, such as your name and phone number.'
+            : signaturesError || signatures ? 'We couldn’t load your signatures.' : 'Loading your signatures…'
+        }
         action="Add or change signatures"
         onAction={() =>
           modal.openModal({ title: 'Signatures', withCloseButton: true, children: <SignaturesComponent /> })
         }
       >
         {(Array.isArray(signatures) ? signatures : []).map((signature) => (
-          <Pick key={signature.id} text={signature.content} onPick={pick} />
+          <Choice key={signature.id} text={signature.content} onPick={pick} />
         ))}
       </Section>
     </div>

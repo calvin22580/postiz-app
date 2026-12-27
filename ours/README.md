@@ -866,7 +866,8 @@ Tables: `ours_idea` and `ours_saved_words`, erased with the organisation.
 - **In the editor**: the button takes the place of upstream's signature button
   and lists captions, hashtags and signatures. One click adds the words, as
   plain paragraphs, after a blank line at the end of the post. Signatures are
-  still upstream's own, with their own screen and "Auto Add". While ideas are
+  still upstream's own, with their own screen and "Auto Add", but go in as
+  plain words here too: upstream's button reads HTML typed in one. While ideas are
   off, upstream's button shows, unchanged.
 
 Limits (`idea.config.ts`): 300 ideas, 200 saved words, 5,000 characters, 10
@@ -875,18 +876,19 @@ photos, so one deleted from the media library drops out of the idea too.
 
 API, for the website and later the phone apps. The caller makes the id (a
 UUID), so a `PUT` whose answer was lost can be sent again and is saved once;
-the same `PUT` changes one that is there. An id already used by another
-business answers 409. While ideas are off the two lists answer `{ on: false }`
+the same `PUT` changes one that is there. `organizationId` is the one the
+list gave: if the session has moved to another business since, or the id is
+already used by another one, the answer is 409. While ideas are off the two lists answer `{ on: false }`
 and everything else 404.
 
 | Request | Body | Answer |
 |---|---|---|
 | `GET /ours/ideas` | | `{ on, organizationId, ideas: [{ id, text, media: [{ id, path, thumbnail, alt }], usedAt, createdAt }] }`, newest first |
-| `PUT /ours/ideas/:id` | `{ text, mediaIds }` | `{ id }` |
+| `PUT /ours/ideas/:id` | `{ organizationId, text, mediaIds }` | `{ id }` |
 | `POST /ours/ideas/:id/used` | | `{ id }`: a post was made from it |
 | `DELETE /ours/ideas/:id` | | `{ id }` |
 | `GET /ours/saved-words` | | `{ on, organizationId, words: [{ id, kind, name, text }] }`, newest first; `kind` is `CAPTION` or `HASHTAGS` |
-| `PUT /ours/saved-words/:id` | `{ kind, name, text }` | `{ id }` |
+| `PUT /ours/saved-words/:id` | `{ organizationId, kind, name, text }` | `{ id }` |
 | `DELETE /ours/saved-words/:id` | | `{ id }` |
 
 `GET /ours/plan/features` says `ideas: true` while they are on. Browser test:
