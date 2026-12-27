@@ -67,8 +67,16 @@ const compare = (opened: Opened[], written: Written[], date: string) =>
     ];
   });
 
+// Someone tagged in the text is known by their account on that platform.
+const tagged = (post: Written) => post.value.some(({ content }) => (content || '').includes('data-mention-id'));
+
 // The one channel that was changed, and those still as it was.
-export const changedAlone = (opened: Opened[], written: Written[], date: string) => {
+export const changedAlone = (
+  opened: Opened[],
+  written: Written[],
+  date: string,
+  platform: (id: string) => string | undefined
+) => {
   const channels = compare(opened, written, date);
   const [one, ...more] = channels.filter((channel) => channel.text || channel.moved);
   if (!one?.waits || more.length) return undefined;
@@ -79,6 +87,7 @@ export const changedAlone = (opened: Opened[], written: Written[], date: string)
       channel !== one &&
       channel.waits &&
       (!one.text || channel.said === one.said) &&
+      (!one.text || !tagged(one.post) || platform(channel.was.integration) === platform(one.was.integration)) &&
       (!one.moved || channel.time === one.time)
   );
   return others.length ? { one, others } : undefined;
@@ -95,9 +104,13 @@ export const matchOthers = ({ one, others }: NonNullable<ReturnType<typeof chang
   }
 };
 
-// The channels a save changed, when it left others of the post alone.
+// What a save changed, when it was the same for each channel it changed and it
+// left others of the post alone.
 export const changedOnly = (opened: Opened[], written: Written[], date: string) => {
   const channels = compare(opened, written, date);
   const changed = channels.filter((channel) => channel.text || channel.moved);
-  return changed.length < channels.length ? changed.map((channel) => channel.was.integration) : [];
+  const [one] = changed;
+  if (!one || changed.length === channels.length) return undefined;
+  if (changed.some((channel) => channel.text !== one.text || channel.moved !== one.moved)) return undefined;
+  return { text: one.text, moved: one.moved, ids: changed.map((channel) => channel.was.integration) };
 };

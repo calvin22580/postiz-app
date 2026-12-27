@@ -8,20 +8,23 @@ import { changedAlone, changedOnly, matchOthers, Opened, Written } from '@gitroo
 // more names than this read as a wall, so they are counted instead
 const NAMED = 3;
 
-export const useMatchingChannels = (opened: Opened[], name: (id: string) => string | undefined) => {
+export const useMatchingChannels = (
+  opened: Opened[],
+  channel: (id: string) => { name?: string; identifier?: string }
+) => {
   const t = useT();
   const decision = useDecisionModal();
   const plain = { interpolation: { escapeValue: false } };
   const names = (ids: string[]) =>
     ids.length > NAMED
       ? t('ours_channels_count', '{{count}} channels', { count: ids.length })
-      : ids.map(name).filter(Boolean).join(', ');
+      : ids.map((id) => channel(id).name).filter(Boolean).join(', ');
 
   return {
     // before the save: the others' text, pictures or time follow if the
     // owner says so. Closing the question leaves them as they are.
     match: async (written: Written[], date: string) => {
-      const alone = opened.length > 1 && changedAlone(opened, written, date);
+      const alone = opened.length > 1 && changedAlone(opened, written, date, (id) => channel(id).identifier);
       if (!alone) return;
       const one = names([alone.one.was.integration]);
       if (
@@ -39,12 +42,16 @@ export const useMatchingChannels = (opened: Opened[], name: (id: string) => stri
         matchOthers(alone, date);
       }
     },
-    // after it: undefined when every channel changed, or none did
+    // after it: undefined when the change reached every channel, or none
     saved: (written: Written[], date: string) => {
-      const changed = opened.length > 1 ? changedOnly(opened, written, date) : [];
-      return changed.length
-        ? t('ours_updated_only', 'Updated for {{channels}} only', { channels: names(changed), ...plain })
-        : undefined;
+      const changed = opened.length > 1 && changedOnly(opened, written, date);
+      if (!changed) return undefined;
+      const channels = { channels: names(changed.ids), ...plain };
+      return !changed.moved
+        ? t('ours_changed_post_only', 'Post changed for {{channels}} only', channels)
+        : !changed.text
+        ? t('ours_changed_time_only', 'Time changed for {{channels}} only', channels)
+        : t('ours_changed_both_only', 'Post and time changed for {{channels}} only', channels);
     },
   };
 };

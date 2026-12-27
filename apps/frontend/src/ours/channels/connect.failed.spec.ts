@@ -9,12 +9,30 @@ const mock = vi.hoisted(() => ({ fetch: vi.fn(), push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: mock.push }) }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mock.fetch }));
 
-import { ConnectFailed, reason, stopped } from './connect.failed';
+import { ConnectFailed, reason, stopped, useStartedHere } from './connect.failed';
+import { connectionLink } from '@gitroom/frontend/ours/onboarding/connection.link';
 
 const show = (query: Record<string, string> = {}, message: string | null = 'Could not add provider') =>
-  render(h(ConnectFailed, { provider: 'somewhere', query, message }));
+  render(h(ConnectFailed, { start: '/integrations/social/somewhere?onboarding=true', query, message }));
+
+// what the app asks to open a sign-in, answered from this address
+const opens = (address: string, url = 'https://platform.example/oauth') => {
+  const response = new Response(JSON.stringify({ url }));
+  Object.defineProperty(response, 'url', { value: address });
+  return response;
+};
+let start: string | undefined;
+const comesBack = (provider: string) => {
+  const Page = () => {
+    start = useStartedHere(provider);
+    return null;
+  };
+  render(h(Page));
+  return start;
+};
 
 beforeEach(() => {
+  sessionStorage.clear();
   mock.fetch.mockReset();
   mock.push.mockReset();
   vi.stubGlobal('location', { ...window.location, href: '' });
@@ -37,7 +55,7 @@ it.each([
 
 it('passes on a reason an owner can use, and not the others', () => {
   expect(reason('This Page is already connected to another business.')).toBe('This Page is already connected to another business.');
-  for (const message of [null, '', 'Could not add provider', 'Could not add provider.', 'Invalid or expired state', 'Invalid connection type']) {
+  for (const message of [null, '', 'Could not add provider', 'Could not add provider.', 'Invalid or expired state', 'Invalid connection type', ['code must be a string']]) {
     expect(reason(message)).toBeUndefined();
   }
 });
@@ -63,7 +81,7 @@ it('opens the sign-in again', async () => {
   mock.fetch.mockResolvedValue(new Response(JSON.stringify({ url: 'https://platform.example/oauth' })));
   show({ error: 'access_denied' });
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
-  expect(mock.fetch.mock.calls[0][0]).toBe('/integrations/social/somewhere');
+  expect(mock.fetch.mock.calls[0][0]).toBe('/integrations/social/somewhere?onboarding=true');
   expect(window.location.href).toBe('https://platform.example/oauth');
 });
 
@@ -87,4 +105,19 @@ it('gives the button back when no answer comes', async () => {
   await act(async () => void vi.advanceTimersByTime(10_000));
   await act(async () => void fireEvent.click(again));
   expect(mock.fetch).toHaveBeenCalledTimes(2);
+});
+
+it('repeats the sign-in this tab opened, once, and no other', async () => {
+  await connectionLink(opens('https://app.example/api/integrations/social/somewhere?onboarding=true'));
+  expect(comesBack('elsewhere')).toBeUndefined();
+  await connectionLink(opens('https://app.example/api/integrations/social/somewhere?onboarding=true'));
+  expect(comesBack('somewhere')).toBe('/integrations/social/somewhere?onboarding=true');
+  expect(comesBack('somewhere')).toBeUndefined();
+});
+
+// a link to connect a channel for another business, or a reconnection
+it('offers only the way back for a sign-in begun elsewhere', () => {
+  render(h(ConnectFailed, { query: { error: 'access_denied' }, message: null }));
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+  expect(screen.getByRole('button', { name: /^Back to/ })).toBeTruthy();
 });

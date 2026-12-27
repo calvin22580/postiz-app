@@ -398,7 +398,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   }, [existingData, mutate, modal, integrations, date, channelDates, fetch, toaster, onClose, t, channelLabel]); // OURS (2026-12-21): channelLabel names the channels (QA R09-001)
 
   // OURS (2026-12-22): one retry history and submit lock per open editor.
-  const matching = useMatchingChannels(existingPosts, (id) => channelRow({ integration: id } as (typeof existingPosts)[number]).name); // OURS (2026-12-27): asks when only one channel of a post was changed
+  const matching = useMatchingChannels(existingPosts, (id) => channelRow({ integration: id } as (typeof existingPosts)[number])); // OURS (2026-12-27): asks when only one channel of a post was changed
   const calendar = useCalendarSave(existingData, integrations, setLoading, mutate,
     () => ref.current.getAllValues(), !!props.onlyValues);
   const postingBlock = usePostingBlock((id) => !dummy && !existingData.siblings?.length && calendar.pending(id)); // OURS (2026-12-26): why a channel's settings stop this post, e.g. TikTok's unfinished disclosure; a post with several channels asks which to send first
@@ -936,7 +936,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           toaster.show(
             !existingData.integration
               ? t('added_successfully', 'Added successfully')
-              : matching.saved(posts, data.date) || t('updated_successfully', 'Updated successfully') // OURS (2026-12-27): names the channels when others stay as they were
+              : (existingPosts.every((p) => saveTypeOf(p.integration) === asItIs(p)) && matching.saved(posts, data.date)) || t('updated_successfully', 'Updated successfully') // OURS (2026-12-27): names the channels when others stay as they were
           );
         }
         if (customClose) {
@@ -1010,8 +1010,17 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
 
   // OURS (2026-12-27): what stands between the owner and posting
   const ready = !!readyChannels(integrations).length;
-  const connectFirst = t('ours_connect_first', 'Connect a channel first');
-  const chooseLabel = ready ? t('ours_choose_channel', 'Choose a channel') : connectFirst;
+  const chooseLabel = ready ? t('ours_choose_channel', 'Choose a channel') : t('ours_connect_first', 'Connect a channel first');
+  const chooseAction: MobileTopBarAction[] = [
+    {
+      label: chooseLabel,
+      variant: 'primary',
+      onClick: () =>
+        ready
+          ? setMobileSheet('channels')
+          : toaster.show(t('ours_connect_first_how', 'Go back to Calendar to connect or reconnect a channel, then write your post.'), 'warning'),
+    },
+  ];
 
   // the settings sheet links to the channel settings only when there are any
   const hasChannelSettings = useMemo(() => {
@@ -1061,7 +1070,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       <div className="flex flex-1 min-w-0 bg-newBgColorInner rounded-[20px] mobile:rounded-none flex-col">
         <MobileTopBar
           onBack={askClose}
-          actions={selectedIntegrations.length ? mobileActions : [{ label: chooseLabel, variant: 'primary', onClick: () => ready ? setMobileSheet('channels') : toaster.show(connectFirst, 'warning') }]} // OURS (2026-12-27): leads to the channels instead of a grey Post
+          actions={selectedIntegrations.length ? mobileActions : chooseAction} // OURS (2026-12-27): leads to the channels instead of a grey Post
           disabled={loading || locked} // OURS (2026-12-27)
           loading={loading}
         >

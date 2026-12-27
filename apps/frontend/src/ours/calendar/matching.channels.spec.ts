@@ -32,30 +32,31 @@ const written = (id: string, content = old, date?: string): Written => ({
   value: [{ id: `${id}-1`, content, delay: 0, image: [] }],
 });
 const three = [opened('york'), opened('hull'), opened('leeds')];
+const platform = (id: string) => (id === 'leeds' ? 'other' : 'facebook');
 const others = (result: ReturnType<typeof changedAlone>) => result?.others.map((channel) => channel.was.integration);
 
 it('finds the one channel whose words changed, and gives them to the others', () => {
   const posts = [written('york'), written('hull', '<p>Boiler service £89</p>'), written('leeds')];
-  const alone = changedAlone(three, posts, day)!;
+  const alone = changedAlone(three, posts, day, platform)!;
   expect(alone.one.was.integration).toBe('hull');
   expect(others(alone)).toEqual(['york', 'leeds']);
   matchOthers(alone, day);
   expect(posts.map((post) => post.value)).toEqual(
     ['york', 'hull', 'leeds'].map((id) => [{ id: `${id}-1`, content: '<p>Boiler service £89</p>', delay: 0, image: [] }])
   );
-  expect(changedOnly(three, posts, day)).toEqual([]);
+  expect(changedOnly(three, posts, day)).toBeUndefined();
 });
 
 it('never gives one channel’s post to another when a comment is added', () => {
   const posts = [written('york'), written('hull')];
   posts[0].value.push({ id: 'new', content: '<p>Book by Friday</p>', delay: 0, image: [] });
-  matchOthers(changedAlone(three, posts, day)!, day);
+  matchOthers(changedAlone(three, posts, day, platform)!, day);
   expect(posts[1].value.map(({ id }) => id)).toEqual(['hull-1', undefined]);
 });
 
 it('moves the others to the same time', () => {
   const posts = [written('york', old, at(3)), written('hull'), written('leeds')];
-  const alone = changedAlone(three, posts, day)!;
+  const alone = changedAlone(three, posts, day, platform)!;
   expect(others(alone)).toEqual(['hull', 'leeds']);
   matchOthers(alone, day);
   expect(posts.map((post) => post.date)).toEqual([at(3), at(3), at(3)]);
@@ -65,7 +66,7 @@ it('moves the others to the same time', () => {
 it('doesn’t take the editor’s own tidying for a change', () => {
   const was = [opened('york', { content: 'Line one\nLine two' }), opened('hull', { content: 'Line one\nLine two' })];
   const tidied = '<p dir="auto">Line one</p><p>Line two</p>';
-  expect(changedAlone(was, [written('york', tidied), written('hull', tidied)], day)).toBeUndefined();
+  expect(changedAlone(was, [written('york', tidied), written('hull', tidied)], day, platform)).toBeUndefined();
 });
 
 it('notices a picture or its description', () => {
@@ -74,7 +75,7 @@ it('notices a picture or its description', () => {
   const posts = [written('york'), written('hull')];
   posts[0].value[0].image = [{ path: '/a.jpg', alt: 'A boiler' }];
   posts[1].value[0].image = [{ path: '/a.jpg' }];
-  expect(others(changedAlone(was, posts, day))).toEqual(['hull']);
+  expect(others(changedAlone(was, posts, day, platform))).toEqual(['hull']);
 });
 
 it.each([
@@ -87,13 +88,27 @@ it.each([
   ['the new time has passed', three, [written('york', old, at(-1)), written('hull'), written('leeds')]],
   ['a repeating post opens on a later date', [opened('york', { intervalInDays: 7 }), opened('hull', { intervalInDays: 7 })], [written('york', old, at(8)), written('hull')]],
 ])('asks nothing when %s', (_name, was, posts) => {
-  expect(changedAlone(was as Opened[], posts as Written[], day)).toBeUndefined();
+  expect(changedAlone(was as Opened[], posts as Written[], day, platform)).toBeUndefined();
+});
+
+it('keeps a tagged account on its own platform', () => {
+  const posts = [written('york', '<p><span data-mention-id="1">@Ann</span></p>'), written('hull'), written('leeds')];
+  expect(others(changedAlone(three, posts, day, platform))).toEqual(['hull']);
+});
+
+it('says what a save changed only when it was one thing', () => {
+  const york = (content: string, date?: string) => [written('york', content, date), written('hull'), written('leeds')];
+  expect(changedOnly(three, york('<p>New</p>'), day)).toEqual({ text: true, moved: false, ids: ['york'] });
+  expect(changedOnly(three, york(old, at(3)), day)).toEqual({ text: false, moved: true, ids: ['york'] });
+  expect(changedOnly(three, york('<p>New</p>', at(3)), day)).toEqual({ text: true, moved: true, ids: ['york'] });
+  expect(changedOnly(three, [written('york', '<p>New</p>'), written('hull', old, at(3)), written('leeds')], day)).toBeUndefined();
+  expect(changedOnly(three, york(old), day)).toBeUndefined();
 });
 
 let hook: ReturnType<typeof useMatchingChannels>;
 const open = (was: Opened[]) => {
   const Editor = () => {
-    hook = useMatchingChannels(was, (id) => names[id]);
+    hook = useMatchingChannels(was, (id) => ({ name: names[id], identifier: platform(id) }));
     return null;
   };
   render(createElement(Editor));
@@ -113,7 +128,7 @@ it('asks by name, and changes nothing else when the answer is no', async () => {
     cancelLabel: 'Only Helens Hull',
   });
   expect(posts[0].value[0].content).toBe(old);
-  expect(hook.saved(posts, day)).toBe('Updated for Helens Hull only');
+  expect(hook.saved(posts, day)).toBe('Post changed for Helens Hull only');
 });
 
 it('changes them all when the answer is yes, and says nothing special after', async () => {

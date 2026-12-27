@@ -13,7 +13,7 @@ import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { ToolTip } from '@gitroom/frontend/components/layout/top.tip';
 import { Row } from '@gitroom/frontend/components/launches/connect.link';
 import useSWR from 'swr';
-import { ConnectFailed } from '@gitroom/frontend/ours/channels/connect.failed'; // OURS (2026-12-27)
+import { ConnectFailed, useStartedHere } from '@gitroom/frontend/ours/channels/connect.failed'; // OURS (2026-12-27)
 
 interface TwoStepState {
   integrationId: string;
@@ -65,6 +65,7 @@ export const ContinueIntegration: FC<{
   const [successState, setSuccessState] = useState<SuccessState | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const started = useStartedHere(provider); // OURS (2026-12-27): the sign-in this tab opened, for Try again
   const { data: self } = useSelf(logged);
   // loaded once the login's row exists, to tell it is in this workspace
   const { data: channels } = useChannelList(logged && !!twoStepState);
@@ -519,7 +520,7 @@ export const ContinueIntegration: FC<{
     );
   }
 
-  if (error && logged) return <ConnectFailed provider={provider} query={searchParams} message={errorMessage} />; // OURS (2026-12-27): plain words and a way to try again
+  if (error && logged) return <ConnectFailed start={started} query={searchParams} message={errorMessage} />; // OURS (2026-12-27): plain words and a way to try again
 
   if (error) {
     return (
