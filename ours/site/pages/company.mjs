@@ -45,6 +45,10 @@ export const promises = [
 // OURS_RESTRICTED_PROVIDERS (ours/deploy/cloudflare/wrangler.jsonc). That list
 // also holds LinkedIn Page, which the app shows but nobody can connect until
 // LinkedIn approves us, so it stays 'next' here.
+// wall: true names a platform we have applied to, or are about to, under the
+// homepage's logos while new customers can't connect it. Once its status opens
+// it joins the logos. The README lists the platforms whose logo we can't use:
+// they need a tile with their name first.
 export const platforms = [
   {
     name: 'Facebook Pages',
@@ -63,24 +67,28 @@ export const platforms = [
   },
   {
     name: 'LinkedIn Pages',
+    wall: true,
     status: 'next',
     sees: 'Your LinkedIn member ID, name and picture, and the name, ID and logo of the Pages you administer and choose to connect.',
     does: 'Show the Pages you administer so you can pick one, publish the posts you approve, and show you how those posts performed.',
   },
   {
     name: 'Google Business Profile',
+    wall: true,
     status: 'next',
     sees: 'Your Google account ID, name, email address and picture, and the Business Profiles you manage, with the name, address, ID and photos of each location.',
     does: 'Show your profiles so you can pick one, publish the updates you approve, and show you how the profile performed, such as website clicks, calls, direction requests and map views.',
   },
   {
     name: 'YouTube',
+    wall: true,
     status: 'next',
     sees: 'Your Google account ID, name and picture, and the name, ID, picture, web address and subscriber count of your channels.',
     does: 'Upload the videos you approve with the title, description, privacy setting and thumbnail you chose, check YouTube has finished processing them, and show you their views, likes and comments. We never edit or delete your other videos.',
   },
   {
     name: 'TikTok',
+    wall: true,
     limitedAccess: true,
     review: true,
     note: 'Shown in some workspaces while TikTok audits our posting access. Until the audit passes, every video we publish for you is private (“Only me”), and new workspaces can’t connect TikTok.',
@@ -90,12 +98,14 @@ export const platforms = [
   },
   {
     name: 'Pinterest',
+    wall: true,
     status: 'next',
     sees: 'Your Pinterest username, ID and picture, and the names and IDs of your boards.',
     does: 'Publish the pins you approve to the board you pick, and show you impressions, saves and clicks.',
   },
   {
     name: 'Threads',
+    wall: true,
     limitedAccess: true,
     review: true,
     note: 'Shown in some workspaces while Meta reviews our Threads access. Until Meta approves it, only our own test accounts can connect Threads.',
