@@ -84,4 +84,30 @@ describe('WeekMorning', () => {
     show('2026-12-21', false, [5]);
     expect(grid.scrollTop).toBe(at(14));
   });
+
+  it('leaves an owner who scrolled while another week loaded where they are', () => {
+    const { grid, show } = week();
+    show('2026-12-21', false, [9]);
+    show('2026-12-28', true);
+    grid.scrollTop = at(14);
+    show('2026-12-28', false);
+    show('2026-12-28', false, [5]);
+    expect(grid.scrollTop).toBe(at(14));
+  });
+
+  it('leaves an owner who scrolled an empty week where they are when its first post arrives', () => {
+    const { grid, show } = week();
+    show('2026-12-21', false);
+    grid.scrollTop = at(14);
+    show('2026-12-21', false, [5]);
+    expect(grid.scrollTop).toBe(at(14));
+  });
+
+  it('opens a week that is ready at once, wherever the last one was left', () => {
+    const { grid, show } = week();
+    show('2026-12-21', false, [9]);
+    grid.scrollTop = at(14);
+    show('2026-12-28', false, [6]);
+    expect(grid.scrollTop).toBe(at(6));
+  });
 });

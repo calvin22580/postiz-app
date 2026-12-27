@@ -14,23 +14,29 @@ export const openingHour = (postHours: number[]) =>
 
 export const WeekMorning = () => {
   const mark = useRef<HTMLSpanElement>(null);
-  const opened = useRef({ week: '', settled: false });
+  const opening = useRef({ week: '', from: 0, placed: false, settled: false });
   const { startDate, loading, posts, postDates } = useCalendar();
   useEffect(() => {
-    const { week, settled } = opened.current;
-    const again = week === startDate;
     const grid = mark.current?.parentElement;
+    if (!grid) return;
+    const { week } = opening.current;
+    if (week !== startDate)
+      opening.current = { week: startDate, from: week ? grid.scrollTop : 0, placed: false, settled: false };
+    const now = opening.current;
     // upstream hands over a week's posts one render after it stops loading, so
     // an empty week is looked at once more when posts arrive
-    if (!grid || loading || (again && (settled || !posts.length))) return;
-    const scrolled = !week && grid.scrollTop > 0;
-    opened.current = { week: startDate, settled: scrolled || !!posts.length };
+    if (loading || now.settled || (now.placed && !posts.length)) return;
+    // the calendar isn't where this left it, so the owner has scrolled
+    const scrolled = grid.scrollTop !== now.from;
+    now.settled = scrolled || !!posts.length;
     const hour = openingHour(
       posts.map((post) => postDates.get(post)?.hour() ?? MORNING)
     );
-    if (scrolled || (again && hour === MORNING)) return;
+    if (scrolled || (now.placed && hour === MORNING)) return;
     const [header, row] = [grid.children[0], grid.children[8 + hour * 8]] as HTMLElement[];
     if (row) grid.scrollTop = row.offsetTop - header.offsetHeight - 4;
+    now.placed = true;
+    now.from = grid.scrollTop;
   }, [loading, startDate, posts, postDates]);
   return <span ref={mark} hidden />;
 };
