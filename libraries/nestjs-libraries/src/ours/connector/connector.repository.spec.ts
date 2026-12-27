@@ -137,9 +137,19 @@ describe('connection receipts', () => {
       },
     }));
     for (const result of rows) {
-      expect(Object.keys(result).sort()).toEqual(['choice', 'createdAt', 'id', 'name']);
+      expect(Object.keys(result).sort()).toEqual(['choice', 'createdAt', 'destinationLookups', 'id', 'name']);
     }
     expect(rows.map(r => r.choice)).toEqual(['read', null, null, null, null, null]);
+    // OURS (2026-12-22): the receipt shows what this connection has, not what is on offer now.
+    const offer = (...lookups: string[]) => ({ ...catalogue, draft: ['integrationList', ...lookups, 'saveDraftsForReview'] });
+    for (const [approved, now, shown] of [
+      [offer(), offer('listPinterestBoards'), false], [offer('listDiscordChannels'), offer('listDiscordChannels', 'listPinterestBoards'), true],
+      [offer('listDiscordChannels'), offer(), false],
+    ] as const) {
+      const saver = connectorExchange(connectorCode('draft', approved), { resource: backend + '/connector' }, () => approved);
+      findMany.mockResolvedValueOnce([row('saver', AuthService.fixedEncryption(bindMembership(saver.token, 'member')))]);
+      expect(await repo.connections('business', 'owner', now)).toMatchObject([{ choice: 'draft', destinationLookups: shown }]);
+    }
     for (const tools of [undefined, { read: ['integrationList', 'businessProfileTool'] }]) {
       expect((await repo.connections('business', 'owner', tools)).every(r => r.choice === null)).toBe(true);
     }
