@@ -265,6 +265,7 @@ export const CustomVariables: FC<{
                     name={variable.key}
                     type={variable.type == 'text' ? 'text' : 'password'}
                   />
+                  <div className="hidden mobile:block -mt-[4px] mb-[8px] text-[13px] text-textColor/80">{variable.hint}</div>{/* OURS (2026-12-27): phones have no hover, so the hint stands under its field */}
                 </div>
               ) : (
                 <Input
