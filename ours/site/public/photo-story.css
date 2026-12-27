@@ -97,6 +97,8 @@
 
 /* The button in the picture works: the posts drop in, one after another. */
 .lined{scroll-margin-top:90px}
+.plans .first{margin:16px 0 20px;font-size:18px;text-wrap:balance}
+.plans .first a{padding-block:8px;font-weight:600}
 @media (prefers-reduced-motion:no-preference){
   .lined:target :is(li,.held){animation:drop .45s cubic-bezier(.2,.8,.3,1) backwards}
   .lined:target li:nth-child(2){animation-delay:.12s}

@@ -108,19 +108,26 @@ const LIVE_TRIAL_POSTS = 0;
 // OURS (2026-12-27): 'on' once owners can turn photos into scheduled posts in
 // the live app and the words are approved (pages/photo-story.mjs).
 const LIVE_PHOTOS = 'off';
+// OURS (2026-12-28): 'on' once anyone can get posts from their own photos on
+// the app's /three-posts page (pull request 308). Only shows with photos on.
+const LIVE_FREE_TRY = 'off';
 const { values: options } = parseArgs({ options: {
   'sign-up': { type: 'string', default: LIVE },
   plans: { type: 'string', default: LIVE_PLANS },
   'trial-posts': { type: 'string', default: String(LIVE_TRIAL_POSTS) },
   photos: { type: 'string', default: LIVE_PHOTOS },
+  'free-try': { type: 'string', default: LIVE_FREE_TRY },
   out: { type: 'string', default: PUBLIC },
 } });
-if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS || options.photos !== LIVE_PHOTOS) && resolve(options.out) === PUBLIC) {
+if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS || options.photos !== LIVE_PHOTOS || options['free-try'] !== LIVE_FREE_TRY) && resolve(options.out) === PUBLIC) {
   throw new Error('public/ holds the part that is live. Build the other one elsewhere with --out.');
 }
 const OPEN = options['sign-up'] === 'open';
 const ALL_PLANS = options.plans === 'all';
 const PHOTOS = options.photos === 'on';
+const FREE_TRY = OPEN && PHOTOS && options['free-try'] === 'on';
+const TRY_URL = 'https://app.kanosena.com/three-posts';
+const TRY_LINK = `<a href="${TRY_URL}">Try it with your own photos</a>`;
 // OURS (2026-12-27): what every plan has, on the plan cards. Only what a new
 // customer can use today on that plan (no AI images or videos, and no promise
 // about how many posts). On a phone only Standard lists them, and the others
@@ -517,7 +524,7 @@ ${ld(graph)}
 <body>
 ${siteHeader({ example: t.slug })}
 
-${guideMain(t, { crumbs: bc.html, closing: siteClosing(t.slug), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, photos: PHOTOS, esc })}
+${guideMain(t, { crumbs: bc.html, closing: siteClosing(t.slug), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, photos: PHOTOS, tryLink: FREE_TRY && TRY_LINK, esc })}
 
 ${footer}`;
 }
@@ -658,7 +665,7 @@ ${ld(graph)}
 <body>
 ${siteHeader()}
 
-${hubMain(hub, { crumbs: bc.html, closing: siteClosing(), compared, accountsPath: ACCOUNTS_PATH, email: COMPANY.email, photos: PHOTOS, esc })}
+${hubMain(hub, { crumbs: bc.html, closing: siteClosing(), compared, accountsPath: ACCOUNTS_PATH, email: COMPANY.email, photos: PHOTOS, tryLink: FREE_TRY && TRY_LINK, esc })}
 
 ${footer}`;
 }
@@ -1145,6 +1152,7 @@ function write(rel, content) {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, content
     .replaceAll(`"${TRIAL_URL}"`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}"`)
+    .replaceAll(`"${TRY_URL}"`, () => `"${TRY_URL}?from=${signUpLabel(rel)}"`)
     .replaceAll(`"${TRIAL_URL}?plan=`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}&amp;plan=`));
   console.log('wrote', rel);
 }
@@ -1152,7 +1160,8 @@ function write(rel, content) {
 function template(file, path) {
   // The words between <!-- open --> or <!-- invitation --> and its closing comment belong to one part only,
   // as do those between <!-- one plan --> or <!-- all plans --> to what is on sale,
-  // and <!-- photos --> or <!-- no photos --> to whether photos can become posts.
+  // and <!-- photos --> or <!-- no photos --> to whether photos can become posts,
+  // and <!-- free try --> to whether anyone can try that first without an account.
   const part = (html, [keep, drop]) => html
     .replace(new RegExp(`^ *<!-- ${drop} -->\\n.*?<!-- /${drop} -->\\n`, 'gms'), '')
     .replace(new RegExp(`<!-- ${drop} -->.*?<!-- /${drop} -->`, 'gs'), '')
@@ -1166,7 +1175,7 @@ function template(file, path) {
     const sorted = html.match(sections).sort((a, b) => place(a) - place(b));
     return html.replace(sections, () => sorted.shift());
   };
-  const page = [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans'], PHOTOS ? ['photos', 'no photos'] : ['no photos', 'photos']]
+  const page = [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans'], PHOTOS ? ['photos', 'no photos'] : ['no photos', 'photos'], FREE_TRY ? ['free try', 'no free try'] : ['no free try', 'free try']]
     .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'));
   return (PHOTOS && file === 'home.html' ? inOrder(page) : page)
     .replace('<!-- share image -->', () => shareImage(path))
@@ -1175,6 +1184,7 @@ function template(file, path) {
     .replace('<!-- header -->', () => siteHeader(file === 'home.html' ? { home: '' } : { skip: ['review', 'Skip to drafts'] }))
     .replaceAll('<!-- trial link -->', TRIAL_URL)
     .replaceAll('<!-- access link -->', ACCESS_URL)
+    .replaceAll('<!-- try link -->', TRY_LINK)
     .replace('<!-- offers -->', offerCards)
     .replace('<!-- offer -->', access.offer)
     .replaceAll('<!-- price -->', PRICE)

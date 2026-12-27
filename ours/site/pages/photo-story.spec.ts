@@ -97,6 +97,23 @@ describe('the photos story', () => {
     expect(order(page(PUBLIC))).toEqual(['industries', 'reach', 'how', 'control', 'pricing', 'questions', 'google']);
   });
 
+  // The app's own page for it (pull request 308) has to be live first.
+  it('links to trying it with your own photos only once that is switched on', () => {
+    for (const off of [PUBLIC, root, site('invitation', undefined, undefined, 'on', 'on'), site(undefined, undefined, undefined, undefined, 'on')]) {
+      for (const path of ['', 'social-media-for', 'social-media-for/pubs']) expect(page(join(off, path)).querySelector('a[href*="three-posts"]')).toBeNull();
+    }
+    const on = site(undefined, undefined, undefined, 'on', 'on');
+    const links = (path: string) => [...page(join(on, path)).querySelectorAll('a[href*="three-posts"]')].map((link) => link.getAttribute('href'));
+    expect(links('')).toEqual(Array(3).fill('https://app.kanosena.com/three-posts?from=home'));
+    expect(links('social-media-for')).toEqual(['https://app.kanosena.com/three-posts?from=trades']);
+    expect(links('social-media-for/pubs')).toEqual(['https://app.kanosena.com/three-posts?from=trade-pubs']);
+    for (const path of ['nurseries-and-childminders', 'childrens-classes', 'tutors', 'care-homes', 'therapists-and-counsellors']) expect(links(join('social-media-for', path))).toEqual([]);
+    // the price still follows the trial button, and only the try is called free of a card
+    expect(words(page(on).querySelector('.hero .small'))).toBe('After the trial, from £29 a month (about £1 a day) unless you cancel. Trying your own photos is free, with no sign-up and no card.');
+    expect(words(page(on).querySelector('.faq'))).toMatch(/photos go to Anthropic.*Only so many people can try it each day/);
+    expect(readFileSync(join(on, 'index.html'), 'utf8')).not.toMatch(/<!-- \/?(no )?free try|<!-- try link/);
+  });
+
   it('keeps the calendar to try, with one of each id', () => {
     expect(home.querySelector('#calendar-to-try')).toBeTruthy();
     const ids = [...home.querySelectorAll('[id]')].map(({ id }) => id);

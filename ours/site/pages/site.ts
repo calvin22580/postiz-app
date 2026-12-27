@@ -8,11 +8,11 @@ import { afterAll } from 'vitest';
 
 export const PUBLIC = join(__dirname, '..', 'public');
 
-export function site(signUp?: 'open' | 'invitation', plans?: 'one' | 'all', trialPosts?: number, photos?: 'on') {
+export function site(signUp?: 'open' | 'invitation', plans?: 'one' | 'all', trialPosts?: number, photos?: 'on', freeTry?: 'on') {
   const out = mkdtempSync(join(tmpdir(), 'kanosena-site-'));
   // Leave out the built pages, so the specs fail on a page the build no longer writes.
   cpSync(PUBLIC, out, { recursive: true, filter: (file) => basename(file) !== 'index.html' });
-  execFileSync(process.execPath, [join(__dirname, '..', 'build-pages.mjs'), ...(signUp ? ['--sign-up', signUp] : []), ...(plans ? ['--plans', plans] : []), ...(trialPosts === undefined ? [] : ['--trial-posts', String(trialPosts)]), ...(photos ? ['--photos', photos] : []), '--out', out]);
+  execFileSync(process.execPath, [join(__dirname, '..', 'build-pages.mjs'), ...(signUp ? ['--sign-up', signUp] : []), ...(plans ? ['--plans', plans] : []), ...(trialPosts === undefined ? [] : ['--trial-posts', String(trialPosts)]), ...(photos ? ['--photos', photos] : []), ...(freeTry ? ['--free-try', freeTry] : []), '--out', out]);
   afterAll(() => rmSync(out, { recursive: true, force: true }));
   return out;
 }
