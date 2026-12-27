@@ -36,6 +36,7 @@ import {
   textProblem,
   UNSAFE_REASON,
   UNSEEN_REASON,
+  USED_REASON,
 } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
 import { captionToHtml } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import { CAPTION_PLATFORMS } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
@@ -336,7 +337,8 @@ const world = async () => {
     { brief: async (): Promise<null> => null } as never,
     { assertActive: async (): Promise<void> => undefined } as never,
     { logCall: async (org: string, feature: string) => void w.logged.push(`${org} ${feature}`) } as never,
-    { read: async (path: string) => w.files.get(path) || jpeg } as never,
+    // each photo is a file of its own
+    { read: async (path: string) => w.files.get(path) || Buffer.concat([jpeg, Buffer.from(path)]) } as never,
     { saveToMediaLibrary: vi.fn(async () => ({ id: 'copy', path: 'https://media.test/copy.jpg' })) } as never,
     calendarService as never,
     postsService as never,
@@ -352,7 +354,7 @@ const world = async () => {
       return b;
     });
   const make = async (more: Partial<PhotoPostsDto> = {}) => done((await service.start('org-a', 'user-a', body(more))).id);
-  return { ...w, w, service, repository, postsService, calendarService, body, done, make };
+  return { ...w, w, jpeg, service, repository, postsService, calendarService, body, done, make };
 };
 
 const passAll = async ({ photos }: PhotoPostsInput, posts: any[]) => ({
@@ -554,9 +556,34 @@ describe('from photos to scheduled posts', () => {
     expect(held.held).toEqual({ reason: 'Is this the new boiler flue?', question: true });
     const again = await t.make({ media: held.photos.map(({ id }) => ({ id })), note: 'Yes, in slate grey', replaces: { batch: batch.id, post: held.key } });
     expect(ai.write.mock.calls[1][0].facts).toContainEqual(expect.objectContaining({ id: 'note', value: expect.stringContaining('slate grey') }));
+    // both models are told what the answer is an answer to
+    expect(ai.write.mock.calls[1][0].asked).toBe('Is this the new boiler flue?');
+    for (const message of [
+      buildPhotoPostsMessage(ai.write.mock.calls[1][0]), buildPhotoPostsCheckMessage(ai.write.mock.calls[1][0], [], []),
+    ]) {
+      expect(JSON.stringify(message)).toContain('Is this the new boiler flue?');
+    }
     expect(again.posts.map((p) => p.held)).toEqual([null]);
     // it is no longer asked about in the first batch
     expect((await t.service.get('org-a', batch.id)).posts.map((p) => p.key)).toEqual(['p1']);
+  });
+
+  it('doesn’t post the same photo twice, unless the owner wants it to', async () => {
+    const t = await world();
+    // the same file, sent again from the phone
+    t.w.files.set('https://media.test/m1.jpg', t.jpeg);
+    t.w.files.set('https://media.test/m3.jpg', t.jpeg);
+    const first = await t.make({ media: [{ id: 'm1' }] });
+    const second = await t.make({ media: [{ id: 'm2' }, { id: 'm3' }] });
+    expect(second.posts.map((p) => p.held)).toEqual([null, { reason: USED_REASON, question: true, unused: true }]);
+    // the AI is never shown it, so it can't be in a post or cost anything
+    expect(ai.write.mock.calls[1][0].photos.map(Boolean)).toEqual([true, false]);
+    const anyway = await t.make({ media: [{ id: 'm3' }], note: 'Show it again', replaces: { batch: second.id, post: second.posts[1].key } });
+    expect(anyway.posts.map((p) => p.held)).toEqual([null]);
+    // once undone it was never posted
+    await t.service.undo('org-a', first.id);
+    await t.service.undo('org-a', second.id);
+    expect((await t.make({ media: [{ id: 'm3' }] })).posts.map((p) => p.held)).toEqual([null]);
   });
 
   it('keeps a photo it can’t open apart from the others', async () => {
