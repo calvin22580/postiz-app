@@ -289,7 +289,7 @@ export const IdeaCard: FC<{
           data-testid="month-idea-open"
           disabled={open && inUse}
           onClick={() => setOpen(!open)}
-          className="min-h-[38px] rounded-full border-[2px] border-newBorder px-[16px] py-[6px] text-[14px] font-[600] leading-[1.4] hover:bg-newBgColorInner disabled:opacity-60"
+          className="min-h-[38px] rounded-[10px] border-[2px] border-newBorder px-[16px] py-[6px] text-[14px] font-[600] leading-[1.4] hover:bg-newBgColorInner disabled:opacity-60"
         >
           {open ? 'Close' : waiting.length ? (going > 1 ? `See or edit ${going === 2 ? 'both' : `all ${going}`}` : 'Edit') : 'See the details'}
         </button>
