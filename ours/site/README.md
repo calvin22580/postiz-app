@@ -183,7 +183,10 @@ Checked 26/12/2026: LinkedIn allows its logo only on share and follow buttons fo
 an app like ours, Twitch doesn't approve its logos in other companies' marketing,
 Google allows neither its logo nor its G there (its product icons have rules of
 their own), and TikTok wants written permission first. Name those four in words:
-before opening one, give the wall a tile that shows a name, as it only has logos now.
+before opening one, give it a tile that shows its name, as X has. Checked 27/12/2026:
+X's developer policy lets an app like ours show its name and logo only to mark posts
+from X as its own, so `platforms/large/x.png` is our own tile with the name in
+Instrument Sans, never X's logo.
 Facebook's logo is the white f in a blue circle, never the f on a square.
 Pinterest's is its red circle, and needs a call to action beside it. Tumblr asks
 for the sentence about its API on `/connected-accounts/`.
