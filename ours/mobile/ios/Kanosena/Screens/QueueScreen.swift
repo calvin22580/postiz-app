@@ -98,7 +98,7 @@ struct QueueScreen: View {
     private func load() async {
         let list = list, loader = loader, source = Source(api: model.api, cache: model.cache)
         moreProblem = nil
-        if loader.value == nil, let kept = try? await QueuePosts.load(list, source.offline), let date = model.cache?.load("list/\(list.state ?? "all")/0")?.date {
+        if loader.value == nil, let kept = try? await QueuePosts.load(list, source.offline), let date = model.cache?.load(list.state.map { "list/\($0)/0" } ?? "failed")?.date {
             loader.show(QueuePosts(posts: kept.posts), from: date)
         }
         await loader.load { try await QueuePosts.load(list, source) }

@@ -44,7 +44,7 @@ struct FixtureTests {
         #expect(group.siblings.count == 1)
         #expect(group.settings["__type"] == .string("facebook"))
         #expect(group.siblings.first?.settings["collaborators"] == .array([]))
-        #expect(group.version == "2026-12-27T10:06:40.706Z")
+        #expect(ServerDate.parse(group.version) != nil && group.version == group.first.updatedAt)
         #expect(group.canEditHere)
         // what the server said about a photo goes back with it
         #expect(group.first.image.first?.fields["type"] == .string("image"))

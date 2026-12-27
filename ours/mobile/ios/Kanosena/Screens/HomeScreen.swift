@@ -18,7 +18,7 @@ struct HomeData: Sendable {
         async let waiting: Waiting? = source.optional("ours/connector")
         async let captions: CaptionAnswer? = source.optional("ours/captions")
         return try await HomeData(
-            failed: failed.filter { $0.date > now.addingTimeInterval(-30 * 86_400) },
+            failed: failed,
             assistant: waiting?.waiting ?? [],
             captions: captions?.waiting ?? [],
             next: Array(scheduled.posts.filter { $0.date > now }.prefix(3)),
@@ -188,7 +188,7 @@ struct ReconnectCard: View {
             HStack(spacing: 10) {
                 ChannelBadge(kind: channel.kind, picture: channel.picture)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(model.kindName(channel.kind)).font(.ui(.subheadline, .semibold))
+                    Text(model.kindTitle(channel.kind)).font(.ui(.subheadline, .semibold))
                     Label("Needs connecting again", systemImage: "link").font(.ui(.footnote, .medium)).foregroundStyle(.problem)
                 }
             }
@@ -208,7 +208,7 @@ struct WaitingRow: View {
             ChannelBadge(kind: kind, picture: picture)
             VStack(alignment: .leading, spacing: 4) {
                 Text(text).font(.ui(.callout)).lineLimit(2).multilineTextAlignment(.leading)
-                Text("\(model.kindName(kind)), \(When().near(date))").font(.ui(.footnote)).foregroundStyle(.muted)
+                Text("\(model.kindTitle(kind)), \(When().near(date))").font(.ui(.footnote)).foregroundStyle(.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let image, let url = AppModel.address(of: image) {

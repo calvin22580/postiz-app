@@ -81,7 +81,7 @@ struct ChannelBadge: View {
     private func mark(_ side: CGFloat) -> some View {
         RemoteImage(url: AppModel.website.appending(path: "icons/platforms/\(kind).png"), size: side * 3, mode: .fit) { failed in
             Circle().fill(.violetSoft).overlay {
-                if failed { Text(model.kindName(kind).prefix(1)).font(.system(size: side * 0.5, weight: .bold)).foregroundStyle(.violetText) }
+                if failed { Text(model.kindTitle(kind).prefix(1)).font(.system(size: side * 0.5, weight: .bold)).foregroundStyle(.violetText) }
             }
         }
         .frame(width: side, height: side)

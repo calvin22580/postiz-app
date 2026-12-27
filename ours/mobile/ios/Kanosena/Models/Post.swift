@@ -110,9 +110,12 @@ struct PostGroup: Decodable, Identifiable, Sendable {
         let updatedAt: String
         let writtenBy: String?
         let repeatsEveryDays: Int?
+        let tags: [String]
+
+        private struct Tagged: Decodable { struct Tag: Decodable { let name: String }; let tag: Tag }
 
         enum CodingKeys: String, CodingKey {
-            case id, state, publishDate, content, delay, image, updatedAt
+            case id, state, publishDate, content, delay, image, updatedAt, tags
             case link = "releaseURL", writtenBy = "creationMethod", repeatsEveryDays = "intervalInDays"
         }
 
@@ -130,6 +133,7 @@ struct PostGroup: Decodable, Identifiable, Sendable {
             updatedAt = try box.decode(String.self, forKey: .updatedAt)
             writtenBy = try box.decodeIfPresent(String.self, forKey: .writtenBy)
             repeatsEveryDays = try box.decodeIfPresent(Int.self, forKey: .repeatsEveryDays)
+            tags = try box.decodeIfPresent([Tagged].self, forKey: .tags)?.map(\.tag.name) ?? []
         }
     }
 
@@ -164,6 +168,6 @@ struct PostGroup: Decodable, Identifiable, Sendable {
     var version: String { posts.map(\.updatedAt).max() ?? first.updatedAt }
     /// Whether this phone can edit it without losing anything.
     var canEditHere: Bool {
-        first.repeatsEveryDays == nil && posts.allSatisfy { PostText.editable($0.content) != nil }
+        posts.allSatisfy { PostText.editable($0.content) != nil }
     }
 }

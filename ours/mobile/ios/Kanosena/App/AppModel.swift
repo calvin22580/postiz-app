@@ -16,7 +16,6 @@ final class AppModel {
     private(set) var business: Business?
     private(set) var email: String?
     private(set) var overview: PhoneOverview?
-    private(set) var names: [String: String] = [:]
     let channels = Loader<[Channel]>()
     /// Goes up after anything is saved, moved or deleted, so screens load again.
     private(set) var changes = 0
@@ -116,17 +115,12 @@ final class AppModel {
     func loadChannels() async {
         let api = api, cache = cache
         if let kept = cache?.load("channels"), let list: ChannelList = try? API.read(kept.data) { channels.show(list.integrations, from: kept.date) }
-        if names.isEmpty, let kept = cache?.load("names"), let list: ChannelNames = try? API.read(kept.data) { names = list.short }
         if overview == nil, let kept = cache?.load("phone") { overview = try? API.read(kept.data) }
         await channels.load {
             let data = try await api.data("integrations/list")
             let list: ChannelList = try API.read(data)
             cache?.save(data, as: "channels")
             return list.integrations
-        }
-        if let data = try? await api.data("integrations"), let list: ChannelNames = try? API.read(data) {
-            names = list.short
-            cache?.save(data, as: "names")
         }
         if let data = try? await api.data("ours/phone"), let new: PhoneOverview = try? API.read(data) {
             overview = new
@@ -203,10 +197,10 @@ final class AppModel {
 
     func channel(_ id: String) -> Channel? { channels.value?.first { $0.id == id } }
 
-    /// "Facebook Page", "Instagram": the kind of channel, as a person says it.
-    func kindName(_ kind: String) -> String {
-        names[kind] ?? kind.replacing("-", with: " ").capitalized(with: When.locale)
-    }
+    /// "Facebook", "Instagram": the kind of channel, in a sentence.
+    func kindName(_ kind: String) -> String { overview?.names[kind] ?? String(localized: "this channel") }
+    /// The same, on its own.
+    func kindTitle(_ kind: String) -> String { overview?.names[kind] ?? String(localized: "Channel") }
 
     /// A practice channel: its posts never leave Kanosena.
     func isPractice(_ kind: String) -> Bool { kind == "sandbox" }

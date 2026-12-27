@@ -56,14 +56,14 @@ struct PostScreen: View {
     @ViewBuilder private func content(_ post: PostGroup) -> some View {
         let kind = post.settings["__type"]?.string ?? model.channel(post.channelId)?.kind ?? ""
         let channel = model.channel(post.channelId)
-        StateBanner(post: post, reason: reason, kindName: model.kindName(kind))
+        StateBanner(post: post, reason: reason)
 
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
                 ChannelBadge(kind: kind, picture: channel?.picture, size: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(channel?.name ?? model.kindName(kind)).font(.ui(.callout, .semibold))
-                    Text(model.kindName(kind)).font(.ui(.footnote)).foregroundStyle(.muted)
+                    Text(channel?.name ?? model.kindTitle(kind)).font(.ui(.callout, .semibold))
+                    Text(model.kindTitle(kind)).font(.ui(.footnote)).foregroundStyle(.muted)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -99,7 +99,7 @@ struct PostScreen: View {
                     } label: {
                         HStack(spacing: 10) {
                             ChannelBadge(kind: kind, picture: model.channel(other.channelId)?.picture, size: 28)
-                            Text(model.kindName(kind)).font(.ui(.callout, .medium))
+                            Text(model.kindTitle(kind)).font(.ui(.callout, .medium))
                             Spacer()
                             Label(other.first.state.word, systemImage: other.first.state.symbol).font(.ui(.footnote, .medium)).foregroundStyle(other.first.state.tint)
                         }
@@ -167,8 +167,6 @@ extension PostState {
 struct StateBanner: View {
     let post: PostGroup
     let reason: String?
-    let kindName: String
-
     var body: some View {
         let state = post.first.state, time = When().near(post.first.publishDate)
         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -176,7 +174,7 @@ struct StateBanner: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title(state, time)).font(.ui(.callout, .semibold))
                 if state == .failed {
-                    Text(reason ?? String(localized: "\(kindName) didn't take it.")).font(.ui(.callout))
+                    Text(reason ?? String(localized: "It didn't say why.")).font(.ui(.callout))
                 }
                 if let days = post.first.repeatsEveryDays { Text("Repeats every \(days) days").font(.ui(.footnote)) }
             }

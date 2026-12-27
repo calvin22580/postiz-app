@@ -60,6 +60,8 @@ struct MoveSheet: View {
     }
 
     private func move() async {
+        // a time that has passed would send it at once
+        guard date > .now else { problem = String(localized: "That time has passed. Choose a later one."); return }
         busy = true
         problem = nil
         do {

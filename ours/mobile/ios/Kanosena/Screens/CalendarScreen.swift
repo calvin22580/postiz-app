@@ -62,13 +62,13 @@ struct CalendarScreen: View {
         Menu {
             Picker("Channel", selection: $only) {
                 Text("All channels").tag(String?.none)
-                ForEach(channels) { Text("\(model.kindName($0.kind)), \($0.name)").tag(String?.some($0.id)) }
+                ForEach(channels) { Text("\(model.kindTitle($0.kind)), \($0.name)").tag(String?.some($0.id)) }
             }
         } label: {
             Image(systemName: only == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
         }
         .accessibilityLabel("Filter by channel")
-        .accessibilityValue(only.flatMap(model.channel).map { model.kindName($0.kind) } ?? String(localized: "All channels"))
+        .accessibilityValue(only.flatMap(model.channel).map { model.kindTitle($0.kind) } ?? String(localized: "All channels"))
     }
 
     // MARK: Days

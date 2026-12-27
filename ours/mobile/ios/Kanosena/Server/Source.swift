@@ -45,16 +45,11 @@ extension Source {
         try await get("posts/list", ["state": state, "page": "\(page)", "limit": "\(limit)"], keep: "list/\(state)/\(page)")
     }
 
-    /// Every post that didn't go out, newest first. The server lists them
-    /// among all posts, oldest first, ahead of what is still to come.
+    /// The posts of the last 30 days that didn't go out, newest first.
     func failed(now: Date = .now) async throws -> [PostSummary] {
-        var found: [PostSummary] = []
-        for page in 0..<10 {
-            let answer = try await list("all", page: page, limit: 100)
-            found += answer.posts.filter { $0.state == .failed }
-            if !answer.hasMore || answer.posts.last.map({ $0.date > now }) ?? true { break }
-        }
-        return found.sorted { $0.date > $1.date }
+        let when = When(now: now)
+        let start = when.adding(days: -30, to: when.startOfDay(now)), end = when.adding(days: 1, to: when.startOfDay(now))
+        return try await calendar(from: start, to: end, keep: "failed").filter { $0.state == .failed && $0.date <= now }.reversed()
     }
 }
 

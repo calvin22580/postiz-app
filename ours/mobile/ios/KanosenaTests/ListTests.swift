@@ -14,20 +14,14 @@ struct ListTests {
         return String(decoding: try JSONSerialization.data(withJSONObject: list), as: UTF8.self)
     }
 
-    @Test func findsWhatDidNotGoOutAndStopsAtTheFuture() async throws {
-        let pages = try [
-            page([post(1, "2026-12-01T09:00:00.000Z", "ERROR"), post(2, "2026-12-02T09:00:00.000Z", "DRAFT")], page: 0, more: true),
-            page([post(3, "2026-12-20T09:00:00.000Z", "ERROR"), post(4, "2027-02-01T09:00:00.000Z", "QUEUE")], page: 1, more: true),
-            "{}",
-        ]
-        let server = PretendServer { request in
-            let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
-            let number = Int(items.first { $0.name == "page" }?.value ?? "") ?? 2
-            return Answer(status: 200, data: Data(pages[number].utf8), headers: [:])
-        }
-        let found = try await Source(api: api(server), cache: nil).failed(now: try #require(ServerDate.parse("2026-12-27T09:00:00.000Z")))
-        #expect(found.map(\.postId) == ["3", "1"])
-        #expect(server.asked.withLock { $0.count } == 2)
+    @Test func findsWhatDidNotGoOutInTheLast30Days() async throws {
+        let server = try PretendServer(200, String(decoding: fixture("calendar"), as: UTF8.self))
+        let now = try #require(ServerDate.parse("2026-12-27T09:00:00.000Z"))
+        let found = try await Source(api: api(server), cache: nil).failed(now: now)
+        #expect(found.map(\.state) == [.failed])
+        #expect(found.first?.reason?.contains("reconnected") == true)
+        let asked = try #require(server.asked.withLock { $0.first?.url?.query() })
+        #expect(asked.contains("startDate=2026-11-2") && asked.contains("endDate=2026-12-2"))
     }
 
     @Test func groupsByDayAndLeavesOutRepeats() throws {

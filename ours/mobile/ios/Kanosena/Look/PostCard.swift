@@ -55,7 +55,7 @@ struct PostCard: View {
             HStack(alignment: .center, spacing: 10) {
                 ChannelBadge(kind: post.channel.kind, picture: post.channel.picture)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(model.kindName(post.channel.kind)).font(.ui(.subheadline, .semibold))
+                    Text(model.kindTitle(post.channel.kind)).font(.ui(.subheadline, .semibold))
                     Label { Text(line) } icon: { Image(systemName: post.state.symbol).imageScale(.small) }
                         .labelStyle(.titleAndIcon)
                         .font(.ui(.footnote, .medium)).foregroundStyle(post.state.tint)
@@ -68,7 +68,7 @@ struct PostCard: View {
                 .lineLimit(size.isAccessibilitySize ? 8 : 3).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if post.state == .failed {
-                Text(post.reason ?? String(localized: "\(model.kindName(post.channel.kind)) didn't take this post.")).font(.ui(.footnote)).foregroundStyle(.problem)
+                Text(post.reason ?? String(localized: "It didn't say why.")).font(.ui(.footnote)).foregroundStyle(.problem)
             }
             if model.isPractice(post.channel.kind) { PracticeLabel() }
         }

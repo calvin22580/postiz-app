@@ -34,21 +34,6 @@ struct ChannelList: Decodable, Sendable {
     let integrations: [Channel]
 }
 
-/// The full names of the kinds of channel (GET /integrations).
-struct ChannelNames: Decodable, Sendable {
-    struct Kind: Decodable, Sendable { let identifier: String, name: String }
-    let social: [Kind]
-
-    /// "Instagram\n(Facebook Business)" is Instagram to an owner.
-    var short: [String: String] {
-        Dictionary(social.map { kind in
-            let line = kind.name.split(separator: "\n").first.map(String.init) ?? kind.name
-            let name = line.replacing(/\s*\(.*$/, with: "").trimmingCharacters(in: .whitespaces)
-            return (kind.identifier, name)
-        }, uniquingKeysWith: { first, _ in first })
-    }
-}
-
 /// GET /ours/phone: whether the apps are on, and what each kind of channel
 /// asks for. Nothing in this app is written for one platform by name.
 struct PhoneOverview: Decodable, Sendable {
@@ -81,8 +66,10 @@ struct PhoneOverview: Decodable, Sendable {
     let oldest: String?
     let notifications: Notifications?
     let channels: [Kind]
+    /// What to call each kind of channel in a sentence.
+    let names: [String: String]
 
-    enum CodingKeys: String, CodingKey { case on, oldest, notifications, channels }
+    enum CodingKeys: String, CodingKey { case on, oldest, notifications, channels, names }
 
     init(from decoder: any Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
@@ -92,6 +79,7 @@ struct PhoneOverview: Decodable, Sendable {
         // a kind of channel this version can't read is written for on the
         // website, like one that isn't listed
         channels = try box.decodeIfPresent([Readable<Kind>].self, forKey: .channels)?.compactMap(\.value) ?? []
+        names = try box.decodeIfPresent([String: String].self, forKey: .names) ?? [:]
     }
 
     func kind(_ identifier: String) -> Kind? { channels.first { $0.providers.contains(identifier) } }
