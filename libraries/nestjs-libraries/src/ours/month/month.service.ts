@@ -14,6 +14,7 @@ import { AiCallUsage, AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/a
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import {
   CAPTION_PLATFORMS,
+  CaptionFact,
   captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
@@ -33,6 +34,8 @@ import { NO_GRAPHIC } from '@gitroom/nestjs-libraries/ours/graphics/graphic.cont
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
+import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
+import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { MonthDraft, MonthRepository, StoredMonth } from '@gitroom/nestjs-libraries/ours/month/month.repository';
@@ -221,7 +224,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     private _seasonalService: SeasonalService,
     private _planService: PlanService,
     private _brandMemoryService: BrandMemoryService,
-    private _photoService: PhotoService
+    private _photoService: PhotoService,
+    private _businessFactService?: BusinessFactService
   ) {}
 
   onApplicationBootstrap() {
@@ -244,6 +248,13 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     } catch (e) {
       this._logger.error(`Could not finish the months a restart cut off: ${(e as Error)?.message}`);
     }
+  }
+
+  // The profile's facts, and the learned ones the owner said yes to that hold
+  // for the whole month (business learning).
+  private async factsFor(orgId: string, fields: ProfileFields, monthStart: string): Promise<CaptionFact[]> {
+    const facts = factsFromProfile(fields);
+    return (await this._businessFactService?.forPosts(orgId, facts, dateOfDay(monthStart, MONTH_DAYS - 1))) ?? facts;
   }
 
   // The month screen: the latest month (or another whose posts are still going
@@ -333,7 +344,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       return this.getMonth(orgId);
     }
     // background: the request returns now, the screen polls for progress
-    this.runWriting(orgId, month, facts, toneFromProfile(profile.fields), platforms, months).catch((e) =>
+    this.runWriting(orgId, month, await this.factsFor(orgId, profile.fields as ProfileFields, start), toneFromProfile(profile.fields), platforms, months).catch((e) =>
       this._logger.error(`Month writing crashed for org=${orgId}: ${e?.message}`)
     );
     return this.getMonth(orgId);
@@ -446,7 +457,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       throw new HttpException('We’re still working on the last thing you told us. Give it a minute, then try again.', 409);
     }
     // background, as for a month: the screen polls
-    this.runNews(orgId, [started, ...later], earliest, factsFromProfile(profile.fields), toneFromProfile(profile.fields)).catch((e) =>
+    this.runNews(orgId, [started, ...later], earliest, await this.factsFor(orgId, profile.fields as ProfileFields, month.monthStart), toneFromProfile(profile.fields)).catch((e) =>
       this._logger.error(`Month news crashed for org=${orgId}: ${e?.message}`)
     );
     return this.getMonth(orgId);

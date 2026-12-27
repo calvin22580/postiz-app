@@ -87,11 +87,13 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
   const plans = { assertCanWriteMonth: vi.fn(async () => undefined), current: vi.fn(async () => ({ status: 'active' })) };
   const memory = { learn: vi.fn(async () => null), brief: vi.fn(async () => '') };
   const photos = { forMonth: vi.fn(async (..._: any[]): Promise<any[]> => []) };
+  // Business learning: only the profile's facts unless a test adds some
+  const learned = { forPosts: vi.fn(async (_org: string, facts: any[], _goodUntil?: string | null): Promise<any[]> => facts) };
   const service = new MonthService(
     repo as never, captions as never, { getProfile: async () => ({ profile }) } as never, usages as never, channels as never,
-    { getBrandKit: async () => ({ colour: '#8F3B2E' }) } as never, seasonal as never, plans as never, memory as never, photos as never
+    { getBrandKit: async () => ({ colour: '#8F3B2E' }) } as never, seasonal as never, plans as never, memory as never, photos as never, learned as never
   );
-  return { service, repo, captions, usages, channels, seasonal, plans, memory, photos };
+  return { service, repo, captions, usages, channels, seasonal, plans, memory, photos, learned };
 };
 const claimed = { id: 'm1', monthStart: '2027-01-11', timezone: 'Europe/London', startedAt: NOW };
 const FACTS = [{ id: 'services.0', field: 'services' as const, label: 'Services', value: 'Sourdough loaves' }];
@@ -138,6 +140,16 @@ describe('starting a month', () => {
     await service.startWriting('org-1', 'org-1');
     expect(repo.claimMonth).toHaveBeenCalledWith('org-1', '2027-01-11', 'Europe/London', MONTH_ATTEMPTS);
     expect(service.runWriting).toHaveBeenCalledWith('org-1', expect.objectContaining({ monthStart: '2027-01-11' }), expect.any(Array), expect.any(String), ['facebook', 'instagram'], []);
+  });
+
+  it('writes from the learned facts too, only ones that hold to its last day', async () => {
+    const { service, learned } = makeService();
+    const facts = [{ id: 'learned.a', field: 'learned', value: 'Closed for a week (only until 20 January 2027)' }];
+    learned.forPosts.mockResolvedValue(facts);
+    vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    await service.startWriting('org-1', 'org-1');
+    expect(learned.forPosts).toHaveBeenCalledWith('org-1', expect.any(Array), '2027-02-07');
+    expect(vi.mocked(service.runWriting).mock.calls[0][2]).toBe(facts);
   });
 
   it('is for the channels the owner picks, else the ones their last month was for', async () => {
