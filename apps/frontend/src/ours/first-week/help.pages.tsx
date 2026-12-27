@@ -38,11 +38,14 @@ const MetaAllows: FC<{ instagram?: boolean }> = ({ instagram }) => (
       <li><strong>Create posts.</strong> So the posts you schedule can go out. Nothing is posted until you schedule it.</li>
       <li><strong>Manage comments.</strong> So a first comment or reply you write with your own post goes under it.</li>
       <li><strong>Read {instagram ? 'your account’s' : 'your Page’s'} posts and results.</strong> So you can see how your posts did.</li>
+      <li><strong>Read user content on your Page.</strong> Facebook adds this to the list itself. We don’t read or keep what other people write on your Page.</li>
     </List>
-    <p>If you turn one off, connecting or posting may not work.</p>
+    <p>Leave them all on. If you turn one off, the channel may not connect.</p>
     <p>
-      To stop, disconnect the channel in {brand.name}, or remove {brand.name} in your Facebook settings, under Apps and business
-      integrations. {instagram ? 'Your Instagram account' : 'Your Page'} and what’s already on it stay as they are.{' '}
+      To stop, open your calendar, choose the three dots beside the channel, then Delete. This also removes its posts from your
+      calendar, and scheduled ones won’t go out. {instagram ? 'Your Instagram account' : 'Your Page'} and what’s already on it stay
+      as they are. Or remove {brand.name} in your Facebook settings, under Apps and business integrations. If Facebook offers to
+      delete the posts we published for you, leave that box unticked, or they’ll go too.{' '}
       <Link href={legalPaths.dataDeletion}>How to delete your data</Link> has the other platforms.
     </p>
   </Section>

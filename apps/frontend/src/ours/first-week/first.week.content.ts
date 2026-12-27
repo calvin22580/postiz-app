@@ -24,8 +24,8 @@ export interface ChannelNeeds {
 // scopes the two providers ask for.
 const META_ALLOWS = [
   'You type your password on Facebook’s own page. We never see it.',
-  'Facebook’s list looks long. We use it to find your Pages, publish the posts you schedule and show you how they did.',
-  'You can remove us whenever you like, here or in your Facebook settings. Your Page and what’s already on it stay.',
+  'Facebook’s list looks long. We use it to find your Page or Instagram account, publish the posts and comments you schedule, and show you how they did.',
+  'You can remove us whenever you like, from your calendar or in your Facebook settings. Your Page or account stays, and so do its posts unless you choose to delete them.',
 ];
 
 // By provider identifier. A channel without an entry can still be connected,

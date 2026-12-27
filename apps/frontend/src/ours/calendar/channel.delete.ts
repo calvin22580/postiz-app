@@ -4,7 +4,7 @@
 // the channel itself, and reconnecting the channel doesn't restore them.
 // Nothing is removed from the platform.
 //
-// OURS (2026-12-27): says the page or account itself isn't touched: owners
+// OURS (2026-12-27): says the page, account, site or server itself isn't touched: owners
 // feared that Delete would delete their Facebook Page.
 //
 // OURS (2026-12-22): the Delete and Disable confirmations name the channel by
@@ -24,12 +24,12 @@ export const deleteChannelWarning = (t: Translate, name?: string) =>
   name
     ? t(
         'ours_delete_named_channel_warning',
-        'Deleting {{name}} also removes all of its posts from your calendar: scheduled posts, drafts and the record of posts already published. Scheduled posts and drafts won’t be published. The page or account itself isn’t touched, and posts already published stay on it. Reconnecting the channel won’t bring any of them back.',
+        'Deleting {{name}} also removes all of its posts from your calendar: scheduled posts, drafts and the record of posts already published. Scheduled posts and drafts won’t be published. Your page, account, site or server itself isn’t touched, and posts already published stay there. Reconnecting the channel won’t bring any of them back.',
         { name, ...plain }
       )
     : t(
         'ours_delete_channel_warning',
-        'Deleting this channel also removes all of its posts from your calendar: scheduled posts, drafts and the record of posts already published. Scheduled posts and drafts won’t be published. The page or account itself isn’t touched, and posts already published stay on it. Reconnecting the channel won’t bring any of them back.'
+        'Deleting this channel also removes all of its posts from your calendar: scheduled posts, drafts and the record of posts already published. Scheduled posts and drafts won’t be published. Your page, account, site or server itself isn’t touched, and posts already published stay there. Reconnecting the channel won’t bring any of them back.'
       );
 
 export const disableChannelQuestion = (t: Translate, name?: string) =>
