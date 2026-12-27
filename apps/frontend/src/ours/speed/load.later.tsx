@@ -2,9 +2,10 @@
 // OURS: parts of the app that are downloaded when they are needed, not with
 // every page. Upstream puts the post editor, charts, admin tools and billing
 // screens in the first download of the Calendar, about 2.4 MB of code before
-// anything shows. Each file in this folder stands in for one upstream module,
-// under the same names, and fetches the real one when it is first drawn.
-// next/with-ours.mjs points the imports here, so upstream's files stay as they are.
+// anything shows. Most files in this folder stand in for one upstream module and
+// fetch the real one when it is first drawn: next/with-ours.mjs points the imports
+// here, so upstream's files stay as they are. first.billing and media.windows are
+// imported by upstream's layout instead (UPSTREAM_PATCHES.md).
 import { FC } from 'react';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
@@ -24,7 +25,7 @@ export const tryAgain = async <T,>(load: () => Promise<T>, pauses = [500, 2000])
 
 // Shown in place of a part that still didn't arrive, for example when the
 // connection is gone or a new version of the app went live meanwhile.
-export const DidNotLoad: FC = () => {
+export const DidNotLoad: FC<{ onClose?: () => void }> = ({ onClose }) => {
   const t = useT();
   return (
     <div role="alert" className="flex flex-col items-center gap-[12px] mx-auto my-[40px] max-w-[420px] rounded-[12px] bg-newBgColorInner p-[24px] text-center text-[14px] text-newTextColor">
@@ -36,6 +37,11 @@ export const DidNotLoad: FC = () => {
       >
         {t('ours_refresh_page', 'Refresh the page')}
       </button>
+      {onClose && (
+        <button type="button" className="h-[40px] px-[16px] rounded-[8px] bg-btnSimple text-btnText" onClick={onClose}>
+          {t('close', 'Close')}
+        </button>
+      )}
     </div>
   );
 };

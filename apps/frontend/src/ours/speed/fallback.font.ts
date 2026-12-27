@@ -1,5 +1,5 @@
-// OURS: upstream's font, now only the fallback for letters ours doesn't have
-// (ours/brand/brand.style.tsx). Upstream asks every page to fetch both files
+// OURS: upstream's font. In the app it is only the fallback for letters ours
+// doesn't have (ours/brand/brand.style.tsx). Upstream asks every page to fetch both files
 // (125 KB) before anything else. Here a browser fetches one only if it needs it.
 import localFont from 'next/font/local';
 

@@ -22,7 +22,7 @@ const aliases = {
 };
 
 // OURS (2026-12-27): upstream modules that every page would otherwise download
-// before it opens. Each stand-in has the same exports and fetches upstream's own
+// before it opens. Each stand-in has the names the app imports and fetches upstream's own
 // module when it is needed; see ours/speed/load.later.tsx. Turbopack (what we
 // build with) only: a stand-in imports the real file by its relative path, which
 // the Webpack aliases below would send back to the stand-in.

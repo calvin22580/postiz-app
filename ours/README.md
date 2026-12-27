@@ -140,6 +140,22 @@ How it works, without editing upstream screens one by one:
   privacy pages. The loader points them at `NEXT_PUBLIC_TERMS_URL` and
   `NEXT_PUBLIC_PRIVACY_URL`, or at our own pages (below).
 
+### Code fetched later (`apps/frontend/src/ours/speed`)
+
+Upstream put the post editor, charts, media library, chat assistant and staff
+tools in the first download of every page. They are now fetched when they are
+needed (the editor soon after the page has opened), so the page opens first.
+
+- `fetchedLater` in `ours/next/with-ours.mjs` lists the upstream modules swapped
+  for a stand-in in `ours/speed`. Turbopack only: a Webpack build still works, with
+  the larger downloads.
+- `ours/ai/copilot.tsx` holds CopilotKit's names, and fetches it only with
+  `OPENAI_API_KEY`. Upstream files that import it do so from there.
+- At an upstream sync, compare `continue.provider.tsx` and `language.tsx` with
+  their originals: they repeat upstream's conditions for drawing anything. The
+  build fails if an upstream file starts to import a name a stand-in lacks.
+- `load.later.tsx` tries a lost download twice more, then says so on screen.
+
 ## Legal pages
 
 Public pages, no sign-in needed: `/about.html` (what the service does and what

@@ -11,7 +11,7 @@ import { ComponentProps, FC, ReactNode } from 'react';
 import clsx from 'clsx';
 import dynamic from 'next/dynamic';
 import { useAiHelper } from '@gitroom/frontend/ours/ai/ai.helper';
-import { DidNotLoad, part, tryAgain } from '@gitroom/frontend/ours/speed/load.later';
+import { part, tryAgain } from '@gitroom/frontend/ours/speed/load.later';
 import type * as Core from '@copilotkit/react-core';
 import type { CopilotTextarea as Textarea } from '@copilotkit/react-textarea';
 import type { CopilotPopup as Popup } from '@copilotkit/react-ui';
@@ -21,6 +21,9 @@ type Hooks = Pick<typeof Core, 'useCopilotAction' | 'useCopilotReadable'>;
 const nothing = (): void => undefined;
 let hooks: Hooks = { useCopilotAction: nothing, useCopilotReadable: nothing } as unknown as Hooks;
 
+// For the public preview of a post, which has nothing the assistant could help with.
+export const NoCopilotKit: FC<ComponentProps<typeof Core.CopilotKit>> = ({ children }) => <>{children}</>;
+
 const RealKit = dynamic<ComponentProps<typeof Core.CopilotKit>>(
   () =>
     tryAgain(() => import('@copilotkit/react-core')).then(
@@ -28,7 +31,7 @@ const RealKit = dynamic<ComponentProps<typeof Core.CopilotKit>>(
         hooks = core;
         return core.CopilotKit;
       },
-      () => DidNotLoad
+      () => NoCopilotKit // the app without the assistant
     ),
   { ssr: false }
 );

@@ -4,9 +4,15 @@ import { FC } from 'react';
 import dynamic from 'next/dynamic';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { part } from '@gitroom/frontend/ours/speed/load.later';
+import { sentryStarted } from '@gitroom/frontend/ours/speed/sentry.client';
 
 const Real = dynamic(
-  () => part(() => import('../../components/new-layout/sentry.feedback.component'), 'AttachToFeedbackIcon', () => null),
+  () =>
+    part(
+      () => sentryStarted().then(() => import('../../components/new-layout/sentry.feedback.component')),
+      'AttachToFeedbackIcon',
+      () => null
+    ),
   { ssr: false }
 );
 
