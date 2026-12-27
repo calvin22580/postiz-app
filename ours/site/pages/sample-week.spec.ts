@@ -175,6 +175,25 @@ it('connects a channel before composing the first post in the app', () => {
   }
 });
 
+// Labels the app learns before their pages are on the website, because the app
+// goes live first. Whoever adds a page takes its label off this list.
+const COMING = [
+  'guide-when-uk-customers-search',
+  'guide-see-scheduled-posts',
+  'guide-instagram-and-facebook-image-sizes',
+  'guide-set-up-a-facebook-page',
+  'guide-instagram-safe-zones',
+  'guide-link-instagram-to-a-facebook-page',
+  'guide-facebook-page-access',
+  'guide-change-a-facebook-page-name',
+  'guide-google-review-link',
+  'guide-reply-to-google-reviews',
+  'guide-facebook-and-instagram-qr-codes',
+  'guide-uk-awareness-days',
+  'guide-ai-social-media-tools-uk',
+  'trade-electricians',
+];
+
 it('says on every trial button which page it is on, with a label the app knows', () => {
   const labels = pagePaths().filter((path) => !NON_MARKETING_PAGES.has(path)).map((path) => {
     const links = Array.from(html(read(path)).querySelectorAll('a[href*="/auth/trial"]'), (link) => link.getAttribute('href')!);
@@ -183,7 +202,7 @@ it('says on every trial button which page it is on, with a label the app knows',
     return links[0].split('?from=')[1];
   });
   // one for each page, and none on the list for a page that isn't there (adverts.spec.ts checks the adverts' own)
-  expect(labels.filter((label) => !label.startsWith('ad-')).sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
+  expect([...labels.filter((label) => !label.startsWith('ad-')), ...COMING].sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
 });
 
 it('offers the same trial on every marketing page, with its price, and no old promise', () => {
