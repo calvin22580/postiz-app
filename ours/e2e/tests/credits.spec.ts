@@ -2,7 +2,8 @@
 // against a stand-in for Autumn (fixtures/autumn.stand-in.cjs), so no money and
 // no real service is involved. Run against a stack started with
 // OURS_BILLING_MODE=autumn, AUTUMN_SECRET_KEY=am_sk_test_standin,
-// OURS_AI_CREDITS=true, OURS_CREDIT_SALES=true and the backend's
+// OURS_AI_CREDITS=true, OURS_CREDIT_SALES=true, something to spend them on
+// (OURS_PHOTO_EDITS, OURS_PHOTO_WORDS and OURS_PHOTO_ADVERTS=true) and the backend's
 // NODE_OPTIONS="--require $PWD/ours/e2e/tests/fixtures/autumn.stand-in.cjs":
 //   E2E_CREDITS=on pnpm exec playwright test credits
 import { expect, Page, test } from '@playwright/test';

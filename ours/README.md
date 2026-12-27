@@ -30,7 +30,8 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/stripe-rollout.md`, `standard-renewal-recovery.md`, `trial-only-checkout.md`, `trial-signup.md`, `signup-source.md`, `owner-invite.md` | Billing and sign-up runbooks. |
 | `ours/docs/go-live.md` | The order for switching on live payments through Autumn, how to go back, what only the owner can do, and what isn't proven. |
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
-| `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
+| `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Its credits are for that sandbox only. |
+| `ours/docs/credits.md` | Credits: what they pay for, buying more, how a tool takes them, refunds and switching on. |
 | `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
@@ -1722,7 +1723,8 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
   again by the next sweep. Their stored pictures, and those of channels of
   deleted accounts (upstream clears the link first), can't be found any more:
   the files stay in storage under random names that nothing links to.
-- Kept: our AI cost log, plan and usage counters except the sign-up source
+- Kept: our AI cost log, plan and usage counters except the sign-up source,
+  and credits it bought and what they were spent on ([credits.md](docs/credits.md))
   (billing records, no customer content), and the emptied upstream rows other rows point at.
 - When: straight after upstream's delete route answers (a global interceptor,
   no upstream edit), when the backend starts, and once a day. Each organisation

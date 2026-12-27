@@ -3024,8 +3024,8 @@ model OursUsageOutbox {
 // hold no credits, only their expected cost. OURS (2026-12-27): work that is
 // only scheduled (a post that costs credits) takes its credits at once and has
 // one CONFIRMED row for each reference, RELEASED when they are given back.
-// Rows paid with bought credits are kept as billing records. Counts and our expected cost
-// only, never content. Erased with the organisation.
+// Counts and our expected cost only, never content. Erased with the
+// organisation, except rows paid with bought credits, which are billing records.
 enum OursCreditHoldStatus {
   HELD
   CONFIRMED
@@ -3086,16 +3086,17 @@ model OursCreditPurchase {
 
 // OURS (2026-12-27): one row for each business that uses credits. Every take
 // of credits writes to it first, so two at once can never both spend the last
-// ones. Kept when the organisation is erased only if it has bought credits.
+// ones. Kept when the organisation is erased only if it has bought credits, or
+// was just about to.
 model OursCreditAccount {
   id              String    @id @default(uuid())
   organizationId  String    @unique
   takes           Int       @default(0)
-  // the most that top-ups can cost in a calendar month, in minor units
-  monthlyCapMinor Int       @default(5000)
-  // when an admin last went to buy, and when to look for that payment next
-  // (null once it is found, or no longer looked for). Also set when the
-  // business closes, to see what is left to refund.
+  // the most that top-ups can cost in a calendar month, in minor units; null
+  // until an admin changes it (MONTHLY_CAP_MINOR)
+  monthlyCapMinor Int?
+  // when an admin last went to buy, and when to look for a payment next (null:
+  // no longer). Also set when the business closes, to see what is left to refund.
   buyingAt        DateTime?
   checkAt         DateTime?
   createdAt       DateTime  @default(now())

@@ -110,6 +110,17 @@ describe('AutumnReversals', () => {
     expect(plans.noteAutumnReversal).toHaveBeenCalledTimes(1);
   });
 
+  it('has Stripe send it again while the credits can’t be taken off, and still stops the plan after a dispute', async () => {
+    const { deliver, plans, topUps } = setup();
+    topUps.reversed.mockResolvedValue('retry');
+    expect(await deliver('charge.refunded', charge())).toEqual({ ok: false, retry: true });
+    expect(plans.noteAutumnReversal).not.toHaveBeenCalled();
+    request.mockImplementation(async () => reply(billingCustomer({ canceled_at: now })));
+    stripe.disputes.retrieve.mockResolvedValue(lostDispute());
+    expect(await deliver('charge.dispute.closed', lostDispute())).toEqual({ ok: false, retry: true });
+    expect(plans.noteAutumnReversal).toHaveBeenCalledTimes(1);
+  });
+
   // OURS (2026-12-23)
   it('after a refund of a second Standard a person ended, leaves the one the customer keeps alone', async () => {
     const { deliver, plans } = setup();

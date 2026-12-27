@@ -404,6 +404,7 @@ export const TermsOfService: FC<{ facts: LegalFacts }> = ({ facts }) => {
                     we refund the bought credits you have not used, whenever you bought them.
                     A refund for credits does not change your plan. If a payment
                     for credits is refunded or disputed, we take those credits off your balance.
+                    If you dispute one with your bank, your plan also stops renewing.
                   </li>
                   <li>
                     We may change how many credits an extra costs. If one is going to cost

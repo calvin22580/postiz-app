@@ -2,15 +2,11 @@
 // local copy of its plan (step 7). Shared by PlanService, which checks before
 // the work, and standard.write.ts, which checks again as the work commits.
 import type { OursAutumnCustomer } from '@prisma/client';
-import dayjs from 'dayjs';
-import utc from 'dayjs/plugin/utc';
 import type { PlanDefinition } from '../plans.config';
 import { trialOnlyMode } from '../plans.config';
 import { findOffer, offerOf } from './offers';
 import type { AutumnPlanState } from './customers';
 import { features } from './validation';
-
-dayjs.extend(utc);
 
 // A workspace billed by Autumn (OURS_BILLING_MODE=autumn) with its row in
 // the local copy. Access and limits come from that copy, so
@@ -29,9 +25,9 @@ export type AutumnAccess = {
   movingTo?: { name: string; channels: number; on: Date | null };
   // the bigger one they have asked to move to, which they don't have yet
   movingUp?: { name: string; channels: number; on: Date | null };
-  // OURS (2026-12-27): a day the plan is paid for, which the months of its
-  // included credits are counted from (ours/credits)
-  monthsFrom?: Date;
+  // OURS (2026-12-27): when what is paid for runs out: the months of its
+  // included credits are counted back from it (ours/credits)
+  paidUntil?: Date;
 };
 
 const PENDING_FOR = 14 * 24 * 60 * 60 * 1000;
@@ -86,7 +82,7 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   const movingTo = move && move.channels < channels && move;
   const movingUp = move && move.channels > channels && move;
   const access: AutumnAccess = { status, balances, ended, ...(refunding && { refunding }), ...(movingTo && { movingTo }), ...(movingUp && { movingUp }),
-    ...(copy.periodEnd && { monthsFrom: dayjs.utc(copy.periodEnd).subtract(1, offerOf(copy.planId).interval).toDate() }) };
+    ...(copy.periodEnd && { paidUntil: copy.periodEnd }) };
   const plan: PlanDefinition = {
     ...sold,
     limits: {

@@ -5,11 +5,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpException, Logger } from '@nestjs/common';
 import { CreditService } from '@gitroom/nestjs-libraries/ours/credits/credit.service';
-import { CREDIT_TOOLS, creditSalesOpen, creditUses, dailyLimitUsd, HOLD_EXPIRES_MS, includedCredits } from '@gitroom/nestjs-libraries/ours/credits/credit.config';
+import { CREDIT_TOOLS, creditSalesOpen, creditsOn, creditUses, dailyLimitUsd, HOLD_EXPIRES_MS, includedCredits } from '@gitroom/nestjs-libraries/ours/credits/credit.config';
 import { SCHEDULER_PLANS } from '@gitroom/nestjs-libraries/ours/plans/scheduler.plans';
 import { EDIT_STALE_AFTER_MS } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 
 const NOW = new Date('2026-12-22T00:30:00Z');
+
+const SELLING = {
+  OURS_BILLING_MODE: 'autumn', OURS_CREDIT_SALES: 'true',
+  OURS_PHOTO_EDITS: 'true', OURS_PHOTO_WORDS: 'true', OURS_PHOTO_ADVERTS: 'true',
+};
+const sell = () => Object.entries(SELLING).forEach(([name, value]) => vi.stubEnv(name, value));
 
 describe('AI credit settings', () => {
   it('gives no credits and allows no spending until amounts are set', () => {
@@ -29,6 +35,16 @@ describe('AI credit settings', () => {
   it('lists what credits buy only for tools that are on', () => {
     expect(creditUses({})).toEqual([]);
     expect(creditUses({ OURS_PHOTO_EDITS: 'true', OURS_PHOTO_WORDS: 'true', OURS_PHOTO_ADVERTS: 'true' }).map((use) => use.credits)).toEqual([5, 20, 20]);
+  });
+
+  it('sells credits only through Autumn, and never with nothing to spend them on', () => {
+    expect(creditSalesOpen(SELLING)).toBe(true);
+    for (const off of [{ OURS_BILLING_MODE: 'stripe' }, { OURS_TRIAL_ONLY: 'true' }, { OURS_PHOTO_ADVERTS: '' }, { OURS_CREDIT_SALES: 'paused' }]) {
+      expect(creditSalesOpen({ ...SELLING, ...off })).toBe(false);
+      // what was bought can still be seen and used
+      expect(creditsOn({ ...SELLING, ...off })).toBe(true);
+    }
+    expect(creditsOn({ ...SELLING, OURS_CREDIT_SALES: '' })).toBe(false);
   });
 
   it('holds credits for longer than the slowest job may take', () => {
@@ -65,20 +81,22 @@ const refusal = (promise: Promise<unknown>) =>
 
 describe('CreditService', () => {
   beforeEach(() => {
+    // whatever a local .env switches on (Prisma's client reads it)
+    for (const name of [...Object.keys(SELLING), 'OURS_TRIAL_ONLY']) vi.stubEnv(name, '');
     process.env.OURS_AI_CREDITS = 'true';
     process.env.OURS_AI_TOOLS_DAILY_USD = '5';
     vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
   });
   afterEach(() => {
     delete process.env.OURS_AI_CREDITS;
-    delete process.env.OURS_CREDIT_SALES;
     delete process.env.OURS_AI_TOOLS_DAILY_USD;
+    vi.unstubAllEnvs();
     vi.restoreAllMocks();
   });
 
   it('shows what is left and when it resets, never below nothing', async () => {
     const { service, repo } = makeService();
-    expect(await service.balance('org-1', NOW)).toEqual({ used: 20, limit: 600, resetsOn: '2027-01-10', bought: 0, left: 580 });
+    expect(await service.balance('org-1', NOW)).toEqual({ used: 20, limit: 600, resetsOn: '2027-01-10', bought: 0, left: 580, onSale: false });
     expect(repo.used).toHaveBeenCalledWith('org-1', expect.any(String), NOW);
     repo.used.mockResolvedValue(655);
     repo.bought.mockResolvedValue(70);
@@ -93,22 +111,41 @@ describe('CreditService', () => {
       const made = makeService({ plan: 'scheduler_team', startedAt: new Date('2026-11-03T09:00:00Z'), trialEndsAt: null, billedBy: {}, ...row }, 0, status);
       return made.service.balance('org-1', NOW).then((balance) => [balance.limit, balance.resetsOn, (made.repo.used.mock.calls[0] as unknown[])?.[1]]);
     };
-    expect(await autumn({ billedBy: { monthsFrom: new Date('2026-12-17T10:00:00Z') } })).toEqual([1200, '2027-01-17', '2026-12-17']);
-    expect(await autumn({ billedBy: { monthsFrom: new Date('2026-06-05T10:00:00Z') } })).toEqual([1200, '2027-01-05', '2026-12-05']);
+    expect(await autumn({ billedBy: { paidUntil: new Date('2027-01-17T10:00:00Z') } })).toEqual([1200, '2027-01-17', '2027-01']);
+    // paid for the year
+    expect(await autumn({ billedBy: { paidUntil: new Date('2027-06-05T10:00:00Z') } })).toEqual([1200, '2027-01-05', '2027-01']);
     expect(await autumn({}, 'trial')).toEqual([100, null, 'trial']);
     // nothing is included once it has ended, and what was bought stays on record
     expect(await autumn({}, 'ended')).toEqual([0, null, undefined]);
   });
 
+  it('has one amount for each month paid for, also when that is on the 31st', async () => {
+    const month = async (paidUntil: string, now: string) => {
+      const { service, repo } = makeService({ plan: 'scheduler_standard', startedAt: NOW, trialEndsAt: null, billedBy: { paidUntil: new Date(paidUntil) } });
+      const { resetsOn } = await service.balance('org-1', new Date(now));
+      return [(repo.used.mock.calls[0] as unknown[])[1], resetsOn];
+    };
+    // paid on 31 January until 28 February, then until 31 March
+    expect(await month('2027-02-28T10:00:00Z', '2027-01-31T10:00:01Z')).toEqual(['2027-02', '2027-02-28']);
+    expect(await month('2027-02-28T10:00:00Z', '2027-02-28T09:59:59Z')).toEqual(['2027-02', '2027-02-28']);
+    expect(await month('2027-03-31T10:00:00Z', '2027-02-28T10:00:01Z')).toEqual(['2027-03', '2027-03-31']);
+    // the renewal hasn't been read yet: the same month as once it has
+    expect((await month('2027-02-28T10:00:00Z', '2027-02-28T10:00:00Z'))[0]).toBe('2027-03');
+    expect((await month('2027-01-31T10:00:00Z', '2027-01-31T10:00:01Z'))[0]).toBe('2027-02');
+    // a year paid for on 31 August
+    expect(await month('2027-08-31T10:00:00Z', '2026-08-31T10:00:01Z')).toEqual(['2026-09', '2026-09-30']);
+    expect(await month('2027-08-31T10:00:00Z', '2027-02-28T10:00:00Z')).toEqual(['2027-03', '2027-03-31']);
+  });
+
   it('has nothing to spend until credits are switched on, and only bought ones while just those are', async () => {
     delete process.env.OURS_AI_CREDITS;
-    const none = makeService();
-    expect(await none.service.balance('org-1', NOW)).toEqual({ used: 0, limit: 0, resetsOn: null, bought: 0, left: 0 });
+    const none = makeService({ ...PAID, plan: 'scheduler_standard', billedBy: {} });
+    expect(await none.service.balance('org-1', NOW)).toEqual({ used: 0, limit: 0, resetsOn: null, bought: 0, left: 0, onSale: false });
     expect(await refusal(none.service.hold('org-1', 'photo-advert', 20, 0.09, NOW))).toEqual([403, 'Credits aren’t available on your plan yet.']);
     expect(none.repo.hold).not.toHaveBeenCalled();
-    process.env.OURS_CREDIT_SALES = 'true';
+    sell();
     none.repo.bought.mockResolvedValue(500);
-    expect(await none.service.balance('org-1', NOW)).toEqual({ used: 0, limit: 0, resetsOn: null, bought: 500, left: 500 });
+    expect(await none.service.balance('org-1', NOW)).toEqual({ used: 0, limit: 0, resetsOn: null, bought: 500, left: 500, onSale: true });
     expect(await none.service.hold('org-1', 'photo-advert', 20, 0.09, NOW)).toBe('hold-1');
     expect((none.repo.hold.mock.calls[0] as any[])[2].pot).toBe(0);
     none.repo.hold.mockResolvedValueOnce({ refused: 'pot' });
@@ -132,8 +169,8 @@ describe('CreditService', () => {
     await service.hold('org-1', 'photo-advert', 20, 0.09, new Date('2027-07-01T12:00:00Z'));
     expect((repo.hold.mock.calls[1] as any[])[2].dayStart).toEqual(new Date('2027-06-30T23:00:00Z'));
     expect(limits.features).toEqual(expect.arrayContaining([...CREDIT_TOOLS]));
-    // a month of posts takes longer than a photo
-    await service.hold('org-1', 'month', 500, 2, NOW, 60 * 60_000);
+    // a slower tool says so
+    await service.hold('org-1', 'photo-advert', 500, 2, NOW, 60 * 60_000);
     expect((repo.hold.mock.calls[2] as any[])[1].expiresAt).toEqual(new Date('2026-12-22T01:30:00Z'));
   });
 
@@ -146,7 +183,7 @@ describe('CreditService', () => {
     repo.charge.mockResolvedValue(false);
     repo.bought.mockResolvedValue(12);
     expect(await refusal(service.charge(tx, 'org-1', work, NOW))).toEqual([403, 'This needs 45 credits and you have 12 left to spend on it.']);
-    process.env.OURS_CREDIT_SALES = 'true';
+    sell();
     expect(await refusal(service.charge(tx, 'org-1', work, NOW))).toEqual([
       403, 'This needs 45 credits and you have 12 left to spend on it. You can buy more on Plan and usage.',
     ]);
@@ -188,6 +225,13 @@ describe('CreditService', () => {
       403,
       'You don’t have enough credits left in your free trial.',
     ]);
+    // a trial can't buy any, nor be told to
+    sell();
+    vi.stubEnv('OURS_AI_CREDITS', '');
+    const none = makeService({ plan: 'scheduler_standard', startedAt: NOW, trialEndsAt: NOW, billedBy: {} }, 0, 'trial');
+    expect((await none.service.balance('org-1', NOW)).onSale).toBe(false);
+    none.repo.hold.mockResolvedValueOnce({ refused: 'pot' });
+    expect(await refusal(none.service.hold('org-1', 'photo-advert', 20, 0.09, NOW))).toEqual([403, 'Your free trial doesn’t include credits.']);
   });
 
   it('confirms and releases, never throwing at a job that has already ended', async () => {

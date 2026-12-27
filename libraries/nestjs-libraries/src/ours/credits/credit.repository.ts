@@ -204,11 +204,15 @@ export class CreditRepository {
     return true;
   }
 
-  // Everything a piece of scheduled work paid, once.
+  // Everything a piece of scheduled work paid, once. A save that is changing
+  // what it paid finishes first.
   giveBack(orgId: string, tool: string, reference: string) {
-    return this._hold.model.oursCreditHold.updateMany({
-      where: { organizationId: orgId, tool, reference, status: OursCreditHoldStatus.CONFIRMED },
-      data: { status: OursCreditHoldStatus.RELEASED, settledAt: new Date() },
+    return this._transaction.model.$transaction(async (tx) => {
+      await this.lock(tx, orgId);
+      return tx.oursCreditHold.updateMany({
+        where: { organizationId: orgId, tool, reference, status: OursCreditHoldStatus.CONFIRMED },
+        data: { status: OursCreditHoldStatus.RELEASED, settledAt: new Date() },
+      });
     });
   }
 
@@ -286,16 +290,9 @@ export class CreditRepository {
     });
   }
 
-  // Found: they went to buy before this was paid, so there is nothing to look for.
-  async stopChecking(orgId: string, paidAt: Date) {
-    await this._hold.model.oursCreditAccount.updateMany({
-      where: { organizationId: orgId, buyingAt: { lte: paidAt } },
-      data: { checkAt: null },
-    });
-  }
-
-  async lookAgain(orgId: string, checkAt: Date) {
-    await this._hold.model.oursCreditAccount.updateMany({ where: { organizationId: orgId, checkAt: null }, data: { checkAt } });
+  // unless they have gone to buy again since
+  async lookNext(orgId: string, buyingAt: Date, checkAt: Date) {
+    await this._hold.model.oursCreditAccount.updateMany({ where: { organizationId: orgId, buyingAt }, data: { checkAt } });
   }
 
   dueChecks(now: Date, take = 5) {
@@ -325,16 +322,24 @@ export class CreditRepository {
   }
 
   // Settles a hold once: the hold as it was, or null when it was settled
-  // before (or never existed).
-  async settle(orgId: string, id: string, status: 'CONFIRMED' | 'RELEASED') {
-    const hold = await this._hold.model.oursCreditHold.findFirst({
-      where: { organizationId: orgId, id },
-      select: { tool: true, estimateUsd: true },
+  // before (or never existed). One confirmed after it ran out stopped counting
+  // for a while, so it only takes the bought credits that are still there.
+  settle(orgId: string, id: string, status: 'CONFIRMED' | 'RELEASED', now: Date = new Date()) {
+    return this._transaction.model.$transaction(async (tx) => {
+      const hold = await tx.oursCreditHold.findFirst({
+        where: { organizationId: orgId, id },
+        select: { tool: true, estimateUsd: true, bought: true, expiresAt: true },
+      });
+      let gone = 0;
+      if (hold?.bought && status === 'CONFIRMED' && hold.expiresAt <= now) {
+        await this.lock(tx, orgId);
+        gone = Math.max(0, hold.bought - Math.max(0, await this.bought(orgId, now, tx)));
+      }
+      const { count } = await tx.oursCreditHold.updateMany({
+        where: { organizationId: orgId, id, status: OursCreditHoldStatus.HELD },
+        data: { status, settledAt: now, ...(gone && { credits: { decrement: gone }, bought: { decrement: gone } }) },
+      });
+      return hold && count === 1 ? { tool: hold.tool, estimateUsd: Number(hold.estimateUsd) } : null;
     });
-    const { count } = await this._hold.model.oursCreditHold.updateMany({
-      where: { organizationId: orgId, id, status: OursCreditHoldStatus.HELD },
-      data: { status, settledAt: new Date() },
-    });
-    return hold && count === 1 ? { tool: hold.tool, estimateUsd: Number(hold.estimateUsd) } : null;
   }
 }

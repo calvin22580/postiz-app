@@ -34,10 +34,24 @@ import {
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
+// The month a paid period is in, counted back from its end, which is a year
+// away on a yearly plan. Named after the month it ends in, which no two of
+// them share, also for a customer billed on the 31st.
+const paidMonth = (paidUntil: Date, now: Date) => {
+  const at = (months: number) => dayjs.utc(paidUntil).add(months, 'month');
+  let months = 0;
+  while (at(months - 1).isAfter(now)) months--;
+  // a renewal we haven't read yet carries on from there
+  while (!at(months).isAfter(now)) months++;
+  const end = at(months);
+  return { key: end.format('YYYY-MM'), end: end.toDate(), resetsOn: end.tz(captionTimezone()).format('YYYY-MM-DD') };
+};
+
 const NOT_ON_PLAN = 'Credits aren’t available on your plan yet.';
 const MORE = ' You can buy more on Plan and usage.';
 
-type Pot = { period: string; limit: number; end: Date; resetsOn: string | null };
+// paying: not in a free trial, nor after the plan has ended
+type Pot = { period: string; limit: number; end: Date; resetsOn: string | null; paying?: boolean };
 
 const dayStart = (now: Date) => dayjs(now).tz(captionTimezone()).startOf('day').toDate();
 
@@ -60,8 +74,8 @@ export class CreditService {
     // amount for the whole of it.
     if (row.billedBy) {
       if (status === 'trial') return { period: 'trial', limit: includedCredits('trial'), end: row.trialEndsAt ?? now, resetsOn: null };
-      const { key, end, resetsOn } = usagePeriod(row.billedBy.monthsFrom ?? row.startedAt, now);
-      return { period: key, limit: status === 'active' ? includedCredits(plan.key) : 0, end, resetsOn };
+      const { key, end, resetsOn } = row.billedBy.paidUntil ? paidMonth(row.billedBy.paidUntil, now) : usagePeriod(row.startedAt, now);
+      return { period: key, limit: status === 'active' ? includedCredits(plan.key) : 0, end, resetsOn, paying: status === 'active' };
     }
     const { key, end, resetsOn } = allowancePeriod(row, now);
     return key ? { period: key, limit: includedCredits(plan.key), end, resetsOn } : null;
@@ -69,13 +83,14 @@ export class CreditService {
 
   // used, limit and resetsOn are the plan's included credits, in the same shape
   // as its other allowances (PlanService.allowance). bought: what is left of
-  // the bought ones. left: both.
+  // the bought ones. left: both. onSale: more can be bought on this plan.
   async balance(orgId: string, now: Date = new Date()) {
     const pot = await this.pot(orgId, now);
     const bought = Math.max(0, await this._creditRepository.bought(orgId, now));
-    if (!pot?.limit) return { used: 0, limit: 0, resetsOn: null as string | null, bought, left: bought };
+    const onSale = !!pot?.paying && creditSalesOpen();
+    if (!pot?.limit) return { used: 0, limit: 0, resetsOn: null as string | null, bought, left: bought, onSale };
     const used = Math.min(await this._creditRepository.used(orgId, pot.period, now), pot.limit);
-    return { used, limit: pot.limit, resetsOn: pot.resetsOn, bought, left: pot.limit - used + bought };
+    return { used, limit: pot.limit, resetsOn: pot.resetsOn, bought, left: pot.limit - used + bought, onSale };
   }
 
   // Returns the hold's id, to save with the job. Refuses in plain words.
@@ -157,9 +172,9 @@ export class CreditService {
       case 'pot':
         return new HttpException(
           !pot.resetsOn
-            ? 'You don’t have enough credits left in your free trial.'
+            ? pot.limit ? 'You don’t have enough credits left in your free trial.' : 'Your free trial doesn’t include credits.'
             : 'You don’t have enough credits left.' + (pot.limit ? ` You get more on ${formatDay(pot.end)}.` : '') +
-              (creditSalesOpen() ? MORE : ''),
+              (pot.paying && creditSalesOpen() ? MORE : ''),
           PLAN_LIMIT_STATUS
         );
       case 'daily':

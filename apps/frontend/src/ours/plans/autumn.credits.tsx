@@ -67,14 +67,15 @@ const Balance: FC<{ credits: Credits; plan: AutumnPlan }> = ({ credits, plan }) 
 
 // The most credits can cost in a calendar month, in whole pounds (or euros,
 // or dollars).
-const Limit: FC<{ credits: Credits; plan: AutumnPlan; onChanged: (next: Credits) => void }> = ({ credits, plan, onChanged }) => {
+type Spending = NonNullable<Credits['spending']>;
+const Limit: FC<{ orgId: string; spending: Spending; plan: AutumnPlan; onChanged: (next: Credits) => void }> = ({ orgId, spending, plan, onChanged }) => {
   const [value, setValue] = useState<string | null>(null);
   const [closed, setClosed] = useState(false);
-  const { busy, message, save } = useCreditLimit(credits.organizationId, onChanged);
+  const { busy, message, save } = useCreditLimit(orgId, onChanged);
   const price = (minor: number) => money(minor, plan.price.currency, plan.pricing.locale);
   const input = useId();
   const amount = /^\d{1,6}$/.test(value?.trim() ?? '') ? Number(value) * 100 : null;
-  const allowed = amount !== null && amount <= credits.highestCap;
+  const allowed = amount !== null && amount <= spending.highestCap;
   const close = () => {
     setValue(null);
     setClosed(true);
@@ -83,11 +84,11 @@ const Limit: FC<{ credits: Credits; plan: AutumnPlan; onChanged: (next: Credits)
     <div className="flex flex-col gap-[10px] text-[14px]" data-testid="credits-limit">
       <div className="flex flex-wrap items-center justify-between gap-[12px]">
         <span>
-          Your monthly limit for buying credits is {price(credits.cap)}.
-          {credits.spent > 0 && ` You’ve spent ${price(credits.spent)} this month.`}
+          Your monthly limit for buying credits is {price(spending.cap)}.
+          {spending.spent > 0 && ` You’ve spent ${price(spending.spent)} this month.`}
         </span>
         {value === null && (
-          <Button onClick={() => setValue(String(Math.round(credits.cap / 100)))} focus={closed} testId="credits-limit-change">
+          <Button onClick={() => setValue(String(Math.round(spending.cap / 100)))} focus={closed} testId="credits-limit-change">
             Change limit
           </Button>
         )}
@@ -100,7 +101,7 @@ const Limit: FC<{ credits: Credits; plan: AutumnPlan; onChanged: (next: Credits)
             if (allowed && (await save(amount))) close();
           }}
         >
-          <label htmlFor={input} className="font-[500]">New monthly limit, up to {price(credits.highestCap)}</label>
+          <label htmlFor={input} className="font-[500]">New monthly limit, up to {price(spending.highestCap)}</label>
           <div className="flex flex-wrap items-center gap-[10px]">
             <input
               id={input}
@@ -124,7 +125,7 @@ const Limit: FC<{ credits: Credits; plan: AutumnPlan; onChanged: (next: Credits)
             </button>
             <Button disabled={busy} onClick={close}>Not now</Button>
           </div>
-          {!!value && !allowed && <p id={`${input}-note`}>Enter a whole number, up to {price(credits.highestCap)}.</p>}
+          {!!value && !allowed && <p id={`${input}-note`}>Enter a whole number, up to {price(spending.highestCap)}.</p>}
         </form>
       )}
       {message && <div role="alert" data-testid="credits-limit-message">{message}</div>}
@@ -134,19 +135,20 @@ const Limit: FC<{ credits: Credits; plan: AutumnPlan; onChanged: (next: Credits)
 
 const Buy: FC<{
   credits: Credits;
+  spending: Spending;
   plan: AutumnPlan;
   pays: string | null;
   busy: boolean;
   buying: boolean;
   onBuy: (pack: string) => Promise<boolean>;
-}> = ({ credits, plan, pays, busy, buying, onBuy }) => {
+}> = ({ credits, spending, plan, pays, busy, buying, onBuy }) => {
   const [open, setOpen] = useState(false);
   const [closed, setClosed] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const group = useId();
   const { locale, vatRegistered } = plan.pricing;
   const price = (minor: number) => `${money(minor, plan.price.currency, locale)}${vatRegistered ? ' + VAT' : ''}`;
-  const over = (minor: number) => credits.spent + minor > credits.cap;
+  const over = (minor: number) => spending.spent + minor > spending.cap;
   const affordable = credits.packs.filter(({ minor }) => !over(minor));
   // the middle one to start with, when the limit allows it
   const pack = affordable.find(({ id }) => id === picked) ?? affordable[Math.min(1, affordable.length - 1)];
@@ -196,7 +198,7 @@ const Buy: FC<{
             If you change your mind within 14 days, we’ll refund the credits you haven’t used. Email{' '}
             <a href={`mailto:${SUPPORT}`} className="underline">{SUPPORT}</a>.
           </li>
-          <li>They last for as long as you have a plan, and for 12 months after it ends.</li>
+          <li>They last for as long as you have a plan, and for 12 months after it ends. You need a plan to use them.</li>
           {!pays && <li>You’ll pay on Stripe’s secure page.</li>}
         </ul>
       ) : (
@@ -257,11 +259,12 @@ export const CreditsCard: FC<{
   if (!credits) return <div className="h-[180px] rounded-[18px] bg-newBgLineColor animate-pulse" aria-busy="true" data-testid="credits-loading" />;
 
   const why = notYet(plan);
-  const canBuy = credits.salesOpen && credits.canManage && !why && plan.current && !(paid && credits.confirming);
+  const { spending } = credits;
+  const canBuy = credits.salesOpen && spending && !why && plan.current && !(paid && credits.confirming);
   const refused = message && <div role="alert" className="text-[14px]" data-testid="credits-message">{message}</div>;
   const buy = async (pack: string) => {
     setPaid(false);
-    const done = await onBuy({ pack, paysWith: plan.paysWith });
+    const done = await onBuy({ organizationId: plan.organizationId, pack, paysWith: plan.paysWith });
     await mutate();
     setPaid(done);
     return done;
@@ -283,9 +286,9 @@ export const CreditsCard: FC<{
         : why
           ? <p className="text-[14px]" data-testid="credits-not-yet">{why}</p>
           : canBuy && <>
-              <Buy credits={credits} plan={plan} pays={pays} busy={busy} buying={buying} onBuy={buy} />
+              <Buy credits={credits} spending={spending} plan={plan} pays={pays} busy={busy} buying={buying} onBuy={buy} />
               {refused}
-              <Limit credits={credits} plan={plan} onChanged={(next) => mutate(next, { revalidate: false })} />
+              <Limit orgId={credits.organizationId} spending={spending} plan={plan} onChanged={(next) => mutate(next, { revalidate: false })} />
             </>)}
       {!canBuy && refused}
     </Card>

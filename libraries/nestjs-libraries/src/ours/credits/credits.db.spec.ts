@@ -5,14 +5,17 @@
 // Skipped unless OURS_PLAN_TEST_DATABASE_URL names a throwaway database on
 // this machine (localhost) with this schema pushed and the Prisma client
 // generated from it. Never point it at a shared or production database. It
-// writes ours_credit_hold, ours_credit_purchase, ours_credit_account and ours_ai_usage rows for organisation ids and a
-// feature name it makes up, dated now, and removes them all afterwards. Rows
+// writes ours_credit_hold, ours_credit_purchase, ours_credit_account and ours_ai_usage
+// rows for organisation ids and a feature name it makes up, dated now, and removes
+// them all afterwards. Rows
 // other work holds in the same minute would count in the day's limit, so
 // nothing else should be using the database meanwhile.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import { CreditRepository } from '@gitroom/nestjs-libraries/ours/credits/credit.repository';
+import { ErasureRepository } from '@gitroom/nestjs-libraries/ours/erasure/erasure.repository';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
 const onThisMachine = (value?: string) => {
@@ -223,6 +226,43 @@ describe.skipIf(!onThisMachine(url))('AI credits on PostgreSQL', () => {
     expect((await repo.unused(id, NOW)).map((p) => p.minor)).toEqual([100, 120]);
   });
 
+  it('is told the same by the refund script', async () => {
+    const id = org();
+    await buy(id, { credits: 100, minor: 120 });
+    const older = await buy(id, { credits: 100, minor: 100, paidAt: new Date(NOW.getTime() - 60_000) });
+    await repo.setRefunded(id, older, 30);
+    await charge(id, 'post-1', 45);
+    const table = execFileSync('node', ['ours/scripts/credit-refunds.mjs', '--org', id], { env: { ...process.env, DATABASE_URL: url }, encoding: 'utf8' });
+    const left = await repo.unused(id, NOW);
+    expect(left.map((p) => [p.credits, p.minor])).toEqual([[25, 25], [100, 120]]);
+    for (const { invoiceId, credits, minor } of left) {
+      expect(table.split('\n').find((line) => line.includes(invoiceId))).toMatch(new RegExp(` ${credits} .*'${(minor / 100).toFixed(2)} GBP'`));
+    }
+  });
+
+  it('never goes below nothing when a job says it worked after its time ran out', async () => {
+    const id = org();
+    await buy(id);
+    const late: any = await repo.hold(id, { ...request('advert'), credits: 60 }, limits({ pot: 0 }), NOW);
+    const after = new Date(NOW.getTime() + 61_000);
+    // its credits came back, and most of them were spent on something else
+    expect(await db.$transaction((tx) => repo.charge(tx, id, { tool: 'post', reference: 'post-1', credits: 90 }, after))).toBe(true);
+    expect(await repo.settle(id, late.id, 'CONFIRMED', after)).toMatchObject({ tool: 'advert' });
+    expect(await db.oursCreditHold.findUnique({ where: { id: late.id }, select: { credits: true, bought: true } })).toEqual({ credits: 10, bought: 10 });
+    expect(await repo.bought(id, after)).toBe(0);
+    expect(await repo.settle(id, late.id, 'CONFIRMED', after)).toBeNull();
+  });
+
+  it('keeps the book right when a post is changed and deleted at the same moment', async () => {
+    const id = org();
+    await buy(id);
+    await charge(id, 'post-1', 4);
+    await Promise.all([charge(id, 'post-1', 45), repo.giveBack(id, 'post', 'post-1')]);
+    const [paid] = await repo.taken(id, 'post', ['post-1']);
+    expect(await repo.bought(id, NOW)).toBe(100 - (paid?.credits ?? 0));
+    expect([undefined, 45]).toContain(paid?.credits);
+  });
+
   it('keeps the monthly limit, and hands each payment to look for to one container', async () => {
     const id = org();
     expect(await repo.account(id)).toBeNull();
@@ -233,10 +273,27 @@ describe.skipIf(!onThisMachine(url))('AI credits on PostgreSQL', () => {
     expect((await repo.dueChecks(NOW, 100)).map((row) => row.organizationId)).toContain(id);
     const claims = await Promise.all([1, 2, 3].map(() => repo.claimCheck(id, due, NOW)));
     expect(claims.filter(Boolean).length).toBe(1);
-    // an older payment isn't the one they went to make
-    await repo.stopChecking(id, new Date(due.getTime() - 1));
+    // they have gone to buy again since
+    await repo.lookNext(id, new Date(due.getTime() - 1), new Date(NOW.getTime() + 60_000));
     expect((await repo.dueChecks(NOW, 100)).map((row) => row.organizationId)).toContain(id);
-    await repo.stopChecking(id, due);
+    await repo.lookNext(id, due, new Date(NOW.getTime() + 60_000));
     expect((await repo.dueChecks(NOW, 100)).map((row) => row.organizationId)).not.toContain(id);
+  });
+
+  it('keeps what a closed business bought, or may just have paid for, and looks once more', async () => {
+    const erasure = new ErasureRepository({ model: db } as never, { model: db } as never, { model: db } as never);
+    const [bought, buying, never] = [org(), org(), org()];
+    await buy(bought);
+    await repo.setCap(bought, 2000);
+    await charge(bought, 'post-1', 4);
+    await repo.hold(bought, request('advert'), limits(), NOW);
+    await repo.startBuying(buying, NOW, new Date(NOW.getTime() + 60_000));
+    await repo.setCap(never, 2000);
+    for (const id of [bought, buying, never]) await erasure.eraseOrganisation(id);
+    expect((await db.oursCreditHold.findMany({ where: { organizationId: bought }, select: { credits: true } }))).toEqual([{ credits: 4 }]);
+    expect((await repo.unused(bought, NOW)).map((p) => p.credits)).toEqual([96]);
+    const due = (await repo.dueChecks(new Date(), 100)).map((row) => row.organizationId);
+    expect([bought, buying, never].map((id) => due.includes(id))).toEqual([true, true, false]);
+    expect(await repo.account(never)).toBeNull();
   });
 });

@@ -27,10 +27,11 @@ const plan = (overrides: Partial<AutumnPlan> = {}): AutumnPlan => ({
   pricing: { locale: 'en-GB', vatRegistered: false, vatRate: 0.2 }, channels: 5, card: { brand: 'visa', last4: '4242' }, invoices: [],
   credits: true, ...overrides,
 });
+const spending = (overrides: Partial<NonNullable<Credits['spending']>> = {}) => ({ cap: 5000, spent: 0, highestCap: 50_000, ...overrides });
 const credits = (overrides: Partial<Credits> = {}): Credits => ({
   organizationId: 'a', used: 180, limit: 600, resetsOn: '2027-01-24', bought: 0, left: 420, canManage: true, salesOpen: true,
   packs: [500, 1000, 2500].map((n) => ({ id: `credits_${n}`, credits: n, minor: n })),
-  uses: [{ name: 'Photo advert: A tidy table', credits: 20 }], cap: 5000, spent: 0, highestCap: 50_000, confirming: false, ...overrides,
+  uses: [{ name: 'Photo advert: A tidy table', credits: 20 }], spending: spending(), confirming: false, ...overrides,
 });
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const text = (element: Element) => (element.textContent ?? '').replace(/\s+/g, ' ');
@@ -105,12 +106,12 @@ describe('Credits on the plan screen', () => {
     fireEvent.click(screen.getByTestId('credits-pack-500').querySelector('input')!);
     expect(text(pay)).toBe('Pay £5 for 500 credits with your Visa ending 4242');
     answer('/ours/plan/subscription/credits', plan());
-    answer('/ours/plan/credits', credits({ bought: 500, left: 920, spent: 500 }));
+    answer('/ours/plan/credits', credits({ bought: 500, left: 920, spending: spending({ spent: 500 }) }));
     fireEvent.click(pay);
     fireEvent.click(pay);
     expect(text(await screen.findByTestId('credits-paid'))).toBe('Thank you. Your credits are ready to use.');
     expect(calls('/ours/plan/subscription/credits')).toEqual([
-      ['/ours/plan/subscription/credits', { method: 'POST', body: '{"pack":"credits_500","paysWith":"card:visa:4242"}' }]]);
+      ['/ours/plan/subscription/credits', { method: 'POST', body: '{"organizationId":"a","pack":"credits_500","paysWith":"card:visa:4242"}' }]]);
     expect(text(screen.getByTestId('credits-left'))).toBe('920 left');
     expect(text(screen.getByTestId('credits-about'))).toContain('That includes 500 you bought.');
     expect(text(screen.getByTestId('credits-limit'))).toContain('You’ve spent £5 this month.');
@@ -152,14 +153,14 @@ describe('Credits on the plan screen', () => {
   }, 10_000);
 
   it('holds back what would go over the monthly limit', async () => {
-    answer('/ours/plan/credits', credits({ cap: 1500, spent: 700 }));
+    answer('/ours/plan/credits', credits({ spending: spending({ cap: 1500, spent: 700 }) }));
     mount();
     fireEvent.click(await screen.findByTestId('credits-buy-open'));
     expect(text(screen.getByTestId('credits-pack-1000'))).toContain('Over your monthly limit');
     expect((screen.getByTestId('credits-pack-1000').querySelector('input') as HTMLInputElement).disabled).toBe(true);
     expect(text(screen.getByTestId('credits-buy-confirm'))).toContain('Pay £5 for 500 credits');
     cleanup();
-    answer('/ours/plan/credits', credits({ cap: 0 }));
+    answer('/ours/plan/credits', credits({ spending: spending({ cap: 0 }) }));
     mount();
     fireEvent.click(await screen.findByTestId('credits-buy-open'));
     expect(text(screen.getByTestId('credits-over'))).toContain('You’ve reached your monthly limit.');
@@ -177,12 +178,12 @@ describe('Credits on the plan screen', () => {
       expect(save.disabled).toBe(true);
     }
     fireEvent.change(input, { target: { value: '100' } });
-    answer('/ours/plan/credits/limit', () => reply({}, 500), credits({ cap: 10_000 }));
+    answer('/ours/plan/credits/limit', () => reply({}, 500), credits({ spending: spending({ cap: 10_000 }) }));
     fireEvent.click(save);
     expect(text(await screen.findByTestId('credits-limit-message'))).toBe('We couldn’t save your limit. Please try again.');
     fireEvent.click(save);
     await waitFor(() => expect(text(screen.getByTestId('credits-limit'))).toContain('Your monthly limit for buying credits is £100.'));
-    expect(request).toHaveBeenLastCalledWith('/ours/plan/credits/limit', { method: 'PUT', body: '{"cap":10000}' });
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/credits/limit', { method: 'PUT', body: '{"organizationId":"a","cap":10000}' });
   });
 
   it('says why credits can’t be bought just now', async () => {

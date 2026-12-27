@@ -108,12 +108,12 @@ export class PlanController {
   buyCredits(@GetOrgFromRequest() org: Organization, @Body() body: BuyCreditsDto) {
     const orgId = signedInOrgId(org);
     if (!autumnMode()) throw new HttpException('Not found', 404);
-    return this._subscription.buyCredits(orgId, canManagePlan(org), body.pack, body.paysWith);
+    return this._subscription.buyCredits(orgId, canManagePlan(org), body.pack, body.paysWith, body.organizationId);
   }
 
   @Put('/credits/limit')
   setCreditLimit(@GetOrgFromRequest() org: Organization, @Body() body: CreditCapDto) {
-    return this._topUps.setCap(signedInOrgId(org), canManagePlan(org), body.cap);
+    return this._topUps.setCap(signedInOrgId(org), canManagePlan(org), body.cap, body.organizationId);
   }
 
   @Get('/')

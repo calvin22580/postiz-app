@@ -85,6 +85,10 @@ export class MovePlanDto extends QuoteMoveDto {
 
 // OURS (2026-12-27): buying credits (ours/credits).
 export class BuyCreditsDto {
+  // the business the screen shows, as the team can switch in another tab
+  @IsString()
+  organizationId: string;
+
   @IsIn(CREDIT_PACKS.map((pack) => pack.id))
   pack: string;
 
@@ -97,6 +101,9 @@ export class BuyCreditsDto {
 
 // the most that credits can cost in a month, in minor units
 export class CreditCapDto {
+  @IsString()
+  organizationId: string;
+
   @IsInt()
   @Min(0)
   @Max(HIGHEST_CAP_MINOR)

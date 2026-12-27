@@ -8,7 +8,7 @@ import dayjs from 'dayjs';
 import timezone from 'dayjs/plugin/timezone';
 import utc from 'dayjs/plugin/utc';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-import { CREDIT_PACKS, CreditPack, creditSalesOpen, creditUses, findPack, HIGHEST_CAP_MINOR, MONTHLY_CAP_MINOR } from '@gitroom/nestjs-libraries/ours/credits/credit.config';
+import { CREDIT_PACKS, CreditPack, creditSalesOpen, creditUses, findPack, HIGHEST_CAP_MINOR, LOOK_FOR_PAYMENT_MS, MONTHLY_CAP_MINOR } from '@gitroom/nestjs-libraries/ours/credits/credit.config';
 import { CreditRepository } from '@gitroom/nestjs-libraries/ours/credits/credit.repository';
 import { CreditService } from '@gitroom/nestjs-libraries/ours/credits/credit.service';
 import { priceOf } from '@gitroom/nestjs-libraries/ours/plans/autumn/agreement';
@@ -17,20 +17,20 @@ import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer } from '@gitroom/nestjs-
 import { AutumnNotices } from '@gitroom/nestjs-libraries/ours/plans/autumn/notices';
 import type { BillingReviewNote } from '@gitroom/nestjs-libraries/ours/plans/plan.payment';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
-import { autumnMode, trialOnlyMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
 const MINUTE = 60_000;
-// Stripe's payment page closes after a day
-const LOOK_FOR = 25 * 60 * MINUTE;
 // Autumn's clock and ours can differ a little
 const CLOCKS = 5 * MINUTE;
 
 type Invoice = AutumnBillingCustomer['invoices'][number];
 export const packOf = (invoice: Invoice) => invoice.plan_ids.map(findPack).find(Boolean);
 export const isTopUp = (invoice: Invoice) => !!packOf(invoice);
+
+export const SWITCHED = 'You’ve switched to another business. Refresh this page and try again.';
+const lastLook = (buyingAt: Date) => new Date(+buyingAt + LOOK_FOR_PAYMENT_MS);
 
 const monthStart = (now: Date) => dayjs(now).tz(captionTimezone()).startOf('month').toDate();
 
@@ -49,19 +49,18 @@ export class CreditTopUps {
   // What Plan and usage shows about credits.
   async overview(orgId: string, canManage: boolean) {
     const confirming = canManage && (await this.confirming(orgId));
-    const [balance, { cap, spent }] = await Promise.all([this._creditService.balance(orgId), this.spending(orgId)]);
+    const [balance, spending] = await Promise.all([this._creditService.balance(orgId), canManage ? this.spending(orgId) : null]);
     return {
       organizationId: orgId,
       ...balance,
       canManage,
       // false: none can be bought just now. Whether this business may buy them
       // depends on its plan (AutumnSubscription.buyCredits).
-      salesOpen: autumnMode() && creditSalesOpen() && !trialOnlyMode(),
+      salesOpen: creditSalesOpen(),
       packs: CREDIT_PACKS,
       uses: creditUses(),
-      cap,
-      spent,
-      highestCap: HIGHEST_CAP_MINOR,
+      // admins only: what they cost this month, and the most they can
+      spending: spending && { ...spending, highestCap: HIGHEST_CAP_MINOR },
       // an admin went to pay and the payment hasn't been found yet, or never will be
       confirming,
     };
@@ -72,7 +71,7 @@ export class CreditTopUps {
   private async confirming(orgId: string, now: Date = new Date()) {
     const waiting = async () => {
       const account = await this._creditRepository.account(orgId);
-      return !!account?.checkAt && !!account.buyingAt && +now - +account.buyingAt < LOOK_FOR;
+      return !!account?.checkAt && !!account.buyingAt && account.checkAt < lastLook(account.buyingAt) && now < lastLook(account.buyingAt);
     };
     if (!(await waiting())) return false;
     try {
@@ -83,8 +82,9 @@ export class CreditTopUps {
     return waiting();
   }
 
-  async setCap(orgId: string, canManage: boolean, cap: number) {
+  async setCap(orgId: string, canManage: boolean, cap: number, shownFor: string) {
     if (!canManage) throw new HttpException('Only an admin of your team can change the limit.', 403);
+    if (shownFor !== orgId) throw new HttpException(SWITCHED, 409);
     await this._creditRepository.setCap(orgId, cap);
     return this.overview(orgId, canManage);
   }
@@ -134,10 +134,17 @@ export class CreditTopUps {
       const paidAt = new Date(invoice.created_at);
       const currency = invoice.currency.toLowerCase();
       if (await this._creditRepository.addPurchase(orgId, { credits, minor, currency, invoiceId: invoice.stripe_id, refundedMinor, paidAt })) {
-        await this._creditRepository.stopChecking(orgId, new Date(+paidAt + CLOCKS));
+        await this.found(orgId, paidAt);
         await this._notices.creditsBought(orgId, { credits, minor, currency, paidAt });
       }
     }
+  }
+
+  // The payment they went to make, not an older one: nothing more to look for
+  // but another page they left open, once, when it has closed.
+  private async found(orgId: string, paidAt: Date) {
+    const { buyingAt } = (await this._creditRepository.account(orgId)) ?? {};
+    if (buyingAt && +buyingAt <= +paidAt + CLOCKS) await this._creditRepository.lookNext(orgId, buyingAt, lastLook(buyingAt));
   }
 
   // Part of the billing sweep (autumn/customers.ts): payments nobody came back
@@ -147,17 +154,20 @@ export class CreditTopUps {
     try {
       for (const { organizationId: orgId, buyingAt, checkAt } of await this._creditRepository.dueChecks(new Date())) {
         const now = new Date();
-        const age = buyingAt ? +now - +buyingAt : LOOK_FOR;
-        // less often as time goes by, and not at all once the page has closed
-        const next = age < LOOK_FOR ? new Date(+now + Math.max(2 * MINUTE, age / 4)) : null;
+        const age = buyingAt ? +now - +buyingAt : Infinity;
+        // less often as time goes by, and one last time when the page has closed
+        const more = age < LOOK_FOR_PAYMENT_MS;
+        const next = more
+          ? new Date(Math.min(+now + Math.max(2 * MINUTE, age / 4), +lastLook(buyingAt!)))
+          : new Date(+now + 60 * MINUTE);
         if (!(await this._creditRepository.claimCheck(orgId, checkAt!, next))) continue;
         try {
-          if (buyingAt && age < LOOK_FOR + 60 * MINUTE) await this.record(orgId, (await autumn.billingCustomer(orgId)).invoices);
+          // an outage at the end puts the last look off, for up to a day
+          if (age < 2 * LOOK_FOR_PAYMENT_MS) await this.record(orgId, (await autumn.billingCustomer(orgId)).invoices);
           if ((await this._billing.closure(orgId)) === 'closed') await this.closed(orgId, now);
+          if (!more) await this._creditRepository.claimCheck(orgId, next, null);
         } catch {
-          this._logger.warn(`Credits: org=${orgId} could not be checked${next ? '; it will be tried again' : ''}.`);
-          // tried again even at the end, when it was the business closing
-          if (!next) await this._creditRepository.lookAgain(orgId, new Date(+now + 60 * MINUTE));
+          this._logger.warn(`Credits: org=${orgId} could not be checked; it will be tried again.`);
           // as the daily check: an outage doesn't hold up the sweep
           return;
         }
@@ -180,9 +190,9 @@ export class CreditTopUps {
 
   // Money for a top-up went back, or a bank is taking it back
   // (autumn/reversals.ts). True when that settles it: a refund of credits says
-  // nothing about the plan. A dispute does, so it carries on from here. Never
-  // throws.
-  async reversed({ orgId, invoiceId, kind, amount }: BillingReviewNote) {
+  // nothing about the plan. A dispute does, so it carries on from here.
+  // 'retry': it couldn't be taken off yet. Never throws.
+  async reversed({ orgId, invoiceId, kind, amount }: BillingReviewNote): Promise<boolean | 'retry'> {
     if (!invoiceId) return false;
     try {
       let [purchase] = await this._creditRepository.purchases(orgId, [invoiceId]);
@@ -201,6 +211,7 @@ export class CreditTopUps {
       if (kind === 'dispute-won') await this._creditRepository.setDisputed(orgId, invoiceId, 0);
     } catch (e) {
       this._logger.error(`Credits: ${kind} of ${invoiceId} for org=${orgId} could not be taken off: ${(e as Error)?.message}`);
+      return 'retry';
     }
     return false;
   }

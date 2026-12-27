@@ -308,10 +308,8 @@ export interface Credits {
   salesOpen: boolean;
   packs: { id: string; credits: number; minor: number }[];
   uses: { name: string; credits: number }[];
-  // the most they can cost in a month, and what they have cost this month
-  cap: number;
-  spent: number;
-  highestCap: number;
+  // admins only: the most they can cost in a month, and what they have cost
+  spending: { cap: number; spent: number; highestCap: number } | null;
   // an admin went to pay, and the payment hasn't been found yet
   confirming: boolean;
 }
@@ -320,8 +318,9 @@ const readCredits = async (res: Response, orgId: string): Promise<Credits> => {
   const data = await res.json();
   if (typeof data?.organizationId !== 'string') throw new Error('Invalid credits');
   if (data.organizationId !== orgId) throw new BusinessSwitchedError();
+  const { cap, spent, highestCap } = data.spending ?? {};
   if (
-    ![data.used, data.limit, data.bought, data.left, data.cap, data.spent, data.highestCap].every(Number.isInteger) ||
+    ![data.used, data.limit, data.bought, data.left, ...(data.canManage ? [cap, spent, highestCap] : [])].every(Number.isInteger) ||
     !Array.isArray(data.packs) || !Array.isArray(data.uses)
   ) throw new Error('Invalid credits');
   return data;
@@ -355,7 +354,7 @@ export const useCreditLimit = (orgId: string, onChanged: (next: Credits) => void
     setMessage(null);
     const failure = 'We couldn’t save your limit. Please try again.';
     try {
-      const res = await fetch('/ours/plan/credits/limit', { method: 'PUT', body: JSON.stringify({ cap }) });
+      const res = await fetch('/ours/plan/credits/limit', { method: 'PUT', body: JSON.stringify({ organizationId: orgId, cap }) });
       if (!res.ok) {
         setMessage((await readError(res)) || failure);
         return false;

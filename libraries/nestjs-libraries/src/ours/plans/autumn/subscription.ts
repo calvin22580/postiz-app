@@ -19,7 +19,7 @@ import { AutumnRepository, inTrialPeriod, samePlan, withTrialEnd } from './autum
 import { AutumnNotices } from './notices';
 import { PlanService } from '../plan.service';
 import { creditsOn, creditSalesOpen, findPack } from '../../credits/credit.config';
-import { CreditTopUps, isTopUp, packOf } from '../../credits/credit.top.ups';
+import { CreditTopUps, isTopUp, packOf, SWITCHED } from '../../credits/credit.top.ups';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -527,11 +527,12 @@ export class AutumnSubscription {
   // OURS (2026-12-27): credits (ours/credits), paid for once, now, with the
   // saved payment method the owner was shown. The plan stays as it is. Only on a
   // paid plan that carries on, and only up to the business's own monthly limit.
-  async buyCredits(organizationId: string, canManage: boolean, packId: string, paysWith: string | null) {
+  async buyCredits(organizationId: string, canManage: boolean, packId: string, paysWith: string | null, shownFor: string) {
     if (!canManage) throw new HttpException('Only an admin of your team can buy credits.', 403);
-    return this.change(organizationId, canManage, async (customer, plan) => {
+    if (shownFor !== organizationId) throw refused(SWITCHED);
+    return this.change(organizationId, canManage, async (_customer, plan) => {
       const pack = findPack(packId);
-      if (!pack || !this.topUps || !creditSalesOpen() || trialOnlyMode()) throw refused('Credits aren’t on sale at the moment.');
+      if (!pack || !this.topUps || !creditSalesOpen()) throw refused('Credits aren’t on sale at the moment.');
       if (plan.status === 'none') throw refused('You need a plan to buy credits. Start one first.');
       if (inTrialPeriod(plan)) {
         throw refused(plan.trialEndsAt! > new Date()
@@ -545,11 +546,13 @@ export class AutumnSubscription {
         if (await this.repository.reversalHold(organizationId)) {
           throw refused('After a refund or a payment dispute you can’t buy credits this way. Please get in touch and we’ll sort it out.');
         }
+        // read again now that nobody else can be buying: a payment made on
+        // another screen a moment ago counts towards the limit
+        const customer = await autumn.billingCustomer(organizationId);
         const method = savedMethod(customer);
         if ((method?.key ?? null) !== paysWith) throw refused(CHANGED);
         // as when starting: Autumn might charge one the screen didn't name
         if (!method && customer.payment_methods.length) throw refused(SEVERAL_METHODS);
-        // one paid for a moment ago counts towards the limit too
         await this.topUps!.record(organizationId, customer.invoices);
         await this.topUps!.assertCanBuy(organizationId, pack, (plan.currency || DEFAULT_CURRENCY).toUpperCase());
         await this.dropUnpaid(customer, isTopUp);

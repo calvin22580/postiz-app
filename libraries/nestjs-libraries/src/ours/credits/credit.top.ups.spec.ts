@@ -24,13 +24,12 @@ function setup() {
     startBuying: vi.fn(async () => undefined),
     purchases: vi.fn(async (): Promise<any[]> => []),
     addPurchase: vi.fn(async () => true),
-    stopChecking: vi.fn(async () => undefined),
+    lookNext: vi.fn(async () => undefined),
     setRefunded: vi.fn(async () => undefined),
     setDisputed: vi.fn(async () => undefined),
     setCap: vi.fn(async () => undefined),
     dueChecks: vi.fn(async (): Promise<any[]> => []),
     claimCheck: vi.fn(async () => true),
-    lookAgain: vi.fn(async () => undefined),
     unused: vi.fn(async () => [{ invoiceId: 'in_9', credits: 300, minor: 300, currency: 'gbp' }]),
   };
   const credits = { balance: vi.fn(async () => ({ used: 0, limit: 0, resetsOn: null as string | null, bought: 700, left: 700 })) };
@@ -46,7 +45,7 @@ const refusal = (promise: Promise<unknown>) =>
 
 beforeEach(() => {
   // whatever a local .env switches on (Prisma's client reads it)
-  for (const name of ['OURS_BILLING_MODE', 'OURS_CREDIT_SALES', 'OURS_PHOTO_ADVERTS']) vi.stubEnv(name, '');
+  for (const name of ['OURS_BILLING_MODE', 'OURS_CREDIT_SALES', 'OURS_PHOTO_ADVERTS', 'OURS_TRIAL_ONLY']) vi.stubEnv(name, '');
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
   for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(() => undefined);
 });
@@ -63,20 +62,17 @@ describe('CreditTopUps', () => {
     repo.spentMinor.mockResolvedValue(1000);
     expect(await topUps.overview(org, true)).toEqual({
       organizationId: org, used: 0, limit: 0, resetsOn: null, bought: 700, left: 700, canManage: true,
-      salesOpen: false, packs: CREDIT_PACKS, uses: [], cap: 2500, spent: 1000, highestCap: 50_000, confirming: false,
+      salesOpen: false, packs: CREDIT_PACKS, uses: [], spending: { cap: 2500, spent: 1000, highestCap: 50_000 }, confirming: false,
     });
-    // on sale only with Autumn, the switch, and new plans being sold at all
-    vi.stubEnv('OURS_BILLING_MODE', 'autumn');
-    expect((await topUps.overview(org, true)).salesOpen).toBe(false);
-    vi.stubEnv('OURS_CREDIT_SALES', 'true');
-    expect((await topUps.overview(org, true)).salesOpen).toBe(true);
-    vi.stubEnv('OURS_TRIAL_ONLY', 'true');
-    expect((await topUps.overview(org, true)).salesOpen).toBe(false);
+    // what it costs is for admins
+    expect((await topUps.overview(org, false)).spending).toBeNull();
     // this month, by the calendar in London
     expect(repo.spentMinor).toHaveBeenCalledWith(org, new Date('2026-12-01T00:00:00Z'));
-    expect(await refusal(topUps.setCap(org, false, 100))).toEqual([403, 'Only an admin of your team can change the limit.']);
+    expect(await refusal(topUps.setCap(org, false, 100, org))).toEqual([403, 'Only an admin of your team can change the limit.']);
+    // switched to another business in another tab
+    expect((await refusal(topUps.setCap(org, true, 100, 'org-2')))[0]).toBe(409);
     expect(repo.setCap).not.toHaveBeenCalled();
-    await topUps.setCap(org, true, 100);
+    await topUps.setCap(org, true, 100, org);
     expect(repo.setCap).toHaveBeenCalledWith(org, 100);
   });
 
@@ -114,16 +110,23 @@ describe('CreditTopUps', () => {
 
   it('adds only paid top-ups, tells the owner once, and stops looking', async () => {
     const { topUps, repo, notices } = setup();
+    repo.account.mockResolvedValue({ monthlyCapMinor: null, buyingAt: ago(1), checkAt: ago(0) });
     await topUps.record(org, [
       topUp(), topUp({ stripe_id: 'in_8', status: 'open' }), topUp({ stripe_id: 'in_7', plan_ids: ['standard'] }),
     ] as never);
     expect(repo.addPurchase.mock.calls).toEqual([[org, { credits: 1000, minor: 1000, currency: 'gbp', invoiceId: 'in_9', refundedMinor: 0, paidAt: NOW }]]);
-    expect(repo.stopChecking).toHaveBeenCalledWith(org, new Date(+NOW + 5 * MINUTE));
+    // one more look, for another page left open, once it has closed
+    expect(repo.lookNext).toHaveBeenCalledWith(org, ago(1), ago(1 - 25 * 60));
     expect(notices.creditsBought).toHaveBeenCalledTimes(1);
     // another container was first
     repo.addPurchase.mockResolvedValue(false);
     await topUps.record(org, [topUp()] as never);
     expect(notices.creditsBought).toHaveBeenCalledTimes(1);
+    // an older one isn't what they went to buy
+    repo.lookNext.mockClear();
+    repo.addPurchase.mockResolvedValue(true);
+    await topUps.record(org, [topUp({ created_at: +ago(60) })] as never);
+    expect(repo.lookNext).not.toHaveBeenCalled();
     // already there: only a refund since then changes anything
     repo.addPurchase.mockClear();
     repo.purchases.mockResolvedValue([{ invoiceId: 'in_9', minor: 1000, refundedMinor: 0, disputedMinor: 0 }]);
@@ -144,18 +147,17 @@ describe('CreditTopUps', () => {
     expect(await due(2)).toEqual(new Date(+NOW + 2 * MINUTE));
     expect(notices.creditsBought).toHaveBeenCalledTimes(1);
     expect(await due(400)).toEqual(new Date(+NOW + 100 * MINUTE));
+    // never later than just after the page closes
+    expect(await due(23 * 60)).toEqual(new Date(+NOW + 120 * MINUTE));
     expect(await due(25 * 60)).toBeNull();
-    expect(read).toHaveBeenCalledTimes(3);
+    expect(read).toHaveBeenCalledTimes(4);
     // another container has it
     repo.claimCheck.mockResolvedValueOnce(false);
     await due(2);
-    expect(read).toHaveBeenCalledTimes(3);
+    expect(read).toHaveBeenCalledTimes(4);
     // Autumn away: tried again, also when that was the last look
     read.mockRejectedValue(new Error('away'));
-    await due(2);
-    expect(repo.lookAgain).not.toHaveBeenCalled();
-    await due(25 * 60);
-    expect(repo.lookAgain).toHaveBeenCalledWith(org, new Date(+NOW + 60 * MINUTE));
+    expect(await due(25 * 60)).toEqual(new Date(+NOW + 60 * MINUTE));
     repo.dueChecks.mockRejectedValueOnce(new Error('db down'));
     await expect(topUps.sweep()).resolves.toBeUndefined();
   });
@@ -167,7 +169,14 @@ describe('CreditTopUps', () => {
     await topUps.sweep();
     expect(plans.noteReview).not.toHaveBeenCalled();
     billing.closure.mockResolvedValue('closed');
+    // never let go of before the entry is written
+    plans.noteReview.mockRejectedValueOnce(new Error('db down'));
+    repo.claimCheck.mockClear();
     await topUps.sweep();
+    expect(repo.claimCheck.mock.calls).toEqual([[org, ago(1), new Date(+NOW + 60 * MINUTE)]]);
+    plans.noteReview.mockClear();
+    await topUps.sweep();
+    expect(repo.claimCheck).toHaveBeenLastCalledWith(org, new Date(+NOW + 60 * MINUTE), null);
     expect(read).not.toHaveBeenCalled();
     expect(plans.noteReview.mock.calls).toEqual([['autumn', {
       orgId: org, externalId: org, kind: 'credits-unused', reference: 'unused_in_9', reason: 'business-closed',
@@ -198,7 +207,7 @@ describe('CreditTopUps', () => {
     expect(await back('dispute-inquiry')).toBe(false);
     expect(repo.setDisputed).not.toHaveBeenCalled();
     repo.purchases.mockRejectedValue(new Error('db down'));
-    expect(await back('refund')).toBe(false);
+    expect(await back('refund')).toBe('retry');
   });
 });
 

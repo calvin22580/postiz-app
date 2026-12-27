@@ -4,15 +4,15 @@
 // OURS (2026-12-27): one credit is a penny. A plan includes some each month
 // (OURS_AI_CREDITS=true), and a paying business can buy more
 // (OURS_CREDIT_SALES=true). Both are off unless switched on. The book is kept
-// here; Autumn only takes the payment for a top-up (top.ups.ts).
+// here; Autumn only takes the payment for a top-up (credit.top.ups.ts).
 import { PHOTO_EDIT_FEATURE, PHOTO_REQUEST_CHECK_FEATURE } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
-import { ADVERT_LOOKS, PHOTO_ADVERT_FEATURE, isPhotoAdvertsEnabled } from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.config';
+import { advertCreditUses, PHOTO_ADVERT_FEATURE } from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.config';
+import { autumnMode, trialOnlyMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 
 // The paid tools, by their feature name in the cost log (ours_ai_usage). Each
 // says itself how many credits a job takes. Photo touch-ups take none: the
 // plan counts them its own way for now, but they share the daily limit.
-// OURS (2026-12-27): "month" is another month of posts written by AI.
-export const CREDIT_TOOLS = [PHOTO_ADVERT_FEATURE, PHOTO_EDIT_FEATURE, 'month'] as const;
+export const CREDIT_TOOLS = [PHOTO_ADVERT_FEATURE, PHOTO_EDIT_FEATURE] as const;
 export type CreditTool = (typeof CREDIT_TOOLS)[number];
 
 // every feature of the paid AI tools, for the daily limit
@@ -42,20 +42,27 @@ export const includedCredits = (plan: string, env: NodeJS.ProcessEnv = process.e
 export const CREDIT_PACKS = [500, 1000, 2500].map((credits) => ({ id: `credits_${credits}`, credits, minor: credits }));
 export type CreditPack = (typeof CREDIT_PACKS)[number];
 export const findPack = (id: string) => CREDIT_PACKS.find((pack) => pack.id === id);
-export const creditSalesOpen = (env: NodeJS.ProcessEnv = process.env) => env.OURS_CREDIT_SALES === 'true';
-// "paused" sells no more, and everyone keeps, sees and can use what they have
-export const creditsOn = (env: NodeJS.ProcessEnv = process.env) =>
-  env.OURS_AI_CREDITS === 'true' || creditSalesOpen(env) || env.OURS_CREDIT_SALES === 'paused';
 
 // What a credit buys, for the price list on Plan and usage. Each tool adds its
 // own lines, and only while it is switched on.
-export const creditUses = (env: NodeJS.ProcessEnv = process.env): { name: string; credits: number }[] => [
-  ...(isPhotoAdvertsEnabled(env) ? ADVERT_LOOKS.filter((look) => look.credits).map((look) => ({ name: `Photo advert: ${look.label[0].toLowerCase()}${look.label.slice(1)}`, credits: look.credits })) : []),
-];
+export const creditUses = (env: NodeJS.ProcessEnv = process.env): { name: string; credits: number }[] => [...advertCreditUses(env)];
+
+// Only through Autumn, while new plans are sold at all, and never with nothing
+// to spend them on. Whether one business may buy depends on its plan too
+// (AutumnSubscription.buyCredits).
+export const creditSalesOpen = (env: NodeJS.ProcessEnv = process.env) =>
+  env.OURS_CREDIT_SALES === 'true' && autumnMode(env) && !trialOnlyMode(env) && creditUses(env).length > 0;
+// "paused" sells no more, and everyone keeps, sees and can use what they have
+export const creditsOn = (env: NodeJS.ProcessEnv = process.env) =>
+  env.OURS_AI_CREDITS === 'true' || ['true', 'paused'].includes(env.OURS_CREDIT_SALES || '');
 
 // the most top-ups can cost in a calendar month: to start with, and at all
 export const MONTHLY_CAP_MINOR = 5000;
 export const HIGHEST_CAP_MINOR = 50_000;
+
+// How long a payment is looked for after an admin goes to pay: Stripe's page
+// closes after a day.
+export const LOOK_FOR_PAYMENT_MS = 25 * 60 * 60 * 1000;
 
 // the most the paid AI tools may cost us in a day, in US dollars, as the
 // providers charge
