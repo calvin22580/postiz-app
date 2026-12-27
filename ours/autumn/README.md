@@ -1,7 +1,7 @@
 # Kanosena pricing in Autumn
 
 `autumn.config.ts` is what Autumn sells for us: the features, the Standard plan
-(29 a month in GBP, with a 14-day free trial that starts with a card and
+(29 a month in GBP, with a 7-day free trial that starts with a card and
 pays for Standard when it ends, unless cancelled) and two organisation settings. Euros and dollars
 are ready behind a switch (below). Since 24/12/2026 it also holds Team, Pro, Ultimate and
 each plan paid by the year (`TIERS` in `catalogue.ts`), which the app sells only with
@@ -57,8 +57,9 @@ anything added after them, `-p` included, is ignored.
 Any other push, a live one included, sends the eight plans we sell and nothing older. On the test side that
 would delete the old plans, so always run `pnpm run preview` first and read its
 list of deletions. For live, run `npx atmn push -p` as it is, and check the
-preview adds only the seven new plans (`standard_year`, `team_*`, `pro_*`, `ultimate_*`), leaves
-`standard` and the two features as they are, and deletes nothing. Only Standard by the month has a
+preview shows only the change you mean to make and deletes nothing. The seven bigger plans went live on
+26/12/2026. For the 7-day trial it is one change: `standard`'s free trial from 14 to 7 days, with no new
+version and no migration. Don't add `--safe`, which skips it. Only Standard by the month has a
 free trial of its own in Autumn: the app sends the trial with the others, so a move never starts one.
 
 ## Euros and dollars
