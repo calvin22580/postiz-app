@@ -169,6 +169,29 @@ describe('AutumnSubscription.overview', () => {
     expect(customers.keep).toHaveBeenCalledWith(org, expect.objectContaining({ status: 'trialing' }), expect.any(Date), expect.objectContaining({ state: 'ready' }));
   });
 
+  // OURS (2026-12-25): Autumn goes on calling a refunded invoice paid
+  it('says what was refunded on a paid invoice, in full or in part', async () => {
+    const { subscription } = service();
+    const refundOf = async (overrides: Record<string, unknown>) => {
+      request.mockResolvedValueOnce(reply(customer([paid()], { invoices: [invoice(overrides)] })));
+      const [shown] = (await subscription.overview(org, true)).invoices;
+      return [shown.status, shown.minor, shown.refund];
+    };
+    expect(await refundOf({ amount_paid: 29, refunded_amount: 29 })).toEqual(['paid', 2900, { minor: 2900, full: true }]);
+    expect(await refundOf({ amount_paid: 29, refunded_amount: 9.35 })).toEqual(['paid', 2900, { minor: 935, full: false }]);
+    // all but a penny is still part
+    expect(await refundOf({ amount_paid: 29, refunded_amount: 28.99 })).toEqual(['paid', 2900, { minor: 2899, full: false }]);
+    // an old invoice, from before Autumn kept what was paid
+    expect(await refundOf({ amount_paid: null, refunded_amount: 29 })).toEqual(['paid', 2900, { minor: 2900, full: true }]);
+    // less was taken than the total (a credit covered the rest), and all of it went back
+    expect(await refundOf({ amount_paid: 20, refunded_amount: 20 })).toEqual(['paid', 2900, { minor: 2000, full: true }]);
+    expect(await refundOf({ amount_paid: 29, refunded_amount: 0 })).toEqual(['paid', 2900, null]);
+    expect(await refundOf({ status: 'void', amount_paid: 0, refunded_amount: 0 })).toEqual(['void', 2900, null]);
+    // the plan still shows when Autumn leaves the amounts out, or sends something else
+    expect(await refundOf({})).toEqual(['paid', 2900, null]);
+    expect(await refundOf({ amount_paid: '29', refunded_amount: 'all' })).toEqual(['paid', 2900, null]);
+  });
+
   // OURS (2026-12-22)
   it('says a trial was used only for the workspace that had it', async () => {
     const { subscription } = service();
