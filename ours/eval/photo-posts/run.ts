@@ -79,7 +79,7 @@ const make = (pile: Pile) => {
 
 const asText = (post: BatchPost) =>
   `### ${post.photos.join(', ')}\n\n` +
-  (post.held ? `**Waits for the owner:** ${post.held.reason}\n\n` : '') +
+  (post.held ? `**${post.held.unused ? 'Not used' : 'Waits for the owner'}:** ${post.held.reason}\n\n` : '') +
   Object.entries(post.texts).map(([platform, text]) => `*${platform}*\n\n${text}\n`).join('\n');
 
 (async () => {
@@ -107,7 +107,8 @@ const asText = (post: BatchPost) =>
       // a call that failed may have cost something it didn't tell us
       spent += error ? Math.max(usd, BATCH_USD) : usd;
       const ready = posts.filter((p) => !p.held).length;
-      const row = `| ${pile.name} ${rep} | ${pile.photos.length} | ${ready} | ${posts.length - ready} | ${seconds} s | $${usd.toFixed(3)} | ${error} |`;
+      const unused = posts.filter((p) => p.held?.unused).length;
+      const row = `| ${pile.name} ${rep} | ${pile.photos.length} | ${ready} | ${posts.length - ready - unused} | ${unused} | ${seconds} s | $${usd.toFixed(3)} | ${error} |`;
       console.log(row);
       rows.push(row);
       report += `\n## ${pile.name} ${rep}\n\n${pile.watch ? `Look for: ${pile.watch}\n\n` : ''}${posts.map(asText).join('\n')}`;
@@ -116,7 +117,7 @@ const asText = (post: BatchPost) =>
   }
   writeFileSync(
     path.join(runDir, 'summary.md'),
-    `# Photos into posts\n\n| Pile | Photos | Ready | Waiting | Time | Cost | Error |\n| --- | --- | --- | --- | --- | --- | --- |\n` +
+    `# Photos into posts\n\n| Pile | Photos | Ready | Waiting | Not used | Time | Cost | Error |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n` +
       `${rows.join('\n')}\n\nSpent: $${spent.toFixed(3)}\n${report}`
   );
   console.log(`Spent $${spent.toFixed(3)}. Read ${path.join(runDir, 'summary.md')}`);
