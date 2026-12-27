@@ -204,6 +204,23 @@ const OLD = [
 const without = (piece: string, patterns: string[]) =>
   patterns.reduce((left, pattern) => left.replace(new RegExp(pattern, 'gi'), ' '), piece);
 
+// What the price is once the offer is over: "then it goes back to £100",
+// "after that it’s £100", "after Sunday 31 January it’s £100". Not "get your
+// boiler back to full health for £100".
+const AGAIN = '(?:(?:the|our|its|usual|normal|full|regular|price|of)\\s+){0,4}';
+const laterPrices = (endsOn?: string) => {
+  const last = endsOn && dayjs(endsOn);
+  const over = [
+    'that',
+    'the (?:offer|sale)(?: ends| is over)?',
+    ...(last ? [`(?:${last.format('dddd')} )?(?:the )?${last.date()}(?:st|nd|rd|th)?(?: (?:of )?${last.format('MMM')}(?:${last.format('MMMM').slice(3)})?)?`] : []),
+  ].join('|');
+  return [
+    `\\b(?:back(?: up)?|returns?|goes up|going up) to\\s+${AGAIN}${AMOUNT}`,
+    `\\b(?:after (?:${over})|afterwards),? (?:it['’]s|it is|it['’]ll be|it will be|(?:the |our )?price (?:is|will be))\\s+${AGAIN}${AMOUNT}`,
+  ];
+};
+
 // The old price sold as the new one, the other way round, or the saving sold
 // as the price. An amount the owner typed themselves may be something else of
 // that size (a £25 deposit).
@@ -213,13 +230,14 @@ export const pricesSwapped = (piece: string, b: Pick<CampaignBrief, 'price' | 'u
   const saved = Math.round((usual - price) * 100) / 100;
   const numbers = (amounts: string[]) => amounts.map((s) => Number(s.slice(1)));
   const of = (pattern: string) => numbers(amountsIn(piece, pattern));
+  const later = laterPrices(b.endsOn);
   const theirs = numbers(amountsIn([b.headline, b.details, b.conditions].filter(Boolean).join('\n')));
   const sold = (n: number, said: string[]) => n !== price && !theirs.includes(n) && numbers(amountsIn(without(piece, said))).includes(n);
   return (
-    of(WAS).some((n) => n === price) ||
+    [WAS, ...later].some((pattern) => of(pattern).includes(price)) ||
     of(NOW).some((n) => n === usual || (n === saved && n !== price)) ||
-    sold(saved, saved === usual ? [...SAVINGS, ...OLD] : SAVINGS) ||
-    sold(usual, OLD)
+    sold(saved, saved === usual ? [...SAVINGS, ...OLD, ...later] : SAVINGS) ||
+    sold(usual, [...OLD, ...later])
   );
 };
 

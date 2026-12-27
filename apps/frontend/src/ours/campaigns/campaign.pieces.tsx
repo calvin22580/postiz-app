@@ -77,7 +77,10 @@ export const GooglePiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, li
       about="For people already searching for what you do. Google mixes these lines to suit each search."
       steps={ad ? [
         'In Google Ads, start a Search campaign and choose a responsive search ad.',
-        'Copy in the headlines, descriptions and web address.',
+        'Copy in the headlines and descriptions. Three headlines and two descriptions are enough to start, and more give Google more to choose from.',
+        links.google
+          ? 'Copy in the web address.'
+          : 'Google asks for a web address too. Use the page on your website that fits best, or your home page.',
         ...(pinned ? [<>Pin “{ad.descriptions[0]}” to Description position 1, so it always shows. Advertising rules ask for that.</>] : []),
         `Set a daily budget you’re happy with, ${from ? `a start date of ${from}` : 'today as the start date'}${until ? ` and an end date of ${until}, so it stops by itself` : ''}, then publish it.`,
         ...(links.google ? [LABELLED] : []),
@@ -119,6 +122,7 @@ export const MetaPiece: FC<{ campaign: Campaign }> = ({ campaign: { pieces, link
       about="For people nearby who haven’t heard of you yet. Best next to one of your own photos."
       steps={ad ? [
         'In Meta Ads Manager, create an ad and pick your Page.',
+        ...(links.meta ? [] : ['You didn’t give us a web page, so choose calls or messages as the conversion location.']),
         'Add one of your own photos of the real thing. A square or upright one fills more of the screen.',
         'Copy in the words. You can add all the versions, and Meta shows the one people like best.',
         `Choose the area you serve, a daily budget you’re happy with, and run it from ${from || 'today'}${until ? ` to ${until}, so it stops by itself` : ''}.`,
