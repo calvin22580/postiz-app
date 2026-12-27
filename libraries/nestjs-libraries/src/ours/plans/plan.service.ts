@@ -686,12 +686,17 @@ export class PlanService {
 
   // OURS (2026-12-27): "Undo all" took these posts off the calendar, so in a free
   // trial with a limit on posts they no longer count. Call it once they are
-  // removed, with each channel's own post id. Only posts that were still waiting
-  // to go out, each once. Returns how many. Never throws: the undo is done.
+  // removed, with each channel's own post id. Only posts removed well before
+  // their time and never sent or tried, each once. Returns how many. Never
+  // throws: the undo is done. Only reads the plan, unlike current().
   async giveBackUndone(orgId: string, postIds: string[], now: Date = new Date()): Promise<number> {
+    if (!postIds.length || !autumnMode() || !this._autumn) return 0;
     try {
-      const trial = postIds.length ? (await this.current(orgId, now)).row.billedBy?.trialPosts : undefined;
-      return trial ? await this._autumn!.giveBackUndone(orgId, features.postsScheduled, postIds, trial.since) : 0;
+      const copy = await this._autumn.find(orgId);
+      const trial = copy && autumnPlan(copy, now).row.billedBy.trialPosts;
+      return trial
+        ? await this._autumn.giveBackUndone(orgId, features.postsScheduled, postIds, { since: trial.since, endsAt: copy.trialEndsAt! }, now)
+        : 0;
     } catch (e) {
       this._logger.error(`Could not give back undone posts for org=${orgId}: ${(e as Error).message}`);
       return 0;

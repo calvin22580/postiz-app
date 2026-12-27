@@ -220,6 +220,11 @@ const missedReminder = (plan: AutumnPlanState, row: PlanRow, readAt: Date) => {
   return !!payment && payment <= readAt && ['active', 'canceling'].includes(plan.status) && !inTrialPeriod(plan) &&
     !!plan.periodEnd && plan.periodEnd > payment;
 };
+// OURS (2026-12-27): undoing scheduled posts in a free trial (giveBackUndone).
+// A post this close to its time may already be on its way out.
+const UNDO_MARGIN = 5 * 60_000;
+// Longer than the sweep needs to send a row, and to try again
+const TELL_MARGIN = 6 * 60 * 60_000;
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 // OURS (2026-12-21): the longest a plan change on the plan screen can hold
@@ -285,7 +290,7 @@ export class AutumnRepository {
 
   constructor(
     private customers: PrismaRepository<'oursAutumnCustomer'>,
-    private outbox: PrismaRepository<'oursUsageOutbox' | 'post'>,
+    private outbox: PrismaRepository<'oursUsageOutbox' | 'post' | 'oursPostSend'>,
     private organisations: PrismaRepository<'organization'>,
     private reviews: PrismaRepository<'oursBillingReview'>,
     // OURS (2026-12-21): plans from before the move, read for the import
@@ -687,24 +692,41 @@ export class AutumnRepository {
   }
 
   // OURS (2026-12-27): gives back the place of each of these posts that was
-  // removed while it was still waiting to go out. Read from the posts
-  // themselves, so a wrong id gives nothing back. A use taken away is one more
-  // row, which corrects Autumn's count too, and its key allows one for each use.
-  async giveBackUndone(organizationId: string, featureId: string, postIds: string[], since: Date | null) {
+  // removed well before its time. Read from the posts themselves, so a wrong id
+  // gives nothing back. Nor does one that was ever sent, started or failed: a
+  // failed post may be on the platform, and scheduling it again was free.
+  // trial: when it started and ends. A use taken away is one more row, with a key
+  // of the use's own, so it is taken away once.
+  async giveBackUndone(organizationId: string, featureId: string, postIds: string[], trial: { since: Date | null; endsAt: Date }, now = new Date()) {
     const removed = await this.outbox.model.post.findMany({
-      where: { id: { in: postIds }, organizationId, parentPostId: null, state: 'QUEUE', publishedAt: null, deletedAt: { not: null } },
+      where: {
+        id: { in: postIds }, organizationId, parentPostId: null, state: 'QUEUE', deletedAt: { not: null },
+        publishedAt: null, releaseId: null, error: null, errors: { none: {} },
+      },
       select: { id: true, publishDate: true, deletedAt: true },
     });
-    const waiting = removed.filter((post) => +post.publishDate > +post.deletedAt!).map((post) => post.id);
-    if (!waiting.length) return 0;
+    const early = removed.filter((post) => +post.publishDate - +post.deletedAt! > UNDO_MARGIN).map((post) => post.id);
+    if (!early.length) return 0;
+    const sends = await this.outbox.model.oursPostSend.findMany({ where: { organizationId, rootId: { in: early } }, select: { rootId: true } });
+    const started = new Set(sends.map((send) => send.rootId));
     const uses = await this.outbox.model.oursUsageOutbox.findMany({
-      where: { organizationId, featureId, postId: { in: waiting }, value: 1, ...(since && { createdAt: { gte: since } }) },
-      orderBy: { createdAt: 'asc' }, select: { id: true, postId: true },
+      where: {
+        organizationId, featureId, value: 1, postId: { in: early.filter((id) => !started.has(id)) },
+        ...(trial.since && { createdAt: { gte: trial.since } }),
+      },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, postId: true, sentAt: true, createdAt: true },
     });
     // the last one, for a post that has used more than one
-    const last = new Map(uses.map((use) => [use.postId, use.id]));
+    const last = new Map(uses.map((use) => [use.postId, use]));
+    // Autumn is told only when it has the use, or is about to get it, and there's
+    // time before the trial ends, so a paid month never starts with a use taken
+    // away. Its own count may then stay high; the trial's limit doesn't read it.
+    const tell = (use: { sentAt: Date | null; createdAt: Date }) =>
+      +trial.endsAt - +now > TELL_MARGIN && (!!use.sentAt || +now - +use.createdAt < TELL_MARGIN);
     const { count } = await this.outbox.model.oursUsageOutbox.createMany({
-      data: [...last].map(([postId, id]) => ({ organizationId, featureId, value: -1, idempotencyKey: `undo:${id}`, postId })),
+      data: [...last.values()].map((use) => ({
+        organizationId, featureId, value: -1, idempotencyKey: `undo:${use.id}`, postId: use.postId, sentAt: tell(use) ? null : now,
+      })),
       skipDuplicates: true,
     });
     return count;

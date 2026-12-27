@@ -147,11 +147,21 @@ describe('PlanService with Autumn', () => {
     it('gives undone posts back, and a failure there never fails the undo', async () => {
       const { service, autumn } = setup(limited());
       expect(await service.giveBackUndone(org, ['p1', 'p2'])).toBe(2);
-      expect(autumn.giveBackUndone).toHaveBeenCalledWith(org, 'posts_scheduled', ['p1', 'p2'], at(-4 * day));
+      expect(autumn.giveBackUndone).toHaveBeenCalledWith(org, 'posts_scheduled', ['p1', 'p2'],
+        { since: at(-4 * day), endsAt: at(10 * day) }, at(0));
       expect(await service.giveBackUndone(org, [])).toBe(0);
       expect(autumn.giveBackUndone).toHaveBeenCalledOnce();
       autumn.giveBackUndone.mockRejectedValue(new Error('database away'));
       expect(await service.giveBackUndone(org, ['p1'])).toBe(0);
+    });
+
+    it('gives nothing back, and starts nothing, for a business that isn’t in Autumn', async () => {
+      const { service, plans, autumn } = setup(null);
+      expect(await service.giveBackUndone(org, ['p1'])).toBe(0);
+      vi.stubEnv('OURS_BILLING_MODE', '');
+      expect(await service.giveBackUndone(org, ['p1'])).toBe(0);
+      expect(autumn.importLegacy).not.toHaveBeenCalled();
+      expect(plans.startTrial).not.toHaveBeenCalled();
     });
   });
 

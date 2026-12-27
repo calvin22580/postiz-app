@@ -495,10 +495,14 @@ lifted there when the paid plan starts. The words are in the agreement
 A screen that takes a whole batch off the calendar ("Undo all") gives its posts
 back with `PlanService.giveBackUndone(orgId, postIds)`, called after they are
 removed, with the id of each channel's post. The method reads the posts itself:
-only one removed while still waiting to go out (queued, never published, its time
-ahead) comes back, once. It adds a `posts_scheduled` row of -1 to the usage
-outbox, so Autumn's count is corrected too. It does nothing outside a trial with
-the limit. Deleting one post on the calendar gives nothing back.
+only one removed at least five minutes before its time, and that was never sent,
+started or failed, comes back, once. (If the app stopped halfway through sending
+a post and the owner later moved it, no record of the sending is left, and it
+could come back too.) It adds a `posts_scheduled` row of -1 to the usage outbox.
+Autumn is told as well, unless the trial has under six hours left or the use has
+been waiting to be sent for over six hours. Then the row is saved as sent, and
+Autumn's own count stays that much too high. It does nothing outside a trial with the limit. Deleting one
+post on the calendar gives nothing back.
 
 Connected channels are counted from the workspace’s own channels, not sent to Autumn.
 
@@ -513,7 +517,8 @@ ticket's `track`), with a key of its own: a scheduled post's row gets a new
 random key, made once when the row is written. The sweep sends each row to
 Autumn's `balances.track` with that key as the idempotency key, so a retry
 never counts twice, and marks it sent.
-Counts only, never content.
+Counts only, never content. An "Undo all" in a free trial adds rows of -1 after
+the posts are removed, with the key `undo:<the use's row id>`.
 
 Autumn remembers an idempotency key for 24 hours, so a row still unsent after
 23 hours is no longer retried: it could count twice. The sweep logs how many
