@@ -34,14 +34,14 @@ struct KanosenaApp: App {
                 .onChange(of: scene, initial: true) { _, scene in
                     if scene != .inactive { model.photos.isVisible = scene == .active }
                     if scene == .active { Task { await model.catchUp(); await Notifier.shared.opened(); await model.photos.refresh() } }
-                    if scene == .background, model.photos.isUnfinished { Self.wakeForPhotos() }
+                    if scene == .background, model.photos.canGoOn { Self.wakeForPhotos() }
                 }
         }
         .backgroundTask(.appRefresh(Self.photos)) {
             // first, because iOS can end this at any moment
             Self.wakeForPhotos()
             await model.finishPhotos()
-            if await !model.photos.isUnfinished { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.photos) }
+            if await !model.photos.canGoOn { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.photos) }
         }
     }
 

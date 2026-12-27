@@ -477,6 +477,12 @@ final class PhotoDesk {
     /// Anything the owner said yes to that isn't with the server.
     var isUnfinished: Bool { batches.contains { $0.press != nil && !$0.landed } }
 
+    /// And trying again can help. Not after they were signed out: then nothing is sent for them until they are back.
+    var canGoOn: Bool { isUnfinished && !batches.contains { $0.press != nil && !$0.landed && troubles[$0.id] == .signedOut } }
+
+    /// The first of those on this phone, also when nothing was read from it yet.
+    var left: PhotoBatch? { owner.flatMap { store.all(person: $0.person).first { $0.press != nil && !$0.landed } } }
+
     /// Waits until nothing more is being sent.
     func finishWork() async { for task in work.values { await task.value } }
 

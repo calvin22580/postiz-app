@@ -715,6 +715,22 @@ struct PhotoTests {
         #expect(PhotoDesk(store: store).isVisible)
     }
 
+    @Test func afterSigningOutNothingTriesAgainByItself() async throws {
+        let desk = await desk()
+        let id = try await ready(desk)
+        #expect(!desk.canGoOn)
+        server.set { $0.refusal = (401, "{}") }
+        desk.press(id)
+        #expect(desk.canGoOn)
+        try await until { desk.troubles[id] == .signedOut }
+        #expect(desk.isUnfinished && !desk.canGoOn && desk.left?.id == id)
+        // they are back
+        server.set { $0.refusal = nil }
+        await desk.refresh()
+        try await until { desk[id]?.landed == true }
+        #expect(!desk.canGoOn && desk.left == nil)
+    }
+
     @Test func aNoToAYesIsTold() async throws {
         server.set { $0.refusal = (403, #"{"message":"No posts left."}"#) }
         let desk = await desk()

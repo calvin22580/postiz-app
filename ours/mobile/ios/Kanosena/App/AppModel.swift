@@ -188,7 +188,9 @@ final class AppModel {
     func finishPhotos() async {
         if phase == .starting { await start() }
         photos.carryOn()
-        while photos.isUnfinished, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
+        while photos.canGoOn, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
+        // the server's no may not have been dealt with yet
+        if photos.isUnfinished, !photos.canGoOn { lost(.signedOut, from: api) }
         await Notifier.shared.finishSaying()
     }
 
@@ -239,8 +241,11 @@ final class AppModel {
             phase = .starting
             Task { await load() }
         } else {
+            // we said these would go by themselves. They wait on this phone until the owner is back
+            let left = photos.left
             forget()
             signInNote = problem.words
+            if let left { photos.refused(left) }
         }
     }
 

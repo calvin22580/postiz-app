@@ -280,6 +280,38 @@ struct ComposerTests {
         model.signOut()
     }
 
+    /// iOS started the app for photos, and the server says they are signed out: straight away, or only when it comes to sending.
+    @Test(.timeLimit(.minutes(1)), arguments: ["organizations", "photo-posts"])
+    func photosThatWaitForSomeoneSignedOutAreToldOnce(_ closed: String) async throws {
+        let server = PretendServer { request in
+            let path = request.url?.path() ?? ""
+            if path.hasSuffix(closed), closed == "organizations" || request.httpMethod == "POST" { return Answer(status: 401, data: Data(), headers: [:]) }
+            let body = path.hasSuffix("organizations") ? #"[{"id":"b","name":"Mine"}]"#
+                : path.hasSuffix("self") ? #"{"id":"u","email":"e","orgId":"b"}"#
+                : path.hasSuffix("ours/phone") ? #"{"on":true}"# : "[]"
+            return Answer(status: 200, data: Data(body.utf8), headers: [:])
+        }
+        let photos = PhotoStore(root: folder.appending(path: "photos"))
+        for id in ["p", "q"] {
+            var batch = PhotoBatch(person: "u", business: "b")
+            batch.photos = [.init(uploaded: PostMedia(id: "m", path: "https://example.test/1.jpg"))]
+            batch.press = .init(id: id, at: .now, zone: "Europe/London", about: nil, channels: nil, everyDays: nil, askPeople: nil)
+            try photos.keep(batch)
+        }
+        let model = AppModel(carrier: server, drafts: DraftStore(root: folder), photos: photos)
+        var told = 0
+        model.photos.refused = { _ in told += 1 }
+        UserDefaults.standard.set(true, forKey: "installed")
+        UserDefaults.standard.set(try JSONEncoder().encode(mine), forKey: "business")
+        Owner(person: "u", business: mine).keep()
+        #expect(Keychain.session.save("t"))
+        await model.finishPhotos()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(model.phase == .signedOut && told == 1 && !model.photos.canGoOn)
+        // they wait for the owner
+        #expect(photos.all(person: "u").count == 2)
+    }
+
     // MARK: Next free time
 
     /// A server with a free time for each address, that can be out of reach.
