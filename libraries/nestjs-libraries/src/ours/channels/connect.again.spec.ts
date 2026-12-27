@@ -26,6 +26,10 @@ it.each([
   'Threads access token expired',
   'X authentication has expired, please reconnect your account',
   'Unknown Error',
+  'invalid_auth',
+  'Unexpected end of JSON input',
+  'Request failed with status code 400',
+  'read ECONNRESET',
   "Cannot read properties of undefined (reading 'name')",
 ])('leaves out a reason that says nothing more: %s', (reason) => {
   expect(connectAgain(channel, reason).message).toBe(plain);

@@ -40,26 +40,21 @@ const PaymentFailed: FC = () => {
 const ConnectAgain: FC<{
   channels: ReconnectChannel[];
   reconnect: (channel: any) => () => Promise<void>;
-  // for one whose Page still has to be chosen again
-  finish: (channel: any) => () => Promise<void>;
-}> = ({ channels, reconnect, finish }) => {
+}> = ({ channels, reconnect }) => {
   const t = useT();
   const label = useChannelLabel(channels);
-  const stopped = channels.filter((channel) => (channel.refreshNeeded || channel.inBetweenSteps) && !channel.disabled);
+  const stopped = channels.filter((channel) => channel.refreshNeeded && !channel.disabled);
   if (!stopped.length) {
     return null;
   }
   const [first] = stopped;
-  const again = !!first.refreshNeeded;
   const plain = { interpolation: { escapeValue: false } };
   return (
     <ReconnectBanner
       title={
         stopped.length > 1
-          ? t('ours_connect_many', '{{count}} channels need connecting', { count: stopped.length })
-          : again
-          ? t('ours_connect_again_one', '{{name}} needs connecting again', { name: label(first), ...plain })
-          : t('ours_connect_finish_one', '{{name}} isn’t fully connected', { name: label(first), ...plain })
+          ? t('ours_connect_again_many', '{{count}} channels need connecting again', { count: stopped.length })
+          : t('ours_connect_again_one', '{{name}} needs connecting again', { name: label(first), ...plain })
       }
       description={
         stopped.length > 1
@@ -72,13 +67,11 @@ const ConnectAgain: FC<{
     >
       <div className="flex flex-wrap gap-[8px]">
         {stopped.map((channel) => (
-          <button key={channel.id} type="button" className={button} onClick={(channel.refreshNeeded ? reconnect : finish)(channel)}>
+          <button key={channel.id} type="button" className={button} onClick={reconnect(channel)}>
             <span className="truncate">
               {stopped.length > 1
-                ? t('ours_connect_name', 'Connect {{name}}', { name: label(channel), ...plain })
-                : again
-                ? t('ours_connect_again', 'Connect again')
-                : t('ours_connect_finish', 'Finish connecting')}
+                ? t('ours_connect_name_again', 'Connect {{name}} again', { name: label(channel), ...plain })
+                : t('ours_connect_again', 'Connect again')}
             </span>
           </button>
         ))}

@@ -5,12 +5,12 @@
 import { escapeHtml } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { platformName, sentence } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 
-// A reason that says no more than "connect again" (tokens), or is a fault of
-// ours in words for programmers.
-const TELLS_NOTHING = /token|authenticat|unknown error|undefined|null|not a function|fetch failed|^\W*$/i;
+// A reason that says no more than "connect again" (tokens), or is meant for
+// programmers: a one-word code, or a fault in the request.
+const TELLS_NOTHING = /token|authenticat|unknown error|undefined|null|not a function|fetch failed|JSON|status code|ECONN|ETIMEDOUT|^\S*$/i;
 const usefulPart = (reason: string) => {
   const said = reason.replace(/[,.]?\s*please re-?authenticate.*$/i, '');
-  return TELLS_NOTHING.test(said) ? '' : ` ${sentence(said)}`;
+  return TELLS_NOTHING.test(said) ? '' : ` ${sentence(said.charAt(0).toUpperCase() + said.slice(1))}`;
 };
 
 export const connectAgain = (channel: { name: string; providerIdentifier: string }, reason = '') => {

@@ -844,7 +844,7 @@ export const LaunchesComponent = () => {
               </div>
             )}
           </div>
-          <CalendarNotices channels={sortedIntegrations} reconnect={refreshChannel} finish={continueIntegration} />{/* OURS (2026-12-27): a failed payment, and channels to connect again */}
+          <CalendarNotices channels={sortedIntegrations} reconnect={refreshChannel} />{/* OURS (2026-12-27): a failed payment, and channels to connect again */}
           <ReviewAskBanner />
           <Filters />
           <div className="flex-1 flex">
