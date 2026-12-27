@@ -111,6 +111,12 @@ export function useCalendarMove() {
     if (action !== 'schedule') return;
     const others = await latest.current.otherChannels.toMove(calendarCard);
     if (!others.length) return;
+    // the question can stay open past the new time: they would go out at once
+    if (!dayjs.utc(date).isAfter(dayjs())) {
+      const { toaster, t } = latest.current;
+      toaster.show(t('ours_move_others_late', 'That time has passed, so the other channels weren’t moved.'), 'warning');
+      return;
+    }
     const left: typeof others = [];
     for (const other of others) {
       const [{ id, state, publishDate }] = other.posts;
@@ -124,7 +130,7 @@ export function useCalendarMove() {
     if (left.length) {
       toaster.show(
         t('ours_move_others_failed', 'We couldn’t move it for {{channels}}. Check its time in Calendar.', {
-          channels: otherChannels.names(left),
+          channels: await otherChannels.names(left),
           interpolation: { escapeValue: false },
         }),
         'warning'

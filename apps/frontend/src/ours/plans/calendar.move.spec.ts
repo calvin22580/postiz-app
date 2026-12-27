@@ -48,7 +48,6 @@ vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({
   }),
   useDecisionModal: () => ({ open: ui.decide }),
 }));
-vi.mock('@gitroom/frontend/components/launches/helpers/use.integration.list', () => ({ useIntegrationList: () => ({}) }));
 vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, label: string) => label,
 }));
@@ -492,16 +491,44 @@ it('leaves the other channels alone when asked, and doesn’t ask when there are
   expect(ui.decide).toHaveBeenCalledOnce();
 });
 
-it('deletes the post for its other channels too when asked', async () => {
+it('finds the post’s other channels before a delete, and hands back those to delete', async () => {
   const { result } = renderHook(() => useOtherChannels());
   const card = { id: 'leeds-post', group: 'leeds-group', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z' };
-  answer([waiting('york'), waiting('gone', { state: 'PUBLISHED' })]);
+  const under = { state: 'PUBLISHED', publishDate: '2020-01-10T10:00:00.000Z' };
+  answer([waiting('york'), waiting('gone', under), waiting('weekly', { ...under, intervalInDays: 7 })]);
+  const others = await result.current.besides(card);
+  expect(others.map(({ integration }) => integration)).toEqual(['york', 'weekly']);
   ui.decide.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-  expect(await result.current.toDelete(card)).toEqual([card, { id: 'york-post', group: 'york-group' }]);
-  expect(await result.current.toDelete(card)).toEqual([card]);
-  // one that already went out, or no answer: only the card itself, unasked
-  expect(await result.current.toDelete({ ...card, state: 'PUBLISHED' })).toHaveLength(1);
-  ui.request.mockRejectedValue(new Error('Connection lost'));
-  expect(await result.current.toDelete(card)).toEqual([card]);
+  expect(await result.current.toDelete(others)).toEqual([
+    { id: 'york-post', group: 'york-group' }, { id: 'weekly-post', group: 'weekly-group' },
+  ]);
+  expect(await result.current.toDelete(others)).toEqual([]);
+  // nothing to ask about
+  expect(await result.current.toDelete([])).toEqual([]);
   expect(ui.decide).toHaveBeenCalledTimes(2);
+  // one that already went out, or no answer
+  expect(await result.current.besides({ ...card, ...under })).toEqual([]);
+  ui.request.mockRejectedValue(new Error('Connection lost'));
+  expect(await result.current.besides(card)).toEqual([]);
+});
+
+it('names the other channels as every screen does, and one missing from the list by its own name', async () => {
+  const { result } = renderHook(() => useOtherChannels());
+  const named = (id: string, name: string) => waiting(id, { integration: { name, providerIdentifier: 'one' } }) as never;
+  ui.request.mockResolvedValue(Response.json({ integrations: [
+    { id: 'a', name: 'Helens', identifier: 'one' }, { id: 'b', name: 'Helens', identifier: 'one' },
+  ] }));
+  expect(await result.current.names([named('b', 'Helens'), named('c', 'Helens Hull')])).toBe('Helens (2), Helens Hull');
+});
+
+it('never moves the others to a time that passed while the question was open', async () => {
+  answer([waiting('york')]);
+  ui.decide.mockResolvedValue(true);
+  const { result } = renderHook(() => useCalendarMove());
+  await act(async () => { await result.current('leeds-post', true, { method: 'PUT', body: JSON.stringify({
+    date: '2020-01-12T11:00:00', action: 'schedule',
+    calendarCard: { group: 'leeds-group', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z' },
+  }) }); });
+  await vi.waitFor(() => expect(ui.toast).toHaveBeenCalledWith(expect.stringContaining('That time has passed'), 'warning'));
+  expect(moves()).toHaveLength(1);
 });
