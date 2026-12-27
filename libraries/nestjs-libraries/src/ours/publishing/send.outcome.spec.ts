@@ -7,8 +7,8 @@ import { platformName } from './send.outcome';
 const ownName = (name: string) => name.split('\n')[0].replace(/ (Page|Business)$/, '');
 
 it('calls every platform what its provider calls it', () => {
-  // listmonk writes its own name in small letters; upstream has ListMonk
-  const others = socialIntegrationList.filter(({ identifier }) => identifier !== 'listmonk');
+  // listmonk isn't upstream's ListMonk, and our Sandbox says more after its name
+  const others = socialIntegrationList.filter(({ identifier }) => !['listmonk', 'sandbox'].includes(identifier));
   expect(others.map(({ identifier }) => platformName(identifier))).toEqual(others.map(({ name }) => ownName(name)));
 });
 
