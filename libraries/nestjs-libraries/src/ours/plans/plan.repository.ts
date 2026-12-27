@@ -1100,6 +1100,41 @@ export class PlanRepository {
     });
   }
 
+  // OURS (2026-12-27): closes a refund they asked for once nothing is left to do:
+  // Stripe has told us that payment went back, and the plan it was for is over.
+  // Its refund and reminder entries go with it. Left for a person: one with no
+  // invoice or amount, one sent only in part, a refund nobody asked for in the
+  // app, and any business with an open dispute. Returns how many were closed.
+  closeRefunded(paymentProvider: string, now = new Date()) {
+    return this._transaction.model.$transaction(async ({ oursBillingReview, oursAutumnCustomer }) => {
+      const asked = await oursBillingReview.findMany({
+        where: { paymentProvider, kind: 'refund-asked', resolvedAt: null, invoiceId: { not: null }, amount: { gt: 0 } },
+        orderBy: { createdAt: 'desc' }, take: 50,
+      });
+      if (!asked.length) return 0;
+      const organizationId = { in: asked.map((a) => a.organizationId) };
+      const [plans, others] = await Promise.all([
+        oursAutumnCustomer.findMany({ where: { organizationId }, select: { organizationId: true, status: true, planStartedAt: true } }),
+        oursBillingReview.findMany({
+          where: { paymentProvider, organizationId, kind: { in: ['refund', 'partial-refund', 'refund-late', 'dispute'] } },
+          select: { id: true, organizationId: true, kind: true, reference: true, createdAt: true, invoiceId: true, amount: true, resolvedAt: true },
+        }),
+      ]);
+      const done = asked.flatMap((a) => {
+        const plan = plans.find((p) => p.organizationId === a.organizationId);
+        const own = others.filter((o) => o.organizationId === a.organizationId);
+        const over = plan?.status === 'none' || (!!plan?.planStartedAt && plan.planStartedAt > a.createdAt);
+        if (!over || own.some((o) => o.kind === 'dispute' && !o.resolvedAt)) return [];
+        const sent = own.filter((o) => ['refund', 'partial-refund'].includes(o.kind) && o.invoiceId === a.invoiceId && o.createdAt >= a.createdAt);
+        if (!sent.some((o) => (o.amount ?? 0) >= a.amount!)) return [];
+        return [a, ...sent, ...own.filter((o) => o.kind === 'refund-late' && o.reference === a.reference)].map((o) => o.id);
+      });
+      if (!done.length) return 0;
+      const { count } = await oursBillingReview.updateMany({ where: { id: { in: done }, resolvedAt: null }, data: { resolvedAt: now, resolution: 'refunded' } });
+      return count;
+    });
+  }
+
   // OURS (2026-12-18): keeps something a person must look at, once per
   // provider object (a repeat changes nothing). Only for an organisation
   // that has a plan row, and never under another organisation's entry.

@@ -299,7 +299,9 @@ export class AutumnRepository {
   // since: only what was noted after that, so an earlier plan's doesn't count.
   // OURS (2026-12-24): nor does the refund of a payment they asked back on an
   // earlier plan, when Stripe tells us late, after this one started.
-  async reversalHold(organizationId: string, since?: Date | null) {
+  // OURS (2026-12-27): anyDispute: a dispute counts whenever it was noted,
+  // because one on an earlier plan's payment ends this plan too.
+  async reversalHold(organizationId: string, since?: Date | null, anyDispute = false) {
     const { oursBillingReview } = this.reviews.model;
     const earlier = since ? await oursBillingReview.findMany({
       where: { organizationId, paymentProvider: 'autumn', kind: 'refund-asked', invoiceId: { not: null }, createdAt: { lt: since } },
@@ -308,7 +310,9 @@ export class AutumnRepository {
     const count = await oursBillingReview.count({
       where: {
         organizationId, paymentProvider: 'autumn', resolvedAt: null,
-        kind: { in: ['refund', 'dispute'] }, ...(since && { createdAt: { gte: since } }),
+        kind: { in: ['refund', 'dispute'] },
+        ...(since && !anyDispute && { createdAt: { gte: since } }),
+        ...(since && anyDispute && { AND: [{ OR: [{ kind: 'dispute' }, { createdAt: { gte: since } }] }] }),
         // a refund that names no payment still counts
         ...(earlier.length && {
           OR: [{ kind: 'dispute' }, { invoiceId: null }, { invoiceId: { notIn: earlier.map((e) => e.invoiceId!) } }],

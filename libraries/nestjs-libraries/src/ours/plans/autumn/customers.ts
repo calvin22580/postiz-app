@@ -151,6 +151,11 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     } catch {
       this.logger.warn('Autumn customers: late refunds could not be checked; it is tried again in a minute.');
     }
+    try {
+      await this.plans.closeRefunded(AUTUMN_PROVIDER);
+    } catch {
+      this.logger.warn('Autumn customers: finished refunds could not be closed; it is tried again in a minute.');
+    }
   }
 
   // OURS (2026-12-23): emails a reminder before a payment, when one is due.

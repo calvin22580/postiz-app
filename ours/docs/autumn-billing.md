@@ -242,8 +242,9 @@ period ends, unless the person who reads the review ends it sooner (below).
 There is no automatic hold on access either: the plan stays usable (see
 "Limits and access") until Standard ends or a person ends it.
 
-While a `refund` entry or a `dispute` entry (open or lost) is open, "Keep my
-plan" is refused. A won dispute closes its entry, so the plan can be kept
+While a `refund` entry from this plan or any `dispute` entry (open or lost) is open, "Keep my
+plan" and a change of plan are refused. A refund noted before this plan started was
+for an earlier one, so it holds nothing back. A won dispute closes its entry, so the plan can be kept
 again: the customer presses "Keep my plan" before the period ends, or a
 person does it for them in Autumn's dashboard. Stripe's own billing page can
 still take a cancellation back, so the person reviewing checks the plan in
@@ -315,7 +316,15 @@ they can and always within 14 days:
    Two entries for one customer, one without an invoice id, can be the same payment:
    check in Stripe what has already been refunded before refunding again.
 2. Ends the plan there (next section), so they can start again if they want to.
-3. Closes the `refund-asked` entry, and the `refund` entry the refund makes.
+3. Nothing more: the `refund-asked` entry, and the `refund` entry the refund makes,
+   close by themselves within a couple of minutes of both steps (`closeRefunded`,
+   resolution `refunded`). Until step 2 is done the customer can't buy again, and the plan screen
+   goes on saying the refund is coming. Close them by hand only when the entry names
+   no invoice or amount, less than the amount was sent, or a dispute is open.
+
+The app doesn't do step 2 by itself. Autumn's way to end a plan at once can send
+money back a second time, and our Stripe key may only read. A bank can also turn a refund down
+later: Stripe then shows it as failed on the payment, and the closed entry says which one it was.
 
 Someone who then buys again has the same 14 days on the new plan, from its first
 payment.
@@ -352,7 +361,7 @@ a second payment, with a `refund-asked` entry of its own: refund both. So is the
 before a change to paying by the year. The year cost less by the credit for the rest of
 that month, so the entry for the month's invoice asks for that much of it back: a partial
 refund (`refundable`). Within 14 days of their very first payment too, it asks for all of
-it. Close that entry by hand; one that was sent isn't chased. An entry
+it. One that was sent isn't chased. An entry
 with no amount means Autumn couldn't be reached and they had moved up since paying (or it
 is a year with VAT, which our price leaves out):
 refund every invoice paid since the first payment or the renewal.
