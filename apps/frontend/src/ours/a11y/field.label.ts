@@ -27,5 +27,14 @@ export const fieldLabelProps = (id: string, label: unknown, own: Own = {}) => {
   };
 };
 
+// OURS (2026-12-27): what is wrong with a field, read out as it appears and
+// again with the field. Spread `error` on the div that shows it, `field` on the
+// input after the label's.
+export const fieldErrorProps = (id: string, wrong: boolean) => ({
+  error: { id, role: 'alert' },
+  field: wrong ? { 'aria-invalid': true, 'aria-describedby': id } : {},
+});
+export const useFieldError = (wrong: boolean) => fieldErrorProps(useId(), wrong);
+
 export const useFieldLabel = (label: unknown, own: Own = {}) =>
   fieldLabelProps(useId(), label, own);

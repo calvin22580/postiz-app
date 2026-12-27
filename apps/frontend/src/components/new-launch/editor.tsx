@@ -1077,6 +1077,7 @@ export const Editor: FC<{
                           )}
                           className="select-none cursor-pointer rounded-[6px] mobile:rounded-[8px] w-[30px] h-[30px] mobile:w-[40px] mobile:h-[40px] bg-newColColor mobile:bg-newSettings flex justify-center items-center"
                           onClick={() => setEmojiPickerOpen(!emojiPickerOpen)}
+                          {...keyboardButton({ label: t('insert_emoji', 'Insert Emoji') })} aria-expanded={emojiPickerOpen} // OURS (2026-12-27): reachable with Tab
                         >
                           <EmojiIcon className="mobile:w-[20px] mobile:h-[20px]" />
                         </div>
