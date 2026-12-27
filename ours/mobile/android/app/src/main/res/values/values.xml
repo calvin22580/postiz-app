@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="violet">#6B3BFF</color>
+    <color name="butter">#FFE15A</color>
+    <color name="ground">#F4F2FF</color>
+    <style name="Kanosena" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ground</item>
+    </style>
+</resources>

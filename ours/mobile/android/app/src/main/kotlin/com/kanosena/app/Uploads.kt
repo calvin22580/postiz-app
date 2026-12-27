@@ -1,0 +1,113 @@
+package com.kanosena.app
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Metadata
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.container.Mp4LocationData
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.InAppMp4Muxer
+import androidx.media3.transformer.Transformer
+import com.kanosena.app.core.Api
+import com.kanosena.app.core.DraftMedia
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+
+/** The file isn't a photo or a video this phone can read. */
+class Unreadable : IOException()
+
+/**
+ * Makes a copy of a chosen photo or video that every channel takes: a JPEG or
+ * an H.264 MP4, without the place where it was taken. The copy is ours, so it
+ * is still there after a restart.
+ */
+class Uploads(private val context: Context) {
+    private val folder = File(context.filesDir, "media")
+
+    /** Where the camera app writes a new photo or video. */
+    fun forCamera(video: Boolean): File =
+        File(context.filesDir, "camera").apply { mkdirs() }.resolve("${UUID.randomUUID()}.${if (video) "mp4" else "jpg"}")
+
+    suspend fun prepare(from: Uri): DraftMedia {
+        val video = context.contentResolver.getType(from)?.startsWith("video/") ?: from.path.orEmpty().endsWith(".mp4")
+        folder.mkdirs()
+        val file = File(folder, "${UUID.randomUUID()}.${if (video) "mp4" else "jpg"}")
+        try {
+            if (video) movie(from, file) else withContext(Dispatchers.IO) { photo(from, file) }
+        } catch (problem: Exception) {
+            file.delete()
+            throw problem
+        }
+        return DraftMedia(file = file.path, video = video)
+    }
+
+    suspend fun send(api: Api, item: DraftMedia, progress: (Float) -> Unit): JsonObject {
+        val file = File(checkNotNull(item.file))
+        if (!file.exists()) throw Unreadable()
+        return api.upload(file.name, if (item.video) "video/mp4" else "image/jpeg", file.length(), progress) { file.inputStream() }
+    }
+
+    /** Copies nobody is writing about any more. */
+    fun tidy(used: Set<String>) {
+        folder.listFiles().orEmpty().filter { it.path !in used }.forEach(File::delete)
+        File(context.filesDir, "camera").listFiles().orEmpty().forEach(File::delete)
+    }
+
+    // Drawing it again leaves out everything but the picture, and turns it upright
+    private fun photo(from: Uri, to: File) {
+        val picture = try {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, from)) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val longest = maxOf(info.size.width, info.size.height)
+                if (longest > LONGEST) {
+                    val scale = LONGEST.toFloat() / longest
+                    decoder.setTargetSize((info.size.width * scale).toInt().coerceAtLeast(1), (info.size.height * scale).toInt().coerceAtLeast(1))
+                }
+            }
+        } catch (_: IOException) {
+            throw Unreadable()
+        }
+        // a see-through picture would turn black
+        val flat = if (!picture.hasAlpha()) picture else Bitmap.createBitmap(picture.width, picture.height, Bitmap.Config.ARGB_8888).also {
+            android.graphics.Canvas(it).apply { drawColor(android.graphics.Color.WHITE); drawBitmap(picture, 0f, 0f, null) }
+        }
+        to.outputStream().use { if (!flat.compress(Bitmap.CompressFormat.JPEG, 90, it)) throw Unreadable() }
+    }
+
+    @OptIn(UnstableApi::class)
+    private suspend fun movie(from: Uri, to: File) = withContext(Dispatchers.Main) {
+        suspendCancellableCoroutine { waiting ->
+            val transformer = Transformer.Builder(context)
+                .setVideoMimeType(MimeTypes.VIDEO_H264)
+                .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                .setMuxerFactory(InAppMp4Muxer.Factory { entries: MutableSet<Metadata.Entry> -> entries.removeAll { it is Mp4LocationData } })
+                .addListener(object : Transformer.Listener {
+                    override fun onCompleted(composition: Composition, exportResult: ExportResult) = waiting.resume(Unit)
+                    override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) =
+                        waiting.resumeWithException(Unreadable())
+                })
+                .build()
+            transformer.start(MediaItem.fromUri(from), to.path)
+            waiting.invokeOnCancellation { transformer.cancel() }
+        }
+    }
+
+    private companion object {
+        // sharper than any channel shows
+        const val LONGEST = 2560
+    }
+}

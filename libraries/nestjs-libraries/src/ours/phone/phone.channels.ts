@@ -27,6 +27,8 @@ export interface PhoneChannelInfo {
   // the settings a new post starts with
   settings: Readonly<Record<string, string | boolean | readonly string[]>>;
   fields: readonly PhoneField[];
+  // nothing sent there is a real post, and the apps say so
+  test?: boolean;
 }
 
 const postOrStory: PhoneField = {
@@ -114,7 +116,7 @@ export const PHONE_CHANNELS: readonly PhoneChannelInfo[] = [
     ],
   },
   { providers: ['gmb'], maxMedia: 1, video: 'none', settings: { topicType: 'STANDARD' }, fields: [] },
-  { providers: ['sandbox'], maxMedia: 10, video: 'mixed', settings: {}, fields: [] },
+  { providers: ['sandbox'], maxMedia: 10, video: 'mixed', settings: {}, fields: [], test: true },
 ];
 
 // What to call each kind of channel in a sentence ("View on Facebook"), also

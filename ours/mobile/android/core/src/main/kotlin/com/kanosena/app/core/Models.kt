@@ -238,6 +238,8 @@ data class PhoneChannel(
     val video: VideoRule = VideoRule.none,
     val settings: JsonObject = JsonObject(emptyMap()),
     val fields: List<PhoneField> = emptyList(),
+    /** Nothing sent there is a real post. */
+    val test: Boolean = false,
 )
 
 @Suppress("EnumEntryName") // the server's own words
