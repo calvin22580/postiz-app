@@ -9,7 +9,7 @@
 // change" and "Words on your photo": it needs OURS_PHOTO_ASK=true and
 // OURS_PHOTO_WORDS=true too, and skips itself without them. The third covers
 // "Turn this photo into an advert": it needs OURS_PHOTO_WORDS=true,
-// OURS_PHOTO_ADVERTS=true and OURS_AI_CREDITS=150, and no OURS_FAL_API_KEY
+// OURS_PHOTO_ADVERTS=true and OURS_AI_CREDITS=true, and no OURS_FAL_API_KEY
 // (demo adverts, no AI cost). See ours/README.md.
 import { expect, test } from '@playwright/test';
 import zlib from 'node:zlib';
@@ -405,7 +405,7 @@ test('owners turn a photo into an advert, change its words and look, and use it 
     const api = (path: string) => page.request.get(`${BACKEND}${path}`, { headers: { auth } });
     const photos = async () => (await api('/ours/photos')).json();
     const before = await photos();
-    test.skip(!before.on || !before.adverts?.demo || before.adverts.credits.limit !== 150, 'demo adverts are off (OURS_PHOTO_ADVERTS, OURS_AI_CREDITS=150)');
+    test.skip(!before.on || !before.adverts?.demo || before.adverts.credits.limit !== 100, 'demo adverts are off (OURS_PHOTO_ADVERTS, OURS_AI_CREDITS=true)');
 
     await page.getByText('Sandbox (test only, never publishes)').first().click();
     await page.fill('input[name="name"]', 'Advert Candles');
@@ -475,7 +475,7 @@ test('owners turn a photo into an advert, change its words and look, and use it 
     await card.getByTestId('advert-look-colour').check();
     await card.getByTestId('advert-shape').selectOption('square');
     await card.getByTestId('advert-make').click();
-    await expect(detail.getByTestId('advert-credits')).toContainText('125 of 150', { timeout: 60_000 });
+    await expect(detail.getByTestId('advert-credits')).toContainText('75 of 100', { timeout: 60_000 });
     await expect.poll(async () => (await photos()).photos[0].edit.status, { timeout: 60_000 }).toBe('READY');
     await expect(panel.getByTestId('photo-tile')).toHaveCount(2);
     expect(jpegSize(await picture())).toMatchObject({ width: 2048, height: 2048 });

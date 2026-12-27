@@ -257,6 +257,8 @@ export const CreditsCard: FC<{
   if (!credits) return <div className="h-[180px] rounded-[18px] bg-newBgLineColor animate-pulse" aria-busy="true" data-testid="credits-loading" />;
 
   const why = notYet(plan);
+  const canBuy = credits.salesOpen && credits.canManage && !why && plan.current && !(paid && credits.confirming);
+  const refused = message && <div role="alert" className="text-[14px]" data-testid="credits-message">{message}</div>;
   const buy = async (pack: string) => {
     setPaid(false);
     const done = await onBuy({ pack, paysWith: plan.paysWith });
@@ -280,11 +282,12 @@ export const CreditsCard: FC<{
         ? <p className="text-[13px] text-textItemBlur">Only an admin of your team can buy credits.</p>
         : why
           ? <p className="text-[14px]" data-testid="credits-not-yet">{why}</p>
-          : plan.current && !(paid && credits.confirming) && <>
+          : canBuy && <>
               <Buy credits={credits} plan={plan} pays={pays} busy={busy} buying={buying} onBuy={buy} />
+              {refused}
               <Limit credits={credits} plan={plan} onChanged={(next) => mutate(next, { revalidate: false })} />
             </>)}
-      {message && <div role="alert" className="text-[14px]" data-testid="credits-message">{message}</div>}
+      {!canBuy && refused}
     </Card>
   );
 };

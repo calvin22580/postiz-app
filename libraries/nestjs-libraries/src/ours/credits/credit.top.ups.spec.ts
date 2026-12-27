@@ -45,6 +45,8 @@ const refusal = (promise: Promise<unknown>) =>
   promise.then(() => null, (e) => (e instanceof HttpException ? [e.getStatus(), e.message] : e));
 
 beforeEach(() => {
+  // whatever a local .env switches on (Prisma's client reads it)
+  for (const name of ['OURS_BILLING_MODE', 'OURS_CREDIT_SALES', 'OURS_PHOTO_ADVERTS']) vi.stubEnv(name, '');
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
   for (const level of ['log', 'warn', 'error'] as const) vi.spyOn(Logger.prototype, level).mockImplementation(() => undefined);
 });

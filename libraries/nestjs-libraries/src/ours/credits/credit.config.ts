@@ -50,7 +50,7 @@ export const creditsOn = (env: NodeJS.ProcessEnv = process.env) =>
 // What a credit buys, for the price list on Plan and usage. Each tool adds its
 // own lines, and only while it is switched on.
 export const creditUses = (env: NodeJS.ProcessEnv = process.env): { name: string; credits: number }[] => [
-  ...(isPhotoAdvertsEnabled(env) ? ADVERT_LOOKS.filter((look) => look.credits).map((look) => ({ name: `Photo advert: ${look.label}`, credits: look.credits })) : []),
+  ...(isPhotoAdvertsEnabled(env) ? ADVERT_LOOKS.filter((look) => look.credits).map((look) => ({ name: `Photo advert: ${look.label[0].toLowerCase()}${look.label.slice(1)}`, credits: look.credits })) : []),
 ];
 
 // the most top-ups can cost in a calendar month: to start with, and at all
