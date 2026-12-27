@@ -72,8 +72,8 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   link for visitors with bookmarks.
   Disabled channels count towards the plan's limit. New accounts can connect only the
   platforms in `trial.channel.service.ts`.
-  Remove "a few trial places at a time" from the homepage once places aren't
-  limited.
+  Remove "a few trial places at a time" from the homepage and
+  `pages/adverts.mjs` once places aren't limited.
 - **Buttons** go to `https://app.kanosena.com/auth/trial`. The link says which
   page the button is on (`ours/docs/signup-source.md`) and nothing about the
   visitor. If sign-up closes for more than a short while, go back to the
@@ -311,6 +311,16 @@ months, then update `COMPARE_CHECKED`, the rates and `lastModified()`. Never
 compare us with Postiz here (FORK_RULES.md, branding).
 
 `/guides/` itself redirects to the hub (`public/_redirects`).
+
+## Pages for adverts
+
+`/start/facebook/`, `/start/google/` and `/start/chatgpt/` are the pages our
+adverts open (words in `pages/adverts.mjs`, rules at the top of that file). They
+are built only once sign-up is open. Search engines are asked to leave them out,
+they aren't in the sitemap and no page links to them. Each carries its own
+sign-up label, so release the app with that label before an advert runs
+(`ours/docs/signup-source.md`). An advert must say the same thing as its page,
+with the price and the card.
 
 ## Company pages (About us, Connected accounts, Updates)
 
