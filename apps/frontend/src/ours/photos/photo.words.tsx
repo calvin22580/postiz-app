@@ -2,7 +2,7 @@
 // OURS: "Words on your photo" (photo touch-ups). The owner's own words and,
 // if they like, their logo, drawn over one of their photos by us: no AI, no
 // cost, and exactly as they typed them. Shown as posts would show it.
-import { FC, useEffect, useState } from 'react';
+import { FC, useLayoutEffect, useState } from 'react';
 import { PrimarySmallButton } from '@gitroom/frontend/ours/captions/caption.card';
 import { usePhotoImage } from '@gitroom/frontend/ours/graphics/graphics.hooks';
 import { fieldClass, LogoField, WordsFields } from '@gitroom/frontend/ours/photos/photo.ui';
@@ -34,20 +34,29 @@ export const PhotoWordsForm: FC<{
     saved.line === line.trim() &&
     saved.place === place &&
     saved.style === style &&
-    saved.logo === withLogo;
+    (saved.logo && options.hasLogo) === withLogo;
   const empty = !(text.trim() || line.trim() || withLogo);
   const unsaved = saved ? !unchanged : !empty;
-  useEffect(() => {
-    onUnsaved?.(unsaved);
-    return () => onUnsaved?.(false);
-  }, [unsaved]);
+  useLayoutEffect(() => {
+    if (!onUnsaved) return;
+    onUnsaved(unsaved);
+    return () => onUnsaved(false);
+  }, [onUnsaved, unsaved]);
 
-  const save = (words: PhotoWords) =>
-    send(
+  const save = async (words: PhotoWords) => {
+    const next = await send(
       `/ours/photos/${photo.id}/words`,
       { method: 'PUT', body: JSON.stringify(words) },
       'We couldn’t change the words on this photo. Please try again.'
     );
+    // shown as they were kept: double spaces and hidden characters are gone
+    const kept = next?.on && next.photos.find((p) => p.id === photo.id)?.words;
+    if (kept) {
+      setText((now) => (now === text ? kept.text : now));
+      setLine((now) => (now === line ? kept.line : now));
+    }
+    return next;
+  };
 
   const takeOff = async () => {
     if (await save({ text: '', line: '', place, style, logo: false })) {

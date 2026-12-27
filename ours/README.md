@@ -935,15 +935,16 @@ screen of its own, in the menu on every plan while touch-ups are on, because
 the scheduling plans have no weekly posts. "Use in a post" saves the photo, as
 posts would show it, to the media library and opens the ordinary post editor
 with it at the next free time; nothing is posted until the owner schedules it.
-The same version of a photo is copied only once, and a photo that changed after
-the owner opened it is refused. A plan with no touch-ups sees none, only its
+The same version of a photo is copied only once from here, and a photo that
+changed after the owner opened it is refused. A plan with no touch-ups sees none, only its
 photos, the words and the adverts. Each copy, a weekly post's too, is a row in
 `ours_photo_copy` that says whether AI had a part in it, so any post the owner
 saves in the calendar with that picture sets `made_with_ai`, even if they
 unticked it (`CalendarService.labelMadeWithAi`). Not covered: a picture the
 owner edits again in the media library is a new picture with no such record, a
 post made through the public API isn't checked, and TikTok has no such setting
-for photo posts.
+for photo posts. The label stays on a saved post whose AI picture is swapped
+for another, until the owner unticks it.
 
 **Ask for a change** (`OURS_PHOTO_ASK=true` as well). The owner types what
 they'd like done, up to 300 characters, from their photo or from the touch-up
@@ -1163,7 +1164,8 @@ Screen: `/plan` ("Plan and usage" in the menu). Code:
   the business has connected first, then Facebook, Instagram, LinkedIn.
 - **What a plan leaves out isn't offered.** `GET /ours/plan/features`
   (`PlanService.features`, a read that starts nothing) says whether the
-  plan covers weekly posts and website reads. Where it doesn't (Standard),
+  plan covers weekly posts and website reads (and whether the Photos screen is
+  on, which no plan leaves out). Where it doesn't (Standard),
   the menu leaves out Weekly posts and What worked, the business profile asks
   the owner's questions without offering to read a website, and an old link to
   either page says what the plan covers, with a way to the calendar. The

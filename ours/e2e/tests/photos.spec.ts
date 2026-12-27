@@ -529,7 +529,8 @@ test('owners use a photo from the Photos screen in an ordinary post', async ({ p
   await panel.getByTestId('photo-input').setInputFiles({ name: 'shop.png', mimeType: 'image/png', buffer: PHOTO });
   const detail = panel.getByTestId('photo-detail');
   const use = detail.getByTestId('photo-use-button');
-  await expect(use).toBeDisabled();
+  await use.click();
+  await expect(detail.getByTestId('photo-error')).toHaveText('Add a channel first, then use your photo in a post.');
   await detail.getByRole('link', { name: 'Add a channel' }).click();
   await page.waitForURL(/\/launches/);
   await page.getByText('Sandbox (test only, never publishes)').first().click();

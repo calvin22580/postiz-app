@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
+import type { Integrations } from '@gitroom/frontend/components/launches/calendar.context';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { fromUtc } from '@gitroom/frontend/components/layout/set.timezone';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -15,22 +16,31 @@ import { BrandKitPanel } from '@gitroom/frontend/ours/graphics/brand.kit.panel';
 import { Notice, Shell } from '@gitroom/frontend/ours/plans/plan.ui';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
-import { aboutPhotos, PhotosPanel, UsePhotoInPost } from '@gitroom/frontend/ours/photos/photos.panel';
+import { aboutPhotos, PhotosPanel, PhotoInPost } from '@gitroom/frontend/ours/photos/photos.panel';
 import { Photo, usePhotos } from '@gitroom/frontend/ours/photos/photos.hooks';
 
 const NOT_OPENED = { message: 'We couldn’t open the post editor. Please try again.', reload: false };
 
-const usePhotoInPost = (onSaved: () => void): UsePhotoInPost => {
+const NO_CHANNEL = { message: 'Add a channel first, then use your photo in a post.', reload: false };
+
+// as the editor's own channel picker (picks.socials.component.tsx)
+const canPost = (channel: Integrations) => !channel.inBetweenSteps && !channel.disabled && !channel.refreshNeeded;
+
+const usePhotoInPost = (onSaved: () => void): PhotoInPost => {
   const fetch = useFetch();
   const modal = useModals();
-  const { data: integrations, isLoading, error } = useIntegrationList();
+  const { data: integrations, isLoading, mutate } = useIntegrationList();
   const [busy, setBusy] = useState(false);
 
   // the next free time, then the picture: nothing is saved for an editor that
   // can't open
   const prepare = async (photo: Photo) => {
+    // a list that couldn't be read looks like an empty one, so it's read again
+    const channels: Integrations[] | undefined = integrations?.length ? integrations : await mutate();
+    if (!channels) return { refused: NOT_OPENED };
+    if (!channels.some(canPost)) return { refused: NO_CHANNEL };
     const slot = await fetch('/posts/find-slot').then((res) => (res.ok ? res.json() : null));
-    if (!slot?.date || !integrations?.length) return { refused: NOT_OPENED };
+    if (!slot?.date) return { refused: NOT_OPENED };
     const res = await fetch(`/ours/photos/${photo.id}/copy`, {
       method: 'POST',
       body: JSON.stringify({ version: photo.version }),
@@ -39,15 +49,16 @@ const usePhotoInPost = (onSaved: () => void): UsePhotoInPost => {
       // changed or deleted meanwhile, say: show the photos as they are now
       return { refused: { message: (await readError(res)) || NOT_OPENED.message, reload: true } };
     }
-    return { date: slot.date as string, image: (await res.json()) as { id: string; path: string } };
+    return { channels, date: slot.date as string, image: (await res.json()) as { id: string; path: string } };
   };
 
-  const open: UsePhotoInPost['open'] = async (photo) => {
+  const open: PhotoInPost['open'] = async (photo) => {
     const opener = document.activeElement as HTMLElement | null;
     setBusy(true);
     const ready = await prepare(photo).catch(() => ({ refused: NOT_OPENED }));
     setBusy(false);
     if ('refused' in ready) return ready.refused;
+    const usable = ready.channels.filter(canPost);
     let saved = false;
     modal.openModal({
       id: 'add-edit-modal',
@@ -60,10 +71,10 @@ const usePhotoInPost = (onSaved: () => void): UsePhotoInPost => {
       classNames: { modal: 'w-[100%] max-w-[1400px] text-textColor' },
       children: (
         <AddEditModal
-          allIntegrations={integrations.map((p: any) => ({ ...p }))}
-          integrations={integrations}
+          allIntegrations={ready.channels.map((p) => ({ ...p }))}
+          integrations={ready.channels}
           // with one channel there's nothing to choose
-          selectedChannels={integrations.length === 1 ? [integrations[0].id] : []}
+          selectedChannels={usable.length === 1 ? [usable[0].id] : []}
           onlyValues={[{ content: '', image: [ready.image] }]}
           reopenModal={() => open(photo)}
           mutate={() => { saved = true; }}
@@ -81,7 +92,8 @@ const usePhotoInPost = (onSaved: () => void): UsePhotoInPost => {
     return null;
   };
 
-  return { open, busy, noChannels: !isLoading && !error && !integrations?.length };
+  const channels = isLoading || integrations?.some(canPost) ? 'ready' : integrations?.length ? 'unusable' : 'none';
+  return { open, busy, channels };
 };
 
 export const PhotosPage: FC = () => {
@@ -89,7 +101,7 @@ export const PhotosPage: FC = () => {
   const { data: features } = usePlanFeatures(useUser()?.orgId);
   const [saved, setSaved] = useState(false);
   const { open, ...rest } = usePhotoInPost(() => setSaved(true));
-  const use: UsePhotoInPost = {
+  const use: PhotoInPost = {
     ...rest,
     open: (photo) => {
       setSaved(false);
@@ -134,9 +146,13 @@ export const PhotosPage: FC = () => {
           .
         </Notice>
       )}
-      <PhotosPanel use={use} weeklyPosts={!!features?.weeklyPosts} />
-      {data?.on && (
-        <BrandKitPanel onSaved={() => mutate()} about="Your colour and logo, for the words on your photos and adverts." />
+      <PhotosPanel use={use} weeklyPosts={features?.weeklyPosts !== false} />
+      {/* never another business's, after a switch in another tab */}
+      {data?.on && !(error instanceof BusinessSwitchedError) && (data.words || data.allowance.limit > 0) && (
+        <BrandKitPanel
+          onSaved={() => mutate()}
+          about={`Your colour and logo, for your photos${data.adverts ? ' and adverts' : ''}.`}
+        />
       )}
     </Shell>
   );

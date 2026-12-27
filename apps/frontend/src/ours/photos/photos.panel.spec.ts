@@ -2,19 +2,20 @@
 // OURS: "Your photos" (photo touch-ups). When the photos can't be read again,
 // the panel says so and keeps what the owner is typing.
 import { createElement } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { PhotosOverview } from '@gitroom/frontend/ours/photos/photos.hooks';
 
+const serverFetch = vi.hoisted(() => vi.fn());
 const photos = vi.hoisted(() => ({ value: {} as { data?: unknown; error?: unknown; mutate: () => void } }));
-vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => vi.fn() }));
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => serverFetch }));
 vi.mock('@gitroom/frontend/ours/photos/photos.hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@gitroom/frontend/ours/photos/photos.hooks')>()),
   usePhotos: () => photos.value,
 }));
 vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({ usePhotoImage: () => ({ data: undefined, error: undefined }) }));
 
-import { PhotosPanel, type UsePhotoInPost } from './photos.panel';
+import { PhotosPanel, type PhotoInPost } from './photos.panel';
 
 afterEach(cleanup);
 
@@ -84,8 +85,8 @@ it('shows nothing when the first read fails, or touch-ups are off', () => {
 });
 
 // The Photos screen: a photo opens in the post editor
-const use = (over: Partial<UsePhotoInPost> = {}): UsePhotoInPost => ({ open: vi.fn(async () => null), busy: false, noChannels: false, ...over });
-const open = (props: UsePhotoInPost, data = overview, weeklyPosts = false) => {
+const use = (over: Partial<PhotoInPost> = {}): PhotoInPost => ({ open: vi.fn(async () => null), busy: false, channels: 'ready', ...over });
+const open = (props: PhotoInPost, data = overview, weeklyPosts = false) => {
   photos.value = { data, mutate: vi.fn() };
   render(createElement(PhotosPanel, { use: props, weeklyPosts }));
   fireEvent.click(screen.getByTestId('photo-tile'));
@@ -116,9 +117,34 @@ it('waits for typed words to be saved, and for a channel to post to', () => {
   expect(useButton().disabled).toBe(false);
   cleanup();
 
-  open(use({ noChannels: true }));
-  expect(useButton().disabled).toBe(true);
+  // an empty list may be one that couldn't be read, so it can still be tried
+  open(use({ channels: 'none' }));
+  expect(useButton().disabled).toBe(false);
   expect(screen.getByText('Add a channel').getAttribute('href')).toBe('/launches?onboarding=true');
+  cleanup();
+  open(use({ channels: 'unusable' }));
+  expect(useButton().disabled).toBe(true);
+  expect(screen.getByTestId('photo-use').textContent).toContain('None of your channels can take a post');
+});
+
+it('counts words as saved once the server has tidied them, or their logo is gone', async () => {
+  const kept = { text: 'Open late every day', line: '', place: 'bottom', style: 'band', logo: false };
+  const saved = { ...on, photos: [{ ...on.photos[0], words: kept, version: 2 }] } as unknown as PhotosOverview;
+  serverFetch.mockResolvedValueOnce({ ok: true, json: async () => saved });
+  photos.value = { data: overview, mutate: vi.fn() };
+  const { rerender } = render(createElement(PhotosPanel, { use: use() }));
+  fireEvent.click(screen.getByTestId('photo-tile'));
+  fireEvent.change(words(), { target: { value: 'Open late  every day' } });
+  await act(async () => void fireEvent.click(screen.getByTestId('photo-words-save')));
+  photos.value = { data: saved, mutate: vi.fn() };
+  rerender(createElement(PhotosPanel, { use: use() }));
+  expect(words().value).toBe('Open late every day');
+  expect(useButton().disabled).toBe(false);
+  cleanup();
+
+  // a logo deleted since isn't a change the owner made
+  open(use(), { ...on, photos: [{ ...on.photos[0], words: { ...kept, logo: true } }] } as unknown as typeof on);
+  expect(useButton().disabled).toBe(false);
 });
 
 it('shows no touch-ups on a plan without them, and no use for an unfinished advert', () => {

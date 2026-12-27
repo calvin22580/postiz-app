@@ -9,6 +9,7 @@
 // Hidden unless photo touch-ups are switched on.
 import { ChangeEvent, FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
@@ -39,11 +40,12 @@ const readAsDataUrl = (file: File) =>
 
 // On the Photos screen: opens a photo in the post editor. Answers with why it
 // couldn't, and whether the photos should be read again.
-export interface UsePhotoInPost {
+export interface PhotoInPost {
   open: (photo: Photo) => Promise<{ message: string; reload: boolean } | null>;
   busy: boolean;
-  // a post needs a channel to go to
-  noChannels: boolean;
+  // whether there is a channel for a post to go to. An empty list may be one
+  // that couldn't be read, so with 'none' opening still tries
+  channels: 'ready' | 'none' | 'unusable';
 }
 
 // what the owner can do with their photos, on their plan
@@ -53,7 +55,10 @@ export const aboutPhotos = (data: PhotosOn) =>
     data.allowance.limit > 0 &&
       'You can ask for a touch-up: we only ever improve the photo you took, we never make one up.',
     data.adverts &&
-      'You can also turn a photo of something you sell into an advert, where only the setting around it is made for you.',
+      // without credits, an advert is the photo as it is, with their words
+      `You can also turn a photo of something you sell into an advert, ${
+        data.adverts.credits.limit > 0 ? 'where only the setting around it is made for you' : 'with your own words on it'
+      }.`,
   ]
     .filter(Boolean)
     .join(' ');
@@ -203,24 +208,34 @@ const Version: FC<{
 
 const UseInPost: FC<{
   photo: Photo;
-  use: UsePhotoInPost;
+  use: PhotoInPost;
   onUse: () => void;
   // words typed but not on the photo yet
   unsaved: boolean;
   busy: boolean;
 }> = ({ photo, use, onUse, unsaved, busy }) => (
   <div className="flex flex-wrap items-center gap-[12px]" data-testid="photo-use">
-    <PrimarySmallButton onClick={onUse} disabled={busy || use.busy || use.noChannels || unsaved} testId="photo-use-button">
+    <PrimarySmallButton
+      onClick={onUse}
+      disabled={busy || use.busy || use.channels === 'unusable' || unsaved}
+      testId="photo-use-button"
+    >
       {use.busy ? 'Opening…' : 'Use in a post'}
     </PrimarySmallButton>
     <span className="min-w-0 flex-1 basis-[220px] text-[13px] leading-[1.5] text-textItemBlur">
-      {use.noChannels ? (
+      {use.channels === 'none' ? (
         <>
-          A post needs somewhere to go.{' '}
+          A post needs a channel to go to.{' '}
           <a href="/launches?onboarding=true" className="underline">
             Add a channel
-          </a>{' '}
-          first.
+          </a>
+        </>
+      ) : use.channels === 'unusable' ? (
+        <>
+          None of your channels can take a post at the moment.{' '}
+          <Link href="/launches" className="underline">
+            Check them in your calendar
+          </Link>
         </>
       ) : unsaved ? (
         photo.words ? (
@@ -238,7 +253,7 @@ const UseInPost: FC<{
 const PhotoDetail: FC<{
   photo: Photo;
   data: PhotosOn;
-  use?: UsePhotoInPost;
+  use?: PhotoInPost;
   weeklyPosts: boolean;
   onChanged: (next?: PhotosOverview) => void;
   // an advert made from this photo has joined the photos
@@ -572,7 +587,7 @@ const PhotoDetail: FC<{
 // onChanged: the weekly posts reload, as after a change on one post.
 // use: on the Photos screen, which says what the photos are for itself.
 // weeklyPosts: posts we write can use these photos.
-export const PhotosPanel: FC<{ onChanged?: () => Promise<unknown>; use?: UsePhotoInPost; weeklyPosts?: boolean }> = ({
+export const PhotosPanel: FC<{ onChanged?: () => Promise<unknown>; use?: PhotoInPost; weeklyPosts?: boolean }> = ({
   onChanged,
   use,
   weeklyPosts = true,

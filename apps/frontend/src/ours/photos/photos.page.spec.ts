@@ -4,21 +4,21 @@
 import { createElement } from 'react';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { UsePhotoInPost } from './photos.panel';
+import type { PhotoInPost } from './photos.panel';
 
 const state = vi.hoisted(() => ({
   photos: {} as { data?: unknown; error?: unknown; mutate: () => void },
-  channels: {} as { data?: unknown[]; isLoading?: boolean; error?: unknown },
+  channels: {} as { data?: unknown[]; isLoading?: boolean; mutate?: () => Promise<unknown> },
   fetch: vi.fn(),
   openModal: vi.fn(),
   closeAll: vi.fn(),
-  use: null as UsePhotoInPost | null,
+  use: null as PhotoInPost | null,
 }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => state.fetch }));
 vi.mock('@gitroom/frontend/ours/photos/photos.hooks', () => ({ usePhotos: () => state.photos }));
 vi.mock('@gitroom/frontend/ours/photos/photos.panel', () => ({
   aboutPhotos: () => 'About your photos.',
-  PhotosPanel: ({ use }: { use: UsePhotoInPost }) => {
+  PhotosPanel: ({ use }: { use: PhotoInPost }) => {
     state.use = use;
     return null;
   },
@@ -32,13 +32,15 @@ vi.mock('@gitroom/frontend/components/layout/set.timezone', () => ({ fromUtc: (d
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => ({ orgId: 'org-1' }) }));
 
 import { PhotosPage } from './photos.page';
+import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 
-const photo = { id: 'p1', version: 7 } as Parameters<UsePhotoInPost['open']>[0];
+const on = { on: true, words: {}, adverts: null as null, allowance: { limit: 0 } };
+const photo = { id: 'p1', version: 7 } as Parameters<PhotoInPost['open']>[0];
 const answer = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body, text: async () => JSON.stringify(body) });
 const answers = (copy: ReturnType<typeof answer>, slot = answer({ date: '2026-12-28T09:00:00' })) =>
   state.fetch.mockImplementation(async (path: string) => (path === '/posts/find-slot' ? slot : copy));
 const openPhoto = async () => {
-  let refused: Awaited<ReturnType<UsePhotoInPost['open']>> = null;
+  let refused: Awaited<ReturnType<PhotoInPost['open']>> = null;
   await act(async () => {
     refused = await state.use!.open(photo);
   });
@@ -46,7 +48,7 @@ const openPhoto = async () => {
 };
 
 beforeEach(() => {
-  state.photos = { data: { on: true }, mutate: vi.fn() };
+  state.photos = { data: on, mutate: vi.fn() };
   state.channels = { data: [{ id: 'sbx', name: 'Sandbox' }] };
 });
 afterEach(() => {
@@ -93,17 +95,36 @@ it('opens nothing when the photo changed, or the editor can’t open', async () 
   expect(state.openModal).not.toHaveBeenCalled();
 });
 
-it('knows there are no channels only once they are read', () => {
-  for (const [channels, none] of [
-    [{ data: [] as unknown[] }, true],
-    [{ data: [] as unknown[], isLoading: true }, false],
-    [{ data: undefined as undefined, error: new Error('down') }, false],
+it('offers only channels that can take a post, and tries again when none were read', async () => {
+  const signIn = { id: 'fb', refreshNeeded: true };
+  answers(answer({ id: 'media-1', path: 'https://media.example/1.jpeg' }));
+  for (const [channels, expected] of [
+    [{ data: [], isLoading: true }, 'ready'],
+    [{ data: [] }, 'none'],
+    [{ data: [signIn, { id: 'ig', disabled: true }, { id: 'li', inBetweenSteps: true }] }, 'unusable'],
+    [{ data: [signIn, { id: 'sbx' }] }, 'ready'],
   ] as const) {
-    state.channels = channels as typeof state.channels;
-    render(createElement(PhotosPage));
-    expect(state.use!.noChannels).toBe(none);
     cleanup();
+    state.channels = channels as unknown as typeof state.channels;
+    render(createElement(PhotosPage));
+    expect(state.use!.channels).toBe(expected);
   }
+  // the only one that can take it is chosen
+  expect(await openPhoto()).toBeNull();
+  expect(state.openModal.mock.calls[0][0].children.props.selectedChannels).toEqual(['sbx']);
+
+  // an empty list may be one that couldn't be read
+  cleanup();
+  state.fetch.mockClear();
+  const mutate = vi.fn<() => Promise<unknown>>(async () => undefined);
+  state.channels = { data: [], mutate };
+  render(createElement(PhotosPage));
+  expect(await openPhoto()).toEqual({ message: 'We couldn’t open the post editor. Please try again.', reload: false });
+  mutate.mockResolvedValueOnce([]);
+  expect(await openPhoto()).toEqual({ message: 'Add a channel first, then use your photo in a post.', reload: false });
+  expect(state.fetch).not.toHaveBeenCalled();
+  mutate.mockResolvedValueOnce([{ id: 'sbx' }]);
+  expect(await openPhoto()).toBeNull();
 });
 
 it('says when the photos can’t be read, or the tools aren’t switched on', () => {
@@ -116,4 +137,18 @@ it('says when the photos can’t be read, or the tools aren’t switched on', ()
   render(createElement(PhotosPage));
   expect(screen.getByTestId('photos-off')).toBeTruthy();
   expect(screen.queryByTestId('brand-kit')).toBeNull();
+});
+
+it('offers the brand colour and logo only for something here, and never another business’s', () => {
+  const shown = (value: typeof state.photos) => {
+    cleanup();
+    state.photos = value;
+    render(createElement(PhotosPage));
+    return !!screen.queryByTestId('brand-kit');
+  };
+  const mutate = vi.fn();
+  expect(shown({ data: on, mutate })).toBe(true);
+  expect(shown({ data: { ...on, words: null }, mutate })).toBe(false);
+  expect(shown({ data: { ...on, words: null, allowance: { limit: 5 } }, mutate })).toBe(true);
+  expect(shown({ data: on, error: new BusinessSwitchedError(), mutate })).toBe(false);
 });

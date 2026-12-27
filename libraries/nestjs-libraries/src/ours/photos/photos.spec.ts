@@ -551,7 +551,7 @@ const makeService = (over: { photos?: any[] } = {}) => {
     removeFromMediaLibrary: vi.fn(async (_org: string, id: string) => void library.delete(id)),
   };
   Object.assign(repo, {
-    copyOf: vi.fn(async (_org: string, photoId: string, photoVersion: string) => {
+    savedCopy: vi.fn(async (_org: string, photoId: string, photoVersion: string) => {
       const copy = copies.find((c) => c.photoId === photoId && c.photoVersion === photoVersion && library.has(c.mediaId));
       return copy ? { id: copy.mediaId, path: library.get(copy.mediaId)!.path } : null;
     }),

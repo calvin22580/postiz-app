@@ -279,7 +279,7 @@ export class PhotoRepository {
 
   // The picture in the media library that is this photo as it looks now, if
   // the owner has used it before and hasn't deleted it there.
-  async copyOf(orgId: string, photoId: string, photoVersion: string) {
+  async savedCopy(orgId: string, photoId: string, photoVersion: string) {
     const copies = await this._copy.model.oursPhotoCopy.findMany({
       where: { organizationId: orgId, photoId, photoVersion },
       select: { mediaId: true },

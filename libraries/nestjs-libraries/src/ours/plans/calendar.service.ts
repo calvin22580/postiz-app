@@ -156,7 +156,8 @@ export class CalendarService {
 
   // OURS (2026-12-27): a post with one of our AI-made pictures asks for the
   // platform's "made with AI" label, as a weekly post does, whether or not the
-  // owner ticked it. A channel without that setting ignores it.
+  // owner ticked it. A channel without that setting ignores it, and a Page
+  // whose posts can't carry it (calendar.intent.ts) refuses the picture.
   private async labelMadeWithAi(orgId: string, body: CreatePostDto) {
     const pictures = (post: Post) => post.value.flatMap(part => (part.image || []).map(image => image.id)).filter(Boolean);
     const ids = [...new Set(body.posts.flatMap(pictures))];

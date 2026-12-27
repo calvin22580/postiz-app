@@ -30,8 +30,8 @@ export const isPhotoWordsEnabled = (env: NodeJS.ProcessEnv = process.env) =>
 // Photo uploads arrive as data URLs (up to ~17 MB), past the app's 100 kB
 // JSON limit. The larger limit applies only to an upload (POST
 // /ours/photos), only while photo touch-ups are on, and only with a session
-// token, read and checked as the auth middleware does (a reset, deletion,
-// activation or team invitation link is not a session). Anything else keeps the usual limit,
+// token, read as the auth middleware does (a reset, deletion, activation or
+// team invitation link is not a session). Anything else keeps the usual limit,
 // so a large body is never read for a visitor.
 const readCookies = cookieParser();
 const signedIn = (req: Request) => {
