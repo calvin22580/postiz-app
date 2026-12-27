@@ -29,9 +29,10 @@ export const fieldLabelProps = (id: string, label: unknown, own: Own = {}) => {
 
 // OURS (2026-12-27): what is wrong with a field, read out as it appears and
 // again with the field. Spread `error` on the div that shows it, `field` on the
-// input after the label's.
+// input after the label's. The empty line is always there, so it is a live
+// region and not an alert: a page's own alert stays the only one.
 export const fieldErrorProps = (id: string, wrong: boolean) => ({
-  error: { id, role: 'alert' },
+  error: { id, 'aria-live': 'assertive' as const },
   field: wrong ? { 'aria-invalid': true, 'aria-describedby': id } : {},
 });
 export const useFieldError = (wrong: boolean) => fieldErrorProps(useId(), wrong);

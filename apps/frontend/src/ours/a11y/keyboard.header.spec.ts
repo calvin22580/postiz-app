@@ -96,6 +96,7 @@ it('reads out what is wrong with a field, and leaves a good one alone', () => {
   rerender(field('Invalid user name or password'));
   const box = screen.getByRole('textbox', { name: 'Email' });
   expect(box.getAttribute('aria-invalid')).toBe('true');
-  expect(document.getElementById(box.getAttribute('aria-describedby')!)?.textContent).toBe('Invalid user name or password');
-  expect(screen.getByRole('alert').textContent).toBe('Invalid user name or password');
+  const said = document.getElementById(box.getAttribute('aria-describedby')!)!;
+  expect(said.textContent).toBe('Invalid user name or password');
+  expect(said.getAttribute('aria-live')).toBe('assertive');
 });
