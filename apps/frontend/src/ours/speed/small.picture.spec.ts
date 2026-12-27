@@ -27,10 +27,11 @@ it('asks for a small copy of our own pictures only', () => {
 it('shows the full picture when the small copy fails, once', () => {
   vi.stubEnv('NEXT_PUBLIC_OURS_SMALL_PICTURES', 'https://media.example.test');
   const { src, onError } = smallPicture(photo);
-  const img = { src };
+  const img = { src, dataset: {} as Record<string, string> };
   const failed = () => onError!({ currentTarget: img } as unknown as SyntheticEvent<HTMLImageElement>);
   failed();
   expect(img.src).toBe(photo);
+  img.src = 'untouched';
   failed();
-  expect(img.src).toBe(photo);
+  expect(img.src).toBe('untouched');
 });

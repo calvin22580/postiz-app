@@ -16,7 +16,9 @@ export const smallPicture = (path: string) => {
   return {
     src: `${base}/cdn-cgi/image/width=480,fit=scale-down,format=auto,onerror=redirect/${path.slice(base.length + 1)}`,
     onError: ({ currentTarget }: SyntheticEvent<HTMLImageElement>) => {
-      if (currentTarget.src !== path) currentTarget.src = path;
+      if (currentTarget.dataset.full) return; // the full picture failed too
+      currentTarget.dataset.full = 'true';
+      currentTarget.src = path;
     },
   };
 };
