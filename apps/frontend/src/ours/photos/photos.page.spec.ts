@@ -79,6 +79,18 @@ it('opens the post editor with the picture, at the next free time, and says when
   expect(screen.getByRole('status').textContent).toBe('Your post is saved in your calendar.');
 });
 
+it('doesn’t say the post is saved when the editor couldn’t tell', async () => {
+  answers(answer({ id: 'media-1', path: 'https://media.example/1.jpeg' }));
+  render(createElement(PhotosPage));
+  expect(await openPhoto()).toBeNull();
+  const { children: editor } = state.openModal.mock.calls[0][0];
+  // no answer from the server: the editor asks for a refresh and stays open
+  editor.props.mutate();
+  await new Promise((resolve) => setTimeout(resolve));
+  act(() => editor.props.onClose());
+  expect(screen.queryByTestId('photos-post-saved')).toBeNull();
+});
+
 it('opens nothing when the photo changed, or the editor can’t open', async () => {
   answers(answer({ message: 'This photo changed after you opened it. Check it, then try again.' }, 409));
   render(createElement(PhotosPage));

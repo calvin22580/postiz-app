@@ -77,7 +77,12 @@ const usePhotoInPost = (onSaved: () => void): PhotoInPost => {
           selectedChannels={usable.length === 1 ? [usable[0].id] : []}
           onlyValues={[{ content: '', image: [ready.image] }]}
           reopenModal={() => open(photo)}
-          mutate={() => { saved = true; }}
+          // The editor also calls this when it can't tell whether a save went
+          // through. Only a confirmed save closes the editor in the same step.
+          mutate={() => {
+            saved = true;
+            setTimeout(() => { saved = false; });
+          }}
           onClose={() => {
             modal.closeAll();
             if (saved) onSaved();

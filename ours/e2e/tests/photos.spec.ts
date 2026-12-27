@@ -561,6 +561,20 @@ test('owners use a photo from the Photos screen in an ordinary post', async ({ p
   await page.screenshot({ path: 'test-results/photos-screen-editor.png' });
   await editor.click();
   await page.keyboard.type('Baked this morning.');
+
+  // no answer from the server: closing the editor doesn't say the post is saved
+  await page.route(`${BACKEND}/posts`, (route) => route.abort());
+  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(page.getByText('Unconfirmed — ').first()).toBeVisible();
+  await page.getByText('Post Preview', { exact: true }).locator('xpath=following-sibling::div').locator('svg').click();
+  await page.getByRole('button', { name: 'Yes, close it!' }).click();
+  await expect(editor).toBeHidden();
+  await expect(page.getByTestId('photos-post-saved')).toHaveCount(0);
+  await page.unroute(`${BACKEND}/posts`);
+
+  await use.click();
+  await editor.click();
+  await page.keyboard.type('Baked this morning.');
   await page.getByRole('button', { name: 'Schedule', exact: true }).click();
   await expect(page.getByTestId('photos-post-saved')).toContainText('Your post is saved in your calendar.', { timeout: 30_000 });
 
