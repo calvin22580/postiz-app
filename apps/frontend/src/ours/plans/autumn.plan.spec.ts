@@ -237,6 +237,26 @@ describe('Autumn plan screen', () => {
     expect(screen.getByTestId('plan-connect-channel').getAttribute('href')).toBe('/launches?onboarding=true');
   });
 
+  // OURS (2026-12-27): a new owner is about to start, not missing something
+  it('names the step a new owner is on, and says "No plan" only when that is what they need to know', async () => {
+    const heading = async (over: object, search = '') => {
+      session.search = search;
+      request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, ...over })));
+      mount();
+      const said = text(await screen.findByTestId('plan-current-name'));
+      cleanup();
+      return said;
+    };
+    expect(await heading({ trialOffer: 7 })).toBe('Start your 7-day free trial');
+    expect(await heading({ trialOffer: 7 }, 'checkout=success')).toBe('Almost ready');
+    expect(await heading({ status: 'setting-up' })).toBe('Almost ready');
+    // never an invitation to start in a country we can't sell to
+    expect(await heading({ trialOffer: 7, country: 'DE', closedCountries: ['DE'] })).toBe('No plan');
+    expect(await heading({ trialOffer: null })).toBe('No plan');
+    expect(await heading({ trialOffer: 7, canManage: false })).toBe('No plan');
+    expect(await heading({ trialOffer: 7, salesOpen: false })).toBe('No plan');
+  });
+
   it('names the saved card on the button and sends it back, so only that card is charged', async () => {
     const saved = { paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' } };
     request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, periodEnd: null, ...saved })));
@@ -499,7 +519,11 @@ describe('Autumn plan screen', () => {
     // and they can still pick another
     request.mockResolvedValueOnce(reply(plan({ ...none, trialUsed: false, trialOffer: 7, offers })));
     mount();
-    fireEvent.click(await screen.findByTestId('plan-offer-standard_year'));
+    // the other plans wait behind a button, so what they chose and the start button are close together
+    const other = await screen.findByTestId('plan-choose-other');
+    expect(screen.queryByTestId('plan-offer-standard_year')).toBeNull();
+    fireEvent.click(other);
+    fireEvent.click(screen.getByTestId('plan-offer-standard_year'));
     expect(text(screen.getByTestId('plan-start'))).toBe('Start free trial, then pay £278 a year');
     // and a reload keeps the one they picked
     expect(new URL(document.URL).search).toBe('?choose=standard_year');
