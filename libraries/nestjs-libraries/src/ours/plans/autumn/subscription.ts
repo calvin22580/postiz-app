@@ -487,7 +487,7 @@ export class AutumnSubscription {
     if (plan.nextPlanId) throw refused(`You’ve already asked to move to ${booked.plan.name}, paid by the ${booked.interval}. Take that back first.`);
     const row = await this.repository.find(organizationId);
     if (samePlan(plan, row)?.refundAskedAt) throw refused(REFUND_ASKED);
-    if (await this.repository.reversalHold(organizationId, row?.planStartedAt, true)) {
+    if (await this.repository.reversalHold(organizationId, plan.startedAt ?? row?.planStartedAt, true)) {
       throw refused('After a refund or a payment dispute your plan can’t be changed this way. Please get in touch and we’ll sort it out.');
     }
     const { channels } = to.plan.limits;
@@ -526,8 +526,8 @@ export class AutumnSubscription {
         if (samePlan(plan, row)?.refundAskedAt) throw refused(REFUND_ASKED);
         // set to end after a refund or a dispute (autumn/reversals.ts), also a
         // dispute on an earlier plan's payment, which ends this one too. Not a
-        // refund of an earlier plan: they have bought this one since
-        if (await this.repository.reversalHold(organizationId, row?.planStartedAt, true)) {
+        // refund they asked for on an earlier plan: they have bought this one since
+        if (await this.repository.reversalHold(organizationId, plan.startedAt ?? row?.planStartedAt, true)) {
           throw refused('After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.');
         }
         await autumn.cancel(organizationId, plan.planId ?? STANDARD_OFFER.id, 'uncancel');

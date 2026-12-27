@@ -769,6 +769,11 @@ describe('moving', () => {
       expect(await refused(subscription.move(org, true, to, 'card:visa:4242', { today: 0, on: ends }))).toContain(why);
       expect(writes()).toEqual([]);
     }
+    // OURS (2026-12-27): a refund of the plan they have now, or any dispute. The
+    // row still has the earlier plan
+    const held = setup([sub('standard', { started_at: now - 1000 })], { hold: true, row: { status: 'none' } });
+    await refused(held.subscription.quoteMove(org, true, 'team_month'));
+    expect(held.repository.reversalHold.mock.calls).toEqual([[org, at(now - 1000), true]]);
     const { subscription } = setup([sub('standard')]);
     expect(await refused(subscription.quoteMove(org, false, 'team_month'))).toContain('Only an admin');
     vi.stubEnv('OURS_BIGGER_PLANS', '');

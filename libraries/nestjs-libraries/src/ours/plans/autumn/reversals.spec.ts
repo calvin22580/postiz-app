@@ -440,44 +440,56 @@ describe('late refunds', () => {
   });
 
   // OURS (2026-12-27)
-  it('closes a refund they asked for once it was sent and that plan is over, and leaves the rest to a person', async () => {
+  it('closes a refund they asked for once it was sent and they have a later plan, and leaves the rest to a person', async () => {
     const sent = (id: string, over: object = {}) => ({
       id: `r_${id}`, organizationId: id, kind: 'refund', reference: `ch_${id}`, createdAt: new Date(now), invoiceId: 'in_1', amount: 2900, resolvedAt: null, ...over,
     });
-    const later = new Date(now);
-    const cases: [string, object | null, object[], string[]][] = [
-      ['ended', { status: 'none' }, [sent('ended')], ['a_ended', 'r_ended']],
-      ['bought-again', { status: 'active', planStartedAt: later }, [sent('bought-again')], ['a_bought-again', 'r_bought-again']],
-      ['reminded', { status: 'none' }, [sent('reminded'), sent('reminded', { id: 'l', kind: 'refund-late', reference: 'asked_reminded', invoiceId: null })], ['a_reminded', 'r_reminded', 'l']],
-      ['part-of-a-year', { status: 'none' }, [sent('part-of-a-year', { kind: 'partial-refund' })], ['a_part-of-a-year', 'r_part-of-a-year']],
-      ['still-running', { status: 'canceling', planStartedAt: new Date(now - 9 * 86_400_000) }, [sent('still-running')], []],
-      ['not-sent', { status: 'none' }, [], []],
-      ['too-little', { status: 'none' }, [sent('too-little', { kind: 'partial-refund', amount: 1000 })], []],
-      ['another-payment', { status: 'none' }, [sent('another-payment', { invoiceId: 'in_0' })], []],
-      ['before-they-asked', { status: 'none' }, [sent('before-they-asked', { createdAt: new Date(now - 90 * 86_400_000) })], []],
-      ['disputed', { status: 'none' }, [sent('disputed'), sent('disputed', { id: 'd', kind: 'dispute', invoiceId: 'in_0' })], []],
-      ['dispute-closed', { status: 'none' }, [sent('dispute-closed'), sent('dispute-closed', { id: 'd', kind: 'dispute', resolvedAt: later })], ['a_dispute-closed', 'r_dispute-closed']],
-      ['no-plan-row', null, [sent('no-plan-row')], []],
+    const later = new Date(now), first = new Date(now - 9 * 86_400_000);
+    // the business, when the plan it has now started, what else is noted, and what is closed
+    const cases: [string, Date | null, object[], string[]][] = [
+      ['bought-again', later, [sent('bought-again')], ['a_bought-again', 'r_bought-again']],
+      ['reminded', later, [sent('reminded'), sent('reminded', { id: 'l', kind: 'refund-late', reference: 'asked_reminded', invoiceId: null })], ['a_reminded', 'r_reminded', 'l']],
+      ['part-of-a-year', later, [sent('part-of-a-year', { kind: 'partial-refund' })], ['a_part-of-a-year', 'r_part-of-a-year']],
+      ['dispute-closed', later, [sent('dispute-closed'), sent('dispute-closed', { id: 'd', kind: 'dispute', resolvedAt: later })], ['a_dispute-closed', 'r_dispute-closed']],
+      // two payments asked back, one sent so far (the second request is added below)
+      ['two', later, [sent('two')], ['a_two', 'r_two']],
+      ['still-running', first, [sent('still-running')], []],
+      // no plan, or none listed for a moment: the old one may still have to be ended
+      ['no-plan', null, [sent('no-plan')], []],
+      ['not-sent', later, [], []],
+      ['too-little', later, [sent('too-little', { kind: 'partial-refund', amount: 1000 })], []],
+      ['another-payment', later, [sent('another-payment', { invoiceId: 'in_0' })], []],
+      ['before-they-asked', later, [sent('before-they-asked', { createdAt: new Date(now - 90 * 86_400_000) })], []],
+      ['disputed', later, [sent('disputed'), sent('disputed', { id: 'd', kind: 'dispute', invoiceId: 'in_0' })], []],
     ];
-    const oursBillingReview = {
-      findMany: vi.fn().mockResolvedValueOnce(cases.map(([id]) => ({ ...asked(id), id: `a_${id}` }))).mockResolvedValueOnce(cases.flatMap(([, , entries]) => entries)),
-      updateMany: vi.fn().mockResolvedValue({ count: 9 }),
+    const requests = [...cases.map(([id]) => ({ ...asked(id), id: `a_${id}` })), { ...asked('two'), id: 'a_two_2', reference: 'asked_two_2', invoiceId: 'in_2' }];
+    const run = async (left: typeof cases) => {
+      const oursBillingReview = {
+        findMany: vi.fn().mockResolvedValueOnce(requests.filter((r) => left.some(([id]) => id === r.organizationId))).mockResolvedValueOnce(left.flatMap(([, , entries]) => entries)),
+        updateMany: vi.fn().mockResolvedValue({ count: 9 }),
+      };
+      const oursAutumnCustomer = { findMany: vi.fn().mockResolvedValue(left.flatMap(([organizationId, planStartedAt]) => (planStartedAt ? [{ organizationId, planStartedAt }] : []))) };
+      const model = { $transaction: vi.fn((work: (t: unknown) => unknown) => work({ oursBillingReview, oursAutumnCustomer })) };
+      const closed = await new PlanRepository({} as never, {} as never, {} as never, { model } as never).closeRefunded('autumn', later);
+      return { closed, oursBillingReview, oursAutumnCustomer };
     };
-    const oursAutumnCustomer = { findMany: vi.fn().mockResolvedValue(cases.flatMap(([organizationId, plan]) => (plan ? [{ organizationId, planStartedAt: null, ...plan }] : []))) };
-    const model = { $transaction: vi.fn((work: (t: unknown) => unknown) => work({ oursBillingReview, oursAutumnCustomer })) };
-    const repository = new PlanRepository({} as never, {} as never, {} as never, { model } as never);
-    expect(await repository.closeRefunded('autumn', later)).toBe(9);
-    expect(oursBillingReview.findMany.mock.calls[0][0].where).toEqual({
-      paymentProvider: 'autumn', kind: 'refund-asked', resolvedAt: null, invoiceId: { not: null }, amount: { gt: 0 },
-    });
-    expect(oursBillingReview.updateMany).toHaveBeenCalledTimes(1);
-    expect(oursBillingReview.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: cases.flatMap(([, , , closed]) => closed) }, resolvedAt: null }, data: { resolvedAt: later, resolution: 'refunded' },
-    });
-    // nothing asked for: nothing read or written
-    oursBillingReview.findMany.mockResolvedValueOnce([]);
-    expect(await repository.closeRefunded('autumn', later)).toBe(0);
-    expect(oursBillingReview.updateMany).toHaveBeenCalledTimes(1);
+    const { closed, oursBillingReview, oursAutumnCustomer } = await run(cases);
+    expect(closed).toBe(9);
+    expect(oursBillingReview.updateMany.mock.calls).toEqual([[{
+      where: { id: { in: cases.flatMap(([, , , ids]) => ids) }, resolvedAt: null }, data: { resolvedAt: later, resolution: 'refunded' },
+    }]]);
+    const organizationId = { in: requests.map((r) => r.organizationId) };
+    expect(oursBillingReview.findMany.mock.calls.map(([{ where }]) => where)).toEqual([
+      { paymentProvider: 'autumn', kind: 'refund-asked', resolvedAt: null, invoiceId: { not: null }, amount: { gt: 0 } },
+      { paymentProvider: 'autumn', organizationId, kind: { in: ['refund', 'partial-refund', 'refund-late', 'dispute'] } },
+    ]);
+    expect(oursAutumnCustomer.findMany.mock.calls[0][0].where).toEqual({ organizationId, status: { not: 'none' } });
+    // some asked for, none finished; and nothing asked for at all
+    for (const left of [cases.filter(([, , , ids]) => !ids.length), []]) {
+      const none = await run(left);
+      expect(none.closed).toBe(0);
+      expect(none.oursBillingReview.updateMany).not.toHaveBeenCalled();
+    }
   });
 
   it('emails support once about Standard twice, with the steps, and doesn’t say nothing more happens', async () => {
