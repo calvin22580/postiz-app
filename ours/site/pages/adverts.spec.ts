@@ -3,7 +3,7 @@
 // price and card beside every trial button, here too.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { SIGNUP_SOURCES } from '@gitroom/helpers/ours/signup.source';
 import { TRIAL_DAYS } from '../../autumn/catalogue';
 import { START_PATH, adverts } from './adverts.mjs';
@@ -62,11 +62,56 @@ it('keeps to what the places we advertise allow', () => {
     const source = read(path + 'index.html');
     // OpenAI turns down pages that link to Instagram or straight to a chat or group
     expect(source, path).not.toMatch(/href="[^"]*(?:instagram\.com|wa\.me|whatsapp|t\.me|m\.me|messenger|discord\.(?:gg|com))/i);
-    // no tracking, as our privacy policy promises
-    expect(source.match(/<script(?! type="application\/ld\+json")/g), path).toBeNull();
+    // no tracking, as our privacy policy promises: the only script is our own
+    const scripts = source.match(/<script(?! type="application\/ld\+json")[^>]*>/g) ?? [];
+    expect(scripts, path).toEqual(adverts.find(({ slug }) => path.endsWith(`/${slug}/`))!.paste ? ['<script defer src="/start.js">'] : []);
     expect(source, path).not.toContain('<iframe');
   }
   expect(read(START_PATH + 'chatgpt/index.html')).toContain('It isn’t part of ChatGPT or connected with OpenAI.');
+});
+
+it('puts a visitor’s own post in the week, and keeps their words on the page', async () => {
+  // Their words are never stored or sent, as the page says
+  expect(read('start.js')).not.toMatch(/fetch|XMLHttp|sendBeacon|Storage|cookie|location|innerHTML|new Image/);
+  const page = html(START_PATH + 'chatgpt/');
+  document.body.innerHTML = page.body.innerHTML;
+  const get = (id: string) => document.getElementById(id)!;
+  const words = get('words') as HTMLTextAreaElement;
+  const time = get('time') as HTMLInputElement;
+  const day = (at: number) => get('week').children[at].querySelectorAll('li');
+  vi.resetModules();
+  // @ts-expect-error a page script, with nothing to export
+  await import('../public/start.js');
+
+  get('put').click();
+  expect(get('said').textContent).toBe('Add some text for your post.');
+  expect(words.getAttribute('aria-invalid')).toBe('true');
+
+  words.value = '  <b>Soup</b> is on from today  ';
+  get('put').click();
+  expect(day(1)).toHaveLength(1);
+  expect(day(1)[0].textContent).toBe('12:00  <b>Soup</b> is on from today');
+  expect(day(1)[0].querySelector('.photo')).toBeNull();
+  expect(get('said').textContent).toContain('Added to Tuesday at 12:00.');
+  expect(words.value).toBe('');
+
+  // the next one is offered the next free day, and a full day stays in order
+  expect(document.querySelector<HTMLInputElement>('[name=day]:checked')!.value).toBe('2');
+  document.querySelectorAll<HTMLInputElement>('[name=day]')[4].checked = true;
+  for (const at of ['18:30', '09:00']) {
+    words.value = 'At ' + at;
+    time.value = at;
+    get('put').click();
+    document.querySelectorAll<HTMLInputElement>('[name=day]')[4].checked = true;
+  }
+  expect([...day(4)].map((post) => post.textContent!.trim().slice(0, 5))).toEqual(['09:00', '17:00', '18:30']);
+});
+
+it('ships the film it shows', () => {
+  const page = html(START_PATH + 'chatgpt/');
+  for (const file of [page.querySelector('video')!.getAttribute('poster')!, page.querySelector('video source')!.getAttribute('src')!]) {
+    expect(existsSync(join(root, file)), file).toBe(true);
+  }
 });
 
 it('keeps them out of search, the sitemap and our other pages', () => {
