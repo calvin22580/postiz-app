@@ -111,9 +111,12 @@ const serverSnapshot = () => false;
 // takesCard (2026-12-22): the free trial starts on the plan page, with a card.
 // source (2026-12-22): which page or advert they came from, sent once with the
 // account details and kept nowhere in the browser. Undefined while that is off.
+// closedInEurope (2026-12-24): the plan can't be bought there, said before an
+// account is made rather than after.
 // plan (2026-12-27): the plan whose button they pressed, if any. The plan page opens on it.
-export function TrialRegistration({ takesCard = false, source, plan }: {
+export function TrialRegistration({ takesCard = false, closedInEurope = false, source, plan }: {
   takesCard?: boolean;
+  closedInEurope?: boolean;
   source?: string;
   plan?: { id: string; name: string; interval: 'month' | 'year' };
 }) {
@@ -888,6 +891,16 @@ export function TrialRegistration({ takesCard = false, source, plan }: {
             You chose {plan.name}, paid {plan.interval}ly. You can change this before your trial starts.
           </p>
         )}
+        {takesCard && (
+          <p className="text-[15px] leading-[1.55] text-white/80">
+            You’ll need a card to start the trial. You pay nothing today.
+          </p>
+        )}
+        {closedInEurope && (
+          <p data-testid="trial-closed-in-europe" className="text-[15px] leading-[1.55] text-white/80">
+            {brand.name} isn’t available in the EU, Iceland, Liechtenstein or Norway yet.
+          </p>
+        )}
       </div>
 
       <form
@@ -990,6 +1003,18 @@ export function TrialRegistration({ takesCard = false, source, plan }: {
           {busy ? 'Sending code…' : 'Send my code'}
         </button>
       </form>
+
+      {/* OURS (2026-12-24): a page reloaded at the code step comes back here */}
+      {!submitError && (
+        <button
+          type="button"
+          className={clsx(touchLinkClass, 'self-center text-sm')}
+          disabled={!hydrated || busy}
+          onClick={resumeCode}
+        >
+          I already have a code
+        </button>
+      )}
 
       <div className="border-t border-white/10 pt-3 text-center text-sm text-white/80">
         <p className="inline-flex flex-wrap items-center justify-center gap-x-1.5">

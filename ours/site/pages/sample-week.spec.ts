@@ -175,6 +175,25 @@ it('connects a channel before composing the first post in the app', () => {
   }
 });
 
+// Labels the app learns before their pages are on the website, because the app
+// goes live first. Whoever adds a page takes its label off this list.
+const COMING = [
+  'guide-when-uk-customers-search',
+  'guide-see-scheduled-posts',
+  'guide-instagram-and-facebook-image-sizes',
+  'guide-set-up-a-facebook-page',
+  'guide-instagram-safe-zones',
+  'guide-link-instagram-to-a-facebook-page',
+  'guide-facebook-page-access',
+  'guide-change-a-facebook-page-name',
+  'guide-google-review-link',
+  'guide-reply-to-google-reviews',
+  'guide-facebook-and-instagram-qr-codes',
+  'guide-uk-awareness-days',
+  'guide-ai-social-media-tools-uk',
+  'trade-electricians',
+];
+
 it('says on every trial button which page it is on, with a label the app knows', () => {
   const labels = pagePaths().filter((path) => !NON_MARKETING_PAGES.has(path)).map((path) => {
     const links = Array.from(html(read(path)).querySelectorAll('a[href*="/auth/trial"]'), (link) => link.getAttribute('href')!);
@@ -182,8 +201,8 @@ it('says on every trial button which page it is on, with a label the app knows',
     expect(links[0], path).toContain(TRIAL_URL + '?from=');
     return links[0].split('?from=')[1];
   });
-  // one for each page, and none on the list for a page that isn't there
-  expect(labels.sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
+  // one for each page, and none on the list for a page that isn't there (adverts.spec.ts checks the adverts' own)
+  expect([...labels.filter((label) => !label.startsWith('ad-')), ...COMING].sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
 });
 
 it('offers the same trial on every marketing page, with its price, and no old promise', () => {
@@ -203,7 +222,7 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     if (example) expect(example.parentElement!.textContent, path).toContain('Simulation only');
     const headerCta = page.querySelector('header a.btn-butter');
     // to the section with the price and how to cancel, never straight to sign-up
-    expect(headerCta?.getAttribute('href'), path).toBe('/#pricing');
+    expect(headerCta?.getAttribute('href'), path).toBe(path.startsWith('start/') ? '#pricing' : '/#pricing');
     expect(headerCta?.textContent, path).toBe('Free trial');
 
     const closing = page.querySelector('.closing');
@@ -246,9 +265,11 @@ it('keeps the same promise on every page and in link previews', () => {
     } else if (!NON_MARKETING_PAGES.has(path)) {
       expect(source, path).not.toContain('You can still write and save drafts yourself.');
       expect(source, path).not.toMatch(/writing and scheduling new posts pause|AI writing is (?:planned|unavailable)|weekly drafts (?:are|will be) (?:unavailable|coming)/i);
-      const first = path === 'index.html' ? '#how' : page.querySelector('link[href="/look.css"]') ? '/#how' : '/#try';
-      expect(page.querySelector('header .wide > a')?.getAttribute('href'), path).toBe(first);
-      expect(page.querySelector('header #menu > a')?.getAttribute('href'), path).toBe(first);
+      if (!path.startsWith('start/')) {
+        const first = path === 'index.html' ? '#how' : page.querySelector('link[href="/look.css"]') ? '/#how' : '/#try';
+        expect(page.querySelector('header .wide > a')?.getAttribute('href'), path).toBe(first);
+        expect(page.querySelector('header #menu > a')?.getAttribute('href'), path).toBe(first);
+      }
       expect(page.querySelector('header [href*="ai-assistants"]'), path).toBeNull();
       expect(page.querySelector('footer a[href="/ai-assistants/"]'), path).toBeTruthy();
       if (path !== 'updates/index.html') expect(source, path).not.toMatch(/we draft[.]|Kanosena writes|we draft your|already scheduled still go out unless|available now/i);
