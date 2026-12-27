@@ -130,7 +130,7 @@ const walk = async (page: Page) => {
 
   // OURS (2026-12-27): someone who came from the free "three posts" page finds
   // them here, and the editor opens with the words (ours/docs/three-posts.md)
-  const text = 'Fresh sourdough every morning.\n\nCome and say hello.';
+  const text = 'Fresh sourdough every morning.\n\nCome and say hello to Jo & <b>Sam</b>.';
   await query(
     `insert into ours_three_posts (id, "tokenHash", "organizationId", website, state, "businessName", posts)
      values ($1, $1, $2, 'https://cafe.example/', 'READY', 'E2E Test Cafe', $3)`,
@@ -138,10 +138,10 @@ const walk = async (page: Page) => {
   );
   await page.goto('/first-week');
   await expect(page.getByTestId('first-week-three-posts-waiting')).toBeVisible();
-  await expect(page.getByTestId('first-week-three-posts')).toContainText('Come and say hello.');
+  await expect(page.getByTestId('first-week-three-posts')).toContainText('Written for Monday 04/01/2027');
   await shoot(page, '2b-free-posts');
   await page.getByRole('button', { name: /Open in the editor.*post 1/ }).click();
-  await expect(page.locator('.ProseMirror').first()).toContainText('Come and say hello.');
+  await expect(page.locator('.ProseMirror').first()).toContainText('Come and say hello to Jo & <b>Sam</b>.');
   await query('delete from ours_three_posts where "organizationId" = $1', [orgId]);
   await page.goto('/first-week');
 

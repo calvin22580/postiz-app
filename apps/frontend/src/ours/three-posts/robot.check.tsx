@@ -28,6 +28,7 @@ export const RobotCheck: FC<{ siteKey: string; onAnswer: (answer: string | undef
         onAnswer(answer);
       },
       'expired-callback': () => onAnswer(undefined),
+      'unsupported-callback': () => setFailed(true),
       'error-callback': () => {
         onAnswer(undefined);
         setFailed(true);
@@ -50,7 +51,7 @@ export const RobotCheck: FC<{ siteKey: string; onAnswer: (answer: string | undef
       <div ref={box} data-testid="three-posts-check" />
       {failed && (
         <p role="alert" className="text-[14px] text-amber-100">
-          The check that you’re a person couldn’t load. Turn off any ad blocker for this page, then reload it.
+          The check that you’re a person didn’t work in this browser. Turn off any ad blocker for this page and reload it, or try another browser.
         </p>
       )}
     </>

@@ -63,7 +63,7 @@ const Example: FC = () => (
       <PostCard
         businessName="Harbour Lane Bakery"
         when="For Monday"
-        text={'Two sisters, one oven and a lot of sourdough.\n\nWe’ve been baking for our neighbours since 2009. Need a celebration cake? We make those to order too. Pop in or give us a ring.'}
+        text={'Two sisters and a lot of sourdough.\n\nWe’ve been baking for our neighbours since 2009. Need a celebration cake? We make those to order too. Pop in or give us a ring.'}
       />
       <div className="flex flex-col gap-[12px] text-[15px] leading-[1.55]">
         <h3 className="font-semibold">Where this came from</h3>
@@ -77,8 +77,8 @@ const Example: FC = () => (
   </section>
 );
 
-const Start: FC<{ siteKey?: string; problem?: ThreePostsProblem | 'gone'; onStarted: (token: string) => void }> = ({
-  siteKey, problem, onStarted,
+const Start: FC<{ siteKey?: string; problem?: ThreePostsProblem | 'gone'; website?: string; onStarted: (token: string) => void }> = ({
+  siteKey, problem, website: tried, onStarted,
 }) => {
   const fetch = useFetch();
   const [error, setError] = useState<keyof typeof PROBLEMS | undefined>(problem);
@@ -148,7 +148,7 @@ const Start: FC<{ siteKey?: string; problem?: ThreePostsProblem | 'gone'; onStar
             Your website
             <input
               name="website" type="text" inputMode="url" autoComplete="url" autoCapitalize="none" autoCorrect="off" spellCheck={false}
-              maxLength={300} required disabled={busy} placeholder="yourbusiness.co.uk"
+              maxLength={300} required disabled={busy} defaultValue={tried} placeholder="yourbusiness.co.uk"
               className="mt-[8px] block min-h-[52px] w-full rounded-[10px] border border-white/20 bg-[#0E0E0E] px-[14px] text-[16px] text-white placeholder:text-[#9C9C9C] focus-visible:border-[#FFE15A] focus-visible:ring-2 focus-visible:ring-[#FFE15A]"
             />
           </label>
@@ -338,6 +338,7 @@ export const ThreePostsPage: FC<{ source?: string; siteKey?: string }> = ({ sour
     <Start
       key={token || 'new'}
       siteKey={siteKey}
+      website={data?.state === 'failed' ? data.website : undefined}
       problem={data?.state === 'failed' ? data.problem : data?.state === 'gone' ? 'gone' : undefined}
       onStarted={go}
     />

@@ -16,9 +16,10 @@ import {
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { groundCaptions } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { AnthropicCaptionChecker } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
-import { applyChecks, captionsToCheck } from '@gitroom/nestjs-libraries/ours/captions/checkers/caption.checker';
+import { applyChecks, CaptionCheckResult, captionKey, captionsToCheck } from '@gitroom/nestjs-libraries/ours/captions/checkers/caption.checker';
 import { DemoCaptionChecker } from '@gitroom/nestjs-libraries/ours/captions/checkers/demo.caption.checker';
 import { AnthropicCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/anthropic.caption.writer';
+import { RawCaptionPlan } from '@gitroom/nestjs-libraries/ours/captions/writers/caption.writer';
 import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
 import { crawlerAllowsPrivate, normaliseWebsiteUrl, UnsafeUrlError } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
 import { CrawlError, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
@@ -46,7 +47,7 @@ const READING_MS = 25_000;
 const MOST_FACTS = 40;
 // Reading and three calls can't take longer (three.posts.client.ts), so one
 // still unfinished then was cut off, by a restart for example.
-const STUCK_MS = 6 * 60 * 1000;
+const STUCK_MS = 9 * 60 * 1000;
 // The live app is one small container that also sends people's posts.
 export const AT_ONCE = 3;
 
@@ -67,6 +68,18 @@ class PreviewProblem extends Error {
 // Cut by size, not characters, and never through the middle of one.
 const cut = (text: string, bytes: number) =>
   Buffer.from(text).subarray(0, bytes).toString().replace(/\uFFFD$/, '');
+
+// The app keeps a post the checker said nothing about, because the owner reads
+// it next. Here it goes: no check, no post.
+const onlyChecked = (raw: RawCaptionPlan, results: CaptionCheckResult[]) => {
+  const checked = new Set(results.map(({ key }) => key));
+  return {
+    ...raw,
+    posts: (raw?.posts || []).map((post) => ({
+      ...post, captions: (post?.captions || []).filter((c) => checked.has(captionKey(post?.day, c?.platform))),
+    })),
+  } as RawCaptionPlan;
+};
 
 @Injectable()
 export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -110,12 +123,11 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
     // held while the checks below wait, so a burst can't slip past
     this._running++;
     try {
-      if (!(await this._repository.attempt(ip, website.hostname.replace(/^www\./, '')))) {
-        throw new ThrottlerException();
-      }
+      if (!(await this._repository.fromNetwork(ip))) throw new ThrottlerException();
       if (process.env.OURS_TURNSTILE_SECRET_KEY && !(await this.isPerson(body.check))) {
         throw new ForbiddenException();
       }
+      if (!(await this._repository.forWebsite(website.hostname.replace(/^www\./, '')))) throw new ThrottlerException();
       // said now when it can be; claim() is what holds the limit
       await this.assertRoom();
       const { id, token } = await this._repository.create(website.toString(), mode === 'demo');
@@ -144,10 +156,10 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
           posts: row.posts as unknown as ThreePost[],
         };
       case 'FAILED':
-        return { state: 'failed', problem: (row.problem || 'failed') as ThreePostsProblem };
+        return { state: 'failed', problem: (row.problem || 'failed') as ThreePostsProblem, website: row.website };
       default:
         return row.createdAt.getTime() + STUCK_MS < Date.now()
-          ? { state: 'failed', problem: 'failed' }
+          ? { state: 'failed', problem: 'failed', website: row.website }
           : { state: row.state === 'WRITING' ? 'writing' : 'reading' };
     }
   }
@@ -227,17 +239,22 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
       const { raw } = await writer.write({
         facts, tone: toneFromProfile(fields), days: POST_DAYS.map(({ name }) => name), dates, platforms: ['facebook'],
       });
-      // A stranger's first look at us: unlike in the app, no check, no posts.
       const checker = client ? new AnthropicCaptionChecker(client, THREE_POSTS_MODEL) : new DemoCaptionChecker();
       const { results } = await checker.check({
         facts, captions: captionsToCheck(raw, (day) => dates[day] && `${longDate(dates[day])}, ${POST_TIME}`),
       });
-      const { captions, dropped } = groundCaptions(applyChecks(raw, results).raw, facts, POST_DAYS.length, ['facebook']);
+      const { captions, dropped } = groundCaptions(applyChecks(onlyChecked(raw, results), results).raw, facts, POST_DAYS.length, ['facebook']);
       this._logger.log(`Preview ${id}: kept ${captions.length}, dropped ${dropped}`);
       if (!captions.length) throw new PreviewProblem('thin');
+      // what the writer said each post rests on, and what the checker found
+      const backing = (key: string, from: CaptionFact[]) => {
+        const claims = results.find((r) => r.key === key)?.claims || [];
+        const ids = new Set([...from.map((f) => f.id), ...claims.map((c) => c.factId)]);
+        return facts.filter((f) => ids.has(f.id));
+      };
       await this._repository.ready(
         id, facts.find((f) => f.field === 'businessName')!.value,
-        captions.map((c) => ({ date: dates[c.day], text: c.text, from: this.sources(c.facts, fields) }))
+        captions.map((c) => ({ date: dates[c.day], text: c.text, from: this.sources(backing(captionKey(c.day, c.platform), c.facts), fields) }))
       );
     } catch (e) {
       if (!(e instanceof PreviewProblem)) this._logger.error(`Preview ${id} failed: ${(e as Error)?.message}`);

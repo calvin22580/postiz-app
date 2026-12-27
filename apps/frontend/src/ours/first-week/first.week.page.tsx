@@ -19,7 +19,7 @@ import { connectionLink } from '@gitroom/frontend/ours/onboarding/connection.lin
 import { Card, Notice, Shell } from '@gitroom/frontend/ours/plans/plan.ui';
 import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import {
-  CHANNEL_NEEDS, missingFields, Starter, starterContent, starterLines, STARTERS,
+  CHANNEL_NEEDS, editorContent, missingFields, Starter, starterContent, starterLines, STARTERS,
 } from '@gitroom/frontend/ours/first-week/first.week.content';
 import {
   FirstWeek, FirstWeekChannel, OfferedChannel, useFirstWeek, useFirstWeekActions, useOfferedChannels,
@@ -326,13 +326,15 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
       {free?.state === 'ready' && (
         <div className="flex flex-col gap-[10px]" data-testid="first-week-three-posts">
           <p className="text-[15px] leading-[1.6]">
-            The posts we wrote from your website. Read each one before you schedule it, in case a page was out of date.
+            The posts AI wrote from {new URL(free.website).hostname}. Read each one before you schedule it, in case a page was out of date
+            or the day it was written for has passed.
           </p>
           <ul className="flex flex-col gap-[10px]">
             {free.posts.map((post, index) => (
               <li key={index} className="flex flex-col gap-[10px] rounded-[12px] border border-newBorder bg-newBgColorInner p-[16px]">
+                <p className="text-[13px] text-textItemBlur">Written for {newDayjs(post.date).format('dddd DD/MM/YYYY')}</p>
                 <p className="whitespace-pre-line text-[15px] leading-[1.6] [overflow-wrap:anywhere]">{post.text}</p>
-                <button type="button" className={clsx(plainButton, 'self-start')} disabled={busy} onClick={() => open(post.text)}>
+                <button type="button" className={clsx(plainButton, 'self-start')} disabled={busy} onClick={() => open(editorContent(post.text.split('\n')))}>
                   Open in the editor<span className="sr-only"> (post {index + 1})</span>
                 </button>
               </li>

@@ -147,5 +147,7 @@ export const missingFields = (starter: Starter, values: Record<string, string>) 
 
 // What the post editor opens with. The editor reads HTML, so the owner's own
 // words are escaped.
+export const editorContent = (lines: string[]) => lines.map((line) => `<p>${escapeHtml(line)}</p>`).join('');
+
 export const starterContent = (starter: Starter, values: Record<string, string>) =>
-  starterLines(starter, values).map((line) => `<p>${escapeHtml(line)}</p>`).join('');
+  editorContent(starterLines(starter, values));

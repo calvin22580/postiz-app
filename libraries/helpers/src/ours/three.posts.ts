@@ -57,7 +57,7 @@ export interface ThreePost {
 
 export type ThreePosts =
   | { state: 'reading' | 'writing' }
-  | { state: 'failed'; problem: ThreePostsProblem }
+  | { state: 'failed'; problem: ThreePostsProblem; website: string }
   // never existed, or gone after the week
   | { state: 'gone' }
   | { state: 'ready'; businessName: string; website: string; demo: boolean; posts: ThreePost[] };

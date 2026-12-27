@@ -14,12 +14,11 @@ const PREFIX = 'ours:three-posts:v1';
 const HOUR = 60 * 60;
 const DAY = 24 * HOUR;
 
-// Room for an office or a family sharing one connection to try again.
-export const THREE_POSTS_LIMITS = [
-  { name: 'network', limit: 5, seconds: DAY },
-  { name: 'website', limit: 3, seconds: DAY },
-  { name: 'all', limit: 30, seconds: HOUR },
-] as const;
+interface Limit {
+  key: string;
+  limit: number;
+  seconds: number;
+}
 
 const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -42,16 +41,26 @@ const PREVIEW = {
 export class ThreePostsRepository {
   constructor(private _previews: PrismaRepository<'oursThreePosts'>) {}
 
+  // Every try counts here. Room for an office or a family sharing one
+  // connection to try again.
+  fromNetwork(ip: string) {
+    return this.attempt([{ key: `network:${digest('network', trialSource(ip))}`, limit: 5, seconds: DAY }]);
+  }
+
+  // Limits visitors share, so only for a person: a script could otherwise use
+  // them up for everyone.
+  forWebsite(host: string) {
+    return this.attempt([
+      { key: `website:${digest('website', host)}`, limit: 3, seconds: DAY },
+      { key: 'all', limit: 30, seconds: HOUR },
+    ]);
+  }
+
   // True when the attempt may go ahead. Fails closed without Redis.
-  async attempt(ip: string, host: string) {
-    const keys = [
-      `${PREFIX}:network:${digest('network', trialSource(ip))}`,
-      `${PREFIX}:website:${digest('website', host)}`,
-      `${PREFIX}:all`,
-    ];
+  private async attempt(limits: Limit[]) {
     return (await strictRedis(() => ioRedis.eval(
-      TRIAL_ATTEMPT, keys.length, ...keys,
-      ...THREE_POSTS_LIMITS.map((l) => l.limit), ...THREE_POSTS_LIMITS.map((l) => l.seconds)
+      TRIAL_ATTEMPT, limits.length, ...limits.map((l) => `${PREFIX}:${l.key}`),
+      ...limits.map((l) => l.limit), ...limits.map((l) => l.seconds)
     ))) === 1;
   }
 

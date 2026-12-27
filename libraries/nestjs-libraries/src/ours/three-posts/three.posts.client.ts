@@ -21,7 +21,7 @@ export const THREE_POSTS_STEPS = [
 // instructions, for one). Counted in the ceiling.
 export const API_EXTRA_TOKENS = 2_000;
 
-const CALL_MS = 90_000;
+export const CALL_MS = 150_000;
 
 type Client = Pick<Anthropic, 'beta'>;
 type StreamBody = Parameters<Anthropic['beta']['messages']['stream']>[0];
@@ -58,7 +58,19 @@ export const threePostsClient = (
         signal: AbortSignal.timeout(CALL_MS),
         fetchOptions: { redirect: 'error' },
       })
-      .finalMessage();
+      .finalMessage()
+      .catch(async (e) => {
+        // Cut off on the way: it may still be charged for and nobody says how
+        // much, so the most it can be is logged. An answer with a status (a
+        // wrong key, too busy) costs nothing.
+        if (!(e instanceof Anthropic.APIError && e.status)) {
+          await log(step.feature, {
+            provider: 'anthropic', model: THREE_POSTS_MODEL, inputTokens: step.bytes + API_EXTRA_TOKENS,
+            outputTokens: step.output, cacheReadTokens: 0, cacheWriteTokens: 0,
+          });
+        }
+        throw e;
+      });
     for (const usage of usagesFrom(message)) await log(step.feature, usage);
     // The answer didn't fit the format asked for. The SDK's types don't list
     // this reason yet.

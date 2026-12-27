@@ -18,7 +18,7 @@ import { CrawlError } from '../crawler/website.crawler';
 import { AnthropicCaptionChecker } from '../captions/checkers/anthropic.caption.checker';
 import { AnthropicCaptionWriter } from '../captions/writers/anthropic.caption.writer';
 import { AnthropicProfileExtractor } from '../profile/extractors/anthropic.profile.extractor';
-import { API_EXTRA_TOKENS, THREE_POSTS_MODEL, THREE_POSTS_STEPS, threePostsClient } from './three.posts.client';
+import { API_EXTRA_TOKENS, CALL_MS, THREE_POSTS_MODEL, THREE_POSTS_STEPS, threePostsClient } from './three.posts.client';
 import { ThreePostsRepository } from './three.posts.repository';
 import { AT_ONCE, THREE_POSTS_ORG, ThreePostsService } from './three.posts.service';
 
@@ -131,6 +131,20 @@ describe('what one preview can cost', () => {
     expect(log).toHaveBeenCalledOnce();
   });
 
+  it('logs the most a call can cost when it is cut off, and nothing when it is refused', async () => {
+    const log = vi.fn(async () => {});
+    const failing = (error: Error) => ({ beta: { messages: { stream: () => ({ finalMessage: async () => { throw error; } }) } } });
+    const { APIUserAbortError, RateLimitError } = await vi.importActual<typeof import('@anthropic-ai/sdk')>('@anthropic-ai/sdk');
+    await expect(threePostsClient(log, failing(new APIUserAbortError()) as any).beta.messages.stream(small).finalMessage()).rejects.toThrow();
+    const [read] = THREE_POSTS_STEPS;
+    expect(log.mock.calls).toEqual([[read.feature, expect.objectContaining({
+      model: THREE_POSTS_MODEL, inputTokens: read.bytes + API_EXTRA_TOKENS, outputTokens: read.output,
+    })]]);
+    const busy = new RateLimitError(429, undefined, 'busy', new Headers());
+    await expect(threePostsClient(log, failing(busy) as any).beta.messages.stream(small).finalMessage()).rejects.toThrow('busy');
+    expect(log).toHaveBeenCalledOnce();
+  });
+
   it('has room for the longest pages and the most facts we send', async () => {
     const text = 'We fit kitchens and bathrooms in Leeds, York and Harrogate.\n'.repeat(100);
     const pages = [1, 2, 3, 4].map((n) => ({
@@ -227,7 +241,7 @@ describe('a preview', () => {
       { claims: [NAME, BREAD, claim('location', 'Leeds', 'Example Bakery is a family bakery in Leeds.'), claim('services', 'Wedding cakes', 'We make wedding cakes.')] },
       { posts: [post(0, good, ['businessName.0', 'services.0']), post(1, 'Example Bakery has won five awards for its bread in Leeds.', ['businessName.0'])] },
       { results: [
-        { key: '0:facebook', verdict: 'pass', claims: [], text: '' },
+        { key: '0:facebook', verdict: 'pass', claims: [{ claim: 'in Leeds', factId: 'location.0' }], text: '' },
         { key: '1:facebook', verdict: 'drop', claims: [], text: '' },
       ] },
     ];
@@ -242,6 +256,8 @@ describe('a preview', () => {
     if (result.state !== 'ready') return;
     expect(result.posts.map((p) => p.text)).toEqual([good]);
     expect(result.posts[0].from).toContainEqual({ value: 'Sourdough bread', url: HOME, quote: 'We bake sourdough bread every morning.' });
+    // the writer didn't say so, the checker did
+    expect(result.posts[0].from.map((s) => s.value)).toEqual(['Example Bakery', 'Sourdough bread', 'Leeds']);
     // not on the website, so the writer never saw it
     expect(JSON.stringify(bodies[1])).not.toContain('Wedding cakes');
     expect(f.aiUsage.logCall.mock.calls.map((c: any[]) => c.slice(0, 2))).toEqual(
@@ -261,8 +277,25 @@ describe('a preview', () => {
         ? { claims: [NAME, BREAD] }
         : { posts: [{ day: 0, theme: 'Bread', captions: [{ platform: 'facebook', text: 'Example Bakery bakes sourdough bread.', factIds: ['businessName.0'] }] }] });
     } }) } } });
-    expect(await f.finished((await f.start({ check: 'yes' })).token)).toEqual({ state: 'failed', problem: 'failed' });
+    expect(await f.finished((await f.start({ check: 'yes' })).token)).toEqual({ state: 'failed', problem: 'failed', website: HOME });
     expect(calls).toBe(3);
+  });
+
+  it.each([
+    ['nothing', []],
+    ['about another post', [{ key: '1:facebook', verdict: 'pass', claims: [], text: '' }]],
+  ])('leaves out a post when the check says %s about it', async (_, results) => {
+    useAi();
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true, action: 'three-posts', hostname: 'app.example' }))));
+    const f = fixture();
+    const answers = [
+      { claims: [NAME, BREAD] },
+      { posts: [{ day: 0, theme: 'Bread', captions: [{ platform: 'facebook', text: 'Example Bakery customers love every loaf.', factIds: ['businessName.0'] }] }] },
+      { results },
+    ];
+    makeClient.mockReturnValue({ beta: { messages: { stream: () => ({ finalMessage: async () => answer(answers.shift()) }) } } });
+    expect(await f.finished((await f.start({ check: 'yes' })).token)).toMatchObject({ state: 'failed', problem: 'thin' });
+    expect(answers).toEqual([]);
   });
 
   it.each([
@@ -271,21 +304,24 @@ describe('a preview', () => {
     ['failed', new Error('something else')],
   ])('says %s when the website could not be read, and uses none of the allowance', async (problem, error) => {
     const f = fixture({ crawl: async () => { throw error; } });
-    expect(await f.finished((await f.start()).token)).toEqual({ state: 'failed', problem });
+    expect(await f.finished((await f.start()).token)).toEqual({ state: 'failed', problem, website: HOME });
     expect(f.plans.claim).not.toHaveBeenCalled();
   });
 
   it('writes nothing from a website that says too little', async () => {
     const f = fixture({ crawl: async () => ({ pages: [{ url: HOME, title: '', text: 'Coming soon' }], skipped: [] }) });
-    expect(await f.finished((await f.start()).token)).toEqual({ state: 'failed', problem: 'thin' });
+    expect(await f.finished((await f.start()).token)).toEqual({ state: 'failed', problem: 'thin', website: HOME });
   });
 
   it('reads as failed once it can no longer finish', async () => {
     const f = fixture({ crawl: () => new Promise(() => {}) });
     const { token } = await f.start();
     expect(await f.service.status(token)).toEqual({ state: 'reading' });
-    f.rows[0].createdAt = new Date(Date.now() - 7 * 60_000);
-    expect(await f.service.status(token)).toEqual({ state: 'failed', problem: 'failed' });
+    // not before reading and all three calls have had their time
+    f.rows[0].createdAt = new Date(Date.now() - 25_000 - 3 * CALL_MS);
+    expect(await f.service.status(token)).toEqual({ state: 'reading' });
+    f.rows[0].createdAt = new Date(Date.now() - 10 * 60_000);
+    expect(await f.service.status(token)).toEqual({ state: 'failed', problem: 'failed', website: HOME });
   });
 });
 
@@ -315,7 +351,7 @@ describe('its limits', () => {
     expect(f.crawler.crawl).not.toHaveBeenCalled();
     // two arrive together for the last one of the month
     const g = fixture({ claims: [true, false] });
-    expect(await g.finished((await g.start()).token)).toEqual({ state: 'failed', problem: 'full' });
+    expect(await g.finished((await g.start()).token)).toEqual({ state: 'failed', problem: 'full', website: HOME });
   });
 
   it(`writes for ${AT_ONCE} at once, and makes room again`, async () => {
@@ -342,14 +378,19 @@ describe('its limits', () => {
     vi.stubGlobal('fetch', fetch);
     expect(await status(f.start())).toBe(403);
     expect(fetch).not.toHaveBeenCalled();
+    // only the network's own count: a script can't use up what others share
+    const counted = () => redis.eval.mock.calls.map((c) => c.slice(2, 2 + c[1]).map((k: string) => k.split(':')[3]));
+    expect(counted()).toEqual([['network']]);
     for (const no of [{ ...yes, success: false }, { ...yes, action: 'other' }, { ...yes, hostname: 'elsewhere.example' }, null]) {
       fetch.mockResolvedValueOnce(new Response(JSON.stringify(no)));
       expect(await status(f.start({ check: 'x' }))).toBe(403);
     }
     fetch.mockRejectedValueOnce(new Error('down'));
     expect(await status(f.start({ check: 'x' }))).toBe(403);
+    expect(counted().flat()).not.toContain('all');
     fetch.mockResolvedValueOnce(new Response(JSON.stringify(yes)));
     expect(await status(f.start({ check: 'x' }))).toBe(200);
+    expect(counted().at(-1)).toEqual(['website', 'all']);
     const [url, options] = fetch.mock.calls.at(-1)!;
     expect(url).toBe('https://challenges.cloudflare.com/turnstile/v0/siteverify');
     // the visitor's address isn't passed on
