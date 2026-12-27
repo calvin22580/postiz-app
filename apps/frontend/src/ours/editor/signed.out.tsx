@@ -120,11 +120,21 @@ const signIn = () => {
 // owner stays with their text: the request's caller gets the 401 and says the
 // save failed. False when they chose "Sign in again": we go to sign-in and
 // the caller waits, as upstream's other redirects do.
-export function afterSignedOut(response: Response, open: Inform) {
-  if (response.status !== 401) return Promise.resolve(undefined);
+// Someone removed from the only business they were in gets a page that says so
+// (refuseOutsideBusiness, the libraries' ours/team/team.membership.ts), or
+// reads it on the sign-in form after copying their text. Requests that follow
+// are answered as merely signed out, and mustn't send them elsewhere.
+let outside = false;
+export async function afterSignedOut(response: Response, open: Inform) {
+  if (response.status !== 401) return undefined;
   if (asking) return asking;
   const text = unsavedText(useLaunchStore.getState());
-  if (!text || !canAsk()) return Promise.resolve(undefined);
+  if (!text || !canAsk()) {
+    outside ||= !!(await response.clone().json().catch(() => ({}))).noBusiness;
+    if (!outside) return undefined;
+    window.location.href = '/no-business.html';
+    return false;
+  }
   asking = open({
     title: 'You’ve been signed out',
     description: <SignedOutText text={text} />,

@@ -29,7 +29,7 @@ afterEach(() => {
   useLaunchStore.getState().reset();
 });
 
-const unauthorised = { status: 401 } as Response;
+const unauthorised = new Response(null, { status: 401 });
 const signInUrl = '/auth/login?returnUrl=' + encodeURIComponent('https://app.test/launches?week=51');
 
 describe('unsavedText', () => {
@@ -149,5 +149,14 @@ describe('afterSignedOut', () => {
     await afterSignedOut(unauthorised, () => Promise.resolve(true));
     expect(setItem).not.toHaveBeenCalled();
     setItem.mockRestore();
+  });
+
+  it('tells someone in no business so, and lets no later request send them elsewhere', async () => {
+    const open = vi.fn();
+    expect(await afterSignedOut(Response.json({ noBusiness: true }, { status: 401 }), open)).toBe(false);
+    expect(location.href).toBe('/no-business.html');
+    expect(await afterSignedOut(unauthorised, open)).toBe(false);
+    expect(location.href).toBe('/no-business.html');
+    expect(open).not.toHaveBeenCalled();
   });
 });
