@@ -12,6 +12,7 @@ import { SCHEDULER_STANDARD } from './scheduler.plans';
 import { autumnMode } from './plans.config';
 import { asOneStep } from '../publishing/post.send'; // OURS (2026-12-22): the check and the change together
 import { autumnPlan, autumnStopped } from './autumn/access';
+import { assertSignedOff } from '../sign-off/sign.off'; // OURS (2026-12-27): nothing the owner still has to approve
 
 type Tx = Prisma.TransactionClient;
 type Store = Pick<PrismaClient, 'oursPlanSubscription' | '$transaction'>;
@@ -109,7 +110,12 @@ type Schedule = { state: string; body: Post; inter?: number } | { id: string };
 export function standardSchedule<T>(
   db: Store, tx: Tx | undefined, organizationId: string, edit: Schedule, write: (client?: Tx) => Promise<T>
 ) {
-  return guarded(db, tx, organizationId, write, async client => {
+  // OURS (2026-12-27): a save has its own check (prepareCalendarWrite)
+  const checked = 'id' in edit ? async (client?: Tx) => {
+    await assertSignedOff((client ?? db) as Tx, organizationId, edit.id);
+    return write(client);
+  } : write;
+  return guarded(db, tx, organizationId, checked, async client => {
     // Match CalendarPlanGuard: a queued root can move dates. An edit
     // cannot promote a reply, add a part, change channel or start a repeat.
     if ('id' in edit) {

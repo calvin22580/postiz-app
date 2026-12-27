@@ -15,6 +15,7 @@ import { keyboardButton, keyboardChoice, keyboardPressed } from '@gitroom/fronte
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone channel settings sheet takes focus and closes on Escape
 import { useOursLeaveGuard } from '@gitroom/frontend/ours/editor/leave.guard'; // OURS (2026-12-23): Back and reload ask before a post is lost
 import { FailedPostNotice } from '@gitroom/frontend/ours/calendar/failed.post.notice'; // OURS (2026-12-23): the reason a post failed, in its editor
+import { SignOffNotice, useSignOffEditor } from '@gitroom/frontend/ours/sign-off/sign.off.marks'; // OURS (2026-12-27): posts the owner checks first
 import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
 import { useComposerChannelLabel } from '@gitroom/frontend/ours/channels/composer.channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
@@ -151,6 +152,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   );
   const oursSettingsSheet = useOursPhoneSheetProps(showSettings, current === 'global' ? t('settings', 'Settings') : `${integrations.find((p) => p.id === current)?.name} ${t('channel_settings', 'Settings')}`, () => setShowSettings(false)); // OURS (2026-12-21): the phone channel settings sheet's props, following the screen size
   useOursLeaveGuard({ off: !!dummy, saved: !!existingData.integration || !!addEditSets }); // OURS (2026-12-23): Back closes what is on top, asking first for the editor; a reload asks too
+  const signOff = useSignOffEditor(); // OURS (2026-12-27): whether this person's posts wait for the owner's yes
   const channelLabel = useComposerChannelLabel(); // OURS (2026-12-21): warnings name channels as the channel picker does (QA R09-001)
   // the other channels of an existing post show and move only their own date
   const channelDate = channelDates[current];
@@ -928,9 +930,9 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         if (!addEditSets) {
           mutate();
           toaster.show(
-            !existingData.integration
+            signOff.saved(type, !existingData.integration // OURS (2026-12-27): says it went to the owner
               ? t('added_successfully', 'Added successfully')
-              : t('updated_successfully', 'Updated successfully')
+              : t('updated_successfully', 'Updated successfully'))
           );
         }
         if (customClose) {
@@ -959,6 +961,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       dummy,
       shortlinkPreferenceData,
       stripLinks,
+      signOff, // OURS (2026-12-27)
       channelLabel, // OURS (2026-12-21): the warnings' channel labels (QA R09-001)
     ]
   );
@@ -980,11 +983,11 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       ]
     : [
         {
-          label: scheduleLabel,
+          label: signOff.label(scheduleLabel), // OURS (2026-12-27): "Send for approval"
           variant: 'primary',
           onClick: schedule('schedule'),
         },
-        ...(!dummy
+        ...(!dummy && !signOff.waits // OURS (2026-12-27): nothing goes out before the owner's yes
           ? [
               {
                 label: t('post_now', 'Post Now'),
@@ -1062,6 +1065,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           />
         </MobileTopBar>
         {calendar.notice} {/* OURS (2026-12-15): keep recovery visible beside the editor */}
+        <SignOffNotice /> {/* OURS (2026-12-27): waiting for the owner's yes, and the notes on it */}
         <FailedPostNotice /> {/* OURS (2026-12-23): why this post failed, where a phone can read it */}
         <div className="flex-1 flex mobile:contents">
           <div
@@ -1337,9 +1341,9 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                   >
                     {selectedIntegrations.length === 0
                       ? t('check_circles_above', 'Check the circles above')
-                      : scheduleLabel}
+                      : signOff.label(scheduleLabel) /* OURS (2026-12-27): "Send for approval" */}
                   </div>
-                  {!dummy && (
+                  {!dummy && !signOff.waits && ( // OURS (2026-12-27): no Post now before the owner's yes
                     <div
                       onClick={(e) => {
                         e.stopPropagation();
@@ -1357,7 +1361,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                   )}
                 </button>
 
-                {!dummy && (
+                {!dummy && !signOff.waits && ( // OURS (2026-12-27): no Post now before the owner's yes
                   <button
                     onClick={schedule('now')}
                     disabled={

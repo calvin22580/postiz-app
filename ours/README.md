@@ -324,6 +324,12 @@ Whatever the setting says, a disabled member gets no emails from the business.
 Tests: `team.invite.*.spec.ts` beside the code (`team.invite.db.spec.ts` needs
 `OURS_PLAN_TEST_DATABASE_URL`), and `apps/frontend/src/ours/team/*.spec.ts`.
 
+## The owner's sign-off (off by default)
+
+`OURS_SIGN_OFF=true` lets the owner choose whose posts wait for their yes before
+they go out. The rules, and what a new way of scheduling posts has to do:
+`ours/docs/owner-sign-off.md`.
+
 ## Assistant registration limits
 
 AI assistants such as Claude and ChatGPT connect through upstream's public

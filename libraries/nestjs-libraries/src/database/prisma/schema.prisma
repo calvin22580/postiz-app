@@ -3137,3 +3137,61 @@ model OursInvitedAccount {
   @@index([leftAt])
   @@map("ours_invited_account")
 }
+
+// OURS (2026-12-27): the owner's sign-off for a team member's posts
+// (ours/sign-off, off unless OURS_SIGN_OFF=true). One row for each person whose
+// posts wait for the owner's yes.
+model OursSignOffMember {
+  id             String   @id @default(uuid())
+  organizationId String
+  userId         String
+  createdAt      DateTime @default(now())
+
+  @@unique([organizationId, userId])
+  @@map("ours_sign_off_member")
+}
+
+enum OursSignOffStatus {
+  WAITING
+  CHANGES
+  APPROVED
+}
+
+// OURS (2026-12-27): what became of a post someone sent to the owner. The post
+// itself stays a draft until the owner's yes, which is what keeps it from
+// going out. One row per main post; sending it again uses the same row.
+model OursSignOffRequest {
+  id             String            @id @default(uuid())
+  organizationId String
+  postId         String            @unique
+  askedBy        String
+  status         OursSignOffStatus @default(WAITING)
+  // asked with Post now: it goes out as soon as it is approved
+  asap           Boolean           @default(false)
+  askedAt        DateTime          @default(now())
+  // when the owner was emailed about it, and reminded that it is due soon
+  toldAt         DateTime?
+  remindedAt     DateTime?
+  decidedBy      String?
+  decidedAt      DateTime?
+
+  @@index([organizationId, status])
+  @@index([status, toldAt])
+  @@map("ours_sign_off_request")
+}
+
+// OURS (2026-12-27): the notes the owner and the writer leave each other about
+// a post. toldAt is when the other person was emailed.
+model OursSignOffNote {
+  id             String    @id @default(uuid())
+  organizationId String
+  postId         String
+  userId         String
+  text           String
+  createdAt      DateTime  @default(now())
+  toldAt         DateTime?
+
+  @@index([organizationId, postId])
+  @@index([toldAt])
+  @@map("ours_sign_off_note")
+}

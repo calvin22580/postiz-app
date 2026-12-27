@@ -90,6 +90,7 @@ import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.
 import { RejectReason } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
+import { GUARDED_ROUTE, writes } from '@gitroom/nestjs-libraries/ours/sign-off/sign.off';
 import { isPhotoEditingEnabled, MADE_WITH_AI_SETTING } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 
 dayjs.extend(utc);
@@ -761,6 +762,9 @@ export class CaptionService {
           (validation?.tooLong ? 'it is too long for this channel' : '');
         throw new Error(`post validation failed: ${refused || validation?.errors}`);
       }
+      // OURS (2026-12-27): someone whose own posts wait for the owner's yes
+      // can't reach this route (apps/backend/src/ours/sign.off.guard.ts)
+      for (const post of body.posts) writes(post, GUARDED_ROUTE);
       // OURS (2026-12-17): roll back if rendering outlives the paid period.
       const [created] = ticket.period === null || ticket.standardReservation
         ? await this._postsService.createPost(orgId, body, CreationMethod.WEB, false, async (_, write) => {

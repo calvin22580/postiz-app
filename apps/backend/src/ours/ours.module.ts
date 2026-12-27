@@ -36,6 +36,10 @@ import { TeamRolesGuard } from '@gitroom/backend/ours/team.roles.guard';
 import { JoinTeamController, TeamInvitesController } from '@gitroom/backend/ours/team.invite.controller';
 import { TeamInviteService } from '@gitroom/nestjs-libraries/ours/team/team.invite.service';
 import { TeamInviteRepository } from '@gitroom/nestjs-libraries/ours/team/team.invite.repository';
+import { SignOffGuard } from '@gitroom/backend/ours/sign.off.guard';
+import { SignOffController } from '@gitroom/backend/ours/sign.off.controller';
+import { SignOffService } from '@gitroom/nestjs-libraries/ours/sign-off/sign.off.service';
+import { SignOffRepository } from '@gitroom/nestjs-libraries/ours/sign-off/sign.off.repository';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
@@ -102,6 +106,7 @@ const authenticatedController = [
   FirstWeekController,
   PhotosController,
   TeamInvitesController,
+  SignOffController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
@@ -179,6 +184,9 @@ const publicController = [
     // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
     TeamInviteService,
     TeamInviteRepository,
+    // The owner's yes before a team member's post goes out. Off unless OURS_SIGN_OFF=true
+    SignOffService,
+    SignOffRepository,
     HealthService,
     HealthRepository,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"
@@ -220,6 +228,12 @@ const publicController = [
     {
       provide: APP_GUARD,
       useClass: TeamRolesGuard,
+    },
+    // OURS (2026-12-27): someone whose posts wait for the owner's yes can't
+    // publish another way (ours/sign-off)
+    {
+      provide: APP_GUARD,
+      useClass: SignOffGuard,
     },
     // Pre-launch: erase the data upstream only marks as deleted, straight
     // after an account is deleted or a channel disconnected

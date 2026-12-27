@@ -8,6 +8,7 @@ import type { CalendarSession } from '../plans/calendar.editor';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 
 import { asOneStep, refuseWhileSending } from './post.send'; // OURS (2026-12-22): the owner's changes wait for a send in progress
+import { holdForSignOff } from '../sign-off/sign.off'; // OURS (2026-12-27): a post waiting for the owner's yes stays a draft
 import { activePage, conflict, lockGrant, pageChecks, requireValidity, type PageChecks, type PageStore } from './facebook.authority';
 
 type Store = PageStore;
@@ -143,7 +144,22 @@ export async function cancelIntent(db: IntentStore, organizationId: string, post
   });
 }
 
+// OURS (2026-12-27): every save of a post passes both checks, and what each of
+// them has to do once it is saved.
 export async function prepareCalendarWrite(
+  store: Store, tx: Prisma.TransactionClient | undefined, organizationId: string,
+  body: Edit, creationMethod: string, keepGroup: boolean, state: string
+) {
+  const signedOff = await holdForSignOff((tx ?? store) as Prisma.TransactionClient, organizationId, body, state);
+  const bind = await preparePageWrite(store, tx, organizationId, body, creationMethod, keepGroup, state);
+  if (!signedOff) return bind;
+  return async (root: Post) => {
+    await bind?.(root);
+    await signedOff(root);
+  };
+}
+
+async function preparePageWrite(
   store: Store, tx: Prisma.TransactionClient | undefined, organizationId: string,
   body: Edit, creationMethod: string, keepGroup: boolean, state: string
 ) {
