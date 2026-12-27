@@ -32,7 +32,7 @@ const channel = ({ name, platform }: ChannelLabel) =>
   escapeHtml(short(name) ? `“${short(name)}” (${short(platform)})` : short(platform));
 
 const wasntYou = (first: string) =>
-  `<p><strong>If this wasn’t you</strong>, ${first} ${link('/help-account-access.html', 'If you think someone got into your account')} has the steps.</p>`;
+  `<p><strong>If this wasn’t you</strong>, ${first} Then ${link('/help-account-access.html', 'follow the rest of these steps')}.</p>`;
 const reset = () => `${link('/auth/forgot', 'reset your password')} now.`;
 
 export const passwordChangedEmail = (at: Date, assistants: number): AccountEmail => ({
