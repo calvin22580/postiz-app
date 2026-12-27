@@ -50,7 +50,7 @@ class SaveTest {
 
     @Test fun `sends what the server expects`() {
         val (_, result) = press(saver(yes(shop, other)), draft(shop, other))
-        assertEquals(Saved.Yes, result)
+        assertEquals(Saved.Yes(), result)
         val body = sent.single()
         assertEquals("schedule", body.text("type"))
         assertEquals("2026-12-27T11:00:00", body.text("date"))
@@ -70,8 +70,20 @@ class SaveTest {
         val restored = json.decodeFromString(Draft.serializer(), json.encodeToString(Draft.serializer(), unsure))
         // the owner's press can come as "Schedule" or "Try again", and after new words
         val (_, second) = press(saver(answer(409, """{"calendarAlreadySaved":true,"savedIntegrationIds":["$shop"]}""")), restored.copy(text = "Other words"))
-        assertEquals(Saved.Yes, second)
+        assertEquals(Saved.Yes(null), second)
         assertEquals(sent[0], sent[1])
+    }
+
+    @Test fun `never says scheduled while the owner has to say yes`() {
+        val (_, result) = press(saver(answer(201, """[{"postId":"1","integration":"$shop"},{"postId":"2","integration":"$other","waiting":true}]""")), draft(shop, other))
+        assertEquals(Saved.Yes(waiting = true), result)
+        val zone = java.time.ZoneId.of("Europe/London")
+        for (kind in listOf(SaveAs.SCHEDULE, SaveAs.NOW)) {
+            assertEquals("Saved. It goes out once your business's owner says yes.", Words.saved(kind, true, now, now, zone))
+            assertEquals("It was saved. You'll find it in Queue.", Words.saved(kind, null, now, now, zone))
+        }
+        assertTrue(Words.saved(SaveAs.SCHEDULE, false, now, now, zone).startsWith("Scheduled"))
+        assertEquals("Saved as a draft", Words.saved(SaveAs.DRAFT, null, now, now, zone))
     }
 
     @Test fun `a time that has gone by is never sent, not even again`() {
@@ -95,7 +107,7 @@ class SaveTest {
     @Test fun `only the channels that weren't saved are sent again`() {
         val (unsure, _) = press(saver(null), draft(shop, other))
         val (_, result) = again(saver(answer(409, """{"calendarAlreadySaved":true,"savedIntegrationIds":["$shop"]}"""), yes(other)), unsure)
-        assertEquals(Saved.Yes, result)
+        assertEquals(Saved.Yes(), result)
         assertEquals(listOf(ids(sent[0])[1]), ids(sent[2]))
         assertEquals(listOf(other), kept.last().channels)
     }
@@ -120,7 +132,7 @@ class SaveTest {
         assertEquals(Saved.No(null, changed = true), one(answer(409, """{"calendarStale":true}""")))
         assertTrue(two(answer(409, """{"calendarStale":true}""")) is Saved.Unsure)
         assertEquals(Saved.No(null, changed = true), two(answer(409, """{"calendarStale":true,"calendarRefused":true}""")))
-        assertEquals(Saved.Yes, one(answer(409, """{"calendarAlreadySaved":true}""")))
+        assertEquals(Saved.Yes(null), one(answer(409, """{"calendarAlreadySaved":true}""")))
         assertTrue(two(answer(409, """{"calendarAlreadySaved":true}""")) is Saved.Unsure)
         assertTrue(one(answer(409, """{"calendarAlreadySaved":true,"savedIntegrationIds":["someone-else"]}""")) is Saved.Unsure)
         // too few receipts, or none

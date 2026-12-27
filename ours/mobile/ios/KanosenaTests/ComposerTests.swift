@@ -151,8 +151,20 @@ struct ComposerTests {
         try store.keep(draft)
         let composer = try #require(model.composer(for: draft))
         await composer.tryAgain()
-        #expect(composer.done == .saved(.schedule, draft.date) && store.all(business: "b").isEmpty)
-        #expect(model.toast != nil)
+        #expect(composer.done == .savedBefore && store.all(business: "b").isEmpty)
+        #expect(model.toast?.text == "It was saved. You’ll find it in Queue.")
+    }
+
+    @Test func neverSaysScheduledWhileTheOwnerHasToSayYes() async throws {
+        for kind in [SaveKind.schedule, .now] {
+            let (model, store) = await model(PretendServer(201, #"[{"postId":"1","integration":"a","waiting":true}]"#))
+            let draft = unsure(kind, .now.addingTimeInterval(3600))
+            try store.keep(draft)
+            let composer = try #require(model.composer(for: draft))
+            await composer.tryAgain()
+            #expect(composer.done == .waiting && store.all(business: "b").isEmpty)
+            #expect(model.toast?.text == "Saved. It goes out once your business’s owner says yes.")
+        }
     }
 
     @Test func pressedAgainOnASlowLineItIsStillOnePost() async throws {

@@ -148,7 +148,7 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
                         wrong = null
                         model.save(same, SaveAs.SCHEDULE) { result ->
                             when (result) {
-                                Saved.Yes -> onGone()
+                                is Saved.Yes -> onGone()
                                 is Saved.No -> if (result.changed) again++ else wrong = result.reason ?: Words.NOT_SAVED
                                 is Saved.Unsure -> onGone()
                             }

@@ -2,8 +2,10 @@ import Foundation
 
 /// How a save ended, in the only three ways there are.
 enum Saved: Equatable, Sendable {
-    /// Every channel's post is on the server. The draft can go.
-    case yes
+    /// Every channel's post is on the server. The draft can go. `waiting` is
+    /// for the business's owner to say yes first, and nil when the server only
+    /// told us that an earlier press had worked.
+    case yes(waiting: Bool? = false)
     /// Nothing was saved. The draft can be changed and saved again.
     case no(Refusal)
     /// It may have worked. Only the very same save may be sent again.
@@ -52,7 +54,7 @@ struct Saver: Sendable {
             case .partly(let done):
                 // these had worked: only the others are still to be saved, as they were
                 let left = tried.channels.filter { !done.contains($0) }
-                if left.isEmpty { return (draft, .yes) }
+                if left.isEmpty { return (draft, .yes(waiting: nil)) }
                 draft.channels = left
                 draft.unsure = tried.only(left)
                 first = false
@@ -69,7 +71,7 @@ struct Saver: Sendable {
 
     enum Verdict: Equatable { case settled(Saved), partly([String]) }
 
-    private struct Receipt: Decodable { let postId: String?, integration: String? }
+    private struct Receipt: Decodable { let postId: String?, integration: String?, waiting: Bool? }
     private struct Told: Decodable {
         let calendarAlreadySaved, calendarStale, calendarRefused: Bool?
         let savedIntegrationIds: [String]?
@@ -87,12 +89,12 @@ struct Saver: Sendable {
             let complete = receipts.count == attempt.channels.count && Set(posts).count == receipts.count
                 && Set(receipts.compactMap(\.integration)) == Set(attempt.channels)
                 && (original.map(posts.contains) ?? true)
-            return .settled(complete ? .yes : .unsure)
+            return .settled(complete ? .yes(waiting: receipts.contains { $0.waiting == true }) : .unsure)
         }
         let told = try? JSONDecoder().decode(Told.self, from: answer.data)
         let refused = told?.calendarRefused == true
         if answer.status == 409, told?.calendarAlreadySaved == true {
-            guard let ids = told?.savedIntegrationIds else { return .settled(single ? .yes : .unsure) }
+            guard let ids = told?.savedIntegrationIds else { return .settled(single ? .yes(waiting: nil) : .unsure) }
             let known = !ids.isEmpty && Set(ids).count == ids.count && Set(ids).isSubset(of: attempt.channels)
             return known ? .partly(ids) : .settled(.unsure)
         }

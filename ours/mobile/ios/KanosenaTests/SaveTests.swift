@@ -11,19 +11,22 @@ struct SaveTests {
     }
 
     @Test func aSuccessNamesEveryChannelOnce() {
-        #expect(judge(201, #"[{"postId":"1","integration":"a"}]"#, one) == .settled(.yes))
-        #expect(judge(201, #"[{"postId":"1","integration":"a"},{"postId":"2","integration":"b"}]"#, two) == .settled(.yes))
+        #expect(judge(201, #"[{"postId":"1","integration":"a"}]"#, one) == .settled(.yes()))
+        #expect(judge(201, #"[{"postId":"1","integration":"a"},{"postId":"2","integration":"b"}]"#, two) == .settled(.yes()))
         for body in [#"[{"postId":"1","integration":"a"}]"#, #"[{"postId":"1","integration":"a"},{"postId":"1","integration":"b"}]"#,
                      #"[{"postId":"1","integration":"a"},{"postId":"2","integration":"a"}]"#, "[]", "", "{}"] {
             #expect(judge(201, body, two) == .settled(.unsure))
         }
         // a changed post keeps its own id
-        #expect(judge(201, #"[{"postId":"1","integration":"a"}]"#, one, original: "1") == .settled(.yes))
+        #expect(judge(201, #"[{"postId":"1","integration":"a"}]"#, one, original: "1") == .settled(.yes()))
+        // for the business's owner to say yes to
+        #expect(judge(201, #"[{"postId":"1","integration":"a","waiting":true}]"#, one) == .settled(.yes(waiting: true)))
+        #expect(judge(201, #"[{"postId":"1","integration":"a"},{"postId":"2","integration":"b","waiting":true}]"#, two) == .settled(.yes(waiting: true)))
         #expect(judge(201, #"[{"postId":"9","integration":"a"}]"#, one, original: "1") == .settled(.unsure))
     }
 
     @Test(arguments: [true, false]) func whatTheServerSaysForSure(first: Bool) {
-        #expect(judge(409, #"{"calendarAlreadySaved":true}"#, one, first: first) == .settled(.yes))
+        #expect(judge(409, #"{"calendarAlreadySaved":true}"#, one, first: first) == .settled(.yes(waiting: nil)))
         #expect(judge(409, #"{"calendarAlreadySaved":true}"#, two, first: first) == .settled(.unsure))
         #expect(judge(409, #"{"calendarAlreadySaved":true,"savedIntegrationIds":["b"]}"#, two, first: first) == .partly(["b"]))
         #expect(judge(409, #"{"calendarAlreadySaved":true,"savedIntegrationIds":["other"]}"#, two, first: first) == .settled(.unsure))
@@ -85,7 +88,7 @@ struct SaveTests {
         // the app may have been closed in between
         let read = try JSONDecoder().decode(Draft.self, from: JSONEncoder().encode(kept))
         let (_, second) = try await play.saver.again(read)
-        #expect(second == .yes)
+        #expect(second == .yes(waiting: nil))
         #expect(play.sent.withLock { $0[0] == $0[1] })
         let id = try #require(play.posts(0).first?["calendarSaveId"]?.string)
         #expect(UUID(uuidString: id) != nil && id == id.lowercased())
@@ -95,7 +98,7 @@ struct SaveTests {
         let play = Play([nil, answer(409, #"{"calendarAlreadySaved":true,"savedIntegrationIds":["a"]}"#), answer(201, #"[{"postId":"2","integration":"b"}]"#)])
         let (kept, _) = try await play.saver.save(draft(["a", "b"]), as: .schedule, known: [], overview: nil)
         let (_, saved) = try await play.saver.again(kept)
-        #expect(saved == .yes)
+        #expect(saved == .yes())
         #expect(try play.posts(2) == [play.posts(0)[1]])
     }
 
@@ -104,7 +107,7 @@ struct SaveTests {
         let (kept, first) = try await play.saver.save(draft(["a"]), as: .schedule, known: [], overview: nil)
         #expect(first == .no(.reason("M")) && kept.unsure == nil && play.kept.withLock { $0.last?.unsure == nil })
         let (_, second) = try await play.saver.save(kept, as: .schedule, known: [], overview: nil)
-        #expect(second == .yes)
+        #expect(second == .yes())
         #expect(try play.posts(0)[0]["calendarSaveId"] != play.posts(1)[0]["calendarSaveId"])
     }
 

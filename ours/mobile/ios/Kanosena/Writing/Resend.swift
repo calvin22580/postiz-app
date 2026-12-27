@@ -8,6 +8,8 @@ extension AppModel {
         case .saved(.now, _): say(String(localized: "On its way"))
         case .saved(.update, _): say(String(localized: "Changes saved"))
         case .saved(.schedule, let date): say(date.map { String(localized: "Scheduled for \(When().near($0))") } ?? String(localized: "Scheduled"))
+        case .waiting: say(String(localized: "Saved. It goes out once your business’s owner says yes."))
+        case .savedBefore: say(String(localized: "It was saved. You’ll find it in Queue."))
         case .leave: break
         }
     }

@@ -170,6 +170,8 @@ class ApiTest {
         )
         next(409, """{"calendarStale":true,"message":"x"}""")
         assertFailsWith<Problem.Changed> { api.move(post, Instant.now()) }
+        next(403, """{"calendarRefused":true,"message":"Open the post and send it again, so the owner can say yes."}""")
+        assertEquals("Open the post and send it again, so the owner can say yes.", assertFailsWith<Problem.Told> { api.move(post, Instant.now()) }.message)
         Unit
     }
 

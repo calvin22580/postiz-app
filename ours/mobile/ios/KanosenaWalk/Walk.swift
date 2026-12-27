@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 
 /// Walks through every screen as the example shop (ours/mobile/seed.mjs) on a
@@ -42,7 +43,7 @@ final class Walk: XCTestCase {
         picture("calendar", look)
         tab("Results")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Facebook'")).firstMatch.tap()
-        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Viewers'")).firstMatch.waitForExistence(timeout: 8))
+        XCTAssert(find(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Viewers'")).firstMatch))
         picture("results", look)
         tab("Queue")
         app.buttons["Scheduled"].tap()
@@ -297,6 +298,107 @@ final class Walk: XCTestCase {
         signIn()
     }
 
+    // MARK: How each post did
+
+    func testResults() throws { try results("light", ["-appearance", "light"]) }
+    func testResultsDark() throws { try results("dark", ["-appearance", "dark"]) }
+    func testResultsLargestText() throws { try results("large", ["-appearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]) }
+
+    /// On a server with OURS_POST_RESULTS=true.
+    private func results(_ look: String, _ arguments: [String]) throws {
+        open(arguments)
+        tab("Results")
+        XCTAssert(app.buttons["All channels"].waitForExistence(timeout: 8))
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Views. Each platform'")).firstMatch.waitForExistence(timeout: 8))
+        picture("results-all", look)
+        let sort = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Sorted by'")).firstMatch
+        XCTAssert(find(sort))
+        picture("results-posts", look)
+        sort.tap()
+        XCTAssert(app.buttons["Newest first"].waitForExistence(timeout: 5))
+        picture("results-sort", look)
+        app.buttons["Newest first"].tap()
+        XCTAssert(app.buttons["Sorted by: Newest first"].waitForExistence(timeout: 8))
+        let post = app.buttons.matching(NSPredicate(format: "label CONTAINS 'likes'")).firstMatch
+        XCTAssert(find(post))
+        picture("results-newest", look)
+        post.tap()
+        XCTAssert(app.navigationBars.buttons.firstMatch.waitForExistence(timeout: 8))
+        picture("results-post", look)
+        app.navigationBars.buttons.firstMatch.tap()
+        for _ in 0..<12 where !app.buttons["All channels"].isHittable { app.swipeDown() }
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Facebook'")).firstMatch.tap()
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES '[0-9,]+ views.*'")).firstMatch.waitForExistence(timeout: 8))
+        picture("results-channel", look)
+        XCTAssert(find(app.staticTexts["The channel over time"]))
+        app.swipeUp(velocity: .slow)
+        picture("results-over-time", look)
+    }
+
+    // MARK: Two-step sign-in
+
+    func testCode() throws { try code("light", ["-appearance", "light"]) }
+    func testCodeDark() throws { try code("dark", ["-appearance", "dark"]) }
+    func testCodeLargestText() throws { try code("large", ["-appearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]) }
+
+    /// The example plumber with two-step login on: TEST_RUNNER_SECRET is the
+    /// app's secret, TEST_RUNNER_RECOVERY a code that wasn't used yet.
+    private func code(_ look: String, _ arguments: [String]) throws {
+        let secret = try XCTUnwrap(ProcessInfo.processInfo.environment["SECRET"]), recovery = try XCTUnwrap(ProcessInfo.processInfo.environment["RECOVERY"])
+        email = "plumber@example.test"
+        app = XCUIApplication()
+        app.launchArguments = arguments
+        app.launchEnvironment["TZ"] = "Europe/London"
+        app.launch()
+        if app.tabBars.firstMatch.waitForExistence(timeout: 5) { signOut() }
+        enter()
+        let field = app.textFields["Code"]
+        XCTAssert(field.waitForExistence(timeout: 10))
+        picture("code", look)
+        // six digits go by themselves, and a wrong code leaves an empty field
+        field.typeText("000000")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'code' AND label CONTAINS[c] 'right' OR label CONTAINS[c] 'wrong' OR label CONTAINS[c] 'didn’t work'")).firstMatch.waitForExistence(timeout: 10))
+        picture("code-wrong", look)
+        XCTAssertNotEqual(field.value as? String, "000000")
+        app.swipeUp()
+        app.buttons["Use a recovery code"].tap()
+        let other = app.textFields["Recovery code"]
+        XCTAssert(other.waitForExistence(timeout: 5))
+        picture("code-recovery", look)
+        other.typeText(recovery.lowercased().replacing("-", with: " "))
+        XCTAssertFalse(app.tabBars.firstMatch.waitForExistence(timeout: 2))
+        other.typeText("\n")
+        XCTAssert(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+        signOut()
+        enter()
+        XCTAssert(field.waitForExistence(timeout: 10))
+        // closed in between: from the password again
+        app.terminate()
+        app.launch()
+        XCTAssert(app.secureTextFields.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(field.exists)
+        enter()
+        XCTAssert(field.waitForExistence(timeout: 10))
+        // not one that is about to end
+        let left = 30 - Date.now.timeIntervalSince1970.truncatingRemainder(dividingBy: 30)
+        if left < 5 { Thread.sleep(forTimeInterval: left + 1) }
+        field.typeText(Self.code(secret))
+        XCTAssert(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+        picture("code-in", look)
+    }
+
+    /// What an authenticator app shows now (RFC 6238).
+    private static func code(_ secret: String) -> String {
+        var bits = "", bytes = Data()
+        for letter in secret { if let place = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".firstIndex(of: letter) { let value = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".distance(from: "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".startIndex, to: place); let text = String(value, radix: 2); bits += String(repeating: "0", count: 5 - text.count) + text } }
+        while bits.count >= 8 { bytes.append(UInt8(bits.prefix(8), radix: 2)!); bits.removeFirst(8) }
+        let time = withUnsafeBytes(of: UInt64(Date.now.timeIntervalSince1970 / 30).bigEndian) { Data($0) }
+        let mark = Array(HMAC<Insecure.SHA1>.authenticationCode(for: time, using: SymmetricKey(data: bytes)))
+        let start = Int(mark[19] & 15)
+        let number = mark[start..<start + 4].reduce(UInt32(0)) { $0 << 8 | UInt32($1) } & 0x7fff_ffff
+        return String(format: "%06d", number % 1_000_000)
+    }
+
     // MARK: The line is cut
 
     /// While this file exists the go-between loses every answer to a save.
@@ -373,15 +475,26 @@ final class Walk: XCTestCase {
     private func be(_ name: String, _ address: String) {
         email = address
         if app.staticTexts[name].waitForExistence(timeout: 5) { return }
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Account'")).firstMatch.tap()
-        XCTAssert(find(app.buttons["Sign out"]))
-        app.buttons["Sign out"].tap()
-        app.buttons.matching(identifier: "Sign out").allElementsBoundByIndex.last!.tap()
+        signOut()
         signIn()
         XCTAssert(app.staticTexts[name].waitForExistence(timeout: 15))
     }
 
+    private func signOut() {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Account'")).firstMatch.tap()
+        XCTAssert(find(app.buttons["Sign out"]))
+        app.buttons["Sign out"].tap()
+        app.buttons.matching(identifier: "Sign out").allElementsBoundByIndex.last!.tap()
+        XCTAssert(app.secureTextFields.firstMatch.waitForExistence(timeout: 10))
+    }
+
     private func signIn() {
+        enter()
+        XCTAssert(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+        notNow()
+    }
+
+    private func enter() {
         let email = app.textFields.firstMatch
         XCTAssert(email.waitForExistence(timeout: 10))
         email.tap()
@@ -389,7 +502,9 @@ final class Walk: XCTestCase {
         app.secureTextFields.firstMatch.tap()
         app.secureTextFields.firstMatch.typeText("Farm-shop-2026!")
         app.buttons["Sign in"].tap()
-        XCTAssert(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+    }
+
+    private func notNow() {
         // the phone's own question about keeping the password
         for asked in [app.buttons["Not Now"], XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Not Now"]] where asked.waitForExistence(timeout: 3) {
             asked.tap()
@@ -405,7 +520,7 @@ final class Walk: XCTestCase {
         for button in app.scrollViews.firstMatch.buttons.matching(NSPredicate(format: "label ENDSWITH ', Brook Lane Farm Shop' OR label BEGINSWITH 'Test channel, '")).allElementsBoundByIndex {
             let wanted = channels.contains { button.label.hasPrefix($0) }
             if wanted != button.isSelected {
-                if button.frame.maxX > app.frame.maxX { app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Brook Lane Farm Shop'")).element(boundBy: 2).swipeLeft() }
+                if button.frame.maxX > app.frame.maxX { app.buttons.matching(NSPredicate(format: "label ENDSWITH ', Brook Lane Farm Shop'")).firstMatch.swipeLeft() }
                 button.tap()
             }
         }

@@ -45,7 +45,7 @@ class TryTest {
             val losing = Saver({ api.save(it); throw Problem.Offline() }, {})
             val (unsure, first) = losing.save(draft, SaveAs.SCHEDULE, channels, phone)
             assertTrue(first is Saved.Unsure)
-            assertEquals(Saved.Yes, Saver(api) {}.again(unsure).second)
+            assertEquals(Saved.Yes(), Saver(api) {}.again(unsure).second)
             suspend fun find() = api.calendar(Instant.now(), Instant.now().plus(Duration.ofDays(60))).filter { readable(it.content) == words }
             val row = find().single()
 
@@ -53,7 +53,7 @@ class TryTest {
             val opened = assertNotNull(draftOf(api.post(row.group), business))
             assertEquals(words, opened.text)
             val (_, updated) = Saver(api) {}.save(opened, opened.mainAction(), channels, phone)
-            assertEquals(Saved.Yes, updated)
+            assertEquals(Saved.Yes(), updated)
             val (_, stale) = Saver(api) {}.save(opened, opened.mainAction(), channels, phone)
             assertEquals(Saved.No(null, changed = true), stale)
 

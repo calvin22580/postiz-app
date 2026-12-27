@@ -3,6 +3,28 @@ import SwiftUI
 
 struct ResultsScreen: View {
     @Environment(AppModel.self) private var model
+    /// Whether the server has numbers for each post.
+    @State private var hasPosts: Bool?
+
+    var body: some View {
+        Group {
+            switch hasPosts {
+            case true?: PostResultsScreen()
+            case false?: ChannelResultsScreen()
+            case nil: ScrollView { Loading().padding(Look.edge) }.background(.cloud)
+            }
+        }
+        .navigationTitle("Results")
+        .task {
+            let status: ResultsStatus? = try? await model.api.get("ours/post-results/status")
+            // one that doesn't know the question hasn't got them
+            if let status { hasPosts = status.on } else if hasPosts == nil, !Task.isCancelled { hasPosts = false }
+        }
+    }
+}
+
+struct ChannelResultsScreen: View {
+    @Environment(AppModel.self) private var model
     /// Straight from the server: nothing here is worked out that it didn't give.
     @State private var results = Loader<[Metric]>()
     @Environment(\.accessibilityReduceMotion) private var still
@@ -18,7 +40,7 @@ struct ResultsScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                if let found = well.value, !found.findings.isEmpty { findings(found) }
+                if let found = well.value, !found.findings.isEmpty { Findings(found: found) }
                 if channels.isEmpty, model.channels.value != nil {
                     Nothing(title: "Nothing to show yet", text: "Connect a channel on the website first. Its numbers show up here once your posts are out.", symbol: "chart.bar") {
                         Link("Open the website", destination: Site.website).buttonStyle(.quiet)
@@ -33,7 +55,6 @@ struct ResultsScreen: View {
             .padding(Look.edge)
         }
         .background(.cloud)
-        .navigationTitle("Results")
         .refreshable { await load() }
         .task(id: Key(channel: channel?.id, days: days)) {
             results.forget()
@@ -51,38 +72,13 @@ struct ResultsScreen: View {
         await results.load { (try await api.get("analytics/\(id)", ["date": "\(days)"]) as [Metric]).filter { $0.value != nil } }
     }
 
-    private func findings(_ found: Performance) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("What does well").font(.ui(.headline, .semibold)).accessibilityAddTraits(.isHeader)
-            ForEach(found.findings, id: \.self) { Text($0).font(.ui(.callout)) }
-            if found.isSimulated {
-                Label("Made-up results from your test channel", systemImage: "testtube.2").font(.ui(.footnote, .medium)).foregroundStyle(.muted)
-            }
-        }
-        .card()
-    }
-
     private func picker(_ channel: Channel) -> some View {
         ScrollViewReader { row in
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 ForEach(channels) { other in
-                    let isOn = other.id == channel.id
                     let same = channels.filter { $0.kind == other.kind }.count > 1
-                    Button { chosen = other.id } label: {
-                        HStack(spacing: 8) {
-                            ChannelBadge(kind: other.kind, size: 24)
-                            Text(same ? other.name : model.kindTitle(other.kind)).font(.ui(.subheadline, .semibold))
-                        }
-                        .padding(.horizontal, 12).frame(minHeight: 44)
-                        .foregroundStyle(isOn ? .white : .ink)
-                        .background(isOn ? Color.violet : .card, in: .capsule)
-                        .overlay { Capsule().strokeBorder(isOn ? Color.violet : .line) }
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(model.kindTitle(other.kind)), \(other.name)")
-                    .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
+                    ChoiceChip(title: same ? other.name : model.kindTitle(other.kind), said: "\(model.kindTitle(other.kind)), \(other.name)", kind: other.kind, isOn: other.id == channel.id) { chosen = other.id }
                 }
             }
             .padding(.horizontal, Look.edge)
@@ -117,6 +113,21 @@ struct ResultsScreen: View {
                 ProblemScreen(problem: problem, retry: load)
             } else { Loading(cards: 2) }
         }
+    }
+}
+
+/// What did well, in words, and only from what the server measured.
+struct Findings: View {
+    let found: Performance
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("What does well").font(.ui(.headline, .semibold)).accessibilityAddTraits(.isHeader)
+            ForEach(found.findings, id: \.self) { Text($0).font(.ui(.callout)) }
+            if found.isSimulated {
+                Label("Made-up results from your test channel", systemImage: "testtube.2").font(.ui(.footnote, .medium)).foregroundStyle(.muted)
+            }
+        }
+        .card()
     }
 }
 

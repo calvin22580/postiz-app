@@ -18,7 +18,12 @@ final class Composer: Identifiable {
     typealias Load = @Sendable () async throws -> URL?
     enum Upload: Equatable { case preparing(Double), sending(Double), failed(String) }
     enum Step: Equatable { case writing, checking, saving }
-    enum Done: Equatable { case saved(SaveKind, Date?), leave }
+    enum Done: Equatable { case saved(SaveKind, Date?), leave
+        /// The business's owner says yes first.
+        case waiting
+        /// An earlier press had worked. Whether it goes out by itself, nobody said.
+        case savedBefore
+    }
 
     private(set) var draft: Draft
     private(set) var step: Step = .writing
@@ -391,13 +396,14 @@ final class Composer: Identifiable {
         defer { time.end() }
         let (after, saved) = try await run(Saver(send: { try await api.save($0) }, keep: { try await self.keep($0) }))
         guard !isOver else { return }
-        if saved != .yes { draft = after }
+        if case .yes = saved {} else { draft = after }
         switch saved {
-        case .yes:
+        case .yes(let waiting):
             if draft.original == nil { UserDefaults.standard.set(draft.channels, forKey: lastKey) }
-            finish(.saved(kind, date))
+            let goesOut = kind == .schedule || kind == .now
+            finish(waiting == true ? .waiting : waiting == nil && goesOut ? .savedBefore : .saved(kind, date))
             model.changed()
-            if kind == .schedule {
+            if kind == .schedule, waiting != true {
                 Task {
                     // after the screen it was written on has gone
                     try? await Task.sleep(for: .seconds(1.5))

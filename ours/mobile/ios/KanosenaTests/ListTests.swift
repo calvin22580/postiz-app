@@ -45,6 +45,13 @@ struct ListTests {
         #expect(next.map(\.postId) == ["1", "2"])
     }
 
+    @Test func aMoveTheOwnerHasToSeeFirstSaysWhy() async throws {
+        let server = PretendServer(403, #"{"calendarRefused":true,"message":"Open the post and send it again, so the owner can say yes."}"#)
+        await #expect(throws: Problem.refused("Open the post and send it again, so the owner can say yes.", status: 403)) {
+            try await api(server).move(post: "p", group: "g", storedDate: "2026-12-28T09:00:00.000Z", storedState: "QUEUE", to: .now)
+        }
+    }
+
     @Test func movesTheCopyTheOwnerSaw() async throws {
         let server = PretendServer(200, "{}")
         try await api(server).move(post: "p", group: "g", storedDate: "2026-12-28T09:00:00.000Z", storedState: "QUEUE", to: try #require(ServerDate.parse("2026-12-30T10:00:00.000Z")))

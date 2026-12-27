@@ -94,7 +94,17 @@ object Words {
         SaveAs.NOW -> "Post now"
     }
 
-    fun saved(kind: SaveAs, at: Instant?, now: Instant, zone: ZoneId) = when (kind) {
+    const val WAITS_FOR_OWNER = "Saved. It goes out once your business's owner says yes."
+    const val SAVED_BEFORE = "It was saved. You'll find it in Queue."
+
+    fun saved(kind: SaveAs, waiting: Boolean?, at: Instant?, now: Instant, zone: ZoneId) = when {
+        waiting == true -> WAITS_FOR_OWNER
+        // whether it goes out by itself, nobody said
+        waiting == null && (kind == SaveAs.SCHEDULE || kind == SaveAs.NOW) -> SAVED_BEFORE
+        else -> saved(kind, at, now, zone)
+    }
+
+    private fun saved(kind: SaveAs, at: Instant?, now: Instant, zone: ZoneId) = when (kind) {
         SaveAs.SCHEDULE -> if (at == null) "Scheduled" else "Scheduled. It goes out ${at(at, now, zone)}"
         SaveAs.UPDATE -> "Changes saved"
         SaveAs.DRAFT -> "Saved as a draft"

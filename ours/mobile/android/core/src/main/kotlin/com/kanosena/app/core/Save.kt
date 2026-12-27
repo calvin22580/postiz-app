@@ -7,13 +7,18 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.JsonPrimitive
 
 /** How a save ended, in the only three ways there are. */
 sealed interface Saved {
-    /** Every channel's post is on the server. The draft can go. */
-    data object Yes : Saved
+    /**
+     * Every channel's post is on the server. The draft can go. `waiting` is
+     * for the business's owner to say yes first, and null when the server
+     * only told us that an earlier press had worked.
+     */
+    data class Yes(val waiting: Boolean? = false) : Saved
 
     /** Nothing was saved. The draft can be changed and saved again. */
     data class No(val reason: String?, val changed: Boolean = false, val signedOut: Boolean = false) : Saved
@@ -58,7 +63,7 @@ class Saver(private val send: suspend (JsonObject) -> Answer, private val keep: 
             is Judged.Partly -> {
                 // these had worked: only the others are still to be saved
                 val left = attempt.channels - result.saved.toSet()
-                if (left.isEmpty()) draft to Saved.Yes
+                if (left.isEmpty()) draft to Saved.Yes(null)
                 else attempt(draft.copy(channels = left, unsure = attempt.only(left)), first = false)
             }
             is Judged.Done ->
@@ -98,11 +103,11 @@ internal fun judge(attempt: Attempt, draft: Draft, answer: Answer, sure: Boolean
         val all = receipts.size == attempt.channels.size && ids.size == receipts.size &&
             attempt.channels.all { channel -> receipts.any { it.text("integration") == channel } } &&
             (original == null || original in ids)
-        return Judged.Done(if (all) Saved.Yes else Saved.Unsure())
+        return Judged.Done(if (all) Saved.Yes(receipts.any { (it["waiting"] as? JsonPrimitive)?.booleanOrNull == true }) else Saved.Unsure())
     }
     if (answer.status == 409 && answer.says("calendarAlreadySaved")) {
         val named = answer.fields?.get("savedIntegrationIds")
-        if (named == null && one) return Judged.Done(Saved.Yes)
+        if (named == null && one) return Judged.Done(Saved.Yes(null))
         val saved = (named as? JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
         return if (saved.isNotEmpty() && saved.toSet().size == saved.size && attempt.channels.containsAll(saved)) Judged.Partly(saved)
         else Judged.Done(Saved.Unsure())

@@ -738,7 +738,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             }
             val here = writing?.id == draft.id
             when (result) {
-                Saved.Yes -> {
+                is Saved.Yes -> {
                     if (here) writing = null
                     if (here) close(Page.Write)
                     // a saved post has a new address, so the page under the editor is out of date
@@ -746,9 +746,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                     withContext(disk) { app.drafts.remove(draft) }
                     if (draft.editing == null) choices.usedChannels(draft.business, draft.channels)
                     val sent = draft.unsure?.kind ?: kind
-                    said = Words.saved(sent, draft.time, Instant.now(), zone)
+                    said = Words.saved(sent, result.waiting, draft.time, Instant.now(), zone)
                     // the first scheduled post is when news about it means something
-                    if (sent == SaveAs.SCHEDULE && !choices.asked && canNotify && !Push.allowed(app)) offerNews = true
+                    if (sent == SaveAs.SCHEDULE && result.waiting != true && !choices.asked && canNotify && !Push.allowed(app)) offerNews = true
                     sentNow++
                 }
                 is Saved.No -> {
