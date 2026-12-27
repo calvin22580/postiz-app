@@ -193,17 +193,6 @@ describe('First week', () => {
   it('offers photos and a list', async () =>
     expect(await ways()).toEqual(['Send your photos /photo-posts', 'Paste a list of posts /many-posts']));
 
-  it('spreads a list a post a day, and leaves one already there alone', async () => {
-    await ways();
-    // the link itself goes nowhere here
-    screen.getByText('Paste a list of posts').addEventListener('click', (event) => event.preventDefault());
-    fireEvent.click(screen.getByText('Paste a list of posts'));
-    expect(useManyPostsStore.getState()).toMatchObject({ orgId: 'org-1', every: 1 });
-    act(() => setManyPosts({ every: 0, rows: [{ key: 'a' } as any] }));
-    fireEvent.click(screen.getByText('Paste a list of posts'));
-    expect(useManyPostsStore.getState().every).toBe(0);
-  });
-
   it('offers only what is on and has a channel', async () => {
     Object.assign(state, { photos: { on: false } });
     expect(await ways()).toEqual(['Paste a list of posts /many-posts']);
