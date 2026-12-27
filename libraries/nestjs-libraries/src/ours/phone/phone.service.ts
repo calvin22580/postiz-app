@@ -3,6 +3,7 @@
 // (ours/docs/phone-apps.md). Off unless OURS_PHONE_APPS is "true".
 import { createHash } from 'node:crypto';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { appleKeys, googleKeys, oldestPhoneApp, phoneAppsOn } from '@gitroom/nestjs-libraries/ours/phone/phone.config';
 import { PHONE_CHANNEL_NAMES, PHONE_CHANNELS } from '@gitroom/nestjs-libraries/ours/phone/phone.channels';
 import { pushToPhones, type PhoneNotice } from '@gitroom/nestjs-libraries/ours/phone/phone.push';
@@ -42,7 +43,7 @@ export class PhoneService {
     return {
       on: true,
       oldest: oldestPhoneApp(),
-      timezone: process.env.OURS_DEFAULT_TIMEZONE || 'Europe/London',
+      timezone: captionTimezone(),
       // asking for permission makes no sense while nothing can be sent
       notifications: { iphone: !!appleKeys(), android: !!googleKeys() },
       channels: PHONE_CHANNELS,
@@ -67,7 +68,7 @@ export class PhoneService {
   notify(orgId: string, subject: string, message: string, type: PhoneNoticeType) {
     if (!phoneAppsOn()) return;
     this.push(orgId, subject, message, type).catch((err) =>
-      this._logger.error(`Phone notifications for ${orgId} failed: ${err?.message}`)
+      this._logger.error(`Phone notifications failed for org=${orgId}: ${err?.message}`)
     );
   }
 
