@@ -13,6 +13,7 @@ import { AutumnPlan, readAutumnPlan, useAutumnPlan } from './plans.hooks';
 import { BookedMove, ChangePlan, OfferPicker } from './autumn.offers';
 import { useCurrentPage } from './plan.actions';
 import { Button, Card, formatDate, money, Notice, Shell } from './plan.ui';
+import { PostsSoFar } from './posts.so.far';
 
 // "£29 a month", with VAT where VAT is charged
 // OURS (2026-12-24): or "£278 a year", for a plan paid that way
@@ -605,6 +606,7 @@ export const AutumnPlanScreen: FC<{
             onChanged={(next) => mutate(next, { revalidate: false })}
             onRefused={() => mutate()}
           />
+          <PostsSoFar orgId={orgId} />
           {data.canManage && data.invoices.length > 0 && <Invoices data={data} />}
         </>
       )}
