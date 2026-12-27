@@ -46,6 +46,8 @@ export const REMINDERS_END = 7;
 export const QUIET_BEFORE_TRIAL_END = 3 * DAY;
 // Reminders go out from this hour until that one, on the caption clock.
 export const REMINDER_HOURS = { from: 9, until: 18 };
+// How often each workspace on a plan is looked at (first.week.emails.ts).
+export const VISIT_EVERY = 30 * 60 * 1000;
 
 // What counts as a full first week.
 export const WEEK_DAYS = 3;
