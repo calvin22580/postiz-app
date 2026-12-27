@@ -23,7 +23,7 @@
 .say .example-post{color:var(--k-ink)}
 .guide-link{margin-top:28px;font-size:18px}
 .guide-link a{font-weight:600}
-.butter .btn:not(.btn-line){background:var(--k-ink)}
+.butter .btn:not(.btn-line){background:var(--k-ink);color:#fff}
 .butter .btn:not(.btn-line):hover{background:#2E2A3A}
 
 /* one thing to look at beside the heading */
@@ -126,6 +126,12 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 .butter{--rule:var(--k-ink)}
 .helps :is(li>b,h3){display:block;font-size:22px;font-weight:600;line-height:1.25;letter-spacing:-.022em}
 .helps :is(span,p){display:block;margin-top:8px}
+
+/* the pages adverts open: one post for each kind of business */
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.trio .photo{aspect-ratio:3/2;border-radius:20px}
+.trio h3{margin-top:16px;font-size:22px;letter-spacing:-.022em}
+.trio p{margin-top:4px}
 
 /* facts in rows, and tables */
 .table-wrap{overflow-x:auto}
@@ -267,7 +273,7 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
   .logos.plain{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media (max-width:640px){
-  ol.ideas,.helps,.helps:has(>li:nth-child(4):last-child),.accts dl{grid-template-columns:minmax(0,1fr)}
+  ol.ideas,.helps,.helps:has(>li:nth-child(4):last-child),.accts dl,.trio{grid-template-columns:minmax(0,1fr)}
   .accts li{padding:26px 0}
   .accts img{top:26px}
   .accts dl{gap:14px;margin:18px 0 0}
