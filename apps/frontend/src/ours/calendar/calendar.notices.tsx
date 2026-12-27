@@ -5,7 +5,7 @@
 // red "!" in the channel list, which phones keep closed.
 import { FC } from 'react';
 import Link from 'next/link';
-import { capitalize } from 'lodash';
+import { platformName } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { ReconnectBanner, ReconnectChannel } from '@gitroom/frontend/components/launches/reconnect.suggested';
@@ -61,7 +61,7 @@ const ConnectAgain: FC<{
         stopped.length > 1
           ? t('ours_connect_again_many_text', 'Posts to them won’t go out until you do.')
           : t('ours_connect_again_one_text', 'Posts to this {{platform}} channel won’t go out until you do.', {
-              platform: capitalize(first.identifier.split('-')[0]),
+              platform: platformName(first.identifier),
               ...plain,
             })
       }

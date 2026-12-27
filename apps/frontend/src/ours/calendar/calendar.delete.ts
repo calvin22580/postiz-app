@@ -1,5 +1,5 @@
 // OURS (2026-12-17): DELETE can lose to dispatch or lose its reply after commit.
-import { capitalize } from 'lodash';
+import { platformName } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 import { holdCards, holdUntilReloaded } from './calendar.hold';
 import { channelLabel, NamedChannel } from '@gitroom/helpers/ours/channel.label';
 import { isSandboxChannel } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
@@ -88,7 +88,7 @@ export function deletePostNote(
     (channel
       ? ' ' +
         t('ours_delete_post_channel', 'It’s the {{platform}} one, for {{name}}.', {
-          platform: capitalize(channel.identifier?.split('-')[0]),
+          platform: platformName(channel.identifier),
           name: channelLabel(integrations, channel),
           // shown as typed, not HTML-escaped: React escapes it itself
           interpolation: { escapeValue: false },

@@ -19,10 +19,16 @@ export const sendOutcome = (failure?: { details?: unknown[] | null }) => detail(
 // A part of the post (a story) is out, whatever happens to the rest.
 export const partIsLive = (failure?: { details?: unknown[] | null }) => !!detail(failure)?.partly;
 
-// 'linkedin-page' is Linkedin to its owner.
+// 'linkedin-page' is LinkedIn to its owner. Only names a capital letter alone
+// gets wrong are listed: a workflow can't load the providers, so
+// send.outcome.spec.ts checks every one of theirs against this.
+const SPELLED: Record<string, string> = {
+  devto: 'Dev.to', gmb: 'Google Business Profile', linkedin: 'LinkedIn', mewe: 'MeWe', tiktok: 'TikTok',
+  vk: 'VK', wordpress: 'WordPress', wrapcast: 'Farcaster', youtube: 'YouTube',
+};
 export const platformName = (identifier?: string) => {
   const [name] = (identifier || '').split('-');
-  return name.charAt(0).toUpperCase() + name.slice(1);
+  return SPELLED[name] || name.charAt(0).toUpperCase() + name.slice(1);
 };
 // A platform's reason often has no full stop, and more is said after it.
 export const sentence = (text: string) => (/[.!?…]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);

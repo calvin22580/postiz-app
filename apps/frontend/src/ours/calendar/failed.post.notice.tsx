@@ -8,7 +8,7 @@
 // The names come from the whole channel list: a Day view slot hands the editor
 // only the channels posting in that slot.
 import { FC } from 'react';
-import { capitalize } from 'lodash';
+import { platformName } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useExistingData } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
@@ -33,7 +33,7 @@ export const FailedPostNotice: FC = () => {
   };
   const nameOf = (id: string) => {
     const channel = (channels || []).find((p: { id: string }) => p.id === id);
-    return channel && `${capitalize(channel.identifier.split('-')[0])} (${label(channel)})`;
+    return channel && `${platformName(channel.identifier)} (${label(channel)})`;
   };
   // another channel that can't be named is left out: its line would read as
   // the opened one's

@@ -26,7 +26,7 @@ import weekOfYear from 'dayjs/plugin/weekOfYear';
 import isSameOrAfter from 'dayjs/plugin/isSameOrAfter';
 import utc from 'dayjs/plugin/utc';
 import { v4 as uuidv4 } from 'uuid';
-import { capitalize } from 'lodash';
+import { platformName as capitalize } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-27): was lodash's; an owner reads LinkedIn, not Linkedin-page
 import { CreateTagDto } from '@gitroom/nestjs-libraries/dtos/posts/create.tag.dto';
 import {
   EncryptionService,
