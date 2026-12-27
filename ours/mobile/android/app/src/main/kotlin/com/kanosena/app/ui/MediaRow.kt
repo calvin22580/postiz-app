@@ -1,6 +1,9 @@
 package com.kanosena.app.ui
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -41,7 +44,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +66,18 @@ import com.kanosena.app.core.Words
 import com.kanosena.app.core.text
 import java.io.File
 
+/** The camera app may write to the one file it is given, and to nothing else of ours. */
+private fun Intent.handing(to: Uri) = apply {
+    clipData = ClipData.newRawUri(null, to)
+    addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+}
+private class TakePhoto : ActivityResultContracts.TakePicture() {
+    override fun createIntent(context: Context, input: Uri) = super.createIntent(context, input).handing(input)
+}
+private class TakeVideo : ActivityResultContracts.CaptureVideo() {
+    override fun createIntent(context: Context, input: Uri) = super.createIntent(context, input).handing(input)
+}
+
 /** The photos and videos of the post being written, and the ways to add one. */
 @Composable
 fun MediaRow(model: AppModel, draft: Draft, open: Boolean) {
@@ -71,19 +85,11 @@ fun MediaRow(model: AppModel, draft: Draft, open: Boolean) {
     var adding by remember { mutableStateOf(false) }
     var library by remember { mutableStateOf(false) }
     var looking by remember { mutableStateOf<String?>(null) }
-    // the camera can push this app out of memory, so where it writes is remembered
-    var camera by rememberSaveable { mutableStateOf<String?>(null) }
-    fun taken(worked: Boolean) {
-        val file = camera
-        camera = null
-        if (worked && file != null) model.add(listOf(Uri.parse(file)))
-    }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(20)) { if (it.isNotEmpty()) model.add(it) }
-    val photo = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture(), ::taken)
-    val video = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo(), ::taken)
+    val photo = rememberLauncherForActivityResult(TakePhoto()) { model.fromCamera() }
+    val video = rememberLauncherForActivityResult(TakeVideo()) { model.fromCamera() }
     fun take(movie: Boolean) {
-        val to = FileProvider.getUriForFile(context, "${context.packageName}.files", model.forCamera(movie))
-        camera = to.toString()
+        val to = FileProvider.getUriForFile(context, "${context.packageName}.files", model.forCamera(movie) ?: return)
         try {
             (if (movie) video else photo).launch(to)
         } catch (_: ActivityNotFoundException) {
@@ -111,7 +117,7 @@ fun MediaRow(model: AppModel, draft: Draft, open: Boolean) {
 }
 
 /** What to show of it: our copy on the phone, or the uploaded one. */
-private fun DraftMedia.shown(): Any? = file?.let(::File)?.takeIf { it.exists() && !video }
+private fun DraftMedia.shown(): Any? = file?.let(::File)?.takeIf { it.exists() }
     ?: uploaded?.text("thumbnail") ?: uploaded?.text("path")?.takeIf { !video }
 
 @Composable
@@ -120,7 +126,7 @@ private fun Thumb(model: AppModel, item: DraftMedia, at: Int, of: Int, onClick: 
     val said = Words.mediaSaid(item.video, at + 1, of, sending?.failed == true, sending != null, item.alt ?: item.uploaded?.text("alt"))
     Box(
         Modifier.size(104.dp).clip(RoundedCornerShape(16.dp)).background(colours.line)
-            .clickable(role = Role.Button) { if (sending?.failed == true) model.upload(item) else onClick() }
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = said },
         Alignment.Center,
     ) {
@@ -143,7 +149,10 @@ private fun About(model: AppModel, draft: Draft, item: DraftMedia, open: Boolean
     fun move(to: Int) = model.change { now -> now.copy(media = now.media.toMutableList().apply { add(to, removeAt(at)) }) }
     ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colours.card) {
         Column(Modifier.padding(horizontal = 16.dp).navigationBarsPadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (!item.video) AsyncImage(item.shown(), null, Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(16.dp)).background(colours.line), contentScale = ContentScale.Fit)
+            AsyncImage(item.shown(), null, Modifier.fillMaxWidth().aspectRatio(1.6f).clip(RoundedCornerShape(16.dp)).background(colours.line), contentScale = ContentScale.Fit)
+            if (model.sending[item.key]?.failed == true) Note(Words.NOT_UPLOADED, danger = true) {
+                SoftButton(Words.AGAIN, Modifier.padding(top = 10.dp)) { model.upload(item) }
+            }
             OutlinedTextField(
                 item.alt ?: item.uploaded?.text("alt").orEmpty(),
                 { words -> model.change { now -> now.copy(media = now.media.map { if (it.key == item.key) it.copy(alt = words) else it }) } },

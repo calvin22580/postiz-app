@@ -13,6 +13,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,12 +98,16 @@ fun Context.website(path: String = "/") {
 }
 
 @Composable
-fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, colour: Color = colours.card, content: @Composable ColumnScope.() -> Unit) {
+fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, colour: Color = colours.card, onMove: (() -> Unit)? = null, inside: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(22.dp)
     Column(
         modifier.fillMaxWidth().clip(shape).background(colour).border(1.dp, colours.line, shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(16.dp),
+            .then(
+                if (onClick == null) Modifier
+                else if (onMove == null) Modifier.clickable(onClick = onClick)
+                else Modifier.combinedClickable(onLongClickLabel = Words.MOVE, onLongClick = onMove, onClick = onClick)
+            )
+            .padding(inside),
         content = content,
     )
 }
@@ -114,7 +119,10 @@ fun Heading(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun MainButton(text: String, modifier: Modifier = Modifier, icon: ImageVector? = null, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
-    Button(onClick, modifier.heightIn(min = 52.dp), enabled = enabled && !busy, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
+    Button(
+        onClick, modifier.heightIn(min = 52.dp), enabled = enabled && !busy, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = colours.violet, contentColor = Color.White),
+    ) {
         if (busy) CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = Words.WAIT }, color = colours.muted, strokeWidth = 2.dp)
         else if (icon != null) Icon(icon, null, Modifier.size(20.dp))
         if (busy || icon != null) Spacer(Modifier.width(10.dp))
@@ -169,16 +177,16 @@ fun StateMark(state: PostState, modifier: Modifier = Modifier) {
 
 /** One post in a list: channel, when, the first words, and why it didn't go out. */
 @Composable
-fun PostCard(post: PostRow, model: AppModel, now: Instant, onClick: (() -> Unit)?) {
+fun PostCard(post: PostRow, model: AppModel, now: Instant, onMove: (() -> Unit)? = null, onClick: () -> Unit) {
     val names = model.opened?.phone?.names.orEmpty()
     val failed = post.state == PostState.ERROR
-    Card(Modifier.semantics(mergeDescendants = true) { }, onClick) {
+    Card(Modifier.semantics(mergeDescendants = true) { }, onClick, onMove = onMove) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ChannelMark(post.channel.picture, post.channel.identifier)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text(Words.channel(names, post.channel.identifier, model.labels[post.channel.id] ?: post.channel.name), style = MaterialTheme.typography.titleSmall)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    StateMark(post.state)
+                    StateMark(post.stateAt(now))
                     Text(Words.line(post, now, model.zone), style = MaterialTheme.typography.bodySmall, color = if (failed) colours.problem else colours.muted)
                 }
             }
@@ -272,7 +280,7 @@ fun <T> Stale(board: Board<T>, model: AppModel, now: Instant, onAgain: () -> Uni
 }
 
 @Composable
-fun Pictures(media: List<Media>, onPlay: (Media) -> Unit, modifier: Modifier = Modifier) {
+fun Pictures(media: List<Media>, onPlay: (Media) -> Unit, modifier: Modifier = Modifier, onPicture: (Media, Boolean) -> Unit = { _, _ -> }) {
     val one: @Composable (Media, Modifier) -> Unit = { item, inside ->
         Box(
             inside.clip(RoundedCornerShape(16.dp)).background(colours.line)
@@ -285,7 +293,7 @@ fun Pictures(media: List<Media>, onPlay: (Media) -> Unit, modifier: Modifier = M
                     Icons.Play, if (item.thumbnail == null) item.alt ?: Words.VIDEO else null,
                     Modifier.size(56.dp).clip(CircleShape).background(Color(0xCC121212)).padding(14.dp), tint = Color.White,
                 )
-            } else AsyncImage(item.path, item.alt ?: Words.PHOTO, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+            } else AsyncImage(item.path, item.alt ?: Words.PHOTO, Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth, onSuccess = { onPicture(item, true) }, onError = { onPicture(item, false) })
         }
     }
     // whole pictures, one under the other: nothing about a post is hidden

@@ -73,6 +73,9 @@ data class PostRow(
     val key get() = "$id $date"
     val repeats get() = (repeatsEvery ?: 0) > 0
 
+    /** A repeating post that went out before is still to go out on its later dates. */
+    fun stateAt(now: Instant) = if (state == PostState.PUBLISHED && repeats && at > now) PostState.QUEUE else state
+
     /** An AI assistant's draft is approved in full view, never just moved. */
     val movable get() = !(state == PostState.DRAFT && madeBy == "MCP") && state != PostState.PUBLISHED && !repeats
 }

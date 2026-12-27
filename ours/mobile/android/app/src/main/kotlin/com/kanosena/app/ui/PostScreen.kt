@@ -47,7 +47,7 @@ fun PostGroup.row(model: AppModel, error: String?) = PostRow(
 
 /** Exactly how it reads: every part of it, with whole pictures. */
 @Composable
-fun WholePost(post: PostGroup, model: AppModel, onPlay: (Media) -> Unit) {
+fun WholePost(post: PostGroup, model: AppModel, onPicture: (Media, Boolean) -> Unit = { _, _ -> }, onPlay: (Media) -> Unit) {
     val channel = post.first.integration
     Card {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -61,7 +61,7 @@ fun WholePost(post: PostGroup, model: AppModel, onPlay: (Media) -> Unit) {
             if (i > 0) Text(Words.THEN, Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelMedium, color = colours.muted)
             val words = readable(part.content).trim()
             if (words.isNotEmpty()) SelectionContainer { Text(words, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.bodyLarge) }
-            if (part.media.isNotEmpty()) Pictures(part.media, onPlay, Modifier.padding(top = 12.dp))
+            if (part.media.isNotEmpty()) Pictures(part.media, onPlay, Modifier.padding(top = 12.dp), onPicture)
         }
         if (model.isTest(channel?.providerIdentifier.orEmpty())) TestLabel(Modifier.padding(top = 12.dp))
     }
@@ -77,8 +77,7 @@ fun PostScreen(model: AppModel, group: String) {
     var saveProblem by remember { mutableStateOf<String?>(null) }
     val now = rememberNow()
     val context = LocalContext.current
-    // the lists have the reason in words for owners, the post itself doesn't
-    val error = remember(group, model.boards?.home?.value) { model.boards?.home?.value?.calendar?.firstOrNull { it.group == group }?.error }
+    val error = model.boards?.reason(group)
 
     LaunchedEffect(group, again) {
         try {
@@ -106,12 +105,12 @@ fun PostScreen(model: AppModel, group: String) {
                 val name = model.label(loaded.integration)
                 fun send(kind: SaveAs, at: Instant?) {
                     val same = sameAgain(loaded, model.opened?.business?.id ?: return) ?: return
-                    model.save(at?.let { same.copy(at = it.toEpochMilli()) } ?: same, kind) { _, result ->
+                    model.save(at?.let { same.copy(at = it.toEpochMilli()) } ?: same, kind) { result ->
                         when (result) {
-                            Saved.Yes -> model.back()
+                            Saved.Yes -> Unit
                             is Saved.No -> { saveProblem = if (result.changed) Words.CHANGED else result.reason ?: Words.NOT_SAVED; if (result.changed) again++ }
                             // it waits on Home, where trying again can't post it twice
-                            is Saved.Unsure -> { model.said = Words.UNSURE_HOME; model.back() }
+                            is Saved.Unsure -> model.close(Page.Post(group))
                         }
                     }
                 }
@@ -135,7 +134,7 @@ fun PostScreen(model: AppModel, group: String) {
                     loaded.siblings.filter { it.posts.isNotEmpty() }.forEach { other ->
                         Card(onClick = { model.go(Page.Post(other.group)) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                ChannelMark(other.first.integration?.picture, other.first.integration?.providerIdentifier.orEmpty(), 32.dp)
+                                ChannelMark(model.channel(other.integration)?.picture, model.channel(other.integration)?.identifier.orEmpty(), 32.dp)
                                 Text(model.label(other.integration), Modifier.weight(1f).padding(horizontal = 12.dp), style = MaterialTheme.typography.titleSmall)
                                 StateMark(other.first.state)
                                 Text(Words.state(other.first.state), Modifier.padding(start = 5.dp), style = MaterialTheme.typography.bodySmall, color = colours.muted)
@@ -152,6 +151,8 @@ fun PostScreen(model: AppModel, group: String) {
                         MainButton(Words.viewOn(model.opened?.phone?.names?.get(row.channel.identifier)), wide, Icons.Out) { context.website(link) }
                     }
                     SoftButton(Words.SEE_RESULTS, wide, Icons.Results) { model.pages.clear(); model.tab = com.kanosena.app.Tab.Results }
+                    // it would go out again on its later dates
+                    if (row.repeats) SoftButton(Words.DELETE, wide, Icons.Bin, danger = true) { asking = "delete" }
                 } else {
                     if (waiting) MainButton(Words.LOOK_AND_APPROVE, wide, Icons.Check) { model.go(Page.Approve(group)) }
                     else if (state == PostState.ERROR) MainButton(Words.TRY_AGAIN_AT, wide, Icons.Repeat, busy = busy) { asking = "again" }
@@ -164,10 +165,10 @@ fun PostScreen(model: AppModel, group: String) {
 
                 fun close() { asking = null }
                 when (asking) {
-                    "move" -> PickTime(row.at, model.zone, Words.MOVE, ::close) { close(); model.move(row, it, model::back) }
+                    "move" -> PickTime(row.at, model.zone, Words.MOVE, ::close) { close(); model.move(row, it) { model.close(Page.Post(group)) } }
                     "again" -> PickTime(row.at, model.zone, Words.SCHEDULE, ::close) { close(); send(SaveAs.SCHEDULE, it) }
                     "now" -> Ask(Words.NOW_TITLE, Words.nowText(listOf(name)), Words.POST_NOW, onClose = ::close) { send(SaveAs.NOW, null) }
-                    "delete" -> Ask(Words.DELETE_TITLE, Words.deleteText(name, row.repeats), Words.DELETE, danger = true, onClose = ::close) { model.delete(group, model::back) }
+                    "delete" -> Ask(Words.DELETE_TITLE, Words.deleteText(name, row.repeats), Words.DELETE, danger = true, onClose = ::close) { model.delete(group) { model.close(Page.Post(group)) } }
                     "website" -> Ask(Words.WEBSITE_TITLE, Words.WEBSITE_TEXT, Words.OPEN, onClose = ::close) { context.website("/launches") }
                 }
             }

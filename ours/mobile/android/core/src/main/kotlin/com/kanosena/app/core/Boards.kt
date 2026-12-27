@@ -37,7 +37,7 @@ fun homeOf(
         reconnect = channels.filter { it.needsConnecting && !it.disabled },
         waiting = waiting?.waiting.orEmpty().sortedBy { it.at },
         written = captions?.week?.captions.orEmpty().count { it.status == "PENDING_APPROVAL" },
-        next = calendar.filter { it.state == PostState.QUEUE && it.at > now }.sortedBy { it.at }.take(3),
+        next = calendar.filter { it.stateAt(now) == PostState.QUEUE && it.at > now }.sortedBy { it.at }.take(3),
         week = (0L..6L).map { today.plusDays(it) }.map { DayCount(it, counted[it] ?: 0) },
         noChannel = channels.isEmpty(),
     )

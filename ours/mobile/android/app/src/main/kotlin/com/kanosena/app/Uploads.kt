@@ -9,7 +9,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Metadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.container.Mp4LocationData
+import androidx.media3.container.Mp4OrientationData
+import androidx.media3.container.Mp4TimestampData
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
@@ -42,8 +43,9 @@ class Uploads(private val context: Context) {
     fun forCamera(video: Boolean): File =
         File(context.filesDir, "camera").apply { mkdirs() }.resolve("${UUID.randomUUID()}.${if (video) "mp4" else "jpg"}")
 
-    suspend fun prepare(from: Uri): DraftMedia {
-        val video = context.contentResolver.getType(from)?.startsWith("video/") ?: from.path.orEmpty().endsWith(".mp4")
+    fun isVideo(from: Uri) = context.contentResolver.getType(from)?.startsWith("video/") ?: from.path.orEmpty().endsWith(".mp4")
+
+    suspend fun prepare(from: Uri, video: Boolean): File {
         folder.mkdirs()
         val file = File(folder, "${UUID.randomUUID()}.${if (video) "mp4" else "jpg"}")
         try {
@@ -52,7 +54,7 @@ class Uploads(private val context: Context) {
             file.delete()
             throw problem
         }
-        return DraftMedia(file = file.path, video = video)
+        return file
     }
 
     suspend fun send(api: Api, item: DraftMedia, progress: (Float) -> Unit): JsonObject {
@@ -64,7 +66,7 @@ class Uploads(private val context: Context) {
     /** Copies nobody is writing about any more. */
     fun tidy(used: Set<String>) {
         folder.listFiles().orEmpty().filter { it.path !in used }.forEach(File::delete)
-        File(context.filesDir, "camera").listFiles().orEmpty().forEach(File::delete)
+        File(context.filesDir, "camera").listFiles().orEmpty().filter { it.path !in used }.forEach(File::delete)
     }
 
     // Drawing it again leaves out everything but the picture, and turns it upright
@@ -90,11 +92,11 @@ class Uploads(private val context: Context) {
 
     @OptIn(UnstableApi::class)
     private suspend fun movie(from: Uri, to: File) = withContext(Dispatchers.Main) {
-        suspendCancellableCoroutine { waiting ->
+        suspendCancellableCoroutine<Unit> { waiting ->
             val transformer = Transformer.Builder(context)
                 .setVideoMimeType(MimeTypes.VIDEO_H264)
                 .setAudioMimeType(MimeTypes.AUDIO_AAC)
-                .setMuxerFactory(InAppMp4Muxer.Factory { entries: MutableSet<Metadata.Entry> -> entries.removeAll { it is Mp4LocationData } })
+                .setMuxerFactory(InAppMp4Muxer.Factory { entries: MutableSet<Metadata.Entry> -> entries.retainAll { it is Mp4OrientationData || it is Mp4TimestampData } })
                 .addListener(object : Transformer.Listener {
                     override fun onCompleted(composition: Composition, exportResult: ExportResult) = waiting.resume(Unit)
                     override fun onError(composition: Composition, exportResult: ExportResult, exportException: ExportException) =

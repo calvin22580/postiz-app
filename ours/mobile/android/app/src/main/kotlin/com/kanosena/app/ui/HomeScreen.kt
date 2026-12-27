@@ -45,6 +45,7 @@ import com.kanosena.app.AppModel
 import com.kanosena.app.Board
 import com.kanosena.app.Page
 import com.kanosena.app.Tab
+import com.kanosena.app.core.Draft
 import com.kanosena.app.core.Home
 import com.kanosena.app.core.Words
 import com.kanosena.app.core.homeOf
@@ -76,6 +77,7 @@ fun HomeScreen(model: AppModel, inside: PaddingValues) {
     val now = rememberNow()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var throwing by remember { mutableStateOf<Draft?>(null) }
     val home = board.value?.let { homeOf(it.calendar, opened.channels, it.waiting, it.captions, now, model.zone) }
 
     Refreshing(model, board, inside) {
@@ -92,7 +94,7 @@ fun HomeScreen(model: AppModel, inside: PaddingValues) {
             }
             return@Refreshing
         }
-        unfinished(model)
+        unfinished(model) { throwing = it }
         attention(model, home, now) { context.website("/launches") }
         waiting(model, home, now) { context.website("/captions") }
         if (home.next.isNotEmpty()) {
@@ -101,6 +103,7 @@ fun HomeScreen(model: AppModel, inside: PaddingValues) {
         }
         item("week") { Week(model, home, now) }
     }
+    throwing?.let { draft -> Ask(Words.THROW_AWAY_TITLE, Words.THROW_AWAY_TEXT, Words.THROW_AWAY, danger = true, onClose = { throwing = null }) { model.discard(draft) } }
 }
 
 @Composable
@@ -124,7 +127,7 @@ private fun Top(model: AppModel, now: Instant) {
     }
 }
 
-private fun LazyListScope.unfinished(model: AppModel) {
+private fun LazyListScope.unfinished(model: AppModel, onThrow: (Draft) -> Unit) {
     if (model.unfinished.isEmpty()) return
     item("unfinished") { Heading(Words.UNFINISHED) }
     items(model.unfinished, { "draft ${it.id}" }) { draft ->
@@ -134,7 +137,7 @@ private fun LazyListScope.unfinished(model: AppModel) {
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SoftButton(Words.CARRY_ON) { model.resume(draft) }
                 // a post that may be saved isn't thrown away without looking
-                if (draft.unsure == null) TextButton({ model.discard(draft) }) { Text(Words.THROW_AWAY, color = colours.problem) }
+                if (draft.unsure == null) TextButton({ onThrow(draft) }) { Text(Words.THROW_AWAY, color = colours.problem) }
             }
         }
     }
@@ -172,6 +175,7 @@ private fun LazyListScope.waiting(model: AppModel, home: Home, now: Instant, web
                 }
             }
             Text(post.text, Modifier.padding(top = 10.dp), maxLines = 3, style = MaterialTheme.typography.bodyMedium)
+            if (model.isTest(post.channel.identifier)) TestLabel(Modifier.padding(top = 8.dp))
         }
     }
     if (home.waiting.isNotEmpty()) item("look") {

@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kanosena.app.AppModel
 import com.kanosena.app.BuildConfig
 import com.kanosena.app.Push
@@ -87,7 +88,13 @@ fun AccountScreen(model: AppModel) {
                         var sent by remember { mutableStateOf(model.choices.sent) }
                         var failed by remember { mutableStateOf(model.choices.failed) }
                         var other by remember { mutableStateOf(model.choices.other) }
-                        if (Push.allowed(context)) {
+                        // they may be back from the phone's settings
+                        var allowed by remember { mutableStateOf(Push.allowed(context)) }
+                        LifecycleResumeEffect(Unit) {
+                            allowed = Push.allowed(context)
+                            onPauseOrDispose { }
+                        }
+                        if (allowed) {
                             Turn(Words.NEWS_FAILED, failed) { failed = it; model.choices.failed = it; model.refreshPush() }
                             Turn(Words.NEWS_SENT, sent) { sent = it; model.choices.sent = it; model.refreshPush() }
                             Turn(Words.NEWS_OTHER, other) { other = it; model.choices.other = it; model.refreshPush() }

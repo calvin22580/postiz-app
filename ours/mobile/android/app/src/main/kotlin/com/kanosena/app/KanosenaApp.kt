@@ -1,16 +1,22 @@
 package com.kanosena.app
 
 import android.app.Application
+import android.app.NotificationManager
+import coil3.ImageLoader
+import coil3.PlatformContext
+import coil3.SingletonImageLoader
+import coil3.video.VideoFrameDecoder
 import com.kanosena.app.core.Api
 import com.kanosena.app.core.Problem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 
 /** What the whole app shares. */
-class KanosenaApp : Application() {
+class KanosenaApp : Application(), SingletonImageLoader.Factory {
     /** Outlives every screen, so a save or an upload isn't cut short by leaving one. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     val vault by lazy { Vault(this) }
@@ -26,6 +32,34 @@ class KanosenaApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Push.start(this)
+        stopNews()
+    }
+
+    override fun newImageLoader(context: PlatformContext) =
+        ImageLoader.Builder(context).components { add(VideoFrameDecoder.Factory()) }.build()
+
+    /** Nothing of the account stays, except the unfinished posts for the next time. */
+    fun signedOut() {
+        vault.signOut()
+        getSystemService(NotificationManager::class.java).cancelAll()
+        stopNews()
+        scope.launch(Dispatchers.IO) {
+            kept.clear()
+            SingletonImageLoader.get(this@KanosenaApp).run {
+                memoryCache?.clear()
+                diskCache?.clear()
+            }
+        }
+    }
+
+    /** Signed out without a connection: keeps trying until this phone gets no more of their news. */
+    private fun stopNews() {
+        if (!choices.leaving) return
+        scope.launch {
+            while (choices.leaving && vault.token == null) {
+                if (Push.forget()) choices.leaving = false else delay(60_000)
+            }
+        }
     }
 
     fun news() {

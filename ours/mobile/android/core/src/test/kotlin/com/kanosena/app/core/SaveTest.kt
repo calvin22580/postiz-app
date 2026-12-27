@@ -67,6 +67,24 @@ class SaveTest {
         assertEquals(sent[0], sent[1])
     }
 
+    @Test fun `a time that has gone by is never sent, not even again`() {
+        val late = draft(shop).copy(at = now.minusSeconds(60).toEpochMilli())
+        assertEquals(listOf<Missing>(Missing.Past), late.missing(SaveAs.SCHEDULE, channels, phone, now))
+        assertEquals(listOf<Missing>(Missing.Past), late.missing(SaveAs.UPDATE, channels, phone, now))
+        assertEquals(emptyList(), late.missing(SaveAs.DRAFT, channels, phone, now))
+        val (unsure, _) = press(saver(null), draft(shop))
+        assertTrue(!unsure.tooLate(now))
+        assertTrue(unsure.tooLate(now.plusSeconds(3601)))
+        assertTrue(!unsure.startOver().tooLate(now.plusSeconds(3601)))
+    }
+
+    @Test fun `with no room to write it down, nothing is sent`() {
+        val saver = Saver({ error("sent") }, { throw java.io.IOException("full") })
+        val (after, result) = press(saver, draft(shop))
+        assertEquals(Saved.No(Words.FULL), result)
+        assertNull(after.unsure)
+    }
+
     @Test fun `only the channels that weren't saved are sent again`() {
         val (unsure, _) = press(saver(null), draft(shop, other))
         val (_, result) = again(saver(answer(409, """{"calendarAlreadySaved":true,"savedIntegrationIds":["$shop"]}"""), yes(other)), unsure)

@@ -2,7 +2,6 @@ package com.kanosena.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +53,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarScreen(model: AppModel, inside: PaddingValues) {
     val opened = model.opened ?: return
@@ -101,7 +102,8 @@ fun CalendarScreen(model: AppModel, inside: PaddingValues) {
             }
         }
         item("days") {
-            Card {
+            // room for seven days that are wide enough to press
+            Card(inside = 4.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(Words.month(month), Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                     IconButton({ step(-1) }, Modifier.size(48.dp)) { Icon(Icons.Back, if (whole) Words.MONTH_BEFORE else Words.WEEK_BEFORE, tint = colours.violetText) }
@@ -127,10 +129,7 @@ fun CalendarScreen(model: AppModel, inside: PaddingValues) {
             else Empty(Words.NOTHING_PLANNED, Words.NOTHING_PLANNED_TEXT, Icons.Calendar, Words.WRITE) { model.write(model.day) }
         }
         items(shown, { it.key }) { post ->
-            Box(
-                if (!post.movable) Modifier
-                else Modifier.combinedClickable(onLongClickLabel = Words.MOVE, onLongClick = { moving = post }) { model.go(Page.Post(post.group)) }
-            ) { PostCard(post, model, now, if (post.movable) null else ({ model.go(Page.Post(post.group)) })) }
+            PostCard(post, model, now, if (post.movable) ({ moving = post }) else null) { model.go(Page.Post(post.group)) }
         }
     }
     moving?.let { post ->
