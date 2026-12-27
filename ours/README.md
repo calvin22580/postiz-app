@@ -945,7 +945,7 @@ started with `OURS_REPLIES=true`).
 | Variable | Default | Meaning |
 |---|---|---|
 | `OURS_REPLIES` | off | `true` turns drafted replies on (menu, screen and API). |
-| `OURS_REPLIES_CUSTOMER_MAX_USD` | `3` | The most one business's replies may cost us in any 30 days, in US dollars. Nothing is written unless all it may cost still fits. |
+| `OURS_REPLIES_CUSTOMER_MAX_USD` | `3` | The most one business's replies may cost us in any 30 days, in US dollars. Nothing is written unless all it may cost still fits, so `0` stops them all. |
 
 Before it is turned on: the privacy policy has to say that comments pasted in
 are sent to our AI provider, decide which plans include it, and try it with a

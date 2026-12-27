@@ -41,7 +41,10 @@ const TRIES = 2;
 // The most one business's replies may cost us in 30 days, in US dollars, and
 // what one may cost with both tries. The plans for scheduling have no AI
 // limit of their own, so this is what stops it.
-const customerBudgetUsd = () => Number(process.env.OURS_REPLIES_CUSTOMER_MAX_USD) || 3;
+const customerBudgetUsd = () => {
+  const usd = Number(process.env.OURS_REPLIES_CUSTOMER_MAX_USD || 3);
+  return Number.isFinite(usd) && usd >= 0 ? usd : 3;
+};
 const REPLY_MAX_USD = 0.25;
 const NO_ROOM = 'We’ve written as many replies for you as we can for now. Please get in touch and we’ll sort it out.';
 const NOT_SURE = 'We couldn’t write a reply we were sure about. Tell us a little more in the note, then try again.';
@@ -167,7 +170,10 @@ export class ReplyService {
   // Before anything is paid for: everything it may cost has to fit in what is
   // left for this business.
   private async assertRoom(orgId: string) {
-    const spent = await this._aiUsageService.spentUsd(orgId, [REPLY_FEATURE], new Date(Date.now() - THIRTY_DAYS_MS));
+    // a call without a known price counts as the most a reply may cost
+    const spent = await this._aiUsageService.spentUsd(
+      orgId, [REPLY_FEATURE], new Date(Date.now() - THIRTY_DAYS_MS), REPLY_MAX_USD
+    );
     if (spent + REPLY_MAX_USD > customerBudgetUsd()) {
       this._logger.warn(`Spending limit for replies reached, org=${orgId}: ${spent} USD`);
       throw new HttpException(NO_ROOM, PLAN_LIMIT_STATUS);

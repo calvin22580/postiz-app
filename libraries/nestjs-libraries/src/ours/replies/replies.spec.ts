@@ -288,7 +288,11 @@ describe('the reply service', () => {
     await expect(service.draft('o1', 'o1', ask(), writer)).rejects.toMatchObject({ status: 402 });
     usage.spentUsd.mockResolvedValueOnce(2.8);
     await expect(service.draft('o1', 'o1', ask(), writer)).rejects.toMatchObject({ status: 403 });
-    expect(usage.spentUsd).toHaveBeenCalledWith('o1', ['reply'], expect.any(Date));
+    expect(usage.spentUsd).toHaveBeenCalledWith('o1', ['reply'], expect.any(Date), 0.25);
+    // 0 means none, not the usual limit
+    vi.stubEnv('OURS_REPLIES_CUSTOMER_MAX_USD', '0');
+    await expect(service.draft('o1', 'o1', ask(), writer)).rejects.toMatchObject({ status: 403 });
+    vi.stubEnv('OURS_REPLIES_CUSTOMER_MAX_USD', '');
     expect(writer.write).not.toHaveBeenCalled();
     // and none of that leaves the business locked out
     await expect(service.draft('o1', 'o1', ask(), writer)).resolves.toMatchObject({ reply: GOOD });
