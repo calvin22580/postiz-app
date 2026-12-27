@@ -27,6 +27,7 @@ it('has a price to read before the trial button, and nothing that leads nowhere'
   for (const path of paths) {
     const page = html(path);
     expect(page.querySelectorAll('h1'), path).toHaveLength(1);
+    expect(page.querySelector('.crumbs'), path).toBeNull();
     expect(page.querySelector('.hero .small')!.textContent, path).toMatch(/then (?:from )?£29 a month unless you cancel\. Card needed/);
     for (const link of page.querySelectorAll('header a.btn, .hero a.btn:not(.btn-ghost)')) {
       expect(link.getAttribute('href'), path).toBe('#pricing');
@@ -90,12 +91,20 @@ it('puts a visitor’s own post in the week, and keeps their words on the page',
   words.dispatchEvent(new Event('input'));
   expect(get('said').textContent).toBe('');
   // a whole week at once isn't something the app takes yet, so the page says so
-  for (const week of ['Here’s a week:\n\n**Monday:** Buns\n\n**Tuesday:** Soup', '1. Buns\n\n2. Soup', 'a'.repeat(2201)]) {
+  for (const week of ['Here’s a week:\n\n**Monday:** Buns\n\n**Tuesday:** Soup', '1. Buns\n\n2. Soup', 'Mon: Buns\nTue: Soup', 'Caption 1: Buns\nCaption 2: Soup']) {
     words.value = week;
     get('put').click();
-    expect(get('said').textContent).toContain('one at a time');
+    expect(get('said').textContent, week).toContain('one at a time');
   }
+  words.value = 'a'.repeat(2201);
+  get('put').click();
+  expect(get('said').textContent).toContain('over 2,200 characters');
+  words.value = 'Soup';
+  time.value = '';
+  get('put').click();
   expect(day(1)).toHaveLength(0);
+  expect(get('next').hidden).toBe(true);
+  time.value = '12:00';
 
   words.value = '  <b>Soup</b> is on from today  ';
   get('put').click();
@@ -104,6 +113,7 @@ it('puts a visitor’s own post in the week, and keeps their words on the page',
   expect(day(1)[0].querySelector('.photo')).toBeNull();
   expect(get('said').textContent).toContain('Added to Tuesday at 12:00.');
   expect(words.value).toBe('');
+  expect(get('next').hidden).toBe(false);
 
   // the next one is offered the next free day, and a full day stays in order
   const next = () => document.querySelector<HTMLInputElement>('[name=day]:checked')!.value;
@@ -121,12 +131,21 @@ it('puts a visitor’s own post in the week, and keeps their words on the page',
     document.querySelectorAll<HTMLInputElement>('[name=day]')[4].checked = true;
   }
   expect([...day(4)].map((post) => post.textContent!.trim().slice(0, 5))).toEqual(['09:00', '17:00', '18:30']);
+
+  // one post can look like several, so a second press adds it
+  words.value = 'Monday to Friday, 9 to 5\n\nSaturday, 9 to 1';
+  get('put').click();
+  expect(day(4)).toHaveLength(3);
+  get('put').click();
+  expect(day(4)).toHaveLength(4);
+  expect(words.hasAttribute('aria-invalid')).toBe(false);
 });
 
 it('is complete without its script, and says early who can use it', () => {
   const page = html(START_PATH + 'chatgpt/');
   expect(page.querySelector('.words')!.hasAttribute('hidden')).toBe(true);
   for (const part of ['.hero .top', '#pricing']) expect(page.querySelector(part)!.textContent!.toLowerCase(), part).toContain('you need a facebook page');
+  expect(page.querySelectorAll('#pricing tbody tr')).toHaveLength(4);
 });
 
 it('keeps them out of search, the sitemap and our other pages', () => {

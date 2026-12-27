@@ -14,9 +14,11 @@
     said.textContent = message;
     words.focus();
   };
-  // A whole week from a chat: several parts, each starting with a day or a number.
-  const several = copy => copy.length > 2200
-    || copy.split(/\n\s*\n/).filter(part => /^\W*(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|(?:day|post)\s*\d|\d\W*[.):])/i.test(part)).length > 1;
+  // A whole week from a chat has lines that start with a day or a number. So can
+  // one post, such as opening hours, so we only ask, and a second press adds it.
+  const several = copy => copy.split('\n')
+    .filter(line => /^\W*(?:(?:mon|tue|tues|wed|wednes|thu|thurs|fri|sat|satur|sun)(?:day)?\b|(?:day|post|caption)\s*\d|\d\W*[.):])/i.test(line)).length > 1;
+  let asked = '';
 
   words.oninput = () => {
     if (words.hasAttribute('aria-invalid')) said.textContent = '';
@@ -25,7 +27,12 @@
   get('put').onclick = () => {
     const copy = words.value.trim();
     if (!copy) return refuse('Add some text for your post.');
-    if (several(copy)) return refuse('That looks like more than one post. You add them one at a time, so try the first.');
+    if (copy.length > 2200) return refuse('That’s over 2,200 characters, the most Instagram takes. Try a shorter one.');
+    if (several(copy) && copy !== asked) {
+      asked = copy;
+      return refuse('That looks like more than one post. You add them one at a time, so try the first. If it is one post, press the button again.');
+    }
+    words.oninput();
     if (!get('time').reportValidity()) return;
     const day = days.findIndex(({ checked }) => checked);
     const time = get('time').value;

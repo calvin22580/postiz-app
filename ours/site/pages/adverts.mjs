@@ -56,7 +56,7 @@ export const adverts = [
       TIME,
     ],
     paste: true,
-    need: 'You need a Facebook Page, not only a personal profile. A Page is free to set up.',
+    need: 'To post to Facebook or Instagram, you need a Facebook Page, not only a personal profile. A Page is free to set up.',
     screens: [
       ['words', 'A new post in Kanosena with its words typed in, for Facebook and Instagram'],
       ['photos', 'Kanosena’s media library, with photos to choose from'],
