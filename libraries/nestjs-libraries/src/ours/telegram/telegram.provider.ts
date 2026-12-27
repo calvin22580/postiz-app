@@ -1,18 +1,33 @@
 // OURS: Telegram connect for a bot that every customer shares, @KanosenaBot,
 // and so one inbox of messages. One reader at a time puts each connect code
 // away for the screen that waits for it, and an administrator connects a group.
-// Failures are logged by their code only. The words the bot posts, the connect
-// link and how posts are sent are upstream's TelegramProvider, unchanged. Used
+// Failures are logged by their code only. An owner is told while scheduling
+// about a post that Telegram would refuse when it's due. The words the bot
+// posts, the connect link and how posts are sent are upstream's
+// TelegramProvider, unchanged. Used
 // in place of upstream's by marked lines in integrations/integration.manager.ts
 // and api/routes/integrations.controller.ts.
 import TelegramBot from 'node-telegram-bot-api';
 import dayjs from 'dayjs';
+import striptags from 'striptags';
+import { hasExtension } from '@gitroom/helpers/utils/has.extension';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { timer } from '@gitroom/helpers/utils/timer';
 import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
 import { PostDetails, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
+import { ValidityMedia } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { Integration } from '@prisma/client';
 
 const telegramBot = new TelegramBot(process.env.TELEGRAM_TOKEN!);
+
+// core.telegram.org/bots/api: the words with a picture or video (its caption,
+// counted without the formatting), and files Telegram fetches by their address.
+// Where it doesn't say, we take the stricter reading: an emoji counts as the
+// editor counts it, often two, and a MB is a million bytes.
+const CAPTION = 1024;
+const PICTURE_MB = 5;
+const VIDEO_MB = 20;
 
 const HOUR = 3600;
 const INBOX = 'telegramInbox';
@@ -84,6 +99,58 @@ export class OursTelegramProvider extends TelegramProvider {
       picture: await this.picture(chat.photo?.big_file_id),
       username: chat.username!,
     };
+  }
+
+  // Each reply is sent the same way as the post, with its own media and words.
+  override async checkValidity(
+    posts: Array<ValidityMedia[]>,
+    settings: any,
+    additionalSettings: any[],
+    value: { content?: string }[] = []
+  ): Promise<string | true> {
+    for (const [i, media] of posts.entries()) {
+      const words = media?.length ? this.sentLength(value[i]?.content || '') : 0;
+      if (words > CAPTION) {
+        return `Telegram allows up to ${CAPTION.toLocaleString('en-GB')} characters with a picture or video, and ${
+          this.entry(i)
+        } has ${words.toLocaleString('en-GB')}. Shorten it, or take the picture or video out.`;
+      }
+    }
+    // A file on our own disk is uploaded instead, which allows more.
+    if ((process.env.STORAGE_PROVIDER || 'local') === 'local') {
+      return true;
+    }
+    const large = await Promise.all(
+      posts.flatMap((media, i) => (media || []).map(({ path }) => this.tooLarge(path, this.entry(i))))
+    );
+    return large.find(Boolean) || true;
+  }
+
+  private entry(i: number) {
+    return i ? `reply ${i}` : 'this post';
+  }
+
+  // The words as they are sent, by the post activity and then upstream's
+  // sendMessageInternal. Telegram trims both ends.
+  private sentLength(content: string) {
+    const html = stripHtmlValidation(this.editor, content, true, false, !/<\/?[a-z][\s\S]*>/i.test(content));
+    return striptags(html.replace(/<\/p>|<br[^>]*>/gi, '\n')).trim().length;
+  }
+
+  // When the size can't be read, Telegram decides.
+  private async tooLarge(path: string, entry: string) {
+    const video = hasExtension(path, 'mp4');
+    const most = video ? VIDEO_MB : PICTURE_MB;
+    const size = await Promise.race([
+      this.mediaSize(path),
+      timer(5000).then((): undefined => undefined),
+    ]).catch((): undefined => undefined);
+    if (!size || size <= most * 1e6) {
+      return '';
+    }
+    return `Telegram can’t take a ${video ? 'video' : 'picture'} over ${most} MB, and ${entry} has one of ${
+      Math.ceil(size / 1e5) / 10
+    } MB. Choose a smaller one.`;
   }
 
   override async post(id: string, accessToken: string, postDetails: PostDetails[]) {
