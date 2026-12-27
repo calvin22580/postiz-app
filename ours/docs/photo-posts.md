@@ -71,8 +71,29 @@ Then:
 
 1. Take a database backup: there is a new table, `OursPhotoBatch`.
 2. Store the key: `pnpm exec wrangler secret put ANTHROPIC_API_KEY`. Weekly posts and every other AI feature that is on stop being demos at the same moment, so check those first.
-3. Add `"OURS_PHOTO_POSTS": "true"` to `ours/deploy/cloudflare/wrangler.jsonc` by pull request.
+3. Merge the pull request that puts `"OURS_PHOTO_POSTS": "true"` in `ours/deploy/cloudflare/wrangler.jsonc`, with the privacy policy's words. From then on every deploy from `main` needs the key and the confirmation, so merge it only on release day. Set the legal pages' date (`legal.defaults.json`) to that day and rebuild the website's copy.
 4. Deploy with `PHOTO_POSTS_CONFIRMED=true` beside the usual confirmations. The release check refuses the setting without it, and refuses it without the key.
+
+### The check on release day
+
+About five minutes and US$0.10, in our own workspace on the live app. The posts are real, so finish with "Undo all". Nothing can go out before the next day.
+
+Take three photos of your own, with no people: something you made or did, almost the same photo again, and one with a car number plate that can be read.
+
+1. Open the calendar. The yellow bar "Turn your photos into posts" is above it, and "Photo posts" is in the menu.
+2. Press the bar and choose the three photos. Press "Change" and leave only one channel ticked, our Facebook Page.
+3. Press "Create and schedule", and leave the page.
+4. Within about two minutes the bell says how many posts are scheduled. Open "Photo posts".
+5. At least one post is listed for tomorrow or later, with its own photo, words about what is really in it, and "Written by AI". It must not say "Example posts" anywhere.
+6. The number plate is under "Needs you" with a question, and not in the calendar. The near copy is under "Not used", or in the same post as the first photo.
+7. Open the calendar: the same post is there, on the same day and channel, and our other scheduled posts haven't moved.
+8. Go back and press "Undo all", then "Yes, undo all". The posts have left the calendar, and our other scheduled posts are still there.
+9. `node ours/scripts/ai-cost-summary.mjs --days 1` shows `photo-posts` and `photo-posts-check`, under US$0.20 together.
+10. `https://app.kanosena.com/privacy.html` and `https://kanosena.com/privacy/` both say "Photos to posts".
+
+**Switch it off again if** a post is dated today, the number plate post is scheduled by itself, a post is scheduled twice or on a channel that wasn't ticked, "Undo all" leaves a post in the calendar or takes one that isn't from the photos, words name a price, a customer or a fact nobody gave, or the page says "Example posts". Words that are only dull, or "We couldn't write your posts, so nothing was scheduled" once, are not reasons: try again first.
+
+**The quickest stop** is to switch the live key off in Anthropic's console: nothing new is written or scheduled, and no deploy is needed. Then go back properly:
 
 **Going back:** take the setting out and delete the key (`wrangler secret delete ANTHROPIC_API_KEY`), then deploy without the confirmation. Posts already scheduled stay in the calendar and still go out.
 
