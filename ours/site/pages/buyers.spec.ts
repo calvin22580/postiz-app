@@ -84,8 +84,9 @@ it('works out each tool’s price for the accounts, people, payment and VAT chos
   accounts({ 'Facebook Pages': 2 });
   expect(prices()).toHaveProperty('Later Growth');
   accounts({ 'Facebook Pages': 1, X: 1 });
-  expect(prices()).toEqual({ 'Buffer Essentials': '£11', 'Metricool Starter': '£25', 'Sprout Social Essentials': '£93', 'Hootsuite Essentials': '£93' });
-  expect(said()).toContain('Later and Kanosena don’t post to X.');
+  expect(prices()).toEqual({ 'Buffer Essentials': '£11', 'Metricool Starter': '£25', 'Sprout Social Essentials': '£93', 'Kanosena Standard': '£29', 'Hootsuite Essentials': '£93' });
+  expect(said()).toContain('Later doesn’t post to X.');
+  expect(said()).toContain('Kanosena takes up to 100 X posts a month, without links for now.');
   accounts({ 'Facebook Pages': 3, Instagram: 3 });
   people(2);
   expect(Object.entries(prices())[0]).toEqual(['Kanosena Team', '£39']);
@@ -101,8 +102,8 @@ it('only says Kanosena costs least where it does', () => {
   const tiers = [['Standard', 5, '£29', '£278'], ['Team', 10, '£39', '£374'], ['Pro', 30, '£49', '£470'], ['Ultimate', 100, '£99', '£950']];
   const { tools, vat } = figures(tiers);
   const cost = ({ sets, prices, vat: adds }: (typeof tools)[number], accounts: number) => {
-    // The fewest sets those accounts could need, with three networks we post to.
-    const price = prices[1][(sets ? Math.ceil(accounts / 3) : accounts) - 1];
+    // The fewest sets those accounts could need, with four networks we post to.
+    const price = prices[1][(sets ? Math.ceil(accounts / 4) : accounts) - 1];
     return price ? price[1] * (adds ? vat : 1) : Infinity;
   };
   for (let accounts = 4; accounts <= 10; accounts++) {

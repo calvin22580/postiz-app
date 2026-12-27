@@ -54,6 +54,7 @@
       metaOnly && 'Meta Business Suite would do this for free.',
       accounts && accounts <= 3 && people === 1 && 'Buffer’s free plan covers up to three accounts.',
       ...tools.filter(({ tool, note }) => note && chosen('vat') === 'add' && fits.some((fit) => fit.tool === tool)).map(({ note }) => note),
+      ...tools.filter(({ tool, xNote }) => xNote && onX && fits.some((fit) => fit.tool === tool)).map(({ xNote }) => xNote),
     ];
     get('also').textContent = free.filter(Boolean).join(' ');
   };

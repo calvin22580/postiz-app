@@ -119,6 +119,43 @@ export const examples = {
       ['Be there for the replies', 'A question works best when someone can answer. Pick a local time when you can look in on Bluesky. Check the account, then choose Schedule.'],
     ],
   },
+  // Built as soon as X is open to new accounts in company.mjs. Until then nothing uses it.
+  x: {
+    name: 'X',
+    title: 'Schedule posts on X (Twitter): free or paid',
+    description: 'How to schedule posts on X for free, on its website or in its app, and when a paid calendar helps. With limits, an example post and answers.',
+    heading: 'How to <span class="hl">schedule posts on X</span>',
+    intro: 'You can do it for free on X itself. Write your post, press the calendar icon and pick a time, up to 18 months ahead. Kanosena is a paid calendar for when X is one of several accounts you post to.',
+    needs: 'Use the X account your business posts from. Kanosena includes up to 100 X posts a month, without links for now.',
+    choose: 'X’s own scheduler is enough if X is all you use, and it’s the one to use for a post with a link in it. A separate calendar is for planning X beside Facebook, Instagram or your website.',
+    options: [
+      ['X website', 'Yes, free for every account', 'Single posts, not whole threads', 'X by itself, and posts with links'],
+      ['X app', 'Yes, on iPhone since September 2026 and Android since November 2026', 'Up to 18 months ahead. It’s arriving in stages, so you may not see it yet', 'Posting from your phone'],
+      ['Kanosena', 'Yes, with replies under the first post', 'Up to 100 posts a month, and no links. 280 characters on an ordinary X account, with up to 4 pictures or one video', 'X and other kinds of account'],
+    ],
+    sources: [
+      ['Scheduling reaches Android, after iPhone (Digital Trends, November 2026)', 'https://digitaltrends.com/phones/x-scheduled-posts-android-app'],
+      ['Scheduling arrives on iPhone (Roboin, 07/09/2026)', 'https://roboin.io/article/en/2026/09/07/x-for-ios-finally-supports-scheduled-post/'],
+      ['Free for every account, single posts only (SuperX, 21/12/2026)', 'https://superx.so/blog/schedule-a-post-on-twitter'],
+      ['Up to 18 months from the website (iDownloadBlog, 29/07/2026)', 'https://www.idownloadblog.com/?p=820509'],
+    ],
+    questions: [
+      ['Can you schedule posts on X for free?', 'Yes. The guides we read say it’s free for every account on X’s website, without X Premium. The iPhone and Android apps can do it too, though the feature is reaching people in stages.'],
+      ['Why can’t I see the calendar icon in the X app?', 'Update the app first. If it’s still missing, open x.com in your phone’s browser, sign in and schedule the post there.'],
+      ['Can I schedule a thread on X?', 'Yes, with Kanosena. Add your replies under the first post and they go out one after another. Each one counts towards your 100 X posts a month.'],
+      ['Can I put a link in an X post from Kanosena?', 'Not yet, because X charges extra for posts with links. Schedule that post on X itself, or leave the link in your profile.'],
+    ],
+    business: 'Station Yard Café',
+    photo: 'coffee',
+    alt: 'Two people with coffees at a table',
+    post: 'It’s raining sideways and both window tables are free. Come and sit it out with us. The kettle’s on until five.',
+    guide: 'Say one thing, and keep it short',
+    steps: [
+      ['Check which account you’re using', 'Connect X in Kanosena and sign in on X. If you have more than one X account, make sure it’s the business one before you allow the connection.'],
+      ['Keep it short', 'Choose Create Post and select your X account. A post can hold up to 280 characters on an ordinary X account. Leave links out: X charges extra for them, so they aren’t available yet. Each reply you add counts as one of your 100 posts.'],
+      ['Post while it’s useful', 'An offer of a dry table is only good while it’s raining. Pick a local time when people can still act on your post. Check the account, then choose Schedule.'],
+    ],
+  },
   discord: {
     name: 'Discord',
     title: 'How to schedule Discord messages on your server',

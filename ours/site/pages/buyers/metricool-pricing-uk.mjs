@@ -210,7 +210,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
       <h2>Where Kanosena fits</h2>
       <div class="say">
       <p>Kanosena is a paid calendar for posts you write yourself. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts. Our plans start ${allPlans ? 'from' : 'at'} ${esc(price)} a month, with no VAT added.</p>
-      <p>New accounts can’t connect Google Business Profile, LinkedIn, TikTok or X, so the café on this page would be better off with Metricool or Buffer. We don’t have a free plan or an inbox for replies either.</p>
+      <p>New accounts can’t connect Google Business Profile, LinkedIn or TikTok, so the café on this page would be better off with Metricool or Buffer. We don’t have a free plan or an inbox for replies either.</p>
       <p>We could suit you if you post to Facebook and Instagram and want prices in pounds. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>
     </div>

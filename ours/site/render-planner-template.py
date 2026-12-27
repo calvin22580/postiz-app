@@ -138,12 +138,13 @@ def lines(text, width):
 
 first = date(YEAR, 1, 1)
 slots = [day for day in (first + timedelta(n) for n in range(366)) if day.year == YEAR and day.weekday() in (0, 2, 4)]
-PLAN = ['Date', 'Day', 'Time', 'Account', 'What the post says', 'Picture', 'Link', 'Status']
+# Kanosena's own reader (many.posts.read.ts) knows the columns by these names.
+PLAN = ['Date', 'Weekday', 'Time', 'Account', 'Post', 'Picture', 'Link', 'Status']
 
 book = Workbook()
 plan = book.active
 plan.title = 'Plan'
-header(plan, PLAN, [13, 8, 9, 16, 46, 19, 18, 12])
+header(plan, PLAN, [13, 11, 9, 16, 44, 19, 17, 12])
 for row, day in enumerate(slots, 2):
     # Every other month is shaded, so each one is easy to find.
     row_of(plan, row, [day, f'=IF(A{row}="","",A{row})'] + [None] * (len(PLAN) - 2), 32, LILAC if day.month % 2 == 0 else None)
@@ -218,7 +219,7 @@ made = io.BytesIO()
 book.save(made)
 
 # openpyxl leaves a formula's answer out, so a preview on a phone would show an
-# empty Day column. Put the answers in, and fix the times so the same words
+# empty Weekday column. Put the answers in, and fix the times so the same words
 # always make the same file. It also keeps each cell's words in the cell, which
 # some apps can't read, so move them to the shared list that Excel uses. And let
 # a row grow when somebody types a long post in it.
@@ -233,7 +234,7 @@ with zipfile.ZipFile(made) as source, zipfile.ZipFile(OUT / f'{NAME}.xlsx', 'w',
             for number, day in enumerate(slots, 2):
                 data, found = re.subn(rf'(<c r="B{number}"[^>]*><f>[^<]*</f>)<v\s*/>|(<c r="B{number}"[^>]*><f>[^<]*</f>)<v></v>',
                                       lambda m, day=day: f'{m[1] or m[2]}<v>{(day - date(1899, 12, 30)).days}</v>', data)
-                assert found == 1, f'No Day formula in row {number}'
+                assert found == 1, f'No Weekday formula in row {number}'
         if item.startswith('xl/worksheets/'):
             data = re.sub(r't="inlineStr"><is><t>([^<]*)</t></is>', lambda m: f't="s"><v>{words.setdefault(m[1], len(words))}</v>', data)
             assert 'inlineStr' not in data, item

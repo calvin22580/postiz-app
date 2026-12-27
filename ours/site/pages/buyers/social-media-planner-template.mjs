@@ -23,6 +23,9 @@ const slots = Array.from({ length: 365 }, (_, i) => i + 1).filter((day) => slot(
 const aMonth = Math.round(slots / 12);
 const dates = months.flatMap((m) => m.dates).length;
 
+// OURS_MANY_POSTS reads this file. Set to true once it's on in ours/deploy/cloudflare/wrangler.jsonc.
+const READS_IT = false;
+
 // March 2027 as the planner has it, drawn with the calendar guide's own classes.
 const march = `<div class="single" aria-hidden="true"><div class="month"><p>March<span>2027</span></p><ol>${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day) => `<li>${day}</li>`).join('')}${Array.from({ length: 31 }, (_, i) => i + 1).map((day) => `<li${[26, 29].includes(day) ? ' class="holiday"' : slot(2, day) ? ' class="date"' : ''}>${day}</li>`).join('')}</ol></div><p class="key"><span class="date">A post to plan</span><span class="holiday">And it’s a bank holiday</span></p></div>`;
 
@@ -60,7 +63,7 @@ export function page(esc, { accountsPath, trialShort }) {
         <h2>One week, <span class="hl">filled in</span></h2>
         <p>A made-up café in the week before Easter. The file has columns for the picture and the link too.</p>
       </div>
-      ${table(esc, 'An example week in the planner', ['Date and time', 'Account', 'What the post says', 'Status'], [
+      ${table(esc, 'An example week in the planner', ['Date and time', 'Account', 'Post', 'Status'], [
         ['Mon 22/03/2027, 08:00', 'Facebook and Instagram', 'Easter opening hours: Good Friday 9am to 3pm, Saturday as normal, closed Sunday and Monday.', 'Scheduled'],
         ['Wed 24/03/2027, 12:00', 'Instagram', 'Hot cross buns, out of the oven at 7am until Saturday. Order by 2pm to collect the next day.', 'Written'],
         ['Fri 26/03/2027, 08:30', 'Facebook', 'We’re open until 3pm today. The garden tables are out if it stays dry.', 'Idea'],
@@ -102,7 +105,7 @@ export function page(esc, { accountsPath, trialShort }) {
       <div class="say">
       <p>A spreadsheet can’t post anything. ${aMonth} posts a month on two accounts means putting up ${aMonth * 2} by hand, on the right day, at the right time. When you start missing them, it’s time for something that does the posting.</p>
       <p>Try a free tool first. Meta Business Suite <a href="${SCHEDULE_PATH}">schedules Facebook and Instagram posts</a> at no cost, and we’ve <a href="${FREE_PATH}">compared six free schedulers</a>. You can keep planning in the spreadsheet and copy each post across.</p>
-      <p>Kanosena is a paid calendar for posts you write yourself. Write a post once, choose the accounts it goes to, pick the time, and Kanosena publishes it. It can’t read this spreadsheet, so you’d copy your posts in. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>Kanosena is a paid calendar for posts you write yourself. Write a post once, choose the accounts it goes to, pick the time, and Kanosena publishes it. ${READS_IT ? 'It can read this planner too: add the file, check each post, then schedule them together.' : 'It can’t read this spreadsheet, so you’d copy your posts in.'} ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>
     </div>
   </section>

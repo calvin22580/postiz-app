@@ -72,7 +72,7 @@ export const figures = (tiers) => ({
       };
     }),
     {
-      tool: 'Kanosena', posts: ['Facebook Pages', 'Instagram', 'Bluesky'], vat: false, sets: false, guide: '/#pricing',
+      tool: 'Kanosena', posts: ['Facebook Pages', 'Instagram', 'X', 'Bluesky'], xNote: 'Kanosena takes up to 100 X posts a month, without links for now.', vat: false, sets: false, guide: '/#pricing',
       prices: sizes(MOST_PEOPLE, (people) => sizes(MOST_ACCOUNTS, (accounts) => {
         const [name, , month, year] = tiers.find(([, channels], i) => channels >= accounts && (people === 1 || i > 0));
         return [name, Number(month.slice(1)), Number((year.slice(1) / 12).toFixed(2))];
@@ -156,7 +156,7 @@ export function page(esc, { accountsPath, price, trialShort, tiers }) {
           return `${pounds} | ${plan}`;
         }),
       ]), ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.buffer, SOURCES.metricool, SOURCES.metricoolVat, SOURCES.later, hootsuite.HOOTSUITE.plans, hootsuite.HOOTSUITE.pounds, hootsuite.HOOTSUITE.standard, hootsuite.HOOTSUITE.monthly, SOURCES.sprout, SOURCES.sproutMonthly, SOURCES.hmrc])}. VAT is included where the tool adds it. Metricool and Kanosena don’t add any today. Later has no Google Business Profile, X or Bluesky, and Kanosena only posts to Facebook, Instagram and Bluesky from this list, so check your networks above first.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.buffer, SOURCES.metricool, SOURCES.metricoolVat, SOURCES.later, hootsuite.HOOTSUITE.plans, hootsuite.HOOTSUITE.pounds, hootsuite.HOOTSUITE.standard, hootsuite.HOOTSUITE.monthly, SOURCES.sprout, SOURCES.sproutMonthly, SOURCES.hmrc])}. VAT is included where the tool adds it. Metricool and Kanosena don’t add any today. Later has no Google Business Profile, X or Bluesky, and Kanosena only posts to Facebook, Instagram, Bluesky and X from this list, so check your networks above first.</p>
     </div>
   </section>
 
@@ -181,8 +181,8 @@ export function page(esc, { accountsPath, price, trialShort, tiers }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>Kanosena is a paid calendar for posts you write yourself, from ${price} a month. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts. For two people sharing four to ten accounts on Facebook, Instagram and Bluesky, our Team plan costs least of the six here at ${tiers[1][2]} a month, if you pay monthly and aren’t VAT registered. Sendible isn’t in the calculator and costs less for up to six accounts, at about ${inPounds('£', 27)} with VAT. We have no inbox, and new accounts can’t connect Google Business Profile, LinkedIn, TikTok, X, Threads, Pinterest or YouTube.</p>
-      <p>It can post to Discord, Tumblr, and your own WordPress site or Listmonk server. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>Kanosena is a paid calendar for posts you write yourself, from ${price} a month. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts. For two people sharing four to ten accounts on Facebook, Instagram, Bluesky and X, our Team plan costs least of the six here at ${tiers[1][2]} a month, if you pay monthly and aren’t VAT registered. Sendible isn’t in the calculator and costs less for up to six accounts, at about ${inPounds('£', 27)} with VAT. We have no inbox, and new accounts can’t connect Google Business Profile, LinkedIn, TikTok, Threads, Pinterest or YouTube.</p>
+      <p>It can also post to Discord, Tumblr, and your own WordPress site or Listmonk server. X takes up to 100 posts a month, without links for now. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p class="fine">Source: ${sourceList(esc, [SOURCES.sendible])}. Sendible adds VAT for UK customers.</p>
       </div>
     </div>

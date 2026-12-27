@@ -5,20 +5,24 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { SCHEDULE_PATH } from './basics.mjs';
 import { CHANNELS_CHECKED, examples } from './channels.mjs';
+import { platforms } from './company.mjs';
 import { site } from './site';
 
 // Once sign-up opens. access.spec.ts checks the site before that.
 const root = site('open', 'one');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
+// X's page is written, and is built once new accounts can connect X.
+const isOpen = ([slug]: string[]) => slug !== 'x' || platforms.some((p) => p.name === 'X' && !p.limitedAccess);
 const channels = [
   ['facebook', 'publish on your business Page', 'text only'],
   ['instagram', 'business or creator account linked to a Facebook Page', 'attach your own picture'],
   ['discord', 'manage the server', 'channel permissions'],
   ['tumblr', 'publish on your chosen blog', 'separate topics with commas'],
   ['bluesky', 'Never use your main Bluesky password', 'up to 300 characters'],
+  ['x', 'up to 100 X posts a month, without links', 'Leave links out'],
   ['wordpress', 'your own WordPress site with an https:// address', 'Attached pictures aren’t published'],
   ['listmonk', 'run their own Listmonk newsletter server', 'Attached pictures aren’t sent'],
-];
+].filter(isOpen);
 // What people search for, and what the platform's own tool does, in the first words of the page.
 const searches = [
   ['facebook', 'Facebook post scheduler', 'Meta Business Suite does it for free'],
@@ -26,9 +30,10 @@ const searches = [
   ['discord', 'schedule Discord messages', 'the plus button beside the message box can do it'],
   ['tumblr', 'Tumblr queue', 'Tumblr can schedule posts itself'],
   ['bluesky', 'Bluesky scheduler', 'Not in the Bluesky app'],
+  ['x', 'Schedule posts on X', 'You can do it for free on X itself'],
   ['wordpress', 'schedule WordPress posts', 'WordPress schedules its own posts'],
   ['listmonk', 'schedule a Listmonk campaign', 'Listmonk schedules its own campaigns'],
-];
+].filter(isOpen);
 
 it.each(channels)('shows an example and the requirements for %s before offering a trial', (slug, account, check) => {
   const path = '/channels/' + slug + '/';
