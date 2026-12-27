@@ -127,10 +127,12 @@ const signIn = () => {
 let outside = false;
 export async function afterSignedOut(response: Response, open: Inform) {
   if (response.status !== 401) return undefined;
+  // read even while they copy their text: it may be the only answer that says so
+  const told = response.clone().json().then(({ noBusiness }) => { outside ||= !!noBusiness; }).catch(() => undefined);
   if (asking) return asking;
   const text = unsavedText(useLaunchStore.getState());
   if (!text || !canAsk()) {
-    outside ||= !!(await response.clone().json().catch(() => ({}))).noBusiness;
+    await told;
     if (!outside) return undefined;
     window.location.href = '/no-business.html';
     return false;

@@ -151,12 +151,19 @@ describe('afterSignedOut', () => {
     setItem.mockRestore();
   });
 
-  it('tells someone in no business so, and lets no later request send them elsewhere', async () => {
-    const open = vi.fn();
-    expect(await afterSignedOut(Response.json({ noBusiness: true }, { status: 401 }), open)).toBe(false);
+  // The first answer clears the session, so later ones don't say why.
+  it.each(['', '<p>Half-written post</p>'])('tells someone in no business so, once any text is copied (%s)', async (text) => {
+    vi.resetModules();
+    const fresh = await import('./signed.out');
+    const { useLaunchStore: editor } = await import('@gitroom/frontend/components/new-launch/store');
+    const { decisionModalEmitter: modals } = await import('@gitroom/frontend/components/layout/new-modal');
+    modals.on('open', host);
+    if (text) editor.getState().addGlobalValue(0, [value(text)]);
+    const open = vi.fn(() => Promise.resolve(false));
+    expect(await fresh.afterSignedOut(Response.json({ noBusiness: true }, { status: 401 }), open)).toBe(!!text);
+    expect(open).toHaveBeenCalledTimes(text ? 1 : 0);
+    editor.getState().reset();
+    expect(await fresh.afterSignedOut(unauthorised, open)).toBe(false);
     expect(location.href).toBe('/no-business.html');
-    expect(await afterSignedOut(unauthorised, open)).toBe(false);
-    expect(location.href).toBe('/no-business.html');
-    expect(open).not.toHaveBeenCalled();
   });
 });
