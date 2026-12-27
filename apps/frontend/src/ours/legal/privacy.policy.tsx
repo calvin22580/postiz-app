@@ -538,8 +538,12 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ...(facts.firstWeek
               ? [
                   [
-                    'See how far new customers get with their first posts, ask what helped or got in the way and why they stayed or left, and use this to improve the service',
-                    'Legitimate interests: making the service easier to use. Answering our questions is up to you',
+                    facts.heardQuestion
+                      ? 'See how far new customers get with their first posts, ask how they heard about us, what helped or got in the way and why they stayed or left, and use this to improve the service and how we tell people about it'
+                      : 'See how far new customers get with their first posts, ask what helped or got in the way and why they stayed or left, and use this to improve the service',
+                    facts.heardQuestion
+                      ? 'Legitimate interests: making the service easier to use, and knowing how people find us. Answering our questions is up to you'
+                      : 'Legitimate interests: making the service easier to use. Answering our questions is up to you',
                   ],
                   [
                     'Email you up to three reminders about your first post, if you ask for them',

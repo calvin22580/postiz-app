@@ -36,8 +36,9 @@ export interface FirstWeek {
   daysNeeded: number;
   reminders: { on: boolean; ask: boolean; wording: string };
   question: {
-    key: 'start' | 'stay' | 'leave';
+    key: 'heard' | 'start' | 'stay' | 'leave';
     title: string;
+    noteLabel: string;
     choices: { key: string; label: string }[];
     noteLength: number;
   } | null;

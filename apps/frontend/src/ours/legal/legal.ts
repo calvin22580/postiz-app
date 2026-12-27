@@ -29,6 +29,9 @@ export type LegalFacts = {
   // questions and sends the reminders they ask for. While false, the pages
   // don't mention it. Turn on before it (ours/docs/guided-first-week.md).
   firstWeek: boolean;
+  // The first week also asks how they heard about us (OURS_FIRST_WEEK_HEARD).
+  // Turn on before it, never after (ours/docs/guided-first-week.md).
+  heardQuestion: boolean;
   // Owners can invite people by email (OURS_TEAM_INVITES). While false, the
   // privacy policy doesn't say how long an invitation is kept. Turn on before
   // the switch, never after (ours/README.md, "Team invitations").
@@ -65,6 +68,9 @@ export const legalFacts = (
   firstWeek:
     (env.NEXT_PUBLIC_LEGAL_FIRST_WEEK || String(defaults.firstWeek)) ===
     'true',
+  heardQuestion:
+    (env.NEXT_PUBLIC_LEGAL_HEARD_QUESTION ||
+      String(defaults.heardQuestion)) === 'true',
   teamInvites:
     (env.NEXT_PUBLIC_LEGAL_TEAM_INVITES || String(defaults.teamInvites)) ===
     'true',

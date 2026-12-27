@@ -144,6 +144,12 @@ describe.skipIf(!onThisMachine(url))('the guided first week on PostgreSQL', () =
     expect(await repositories[0].answered(org)).toHaveLength(2);
   });
 
+  it('keeps how they heard of us beside why they left', async () => {
+    await repositories[0].answer(org, { question: 'leave', choice: null, note: null });
+    await repositories[0].answer(org, { question: 'heard', choice: 'friend', note: null });
+    expect((await repositories[0].answered(org)).sort()).toEqual(['heard', 'leave']);
+  });
+
   it('sees the post that is out, and the days, behind a long list of others', async () => {
     const { id: integrationId } = await db.integration.create({
       data: { internalId: randomUUID(), organizationId: org, name: 'Shop', providerIdentifier: 'facebook', type: 'social', token: 't' },

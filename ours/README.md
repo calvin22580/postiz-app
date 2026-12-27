@@ -176,6 +176,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_BIGGER_PLANS` | `false`; `true` adds paying by the year and changing plan to the terms. Change `biggerPlans` in `legal.defaults.json`, before `OURS_BIGGER_PLANS` (`ours/docs/autumn-billing.md`, "The bigger plans") |
 | `NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE` | `false`; `true` describes the sign-up source label in the privacy policy. Change `signupSource` in `legal.defaults.json`, not only the variable, and rebuild the site (`ours/docs/signup-source.md`) |
 | `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
+| `NEXT_PUBLIC_LEGAL_HEARD_QUESTION` | `false`; `true` adds asking how people heard about us to the privacy policy. Change `heardQuestion` in `legal.defaults.json`, before `OURS_FIRST_WEEK_HEARD` is on (`ours/docs/guided-first-week.md`) |
 | `NEXT_PUBLIC_LEGAL_TEAM_INVITES` | `false`; `true` shows the privacy wording for team invitations. Change `teamInvites` in `legal.defaults.json`, before `OURS_TEAM_INVITES` is on ("Team invitations") |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 

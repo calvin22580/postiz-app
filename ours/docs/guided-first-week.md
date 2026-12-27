@@ -27,6 +27,7 @@ Only the owner (SUPERADMIN) of a workspace that came through the public sign-up 
 | `OURS_FIRST_WEEK_WELCOME` | off | `true` sends the welcome email, through the app's own sender. |
 | `OURS_FIRST_WEEK_REMINDERS` | off | `ses` or `resend`: asks about reminders and sends them through that provider. See "The emails". |
 | `OURS_FIRST_WEEK_QUESTIONS` | off | `true` asks the two questions. |
+| `OURS_FIRST_WEEK_HEARD` | off | `true` also asks "How did you hear about us?", once: after the first post is scheduled, or a day into the trial, and only until day 3. Its words aren't approved yet. Needs `OURS_FIRST_WEEK_QUESTIONS`, and `heardQuestion` published in `legal.defaults.json` first. |
 
 On the live site they are plain vars in `ours/deploy/cloudflare/wrangler.jsonc`, by pull request and a normal deploy. Nothing is set there yet.
 
@@ -73,7 +74,7 @@ The company is Amazon Web Services EMEA SARL: AWS uses it for [accounts in the c
 
 ### Publishing the words
 
-One pull request, before the settings or with them:
+One pull request, before the settings or with them. `heardQuestion` is published the same way, before `OURS_FIRST_WEEK_HEARD`:
 
 1. Set `firstWeek` to `true` and `lastUpdated` to that day in `legal.defaults.json`, and change the date in `legal.spec.ts` and the privacy and deletion pages' dates in `lastModified()` (`ours/site/build-pages.mjs`).
 2. Run `node ours/site/build-pages.mjs` and commit what it changes.

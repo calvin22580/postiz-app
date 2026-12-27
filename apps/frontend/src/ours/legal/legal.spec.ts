@@ -606,6 +606,14 @@ describe('guided first week wording', () => {
     expect(words('true')).not.toContain(false);
   });
 
+  it('says we ask how they heard of us only once that is switched on', () => {
+    const says = (on: string) => {
+      const html = render(PrivacyPolicy, legalFacts({ NEXT_PUBLIC_LEGAL_FIRST_WEEK: 'true', NEXT_PUBLIC_LEGAL_HEARD_QUESTION: on }));
+      return ['ask how they heard about us', 'and knowing how people find us'].map((text) => html.includes(text));
+    };
+    expect([says('false'), says('true')]).toEqual([[false, false], [true, true]]);
+  });
+
   it('is published before the live site uses any of it', () => {
     const wrangler = readFileSync(
       new URL('../../../../../ours/deploy/cloudflare/wrangler.jsonc', import.meta.url),
@@ -617,6 +625,10 @@ describe('guided first week wording', () => {
     const published = defaults.firstWeek &&
       legalFacts({ NEXT_PUBLIC_LEGAL_FIRST_WEEK: live('NEXT_PUBLIC_LEGAL_FIRST_WEEK') }).firstWeek;
     if (!published) expect(wrangler).not.toMatch(/"OURS_FIRST_WEEK_\w*"\s*:/);
+    // the question about how they heard of us has a line of its own
+    if (live('OURS_FIRST_WEEK_HEARD')) {
+      expect(legalFacts({ NEXT_PUBLIC_LEGAL_HEARD_QUESTION: live('NEXT_PUBLIC_LEGAL_HEARD_QUESTION') }).heardQuestion && defaults.heardQuestion).toBe(true);
+    }
     // the words name Amazon SES in Sweden: another sender or region needs its own
     const sender = live('OURS_FIRST_WEEK_REMINDERS');
     if (sender) expect([sender, live('SES_REGION')]).toEqual(['ses', 'eu-north-1']);

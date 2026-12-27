@@ -3040,13 +3040,13 @@ model OursFirstWeek {
   @@map("ours_first_week")
 }
 
-// OURS (2026-12-22): the owner's answers to the two short questions of the
+// OURS (2026-12-22): the owner's answers to the short questions of the
 // trial (OURS_FIRST_WEEK_QUESTIONS). A skipped question has a row too, with
 // no choice, so it is never asked again.
 model OursFirstWeekAnswer {
   id             String   @id @default(uuid())
   organizationId String
-  // "start" (from day 3), then "stay" or "leave" (once they pay or cancel)
+  // "heard" (in the first days), "start" (from day 3), then "stay" or "leave" (once they pay or cancel)
   question       String
   choice         String?
   note           String?

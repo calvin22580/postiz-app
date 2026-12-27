@@ -181,7 +181,8 @@ export class FirstWeekRepository {
   // left to why they stayed.
   async answer(orgId: string, data: { question: string; choice: string | null; note: string | null }) {
     await this.whileOpen(orgId, async (tx) => {
-      const same = data.question === 'start' ? ['start'] : ['stay', 'leave'];
+      const last = ['stay', 'leave'];
+      const same = last.includes(data.question) ? last : [data.question];
       if (await tx.oursFirstWeekAnswer.count({ where: { organizationId: orgId, question: { in: same } } })) return;
       await tx.oursFirstWeekAnswer.createMany({ data: { organizationId: orgId, ...data }, skipDuplicates: true });
     });
