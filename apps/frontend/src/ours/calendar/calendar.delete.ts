@@ -2,6 +2,7 @@
 import { capitalize } from 'lodash';
 import { holdCards, holdUntilReloaded } from './calendar.hold';
 import { channelLabel, NamedChannel } from '@gitroom/helpers/ours/channel.label';
+import { isSandboxChannel } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
 type Target = { group?: string; id?: string };
 type Request = (path: string, options: RequestInit) => Promise<Response>;
 type Translate = (key: string, fallback: string, options?: Record<string, unknown>) => string;
@@ -93,9 +94,13 @@ export function deletePostNote(
           interpolation: { escapeValue: false },
         })
       : '') +
-    (post.state === 'PUBLISHED'
-      ? ' ' + t('delete_this_published_post_note', 'It is removed from Postiz only and stays live where it was published.')
-      : '') +
-    repeatingDeleteWarning(t, post.intervalInDays)
+    repeatingDeleteWarning(t, post.intervalInDays) +
+    // a Sandbox post was never live
+    (post.state !== 'PUBLISHED' || isSandboxChannel(channel?.identifier)
+      ? ''
+      : ' ' +
+        (post.intervalInDays
+          ? t('ours_delete_repeating_published_note', 'Anything already published stays live.')
+          : t('delete_this_published_post_note', 'It is removed from Postiz only and stays live where it was published.')))
   );
 }

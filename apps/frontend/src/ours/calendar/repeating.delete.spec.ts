@@ -113,6 +113,18 @@ describe("a calendar card's Delete Post (R11-002)", () => {
   it('says a published post stays live', async () => {
     expect(await ask({ id: 'p4', group: 'g4', state: 'PUBLISHED' })).toMatch(/stays live where it was published\.$/);
   });
+
+  it('says it of what a repeating post has already sent', async () => {
+    const question = await ask({ id: 'p5', group: 'g5', state: 'PUBLISHED', intervalInDays: 7 });
+    expect(question).toMatch(/not just this one\. Anything already published stays live\.$/);
+  });
+
+  it('never calls a Sandbox post live', async () => {
+    const question = await ask({ id: 'p6', group: 'g6', state: 'PUBLISHED', integration: { id: 'c3' } }, [
+      { id: 'c3', name: 'Sandbox', identifier: 'sandbox' },
+    ]);
+    expect(question).not.toContain('live');
+  });
 });
 
 // The editor and its preview delete through upstream's manage modal, which
