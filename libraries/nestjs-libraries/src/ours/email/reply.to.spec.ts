@@ -1,5 +1,5 @@
-// OURS (2026-12-27): every email says a reply reaches us, so each provider must
-// send it with our support address, unless the caller gives another.
+// OURS (2026-12-27): people reply to our emails, so each provider must send
+// them with our support address, unless the caller gives another.
 import { expect, it, vi } from 'vitest';
 
 const sent = vi.hoisted(() => ({ node: vi.fn(async (_: any) => ({})), ses: vi.fn(async (_: any) => ({})), resend: vi.fn(async (_: any) => ({})) }));
@@ -26,8 +26,9 @@ it('sends every email so that a reply reaches our support', async () => {
   }
 });
 
-it('says so at the foot of the email', () => {
+// not "reply to this email": some carry a sign-in code or link nobody should send on
+it('says where to write at the foot of the email', () => {
   const html = oursEmailLayout({ subject: 'Hello', html: '<p>Hi</p>', settingsUrl: 'https://app.example/settings', footer: 'Its own line' }, {} as NodeJS.ProcessEnv)!;
-  expect(html).toContain('Reply to this email');
+  expect(html).toContain('Need help? Write to');
   expect(html).toContain(`mailto:${COMPANY.contactEmail}`);
 });
