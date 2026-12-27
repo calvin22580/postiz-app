@@ -63,6 +63,7 @@ describe.skipIf(!onThisMachine(url))('the owner’s sign-off on PostgreSQL', () 
   let controller: PostsController;
   let signOff: SignOffService;
   let repository: SignOffRepository;
+  let refusesMail = false;
   let workflow: ReturnType<typeof vi.spyOn>;
   let org: Organization;
   let channel: string;
@@ -97,7 +98,7 @@ describe.skipIf(!onThisMachine(url))('the owner’s sign-off on PostgreSQL', () 
     posts.createPost(org.id, await posts.mapTypeToPost(structuredClone(input) as never, org.id), how);
   const post = (id: string) => db.post.findUniqueOrThrow({ where: { id } });
   const request = (postId: string) => db.oursSignOffRequest.findUnique({ where: { postId } });
-  const check = (who: Person, waits = true) => signOff.choose(org.id, owner.id, who.id, waits);
+  const check = (who: Person, waits = true) => signOff.choose(org.id, owner.id, who.id, { waits, organizationId: org.id });
   const session = (who: Person) => calendarSession(org.id, who.req)!;
   const refused = (message: string) => ({ status: 403, message });
   const waitingPost = async (type: Type = 'schedule') => (await as(member, body(type, [{}])))[0].postId;
@@ -124,8 +125,14 @@ describe.skipIf(!onThisMachine(url))('the owner’s sign-off on PostgreSQL', () 
     repository = new SignOffRepository(model, model);
     signOff = new SignOffService(repository, calendar, posts, plans, {
       hasProvider: () => true,
-      emailService: { sendEmail: async (to: string, subject: string, html: string) => void sent.push({ to, subject, html }) },
-    } as never);
+      emailService: {
+        sendEmail: async (to: string, subject: string, html: string): Promise<unknown> => {
+          sent.push({ to, subject, html });
+          if (refusesMail) throw new Error('rejected');
+          return undefined;
+        },
+      },
+    } as never, { getSocialIntegration: () => provider } as never);
   });
   beforeEach(async () => {
     vi.stubEnv('OURS_SIGN_OFF', 'true');
@@ -141,6 +148,7 @@ describe.skipIf(!onThisMachine(url))('the owner’s sign-off on PostgreSQL', () 
     await check(member);
     workflow.mockClear();
     sent.length = 0;
+    refusesMail = false;
   });
   afterEach(async () => {
     // whatever a test did, nothing that waits is anything but a draft
@@ -208,6 +216,40 @@ describe.skipIf(!onThisMachine(url))('the owner’s sign-off on PostgreSQL', () 
     expect(await queued()).toBe(0);
   });
 
+  it('goes on holding a waiting post that a draft save turned round, replaced or copied', async () => {
+    const saves: [string, (input: ReturnType<typeof body>) => Promise<unknown>][] = [
+      ['a teammate', (input) => as(teammate, input)], ['the public API', (input) => direct(input)],
+      ['an assistant', (input) => direct(input, 'MCP')], ['the member', (input) => as(member, { ...input, type: 'update' })],
+    ];
+    // nobody left to check, so only the waiting post itself is in the way
+    const paused = (disabled: boolean) => db.userOrganization.updateMany({ where: { organizationId: org.id, userId: member.id }, data: { disabled } });
+    for (const [name, save] of saves) {
+      const [{ postId }] = await as(member, body('schedule', [{}, { content: 'And coffee' }]));
+      const reply = await db.post.findFirstOrThrow({ where: { parentPostId: postId } });
+      await signOff.note(org.id, owner.id, postId, { text: 'Which shop?' });
+      const { group } = await post(postId);
+      await save(body('draft', [{ id: reply.id, content: 'And coffee' }, { id: postId }], { group }));
+      expect(await post(postId), name).toMatchObject({ state: 'DRAFT', parentPostId: reply.id });
+      expect(await request(postId), name).toBeNull();
+      expect(await request(reply.id), name).toMatchObject({ status: 'WAITING', askedBy: member.id });
+      const seen = (await signOff.list(org.id, owner.id)).find(({ id }) => id === reply.id);
+      expect(seen, name).toMatchObject({ parts: [{ text: 'And coffee' }, { text: 'Fresh bread from 8 on Saturday' }], notes: [{ text: 'Which shop?' }] });
+      await paused(true);
+      for (const id of [postId, reply.id]) {
+        await expect(as(teammate, body('schedule', [{ id }])), name).rejects.toMatchObject(refused(WAITING_MESSAGE));
+        await expect(direct(body('schedule', [{ id }])), name).rejects.toMatchObject(refused(WAITING_MESSAGE));
+        await expect(posts.changePostStatus(org.id, id, 'schedule'), name).rejects.toMatchObject(refused(WAITING_MESSAGE));
+      }
+      await paused(false);
+      // the same words saved as new posts in its place
+      const now = await post(reply.id);
+      const [fresh] = (await direct(body('draft', [{}], { group: now.group }))) as { postId: string }[];
+      expect(await request(fresh.postId), name).toMatchObject({ status: 'WAITING', askedBy: member.id });
+      await expect(as(teammate, body('schedule', [{ id: fresh.postId }])), name).rejects.toMatchObject(refused(WAITING_MESSAGE));
+    }
+    expect(await queued()).toBe(0);
+  });
+
   it('lets a write that says nothing about who asks leave only drafts, while anyone is checked', async () => {
     for (const how of ['API', 'MCP'] as const) {
       await expect(direct(body('schedule', [{}]), how)).rejects.toMatchObject(refused(OWNER_CHECKS_MESSAGE));
@@ -266,6 +308,61 @@ describe.skipIf(!onThisMachine(url))('the owner’s sign-off on PostgreSQL', () 
     }
     await expect(controller.changeDate(org, postId, later, 'schedule', undefined, member.req)).rejects.toMatchObject(refused(GONE_OUT_MESSAGE));
     await db.oursSignOffRequest.deleteMany({ where: { postId } });
+  });
+
+  it('leaves the channels a member didn’t change where they are, and asks about the others', async () => {
+    const both = (type: Type, ids: string[] = [], words: string[] = []) => {
+      const input = body(type, [{}]);
+      input.posts = [channel, other].map((id, i) => ({
+        ...input.posts[0], integration: { id }, value: [{ ...input.posts[0].value[0], id: ids[i], content: words[i] ?? 'Fresh bread from 8 on Saturday' }],
+      }));
+      return input;
+    };
+    const ids = (await as(owner, both('schedule'))).map(({ postId }) => postId);
+    const before = await post(ids[0]);
+    const saved = await as(member, both('schedule', ids, [undefined, 'Fresh bread at shop two']));
+    expect(saved).toHaveLength(2);
+    expect(saved.find(({ postId }) => postId === ids[0])?.waiting).toBeUndefined();
+    expect(saved.find(({ postId }) => postId === ids[1])).toMatchObject({ waiting: true });
+    expect(await post(ids[0])).toEqual(before);
+    expect(await request(ids[0])).toBeNull();
+    expect(await post(ids[1])).toMatchObject({ state: 'DRAFT', content: 'Fresh bread at shop two' });
+
+    // one of them has gone out since: the other can still be sent again
+    await db.post.update({ where: { id: ids[0] }, data: { state: 'PUBLISHED' } });
+    await as(member, both('update', ids, [undefined, 'Fresh bread at both']));
+    expect(await post(ids[1])).toMatchObject({ state: 'DRAFT', content: 'Fresh bread at both' });
+    expect((await post(ids[0])).state).toBe('PUBLISHED');
+    await expect(as(member, both('update', ids, ['Stale bread', 'Fresh bread']))).rejects.toMatchObject(refused(GONE_OUT_MESSAGE));
+  });
+
+  it('asks again about anything a member changes on a scheduled post, not only its words', async () => {
+    const [{ postId }] = await as(owner, body('schedule', [{}, { content: 'And coffee' }]));
+    const reply = await db.post.findFirstOrThrow({ where: { parentPostId: postId } });
+    const same = () => body('schedule', [{ id: postId }, { id: reply.id, content: 'And coffee' }]);
+    const sent = async (input: ReturnType<typeof body>) => {
+      const before = await post(postId);
+      await as(member, input);
+      const waits = (await post(postId)).state === 'DRAFT';
+      // back as it was, for the next one
+      await db.oursSignOffRequest.deleteMany({ where: { organizationId: org.id } });
+      await db.post.updateMany({ where: { id: { in: [postId, reply.id] } }, data: { state: 'QUEUE', deletedAt: null } });
+      if (waits) await as(owner, same());
+      expect((await post(postId)).content).toBe(before.content);
+      return waits;
+    };
+    expect(await sent(same())).toBe(false);
+    const one = same().posts[0];
+    const changes: [string, ReturnType<typeof body>][] = [
+      ['date', { ...same(), date: later }],
+      ['repeat', { ...same(), inter: 7 } as never],
+      ['settings', { ...same(), posts: [{ ...one, settings: { title: 'Sale' } }] }],
+      ['picture', { ...same(), posts: [{ ...one, value: [{ ...one.value[0], image: [{ id: 'a', path: 'https://app.example.test/a.jpg' }] as never[] }, one.value[1]] }] }],
+      ['pause', { ...same(), posts: [{ ...one, value: [one.value[0], { ...one.value[1], delay: 5 }] }] }],
+      ['reply', { ...same(), posts: [{ ...one, value: [one.value[0], { ...one.value[1], content: 'And tea' }] }] }],
+      ['now', { ...same(), type: 'now' }],
+    ];
+    for (const [name, input] of changes) expect(await sent(input), name).toBe(true);
   });
 
   it('approves exactly what the owner saw, and queues it once', async () => {
@@ -329,6 +426,22 @@ describe.skipIf(!onThisMachine(url))('the owner’s sign-off on PostgreSQL', () 
     expect(await signOff.list(org.id, teammate.id)).toEqual([]);
   });
 
+  it('shows the owner where links go, and says when there is more to look at', async () => {
+    const seen = async (part: object, more: Record<string, unknown> = {}) => {
+      const input = body('schedule', [{}], more);
+      Object.assign(input.posts[0].value[0], part);
+      const [{ postId }] = await as(member, input);
+      return (await signOff.list(org.id, owner.id)).find(({ id }) => id === postId)!;
+    };
+    expect(await seen({ content: '<p>Fresh bread</p>' })).toMatchObject({ more: false, parts: [{ text: 'Fresh bread' }] });
+    expect((await seen({ content: '<p>Book <a href="https://example.test/offer">here</a></p>' })).parts[0].text).toContain('https://example.test/offer');
+    expect((await seen({ content: '<p>Bread</p>' }, { settings: { post_type: 'post' } })).more).toBe(false);
+    for (const [part, more] of [
+      [{ content: '<p>Bread</p><img src="https://example.test/a.png">' }], [{ delay: 5 }], [{}, { settings: { post_type: 'story' } }],
+      [{ image: [{ id: 'a', path: 'https://app.example.test/a.mp4', thumbnail: 'https://app.example.test/a.jpg' }] }],
+    ]) expect((await seen(part, more)).more, JSON.stringify([part, more])).toBe(true);
+  });
+
   it('gives the member their post back as an ordinary draft', async () => {
     const id = await waitingPost();
     await expect(signOff.takeBack(org.id, owner.id, id)).rejects.toMatchObject({ status: 409 });
@@ -338,9 +451,17 @@ describe.skipIf(!onThisMachine(url))('the owner’s sign-off on PostgreSQL', () 
     // still theirs, so still not theirs to schedule
     await as(member, body('schedule', [{ id }]));
     expect((await post(id)).state).toBe('DRAFT');
-    // and Save as draft in the editor does the same
+    // and Save as draft in the editor does the same, also once nobody checks them
     await as(member, body('draft', [{ id }]));
     expect(await request(id)).toBeNull();
+    await as(member, body('schedule', [{ id }]));
+    await check(member, false);
+    expect((await signOff.overview(org.id, member.id)).marks).toMatchObject([{ postId: id, mine: true }]);
+    await expect(as(member, body('schedule', [{ id }]))).rejects.toMatchObject(refused(WAITING_MESSAGE));
+    await as(member, body('draft', [{ id }]));
+    expect(await request(id)).toBeNull();
+    await as(member, body('schedule', [{ id }]));
+    expect((await post(id)).state).toBe('QUEUE');
   });
 
   it('keeps every business to itself', async () => {
@@ -353,15 +474,17 @@ describe.skipIf(!onThisMachine(url))('the owner’s sign-off on PostgreSQL', () 
     expect(await signOff.overview(org.id, stranger.id)).toMatchObject({ people: [], marks: [] });
     await expect(signOff.note(org.id, stranger.id, id, { text: 'Hello' })).rejects.toMatchObject({ status: 404 });
     await expect(signOff.approve(org.id, session(stranger), id, { version: new Date().toISOString() })).rejects.toMatchObject({ status: 409 });
-    await expect(signOff.choose(org.id, stranger.id, member.id, false)).rejects.toMatchObject({ status: 404 });
+    await expect(signOff.choose(org.id, stranger.id, member.id, { waits: false, organizationId: org.id })).rejects.toMatchObject({ status: 404 });
   });
 
   it('lets only the owner choose, and never themselves', async () => {
     for (const who of [member, teammate]) {
-      await expect(signOff.choose(org.id, who.id, member.id, false)).rejects.toMatchObject({ status: 403 });
+      await expect(signOff.choose(org.id, who.id, member.id, { waits: false, organizationId: org.id })).rejects.toMatchObject({ status: 403 });
       expect(await signOff.overview(org.id, who.id)).toMatchObject({ owner: false, people: [] });
     }
     await expect(check(owner)).rejects.toMatchObject({ status: 404 });
+    // a page still open on another business
+    await expect(signOff.choose(org.id, owner.id, teammate.id, { waits: true, organizationId: 'another' })).rejects.toMatchObject({ status: 409 });
     expect((await signOff.overview(org.id, owner.id)).people).toMatchObject([
       { email: member.email, waits: true }, { email: teammate.email, waits: false },
     ]);
@@ -388,6 +511,26 @@ describe.skipIf(!onThisMachine(url))('the owner’s sign-off on PostgreSQL', () 
     await signOff.sweep(Date.now() + 7 * MINUTE);
     expect(mine()).toMatchObject([{ to: member.email }]);
     expect(mine()[0].html).toContain('Say &lt;b&gt;which&lt;/b&gt; shop');
+  });
+
+  it('tries an email that was turned away again for an hour, and then leaves it', async () => {
+    const id = await waitingPost();
+    const now = Date.now();
+    const mine = () => sent.splice(0).filter(({ to }) => to === owner.email).length;
+    refusesMail = true;
+    for (const minutes of [6, 7]) {
+      await signOff.sweep(now + minutes * MINUTE);
+      expect(mine()).toBe(1);
+    }
+    await signOff.sweep(now + 70 * MINUTE);
+    expect(mine()).toBe(1);
+    refusesMail = false;
+    await signOff.sweep(now + 71 * MINUTE);
+    expect(mine()).toBe(0);
+    // one that is more than a day old is never written about
+    await db.oursSignOffRequest.update({ where: { postId: id }, data: { toldAt: null } });
+    await signOff.sweep(now + 25 * 60 * MINUTE);
+    expect(mine()).toBe(0);
   });
 
   it('changes nothing while it is switched off', async () => {

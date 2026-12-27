@@ -7,18 +7,20 @@ import {
 } from '@nestjs/common';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
+import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import type { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { oursEmailLayout } from '@gitroom/nestjs-libraries/ours/email/email.layout';
+import { mediaOf } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
 import type { CalendarSession } from '@gitroom/nestjs-libraries/ours/plans/calendar.editor';
 import { CalendarService, isPast } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { calendarStale } from '@gitroom/nestjs-libraries/ours/plans/calendar.version';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { NOT_INCLUDED } from '@gitroom/nestjs-libraries/ours/team/team.invite.service';
-import { signOffOn } from './sign.off';
-import type { SignOffApproveDto, SignOffNoteDto } from './sign.off.dto';
+import { inOrder, parsed, settingsSet, signOffOn } from './sign.off';
+import type { SignOffApproveDto, SignOffNoteDto, SignOffPersonDto } from './sign.off.dto';
 import { dueSoonEmail, noteEmail, waitingEmail } from './sign.off.email';
 import { SignOffRepository } from './sign.off.repository';
 
@@ -33,36 +35,20 @@ const NOT_WAITING = 'This post isn’t waiting for a yes any more. Refresh the p
 
 type Open = Awaited<ReturnType<SignOffRepository['open']>>[number];
 
-const parsed = <T>(json: string | null, fallback: T): T => {
-  try {
-    return (JSON.parse(json || '') as T) ?? fallback;
-  } catch {
-    return fallback;
-  }
-};
+// The words as they will be published. Where the platform takes links or
+// headings with their own words, the address shows as well.
+const published = (editor: 'none' | 'normal' | 'markdown' | 'html' | undefined, content: string) =>
+  stripHtmlValidation(editor === 'html' ? 'markdown' : editor || 'normal', content, true, false, !/<\/?[a-z][\s\S]*>/i.test(content)).trim();
 
-// The post, then each reply in its order.
-export function inOrder<T extends { id: string; parentPostId: string | null }>(rootId: string, parts: T[]) {
-  const thread: T[] = [];
-  for (let next = parts.find((part) => part.id === rootId); next && !thread.includes(next);) {
-    thread.push(next);
-    const { id } = next;
-    next = parts.find((part) => part.parentPostId === id);
-  }
-  return thread;
-}
-
-// Settings with a value, beyond the post type every post has, can say things
-// in public too (a title, a first comment under another account). The list
-// shows the title, and says there is more to look at in the editor.
-const PLAIN = ['__type', 'title', 'post_type', 'who_can_reply_post', 'active_thread_finisher'];
-export function moreToSee(settings: Record<string, unknown>, automationId: string | null) {
-  const set = (value: unknown): boolean =>
-    Array.isArray(value) ? value.some(set)
-      : value && typeof value === 'object' ? Object.values(value).some(set)
-      : value !== undefined && value !== null && value !== '' && value !== false && value !== 0 && value !== '0';
-  return !!automationId || Object.entries(settings).some(([key, value]) => !PLAIN.includes(key) && set(value));
-}
+// Settings can say things in public too (a first comment under another
+// account), or change where a post shows (a story). The list has the title,
+// the pictures and the words, and says when there is more to look at.
+const USUAL: Record<string, unknown[]> = { post_type: ['post'], who_can_reply_post: ['everyone'] };
+const moreToSee = (settings: Record<string, unknown>, automationId: string | null, parts: Pick<Open['parts'][number], 'content' | 'image' | 'delay'>[]) =>
+  !!automationId ||
+  settingsSet(settings).some(([key, value]) => key !== 'title' && !USUAL[key]?.includes(value)) ||
+  parts.some((part) => !!part.delay || /<img\b/i.test(part.content || '') ||
+    parsed<{ alt?: string; thumbnail?: string }[]>(part.image, []).some?.((media) => media?.alt || media?.thumbnail));
 
 @Injectable()
 export class SignOffService implements OnApplicationBootstrap, OnModuleDestroy {
@@ -75,7 +61,8 @@ export class SignOffService implements OnApplicationBootstrap, OnModuleDestroy {
     private _calendar: CalendarService,
     private _posts: PostsService,
     private _plans: PlanService,
-    private _mail: EmailService
+    private _mail: EmailService,
+    private _integrations: IntegrationManager
   ) {}
 
   onApplicationBootstrap() {
@@ -112,11 +99,13 @@ export class SignOffService implements OnApplicationBootstrap, OnModuleDestroy {
       me.owner ? this._repository.people(orgId) : [],
       me.owner ? this.included(orgId) : false,
     ]);
-    const drafts = await this._repository.stillDrafts(open.map((mark) => mark.postId));
-    return { on: true as const, ...me, included, people, marks: open.flatMap((mark) => drafts.has(mark.postId) ? [{ ...mark, batch: drafts.get(mark.postId)! }] : []) };
+    const drafts = await this._repository.stillDrafts(open.map((mark) => mark.postId), orgId);
+    return { on: true as const, ...me, included, people, marks: open.flatMap(({ postId, status, askedBy }) =>
+      drafts.has(postId) ? [{ postId, status, batch: drafts.get(postId)!, mine: askedBy === userId }] : []) };
   }
 
-  async choose(orgId: string, me: string, userId: string, waits: boolean) {
+  async choose(orgId: string, me: string, userId: string, { waits, organizationId }: SignOffPersonDto) {
+    if (organizationId !== orgId) throw new ConflictException('You’ve switched to another business. Refresh this page and try again.');
     const { owner } = await this.me(orgId, me);
     if (!owner) throw new ForbiddenException('Only the owner can choose whose posts they check.');
     // letting someone go ahead never needs a plan
@@ -136,6 +125,7 @@ export class SignOffService implements OnApplicationBootstrap, OnModuleDestroy {
     const nameOf = (id: string) => people.get(id)?.name || people.get(id)?.email || '';
     return open.map((post) => {
       const settings = parsed<Record<string, unknown>>(post.settings, {});
+      const editor = this._integrations.getSocialIntegration(post.integration.providerIdentifier)?.editor;
       const { refreshNeeded, customName, ...channel } = post.integration;
       return {
         id: post.id,
@@ -150,13 +140,12 @@ export class SignOffService implements OnApplicationBootstrap, OnModuleDestroy {
         repeats: post.intervalInDays,
         channel: { ...channel, name: customName || channel.name, disabled: channel.disabled || refreshNeeded },
         title: typeof settings.title === 'string' ? settings.title : '',
-        more: moreToSee(settings, post.automationId),
+        more: moreToSee(settings, post.automationId, post.parts),
         version: this.version(post),
         parts: inOrder(post.id, post.parts).map((part) => ({
           id: part.id,
-          text: stripHtmlValidation('normal', part.content || '').trim(),
-          images: parsed<{ path?: string; thumbnail?: string; alt?: string }[]>(part.image, [])
-            .filter((image) => !!image?.path).map(({ path, thumbnail, alt }) => ({ path, thumbnail, alt })),
+          text: published(editor, part.content || ''),
+          images: mediaOf(part.image),
         })),
         notes: notes.filter((note) => note.postId === post.id).map((note) => ({
           id: note.id, text: note.text, at: note.createdAt, by: nameOf(note.userId), mine: note.userId === userId,
@@ -240,23 +229,22 @@ export class SignOffService implements OnApplicationBootstrap, OnModuleDestroy {
 
   private async run(now: number) {
     if (!signOffOn() || !this._mail.hasProvider()) return;
+    // nothing older than a day: by then it is approved, deleted or known about
+    const from = new Date(now - 24 * HOUR);
     const quiet = new Date(now - QUIET);
+    const soon = await this._repository.dueDrafts(new Date(now), new Date(now + DUE_SOON));
     const [asked, due, notes] = await Promise.all([
-      this._repository.untoldRequests(quiet), this._repository.unremindedRequests(),
-      // a note on a post that was approved or deleted meanwhile isn't looked at for ever
-      this._repository.untoldNotes(new Date(now - 24 * HOUR), quiet),
+      this._repository.untoldRequests(from, quiet), this._repository.unremindedRequests([...soon.keys()]),
+      this._repository.untoldNotes(from, quiet),
     ]);
-    const [drafts, soon] = await Promise.all([
-      this._repository.stillDrafts([...asked, ...notes].map((row) => row.postId)),
-      this._repository.stillDrafts(due.map((row) => row.postId), { from: new Date(now), to: new Date(now + DUE_SOON) }),
-    ]);
+    const drafts = await this._repository.stillDrafts([...asked, ...notes].map((row) => row.postId));
     await this.tellOwners('toldAt', asked.filter((row) => drafts.has(row.postId)), drafts, now);
-    await this.tellOwners('remindedAt', due.filter((row) => soon.has(row.postId)), soon, now);
+    await this.tellOwners('remindedAt', due, soon, now);
     await this.tellNotes(notes.filter((row) => drafts.has(row.postId)), now);
   }
 
   private async tellOwners(
-    what: 'toldAt' | 'remindedAt', rows: { id: string; organizationId: string; postId: string; askedBy: string }[],
+    what: 'toldAt' | 'remindedAt', rows: { id: string; organizationId: string; postId: string; askedBy: string; askedAt: Date }[],
     batches: Map<string, string>, now: number
   ) {
     for (const orgId of new Set(rows.map((row) => row.organizationId))) {
@@ -270,13 +258,17 @@ export class SignOffService implements OnApplicationBootstrap, OnModuleDestroy {
       const email = what === 'toldAt'
         ? waitingEmail({ business: owner.business, from, count })
         : dueSoonEmail({ business: owner.business, count });
-      if (!(await this.send(owner.email, email))) await this._repository.release(what, ids, at);
+      // a reminder is tried once, and the first email for an hour
+      const failed = !(await this.send(owner.email, email));
+      if (failed && what === 'toldAt') {
+        await this._repository.release(mine.filter((row) => +row.askedAt > now - HOUR).map((row) => row.id), at);
+      }
     }
   }
 
   // The owner's notes go to whoever sent the post, and theirs to the owner.
   private async tellNotes(
-    rows: { id: string; organizationId: string; postId: string; userId: string; text: string }[], now: number
+    rows: { id: string; organizationId: string; postId: string; userId: string; text: string; createdAt: Date }[], now: number
   ) {
     const mails = new Map<string, { orgId: string; from: string; to: string; ids: string[]; texts: string[] }>();
     for (const row of rows) {
@@ -301,13 +293,15 @@ export class SignOffService implements OnApplicationBootstrap, OnModuleDestroy {
       const reader = people.find((person) => person.id === to);
       if (!writer || !reader || !owner || !(await this._repository.claimNotes(ids, at))) continue;
       if (!(await this.send(reader.email, noteEmail({ business: owner.business, from: writer.email, notes: texts })))) {
-        await this._repository.releaseNotes(ids, at);
+        const recent = rows.filter((row) => ids.includes(row.id) && +row.createdAt > now - HOUR);
+        await this._repository.releaseNotes(recent.map((row) => row.id), at);
       }
     }
   }
 
-  // One attempt with a time limit, as an invitation is sent. The next sweep
-  // tries again. Provider errors can include the address.
+  // One attempt with a time limit, as an invitation is sent. False only when
+  // it certainly didn't go: one without an answer in time may still arrive, so
+  // it isn't sent again. Provider errors can include the address.
   private async send(to: string, email: { subject: string; html: string; footer: string }) {
     const { FRONTEND_URL, EMAIL_FROM_NAME, EMAIL_FROM_ADDRESS } = process.env;
     let timer: NodeJS.Timeout | undefined;
@@ -317,7 +311,7 @@ export class SignOffService implements OnApplicationBootstrap, OnModuleDestroy {
           to, email.subject, oursEmailLayout({ ...email, settingsUrl: `${FRONTEND_URL}/settings` }) ?? email.html + `<p>${email.footer}</p>`,
           EMAIL_FROM_NAME!, EMAIL_FROM_ADDRESS!
         ),
-        new Promise<never>((_, reject) => { timer = setTimeout(reject, SEND_TIMEOUT); }),
+        new Promise<void>((resolve) => { timer = setTimeout(resolve, SEND_TIMEOUT); }),
       ]);
       return true;
     } catch {

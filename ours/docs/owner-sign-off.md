@@ -1,7 +1,7 @@
 # The owner's sign-off for a team member's posts
 
-Off by default. `OURS_SIGN_OFF=true` for the backend switches it on; the
-frontend needs no setting of its own.
+Off by default. `OURS_SIGN_OFF=true` for the backend switches it on. It also
+needs `OURS_TEAM_INVITES=true`: without team invitations no screen asks for it.
 
 The owner chooses, person by person in Settings, Teams, whose posts they want
 to see first. What that person writes waits in Approvals until the owner says
@@ -20,7 +20,11 @@ the same transaction as the write:
 | Write | Check | Reached from |
 |-------|-------|--------------|
 | `createOrUpdatePost` | `holdForSignOff`, in `prepareCalendarWrite` | the editor, the public API, AI assistants, the weekly posts, anything that saves a post |
-| a new state or date for a stored post | `assertSignedOff`, in `standardSchedule` | dragging in the calendar, `PUT /public/v1/posts/:id/status` and its date route |
+| a stored post put in the queue by a new state or date | `assertSignedOff`, in `standardSchedule` | dragging in the calendar, `PUT /public/v1/posts/:id/status` and its date route |
+
+A draft save can't get round them. When a waiting post is saved with its parts in
+another order, or replaced by new ones, its request and notes move to the new
+main post (`follow`), whoever saved it. A new date alone never queues a draft.
 
 They fail closed. A route says who is asking with `writes(target, userId)`,
 taken from the session and never from the request. While the owner checks
@@ -40,8 +44,8 @@ that publishes without saving a post** (as an automatic comment does): list it i
 | Schedule or Post now | as before | becomes a draft that waits | as before |
 | Schedule a waiting post | yes, which approves it as they saved it | sends it again | no |
 | Change a waiting post | yes | yes, and it goes on waiting | yes, as a draft |
-| Change a scheduled post | as before | it comes off the schedule and waits | as before |
-| Drag a scheduled post | as before | no: it opens in the editor instead | as before |
+| Change a scheduled post | as before | it comes off the schedule and waits, one channel at a time: a channel they didn't change stays | as before |
+| Drag a scheduled post | as before | no: they're told to open it and send it again | as before |
 | Change a post that has gone out | as before | no | as before |
 | Weekly posts, automatic comments and replies, invitations | as before | no | as before |
 | Choose whose posts wait | yes | no | no |
@@ -53,7 +57,9 @@ that publishes without saving a post** (as an automatic comment does): list it i
 - "Ask for a change" needs a note. The post stays a draft, the member sends it
   again when it is ready.
 - "Take it back" makes it an ordinary draft. So does Save as draft in the
-  editor by the person who sent it.
+  editor by the person who sent it. Both still work once nobody checks them:
+  what they sent before goes on waiting until the owner answers or they take it
+  back.
 - A post sent with Post now goes out as soon as it is approved. One whose time
   has passed is offered as "Approve and post now".
 - A post for several channels is one card, unless something differs between
@@ -74,7 +80,9 @@ post's own words in them:
 - to the owner, once, when a waiting post is due within three hours;
 - to the other person, five minutes after a note.
 
-A note nobody could be emailed about within a day is left on the post, unsent.
+An email the provider turns away is tried again for an hour. One it doesn't
+answer in time isn't, because it may still arrive. A note or a request more than
+a day old is never emailed about. The due-soon reminder is tried once.
 
 ## Switching it off again
 
@@ -95,4 +103,5 @@ channel (`ErasureRepository`).
 - `apps/backend/src/ours/sign.off.db.spec.ts`: every route, on PostgreSQL
   (needs `OURS_PLAN_TEST_DATABASE_URL`).
 - `sign.off.guard.spec.ts`, `sign.off.email.spec.ts`, `sign.off.hooks.spec.ts`.
-- `ours/e2e/tests/sign-off.spec.ts`: an owner and a team member, in the browser.
+- `ours/e2e/tests/sign-off.spec.ts`: an owner and a team member, in the browser
+  (the command is in `FORK_RULES.md`).

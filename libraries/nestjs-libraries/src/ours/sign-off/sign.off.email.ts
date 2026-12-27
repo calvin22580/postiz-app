@@ -8,6 +8,7 @@ import { businessLabel } from '@gitroom/nestjs-libraries/ours/team/team.invite.e
 const NOTE = 500;
 const link = (text: string) => `<p><a href="${escapeHtml(`${process.env.FRONTEND_URL}/approvals`)}">${text}</a></p>`;
 const posts = (count: number) => (count === 1 ? '1 post' : `${count} posts`);
+const listOf = (items: string[]) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items[0] || '');
 const short = (text: string) => {
   const letters = [...text];
   return letters.length > NOTE ? letters.slice(0, NOTE - 1).join('').trimEnd() + '…' : text;
@@ -16,7 +17,7 @@ const short = (text: string) => {
 export const waitingEmail = ({ business, from, count }: { business: string; from: string[]; count: number }) => ({
   subject: `${posts(count)} waiting for your yes`,
   html:
-    `<p>${from.map(escapeHtml).join(' and ')} sent you ${posts(count)} to check for ${escapeHtml(businessLabel(business))}.</p>` +
+    `<p>${listOf(from.map(escapeHtml))} sent you ${posts(count)} to check for ${escapeHtml(businessLabel(business))}.</p>` +
     link('Check and approve') +
     `<p>${count === 1 ? 'It won’t' : 'They won’t'} go out until you say yes.</p>`,
   footer: `You’re getting this because you chose to check your team’s posts on ${escapeHtml(brandName())}. You can change that in Settings, Teams.`,

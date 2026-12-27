@@ -12,7 +12,7 @@ import { approvalsFor, inCards } from './sign.off.hooks';
 
 describe('the menu', () => {
   const person = (waits: boolean) => ({ id: 'm', email: 'm@example.test', name: null as string | null, role: 'USER' as const, waits });
-  const owner = { on: true, owner: true, waits: false, people: [person(false)], marks: [] as { postId: string; status: 'WAITING' | 'CHANGES'; batch: string }[] };
+  const owner = { on: true, owner: true, waits: false, people: [person(false)], marks: [] as { postId: string; status: 'WAITING' | 'CHANGES'; batch: string; mine: boolean }[] };
 
   it('shows nothing while it is off, still loading, or nobody is checked', () => {
     for (const data of [undefined, { ...owner, on: false }, owner, { ...owner, owner: false }]) {
@@ -24,11 +24,14 @@ describe('the menu', () => {
     expect(approvalsFor({ ...owner, people: [person(true)] })).toEqual({ shown: true, count: 0 });
     // posts sent before the owner stopped checking still need an answer
     const marks = [
-      { postId: 'a', status: 'WAITING' as const, batch: 'one' }, { postId: 'b', status: 'WAITING' as const, batch: 'one' },
-      { postId: 'c', status: 'CHANGES' as const, batch: 'two' },
+      { postId: 'a', status: 'WAITING' as const, batch: 'one', mine: false }, { postId: 'b', status: 'WAITING' as const, batch: 'one', mine: false },
+      { postId: 'c', status: 'CHANGES' as const, batch: 'two', mine: false },
     ];
     expect(approvalsFor({ ...owner, marks })).toEqual({ shown: true, count: 1 });
     expect(approvalsFor({ ...owner, owner: false, waits: true, people: [], marks })).toEqual({ shown: true, count: 0 });
+    // and somebody nobody checks any more still sees what they sent, not what others did
+    expect(approvalsFor({ ...owner, owner: false, people: [], marks })).toEqual({ shown: false, count: 0 });
+    expect(approvalsFor({ ...owner, owner: false, people: [], marks: [{ ...marks[0], mine: true }] })).toEqual({ shown: true, count: 0 });
   });
 });
 

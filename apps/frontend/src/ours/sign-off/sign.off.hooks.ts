@@ -29,7 +29,7 @@ export interface SignOff {
   included: boolean;
   people: SignOffPerson[];
   // `batch` is shared by the posts saved together for several channels
-  marks: { postId: string; status: SignOffStatus; batch: string }[];
+  marks: { postId: string; status: SignOffStatus; batch: string; mine: boolean }[];
 }
 
 export interface SignOffPost {
@@ -47,13 +47,14 @@ export interface SignOffPost {
   title: string;
   more: boolean;
   version: string;
-  parts: { id: string; text: string; images: { path: string; thumbnail?: string; alt?: string }[] }[];
+  parts: { id: string; text: string; images: { path: string; alt?: string }[] }[];
   notes: { id: string; text: string; at: string; by: string; mine: boolean }[];
 }
 
 const OVERVIEW = '/ours/sign-off';
 const POSTS = '/ours/sign-off/posts';
 
+// The overview is on every screen, so only the list on the page stays live.
 const useOurs = <T extends { organizationId: string }>(path: string, wanted: boolean) => {
   const fetch = useFetch();
   const orgId = useUser()?.orgId;
@@ -66,7 +67,7 @@ const useOurs = <T extends { organizationId: string }>(path: string, wanted: boo
       if (data.organizationId !== orgId) throw new BusinessSwitchedError();
       return data;
     },
-    { shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError) }
+    { shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError), revalidateOnFocus: path === POSTS }
   );
 };
 
@@ -90,7 +91,8 @@ export const approvalsFor = (data?: Pick<SignOff, 'on' | 'owner' | 'waits' | 'pe
   if (!data?.on) return { shown: false, count: 0 };
   const count = new Set(data.marks.filter((mark) => mark.status === 'WAITING').map((mark) => mark.batch)).size;
   if (data.owner) return { shown: data.people.some((person) => person.waits) || data.marks.length > 0, count };
-  return { shown: data.waits, count: 0 };
+  // also once nobody checks them, for what they sent before
+  return { shown: data.waits || data.marks.some((mark) => mark.mine), count: 0 };
 };
 
 // One card on the page: the same post for one or more channels. A post whose

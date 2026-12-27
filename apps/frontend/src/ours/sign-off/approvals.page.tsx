@@ -121,7 +121,8 @@ const Post: FC<{ posts: SignOffPost[]; owner: boolean }> = ({ posts, owner }) =>
         const res = await fetch(`/ours/sign-off/posts/${row.id}/${path}`, { method: 'POST', body: JSON.stringify(body(row)) }).catch(() => null);
         if (res?.ok) continue;
         problem = (res && (await readError(res))) || 'We couldn’t confirm that. Check the calendar before trying again.';
-        if (res?.status === 409) problem = 'This post has changed since you opened it. Here is the latest version.';
+        const stale = res?.status === 409 && (await res.clone().json().catch((): null => null))?.calendarStale;
+        if (stale) problem = 'This post has changed since you opened it. Here is the latest version.';
         if (posts.length > 1) problem = `${row.channel.name}: ${problem}`;
         break;
       }
@@ -260,7 +261,9 @@ export const ApprovalsPage: FC = () => {
       ) : (
         <Card testId="approvals-empty">
           <p className="text-[15px] leading-[1.6]">
-            {!owner
+            {!owner && !signOff.waits
+              ? 'Nothing is waiting. The owner isn’t checking your posts, so you can schedule them yourself.'
+              : !owner
               ? 'Nothing is waiting. Posts you send for approval show here, with any notes from the owner.'
               : checked.length
               ? 'You’re up to date. When someone sends you a post, it shows here.'

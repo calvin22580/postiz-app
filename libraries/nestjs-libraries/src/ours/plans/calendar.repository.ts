@@ -63,7 +63,7 @@ export class CalendarRepository {
     }
   }
 
-  // OURS (2026-12-27): the channels of this save that now wait for the owner's yes.
+  // OURS (2026-12-27): what this save asks of the owner (ours/sign-off).
   signOff(orgId: string, body: CreatePostDto, existing: Map<string, SavedPost>, session?: CalendarSession) {
     return prepareSignOff(this._post.model, orgId, body, existing, session?.userId);
   }

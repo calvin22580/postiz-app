@@ -89,7 +89,7 @@ it.each(['ERROR', 'PUBLISHED'])('keeps a refused %s retry in its saved slot', as
   ui.move.mockImplementation((_id: string, date: dayjs.Dayjs) => {
     shown = date.utc().format('YYYY-MM-DDTHH:mm:ss');
   });
-  ui.request.mockResolvedValue({ status: 403 });
+  ui.request.mockResolvedValue(new Response('{}', { status: 403 }));
   render(createElement(CalendarColumn, { getDate: destination }));
   const result = ui.drop({ id: 'post' });
   if (state === 'PUBLISHED') fireEvent.click(screen.getByText('Reschedule the post'));
@@ -146,6 +146,13 @@ it('says why a drag was refused, in the words the server gives the editor', asyn
   expect(ui.toast).toHaveBeenCalledWith(disabled, 'warning');
   // the calendar shows the post where it still is
   expect(ui.reload).toHaveBeenCalledOnce();
+  expect(ui.move).not.toHaveBeenCalled();
+
+  // nor may someone whose posts the owner checks move an approved one
+  const approved = 'The owner has already approved this post. To change its time, open it and send it to them again.';
+  ui.request.mockResolvedValue(new Response(JSON.stringify({ statusCode: 403, message: approved, calendarRefused: true }), { status: 403 }));
+  await ui.drop({ id: 'post' });
+  expect(ui.toast).toHaveBeenLastCalledWith(approved, 'warning');
   expect(ui.move).not.toHaveBeenCalled();
 
   // any other answer is left as upstream handles it

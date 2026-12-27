@@ -103,7 +103,7 @@ export class CalendarService {
     assertFailedRetryChosen(body, existing);
     // OURS (2026-12-27): someone whose posts wait for the owner's yes saves a
     // draft here, whatever they pressed (ours/sign-off).
-    const waiting = signOffOn() && await this._calendar.signOff(orgId, body, existing, session);
+    const signOff = signOffOn() && await this._calendar.signOff(orgId, body, existing, session);
     try {
       // Reserve the entire request before starting any channel's workflow.
       for (const post of body.posts) {
@@ -151,8 +151,9 @@ export class CalendarService {
         if (ticket?.period === null) await this._plans.confirm(orgId, ticket);
         return result;
       });
-      return waiting && waiting.size
-        ? saved.map((row) => (waiting.has(row.integration) ? { ...row, waiting: true } : row))
+      // OURS (2026-12-27): the editor says which of them went to the owner
+      return signOff
+        ? [...saved.map((row) => (signOff.asked.has(row.integration) ? { ...row, waiting: true } : row)), ...signOff.kept]
         : saved;
     } finally {
       for (const ticket of pending.values()) await this._plans.giveBack(orgId, ticket);

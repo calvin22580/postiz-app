@@ -152,7 +152,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   );
   const oursSettingsSheet = useOursPhoneSheetProps(showSettings, current === 'global' ? t('settings', 'Settings') : `${integrations.find((p) => p.id === current)?.name} ${t('channel_settings', 'Settings')}`, () => setShowSettings(false)); // OURS (2026-12-21): the phone channel settings sheet's props, following the screen size
   useOursLeaveGuard({ off: !!dummy, saved: !!existingData.integration || !!addEditSets }); // OURS (2026-12-23): Back closes what is on top, asking first for the editor; a reload asks too
-  const signOff = useSignOffEditor(); // OURS (2026-12-27): whether this person's posts wait for the owner's yes
+  const signOff = useSignOffEditor(!!dummy); // OURS (2026-12-27): whether this person's posts wait for the owner's yes
   const channelLabel = useComposerChannelLabel(); // OURS (2026-12-21): warnings name channels as the channel picker does (QA R09-001)
   // the other channels of an existing post show and move only their own date
   const channelDate = channelDates[current];
@@ -930,7 +930,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         if (!addEditSets) {
           mutate();
           toaster.show(
-            signOff.saved(type, !existingData.integration // OURS (2026-12-27): says it went to the owner
+            signOff.saved(calendar.toOwner(), !existingData.integration // OURS (2026-12-27): says it went to the owner
               ? t('added_successfully', 'Added successfully')
               : t('updated_successfully', 'Updated successfully'))
           );
@@ -1065,7 +1065,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           />
         </MobileTopBar>
         {calendar.notice} {/* OURS (2026-12-15): keep recovery visible beside the editor */}
-        <SignOffNotice /> {/* OURS (2026-12-27): waiting for the owner's yes, and the notes on it */}
+        {!dummy && <SignOffNotice />} {/* OURS (2026-12-27): waiting for the owner's yes, and the notes on it */}
         <FailedPostNotice /> {/* OURS (2026-12-23): why this post failed, where a phone can read it */}
         <div className="flex-1 flex mobile:contents">
           <div

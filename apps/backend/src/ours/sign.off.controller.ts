@@ -31,7 +31,7 @@ export class SignOffController {
     @GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User,
     @Param('userId') userId: string, @Body() body: SignOffPersonDto
   ) {
-    return this._service.choose(org.id, user.id, userId, body.waits);
+    return this._service.choose(org.id, user.id, userId, body);
   }
 
   @Post('/posts/:postId/approve')

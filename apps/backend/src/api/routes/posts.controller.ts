@@ -330,7 +330,7 @@ export class PostsController {
     @Body() versioned?: CalendarDateDto, // OURS (2026-12-22): the card the app's calendar dragged
     @Req() req?: CalendarRequest // OURS (2026-12-27): who moves it, for the owner's sign-off
   ) {
-    return this._calendar.changeDate(org.id, id, date, action, versioned?.calendarCard, calendarSession(org.id, req)); // OURS (2026-12-12, 2026-12-27): count retries, refuse a stale card or a post the owner approved
+    return this._calendar.changeDate(org.id, id, date, action, versioned?.calendarCard, calendarSession(org.id, req)); // OURS (2026-12-12, 2026-12-22, 2026-12-27): count retries, refuse a stale card or a post the owner approved
   }
 
   @Post('/separate-posts')

@@ -7,6 +7,10 @@ export const NOTE_LENGTH = 1000;
 export class SignOffPersonDto {
   @IsBoolean()
   waits: boolean;
+
+  // the business on their screen, which another tab may have switched since
+  @IsString()
+  organizationId: string;
 }
 
 export class SignOffApproveDto {

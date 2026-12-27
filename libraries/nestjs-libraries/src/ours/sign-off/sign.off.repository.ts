@@ -1,6 +1,8 @@
 // OURS (2026-12-27): whose posts wait for the owner's yes, the posts waiting,
 // and the notes on them. Every read and write by someone signed in is scoped to
-// the organisation; only the sweep that sends emails looks across them.
+// the organisation; only the sweep that sends emails looks across them. The
+// names of who wrote a post or note are read by the ids kept with it, so they
+// still show once somebody has left.
 import { Injectable } from '@nestjs/common';
 import { OursSignOffStatus, Prisma } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
@@ -10,12 +12,12 @@ const OPEN = [OursSignOffStatus.WAITING, OursSignOffStatus.CHANGES];
 const person = { id: true, email: true, name: true } satisfies Prisma.UserSelect;
 
 // more than an owner would check in one go; the soonest come first
-export const SHOWN = 200;
+const SHOWN = 200;
 
 @Injectable()
 export class SignOffRepository {
   constructor(
-    private _signOff: PrismaRepository<keyof SignOffDb | 'oursSignOffNote' | 'user' | 'organization'>,
+    private _signOff: PrismaRepository<keyof SignOffDb | 'user'>,
     private _transaction: PrismaTransaction
   ) {}
 
@@ -74,7 +76,7 @@ export class SignOffRepository {
     });
     const parts = await this._signOff.model.post.findMany({
       where: { organizationId, group: { in: roots.map((root) => root.group) }, deletedAt: null },
-      select: { id: true, group: true, parentPostId: true, content: true, image: true, updatedAt: true },
+      select: { id: true, group: true, parentPostId: true, content: true, image: true, delay: true, updatedAt: true },
     });
     const byPost = new Map(requests.map((request) => [request.postId, request]));
     return roots.map((root) => ({
@@ -85,13 +87,13 @@ export class SignOffRepository {
   // The whole team sees in the calendar which posts are waiting.
   marks(organizationId: string) {
     return this._signOff.model.oursSignOffRequest.findMany({
-      where: { organizationId, status: { in: OPEN } }, select: { postId: true, status: true },
+      where: { organizationId, status: { in: OPEN } }, select: { postId: true, status: true, askedBy: true },
     });
   }
 
   request(organizationId: string, postId: string) {
     return this._signOff.model.oursSignOffRequest.findFirst({
-      where: { organizationId, postId }, select: { postId: true, askedBy: true, status: true, asap: true },
+      where: { organizationId, postId }, select: { askedBy: true },
     });
   }
 
@@ -137,34 +139,41 @@ export class SignOffRepository {
   }
 
   // For the sweep: what nobody has been emailed about yet.
-  untoldRequests(before: Date) {
+  untoldRequests(after: Date, before: Date) {
     return this._signOff.model.oursSignOffRequest.findMany({
-      where: { status: 'WAITING', toldAt: null, askedAt: { lt: before } }, select: { id: true, organizationId: true, postId: true, askedBy: true },
+      where: { status: 'WAITING', toldAt: null, askedAt: { gt: after, lt: before } },
+      select: { id: true, organizationId: true, postId: true, askedBy: true, askedAt: true },
     });
   }
 
   untoldNotes(after: Date, before: Date) {
     return this._signOff.model.oursSignOffNote.findMany({
       where: { toldAt: null, createdAt: { gt: after, lt: before } }, orderBy: { createdAt: 'asc' },
-      select: { id: true, organizationId: true, postId: true, userId: true, text: true },
+      select: { id: true, organizationId: true, postId: true, userId: true, text: true, createdAt: true },
     });
   }
 
-  unremindedRequests() {
+  unremindedRequests(postIds: string[]) {
     return this._signOff.model.oursSignOffRequest.findMany({
-      where: { status: 'WAITING', remindedAt: null, toldAt: { not: null }, asap: false },
-      select: { id: true, organizationId: true, postId: true, askedBy: true },
+      where: { postId: { in: postIds }, status: 'WAITING', remindedAt: null, toldAt: { not: null }, asap: false },
+      select: { id: true, organizationId: true, postId: true, askedBy: true, askedAt: true },
     });
   }
 
   // Which of these are still drafts, each with what the posts saved together
   // for several channels share: they are one post to whoever wrote it.
-  async stillDrafts(postIds: string[], due?: { from: Date; to: Date }) {
+  stillDrafts(postIds: string[], organizationId?: string) {
+    return this.drafts({ id: { in: postIds }, ...(organizationId ? { organizationId } : {}) });
+  }
+
+  // For the sweep: the drafts planned for this time.
+  dueDrafts(from: Date, to: Date) {
+    return this.drafts({ publishDate: { gt: from, lt: to }, parentPostId: null });
+  }
+
+  private async drafts(where: Prisma.PostWhereInput) {
     const rows = await this._signOff.model.post.findMany({
-      where: {
-        id: { in: postIds }, state: 'DRAFT', deletedAt: null, ...(due ? { publishDate: { gt: due.from, lt: due.to } } : {}),
-      },
-      select: { id: true, batchId: true, group: true },
+      where: { ...where, state: 'DRAFT', deletedAt: null }, select: { id: true, batchId: true, group: true },
     });
     return new Map(rows.map((row) => [row.id, row.batchId || row.group]));
   }
@@ -178,8 +187,8 @@ export class SignOffRepository {
     return count > 0;
   }
 
-  release(what: 'toldAt' | 'remindedAt', ids: string[], at: Date) {
-    return this._signOff.model.oursSignOffRequest.updateMany({ where: { id: { in: ids }, [what]: at }, data: { [what]: null } });
+  release(ids: string[], at: Date) {
+    return this._signOff.model.oursSignOffRequest.updateMany({ where: { id: { in: ids }, toldAt: at }, data: { toldAt: null } });
   }
 
   async claimNotes(ids: string[], at: Date) {

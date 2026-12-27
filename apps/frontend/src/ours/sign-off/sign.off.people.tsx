@@ -9,7 +9,7 @@ import { Slider } from '@gitroom/react/form/slider';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { SignOffPerson, useSignOff } from '@gitroom/frontend/ours/sign-off/sign.off.hooks';
 
-const Person: FC<{ person: SignOffPerson; canChoose: boolean }> = ({ person, canChoose }) => {
+const Person: FC<{ person: SignOffPerson; organizationId: string; canChoose: boolean }> = ({ person, organizationId, canChoose }) => {
   const fetch = useFetch();
   const toast = useToaster();
   const { mutate } = useSignOff();
@@ -19,7 +19,7 @@ const Person: FC<{ person: SignOffPerson; canChoose: boolean }> = ({ person, can
       if (busy) return;
       setBusy(true);
       const res = await fetch(`/ours/sign-off/people/${person.id}`, {
-        method: 'PUT', body: JSON.stringify({ waits: value === 'on' }),
+        method: 'PUT', body: JSON.stringify({ waits: value === 'on', organizationId }),
       }).catch(() => null);
       if (res?.ok) {
         toast.show(
@@ -29,7 +29,7 @@ const Person: FC<{ person: SignOffPerson; canChoose: boolean }> = ({ person, can
       await mutate();
       setBusy(false);
     },
-    [busy, fetch, person, toast, mutate]
+    [busy, fetch, person, organizationId, toast, mutate]
   );
   return (
     <li className="flex items-center gap-[16px]" data-testid="sign-off-person">
@@ -58,7 +58,7 @@ export const SignOffPeople: FC = () => {
         Turn this on for anyone whose posts you want to see first. What they write waits in Approvals until you say yes.
       </p>
       <ul className="flex flex-col gap-[14px]">
-        {data.people.map((person) => <Person key={person.id} person={person} canChoose={data.included} />)}
+        {data.people.map((person) => <Person key={person.id} person={person} organizationId={data.organizationId} canChoose={data.included} />)}
       </ul>
     </div>
   );
