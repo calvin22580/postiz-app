@@ -3138,8 +3138,8 @@ model OursInvitedAccount {
   @@map("ours_invited_account")
 }
 
-// OURS (2026-12-27): post previews (/p/<post id>) we took down, by the first
-// post of the thread. The post itself isn't touched. Written by
+// OURS (2026-12-27): post previews (/p/<post id>) we took down, one row for
+// each post of the thread. The posts themselves aren't touched. Written by
 // ours/scripts/preview-page.mjs.
 model OursPreviewBlock {
   postId         String   @id

@@ -22,23 +22,22 @@ if (!id || change.length > 1 || (change.length && !['--off', '--on'].includes(ch
 const prisma = new PrismaClient();
 try {
   const select = { id: true, parentPostId: true, organizationId: true, group: true, batchId: true, integrationId: true, content: true, state: true, publishDate: true };
-  let post = await prisma.post.findUnique({ where: { id }, select });
-  // the address of a reply in a thread: the whole thread shares one entry
-  for (let i = 0; post?.parentPostId && i < 100; i++) {
-    post = await prisma.post.findUnique({ where: { id: post.parentPostId }, select });
-  }
+  const post = await prisma.post.findUnique({ where: { id }, select });
   if (post) {
-    const postId = post.id;
+    const { organizationId, group, integrationId, batchId } = post;
+    // each post of the thread, so it stays down if the first one is removed
+    const thread = (await prisma.post.findMany({ where: { organizationId, group, integrationId }, select: { id: true } })).map((row) => row.id);
+    const blocks = { where: { organizationId, postId: { in: thread } } };
     if (change[0] === '--off') {
-      await prisma.oursPreviewBlock.upsert({ where: { postId }, create: { postId, organizationId: post.organizationId }, update: {} });
+      await prisma.oursPreviewBlock.createMany({ data: thread.map((postId) => ({ postId, organizationId })), skipDuplicates: true });
     }
-    if (change[0] === '--on') await prisma.oursPreviewBlock.deleteMany({ where: { postId } });
-    const block = await prisma.oursPreviewBlock.findUnique({ where: { postId } });
+    if (change[0] === '--on') await prisma.oursPreviewBlock.deleteMany(blocks);
+    const block = await prisma.oursPreviewBlock.findFirst(blocks);
     console.log(post);
     console.log(block ? `Taken down by us on ${block.createdAt.toISOString()}.` : 'Not taken down.');
     // the same post on the business's other channels, each with its own page
-    const others = post.batchId ? await prisma.post.findMany({
-      where: { organizationId: post.organizationId, batchId: post.batchId, parentPostId: null, deletedAt: null, id: { not: postId } }, select: { id: true },
+    const others = batchId ? await prisma.post.findMany({
+      where: { organizationId, batchId, parentPostId: null, deletedAt: null, id: { notIn: thread } }, select: { id: true },
     }) : [];
     if (others.length) console.log(`Made together with: ${others.map((other) => other.id).join(', ')}. Each has a page of its own.`);
   } else {

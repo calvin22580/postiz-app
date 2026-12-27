@@ -2,6 +2,7 @@
 // socket. Both Nest and Prisma stay on private Unix sockets.
 import 'reflect-metadata';
 import { statSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { request } from 'node:http';
 import { Controller, Module, ValidationPipe } from '@nestjs/common';
@@ -35,6 +36,8 @@ vi.mock('@gitroom/nestjs-libraries/database/prisma/prisma.service', () => ({ Pri
 vi.mock('@gitroom/nestjs-libraries/track/track.service', () => ({ TrackService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/agent/agent.graph.insert.service', () => ({ AgentGraphInsertService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/subscriptions/subscription.service', () => ({ SubscriptionService: class {} }));
+// the limit for each visitor: apps/backend/src/ours/preview.comments.spec.ts
+vi.mock('@gitroom/nestjs-libraries/throttler/throttler.provider', () => ({ ThrottlerRealIpGuard: class { canActivate() { return true; } } }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/users/users.service', () => ({ UsersService: class {} }));
 
 const socket = process.env.OURS_CONNECTOR_TEST_SOCKET;
@@ -43,9 +46,8 @@ async function fixture() {
   if (!socket || !/^\/(?:private\/)?tmp\/kn-db\.\w{8}$/.test(socket) || !statSync(socket + '/.s.PGSQL.55737').isSocket()) {
     throw new Error('Expected the disposable PostgreSQL socket');
   }
-  const model = new PrismaClient({
-    datasourceUrl: 'postgresql://localqa@localhost:55737/postgres?schema=connector_test&host=' + socket,
-  });
+  const datasourceUrl = 'postgresql://localqa@localhost:55737/postgres?schema=connector_test&host=' + socket;
+  const model = new PrismaClient({ datasourceUrl });
   onTestFinished(() => model.$disconnect());
   const db = { model } as never;
   // The comment transaction uses a separate connection from a concurrent edit.
@@ -101,7 +103,9 @@ async function fixture() {
     data: { email: randomUUID() + '@example.invalid', providerName: 'LOCAL', timezone: 0, name: 'Owner' }, select: { id: true },
   })).id;
   const teamComments = new PreviewCommentsService(service, new PreviewCommentsRepository(db));
-  return { member, teamComments, repo, afterRead, service, connector: new ConnectorRepository(db, db, db), call, model, scope, create, team, check };
+  const script = (...args: string[]) =>
+    execFileSync(process.execPath, ['ours/scripts/preview-page.mjs', ...args], { env: { ...process.env, DATABASE_URL: datasourceUrl }, encoding: 'utf8' });
+  return { script, member, teamComments, repo, afterRead, service, connector: new ConnectorRepository(db, db, db), call, model, scope, create, team, check };
 }
 
 const note = { displayName: 'Reviewer', content: 'Example note' };
@@ -369,20 +373,25 @@ it.skipIf(!socket)('PostgreSQL refuses a visitor’s web address, and too many c
   const comment = { organizationId, postId: root.id, content: 'Earlier' };
   await model.comments.createMany({ data: Array.from({ length: POST_DAILY_COMMENTS - 1 }, () => comment) });
   await model.comments.create({ data: { ...comment, createdAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
-  expect((await call(link, note)).status).toBe(201);
+  // one place left: opening a reply's own page counts the whole thread, and two at once can't share it
+  const reply = await create('Shared reply', { parentPostId: root.id });
+  const both = await Promise.all([link, reply.id + '/comments'].map(path => call(path, note)));
+  expect(both.map(({ status }) => status).filter(status => status === 201)).toHaveLength(1);
+  expect(await model.comments.count({ where: { organizationId, userId: null } })).toBe(POST_DAILY_COMMENTS + 1);
   expect((await call(link, note)).status).toBe(429);
   expect((await call((await create('Another', { group: randomUUID() })).id + '/comments', note)).status).toBe(201);
   expect(await service.createPublicComment(root.id, note, userId, '', organizationId)).toMatchObject({ userId });
 });
 
 it.skipIf(!socket)('PostgreSQL takes a whole preview down and puts it back, without touching the post', async () => {
-  const { model, scope, create, call, teamComments } = await fixture();
+  const { model, scope, create, call, teamComments, script } = await fixture();
   const { organizationId } = scope;
   const root = await create('Shared');
   const reply = await create('Shared reply', { parentPostId: root.id });
   const neighbour = await create('Another', { group: randomUUID() });
   expect((await call(root.id + '/comments', note)).status).toBe(201);
-  await model.oursPreviewBlock.create({ data: { postId: root.id, organizationId } });
+  expect(script(root.id)).toContain('Not taken down.');
+  expect(script(`https://example.com/p/${reply.id}?share=true`, '--off')).toContain('Taken down by us');
   for (const id of [root.id, reply.id]) {
     expect((await call(id)).data).toEqual([]);
     expect((await call(id + '/comments')).data).toEqual({ comments: [] });
@@ -390,7 +399,13 @@ it.skipIf(!socket)('PostgreSQL takes a whole preview down and puts it back, with
     expect(await teamComments.list(organizationId, id)).toEqual({ comments: [] });
   }
   expect((await call(neighbour.id)).data).toHaveLength(1);
-  await model.oursPreviewBlock.delete({ where: { postId: root.id } });
+  // the owner removes the first post: the rest is still down
+  await model.post.update({ where: { id: root.id }, data: { deletedAt: new Date() } });
+  await model.post.update({ where: { id: reply.id }, data: { parentPostId: null } });
+  expect((await call(reply.id)).data).toEqual([]);
+  await model.post.update({ where: { id: reply.id }, data: { parentPostId: root.id } });
+  await model.post.update({ where: { id: root.id }, data: { deletedAt: null, updatedAt: root.updatedAt } });
+  script(root.id, '--on');
   expect((await call(root.id)).data).toHaveLength(2);
   expect((await teamComments.list(organizationId, root.id)).comments).toHaveLength(1);
   expect(await model.post.findUnique({ where: { id: root.id } })).toEqual(root);

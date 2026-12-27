@@ -34,37 +34,43 @@ const LOOKALIKES: Record<string, string> = {
   ο: 'o', α: 'a', ε: 'e', ι: 'i', κ: 'k', ρ: 'p', τ: 't', υ: 'u', ν: 'v',
 };
 const END = '(?![\\p{L}\\p{N}])';
-// Endings that aren't also everyday words, for the looser ways to write one.
-const ENDING = `(?:c[o0]m|n[e3]t|[o0]rg|co|uk|i[o0]|info|biz|xyz|ru|cn|de|fr|eu|nl|pl|ly|gg|cc|ai|app|dev|site)${END}`;
+// The usual endings, for the looser ways to write one, and those that nobody
+// starts a sentence with.
+const ENDING = `(?:c[o0]m|n[e3]t|[o0]rg|co|uk|i[o0]|info|biz|xyz|ru|cn|de|fr|eu|nl|pl|ly|gg|cc|ai|app|dev|site|shop|store|online|link|club|tv)${END}`;
+const NO_WORD = `(?:c[o0]m|[o0]rg|xyz|biz|ru|co\\s*\\.?\\s*uk)${END}`;
+const MAIL = '(?:gmail|googlemail|hotmail|yahoo|icloud)';
 const MARKS = [
   /\bh(?:tt|xx)ps?\b|:\/\/|\bwww\d?\b/u,
   // 192.0.2.1
-  /(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?![\d.])/u,
+  /(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?!\.?\d)/u,
   // name (dot) com, name[.]com
   /[([{<]\s*(?:d[o0]t|\.)\s*[)\]}>]/u,
-  // name dot com, namedotcom
-  new RegExp(`(?<![\\p{L}\\p{N}])d[o0]t[\\s_-]*${ENDING}`, 'u'),
+  // name dot com, name d-o-t com, name "dot" com, namedotcom
+  new RegExp(`(?<![\\p{L}\\p{N}])d-?[o0]-?t[\\s_"'“”‘’*-]*${ENDING}`, 'u'),
   new RegExp(`d[o0]t(?:c[o0]m|n[e3]t|[o0]rg|c[o0]uk)${END}`, 'u'),
-  // name .com, name . com
-  new RegExp(`(?:^|\\s)\\.+\\s*${ENDING}`, 'u'),
-  // name. com, name,com
-  new RegExp(`[\\p{L}\\p{N}]\\.+\\s*(?:c[o0]m|[o0]rg|xyz|biz|ru|co\\s*\\.\\s*uk)${END}`, 'u'),
-  new RegExp(`[\\p{L}\\p{N}][,;*_|~]+(?:c[o0]m|n[e3]t|[o0]rg|xyz)${END}`, 'u'),
+  // name .com, name. com, name . com, name,com, name.c.o.m
+  new RegExp(`(?:^|\\s)\\.${ENDING}`, 'u'),
+  new RegExp(`(?:^|\\s|[\\p{L}\\p{N}])\\.+\\s*${NO_WORD}`, 'u'),
+  new RegExp(`[\\p{L}\\p{N}][,;*_|~]+(?:c[o0]m|[o0]rg|xyz)${END}`, 'u'),
+  new RegExp(`\\.(?:c\\.[o0]\\.m|n\\.[e3]\\.t|[o0]\\.r\\.g)${END}`, 'u'),
+  // me@gmail, me at gmail
+  new RegExp(`(?:@|(?<![\\p{L}\\p{N}])at)\\s*${MAIL}${END}`, 'u'),
 ];
 
-// name.com, name.co.uk/page, me@name.com. A time or a price followed by a
-// word isn't one: "from 9.am", "£20.No".
+// Everyday words that are also endings: "from 9.am", "£20.No".
+const AFTER_NUMBER = /^(?:am|pm|no|is|it|to|in|so|as|at|be|by|my|us|we|or|an|one|you|now|free|sale|open)$/;
+// name.com, name.co.uk/page, me@name.com
 const hasDomain = (text: string) =>
   (text.match(/[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu) || []).some((run) => {
-    const parts = run.split('.');
-    return parts.some((_, i) =>
-      i > 0 && !parts.slice(0, i).every((part) => /^\d+$/.test(part)) && !!parse(parts.slice(0, i + 1).join('.')).isIcann);
+    const parts = run.split('.').map((part) => part.replace(/^-+|-+$/g, ''));
+    return parts.some((part, i) =>
+      i > 0 && !(AFTER_NUMBER.test(part) && parts.slice(0, i).every((before) => /^\d+$/.test(before))) && !!parse(parts.slice(0, i + 1).join('.')).isIcann);
   });
 
 export function hasWebAddress(value: string) {
   const text = value.normalize('NFKD').replace(/[\p{M}\p{Cf}]/gu, '').toLowerCase()
     // the other full stops, and dots that stand in for one
-    .replace(/[。•·‧∙]/gu, '.')
+    .replace(/[。•·‧∙⋅・]/gu, '.')
     // n a m e . c o m
     .replace(/(?<![^\s])(?:[\p{L}\p{N}.]\s+){2,}[\p{L}\p{N}.](?![^\s])/gu, (letters) => letters.replace(/\s+/g, ''));
   const plain = text.replace(/[^\x00-\x7f]/gu, (letter) => LOOKALIKES[letter] || letter);

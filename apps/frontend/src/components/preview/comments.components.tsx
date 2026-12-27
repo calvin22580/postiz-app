@@ -18,7 +18,7 @@ import {
   PreviewComment,
   usePreviewComments,
 } from '@gitroom/frontend/components/preview/preview.comments.context';
-import { PreviewTeamTools, PreviewVisitorNote, visitorWords } from '@gitroom/frontend/ours/preview/preview.team'; // OURS (2026-12-27): visitors write to the team only
+import { PreviewTeamTools, PreviewVisitorNote, notSent, sentToTeam } from '@gitroom/frontend/ours/preview/preview.team'; // OURS (2026-12-27): visitors write to the team only
 
 const REVIEWER_NAME_KEY = 'preview-reviewer-name';
 
@@ -220,13 +220,13 @@ const CommentComposer: FC<{
         if (!response.ok) {
           const body = await response.json().catch(() => ({}));
           toast.show(
-            (response.status === 429 ? visitorWords.tooMany(t) : body?.message) || // OURS (2026-12-27): plain words for the limit
+            notSent(response.status, body?.message, t) || // OURS (2026-12-27): plain words for the limit
               t('preview_comment_failed', 'Could not post the comment'),
             'warning'
           );
           return;
         }
-        if (!isMember) toast.show(visitorWords.sent(t)); // OURS (2026-12-27): they won't see it on the page
+        if (!isMember) sentToTeam(toast.show, t); // OURS (2026-12-27): they won't see it on the page
 
         form.reset({ content: '' });
         if (anchor) {

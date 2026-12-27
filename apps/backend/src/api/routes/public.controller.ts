@@ -10,12 +10,14 @@ import {
   Req,
   Res,
   StreamableFile,
+  UseGuards, // OURS (2026-12-27)
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 import { Throttle } from '@nestjs/throttler'; // OURS (2026-12-27): a limit of its own for comments
 import { VISITOR_HOURLY_COMMENTS } from '@gitroom/nestjs-libraries/ours/preview/visitor.comment'; // OURS (2026-12-27): as above
+import { ThrottlerRealIpGuard } from '@gitroom/nestjs-libraries/throttler/throttler.provider'; // OURS (2026-12-27): as above
 import { RealIP } from 'nestjs-real-ip';
 import { UserAgent } from '@gitroom/nestjs-libraries/user/user.agent';
 import { TrackEnum } from '@gitroom/nestjs-libraries/user/track.enum';
@@ -174,6 +176,7 @@ export class PublicController {
   }
 
   @Post(`/posts/:id/comments`)
+  @UseGuards(ThrottlerRealIpGuard) // OURS (2026-12-27): counted for each visitor
   @Throttle({ default: { limit: VISITOR_HOURLY_COMMENTS, ttl: 3600000 } }) // OURS (2026-12-27): fewer than the API's limit
   async createComment(
     @Param('id') postId: string,

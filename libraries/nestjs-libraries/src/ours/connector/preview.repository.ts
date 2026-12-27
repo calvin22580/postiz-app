@@ -66,7 +66,6 @@ export async function savePreviewComment(
       const { ancestors, posts } = previewBranch(rows, previewId);
       const target = posts.findIndex(p => p.id === postId);
       if (target < 0 || await takenDown(tx, organizationId, rows)) throw closed();
-      if (!userId) await checkCommentRoom(tx, organizationId, posts.map(p => p.id));
       for (const row of [...ancestors, ...posts.slice(0, target + 1)]) {
         const held = await tx.post.updateMany({
           where: { ...scope, ...row, deletedAt: null },
@@ -74,6 +73,8 @@ export async function savePreviewComment(
         });
         if (held.count !== 1) throw closed();
       }
+      // the first post is held by now, so two visitors can't share the last place
+      if (!userId) await checkCommentRoom(tx, organizationId, rows.map(row => row.id));
       if (parentId != null) {
         const parent: Prisma.CommentsWhereInput = { id: parentId, organizationId, postId, parentId: null, deletedAt: null };
         const version = await tx.comments.findFirst({ where: parent, select: { updatedAt: true } });
