@@ -333,6 +333,18 @@ describe('the batch', () => {
     expect(within(held).getByText('Words for ig')).toBeTruthy();
   });
 
+  it('keeps a photo we left out away from what needs the owner, and lets them use it', async () => {
+    const copy = post('p2', { channels: [], held: { reason: 'This is nearly the same as another of your photos.', question: true, unused: true } });
+    server.batches['b-1'] = batch({ posts: [post('p1'), copy] });
+    show();
+    await screen.findByText('Not used');
+    expect(screen.queryByText('Needs you')).toBeNull();
+    expect(screen.queryByTestId('photo-posts-held')).toBeNull();
+    fireEvent.click(screen.getByText('Use it anyway'));
+    expect(screen.getByTestId('photo-posts-held')).toBeTruthy();
+    expect(screen.getByTestId('photo-posts-words')).toBeTruthy();
+  });
+
   it('says that AI wrote each post, but not for examples', async () => {
     const face = post('p2', { held: { reason: 'Someone’s face can be seen.', question: false } });
     server.batches['b-1'] = batch({ posts: [post('p1'), face] });

@@ -60,7 +60,8 @@ export interface PhotoBatchPost {
     problem: string | null;
     text: string;
   }[];
-  held: { reason: string; question: boolean } | null;
+  // unused: left out for a reason that needs no answer
+  held: { reason: string; question: boolean; unused?: boolean } | null;
 }
 
 export interface PhotoBatch {

@@ -9,13 +9,14 @@ An owner chooses a pile of photos, presses "Create and schedule", and gets a pos
 3. **"Create and schedule."** They can close the page. The bell says when it's done.
 4. **The list**: each post, its photos, its days, "Written by AI" (the privacy policy promises that label; not in a demo), and "Read it in full". "Undo all" takes every one back.
 5. **"Needs you"**: anything we weren't sure of waits, with its whole photos, one question and one button.
+6. **"Not used"**: near copies, blurred photos and pictures that aren't of the work. They ask nothing of the owner, who can still press "Use it anyway".
 
 A business we know nothing about is asked one question first: what it does.
 
 ## The rules no model decides
 
 - **Pressing the button is the owner's yes.** So nothing goes out before the next day in their time zone, and everything can be undone until it does. They read the whole list, not a sample.
-- **It waits for the owner** when either model sees a child, a number plate, a house number or address, or a private document in a photo; a face that can be recognised, unless they switched that off; or a photo it can't make out. It also waits when either model said nothing about one of its photos. A photo we couldn't open, or too small to post, is never in a post.
+- **It waits for the owner** when either model sees a child, a number plate, a house number or address, a private document, or a date the camera printed in a photo; something wrong in the work it shows, such as bare wires or a torn finish; a face that can be recognised, unless they switched that off; or a photo it can't make out. It also waits when either model said nothing about one of its photos. A photo we couldn't open, or too small to post, is never in a post.
 - **Words are checked twice.** A second model checks each text against the photo and what we know of the business. Our own check then removes a text with a price, a number or one of the claims it knows (`caption.grounding.ts`, and `WORDED_CLAIM` here for "half price", "lifetime warranty", "Gas Safe" and the like) that nobody gave us. A claim in other words is only caught by the second model. A post with no text left waits for the owner.
 - **Only the calendar schedules.** Posts go through the same checks, plan limits and save as any other post, and never on a day one of the chosen channels already has a post. A post the owner says yes to later keeps the pace they chose.
 - **Copies are cleaned.** Unless the file has nothing to clean, posts carry a copy without the camera's details (which can hold the location), the right way up, in a shape every feed takes.
@@ -34,7 +35,7 @@ The website and the phone apps make the same ones. All need a signed-in person, 
 |---|---|
 | `GET /ours/photo-posts` | `{ on: false }`, or the channels (each with `why` when it can't be used, and `chosen`), the usual choices and the last batches in short. |
 | `POST /ours/photo-posts` | Starts a batch. The app makes `id` (UUID v4) first and sends the same one until it is answered: the same id with the same request is the same batch. `media` holds media library ids, up to 20. Optional: `note`, `about`, `channels`, `everyDays` (1, 2 or 7), `askPeople`, `replaces`. With `replaces`, the last three are those of the first batch unless sent; 404 or 409 when that post isn't waiting, and nothing is made. |
-| `GET /ours/photo-posts/:id` | The batch: `state` is `writing`, `done`, `failed` or `undone`. Dates and words are read from the calendar, so a change made there shows here. `again` lists the batches with which the owner answered one of its questions, by id, without any that were undone: show their posts with these. `replaces`, here and in the short list, is the first batch's id in such an answer, otherwise null. |
+| `GET /ours/photo-posts/:id` | The batch: `state` is `writing`, `done`, `failed` or `undone`. Dates and words are read from the calendar, so a change made there shows here. `again` lists the batches with which the owner answered one of its questions, by id, without any that were undone: show their posts with these. A waiting post's `held` has a `reason`, `question: true` when it needs words, and `unused: true` for a photo we left out that needs no answer. `replaces`, here and in the short list, is the first batch's id in such an answer, otherwise null. |
 | `POST /ours/photo-posts/:id/undo` | Takes back every post that hasn't gone out, those of the batches in `again` included. `gone` counts those that had. 503 when one wouldn't come off the calendar: ask the owner to press it again. Until then the batch is `undone` with `still` above 0. |
 | `POST /ours/photo-posts/:id/posts/:key/schedule` | Schedules a post that waited. |
 | `POST /ours/photo-posts/:id/posts/:key/leave` | Leaves it out. 503 as for undo. |

@@ -44,6 +44,7 @@ import { PhotoPostsRepository, StoredBatch } from '@gitroom/nestjs-libraries/our
 import {
   ABOUT_MAX,
   AGAIN_REASON,
+  alsoSeen,
   BATCH_USD,
   BatchPhoto,
   BatchPost,
@@ -210,7 +211,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
           finishedAt,
           photos,
           posts: posts.filter((p) => !p.held).length,
-          needsYou: posts.filter((p) => p.held).length,
+          needsYou: posts.filter((p) => p.held && !p.held.unused).length,
           first,
           replaces: batch.replaces,
         };
@@ -540,15 +541,19 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         held: reason ? { reason, question: !enough } : null,
       };
     });
-    left.forEach(({ photo, reason }, i) =>
+    left.forEach(({ photo, reason, unused }, i) => {
+      const { problem } = looked[Number(photo) - 1];
+      // photos sent again are ones the owner wants to use
+      const quiet = unused && !problem && !batch.replaces;
+      const also = problem || quiet ? '' : alsoSeen(photo, looks, batch.askPeople);
       posts.push({
         key: `p${written.length + i + 1}`,
         photos: [idOf(photo)],
         texts: {},
         channels: [],
-        held: { reason: looked[Number(photo) - 1].problem || reason, question: true },
-      })
-    );
+        held: { reason: problem || [also, reason].filter(Boolean).join(' '), question: true, ...(quiet ? { unused: true } : {}) },
+      });
+    });
     return { posts, writer: maker.name };
   }
 
@@ -802,7 +807,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
   private async tell(batch: StoredBatch) {
     const { posts, first } = await this.present(batch);
     const scheduled = posts.filter((p) => !p.held).length;
-    const held = posts.length - scheduled;
+    // with nothing scheduled, a photo we left out is worth a look too
+    const held = posts.filter((p) => p.held && !(scheduled && p.held.unused)).length;
     const many = (n: number, one: string, more: string) => (n === 1 ? `1 ${one}` : `${n} ${more}`);
     const when = first && dayjs(first).tz(batch.timezone);
     await this.notify(

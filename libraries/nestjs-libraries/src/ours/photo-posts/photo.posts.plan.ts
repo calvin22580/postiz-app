@@ -74,13 +74,15 @@ export interface BatchPost {
   texts: Partial<Record<CaptionPlatform, string>>;
   channels: BatchChannel[];
   // waits for the owner. question: it needs a few words from them first
-  held: { reason: string; question: boolean } | null;
+  // unused: a photo we left out for a reason that needs no answer, such as a
+  // near copy. The owner can still use it.
+  held: { reason: string; question: boolean; unused?: boolean } | null;
   // the owner left it out, or sent its photos again
   left?: boolean;
 }
 
 export const PEOPLE = ['none', 'not-recognisable', 'face', 'child'] as const;
-export const PRIVATE = ['none', 'number-plate', 'address', 'document'] as const;
+export const PRIVATE = ['none', 'date', 'number-plate', 'address', 'document'] as const;
 export const PHOTO_USES = ['post', 'unclear', 'blurred', 'not-a-photo', 'awkward', 'duplicate'] as const;
 export type PhotoPeople = (typeof PEOPLE)[number];
 export type PhotoPrivate = (typeof PRIVATE)[number];
@@ -90,6 +92,8 @@ export interface SeenPhoto {
   photo: string;
   people: PhotoPeople;
   private: PhotoPrivate;
+  // for the owner, about something wrong in the work it shows
+  question?: string;
 }
 // What a maker returns, before any check. Photos are "1", "2" and so on, in
 // the order the owner sent them.
@@ -110,7 +114,9 @@ const USE_REASONS: Record<Exclude<PhotoUse, 'post'>, string> = {
   awkward: 'This photo may not show your work at its best.',
   duplicate: 'This is nearly the same as another of your photos.',
 };
+const UNUSED: PhotoUse[] = ['blurred', 'not-a-photo', 'duplicate'];
 const PRIVATE_REASONS: Record<Exclude<PhotoPrivate, 'none'>, string> = {
+  date: 'A date or a phone’s name is printed on this photo. Are you happy to show it?',
   'number-plate': 'A number plate can be read in this photo. Are you happy to show it?',
   address: 'A house number or address can be read in this photo. Are you happy to show it?',
   document: 'Writing or a screen that may be private can be read in this photo. Are you happy to show it?',
@@ -123,6 +129,11 @@ export const SMALL_REASON = 'This photo is too small to post. Send the original 
 export const AGAIN_REASON = 'We couldn’t write this one. Please tell us again what it shows.';
 export const UNSEEN_REASON = 'We couldn’t check this one for faces or private details. Are you happy to show it?';
 const QUESTION_MAX = 140;
+// a maker's question for the owner, or '' when it isn't one we can show
+const asQuestion = (question: unknown) => {
+  const q = String(question || '').trim();
+  return q.endsWith('?') && q.length <= QUESTION_MAX ? q : '';
+};
 
 const mostCautious = <T extends string>(order: readonly T[], values: (T | undefined)[]) =>
   values.reduce<T>((most, v) => (v && order.indexOf(v) > order.indexOf(most) ? v : most), order[0]);
@@ -143,7 +154,17 @@ export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boole
   if (people === 'face' && askPeople) return FACE_REASON;
   const found = mostCautious(PRIVATE, about.map((s) => s.private));
   if (found !== 'none') return PRIVATE_REASONS[found];
+  const doubt = about.map((s) => asQuestion(s.question)).find(Boolean);
+  if (doubt) return doubt;
   return read.every((seen) => photos.every((p) => seen.some((s) => photoNumber(s.photo) === p))) ? null : UNSEEN_REASON;
+};
+
+// What an owner should know about a photo before they answer another question
+// about it: "A number plate can be read in this photo."
+export const alsoSeen = (photo: string, looks: SeenPhoto[][], askPeople: boolean) => {
+  const noQuestions = looks.map((seen) => seen.map((s) => ({ ...s, question: '' })));
+  const reason = holdFor([photo], noQuestions, askPeople);
+  return reason && reason !== UNSEEN_REASON ? `${reason.split('. ')[0]}.` : '';
 };
 
 // The channels a post could go to. The Sandbox takes any platform's post.
@@ -191,8 +212,8 @@ export const readPosts = (raw: RawPhotoPosts, count: number, platforms: CaptionP
     .map((p) => {
       const seen = about.get(p);
       const use = seen && seen.use !== 'post' && USE_REASONS[seen.use] ? seen.use : 'unclear';
-      const question = use === 'unclear' ? String(seen?.question || '').trim() : '';
-      return { photo: p, reason: question.endsWith('?') && question.length <= QUESTION_MAX ? question : USE_REASONS[use] };
+      const question = use === 'unclear' || use === 'awkward' ? asQuestion(seen?.question) : '';
+      return { photo: p, reason: question || USE_REASONS[use], unused: UNUSED.includes(use) };
     });
   return { written, left };
 };

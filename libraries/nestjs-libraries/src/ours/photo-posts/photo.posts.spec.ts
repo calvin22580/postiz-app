@@ -25,6 +25,7 @@ import {
   freeDays,
   goesOutAt,
   GUESS_REASON,
+  alsoSeen,
   holdFor,
   isPhotoPostsEnabled,
   isTimezone,
@@ -113,6 +114,24 @@ describe('the rules no model decides', () => {
     expect(holdFor(['1', '2'], [[clear('1'), { ...clear('2'), people: 'child' }], []], true)).toBe(CHILD_REASON);
   });
 
+  it('waits when either look sees something wrong with the work, or a date printed on the photo', () => {
+    const clear = { photo: '1', people: 'none' as const, private: 'none' as const, question: '' };
+    const wires = 'There are bare wires at the bottom left. Are you happy to show them?';
+    expect(holdFor(['1'], [[clear], [{ ...clear, question: wires }]], true)).toBe(wires);
+    expect(holdFor(['1'], [[{ ...clear, private: 'date' }], [clear]], true)).toContain('A date');
+    // a child comes first, and a remark isn't a question
+    expect(holdFor(['1'], [[{ ...clear, question: wires, people: 'child' }], [clear]], true)).toBe(CHILD_REASON);
+    expect(holdFor(['1'], [[{ ...clear, question: 'Nice joint.' }], [clear]], true)).toBeNull();
+  });
+
+  it('says what else can be seen in a photo it asks about', () => {
+    const van = { photo: '1', people: 'none' as const, private: 'number-plate' as const, question: 'Is this your van?' };
+    expect(alsoSeen('1', [[van], []], true)).toBe('A number plate can be read in this photo.');
+    expect(alsoSeen('1', [[{ ...van, private: 'none', people: 'face' }]], true)).toBe('Someone’s face can be seen.');
+    expect(alsoSeen('1', [[{ ...van, private: 'none' }]], true)).toBe('');
+    expect(alsoSeen('1', [[]], true)).toBe('');
+  });
+
   it('takes no price or claim put in words, unless the owner told us', () => {
     const facts = [{ id: 'f1', field: 'services', value: 'Gas Safe registered. Bathrooms and boilers.' }];
     const problem = (text: string) => textProblem('facebook', text, facts);
@@ -152,7 +171,7 @@ describe('the rules no model decides', () => {
   });
 
   it('takes an answer with nothing usable in it as no posts', () => {
-    expect(readPosts({}, 1, ['facebook'])).toEqual({ written: [], left: [{ photo: '1', reason: 'What does this photo show?' }] });
+    expect(readPosts({}, 1, ['facebook'])).toEqual({ written: [], left: [{ photo: '1', reason: 'What does this photo show?', unused: false }] });
   });
 });
 
@@ -436,6 +455,39 @@ describe('from photos to scheduled posts', () => {
     await expect(t.service.schedule('org-a', batch.id, 'p2')).rejects.toEqual(status(409));
     await expect(t.service.leave('org-a', batch.id, 'p1')).rejects.toEqual(status(409));
     expect(t.calendar.size).toBe(4);
+  });
+
+  it('asks nothing about a near copy, and names what is private in a photo it does ask about', async () => {
+    const t = await world();
+    ai.write = async (input: PhotoPostsInput) =>
+      input.again
+        ? { raw: { photos: [seen('1', { use: 'duplicate' })], posts: [] }, usages: [] }
+        : {
+            raw: {
+              photos: [seen('1'), seen('2', { use: 'duplicate' }), seen('3', { use: 'unclear', private: 'number-plate', question: 'Is this your van?' })],
+              posts: [post(['1'])],
+            },
+            usages: [],
+          };
+    const batch = await t.make({ media: ['m1', 'm2', 'm3'].map((id) => ({ id })) });
+    expect(batch.posts.map((p) => p.held)).toEqual([
+      null,
+      { reason: expect.stringContaining('nearly the same'), question: true, unused: true },
+      { reason: 'A number plate can be read in this photo. Is this your van?', question: true },
+    ]);
+    expect((await t.service.overview('org-a')) as object).toMatchObject({ batches: [{ posts: 1, needsYou: 1 }] });
+    await vi.waitFor(() => expect(t.w.said).toHaveLength(1));
+    expect(t.w.said[0]).toContain('1 post needs a quick look from you first.');
+    // one the owner sends again is one they want, so it is asked about
+    const again = await t.make({ media: [{ id: 'm2' }], note: 'the other side', replaces: { batch: batch.id, post: 'p2' } });
+    expect(again.posts[0].held).toEqual({ reason: expect.stringContaining('nearly the same'), question: true });
+  });
+
+  it('says so in the bell when it could use none of the photos', async () => {
+    const t = await world();
+    ai.write = async () => ({ raw: { photos: [seen('1', { use: 'blurred' }), seen('2', { use: 'blurred' })], posts: [] }, usages: [] });
+    await t.make();
+    await vi.waitFor(() => expect(t.w.said).toEqual(['2 posts need a quick look from you first.']));
   });
 
   it('trusts the more careful of the two looks', async () => {

@@ -488,6 +488,23 @@ const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post
   );
 };
 
+// A photo we left out for a reason that needs no answer
+const NotUsed: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post }) => {
+  const [use, setUse] = useState(false);
+  if (use) return <NeedsYou batch={batch} post={post} />;
+  return (
+    <li className="flex items-center gap-[14px] border-t border-newBorder p-[16px] first:border-t-0" data-testid="photo-posts-unused">
+      <Photos post={post} />
+      <div className="min-w-0 flex-1 text-[15px] leading-[1.45]">
+        <p>{post.held!.reason}</p>
+        <button type="button" className={clsx(textLink, 'mt-[4px] text-[14px]')} onClick={() => setUse(true)}>
+          Use it anyway
+        </button>
+      </div>
+    </li>
+  );
+};
+
 // A photo the owner said more about, on its way: a batch of its own
 const SentAgain: FC<{ id: string; held: boolean }> = ({ id, held }) => {
   const { data } = usePhotoBatch(id);
@@ -518,7 +535,8 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scheduled = batch.posts.filter((p) => !p.held);
-  const held = batch.posts.filter((p) => p.held);
+  const held = batch.posts.filter((p) => p.held && !p.held.unused);
+  const unused = batch.posts.filter((p) => p.held?.unused);
   const waiting = scheduled.filter((p) => p.channels.some((c) => c.state === 'scheduled'));
   const places = platformsOf(scheduled);
   const undoAll = async () => {
@@ -556,6 +574,16 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
             ))}
             {batch.again.map((id) => (
               <SentAgain key={id} id={id} held={true} />
+            ))}
+          </ul>
+        </section>
+      )}
+      {unused.length > 0 && (
+        <section className="flex flex-col gap-[10px]">
+          <h2 className="text-[18px] font-[600]">Not used</h2>
+          <ul className={panel}>
+            {unused.map((p) => (
+              <NotUsed key={p.key} batch={batch} post={p} />
             ))}
           </ul>
         </section>
