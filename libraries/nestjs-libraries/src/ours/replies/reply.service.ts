@@ -29,7 +29,7 @@ import {
   ReplyAsk,
   tidyReply,
 } from '@gitroom/nestjs-libraries/ours/replies/reply.plan';
-import { replyProblems } from '@gitroom/nestjs-libraries/ours/replies/reply.checks';
+import { privateTrade, replyProblems } from '@gitroom/nestjs-libraries/ours/replies/reply.checks';
 import { ReplyWriter, ReplyWriterInput } from '@gitroom/nestjs-libraries/ours/replies/writers/reply.writer';
 import { AnthropicReplyWriter } from '@gitroom/nestjs-libraries/ours/replies/writers/anthropic.reply.writer';
 import { DemoReplyWriter } from '@gitroom/nestjs-libraries/ours/replies/writers/demo.reply.writer';
@@ -130,6 +130,8 @@ export class ReplyService {
     let rejected: ReplyWriterInput['rejected'];
     for (let i = 0; i < TRIES; i++) {
       const drafted = tidyReply(await this.ask(orgId, writer, { ...input, ...(rejected ? { rejected } : {}) }));
+      // a dentist or a solicitor is always reminded what not to give away
+      if (privateTrade(input.facts) && !drafted.cares.includes('private')) drafted.cares.push('private');
       // the owner's word on it is final
       if (input.ask.notSpam) drafted.cares = drafted.cares.filter((c) => c !== 'spam');
       // nothing to say to spam, whatever came with it

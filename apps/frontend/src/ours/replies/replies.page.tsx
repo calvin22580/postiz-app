@@ -215,7 +215,7 @@ const ReplyDesk: FC<{ organizationId: string; onSwitched: () => void }> = ({ org
         className="flex flex-col gap-[20px] rounded-[18px] border border-newBorder bg-newBgColor p-[24px] mobile:p-[16px]"
         onSubmit={(e) => {
           e.preventDefault();
-          void write(ask);
+          void write({ ...ask, notSpam: written && sameComment(written.ask, ask) ? written.ask.notSpam : undefined });
         }}
         noValidate
         data-testid="reply-form"
@@ -314,7 +314,8 @@ const ReplyDesk: FC<{ organizationId: string; onSwitched: () => void }> = ({ org
           onNotSpam={() => void write({ ...latest!, notSpam: true }, true)}
           onClear={() => {
             setWritten(null);
-            setAsk({ ...EMPTY, place: ask.place });
+            // somebody else's comment may be in the box already
+            if (sameComment(written.ask, ask)) setAsk({ ...EMPTY, place: ask.place });
             setError(null);
             setAgain(false);
           }}

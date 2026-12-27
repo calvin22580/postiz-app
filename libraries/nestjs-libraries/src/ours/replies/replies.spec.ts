@@ -67,6 +67,14 @@ describe('the rules a reply has to pass', () => {
     'That sounds a frustrating morning. Please get in touch so we can look into it properly.',
     'We’ll be happy to talk it through. Could you give us a ring about your comment?',
     'We have looked after homes in Exampleford for a long time, so this means a lot.',
+    'So glad your boiler was fixed quickly, Jo.',
+    'Glad we sorted it for you, and thank you for the five-star review.',
+    'We owe you an apology. Please ring us about the comment you left.',
+    'We’re sorry you were passed between people. Please ring us.',
+    'We’re closed on Sundays, but we’d love to see you in the week.',
+    'Thank you lovely xx',
+    'Not on Sundays, I’m afraid, but we’re open Mon to Fri 8am to 5pm.',
+    'I’m sorry, taking a day off for nothing is really frustrating.',
   ])('lets a plain, honest reply through: %s', (reply) => {
     expect(problems(reply)).toBe('');
   });
@@ -107,6 +115,8 @@ describe('the rules a reply has to pass', () => {
     'We are looking into this with the team now.',
     'We’ll make sure it never happens again.',
     'We’ll pass this on to the team.',
+    'We’re sorry. This won’t happen again.',
+    'I’ve asked the team to be more careful.',
   ])('turns down something nobody said was done: %s', (reply) => {
     expect(problems(reply)).toMatch(/Nobody told you/);
     // a note about something else is no help
@@ -120,6 +130,9 @@ describe('the rules a reply has to pass', () => {
     'We’d be grateful if your review could be taken down.',
     'We’d love it if you left us a review on Google.',
     'We hope you’ll give us five stars.',
+    'Do leave us a review on Google.',
+    'Feel free to update your review.',
+    'Please take this down.',
   ])('never asks for a review to be left or changed: %s', (reply) => {
     expect(problems(reply)).toMatch(/leave, change or remove/);
   });
@@ -129,6 +142,26 @@ describe('the rules a reply has to pass', () => {
     expect(problems('We’ve spoken to the engineer, and we’re giving you a full refund of £90. We’re sorry.', note)).toBe('');
     expect(problems('We’ve changed how we book visits, so this shouldn’t happen again.', 'New booking system since last week')).toBe('');
     expect(problems('We’d like to come back and put it right at no cost to you.', 'Will go back for nothing')).toBe('');
+  });
+
+  it.each([
+    ['We’d like to offer you a discount.', 'Offer her a discount'],
+    ['We’d like to give you a full refund.', 'I want to give her a full refund'],
+    ['We’d like to give you a full refund.', 'Couldn’t fix it, so give a full refund'],
+    ['We’ve spoken to the engineer about this.', 'Spoke to Dave, he wasn’t rude'],
+  ])('allows an offer or an action beside a no: %s', (reply, note) => {
+    expect(problems(reply, note)).toBe('');
+  });
+
+  it('doesn’t read what hasn’t happened as done', () => {
+    expect(problems('We’ve spoken to the engineer about this.', 'Haven’t spoken to Dave yet')).toMatch(/Nobody told you/);
+    expect(problems('We’ve fixed the problem.', 'We can’t fix it until March')).toMatch(/Nobody told you/);
+  });
+
+  it('reads the profile’s free quotes as free quotes only', () => {
+    const facts = [...PROFILE, { id: 'offers.0', field: 'services' as const, value: 'Free quotes for bathrooms' }];
+    expect(replyProblems({ reply: 'We do free quotes, so please ring us.', cares: [] }, facts)).toEqual([]);
+    expect(replyProblems({ reply: 'We’re sorry. Your next visit is free.', cares: [] }, facts).join()).toMatch(/hasn’t offered/);
   });
 
   it.each([
@@ -143,6 +176,12 @@ describe('the rules a reply has to pass', () => {
     const reply = 'We’re so glad your treatment went well, and look forward to seeing you again.';
     expect(problems(reply)).toBe('');
     expect(problems(reply, undefined, ['private'])).toMatch(/patient or client/);
+    // a dentist's reply is checked whether or not the writer noticed
+    const dentist = [{ id: 'whatTheyDo.0', field: 'whatTheyDo' as const, value: 'A friendly dental surgery' }];
+    expect(replyProblems({ reply, cares: [] }, dentist).join()).toMatch(/patient or client/);
+    expect(replyProblems({ reply: 'Thank you for being such a lovely patient.', cares: [] }, dentist).join()).toMatch(/patient or client/);
+    // and "friendly" is no Friday
+    expect(replyProblems({ reply: 'Yes, we’re open on Friday.', cares: [] }, dentist).join()).toMatch(/Friday/);
     expect(problems('We can’t talk about anyone in public, or say whether they are a patient here. Please ring us.', undefined, ['private'])).toBe('');
   });
 
