@@ -320,6 +320,18 @@ they can and always within 14 days:
 Someone who then buys again has the same 14 days on the new plan, from its first
 payment.
 
+Steps 1 and 2 can be done in one go when the entry asks for the whole of their last
+payment. In Stripe open the plan's subscription, then "…", "Cancel now", with Cancel set to
+"Immediately" and Refund to "Last payment". Check that the amount is the one in the entry.
+"No refund" is chosen when the window opens, and "Pro-rated amount" is never the right one
+here. Tried on Stripe's test side on 27/12/2026: the £29 went back, the plan ended, and the
+plan screen offered the plans again.
+
+If there is more than one entry, for example £29 for Standard and then £9.33 to move up to
+Team, "Last payment" is only the £9.33. Refund the earlier payment first, on its own page in
+Stripe ("Refund"), and then end the plan as above. In that order because the plan screen
+stops mentioning the refund as soon as the plan has ended, even when money is still owed.
+
 It isn't offered while a `refund` entry from this plan is open, or while a
 `dispute` entry noted since this plan started is open, whatever payment that was
 for. A refund they had asked for on an earlier plan isn't from this one, even
