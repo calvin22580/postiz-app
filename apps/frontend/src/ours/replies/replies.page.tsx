@@ -84,6 +84,13 @@ const Result: FC<{
   const wrote = ask.comment.trim();
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
+  // as tall as the reply, so all of it is in sight on a phone too
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (!box.current) return;
+    box.current.style.height = 'auto';
+    box.current.style.height = `${box.current.scrollHeight + 2}px`;
+  }, [reply]);
   // a new reply is where the owner looks next, however long the form is
   useEffect(() => {
     heading.current?.focus();
@@ -107,8 +114,8 @@ const Result: FC<{
             aria-labelledby={id}
             value={reply}
             maxLength={COMMENT_MAX}
-            // all of it in sight on a phone too
-            rows={Math.min(14, Math.max(4, Math.ceil(reply.length / 34) + 1))}
+            ref={box}
+            rows={4}
             onChange={(e) => onChange(e.target.value)}
             className={clsx(FIELD, 'py-[10px] leading-[1.6]')}
             data-testid="reply-text"
