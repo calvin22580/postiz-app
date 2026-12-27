@@ -358,7 +358,8 @@ export class CaptionService {
     }
     const tz = captionTimezone();
     const weekStart = nextWeekStart(tz);
-    const facts = await this.factsFor(orgId, profile.fields, postingDates(weekStart).pop());
+    const days = postingDates(weekStart);
+    const facts = await this.factsFor(orgId, profile.fields, days[days.length - 1], days[0]);
     if (!hasEnoughToWrite(facts)) {
       throw new HttpException(
         'Add your business name and what you do or offer to your profile first.',
@@ -1022,7 +1023,7 @@ export class CaptionService {
     const week = await this._captionRepository.getWeek(orgId, draft.weekId);
     const local = dayjs(draft.scheduledFor).tz(week?.timezone || captionTimezone());
     const facts = [
-      ...(await this.factsFor(orgId, fields, local.format('YYYY-MM-DD'))),
+      ...(await this.factsFor(orgId, fields, local.format('YYYY-MM-DD'), local.format('YYYY-MM-DD'))),
       ...(week ? await this.seasonalFacts(orgId, week.weekStart) : []),
     ];
     // Milestone 7: one rewrite from the plan's monthly allowance, on top of
@@ -1354,10 +1355,10 @@ export class CaptionService {
   }
 
   // The profile's facts and, with business learning, what the owner confirmed
-  // or turned down. goodUntil is the last day they have to be true.
-  private async factsFor(orgId: string, fields: ProfileFields, goodUntil?: string): Promise<CaptionFact[]> {
+  // or turned down, for posts from one day until another.
+  private async factsFor(orgId: string, fields: ProfileFields, goodUntil?: string, from?: string): Promise<CaptionFact[]> {
     const facts = factsFromProfile(fields);
-    return (await this._businessFactService?.forPosts(orgId, facts, goodUntil)) ?? facts;
+    return (await this._businessFactService?.forPosts(orgId, facts, goodUntil, from)) ?? facts;
   }
 
   // Content engine E2: the Checker passes, fixes or drops each caption before

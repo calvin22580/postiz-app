@@ -1,6 +1,7 @@
 // OURS: reads a small business website: the homepage plus up to 10 pages on
 // the same site, respecting robots.txt. Pages come back as cleaned text.
 import { Injectable, Logger } from '@nestjs/common';
+import { parse } from 'tldts';
 import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { cleanHtml, SOCIAL_HOSTS, writtenDay } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
 import { parseRobots, Robots } from '@gitroom/nestjs-libraries/ours/crawler/robots';
@@ -106,6 +107,8 @@ const NOT_ALLOWED =
 // why a page was skipped
 const ROBOTS = 'robots.txt';
 const NOT_OPENED = 'We could not open your homepage. Please check the address and try again.';
+const NO_WORDS =
+  'We opened your website but found hardly any words on it. Some websites only show them once a browser has run the page, and our reader can’t see those. You can tell us about your business yourself instead.';
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -169,6 +172,19 @@ export const pickPages = (home: URL, links: string[], max: number) => {
 };
 
 const sameSite = (a: URL, b: URL) => siteKey(a.hostname) === siteKey(b.hostname);
+// "ourcafe.co.uk" and "ourcafe.com", but not "book.ourcafe.com" and "book.other.com"
+const nameOf = (u: URL) => {
+  const host = siteKey(u.hostname);
+  const ending = parse(host, { allowPrivateDomains: true }).publicSuffix || '';
+  return host.slice(0, host.length - ending.length);
+};
+// a browser shows a text file inside a page of its own
+const fileInPage = (html: string) => {
+  const from = /^\s*<html/i.test(html) ? html.indexOf('<pre') : -1;
+  const start = html.indexOf('>', from) + 1;
+  const end = html.lastIndexOf('</pre>');
+  return from >= 0 && start && end >= start ? html.slice(start, end) : html;
+};
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const pageOnly = ({ title, text, truncated, removedInstructions }: Omit<CrawledPage, 'url'>) => ({
   title,
@@ -334,8 +350,7 @@ export class WebsiteCrawler {
     if (!sameSite(homeUrl, start)) {
       // The owner spoke for the address they gave. The same name with another
       // ending is still theirs; anything else they have to give us themselves.
-      const name = (u: URL) => siteKey(u.hostname).split('.')[0];
-      if (name(homeUrl) !== name(start) || SOCIAL_HOSTS.test(homeUrl.hostname)) {
+      if (nameOf(homeUrl) !== nameOf(start) || SOCIAL_HOSTS.test(homeUrl.hostname)) {
         throw new CrawlError(`That address takes visitors to ${siteKey(homeUrl.hostname)}. If that’s your website too, give us that address instead.`);
       }
       robots = await this.robots(homeUrl, fetchImpl, allowPrivate, options.source);
@@ -460,6 +475,8 @@ export class WebsiteCrawler {
       skipped.push({ url: p.url, reason: 'says too little' });
       return false;
     });
+    // nothing to learn from, so it isn't paid for and doesn't count as a read
+    if (told.reduce((sum, p) => sum + p.text.length, 0) < MIN_OWN_CHARS) throw new CrawlError(NO_WORDS);
     return { pages: told, skipped };
   }
 
@@ -539,8 +556,7 @@ export class WebsiteCrawler {
       if (!source || e instanceof UnsafeUrlError) return parseRobots('', crawlerUserAgent());
       // the source may still open the site, so it has to ask first too
       const said = await source.open(new URL('/robots.txt', start)).then(
-        // a browser shows a text file inside a page of its own
-        (r) => (/^\s*<html[\s\S]*?<pre[^>]*>([\s\S]*)<\/pre>/i.exec(r.html)?.[1] ?? r.html).replace(/&amp;/g, '&'),
+        (r) => fileInPage(r.html).replace(/&amp;/g, '&'),
         (no: Error) => (/^HTTP 5/.test(no.message) ? 'User-agent: *\nDisallow: /' : '')
       );
       return parseRobots(said, crawlerUserAgent());

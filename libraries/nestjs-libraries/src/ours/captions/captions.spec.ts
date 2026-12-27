@@ -1592,7 +1592,7 @@ describe('CaptionService review', () => {
     repo.getDraft.mockResolvedValue(draft());
     const writer = rewriter('Sourdough loaves, baked by Harbour Lane Bakery. Pop in and say hello.');
     await service.rewrite('org-1', 'd1', undefined, writer);
-    expect(learned.forPosts.mock.lastCall?.[2]).toBe('2030-01-08');
+    expect(learned.forPosts.mock.lastCall?.slice(2)).toEqual(['2030-01-08', '2030-01-08']);
     expect(writer.rewrite).toHaveBeenCalledWith(expect.objectContaining({ facts: expect.arrayContaining([dogs]) }));
   });
 
@@ -1937,6 +1937,8 @@ describe('platforms in a week (Milestone 7)', () => {
     expect(learned.forPosts.mock.lastCall?.[2]).toBe(
       new Date(Date.parse(nextWeekStart(captionTimezone())) + (POSTING_DAYS.length - 1) * 24 * 3600 * 1000).toISOString().slice(0, 10)
     );
+    // and a closure that is over before it starts doesn't matter
+    expect(learned.forPosts.mock.lastCall?.[3]).toBe(nextWeekStart(captionTimezone()));
 
     run.mockRestore();
     await service.runWriting('org-1', week, FACTS, 'warm', new DemoCaptionWriter(), null, ['facebook']);

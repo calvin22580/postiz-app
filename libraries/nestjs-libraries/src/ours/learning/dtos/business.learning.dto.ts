@@ -1,4 +1,5 @@
 // OURS: business learning. Request bodies for /ours/learning.
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -22,6 +23,9 @@ import {
 
 export const MAX_SAMPLE_LENGTH = 3000;
 
+// spaces are no words
+const trimmed = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
+
 export class StartLearningDto {
   @IsString()
   @MinLength(3)
@@ -43,6 +47,7 @@ export class ConfirmFactsDto {
 }
 
 export class ChangeFactDto {
+  @Transform(trimmed)
   @IsString()
   @MinLength(3, { message: 'Write a few words.' })
   @MaxLength(MAX_FACT_LENGTH, { message: `Keep it to ${MAX_FACT_LENGTH} characters.` })
@@ -66,6 +71,7 @@ export class AddFactDto extends ChangeFactDto {
 }
 
 export class AddSampleDto {
+  @Transform(trimmed)
   @IsString()
   @MinLength(20, { message: 'Paste a whole post, so there’s enough to learn from.' })
   @MaxLength(MAX_SAMPLE_LENGTH, { message: `Keep it to ${MAX_SAMPLE_LENGTH} characters.` })

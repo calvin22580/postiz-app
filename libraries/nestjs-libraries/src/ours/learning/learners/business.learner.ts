@@ -32,7 +32,9 @@ export interface LookOverOutput {
 
 export interface BusinessLearner {
   readonly name: 'anthropic' | 'demo';
-  readFacts(pages: SitePage[]): Promise<FactsOutput>;
+  // onCall: after every paid call, so that what it cost is logged and the read
+  // counts as moving. When it throws, no more calls are made.
+  readFacts(pages: SitePage[], onCall?: (usages: AiCallUsage[]) => Promise<void>): Promise<FactsOutput>;
   readVoice(input: VoiceInput): Promise<VoiceOutput>;
   // which facts say again, or against, what another one or a settled one says,
   // and which have a quote that doesn't show them. The settled ones are

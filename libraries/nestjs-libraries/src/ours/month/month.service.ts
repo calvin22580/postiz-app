@@ -35,6 +35,7 @@ import { NO_GRAPHIC } from '@gitroom/nestjs-libraries/ours/graphics/graphic.cont
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
+import { today } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
@@ -308,10 +309,11 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // The profile's facts, and the learned ones the owner said yes to that hold
-  // for the whole month (business learning).
+  // for the whole month, or for what is left of it (business learning).
   private async factsFor(orgId: string, fields: ProfileFields, monthStart: string): Promise<CaptionFact[]> {
     const facts = factsFromProfile(fields);
-    return (await this._businessFactService?.forPosts(orgId, facts, dateOfDay(monthStart, MONTH_DAYS - 1))) ?? facts;
+    const from = [monthStart, today()].sort().pop();
+    return (await this._businessFactService?.forPosts(orgId, facts, dateOfDay(monthStart, MONTH_DAYS - 1), from)) ?? facts;
   }
 
   // The month screen: the latest month (or another whose posts are still going

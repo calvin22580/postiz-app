@@ -108,13 +108,14 @@ export const useBusinessLearning = () => {
 export const useLearningAction = () => {
   const fetch = useFetch();
   const { mutate } = useBusinessLearning();
-  return async (path: string, method: 'POST' | 'PUT' | 'DELETE', body?: object) => {
+  return async (path: string, method: 'POST' | 'PUT' | 'DELETE', body?: object, typed = false) => {
     const res = await fetch(`/ours/learning${path}`, {
       method,
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    if (!res.ok) return (await readError(res)) || 'We couldn’t save that. Please try again.';
-    await mutate();
-    return null;
+    // what is no longer here goes from the screen too, unless the owner typed
+    // something: that stays, with the reason
+    if (res.ok || (res.status === 404 && !typed)) await mutate();
+    return res.ok ? null : (await readError(res)) || 'We couldn’t save that. Please try again.';
   };
 };

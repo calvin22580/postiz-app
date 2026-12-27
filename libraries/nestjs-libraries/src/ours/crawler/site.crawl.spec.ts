@@ -666,6 +666,23 @@ describe('reading a whole site', () => {
     await expect(start({ ...moved, 'https://a.other/robots.txt': 'User-agent: *\nDisallow: /' })).rejects.toThrow(/robots\.txt/);
     await expect(start({ '/': to('https://someone-else.example/'), 'https://someone-else.example/': text('x') })).rejects.toThrow(/someone-else\.example/);
     await expect(start({}, 'https://www.facebook.com/ourcafe')).rejects.toThrow(/social network/);
+    // the name is all of it, not only how it starts
+    const from = (there: string, here: string) => start({ [`https://${there}/`]: to(`https://${here}/`), [`https://${here}/`]: text('home') }, `https://${there}/`);
+    for (const [there, here] of [['ourcafe.co.uk', 'www.ourcafe.com'], ['ourcafe.com', 'ourcafe.org.uk'], ['book.ourcafe.co.uk', 'book.ourcafe.com']]) {
+      expect((await from(there, here)).pages.map((p) => p.url)).toEqual([`https://${here}/`]);
+    }
+    for (const [there, here] of [['book.ourcafe.co.uk', 'book.someone-else.com'], ['shop.ourcafe.com', 'shop.ourcafe-leeds.com'], ['ourcafe.wixsite.com', 'ourcafe.github.io.example']]) {
+      await expect(from(there, here)).rejects.toThrow(`takes visitors to ${here}`);
+    }
+  });
+
+  it("doesn't count a site without words as read", async () => {
+    const empty = '<html><head><title>Our café</title></head><body><div id="root"></div></body></html>';
+    await expect(start({ '/': empty })).rejects.toThrow(/hardly any words/);
+    await expect(start({ '/': `${empty}<a href="/menu">Menu</a>`, '/menu': empty })).rejects.toThrow(/hardly any words/);
+    // one page that says something is enough, and a small site says little
+    expect((await start({ '/': '<p>Boilers fitted and serviced in Leeds since 1987. Gas Safe registered.</p>' })).pages).toHaveLength(1);
+    expect(paths((await start({ '/': `${empty}<a href="/menu">Menu</a>`, '/menu': text('menu') })).pages)).toContain('/menu');
   });
 
   it('refuses private addresses', async () => {

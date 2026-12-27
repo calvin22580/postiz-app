@@ -103,6 +103,11 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     await expect(confirmed).toContainText('We can use 8 facts in your posts');
     const offer = confirmed.getByTestId('learning-fact').filter({ hasText: 'Two flat whites' });
     await expect(offer).toContainText('Until 31/01/2030');
+    // changing only its last day closes the box too
+    await offer.getByRole('button', { name: 'Change' }).click();
+    await confirmed.getByLabel('Last day it’s true').fill('2030-02-28');
+    await confirmed.getByTestId('learning-edit').getByRole('button', { name: 'Save' }).click();
+    await expect(offer).toContainText('Until 28/02/2030');
     const past = await page.request.post(`${BACKEND}/ours/learning/facts`, {
       headers: { auth },
       data: { category: 'offer', value: 'Two flat whites for one', trueUntil: '2020-01-31' },

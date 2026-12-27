@@ -223,10 +223,30 @@ export const repeatsFact = (line: string, wrong: string) => {
   return !!few.length && few.every((n) => many.includes(n)) && inBoth(said, have) / Math.min(said.size, have.size) >= 0.75;
 };
 
-// The numbers, prices and claims in a fact that its quote doesn't have. Next to
-// a quote's "04/01/2027", "4 January" adds nothing.
-const notInQuote = (value: string, quote: string) =>
-  unsupportedDetails(value, [quote, quote.replace(/(?<![\d.,:])0(?=[1-9]\b)/g, '')].map((v) => ({ value: v })));
+// A day that the quote only has in another month. In "1 to 5 May and 1 June"
+// the first 1 has no month beside it, so "1 May" may be right.
+const WHOLE_DATE = /\b(\d{1,2})[/.-](\d{1,2})[/.-]\d{2,4}\b/g;
+const inOtherMonth = (value: string, quote: string) => {
+  const days = (words: string) => [
+    ...[...words.matchAll(DAY_AND_MONTH)]
+      .filter((m) => (m[2] || m[4]) !== 'may')
+      .map((m) => ({ day: Number(m[1] || m[5]), month: monthNumber(m[2] || m[4]) })),
+    ...[...words.matchAll(WHOLE_DATE)].map((m) => ({ day: Number(m[1]), month: Number(m[2]) })),
+  ];
+  const left = quote.replace(DAY_AND_MONTH, ' ').replace(WHOLE_DATE, ' ');
+  return days(value).some(({ day, month }) => {
+    const same = days(quote).filter((d) => d.day === day);
+    return !!same.length && !same.some((d) => d.month === month) && !new RegExp(`(?<!\\d)0?${day}(?!\\d)`).test(left);
+  });
+};
+
+// The numbers, prices and claims in a fact that its quote doesn't have, and a
+// day in another month. Next to a quote's "04/01/2027", "4 January" adds
+// nothing.
+const notInQuote = (value: string, quote: string) => [
+  ...unsupportedDetails(value, [quote, quote.replace(/(?<![\d.,:])0(?=[1-9]\b)/g, '')].map((v) => ({ value: v }))),
+  ...(inOtherMonth(value, quote) ? ['month'] : []),
+];
 
 // The sentences of a quote that fit in a fact, without who to ring or email
 const ownWords = (quote: string) =>

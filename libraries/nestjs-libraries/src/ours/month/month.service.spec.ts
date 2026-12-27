@@ -153,7 +153,7 @@ describe('starting a month', () => {
     learned.forPosts.mockResolvedValue(facts);
     vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
     await service.startWriting('org-1', 'org-1');
-    expect(learned.forPosts).toHaveBeenCalledWith('org-1', expect.any(Array), '2027-02-07');
+    expect(learned.forPosts).toHaveBeenCalledWith('org-1', expect.any(Array), '2027-02-07', '2027-01-11');
     expect(vi.mocked(service.runWriting).mock.calls[0][2]).toBe(facts);
   });
 
@@ -678,6 +678,8 @@ describe('what the owner tells us since', () => {
     s.repo.startNews.mockResolvedValueOnce({ id: 'm1' });
     await s.service.addNews('org-1', 'org-1', 'm1', 'Hm');
     expect(vi.mocked(s.service.runNews).mock.calls[0][1].map((m) => m.id)).toEqual(['m1', 'm2']);
+    // a closure that is over by now isn't news to the days that are left
+    expect(s.learned.forPosts).toHaveBeenCalledWith('org-1', expect.any(Array), '2027-01-10', '2027-01-06');
     const writing = makeService([row({ id: 'm2', status: 'WRITING' }), both()[1]]);
     await expect(writing.service.addNews('org-1', 'org-1', 'm1', 'Hm')).rejects.toThrow('writing your next month');
 

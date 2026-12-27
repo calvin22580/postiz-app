@@ -254,7 +254,7 @@ export class AnthropicBusinessLearner implements BusinessLearner {
   // on half a restaurant's website, menu included). What still fails is left
   // out: the owner gets the rest. Only when nothing could be read is it an
   // error.
-  async readFacts(pages: SitePage[]): Promise<FactsOutput> {
+  async readFacts(pages: SitePage[], onCall?: (usages: AiCallUsage[]) => Promise<void>): Promise<FactsOutput> {
     const batches = factBatches(pages).map((batch) => ({ batch, halved: 0 }));
     const read: { from: number; facts: RawFact[] }[] = [];
     const usages: AiCallUsage[] = [];
@@ -263,6 +263,7 @@ export class AnthropicBusinessLearner implements BusinessLearner {
     const worker = async () => {
       while (batches.length) {
         const { batch, halved } = batches.shift()!;
+        let paid: AiCallUsage[];
         try {
           const { parsed, used } = await this.call({
             model: this._factsModel,
@@ -284,22 +285,28 @@ export class AnthropicBusinessLearner implements BusinessLearner {
               `Today is ${today()}. List the facts worth knowing from these pages.`
             ),
           });
-          usages.push(...used);
+          paid = used;
           read.push({ from: pages.indexOf(batch[0]), facts: asRawFacts(parsed.facts, batch.map((p) => p.url)) });
         } catch (e) {
           if (!(e instanceof LearnerError)) throw e;
-          usages.push(...e.usages);
+          paid = e.usages;
           if (e.stopped && batch.length > 1 && halved < MAX_HALVINGS) {
             const half = Math.ceil(batch.length / 2);
             batches.push(...[batch.slice(0, half), batch.slice(half)].map((b) => ({ batch: b, halved: halved + 1 })));
-            continue;
+          } else {
+            lastError = e.message;
+            missed += batch.length;
           }
-          lastError = e.message;
-          missed += batch.length;
         }
+        usages.push(...paid);
+        await onCall?.(paid);
       }
     };
-    await Promise.all(Array.from({ length: Math.min(CALLS_AT_ONCE, batches.length) }, worker));
+    const stop = (e: unknown) => {
+      batches.length = 0;
+      throw e;
+    };
+    await Promise.all(Array.from({ length: Math.min(CALLS_AT_ONCE, batches.length) }, () => worker().catch(stop)));
     if (missed) this._logger.error(`Could not list the facts of ${missed} of ${pages.length} pages`);
     if (pages.length && !read.length) throw new LearnerError(lastError, usages);
     return { facts: read.sort((a, b) => a.from - b.from).flatMap((r) => r.facts), usages };
