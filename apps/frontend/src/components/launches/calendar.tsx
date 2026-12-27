@@ -195,11 +195,11 @@ export const usePostActions = (
   onClose?: () => void
 ) => {
   const t = useT();
+  const { disableXAnalytics } = useVariables(); // OURS (2026-12-27)
   const fetch = useFetch();
   const modal = useModals();
   const toaster = useToaster();
   const { integrations, reloadCalendarView } = useCalendar();
-  const { disableXAnalytics } = useVariables(); // OURS (2026-12-27)
 
   const mutate = useCallback(() => {
     reloadCalendarView();
