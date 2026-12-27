@@ -46,8 +46,10 @@ export const NoPages: FC<{
   const fetch = useFetch();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
-  // busy or not, once pressed it stays: pressing it removes the channel
-  const retry = useOwnChannel(signedIn ? integration?.id : undefined) || busy || problem;
+  const [pressed, setPressed] = useState(false);
+  // once pressed it stays, also when the sign-in never answers: pressing it
+  // removes the channel, and the list may be read again since
+  const retry = useOwnChannel(signedIn ? integration?.id : undefined) || pressed;
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const needs = CHANNEL_NEEDS[integration?.identifier || ''];
@@ -59,6 +61,7 @@ export const NoPages: FC<{
     pending.current?.abort();
     const { signal } = (pending.current = new AbortController());
     setBusy(true);
+    setPressed(true);
     setProblem(false);
     // useFetch opens its own message for a refusal (a limit, say) and then
     // never answers, so the button comes back by itself

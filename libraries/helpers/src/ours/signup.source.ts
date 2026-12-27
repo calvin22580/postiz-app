@@ -82,11 +82,17 @@ export const SIGNUP_SOURCES = [
   'trade-kitchen-and-bathroom-showrooms',
   'trade-bed-and-furniture-shops',
   'trade-hauliers-and-couriers',
-  // adverts
+  // adverts: the place we advertise and a version (pages: ours/site/pages/adverts.mjs)
   'ad-facebook-a',
   'ad-facebook-b',
   'ad-instagram-a',
   'ad-instagram-b',
+  'ad-google-a',
+  'ad-google-b',
+  'ad-chatgpt-a',
+  'ad-chatgpt-b',
+  'ad-linkedin-a',
+  'ad-linkedin-b',
 ] as const;
 
 export const UNKNOWN_SOURCE = 'unknown';
