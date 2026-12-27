@@ -228,7 +228,9 @@ describe('pasted lists', () => {
       ['Boiler service only £75 this month.\nText: 07700 900123 to book', 'New van.\nText: 07700 900123 to book'],
       ['Quiz night is back!\nDate: 15 January\nTime: 7pm\nVenue: The Crown', 'Steak night!\nDate: 16 January\nTime: 6pm'],
       ['Monday, Tuesday and Wednesday we are closed', 'Friday-night specials are back'],
-      ['Saturday 9 January: Craft fair in the hall', 'Sunday 10 January: Roast lunch'],
+      ['31 December: we close at 12:00', 'New mugs are in.'],
+      ['29 December - 5 January: closed', '6 January: open'],
+      ['5 January sale starts', '6 January we rest'],
       ['Monday: closed for training', 'Tuesday: open late'],
       ['Our buns are fresh.', '| Item | Price |\n|---|---|\n| Bun | £1 |', 'See you soon.'],
       ['Here are some fence posts we put in this week in Shoreham.', 'Decking from £80 a metre.'],
@@ -254,9 +256,9 @@ describe('pasted lists', () => {
     expect(list('Monday 11 January\nBack open\n\nWednesday\nHalf price\n\nFriday\nLate night').map((p) => [p.date, p.text])).toEqual([
       ['2027-01-11', 'Back open'], ['2027-01-13', 'Half price'], ['2027-01-15', 'Late night'],
     ]);
-    // these stay as they were typed, so none of them gets a day
+    // a day of the week stays in the words, a date is only for when it goes
     expect(list('Monday 11 January: Back open\n\nWednesday: half price').map((p) => [p.date, p.text])).toEqual([
-      ['', 'Monday 11 January: Back open'], ['', 'Wednesday: half price'],
+      ['2027-01-11', 'Back open'], ['2027-01-13', 'Wednesday: half price'],
     ]);
   });
   it('finds the days under any opening, and keeps a post’s own paragraphs together', () => {
@@ -336,6 +338,41 @@ describe('pasted lists', () => {
     // never 31/12/2012
     expect(readWhen('31 December - 12:00pm', false, TODAY)).toEqual({ date: '2026-12-31', time: '12:00' });
     expect(csv('Post,Date\nHello,Monday 5 January 9am').posts[0]).toMatchObject({ date: '', time: '09:00', meant: '2027-01-05' });
+  });
+  it('splits where every post starts with its date, and names the date it took out', () => {
+    const posts = [['2026-12-29', '', '29 December', 'Scones today.'], ['2026-12-31', '17:00', '31 December 5pm', 'Early close.']];
+    const read = (text: string) => list(text).map((p) => [p.date, p.time, p.aside, p.text]);
+    for (const between of ['\n', '\n\n']) expect(read(['29 December: Scones today.', '31 December 5pm: Early close.'].join(between))).toEqual(posts);
+    expect(read('- 29 December: Scones today.\n- 31 December 5pm: Early close.')).toEqual(posts);
+    expect(read('Week 1:\n29 December: Scones today.\n31 December 5pm: Early close.\n\nWeek 2:\n5 January: Cake.\nAnd tea.')).toEqual([...posts, ['2027-01-05', '', '5 January', 'Cake.\nAnd tea.']]);
+    expect(read('### Week 1\n\n**29 December 2026**\nScones.\n\n**31 December 2026**\nSoup.\n\n### Week 2\n\n**5 January 2027**\nCake.').map((p) => [p[0], p[3]])).toEqual([
+      ['2026-12-29', 'Scones.'], ['2026-12-31', 'Soup.'], ['2027-01-05', 'Cake.'],
+    ]);
+    // one 01/25 says the other is a month first too
+    expect(read('01/04/2027: A\n\n01/25/2027: B').map((p) => p[0])).toEqual(['2027-01-04', '2027-01-25']);
+    // dates inside a day's post start nothing
+    expect(read('### Monday\nOpening hours:\n29 December: closed\n31 December: closed\n\n### Tuesday\nSoup').map((p) => p[3])).toEqual(['Opening hours:\n29 December: closed\n31 December: closed', 'Soup']);
+  });
+  it('leaves the dates in a post’s words, and never loses a post', () => {
+    const read = (text: string) => list(text).map((p) => [p.date, p.unread, p.text]);
+    const hours = 'New year hours:\n31 December: closed\n1 January: closed';
+    expect(read(`29 December\nScones today.\n\n30 December\n${hours}`)).toEqual([['2026-12-29', '', 'Scones today.'], ['2026-12-30', '', hours]]);
+    expect(read(`29 December: Scones today.\n\n30 December: ${hours}`)).toEqual([['2026-12-29', '', 'Scones today.'], ['2026-12-30', '', hours]]);
+    // a colon elsewhere in a post keeps nothing from starting
+    expect(read('28 December: Tea.\n\n29 December: Scones today.\nBook here:\nhttps://a.co/x\n\n30 December: Today’s specials:\n- Soup\n\n31 December: Cake.').map((p) => [p[0], p[2]])).toEqual([
+      ['2026-12-28', 'Tea.'], ['2026-12-29', 'Scones today.\nBook here:\nhttps://a.co/x'], ['2026-12-30', 'Today’s specials:\n- Soup'], ['2026-12-31', 'Cake.'],
+    ]);
+    // some with a weekday or in bold
+    expect(read('29 December: A\n\nWed 30 December: B\n\n**31 December:** C').map((p) => [p[0], p[2]])).toEqual([['2026-12-29', 'A'], ['2026-12-30', 'B'], ['2026-12-31', 'C']]);
+    // a time may be all there is to say
+    expect(read('31 December: 5pm\n1 January: Closed.')).toEqual([['', '31 December: 5pm', '31 December: 5pm'], ['2027-01-01', '', 'Closed.']]);
+    expect(read('Week 1: 29 December: A\nWeek 2: 5 January: B').map((p) => [p[0], p[2]])).toEqual([['2026-12-29', 'A'], ['2027-01-05', 'B']]);
+    expect(read('Week 1: 29 December\nA\n\nWeek 2: 5 January\nB')).toEqual([['', '29 December', 'A'], ['', '5 January', 'B']]);
+  });
+  it('asks when only some posts start with a date', () => {
+    expect(list('31 December: we close at 12:00\n\nNew mugs are in.\n\n2 January: back open').map((p) => [p.date, p.unread, p.meant, p.text])).toEqual([
+      ['', '31 December', '2026-12-31', '31 December: we close at 12:00'], ['', '', undefined, 'New mugs are in.'], ['', '2 January', '2027-01-02', '2 January: back open'],
+    ]);
   });
   it('leaves out an assistant’s tip, not a post’s own', () => {
     const week = '1. **Monday (9am)** – "Fresh fluff!"\n\n2. **Tuesday (12pm)** – "Muddy walk?"';

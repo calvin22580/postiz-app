@@ -231,7 +231,7 @@ test.describe('switched on', () => {
     await expect(page.getByTestId('many-posts-stopped')).toContainText('You’ve used all your scheduled posts.');
     expect(sent).toBe(2);
     // the app's own question about the plan, over it
-    await page.getByRole('button', { name: 'No, cancel!' }).click();
+    await page.getByRole('button', { name: /^(No, cancel!|Cancel)$/ }).click();
     await page.getByTestId('many-posts-stop-here').click();
     await expect(page.getByTestId('many-posts-done')).toContainText('1 post is scheduled');
     await expect(page.getByTestId('many-posts-rest')).toContainText('2 posts aren’t scheduled yet.');

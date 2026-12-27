@@ -19,6 +19,7 @@ import { SandboxNotice } from '@gitroom/frontend/ours/sandbox/sandbox.notice';
 import { BoardChoice, ChannelIcon, PostCard } from '@gitroom/frontend/ours/many-posts/many.posts.card';
 import {
   isCells,
+  namesDay,
   ReadError,
   ReadList,
   readCells,
@@ -389,7 +390,7 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
   const tests = looked.some((l) => l.channels.some(isTest));
   const allTests = ready.every((l) => l.channels.every(isTest));
   const unread = rows.filter((r) => r.unread && !r.meant);
-  const wrong = rows.filter((r) => r.unread && r.meant);
+  const wrong = rows.filter((r) => r.unread && r.meant && namesDay(r.unread));
   const wanted = rows.flatMap((r) => r.pictures.filter((p) => p.state === 'wanted'));
 
   const addPhotos = (files: File[]) => {
