@@ -138,12 +138,15 @@ export class CampaignService {
       limit: campaignLimit(trial),
       left: Math.max(0, campaignLimit(trial) - used.written),
       currency: campaignCurrency(),
-      campaigns: campaigns.map((c) => ({
-        id: c.id,
-        status: c.status,
-        startedAt: c.startedAt,
-        ...this.briefOf(c),
-      })),
+      campaigns: campaigns
+        .map((c) => ({
+          id: c.id,
+          status: c.status,
+          startedAt: c.startedAt,
+          ...this.briefOf(c),
+        }))
+        // newest first: one that couldn't be written goes once it was tried again
+        .filter((c, i, all) => c.status !== 'FAILED' || !all.slice(0, i).some((later) => later.headline === c.headline)),
     };
   }
 

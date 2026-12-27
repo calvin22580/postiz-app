@@ -94,6 +94,9 @@ describe('what the owner tells us', () => {
   it('puts the last day of an offer, or the day of an event, above the headline', () => {
     expect(factsFromBrief(offer(), '2027-01-04')[0]).toEqual({ id: 'campaign.0', field: 'campaign', value: 'A full boiler service for £75', label: 'Until Sunday 31 January' });
     expect(factsFromBrief(event(), '2027-01-04')[0].label).toBe('Thursday 28 January');
+    // with its price, unless the headline has it
+    expect(factsFromBrief(event({ price: '12.50' }), '2027-01-04')[0].label).toBe('Thursday 28 January, £12.50');
+    expect(factsFromBrief(offer({ headline: 'A full boiler service' }), '2027-01-04')[0].label).toBe('£75 until Sunday 31 January');
     expect(factsFromBrief({ kind: 'new', headline: 'Sunday call-outs', startsOn: '2027-01-11' }, '2027-01-04')[0].label).toBe('New');
     const graphic = graphicContent('statement', factsFromBrief(offer(), '2027-01-04'), profileFields());
     expect(graphic).toMatchObject({ layout: 'statement', label: 'Until Sunday 31 January', headline: 'A full boiler service for £75' });
@@ -385,10 +388,10 @@ describe('ordinary wording', () => {
   });
 
   it('never sells the saving or the old price as the price', () => {
-    for (const s of ['A full boiler service for £25.', 'A boiler service costs £25.', 'Prices from £25.', '£100 for a boiler service.', 'A boiler service was 75 pounds and is now 100 pounds.', '75 pounds off a full boiler service.']) {
+    for (const s of ['A full boiler service for £25.', 'A boiler service costs £25.', 'Prices from £25.', '£100 for a boiler service.', 'A boiler service was 75 pounds and is now 100 pounds.', '75 pounds off a full boiler service.', 'After Sunday 31 January it goes back to £75.']) {
       expect([s, kept(s) !== '']).toEqual([s, true]);
     }
-    for (const s of ['A £100 boiler service for £75.', 'From £100 to £75.', 'A boiler service for £75 (£100 normally).', 'It’s £75, not £100.', 'A full boiler service for 75 pounds.', 'A full boiler service for £75.00.', 'That’s a saving of £25 on the usual £100.', 'The £25 saving is on a full service.']) {
+    for (const s of ['A £100 boiler service for £75.', 'From £100 to £75.', 'A boiler service for £75 (£100 normally).', 'It’s £75, not £100.', 'A full boiler service for 75 pounds.', 'A full boiler service for £75.00.', 'That’s a saving of £25 on the usual £100.', 'The £25 saving is on a full service.', 'After that it’s back to £100.', 'It ends on Sunday 31 January, when the price goes back up to £100.', 'After Sunday 31 January it’s £100.']) {
       expect([s, kept(s)]).toEqual([s, '']);
     }
     expect(kept('A £25 deposit books it.', offer({ details: 'A £25 deposit books it.' }))).toBe('');
@@ -652,6 +655,15 @@ describe('the campaign service', () => {
     expect((await service.overview('o1')).left).toBe(0);
     await expect(service.start('o1', 'o1', offer())).rejects.toMatchObject({ message: expect.stringContaining('once your paid plan starts') });
     expect(repo.start).toHaveBeenCalledOnce();
+  });
+
+  it('lists one that couldn’t be written only until it is tried again', async () => {
+    const { service, repo } = make();
+    const failed = stored({ id: 'failed', status: 'FAILED' });
+    repo.latest.mockResolvedValue([failed]);
+    expect((await service.overview('o1')).campaigns.map((c) => c.id)).toEqual(['failed']);
+    repo.latest.mockResolvedValue([stored({ id: 'again' }), failed, stored({ id: 'other', status: 'FAILED', brief: event() })]);
+    expect((await service.overview('o1')).campaigns.map((c) => c.id)).toEqual(['again', 'other']);
   });
 
   it('lets go of a campaign left behind by a restart before starting another', async () => {
