@@ -13,7 +13,7 @@ const DAY = 24 * 60 * 60_000;
 const now = new Date('2026-12-22T12:00:00Z');
 const at = (days: number) => new Date(+now + days * DAY);
 
-const trial = (over = {}) => ({ status: 'trialing', trialEndsAt: at(12), periodEnd: at(12), carriedTrialEndsAt: null, currency: 'gbp', ...over });
+const trial = (over = {}) => ({ status: 'trialing', planStartedAt: at(-2), trialEndsAt: at(5), periodEnd: at(5), carriedTrialEndsAt: null, currency: 'gbp', ...over });
 const weekRow = (over = {}) => ({
   id: 'week-1', organizationId: org, createdAt: at(-2), startedAt: null, trialEndsAt: null, channelAt: null, scheduledAt: null,
   publishedAt: null, weekAt: null, paidAt: null, leftAt: null, dismissedAt: null, welcomeSentAt: null, reminders: null,
@@ -157,12 +157,22 @@ describe('what counts as done', () => {
     const done = weekRow({ startedAt: at(-2), trialEndsAt: at(12), channelAt: at(-1), scheduledAt: at(-1), publishedAt: at(-1) });
     expect(await steps({ row: done })).toMatchObject({ channel: true, post: true, published: true });
   });
+  // OURS (2026-12-25)
+  it('takes the start from the plan, also for a trial that began when it was 14 days', async () => {
+    const started = async (over: object) => {
+      const { service, repository } = setup({ plan: trial(over) });
+      await service.overview(org, true);
+      return repository.update.mock.calls[0][1];
+    };
+    expect(await started({ trialEndsAt: at(12), periodEnd: at(12) })).toMatchObject({ startedAt: at(-2), trialEndsAt: at(12) });
+    expect(await started({ planStartedAt: null })).toMatchObject({ startedAt: at(-2) });
+  });
   it('saves each milestone once', async () => {
     const { service, repository } = setup({ channels: [channel()], posts: [post()] });
     await service.overview(org, true);
     expect(repository.update).toHaveBeenCalledTimes(1);
     expect(repository.update.mock.calls[0][1]).toEqual({
-      startedAt: at(-2), trialEndsAt: at(12), channelAt: at(-1), scheduledAt: at(-1),
+      startedAt: at(-2), trialEndsAt: at(5), channelAt: at(-1), scheduledAt: at(-1),
       // the trial has just started: the sweep looks now, for a prompt welcome
       checkAt: now,
     });
@@ -274,6 +284,31 @@ describe('asking for reminders', () => {
     expect(await service.overview(org, true)).toMatchObject({ reminders: { on: false, ask: false } });
     await expect(service.setReminders(org, true, 'owner-1', { on: true, organizationId: org })).rejects.toBeInstanceOf(NotFoundException);
   });
+  // OURS (2026-12-25): on a 7-day trial the last one goes on day 3
+  it('is not offered once there is no time left for one', async () => {
+    const asks = async (days: number, length: number) => {
+      const { service } = setup({ plan: trial({ planStartedAt: at(-days), trialEndsAt: at(length - days), periodEnd: at(length - days) }) });
+      return service.overview(org, true);
+    };
+    for (const [days, length, ask] of [[2.9, 7, true], [3, 7, false], [3.9, 14, true], [4, 14, false]] as const) {
+      expect(await asks(days, length)).toMatchObject({ reminders: { ask } });
+    }
+  });
+  // OURS (2026-12-26): what is offered can be sent, whatever time they answer
+  it('is offered only while a reminder can still go out in the hours they are sent', async () => {
+    const started = new Date('2026-12-22T08:00:00Z'), ends = new Date(+started + 7 * DAY);
+    for (const [asked, ask] of [
+      ['2026-12-24T17:59:00Z', true], ['2026-12-24T18:00:00Z', false], ['2026-12-24T23:30:00Z', false], ['2026-12-25T07:00:00Z', false],
+    ] as const) {
+      vi.setSystemTime(new Date(asked));
+      const { service } = setup({ plan: trial({ planStartedAt: started, trialEndsAt: ends, periodEnd: ends }) });
+      expect(await service.overview(org, true), asked).toMatchObject({ reminders: { ask } });
+      const row = weekRow({ startedAt: started, trialEndsAt: ends, remindersAt: new Date(asked) });
+      const sent = Array.from({ length: 5 * 24 * 60 }, (_, minute) => new Date(+new Date(asked) + minute * 60_000))
+        .some((time) => remindersDue(row, time) !== null);
+      expect(sent, asked).toBe(ask);
+    }
+  });
   it('stops from the signed link only', async () => {
     const { service, repository } = setup();
     for (const token of [undefined, '', 'week-1', 'week-1.', 'week-1.' + 'a'.repeat(64), stopToken('week-1') + '.x', ['week-1']]) {
@@ -304,6 +339,15 @@ describe('when a reminder is due', () => {
     expect(remindersDue(row(), new Date('2026-12-23T08:59:00Z'))).toBeNull();
     expect(remindersDue(row({ startedAt: at(-7), trialEndsAt: at(7) }), now)).toBeNull();
   });
+  // OURS (2026-12-25)
+  it('sends the first two on a 7-day trial, and none once the email about the payment is due', () => {
+    const sent = (days: number, over = {}) => remindersDue(row({ startedAt: at(-days), trialEndsAt: at(7 - days), remindersAt: at(-days), ...over }), now);
+    expect(sent(1)).toBe(1);
+    expect(sent(3, { remindersSent: 1, lastReminderAt: at(-2) })).toBe(2);
+    expect(sent(4)).toBe(2);
+    expect(sent(4.1)).toBeNull();
+    expect(sent(5, { remindersSent: 2, lastReminderAt: at(-2) })).toBeNull();
+  });
   it('is finished after the first week, as promised, however long the trial', () => {
     const late = { remindersAt: at(-2), remindersSent: 0, trialEndsAt: at(30) };
     expect(remindersDue(row({ ...late, startedAt: at(-6.9) }), now)).toBe(3);
@@ -333,7 +377,7 @@ describe('the emails', () => {
     const [to, subject, html] = live.sendEmail.mock.calls[0] as string[];
     expect(to).toBe('owner@example.test');
     expect(subject).toMatch(/free trial has started$/);
-    expect(html).toContain('It ends on 03/01/2027. We’ll then charge your card £29 a month, unless you cancel first on');
+    expect(html).toContain('It ends on 27/12/2026. We’ll then charge your card £29 a month, unless you cancel first on');
     expect(ses.sendEmail).not.toHaveBeenCalled();
     repository.claimWelcome.mockResolvedValue(false);
     await emails.visit(org);
@@ -341,7 +385,7 @@ describe('the emails', () => {
   });
   it.each([
     ['before the trial', { plan: trial({ status: 'none', trialEndsAt: null, periodEnd: null }) }, null],
-    ['long after it started', { plan: trial({ trialEndsAt: at(9), periodEnd: at(9) }) }, null],
+    ['long after it started', { plan: trial({ planStartedAt: at(-5), trialEndsAt: at(2), periodEnd: at(2) }) }, null],
     ['once it is cancelled', { plan: trial({ status: 'canceling' }) }, null],
     ['for a trial from before the move, which never charges', { plan: trial({ carriedTrialEndsAt: at(12) }) }, null],
     ['once the plan is past its trial', { plan: trial({ status: 'active' }) }, null],

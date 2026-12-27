@@ -535,7 +535,7 @@ describe('ConnectorService', () => {
   const setup = () => {
     const repo = {
       deleteDraft: vi.fn(async (): Promise<{ id: string } | null> => ({ id: 'p1' })),
-      connections: vi.fn(async () => [{ id: 'auth-1', createdAt: NOW, name: 'Claude', choice: null as 'draft' | null }]),
+      connections: vi.fn(async () => [{ id: 'auth-1', createdAt: NOW, name: 'Claude', choice: null as 'draft' | null, destinationLookups: false }]),
       connection: vi.fn(async (_org: string, _user: string, id: string) => (id === 'auth-1' ? { id } : null)),
       waitingPosts: vi.fn(async () => []),
       countWaiting: vi.fn(async () => 0),
@@ -633,16 +633,16 @@ describe('ConnectorService', () => {
   });
 
   // OURS (2026-12-15): no client name or generic write scope determines the receipt.
-  it('labels destination lookups only when included in the matched catalogue', async () => {
+  it('labels destination lookups from each connection, not from what is on offer', async () => {
     const { repo, service, oauth } = setup();
-    repo.connections.mockResolvedValue([{ id: 'one', name: 'App', createdAt: NOW, choice: 'draft' }]);
-    for (const enabled of [true, false]) {
-      const catalogue = { read: ['integrationList'], draft: enabled ? ['listDiscordChannels'] : [] };
-      oauth.connectorCatalogue.mockReturnValue(catalogue);
+    const catalogue = { read: ['integrationList'], draft: ['listDiscordChannels'] };
+    oauth.connectorCatalogue.mockReturnValue(catalogue);
+    for (const destinationLookups of [true, false]) {
+      repo.connections.mockResolvedValue([{ id: 'one', name: 'App', createdAt: NOW, choice: 'draft', destinationLookups }]);
       const result = await service.overview('org', 'owner');
       expect(repo.connections).toHaveBeenCalledWith('org', 'owner', catalogue);
       expect(result.on && result.connections[0]).toEqual({
-        id: 'one', name: 'App', connectedAt: NOW.toISOString(), choice: 'draft', destinationLookups: enabled,
+        id: 'one', name: 'App', connectedAt: NOW.toISOString(), choice: 'draft', destinationLookups,
       });
     }
   });

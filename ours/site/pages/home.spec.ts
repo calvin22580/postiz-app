@@ -45,6 +45,10 @@ it('has a complete static sample and limits new connections to supported account
   expect(names.sort()).toEqual([
     'Bluesky', 'Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Listmonk', 'Tumblr', 'WordPress',
   ]);
+  // Platforms still waiting for approval are named under the logos, never shown as open.
+  const coming = Array.from(home.querySelectorAll('.coming li'), (el) => el.textContent);
+  expect(coming).toEqual(['LinkedIn Pages', 'Google Business Profile', 'YouTube', 'TikTok', 'Pinterest', 'Threads']);
+  expect(home.querySelector('.coming :is(a, img)')).toBeNull();
   // OURS (2026-12-20): every platform the app shows outside the public list,
   // with those a review still limits last and labelled.
   expect(Array.from(accounts.querySelectorAll('#earlier summary span'), (el) => el.textContent))
@@ -65,7 +69,7 @@ it('offers optional guidance without implying access or scheduling from chat', (
   expect(page().querySelector('.faq a[href="/ai-assistants/"]')?.textContent).toContain('optional');
   const main = page('ai-assistants/').querySelector('main')!;
   expect(main.querySelector('a[href="https://app.kanosena.com/connect-claude"]')).toBeTruthy();
-  expect(main.textContent).toContain('Assistant access may be unavailable');
+  expect(main.textContent).toContain('Any Kanosena account can connect');
   expect(main.textContent).toContain('Saving a draft from chat won’t publish it');
   const first = main.querySelector('#first-request')!;
   expect(first.textContent).toContain('https://app.kanosena.com/api/connector');
@@ -340,8 +344,23 @@ describe('your business', () => {
         expect(existsSync(join(__dirname, '..', 'public', 'photos', photo + '.webp')), photo).toBe(true);
       }
     }
-    const links = Array.from(page().querySelectorAll('.guides a'), link => link.getAttribute('href'));
-    expect(links).toEqual([...businesses.filter(({ guide }) => guide).slice(0, 11).map(({ slug }) => `/social-media-for/${slug}/`), '/social-media-for/']);
+  });
+
+  it('links every industry to its own guide, and shows nine of them with a post', () => {
+    const home = page();
+    const every = Array.from(home.querySelectorAll('.every a'), link => link.getAttribute('href'));
+    expect(every.pop()).toBe('/social-media-for/');
+    expect([...every].sort()).toEqual([...trades.map(({ slug }) => slug), 'roofers'].map(slug => `/social-media-for/${slug}/`).sort());
+    expect(home.querySelector('#industries .intro')?.textContent).toContain(`${every.length} industries`);
+    const cards = Array.from(home.querySelectorAll('.cards a'));
+    expect(cards).toHaveLength(9);
+    for (const card of cards) {
+      expect(every).toContain(card.getAttribute('href'));
+      const { word, posts } = businesses.find(({ slug }) => card.getAttribute('href') === `/social-media-for/${slug}/`)!;
+      expect(card.querySelector('h3')?.textContent).toBe('For ' + word);
+      const post = posts.find(({ copy }) => copy === card.querySelector('p + p')?.textContent)!;
+      expect(card.querySelector('img')?.getAttribute('src')).toBe(`/photos/${post.photo}.webp`);
+    }
   });
 
   it('fills the rest of the month with real posts for every business on the homepage', () => {
@@ -415,7 +434,7 @@ describe('your business', () => {
   it('reads as one plain headline, without the crossed-out word', () => {
     const heading = page().querySelector('h1')!;
     expect(heading.textContent!.replace(/\s+/g, ' ')).toBe(
-      'Kanosena for UK businesses Stay in front of customers all month with social media posts for cafés');
+      'Kanosena Stay in front of customers all month with social posts for cafés');
     expect(heading.querySelector('.was')?.getAttribute('aria-hidden')).toBe('true');
   });
 
@@ -424,6 +443,7 @@ describe('your business', () => {
     chip('Dog groomers').click();
     await vi.advanceTimersByTimeAsync(300);
     expect(word()).toBe('dog groomers');
+    expect(get('face').getAttribute('src')).toBe('/photos/groom.webp');
     expect(chip('Dog groomers').getAttribute('aria-pressed')).toBe('true');
     expect(chip('Cafés').getAttribute('aria-pressed')).toBe('false');
     const { posts } = businesses.find(({ slug }) => slug === 'pet-businesses')!;
@@ -482,6 +502,7 @@ describe('your business', () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(get('business').textContent).toBe('Example village garage');
     expect(word()).toBe('your business');
+    expect(get('face').hidden).toBe(true);
     expect(get('pick').querySelector('[aria-pressed=true]')).toBeNull();
     expect(get('calendar').textContent).toContain(document.querySelector('.opened .copy')!.textContent);
     expect(get('guide').getAttribute('href')).toBe('/social-media-for/garages/');
