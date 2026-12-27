@@ -92,6 +92,18 @@ export type ConnectorCatalogue = Partial<Record<ConnectorAccess, readonly string
 // OURS (2026-12-15): canonicalise once when mounting each tool set.
 export const catalogueNames = (tools: object) => Object.keys(tools).sort();
 
+// OURS (2026-12-22): tools that only list choices from a connected platform,
+// such as board names. Switching one on or off leaves existing connections
+// working: each keeps what its owner approved and never gains the new one.
+// Never add a tool here that shares business facts, saves, changes or deletes.
+// Never remove or rename one, even once its tool is gone: connections approved
+// with it would stop working. Each name doubles the sets below, so past five
+// or so, store the approved names with the connection instead.
+const LOOKUPS = ['listDiscordChannels', 'listPinterestBoards'];
+export const isLookup = (name: string) => LOOKUPS.includes(name);
+// Every set of look-ups an owner may have approved
+export const lookupSets = LOOKUPS.reduce<string[][]>((sets, name) => [...sets, ...sets.map(set => [...set, name])], [[]]);
+
 // Reserve both namespaces even for obsolete grants. Keep exact read grants
 // compatible, but never map a former combined draft grant onto a new choice.
 const CODE = 'kcc1_';
@@ -181,6 +193,21 @@ export async function consumeConnectorGrant(
 
 // The namespace and current tool set are necessary but never sufficient.
 // The complete bearer must also match an unrevoked row and its membership.
-export function connectorAccess(token: string, tools: ConnectorCatalogue | undefined) {
-  return boundAccess(token, TOKEN, tools);
+// OURS (2026-12-22): the tools are the approved ones that are still offered.
+export function connectorGrant(token: string, tools: ConnectorCatalogue | undefined) {
+  for (const approved of lookupSets) {
+    const access = boundAccess(token, TOKEN, tools && withLookups(tools, approved));
+    if (access) return { access, tools: tools[access].filter(name => !isLookup(name) || approved.includes(name)) };
+  }
+  return null;
 }
+
+// The catalogue as it was when these look-ups were the ones on offer.
+// Read access has none, so its tools must still match exactly.
+function withLookups({ read, ...drafts }: ConnectorCatalogue, lookups: string[]): ConnectorCatalogue {
+  return { read, ...Object.fromEntries(Object.entries(drafts).map(([access, names]) =>
+    [access, names && [...names.filter(name => !isLookup(name)), ...lookups].sort()])) };
+}
+
+export const connectorAccess = (token: string, tools: ConnectorCatalogue | undefined) =>
+  connectorGrant(token, tools)?.access ?? null;
