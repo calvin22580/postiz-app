@@ -144,7 +144,7 @@ function checkListing(plugin) {
   assert.equal(new Set([...positive, ...negative].map((c) => c.prompt)).size, 8);
   for (const c of [...positive, ...negative]) assert.ok(c.prompt.trim() && c.description.trim());
   // A request that doesn’t name Kanosena may never reach it.
-  for (const c of positive) assert.match(c.prompt, /Kanosena/);
+  for (const c of [...positive, ...negative]) assert.match(c.prompt, /Kanosena/);
   const tools = readFileSync(
     join(
       import.meta.dirname,
