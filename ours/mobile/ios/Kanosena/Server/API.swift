@@ -9,6 +9,7 @@ struct Answer: Sendable {
 /// Anything that can carry a request, so the tests can answer instead.
 protocol Carrier: Sendable {
     func carry(_ request: URLRequest) async throws -> Answer
+    func upload(_ body: URL, with request: URLRequest, progress: @escaping @Sendable (Double) -> Void) async throws -> Answer
 }
 
 /// Every call to the server. Holds the session token and the chosen business
@@ -118,6 +119,20 @@ final class WebCarrier: NSObject, Carrier, URLSessionTaskDelegate {
     func carry(_ request: URLRequest) async throws -> Answer {
         let (data, response) = try await session.data(for: request, delegate: self)
         return Self.answer(data, response)
+    }
+
+    func upload(_ body: URL, with request: URLRequest, progress: @escaping @Sendable (Double) -> Void) async throws -> Answer {
+        let (data, response) = try await session.upload(for: request, fromFile: body, delegate: Upload(progress))
+        return Self.answer(data, response)
+    }
+
+    private final class Upload: NSObject, URLSessionTaskDelegate {
+        let progress: @Sendable (Double) -> Void
+        init(_ progress: @escaping @Sendable (Double) -> Void) { self.progress = progress }
+        func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData sent: Int64, totalBytesSent total: Int64, totalBytesExpectedToSend expected: Int64) {
+            if expected > 0 { progress(Double(total) / Double(expected)) }
+        }
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? { nil }
     }
 
     static func answer(_ data: Data, _ response: URLResponse) -> Answer {

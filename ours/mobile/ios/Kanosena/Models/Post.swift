@@ -1,6 +1,6 @@
 import Foundation
 
-enum PostState: String, Decodable, Sendable {
+enum PostState: String, Codable, Sendable {
     case scheduled = "QUEUE", sent = "PUBLISHED", failed = "ERROR", draft = "DRAFT", unknown
 
     init(from decoder: any Decoder) throws {

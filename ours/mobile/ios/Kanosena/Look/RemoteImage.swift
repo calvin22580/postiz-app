@@ -1,3 +1,4 @@
+import AVFoundation
 import ImageIO
 import SwiftUI
 
@@ -20,8 +21,22 @@ final class Pictures {
 
     func load(_ url: URL, size: CGFloat) async throws -> UIImage {
         if let image = ready(url, size: size) { return image }
-        let (data, response) = try await session.data(from: url)
-        guard (response as? HTTPURLResponse)?.statusCode == 200, let image = await Self.small(data, size) else { throw Problem.unavailable }
+        let image: UIImage
+        if MediaFile.isVideo(url) {
+            let maker = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            maker.appliesPreferredTrackTransform = true
+            maker.maximumSize = CGSize(width: size, height: size)
+            image = UIImage(cgImage: try await maker.image(at: .zero).image)
+        } else {
+            let data: Data
+            if url.isFileURL { data = try Data(contentsOf: url) } else {
+                let (found, response) = try await session.data(from: url)
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Problem.unavailable }
+                data = found
+            }
+            guard let small = await Self.small(data, size) else { throw Problem.unreadable }
+            image = small
+        }
         seen.setObject(image, forKey: key(url, size))
         return image
     }

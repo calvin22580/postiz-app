@@ -53,6 +53,19 @@ extension Source {
     }
 }
 
+extension Source {
+    /// Where a post is now. Every save gives it a new group.
+    func group(ofPost id: String) async throws -> String? {
+        for page in 0..<10 {
+            let answer: PostPage = try await api.get("posts/list", ["state": "all", "page": "\(page)", "limit": "100"])
+            if let post = answer.posts.first(where: { $0.postId == id }) { return post.group }
+            if !answer.hasMore { break }
+        }
+        let sent: PostPage = try await api.get("posts/list", ["state": "published", "page": "0", "limit": "100"])
+        return sent.posts.first { $0.postId == id }?.group
+    }
+}
+
 extension API {
     private struct Move: Encodable {
         struct Card: Encodable { let group: String, publishDate: String, state: String }

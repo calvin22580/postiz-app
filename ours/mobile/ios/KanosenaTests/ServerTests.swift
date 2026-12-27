@@ -15,6 +15,11 @@ final class PretendServer: Carrier {
         asked.withLock { $0.append(request) }
         return try answer(request)
     }
+    func upload(_ body: URL, with request: URLRequest, progress: @escaping @Sendable (Double) -> Void) async throws -> Answer {
+        var request = request
+        request.httpBody = try Data(contentsOf: body)
+        return try await carry(request)
+    }
 }
 
 func api(_ server: PretendServer, token: String? = "t", business: String? = "b") -> API {

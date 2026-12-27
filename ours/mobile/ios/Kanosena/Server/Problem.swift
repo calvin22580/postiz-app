@@ -9,6 +9,8 @@ enum Problem: Error, Equatable, Sendable {
     case refused(String, status: Int)
     case tooMany
     case unavailable
+    /// A photo or video this phone can't open.
+    case unreadable
 
     var words: String {
         switch self {
@@ -17,6 +19,7 @@ enum Problem: Error, Equatable, Sendable {
         case .businessGone: String(localized: "You no longer have access to this business.")
         case .refused(let reason, _): reason
         case .tooMany: String(localized: "Too many tries. Wait a few minutes, then try again.")
+        case .unreadable: String(localized: "This file couldn't be opened. Try another one.")
         case .unavailable: String(localized: "Kanosena isn't answering properly right now. Try again in a moment.")
         }
     }
