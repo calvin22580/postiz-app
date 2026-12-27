@@ -16,7 +16,7 @@ import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-librari
 import { isOurWorkflow, partlyLive, platformName, publishedWithoutId, sendOutcome } from './send.outcome';
 import { LostAnswer, neverSent, PartlyLive, PlatformBusy, PostWithdrawn } from './send.errors';
 import type { SendRules } from './send.rules';
-import { pausedNow } from './paused.posts';
+import { heldByPause } from './paused.posts';
 
 export type SendStore = Pick<Prisma.TransactionClient, 'oursPostSend' | 'post'>;
 type SendingStore = SendStore & Pick<Prisma.TransactionClient, 'oursPostPause'>;
@@ -163,7 +163,7 @@ export class PostSend {
     const { organizationId, rootId, postId, postGroup } = this.subject;
     const rows = await this.db.post.findMany({
       where: { organizationId, id: { in: [rootId, postId] }, deletedAt: null },
-      select: { id: true, state: true, publishDate: true, intervalInDays: true, group: true, updatedAt: true, integrationId: true },
+      select: { id: true, state: true, publishDate: true, intervalInDays: true, group: true, createdAt: true, updatedAt: true, integrationId: true },
     });
     const root = rows.find(({ id }) => id === rootId);
     const row = rows.find(({ id }) => id === postId);
@@ -175,11 +175,12 @@ export class PostSend {
     return wanted ? root : undefined;
   }
 
-  // The owner paused it a moment ago. What belongs to a post that is already
-  // out (its next story, its comments) still goes.
-  private async paused({ id, integrationId }: Pick<Post, 'id' | 'integrationId'>) {
+  // The owner paused it a moment ago, also when they have started again since.
+  // What belongs to a post that is already out (its next story, its comments)
+  // still goes.
+  private async paused(row: Omit<Parameters<typeof heldByPause>[1], 'organizationId'> & Pick<Post, 'id'>) {
     const { organizationId, rootId } = this.subject;
-    return id === rootId && this.from === 'PREPARING' && pausedNow(this.db, organizationId, integrationId);
+    return row.id === rootId && this.from === 'PREPARING' && !!await heldByPause(this.db, { ...row, organizationId });
   }
 
   // The platform surely didn't publish it.

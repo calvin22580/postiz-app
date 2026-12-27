@@ -45,7 +45,9 @@ function heldSince(post: Due, { startedAt, endedAt }: Pause, now: number) {
   // One still waiting to be sent when the pause began counts too.
   if (due > end || due < +new Date(startedAt) - LATE_MS || +new Date(post.createdAt) > end) return false;
   // Post now saves the start of the minute, which can be just before the end.
-  if (due > end - MINUTE && +new Date(post.updatedAt) > end) return false;
+  // A later edit of the words isn't one, nor is a series coming round again.
+  const saved = +new Date(post.updatedAt);
+  if (due === +new Date(post.publishDate) && due > end - MINUTE && saved > end && saved < due + 2 * MINUTE) return false;
   // Later, a repeating post is due on its next date, not on this one. The
   // extra minutes cover a run that read the post just before.
   return !repeats(post) || now - due <= LATE_MS + 10 * MINUTE;

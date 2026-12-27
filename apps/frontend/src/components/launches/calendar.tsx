@@ -82,6 +82,7 @@ import { withFailedReason } from '@gitroom/frontend/ours/calendar/failed.post.no
 import { FailedPostName, PhoneMonthPostName, cardAction } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are, failed posts why, hover actions reachable by keyboard
 import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
 import { PausedPostMarker } from '@gitroom/frontend/ours/post-pause/post.pause'; // OURS (2026-12-27): a post whose time passed while it was paused
+import { useWaitingPost } from '@gitroom/frontend/ours/post-pause/post.pause.hooks'; // OURS (2026-12-27)
 import { RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
 import { useLabelledChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 
@@ -864,6 +865,7 @@ export const CalendarColumn: FC<{
     [getDate, currentHour]
   );
 
+  const isWaiting = useWaitingPost(); // OURS (2026-12-27): its time passed while posts were paused
   const [{ canDrop }, drop] = useDrop(() => ({
     accept: 'post',
     drop: async (item: any) => {
@@ -880,7 +882,7 @@ export const CalendarColumn: FC<{
       if (
         post &&
         (post.state === 'PUBLISHED' ||
-          (post.state === 'QUEUE' && dayjs().isAfter(dayjs.utc(post.publishDate))))
+          (post.state === 'QUEUE' && !isWaiting(post.id) && dayjs().isAfter(dayjs.utc(post.publishDate)))) // OURS (2026-12-27): isWaiting, it never went out
       ) {
         const whatToDo = await new Promise<'schedule' | 'update' | 'cancel'>(
           (resolve) => {
@@ -968,7 +970,7 @@ export const CalendarColumn: FC<{
     collect: (monitor) => ({
       canDrop: isBeforeNow ? false : !!monitor.canDrop() && !!monitor.isOver(),
     }),
-  }), [posts, isBeforeNow]);
+  }), [posts, isBeforeNow, isWaiting]); // OURS (2026-12-27): isWaiting
 
   const addModal = useCallback(async () => {
     const set: any = !sets.length
@@ -1548,7 +1550,7 @@ export const CalendarItem: FC<{
             {assistant && <span className="text-[12px]">Open editor to move</span>}
           </div>
             {/* OURS (2026-12-15): keep a full preview line inside the highlight below the Sandbox badge. (2026-12-22): and below the repeat marker. (2026-12-27): and below the paused one. */}
-            <div className={clsx('w-full relative peer-data-[paused]:[min-height:1lh]', (assistant || (showTime && showsRepeat(post.intervalInDays, state))) && 'min-h-[1lh]')}>
+            <div className={clsx('w-full relative peer-data-[paused]:min-h-[1lh]', (assistant || (showTime && showsRepeat(post.intervalInDays, state))) && 'min-h-[1lh]')}>
               <div className="absolute top-0 start-0 w-full text-ellipsis break-words line-clamp-1 text-start">
                 {/* OURS (2026-12-21): a gap between lines, so "unit 2" and "10 mugs left" never read "unit 210" */}
                 {calendarCardText(post.content) ||

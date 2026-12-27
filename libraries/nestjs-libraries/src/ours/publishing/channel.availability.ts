@@ -34,14 +34,9 @@ export const approvalChannelDisabledMessage = (name?: string | null) =>
 export const CHANNEL_REMOVED_MESSAGE =
   'One of the channels on this post has been removed, so the post wasn’t saved. Remove it from this post, then try again.';
 
-// Post now while the owner has paused their posts (paused.posts.ts). A schedule
-// for later is still saved.
-export const PAUSED_POST_NOW_MESSAGE =
-  'Your posts are paused, so this can’t go out now. Start your posts again first, or choose a later time.';
-
 // Refused before anything is written, so the calendar editor keeps the
 // owner's text and may offer the save again at once (calendar.save.ts).
-const refusal = (message: string) => new BadRequestException({ statusCode: 400, message, calendarRefused: true });
+export const refusal = (message: string) => new BadRequestException({ statusCode: 400, message, calendarRefused: true });
 
 // Also thrown by upstream's validatePosts and mapTypeToPost, which run first
 // for the calendar, the public API and the assistant tools.
@@ -57,8 +52,7 @@ export function assertChannelAvailable(channel: Channel) {
 export async function assertChannelsAvailable(
   body: Request,
   find: (id: string) => Promise<Channel>,
-  findPost: (id: string) => Promise<Root>,
-  isPaused?: (id: string) => Promise<boolean>
+  findPost: (id: string) => Promise<Root>
 ) {
   const type = body.type || 'schedule';
   const channels = new Map<string, Channel>();
@@ -68,7 +62,6 @@ export async function assertChannelsAvailable(
     if (!channels.has(id)) channels.set(id, id ? await find(id) : null);
     const channel = channels.get(id);
     if (!channel || channel.deletedAt) throw channelRemovedRefusal();
-    if (type === 'now' && !channel.disabled && await isPaused?.(id)) throw refusal(PAUSED_POST_NOW_MESSAGE);
     if (!channel.disabled || (type !== 'schedule' && type !== 'now')) continue;
     // Saving a post already queued on this channel changes nothing about
     // whether it goes out. Its root (scoped to the organisation) must be the

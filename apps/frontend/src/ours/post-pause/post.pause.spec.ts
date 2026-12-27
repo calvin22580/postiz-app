@@ -9,6 +9,7 @@ const app = vi.hoisted(() => ({
   data: undefined as any, pause: vi.fn(), start: vi.fn(), settle: vi.fn(), ask: vi.fn(), toast: vi.fn(), modal: vi.fn(), reload: vi.fn(),
 }));
 vi.mock('./post.pause.hooks', () => ({
+  useWaitingPost: () => (id: string) => !!app.data?.on && app.data.ids.includes(id),
   usePostPause: () => ({ data: app.data }),
   usePostPauseActions: () => ({ pause: app.pause, start: app.start, settle: app.settle }),
 }));
@@ -67,6 +68,20 @@ it('asks before it pauses, and says when it could not', async () => {
   await click('Pause all posts');
   expect(app.pause).toHaveBeenCalledExactlyOnceWith(undefined);
   expect(app.toast).toHaveBeenCalledWith(expect.stringContaining('couldn’t do that'), 'warning');
+});
+
+it('says posts are going out again only when nothing is left paused', async () => {
+  app.data = shown({ all: true, channels: ['shop'] });
+  notice();
+  app.start.mockResolvedValue(shown({ all: true }));
+  await click(/Shop/);
+  app.start.mockResolvedValue(shown({ channels: ['shop'] }));
+  await click('Start posts again');
+  expect(app.start.mock.calls).toEqual([['shop'], [undefined]]);
+  expect(app.toast).not.toHaveBeenCalled();
+  app.start.mockResolvedValue(shown());
+  await click('Start posts again');
+  expect(app.toast).toHaveBeenCalledWith('Your posts are going out as planned again.', 'success');
 });
 
 it('settles the waiting posts a few at a time, and names those that need the editor', async () => {

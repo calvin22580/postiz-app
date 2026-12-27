@@ -7,7 +7,7 @@ import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.reque
 import { PostPauseDto, WaitingPostsDto } from '@gitroom/nestjs-libraries/ours/publishing/dtos/post.pause.dto';
 import { PostPauseService } from '@gitroom/nestjs-libraries/ours/publishing/post.pause.service';
 
-// The owner and admins, as for turning a channel off.
+// The owner and admins. users[0] is the signed-in person, as in plan.controller.ts.
 const managesPosts = (org: Organization) =>
   // @ts-ignore
   ['SUPERADMIN', 'ADMIN'].includes(org?.users?.[0]?.role);

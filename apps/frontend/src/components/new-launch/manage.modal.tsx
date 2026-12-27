@@ -15,6 +15,7 @@ import { keyboardButton, keyboardChoice, keyboardPressed } from '@gitroom/fronte
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone channel settings sheet takes focus and closes on Escape
 import { useOursLeaveGuard } from '@gitroom/frontend/ours/editor/leave.guard'; // OURS (2026-12-23): Back and reload ask before a post is lost
 import { FailedPostNotice } from '@gitroom/frontend/ours/calendar/failed.post.notice'; // OURS (2026-12-23): the reason a post failed, in its editor
+import { useWaitingPost } from '@gitroom/frontend/ours/post-pause/post.pause.hooks'; // OURS (2026-12-27): a post whose time passed while it was paused
 import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
 import { useComposerChannelLabel } from '@gitroom/frontend/ours/channels/composer.channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
@@ -181,10 +182,12 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   // the date of the channel already passed
   const passed = (p: (typeof existingPosts)[number]) =>
     dayjs().isAfter((channelDates[p.integration] || date).utc());
+  const isWaiting = useWaitingPost(); // OURS (2026-12-27)
   // the channel is scheduled and still waits for the date it was saved with
   const waiting = (p: (typeof existingPosts)[number]) =>
     p.posts?.[0]?.state === 'QUEUE' &&
-    dayjs().isBefore(dayjs.utc(p.posts[0].publishDate));
+    (isWaiting(p.posts[0].id) || // OURS (2026-12-27): or for the owner, its time passed while posts were paused
+    dayjs().isBefore(dayjs.utc(p.posts[0].publishDate)));
   // a channel of the post as the channels dialogs list it
   const channelRow = (p: (typeof existingPosts)[number]) => {
     const integration = integrations.find((i) => i.id === p.integration);

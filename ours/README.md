@@ -602,14 +602,14 @@ already on still holds, and can still be ended.
 - **Where it holds** (`paused.posts.ts`, table `ours_post_pause`). `sendOnce`
   asks in the same step as it claims the send, so every way a post can go out
   is covered, on our workflow, upstream's and later versions. Post now is
-  refused with a reason. A delayed comment, an automatic repost and an
+  refused with a reason (`paused.save.ts`). A delayed comment, an automatic repost and an
   automatic comment of a paused channel don't go out either.
 - **Posts whose time passed.** They stay in the queue, are never sent by
   themselves, also after the pause ends, and are not marked as late or failed.
   The owner is told once per pause, and chooses in the calendar: move them to
-  the next free times (in the same order, at the channels' usual times) or turn
+  the next free times (each channel's in the same order, at its usual times) or turn
   them into drafts (`post.pause.service.ts`). One saved with a new time goes
-  out as usual. A repeating post skips the dates that fall in a pause.
+  out as usual, and one the owner sends with Post now goes out at once. A repeating post skips the dates that fall in a pause.
 - **One channel and all channels are separate pauses.** Starting everything
   again leaves a channel paused that was paused on its own.
 - A post that is being sent at that moment can still go out.

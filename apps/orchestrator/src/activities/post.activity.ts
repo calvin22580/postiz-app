@@ -5,8 +5,7 @@ import { requireOrdinaryDelivery } from '../ours/facebook.publish';
 import { runNotice } from '../ours/delivery.notice';
 import { guardedPublish, guardedStatus, recordHeldOutcome } from '../ours/guarded.publish';
 import { holdBackForgotten, keepSearching, leaveUnsent, skipBadPost, waitingRepeats } from '../ours/late.post'; // OURS (2026-12-22): draft, stopped repeat, moved or late
-import { pausedPlug, requireUnpausedComment, waitsForOwner } from '../ours/paused.run'; // OURS (2026-12-27): the owner paused their posts
-import { pausedNow } from '@gitroom/nestjs-libraries/ours/publishing/paused.posts'; // OURS (2026-12-27): the owner paused their posts
+import { pausedNow, pausedPlug, requireUnpausedComment, waitsForOwner } from '../ours/paused.run'; // OURS (2026-12-27): the owner paused their posts
 import { recordRunFailure } from '../ours/failed.comment'; // OURS (2026-12-22): a failed comment leaves its live post alone
 import { canEndRuns, recordSent, sendOnce, sendUnrecorded, whileProcessing } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
 import { LiveWithError } from '@gitroom/nestjs-libraries/ours/publishing/send.errors'; // OURS (2026-12-22): a live post is never reported as not sent

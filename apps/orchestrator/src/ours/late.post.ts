@@ -106,7 +106,7 @@ export async function holdBackForgotten(db: PrismaClient, notifications: Notific
     const { id, organizationId, updatedAt, integration: { providerIdentifier } } = root;
     try {
       const sent = await lastSend(db, organizationId, id);
-      if (!sent && await waitsForOwner(db, id)) continue;
+      if (await waitsForOwner(db, id)) continue;
       // as PostsRepository.updatePost does, unless the owner saved it meanwhile
       if (sent?.state === 'SENT') await db.post.updateMany({
         where: { id, organizationId, state: 'QUEUE', updatedAt, deletedAt: null },

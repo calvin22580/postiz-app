@@ -9,6 +9,7 @@ vi.mock('@gitroom/nestjs-libraries/ours/plans/calendar.service', () => ({ Calend
 vi.mock('@gitroom/nestjs-libraries/database/prisma/prisma.service', () => ({ PrismaRepository: class {} }));
 
 import { pauseHolding } from './paused.posts';
+import { PAUSED_POST_NOW_MESSAGE, settlePausedSave } from './paused.save';
 import { PostPauseService } from './post.pause.service';
 
 const HOUR = 60 * 60 * 1000;
@@ -16,7 +17,7 @@ const NOW = +new Date('2027-01-11T12:00:00Z');
 const ago = (hours: number) => new Date(NOW - hours * HOUR);
 const post = (id: string, hours: number, change: object = {}): any => ({
   id, organizationId: 'org', integrationId: 'page', publishDate: ago(hours), createdAt: ago(200), updatedAt: ago(200),
-  intervalInDays: null, content: '<p>' + id + '</p>', batchId: null, group: 'group-' + id, creationMethod: 'WEB', ...change,
+  intervalInDays: null, content: '<p>' + id + '</p>', batchId: null, group: 'group-' + id, ...change,
 });
 const pauseRow = (from: number, to: number | null, channelId: string | null = null): any => ({
   id: `pause-${from}-${channelId}`, channelId, startedAt: ago(from), endedAt: to === null ? null : ago(to),
@@ -73,11 +74,50 @@ describe('a post is held', () => {
     expect(held(post('a', 5, { createdAt: ago(1) }), pauseRow(10, 4))).toBe(false);
   });
 
+  it('unless it was sent with Post now just after, which an edit of its words later is not', () => {
+    const minutes = (count: number) => new Date(NOW - count * 60_000);
+    const due = (saved: Date, change: object = {}) => post('a', 0, { publishDate: minutes(60), updatedAt: saved, ...change });
+    const ended = { ...pauseRow(10, null), endedAt: minutes(59.3) };
+    expect(held(due(minutes(59.2)), ended)).toBe(false);
+    expect(held(due(minutes(30)), ended)).toBe(true);
+    // a series put back in the queue on a later date
+    expect(held(due(minutes(59.2), { publishDate: new Date(+minutes(60) - 48 * HOUR), intervalInDays: 1 }), ended)).toBe(true);
+  });
+
   it('by a repeat’s own date only while that date is due', () => {
     const daily = (hours: number) => post('a', 24 * 30 + hours, { intervalInDays: 1, createdAt: ago(900) });
     expect(held(daily(1), pauseRow(10, 0.5))).toBe(true);
     expect(held(daily(5), pauseRow(10, 4))).toBe(false);
     expect(held(daily(0.1), pauseRow(10, 4))).toBe(false);
+  });
+});
+
+describe('saving a post that would go out at once', () => {
+  const save = async (body: object, saved: any = null) => {
+    const sent: any = { type: 'schedule', date: '2027-01-11T07:00:00', posts: [{ integration: { id: 'page' }, value: [{ id: 'a' }] }], ...body };
+    await settlePausedSave({
+      oursPostPause: { findFirst: async () => pauses.find((row) => !row.endedAt) ?? null, findMany: async () => pauses },
+      post: { findFirst: async () => saved },
+    } as any, 'org', sent);
+    return sent.posts[0].date;
+  };
+
+  it('is refused while posts are paused, unless it is for later or a draft', async () => {
+    pauses = [pauseRow(1, null)];
+    for (const body of [{ type: 'now' }, {}, { inter: 7 }]) {
+      await expect(save(body)).rejects.toMatchObject({ response: { message: PAUSED_POST_NOW_MESSAGE, calendarRefused: true } });
+    }
+    for (const body of [{ date: '2027-01-11T12:01:00' }, { type: 'draft' }, { type: 'update' }]) await save(body);
+  });
+
+  it('goes out now when its old time fell in a pause that has ended', async () => {
+    pauses = [pauseRow(10, 4)];
+    expect(await save({}, post('a', 5))).toBe('2027-01-11T12:00:00.000Z');
+    // nothing else changes
+    expect(await save({ date: '2027-01-11T09:00:00' }, post('a', 3))).toBeUndefined();
+    expect(await save({})).toBeUndefined();
+    pauses = [];
+    expect(await save({}, post('a', 5))).toBeUndefined();
   });
 });
 

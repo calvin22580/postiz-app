@@ -14,15 +14,15 @@ import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice';
 import { calendarCardText } from '@gitroom/frontend/ours/calendar/calendar.card.text';
 import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label';
-import { PostPauseOverview, usePostPause, usePostPauseActions } from '@gitroom/frontend/ours/post-pause/post.pause.hooks';
+import { PostPause, PostPauseOverview, usePostPause, usePostPauseActions, useWaitingPost } from '@gitroom/frontend/ours/post-pause/post.pause.hooks';
 
-type T = (key: string, fallback: string, options?: Record<string, unknown>) => string;
 const plain = { interpolation: { escapeValue: false } };
 const SHOWN = 5;
+const SIMPLE = 'w-full rounded-[8px] !bg-btnSimple !text-btnText';
 
 const useChannelName = () => {
   const { integrations } = useCalendar();
-  const t = useT() as unknown as T;
+  const t = useT();
   return (id: string) => {
     const channel = integrations.find((one) => one.id === id);
     return channel ? channelLabel(integrations, channel) : t('ours_pause_a_channel', 'one channel');
@@ -31,7 +31,7 @@ const useChannelName = () => {
 
 // Pausing asks first and starting again doesn't: nothing goes out by starting.
 const usePauseChoices = () => {
-  const t = useT() as unknown as T;
+  const t = useT();
   const toaster = useToaster();
   const modal = useModals();
   const nameOf = useChannelName();
@@ -57,7 +57,7 @@ const usePauseChoices = () => {
           ? t('ours_pause_channel_text', 'Nothing will go out on {{name}} until you start it again.', { name, ...plain })
           : t('ours_pause_all_text', 'Nothing will go out on any channel until you start your posts again.')) +
           ' ' +
-          t('ours_pause_text_rest', 'Posts whose time comes while they’re paused will wait for you to choose a new time. Repeating posts skip those dates. A post that is being sent right now may still go out.'),
+          t('ours_pause_text_rest', 'Posts whose time comes while they’re paused will wait for you to choose a new time. Repeating posts skip those dates, and automatic comments and reposts due in that time are left out. A post that is being sent right now may still go out.'),
         t('ours_pause_confirm', 'Pause posts'),
         name
           ? t('ours_pause_channel_title', 'Pause posts on {{name}}?', { name, ...plain })
@@ -70,13 +70,15 @@ const usePauseChoices = () => {
       const next = await start(channelId);
       if (!next) return failed();
       if (next.on && next.waiting) return choose();
+      // the notice still says what else is paused
+      if (next.on && (next.all || next.channels.length)) return;
       toaster.show(t('ours_pause_started', 'Your posts are going out as planned again.'), 'success');
     },
   };
 };
 
 const WaitingPosts: FC<{ close: () => void; reload: () => void; nameOf: (id: string) => string }> = ({ close, reload, nameOf }) => {
-  const t = useT() as unknown as T;
+  const t = useT();
   const toaster = useToaster();
   const { data } = usePostPause();
   const { settle } = usePostPauseActions();
@@ -137,14 +139,14 @@ const WaitingPosts: FC<{ close: () => void; reload: () => void; nameOf: (id: str
               {t('ours_pause_move', 'Move them to the next free times')}
             </Button>
             <p className="text-[13px] text-textItemBlur">
-              {t('ours_pause_move_text', 'In the same order, at your channels’ usual posting times. Check any that mention a day or date.')}
+              {t('ours_pause_move_text', 'In the same order on each channel, at its usual posting times. Check any that mention a day or date.')}
             </p>
           </div>
         )}
-        <Button type="button" secondary={true} onClick={all('draft')} disabled={!!busy} loading={busy === 'draft'} className="w-full rounded-[8px] !bg-btnSimple !text-btnText">
+        <Button type="button" secondary={true} onClick={all('draft')} disabled={!!busy} loading={busy === 'draft'} className={SIMPLE}>
           {t('ours_pause_draft', 'Turn them into drafts')}
         </Button>
-        <Button type="button" secondary={true} onClick={close} disabled={!!busy} className="w-full rounded-[8px] !bg-btnSimple !text-btnText">
+        <Button type="button" secondary={true} onClick={close} disabled={!!busy} className={SIMPLE}>
           {t('ours_pause_later', 'Decide later')}
         </Button>
       </div>
@@ -169,7 +171,7 @@ const NoticeButton: FC<{ onClick: () => unknown; label?: string; children: strin
   );
 };
 
-const Line: FC<{ title: string; text: string; children?: React.ReactNode }> = ({ title, text, children }) => (
+const NoticeRow: FC<{ title: string; text: string; children?: React.ReactNode }> = ({ title, text, children }) => (
   <div className="flex items-center gap-[12px] p-[16px] rounded-[12px] bg-newTableHeader border border-newTableBorder border-s-[3px] border-s-btnPrimary mobile:flex-wrap">
     <div className="flex-1 min-w-0 mobile:basis-full flex flex-col gap-[2px]">
       <div className="text-[14px] font-[600] break-words">{title}</div>
@@ -181,9 +183,9 @@ const Line: FC<{ title: string; text: string; children?: React.ReactNode }> = ({
 
 // Above the calendar for as long as something is paused or waiting.
 export const PostPauseNotice: FC = () => {
-  const t = useT() as unknown as T;
+  const t = useT();
   const nameOf = useChannelName();
-  const { data } = usePostPause();
+  const { data } = usePostPause(true);
   const { start, choose } = usePauseChoices();
   if (!data?.on || (!data.all && !data.channels.length && !data.waiting)) return null;
   const { all, channels, canManage, passed, waiting } = data;
@@ -192,7 +194,7 @@ export const PostPauseNotice: FC = () => {
   return (
     <div role="status" data-testid="post-pause-notice" className="flex flex-col gap-[8px]">
       {all && (
-        <Line
+        <NoticeRow
           title={t('ours_pause_on', 'All your posts are paused')}
           text={
             (passed
@@ -201,10 +203,10 @@ export const PostPauseNotice: FC = () => {
           }
         >
           {canManage && <NoticeButton onClick={() => start()}>{startAgain}</NoticeButton>}
-        </Line>
+        </NoticeRow>
       )}
       {channels.map((id) => (
-        <Line
+        <NoticeRow
           key={id}
           title={t('ours_pause_channel_on', 'Posts on {{name}} are paused', { name: nameOf(id), ...plain })}
           text={
@@ -218,10 +220,10 @@ export const PostPauseNotice: FC = () => {
           {canManage && (
             <NoticeButton onClick={() => start(id)} label={`${startAgain}: ${nameOf(id)}`}>{startAgain}</NoticeButton>
           )}
-        </Line>
+        </NoticeRow>
       ))}
       {waiting > 0 && (
-        <Line
+        <NoticeRow
           title={t('ours_pause_waiting', 'Posts that didn’t go out while paused: {{count}}', { count: waiting })}
           text={
             canManage
@@ -230,21 +232,21 @@ export const PostPauseNotice: FC = () => {
           }
         >
           {canManage && <NoticeButton onClick={choose}>{t('ours_pause_choose', 'Choose')}</NoticeButton>}
-        </Line>
+        </NoticeRow>
       )}
     </div>
   );
 };
 
-const mayPause = (data?: PostPauseOverview) => !!data?.on && data.offered && data.canManage;
+const mayPause = (data?: PostPauseOverview): data is PostPause => !!data?.on && data.offered && data.canManage;
 
 // Under the channel list.
 export const PauseAllPosts: FC = () => {
-  const t = useT() as unknown as T;
+  const t = useT();
   const { data } = usePostPause();
   const { integrations } = useCalendar();
   const { pause } = usePauseChoices();
-  if (!mayPause(data) || (data as { all?: boolean }).all || !integrations.length) return null;
+  if (!mayPause(data) || data.all || !integrations.length) return null;
   return (
     <button
       type="button" onClick={() => pause()}
@@ -259,7 +261,7 @@ export const PauseAllPosts: FC = () => {
 export const PauseChannelChoice: FC<{ id: string; close: () => void; returnTo: () => Element | null | undefined }> = ({
   id, close, returnTo,
 }) => {
-  const t = useT() as unknown as T;
+  const t = useT();
   const { data } = usePostPause();
   const { pause, start } = usePauseChoices();
   if (!data?.on || !data.canManage) return null;
@@ -286,9 +288,9 @@ export const PauseChannelChoice: FC<{ id: string; close: () => void; returnTo: (
 
 // On the calendar card of a post whose time passed while it was paused.
 export const PausedPostMarker: FC<{ id: string }> = ({ id }) => {
-  const t = useT() as unknown as T;
-  const { data } = usePostPause();
-  return data?.on && data.ids.includes(id) ? (
+  const t = useT();
+  const isWaiting = useWaitingPost();
+  return isWaiting(id) ? (
     // peer: the card keeps a line for its text below it
     <div className="peer text-start text-[12px] font-[600]" data-paused="" data-testid="paused-post-marker">
       {t('ours_pause_card', 'Not sent: paused')}

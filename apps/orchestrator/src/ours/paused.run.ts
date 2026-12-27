@@ -4,7 +4,7 @@ import { Context } from '@temporalio/activity';
 import type { Integration, Post, PrismaClient } from '@prisma/client';
 import type { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
-import { clearSends } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
+import { clearSends, lastSend } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { heldByPause, PAUSED_COMMENT_MESSAGE, pausedNow } from '@gitroom/nestjs-libraries/ours/publishing/paused.posts';
 import { nameThePost } from './delivery.notice';
 
@@ -55,7 +55,8 @@ async function tellOnce(
   }
 }
 
-// "No Post", reported by the run that just ended, says nothing about the post.
+// Its time has come and a pause holds it. One the platform was already asked
+// about isn't waiting: its run finds out how that ended.
 export async function waitsForOwner(db: PrismaClient, id: string) {
   const post = await db.post.findUnique({
     where: { id, deletedAt: null },
@@ -63,7 +64,8 @@ export async function waitsForOwner(db: PrismaClient, id: string) {
       state: true, organizationId: true, integrationId: true, publishDate: true, createdAt: true, updatedAt: true, intervalInDays: true,
     },
   });
-  return post?.state === 'QUEUE' && !!await heldByPause(db, post);
+  if (post?.state !== 'QUEUE' || +post.publishDate > Date.now() || !await heldByPause(db, post)) return false;
+  return post.intervalInDays > 0 || !await lastSend(db, post.organizationId, id);
 }
 
 // A comment with a delay of its own. One without goes out with its post.
@@ -76,6 +78,7 @@ export async function requireUnpausedComment(
 }
 
 // An automatic repost or comment by a paused channel is left out.
+export { pausedNow };
 export async function pausedPlug(db: PrismaClient, plugId: string) {
   const plug = await db.plugs.findUnique({ where: { id: plugId }, select: { organizationId: true, integrationId: true } });
   return !!plug && pausedNow(db, plug.organizationId, plug.integrationId);

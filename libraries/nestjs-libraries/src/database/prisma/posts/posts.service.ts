@@ -1257,7 +1257,8 @@ export class PostsService {
     calendar?: CalendarWrite<CreatePostDto['posts'][number]> // OURS (2026-12-12): calendar only
   ): Promise<any[]> {
     assertDirectPostingAllowed(creationMethod, body.type); // OURS (2026-11-16): posts from the API, CLI and MCP need the owner's approval (drafts only)
-    await assertChannelsAvailable(body, (id) => this._integrationService.getIntegrationById(orgId, id), (id) => this._postRepository.getPostById(id, orgId), (id) => this._postRepository.pausedNow(orgId, id)); // OURS (2026-12-22): refuse a new schedule on a channel disabled or removed since it was chosen (QA R12-003); (2026-12-27) and Post now while posts are paused
+    await assertChannelsAvailable(body, (id) => this._integrationService.getIntegrationById(orgId, id), (id) => this._postRepository.getPostById(id, orgId)); // OURS (2026-12-22): refuse a new schedule on a channel disabled or removed since it was chosen (QA R12-003)
+    await this._postRepository.settlePausedSave(orgId, body); // OURS (2026-12-27): no Post now while posts are paused
     const postList = [];
     const batchId = uuidv4();
 

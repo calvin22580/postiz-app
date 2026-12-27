@@ -16,7 +16,7 @@ type Held = Awaited<ReturnType<PostPauseRepository['overdue']>>[number];
 
 // Whether it is offered. A business with a pause, or with posts one left
 // waiting, keeps its screens when this is off, so it can always start again.
-const pauseOffered = () => (process.env.OURS_PAUSE_POSTS || '').trim().toLowerCase() === 'true';
+const pausePostsOn = () => (process.env.OURS_PAUSE_POSTS || '').trim().toLowerCase() === 'true';
 
 // Posts settled by one request. The screen asks again while some are left.
 const AT_ONCE = 20;
@@ -34,7 +34,7 @@ export class PostPauseService {
     const pauses = await this._pauses.pauses(orgId);
     const open = pauses.filter(({ endedAt }) => !endedAt);
     const { waiting, stillPaused } = await this.held(orgId, pauses);
-    const offered = pauseOffered();
+    const offered = pausePostsOn();
     if (!offered && !open.length && !waiting.length) return { on: false as const };
     return {
       on: true as const,
@@ -55,8 +55,8 @@ export class PostPauseService {
   }
 
   async pause(orgId: string, canManage: boolean, body: PostPauseDto) {
-    this.check(orgId, canManage, body.organizationId);
-    if (!pauseOffered()) throw new NotFoundException();
+    this.assertMayManage(orgId, canManage, body.organizationId);
+    if (!pausePostsOn()) throw new NotFoundException();
     const channelId = body.channelId || null;
     if (channelId && !await this._pauses.hasChannel(orgId, channelId)) throw new NotFoundException('Channel not found');
     const pauses = await this._pauses.pauses(orgId);
@@ -66,7 +66,7 @@ export class PostPauseService {
 
   // Starting everything again leaves a channel paused on its own as it is.
   async start(orgId: string, canManage: boolean, body: PostPauseDto) {
-    this.check(orgId, canManage, body.organizationId);
+    this.assertMayManage(orgId, canManage, body.organizationId);
     await this._pauses.end(orgId, body.channelId || null);
     return this.overview(orgId, canManage);
   }
@@ -74,7 +74,7 @@ export class PostPauseService {
   // The next few posts. `skipped`: only the editor may change those (an
   // assistant wrote them, a Page needs its own approval), or their channel is off.
   async settle(orgId: string, canManage: boolean, body: WaitingPostsDto) {
-    this.check(orgId, canManage, body.organizationId);
+    this.assertMayManage(orgId, canManage, body.organizationId);
     const { waiting } = await this.held(orgId, await this._pauses.pauses(orgId));
     // One post for several channels is saved once for each, and stays together.
     const together = Object.values(groupBy(waiting, (post) => `${post.batchId || post.group} ${+post.publishDate}`));
@@ -118,8 +118,8 @@ export class PostPauseService {
     return (await this.held(orgId, await this._pauses.pauses(orgId), id)).waiting.length > 0;
   }
 
-  private check(orgId: string, canManage: boolean, shown: string) {
-    if (shown !== orgId) throw new ConflictException('You have moved to another business. Refresh the page and try again.');
+  private assertMayManage(orgId: string, canManage: boolean, shown: string) {
+    if (shown !== orgId) throw new ConflictException('You’ve switched to another business. Refresh this page and try again.');
     if (!canManage) throw new ForbiddenException('Only the owner or an admin can pause posts or start them again.');
   }
 }

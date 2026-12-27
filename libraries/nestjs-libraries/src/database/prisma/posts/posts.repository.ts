@@ -1,6 +1,6 @@
 import { pageHoldMessage, assertChangeable, assertEditable, cancelIntent, prepareCalendarWrite } from '@gitroom/nestjs-libraries/ours/publishing/calendar.intent'; // OURS (2026-12-17): guard ordinary Calendar intents
 import { asOneStep, canEndRuns, clearSends } from '@gitroom/nestjs-libraries/ours/publishing/post.send'; // OURS (2026-12-22): never publish twice
-import { pausedNow } from '@gitroom/nestjs-libraries/ours/publishing/paused.posts'; // OURS (2026-12-27): the owner paused their posts
+import { settlePausedSave } from '@gitroom/nestjs-libraries/ours/publishing/paused.save'; // OURS (2026-12-27): the owner paused their posts
 import { missedMessage, notSentMessage } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome'; // OURS (2026-12-22): never publish twice
 import { standardSchedule } from '@gitroom/nestjs-libraries/ours/plans/standard.write'; // OURS (2026-12-17): verify new schedules at commit
 import { recordSkippedComments } from '@gitroom/nestjs-libraries/ours/publishing/skipped.comments'; // OURS (2026-12-16): keep confirmed parents published
@@ -103,7 +103,7 @@ export class PostsRepository {
   clearSends(orgId: string, id: string) {
     return clearSends(this._post.model, orgId, id);
   }
-  pausedNow(orgId: string, channelId: string) { return pausedNow(this._post.model, orgId, channelId); } // OURS (2026-12-27): no Post now on a paused channel
+  settlePausedSave(orgId: string, body: CreatePostDto) { return settlePausedSave(this._post.model, orgId, body); } // OURS (2026-12-27): no Post now on a paused channel
   canEndRuns(orgId: string, id: string) { return canEndRuns(this._post.model, orgId, id); } // OURS (2026-12-22): never cut off a send
 
   getPostState(id: string) {

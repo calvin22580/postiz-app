@@ -6,7 +6,7 @@ import { LATE_MS } from './send.outcome';
 
 const heldFields = {
   id: true, organizationId: true, integrationId: true, publishDate: true, createdAt: true, updatedAt: true,
-  intervalInDays: true, content: true, batchId: true, group: true, creationMethod: true,
+  intervalInDays: true, content: true, batchId: true, group: true,
 } as const;
 
 @Injectable()

@@ -859,6 +859,31 @@ describe('while posts are paused', () => {
     expect(sent.map(({ at: time }) => time)).toEqual([due + 5 * HOUR, due + 6 * HOUR + 55_000]);
   });
 
+  it('holds a post whose media was still being prepared, also when the pause was over in seconds', async () => {
+    platform = prepares;
+    const { checkPostStatus } = prepares;
+    vi.spyOn(prepares, 'checkPostStatus').mockImplementationOnce(async (...args: Parameters<typeof checkPostStatus>) => {
+      pause(Date.now());
+      vi.setSystemTime(Date.now() + 5000);
+      start();
+      vi.setSystemTime(Date.now() + 5000);
+      return checkPostStatus(...args);
+    });
+    await run();
+    expect(sent).toEqual([]);
+    expect(root.state).toBe('QUEUE');
+  });
+
+  it('lets the hourly search start the run of a post that isn’t due yet', async () => {
+    pause();
+    expect(await search()).toEqual(['post_root']);
+    vi.setSystemTime(due + MINUTE);
+    expect(await search()).toEqual([]);
+    // the platform took it, and its run was lost before it could say so
+    db.sends.push({ workflowId: 'post_root', postId: 'root', rootId: 'root', organizationId: 'org', state: 'SENT', releaseId: '1', releaseURL: '', runId: 'old' });
+    expect(await search()).toEqual(['post_root']);
+  });
+
   it('is seen at the last moment, before the platform is asked', async () => {
     const { post } = provider;
     provider.post = async (...args) => { if (!db.pauses.length) pause(due); return post(...args); };
