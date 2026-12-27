@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { channelLabel, NamedChannel } from '@gitroom/frontend/ours/channels/channel.label';
 import { Opened } from '@gitroom/frontend/ours/calendar/matching.channels';
@@ -31,6 +32,7 @@ export const useOtherChannels = () => {
   const t = useT();
   const fetch = useFetch();
   const decision = useDecisionModal();
+  const toaster = useToaster();
   const plain = { interpolation: { escapeValue: false } };
 
   // The post with its copies. Nothing when it can't be read in time: then only
@@ -66,22 +68,23 @@ export const useOtherChannels = () => {
     // read before the card is deleted: afterwards its copies can't be found
     besides: async (card: Card) =>
       goesOn(card) ? ((await read(card))?.siblings || []).filter(({ posts }) => posts[0] && goesOn(posts[0])) : [],
-    // once the card is deleted: the others to delete too
-    toDelete: async (others: OtherChannel[]) =>
-      others.length &&
-      (await decision.open({
+    // once the card is deleted
+    deleteToo: async (others: OtherChannel[], remove: (targets: { group: string; id: string }[]) => Promise<boolean>) => {
+      const agreed = await decision.open({
         title: t('ours_delete_others', 'Delete the other channels’ posts too?'),
         description: t(
           'ours_delete_others_text',
-          'You made this post for {{others}} as well, and it’s still in your calendar. The text or time may be different there.',
+          'That post is deleted. You made it for {{others}} as well, and it’s still in your calendar. The text or time may be different there.',
           { others: await names(others), ...plain }
         ),
         approveLabel: t('ours_delete_others_yes', 'Delete them too'),
         cancelLabel: t('ours_delete_others_no', 'Keep them'),
         destructive: true,
-      }))
-        ? others.map(({ group, posts }) => ({ group, id: posts[0].id }))
-        : [],
+      });
+      if (agreed && (await remove(others.map(({ group, posts }) => ({ group, id: posts[0].id }))))) {
+        toaster.show(t('ours_others_deleted', 'The other channels’ posts were deleted'), 'success');
+      }
+    },
     // once a card is moved: the others still at the time it had. A repeating
     // post is moved one at a time, and an assistant's draft in the editor
     toMove: async (card?: Card) => {

@@ -491,7 +491,7 @@ it('leaves the other channels alone when asked, and doesn’t ask when there are
   expect(ui.decide).toHaveBeenCalledOnce();
 });
 
-it('finds the post’s other channels before a delete, and hands back those to delete', async () => {
+it('finds the post’s other channels before a delete, and deletes them only when asked', async () => {
   const { result } = renderHook(() => useOtherChannels());
   const card = { id: 'leeds-post', group: 'leeds-group', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z' };
   const under = { state: 'PUBLISHED', publishDate: '2020-01-10T10:00:00.000Z' };
@@ -499,13 +499,13 @@ it('finds the post’s other channels before a delete, and hands back those to d
   const others = await result.current.besides(card);
   expect(others.map(({ integration }) => integration)).toEqual(['york', 'weekly']);
   ui.decide.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-  expect(await result.current.toDelete(others)).toEqual([
+  const remove = vi.fn(async () => true);
+  await result.current.deleteToo(others, remove);
+  await result.current.deleteToo(others, remove);
+  expect(remove).toHaveBeenCalledExactlyOnceWith([
     { id: 'york-post', group: 'york-group' }, { id: 'weekly-post', group: 'weekly-group' },
   ]);
-  expect(await result.current.toDelete(others)).toEqual([]);
-  // nothing to ask about
-  expect(await result.current.toDelete([])).toEqual([]);
-  expect(ui.decide).toHaveBeenCalledTimes(2);
+  expect(ui.toast).toHaveBeenCalledExactlyOnceWith('The other channels’ posts were deleted', 'success');
   // one that already went out, or no answer
   expect(await result.current.besides({ ...card, ...under })).toEqual([]);
   ui.request.mockRejectedValue(new Error('Connection lost'));

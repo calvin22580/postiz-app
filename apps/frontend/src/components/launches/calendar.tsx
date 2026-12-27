@@ -316,13 +316,12 @@ export const usePostActions = (
       // OURS (2026-12-17, 2026-12-22): refresh even when cancellation is uncertain, and say why.
       const remove = (targets: any[]) => deleteCalendarPosts(fetch, targets, message => toaster.show(message, 'warning'), mutate, t);
       if (!await remove([post])) return;
+      if (others.length) return otherChannels.deleteToo(others, remove); // OURS (2026-12-27): says it's deleted, and asks about them
 
       toaster.show(
         t('post_deleted_successfully', 'Post deleted successfully'),
         'success'
       );
-      const more = await otherChannels.toDelete(others); // OURS (2026-12-27)
-      if (more.length && await remove(more)) toaster.show(t('ours_others_deleted', 'The other channels’ posts were deleted'), 'success'); // OURS (2026-12-27)
     },
     [toaster, t, fetch, mutate, integrations]
   );
