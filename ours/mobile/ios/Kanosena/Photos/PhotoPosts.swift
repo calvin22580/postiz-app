@@ -7,7 +7,7 @@ struct PhotoSetup: Decodable, Sendable {
         let id: String, name: String, identifier: String, picture: String?
         let chosen: Bool
         /// Why it can't be used for this, in plain words.
-        let why: String?
+        @ServerWords var why: String?
     }
     struct Batch: Decodable, Identifiable, Sendable {
         let id: String
@@ -75,11 +75,11 @@ struct PhotoAnswer: Decodable, Identifiable, Sendable {
         let state: State
         let text: String?
         /// Why the calendar refused it.
-        let problem: String?
+        @ServerWords var problem: String?
     }
 
     struct Held: Decodable, Sendable {
-        let reason: String
+        @ServerWords var reason: String?
         /// It needs a few words from the owner before it can be written.
         let question: Bool?
     }
@@ -100,7 +100,7 @@ struct PhotoAnswer: Decodable, Identifiable, Sendable {
         let box = try decoder.container(keyedBy: CodingKeys.self)
         id = try box.decode(String.self, forKey: .id)
         state = try box.decode(State.self, forKey: .state)
-        reason = try box.decodeIfPresent(String.self, forKey: .reason)
+        reason = try box.decodeIfPresent(String.self, forKey: .reason).map(ServerWords.shown)
         demo = try box.decodeIfPresent(Bool.self, forKey: .demo) ?? false
         photos = try box.decodeIfPresent(Int.self, forKey: .photos) ?? 0
         first = try box.decodeIfPresent(Date.self, forKey: .first)

@@ -7,6 +7,8 @@ struct PhotoSheet: View {
     let id: UUID
     /// Said above the photos.
     var remark: String?
+    /// Said where it isn't on the screen already.
+    var business: String?
     let close: () -> Void
     @State private var changing = false
     @State private var leaving = false
@@ -21,7 +23,15 @@ struct PhotoSheet: View {
                     if let question = batch.question {
                         Text(question).font(.ui(.callout, .semibold)).card(fill: .violetSoft)
                     }
+                    if let business { Text("For \(business)").font(.ui(.callout, .semibold)) }
                     photos(batch)
+                    if desk.slow[id] != nil {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("One photo is taking a while to reach this phone.").font(.ui(.callout))
+                            Button("Go on without it") { desk.goOnWithoutSlow(id) }.buttonStyle(.words)
+                        }
+                        .card()
+                    }
                     if desk.setup?.demo == true { ExampleLabel() }
                     if let ask = desk.setup?.about {
                         Field(title: "\(ask.question)", example: "We fit kitchens and bathrooms around Hove", text: Binding { desk.about(of: batch) ?? "" } set: { text in desk.change(id) { $0.about = String(text.prefix(ask.max)) } })
@@ -127,7 +137,7 @@ struct PhotoSheet: View {
         let missing = desk.missing(batch)
         return VStack(spacing: 8) {
             Button { desk.press(id) } label: {
-                if missing == .photos { Text("Getting your photos ready") } else { Text("Create and schedule") }
+                if missing == .photos { Text("Getting your photos ready, \(batch.readied) of \(batch.photos.count)") } else { Text("Create and schedule") }
             }
             .buttonStyle(.main).disabled(missing != nil)
             // the largest text leaves no room for it here
@@ -330,7 +340,7 @@ enum PhotoWords {
         switch days {
         case 1: String(localized: "A post a day, from your next free day")
         case 7: String(localized: "A post a week, from your next free day")
-        case 2: String(localized: "A post every other day, from your next free day")
+        case 2: String(localized: "A post every 2 days, from your next free day")
         default: String(localized: "A post every \(days) days, from your next free day")
         }
     }

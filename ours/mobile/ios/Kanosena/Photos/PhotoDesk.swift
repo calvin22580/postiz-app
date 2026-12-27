@@ -20,6 +20,8 @@ final class PhotoDesk {
     private(set) var troubles: [UUID: Problem] = [:]
     /// Photos that couldn't be opened.
     private(set) var leftOut: [UUID: Int] = [:]
+    /// A photo that is taking long to get here, from iCloud for instance.
+    private(set) var slow: [UUID: UUID] = [:]
     /// Found half sent when the app was opened.
     private(set) var resumed: Set<UUID> = []
 
@@ -37,6 +39,7 @@ final class PhotoDesk {
     @ObservationIgnored var pause: (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
 
     static let longestWait: TimeInterval = 24 * 60 * 60
+    @ObservationIgnored var patience: Duration = .seconds(20)
 
     init(store: PhotoStore = .shared) { self.store = store }
 
@@ -139,8 +142,10 @@ final class PhotoDesk {
         answers[answer.id] = answer
         if answer.state == .undone { news.removeAll { $0 == answer.id } }
         guard answer.state == .done || answer.state == .failed, before != .done, before != .failed else { return }
-        if let owner, !news.contains(answer.id), !store.wasLooked(at: answer.id, for: owner) { news.insert(answer.id, at: 0) }
-        if before == .writing { changed() }
+        let isNew = owner.map { !news.contains(answer.id) && !store.wasLooked(at: answer.id, for: $0) } ?? false
+        if isNew { news.insert(answer.id, at: 0) }
+        // also when it was made in the share sheet: the lists were read before it
+        if before == .writing || isNew { changed() }
     }
 
     /// On the phone and not with the server yet, for the business that is open.
@@ -194,6 +199,7 @@ final class PhotoDesk {
     /// Changes what the owner can still change. After the button was pressed
     /// that is nothing.
     func change(_ id: UUID, _ edit: (inout PhotoBatch) -> Void) {
+        catchUp(id)
         guard self[id]?.press == nil else { return }
         write(id) { edit(&$0); $0.refusal = nil }
     }
@@ -205,7 +211,16 @@ final class PhotoDesk {
         for name in [gone.source, gone.file] { if let name { store.drop(name, of: id) } }
     }
 
+    /// The rest goes on without the photo that doesn't come.
+    func goOnWithoutSlow(_ id: UUID) {
+        guard let photo = slow.removeValue(forKey: id), self[id]?.press == nil else { return }
+        work.removeValue(forKey: id)?.cancel()
+        remove(photo, from: id)
+        if self[id]?.photos.isEmpty == false { start(id) }
+    }
+
     func throwAway(_ id: UUID) {
+        catchUp(id)
         guard self[id]?.press == nil else { return }
         forget(id)
     }
@@ -216,12 +231,21 @@ final class PhotoDesk {
         batches.removeAll { $0.id == id }
         troubles[id] = nil
         leftOut[id] = nil
+        slow[id] = nil
         resumed.remove(id)
         store.remove(id)
     }
 
+    /// The app and the share sheet can have the same one open. A yes that was
+    /// given in the other, or that the server has it, is never written over.
+    private func catchUp(_ id: UUID) {
+        guard let place = batches.firstIndex(where: { $0.id == id }), let kept = store.kept(id) else { return }
+        if kept.press != nil && batches[place].press == nil || kept.landed && !batches[place].landed { batches[place] = kept }
+    }
+
     @discardableResult
     private func write(_ id: UUID, _ edit: (inout PhotoBatch) -> Void) -> Bool {
+        catchUp(id)
         guard let place = batches.firstIndex(where: { $0.id == id }) else { return false }
         var new = batches[place]
         edit(&new)
@@ -261,6 +285,7 @@ final class PhotoDesk {
     /// The owner's yes. Only ever called by their own press: what they saw is
     /// fixed and written down before anything is asked of the server.
     func press(_ id: UUID) {
+        catchUp(id)
         guard let batch = self[id], batch.press == nil, missing(batch) == nil else { return }
         let press = PhotoBatch.Press(
             id: UUID().uuidString.lowercased(), at: now(), zone: TimeZone.autoupdatingCurrent.identifier,
@@ -355,6 +380,14 @@ final class PhotoDesk {
         do {
             var source = photo.source
             if source == nil {
+                let late = Task {
+                    try await Task.sleep(for: patience)
+                    if self[id]?.press == nil { slow[id] = photo.id }
+                }
+                defer {
+                    late.cancel()
+                    if slow[id] == photo.id { slow[id] = nil }
+                }
                 guard let file = try await loads[photo.id]?() else { throw Problem.unreadable }
                 let name = "in-\(photo.id.uuidString.lowercased()).\(file.pathExtension)"
                 guard self[id]?.photos.contains(where: { $0.id == photo.id }) == true else { return try FileManager.default.removeItem(at: file) }

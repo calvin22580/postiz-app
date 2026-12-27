@@ -18,6 +18,15 @@ struct Notice: Decodable, Sendable {
     let createdAt: Date
 }
 
+extension Notice {
+    private enum CodingKeys: String, CodingKey { case content, createdAt }
+    init(from decoder: any Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        content = ServerWords.shown(try box.decode(String.self, forKey: .content))
+        createdAt = try box.decode(Date.self, forKey: .createdAt)
+    }
+}
+
 struct NoticeList: Decodable, Sendable {
     let lastReadNotifications: Date?
     let notifications: [Notice]

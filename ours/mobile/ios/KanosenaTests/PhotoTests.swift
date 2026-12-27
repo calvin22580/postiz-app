@@ -316,13 +316,57 @@ struct PhotoTests {
             $0.batches = #"[{"id":"new","state":"done","finishedAt":"\#(soon)"},{"id":"old","state":"done","finishedAt":"2026-01-01T00:00:00Z"}]"#
             for id in ["new", "old"] { $0.known[id] = .init(body: "", business: "b", state: "done") }
         }
+        var reads = 0
+        desk.changed = { reads += 1 }
         await desk.refresh()
-        #expect(desk.news == ["new"])
+        await desk.refresh()
+        #expect(desk.news == ["new"] && reads == 1)
         desk.look(at: "new")
         #expect(desk.news.isEmpty)
         let again = await self.desk()
         await again.refresh()
         #expect(again.news.isEmpty)
+    }
+
+    @Test func aYesInTheShareSheetIsNeverWrittenOver() async throws {
+        server.set { $0.refusal = (503, "") }
+        let sheet = await desk()
+        let id = try await ready(sheet)
+        let app = await desk()
+        app.carryOn()
+        #expect(app[id]?.press == nil)
+        sheet.press(id)
+        try await until { sheet.troubles[id] != nil }
+        sheet.close()
+        let yes = try #require(store.kept(id)?.press)
+        // the app still has the one from before
+        app.change(id) { $0.note = "Something else" }
+        app.press(id)
+        app.remove(try #require(app[id]?.photos.first?.id), from: id)
+        app.throwAway(id)
+        #expect(app[id]?.press?.id == yes.id && store.kept(id)?.press?.id == yes.id)
+        #expect(store.kept(id)?.note == "" && store.kept(id)?.photos.count == 2)
+        server.set { $0.refusal = nil }
+        app.tryAgain(id)
+        try await until { app[id]?.landed == true }
+        #expect(server[\.known.count] == 1)
+        // and one that has arrived stays so
+        let late = await desk()
+        late.carryOn()
+        late.change(id) { $0.note = "Too late" }
+        #expect(store.kept(id)?.landed == true && store.kept(id)?.note == "")
+    }
+
+    @Test func aPhotoThatDoesntComeCanBeLeftOut() async throws {
+        let desk = await desk(), photo = try MediaTests.photo()
+        desk.patience = .milliseconds(20)
+        let begun = desk.begin([{ photo }, { try await Task.sleep(for: .seconds(60)); return nil }])
+        let id = try #require(begun)
+        try await until { desk.slow[id] != nil }
+        #expect(desk[id]?.readied == 1 && desk[id].flatMap(desk.missing) == .photos)
+        desk.goOnWithoutSlow(id)
+        try await until { desk[id]?.sent == 1 }
+        #expect(desk[id]?.photos.count == 1 && desk.slow.isEmpty && desk[id].flatMap(desk.missing) == nil)
     }
 
     @Test func switchedOffShowsNothing() async {

@@ -1,0 +1,30 @@
+import Foundation
+
+/// The server's own sentences, as the app may show them. Apple doesn't let an
+/// app send people somewhere else to buy, so the sentences that name our plan
+/// page are left out (ours/docs/phone-apps.md, "Never pointing to a plan").
+@propertyWrapper
+struct ServerWords: Decodable, Hashable, Sendable {
+    let wrappedValue: String?
+
+    init(wrappedValue: String?) { self.wrappedValue = wrappedValue.map(Self.shown) }
+    init(from decoder: any Decoder) throws {
+        let box = try decoder.singleValueContainer()
+        self.init(wrappedValue: box.decodeNil() ? nil : try box.decode(String.self))
+    }
+
+    // a full stop with something right behind it, as in £9.50 or a web address, ends nothing
+    private static let planPage = #"(?:^|(?<=[.!?])\s+|\n+)(?:[^.!?\n]|[.!?](?=\S))*\bPlan and usage\b(?:[^.!?\n]|[.!?](?=\S))*[.!?]?"#
+
+    static func shown(_ text: String) -> String {
+        guard text.contains("Plan and usage") else { return text }
+        let rest = text.replacingOccurrences(of: planPage, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+        return rest.isEmpty ? String(localized: "This isn’t included in your plan just now.") : rest
+    }
+}
+
+extension KeyedDecodingContainer {
+    func decode(_ type: ServerWords.Type, forKey key: Key) throws -> ServerWords {
+        try decodeIfPresent(type, forKey: key) ?? ServerWords(wrappedValue: nil)
+    }
+}

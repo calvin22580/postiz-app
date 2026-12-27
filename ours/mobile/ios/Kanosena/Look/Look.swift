@@ -126,6 +126,6 @@ struct PracticeLabel: View {
             .font(.ui(.footnote, .medium))
             .padding(.horizontal, 10).padding(.vertical, 4)
             .foregroundStyle(.onButter)
-            .background(.butter, in: .capsule)
+            .background(.butter, in: .rect(cornerRadius: 14))
     }
 }

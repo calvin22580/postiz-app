@@ -105,11 +105,18 @@ final class Walk: XCTestCase {
         if !library.firstMatch.waitForExistence(timeout: 10) { app.swipeUp() }
         XCTAssert(library.firstMatch.waitForExistence(timeout: 10))
         // the example photos were added last to first
-        for place in (0..<5).reversed() { library.element(boundBy: place).tap() }
+        for place in (0..<5).reversed() {
+            let photo = library.element(boundBy: place)
+            // clear of the picker's own bar
+            if photo.frame.maxY > app.frame.maxY - 160 { app.swipeUp(velocity: .slow); sleep(1) }
+            photo.tap()
+            if !photo.isSelected { sleep(1); if !photo.isSelected { photo.tap() } }
+        }
         picture("photos-pick", look)
         app.buttons["Add"].firstMatch.tap()
         let button = app.buttons["Create and schedule"]
         XCTAssert(button.waitForExistence(timeout: 30))
+        XCTAssert(app.navigationBars["5 photos"].exists)
         picture("photos-sheet", look)
         XCTAssert(find(app.buttons["Change"]))
         app.buttons["Change"].tap()
@@ -117,7 +124,9 @@ final class Walk: XCTestCase {
         picture("photos-change", look)
         app.navigationBars["Change"].buttons["Done"].tap()
         button.tap()
-        XCTAssert(app.staticTexts["Writing your posts"].waitForExistence(timeout: 30))
+        // only on a slow connection is there time to see it
+        if app.staticTexts["Sending your photos"].waitForExistence(timeout: 1) { picture("photos-sending", look) }
+        XCTAssert(app.staticTexts["Writing your posts"].waitForExistence(timeout: 60))
         picture("photos-writing", look)
         app.buttons["Done"].tap()
         let card = app.buttons.matching(NSPredicate(format: "label CONTAINS '4 posts are scheduled'")).firstMatch
@@ -148,6 +157,7 @@ final class Walk: XCTestCase {
         app.buttons["Done"].tap()
 
         // and all of it undone, from the list of the last ones
+        for _ in 0..<4 { app.swipeDown() }
         XCTAssert(find(app.buttons["Your last photos"]))
         app.buttons["Your last photos"].tap()
         XCTAssert(app.navigationBars["Your last photos"].waitForExistence(timeout: 5))

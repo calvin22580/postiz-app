@@ -48,6 +48,7 @@ struct PhotoBatch: Codable, Identifiable, Equatable, Sendable {
     var made = Date.now
 
     var isReady: Bool { !photos.isEmpty && photos.allSatisfy { $0.file != nil || $0.uploaded != nil } }
+    var readied: Int { photos.count { $0.file != nil || $0.uploaded != nil } }
     var sent: Int { photos.count { $0.uploaded != nil } }
 }
 
@@ -72,12 +73,16 @@ struct PhotoStore: Sendable {
     func drop(_ name: String, of id: UUID) { try? FileManager.default.removeItem(at: file(name, of: id)) }
     func remove(_ id: UUID) { try? FileManager.default.removeItem(at: folder(id)) }
 
+    /// As the app or the share sheet wrote it last.
+    func kept(_ id: UUID) -> PhotoBatch? {
+        (try? Data(contentsOf: file("batch.json", of: id))).flatMap { try? JSONDecoder().decode(PhotoBatch.self, from: $0) }
+    }
+
     /// The oldest first, so that they are sent in the order they were made.
     func all(person: String) -> [PhotoBatch] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
         return folders.compactMap { folder in
-            guard let data = try? Data(contentsOf: folder.appending(path: "batch.json")), let batch = try? JSONDecoder().decode(PhotoBatch.self, from: data), batch.person == person else { return nil }
-            return batch
+            UUID(uuidString: folder.lastPathComponent).flatMap(kept).flatMap { $0.person == person ? $0 : nil }
         }
         .sorted { $0.made < $1.made }
     }
@@ -122,6 +127,8 @@ struct Owner: Codable, Equatable, Sendable {
     let person: String
     let business: Business
     /// The kinds of channel whose posts never leave Kanosena.
+    /// This person has more than one business, so it matters which one this is.
+    var hasOthers = false
     var practice: [String] = []
     /// What each kind of channel is called.
     var names: [String: String] = [:]

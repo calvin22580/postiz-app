@@ -157,7 +157,7 @@ final class AppModel {
     /// Tells the photos and the share sheet who is signed in, for which business.
     func openPhotos() {
         guard let person, let business else { return }
-        let owner = Owner(person: person, business: business, practice: overview?.channels.filter { $0.test == true }.flatMap(\.providers) ?? [], names: overview?.names ?? [:], willHear: Notifier.shared.willHear)
+        let owner = Owner(person: person, business: business, hasOthers: businesses.count > 1, practice: overview?.channels.filter { $0.test == true }.flatMap(\.providers) ?? [], names: overview?.names ?? [:], willHear: Notifier.shared.willHear)
         owner.keep()
         photos.open(owner, api: api, cache: cache)
     }

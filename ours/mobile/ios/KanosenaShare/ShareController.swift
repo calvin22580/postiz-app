@@ -69,7 +69,7 @@ struct ShareView: View {
                 case .signedOut: Nothing(title: "Sign in first", text: "Open the Kanosena app and sign in. Then share your photos again.", symbol: "person.crop.circle")
                 case .off: Nothing(title: "This isn’t switched on yet", text: "You can write a post in the Kanosena app in the meantime.", symbol: "photo.stack")
                 case .batch(let id):
-                    if let batch = desk[id], batch.press == nil { PhotoSheet(desk: desk, id: id, remark: remark, close: close) } else { after(id) }
+                    if let batch = desk[id], batch.press == nil { PhotoSheet(desk: desk, id: id, remark: remark, business: desk.owner.flatMap { $0.hasOthers ? $0.business.name : nil }, close: close) } else { after(id) }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)

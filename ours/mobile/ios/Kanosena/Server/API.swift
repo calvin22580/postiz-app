@@ -84,7 +84,7 @@ struct API: Sendable {
     static func message(_ data: Data) -> String? {
         guard let json = try? JSONDecoder().decode(JSONValue.self, from: data) else {
             let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty || text.hasPrefix("<") || text.count > 300 ? nil : text
+            return text.isEmpty || text.hasPrefix("<") || text.count > 300 ? nil : ServerWords.shown(text)
         }
         func words(_ value: JSONValue) -> String? {
             switch value {
@@ -94,7 +94,7 @@ struct API: Sendable {
             default: nil
             }
         }
-        return words(json)
+        return words(json).map(ServerWords.shown)
     }
 
     static func read<Value: Decodable>(_ data: Data) throws -> Value {

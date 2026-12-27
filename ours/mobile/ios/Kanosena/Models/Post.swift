@@ -46,7 +46,7 @@ struct PostSummary: Decodable, Identifiable, Hashable, Sendable {
         storedState = try box.decode(String.self, forKey: .state)
         state = try box.decode(PostState.self, forKey: .state)
         link = try box.decodeIfPresent(String.self, forKey: .link)
-        reason = try box.decodeIfPresent(String.self, forKey: .reason)
+        reason = try box.decodeIfPresent(String.self, forKey: .reason).map(ServerWords.shown)
         group = try box.decode(String.self, forKey: .group)
         writtenBy = try box.decodeIfPresent(String.self, forKey: .writtenBy)
         repeatsEveryDays = try box.decodeIfPresent(Int.self, forKey: .repeatsEveryDays)
