@@ -265,7 +265,7 @@ const Editor: FC<{ data: LinkPageOverview; onSaved: (next: LinkPageOverview) => 
                 ))}
               </select>
               <span className="text-[13px] leading-[1.5] text-textItemBlur">
-                New posts you send from here with a picture appear on the page by themselves. TikTok and YouTube aren’t offered, because posts there can be private.
+                New posts you send from here with a picture appear on the page by themselves. TikTok and YouTube aren’t offered, because posts there can be private, and LinkedIn doesn’t allow it.
               </span>
             </div>
             <Field
