@@ -11,7 +11,7 @@ import dayjs from 'dayjs';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { AutumnPlanState } from './customers';
 import { TRIAL_PLAN_KEY } from '../plans.config';
-import { savedEnding } from './access';
+import { owesRefund, savedEnding } from './access';
 import { EARLY_REMINDER_DAYS, monthAfter, onCalendar, REMINDER_DAYS, trialLength, trialReminders } from './agreement';
 import { offerOf } from './offers';
 import { selected } from './scheduler.api';
@@ -323,6 +323,14 @@ export class AutumnRepository {
     return count > 0;
   }
 
+  // OURS (2026-12-28): the payments support was told of when they cancelled a plan
+  // that wasn't paid for (customers.ts, endUnpaid), and hasn't closed.
+  cancelledUnpaid(organizationId: string) {
+    return this.reviews.model.oursBillingReview.findMany({
+      where: { organizationId, paymentProvider: 'autumn', kind: 'cancelled-unpaid', resolvedAt: null }, select: { reference: true, invoiceId: true },
+    });
+  }
+
   // OURS (2026-12-24): invoices we know were refunded in full, so a later full
   // refund never counts them again. Autumn goes on listing them as paid.
   async refundedInvoices(organizationId: string) {
@@ -533,8 +541,8 @@ export class AutumnRepository {
         },
         data: {
           ...copy(plan), ...days, paidPlanId: paidPlan(plan, row),
-          // a renewal still to be stopped (customers.ts, keep): tried again soon, then less often, at most an hour apart
-          ...(days.refundAskedAt && plan.status !== 'none' && !plan.ending && {
+          // a renewal still to be stopped, a payment to be voided or an unpaid plan to be ended (customers.ts, keep): tried again soon, then less often, at most an hour apart
+          ...(days.refundAskedAt && plan.status !== 'none' && (!plan.ending || plan.status === 'past_due' || !owesRefund(days)) && {
             nextAttemptAt: new Date(+readAt + Math.min(Math.max(+readAt - +days.refundAskedAt, REFUND_RETRY), 60 * MINUTE)),
           }),
         },
@@ -560,12 +568,13 @@ export class AutumnRepository {
   // OURS (2026-12-23): the owner cancelled for a full refund of the payment
   // made then. True for the one request that counts.
   // OURS (2026-12-28): or ended a plan whose payment didn't go through, so nothing
-  // goes back. lastPaid: when they last did pay, or null (owesRefund).
-  async askRefund(organizationId: string, paidFrom: Date | null, askedAt: Date, lastPaid = paidFrom) {
+  // goes back. lastPaid: when they last did pay, or null (owesRefund). startedAt: the
+  // plan's, in case it was never saved, so it is never taken for the next one's.
+  async askRefund(organizationId: string, paidFrom: Date | null, askedAt: Date, lastPaid = paidFrom, startedAt?: Date | null) {
     const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
       where: { organizationId, state: 'ready', paidFrom, refundAskedAt: null },
       // checked again soon, in case the renewal can't be stopped now
-      data: { refundAskedAt: askedAt, paidFrom: lastPaid, nextAttemptAt: new Date(+askedAt + REFUND_RETRY) },
+      data: { refundAskedAt: askedAt, paidFrom: lastPaid, ...(startedAt && { planStartedAt: startedAt }), nextAttemptAt: new Date(+askedAt + REFUND_RETRY) },
     });
     return count === 1;
   }
