@@ -58,6 +58,9 @@ import { FirstWeekController, StopRemindersController } from '@gitroom/backend/o
 import { FirstWeekEmails } from '@gitroom/nestjs-libraries/ours/first-week/first.week.emails';
 import { FirstWeekRepository } from '@gitroom/nestjs-libraries/ours/first-week/first.week.repository';
 import { FirstWeekService } from '@gitroom/nestjs-libraries/ours/first-week/first.week.service';
+import { RunningLowController } from '@gitroom/backend/ours/running.low.controller';
+import { RunningLowRepository } from '@gitroom/nestjs-libraries/ours/running-low/running.low.repository';
+import { RunningLowService } from '@gitroom/nestjs-libraries/ours/running-low/running.low.service';
 import { ErasureInterceptor } from '@gitroom/backend/ours/erasure.interceptor';
 import { BlogPostsController } from '@gitroom/backend/ours/blog.posts.controller';
 import { BlogPostService } from '@gitroom/nestjs-libraries/ours/blog/blog.post.service';
@@ -103,6 +106,7 @@ const authenticatedController = [
   SearchController,
   ConnectorController,
   FirstWeekController,
+  RunningLowController,
   PhotosController,
   TeamInvitesController,
   UnfinishedChannelController,
@@ -166,6 +170,10 @@ const publicController = [
     FirstWeekService,
     FirstWeekEmails,
     FirstWeekRepository,
+    // Says when a business's last scheduled post is about to go out. Off unless
+    // OURS_RUNNING_LOW=true; "Your posts so far" on Plan and usage is always on.
+    RunningLowService,
+    RunningLowRepository,
     BrandSignalService,
     BrandSignalRepository,
     BrandMemoryService,
