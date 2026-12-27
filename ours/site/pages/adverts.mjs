@@ -15,7 +15,7 @@
 
 import { faq, hero, onePost, steps } from './basics.mjs';
 import { COMPANY } from './company.mjs';
-import { PHOTO_CHANNELS } from './photo-story.mjs';
+import { PHOTO_CHANNELS, PHOTO_LIMIT } from './photo-story.mjs';
 import { businesses } from './showcase.mjs';
 
 export const START_PATH = '/start/';
@@ -24,7 +24,7 @@ const PASTE = ['Write or paste your posts', 'Choose Create Post and tick the acc
 const CONNECT = ['Connect your accounts', 'In Calendar, choose Add Channel. You sign in with Facebook itself, so we never see your password.'];
 const TIME = ['Pick the times', 'Check the preview, choose a day and time, then Schedule (on a phone, press Post first). You can change or cancel a post until it goes out.'];
 // The same three steps once owners can turn photos into posts (LIVE_PHOTOS in build-pages.mjs).
-const PILE = ['Choose your photos', 'Up to 20 at a time, from your phone or computer. Add a few words if you want to, then press Create and schedule.'];
+const PILE = ['Choose your photos', 'Up to 20 at a time, from your phone or computer. Add a few words if you want to, then press Create and schedule. The first time, it may ask what your business does.'];
 const LIST = ['See what’s going out', 'A post a day, from your next free day. Read them, change one or undo them all. Nothing goes out before tomorrow.'];
 
 export const adverts = [
@@ -144,7 +144,8 @@ ${advert.examples ? `
 
   ${faq(esc, [
     ['Can’t I do this for free?', `For Facebook and Instagram, yes, with Meta’s own Business Suite. Kanosena is for when you’d rather ${photos ? 'hand over your photos and have the posts written and scheduled' : 'have one simple calendar'}, or you post in more places than those two.`],
-    ['Will anything go out without me?', photos ? 'No. Nothing is scheduled until you press the button, and posts made from your photos never go out before the next day. You can change or cancel each one until it goes out.' : 'No. Only the posts you schedule go out, at the times you picked. You can change or cancel each one until then.'],
+    ['Will anything go out without me?', photos ? 'No. Nothing is scheduled until you press the button, and posts made from your photos never go out before the next day. After that they go out by themselves, so read them first. You can change or cancel each one until it goes out.' : 'No. Only the posts you schedule go out, at the times you picked. You can change or cancel each one until then.'],
+    ...(photos ? [['How many photos can I send?', PHOTO_LIMIT]] : []),
     ['What if a post doesn’t go out?', 'If a post fails, or we can’t confirm it went out, we normally email you and leave a note in Kanosena.'],
     ['Who runs Kanosena?', `${COMPANY.legalName}, a company registered in England and Wales, number ${COMPANY.number}. We’re small and new. Email ${COMPANY.email} and we’ll help.`],
   ])}

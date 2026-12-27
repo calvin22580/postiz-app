@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { PHOTO_CHANNELS } from './photo-story.mjs';
 import { PUBLIC, site } from './site';
 
 const page = (root: string) => new DOMParser().parseFromString(readFileSync(join(root, 'index.html'), 'utf8'), 'text/html');
@@ -53,21 +54,31 @@ describe('the photos story', () => {
     for (const link of home.querySelectorAll('.pile a')) expect(home.querySelector(link.getAttribute('href')!)?.classList.contains('lined')).toBe(true);
   });
 
-  it('says on every page that Kanosena can write the posts, and never that owners must', () => {
-    const own = /for posts you write yourself|You write your own posts|You write each post once|You bring the words|sends the posts you’ve written|You can still plan your own posts/;
-    const pages = ['about', 'connected-accounts', 'start/facebook', 'start/google', 'social-media-for', 'social-media-for/pubs', 'guides/free-social-media-schedulers', 'guides/hootsuite-and-buffer-alternatives', 'guides/social-media-management-cost-uk', 'guides/schedule-facebook-and-instagram-posts', 'updates'];
-    for (const path of pages) {
-      const main = words(page(join(root, path)).querySelector('main'));
-      expect(main, path).not.toMatch(own);
-      expect(main, path).toMatch(/photos/);
-      expect(words(page(join(PUBLIC, path)).querySelector('main')), path).not.toMatch(/Create and schedule|(Kanosena|it) writes the posts/);
-    }
+  // A line of the photos version on each page, which the live one must not have.
+  it.each([
+    ['about', 'it writes the posts and puts them in your calendar'],
+    ['connected-accounts', 'AI writes the posts from your photos'],
+    ['updates', 'Choose your photos, and Kanosena writes the posts'],
+    ['start/facebook', 'Kanosena writes the posts and puts them on your Facebook Page'],
+    ['start/google', 'turn your photos into posts'],
+    ['start/chatgpt', 'turn your photos into posts'],
+    ['social-media-for', 'choose photos of your work and press Create and schedule'],
+    ['social-media-for/pubs', 'Kanosena can write posts from your photos'],
+    ['guides/free-social-media-schedulers', 'writes posts from your photos'],
+    ['guides/hootsuite-and-buffer-alternatives', 'You have photos of your work and no time to write'],
+    ['guides/social-media-management-cost-uk', 'it writes the posts and schedules them'],
+    ['guides/schedule-facebook-and-instagram-posts', 'It can also write the posts for you'],
+  ])('says on %s that Kanosena can write the posts, and never that owners must', (path, line) => {
+    const main = words(page(join(root, path)).querySelector('main'));
+    expect(main).toContain(line);
+    expect(main).not.toMatch(/for posts you write yourself|You write your own posts|You write each post once|You bring the words|sends the posts you’ve written|You can still plan your own posts/);
+    expect(words(page(join(PUBLIC, path)).querySelector('main'))).not.toContain(line);
   });
 
   it('says that AI writes them, who gets the photos and which channels they can go to', () => {
     const answers = words(home.querySelector('.faq'));
-    expect(answers).toMatch(/AI does, from your photos.*We send the photos you choose to Anthropic.*It can still get things wrong/);
-    expect(answers).toContain('Facebook, Instagram, X, Bluesky, Telegram and Tumblr. For Discord, WordPress and Listmonk, write the post yourself');
+    expect(answers).toMatch(/AI does, from your photos.*including every photo you choose, to Anthropic.*It can still get things wrong/);
+    expect(answers).toContain(PHOTO_CHANNELS + '. For Discord, WordPress and Listmonk, write the post yourself');
     expect(words(home.querySelector('.offers li'))).toContain('Turn photos into scheduled posts');
   });
 

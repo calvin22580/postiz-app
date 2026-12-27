@@ -4,6 +4,7 @@
 // The steps and button words are the app's own. Like the app, an example post
 // says only what its picture shows, and the last photo is one it asks about.
 export const PHOTO_CHANNELS = 'Facebook, Instagram, X, Bluesky, Telegram and Tumblr';
+export const PHOTO_LIMIT = 'Up to 20 at a time, and about eight piles that size in any four weeks. Photos of the same job can share a post, and we leave out blurred ones and near copies, so you’ll often get fewer posts than photos. You can always post more photos from the calendar, with your own words.';
 // On the updates page. Set it to the day the feature goes live.
 export const storyUpdate = {
   date: '31/12/2026',
@@ -11,13 +12,13 @@ export const storyUpdate = {
   anchor: 'photos',
   title: 'Choose your photos, and Kanosena writes the posts',
   bodyHtml:
-    `Choose up to 20 photos of your work and press Create and schedule. Kanosena writes the posts and puts them in your calendar, a post a day. Nothing goes out before the next day, and anything it isn’t sure about waits for you. It works with ${PHOTO_CHANNELS}.`,
+    `Choose up to 20 photos of your work and press Create and schedule. Kanosena writes the posts and puts them in your calendar, a post a day. Photos of the same job can share one. Nothing goes out before the next day, and anything it isn’t sure about waits for you. It works with ${PHOTO_CHANNELS}.`,
 };
 
 const jobs = [
   { word: 'plumbers', business: 'Example Plumbing', held: 'kitchen-and-bathroom-showrooms-1', posts: [
     ['boiler', 'Gloved hands fitting a pipe to a radiator', 'New pipework going on to this radiator. Got one that won’t warm up? Give us a shout.'],
-    ['kitchen-and-bathroom-showrooms-3', 'A kitchen sink and tap in a wooden worktop', 'Sink in, tap on, worktop wiped down. That’s how we like to leave a kitchen.'],
+    ['kitchen-and-bathroom-showrooms-3', 'A kitchen sink and tap in a wooden worktop', 'Sink in, tap on, worktop wiped down. What’s next on your kitchen list?'],
     ['sink', 'Hands tightening a pipe under a sink', 'Under the sink, where the real work happens. Got a drip? Send us a message.'],
     ['tools', 'Spanners and pliers on a workbench', 'Every spanner has its day. Which one can’t you do without?'],
   ] },

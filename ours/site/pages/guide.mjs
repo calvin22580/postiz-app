@@ -54,7 +54,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, photos, esc
       <h1>Social media for <em>${plural}</em></h1>
       <p class="lede">${esc(t.lede)}</p>
       <p class="start"><a class="btn" href="/?example=${t.slug}#try">Try these posts in the calendar</a> <a href="#fill-in">Copy a post</a></p>
-      <p class="small">A free guide from Kanosena, the calendar that posts for you at the times you pick.</p>
+      <p class="small">A free guide from Kanosena, ${photos ? 'which can turn your photos into scheduled posts' : 'the calendar that posts for you at the times you pick'}.</p>
     </div>
     <div class="panel posts" id="example">
       ${posts.slice(0, 2).map(one => example(one)).join('\n      ')}

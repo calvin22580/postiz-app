@@ -4,7 +4,6 @@
 .hero h1 i{display:inline-block;font-style:normal}
 .hero .lede{max-width:45em;margin-top:22px}
 .hero .start{margin-top:26px}
-.hero .stage+.networks{margin:26px 0 0}
 .hero .trade{vertical-align:bottom}
 .trade .job{display:none;align-items:baseline;gap:.16em;font-style:normal}
 .trade .job img{align-self:center;width:1.28em;height:.86em;border-radius:.2em;object-fit:cover}

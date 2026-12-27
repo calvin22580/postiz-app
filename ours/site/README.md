@@ -58,9 +58,10 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   words are approved. `--photos on` builds that version of every page into a
   copy of `public`: the homepage (`pages/photo-story.mjs`,
   `public/photo-story.css`), and each line elsewhere that says who writes the
-  posts (search the pages for `photos ?`). To switch it on: set `LIVE_PHOTOS`,
+  posts (search for `photos ?`, `PHOTOS ?`, `withPhotos` and `<!-- photos -->`).
+  To switch it on, once the privacy policy says that photos go to Anthropic: set `LIVE_PHOTOS`,
   the date of `storyUpdate`, and today's date in `lastModified()` for the
-  homepage, About, Connected accounts, Updates, the guides and the adverts.
+  homepage, About, Connected accounts, Updates, the guides and the adverts, and turn round the live checks in `photo-story.spec.ts`.
   It says every plan and trial has it, and names the channels it can post to
   (`PHOTO_CHANNELS`, from `PLATFORM_LIST` in the app's `caption.plan.ts`, less
   those that need a choice). `/app/` is for platform reviewers and stays as it is.

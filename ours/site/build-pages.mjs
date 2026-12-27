@@ -25,7 +25,7 @@ import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
 import { calendar, monthOf, otherMonths } from './pages/calendar.mjs';
 import { businesses } from './pages/showcase.mjs';
-import { storyFacts, storyStage, storySteps, storyUpdate, storyWords } from './pages/photo-story.mjs';
+import { PHOTO_CHANNELS, PHOTO_LIMIT, storyFacts, storyStage, storySteps, storyUpdate, storyWords } from './pages/photo-story.mjs';
 import { channelPage, channelPath, examples } from './pages/channels.mjs';
 import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
@@ -1160,6 +1160,8 @@ function template(file, path) {
   return [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans'], PHOTOS ? ['photos', 'no photos'] : ['no photos', 'photos']]
     .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'))
     .replace('<!-- share image -->', () => shareImage(path))
+    .replace('<!-- photo channels -->', PHOTO_CHANNELS)
+    .replace('<!-- photo limit -->', PHOTO_LIMIT)
     .replace('<!-- header -->', () => siteHeader(file === 'home.html' ? { home: '' } : { skip: ['review', 'Skip to drafts'] }))
     .replaceAll('<!-- trial link -->', TRIAL_URL)
     .replaceAll('<!-- access link -->', ACCESS_URL)
