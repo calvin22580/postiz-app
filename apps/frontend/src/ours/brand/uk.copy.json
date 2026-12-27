@@ -14,7 +14,7 @@
     ["\"label_select_organization\": \"Select organization\"", "\"label_select_organization\": \"Select organisation\""],
     ["\"organization\": \"Organization\"", "\"organization\": \"Organisation\""],
     ["\"add_provider_title\": \"Add Provider\"", "\"add_provider_title\": \"Connect your account\""],
-    ["Are you sure you want to close this modal? (all data will be lost)", "If you close now, what you’ve changed here will be lost."],
+    ["Are you sure you want to close this modal? (all data will be lost)", "If you close now, anything you haven’t saved will be lost."],
     ["Yes, close it!", "Close without saving"],
     ["Yes, delete it!", "Delete"],
     ["No, cancel!", "Cancel"]
@@ -27,9 +27,12 @@
     ["'Yes, delete it!'", "'Delete'"]
   ],
   "apps/frontend/src/components/new-launch/manage.modal.tsx": [
-    ["Are you sure you want to close this modal? (all data will be lost)", "If you close now, what you’ve changed here will be lost."],
+    ["Are you sure you want to close this modal? (all data will be lost)", "If you close now, anything you haven’t saved will be lost."],
     ["'Yes, close it!'", "'Close without saving'"],
     ["'Yes, delete it!'", "'Delete'"]
+  ],
+  "apps/frontend/src/components/layout/new-modal.tsx": [
+    ["Are you sure you want to close this modal?", "If you close now, anything you haven’t saved will be lost."]
   ],
   "libraries/react-shared-libraries/src/helpers/delete.dialog.tsx": [
     ["'Yes, delete it!'", "'Delete'"],
