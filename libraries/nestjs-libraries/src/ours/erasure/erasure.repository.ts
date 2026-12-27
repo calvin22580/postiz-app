@@ -6,9 +6,9 @@
 //
 // Rows that other rows point at are scrubbed, not deleted, so no upstream
 // foreign key can block the erasure. Every write is scoped to one
-// organisation; only the two "which ones still need erasing" lookups and the
-// check that no other organisation uses a file look across organisations,
-// because they run as a system sweep.
+// organisation; only the "which ones still need erasing" and "which files
+// still need removing" lookups and the check that no other organisation uses a
+// file look across organisations, because they run as a system sweep.
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
@@ -52,7 +52,7 @@ const PAGE = 200;
 @Injectable()
 export class ErasureRepository {
   constructor(
-    private _erasure: PrismaRepository<'oursErasure'>,
+    private _erasure: PrismaRepository<'oursErasure' | 'oursFileRemoval'>,
     private _upstream: PrismaRepository<
       | 'organization'
       | 'integration'
@@ -146,6 +146,32 @@ export class ErasureRepository {
       create: { kind, organizationId: orgId, targetId },
       update: { erasedAt: new Date() },
       select: { id: true },
+    });
+  }
+
+  // A stored file that couldn't be removed, for the next sweep to try again.
+  fileToRemove(orgId: string, path: string) {
+    return this._erasure.model.oursFileRemoval.upsert({
+      where: { path },
+      create: { organizationId: orgId, path },
+      update: {},
+      select: { id: true },
+    });
+  }
+
+  // Those files, a page at a time, longest waiting first.
+  filesToRemove(skip: number) {
+    return this._erasure.model.oursFileRemoval.findMany({
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      skip,
+      take: PAGE,
+      select: { id: true, organizationId: true, path: true },
+    });
+  }
+
+  fileRemoved(orgId: string, id: string) {
+    return this._erasure.model.oursFileRemoval.deleteMany({
+      where: { id, organizationId: orgId },
     });
   }
 

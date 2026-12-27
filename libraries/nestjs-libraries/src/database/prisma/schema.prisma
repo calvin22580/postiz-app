@@ -2275,6 +2275,21 @@ model OursErasure {
   @@map("ours_erasure")
 }
 
+// Stored files that should be gone but couldn't be removed (27/12/2026), tried
+// again by the daily erasure sweep until they are. The row they belonged to is
+// deleted or scrubbed by then, so this is the only record of where they are.
+// Kept when an organisation is erased, for the same reason: a file's address
+// is a random name.
+model OursFileRemoval {
+  id             String   @id @default(uuid())
+  organizationId String
+  path           String   @unique
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+  @@map("ours_file_removal")
+}
+
 // Content engine E1 (21/11/2026): what owners do with the posts we write,
 // kept as a plain log so later milestones can learn each brand's style from
 // it (ours/docs/content-engine.md). Written by code, never by AI. Holds the
