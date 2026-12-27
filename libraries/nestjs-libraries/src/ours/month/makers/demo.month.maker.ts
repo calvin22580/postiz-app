@@ -78,7 +78,7 @@ export class DemoMonthMaker implements MonthMaker {
     const month = readMonth({ voice: [input.tone], ideas, questions: [] }, input);
     const dropped = monthProblems(month, input).filter((p) => p.hard);
     return {
-      month: withoutPieces(month, new Set(dropped.map((p) => p.key))),
+      month: withoutPieces(month, new Set(dropped.map((p) => p.key)), input),
       doubts: [],
       dropped,
       usages: [],

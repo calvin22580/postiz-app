@@ -248,18 +248,25 @@ const factsOf = (ids: string[], rules: MonthRules) =>
 // the business's own site.
 const MONEY = /([£€$])\s?(\d[\d,]*(?:\.\d+)?)(k|m|bn)?\b|\b(\d[\d,]*(?:\.\d+)?)\s?(pounds|quid|pence|ps?)\b(?!\.m)/gi;
 const PERCENT = /\d+(?:\.\d+)?\s?(?:%|per ?cent\b)/gi;
+const UNDER_TWENTY = '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen)';
+const TENS = '(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)';
+const HUNDREDS = '(?:hundred|thousand|grand)';
 const MONEY_WORDS = new RegExp(
   '\\b(?:half[- ]price|two for one|2 for 1|bogof|money off|(?:a |one )?(?:third|quarter|half|fifth|tenth) off|tenner|fiver|(?:no|without|free of) charge|' +
-    '(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|grand)' +
-    '[- ](?:pounds?|quid|pence|per ?cent))\\b',
+    `(?:(?:${UNDER_TWENTY}[- ])?${HUNDREDS}[- ](?:and )?)*(?:(?:${TENS}[- ])?${UNDER_TWENTY}|${TENS}|(?:${UNDER_TWENTY}[- ])?${HUNDREDS})[- ](?:pounds?|quid|pence|per ?cent))\\b`,
   'gi'
 );
+// "two pounds" is no part of "twenty-two pounds"
+const NOT_OF_MORE = `(?<!${TENS}[- ]|${HUNDREDS}[- ](?:and )?|\\b(?!one)${UNDER_TWENTY}[- ](?=${HUNDREDS}))`;
 const NUMBERS = /\d+(?:[.,:]\d+)*/g;
 const PHONES = /(?<!\d)(?:(?:\+44\s?(?:\(0\)\s?)?|0044\s?|\(?0)\d(?:[\s()-]{0,2}\d){8,9}|\+(?!44)\d(?:[\s()-]{0,2}\d){7,13})(?!\d)/g;
 const EMAILS = /[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const LINKS = /(?:https?:\/\/)?\b(?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/\S*)?/gi;
 const HANDLES = /(?<![\w.@])@[\w.]{2,}/g;
 const TRADE_BODIES = /\b(?:gas safe|niceic|napit|fensa|oftec|trustmark|checkatrade|which\? trusted|chartered|registered(?! with\b)|dbs)\b/gi;
+// being registered for VAT, or as a company, says nothing about a trade
+const FOR_VAT = /\bvat[- ]registered\b|\bregistered for vat\b/gi;
+const AS_COMPANY = /\bregistered (?:office|address|company (?:no|number))\b|(?<=(?:^|[^\p{L}\p{N} ]\s*|\b(?:company|business|ltd|limited|plc|llp|is|are) ))registered in (?:england|scotland|wales|northern ireland|the uk)\b/gimu;
 // everyday phrases that hold a word the weekly check takes for a claim
 const EVERYDAY = /\bfeel free\b|\b(?:which|what) (?:nights?|evenings?|days?|dates?|times?) (?:is|are) free\b|\bfirst sale of the day\b|\b(?:good|great) deal (?:of|more|less|better|easier)\b/gi;
 
@@ -342,9 +349,16 @@ const looseDetails = (text: string, facts: MonthFact[]) => {
 
   const prices = new Set(amounts(known).map((a) => a.key));
   for (const { found, key } of amounts(rest)) need(found, prices.has(key));
-  for (const pattern of [PERCENT, MONEY_WORDS, TRADE_BODIES]) {
-    for (const found of all(rest, pattern)) need(found, known.includes(found));
+  // "20 per cent" is "20%", and "5%" is no part of "15%"
+  const percents = all(known, PERCENT).map(parseFloat);
+  for (const found of all(rest, PERCENT)) need(found, percents.includes(parseFloat(found)));
+  for (const found of all(rest, MONEY_WORDS)) need(found, new RegExp(`${NOT_OF_MORE}${found}`).test(known));
+  for (const pattern of [FOR_VAT, AS_COMPANY]) {
+    for (const found of all(rest, pattern)) need(found, !!all(known, pattern).length);
+    rest = rest.replace(pattern, ' ');
   }
+  const trade = known.replace(FOR_VAT, ' ').replace(AS_COMPANY, ' ');
+  for (const found of all(rest, TRADE_BODIES)) need(found, trade.includes(found));
 
   for (const found of all(rest, /\bguarantees\b/gi)) need(found, known.includes(found.slice(0, -1)));
 
@@ -371,12 +385,16 @@ const looseDetails = (text: string, facts: MonthFact[]) => {
 // "Next Tuesday" in the owner's news is a date the post may spell out: the
 // first one after it was written, or the one after that for "Tuesday week".
 const datesNamed = (f: MonthFact) =>
-  Array.from({ length: 7 }, (_, n) => dateOfDay(f.trueFrom!, n)).flatMap((date) => {
+  Array.from({ length: 8 }, (_, n) => n).flatMap((n) => {
+    const date = dateOfDay(f.trueFrom!, n);
     const day = longDate(date).split(' ')[0];
-    const short = [3, 4, 5].map((n) => day.slice(0, n)).join('|');
+    const short = [3, 4, 5].map((length) => day.slice(0, length)).join('|');
+    // written on a Tuesday, "next Tuesday" is a week away and any other is today
+    const next = new RegExp(`\\bnext (?:${day}|${short})\\b`, 'gi');
+    const said = n === 0 ? f.value.replace(next, ' ') : n === 7 ? all(f.value, next).join(' ') : f.value;
     // "sat" and "sun" are words too, so a short name needs its capital or a "next"
-    if (!new RegExp(`\\b${day}s?\\b|\\b(?:next|this|on) (?:${short})\\b`, 'i').test(f.value) && !new RegExp(`\\b(?:${short})\\b`).test(f.value)) return [];
-    const later = new RegExp(`\\bweek on (?:${day}|${short})\\b|\\b(?:${day}|${short}) week\\b`, 'i').test(f.value);
+    if (!new RegExp(`\\b${day}s?\\b|\\b(?:next|this|on) (?:${short})\\b`, 'i').test(said) && !new RegExp(`\\b(?:${short})\\b`).test(said)) return [];
+    const later = new RegExp(`\\bweek on (?:${day}|${short})\\b|\\b(?:${day}|${short}) week\\b`, 'i').test(said);
     return [{ label: '', date: dateOfDay(date, later ? 7 : 0) }];
   });
 
@@ -427,6 +445,16 @@ const datedProblems = (idea: MonthIdea, ids: string[], rules: MonthRules): strin
       : []
   );
 };
+
+// The facts of an idea that it can use on the day it goes out.
+export const usableThen = (idea: MonthIdea, ids: string[], rules: MonthRules) =>
+  ids.filter((id) => !datedProblems(idea, [id], rules).length);
+
+// The owner's photos an idea uses before anybody has them.
+const photosTooSoon = (idea: MonthIdea, rules: MonthRules) =>
+  (rules.photos || []).filter(
+    ({ id, trueFrom }) => trueFrom && trueFrom > dateOfDay(rules.from, idea.day) && cardsOf(idea).some((c) => c.photoId === id)
+  );
 
 // Words that limit a fact, and got lost on the way into a post about it.
 const limitProblems = (text: string, ids: string[], rules: MonthRules): string[] => {
@@ -480,12 +508,19 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<s
     const said = pairsOf(words);
     for (const b of before) {
       const again = [...b.said].filter((pair) => said.has(pair)).length / Math.max(1, b.said.size);
-      if (again > 0.5) add(part, `says much the same as ${b.problem}`, b.never && again > 0.8);
+      // "Morning all!" turned down is no reason to refuse a post that opens with it
+      const most = b.said.size > 4 || said.size <= b.said.size * 2;
+      if (again > 0.5) add(part, `says much the same as ${b.problem}`, b.never && most && again > 0.8);
     }
   }
 
   for (const [part, words] of pieces) {
     for (const problem of vatProblems(words, rules)) add(part, problem, true);
+  }
+
+  // an idea nobody wrote anything for would vanish without a word
+  if (!idea.posts.length) {
+    for (const platform of idea.platforms.length ? idea.platforms : rules.platforms) add(platform, 'has no post: write it', true);
   }
 
   for (const post of idea.posts) {
@@ -502,7 +537,9 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<s
     if (broken) {
       add(post.platform, broken === 'length' ? (post.text.length < SHORTEST ? `too short: a post needs at least ${SHORTEST} characters` : `too long: at most ${info!.maxLength} characters`) : broken, true);
     }
-    for (const problem of [...detailProblems(post.text, idea, post.factIds, rules), ...datedProblems(idea, post.factIds, rules)]) {
+    // words alone have no card to check the idea's own facts on
+    const ids = idea.format === 'text' ? [...new Set([...idea.factIds, ...post.factIds])] : post.factIds;
+    for (const problem of [...detailProblems(post.text, idea, post.factIds, rules), ...datedProblems(idea, ids, rules)]) {
       add(post.platform, problem, true);
     }
     for (const problem of limitProblems(post.text, post.factIds, rules)) add(post.platform, problem, false);
@@ -531,10 +568,8 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<s
     }
   };
 
-  for (const { id, trueFrom } of rules.photos || []) {
-    if (trueFrom && trueFrom > dateOfDay(rules.from, idea.day) && cardsOf(idea).some((c) => c.photoId === id)) {
-      add(idea.picture ? PICTURE_KEY : VIDEO_KEY, `uses ${id}, which nobody has before ${trueFrom}`, true);
-    }
+  for (const { id, trueFrom } of photosTooSoon(idea, rules)) {
+    add(idea.picture ? PICTURE_KEY : VIDEO_KEY, `uses ${id}, which nobody has before ${trueFrom}`, true);
   }
 
   if (idea.picture) {
@@ -812,7 +847,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
 
   for (const idea of ideas) {
     const without = idea.platforms.filter((p) => !idea.posts.some((x) => x.platform === p));
-    if (without.length) add('month', `${idea.id} has no post for ${without.join(' or ')}`);
+    if (without.length && idea.posts.length) add('month', `${idea.id} has no post for ${without.join(' or ')}`);
     const words = wordsOf(idea.picture?.words || '').join(' ');
     for (const post of idea.posts) {
       if (words && wordsOf(post.text.split('\n')[0]).join(' ').startsWith(words)) add(pieceKey(idea, post.platform), 'starts with the words that are on its picture');
@@ -837,15 +872,20 @@ export const monthProblems = (month: Month, rules: MonthRules): MonthProblem[] =
 };
 
 // Pieces that still break a hard rule are taken out: a post on its own, a
-// picture's words (its drawing or photo stays), or a whole video idea, because
-// its posts lean on it.
-export const withoutPieces = (month: Month, keys: Set<string>): Month => ({
+// picture's words (its drawing stays, and its photo unless it is too soon for
+// it), or a whole video idea, because its posts lean on it.
+export const withoutPieces = (month: Month, keys: Set<string>, rules: MonthRules): Month => ({
   ...month,
   ideas: month.ideas
     .filter((idea) => !keys.has(pieceKey(idea, VIDEO_KEY)))
     .map((idea) => ({
       ...idea,
-      picture: idea.picture && keys.has(pieceKey(idea, PICTURE_KEY)) ? { ...idea.picture, words: '', points: [] } : idea.picture,
+      ...(idea.picture && keys.has(pieceKey(idea, PICTURE_KEY))
+        ? {
+            factIds: usableThen(idea, idea.factIds, rules),
+            picture: { ...idea.picture, words: '', points: [], photoId: photosTooSoon(idea, rules).length ? '' : idea.picture.photoId },
+          }
+        : {}),
       posts: idea.posts.filter((p) => !keys.has(pieceKey(idea, p.platform))),
     }))
     .filter((idea) => idea.posts.length),
@@ -880,7 +920,7 @@ export const doubtsLeft = (month: Month, gone: Set<string>, doubts: MonthProblem
 const ART_TAGS = ['g', 'path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon'];
 const ART_NUMBERS = [
   'd', 'points', 'transform', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry',
-  'width', 'height', 'stroke-width', 'stroke-dasharray', 'opacity', 'fill-opacity',
+  'width', 'height', 'stroke-width', 'opacity', 'fill-opacity',
 ];
 const ART_WORDS: Record<string, string[]> = {
   'stroke-linecap': ['round', 'butt', 'square'],
@@ -891,9 +931,11 @@ const ART_MAX_LENGTH = 12_000;
 const ART_MAX_NUMBER = 2000;
 
 const own = (known: object, name: string) => Object.prototype.hasOwnProperty.call(known, name);
+const allUnder = (s: string, most: number) => all(s, /\d*\.?\d+(?:e[-+]?\d+)?/gi).every((n) => Number(n) <= most);
 
 // The drawing, rebuilt from the shapes, numbers and colour names we know.
-// Everything else in it is left behind: no text, images, links or styles.
+// Everything else in it is left behind: no text, images, links or styles. Nor
+// are dashes, or shapes blown up, which can take minutes to draw.
 export const artShapes = (raw: string, colours: Record<string, string>) => {
   const open: string[] = [];
   let body = '';
@@ -910,8 +952,8 @@ export const artShapes = (raw: string, colours: Record<string, string>) => {
         return colour ? [`${name}="${colour}"`] : [];
       }
       if (ART_NUMBERS.includes(name)) {
-        const fits = (value.match(/\d*\.?\d+(?:e[-+]?\d+)?/gi) || []).every((n) => Number(n) <= ART_MAX_NUMBER);
-        return fits && /^[-+.,\d\sa-z()]*$/i.test(value) ? [`${name}="${value}"`] : [];
+        const blownUp = /matrix|skew/i.test(value) || !all(value, /scale\([^)]*/gi).every((scale) => allUnder(scale, 1));
+        return !blownUp && allUnder(value, ART_MAX_NUMBER) && /^[-+.,\d\sa-z()]*$/i.test(value) ? [`${name}="${value}"`] : [];
       }
       return own(ART_WORDS, name) && ART_WORDS[name].includes(value) ? [`${name}="${value}"`] : [];
     });
