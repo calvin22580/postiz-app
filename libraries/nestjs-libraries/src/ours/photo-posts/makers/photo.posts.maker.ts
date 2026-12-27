@@ -17,6 +17,8 @@ export interface PhotoPostsInput {
   brief?: string;
   // the owner sent these photos again with a few words, so they want them used
   again?: boolean;
+  // what we asked them about these photos, which the note answers
+  asked?: string;
 }
 
 export interface PostProblem {
