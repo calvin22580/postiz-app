@@ -185,6 +185,52 @@ location, backups) are text in `privacy.policy.tsx`, not settings.
 Changing `NEXT_PUBLIC_BRAND_*` needs a frontend restart (it is applied at build
 time).
 
+## Customer support
+
+A Help button sits in the bottom corner of the signed-in screens that have our
+footer, so not while connecting a channel or approving an assistant
+(`apps/frontend/src/ours/support/`, rendered by our footer, so no upstream file
+changes; upstream's own Discord button stays off while
+`NEXT_PUBLIC_DISCORD_SUPPORT` is empty). It opens the ways to reach a person:
+live chat once it is set up, email always, and the help pages for an owner who
+has the guided first week.
+
+The chat is Crisp's own page in a frame. It loads only when the customer presses
+"Chat with us", so there is no script or cookie from Crisp before that, and its
+script never runs in our pages. The button says it saves a cookie. Nothing about
+the customer is passed to it: they type their own email address, and that doesn't
+prove whose account it is, so refunds, cancelling and deleting still need an
+email from the account's address. The chat isn't tied to the sign-in either:
+signing out doesn't clear it, so on a shared computer the next person may see it.
+Safari may not remember a chat between visits.
+
+| Variable | Default |
+|----------|---------|
+| `NEXT_PUBLIC_SUPPORT_CHAT` | empty; the Website ID from Crisp (Settings, Workspace, Setup & Integrations). Public, not a secret. Anything else counts as not set. Read when the frontend is built, so changing it needs a new build |
+
+To switch live chat on, only with the owner's yes to the privacy wording:
+
+1. In Crisp, turn on "Force visitors to identify themselves" by email, and sign the
+   data processing agreement.
+2. Try the chat with `NEXT_PUBLIC_SUPPORT_CHAT` set on a local copy: a message
+   reaches the phone app, a reply shows in the chat, and check what a visitor who
+   has left gets, and what they see when they come back (in Safari too). Check the cookie's name and life against section 11 of the
+   privacy policy.
+3. Put the ID in `support.defaults.json`, not only the variable (the kanosena.com
+   privacy page is built from the defaults), and set `lastUpdated` in
+   `legal.defaults.json` to the day of release, with the privacy page's date in
+   `lastModified()` (`ours/site/build-pages.mjs`). The privacy policy's live chat
+   wording appears by itself.
+4. Rebuild the site (`node ours/site/build-pages.mjs`), then release the app and
+   the site together. A chat on kanosena.com itself also needs
+   `frame-src https://go.crisp.chat` in `ours/site/public/_headers`.
+
+Crisp keeps chats until someone deletes them, and the privacy policy says support
+messages go two years after the last contact, so delete old ones there too.
+
+The reply time in `support.ts` is a promise. Give the same one on kanosena.com
+and in the chat's own messages, and change them together.
+
 ## Dates and time zone
 
 Customers who have not chosen their own settings see UK dates: DD/MM/YYYY, a
@@ -448,7 +494,14 @@ The connector lives in
   Old permissions are never remapped. Sign-in precedes tool discovery.
   Existing tool-bound read access stays valid for the same resource, membership
   and read tools. The one-use code and bearer bind the exact approved tools.
-  A change to those tools requires reconnection while the set differs.
+  A change to those tools requires reconnection while the set differs, with
+  one exception (22/12/2026): the look-ups in `connector.grant.ts` (`LOOKUPS`,
+  Discord channels and Pinterest boards). Switching one on or off leaves
+  existing connections working. Each keeps only the look-ups its owner
+  approved that are still on, and connecting again adds a new one. Connections
+  that an earlier look-up change cut off work again on the same terms, unless
+  they were disconnected. Never list a tool there that shares business facts,
+  saves, changes or deletes. Release this before switching on a look-up.
   Reload any open consent page after the upgrade or a competing approval.
   The consent screen shows the checked return address of a self-registered
   app or the address saved on any other app.
@@ -485,6 +538,7 @@ The connector lives in
   so existing connections keep working without reconnecting.
 - **Complete calendar previews.** `postsListTool` adds each post's
   `attachments` (path and alt text) and its `replies` in order.
+  `notShown` counts posts left out of a long answer, and `skip` reads on.
 - **Save drafts for calendar review.** `saveDraftsForReview` accepts
   several independent `socialPost` items. Each `postsAndComments` array must
   contain exactly one post. A reply anywhere rejects the entire request before
