@@ -390,7 +390,8 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
   const isTest = (id: string) => isSandboxChannel(data.channels.find((c) => c.id === id)?.identifier);
   const tests = looked.some((l) => l.channels.some(isTest));
   const allTests = ready.every((l) => l.channels.every(isTest));
-  const unread = rows.filter((r) => r.unread);
+  const unread = rows.filter((r) => r.unread && !r.meant);
+  const wrong = rows.filter((r) => r.unread && r.meant);
   const wanted = rows.flatMap((r) => r.pictures.filter((p) => p.state === 'wanted'));
 
   const addPhotos = (files: File[]) => {
@@ -432,6 +433,16 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
       )}
       <Choices data={data} main={main} />
       {tests && <SandboxNotice text="Posts to the Sandbox are tests. They’re recorded here and never published." />}
+      {wrong.length > 1 && (
+        <Notice tone="attention" testId="many-posts-wrong-days">
+          <span className="flex flex-wrap items-center justify-between gap-[12px]">
+            <span>{`In ${wrong.length} posts, the day doesn’t match the date.`}</span>
+            <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => wrong.forEach((r) => changeRow(r.key, { date: r.meant, unread: '' }))} data-testid="many-posts-use-dates">
+              Use the dates
+            </button>
+          </span>
+        </Notice>
+      )}
       {unread.length > 1 && (
         <Notice tone="attention" testId="many-posts-unread">
           <span className="flex flex-wrap items-center justify-between gap-[12px]">

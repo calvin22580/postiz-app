@@ -93,6 +93,7 @@ describe('what needs the owner', () => {
     expect(looked(row('Book at [Booking link]')).problems).toHaveLength(1);
     expect(looked(row('Only [£XX] this week')).problems).toHaveLength(1);
     expect(looked(row('[Ad] New van [gifted]')).problems).toEqual([]);
+    expect(looked(row('Hello', { unread: 'Monday 5 January', meant: '2027-01-05' }))).toMatchObject({ problems: ['5 January is a Tuesday. Choose when this goes.'], ready: false });
     expect(looked(row('Hello', { unread: 'Monday' }))).toMatchObject({ problems: ['We couldn’t read “Monday”. Choose when this goes.'], ready: false });
     expect(looked(row('a'.repeat(10001)), { checkOf: () => undefined })).toMatchObject({
       problems: ['Too long: 10,001 characters. A post here can have up to 10,000.'], waiting: false, ready: false,

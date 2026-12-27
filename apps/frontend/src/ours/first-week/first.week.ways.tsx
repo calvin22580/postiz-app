@@ -8,7 +8,6 @@ import Link from 'next/link';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { BackToPost } from '@gitroom/frontend/ours/many-posts/many.posts.back';
 import { useManyPosts } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
-import { takeForFirstWeek } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 import { usePhotoPosts } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
 
 const link = clsx('inline-block rounded-[4px] py-[8px] font-[600] underline underline-offset-4', focusRing);
@@ -28,7 +27,7 @@ export const WaysIn: FC = () => {
       )}
       {takesList && (
         <p>
-          <Link href="/many-posts" className={link} onClick={() => takeForFirstWeek(list.organizationId)}>Paste a list of posts</Link> you already have. <BackToPost />
+          <Link href="/many-posts" className={link}>Paste a list of posts</Link> you already have. <BackToPost />
         </p>
       )}
     </div>

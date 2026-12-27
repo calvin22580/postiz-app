@@ -327,6 +327,33 @@ describe('pasted lists', () => {
     for (const text of ['Monday 5 January\nBack\n\nWednesday\nHalf price', '**Monday, 5 January**\nBack\n\n**Wednesday**\nHalf price'])
       expect(list(text).map((p) => [p.date, p.unread.replace(',', ''), p.text])).toEqual([['', 'Monday 5 January', 'Back'], ['', 'Wednesday', 'Half price']]);
   });
+  it('splits at the days under week headings, and offers the dates where the days are wrong', () => {
+    const week = 'Week 1: \nMonday 29 December - 7:00am\nSlow down.\n\nWednesday 31 December - 12:00pm\nCome as you are.\n\nWeek 2:\nTuesday 5 January - 10:30am\nBack tonight.';
+    expect(splitsOf(week)[0]).toBe('days');
+    expect(list(week).map((p) => [p.date, p.time, p.unread, p.meant, p.text])).toEqual([
+      ['', '07:00', 'Monday 29 December - 7:00am', '2026-12-29', 'Slow down.'],
+      ['', '12:00', 'Wednesday 31 December - 12:00pm', '2026-12-31', 'Come as you are.'],
+      ['2027-01-05', '10:30', '', undefined, 'Back tonight.'],
+    ]);
+    // the American way round, where only that fits the days, and a year of its own
+    const meant = (text: string) => csv(`Post,Date\nHello,${text}`).posts[0].meant;
+    expect(['Monday 1/4/2027', 'Wednesday 1/6/2027', 'Monday 5 Jan 28', 'Monday 5 January 10am'].map(meant)).toEqual(['2027-01-04', '2027-01-06', '2028-01-05', '2027-01-05']);
+    expect(meant('Monday 5 January morning')).toBeUndefined();
+    expect(readWhen('5 - Jan - 27', false, TODAY)?.date).toBe('2027-01-05');
+    // never 31/12/2012
+    expect(readWhen('31 December - 12:00pm', false, TODAY)).toEqual({ date: '2026-12-31', time: '12:00' });
+    expect(csv('Post,Date\nHello,Monday 5 January 9am').posts[0]).toMatchObject({ date: '', time: '09:00', meant: '2027-01-05' });
+  });
+  it('leaves out an assistant’s tip, not a post’s own', () => {
+    const week = '1. **Monday (9am)** – "Fresh fluff!"\n\n2. **Tuesday (12pm)** – "Muddy walk?"';
+    const tip = '💡 **Tip:** Posts with real photos of your own dogs will perform much better than stock images.';
+    const answer = readPieces(`${week}\n\n${tip}`, 'days', false, TODAY);
+    expect(answer.posts.map((p) => p.text)).toEqual(['Fresh fluff!', 'Muddy walk?']);
+    expect(answer.said).toEqual([tip.replace(/\*/g, '')]);
+    for (const last of ['**Note:** Replace the details in brackets with your own.', '**Pro tip:** Reply to comments within an hour.', '**Why this works:** It mixes warmth and offers.', '**Next steps:** fill in the prices.'])
+      expect(readPieces(`${week}\n\n${last}`, 'days', false, TODAY).said).toEqual([last.replace(/\*/g, '')]);
+    expect(list('**Monday**\nA\n\n**Tuesday**\nB\n\nTip: bleed your radiators first.')[1].text).toBe('B\n\nTip: bleed your radiators first.');
+  });
   it('waits where an assistant’s day and date disagree', () => {
     const wrong = '### Post 1\n**Day:** Monday\n**Date:** 5 January 2027\nA\n\n### Post 2\nB';
     expect(list(wrong)[0]).toMatchObject({ date: '', unread: 'Monday, 5 January', text: 'A' });

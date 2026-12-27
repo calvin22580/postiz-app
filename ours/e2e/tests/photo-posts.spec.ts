@@ -109,13 +109,28 @@ test('a photo we can’t make out is asked about, and used once the owner has sa
   await expect(page.getByTestId('photo-posts-post')).toHaveCount(2);
   await expect(page.getByTestId('photo-posts-needs-you')).toBeHidden();
   expect(await owner.queued()).toHaveLength(4);
-  // both are undone together, also after a reload
+  // both are counted, and undone together, also after a reload
+  await expect(page.getByRole('heading', { name: '2 posts are scheduled' })).toBeVisible();
   await page.reload();
+  await expect(page.getByRole('heading', { name: '2 posts are scheduled' })).toBeVisible();
   await expect(page.getByTestId('photo-posts-post')).toHaveCount(2);
   await page.getByTestId('photo-posts-undo').click();
   await page.getByTestId('photo-posts-undo-yes').click();
   await expect(page.getByTestId('photo-posts-undone')).toBeVisible();
   expect(await owner.queued()).toHaveLength(0);
+});
+
+test('the calendar opens on them, and the same photo isn’t posted twice', async ({ page }) => {
+  const owner = await ownerWithChannels(page);
+  await create(page, [PHOTOS[1]]);
+  await expect(page.getByTestId('photo-posts-post')).toHaveCount(1);
+  await expect(page.getByTestId('photo-posts-post')).toContainText(/\d\d:\d\d on Facebook/);
+  await page.getByText('Change one in your calendar').click();
+  await expect(page.getByText('One of our jobs, start to finish.')).toHaveCount(2);
+  await create(page, [PHOTOS[1], PHOTOS[2]]);
+  await expect(page.getByTestId('photo-posts-unused')).toContainText('This photo is already in another of your posts.');
+  await expect(page.getByTestId('photo-posts-post')).toHaveCount(1);
+  expect(await owner.queued()).toHaveLength(4);
 });
 
 test('a made-up price never reaches the calendar', async ({ page }) => {

@@ -27,6 +27,8 @@ export interface Row {
   date: string;
   time: string;
   unread: string;
+  // the date it may have meant, for the owner to choose
+  meant: string;
   // an assistant's lines that aren't for the post
   aside: string;
   // the owner wants these words again
@@ -108,7 +110,7 @@ interface State {
 }
 
 const fresh: State = {
-  orgId: '', step: 'start', pasted: '', post: null, rows: [], unused: [], sheets: [], said: [], left: 0, channels: null, choices: {}, every: 0,
+  orgId: '', step: 'start', pasted: '', post: null, rows: [], unused: [], sheets: [], said: [], left: 0, channels: null, choices: {}, every: 1,
   kind: 'schedule', going: [], finished: [], stopped: '', busy: false, gone: 0, lost: 0,
 };
 
@@ -119,14 +121,6 @@ export const startAfresh = (orgId: string) => setManyPosts({ ...fresh, orgId });
 export const takeFromEditor = (orgId: string, pasted: string, post: FromEditor) => {
   if (useManyPostsStore.getState().orgId !== orgId) startAfresh(orgId);
   setManyPosts({ step: 'start', pasted, post });
-};
-
-// A list for the first week: a post a day, where three at each day's free times
-// would leave the rest of the week empty. The owner can still change it, and
-// has if there is a list already.
-export const takeForFirstWeek = (orgId: string) => {
-  if (useManyPostsStore.getState().orgId !== orgId) startAfresh(orgId);
-  if (!useManyPostsStore.getState().rows.length) setManyPosts({ every: 1 });
 };
 
 export const changeRow = (key: string, to: Partial<Row> | ((row: Row) => Partial<Row>)) =>
@@ -149,6 +143,7 @@ export const rowOf = (post: ReadPost, channels: string[] | null, unknown: string
   date: post.date,
   time: post.time,
   unread: post.unread,
+  meant: post.meant || '',
   aside: post.aside || '',
   again: false,
   saveIds: new Map(),
