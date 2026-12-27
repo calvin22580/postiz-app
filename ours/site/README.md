@@ -191,6 +191,8 @@ before opening one, give it a tile that shows its name, as X has. Checked 27/12/
 X's developer policy lets an app like ours show its name and logo only to mark posts
 from X as its own, so `platforms/large/x.png` is our own tile with the name in
 Instrument Sans, never X's logo.
+Telegram's bot developer terms (8.1) keep its logo out of a bot's branding and
+advertising, so `platforms/large/telegram.png` is a name tile too.
 Facebook's logo is the white f in a blue circle, never the f on a square.
 Pinterest's is its red circle, and needs a call to action beside it. Tumblr asks
 for the sentence about its API on `/connected-accounts/`.
