@@ -222,7 +222,7 @@ class WrittenAlready implements Maker {
   async make(input: MonthMakerInput, slug: string): Promise<MonthMakerOutput> {
     const month = savedMonth(input, slug);
     const dropped = monthProblems(month, input).filter((p) => p.hard);
-    return { month: withoutPieces(month, new Set(dropped.map((p) => p.key))), doubts: [], dropped, usages: [], checkUsages: [], extraCostUsd: 0, steps: [] };
+    return { month: withoutPieces(month, new Set(dropped.map((p) => p.key)), input), doubts: [], dropped, usages: [], checkUsages: [], extraCostUsd: 0, steps: [] };
   }
 }
 

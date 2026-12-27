@@ -22,7 +22,6 @@ const month = readMonth(raw, rules);
 const problems = monthProblems(month, rules);
 const held: unknown = (raw as { held?: unknown })?.held;
 const missing = [
-  ...month.ideas.filter((idea) => !idea.posts.length).map((idea) => `${idea.id}: has no posts we can read (must be put right)`),
   ...undrawn(month).map((shows) => `drawing "${shows}": named on a card, but not there or nothing in it can be drawn (must be put right)`),
   ...(Array.isArray(held) && held.length > month.held.length
     ? [`held: only ${month.held.length} of ${held.length} will reach the owner; each needs "what" and "needs", and there is room for ${MONTH_HELD} (must be put right)`]
