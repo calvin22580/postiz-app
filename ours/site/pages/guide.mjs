@@ -2,9 +2,10 @@
 // page that lists them. The words come from trades.mjs, industries.mjs and
 // professions.mjs: a new guide is a new entry there. Only roofers, a page of its
 // own, and the electricians it sits beside are named here.
-import { CALENDAR_PATH, SCHEDULE_PATH, basics } from './basics.mjs';
+import { AWARENESS_PATH, CALENDAR_PATH, SCHEDULE_PATH, basics } from './basics.mjs';
 import { facebookGuides } from './facebook.mjs';
 import { reviewGuides } from './reviews.mjs';
+import { awarenessGuides } from './awareness.mjs';
 import { SEARCHES_PATH, howtos } from './howtos.mjs';
 import { platforms } from './company.mjs';
 import { INDUSTRIES_CHECKED, industries, ofcom } from './industries.mjs';
@@ -145,7 +146,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
           ${rows(esc, t.year)}
         </dl>${t.yearSrc ? `
         <p class="fine">Sources: ${t.yearSrc.map(from => `<a href="${from[1]}">${esc(from[0])}</a>`).join(', ')}.</p>` : ''}
-        <p class="more"><a href="${CALENDAR_PATH}">Download the UK social media calendar for 2027</a>, or <a href="${SEARCHES_PATH}">compare busy months trade by trade</a>.</p>
+        <p class="more"><a href="${CALENDAR_PATH}">Download the UK social media calendar for 2027</a>, find <a href="${AWARENESS_PATH}">UK awareness days</a> that suit you, or <a href="${SEARCHES_PATH}">compare busy months trade by trade</a>.</p>
       </div>
     </section>
 
@@ -244,7 +245,7 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
     <section class="group" id="any-trade">
       <h2>For any business</h2>
       <ul class="tiles plain">
-        ${[...basics, ...howtos, ...facebookGuides, ...reviewGuides, ...compared].map(page).join('\n        ')}
+        ${[...basics, ...howtos, ...facebookGuides, ...reviewGuides, ...awarenessGuides, ...compared].map(page).join('\n        ')}
       </ul>
     </section>
   </div>

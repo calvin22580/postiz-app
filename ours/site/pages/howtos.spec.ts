@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
+import { awarenessGuides } from './awareness.mjs';
 import { ACCESS_PATH, LINK_PATH, NAME_PATH, facebookGuides } from './facebook.mjs';
 import { FIND_PATH, PAGE_PATH, SAFE_PATH, SEARCHES_PATH, SIZES_PATH, advert, howtos, templates } from './howtos.mjs';
 import { QR_PATH, REPLY_PATH, REVIEW_LINK_PATH, reviewGuides } from './reviews.mjs';
@@ -15,7 +16,7 @@ const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const html = (path: string) => new DOMParser().parseFromString(read(path + 'index.html'), 'text/html');
 const rows = searches.flatMap((group) => group.rows);
 
-it.each([...howtos, ...facebookGuides, ...reviewGuides].map((guide) => [guide.path, guide] as const))('publishes %s with its own search details and links it from the hub', (path, { name }) => {
+it.each([...howtos, ...facebookGuides, ...reviewGuides, ...awarenessGuides].map((guide) => [guide.path, guide] as const))('publishes %s with its own search details and links it from the hub', (path, { name }) => {
   const page = html(path);
   const url = 'https://kanosena.com' + path;
   const graph = (doc: Document) => JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent!)['@graph'];

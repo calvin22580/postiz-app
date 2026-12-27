@@ -320,10 +320,13 @@ export const professions = [
     year: [
       ['January', 'The month when most people look for a therapist.'],
       ['February', 'Couples work, handled lightly.'],
-      ['May', 'Mental Health Awareness Week. Check the dates and theme.'],
+      ['10 to 16 May', 'Mental Health Awareness Week. Check the Mental Health Foundation’s page for the theme.'],
       ['September and October', 'Interest rises again. World Mental Health Day is 10 October.'],
       ['November', 'Darker evenings. Say if you see people online.'],
       ['December', 'Your break, and where people can turn while you’re away.'],
+    ],
+    yearSrc: [
+      ['Mental Health Awareness Week (Mental Health Foundation)', 'https://www.mentalhealth.org.uk/our-work/public-engagement/mental-health-awareness-week'],
     ],
     rules: [
       {
@@ -1777,13 +1780,14 @@ export const professions = [
     year: [
       ['January', 'A high month for “hearing test” searches, after a noisy Christmas table.'],
       ['3 March', 'World Hearing Day.'],
-      ['May', 'Deaf Awareness Week. Share something from a deaf-led charity.'],
+      ['3 to 9 May', 'Deaf Awareness Week. Share something from a deaf-led charity.'],
       ['July', 'Weddings, holidays and how to keep hearing aids dry.'],
       ['October', 'Longer evenings with the television on.'],
       ['December', 'Batteries, spare parts and holiday hours. Searches are lowest.'],
     ],
     yearSrc: [
       ['Hearing loss, and when to get urgent help (NHS)', 'https://www.nhs.uk/conditions/hearing-loss/'],
+      ['Deaf Awareness Week 2027 (UK Council on Deafness)', 'https://ukcod.org/deaf-awareness-week-2027/'],
     ],
     rules: [
       {
@@ -3485,7 +3489,7 @@ export const professionResearch = {
     dates: [
       ['After Christmas', 'January', 'Late December', 'Did you miss half the conversation?'],
       ['World Hearing Day', '03/03/2027', 'Mid February', 'One sign to look for'],
-      ['Deaf Awareness Week', 'May', 'Mid April', 'How to be easier to understand'],
+      ['Deaf Awareness Week', '03/05/2027 to 09/05/2027', 'Mid April', 'How to be easier to understand'],
       ['Wedding season', 'July', 'Early June', 'Speeches, music and where to sit'],
       ['Darker evenings', 'October', 'Mid September', 'The television volume test'],
     ],

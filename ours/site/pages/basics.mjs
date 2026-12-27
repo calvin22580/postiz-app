@@ -20,6 +20,7 @@ export const TIMES_CHECKED = '27/12/2026';
 export const CALENDAR_PATH = BASICS_PATH + 'uk-social-media-calendar/';
 export const SCHEDULE_PATH = BASICS_PATH + 'schedule-facebook-and-instagram-posts/';
 export const TIMES_PATH = BASICS_PATH + 'best-time-to-post-uk/';
+export const AWARENESS_PATH = BASICS_PATH + 'uk-awareness-days/';
 export const CALENDAR_FILE = 'uk-social-media-dates-2027';
 
 // Cards on the guides hub, in this order.
@@ -179,7 +180,7 @@ const days = months.flatMap((m) => m.dates);
 const at = (iso) => new Date(iso + 'T00:00:00Z');
 const spell = (iso, options) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...options }).format(at(iso)).replace(',', '');
 const dayMonth = { day: 'numeric', month: 'long' };
-const printed = (d) =>
+export const printed = (d) =>
   d.day ?? spell(d.iso, { weekday: 'short', ...dayMonth }) + (d.end ? ' to ' + spell(d.end, dayMonth) : '');
 const nextDay = (iso) => {
   const d = at(iso);
@@ -190,7 +191,7 @@ const label = (d) => d.name + (d.where ? ` (${d.where})` : '') + (d.day ? ' (exp
 
 // All-day events for Google Calendar, Outlook and Apple Calendar (RFC 5545:
 // CRLF line ends, lines folded at 75 bytes, DTEND is the day after).
-export function calendarIcs() {
+export function calendarIcs(list = days, name = 'UK social media dates 2027', stamp = '20261221') {
   const text = (s) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,');
   const compact = (iso) => iso.replace(/-/g, '');
   const fold = (line) => {
@@ -205,11 +206,11 @@ export function calendarIcs() {
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//Kanosena//UK social media calendar 2027//EN',
-    'X-WR-CALNAME:UK social media dates 2027',
-    ...days.flatMap((d) => [
+    `X-WR-CALNAME:${name}`,
+    ...list.flatMap((d) => [
       'BEGIN:VEVENT',
       `UID:${compact(d.iso)}-${d.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@kanosena.com`,
-      'DTSTAMP:20261221T000000Z',
+      `DTSTAMP:${stamp}T000000Z`,
       `DTSTART;VALUE=DATE:${compact(d.iso)}`,
       `DTEND;VALUE=DATE:${compact(nextDay(d.end ?? d.iso))}`,
       `SUMMARY:${text(label(d))}`,
@@ -222,12 +223,12 @@ export function calendarIcs() {
 }
 
 // The byte order mark keeps the apostrophes readable when Excel opens the file.
-export function calendarCsv() {
+export function calendarCsv(list = days, where = 'Bank holiday or nation') {
   const uk = (iso) => iso.split('-').reverse().join('/');
   const cell = (s) => `"${s.replace(/"/g, '""')}"`;
   return '\ufeff' + [
-    ['Date', 'Ends', 'What', 'Bank holiday or nation', 'Post idea', 'Your post'],
-    ...days.map((d) => [uk(d.iso), d.end ? uk(d.end) : '', d.name + (d.day ? ' (expected)' : ''), d.where ?? '', d.idea, '']),
+    ['Date', 'Ends', 'What', where, 'Post idea', 'Your post'],
+    ...list.map((d) => [uk(d.iso), d.end ? uk(d.end) : '', d.name + (d.day ? ' (expected)' : ''), d.where ?? '', d.idea, '']),
   ].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
@@ -306,7 +307,7 @@ function calendarPage(esc, { hubPath }) {
     <div class="wrap">
       <div class="section-head">
         <h2>Pick a few, <span class="hl">skip the rest</span></h2>
-        <p>Nobody needs a post for every date. Choose the ones your customers would expect to hear from you about.</p>
+        <p>Nobody needs a post for every date. Choose the ones your customers would expect to hear from you about. For Mental Health Awareness Week, Movember and the like, see our <a href="${AWARENESS_PATH}">UK awareness days</a>.</p>
       </div>
       ${steps(esc, [
         ['Mark your own dates first', 'Your busy weeks, holidays, price changes and events matter more than any awareness day. Put those in, then add from the list below.'],
@@ -353,6 +354,7 @@ function calendarPage(esc, { hubPath }) {
   ${faq(esc, [
     ['How do I add the dates to Google Calendar?', 'Download the .ics file. On a computer, open Google Calendar, go to Settings, then Import and export, and choose the file. Outlook and Apple Calendar can open it directly. Put the dates in a separate calendar so you can hide them.'],
     ['When are the bank holidays in 2027?', 'In England and Wales they are 1 January, 26 March, 29 March, 3 May, 31 May, 30 August, 27 December and 28 December. Scotland and Northern Ireland have different days, which are marked in the list.'],
+    ['Can I use it as a content calendar?', 'Yes. The spreadsheet has an empty column for your post beside each date. Delete the rows you don’t need and add your own dates, such as offers, holidays and quiet weeks.'],
     ['Can I share this calendar?', 'Yes. Print it, share the file with your team or link to this page.'],
   ])}`,
   };
@@ -471,6 +473,7 @@ function schedulePage(esc, { accountsPath, access, compared }) {
   </section>
 
   ${faq(esc, [
+    ['Can I schedule Instagram posts from Facebook?', 'Yes, with Meta Business Suite. Connect your Instagram business or creator account to your Facebook Page, choose Create post, tick Instagram under Post to, and pick a date and time.'],
     ['Can I schedule posts on a personal Facebook profile?', 'Not with Meta Business Suite, which works with Pages. The Facebook app can offer scheduling if you’ve turned on professional mode for your profile. For a business, use a Page.'],
     ['Can I schedule Instagram Stories?', 'Yes, in Meta Business Suite with a business or creator account connected to your Page. The free scheduler in the Instagram app covers posts and reels.'],
     ['Why can’t I see the schedule option on Instagram?', 'Check that your account is public and the app is up to date. Some posts can’t be scheduled in the app, such as posts shared with a collaborator or marked as a paid partnership.'],

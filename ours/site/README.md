@@ -277,13 +277,19 @@ no build step:
 
 Guides aimed at searches UK owners make before they look for a tool
 (picked from OpenSEO data and live Google results, 21/12 and 24/12/2026). Words
-live in `pages/basics.mjs` (the first three), `howtos.mjs`, `facebook.mjs` and
-`reviews.mjs` beside it.
+live in `pages/basics.mjs` (the first three), `howtos.mjs`, `facebook.mjs`,
+`reviews.mjs` and `awareness.mjs` beside it.
 
 - **UK social media calendar** (`/guides/uk-social-media-calendar/`): the same
   list of dates feeds the page, the `.ics` calendar file and the `.csv`
   spreadsheet. The address has no year in it, so keep it and replace the dates
   each autumn. Check every date against the sources linked on the page.
+- **UK awareness days** (`/guides/uk-awareness-days/`, words in
+  `pages/awareness.mjs`): one list feeds the page and its two files, the same way.
+  A date goes in only when its organiser gives it, and its name links to that
+  page. Lists on other sites are often wrong. Days with no 2027 date yet are in
+  `waiting`: look again in February and June, and move them up. Replace the
+  whole list each autumn.
 - **How to schedule Facebook and Instagram posts**: Meta's own free tools,
   then where Kanosena fits. Meta changes its menus and limits often, so check
   the steps every few months.
@@ -314,7 +320,7 @@ live in `pages/basics.mjs` (the first three), `howtos.mjs`, `facebook.mjs` and
   picture in the browser and never uploads it. Meta publishes figures for
   adverts only.
 
-Update `BASICS_CHECKED`, `SCHEDULE_CHECKED`, `TIMES_CHECKED`, `HOWTOS_CHECKED`, `FACEBOOK_CHECKED` or `REVIEWS_CHECKED`, and `lastModified()`, when the
+Update `BASICS_CHECKED`, `SCHEDULE_CHECKED`, `TIMES_CHECKED`, `HOWTOS_CHECKED`, `FACEBOOK_CHECKED`, `REVIEWS_CHECKED` or `AWARENESS_CHECKED`, and `lastModified()`, when the
 facts are checked again.
 
 Four comparison guides sit beside them (words in `pages/compare.mjs`): free

@@ -1,0 +1,858 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Kanosena//UK social media calendar 2027//EN
+X-WR-CALNAME:UK awareness days 2027
+BEGIN:VEVENT
+UID:20270101-dry-january@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270201
+SUMMARY:Dry January
+DESCRIPTION:Pubs and cafés: show your best alcohol-free drink and what it 
+ costs.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270101-veganuary@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270201
+SUMMARY:Veganuary
+DESCRIPTION:Post one vegan dish or product you already sell\, with a photo.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270104-world-braille-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270104
+DTEND;VALUE=DATE:20270105
+SUMMARY:World Braille Day
+DESCRIPTION:Got braille or large-print menus\, labels or signs? Show people
+  where to ask.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270118-cervical-cancer-prevention-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270118
+DTEND;VALUE=DATE:20270125
+SUMMARY:Cervical Cancer Prevention Week
+DESCRIPTION:Share the charity’s own post\, and tell your team they can ta
+ ke time out for a screening.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270127-holocaust-memorial-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270127
+DTEND;VALUE=DATE:20270128
+SUMMARY:Holocaust Memorial Day
+DESCRIPTION:If you post\, share a local event or the Trust’s own words. P
+ ause anything else due that day.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270129-big-garden-birdwatch@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270129
+DTEND;VALUE=DATE:20270201
+SUMMARY:Big Garden Birdwatch
+DESCRIPTION:Gardeners\, garden centres and holiday lets: show the birds tha
+ t visit you.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270201-lgbt-history-month@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270201
+DTEND;VALUE=DATE:20270301
+SUMMARY:LGBT+ History Month
+DESCRIPTION:Bookshops\, venues and museums: share an event or a reading lis
+ t. This is the UK’s month\, and Pride Month is in June.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270201-children-s-mental-health-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270201
+DTEND;VALUE=DATE:20270208
+SUMMARY:Children’s Mental Health Week
+DESCRIPTION:Nurseries\, tutors and clubs: one thing you do to help children
+  feel settled.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270204-world-cancer-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270204
+DTEND;VALUE=DATE:20270205
+SUMMARY:World Cancer Day
+DESCRIPTION:Raising money for a cancer charity? Say who for\, why you chose
+  it and how to give.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270208-national-apprenticeship-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270208
+DTEND;VALUE=DATE:20270215
+SUMMARY:National Apprenticeship Week (England)
+DESCRIPTION:Introduce your apprentice\, with their say-so\, or post the pla
+ ce you’re looking to fill.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270209-safer-internet-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270209
+DTEND;VALUE=DATE:20270210
+SUMMARY:Safer Internet Day
+DESCRIPTION:Tell customers how you’ll never contact them\, such as asking
+  for bank details by text.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270220-real-bread-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270220
+DTEND;VALUE=DATE:20270301
+SUMMARY:Real Bread Week
+DESCRIPTION:Bakers and cafés: film a loaf from dough to slice.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270225-time-to-talk-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270225
+DTEND;VALUE=DATE:20270226
+SUMMARY:Time to Talk Day
+DESCRIPTION:Barbers\, salons and cafés: put the kettle on\, and point peop
+ le to Mind for support.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270301-scottish-apprenticeship-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270301
+DTEND;VALUE=DATE:20270306
+SUMMARY:Scottish Apprenticeship Week (Scotland)
+DESCRIPTION:Ask your apprentice what they’ve learned since they started\,
+  and post the answer.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270301-national-careers-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270301
+DTEND;VALUE=DATE:20270307
+SUMMARY:National Careers Week
+DESCRIPTION:Show a normal day in your trade and how you got into it.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270301-british-pie-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270301
+DTEND;VALUE=DATE:20270308
+SUMMARY:British Pie Week
+DESCRIPTION:Pubs and butchers: let followers vote on a filling\, then put i
+ t on.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270304-world-book-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270304
+DTEND;VALUE=DATE:20270305
+SUMMARY:World Book Day
+DESCRIPTION:Bookshops\, cafés and nurseries: the book your team loved as c
+ hildren.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270305-british-science-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270305
+DTEND;VALUE=DATE:20270315
+SUMMARY:British Science Week
+DESCRIPTION:Explain the science in your work\, from why dough rises to how 
+ a boiler heats a room.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270308-international-women-s-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270308
+DTEND;VALUE=DATE:20270309
+SUMMARY:International Women’s Day
+DESCRIPTION:Tell the story of a woman in your business\, in her own words a
+ nd with her agreement.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270310-no-smoking-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270310
+DTEND;VALUE=DATE:20270311
+SUMMARY:No Smoking Day
+DESCRIPTION:Pharmacies\, dentists and gyms: say what help you offer and whe
+ re the free NHS help is.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270312-english-tourism-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270312
+DTEND;VALUE=DATE:20270322
+SUMMARY:English Tourism Week (England)
+DESCRIPTION:B&Bs and attractions: three places near you that visitors miss.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270312-great-british-spring-clean@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270312
+DTEND;VALUE=DATE:20270329
+SUMMARY:Great British Spring Clean
+DESCRIPTION:Do half an hour on your own street and post the before and afte
+ r.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270315-neurodiversity-celebration-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270315
+DTEND;VALUE=DATE:20270320
+SUMMARY:Neurodiversity Celebration Week
+DESCRIPTION:Say what makes a visit easier: quiet times\, booking by message
+  or a photo of the way in.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270319-red-nose-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270319
+DTEND;VALUE=DATE:20270320
+SUMMARY:Red Nose Day
+DESCRIPTION:Post what your team is doing and the total you raise.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270320-earth-hour@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270320
+DTEND;VALUE=DATE:20270321
+SUMMARY:Earth Hour
+DESCRIPTION:Restaurants and pubs: an hour by candlelight. Check the start t
+ ime with WWF.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270320-international-day-of-happiness@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270320
+DTEND;VALUE=DATE:20270321
+SUMMARY:International Day of Happiness
+DESCRIPTION:Ask followers for one small thing that made their week.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270321-world-down-syndrome-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270321
+DTEND;VALUE=DATE:20270322
+SUMMARY:World Down Syndrome Day
+DESCRIPTION:Share a post from a Down’s syndrome charity\, or a colleague
+ ’s story if they’d like it told.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270322-world-water-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270322
+DTEND;VALUE=DATE:20270323
+SUMMARY:World Water Day
+DESCRIPTION:Plumbers and gardeners: one way to waste less water at home.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270401-stress-awareness-month@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270401
+DTEND;VALUE=DATE:20270501
+SUMMARY:Stress Awareness Month
+DESCRIPTION:Therapists\, studios and salons: one calm thing people can try 
+ at home\, without promising it will cure anything.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270402-world-autism-awareness-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270402
+DTEND;VALUE=DATE:20270403
+SUMMARY:World Autism Awareness Day
+DESCRIPTION:Tell people about your quieter hours\, or start some and ask au
+ tistic customers what would help.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270407-world-health-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270407
+DTEND;VALUE=DATE:20270408
+SUMMARY:World Health Day
+DESCRIPTION:Clinics and gyms: answer the question you’re asked most.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270422-earth-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270422
+DTEND;VALUE=DATE:20270423
+SUMMARY:Earth Day
+DESCRIPTION:Post one real change\, with its limits. “We’ve stopped usin
+ g plastic lids” beats “we’re green”.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270428-world-day-for-safety-and-health-at-work@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270428
+DTEND;VALUE=DATE:20270429
+SUMMARY:World Day for Safety and Health at Work
+DESCRIPTION:Trades: show the safety step customers never see.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270501-national-walking-month@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270501
+DTEND;VALUE=DATE:20270601
+SUMMARY:National Walking Month
+DESCRIPTION:Post a short walk that starts or ends at your door. Walk to Sch
+ ool Week is 17 to 21 May.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270503-deaf-awareness-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270503
+DTEND;VALUE=DATE:20270510
+SUMMARY:Deaf Awareness Week
+DESCRIPTION:Say how to reach you without a phone call\, and add captions to
+  your videos from now on.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270510-mental-health-awareness-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270510
+DTEND;VALUE=DATE:20270517
+SUMMARY:Mental Health Awareness Week
+DESCRIPTION:Share what you do for your own team. Leave advice to the charit
+ ies and link to theirs.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270510-sun-awareness-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270510
+DTEND;VALUE=DATE:20270511
+SUMMARY:Sun Awareness Week
+DESCRIPTION:Salons\, gardeners and nurseries: how you look after skin when 
+ you’re outdoors.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270517-learning-at-work-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270517
+DTEND;VALUE=DATE:20270524
+SUMMARY:Learning at Work Week
+DESCRIPTION:Show a course or a skill someone on your team has just picked u
+ p.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270520-world-bee-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270520
+DTEND;VALUE=DATE:20270521
+SUMMARY:World Bee Day
+DESCRIPTION:Florists and gardeners: five plants that bees like and when to 
+ put them in.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270521-international-tea-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270521
+DTEND;VALUE=DATE:20270522
+SUMMARY:International Tea Day
+DESCRIPTION:Cafés: ask the question that starts arguments. Milk first or l
+ ast?
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270601-pride-month@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270601
+DTEND;VALUE=DATE:20270701
+SUMMARY:Pride Month
+DESCRIPTION:Say what you do all year\, or support a local Pride. A rainbow 
+ logo alone won’t mean much.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270603-world-bicycle-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270603
+DTEND;VALUE=DATE:20270604
+SUMMARY:World Bicycle Day
+DESCRIPTION:Show where customers can lock a bike\, and offer to fill a wate
+ r bottle.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270604-the-big-lunch@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270604
+DTEND;VALUE=DATE:20270608
+SUMMARY:The Big Lunch
+DESCRIPTION:Bakers\, butchers and shops: a street party order list\, with t
+ he last day to order.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270605-world-environment-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270605
+DTEND;VALUE=DATE:20270606
+SUMMARY:World Environment Day
+DESCRIPTION:Repairers and refill shops: something you saved from the bin th
+ is week.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270607-volunteers-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270607
+DTEND;VALUE=DATE:20270614
+SUMMARY:Volunteers’ Week
+DESCRIPTION:Thank a local volunteer or group by name\, once they’ve agree
+ d.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270607-carers-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270607
+DTEND;VALUE=DATE:20270614
+SUMMARY:Carers Week
+DESCRIPTION:Care homes\, pharmacies and cafés: say what makes things easie
+ r for people who look after someone.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270607-bike-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270607
+DTEND;VALUE=DATE:20270614
+SUMMARY:Bike Week
+DESCRIPTION:Your favourite ride near the shop\, with a map and a place to s
+ top.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270612-independent-bookshop-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270612
+DTEND;VALUE=DATE:20270620
+SUMMARY:Independent Bookshop Week
+DESCRIPTION:Not a bookshop? Tag the one near you and say what you bought th
+ ere.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270614-world-blood-donor-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270614
+DTEND;VALUE=DATE:20270615
+SUMMARY:World Blood Donor Day
+DESCRIPTION:Give blood as a team and post where the next local session is.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270621-international-day-of-yoga@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270621
+DTEND;VALUE=DATE:20270622
+SUMMARY:International Day of Yoga
+DESCRIPTION:Studios: one short stretch for people who sit all day.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270622-windrush-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270622
+DTEND;VALUE=DATE:20270623
+SUMMARY:Windrush Day
+DESCRIPTION:Share a local event\, or a family story if it’s yours or you
+ ’ve been asked to tell it.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270626-armed-forces-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270626
+DTEND;VALUE=DATE:20270627
+SUMMARY:Armed Forces Day
+DESCRIPTION:If you give a forces discount\, say who can use it and what to 
+ bring.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270627-small-and-medium-sized-enterprises-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270627
+DTEND;VALUE=DATE:20270628
+SUMMARY:Small and Medium-sized Enterprises Day
+DESCRIPTION:That’s you. Say how long you’ve been going and what you’r
+ e proud of.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270701-plastic-free-july@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270701
+DTEND;VALUE=DATE:20270801
+SUMMARY:Plastic Free July
+DESCRIPTION:Drop one piece of plastic for the month and tell people how it
+ ’s going.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270701-south-asian-heritage-month@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270701
+DTEND;VALUE=DATE:20270801
+SUMMARY:South Asian Heritage Month
+DESCRIPTION:If it’s your heritage\, share a recipe\, a photo or a family 
+ story. If not\, point to someone who is.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270701-cycle-to-work-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270701
+DTEND;VALUE=DATE:20270702
+SUMMARY:Cycle to Work Day
+DESCRIPTION:Get a photo of whoever rode in. Cafés: a reason for cyclists t
+ o stop on the way.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270730-international-day-of-friendship@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270730
+DTEND;VALUE=DATE:20270731
+SUMMARY:International Day of Friendship
+DESCRIPTION:Salons\, pubs and restaurants: ask people to tag the friend the
+ y’d bring.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270812-international-youth-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270812
+DTEND;VALUE=DATE:20270813
+SUMMARY:International Youth Day
+DESCRIPTION:Show a young person who works with you and what they’re good 
+ at. It’s also A level results day.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270819-world-photography-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270819
+DTEND;VALUE=DATE:20270820
+SUMMARY:World Photography Day
+DESCRIPTION:Photographers: your favourite picture of the year and how you t
+ ook it. Everyone else: the best photo a customer has sent\, with their per
+ mission.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270826-national-dog-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270826
+DTEND;VALUE=DATE:20270827
+SUMMARY:National Dog Day
+DESCRIPTION:Your dog\, or your customers’ dogs. Say whether dogs are welc
+ ome inside.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270901-organic-september@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270901
+DTEND;VALUE=DATE:20271001
+SUMMARY:Organic September
+DESCRIPTION:Name your organic lines and who grows them. Only call food orga
+ nic if it’s certified.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270905-international-day-of-charity@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270905
+DTEND;VALUE=DATE:20270906
+SUMMARY:International Day of Charity
+DESCRIPTION:Introduce the charity you support and what it did with last yea
+ r’s money.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270910-world-suicide-prevention-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270910
+DTEND;VALUE=DATE:20270911
+SUMMARY:World Suicide Prevention Day
+DESCRIPTION:If you post\, keep it to where people can get help. Samaritans 
+ are free to call on 116 123\, day or night.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270910-heritage-open-days@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270910
+DTEND;VALUE=DATE:20270920
+SUMMARY:Heritage Open Days (England)
+DESCRIPTION:Old building? Open a door that’s normally shut\, or post how 
+ it looked years ago.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270913-gas-safety-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270913
+DTEND;VALUE=DATE:20270920
+SUMMARY:Gas Safety Week
+DESCRIPTION:Gas engineers: show your Gas Safe card and how to check anyone
+ ’s number.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270920-world-cleanup-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270920
+DTEND;VALUE=DATE:20270921
+SUMMARY:World Cleanup Day
+DESCRIPTION:Pick a spot near you\, set a time and invite people along.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270923-international-day-of-sign-languages@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270923
+DTEND;VALUE=DATE:20270924
+SUMMARY:International Day of Sign Languages
+DESCRIPTION:Learn to sign hello and thank you from a deaf person or a deaf-
+ led charity\, and film it.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270924-macmillan-coffee-morning@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270924
+DTEND;VALUE=DATE:20270925
+SUMMARY:Macmillan Coffee Morning
+DESCRIPTION:Post the time and place a week before\, the cakes on the day an
+ d the total afterwards.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20270927-world-tourism-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270927
+DTEND;VALUE=DATE:20270928
+SUMMARY:World Tourism Day
+DESCRIPTION:Holiday lets and attractions: why autumn is a good time to visi
+ t.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271001-black-history-month@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271101
+SUMMARY:Black History Month
+DESCRIPTION:It’s 40 years since the first one in Britain. Share a local e
+ vent\, a Black-owned business or history from your area.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271001-breast-cancer-awareness-month@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271101
+SUMMARY:Breast Cancer Awareness Month
+DESCRIPTION:Selling something pink? Say which charity gets the money and ex
+ actly how much.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271001-international-coffee-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271002
+SUMMARY:International Coffee Day
+DESCRIPTION:Cafés: the coffee your team drinks\, and why.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271001-international-day-of-older-persons@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271002
+SUMMARY:International Day of Older Persons
+DESCRIPTION:Ask a long-standing customer what the street used to look like.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271004-national-curry-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271004
+DTEND;VALUE=DATE:20271011
+SUMMARY:National Curry Week
+DESCRIPTION:Restaurants and pubs: one dish\, how it’s made and when to bo
+ ok.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271005-world-teachers-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271005
+DTEND;VALUE=DATE:20271006
+SUMMARY:World Teachers’ Day
+DESCRIPTION:Ask followers to name the teacher they still remember.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271010-world-mental-health-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271010
+DTEND;VALUE=DATE:20271011
+SUMMARY:World Mental Health Day
+DESCRIPTION:Say what you do for your team. Skip the discount code.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271016-world-food-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271016
+DTEND;VALUE=DATE:20271017
+SUMMARY:World Food Day
+DESCRIPTION:Where your leftovers go\, or how to use up what you sell.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271018-world-menopause-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271018
+DTEND;VALUE=DATE:20271019
+SUMMARY:World Menopause Day
+DESCRIPTION:Employers\, gyms and clinics: what support you offer\, in plain
+  words.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271101-movember@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271101
+DTEND;VALUE=DATE:20271201
+SUMMARY:Movember
+DESCRIPTION:Barbers: free moustache tidy-ups for people taking part. Post t
+ he team’s progress every week.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271113-world-kindness-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271113
+DTEND;VALUE=DATE:20271114
+SUMMARY:World Kindness Day
+DESCRIPTION:Thank a customer or neighbour who did something kind this year.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271114-world-diabetes-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271114
+DTEND;VALUE=DATE:20271115
+SUMMARY:World Diabetes Day
+DESCRIPTION:It’s the same day as Remembrance Sunday\, so opticians and ph
+ armacies may want to post on the Monday.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271119-international-men-s-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271119
+DTEND;VALUE=DATE:20271120
+SUMMARY:International Men’s Day
+DESCRIPTION:Barbers\, gyms and trades: a chat about looking after yourself\
+ , with a link to a men’s health charity.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271130-givingtuesday@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271130
+DTEND;VALUE=DATE:20271201
+SUMMARY:GivingTuesday
+DESCRIPTION:The Tuesday after Black Friday. Give time\, stock or money\, an
+ d say what you gave.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271201-world-aids-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271201
+DTEND;VALUE=DATE:20271202
+SUMMARY:World AIDS Day
+DESCRIPTION:Share a charity’s post\, or say where your team is wearing re
+ d ribbons and why.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271203-international-day-of-persons-with-disabilities@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271203
+DTEND;VALUE=DATE:20271204
+SUMMARY:International Day of Persons with Disabilities
+DESCRIPTION:Post the facts people need before a visit: steps\, door widths\
+ , parking and toilets.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271204-small-business-saturday@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271204
+DTEND;VALUE=DATE:20271205
+SUMMARY:Small Business Saturday
+DESCRIPTION:The one made for you. Introduce the people behind the counter a
+ nd ask regulars to bring a friend.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:20271205-international-volunteer-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271205
+DTEND;VALUE=DATE:20271206
+SUMMARY:International Volunteer Day
+DESCRIPTION:Which local group needs hands or donations before Christmas? Te
+ ll people.
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR

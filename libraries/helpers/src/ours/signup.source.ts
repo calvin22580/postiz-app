@@ -40,6 +40,7 @@ export const SIGNUP_SOURCES = [
   'guide-google-review-link',
   'guide-reply-to-google-reviews',
   'guide-facebook-and-instagram-qr-codes',
+  'guide-uk-awareness-days',
   'guide-ai-social-media-tools-uk',
   'guide-free-social-media-schedulers',
   'guide-hootsuite-and-buffer-alternatives',

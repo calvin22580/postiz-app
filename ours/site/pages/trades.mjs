@@ -170,9 +170,9 @@ export const trades = [
     related: ['electricians', 'builders'],
     name: 'Plumbers, electricians and other trades',
     short: 'Finished jobs, seasonal reminders and the rules on logos and reviews.',
-    title: 'Social media for tradespeople: what to post | Kanosena',
+    title: 'Social media for tradesmen and tradespeople: posts to copy',
     description:
-      'Plan social posts around jobs and seasonal reminders. A sample calendar and advertising rules for UK plumbers, electricians, builders and roofers.',
+      'Six social media posts for UK plumbers, builders and other trades to copy and fill in, with when to post them and the rules on logos and reviews.',
     h1Html: '<span class="hl">Social media</span> for plumbers, electricians and builders',
     lede:
       'A winter service reminder can go in the calendar before the first cold spell. See how to fit practical tips and examples of finished jobs around it.',
@@ -189,9 +189,12 @@ export const trades = [
       ['January and February', 'Cold snaps bring frozen pipes and boiler breakdowns. Practical tips earn trust.'],
       ['March to May', 'Spring is when people plan extensions, gardens, decorating and outdoor work.'],
       ['June to August', 'Good weather for roofing and exterior work, and for getting quotes in before autumn.'],
-      ['September', 'Gas Safety Week runs each September: a good moment for safety reminders if you are Gas Safe registered.'],
+      ['13 to 19 September', 'Gas Safety Week: a good moment for safety reminders if you are Gas Safe registered.'],
       ['October and November', 'Boiler services before winter, gutter checks, and bleeding radiators when the heating goes on.'],
       ['December', 'Christmas hours, emergency cover, and when you are back after the holidays.'],
+    ],
+    yearSrc: [
+      ['Gas Safety Week (Gas Safe Register)', 'https://www.gassaferegister.co.uk/gassafetyweek/'],
     ],
     rules: [
       {
@@ -224,6 +227,7 @@ export const trades = [
       ],
     },
     faq: [
+      ['Which social media is best for tradesmen?', 'Start with a Facebook Page, where local homeowners can check your number, area and reviews. Add Instagram if your work looks good in photos. Two posts a week is plenty.'],
       ['Can I plan posts between jobs?', 'Yes. Write up a job while the details are fresh, then choose a time when you can take enquiries.'],
       ['Should I include a trade badge?', 'Check your registration is current and covers the work shown before using a scheme logo.'],
       ['Can I post to my business Facebook Page?', 'Yes. In Calendar, connect your Page under Add Channel, then select it when you create a post.'],
