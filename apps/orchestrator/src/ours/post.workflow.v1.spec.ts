@@ -111,6 +111,8 @@ let platform: any;
 let activities: PostActivity;
 let workflow: typeof oursPostWorkflowV1 | typeof oursPostWorkflowV2;
 
+// A repeat asks for its post as V2 does. V1 hands a new date over, which is
+// tested on its own below, and only finishes one it had begun itself.
 const run = async (args: Partial<Parameters<typeof oursPostWorkflowV1>[0]> = {}) => {
   activity.info = {
     workflowExecution: { workflowId: args.dueAt ? 'post_root_' + Date.now() : 'post_root', runId: 'run' }, workflowType: args.dueAt ? POST_WORKFLOW : workflow.name,
@@ -937,6 +939,26 @@ describe('a repeating post and the clocks', () => {
       await waits(due + 6 * HOUR, () => at(due + 6 * HOUR, () => { vi.setSystemTime(due + 6 * HOUR + MINUTE); flow.poke(); }));
     });
 
+    it.each([
+      ['its date was read', 'getPostsList'],
+      ['it was read to be sent', 'postSocialPending'],
+    ])('goes out at the new time when they move it just after %s', async (_, before) => {
+      const { call } = flow;
+      let moved = false;
+      flow.call = async (name: string, args: any[], options: any) => {
+        if (name === before && !moved) {
+          moved = true;
+          root.publishDate = new Date(due + 6 * HOUR);
+        }
+        return call(name, args, options);
+      };
+      Object.assign(root, { publishDate: new Date(due - 7 * DAY), intervalInDays: 7, state: 'PUBLISHED' });
+      vi.setSystemTime(due);
+      await run({ dueAt: due });
+      expect(sent).toEqual([{ at: due + 6 * HOUR, what: 'post' }]);
+      expect(notices.map(({ type }) => type)).toEqual(['success']);
+    });
+
     it('is never early when its date could not be read for a day', async () => {
       const { call } = flow;
       let asked = 0;
@@ -1042,6 +1064,18 @@ describe('a repeating post and the clocks', () => {
       await run(options.args[0]);
       expect(sent).toEqual([{ at: due + sentLate, what: 'post' }]);
       expect(next().dueAt - due).toBe(DAY);
+    });
+
+    it('moves to V2 after a date that failed too', async () => {
+      const due = at9('2027-01-06');
+      begin(at9('2027-01-02'), 1);
+      root.state = 'ERROR';
+      await old(due);
+      expect(sent).toEqual([]);
+      expect(flow.start.mock.calls[0]).toMatchObject([POST_WORKFLOW, { args: [{ dueAt: due }] }]);
+      await run(flow.start.mock.calls[0][1].args[0]);
+      expect(sent).toEqual([{ at: due, what: 'post' }]);
+      expect(root.state).toBe('PUBLISHED');
     });
 
     it('is asked for once when the answer to the first time was lost', async () => {

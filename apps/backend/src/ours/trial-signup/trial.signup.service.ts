@@ -302,6 +302,8 @@ export class TrialSignupService {
       clearTimeout(timer);
     }
     await pause(wait);
+    // An earlier code may have been used meanwhile: an account gets no code.
+    if (await this.hasAccount(email)) return true;
     return this.deliver(email, code, later);
   }
 

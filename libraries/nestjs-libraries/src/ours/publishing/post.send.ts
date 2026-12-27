@@ -68,7 +68,9 @@ export class PostSend {
   constructor(
     private db: SendStore, private subject: Subject, private provider: Provider,
     // the provider doesn't say which request publishes
-    private atDispatch: boolean
+    private atDispatch: boolean,
+    // the date it had when the workflow decided that it is due
+    private savedDate?: Date
   ) {
     this.identifier = provider.identifier;
   }
@@ -167,7 +169,11 @@ export class PostSend {
     const row = rows.find(({ id }) => id === postId);
     // its comments follow a post that is already out
     if (!root || !row || postId !== rootId) return root && row;
-    const wanted = root.state !== 'DRAFT' && !movedLater(root) &&
+    // A repeat that went out before isn't QUEUE, and keeps its first date. The
+    // owner moved it since: the workflow works out when it is due now.
+    const moved = root.state !== 'QUEUE' && (root.intervalInDays ?? 0) > 0 &&
+      !!this.savedDate && +new Date(this.savedDate) !== +new Date(root.publishDate);
+    const wanted = root.state !== 'DRAFT' && !movedLater(root) && !moved &&
       !(root.state === 'PUBLISHED' && !((root.intervalInDays ?? 0) > 0)) &&
       (!postGroup || root.group === postGroup);
     return wanted ? root : undefined;
@@ -257,7 +263,7 @@ const noted = <R extends { status?: string; postId?: string; note?: string }>(id
 // publishes (send.rules.ts), any other when it is called (dispatching).
 export async function sendOnce<T extends Outcome>(
   db: SendStore, provider: Provider, organizationId: string,
-  step: 'post' | 'prepare' | 'comment' | 'finish', post: Pick<Post, 'id' | 'group'> | undefined, run: () => Promise<T>
+  step: 'post' | 'prepare' | 'comment' | 'finish', post: (Pick<Post, 'id' | 'group'> & { publishDate?: Date }) | undefined, run: () => Promise<T>
 ): Promise<T> {
   const context = Context.current();
   const { workflowExecution: { workflowId, runId }, workflowType } = context.info;
@@ -273,7 +279,9 @@ export async function sendOnce<T extends Outcome>(
   if (!rootId) throw report(new PostWithdrawn(identifier));
   const send = new PostSend(
     db, { organizationId, rootId, postId: post?.id ?? rootId, workflowId, runId, postGroup: post?.group },
-    provider, !sending && step !== 'prepare'
+    provider, !sending && step !== 'prepare',
+    // the frozen workflows would fail the post instead of reading its date again
+    patient ? root?.publishDate : undefined
   );
   try {
     const published = await send.begin(step === 'finish');

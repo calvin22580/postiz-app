@@ -117,6 +117,10 @@ const read = (err: unknown) => {
 
 const poke = defineSignal('poke');
 
+// The date and interval as the calendar has them, to see whether the owner changed them.
+const savedDates = (post: { publishDate: Date; savedDate?: Date; intervalInDays?: number | null }) =>
+  `${+new Date(post.savedDate ?? post.publishDate)}/${post.intervalInDays || 0}`;
+
 export async function oursPostWorkflowV2({
   taskQueue,
   postId,
@@ -222,7 +226,7 @@ export async function oursPostWorkflowV2({
         // A repeating post with an old first date is read with its next date
         // as soon as this one has passed (atNextRepeat). Stay with this one
         // unless the owner saved another.
-        const saved = `${+new Date(post.savedDate ?? post.publishDate)}/${post.intervalInDays || 0}`;
+        const saved = savedDates(post);
         if (!ready || saved !== savedAs) due = +new Date(post.publishDate);
         savedAs = saved;
         const wait = due - Date.now();
@@ -231,8 +235,13 @@ export async function oursPostWorkflowV2({
 
       thread = post ? await getPostsList(organizationId, postId) : [];
       const [root] = thread;
-      // saved again just now
-      if (root && repeat) return root.state !== 'QUEUE';
+      if (root && repeat) {
+        // saved again just now
+        if (root.state === 'QUEUE') return false;
+        // moved since `due` was read
+        if (post && savedDates(root) !== savedDates(post)) continue;
+        return true;
+      }
       if (root) {
         if (!root.intervalInDays || Date.now() - due <= LATE_MS) {
           ready = true;
