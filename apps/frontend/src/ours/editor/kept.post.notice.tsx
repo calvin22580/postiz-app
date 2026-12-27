@@ -2,14 +2,17 @@
 // OURS (2026-12-27): offers back the new post that was being written when the
 // page went away (kept.post.ts), at the top of the calendar.
 import { FC, useEffect, useState } from 'react';
+import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
 import { ReconnectBanner } from '@gitroom/frontend/components/launches/reconnect.suggested';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
+import { fromUtc, newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
-import { dropKeptPost, KeptPost, keptPost, putBack } from '@gitroom/frontend/ours/editor/kept.post';
+import { dropKeptPost, KeptPost, keptPosts, putBack } from '@gitroom/frontend/ours/editor/kept.post';
 
 const button =
   'inline-flex min-h-[36px] items-center justify-center rounded-[8px] px-[12px] py-[6px] text-[13px] font-[500] mobile:min-h-[44px] mobile:flex-1';
@@ -20,26 +23,35 @@ const firstWords = ({ global, internal }: KeptPost) =>
     .map(({ content }) => stripHtmlValidation('normal', content || '', false, true).replace(/\s+/g, ' ').trim())
     .find(Boolean);
 
-export const KeptPostNotice: FC = () => {
+const Kept: FC<{ kept: KeptPost; onGone: () => void }> = ({ kept, onGone }) => {
   const t = useT();
-  const user = useUser();
+  const fetch = useFetch();
   const modal = useModals();
+  const toaster = useToaster();
   const { integrations, reloadCalendarView } = useCalendar();
-  const [kept, setKept] = useState<KeptPost>();
-  // storage is the browser's, so not while the server draws the page
-  useEffect(() => setKept(keptPost(user)), [user?.id, user?.orgId]);
-  if (!kept || !integrations.length) {
-    return null;
-  }
-
+  const [busy, setBusy] = useState(false);
   const words = firstWords(kept);
+
   const drop = () => {
-    dropKeptPost();
-    setKept(undefined);
+    dropKeptPost(kept);
+    onGone();
   };
-  const open = () => {
+  const open = async () => {
+    if (busy) return;
+    let date = kept.date;
+    // its time has gone by, and scheduling a new post for then sends it at once
+    if (!fromUtc(date).isAfter(newDayjs())) {
+      setBusy(true);
+      const slot = await fetch('/posts/find-slot').then((res) => (res.ok ? res.json() : null)).catch(() => null);
+      setBusy(false);
+      if (!slot?.date) {
+        toaster.show('We couldn’t open the editor. Please try again.', 'warning');
+        return;
+      }
+      date = slot.date;
+    }
     drop();
-    const { date, selectedChannels } = putBack(kept);
+    putBack(kept);
     modal.openModal({
       id: 'add-edit-modal',
       closeOnClickOutside: false,
@@ -53,10 +65,10 @@ export const KeptPostNotice: FC = () => {
         <AddEditModal
           allIntegrations={integrations.map((p) => ({ ...p }))}
           integrations={integrations}
-          selectedChannels={selectedChannels}
+          selectedChannels={kept.channels}
           reopenModal={open}
           mutate={reloadCalendarView}
-          date={date}
+          date={fromUtc(date)}
         />
       ),
       size: '80%',
@@ -73,7 +85,7 @@ export const KeptPostNotice: FC = () => {
       }
     >
       <div className="flex gap-[8px]">
-        <button type="button" className={`${button} bg-btnPrimary text-white`} onClick={open}>
+        <button type="button" className={`${button} bg-btnPrimary text-white`} onClick={open} aria-disabled={busy}>
           {t('ours_kept_post_open', 'Carry on writing')}
         </button>
         <button type="button" className={`${button} border border-newTableBorder`} onClick={drop}>
@@ -81,5 +93,28 @@ export const KeptPostNotice: FC = () => {
         </button>
       </div>
     </ReconnectBanner>
+  );
+};
+
+export const KeptPostNotice: FC = () => {
+  const user = useUser();
+  const { integrations } = useCalendar();
+  const [posts, setPosts] = useState<KeptPost[]>([]);
+  // storage is the browser's, so not while the server draws the page
+  useEffect(() => setPosts(keptPosts(user)), [user?.id, user?.orgId]);
+  // the editor needs the channel list
+  if (!integrations.length) {
+    return null;
+  }
+  return (
+    <>
+      {posts.map((kept) => (
+        <Kept
+          key={kept.editor}
+          kept={kept}
+          onGone={() => setPosts((all) => all.filter(({ editor }) => editor !== kept.editor))}
+        />
+      ))}
+    </>
   );
 };

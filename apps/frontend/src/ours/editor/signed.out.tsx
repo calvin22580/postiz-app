@@ -2,8 +2,9 @@
 // OURS (2026-12-21): upstream's afterRequest (layout.context.tsx) sends any
 // 401 straight to sign-in, so a post being written in the editor vanished.
 // When the open editor holds text, say the owner was signed out and show the
-// text to copy first. Nothing is stored or sent: the text only goes on screen
-// and, when the owner asks, on the clipboard.
+// text to copy first. Nothing is sent: the text goes on screen and, when the
+// owner asks, on the clipboard. A new post is also kept in this tab until they
+// are back (kept.post.ts).
 import { ReactNode, useRef, useState } from 'react';
 import { Button } from '@gitroom/react/form/button';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';

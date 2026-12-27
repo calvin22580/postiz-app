@@ -3,13 +3,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
-import { dropKeptPost, keepWhenHidden, keptPost, putBack, setSending } from './kept.post';
+import { keepWhenHidden, keptPosts, putBack, setSent } from './kept.post';
 
 const helen = { id: 'u1', orgId: 'o1' };
 const york = { id: 'c1', name: 'Helens York' } as any;
 const leeds = { id: 'c2', name: 'Helens Leeds' } as any;
 const value = (content: string) => [{ id: 'v', delay: 0, content, media: [{ id: 'm', path: '/a.jpg' }] }];
 const store = useLaunchStore;
+const keptPost = (user?: typeof helen) => keptPosts(user)[0];
 
 const see = (state: 'visible' | 'hidden') => {
   vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
@@ -34,8 +35,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   stop();
-  setSending(false);
-  dropKeptPost();
+  sessionStorage.clear();
   vi.restoreAllMocks();
 });
 
@@ -50,45 +50,80 @@ describe('a new post being written', () => {
     expect(keptPost(undefined)).toBeUndefined();
   });
 
-  it('is dropped once the editor closes', () => {
+  it('is dropped on coming back to the open editor, and when it closes', () => {
     write();
     see('hidden');
     see('visible');
+    expect(keptPost(helen)).toBeUndefined();
+    see('hidden');
     stop();
     expect(keptPost(helen)).toBeUndefined();
   });
 
-  it('is not kept empty', () => {
-    see('hidden');
-    expect(keptPost(helen)).toBeUndefined();
-  });
-
-  it('is not offered back while it may be on its way out', () => {
+  it('is not kept once its words are deleted', () => {
     write();
     see('hidden');
-    setSending(true);
+    store.setState({ global: [], internal: [] });
     see('hidden');
     expect(keptPost(helen)).toBeUndefined();
   });
 
-  it('comes back with its text, photos, channels, time, repeat and tags', () => {
+  it('is not kept once any of it may have been sent, until that is ruled out', () => {
+    write();
+    setSent(true);
+    see('hidden');
+    expect(keptPost(helen)).toBeUndefined();
+    setSent(false);
+    see('hidden');
+    expect(keptPost(helen)).toBeDefined();
+  });
+
+  it('stays when another one is written and closed', () => {
+    write();
+    see('hidden');
+    // the page reloaded, and a second editor opened there
+    const [first] = keptPosts(helen);
+    vi.spyOn(Date, 'now').mockReturnValue(first.editor + 1);
+    const close = keepWhenHidden(helen, () => 'more');
+    store.setState({ global: value('<p>Another</p>') });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(keptPosts(helen)).toHaveLength(2);
+    close();
+    expect(keptPosts(helen).map(({ editor }) => editor)).toEqual([first.editor]);
+  });
+
+  it('comes back with its text, photos, repeat, tags and each channel’s own version', () => {
     write();
     see('hidden');
     const kept = keptPost(helen)!;
+    expect(kept.date).toBe('2027-01-04T09:00:00');
+    expect(kept.channels).toEqual(['c1', 'c2']);
     store.getState().reset();
-    const { date, selectedChannels } = putBack(kept);
-    expect(date.toISOString()).toBe('2027-01-04T09:00:00.000Z');
-    expect(selectedChannels).toEqual(['c1', 'c2']);
-    // as the editor starts, with Leeds no longer connected
-    store.getState().addOrRemoveSelectedIntegration(york, {});
+    putBack(kept);
+    // the order the editor starts in: the channel list, the blank value, the
+    // chosen channels
+    store.getState().setAllIntegrations([york, leeds]);
     store.getState().addGlobalValue(0, [{ id: 'blank', delay: 0, content: '', media: [] }]);
+    store.getState().addOrRemoveSelectedIntegration(york, {});
+    store.getState().addOrRemoveSelectedIntegration(leeds, {});
     const { global, internal, repeater, tags } = store.getState();
     expect(global).toEqual(value('<p>Half a post</p>'));
-    expect(internal).toEqual([]);
+    expect(internal).toEqual([{ integration: leeds, integrationValue: value('<p>For Leeds</p>') }]);
     expect(repeater).toBe(7);
     expect(tags).toEqual([{ label: 'Offers', value: 'Offers' }]);
     // only once: what is typed next stays
     store.getState().setGlobalValueText(0, '<p>More</p>');
     expect(store.getState().global[0].content).toBe('<p>More</p>');
+  });
+
+  it('comes back without the version of a channel no longer connected', () => {
+    write();
+    see('hidden');
+    const kept = keptPost(helen)!;
+    store.getState().reset();
+    putBack(kept);
+    store.getState().setAllIntegrations([york]);
+    store.getState().addGlobalValue(0, [{ id: 'blank', delay: 0, content: '', media: [] }]);
+    expect(store.getState().internal).toEqual([]);
   });
 });

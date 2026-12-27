@@ -1242,7 +1242,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             [
               'Browser session storage',
               'Keeps a new post you were still writing, so you can carry on if the page reloads',
-              'Until you save, close or delete the post, or close the tab',
+              'Until you save, close or delete the post, or your browser forgets the tab',
             ],
             [
               'Browser local storage',
