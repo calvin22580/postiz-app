@@ -1,5 +1,6 @@
 // OURS: what the look-through says about each post: when and where it goes,
 // what stands in its way, and whether its words are a repeat.
+import dayjs from 'dayjs';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { MAX_POST_CHARACTERS } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
@@ -122,7 +123,9 @@ export const look = (
     const checked = checkOf(row);
     const repeat = repeats.get(row.key) || '';
     const problems: string[] = [];
-    if (row.unread) problems.push(`We couldn’t read “${row.unread}”. Choose when this goes.`);
+    if (row.unread) {
+      problems.push(row.meant ? `${dayjs(row.meant).format('D MMMM [is a] dddd')}. Choose when this goes.` : `We couldn’t read “${row.unread}”. Choose when this goes.`);
+    }
     const gap = GAP.exec(row.text)?.[0];
     if (gap) problems.push(`Fill in “${gap}” first, or take it out.`);
     const long = row.text.length > MAX_POST_CHARACTERS;

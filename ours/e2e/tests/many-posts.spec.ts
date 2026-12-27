@@ -95,6 +95,25 @@ test.describe('switched on', () => {
     expect(await saved(overview.organizationId)).toHaveLength(0);
   });
 
+  test('days that don’t match their dates take the dates with one press', async ({ page }) => {
+    const { overview } = await signUpWithSandbox(page);
+    await page.goto('/many-posts');
+    const at = [9, 11].map((n) => new Date(Date.now() + n * 86400000));
+    const said = (d: Date, off = 0) =>
+      `${new Date(d.getTime() + off * 86400000).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' })} ${d.getUTCDate()} ${d.toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })}`;
+    await page.getByTestId('many-posts-paste').fill(`Week 1:\n${said(at[0], 1)} - 7:00am\nRoll out your mat.\n\n${said(at[1], 1)} - 12:00pm\nLegs up the wall.`);
+    await page.getByTestId('many-posts-look').click();
+    const list = page.getByTestId('many-posts-list').locator('> li');
+    await expect(list).toHaveCount(2);
+    await expect(list.nth(0).getByTestId('many-posts-meant')).toHaveText(`Use ${said(at[0])}`);
+    await page.getByTestId('many-posts-use-dates').click();
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('2 posts are scheduled');
+    const posts = await saved(overview.organizationId);
+    expect(posts.map((p) => p.date.slice(0, 10))).toEqual(at.map((d) => d.toISOString().slice(0, 10)));
+    expect(posts.map((p) => p.content).join()).not.toMatch(/Week|day/);
+  });
+
   test('a week from an assistant goes out on its own days, without the assistant’s own words', async ({ page }) => {
     const { overview } = await signUpWithSandbox(page);
     await page.goto('/many-posts');

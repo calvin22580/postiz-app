@@ -1691,8 +1691,8 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   lines are followed, headings, photo ideas and its talk are left out, and the
   screen names each line it left out. A list the owner typed keeps every word.
 - **When.** A post keeps its own date. The others take the calendar's next free
-  times from tomorrow, by the same rule as "next free time" there: every free
-  time, or a post a day, every other day or a week.
+  times from tomorrow, by the same rule as "next free time" there: a post a day
+  unless the owner chooses every free time, every other day or a week.
 - **Where.** Every usable channel unless the owner or the list says otherwise. A
   channel that takes only pictures is skipped for a post without one. Channels
   with questions of their own for each post (TikTok, YouTube) stay with the
@@ -1700,7 +1700,8 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
 - **Pictures.** Links are kept in the media library (through the same guarded
   fetch as the public API). File names are matched with photos added together.
 - **What waits for the owner.** Anything the calendar would refuse, a day that
-  has passed, that we can't read or that isn't the weekday given with it, a missing photo, a channel they don't have,
+  has passed, that we can't read or that isn't the weekday given with it
+  (one press takes the date), a missing photo, a channel they don't have,
   a gap such as "[your phone number]". The same words on the same channel (in the list, coming up, or out in the last 90 days) are left out
   unless they say "Post it anyway".
 - **Saving.** One post after another through the calendar's own `POST /posts`,
