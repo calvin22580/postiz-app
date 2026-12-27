@@ -45,6 +45,10 @@ it('has a complete static sample and limits new connections to supported account
   expect(names.sort()).toEqual([
     'Bluesky', 'Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Listmonk', 'Tumblr', 'WordPress',
   ]);
+  // Platforms still waiting for approval are named under the logos, never shown as open.
+  const coming = Array.from(home.querySelectorAll('.coming li'), (el) => el.textContent);
+  expect(coming).toEqual(['LinkedIn Pages', 'Google Business Profile', 'YouTube', 'TikTok', 'Pinterest', 'Threads']);
+  expect(home.querySelector('.coming :is(a, img)')).toBeNull();
   // OURS (2026-12-20): every platform the app shows outside the public list,
   // with those a review still limits last and labelled.
   expect(Array.from(accounts.querySelectorAll('#earlier summary span'), (el) => el.textContent))
@@ -65,7 +69,7 @@ it('offers optional guidance without implying access or scheduling from chat', (
   expect(page().querySelector('.faq a[href="/ai-assistants/"]')?.textContent).toContain('optional');
   const main = page('ai-assistants/').querySelector('main')!;
   expect(main.querySelector('a[href="https://app.kanosena.com/connect-claude"]')).toBeTruthy();
-  expect(main.textContent).toContain('Assistant access may be unavailable');
+  expect(main.textContent).toContain('Any Kanosena account can connect');
   expect(main.textContent).toContain('Saving a draft from chat won’t publish it');
   const first = main.querySelector('#first-request')!;
   expect(first.textContent).toContain('https://app.kanosena.com/api/connector');
