@@ -157,15 +157,32 @@ final class Notifier {
 
     nonisolated static let notSent = "photos-not-sent"
 
+    @ObservationIgnored private var saying: Task<Void, Never>?
+
     /// We said the photos would go by themselves, and they won't.
     func sayNotSent(_ batch: PhotoBatch) {
-        guard willHear else { return }
+        guard choices.failed else { return }
+        let time = BackgroundTime(), before = saying
+        saying = Task {
+            await before?.value
+            await say(batch)
+            time.end()
+        }
+    }
+
+    /// iOS stops the app as soon as we say that we are ready.
+    func finishSaying() async { await saying?.value }
+
+    private func say(_ batch: PhotoBatch) async {
+        // asked now: when iOS started the app by itself nobody has yet
+        permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+        guard allowed else { return }
         let notice = UNMutableNotificationContent()
         notice.title = String(localized: "Your photos weren’t sent")
         notice.body = String(localized: "Open Kanosena to see why.")
         notice.sound = .default
         notice.userInfo = ["type": Self.notSent, "organizationId": batch.business]
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.notSent, content: notice, trigger: nil))
+        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.notSent, content: notice, trigger: nil))
     }
 
     // MARK: Tapping one

@@ -254,6 +254,8 @@ final class PhotoDesk {
     /// Undone, but the calendar wouldn't let go of all of it.
     var stuck: [PhotoResult] { answers.keys.sorted().compactMap(result).filter { $0.still > 0 } }
     subscript(_ id: UUID) -> PhotoBatch? { batches.first { $0.id == id } }
+    /// The name the server knows it by. The app may have sent the one that is in the share sheet.
+    func sent(_ id: UUID) -> String? { led[id] ?? self[id].flatMap { $0.landed ? $0.press?.id : nil } }
     func batch(of answer: String) -> PhotoBatch? { batches.first { $0.landed && $0.press?.id == answer } }
 
     /// It was on the screen: Home needn't mention it any more.
@@ -305,12 +307,17 @@ final class PhotoDesk {
 
     private func add(_ batch: PhotoBatch) -> UUID {
         batches.append(batch)
+        startNew(batch)
+        return batch.id
+    }
+
+    /// On the phone first. While there is no room for it, it waits for "Try again".
+    private func startNew(_ batch: PhotoBatch) {
         do {
             try store.keep(batch)
             saved.insert(batch.id)
             start(batch.id)
         } catch { troubles[batch.id] = .full }
-        return batch.id
     }
 
     /// Changes what the owner can still change. After the button was pressed
@@ -396,7 +403,8 @@ final class PhotoDesk {
     enum Missing: Equatable { case setup, photos, about, channels, words }
 
     func missing(_ batch: PhotoBatch) -> Missing? {
-        if setup == nil { return .setup }
+        // what can be chosen is only known for the business that is open
+        if setup == nil || batch.business != owner?.business.id { return .setup }
         if !batch.isReady { return .photos }
         if let about = about(of: batch), about.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 { return .about }
         if channels(of: batch).isEmpty, batch.replaces == nil || batch.isChanged { return .channels }
@@ -426,14 +434,16 @@ final class PhotoDesk {
     func carryOn() {
         guard let owner else { return }
         let kept = store.all(person: owner.person)
-        // the share sheet may have added, sent or removed some
-        batches.removeAll { mine in work[mine.id] == nil && !kept.contains { $0.id == mine.id } }
+        // the share sheet may have added, sent or removed some. One that didn't fit on the phone is only here
+        batches.removeAll { mine in saved.contains(mine.id) && work[mine.id] == nil && !kept.contains { $0.id == mine.id } }
         for var batch in kept where work[batch.id] == nil {
             // the share sheet is still copying these
             if batch.isShared == true, batch.press == nil, !batch.isReady, now().timeIntervalSince(batch.made) < 600 { continue }
             saved.insert(batch.id)
             if batch.business.isEmpty {
                 batch.business = owner.business.id
+                // a yes was for the business it was given under, and never for another
+                batch.press = nil
                 do { try store.keep(batch) } catch { continue }
             }
             if let place = batches.firstIndex(where: { $0.id == batch.id }) { batches[place] = batch } else {
@@ -461,7 +471,7 @@ final class PhotoDesk {
 
     func tryAgain(_ id: UUID) {
         work.removeValue(forKey: id)?.cancel()
-        start(id)
+        if let batch = self[id], !saved.contains(id) { startNew(batch) } else { start(id) }
     }
 
     /// Anything the owner said yes to that isn't with the server.
@@ -539,7 +549,10 @@ final class PhotoDesk {
                 let name = "in-\(photo.id.uuidString.lowercased()).\(file.pathExtension)"
                 guard self[id]?.photos.contains(where: { $0.id == photo.id }) == true else { return try FileManager.default.removeItem(at: file) }
                 try store.take(file, as: name, for: id)
-                try write(photo.id, of: id) { $0.source = name }
+                do { try write(photo.id, of: id) { $0.source = name } } catch {
+                    store.drop(name, of: id)
+                    throw error
+                }
                 source = name
             }
             guard let source else { throw Problem.unreadable }
@@ -603,7 +616,7 @@ final class PhotoDesk {
             // someone has this id already: show it, or let the owner start again
             if let found = try await find(press.id, api) { return try land(batch.id, found) }
             if let first = batch.replaces?.batch, try await find(first, api) != nil {
-                return giveBack(batch, to: first, API.message(answer.data), api)
+                return try giveBack(batch, to: first, API.message(answer.data), api)
             }
             try refuse(batch.id, batch.replaces == nil ? String(localized: "These photos couldn’t be sent. Press the button to start again.") : String(localized: "These photos couldn’t be sent. They’re still on this phone."))
         case 401: try api.checked(answer)
@@ -624,12 +637,14 @@ final class PhotoDesk {
     }
 
     /// The post it was for isn't waiting any more and nothing was made: back
-    /// to the first batch, as it is now.
-    private func giveBack(_ batch: PhotoBatch, to first: String, _ words: String?, _ api: API) {
+    /// to the first batch, as it is now. While nobody is looking at that, the
+    /// reason and what they typed are kept until they do.
+    private func giveBack(_ batch: PhotoBatch, to first: String, _ words: String?, _ api: API) throws {
+        let why = words ?? String(localized: "That one isn’t waiting any more, so nothing new was made.")
+        guard isVisible, let owner, batch.business == owner.business.id else { return try refuse(batch.id, why) }
         let top = root(of: first)
         forget(batch.id)
-        guard let owner, batch.business == owner.business.id else { return }
-        remarks[top] = words ?? String(localized: "That one isn’t waiting any more, so nothing new was made.")
+        remarks[top] = why
         led[batch.id] = top
         if !news.contains(top) { news.insert(top, at: 0) }
         Task { await fetch(top, owner, api) }

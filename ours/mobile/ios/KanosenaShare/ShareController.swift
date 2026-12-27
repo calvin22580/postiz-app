@@ -86,24 +86,25 @@ struct ShareView: View {
         .onChange(of: isOver) { _, over in if over { close() } }
     }
 
-    private var isOver: Bool { if case .batch(let id) = step { desk[id] == nil && desk.led[id] == nil } else { false } }
+    private var isOver: Bool { if case .batch(let id) = step { desk[id] == nil && desk.sent(id) == nil } else { false } }
 
     private var isChoosing: Bool { if case .batch(let id) = step { desk[id]?.press == nil && desk[id] != nil } else { false } }
 
     private func after(_ id: UUID) -> some View {
         let batch = desk[id].flatMap { $0.landed ? nil : $0 }
         return PhotoWait(batch: batch, trouble: desk.troubles[id], willHear: desk.owner?.willHear == true, retry: { desk.tryAgain(id) }, isStopping: stopping, stop: { stop(id) }) {
-            if let words = desk.led[id].flatMap({ desk.remarks[$0] }) { Trouble(words: words) }
+            if let words = desk.sent(id).flatMap({ desk.remarks[$0] }) { Trouble(words: words) }
         }
     }
 
     private func stop(_ id: UUID) {
-        guard let sent = desk.led[id], !stopping else { return }
+        guard let sent = desk.sent(id), !stopping else { return }
         stopping = true
         Task {
             let problem = await desk.act(sent, "undo")
             stopping = false
-            if problem == nil { close() }
+            // once it is over the sheet closes by itself
+            if problem == nil, !isOver { close() }
         }
     }
 

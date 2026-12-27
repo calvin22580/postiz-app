@@ -76,6 +76,8 @@ struct PhotoStore: Sendable {
 
     func take(_ source: URL, as name: String, for id: UUID) throws {
         try FileManager.default.createDirectory(at: folder(id), withIntermediateDirectories: true)
+        // one that couldn't be written down before is still there
+        drop(name, of: id)
         try FileManager.default.moveItem(at: source, to: file(name, of: id))
     }
 

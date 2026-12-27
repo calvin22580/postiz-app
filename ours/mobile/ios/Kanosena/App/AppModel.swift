@@ -64,6 +64,8 @@ final class AppModel {
         Notifier.shared.model = self
         self.photos.hold = { let time = BackgroundTime(); return { time.end() } }
         self.photos.changed = { [weak self] in self?.changed() }
+        // until a scene is: iOS can start the app for photos alone
+        self.photos.isVisible = false
         self.photos.refused = { [weak self] batch in if self?.photos.isVisible == false { Notifier.shared.sayNotSent(batch) } }
         api.onProblem = { [weak self] problem, api in Task { @MainActor in self?.lost(problem, from: api) } }
     }
@@ -187,6 +189,7 @@ final class AppModel {
         if phase == .starting { await start() }
         photos.carryOn()
         while photos.isUnfinished, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
+        await Notifier.shared.finishSaying()
     }
 
     // MARK: Businesses

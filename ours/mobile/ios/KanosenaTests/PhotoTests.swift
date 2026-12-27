@@ -603,6 +603,118 @@ struct PhotoTests {
         #expect(server.state.withLock { $0.sent.map(\.business) } == ["second"])
     }
 
+    @Test func aYesIsNeverTakenAlongToAnotherBusiness() async throws {
+        let desk = await desk()
+        let photo = try MediaTests.photo()
+        server.set { $0.gone = ["b"] }
+        let id = try #require(desk.begin([{ photo }]))
+        try await until { desk[id]?.isReady == true && desk[id]?.business == "" }
+        // still under the one that was lost
+        #expect(try desk.missing(#require(desk[id])) == .setup)
+        desk.press(id)
+        #expect(desk[id]?.press == nil)
+        // one that was written down with a yes before this was put right
+        var old = PhotoBatch(person: "me", business: "")
+        old.photos = [.init(uploaded: PostMedia(id: "m9", path: "https://example.test/9.jpg"))]
+        old.press = .init(id: "p", at: .now, zone: "Europe/London", about: nil, channels: nil, everyDays: nil, askPeople: nil)
+        try store.keep(old)
+        desk.open(Owner(person: "me", business: Business(id: "second", name: "Second")), api: api(server.carrier, business: "second"))
+        await desk.refresh()
+        try await until { desk[id]?.sent == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(Set(desk.unsent.map(\.id)) == [id, old.id] && desk.batches.allSatisfy { $0.press == nil } && server[\.sent.count] == 0)
+        desk.press(id)
+        try await until { desk[id]?.landed == true }
+        #expect(server.state.withLock { $0.sent.map(\.business) } == ["second"])
+    }
+
+    @Test func anAnswerThatCameTooLateWhileNobodyLookedIsKeptWithTheReason() async throws {
+        server.set {
+            $0.ready["old"] = #"{"id":"old","state":"done","photos":2,"again":[],"posts":[]}"#
+            $0.refusal = (409, #"{"message":"That one isn’t waiting any more."}"#)
+        }
+        let first = await desk()
+        first.isVisible = false
+        var told: [UUID] = []
+        first.refused = { told.append($0.id) }
+        let id = try #require(first.begin(again: [PostMedia(id: "m9", path: "https://example.test/9.jpg")], note: "A boiler", replaces: .init(batch: "old", post: "p2"), question: "What is it?"))
+        first.press(id)
+        try await until { !told.isEmpty }
+        #expect(told == [id])
+        first.close()
+        let desk = await desk()
+        await desk.refresh()
+        #expect(desk[id]?.note == "A boiler" && desk[id]?.refusal == "That one isn’t waiting any more." && desk[id]?.press == nil)
+        #expect(desk.unsent.map(\.id) == [id] && server[\.sent.count] == 1)
+        // now they are looking: back to the first batch
+        desk.press(id)
+        try await until { desk.led[id] == "old" }
+        #expect(desk[id] == nil)
+    }
+
+    @Test func photosThatDidntFitAreStillThereAfterMakingRoom() async throws {
+        let desk = await desk()
+        let photo = try MediaTests.photo(), root = store.root.path(percentEncoded: false)
+        try FileManager.default.createDirectory(at: store.root, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: root)
+        let id = try #require(desk.begin([{ photo }]))
+        #expect(desk.troubles[id] == .full)
+        desk.tryAgain(id)
+        #expect(desk.troubles[id] == .full)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root)
+        await desk.refresh()
+        #expect(desk[id]?.photos.count == 1)
+        desk.tryAgain(id)
+        #expect(store.has(id))
+        try await until { desk[id]?.sent == 1 }
+        #expect(desk.troubles[id] == nil)
+    }
+
+    @Test func aPhotoThatCouldntBeWrittenDownCanBeTriedAgain() async throws {
+        let desk = await desk(), store = store
+        let first = try MediaTests.photo(), second = try MediaTests.photo()
+        var tries = 0, kept = Data(), list = URL.temporaryDirectory
+        let id = try #require(desk.begin([{
+            tries += 1
+            guard tries == 1 else { return second }
+            // no room for the list, only for the photo
+            kept = try Data(contentsOf: list)
+            try FileManager.default.removeItem(at: list)
+            try FileManager.default.createDirectory(at: list.appending(path: "full"), withIntermediateDirectories: true)
+            return first
+        }]))
+        list = store.file("batch.json", of: id)
+        try await until { desk.troubles[id] == .full }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: store.file("", of: id).path(percentEncoded: false)) == ["batch.json"])
+        try FileManager.default.removeItem(at: list)
+        try kept.write(to: list)
+        desk.tryAgain(id)
+        try await until { desk[id]?.sent == 1 }
+        #expect(tries == 2)
+        // nor does one that was left there by an older app stand in the way
+        try store.take(try MediaTests.photo(), as: "in.jpg", for: id)
+        try store.take(try MediaTests.photo(), as: "in.jpg", for: id)
+        #expect(Problem(CocoaError(.fileWriteFileExists)) != .full && Problem(CocoaError(.fileWriteOutOfSpace)) == .full)
+    }
+
+    @Test func whatTheAppSentCanBeStoppedInTheShareSheet() async throws {
+        let sheet = await desk(), app = await desk()
+        let id = try await ready(sheet)
+        app.carryOn()
+        app.press(id)
+        try await until { app[id]?.landed == true }
+        sheet.press(id)
+        let sent = try #require(sheet.sent(id))
+        #expect(sheet.led[id] == nil && sent == app[id]?.press?.id && server[\.sent.count] == 1)
+        #expect(await sheet.act(sent, "undo") == nil)
+        #expect(sheet[id] == nil && sheet.sent(id) == nil)
+    }
+
+    @Test func nobodyIsLookingUntilThereIsAScreen() {
+        #expect(!AppModel(carrier: server.carrier, photos: store).photos.isVisible)
+        #expect(PhotoDesk(store: store).isVisible)
+    }
+
     @Test func aNoToAYesIsTold() async throws {
         server.set { $0.refusal = (403, #"{"message":"No posts left."}"#) }
         let desk = await desk()

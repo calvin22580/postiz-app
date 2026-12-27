@@ -41,8 +41,8 @@ enum Problem: Error, Equatable, Sendable {
     init(_ error: any Error) {
         if let problem = error as? Problem { self = problem }
         else if let error = error as? URLError { self = Self.unreachable.contains(error.code) ? .offline : .unavailable }
-        // the codes from 512 are about writing, those below it about reading
-        else if let error = error as? CocoaError { self = (512..<1024).contains(error.code.rawValue) ? .full : .unreadable }
+        // the codes from 512 are about writing, those below it about reading. A file that is there already is no full phone
+        else if let error = error as? CocoaError { self = (512..<1024).contains(error.code.rawValue) && error.code != .fileWriteFileExists ? .full : .unreadable }
         else if let error = error as? POSIXError { self = [.ENOSPC, .EDQUOT, .EROFS].contains(error.code) ? .full : .unreadable }
         else { self = .unavailable }
     }
