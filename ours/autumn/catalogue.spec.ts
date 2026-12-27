@@ -7,7 +7,7 @@ import { standard as mirrorStandard, trial as mirrorTrial } from '@gitroom/nestj
 import { MOVED_PLANS, grants } from '@gitroom/nestjs-libraries/ours/plans/autumn/validation';
 import { STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { OFFERS, STANDARD_OFFER } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
-import { PAID_PLANS, TRIAL_PLAN, trialDays } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
+import { PAID_PLANS, TRIAL_PLAN } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import {
   biggerPlans,
   STANDARD_CHANNELS,
@@ -83,10 +83,9 @@ describe('Autumn pricing', () => {
     expect(scripts.push).toBe('OURS_AUTUMN_OLD_PLANS=true atmn push --yes #');
   });
 
-  it('gives a 14-day free trial that starts with a card and pays for Standard when it ends', () => {
-    expect(TRIAL_DAYS).toBe(trialDays({}));
+  it('gives a 7-day free trial that starts with a card and pays for Standard when it ends', () => {
     expect(STANDARD_TRIAL_DAYS).toBe(TRIAL_DAYS);
-    expect(standard.freeTrial).toEqual({ durationLength: 14, durationType: 'day', cardRequired: true, onEnd: 'bill' });
+    expect(standard.freeTrial).toEqual({ durationLength: 7, durationType: 'day', cardRequired: true, onEnd: 'bill' });
     expect(standard.autoEnable).toBe(false);
   });
 

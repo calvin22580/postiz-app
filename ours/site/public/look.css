@@ -9,6 +9,7 @@
   color-scheme:light;
   --k-violet:#6B3BFF;--k-violet-deep:#4F23D9;--k-butter:#FFE15A;--k-ink:#121212;--k-white:#FFFFFF;
   --muted:#5B5868;--line:#E7E5EE;--tint:#F8F7FB;--lilac:#F1EEFF;--edge:#D5D1E0;--rule:#BDB8CC;
+  --violet-light:#AC95FF;--on-dark:#B5B0C4;--dark-line:#312D3D;--dark-card:#1D1A26;
   --card:0 0 0 1px rgba(18,18,18,.07),0 1px 2px rgba(18,18,18,.04),0 10px 24px -14px rgba(18,18,18,.14);
   --k-font-display:"Dela Gothic One","Dela stand-in","Arial Black",sans-serif;--k-font-ui:"Instrument Sans","Instrument stand-in",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
   --gap:clamp(68px,8.4vw,124px);--side:20px;
@@ -31,8 +32,8 @@ a:hover{color:var(--k-violet-deep)}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 :is(a,button,summary,input,select,textarea):focus-visible{outline:3px solid var(--k-violet);outline-offset:3px}
 .wrap{max-width:calc(1240px + 2*var(--side));margin:0 auto;padding:0 var(--side)}
-.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:16px;background:#fff;padding:8px 12px;z-index:10}
-h2{font-size:clamp(32px,3.7vw,52px);line-height:1.08;font-weight:600;letter-spacing:-.032em;text-wrap:balance}
+.skip{position:absolute;left:-999px}.skip:focus{left:16px;top:16px;background:#fff;color:var(--k-ink);padding:8px 12px;z-index:10}
+h2{font-size:clamp(33px,3.9vw,56px);line-height:1.06;font-weight:700;letter-spacing:-.038em;text-wrap:balance}
 h3{text-wrap:balance;font-size:18px;line-height:1.35;font-weight:600;letter-spacing:-.01em}
 .cap{font-size:14px;line-height:1.5;color:var(--muted)}
 /* A link to a section stops with its heading just under the header. */
@@ -42,44 +43,55 @@ section{padding-top:var(--gap);scroll-margin-top:calc(12px - var(--gap))}
 .btn:hover{background:var(--k-violet-deep);color:#fff}
 /* The quieter button beside the main one. */
 :is(.start,.ctas) a:not(.btn),.btn-line{display:inline-flex;align-items:center;justify-content:center;min-height:50px;padding:0 22px;border-radius:10px;background:#fff;box-shadow:inset 0 0 0 1px var(--edge);font-weight:600;text-decoration:none;transition:box-shadow .15s}
-:is(:is(.start,.ctas) a:not(.btn),.btn-line):hover{color:inherit;box-shadow:inset 0 0 0 1px var(--k-ink)}
+:is(:is(.start,.ctas) a:not(.btn),.btn-line):hover{color:var(--k-ink);box-shadow:inset 0 0 0 1px var(--k-ink)}
 /* The line above a heading that says what the section is. */
 .kicker{margin-bottom:10px;font-size:16px;font-weight:600;color:var(--k-violet-deep)}
 
 /* header */
-header{position:sticky;top:0;z-index:5;background:#fff;box-shadow:0 1px 0 var(--line)}
+header{position:sticky;top:0;z-index:5;background:var(--k-ink);color:#fff;box-shadow:0 1px 0 var(--dark-line)}
 .bar{display:flex;flex-wrap:wrap;align-items:center;gap:0 28px;min-height:72px}
 .brand{display:flex;align-items:center;gap:10px;margin-right:auto;font:400 20px/1 var(--k-font-display);letter-spacing:-.01em;text-decoration:none}
 .brand svg{width:36px;height:36px}
 header nav:not([popover]){display:flex;align-items:center;gap:28px}
 header nav a{font-size:16px;font-weight:500;text-decoration:none}
-header nav a:hover{color:var(--k-violet-deep)}
+header :is(nav a,.brand):hover{color:inherit}
+header nav a:hover{text-decoration:underline;text-underline-offset:4px}
+:is(header,.hero .top,.hero>.wrap) :focus-visible{outline-color:var(--k-butter)}
 @media (min-width:921px){
   /* The same width either side keeps the links in the middle. */
   .bar .brand,.bar nav[aria-label=Access]{flex:1 1 0}
   .bar nav[aria-label=Access]{justify-content:flex-end}
 }
-header .btn,header .btn:hover{min-height:44px;padding:0 16px;font-weight:600;color:#fff;text-decoration:none}
+header .btn,header .btn:hover{min-height:44px;padding:0 16px;font-weight:600;text-decoration:none}
+:is(header,.hero :is(.start,.ctas,.find),.closing) .btn:not(.btn-ghost){background:var(--k-butter);color:var(--k-ink)}
+:is(header,.hero :is(.start,.ctas,.find),.closing) .btn:not(.btn-ghost):hover{background:#FFEA8A;color:var(--k-ink)}
 .menu-toggle{display:none;width:44px;height:44px;place-items:center}
 .menu-toggle .close,header:has(#menu:popover-open) .menu-toggle path{display:none}
 header:has(#menu:popover-open) .menu-toggle .close{display:inline}
 /* Browsers without popovers get the login link in place of the menu. */
 header [popover]{display:none}
 header [popover]:popover-open{display:block}
-#menu{inset:68px 12px auto;width:auto;max-height:calc(100dvh - 88px);margin:0;overflow:auto;padding:8px 20px;border:0;border-radius:18px;background:#fff;color:inherit;box-shadow:0 0 0 1px var(--line),0 30px 60px -24px rgba(18,18,18,.4)}
+#menu{inset:68px 12px auto;width:auto;max-height:calc(100dvh - 88px);margin:0;overflow:auto;padding:8px 20px;border:0;border-radius:18px;background:#fff;color:var(--k-ink);box-shadow:0 0 0 1px var(--line),0 30px 60px -24px rgba(18,18,18,.4)}
 #menu a{display:block;padding:14px 0;border-top:1px solid var(--line);font-size:18px;font-weight:600}
 #menu a:first-child{border-top:0}
+#menu :focus-visible{outline-color:var(--k-violet)}
 
 /* the top of a page, and a post */
-h1{max-width:18em;margin:10px 0 0;font:600 clamp(34px,3.9vw,54px)/1.1 var(--k-font-ui);letter-spacing:-.036em;text-wrap:balance}
-h1 em{font-style:normal;color:var(--k-violet)}
+h1{max-width:18em;margin:10px 0 0;font:700 clamp(34px,3.9vw,54px)/1.1 var(--k-font-ui);letter-spacing:-.042em;text-wrap:balance}
+h1 em{font-style:normal;color:var(--k-butter)}
 /* One line: a last step that does not fit is still there for a screen reader. */
 .crumbs ol{display:flex;flex-wrap:wrap;gap:0 10px;height:calc(1.5em + 20px);overflow:hidden;white-space:nowrap;font-size:14px;color:var(--muted)}
-.crumbs li+li::before{content:"/";margin-right:10px;color:#B9B4C7}
+.crumbs li+li::before{content:"/";margin-right:10px;color:#77718A}
 .crumbs :is(a,span){display:inline-block;padding:10px 0}
 .crumbs a:not(:hover){text-decoration:none}
 .crumbs a:focus-visible{outline-offset:-3px}
-.hero{padding:clamp(20px,2.4vw,34px) 0 clamp(40px,4.6vw,64px);border-bottom:1px solid var(--line);background:var(--tint)}
+/* Every page opens dark, like the homepage. The panel's cards stay light. */
+.hero{padding:clamp(20px,2.4vw,34px) 0 clamp(40px,4.6vw,64px);background:var(--k-ink);color:#fff;--muted:var(--on-dark)}
+.hero a:not(.btn):hover{color:inherit}
+.panel{--muted:#5B5868}
+.panel>*{color:var(--k-ink)}
+.hero :is(.start,.ctas) :is(a:not(.btn),.btn-ghost){background:none;color:#fff;box-shadow:inset 0 0 0 1px #5F5872}
+.hero :is(.start,.ctas) :is(a:not(.btn),.btn-ghost):hover{box-shadow:inset 0 0 0 1px #fff}
 .lede{max-width:35em;margin-top:18px;font-size:clamp(18px,1.45vw,20px);line-height:1.5;color:var(--muted);text-wrap:pretty}
 .start{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin-top:28px}
 .small{margin-top:14px;font-size:14px;color:var(--muted)}
@@ -100,22 +112,21 @@ h1 em{font-style:normal;color:var(--k-violet)}
 .acts{display:flex;gap:16px;padding:14px 18px 10px}
 
 /* The words on the left, and something to look at on a block of colour. */
-.side{display:grid;grid-template-columns:minmax(var(--side),1fr) minmax(0,580px) minmax(0,660px) minmax(var(--side),1fr);padding:20px 0 0;border:0;background:none}
+.side{display:grid;grid-template-columns:minmax(var(--side),1fr) minmax(0,580px) minmax(0,660px) minmax(var(--side),1fr);padding-block:20px clamp(20px,2.4vw,34px)}
 .side .top{grid-column:2;padding:clamp(20px,3vw,44px) clamp(24px,4vw,60px) clamp(40px,5vw,72px) 0}
-.side h1{margin-top:clamp(20px,3.4vw,52px);font-size:clamp(38px,4.7vw,66px);line-height:1.04;letter-spacing:-.038em}
+.side h1{margin-top:clamp(20px,3.4vw,52px);font-size:clamp(39px,4.9vw,70px);line-height:1.03;letter-spacing:-.046em}
 .side .lede{margin-top:22px;text-wrap:balance}
 .panel :focus-visible{outline-color:#fff}
 .panel{grid-column:3/-1;grid-row:1;margin-right:max(20px,calc(50vw - 680px));padding:clamp(28px,3.6vw,52px) clamp(24px,3.6vw,60px);border-radius:28px;background:var(--k-violet);overflow:clip}
 @media (min-width:921px){.panel{min-height:480px}}
 
 /* the contents, under the header all the way down */
-.side+.jump{margin-top:20px}
-.jump{position:sticky;top:72px;z-index:4;background:#fff;box-shadow:0 1px 0 var(--line)}
+.jump{position:sticky;top:72px;z-index:4;background:var(--k-ink);color:#fff;box-shadow:0 -1px 0 var(--dark-line)}
 .jump .wrap{display:flex;gap:4px 28px;overflow-x:auto;scrollbar-width:none;scroll-padding-inline:20px 60px}
-.jump a{display:flex;flex:none;align-items:center;min-height:56px;font-size:16px;font-weight:500;text-decoration:none;color:var(--muted)}
-.jump a:hover{color:var(--k-ink)}
-.jump [aria-current]{color:var(--k-ink);box-shadow:inset 0 -2px var(--k-violet)}
-.jump a:focus-visible{outline-offset:-3px}
+.jump a{display:flex;flex:none;align-items:center;min-height:56px;font-size:16px;font-weight:500;text-decoration:none;color:var(--on-dark)}
+.jump :is(a:hover,[aria-current]){color:#fff}
+.jump [aria-current]{box-shadow:inset 0 -3px var(--k-butter)}
+.jump a:focus-visible{outline-color:var(--k-butter);outline-offset:-3px}
 
 
 /* the app, drawn simply */
@@ -209,9 +220,8 @@ main [open]>summary::after{transform:rotate(45deg)}
 }
 .closing .wrap>div>div{display:grid;grid-template-columns:auto minmax(0,34em);gap:16px clamp(24px,2.6vw,36px);align-items:center;justify-content:start;margin-top:clamp(28px,3.4vw,48px)}
 .closing :focus-visible,footer :focus-visible{outline-color:#fff}
-.closing .btn{min-height:60px;padding:0 32px;font-size:18px;background:var(--k-butter);color:var(--k-ink)}
-.closing .btn:hover{background:#FFEA8A}
-.closing h2{font-size:clamp(38px,4.4vw,60px);line-height:1.02;letter-spacing:-.04em}
+.closing .btn{min-height:60px;padding:0 32px;border-radius:14px;font-size:18px}
+.closing h2{font-size:clamp(38px,4.7vw,66px);line-height:1.02;letter-spacing:-.046em}
 .closing p{font-size:16px;line-height:1.5}
 .closing p+p{grid-column:2}
 .closing p a{color:#fff}
@@ -224,7 +234,12 @@ footer a:hover{color:#fff}
 .foot a:not(.brand):hover{color:#fff;text-decoration:underline}
 .foot div a:not(.brand){margin-top:10px}
 .foot strong{display:block;margin-bottom:6px;font-size:16px;font-weight:600}
-.legal{margin-top:44px;padding:22px 0 40px;border-top:1px solid #35313F;font-size:14px;color:#A9A4B8}
+/* Clear of the support button, which stays in the corner of every page. */
+.legal{margin-top:44px;padding:22px 0 96px;border-top:1px solid #35313F;font-size:14px;color:#A9A4B8}
+.support{position:fixed;right:20px;bottom:20px;z-index:4;display:flex;align-items:center;gap:9px;min-height:52px;padding:0 20px 0 16px;border-radius:26px;background:#fff;color:var(--k-ink);font-weight:600;text-decoration:none;box-shadow:0 0 0 1px rgba(18,18,18,.1),0 12px 30px -10px rgba(0,0,0,.6)}
+.support:hover{background:var(--k-butter);color:var(--k-ink)}
+/* Two rings, because it can be over white, purple or black. */
+.support:focus-visible{outline-color:var(--k-ink);box-shadow:0 0 0 3px #fff,0 0 0 9px #fff}
 
 @media (max-width:920px){
   .closing .phone{display:none}
@@ -263,6 +278,8 @@ footer a:hover{color:#fff}
   .faq details p{padding-right:12px}
   .foot{grid-template-columns:1fr 1fr;gap:28px 20px}
   .foot>div{grid-column:1/-1}
+  .support{right:12px;bottom:12px;width:52px;padding:0;justify-content:center}
+  .support span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .closing .wrap>div>div{grid-template-columns:minmax(0,1fr)}
   .closing p+p{grid-column:1}
   .hero .btn,.closing .btn{width:100%}
@@ -277,13 +294,15 @@ footer a:hover{color:#fff}
 }
 /* Windows' high contrast colours paint over ours, so outlines do their work. */
 @media (forced-colors:active){
-  :is(.btn,.btn-line,.start a,.chips button){border:1px solid}
+  :is(.btn,.btn-line,.start a,.chips button,.support){border:1px solid}
   .chips [aria-pressed=true]{border-width:3px}
 }
 /* A guide or the year on paper: the words, without what only works on a screen. */
 @media print{
-  header,footer,.jump,.crumbs,.closing,.start,.ctas,.copy-row,.stage,.find,#other-trades,.more{display:none!important}
+  header,footer,.support,.jump,.crumbs,.closing,.start,.ctas,.copy-row,.stage,.find,#other-trades,.more{display:none!important}
   .side{display:block}
+  .hero,.hero :is(h1,h1 *,p,.eyebrow){background:none!important;color:#121212!important}
+  .side .top{padding:0 var(--side)}
   .hero .panel{display:none!important}
   main{--gap:28px!important}
   .guide{--gap:28px!important}

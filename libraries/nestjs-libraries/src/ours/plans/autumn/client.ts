@@ -18,7 +18,7 @@ export const AUTUMN_PROVIDER = 'autumn';
 // Plan ids from ours/autumn/catalogue.ts (catalogue.spec.ts checks they match).
 export const STANDARD_PLAN_ID = 'standard';
 // OURS (2026-12-21): the free trial, in days (catalogue TRIAL_DAYS)
-export const STANDARD_TRIAL_DAYS = 14;
+export const STANDARD_TRIAL_DAYS = 7;
 
 const API = 'https://api.useautumn.com/v1/';
 // The reply shapes below were read from Autumn's test side on 20/12/2026.
