@@ -221,13 +221,15 @@ const CurrentPlan: FC<{
   onRefused: () => void;
   // back from paying, still waiting for the plan to show it
   confirming: boolean;
-}> = ({ data, onChanged, onRefused, confirming }) => {
+  // the plan they pressed on our website, picked for them until they pick another
+  choose: string | null;
+}> = ({ data, onChanged, onRefused, confirming, choose }) => {
   const { busy, message, about, run, running } = useAction(data, onChanged, onRefused);
   const { status, ending, card, trialEndsAt, periodEnd, refundUntil, refundBy } = data;
   const can = data.canManage && data.current;
   const canStart = can && data.salesOpen;
   // OURS (2026-12-24): the plan being chosen, when there is more than one
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useState<string | null>(choose);
   const offer = status === 'none' ? data.offers.find(({ id }) => id === picked) ?? data.offers[0] : undefined;
   const name = offer?.name ?? data.planName ?? 'Standard';
   const agreement = offer ? offer.agreement : data.agreement;
@@ -507,7 +509,8 @@ export const AutumnPlanScreen: FC<{
   orgId: string;
   viewerId?: string;
   returned: string | null;
-}> = ({ orgId, viewerId, returned }) => {
+  choose?: string | null;
+}> = ({ orgId, viewerId, returned, choose = null }) => {
   const router = useRouter();
   const [waitedEnough, setWaitedEnough] = useState(false);
   const [checkedUpdate, setCheckedUpdate] = useState(false);
@@ -597,6 +600,7 @@ export const AutumnPlanScreen: FC<{
           <CurrentPlan
             data={data}
             confirming={confirming}
+            choose={choose}
             onChanged={(next) => mutate(next, { revalidate: false })}
             onRefused={() => mutate()}
           />

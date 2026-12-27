@@ -14,6 +14,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { TrialEarlyAccess } from './trial.early.access';
 import { useAuthReturnLink } from '../sign-in/auth.return';
+import { planPath } from '../sign-in/checkout.return';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
 import {
@@ -103,7 +104,12 @@ const serverSnapshot = () => false;
 // takesCard (2026-12-22): the free trial starts on the plan page, with a card.
 // source (2026-12-22): which page or advert they came from, sent once with the
 // account details and kept nowhere in the browser. Undefined while that is off.
-export function TrialRegistration({ takesCard = false, source }: { takesCard?: boolean; source?: string }) {
+// plan (2026-12-27): the plan whose button they pressed, if any. The plan page opens on it.
+export function TrialRegistration({ takesCard = false, source, plan }: {
+  takesCard?: boolean;
+  source?: string;
+  plan?: { id: string; name: string; interval: 'month' | 'year' };
+}) {
   const fetch = useFetch();
   // OURS (2026-12-14): private refusals stay generic, even for the same 403.
   const { publicTrials } = useVariables();
@@ -111,7 +117,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
   const signInHref = useAuthReturnLink('/auth/login');
   // a new account goes on to start its free trial, unless it was already
   // on its way somewhere
-  const createdHref = takesCard && signInHref === '/auth/login' ? '/auth/login?returnUrl=%2Fplan' : signInHref;
+  const createdHref = takesCard && signInHref === '/auth/login' ? '/auth/login?returnUrl=' + encodeURIComponent(planPath(plan?.id)) : signInHref;
 
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const [step, setStep] = useState<TrialStep>('email');
@@ -847,6 +853,11 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
           supported accounts you connect.{' '}
           Request an 8-digit code by email to get started.
         </p>
+        {plan && (
+          <p className="text-[15px] leading-[1.55] text-white" data-testid="trial-plan">
+            You chose {plan.name}, paid {plan.interval}ly. You can change this before your trial starts.
+          </p>
+        )}
       </div>
 
       <form
