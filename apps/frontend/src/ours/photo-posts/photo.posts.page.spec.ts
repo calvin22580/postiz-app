@@ -1,0 +1,433 @@
+// @vitest-environment jsdom
+// OURS: "Photos to posts" on a pretend server: what is sent, what is said
+// while it is written, afterwards and when something goes wrong.
+// Offline render checks only; no running app, AI calls or network requests.
+import { createElement, type ReactNode } from 'react';
+import { SWRConfig } from 'swr';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PhotoBatch, PhotoBatchPost, PhotoPostsReady } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
+
+const mocks = vi.hoisted(() => ({ fetch: vi.fn(), search: '', push: vi.fn(), replace: vi.fn() }));
+vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mocks.fetch }));
+vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => ({ orgId: 'org-1' }) }));
+vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
+  useT: () => (_key: string, fallback: string) => fallback,
+}));
+vi.mock('next/navigation', () => {
+  const router = { push: mocks.push, replace: mocks.replace };
+  return { useRouter: () => router, useSearchParams: () => new URLSearchParams(mocks.search) };
+});
+vi.mock('next/link', async () => {
+  const { createElement: h } = await import('react');
+  return { default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => h('a', { href, ...rest }, children) };
+});
+
+import { PhotoPostsPage } from '@gitroom/frontend/ours/photo-posts/photo.posts.page';
+import { PhotoPostsBar } from '@gitroom/frontend/ours/photo-posts/photo.posts.picker';
+import { takePhotos } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
+
+const FACEBOOK = { id: 'fb', name: 'Harbour Plumbing', identifier: 'facebook', picture: null as string | null, why: null as string | null, chosen: true };
+const TIKTOK = { ...FACEBOOK, id: 'tt', identifier: 'tiktok', why: 'Post to this one from the calendar', chosen: false };
+const overview = (over: Partial<PhotoPostsReady> = {}): PhotoPostsReady => ({
+  on: true, organizationId: 'org-1', demo: false, most: 20, noteMax: 500, about: null,
+  channels: [FACEBOOK, TIKTOK], everyDays: 1, askPeople: true, batches: [], ...over,
+});
+const post = (key: string, over: Partial<PhotoBatchPost> = {}): PhotoBatchPost => ({
+  key,
+  photos: [{ id: `m-${key}`, path: `https://media.test/${key}.jpg` }],
+  channels: [{ id: 'fb', name: 'Harbour Plumbing', identifier: 'facebook', date: '2026-12-28T12:30:00.000Z', state: 'scheduled', problem: null, text: `Words for ${key}` }],
+  held: null,
+  ...over,
+});
+const batch = (over: Partial<PhotoBatch> = {}): PhotoBatch => ({
+  id: 'b-1', organizationId: 'org-1', state: 'done', reason: null, demo: false, photos: 2, first: null, posts: [post('p1')], replaces: null, again: [], ...over,
+});
+
+let server: { overview: object; batches: Record<string, PhotoBatch>; post: (path: string, body?: any) => { status?: number; body: object } };
+let uploads = 0;
+const answer = (body: object, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+const sent = (path: string) => mocks.fetch.mock.calls.filter(([url]) => url === path).map(([, init]) => init?.body && JSON.parse(init.body));
+
+beforeEach(() => {
+  uploads = 0;
+  mocks.search = '';
+  server = { overview: overview(), batches: {}, post: () => ({ body: batch({ state: 'writing', posts: [] }) }) };
+  mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url === '/media/upload-simple') return answer({ id: `m-${++uploads}`, path: `https://media.test/${uploads}.jpg` });
+    if (init?.method === 'POST') {
+      const { status, body } = server.post(url.replace('/ours/photo-posts', ''), init.body ? JSON.parse(String(init.body)) : undefined);
+      return answer(body, status);
+    }
+    if (url === '/ours/photo-posts') return answer(server.overview);
+    const found = server.batches[url.split('/').pop()!];
+    return found ? answer(found) : answer({}, 404);
+  });
+  vi.stubGlobal('createImageBitmap', async (file: File) => {
+    if (file.name.endsWith('.heic')) throw new Error('unreadable');
+    return { width: 4000, height: 3000, close: vi.fn() };
+  });
+  URL.createObjectURL = () => 'blob:photo';
+  URL.revokeObjectURL = () => undefined;
+  HTMLCanvasElement.prototype.getContext = (() => ({ fillRect: vi.fn(), drawImage: vi.fn() })) as never;
+  HTMLCanvasElement.prototype.toBlob = function (done: BlobCallback) {
+    done(new Blob(['photo'], { type: 'image/jpeg' }));
+  };
+});
+afterEach(() => {
+  cleanup();
+  takePhotos();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const show = (component = PhotoPostsPage) =>
+  render(createElement(SWRConfig, { value: { provider: () => new Map(), dedupingInterval: 0 } }, createElement(component)));
+const files = (...names: string[]) => names.map((name) => new File([name], name, { type: 'image/jpeg' }));
+const choose = async (...names: string[]) => {
+  fireEvent.change(await screen.findByTestId('photo-posts-choose-input'), { target: { files: files(...names) } });
+  await screen.findByTestId('photo-posts-picked');
+};
+const tiles = (state: string) => screen.queryAllByTestId('photo-posts-tile').filter((t) => t.dataset.state === state);
+const create = () => fireEvent.click(screen.getByTestId('photo-posts-create'));
+
+describe('choosing photos', () => {
+  it('sends them once, with the usual choices, and opens the batch', async () => {
+    show();
+    await choose('a.jpg', 'b.jpg');
+    await waitFor(() => expect(tiles('ready')).toHaveLength(2));
+    expect(screen.getByTestId('photo-posts-summary').textContent).toBe('A post a day, from your next free day');
+    create();
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/photo-posts?batch=b-1'));
+    expect(sent('/ours/photo-posts/')).toHaveLength(1);
+    expect(sent('/ours/photo-posts/')[0]).toMatchObject({
+      media: [{ id: 'm-1' }, { id: 'm-2' }], channels: ['fb'], everyDays: 1, askPeople: true,
+    });
+    expect(sent('/ours/photo-posts/')[0]).not.toHaveProperty('note');
+  });
+
+  it('sends the same id when the same photos are tried again, and a new one once something changes', async () => {
+    server.post = () => ({ status: 429, body: { message: 'We’re still writing your last photos. Try again in a few minutes.' } });
+    show();
+    await choose('a.jpg');
+    await waitFor(() => expect(tiles('ready')).toHaveLength(1));
+    create();
+    await screen.findByText(/still writing your last photos/);
+    create();
+    await waitFor(() => expect(sent('/ours/photo-posts/')).toHaveLength(2));
+    await waitFor(() => expect((screen.getByTestId('photo-posts-create') as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.change(screen.getByTestId('photo-posts-note'), { target: { value: 'Mrs Lee’s bathroom' } });
+    create();
+    await waitFor(() => expect(sent('/ours/photo-posts/')).toHaveLength(3));
+    const [first, second, third] = sent('/ours/photo-posts/');
+    expect(second.id).toBe(first.id);
+    expect(third.id).not.toBe(first.id);
+    expect(third.note).toBe('Mrs Lee’s bathroom');
+  });
+
+  const ready = async (n: number) => waitFor(() => expect(tiles('ready')).toHaveLength(n));
+  const canPress = () => waitFor(() => expect((screen.getByTestId('photo-posts-create') as HTMLButtonElement).disabled).toBe(false));
+
+  it('opens the batch it already made when the answer was lost, whatever was changed since', async () => {
+    let id = '';
+    server.post = (_, body) => {
+      id = body.id;
+      throw new Error('connection lost');
+    };
+    show();
+    await choose('a.jpg');
+    await ready(1);
+    create();
+    await screen.findByText(/couldn’t reach Kanosena/);
+    server.batches[id] = batch({ id, state: 'writing', posts: [] });
+    await canPress();
+    fireEvent.change(screen.getByTestId('photo-posts-note'), { target: { value: 'Mrs Lee’s bathroom' } });
+    create();
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(`/photo-posts?batch=${id}`));
+    expect(sent('/ours/photo-posts/')).toHaveLength(1);
+  });
+
+  it('keeps photos added after a lost answer, and says they aren’t sent', async () => {
+    let id = '';
+    server.post = (_, body) => {
+      id = body.id;
+      throw new Error('connection lost');
+    };
+    const cache = new Map();
+    const page = () => createElement(SWRConfig, { value: { provider: () => cache, dedupingInterval: 0 } }, createElement(PhotoPostsPage));
+    const view = render(page());
+    await choose('a.jpg');
+    await ready(1);
+    create();
+    await screen.findByText(/couldn’t reach Kanosena/);
+    server.batches[id] = batch({ id });
+    await canPress();
+    fireEvent.change(screen.getByTestId('photo-posts-more-input'), { target: { files: files('b.jpg') } });
+    await ready(2);
+    create();
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalled());
+    mocks.search = `batch=${id}`;
+    view.rerender(page());
+    expect((await screen.findByTestId('photo-posts-rest')).textContent).toContain('1 photo hasn’t been sent yet.');
+    mocks.search = '';
+    view.rerender(page());
+    await ready(1);
+  });
+
+  it('can be pressed again when an answer breaks off half way', async () => {
+    show();
+    await choose('a.jpg');
+    await ready(1);
+    const real = mocks.fetch.getMockImplementation()!;
+    mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => (url === '/ours/photo-posts/' ? new Response('{"id":') : real(url, init)));
+    create();
+    await screen.findByText(/couldn’t reach Kanosena/);
+    await canPress();
+  });
+
+  it('sends them again when the first try never arrived', async () => {
+    server.post = () => {
+      throw new Error('connection lost');
+    };
+    show();
+    await choose('a.jpg');
+    await ready(1);
+    create();
+    await screen.findByText(/couldn’t reach Kanosena/);
+    await canPress();
+    server.post = () => ({ body: batch({ state: 'writing', posts: [] }) });
+    create();
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalled());
+    const [first, second] = sent('/ours/photo-posts/');
+    expect(second.id).toBe(first.id);
+  });
+
+  it('no longer has them ready to send once they are sent, and gives them back if it fails', async () => {
+    const view = show();
+    const page = () => view.rerender(createElement(SWRConfig, { value: { provider: () => cache, dedupingInterval: 0 } }, createElement(PhotoPostsPage)));
+    const cache = new Map();
+    page();
+    await choose('a.jpg', 'b.jpg');
+    await ready(2);
+    fireEvent.change(screen.getByTestId('photo-posts-note'), { target: { value: 'Mrs Lee’s bathroom' } });
+    server.batches['b-1'] = batch({ state: 'failed', reason: 'Please try again.', posts: [] });
+    server.post = () => ({ body: server.batches['b-1'] });
+    create();
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalled());
+    mocks.search = 'batch=b-1';
+    page();
+    await screen.findByTestId('photo-posts-again');
+    // back to the start: nothing is waiting to be sent a second time
+    mocks.search = '';
+    page();
+    await screen.findByTestId('photo-posts-start');
+    mocks.search = 'batch=b-1';
+    page();
+    fireEvent.click(await screen.findByTestId('photo-posts-again'));
+    mocks.search = '';
+    page();
+    await ready(2);
+    expect((screen.getByTestId('photo-posts-note') as HTMLTextAreaElement).value).toBe('Mrs Lee’s bathroom');
+  });
+
+  it('leaves out photos it can’t open and says so', async () => {
+    show();
+    await choose('a.jpg', 'b.heic');
+    expect((await screen.findByTestId('photo-posts-unreadable')).textContent).toContain('We can’t open 1 photo here, so we’ll leave it out.');
+    await waitFor(() => expect(tiles('ready')).toHaveLength(1));
+    create();
+    await waitFor(() => expect(sent('/ours/photo-posts/')).toHaveLength(1));
+    expect(sent('/ours/photo-posts/')[0].media).toHaveLength(1);
+  });
+
+  it('takes no more than fit', async () => {
+    server.overview = overview({ most: 2 });
+    show();
+    await choose('a.jpg', 'b.jpg', 'c.jpg');
+    expect(screen.getAllByTestId('photo-posts-tile')).toHaveLength(2);
+    expect(screen.getByText('You can send 2 photos at a time. We left out the last one.')).toBeTruthy();
+    expect(screen.queryByTestId('photo-posts-more')).toBeNull();
+  });
+
+  it('asks a business we don’t know what it does first', async () => {
+    server.overview = overview({ about: { question: 'What does your business do?', max: 300 } });
+    show();
+    await choose('a.jpg');
+    await waitFor(() => expect(tiles('ready')).toHaveLength(1));
+    create();
+    expect(screen.getByTestId('photo-posts-problem').textContent).toContain('Tell us what your business does first');
+    expect(sent('/ours/photo-posts/')).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText('What does your business do?'), { target: { value: 'Plumbing in Hove' } });
+    create();
+    await waitFor(() => expect(sent('/ours/photo-posts/')[0]).toMatchObject({ about: 'Plumbing in Hove' }));
+  });
+
+  it('shows why a channel can’t be used, and needs at least one', async () => {
+    show();
+    await choose('a.jpg');
+    fireEvent.click(screen.getByTestId('photo-posts-change'));
+    const [facebook, tiktok] = within(screen.getByTestId('photo-posts-choices')).getAllByRole('checkbox') as HTMLInputElement[];
+    expect(tiktok.disabled).toBe(true);
+    expect(screen.getByText('Post to this one from the calendar')).toBeTruthy();
+    fireEvent.click(facebook);
+    create();
+    expect(screen.getByTestId('photo-posts-problem').textContent).toContain('Choose at least one channel.');
+  });
+});
+
+describe('the batch', () => {
+  beforeEach(() => {
+    mocks.search = 'batch=b-1';
+  });
+
+  it('can be stopped while it is written', async () => {
+    server.batches['b-1'] = batch({ state: 'writing', posts: [] });
+    server.post = () => ({ body: batch({ state: 'undone', posts: [], gone: 0 }) });
+    show();
+    fireEvent.click(await screen.findByTestId('photo-posts-stop'));
+    expect((await screen.findByTestId('photo-posts-undone')).textContent).toBe('Nothing from these photos will go out.');
+    expect(mocks.fetch).toHaveBeenCalledWith('/ours/photo-posts/b-1/undo', expect.anything());
+  });
+
+  it('undoes everything only after asking', async () => {
+    server.batches['b-1'] = batch({ posts: [post('p1'), post('p2')] });
+    server.post = () => ({ body: batch({ state: 'undone', gone: 1 }) });
+    show();
+    expect(await screen.findByText('2 posts are scheduled')).toBeTruthy();
+    expect(screen.getByText('On Facebook')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('photo-posts-undo'));
+    expect(mocks.fetch).not.toHaveBeenCalledWith('/ours/photo-posts/b-1/undo', expect.anything());
+    fireEvent.click(screen.getByTestId('photo-posts-undo-yes'));
+    expect((await screen.findByTestId('photo-posts-undone')).textContent).toBe('1 post had already gone out. The rest are off your calendar.');
+  });
+
+  it('keeps Undo all until every post is off the calendar', async () => {
+    server.batches['b-1'] = batch();
+    server.post = () => ({ status: 503, body: { message: 'We couldn’t take everything off your calendar. Please try again.' } });
+    show();
+    fireEvent.click(await screen.findByTestId('photo-posts-undo'));
+    fireEvent.click(screen.getByTestId('photo-posts-undo-yes'));
+    expect((await screen.findByTestId('photo-posts-problem')).textContent).toContain('take everything off');
+    // and the same after closing the page
+    cleanup();
+    server.batches['b-1'] = batch({ state: 'undone', gone: 0, still: 1 });
+    server.post = () => ({ body: batch({ state: 'undone', gone: 0, still: 0 }) });
+    show();
+    expect((await screen.findByTestId('photo-posts-undone')).textContent).toBe('1 post is still on your calendar.');
+    fireEvent.click(screen.getByTestId('photo-posts-undo-rest'));
+    await waitFor(() => expect(screen.getByTestId('photo-posts-undone').textContent).toBe('Nothing from these photos will go out.'));
+  });
+
+  it('shows every photo and every word of a post before the owner says yes to it', async () => {
+    const both = post('p2', {
+      photos: ['a', 'b'].map((id) => ({ id, path: `https://media.test/${id}.jpg` })),
+      channels: ['fb', 'ig'].map((id) => ({ ...post('p2').channels[0], id, state: 'waiting' as const, date: null, text: `Words for ${id}` })),
+      held: { reason: 'Someone’s face can be seen.', question: false },
+    });
+    server.batches['b-1'] = batch({ posts: [both] });
+    show();
+    const held = await screen.findByTestId('photo-posts-held');
+    expect(within(held).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['https://media.test/a.jpg', 'https://media.test/b.jpg']);
+    expect(within(held).queryByText('Words for ig')).toBeNull();
+    fireEvent.click(within(held).getByText('Read it in full'));
+    expect(within(held).getByText('Words for ig')).toBeTruthy();
+  });
+
+  it('keeps a photo we left out away from what needs the owner, and lets them use it', async () => {
+    const copy = post('p2', { channels: [], held: { reason: 'This is nearly the same as another of your photos.', question: true, unused: true } });
+    server.batches['b-1'] = batch({ posts: [post('p1'), copy] });
+    show();
+    await screen.findByText('Not used');
+    expect(screen.queryByText('Needs you')).toBeNull();
+    expect(screen.queryByTestId('photo-posts-held')).toBeNull();
+    fireEvent.click(screen.getByText('Use it anyway'));
+    expect(screen.getByTestId('photo-posts-held')).toBeTruthy();
+    expect(screen.getByTestId('photo-posts-words')).toBeTruthy();
+  });
+
+  it('says that AI wrote each post, but not for examples', async () => {
+    const face = post('p2', { held: { reason: 'Someone’s face can be seen.', question: false } });
+    server.batches['b-1'] = batch({ posts: [post('p1'), face] });
+    show();
+    expect(await screen.findAllByText('Written by AI')).toHaveLength(2);
+    cleanup();
+    server.batches['b-1'] = batch({ demo: true, posts: [post('p1'), face] });
+    show();
+    await screen.findByText('1 post is scheduled');
+    expect(screen.queryByText('Written by AI')).toBeNull();
+  });
+
+  it('sends a photo it asked about again, with the owner’s words', async () => {
+    const asked = post('p2', { channels: [], held: { reason: 'What is this fitting for?', question: true } });
+    server.batches['b-1'] = batch({ posts: [post('p1'), asked] });
+    server.batches['b-2'] = batch({ id: 'b-2', posts: [post('p1')] });
+    server.post = () => {
+      server.batches['b-1'] = batch({ posts: [post('p1')], again: ['b-2'] });
+      return { body: batch({ id: 'b-2', state: 'writing', posts: [] }) };
+    };
+    show();
+    const held = await screen.findByTestId('photo-posts-held');
+    expect((within(held).getByTestId('photo-posts-schedule') as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(held).getByTestId('photo-posts-words'), { target: { value: 'A new stopcock' } });
+    fireEvent.click(within(held).getByTestId('photo-posts-schedule'));
+    await waitFor(() => expect(screen.queryByTestId('photo-posts-held')).toBeNull());
+    expect(sent('/ours/photo-posts/')[0]).toMatchObject({
+      media: asked.photos, note: 'A new stopcock', replaces: { batch: 'b-1', post: 'p2' },
+    });
+  });
+
+  it('schedules or leaves out one that only needs a yes, and keeps it when that fails', async () => {
+    const face = post('p2', { held: { reason: 'Someone’s face can be seen.', question: false } });
+    server.batches['b-1'] = batch({ posts: [face] });
+    server.post = () => ({ status: 409, body: { message: 'These posts changed a moment ago. Please check them and try again.' } });
+    show();
+    expect(await screen.findByText('Nothing is scheduled yet')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('photo-posts-schedule'));
+    expect((await screen.findByTestId('photo-posts-problem')).textContent).toContain('changed a moment ago');
+    server.post = () => ({ body: batch({ posts: [post('p2')] }) });
+    fireEvent.click(screen.getByTestId('photo-posts-schedule'));
+    expect(await screen.findByText('1 post is scheduled')).toBeTruthy();
+    expect(mocks.fetch).toHaveBeenCalledWith('/ours/photo-posts/b-1/posts/p2/schedule', expect.anything());
+  });
+
+  it('says what went wrong when nothing could be written', async () => {
+    server.batches['b-1'] = batch({ state: 'failed', reason: 'We couldn’t write your posts, so nothing was scheduled. Please try again.', posts: [] });
+    show();
+    expect(await screen.findByText('That didn’t work')).toBeTruthy();
+    expect(screen.getByTestId('photo-posts-problem').textContent).toContain('nothing was scheduled');
+  });
+
+  it('never shows another business’s posts', async () => {
+    server.batches['b-1'] = batch({ organizationId: 'org-2' });
+    show();
+    expect(await screen.findByText(/You’ve switched to another business/)).toBeTruthy();
+    expect(screen.queryByText('Words for p1')).toBeNull();
+  });
+});
+
+describe('where it starts', () => {
+  it('says so while it is off, and shows nothing above the calendar', async () => {
+    server.overview = { on: false };
+    show();
+    expect(await screen.findByText(/This isn’t switched on yet/)).toBeTruthy();
+    cleanup();
+    const { container } = show(PhotoPostsBar);
+    await act(async () => undefined);
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('sends an owner without a channel to connect one', async () => {
+    server.overview = overview({ channels: [TIKTOK] });
+    show();
+    expect((await screen.findByTestId('photo-posts-no-channel')).textContent).toContain('None of your channels can take these posts now.');
+  });
+
+  it('hands photos chosen above the calendar to the page', async () => {
+    show(PhotoPostsBar);
+    fireEvent.change(await screen.findByTestId('photo-posts-choose-input'), { target: { files: files('a.jpg') } });
+    expect(mocks.push).toHaveBeenCalledWith('/photo-posts');
+    cleanup();
+    show();
+    await waitFor(() => expect(tiles('ready')).toHaveLength(1));
+  });
+});

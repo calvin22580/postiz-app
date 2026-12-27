@@ -3170,3 +3170,50 @@ model OursThreePosts {
   @@index([expiresAt])
   @@map("ours_three_posts")
 }
+
+// OURS (2026-12-27): a pile of photos an owner turned into posts with one
+// button (ours/photo-posts, OURS_PHOTO_POSTS). The id is made by the app that
+// sent it, so sending it again never makes the posts twice. `posts` holds each
+// post's words only until it is in the calendar. Erased with the organisation.
+enum OursPhotoBatchState {
+  WRITING
+  SCHEDULING
+  DONE
+  FAILED
+  UNDONE
+}
+
+model OursPhotoBatch {
+  id             String              @id
+  organizationId String
+  // who pressed the button, which is the owner's yes to these posts
+  approvedBy     String
+  // a digest of what was asked, so an id is never used for something else
+  request        String
+  state          OursPhotoBatchState @default(WRITING)
+  timezone       String
+  note           String?
+  about          String?
+  everyDays      Int
+  askPeople      Boolean
+  // the channels chosen, by id
+  channels       Json
+  media          Json
+  posts          Json                @default("[]")
+  // the batch whose question the owner answered with this one, by id
+  replaces       String?
+  writer         String?
+  // the run that is working on it now. One that stopped (a restart) is taken
+  // over once runAt is a few minutes old
+  runId          String
+  runAt          DateTime            @default(now())
+  attempts       Int                 @default(1)
+  version        Int                 @default(0)
+  finishedAt     DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@index([state, runAt])
+  @@map("ours_photo_batch")
+}

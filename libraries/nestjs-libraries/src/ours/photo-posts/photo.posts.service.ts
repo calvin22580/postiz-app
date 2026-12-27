@@ -1,0 +1,904 @@
+// OURS: photos into scheduled posts, one call for the website, the phone apps
+// and, later, assistants. start() answers at once and the work goes on here:
+// look at the photos and write, check, then schedule through the calendar's
+// own service, so plan limits and channel rules are the same as for any post.
+// Everything a run needs is in the database, so a restart half way is picked
+// up again and never schedules a post twice.
+import { HttpException, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { OursPhotoBatchState } from '@prisma/client';
+import { createHash, randomUUID } from 'node:crypto';
+import dayjs from 'dayjs';
+import sharp from 'sharp';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
+import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
+import type { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
+import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
+import { AiCallUsage, AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
+import {
+  CAPTION_PLATFORMS,
+  CaptionFact,
+  CaptionPlatform,
+  factsFromProfile,
+  hasEnoughToWrite,
+  longDate,
+  toneFromProfile,
+} from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { captionToHtml } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
+import { GraphicService } from '@gitroom/nestjs-libraries/ours/graphics/graphic.service';
+import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
+import { cleanUpload, fitForPost } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
+import { PHOTO_MAX_PIXELS, PHOTO_MIN_SIDE } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
+import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
+import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
+import { PLAN_LIMIT_STATUS, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
+import { isSandboxEnabled, SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
+import type { PhotoPostsDto } from '@gitroom/nestjs-libraries/ours/photo-posts/dtos/photo.posts.dto';
+import { AnthropicPhotoPostsMaker } from '@gitroom/nestjs-libraries/ours/photo-posts/makers/anthropic.photo.posts.maker';
+import { DemoPhotoPostsMaker } from '@gitroom/nestjs-libraries/ours/photo-posts/makers/demo.photo.posts.maker';
+import { PhotoPostsInput, PhotoPostsMaker, PhotoPostsMakerError } from '@gitroom/nestjs-libraries/ours/photo-posts/makers/photo.posts.maker';
+import { PhotoPostsRepository, StoredBatch } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
+import {
+  ABOUT_MAX,
+  AGAIN_REASON,
+  alsoSeen,
+  BATCH_USD,
+  BatchPhoto,
+  BatchPost,
+  customerMaxUsd,
+  dayIn,
+  FILE_REASON,
+  freeDays,
+  goesOutAt,
+  GUESS_REASON,
+  holdFor,
+  isPhotoPostsEnabled,
+  isTimezone,
+  MAX_BATCH_PHOTOS,
+  NOTE_MAX,
+  photoPostsCheckModel,
+  photoPostsModel,
+  platformOfChannel,
+  readPosts,
+  SeenPhoto,
+  SMALL_REASON,
+  SPEND_DAYS,
+  textProblem,
+} from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
+
+export const PHOTO_POSTS_FEATURE = 'photo-posts';
+export const PHOTO_POSTS_CHECK_FEATURE = 'photo-posts-check';
+
+const MINUTE = 60 * 1000;
+// a run says it is alive every minute, so one this quiet has stopped
+const STOPPED_AFTER_MS = 3 * MINUTE;
+// each try at writing is a billed call
+const MAX_TRIES = 3;
+const MAX_RUNNING = 3;
+// photos nobody finished in a day are no longer what the owner is waiting for
+const TOO_OLD_MS = 24 * 60 * MINUTE;
+// how long the sweep makes sure that what was undone is off the calendar
+const UNDO_AGAIN_MS = 15 * MINUTE;
+const RECENT = 6;
+// large enough to read a number plate by, small enough to cost little: a 4:3
+// photo is 972 tokens
+const LOOK_SIDE = 1008;
+
+const NO_TOKENS = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
+
+const HELD_AGAIN = 'We couldn’t schedule this one. Please try again.';
+const FAILED = 'We couldn’t write your posts, so nothing was scheduled. Please try again.';
+const STILL_ON = 'We couldn’t take everything off your calendar. Please try again.';
+const CHANGED = 'These posts changed a moment ago. Please check them and try again.';
+
+export const photoPostsMakerName = (): PhotoPostsMaker['name'] => (process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo');
+export const createPhotoPostsMaker = (): PhotoPostsMaker =>
+  photoPostsMakerName() === 'anthropic' ? new AnthropicPhotoPostsMaker() : new DemoPhotoPostsMaker();
+
+// The run was undone, or another worker has it: stop, and say nothing.
+class NotOurs extends Error {}
+
+// A channel of the owner's, and in `why` what keeps it from being used
+interface OwnChannel {
+  id: string;
+  name: string;
+  identifier: string;
+  picture: string | null;
+  platform: ReturnType<typeof platformOfChannel>;
+  why: string | null;
+}
+
+const plain = (html: string) => stripHtmlValidation('normal', html || '', false, true).trim();
+
+// as the calendar keeps it: it may change a space or a tag
+const sameWords = (a: string, b: string) => plain(a).replace(/\s+/g, ' ') === plain(b).replace(/\s+/g, ' ');
+
+const idsOf = (posts: BatchPost[]) => posts.flatMap((p) => p.channels.flatMap((c) => (c.postId ? [c.postId] : [])));
+
+const requestOf = (body: PhotoPostsDto) =>
+  createHash('sha256')
+    .update(
+      JSON.stringify([
+        body.media.map((m) => m.id), (body.note || '').trim(), (body.about || '').trim(), body.timezone,
+        body.channels ? [...body.channels].sort() : null, body.everyDays ?? null, body.askPeople ?? null,
+        body.replaces ? [body.replaces.batch, body.replaces.post] : null,
+      ])
+    )
+    .digest('hex');
+
+@Injectable()
+export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestroy {
+  private _logger = new Logger(PhotoPostsService.name);
+  private _timer?: NodeJS.Timeout;
+  private _turns = new Map<string, Promise<unknown>>();
+
+  constructor(
+    private _repository: PhotoPostsRepository,
+    private _integrationService: IntegrationService,
+    private _businessProfileService: BusinessProfileService,
+    private _brandMemoryService: BrandMemoryService,
+    private _planService: PlanService,
+    private _aiUsageService: AiUsageService,
+    private _photoStorage: PhotoStorage,
+    private _graphicService: GraphicService,
+    private _calendarService: CalendarService,
+    private _postsService: PostsService,
+    private _notificationService: NotificationService
+  ) {}
+
+  onApplicationBootstrap() {
+    if (!isPhotoPostsEnabled()) return;
+    this._timer = setInterval(() => void this.sweep(), MINUTE);
+    this._timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this._timer) clearInterval(this._timer);
+  }
+
+  // One at a time for each key, in the order they came: a business's posts are
+  // put in its calendar in turn, so each sees the days the last one took.
+  private inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const turn = (this._turns.get(key) || Promise.resolve()).then(work, work);
+    this._turns.set(key, turn);
+    const done = () => {
+      if (this._turns.get(key) === turn) this._turns.delete(key);
+    };
+    void turn.then(done, done);
+    return turn;
+  }
+
+  private assertOn() {
+    if (!isPhotoPostsEnabled()) {
+      throw new HttpException('Not found', 404);
+    }
+  }
+
+  async overview(orgId: string) {
+    if (!isPhotoPostsEnabled()) {
+      return { on: false as const };
+    }
+    const [batches, channels, { facts }] = await Promise.all([
+      this._repository.latest(orgId, RECENT),
+      this.channels(orgId),
+      this.business(orgId),
+    ]);
+    const last = batches[0];
+    const about = batches.find((b) => b.about)?.about;
+    const chosen = this.usual(channels, last?.channels);
+    return {
+      on: true as const,
+      // the business these are for, so a screen showing another never keeps them
+      organizationId: orgId,
+      demo: photoPostsMakerName() === 'demo',
+      most: MAX_BATCH_PHOTOS,
+      noteMax: NOTE_MAX,
+      about: hasEnoughToWrite(facts) || about ? null : { question: 'What does your business do?', max: ABOUT_MAX },
+      channels: channels.map(({ id, name, identifier, picture, why }) => ({
+        id, name, identifier, picture, why, chosen: chosen.includes(id),
+      })),
+      everyDays: last?.everyDays ?? 1,
+      askPeople: last?.askPeople ?? true,
+      batches: await Promise.all(batches.map(async (batch) => {
+        const { posts, photos, first, state, finishedAt } = await this.present(batch, channels);
+        return {
+          id: batch.id,
+          state,
+          startedAt: batch.createdAt,
+          finishedAt,
+          photos,
+          posts: posts.filter((p) => !p.held).length,
+          needsYou: posts.filter((p) => p.held && !p.held.unused).length,
+          first,
+          replaces: batch.replaces,
+        };
+      })),
+    };
+  }
+
+  // In turn, so the limits count a batch sent a moment before this one.
+  async start(orgId: string, userId: string, body: PhotoPostsDto) {
+    this.assertOn();
+    return this.inTurn(`start:${orgId}`, () => this.startOne(orgId, userId, body));
+  }
+
+  private async startOne(orgId: string, userId: string, body: PhotoPostsDto) {
+    const request = requestOf(body);
+    const before = await this.sameBatch(orgId, body.id, request);
+    if (before) return before;
+
+    if (!isTimezone(body.timezone)) {
+      throw new HttpException('We couldn’t tell your time zone. Check your device’s clock settings and try again.', 400);
+    }
+    await this._planService.assertActive(orgId);
+    // photos sent again go where, and as often as, the first time
+    const first = body.replaces ? await this.batch(orgId, body.replaces.batch) : null;
+    if (first) await this.takeBack(first, [this.held(first, body.replaces!.post)]);
+    const channels = await this.channels(orgId);
+    const chosen =
+      body.channels ||
+      (first
+        ? channels.filter((c) => !c.why && first.channels.includes(c.id)).map((c) => c.id)
+        : this.usual(channels, (await this._repository.latest(orgId, 1))[0]?.channels));
+    if (!chosen.length) {
+      throw new HttpException('Connect a channel first, then your photos have somewhere to go.', 400);
+    }
+    if (chosen.some((id) => !channels.some((c) => c.id === id && !c.why))) {
+      throw new HttpException('One of your channels can’t take these posts now. Check your channels and try again.', 400);
+    }
+    const about = (body.about || '').trim() || null;
+    const [{ facts }, recent] = await Promise.all([this.business(orgId), this._repository.latest(orgId, RECENT)]);
+    // said once, and then remembered
+    const known = about || recent.find((b) => b.about)?.about || null;
+    if (!known && !hasEnoughToWrite(facts)) {
+      throw new HttpException('Tell us what your business does first, in a few words.', 400);
+    }
+    const ids = [...new Set(body.media.map((m) => m.id))];
+    const found = new Map((await this._repository.photos(orgId, ids)).map((m) => [m.id, m]));
+    if (ids.some((id) => !found.has(id))) {
+      throw new HttpException('One of your photos didn’t arrive. Please add it again.', 400);
+    }
+    await this.assertCanSpend(orgId);
+
+    const runId = randomUUID();
+    const batch = await this._repository.create(orgId, {
+      id: body.id,
+      approvedBy: userId,
+      request,
+      timezone: body.timezone,
+      note: (body.note || '').trim() || null,
+      about: known,
+      everyDays: body.everyDays ?? first?.everyDays ?? 1,
+      askPeople: body.askPeople ?? first?.askPeople ?? true,
+      channels: chosen,
+      media: ids.map((id) => found.get(id)!),
+      replaces: first?.id || null,
+      runId,
+    });
+    // the same request twice at once: the other one is making it
+    if (!batch) return (await this.sameBatch(orgId, body.id, request))!;
+    // the first batch was undone meanwhile, and this one with it
+    if (first && (await this.putAside(orgId, first.id, body.replaces!.post)).state === OursPhotoBatchState.UNDONE) {
+      return this.undo(orgId, batch.id);
+    }
+    void this.run(orgId, batch.id, runId);
+    return this.present(batch, channels);
+  }
+
+  async get(orgId: string, id: string) {
+    this.assertOn();
+    return this.present(await this.batch(orgId, id));
+  }
+
+  // Every post of the batch that hasn't gone out comes off the calendar, and
+  // a batch still being written stops, with those that answered a question of
+  // its own. Pressed again, it takes off what was left on.
+  async undo(orgId: string, id: string) {
+    this.assertOn();
+    const batch = await this.change(orgId, id, (b) => (b.state === OursPhotoBatchState.UNDONE ? null : { state: OursPhotoBatchState.UNDONE, finishedAt: new Date() }));
+    const stopped = await Promise.allSettled([
+      this.takeBack(batch, batch.posts),
+      ...(await this.answersTo(batch)).map((b) => this.undo(orgId, b.id)),
+    ]);
+    const failed = stopped.find((s) => s.status === 'rejected');
+    if (failed) throw failed.reason;
+    return this.present(batch);
+  }
+
+  // The batches with which the owner answered a question of this one.
+  private async answersTo({ id, organizationId }: StoredBatch) {
+    return (await this._repository.together(organizationId, [id])).filter((b) => b.replaces === id);
+  }
+
+  // Throws when one that is still to go out wouldn't come off.
+  private async takeBack(batch: StoredBatch, posts: BatchPost[]) {
+    const orgId = batch.organizationId;
+    const inCalendar = new Map<string, string>();
+    for (const post of posts) {
+      for (const channel of post.channels) {
+        const text = post.texts[channel.platform];
+        const id =
+          channel.postId ||
+          // a restart may have kept us from noting it
+          (text && (await this.savedPost(batch, channel, captionToHtml(text), [...idsOf(batch.posts), ...inCalendar.values()])));
+        if (id) inCalendar.set(channel.saveId, id);
+      }
+    }
+    let all = true;
+    for (const post of await this._repository.calendarPosts(orgId, [...inCalendar.values()])) {
+      if (post.deletedAt || post.state !== 'QUEUE') continue;
+      try {
+        await this._postsService.deletePost(orgId, post.group);
+      } catch (e) {
+        // refused while it is being sent: that one has gone
+        if (post.publishDate > new Date()) all = false;
+        this._logger.warn(`Photo post ${post.id} could not be undone: ${(e as Error)?.message}`);
+      }
+    }
+    if (all) return;
+    // noted, so the screen counts it and the next press finds it
+    await this.change(orgId, batch.id, (b) => ({
+      posts: b.posts.map((p) => ({
+        ...p,
+        channels: p.channels.map((c) =>
+          inCalendar.has(c.saveId) ? { ...c, postId: inCalendar.get(c.saveId)!, scheduled: true } : c
+        ),
+      })),
+    }));
+    throw new HttpException(STILL_ON, 503);
+  }
+
+  // A post the calendar took although we never heard back. One deleted since
+  // is gone: the same words after it are the owner's own.
+  private async savedPost(batch: StoredBatch, channel: BatchPost['channels'][number], content: string, not: string[]) {
+    const saved = await this._repository.savedPosts(batch.organizationId, channel.id, channel.saveId, batch.createdAt, not);
+    const post = saved.find((p) => sameWords(p.content, content));
+    return post && !post.deletedAt ? post.id : null;
+  }
+
+  // The owner is happy with a post that waited for them, or tries one again
+  // that the calendar refused.
+  async schedule(orgId: string, id: string, key: string) {
+    this.assertOn();
+    return this.inTurn(orgId, () => this.scheduleOne(orgId, id, key));
+  }
+
+  private async scheduleOne(orgId: string, id: string, key: string) {
+    const batch = await this.batch(orgId, id);
+    const post = this.waiting(batch, key);
+    if (post.held?.question) {
+      throw new HttpException('Add a few words about this one first.', 400);
+    }
+    await this._planService.assertActive(orgId);
+    const media = await this.schedulePosts(batch, [post]);
+    if (post.channels.some((c) => c.scheduled)) post.held = null;
+    // only this post, whatever happened to the others meanwhile
+    const leftOut = (b: StoredBatch) => !!b.posts.find((p) => p.key === key)?.left;
+    const saved = await this.change(orgId, id, (b) =>
+      b.state === OursPhotoBatchState.DONE && !leftOut(b)
+        ? { posts: b.posts.map((p) => (p.key === key ? post : p)), media: b.media.map((m) => ({ ...media.find((x) => x.id === m.id), ...m })) }
+        : null
+    );
+    // undone or left out meanwhile
+    if (saved.state !== OursPhotoBatchState.DONE || leftOut(saved)) await this.takeBack(batch, [post]);
+    if (saved.state !== OursPhotoBatchState.DONE) return this.undo(orgId, id);
+    return this.present(saved);
+  }
+
+  async leave(orgId: string, id: string, key: string) {
+    this.assertOn();
+    const batch = await this.batch(orgId, id);
+    await this.takeBack(batch, [this.held(batch, key)]);
+    await this.putAside(orgId, id, key);
+    return this.get(orgId, id);
+  }
+
+  // Never throws. Takes over the batches a restart left half done, and takes
+  // off the calendar what an "Undo all" cut short left on it.
+  async sweep() {
+    try {
+      for (const { id, organizationId, runId } of await this._repository.stopped(new Date(Date.now() - STOPPED_AFTER_MS))) {
+        const mine = randomUUID();
+        if (await this._repository.takeOver(organizationId, id, runId, mine)) void this.run(organizationId, id, mine);
+      }
+      for (const batch of await this._repository.undone(new Date(Date.now() - UNDO_AGAIN_MS))) {
+        await this.takeBack(batch, batch.posts).catch(() => {});
+      }
+    } catch (e) {
+      this._logger.error(`Could not look for unfinished photo posts: ${(e as Error)?.message}`);
+    }
+  }
+
+  // Never throws.
+  private async run(orgId: string, id: string, runId: string) {
+    const alive = setInterval(() => void this._repository.beat(orgId, id, runId).catch(() => {}), MINUTE);
+    alive.unref();
+    let batch: StoredBatch | undefined;
+    try {
+      if (!(await this._repository.beat(orgId, id, runId))) return;
+      batch = await this.batch(orgId, id);
+      const tooOld = batch.createdAt.getTime() < Date.now() - TOO_OLD_MS;
+      if (batch.state === OursPhotoBatchState.WRITING) {
+        if (tooOld) throw new Error('it was left for too long');
+        if (batch.attempts > MAX_TRIES) throw new Error('it stopped too many times');
+        const { posts, writer } = await this.write(batch);
+        await this.saveRun(batch, runId, { state: OursPhotoBatchState.SCHEDULING, posts, writer });
+      }
+      const ready = batch.posts.filter((p) => !p.held);
+      if (!tooOld) {
+        await this.inTurn(orgId, () =>
+          this.schedulePosts(batch!, ready, () => this.saveRun(batch!, runId, { posts: batch!.posts, media: batch!.media }))
+        );
+      }
+      for (const post of ready) {
+        if (!post.channels.some((c) => c.scheduled)) {
+          post.held = { reason: post.channels.find((c) => c.problem)?.problem || HELD_AGAIN, question: false };
+        }
+      }
+      await this.saveRun(batch, runId, { state: OursPhotoBatchState.DONE, posts: batch.posts, media: batch.media, finishedAt: new Date() });
+      await this.tell(batch);
+    } catch (e) {
+      const now = await this._repository.get(orgId, id).catch((): null => null);
+      // undone while a post was on its way into the calendar
+      if (batch && now?.state === OursPhotoBatchState.UNDONE) await this.takeBack(batch, batch.posts).catch(() => {});
+      if (e instanceof NotOurs) return;
+      this._logger.error(`Photo posts batch=${id} org=${orgId} failed: ${(e as Error)?.message}`);
+      // once anything may be in the calendar, the sweep carries on with it
+      if (now?.state !== OursPhotoBatchState.WRITING) return;
+      const finishedAt = new Date();
+      if (now.replaces) {
+        // the question it answered is gone, so it is asked again
+        const held = { reason: AGAIN_REASON, question: true };
+        const posts: BatchPost[] = [{ key: 'p1', photos: now.media.map((m) => m.id), texts: {}, channels: [], held }];
+        await this.saveRun(now, runId, { state: OursPhotoBatchState.DONE, posts, finishedAt })
+          .then(() => this.tell(now))
+          .catch(() => {});
+        return;
+      }
+      const failed = await this._repository
+        .saveRun(orgId, id, runId, { state: OursPhotoBatchState.FAILED, finishedAt })
+        .catch(() => false);
+      if (failed) await this.notify(orgId, 'Your photos', FAILED);
+    } finally {
+      clearInterval(alive);
+    }
+  }
+
+  private async saveRun(batch: StoredBatch, runId: string, change: Parameters<PhotoPostsRepository['saveRun']>[3]) {
+    if (!(await this._repository.saveRun(batch.organizationId, batch.id, runId, change))) throw new NotOurs();
+    Object.assign(batch, change);
+  }
+
+  private async write(batch: StoredBatch): Promise<{ posts: BatchPost[]; writer: string }> {
+    const orgId = batch.organizationId;
+    const [{ facts, tone }, brief, channels] = await Promise.all([
+      this.business(orgId),
+      this._brandMemoryService.brief(orgId),
+      this.channels(orgId),
+    ]);
+    const looked = await Promise.all(batch.media.map((m) => this.look(m)));
+    const photos = looked.map((l) => l.jpeg);
+    const going = channels.filter((c) => batch.channels.includes(c.id) && c.platform);
+    const input: PhotoPostsInput = {
+      photos,
+      facts: [
+        ...facts,
+        ...(batch.about ? [{ id: 'about', field: 'whatTheyDo' as const, value: batch.about }] : []),
+        ...(batch.note ? [{ id: 'note', field: 'whatTheyDo' as const, value: `The owner’s note about these photos: ${batch.note}` }] : []),
+      ],
+      tone,
+      platforms: [...new Set(going.map((c) => c.platform!.key))],
+      ...(brief ? { brief } : {}),
+      ...(batch.replaces ? { again: true } : {}),
+    };
+    const maker = createPhotoPostsMaker();
+    // with no photo it could open there is nothing to ask, or pay, for
+    const { raw, usages } = photos.some(Boolean)
+      ? await this.billed(orgId, PHOTO_POSTS_FEATURE, () => maker.write(input))
+      : { raw: {}, usages: [] };
+    await this.logUsages(orgId, PHOTO_POSTS_FEATURE, usages);
+    const { written, left } = readPosts(
+      raw, photos.length, input.platforms, photos.flatMap((photo, i) => (photo ? [] : [String(i + 1)]))
+    );
+    const problemsIn = (texts: typeof written) =>
+      texts.flatMap((post) =>
+        input.platforms.flatMap((platform) => {
+          const problem = textProblem(platform, post.texts[platform] || '', input.facts);
+          return problem ? [{ key: post.key, platform, problem }] : [];
+        })
+      );
+    const looks: SeenPhoto[][] = [raw.photos || []];
+    if (written.length) {
+      const check = await this.billed(orgId, PHOTO_POSTS_CHECK_FEATURE, () => maker.check(input, written, problemsIn(written)));
+      await this.logUsages(orgId, PHOTO_POSTS_CHECK_FEATURE, check.usages);
+      looks.push(check.checked.photos || []);
+      // only words the checker passed go out: one it left out isn't passed
+      for (const post of written) {
+        for (const platform of input.platforms) {
+          const passed = (check.checked.texts || []).find((t) => t.key === post.key && t.platform === platform && t.ok);
+          post.texts[platform] = String(passed?.text || '').trim();
+        }
+      }
+      for (const { key, platform, problem } of problemsIn(written)) {
+        delete written.find((p) => p.key === key)!.texts[platform];
+        this._logger.warn(`Photo posts batch=${batch.id} ${key} ${platform} left out: ${problem}`);
+      }
+    }
+    const idOf = (photo: string) => batch.media[Number(photo) - 1].id;
+    const posts: BatchPost[] = written.map((post) => {
+      const enough = Object.keys(post.texts).length > 0;
+      const reason = enough ? holdFor(post.photos, looks, batch.askPeople) : GUESS_REASON;
+      return {
+        key: post.key,
+        photos: post.photos.map(idOf),
+        texts: post.texts,
+        channels: going
+          .filter((c) => post.texts[c.platform!.key])
+          .map((c) => ({ id: c.id, platform: c.platform!.key, saveId: randomUUID(), postId: null, scheduled: false })),
+        held: reason ? { reason, question: !enough } : null,
+      };
+    });
+    left.forEach(({ photo, reason, unused }, i) => {
+      const { problem } = looked[Number(photo) - 1];
+      // photos sent again are ones the owner wants to use
+      const quiet = unused && !problem && !batch.replaces;
+      const also = problem || quiet ? '' : alsoSeen(photo, looks, batch.askPeople);
+      posts.push({
+        key: `p${written.length + i + 1}`,
+        photos: [idOf(photo)],
+        texts: {},
+        channels: [],
+        held: { reason: problem || [also, reason].filter(Boolean).join(' '), question: true, ...(quiet ? { unused: true } : {}) },
+      });
+    });
+    return { posts, writer: maker.name };
+  }
+
+  // Puts posts in the calendar, a day each, on the next days their channels
+  // have free. Marks each channel as it goes and never throws for one the
+  // calendar refuses.
+  private async schedulePosts(batch: StoredBatch, posts: BatchPost[], saved?: () => Promise<void>): Promise<BatchPhoto[]> {
+    const orgId = batch.organizationId;
+    const waiting = posts.filter((p) => p.channels.some((c) => !c.scheduled));
+    if (!waiting.length) return batch.media;
+    const channels = await this.channels(orgId);
+    const queued = await this._repository.queued(orgId, batch.channels, new Date());
+    const busy = new Set(queued.map((p) => dayIn(p.publishDate, batch.timezone)));
+    // the days these photos already have, answers to questions among them
+    const together = await this._repository.together(orgId, [batch.id, ...(batch.replaces ? [batch.replaces] : [])]);
+    const taken = (await this._repository.calendarPosts(orgId, idsOf([batch, ...together].flatMap((b) => b.posts))))
+      .filter((p) => !p.deletedAt)
+      .map((p) => dayIn(p.publishDate, batch.timezone))
+      .sort();
+    const days = freeDays(waiting.length, batch.everyDays, busy, batch.timezone, new Date(), taken.at(-1));
+    for (const [i, post] of waiting.entries()) {
+      for (const channel of post.channels) {
+        if (channel.scheduled) continue;
+        delete channel.problem;
+        const info = channels.find((c) => c.id === channel.id);
+        try {
+          if (!info || info.why) {
+            throw new HttpException(info ? `${info.name}: ${info.why}` : 'This channel was removed.', 400);
+          }
+          const image = await this.images(batch, post, info.platform?.maxPictures);
+          const date = goesOutAt(days[i], channel.platform, batch.timezone);
+          channel.postId = await this.toCalendar(batch, post, channel, info.identifier, image, date);
+          channel.scheduled = true;
+        } catch (e) {
+          const refused = e instanceof HttpException && e.getStatus() < 500;
+          channel.problem = refused ? e.message : HELD_AGAIN;
+          this._logger.warn(`Photo posts batch=${batch.id} ${post.key} channel=${channel.id} not scheduled: ${(e as Error)?.message}`);
+        }
+        await saved?.();
+      }
+      // the calendar has the words now
+      if (post.channels.every((c) => c.scheduled)) post.texts = {};
+    }
+    return batch.media;
+  }
+
+  private async toCalendar(
+    batch: StoredBatch, post: BatchPost, channel: BatchPost['channels'][number], identifier: string,
+    image: { id: string; path: string }[], date: Date
+  ) {
+    const orgId = batch.organizationId;
+    const content = captionToHtml(post.texts[channel.platform]!);
+    const settings = identifier === SANDBOX_IDENTIFIER ? {} : CAPTION_PLATFORMS.find((p) => p.key === channel.platform)?.postSettings;
+    const body = await this._postsService.mapTypeToPost(
+      {
+        type: 'schedule',
+        shortLink: false,
+        date: dayjs.utc(date).format('YYYY-MM-DDTHH:mm:ss'),
+        tags: [],
+        posts: [
+          {
+            integration: { id: channel.id },
+            group: makeId(10),
+            calendarSaveId: channel.saveId,
+            settings: { __type: identifier, ...settings },
+            value: [{ content, delay: 0, image }],
+          },
+        ],
+      } as unknown as CreatePostDto,
+      orgId
+    );
+    const [validation] = await this._postsService.validatePosts(orgId, body.posts);
+    if (!validation?.valid || validation.errors !== true || validation.tooLong || validation.emptyContent) {
+      throw new HttpException(
+        validation?.settingsError || (typeof validation?.errors === 'string' && validation.errors) || HELD_AGAIN, 400
+      );
+    }
+    try {
+      const [created] = await this._calendarService.createPost(orgId, body);
+      return created.postId as string;
+    } catch (e) {
+      // it may have been saved all the same: by an earlier try, or before
+      // something after the save went wrong
+      const saved = await this.savedPost(batch, channel, content, idsOf(batch.posts));
+      if (!saved) throw e;
+      return saved;
+    }
+  }
+
+  // The photos as posts carry them: a copy without the camera's details, the
+  // right way up and in a shape every feed takes, made only where needed.
+  private async images(batch: StoredBatch, post: BatchPost, most?: number) {
+    const images: { id: string; path: string }[] = [];
+    for (const id of post.photos.slice(0, most)) {
+      const photo = batch.media.find((m) => m.id === id)!;
+      if (!photo.copy) {
+        const original = await this._photoStorage.read(photo.path);
+        const { exif, xmp, iptc, orientation = 1, format } = await sharp(original).metadata();
+        const clean = await cleanUpload(original);
+        const fitted = await fitForPost(clean.jpeg);
+        photo.copy =
+          !exif && !xmp && !iptc && orientation === 1 && format === 'jpeg' && fitted.jpeg === clean.jpeg
+            ? { id: photo.id, path: photo.path }
+            : await this._graphicService.saveToMediaLibrary(batch.organizationId, fitted.jpeg, 'image/jpeg');
+      }
+      images.push(photo.copy);
+    }
+    return images;
+  }
+
+  private async look({ id, path }: BatchPhoto): Promise<{ jpeg: Buffer | null; problem?: string }> {
+    try {
+      const image = sharp(await this._photoStorage.read(path), { limitInputPixels: PHOTO_MAX_PIXELS });
+      const { width = 0, height = 0 } = await image.metadata();
+      if (Math.min(width, height) < PHOTO_MIN_SIDE) return { jpeg: null, problem: SMALL_REASON };
+      const jpeg = await image
+        .rotate()
+        .resize({ width: LOOK_SIDE, height: LOOK_SIDE, fit: 'inside', withoutEnlargement: true })
+        .flatten({ background: '#FFFFFF' })
+        .jpeg({ quality: 80 })
+        .toBuffer();
+      return { jpeg };
+    } catch (e) {
+      this._logger.warn(`Could not open photo ${id}: ${(e as Error)?.message}`);
+      return { jpeg: null, problem: FILE_REASON };
+    }
+  }
+
+  // The owner's channels, with why one can't be used in plain words.
+  private async channels(orgId: string): Promise<OwnChannel[]> {
+    const sandbox = isSandboxEnabled();
+    const demo = photoPostsMakerName() === 'demo';
+    const list = await this._integrationService.getIntegrationsList(orgId);
+    return list
+      .filter((i) => !i.inBetweenSteps && i.type === 'social' && (sandbox || i.providerIdentifier !== SANDBOX_IDENTIFIER))
+      .map((i) => {
+        const platform = platformOfChannel(i.providerIdentifier);
+        const why = i.disabled
+          ? 'Turned off'
+          : i.refreshNeeded
+          ? 'Needs connecting again'
+          : !platform || platform.choose
+          ? 'Post to this one from the calendar'
+          : demo && i.providerIdentifier !== SANDBOX_IDENTIFIER
+          ? 'Not while posts are only examples'
+          : null;
+        return { id: i.id, name: i.customName || i.name, identifier: i.providerIdentifier, picture: i.picture, platform, why };
+      });
+  }
+
+  // Which channels posts go to unless the owner says: the last ones chosen
+  // that still work, otherwise every real one, otherwise the Sandbox.
+  private usual(channels: OwnChannel[], last: string[] = []) {
+    const usable = channels.filter((c) => !c.why);
+    const again = usable.filter((c) => last.includes(c.id));
+    const real = usable.filter((c) => c.identifier !== SANDBOX_IDENTIFIER);
+    return (again.length ? again : real.length ? real : usable).map((c) => c.id);
+  }
+
+  private async business(orgId: string): Promise<{ facts: CaptionFact[]; tone: string }> {
+    const { profile } = await this._businessProfileService.getProfile(orgId);
+    const fields = profile?.fields || {};
+    return { facts: factsFromProfile(fields as never), tone: toneFromProfile(fields as never) };
+  }
+
+  private async assertCanSpend(orgId: string) {
+    const running = await this._repository.running(orgId);
+    if (running >= MAX_RUNNING) {
+      throw new HttpException('We’re still writing your last photos. Try again in a few minutes.', 429);
+    }
+    if (photoPostsMakerName() === 'demo') return;
+    // without a price the limit below would never be reached
+    if ([photoPostsModel(), photoPostsCheckModel()].some((model) => costUsd(model, NO_TOKENS) === null)) {
+      this._logger.error('Photo posts are set to a model without a price (ai.pricing.ts)');
+      throw new HttpException('We can’t write posts just now. You can still post your photos from the calendar.', 503);
+    }
+    const spent = await this._repository.spentUsd(
+      orgId, [PHOTO_POSTS_FEATURE, PHOTO_POSTS_CHECK_FEATURE], dayjs().subtract(SPEND_DAYS, 'day').toDate()
+    );
+    if (spent + (running + 1) * BATCH_USD > customerMaxUsd()) {
+      throw new HttpException(
+        'You’ve used all the photo posts we can write for now. You can still post your photos from the calendar.', PLAN_LIMIT_STATUS
+      );
+    }
+  }
+
+  // A call that was billed but failed is still logged.
+  private async billed<T>(orgId: string, feature: string, call: () => Promise<T>) {
+    try {
+      return await call();
+    } catch (e) {
+      if (e instanceof PhotoPostsMakerError) await this.logUsages(orgId, feature, e.usages);
+      throw e;
+    }
+  }
+
+  private async logUsages(orgId: string, feature: string, usages: AiCallUsage[]) {
+    for (const usage of usages) await this._aiUsageService.logCall(orgId, feature, usage);
+  }
+
+  private async sameBatch(orgId: string, id: string, request: string) {
+    const batch = await this._repository.byId(id);
+    if (!batch) return null;
+    if (batch.organizationId !== orgId || batch.request !== request) {
+      throw new HttpException('These photos were already sent another way. Please choose them again.', 409);
+    }
+    return this.present(batch);
+  }
+
+  private async batch(orgId: string, id: string) {
+    const batch = await this._repository.get(orgId, id);
+    if (!batch) throw new HttpException('We couldn’t find these photos.', 404);
+    return batch;
+  }
+
+  private waiting(batch: StoredBatch, key: string) {
+    const post = batch.posts.find((p) => p.key === key && !p.left);
+    if (batch.state !== OursPhotoBatchState.DONE || !post || !(post.held || post.channels.some((c) => !c.scheduled))) {
+      throw new HttpException(CHANGED, 409);
+    }
+    return post;
+  }
+
+  private held(batch: StoredBatch, key: string) {
+    const post = this.waiting(batch, key);
+    if (!post.held) throw new HttpException(CHANGED, 409);
+    return post;
+  }
+
+  // The owner doesn't want this one, or has sent its photos again.
+  private putAside(orgId: string, id: string, key: string) {
+    return this.change(orgId, id, (b) =>
+      b.posts.some((p) => p.key === key && p.held && !p.left)
+        ? { posts: b.posts.map((p) => (p.key === key ? { ...p, left: true, texts: {} } : p)) }
+        : null
+    );
+  }
+
+  // Reads the batch and changes it, again when something else changed it in
+  // between. null: nothing to change.
+  private async change(orgId: string, id: string, to: (batch: StoredBatch) => Parameters<PhotoPostsRepository['save']>[2] | null) {
+    for (let tries = 0; tries < 20; tries++) {
+      const batch = await this.batch(orgId, id);
+      const change = to(batch);
+      if (!change) return batch;
+      if (await this._repository.save(orgId, batch, change)) return { ...batch, ...change } as StoredBatch;
+    }
+    throw new HttpException(CHANGED, 409);
+  }
+
+  private async tell(batch: StoredBatch) {
+    const { posts, first } = await this.present(batch);
+    const scheduled = posts.filter((p) => !p.held).length;
+    // with nothing scheduled, a photo we left out is worth a look too
+    const held = posts.filter((p) => p.held && !(scheduled && p.held.unused)).length;
+    const many = (n: number, one: string, more: string) => (n === 1 ? `1 ${one}` : `${n} ${more}`);
+    const when = first && dayjs(first).tz(batch.timezone);
+    await this.notify(
+      batch.organizationId,
+      'Your photos',
+      [
+        scheduled && when
+          ? `${many(scheduled, 'post is', 'posts are')} scheduled from your photos. The first goes out on ${longDate(when.format('YYYY-MM-DD'))} at ${when.format('HH:mm')}.`
+          : '',
+        held ? `${many(held, 'post needs', 'posts need')} a quick look from you first.` : '',
+      ]
+        .filter(Boolean)
+        .join(' ')
+    );
+  }
+
+  private async notify(orgId: string, subject: string, message: string) {
+    if (!message) return;
+    await this._notificationService.inAppNotification(orgId, subject, message).catch((e) => {
+      this._logger.error(`Could not tell org=${orgId} about their photo posts: ${(e as Error)?.message}`);
+    });
+  }
+
+  // A batch as every screen shows it. What is in the calendar is read from
+  // there, so an edit, a move or a deletion made there shows here too.
+  private async present(batch: StoredBatch, known?: OwnChannel[]) {
+    const channels = known || (await this.channels(batch.organizationId));
+    const saved = new Map(
+      (await this._repository.calendarPosts(batch.organizationId, idsOf(batch.posts))).map((p) => [p.id, p])
+    );
+    const undone = batch.state === OursPhotoBatchState.UNDONE;
+    const answers = await this.answersTo(batch);
+    const undoneToo: { gone?: number; still?: number }[] = undone ? await Promise.all(answers.map((b) => this.present(b, channels))) : [];
+    const inAll = (what: 'gone' | 'still') => undoneToo.reduce((sum, b) => sum + (b[what] || 0), 0);
+    const finished = batch.state === OursPhotoBatchState.DONE || undone;
+    const photoOf = (id: string) => {
+      const photo = batch.media.find((m) => m.id === id)!;
+      return { id, path: photo.path };
+    };
+    const posts = (finished ? batch.posts : [])
+      .filter((p) => !p.left && !(undone && p.held && !p.channels.some((c) => c.postId)))
+      .map((post) => ({
+        key: post.key,
+        photos: post.photos.map(photoOf),
+        channels: post.channels.map((c) => {
+          const row = saved.get(c.postId!);
+          const channel = channels.find((x) => x.id === c.id);
+          return {
+            id: c.id,
+            name: channel?.name || 'Removed channel',
+            identifier: channel?.identifier || '',
+            postId: row ? row.id : null,
+            group: row && !row.deletedAt ? row.group : null,
+            date: row ? row.publishDate.toISOString() : null,
+            state: !row
+              ? post.held ? 'waiting' : 'failed'
+              : row.deletedAt ? 'removed' : row.state === 'PUBLISHED' ? 'sent' : row.state === 'ERROR' ? 'failed' : row.state === 'DRAFT' ? 'draft' : 'scheduled',
+            problem: row ? null : c.problem || null,
+            text: row ? plain(row.content) : post.texts[c.platform] || '',
+          };
+        }),
+        held: post.held,
+      }));
+    const all = posts.flatMap((p) => p.channels);
+    const dates = all.filter((c) => c.state === 'scheduled').map((c) => c.date!).sort();
+    const failed = batch.state === OursPhotoBatchState.FAILED;
+    // to go out later, so not being sent at this moment
+    const waits = (p: (typeof posts)[number]) =>
+      p.channels.some((c) => c.state === 'scheduled' && new Date(c.date!) > new Date());
+    return {
+      id: batch.id,
+      organizationId: batch.organizationId,
+      state: failed ? ('failed' as const) : undone ? ('undone' as const) : finished ? ('done' as const) : ('writing' as const),
+      reason: failed ? FAILED : null,
+      demo: batch.writer === 'demo',
+      photos: batch.media.length,
+      startedAt: batch.createdAt,
+      finishedAt: batch.finishedAt,
+      first: dates[0] || null,
+      posts,
+      replaces: batch.replaces,
+      again: answers.filter((b) => b.state !== OursPhotoBatchState.UNDONE).map((b) => b.id),
+      // once undone: what had already gone out or was going out just then, and
+      // what wouldn't come off the calendar, for "Undo all" to be pressed again
+      ...(undone
+        ? {
+            gone: inAll('gone') + posts.filter((p) => !waits(p) && p.channels.some((c) => c.state === 'sent' || c.state === 'scheduled')).length,
+            still: inAll('still') + posts.filter(waits).length,
+          }
+        : {}),
+    };
+  }
+}

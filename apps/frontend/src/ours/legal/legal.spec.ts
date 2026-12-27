@@ -43,7 +43,7 @@ describe('legal facts', () => {
     expect(facts.reviewed).toBe(false);
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
-    expect(facts.lastUpdated).toBe('28/12/2026');
+    expect(facts.lastUpdated).toBe('30/12/2026');
     // paidPlans turns on with live sales (stripe-rollout.md), so follow the file
     expect(facts.paidPlans).toBe(defaults.paidPlans);
     expect(facts.effectiveDate).toBe('19/11/2026');
@@ -677,5 +677,19 @@ describe('team invitation wording', () => {
     const own = /^\s*"NEXT_PUBLIC_LEGAL_TEAM_INVITES":\s*"([^"]*)"/m.exec(wrangler)?.[1];
     const published = defaults.teamInvites && legalFacts({ NEXT_PUBLIC_LEGAL_TEAM_INVITES: own }).teamInvites;
     if (!published) expect(wrangler).not.toMatch(/^\s*"OURS_TEAM_INVITES"\s*:\s*"true"/m);
+  });
+});
+
+// OURS (2026-12-27): Photos to posts sends an owner's photos to Anthropic, and
+// one press is their approval. The policy says both before the live site does.
+describe('photos to posts wording', () => {
+  it('is published before the live site offers it', () => {
+    const html = render(PrivacyPolicy, legalFacts({})).replace(/\s+/g, ' ');
+    const published = [
+      'send the photos you choose, any note you add and what we know about your business to Anthropic',
+      'pressing &quot;Create and schedule&quot; is your approval',
+      'look at the photos you choose for Photos to posts',
+    ].every((text) => html.includes(text));
+    expect(published).toBe(true);
   });
 });
