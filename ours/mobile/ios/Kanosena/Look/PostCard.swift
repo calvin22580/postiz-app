@@ -3,7 +3,7 @@ import SwiftUI
 extension PostSummary {
     /// "Goes out today at 12:30": its state and time in one line.
     func stateLine(_ when: When = When()) -> String {
-        switch state {
+        switch state(at: when.now) {
         case .scheduled: String(localized: "Goes out \(when.near(date))")
         case .sent: String(localized: "Went out \(when.near(date))")
         case .failed: String(localized: "Didn’t go out \(when.near(date))")
@@ -56,9 +56,9 @@ struct PostCard: View {
                 ChannelBadge(kind: post.channel.kind, picture: post.channel.picture)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(model.kindTitle(post.channel.kind)).font(.ui(.subheadline, .semibold))
-                    Label { Text(line) } icon: { Image(systemName: post.state.symbol).imageScale(.small) }
+                    Label { Text(line) } icon: { Image(systemName: post.state(at: .now).symbol).imageScale(.small) }
                         .labelStyle(.titleAndIcon)
-                        .font(.ui(.footnote, .medium)).foregroundStyle(post.state.tint)
+                        .font(.ui(.footnote, .medium)).foregroundStyle(post.state(at: .now).tint)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.muted).accessibilityHidden(true)
@@ -80,7 +80,7 @@ struct PostCard: View {
     private var line: String {
         guard timeOnly else { return post.stateLine() }
         let time = When().time(post.date)
-        return switch post.state {
+        return switch post.state(at: .now) {
         case .scheduled: time
         case .sent: String(localized: "Went out at \(time)")
         case .failed: String(localized: "Didn’t go out at \(time)")

@@ -23,6 +23,7 @@
         }
       }
     },
+    "%@ needs connecting again on the website first. Take it off this post to carry on." : {},
     "%@ needs one video, and nothing else." : {},
     "%@ needs this: %@." : {
       "localizations" : {
@@ -79,16 +80,6 @@
     },
     "%@, draft" : {},
     "%@, waiting for your yes" : {},
-    "%@: %@" : {
-      "localizations" : {
-        "en-GB" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "%1$@: %2$@"
-          }
-        }
-      }
-    },
     "%lld days" : {},
     "%lld left for %@" : {
       "localizations" : {
@@ -166,6 +157,7 @@
       }
     },
     "%lld posts, one or more didn’t go out" : {},
+    "A channel you chose isn’t connected any more, so it’s no longer on this post." : {},
     "A draft for %@. It won’t go out until you schedule it." : {},
     "A photo or video didn’t upload. Try it again, or remove it." : {},
     "A photo or video wasn’t ready before the app closed. Add it again." : {},
@@ -260,7 +252,6 @@
     "Hide the keyboard" : {},
     "Home" : {},
     "How far back" : {},
-    "How it did" : {},
     "I’ve read the new one" : {},
     "If a post doesn’t go out, you’ll see it here with the reason." : {},
     "If you approve, it goes out %@." : {},
@@ -292,6 +283,16 @@
         }
       }
     },
+    "It repeats every %lld days. This stops every later one. What has gone out stays on %@." : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "It repeats every %1$lld days. This stops every later one. What has gone out stays on %2$@."
+          }
+        }
+      }
+    },
     "It was changed or deleted since you opened the list." : {},
     "It will go out at the new time." : {},
     "It won’t go out on %@." : {},
@@ -312,6 +313,7 @@
     "Load them again" : {},
     "Loading" : {},
     "Loading more" : {},
+    "Look again" : {},
     "Look in the queue" : {},
     "Look in your queue first. If the post is already there, saving again would post it twice." : {},
     "Made-up results from your test channel" : {},
@@ -357,6 +359,7 @@
     "Open it to try again. It can’t be posted twice." : {},
     "Open Kanosena" : {},
     "Open settings" : {},
+    "Open the App Store" : {},
     "Open the website" : {},
     "Open them" : {},
     "Opens that post" : {},
@@ -516,6 +519,7 @@
     "Write something, or add a photo." : {},
     "Writes a post for this day" : {},
     "Written by your AI assistant. Check that everything in it is true." : {},
+    "Written on the website" : {},
     "Yes, tell me" : {},
     "yesterday at %@" : {},
     "Yesterday, %@" : {},
@@ -530,7 +534,6 @@
     "Your post" : {},
     "Your post didn’t go out %@" : {},
     "Your post for %@" : {},
-    "Your post from %@ did best" : {},
     "Your posts need somewhere to go. You connect your channels on the website, then they show up here." : {},
     "Your words are too long for %@. It takes %lld characters." : {
       "localizations" : {

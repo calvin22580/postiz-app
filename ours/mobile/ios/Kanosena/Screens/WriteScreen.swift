@@ -38,6 +38,7 @@ struct WriteScreen: View {
             .toolbar { toolbar }
         }
         .task { await composer.open() }
+        .onChange(of: model.channels.updated) { composer.dropGone() }
         .task(id: Words(composer.draft)) { await composer.checkLength() }
         .onChange(of: composer.done) { _, done in if done != nil { dismiss() } }
         .interactiveDismissDisabled(composer.step != .writing)
@@ -260,12 +261,16 @@ private struct ChannelRow: View {
             Link("Open the website", destination: AppModel.website)
             Button("Close", role: .cancel) {}
         } message: { channel in
-            Text(channel.needsConnecting || channel.disabled ? "This channel needs connecting again on the website first." : "Posts for this channel are written on the website.")
+            Text(needsConnecting(channel) ? "This channel needs connecting again on the website first." : "Posts for this channel are written on the website.")
         }
     }
 
     private func chip(_ channel: Channel, isOn: Bool) -> some View {
         let same = composer.channels.filter { $0.kind == channel.kind }.count > 1
+        // said in words and with a mark, not only by being faint
+        let why: (words: String, symbol: String)? = composer.canWrite(channel) || composer.isEditing ? nil
+            : needsConnecting(channel) ? (String(localized: "Needs connecting again"), "exclamationmark.circle.fill")
+            : (String(localized: "Written on the website"), "arrow.up.right.circle.fill")
         return VStack(spacing: 6) {
             ChannelBadge(kind: channel.kind, picture: channel.picture, size: 48)
                 .opacity(composer.canWrite(channel) || composer.isEditing ? isOn ? 1 : 0.55 : 0.3)
@@ -273,6 +278,7 @@ private struct ChannelRow: View {
                 .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(isOn ? Color.violet : .clear, lineWidth: 2.5) }
                 .overlay(alignment: .topTrailing) {
                     if isOn { Image(systemName: "checkmark.circle.fill").font(.system(size: 20)).foregroundStyle(.white, .violet) }
+                    else if let why { Image(systemName: why.symbol).font(.system(size: 18)).foregroundStyle(.white, .muted) }
                 }
             Text(same ? channel.name : model.kindTitle(channel.kind))
                 .font(.ui(.caption, isOn ? .semibold : .regular)).foregroundStyle(isOn ? .ink : .muted)
@@ -282,7 +288,10 @@ private struct ChannelRow: View {
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(model.kindTitle(channel.kind)), \(channel.name)")
+        .accessibilityValue(why?.words ?? "")
     }
+
+    private func needsConnecting(_ channel: Channel) -> Bool { channel.needsConnecting || channel.disabled }
 }
 
 // MARK: What a channel needs
@@ -306,6 +315,7 @@ private struct ChannelNeeds: View {
                             ChannelBadge(kind: found.kind, size: 24)
                             Text("More for \(model.kindName(found.kind))").font(.ui(.callout, .medium)).foregroundStyle(.ink)
                         }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(.rect)
                     }
                     .tint(.violetText)
                 }

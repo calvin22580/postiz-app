@@ -43,21 +43,3 @@ struct Metric: Decodable, Identifiable, Sendable {
         return percent == 0 ? .same : percent > 0 ? .up(percent) : .down(-percent)
     }
 }
-
-/// A sent post with its numbers (GET /analytics/:channel/posts).
-struct MeasuredPost: Decodable, Identifiable, Sendable {
-    let id: String
-    let content: String
-    let image: String?
-    let publishDate: Date
-    let analytics: [Metric]
-
-    /// The post with the most of the first thing that can be compared.
-    static func best(_ posts: [MeasuredPost]) -> (post: MeasuredPost, metric: Metric)? {
-        for label in posts.flatMap({ $0.analytics.map(\.label) }) {
-            let found = posts.compactMap { post in post.analytics.first { $0.label == label && ($0.value ?? 0) > 0 }.map { (post: post, metric: $0) } }
-            if found.count > 1, let top = found.max(by: { $0.metric.value! < $1.metric.value! }) { return top }
-        }
-        return nil
-    }
-}

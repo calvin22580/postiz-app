@@ -116,8 +116,30 @@ final class Composer: Identifiable {
             let chosen = usable.count == 1 ? usable : usable.filter { last.contains($0.id) }
             change { $0.channels = chosen.map(\.id) }
         }
+        dropGone()
+        await renewCheck()
         if draft.timing == .nextFree { await findFreeTime() }
         if !gone.isEmpty { problems = [String(localized: "A photo or video wasn’t ready before the app closed. Add it again.")] }
+    }
+
+    /// A channel that was removed since can't be seen here, so it can't be
+    /// taken off by hand either.
+    func dropGone() {
+        guard isHere, !isEditing, draft.unsure == nil, model.channels.problem == nil, model.channels.updated != nil, let known = model.channels.value else { return }
+        let gone = draft.channels.filter { id in !known.contains { $0.id == id } }
+        guard !gone.isEmpty else { return }
+        change { $0.channels.removeAll { gone.contains($0) } }
+        problems = [String(localized: "A channel you chose isn’t connected any more, so it’s no longer on this post.")]
+    }
+
+    /// The check that comes with an assistant's post is only good for the
+    /// session it was loaded in, and this draft may be older than that.
+    private func renewCheck() async {
+        guard let original = draft.original, original.check != nil, draft.unsure == nil, !draft.asItIs else { return }
+        do {
+            let post: PostGroup = try await api.get("posts/group/\(original.group)")
+            if post.version == original.version { change { $0.original = Original(post) } } else { isStale = true }
+        } catch Problem.refused(_, status: 404) { isStale = true } catch {}
     }
 
     private var lastKey: String { "channels.\(draft.business)" }
@@ -434,6 +456,7 @@ final class Composer: Identifiable {
         case .noVideo(let id): String(localized: "\(name(id)) takes photos here, not videos.")
         case .oneVideo(let id): String(localized: "\(name(id)) needs one video, and nothing else.")
         case .field(let id, let label): String(localized: "\(name(id)) needs this: \(label).")
+        case .reconnect(let id): String(localized: "\(name(id)) needs connecting again on the website first. Take it off this post to carry on.")
         case .website(let id): String(localized: "Posts for \(name(id)) are written on the website.")
         }
     }

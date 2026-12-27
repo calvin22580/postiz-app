@@ -16,6 +16,12 @@ final class Pictures {
         return URLSession(configuration: settings)
     }()
 
+    /// Whoever signs in next sees nothing of whoever left.
+    func forget() {
+        seen.removeAllObjects()
+        session.configuration.urlCache?.removeAllCachedResponses()
+    }
+
     private func key(_ url: URL, _ size: CGFloat) -> NSString { "\(Int(size)) \(url.absoluteString)" as NSString }
     func ready(_ url: URL, size: CGFloat) -> UIImage? { seen.object(forKey: key(url, size)) }
 

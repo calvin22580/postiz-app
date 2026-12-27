@@ -28,7 +28,7 @@ struct KanosenaApp: App {
                     (UserDefaults.standard.string(forKey: Appearance.key).flatMap(Appearance.init) ?? .phone).apply()
                     await model.start()
                 }
-                .onChange(of: scene, initial: true) { _, scene in if scene == .active { Task { await Notifier.shared.opened() } } }
+                .onChange(of: scene, initial: true) { _, scene in if scene == .active { Task { await model.catchUp(); await Notifier.shared.opened() } } }
         }
     }
 }
@@ -54,7 +54,10 @@ struct RootView: View {
                     Button("Sign out") { model.signOut() }.buttonStyle(.words)
                 }
             case .oldVersion:
-                Nothing(title: "It’s time for an update", text: "This version of the app is too old to use safely. Get the newest one from the App Store.", symbol: "arrow.down.circle")
+                Nothing(title: "It’s time for an update", text: "This version of the app is too old to use safely. Get the newest one from the App Store.", symbol: "arrow.down.circle") {
+                    Link("Open the App Store", destination: URL(string: "https://apps.apple.com/")!).buttonStyle(.main)
+                    Button("Look again") { Task { await model.load() } }.buttonStyle(.words)
+                }
             }
         }
     }

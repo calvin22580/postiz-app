@@ -40,6 +40,7 @@ struct Waiting: Decodable, Sendable {
     struct Channel: Decodable, Sendable { let id: String, name: String, identifier: String, picture: String?, disabled: Bool }
     let waiting: [Post]?
     let waitingTotal: Int?
+    var total: Int { max(waitingTotal ?? 0, waiting?.count ?? 0) }
 }
 
 /// The week of posts Kanosena wrote.

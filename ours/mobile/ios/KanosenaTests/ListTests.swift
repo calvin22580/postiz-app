@@ -3,8 +3,8 @@ import Testing
 @testable import Kanosena
 
 struct ListTests {
-    private func post(_ id: Int, _ date: String, _ state: String) -> String {
-        #"{"i":"\#(id)","c":"<p>Hello</p>","d":"\#(date)","u":null,"ri":null,"s":"\#(state)","error":null,"iv":null,"g":"g\#(id)","cm":"WEB","tg":[],"n":{"i":"c","pi":"x","n":"Shop","p":null}}"#
+    private func post(_ id: Int, _ date: String, _ state: String, every days: Int? = nil) -> String {
+        #"{"i":"\#(id)","c":"<p>Hello</p>","d":"\#(date)","u":null,"ri":null,"s":"\#(state)","error":null,"iv":\#(days.map(String.init) ?? "null"),"g":"g\#(id)","cm":"WEB","tg":[],"n":{"i":"c","pi":"x","n":"Shop","p":null}}"#
     }
     private func page(_ posts: [String], page: Int, more: Bool) throws -> String {
         // the first fixture has every other field the server sends
@@ -31,6 +31,18 @@ struct ListTests {
         list.add(QueuePosts(posts: second.posts))
         #expect(list.days(When(zone: TimeZone(identifier: "Europe/London")!)).map(\.posts.count) == [2, 1])
         #expect(list.next == nil)
+    }
+
+    @Test func aRepeatingPostIsStillToComeOnItsLaterDates() throws {
+        let now = try #require(ServerDate.parse("2026-12-27T09:00:00.000Z"))
+        let week: PostPage = try API.read(Data(page([
+            post(1, "2026-12-26T10:00:00.000Z", "PUBLISHED", every: 2), post(1, "2026-12-28T10:00:00.000Z", "PUBLISHED", every: 2),
+            post(2, "2026-12-29T10:00:00.000Z", "QUEUE"), post(3, "2026-12-26T12:00:00.000Z", "PUBLISHED"),
+        ], page: 0, more: false).utf8))
+        #expect(week.posts.map { $0.state(at: now) } == [.sent, .scheduled, .scheduled, .sent])
+        #expect(week.posts[1].stateLine(When(now: now)).hasPrefix("Goes out"))
+        let next = HomeData.next([week.posts[2]], week.posts, now: now)
+        #expect(next.map(\.postId) == ["1", "2"])
     }
 
     @Test func movesTheCopyTheOwnerSaw() async throws {

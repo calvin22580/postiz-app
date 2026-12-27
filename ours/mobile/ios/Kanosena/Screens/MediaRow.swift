@@ -4,6 +4,7 @@ import SwiftUI
 /// The post's photos and videos, in the order they go out.
 struct MediaRow: View {
     let composer: Composer
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var picks: [PhotosPickerItem] = []
     @State private var picking = false
     @State private var camera = false
@@ -19,10 +20,11 @@ struct MediaRow: View {
                         .draggable(item.id.uuidString)
                         .dropDestination(for: String.self) { ids, _ in
                             guard let id = ids.first.flatMap(UUID.init), let from = composer.draft.media.firstIndex(where: { $0.id == id }) else { return false }
-                            withAnimation(.snappy) { composer.move(id, by: place - from) }
+                            withAnimation(still ? nil : .snappy) { composer.move(id, by: place - from) }
                             return true
                         }
                         .accessibilityLabel("\(item.isVideo ? String(localized: "Video") : String(localized: "Photo")) \(place + 1) of \(composer.draft.media.count)")
+                        .accessibilityValue(composer.uploads[item.id]?.words ?? item.alt)
                         .accessibilityHint("Describe, move or remove it")
                 }
                 add
@@ -88,19 +90,20 @@ private struct MediaTile: View {
             .overlay(alignment: .bottomLeading) {
                 if !item.alt.isBlank { Text("Described").font(.ui(.caption, .semibold)).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2).background(.black.opacity(0.6), in: .capsule).padding(6).dynamicTypeSize(...DynamicTypeSize.xLarge) }
             }
-            .accessibilityValue(value(upload))
     }
 
     private func veil(@ViewBuilder _ content: () -> some View) -> some View {
         content().frame(maxWidth: .infinity, maxHeight: .infinity).background(.black.opacity(0.45), in: .rect(cornerRadius: Look.small))
     }
+}
 
-    private func value(_ upload: Composer.Upload?) -> String {
-        switch upload {
+extension Composer.Upload {
+    /// How far it is, read out loud.
+    var words: String {
+        switch self {
         case .preparing: String(localized: "Getting ready")
         case .sending(let done): String(localized: "Uploading, \(Int(done * 100)) per cent")
         case .failed: String(localized: "Didn’t upload")
-        case nil: item.alt
         }
     }
 }

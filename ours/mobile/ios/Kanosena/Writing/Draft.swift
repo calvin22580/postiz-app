@@ -186,7 +186,7 @@ extension Original {
 enum Missing: Hashable, Sendable {
     case channel, words, uploading, time, past
     case media(String), tooMany(String, most: Int), videoAlone(String), noVideo(String), oneVideo(String)
-    case field(String, label: String), website(String)
+    case field(String, label: String), website(String), reconnect(String)
 }
 
 extension Draft {
@@ -208,6 +208,7 @@ extension Draft {
             }
             // a draft may be unfinished
             if kind == .draft { continue }
+            if original == nil, known.contains(where: { $0.id == id && ($0.needsConnecting || $0.disabled) }) { found.append(.reconnect(id)) }
             if kindOf.needsMedia == true, media.isEmpty { found.append(.media(id)) }
             if media.count > kindOf.maxMedia { found.append(.tooMany(id, most: kindOf.maxMedia)) }
             switch kindOf.video {

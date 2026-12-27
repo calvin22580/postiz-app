@@ -61,6 +61,15 @@ struct MediaTests {
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: [AVVideoCodecKey: AVVideoCodecType.hevc, AVVideoWidthKey: 320, AVVideoHeightKey: 240])
         let frames = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
         writer.add(input)
+        // an iPhone also writes where it is in a track of its own, beside the picture
+        var about: CMFormatDescription?
+        CMMetadataFormatDescriptionCreateWithMetadataSpecifications(allocator: nil, metadataType: kCMMetadataFormatType_Boxed, metadataSpecifications: [[
+            kCMMetadataFormatDescriptionMetadataSpecificationKey_Identifier: AVMetadataIdentifier.quickTimeMetadataLocationISO6709.rawValue,
+            kCMMetadataFormatDescriptionMetadataSpecificationKey_DataType: kCMMetadataDataType_QuickTimeMetadataLocation_ISO6709,
+        ]] as CFArray, formatDescriptionOut: &about)
+        let places = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: try #require(about))
+        let along = AVAssetWriterInputMetadataAdaptor(assetWriterInput: places)
+        writer.add(places)
         #expect(writer.startWriting())
         writer.startSession(atSourceTime: .zero)
         for frame in 0..<10 {
@@ -70,12 +79,22 @@ struct MediaTests {
             #expect(frames.append(try #require(buffer), withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 10)))
         }
         input.markAsFinished()
+        let here = AVMutableMetadataItem()
+        here.identifier = .quickTimeMetadataLocationISO6709
+        here.dataType = kCMMetadataDataType_QuickTimeMetadataLocation_ISO6709 as String
+        here.value = "+51.5000-000.1000/" as NSString
+        #expect(along.append(AVTimedMetadataGroup(items: [here], timeRange: CMTimeRange(start: .zero, duration: CMTime(value: 1, timescale: 1)))))
+        places.markAsFinished()
         await writer.finishWriting()
         #expect(try await !AVURLAsset(url: mov).load(.metadata).isEmpty)
+        #expect(try await AVURLAsset(url: mov).loadTracks(withMediaType: .metadata).count == 1)
+        #expect(try Data(contentsOf: mov).range(of: Data("+51.5000".utf8)) != nil)
 
         let name = try await MediaFile.prepare(mov, in: folder)
         #expect(name.hasSuffix(".mp4"))
         let made = AVURLAsset(url: folder.appending(path: name))
+        #expect(try await made.loadTracks(withMediaType: .metadata).isEmpty)
+        #expect(try Data(contentsOf: folder.appending(path: name)).range(of: Data("+51.5000".utf8)) == nil)
         let track = try #require(try await made.loadTracks(withMediaType: .video).first)
         let format = try #require(try await track.load(.formatDescriptions).first)
         #expect(CMFormatDescriptionGetMediaSubType(format) == kCMVideoCodecType_H264)

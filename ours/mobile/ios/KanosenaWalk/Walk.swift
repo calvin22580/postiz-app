@@ -110,10 +110,13 @@ final class Walk: XCTestCase {
         app.buttons["Post now"].tap()
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'straight away on'")).firstMatch.waitForExistence(timeout: 5))
         app.buttons.matching(identifier: "Post now").allElementsBoundByIndex.last!.tap()
-        XCTAssert(app.tabBars.firstMatch.waitForExistence(timeout: 15))
-        app.navigationBars.buttons.firstMatch.tap()
+        // back on the post itself, above the tabs
+        XCTAssert(app.navigationBars["Post"].waitForExistence(timeout: 15))
+        XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'today at'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'refresh' OR label CONTAINS 'A draft for'")).firstMatch.exists)
+        app.navigationBars["Post"].buttons.firstMatch.tap()
         app.buttons["Sent"].tap()
-        let sent = app.buttons.matching(NSPredicate(format: "label CONTAINS 'lambing season' OR label CONTAINS 'season'")).firstMatch
+        let sent = app.buttons.matching(NSPredicate(format: "label CONTAINS 'lambing' AND label CONTAINS 'season'")).firstMatch
         for _ in 0..<10 where !sent.waitForExistence(timeout: 3) { app.swipeDown(velocity: .fast) }
         XCTAssert(sent.exists)
         picture("sent", "light")

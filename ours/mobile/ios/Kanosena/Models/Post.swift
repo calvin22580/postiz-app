@@ -57,6 +57,9 @@ struct PostSummary: Decodable, Identifiable, Hashable, Sendable {
     var text: String { PostText.reading(content) }
     /// Written by an AI assistant: it moves and goes out only once approved.
     var byAssistant: Bool { writtenBy == "MCP" }
+    /// A repeating post stays "sent" from its first date on, and is listed for
+    /// its later ones too: those are still to come.
+    func state(at now: Date) -> PostState { state == .sent && repeatsEveryDays != nil && date > now ? .scheduled : state }
     var canMove: Bool { !byAssistant && repeatsEveryDays == nil && state != .sent && state != .unknown }
 }
 
@@ -164,6 +167,13 @@ struct PostGroup: Decodable, Identifiable, Sendable {
     var id: String { group }
     var first: Part { posts[0] }
     var byAssistant: Bool { first.writtenBy == "MCP" }
+    /// When a repeating post that has gone out goes out again. The server
+    /// counts in whole days of 24 hours from the first time.
+    func nextDate(after now: Date = .now) -> Date? {
+        guard first.state == .sent, let days = first.repeatsEveryDays, days > 0 else { return nil }
+        let step = Double(days) * 86_400
+        return first.publishDate.addingTimeInterval((floor(max(0, now.timeIntervalSince(first.publishDate)) / step) + 1) * step)
+    }
     /// The newest version of its parts: a save says which one it was made from.
     var version: String { posts.map(\.updatedAt).max() ?? first.updatedAt }
     /// Whether this phone can edit it without losing anything.

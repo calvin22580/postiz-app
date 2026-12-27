@@ -47,6 +47,8 @@ struct PhoneOverview: Decodable, Sendable {
         let video: Video
         let settings: [String: JSONValue]
         let fields: [Field]
+        /// Its posts never leave Kanosena.
+        let test: Bool?
     }
 
     struct Field: Decodable, Identifiable, Sendable {

@@ -200,6 +200,74 @@ struct ComposerTests {
         #expect(composer.draft.words(for: channel.id) == "Just here")
     }
 
+    // MARK: Channels and versions that changed meanwhile
+
+    @Test func aChannelThatIsGoneIsTakenOffAndSaid() async throws {
+        let (model, _) = await model(PretendServer(200, String(decoding: try fixture("channels"), as: UTF8.self)))
+        let known = try #require(model.channels.value?.first)
+        var draft = draft()
+        draft.channels = [known.id, "gone"]
+        let composer = try #require(model.composer(for: draft))
+        await composer.open()
+        #expect(composer.draft.channels == [known.id] && composer.problems.count == 1)
+    }
+
+    @Test func aBrokenChannelHasToComeOffFirst() throws {
+        let known = try read("channels", as: ChannelList.self).integrations
+        let broken = try #require(known.first { $0.needsConnecting })
+        var draft = draft()
+        draft.channels = [broken.id]
+        draft.date = .now.addingTimeInterval(3600)
+        #expect(draft.missing(.schedule, known: known, overview: try read("phone")).contains(.reconnect(broken.id)))
+        #expect(!draft.missing(.draft, known: known, overview: try read("phone")).contains(.reconnect(broken.id)))
+    }
+
+    @Test func anAssistantsPostGetsTheCheckOfThisSession() async throws {
+        let old = try String(decoding: fixture("group"), as: UTF8.self)
+        let group: PostGroup = try read("group")
+        for (check, version, stale) in [("new", group.version, false), ("new", "2030-01-01T00:00:00.000Z", true)] {
+            var fields = try #require(JSONSerialization.jsonObject(with: Data(old.utf8)) as? [String: Any])
+            fields["calendarCheck"] = check
+            var parts = try #require(fields["posts"] as? [[String: Any]])
+            for index in parts.indices { parts[index]["updatedAt"] = version }
+            fields["posts"] = parts
+            let answer = String(decoding: try JSONSerialization.data(withJSONObject: fields), as: UTF8.self)
+            let (model, _) = await model(PretendServer { request in
+                Answer(status: 200, data: Data((request.url?.path().contains("posts/group") == true ? answer : "[]").utf8), headers: [:])
+            })
+            var draft = try #require(Draft(editing: group, business: "b"))
+            let was = try #require(draft.original)
+            draft.original = Original(group: was.group, kind: was.kind, state: was.state, version: was.version, check: "old", settings: was.settings, parts: was.parts, date: was.date, repeatsEveryDays: nil, tags: [])
+            draft.text += " and more"
+            let composer = try #require(model.composer(for: draft))
+            await composer.open()
+            #expect(composer.isStale == stale && composer.draft.original?.check == (stale ? "old" : "new") && composer.draft.text == draft.text)
+        }
+    }
+
+    @Test func opensNotificationsOnceItIsOnlineAgain() async throws {
+        let online = Mutex(false)
+        let server = PretendServer { request in
+            guard online.withLock({ $0 }) else { throw URLError(.notConnectedToInternet) }
+            let path = request.url?.path() ?? ""
+            let body = path.hasSuffix("organizations") ? #"[{"id":"b","name":"Mine"},{"id":"other","name":"Other"}]"#
+                : path.hasSuffix("self") ? #"{"id":"u","email":"e","orgId":"b"}"#
+                : path.hasSuffix("ours/phone") ? #"{"on":true}"# : "[]"
+            return Answer(status: 200, data: Data(body.utf8), headers: [:])
+        }
+        let model = AppModel(carrier: server, drafts: DraftStore(root: folder))
+        UserDefaults.standard.set(true, forKey: "installed")
+        UserDefaults.standard.set(try JSONEncoder().encode(mine), forKey: "business")
+        #expect(Keychain.session.save("t"))
+        await model.start()
+        #expect(model.phase == .signedIn && model.businesses.isEmpty && model.business == mine)
+        online.withLock { $0 = true }
+        model.open(try #require(Tap(["type": "fail", "organizationId": "other"])))
+        try await until { model.business == other && model.queueList == .attention && model.tab == .queue }
+        #expect(model.businesses.count == 2)
+        model.signOut()
+    }
+
     // MARK: Leaving
 
     @Test func signingOutStopsNotificationsWithTheSessionThatEnds() async throws {

@@ -29,15 +29,15 @@ struct PostScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if let shown = post.value {
+                if case .refused(_, 404)? = post.problem {
+                    Nothing(title: "This post isn’t here any more", text: "It was changed or deleted since you opened the list.", symbol: "questionmark.folder") {
+                        Button("Go back") { model.changed(); dismiss() }.buttonStyle(.quiet)
+                    }
+                } else if let shown = post.value {
                     if let problem = post.problem { ProblemBar(problem: problem, updated: post.updated, retry: load) }
                     content(shown)
                 } else if let problem = post.problem {
-                    if case .refused(_, 404) = problem {
-                        Nothing(title: "This post isn’t here any more", text: "It was changed or deleted since you opened the list.", symbol: "questionmark.folder") {
-                            Button("Go back") { model.changed(); dismiss() }.buttonStyle(.quiet)
-                        }
-                    } else { ProblemScreen(problem: problem, retry: load) }
+                    ProblemScreen(problem: problem, retry: load)
                 } else {
                     Loading(cards: 1)
                 }
@@ -94,7 +94,6 @@ struct PostScreen: View {
             Link(destination: link) { Label("View on \(model.kindName(kind))", systemImage: "arrow.up.right") }.buttonStyle(.quiet(wide: true))
         }
 
-        if post.first.state == .sent, !model.isPractice(kind) { PostNumbers(postId: post.first.id) }
         if !post.siblings.isEmpty { siblings(post) }
         if let problem { Label(problem, systemImage: "exclamationmark.circle").font(.ui(.callout, .medium)).foregroundStyle(.problem) }
         actions(post, kind)
@@ -164,8 +163,12 @@ struct PostScreen: View {
     }
 
     private func warning(_ post: PostGroup, _ name: String) -> String {
+        if let days = post.first.repeatsEveryDays {
+            return post.first.state == .sent
+                ? String(localized: "It repeats every \(days) days. This stops every later one. What has gone out stays on \(name).")
+                : String(localized: "It repeats every \(days) days. This stops all of them on \(name).")
+        }
         if post.first.state == .sent { return String(localized: "This only removes it from Kanosena. It stays on \(name).") }
-        if let days = post.first.repeatsEveryDays { return String(localized: "It repeats every \(days) days. This stops all of them on \(name).") }
         return String(localized: "It won’t go out on \(name).")
     }
 
@@ -210,7 +213,9 @@ struct StateBanner: View {
     let post: PostGroup
     let reason: String?
     var body: some View {
-        let state = post.first.state, time = When().near(post.first.publishDate)
+        // one that repeats has a next time, whatever became of the last
+        let next = post.nextDate()
+        let state = next == nil ? post.first.state : .scheduled, time = When().near(next ?? post.first.publishDate)
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: state.symbol).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {

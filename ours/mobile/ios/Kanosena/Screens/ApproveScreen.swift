@@ -32,7 +32,7 @@ struct Reading: Equatable {
 struct ApproveScreen: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
-    @State private var list = Loader<[Waiting.Post]>()
+    @State private var list = Loader<Waiting>()
     @State private var post = Loader<PostGroup>()
     @State private var current: String
     @State private var place = 0
@@ -44,7 +44,7 @@ struct ApproveScreen: View {
 
     init(_ ref: ApproveRef) { _current = State(initialValue: ref.postId) }
 
-    private var waiting: [Waiting.Post] { list.value ?? [] }
+    private var waiting: [Waiting.Post] { list.value?.waiting ?? [] }
     private var shown: Waiting.Post? { waiting.first { $0.id == current } }
 
     var body: some View {
@@ -66,7 +66,7 @@ struct ApproveScreen: View {
         .id(current)
         .background(.cloud)
         .safeAreaInset(edge: .bottom) { if let value = post.value, shown != nil { answer(value) } }
-        .navigationTitle(waiting.count > 1 ? "\(place + 1) of \(waiting.count) waiting" : "Waiting for your yes")
+        .navigationTitle(waiting.count > 1 ? "\(place + 1) of \(list.value?.total ?? 0) waiting" : "Waiting for your yes")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
@@ -95,7 +95,7 @@ struct ApproveScreen: View {
 
     private func load() async {
         let api = model.api
-        await list.load { (try await api.get("ours/connector") as Waiting).waiting ?? [] }
+        await list.load { try await api.get("ours/connector") }
         guard !waiting.isEmpty else { return }
         // when one is done, the next one takes its place
         if let same = waiting.firstIndex(where: { $0.id == current }) { place = same } else {

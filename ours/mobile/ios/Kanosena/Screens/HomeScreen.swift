@@ -3,11 +3,13 @@ import SwiftUI
 struct HomeData: Sendable {
     let failed: [PostSummary]
     let assistant: [Waiting.Post]
+    /// How many there are: the server sends only the first ones.
+    let assistantTotal: Int
     let captions: [CaptionAnswer.Caption]
     let next: [PostSummary]
     let week: [PostSummary]
 
-    var waitingCount: Int { assistant.count + captions.count }
+    var waitingCount: Int { assistantTotal + captions.count }
 
     static func load(_ source: Source, now: Date = .now) async throws -> HomeData {
         let when = When(now: now)
@@ -20,10 +22,19 @@ struct HomeData: Sendable {
         return try await HomeData(
             failed: failed,
             assistant: waiting?.waiting ?? [],
+            assistantTotal: waiting?.total ?? 0,
             captions: captions?.waiting ?? [],
-            next: Array(scheduled.posts.filter { $0.date > now }.prefix(3)),
+            next: Self.next(scheduled.posts, week, now: now),
             week: week
         )
+    }
+
+    /// The first three to go out, with the later dates of posts that repeat:
+    /// those are only in the calendar.
+    static func next(_ scheduled: [PostSummary], _ week: [PostSummary], now: Date) -> [PostSummary] {
+        let known = Set(scheduled.map(\.id))
+        let again = week.filter { $0.state(at: now) == .scheduled && !known.contains($0.id) }
+        return Array((scheduled + again).filter { $0.date > now }.sorted { $0.date < $1.date }.prefix(3))
     }
 }
 
@@ -69,6 +80,7 @@ struct HomeScreen: View {
                     Text(initials).font(.ui(.footnote, .bold)).foregroundStyle(.onButter)
                         .dynamicTypeSize(...DynamicTypeSize.large)
                         .frame(width: 34, height: 34).background(.butter, in: .circle)
+                        .frame(minWidth: 44, minHeight: 44).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Account, \(model.business?.name ?? "")")
@@ -91,6 +103,7 @@ struct HomeScreen: View {
         if home.value == nil, let kept = try? await HomeData.load(source.offline), let date = model.cache?.load("home/week")?.date { home.show(kept, from: date) }
         await home.load { try await HomeData.load(source) }
         await model.countNotices()
+        if home.problem == nil { await model.catchUp() }
     }
 
     // MARK: The parts, in order

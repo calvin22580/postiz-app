@@ -55,7 +55,10 @@ extension Source {
 
 extension Source {
     /// Where a post is now. Every save gives it a new group.
-    func group(ofPost id: String) async throws -> String? {
+    func group(ofPost id: String, now: Date = .now) async throws -> String? {
+        // one that is just going out is in none of the lists for a moment
+        let day: CalendarAnswer = try await api.get("posts", ["startDate": now.addingTimeInterval(-86_400).ISO8601Format(), "endDate": now.addingTimeInterval(86_400).ISO8601Format()])
+        if let post = day.posts.first(where: { $0.postId == id }) { return post.group }
         for page in 0..<10 {
             let answer: PostPage = try await api.get("posts/list", ["state": "all", "page": "\(page)", "limit": "100"])
             if let post = answer.posts.first(where: { $0.postId == id }) { return post.group }

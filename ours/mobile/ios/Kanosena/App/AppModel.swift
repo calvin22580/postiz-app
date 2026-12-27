@@ -21,6 +21,7 @@ final class AppModel {
     private(set) var changes = 0
     /// Why the sign-in screen is showing, when it isn't the owner's doing.
     var signInNote: String?
+    @ObservationIgnored private var isLoading = false
     /// Why the first load didn't work, while there is nothing to show at all.
     private(set) var startProblem: Problem?
 
@@ -100,6 +101,8 @@ final class AppModel {
     /// Everything the screens share. Safe to call again at any time.
     func load() async {
         startProblem = nil
+        isLoading = true
+        defer { isLoading = false }
         do {
             let api = api
             async let list: [Business] = api.get("user/organizations")
@@ -127,6 +130,12 @@ final class AppModel {
             if problem == .signedOut || problem == .businessGone { return }
             if phase == .starting { startProblem = problem } else { await loadChannels() }
         }
+    }
+
+    /// After opening offline there are businesses and notifications still to
+    /// catch up with, as soon as anything gets through.
+    func catchUp() async {
+        if phase == .signedIn, businesses.isEmpty, !isLoading { await load() }
     }
 
     func loadChannels() async {
@@ -209,6 +218,7 @@ final class AppModel {
         sheet = nil
         retire { _ in true }
         Notifier.shared.clear()
+        Pictures.shared.forget()
         unread = 0
         tab = .home
         phase = .signedOut
@@ -224,7 +234,11 @@ final class AppModel {
 
     /// Opens what a notification is about, in the business it belongs to.
     func open(_ tap: Tap) {
-        guard phase == .signedIn, !businesses.isEmpty else { Notifier.shared.waiting = tap; return }
+        guard phase == .signedIn, !businesses.isEmpty else {
+            Notifier.shared.waiting = tap
+            Task { await catchUp() }
+            return
+        }
         Notifier.shared.waiting = nil
         if let id = tap.business, id != business?.id {
             // not one of theirs any more: nothing of it to show
@@ -314,5 +328,5 @@ final class AppModel {
     func kindTitle(_ kind: String) -> String { overview?.names[kind] ?? String(localized: "Channel") }
 
     /// A practice channel: its posts never leave Kanosena.
-    func isPractice(_ kind: String) -> Bool { kind == "sandbox" }
+    func isPractice(_ kind: String) -> Bool { overview?.kind(kind)?.test == true }
 }

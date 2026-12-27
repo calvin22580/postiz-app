@@ -1,23 +1,11 @@
 import Charts
 import SwiftUI
 
-/// What one channel says about itself. Numbers come straight from the
-/// server, and nothing here is worked out that it didn't give.
-struct ChannelResults: Sendable {
-    let metrics: [Metric]
-    let posts: [MeasuredPost]
-
-    static func load(_ api: API, channel: String, days: Int) async throws -> ChannelResults {
-        async let metrics: [Metric] = api.get("analytics/\(channel)", ["date": "\(days)"])
-        // the best post is a bonus: the numbers show without it
-        async let posts: [MeasuredPost]? = try? api.get("analytics/\(channel)/posts", ["date": "\(days)"])
-        return try await ChannelResults(metrics: metrics.filter { $0.value != nil }, posts: posts ?? [])
-    }
-}
-
 struct ResultsScreen: View {
     @Environment(AppModel.self) private var model
-    @State private var results = Loader<ChannelResults>()
+    /// Straight from the server: nothing here is worked out that it didn't give.
+    @State private var results = Loader<[Metric]>()
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var well = Loader<Performance>()
     @AppStorage("results.channel") private var chosen: String?
     @State private var days = 30
@@ -60,7 +48,7 @@ struct ResultsScreen: View {
         guard let channel, let first = channel.analyticsDays.first, !channel.needsConnecting else { return }
         guard channel.analyticsDays.contains(days) else { days = channel.analyticsDays.contains(30) ? 30 : first; return }
         let api = model.api, id = channel.id, days = days
-        await results.load { try await ChannelResults.load(api, channel: id, days: days) }
+        await results.load { (try await api.get("analytics/\(id)", ["date": "\(days)"]) as [Metric]).filter { $0.value != nil } }
     }
 
     private func findings(_ found: Performance) -> some View {
@@ -102,7 +90,7 @@ struct ResultsScreen: View {
         .scrollIndicators(.hidden)
         .padding(.horizontal, -Look.edge)
         .onAppear { row.scrollTo(channel.id) }
-        .onChange(of: channel.id) { _, id in withAnimation { row.scrollTo(id) } }
+        .onChange(of: channel.id) { _, id in withAnimation(still ? nil : .default) { row.scrollTo(id) } }
         }
     }
 
@@ -122,37 +110,13 @@ struct ResultsScreen: View {
             .pickerStyle(.segmented)
             if let problem = results.problem, results.value != nil { ProblemBar(problem: problem, updated: results.updated, retry: load) }
             if let value = results.value {
-                if value.metrics.isEmpty {
+                if value.isEmpty {
                     Nothing(title: "Nothing to show yet", text: "Numbers show up a day or two after a post goes out.", symbol: "chart.bar")
-                } else {
-                    if let best = MeasuredPost.best(value.posts) { BestPost(post: best.post, metric: best.metric) }
-                    MetricGrid(metrics: value.metrics, days: days)
-                }
+                } else { MetricGrid(metrics: value, days: days) }
             } else if let problem = results.problem {
                 ProblemScreen(problem: problem, retry: load)
             } else { Loading(cards: 2) }
         }
-    }
-}
-
-private struct BestPost: View {
-    let post: MeasuredPost
-    let metric: Metric
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Your post from \(When().dayAndMonth(post.publishDate)) did best").font(.ui(.headline, .semibold))
-                Text(post.content).font(.ui(.callout)).lineLimit(3)
-                Text("\(metric.label): \(metric.words)").font(.ui(.subheadline, .semibold)).foregroundStyle(.violetText)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let image = post.image, !image.isEmpty, let url = AppModel.address(of: image) {
-                RemoteImage(url: url, size: 240) { _ in Rectangle().fill(.line) }
-                    .frame(width: 72, height: 72).clipShape(.rect(cornerRadius: Look.small)).accessibilityHidden(true)
-            }
-        }
-        .card()
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -206,22 +170,5 @@ private struct MetricCard: View {
     }
     private func symbol(_ change: Metric.Change) -> String {
         switch change { case .up: "arrow.up.right"; case .down: "arrow.down.right"; case .same: "equal" }
-    }
-}
-
-/// A sent post's own numbers. Nothing at all when there are none.
-struct PostNumbers: View {
-    @Environment(AppModel.self) private var model
-    let postId: String
-    @State private var metrics: [Metric] = []
-
-    var body: some View {
-        VStack(alignment: .leading) {
-            if !metrics.isEmpty { Part(title: "How it did") { MetricGrid(metrics: metrics) } }
-        }
-        .task(id: postId) {
-            let found: [Metric]? = try? await model.api.get("analytics/post/\(postId)", ["date": "30"])
-            metrics = found?.filter { $0.value != nil } ?? []
-        }
     }
 }
