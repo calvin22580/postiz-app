@@ -268,6 +268,8 @@ export interface PlanFeatures {
   weeklyPosts: boolean;
   // filling in the business profile from the owner's website
   websiteReads: boolean;
+  // the Photos screen
+  photos: boolean;
 }
 
 export const usePlanFeatures = (orgId: string | undefined) => {

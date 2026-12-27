@@ -37,7 +37,7 @@ type CalendarEdit = {
 @Injectable()
 export class CalendarRepository {
   constructor(
-    private _post: PrismaRepository<keyof PageStore | 'oursCalendarSave'>,
+    private _post: PrismaRepository<keyof PageStore | 'oursCalendarSave' | 'oursPhotoCopy'>,
     private _transaction: PrismaTransaction
   ) {}
 
@@ -48,6 +48,15 @@ export class CalendarRepository {
 
   pages(orgId: string, ids: string[], session?: CalendarSession) {
     return pageChecks(this._post.model, orgId, ids, session?.userId);
+  }
+
+  // OURS (2026-12-27): which of these pictures from the media library AI had
+  // a part in (photo touch-ups and adverts, ours/photos).
+  async madeWithAi(organizationId: string, mediaIds: string[]) {
+    const copies = await this._post.model.oursPhotoCopy.findMany({
+      where: { organizationId, mediaId: { in: mediaIds }, madeWithAi: true }, select: { mediaId: true },
+    });
+    return new Set(copies.map(copy => copy.mediaId));
   }
 
   async assertUnsaved(organizationId: string, attempts: CalendarAttempt[], conflictingId?: string) {

@@ -2527,6 +2527,27 @@ model OursPhoto {
   @@map("ours_photo")
 }
 
+// Photo touch-ups (27/12/2026): a copy of one of those photos in the media
+// library, saved when the owner uses it in a post, as it looked then. Says
+// whether AI had a part in it, so any calendar post carrying that library
+// picture asks for the "made with AI" label, even long after the photo it came
+// from is deleted. Erased with the organisation.
+model OursPhotoCopy {
+  id             String   @id @default(uuid())
+  organizationId String
+  // the picture in upstream's media library
+  mediaId        String   @unique
+  photoId        String
+  // the photo's version when it was copied (PhotoService.present), so using
+  // the same photo again uses the same copy
+  photoVersion   String
+  madeWithAi     Boolean
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId, photoId])
+  @@map("ours_photo_copy")
+}
+
 // Pre-launch (12/12/2026): the latest billing decision we applied for each
 // payment provider subscription (ours/plans/plan.repository.ts). Webhooks can
 // be handled at the same time and finish in any order; with the plan row's

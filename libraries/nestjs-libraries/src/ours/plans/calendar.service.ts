@@ -15,6 +15,7 @@ import { calendarGroup, checkedRoot, checkCalendarEdits, type CalendarSession } 
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { calendarStale, checkCardVersion, checkEditorVersion } from './calendar.version';
 import type { CalendarCardDto } from './dtos/calendar.card.dto';
+import { MADE_WITH_AI_SETTING } from '../photos/photo.config';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
 
 dayjs.extend(utc);
@@ -84,6 +85,7 @@ export class CalendarService {
     // is written yet; the write transaction checks again (calendar.version.ts).
     for (const post of body.posts) checkEditorVersion(post, existing, true);
     await this._calendar.assertNotSending(orgId, [...existing.keys()]);
+    await this.labelMadeWithAi(orgId, body);
     const checks = await this._calendar.pages(orgId, [
       ...body.posts.map(p => p.integration.id), ...Array.from(existing.values(), row => row.integrationId),
     ], session);
@@ -149,6 +151,20 @@ export class CalendarService {
       });
     } finally {
       for (const ticket of pending.values()) await this._plans.giveBack(orgId, ticket);
+    }
+  }
+
+  // OURS (2026-12-27): a post with one of our AI-made pictures asks for the
+  // platform's "made with AI" label, as a weekly post does, whether or not the
+  // owner ticked it. A channel without that setting ignores it, and a Page
+  // whose posts can't carry it (calendar.intent.ts) refuses the picture.
+  private async labelMadeWithAi(orgId: string, body: CreatePostDto) {
+    const pictures = (post: Post) => post.value.flatMap(part => (part.image || []).map(image => image.id)).filter(Boolean);
+    const ids = [...new Set(body.posts.flatMap(pictures))];
+    if (!ids.length) return;
+    const madeWithAi = await this._calendar.madeWithAi(orgId, ids);
+    for (const post of body.posts) {
+      if (pictures(post).some(id => madeWithAi.has(id))) Object.assign(post.settings, { [MADE_WITH_AI_SETTING]: true });
     }
   }
 

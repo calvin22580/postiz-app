@@ -2,7 +2,7 @@
 // OURS: "Words on your photo" (photo touch-ups). The owner's own words and,
 // if they like, their logo, drawn over one of their photos by us: no AI, no
 // cost, and exactly as they typed them. Shown as posts would show it.
-import { FC, useState } from 'react';
+import { FC, useLayoutEffect, useState } from 'react';
 import { PrimarySmallButton } from '@gitroom/frontend/ours/captions/caption.card';
 import { usePhotoImage } from '@gitroom/frontend/ours/graphics/graphics.hooks';
 import { fieldClass, LogoField, WordsFields } from '@gitroom/frontend/ours/photos/photo.ui';
@@ -14,7 +14,9 @@ export const PhotoWordsForm: FC<{
   brandColour: string;
   busy: boolean;
   send: SendPhoto;
-}> = ({ photo, options, brandColour, busy, send }) => {
+  // whether what's typed here isn't on the photo yet
+  onUnsaved?: (unsaved: boolean) => void;
+}> = ({ photo, options, brandColour, busy, send, onUnsaved }) => {
   const [text, setText] = useState(photo.words?.text || '');
   const [line, setLine] = useState(photo.words?.line || '');
   const [place, setPlace] = useState<PhotoWords['place']>(photo.words?.place || options.places[0].key);
@@ -32,14 +34,29 @@ export const PhotoWordsForm: FC<{
     saved.line === line.trim() &&
     saved.place === place &&
     saved.style === style &&
-    saved.logo === withLogo;
+    (saved.logo && options.hasLogo) === withLogo;
+  const empty = !(text.trim() || line.trim() || withLogo);
+  const unsaved = saved ? !unchanged : !empty;
+  useLayoutEffect(() => {
+    if (!onUnsaved) return;
+    onUnsaved(unsaved);
+    return () => onUnsaved(false);
+  }, [onUnsaved, unsaved]);
 
-  const save = (words: PhotoWords) =>
-    send(
+  const save = async (words: PhotoWords) => {
+    const next = await send(
       `/ours/photos/${photo.id}/words`,
       { method: 'PUT', body: JSON.stringify(words) },
       'We couldn’t change the words on this photo. Please try again.'
     );
+    // shown as they were kept: double spaces and hidden characters are gone
+    const kept = next?.on && next.photos.find((p) => p.id === photo.id)?.words;
+    if (kept) {
+      setText((now) => (now === text ? kept.text : now));
+      setLine((now) => (now === line ? kept.line : now));
+    }
+    return next;
+  };
 
   const takeOff = async () => {
     if (await save({ text: '', line: '', place, style, logo: false })) {
@@ -55,8 +72,7 @@ export const PhotoWordsForm: FC<{
       <div className="flex flex-col gap-[4px]">
         <h3 className="text-[14px] font-[600]">Words on your {photo.advert ? 'advert' : 'photo'}</h3>
         <p className="text-[13px] leading-[1.6] text-textItemBlur">
-          We put your words on exactly as you type them, without AI, so it doesn’t use{' '}
-          {photo.advert ? 'any credits' : 'a touch-up'}.
+          We put your words on exactly as you type them, without AI{photo.advert && ', so it doesn’t use any credits'}.
         </p>
       </div>
       <div className="flex flex-wrap gap-[16px]">
@@ -118,7 +134,7 @@ export const PhotoWordsForm: FC<{
           <div className="flex flex-wrap items-center gap-[12px]">
             <PrimarySmallButton
               onClick={() => save({ text: text.trim(), line: line.trim(), place, style, logo: withLogo })}
-              disabled={busy || unchanged || !(text.trim() || line.trim() || withLogo)}
+              disabled={busy || unchanged || empty}
               testId="photo-words-save"
             >
               {photo.advert ? 'Update advert' : saved ? 'Update photo' : 'Put on photo'}

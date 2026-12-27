@@ -1,5 +1,6 @@
 'use client';
-// OURS: data for "Your photos" (photo touch-ups) on the weekly posts screen.
+// OURS: data for "Your photos" (photo touch-ups) on the weekly posts and
+// Photos screens.
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';

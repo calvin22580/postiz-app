@@ -10,10 +10,11 @@
 // OURS_PHOTO_WORDS=true too, and skips itself without them. The third covers
 // "Turn this photo into an advert": it needs OURS_PHOTO_WORDS=true,
 // OURS_PHOTO_ADVERTS=true and OURS_AI_CREDITS=150, and no OURS_FAL_API_KEY
-// (demo adverts, no AI cost). See ours/README.md.
+// (demo adverts, no AI cost). The last covers the Photos screen, and needs
+// OURS_PHOTO_WORDS=true. See ours/README.md.
 import { expect, test } from '@playwright/test';
 import zlib from 'node:zlib';
-import { BACKEND, setUkDates, signUp } from './helpers';
+import { BACKEND, query, setUkDates, signUp } from './helpers';
 import { startTestSite } from './fixtures/test.site';
 
 // A dim "shop front" picture made here, so the test needs no image files: a
@@ -512,4 +513,89 @@ test('owners turn a photo into an advert, change its words and look, and use it 
   } finally {
     await site.close();
   }
+});
+
+test('owners use a photo from the Photos screen in an ordinary post', async ({ page }) => {
+  await signUp(page);
+  const auth = (await page.context().cookies()).find((c) => c.name === 'auth')!.value;
+  const api = (path: string) => page.request.get(`${BACKEND}${path}`, { headers: { auth } });
+  const photos = async () => (await api('/ours/photos')).json();
+  test.skip(!(await photos()).words, 'words on photos are off (OURS_PHOTO_WORDS)');
+
+  // before there is a channel to post to
+  await page.goto('/photos');
+  const panel = page.getByTestId('photos-panel');
+  await panel.getByTestId('photo-own-checkbox').check();
+  await panel.getByTestId('photo-input').setInputFiles({ name: 'shop.png', mimeType: 'image/png', buffer: PHOTO });
+  const detail = panel.getByTestId('photo-detail');
+  const use = detail.getByTestId('photo-use-button');
+  await use.click();
+  await expect(detail.getByTestId('photo-error')).toHaveText('Add a channel first, then use your photo in a post.');
+  await detail.getByRole('link', { name: 'Add a channel' }).click();
+  await page.waitForURL(/\/launches/);
+  await page.getByText('Sandbox (test only, never publishes)').first().click();
+  await page.fill('input[name="name"]', 'Photos Bakery');
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await page.waitForURL(/added=sandbox/);
+
+  // words typed but not saved aren't on the picture yet
+  await page.goto('/launches');
+  await page.getByRole('link', { name: 'Photos' }).click();
+  await page.waitForURL(/\/photos$/);
+  await panel.getByTestId('photo-tile').click();
+  await expect(use).toBeEnabled();
+  await detail.getByTestId('photo-words-text').fill('Fresh sourdough, £4.50 a loaf');
+  await expect(use).toBeDisabled();
+  await detail.getByTestId('photo-words-save').click();
+  await expect(detail.getByTestId('photo-words-image')).toBeVisible();
+  await expect(use).toBeEnabled();
+  await page.screenshot({ path: 'test-results/photos-screen.png', fullPage: true });
+
+  // the post editor opens with the picture, and only the owner schedules it
+  await use.click();
+  const editor = page.locator('.ProseMirror').first();
+  await expect(editor).toBeVisible();
+  const [copy] = await query('SELECT "mediaId" FROM ours_photo_copy WHERE "photoId" = $1', [(await photos()).photos[0].id]);
+  // as if AI had a part in it: the demo here uses none
+  await query('UPDATE ours_photo_copy SET "madeWithAi" = true WHERE "mediaId" = $1', [copy.mediaId]);
+  await page.screenshot({ path: 'test-results/photos-screen-editor.png' });
+  await editor.click();
+  await page.keyboard.type('Baked this morning.');
+
+  // no answer from the server: closing the editor doesn't say the post is saved
+  await page.route(`${BACKEND}/posts`, (route) => route.abort());
+  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(page.getByText('Unconfirmed — ').first()).toBeVisible();
+  await page.getByText('Post Preview', { exact: true }).locator('xpath=following-sibling::div').locator('svg').click();
+  await page.getByRole('button', { name: 'Yes, close it!' }).click();
+  await expect(editor).toBeHidden();
+  await expect(page.getByTestId('photos-post-saved')).toHaveCount(0);
+  await page.unroute(`${BACKEND}/posts`);
+
+  await use.click();
+  await editor.click();
+  await page.keyboard.type('Baked this morning.');
+  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(page.getByTestId('photos-post-saved')).toContainText('Your post is saved in your calendar.', { timeout: 30_000 });
+
+  const [post] = await query('SELECT id, image, settings, state FROM "Post" WHERE image LIKE $1', [`%${copy.mediaId}%`]);
+  expect(post.state).toBe('QUEUE');
+  expect(JSON.parse(post.settings).made_with_ai).toBe(true);
+  const [image] = JSON.parse(post.image);
+  const attached = await (await page.request.get(image.path)).body();
+  expect(attached.equals(await (await api(`/ours/photos/${(await photos()).photos[0].id}/image`)).body())).toBe(true);
+
+  // used again, it is the same picture in the media library
+  await use.click();
+  await expect(editor).toBeVisible();
+  expect(await query('SELECT id FROM ours_photo_copy WHERE "photoId" = $1', [(await photos()).photos[0].id])).toHaveLength(1);
+
+  // phone width: nothing spills sideways
+  await page.goto('/photos');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await panel.getByTestId('photo-tile').click();
+  await expect(use).toBeVisible();
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: 'test-results/photos-screen-phone.png', fullPage: true });
 });

@@ -103,6 +103,7 @@ describe('photo settings', () => {
     for (const link of [
       { id: 'user-1', type: 'forgot' },
       { id: 'user-1', type: 'delete-account' },
+      { id: 'user-1', orgId: 'org-1', role: 'USER', timeLimit: '2030-01-01 00:00:00' },
       { id: 'user-1', activated: false },
       { email: 'someone@example.test' },
     ]) {
@@ -537,13 +538,32 @@ const makeService = (over: { photos?: any[] } = {}) => {
     releaseExpired: vi.fn(async () => undefined),
     holdCost: vi.fn(async () => 'cost-1'),
   };
+  // the media library, and which of its pictures are one of the photos
+  const library = new Map<string, { id: string; path: string; jpeg: Buffer }>();
+  const copies: { mediaId: string; photoId: string; photoVersion: string; madeWithAi: boolean }[] = [];
+  let kept = 0;
+  const graphics = {
+    saveToMediaLibrary: vi.fn(async (_org: string, jpeg: Buffer, _mime: string) => {
+      const id = `media-${++kept}`;
+      library.set(id, { id, path: `https://media.example/library/${id}.jpeg`, jpeg });
+      return { id, path: library.get(id)!.path };
+    }),
+    removeFromMediaLibrary: vi.fn(async (_org: string, id: string) => void library.delete(id)),
+  };
+  Object.assign(repo, {
+    savedCopy: vi.fn(async (_org: string, photoId: string, photoVersion: string) => {
+      const copy = copies.find((c) => c.photoId === photoId && c.photoVersion === photoVersion && library.has(c.mediaId));
+      return copy ? { id: copy.mediaId, path: library.get(copy.mediaId)!.path } : null;
+    }),
+    recordCopy: vi.fn(async (_org: string, copy: (typeof copies)[number]) => void copies.push(copy)),
+  });
   const service = new PhotoService(
-    repo as never, storage as never, usage as never, plans as never, brandKit as never, credits as never
+    repo as never, storage as never, usage as never, plans as never, brandKit as never, credits as never, graphics as never
   );
   const adverts = new AdvertService(
     service, repo as never, storage as never, credits as never, usage as never, brandKit as never
   );
-  return { service, adverts, repo, rows, storage, files, usage, plans, brandKit, credits };
+  return { service, adverts, repo, rows, storage, files, usage, plans, brandKit, credits, graphics, library, copies };
 };
 
 const dataUrl = (buffer: Buffer) => 'data:image/jpeg;base64,' + buffer.toString('base64');
@@ -1626,6 +1646,82 @@ describe('Turn this photo into an advert', () => {
   });
 });
 
+describe('Use in a post', () => {
+  beforeEach(() => {
+    process.env.OURS_PHOTO_EDITS = 'true';
+    process.env.OURS_PHOTO_WORDS = 'true';
+  });
+  afterEach(() => {
+    delete process.env.OURS_PHOTO_EDITS;
+    delete process.env.OURS_PHOTO_WORDS;
+  });
+  const version = async (service: PhotoService, id = 'p1') => (await service.summary('org-1', id))!.version;
+
+  it('puts the photo in the media library as posts would show it, once for each version', async () => {
+    const { service, library, copies, graphics } = makeService();
+    await service.upload('org-1', dataUrl(await photo(1200, 900)), 'org-1');
+    const plain = await version(service);
+    const media = await service.copyForPost('org-1', 'p1', plain);
+    expect(media).toEqual({ id: 'media-1', path: 'https://media.example/library/media-1.jpeg' });
+    expect(graphics.saveToMediaLibrary).toHaveBeenCalledWith('org-1', expect.any(Buffer), 'image/jpeg');
+    expect(library.get('media-1')!.jpeg.equals((await service.photoForPost('org-1', 'p1'))!.jpeg)).toBe(true);
+    expect(copies).toEqual([{ mediaId: 'media-1', photoId: 'p1', photoVersion: String(plain), madeWithAi: false }]);
+
+    // asked for again: the same picture, not another
+    expect(await service.copyForPost('org-1', 'p1', plain)).toEqual(media);
+    expect(library.size).toBe(1);
+    // unless the owner deleted it from their library
+    library.delete('media-1');
+    expect((await service.copyForPost('org-1', 'p1', plain)).id).toBe('media-2');
+
+    // with words on it, it's another picture
+    await service.setWords('org-1', 'p1', { text: 'Open on Sundays', place: 'bottom', style: 'band', logo: false } as never);
+    const worded = await version(service);
+    expect(worded).not.toBe(plain);
+    expect((await service.copyForPost('org-1', 'p1', worded)).id).toBe('media-3');
+  });
+
+  it('keeps that AI had a part in it, for the label', async () => {
+    const { service, rows, storage, copies } = makeService();
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
+    Object.assign(rows.get('p1'), {
+      editStatus: 'READY', editedPath: await storage.store(await photo(800, 600, '#EEEEEE')), editedKind: 'light',
+      editProvider: 'gemini', editModel: 'gemini-nano-banana-3', useEdited: true,
+    });
+    await service.copyForPost('org-1', 'p1', await version(service));
+    expect(copies).toEqual([expect.objectContaining({ photoId: 'p1', madeWithAi: true })]);
+  });
+
+  it('copies nothing that isn’t what the owner saw', async () => {
+    const { service, repo, library } = makeService();
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
+    const seen = await version(service);
+    await service.setWords('org-1', 'p1', { text: 'Open on Sundays', place: 'bottom', style: 'band', logo: false } as never);
+    await expect(service.copyForPost('org-1', 'p1', seen)).rejects.toMatchObject({
+      status: 409, message: 'This photo changed after you opened it. Check it, then try again.',
+    });
+    await expect(service.copyForPost('org-1', 'gone', seen)).rejects.toMatchObject({ status: 404 });
+    // an advert still being made for the first time
+    const { id: unfinished } = await repo.createAdvert('org-1', {
+      originalPath: 'https://media.example/1.jpeg', width: 800, height: 600, look: 'studio', shape: 'portrait', kind: 'advert', startedAt: new Date(),
+    });
+    await expect(service.copyForPost('org-1', unfinished, await version(service, unfinished))).rejects.toMatchObject({
+      status: 400, message: 'This advert isn’t ready yet. Use it when it’s finished.',
+    });
+    delete process.env.OURS_PHOTO_EDITS;
+    await expect(service.copyForPost('org-1', 'p1', seen)).rejects.toMatchObject({ status: 404 });
+    expect(library.size).toBe(0);
+  });
+
+  it('leaves no picture in the library that its label can’t be known for', async () => {
+    const { service, repo, library } = makeService();
+    await service.upload('org-1', dataUrl(await photo(800, 600)), 'org-1');
+    (repo as any).recordCopy.mockRejectedValueOnce(new Error('database down'));
+    await expect(service.copyForPost('org-1', 'p1', await version(service))).rejects.toThrow('database down');
+    expect(library.size).toBe(0);
+  });
+});
+
 describe('erasing an organisation', () => {
   it('removes its photos and lists their files for deletion', async () => {
     const findMany = (rows: any[]) => vi.fn(async () => rows);
@@ -1651,6 +1747,7 @@ describe('erasing an organisation', () => {
     expect(await repo.storedFiles('org-1')).toEqual(['https://r2/a.jpeg', 'https://r2/b.jpeg']);
     await repo.eraseOrganisation('org-1');
     expect(deleted).toContain('oursPhoto');
+    expect(deleted).toContain('oursPhotoCopy');
     expect(deleted).toContain('oursCreditHold');
   });
 });

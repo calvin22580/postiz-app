@@ -17,6 +17,7 @@ import { BillingResult, PlanRepository } from '@gitroom/nestjs-libraries/ours/pl
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { isPhotoEditingEnabled } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 import {
   AI_METRICS,
   autumnMode,
@@ -471,12 +472,15 @@ export class PlanService {
 
   // OURS (2026-12-23): whether the plan covers the weekly posts we write and
   // reading the owner's website, so the menu and our screens only offer what
-  // the owner can use. Every page asks, so this only reads: unlike current(),
-  // it never starts a trial or brings a workspace over to Autumn.
+  // the owner can use. The Photos screen (2026-12-27) is on every plan once
+  // photo touch-ups are switched on. Every page asks, so this only reads:
+  // unlike current(), it never starts a trial or brings a workspace over to
+  // Autumn.
   async features(orgId: string) {
+    const photos = isPhotoEditingEnabled();
     // the scheduler's test workspace only schedules, as in claimUnit()
-    if (selected(orgId)) return { weeklyPosts: false, websiteReads: false };
-    if (autumnSandboxMode()) return { weeklyPosts: true, websiteReads: true };
+    if (selected(orgId)) return { weeklyPosts: false, websiteReads: false, photos };
+    if (autumnSandboxMode()) return { weeklyPosts: true, websiteReads: true, photos };
     // in Autumn, or brought over at the next plan check: our scheduler
     // plans are the only ones there
     const inAutumn = autumnMode() && !!this._autumn &&
@@ -484,7 +488,7 @@ export class PlanService {
     const plan = inAutumn
       ? SCHEDULER_STANDARD
       : (await this.planFor(orgId, (await this._planRepository.getPlan(orgId))?.plan ?? TRIAL_PLAN_KEY)).plan;
-    return { weeklyPosts: plan.limits.captionWeeks > 0, websiteReads: plan.limits.profileBuilds > 0 };
+    return { weeklyPosts: plan.limits.captionWeeks > 0, websiteReads: plan.limits.profileBuilds > 0, photos };
   }
 
   // Takes one unit of a monthly allowance, or explains in plain words why

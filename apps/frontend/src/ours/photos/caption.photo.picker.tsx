@@ -40,10 +40,12 @@ export const CaptionPhotoPicker: FC<{
         body: JSON.stringify({ photoId }),
       });
       if (!res.ok) {
-        setMessage((await readError(res)) || 'We couldn’t change the picture. Please try again.');
+        const refused = (await readError(res)) || 'We couldn’t change the picture. Please try again.';
+        setMessage(refused);
         // the post or the photos may have changed meanwhile (a photo deleted
         // just as it was chosen, say): show them as they are now
-        await Promise.allSettled([onChanged(), reloadPhotos()]);
+        const [post] = await Promise.allSettled([onChanged(), reloadPhotos()]);
+        if (post.status === 'rejected') setMessage(`${refused.replace(/\.?$/, '.')} Reload this page to see the post as it is now.`);
         return;
       }
       setOpen(false);
@@ -66,17 +68,19 @@ export const CaptionPhotoPicker: FC<{
 
   return (
     <div className="flex flex-col gap-[8px] w-[180px] mobile:w-full" data-testid="caption-photo-picker">
-      <button
-        type="button"
-        className="self-start text-[13px] underline"
-        onClick={() => setOpen(!open)}
-        disabled={locked}
-        aria-expanded={open}
-        data-testid="caption-photo-open"
-      >
-        {chosen ? 'Choose another photo' : 'Use one of your photos'}
-      </button>
-      {open && (
+      {photos.length > 0 && (
+        <button
+          type="button"
+          className="self-start text-[13px] underline"
+          onClick={() => setOpen(!open)}
+          disabled={locked}
+          aria-expanded={open}
+          data-testid="caption-photo-open"
+        >
+          {chosen ? 'Choose another photo' : 'Use one of your photos'}
+        </button>
+      )}
+      {open && photos.length > 0 && (
         <div className="flex flex-wrap gap-[6px]" role="listbox" aria-label="Your photos">
           {photos.map((p) => (
             <button

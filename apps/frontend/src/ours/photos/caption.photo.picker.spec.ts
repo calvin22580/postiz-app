@@ -84,6 +84,16 @@ it('shows the post and the photos as they are now when a change is refused (a ph
   expect(photos.reload).toHaveBeenCalledTimes(1);
 });
 
+it('asks for a reload when the change is refused and the post can’t be read again', async () => {
+  serverFetch.mockResolvedValueOnce(new Response(JSON.stringify({ message: 'Photo not found' }), { status: 404 }));
+  render(createElement(CaptionPhotoPicker, { caption: caption(), onChanged: vi.fn(async () => { throw new Error('offline'); }) }));
+  fireEvent.click(screen.getByTestId('caption-photo-open'));
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('caption-photo-option'));
+  });
+  expect(screen.getByRole('alert').textContent).toBe('Photo not found. Reload this page to see the post as it is now.');
+});
+
 it('offers no photos after a switch to another business in another tab', () => {
   photos.error = new BusinessSwitchedError();
   render(createElement(CaptionPhotoPicker, { caption: caption(), onChanged: vi.fn() }));
@@ -101,4 +111,7 @@ it('still says why when the photo deleted was the last one', async () => {
   photos.list = [];
   view.rerender(createElement(CaptionPhotoPicker, { caption: caption(), onChanged: vi.fn(async () => undefined) }));
   expect(screen.getByRole('alert').textContent).toContain('Photo not found');
+  // with nothing left to choose from, there's nothing to open
+  expect(screen.queryByTestId('caption-photo-open')).toBeNull();
+  expect(screen.queryByRole('listbox')).toBeNull();
 });

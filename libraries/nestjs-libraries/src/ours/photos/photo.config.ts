@@ -30,21 +30,22 @@ export const isPhotoWordsEnabled = (env: NodeJS.ProcessEnv = process.env) =>
 // Photo uploads arrive as data URLs (up to ~17 MB), past the app's 100 kB
 // JSON limit. The larger limit applies only to an upload (POST
 // /ours/photos), only while photo touch-ups are on, and only with a session
-// token, read and checked as the auth middleware does (a reset, deletion or
-// activation link is not a session). Anything else keeps the usual limit,
+// token, read as the auth middleware does (a reset, deletion, activation or
+// team invitation link is not a session). Anything else keeps the usual limit,
 // so a large body is never read for a visitor.
 const readCookies = cookieParser();
 const signedIn = (req: Request) => {
   const token = req.cookies?.auth || req.headers.auth;
   if (typeof token !== 'string' || !token) return false;
   try {
-    const payload = AuthService.verifyJWT(token) as { id?: unknown; type?: unknown; activated?: unknown } | null;
+    const payload = AuthService.verifyJWT(token) as { id?: unknown; type?: unknown; activated?: unknown; timeLimit?: unknown } | null;
     return (
       typeof payload?.id === 'string' &&
       !!payload.id &&
       payload.type !== 'forgot' &&
       payload.type !== 'delete-account' &&
-      payload.activated !== false
+      payload.activated !== false &&
+      payload.timeLimit === undefined
     );
   } catch {
     return false;

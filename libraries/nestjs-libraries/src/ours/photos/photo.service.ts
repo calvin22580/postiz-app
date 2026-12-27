@@ -2,8 +2,9 @@
 // ask for one touch-up at a time (Nano Banana 3, or the labelled demo
 // editor), sees the result next to the original and chooses which version
 // their posts get. A post only carries a photo when the owner picks it for
-// that post and approves the post; a touched-up photo asks platforms that
-// support it for their "made with AI" label.
+// that post and approves it, or uses it in a post they schedule themselves; a
+// touched-up photo asks platforms that support it for their "made with AI"
+// label.
 //
 // A touch-up runs in the background like a week of captions, and takes one
 // unit of the plan's monthly `photoEdits` allowance; one that fails gives it
@@ -25,6 +26,7 @@ import { parseDataUrl } from '@gitroom/nestjs-libraries/upload/data.url';
 import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { AiCallUsage, AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { GraphicService } from '@gitroom/nestjs-libraries/ours/graphics/graphic.service';
 import { renderOnPhoto } from '@gitroom/nestjs-libraries/ours/graphics/graphic.renderer';
 import { BrandKitRepository } from '@gitroom/nestjs-libraries/ours/graphics/brand.kit.repository';
 import { DEFAULT_BRAND_COLOUR } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
@@ -97,6 +99,8 @@ export const createPhotoRequestChecker = (): PhotoRequestChecker =>
 const WHITE = '#FFFFFF';
 const BUSINESS_SWITCHED =
   'You switched to another business in another tab or window, so the photo wasn’t added. Reload this page before making any changes.';
+
+const CHANGED_SINCE_OPENED = 'This photo changed after you opened it. Check it, then try again.';
 
 const oneLine = (text: string | null | undefined) =>
   String(text || '')
@@ -174,7 +178,8 @@ export class PhotoService {
     private _aiUsageService: AiUsageService,
     private _planService: PlanService,
     private _brandKitRepository: BrandKitRepository,
-    private _creditService: CreditService
+    private _creditService: CreditService,
+    private _graphicService: GraphicService
   ) {}
 
   private assertOn() {
@@ -655,7 +660,7 @@ export class PhotoService {
     return this.overview(orgId);
   }
 
-  // For the weekly posts: whether a photo can go on a post, and whether the
+  // Whether a photo can go on a post, and whether the
   // version it would carry is touched up. Null when it is gone.
   async summary(orgId: string, photoId: string) {
     return (await this.summaries(orgId, [photoId]))[0] || null;
@@ -693,6 +698,47 @@ export class PhotoService {
       ...(this.hasProduct(photo) ? { maxShare: ADVERT_WORDS_SHARE } : {}),
     });
     return { ...fitted, jpeg, madeWithAi, version: this.present(photo, kit?.updatedAt).version };
+  }
+
+  // "Use in a post" on the Photos screen: the photo as posts would show it, as
+  // a picture in the media library for the post editor. Using the same version
+  // again gives the same picture. The post itself is the owner's to schedule.
+  async copyForPost(orgId: string, photoId: string, version: number) {
+    this.assertOn();
+    const photo = await this.summary(orgId, photoId);
+    if (!photo) {
+      throw new HttpException('Photo not found', 404);
+    }
+    if (!photo.canPost) {
+      throw new HttpException('This advert isn’t ready yet. Use it when it’s finished.', 400);
+    }
+    const before = photo.version === version && (await this._photoRepository.savedCopy(orgId, photoId, String(version)));
+    if (before) return before;
+    const picture = await this.photoForPost(orgId, photoId);
+    if (picture?.version !== version) {
+      throw new HttpException(CHANGED_SINCE_OPENED, 409);
+    }
+    return this.saveCopy(orgId, photoId, picture);
+  }
+
+  // A photo going on a post, as a picture of its own in the media library:
+  // what happens to the photo later never changes the post. Whether AI had a
+  // part in it is kept with it, for the "made with AI" label.
+  async saveCopy(orgId: string, photoId: string, picture: PhotoForPost) {
+    const media = await this._graphicService.saveToMediaLibrary(orgId, picture.jpeg, 'image/jpeg');
+    try {
+      await this._photoRepository.recordCopy(orgId, {
+        mediaId: media.id,
+        photoId,
+        photoVersion: String(picture.version),
+        madeWithAi: picture.madeWithAi,
+      });
+    } catch (e) {
+      // never left in the library without what its label depends on
+      await this._graphicService.removeFromMediaLibrary(orgId, media.id);
+      throw e;
+    }
+    return media;
   }
 
   // the photo as posts would show it

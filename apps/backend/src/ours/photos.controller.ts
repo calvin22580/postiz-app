@@ -10,6 +10,7 @@ import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.servic
 import { AdvertService } from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.service';
 import {
   PhotoAdvertDto,
+  PhotoCopyDto,
   PhotoEditDto,
   PhotoUploadDto,
   PhotoVersionDto,
@@ -53,6 +54,13 @@ export class PhotosController {
   @Put('/:id/words')
   setWords(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: PhotoWordsDto) {
     return this._photoService.setWords(org.id, id, body);
+  }
+
+  // the photo as posts would show it, in the media library, for a post in the
+  // calendar
+  @Post('/:id/copy')
+  copy(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: PhotoCopyDto) {
+    return this._photoService.copyForPost(org.id, id, body.version);
   }
 
   // the photo as posts would show it: the chosen version, words and all

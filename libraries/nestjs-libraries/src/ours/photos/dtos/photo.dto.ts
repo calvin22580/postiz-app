@@ -4,6 +4,7 @@ import {
   Equals,
   IsBoolean,
   IsIn,
+  IsInt,
   IsOptional,
   IsString,
   MaxLength,
@@ -79,6 +80,12 @@ export class PhotoEditDto {
 export class PhotoVersionDto {
   @IsIn(PHOTO_VERSIONS)
   version: PhotoVersion;
+}
+
+// a photo for a post in the calendar: the version the owner was looking at
+export class PhotoCopyDto {
+  @IsInt()
+  version: number;
 }
 
 // words and the business's logo drawn over a photo; no words and no logo
