@@ -31,6 +31,9 @@ final class AppModel {
     /// What was just done, said once.
     var toast: Toast?
 
+    /// The post being written, over everything else.
+    var writing: Draft?
+
     var tab: AppTab = .home
     var queueList: QueueList = .scheduled
     var calendarDay: Date = .now
@@ -177,6 +180,7 @@ final class AppModel {
         email = nil
         overview = nil
         channels.forget()
+        writing = nil
         tab = .home
         phase = .signedOut
     }
@@ -184,6 +188,25 @@ final class AppModel {
     // MARK: Shared by the screens
 
     func changed() { changes += 1 }
+
+    /// Opens the post they were writing, or a new one (for the day they pressed).
+    func write(on day: Date? = nil) {
+        guard let business else { return }
+        var draft = DraftStore.shared.all(business: business.id).first { $0.original == nil } ?? Draft(business: business.id)
+        if let day, draft.unsure == nil {
+            let calendar = When().calendar
+            let morning = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
+            draft.timing = .picked
+            draft.date = morning > .now ? morning : MoveSheet.nextHour
+        }
+        writing = draft
+    }
+
+    /// Opens a saved post, with any changes that weren't saved yet.
+    func edit(_ post: PostGroup) {
+        guard let business else { return }
+        writing = DraftStore.shared.all(business: business.id).first { $0.original?.group == post.group } ?? Draft(editing: post, business: business.id)
+    }
 
     func say(_ text: String) {
         toast = Toast(text: text)

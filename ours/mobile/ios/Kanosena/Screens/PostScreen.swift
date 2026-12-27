@@ -16,7 +16,11 @@ struct PostScreen: View {
     @State private var busy = false
     @State private var problem: String?
 
-    init(group: String, reason: String? = nil) {
+    /// Which post this is, whatever group its last save gave it.
+    @State private var postId: String?
+
+    init(group: String, postId: String? = nil, reason: String? = nil) {
+        _postId = State(initialValue: postId)
         _group = State(initialValue: group)
         _reason = State(initialValue: reason)
     }
@@ -50,7 +54,13 @@ struct PostScreen: View {
 
     private func load() async {
         let api = model.api, group = group
-        await post.load { try await api.get("posts/group/\(group)") }
+        let id = post.value?.first.id ?? postId
+        await post.load {
+            do { return try await api.get("posts/group/\(group)") } catch Problem.refused(let words, 404) {
+                guard let id, let now = try await Source(api: api, cache: nil).group(ofPost: id), now != group else { throw Problem.refused(words, status: 404) }
+                return try await api.get("posts/group/\(now)")
+            }
+        }
     }
 
     @ViewBuilder private func content(_ post: PostGroup) -> some View {
@@ -94,6 +104,7 @@ struct PostScreen: View {
                     let kind = other.settings["__type"]?.string ?? ""
                     Button {
                         reason = nil
+                        postId = other.first.id
                         group = other.group
                         self.post.forget()
                     } label: {
@@ -116,6 +127,13 @@ struct PostScreen: View {
 
     private func actions(_ post: PostGroup, _ kind: String) -> some View {
         VStack(spacing: 10) {
+            if post.first.state != .sent {
+                if Draft(editing: post, business: "") != nil {
+                    Button("Edit", systemImage: "pencil") { model.edit(post) }.buttonStyle(.quiet(wide: true))
+                } else {
+                    Link(destination: AppModel.website) { Label("Edit on the website", systemImage: "arrow.up.right") }.buttonStyle(.quiet(wide: true))
+                }
+            }
             if post.first.state != .sent, !post.byAssistant, post.first.repeatsEveryDays == nil {
                 Button(post.first.state == .failed ? "Choose a new time" : "Move", systemImage: "calendar") { moving = true }.buttonStyle(.quiet(wide: true))
             }

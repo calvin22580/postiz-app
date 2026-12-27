@@ -148,7 +148,9 @@ struct CalendarScreen: View {
         if !mine.isEmpty {
             ForEach(mine) { PostLink(post: $0, timeOnly: true) }
         } else if loaded?.value != nil {
-            Nothing(title: "Nothing planned", symbol: "calendar")
+            Nothing(title: "Nothing planned", symbol: "calendar") {
+                if model.calendarDay >= when.startOfDay(.now) { Button("Write a post") { model.write(on: model.calendarDay) }.buttonStyle(.quiet) }
+            }
                 .card(padding: 0)
         } else if let problem = loaded?.problem {
             ProblemScreen(problem: problem, retry: load)

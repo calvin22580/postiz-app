@@ -5,19 +5,34 @@ struct MainView: View {
 
     var body: some View {
         @Bindable var model = model
-        TabView(selection: $model.tab) {
+        // Write is a button in the row of tabs, not a place to be
+        TabView(selection: Binding { model.tab } set: { if $0 == .write { model.write() } else { model.tab = $0 } }) {
             Tab("Home", systemImage: "house", value: AppTab.home) { stack { HomeScreen() } }
             Tab("Calendar", systemImage: "calendar", value: AppTab.calendar) { stack { CalendarScreen() } }
+            Tab(value: AppTab.write) { Color.cloud } label: { Label { Text("Write") } icon: { Image(uiImage: Self.plus) } }
             Tab("Queue", systemImage: "tray.full", value: AppTab.queue) { stack { QueueScreen() } }
         }
+        .fullScreenCover(item: $model.writing) { WriteScreen($0, model: model).id($0.id) }
         .overlay(alignment: .top) { ToastView() }
         .sensoryFeedback(.success, trigger: model.toast) { _, new in new != nil }
     }
 
+    /// Larger than the others, and always violet. Drawn as a picture, because
+    /// the row of tabs gives symbols its own colours.
+    private static let plus: UIImage = {
+        let side = CGSize(width: 34, height: 34)
+        return UIGraphicsImageRenderer(size: side).image { _ in
+            UIColor(resource: .violet).setFill()
+            UIBezierPath(ovalIn: CGRect(origin: .zero, size: side)).fill()
+            let mark = UIImage(systemName: "plus", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .bold))!.withTintColor(.white, renderingMode: .alwaysOriginal)
+            mark.draw(at: CGPoint(x: (side.width - mark.size.width) / 2, y: (side.height - mark.size.height) / 2))
+        }.withRenderingMode(.alwaysOriginal)
+    }()
+
     private func stack(@ViewBuilder _ root: () -> some View) -> some View {
         NavigationStack {
             root()
-                .navigationDestination(for: PostSummary.self) { PostScreen(group: $0.group, reason: $0.reason) }
+                .navigationDestination(for: PostSummary.self) { PostScreen(group: $0.group, postId: $0.postId, reason: $0.reason) }
                 .navigationDestination(for: PostRef.self) { PostScreen(group: $0.group) }
         }
     }

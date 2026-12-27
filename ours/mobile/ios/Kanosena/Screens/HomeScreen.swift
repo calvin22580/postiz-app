@@ -37,6 +37,7 @@ struct HomeScreen: View {
             LazyVStack(alignment: .leading, spacing: 28) {
                 if let name = model.business?.name { Text(name).font(.ui(.callout, .medium)).foregroundStyle(.muted).padding(.top, -8) }
                 if let problem = home.problem, home.value != nil { ProblemBar(problem: problem, updated: home.updated, retry: load) }
+                kept
                 if let channels = model.channels.value, channels.isEmpty {
                     firstChannel
                 } else if let data = home.value {
@@ -87,6 +88,27 @@ struct HomeScreen: View {
     }
 
     // MARK: The parts, in order
+
+    /// What is still only on this phone.
+    @ViewBuilder private var kept: some View {
+        let drafts = DraftStore.shared.all(business: model.business?.id ?? "")
+        if model.writing == nil, !drafts.isEmpty {
+            VStack(spacing: Look.gap) {
+                ForEach(drafts) { draft in
+                    Button { model.writing = draft } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(draft.unsure == nil ? "Finish your post" : "We couldn't confirm this saved").font(.ui(.callout, .semibold))
+                            Text(draft.text.isBlank ? String(localized: "No words yet") : draft.text).font(.ui(.callout)).lineLimit(2).multilineTextAlignment(.leading)
+                            Text("Only on this phone").font(.ui(.footnote)).foregroundStyle(.muted)
+                        }
+                        .card(fill: .violetSoft)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
 
     private var firstChannel: some View {
         Nothing(title: "Connect your first channel", text: "Your posts need somewhere to go. You connect your channels on the website, then they show up here.", symbol: "link") {
@@ -140,7 +162,7 @@ struct HomeScreen: View {
             WeekGlance(posts: data.week) { day in
                 model.calendarDay = day
                 model.tab = .calendar
-            }
+            } add: { model.write(on: $0) }
         }
     }
 
@@ -226,6 +248,7 @@ struct WeekGlance: View {
     @Environment(\.dynamicTypeSize) private var size
     let posts: [PostSummary]
     let open: (Date) -> Void
+    let add: (Date) -> Void
 
     var body: some View {
         let when = When()
@@ -234,9 +257,10 @@ struct WeekGlance: View {
         layout {
             ForEach(days, id: \.self) { day in
                 let count = posts.count { when.calendar.isDate($0.date, inSameDayAs: day) && ($0.state == .scheduled || $0.state == .sent) }
-                Button { open(day) } label: { tile(day, count, when) }
+                Button { count == 0 ? add(day) : open(day) } label: { tile(day, count, when) }
                     .buttonStyle(.plain)
                     .accessibilityLabel(when.heading(day))
+                    .accessibilityHint(count == 0 ? "Writes a post for this day" : "Opens this day")
                     .accessibilityValue(count == 0 ? String(localized: "Nothing planned") : String(localized: "\(count) posts"))
             }
         }
