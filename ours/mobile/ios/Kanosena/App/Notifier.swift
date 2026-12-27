@@ -203,14 +203,21 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Task { await Notifier.shared.registered(token) }
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        // something just went out, or didn't: what is on screen is old
-        await Notifier.shared.model?.changed()
-        return [.banner, .list, .sound]
+    // iOS wants its answer to both of these on the main thread, or it ends the app
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler done: @escaping @Sendable (UNNotificationPresentationOptions) -> Void) {
+        Task { @MainActor in
+            // something just went out, or didn't: what is on screen is old
+            Notifier.shared.model?.changed()
+            done([.banner, .list, .sound])
+        }
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let tap = Tap(response.notification.request.content.userInfo) else { return }
-        await Notifier.shared.tapped(tap)
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping @Sendable () -> Void) {
+        let tap = Tap(response.notification.request.content.userInfo)
+        Task { @MainActor in
+            if let tap { Notifier.shared.tapped(tap) }
+            done()
+        }
     }
 }
