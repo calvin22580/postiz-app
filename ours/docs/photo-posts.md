@@ -55,7 +55,7 @@ Answers other than success: 400 (`message` says what to put right), 402 (the pla
 
 ## What it costs
 
-Estimated from token counts and list prices, not yet measured on real batches: 20 photos about US$0.27, 8 photos about US$0.13. Every call that answers is logged against the business (`photo-posts` and `photo-posts-check` in `ours/scripts/ai-cost-summary.mjs`). US$4 is about 14 full batches in 28 days.
+Measured on 27/12/2026 with 50 real photos of five made-up businesses (`ours/eval/photo-posts`): US$0.09 for 6 photos on one channel, US$0.25 for 16 on two, in 28 to 81 seconds a pile. Every call that answers is logged against the business (`photo-posts` and `photo-posts-check` in `ours/scripts/ai-cost-summary.mjs`). US$4 is about 14 full batches in 28 days.
 
 ## Switching on
 
@@ -65,7 +65,7 @@ Only with the owner's word on each of these:
 2. Which plans get it, and whether free trials do. Today every active plan would, trials included.
 3. The new words customers read, and a line in the privacy policy: photos chosen here are sent to Anthropic to write the posts.
 4. The free trial's post limit, once it is on: posts taken back by "Undo all" must not count as used (`PlanService.giveBackUndone`, from pull request 297, called in `takeBack` with the ids it removed). A post over a plan's limit waits under "Needs you" with the plan's own words.
-5. A paid try with real photos. Until now only a stand-in has written the posts, so the quality of the words, the speed and the cost aren't proven.
+5. That the posts are good enough to go out unread. In the first paid run (27/12/2026), 18 of the 29 ready posts were, by a strict reading beside their photos. The writing instructions were changed from it, and need another run.
 
 Then:
 
