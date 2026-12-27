@@ -934,8 +934,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         if (!addEditSets) {
           mutate();
           toaster.show(
-            !existingData.integration
-              ? t('added_successfully', 'Added successfully')
+            !existingData.integration || ((type === 'schedule' || type === 'now') && existingPosts.every((p) => asItIs(p) === 'draft' && saveTypeOf(p.integration) === type)) // OURS (2026-12-27): also a draft that was scheduled
+              ? matching.added(data) // OURS (2026-12-27): says when and where it goes, was "Added successfully"
               : (existingPosts.every((p) => saveTypeOf(p.integration) === asItIs(p)) && matching.saved(posts, data.date)) || t('updated_successfully', 'Updated successfully') // OURS (2026-12-27): names the channels when others stay as they were
           );
         }

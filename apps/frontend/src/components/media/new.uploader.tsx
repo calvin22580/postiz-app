@@ -118,6 +118,7 @@ export function useUppyUploader(props: {
               uppy2.info(error.message, 'error', 5000);
               toast.show(error.message, 'warning'); // OURS (2026-12-24): as above
               uppy2.removeFile(file.id);
+              if (fileIDs.some((id) => uppy2.getFile(id))) continue; // OURS (2026-12-27): the others picked with it still upload
               return reject(error);
             }
           }
@@ -149,6 +150,7 @@ export function useUppyUploader(props: {
                 `Image file is too large. Maximum size allowed is 30MB.`
               );
               uppy2.removeFile(file.id); // Remove file from queue
+              if (fileIDs.some((id) => uppy2.getFile(id))) continue; // OURS (2026-12-27): the others picked with it still upload
               return reject(error);
             }
 
@@ -162,6 +164,7 @@ export function useUppyUploader(props: {
                 `Video file is too large. Maximum size allowed is 1GB.`
               );
               uppy2.removeFile(file.id); // Remove file from queue
+              if (fileIDs.some((id) => uppy2.getFile(id))) continue; // OURS (2026-12-27): the others picked with it still upload
               return reject(error);
             }
           }

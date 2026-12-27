@@ -10,6 +10,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { NamedChannel, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
+import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { holdUntilReloaded } from './calendar.hold';
 import { watchAnswer } from './calendar.answer';
 import { Action, Loaded, Save, channelSaves, sameEdits, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
@@ -394,7 +395,7 @@ export function useCalendarSave(
       <div role="alert" className="px-4 py-2">The account or post has changed. {review}</div>
     ) : notice && (
       <div role="alert" className="max-h-[25vh] overflow-y-auto px-4 py-2 text-sm bg-newBgColorInner text-textColor border-b border-newBorder break-words">
-        {notice}{' '}
+        <PlanMessage text={notice} newTab />{' '}
         {edit.stale && !edit.uncertain.size && <div className="mt-1">
           <a className="underline" href="/launches" target="_blank" rel="noopener noreferrer">{t('ours_calendar_stale_open', 'Open the latest Calendar in a new tab')}</a>
         </div>}

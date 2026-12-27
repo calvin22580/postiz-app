@@ -1,0 +1,44 @@
+// OURS (2026-12-27): the notice and email about a channel that stopped working.
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { connectAgain } from './connect.again';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
+
+const channel = { name: 'Ferry Lane Bakery', providerIdentifier: 'facebook' };
+const plain =
+  'Your Facebook channel Ferry Lane Bakery needs connecting again. Posts to it won’t go out until you do. Connect it again here: https://app.example/launches';
+
+beforeEach(() => vi.stubEnv('FRONTEND_URL', 'https://app.example'));
+afterEach(() => vi.unstubAllEnvs());
+
+it('names the channel, what it means and where to go', () => {
+  expect(connectAgain(channel)).toEqual({ subject: 'Connect Facebook again (Ferry Lane Bakery)', message: plain });
+});
+
+it.each([
+  'Please re-authenticate your Facebook account',
+  'Access token has been revoked, please re-authenticate',
+  'Threads access token expired',
+  'X authentication has expired, please reconnect your account',
+  'Unknown Error',
+])('leaves out a reason that says nothing more: %s', (reason) => {
+  expect(connectAgain(channel, reason).message).toBe(plain);
+});
+
+it('keeps a reason the owner can act on', () => {
+  const reason = 'Instagram requires you to log in at instagram.com and follow its instructions before posting can resume. After that, please reconnect this channel.';
+  expect(connectAgain({ ...channel, providerIdentifier: 'instagram-standalone' }, reason).message).toBe(
+    `Your Instagram channel Ferry Lane Bakery needs connecting again. ${reason} Posts to it won’t go out until you do. Connect it again here: https://app.example/launches`
+  );
+  expect(connectAgain(channel, 'Your login is currently disabled').message).toContain('Your login is currently disabled. Posts');
+});
+
+it('keeps a channel’s name out of the email’s HTML', () => {
+  expect(connectAgain({ ...channel, name: '<b>Ferry</b>' }).message).not.toMatch(/[<>]/);
+});
+
+it('is what the app sends, as a notice and an email', async () => {
+  const inAppNotification = vi.fn();
+  const service = Object.assign(Object.create(IntegrationService.prototype), { _notificationService: { inAppNotification } });
+  await service.informAboutRefreshError('org', channel, 'Please re-authenticate your Facebook account');
+  expect(inAppNotification).toHaveBeenCalledWith('org', 'Connect Facebook again (Ferry Lane Bakery)', plain, true, false, 'info');
+});

@@ -3,6 +3,7 @@
 // post is meant for the others too (the rules are in matching.channels.ts).
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { scheduledMessage } from '@gitroom/frontend/ours/calendar/scheduled.message';
 import { changedAlone, changedOnly, matchOthers, Opened, Written } from '@gitroom/frontend/ours/calendar/matching.channels';
 
 // more names than this read as a wall, so they are counted instead
@@ -49,6 +50,8 @@ export const useMatchingChannels = (
         matchOthers(alone, date);
       }
     },
+    // after it, for a new post or a draft that was scheduled
+    added: (saved: Parameters<typeof scheduledMessage>[1]) => scheduledMessage(t, saved, names),
     // after it: undefined when the change reached every channel, or none
     saved: (written: Written[], date: string) => {
       const changed = opened.length > 1 && changedOnly(opened, written, date);

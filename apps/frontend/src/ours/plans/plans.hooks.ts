@@ -268,6 +268,8 @@ export interface PlanFeatures {
   weeklyPosts: boolean;
   // filling in the business profile from the owner's website
   websiteReads: boolean;
+  // OURS (2026-12-27): the last payment didn't go through, so new work waits
+  paymentFailed?: boolean;
 }
 
 export const usePlanFeatures = (orgId: string | undefined) => {
