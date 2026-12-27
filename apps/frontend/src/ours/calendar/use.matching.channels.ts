@@ -32,17 +32,23 @@ export const useMatchingChannels = (
       if (
         await decision.open({
           title: t('ours_match_channels', 'Change the other channels too?'),
-          description: alone.one.text
-            ? t(
+          // both when both changed: a yes gives the others the two of them
+          description: [
+            alone.one.text &&
+              t(
                 'ours_match_channels_text',
                 'You changed the text or pictures for {{one}} only. They’re still the old ones for {{others}}.',
                 values
-              )
-            : t(
+              ),
+            alone.one.moved &&
+              t(
                 'ours_match_channels_time',
                 'You changed the time for {{one}} only. It’s still the old time for {{others}}.',
                 values
               ),
+          ]
+            .filter(Boolean)
+            .join(' '),
           approveLabel: t('ours_match_channels_yes', 'Change them too'),
           cancelLabel: t('ours_match_channels_no', 'Only {{one}}', values),
         })
