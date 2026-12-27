@@ -99,6 +99,7 @@ const RECONNECT = 'The channel needs to be reconnected. Reconnect it, then post 
 const RECONNECT_COMMENT = 'The channel needs to be reconnected. Reconnect it, then add the comment on the platform itself.';
 const UNCHECKED =
   'The channel needs to be reconnected, so we couldn’t see whether this post went out. Look at the channel first, and only post it again if it isn’t there.';
+const WITHDRAWN: Failure = { failed: 'withdrawn', message: '', error: '' };
 const UNCONFIRMED: Failure = { failed: 'unconfirmed', message: '', error: 'Could not confirm the post status' };
 // What the activity threw, and how it left the send.
 const read = (err: unknown) => {
@@ -340,6 +341,11 @@ export async function oursPostWorkflowV2({
       try {
         let result: PendingCheckResponse = await checkPostStatus(integration, pendingData);
         if (result.status === 'ready') {
+          // A repeat the owner moved while its media was being prepared.
+          // finalizePost isn't given the post, so it can't tell. Once it has
+          // asked the platform, the post can't be moved any more.
+          const post = repeat && (await getPost(organizationId, postId));
+          if (post && savedDates(post) !== savedDates(thread[0])) return WITHDRAWN;
           finishing = true;
           result = await finalizePost(integration, result.pendingData);
         }

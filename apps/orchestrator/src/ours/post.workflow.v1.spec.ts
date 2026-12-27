@@ -959,6 +959,20 @@ describe('a repeating post and the clocks', () => {
       expect(notices.map(({ type }) => type)).toEqual(['success']);
     });
 
+    // `looks`: the platform asks for one more look before it publishes
+    it.each([1, 2])('goes out at the new time when they move it while its media is prepared (look %i)', async (looks) => {
+      platform = prepares;
+      checks = [...Array(looks - 1).fill((): void => undefined), () => { root.publishDate = new Date(due + 6 * HOUR); }];
+      Object.assign(root, { publishDate: new Date(due - 7 * DAY), intervalInDays: 7, state: 'PUBLISHED' });
+      vi.setSystemTime(due);
+      await run({ dueAt: due });
+      expect(sent).toHaveLength(1);
+      expect(sent[0].at - due - 6 * HOUR).toBeLessThan(MINUTE);
+      expect(sent[0].at).toBeGreaterThanOrEqual(due + 6 * HOUR);
+      expect(notices.map(({ type }) => type)).toEqual(['success']);
+      expect(next()).toMatchObject({ dueAt: due + 7 * DAY + 6 * HOUR });
+    });
+
     it('is never early when its date could not be read for a day', async () => {
       const { call } = flow;
       let asked = 0;
