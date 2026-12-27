@@ -9,16 +9,30 @@
 import { createHmac } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { settledPlan } from './access';
-import { autumnMode } from '../plans.config';
-import { autumn, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID, STANDARD_TRIAL_DAYS } from './client';
-import { AutumnRepository } from './autumn.repository';
+import { autumnMode, trialDays } from '../plans.config';
+import { autumn, AUTUMN_PROVIDER, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID } from './client';
+import { isOurPlan } from './offers';
+import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
+import { AutumnNotices } from './notices';
 import { AutumnOutbox } from './outbox';
+import { REFUND_CHASE_DAYS } from './agreement';
+import { PlanService } from '../plan.service';
 
 export type AutumnPlanState = {
   planId: string | null;
   status: 'none' | 'trialing' | 'active' | 'past_due' | 'canceling';
+  // cancelled, so it ends with its period: always when "canceling", and when
+  // an unpaid plan was cancelled too, which "past_due" alone doesn't say
+  ending: boolean;
+  startedAt: Date | null;
+  // OURS (2026-12-24): when Autumn started the plan they have since moved to.
+  // startedAt then stays the day they first started (autumn.repository.ts, carriedOn)
+  movedAt?: Date | null;
   trialEndsAt: Date | null;
   periodEnd: Date | null;
+  // OURS (2026-12-24): the plan they move to when the period ends, or null
+  nextPlanId: string | null;
+  nextStartsAt: Date | null;
   currency: string | null;
   balances: Record<string, { granted: number; remaining: number; resetsAt: number | null }>;
 };
@@ -38,13 +52,23 @@ export function trialFingerprint(email: string, secret = process.env.JWT_SECRET?
   return 'kt1_' + createHmac('sha256', secret).update('autumn-trial:' + name + '@' + host).digest('hex');
 }
 
-// What the workspace's Autumn customer says about its plan.
+// What the workspace's Autumn customer says about its plan. scheduled: a move
+// to another of our plans that hasn't happened yet.
+const ourPlans = (customer: AutumnCustomer, status: 'active' | 'scheduled' = 'active') => customer.subscriptions.filter((s) =>
+  isOurPlan(s.plan_id) && s.status === status && !s.add_on && (s.scope ?? 'customer') === 'customer');
+
 export function planState(customer: AutumnCustomer, now = Date.now()): AutumnPlanState {
-  const subs = customer.subscriptions.filter((s) =>
-    s.plan_id === STANDARD_PLAN_ID && s.status === 'active' && !s.add_on && (s.scope ?? 'customer') === 'customer');
-  // Two would be a billing mistake to look at, never something to guess.
-  if (subs.length > 1) throw new AutumnUnavailable();
+  const subs = ourPlans(customer);
+  const booked = ourPlans(customer, 'scheduled');
+  // Two would be a billing mistake to look at, never something to guess. One
+  // due now with none running is the moment of a move: it is read again.
+  const moving = !subs.length && booked.some((s) => Math.abs(s.started_at - now) < 60 * 60_000);
+  if (subs.length > 1 || booked.length > 1 || moving) throw new AutumnUnavailable();
   const sub = subs[0];
+  const next = sub && booked[0];
+  // a plan they are moving from is marked as cancelled too, but the business
+  // carries on paying, so it isn't ending
+  const ending = sub?.canceled_at != null && !next;
   const balances: AutumnPlanState['balances'] = {};
   for (const b of Object.values(customer.balances)) {
     balances[b.feature_id] = { granted: b.granted, remaining: b.remaining, resetsAt: b.next_reset_at ?? null };
@@ -52,12 +76,12 @@ export function planState(customer: AutumnCustomer, now = Date.now()): AutumnPla
   // Unpaid and cancelling matter more than "in trial", so they come first.
   const status: AutumnPlanState['status'] = !sub ? 'none'
     : sub.past_due ? 'past_due'
-    : sub.canceled_at != null ? 'canceling'
+    : ending ? 'canceling'
     : sub.trial_ends_at != null && sub.trial_ends_at > now ? 'trialing'
     : 'active';
   return {
-    planId: sub ? STANDARD_PLAN_ID : null, status, trialEndsAt: date(sub?.trial_ends_at),
-    periodEnd: date(sub?.current_period_end), currency: customer.currency ?? null, balances,
+    planId: sub?.plan_id ?? null, status, ending, startedAt: date(sub?.started_at), trialEndsAt: date(sub?.trial_ends_at),
+    periodEnd: date(sub?.current_period_end), nextPlanId: next?.plan_id ?? null, nextStartsAt: date(next?.started_at), currency: customer.currency ?? null, balances,
   };
 }
 
@@ -70,7 +94,9 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
 
-  constructor(private repository: AutumnRepository, private outbox: AutumnOutbox) {}
+  constructor(
+    private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices, private plans: PlanService
+  ) {}
 
   onApplicationBootstrap() {
     if (!autumnMode()) return;
@@ -118,6 +144,33 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     }
     await this.outbox.flush();
     await this.recheck();
+    await this.remind();
+    // OURS (2026-12-23): a person sends each refund, so support hears again
+    try {
+      await this.plans.remindLateRefunds(AUTUMN_PROVIDER, new Date(Date.now() - REFUND_CHASE_DAYS * 24 * 60 * 60_000));
+    } catch {
+      this.logger.warn('Autumn customers: late refunds could not be checked; it is tried again in a minute.');
+    }
+  }
+
+  // OURS (2026-12-23): emails a reminder before a payment, when one is due.
+  // The plan is read again first, so nobody who has just cancelled gets one.
+  private async remind() {
+    try {
+      for (const organizationId of await this.repository.dueReminders(new Date())) {
+        if (!(await this.repository.claimReminder(organizationId, new Date()))) continue;
+        try {
+          await this.sync(organizationId);
+          await this.notices.remind(organizationId);
+        } catch {
+          this.logger.warn(`Autumn customers: the payment reminder for ${organizationId} could not be sent yet; it will be tried again.`);
+          // as the daily check: an outage doesn't hold up the sweep
+          return;
+        }
+      }
+    } catch {
+      this.logger.warn('Autumn customers: the payment reminders stopped early; they carry on in a minute.');
+    }
   }
 
   // The daily check: a few workspaces a minute that are due (a day after the
@@ -168,16 +221,18 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         customerId: organizationId, name: owner.name, email: owner.email, fingerprint,
       });
       // Autumn records the fingerprint but still gave a second trial when
-      // tested on 20/12/2026, so the one-trial rule is kept here: no Standard
-      // trial in Autumn for this fingerprint, and this workspace holds the
+      // tested on 20/12/2026, so the one-trial rule is kept here: no trial
+      // of ours in Autumn for this fingerprint, and this workspace holds the
       // fingerprint in our database (unique, so two at once can't both).
+      await this.tellTwoPlans(organizationId, customer);
       const hasPlan = planState(customer).planId !== null;
-      const trialUsed = customer.trials_used.some((t) => t.plan_id === STANDARD_PLAN_ID);
+      const trialUsed = customer.trials_used.some((t) => isOurPlan(t.plan_id));
       // a carried trial only checks this workspace's own trial in Autumn
       const ownTrialUsed = customer.trials_used.some(
-        (t) => t.plan_id === STANDARD_PLAN_ID && t.customer_id === organizationId);
+        (t) => isOurPlan(t.plan_id) && t.customer_id === organizationId);
+      // OURS (2026-12-25): it keeps the length it was given, not Standard's 7 days
       const daysLeft = claim.carriedTrialEndsAt
-        ? Math.min(Math.ceil((+claim.carriedTrialEndsAt - Date.now()) / DAY), STANDARD_TRIAL_DAYS) : undefined;
+        ? Math.min(Math.ceil((+claim.carriedTrialEndsAt - Date.now()) / DAY), trialDays()) : undefined;
       // A trial carried over was already given before the move, so it is
       // kept even when the same address had another; the address is still
       // recorded where it can be, so no new workspace gets a fresh one.
@@ -211,12 +266,26 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     }
   }
 
+  // OURS (2026-12-23): two of our plans would both be charged, and planState
+  // refuses to guess between them, so support hears, once for each new one.
+  private async tellTwoPlans(organizationId: string, customer: AutumnCustomer) {
+    const plans = ourPlans(customer);
+    if (plans.length < 2) return;
+    await this.plans.noteReview(AUTUMN_PROVIDER, {
+      orgId: organizationId, externalId: organizationId, kind: 'two-plans', advice: 'two-plans', reason: 'standard-twice',
+      reference: `two_${organizationId}_${Math.max(...plans.map((p) => p.started_at))}`,
+    });
+  }
+
   // Reads the plan from Autumn into the local copy (the plan screen, the
   // nightly check and Autumn's webhooks use this). Throws AutumnUnavailable.
   async sync(organizationId: string) {
     const readAt = new Date();
-    const read = planState(await autumn.getCustomer(organizationId), +readAt);
-    let plan = settledPlan(await this.repository.find(organizationId), read, readAt);
+    const customer = await autumn.getCustomer(organizationId);
+    await this.tellTwoPlans(organizationId, customer);
+    const read = planState(customer, +readAt);
+    const row = await this.repository.find(organizationId);
+    let plan = settledPlan(row, withTrialEnd(read, row, readAt), readAt);
     // OURS (2026-12-21): a payment page opened before the business closed
     // can still be paid; a person checks (ours/docs/autumn-billing.md).
     // OURS (2026-12-22): a trial started that way would charge the card at
@@ -226,11 +295,31 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     if (['trialing', 'active', 'past_due'].includes(plan.status) && (await this.repository.closure(organizationId)) === 'closed') {
       this.logger.warn(`Autumn customers: closed business ${organizationId} has a plan (${plan.status}); a person should check it.`);
       if (plan.status === 'trialing') {
-        await autumn.cancel(organizationId, STANDARD_PLAN_ID, 'cancel_end_of_cycle');
-        plan = { ...plan, status: 'canceling' };
+        await autumn.stop(organizationId, plan);
+        plan = { ...plan, status: 'canceling', ending: true, nextPlanId: null, nextStartsAt: null };
       }
     }
-    await this.repository.save(organizationId, plan, readAt);
+    return this.keep(organizationId, plan, readAt, row);
+  }
+
+  // OURS (2026-12-22): saves the plan to the local copy and, when that
+  // changes its status, tells the business (notices.ts).
+  // Returns the plan as it now is. row: as read just before.
+  async keep(
+    organizationId: string, plan: AutumnPlanState, readAt: Date, row: { refundAskedAt: Date | null; planStartedAt: Date | null } | null
+  ) {
+    // OURS (2026-12-23): cancelled for a full refund while Autumn couldn't be
+    // reached. A person ends the plan too, so a failure waits for the next read.
+    if (row?.refundAskedAt && samePlan(plan, row) && plan.status !== 'none' && !plan.ending) {
+      try {
+        await autumn.stop(organizationId, plan);
+        plan = { ...plan, status: plan.status === 'past_due' ? 'past_due' : 'canceling', ending: true, nextPlanId: null, nextStartsAt: null };
+      } catch {
+        this.logger.warn(`Autumn customers: ${organizationId} cancelled for a refund, but its plan still renews; it will be tried again.`);
+      }
+    }
+    const before = await this.repository.save(organizationId, plan, readAt);
+    if (before) await this.notices.changed(organizationId, before, plan, readAt);
     return plan;
   }
 }

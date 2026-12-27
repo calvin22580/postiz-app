@@ -10,7 +10,8 @@
 // - it adds "/api/..." straight after the address the owner typed, so an
 //   address ending in "/" fails on every call. We tidy the address first.
 // Upstream also accepts an http:// address, which would send the token
-// unencrypted; we ask for https://.
+// unencrypted; we ask for https://. And it leaves attached pictures and
+// added posts out of the email; we stop the post and say so.
 // The form also says which permissions to give. Everything else (campaign,
 // lists, templates, statistics) is upstream's ListmonkProvider, unchanged.
 // Registered in place of upstream's provider by one marked line in
@@ -20,6 +21,7 @@ import { Integration } from '@prisma/client';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { ListmonkDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/listmonk.dto';
+import { ValidityMedia } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { ListmonkProvider } from '@gitroom/nestjs-libraries/integrations/social/listmonk.provider';
 import { PostDetails } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 
@@ -48,6 +50,21 @@ export class OursListmonkProvider extends ListmonkProvider {
       },
     };
     return fields.map((field) => ({ ...field, ...wording[field.key] }));
+  }
+
+  // Upstream sends only the words, so anything attached to the post was shown
+  // in the preview and then left out of the email without a word (seen on a
+  // real Listmonk server, 23/12/2026). Posts added under the first were dropped
+  // the same way: upstream has nothing that sends them.
+  override async checkValidity(
+    posts: Array<ValidityMedia[]>
+  ): Promise<string | true> {
+    if (posts.length > 1) {
+      return 'Only the first post is sent as an email. On this channel’s tab (choose Edit content if you see it), remove the others';
+    }
+    return posts.some((media) => media?.length)
+      ? 'Attached pictures and videos aren’t sent in an email. On this channel’s tab (choose Edit content if you see it), remove them and place pictures among the words'
+      : true;
   }
 
   // `any`: upstream's return type allows only its own "Invalid credentials"

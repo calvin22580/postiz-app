@@ -16,6 +16,8 @@ import { TermsOfService } from '@gitroom/frontend/ours/legal/terms.of.service';
 import { DataDeletion } from '@gitroom/frontend/ours/legal/data.deletion';
 import { About } from '@gitroom/frontend/ours/legal/about';
 import defaults from '@gitroom/frontend/ours/legal/legal.defaults.json';
+import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
+import { INVITE_DAYS, LEFT_DAYS } from '@gitroom/nestjs-libraries/ours/team/team.invites';
 
 const complete: Record<string, string> = {
   NEXT_PUBLIC_LEGAL_COMPANY_NUMBER: '01234567',
@@ -40,7 +42,7 @@ describe('legal facts', () => {
     expect(facts.reviewed).toBe(false);
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
-    expect(facts.lastUpdated).toBe('20/12/2026');
+    expect(facts.lastUpdated).toBe('27/12/2026');
     // paidPlans turns on with live sales (stripe-rollout.md), so follow the file
     expect(facts.paidPlans).toBe(defaults.paidPlans);
     expect(facts.effectiveDate).toBe('19/11/2026');
@@ -478,17 +480,28 @@ describe('launch wording', () => {
     const off = fees(legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'false' }));
     expect(off).toContain('Paid plans are not currently available to new customers');
     expect(off).not.toContain('renews automatically');
-    expect(off).toContain('need a payment card to start it');
-    expect(off).toContain('charge you automatically');
-    const on = fees(legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true' }));
+    expect(off.replace(/\s+/g, ' ')).toContain('You do not need a payment card to start it. When the trial ends, we will not charge you automatically');
+    const on = fees(legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true', NEXT_PUBLIC_LEGAL_BIGGER_PLANS: 'false' }));
     expect(on).not.toContain('Paid plans are not currently available');
-    expect(on).toContain('14-day free trial');
+    expect(on).toContain(`${STANDARD_TRIAL_DAYS}-day free trial`);
     expect(on).toContain('renews automatically each month until you cancel it');
     // the free trial takes a card and charges at the end
-    expect(on).not.toContain('You do not');
+    expect(on).not.toContain('need a payment card');
     expect(on).toContain('add a payment card to start it and pay nothing during it');
     expect(on).toContain('automatically, then every month, unless you cancel before the');
-    expect(on).toContain('about 7 days before');
+    expect(on.replace(/\s+/g, ' ')).toContain('a reminder 4 to 2 days before your first payment, and then before a payment about every six months, 8 to 5 days before it');
+    // OURS (2026-12-25): one that started when it was 14 days
+    expect(on.replace(/\s+/g, ' ')).toContain('If your trial was 14 days long when you started it, it stays 14 days long, and we will email your reminders on the days we told you then.');
+    // 14 days, in the words of the plan screen (autumn/agreement.ts)
+    expect(on).toContain('Full refund in the first 14 days');
+    expect(on).toContain('Cancel for a full refund');
+    const said = on.replace(/\s+/g, ' ');
+    expect(said).toContain('if you cancel within 14 days of your first payment, we refund it in full');
+    expect(said).toContain('or email ');
+    expect(said).toContain('We take nothing off for the days you used');
+    expect(said).toContain('not available if we have already given you the full refund for the first 14 days');
+    expect(said).toContain('If your last payment failed, we may still try to take it');
+    expect(said).toContain('the price shown is all you pay us');
     expect(on).toContain('If your trial started without a card, it');
     expect(on).toContain('cancel at any time on the Plan page');
     expect(on).toContain('at least 30 days before a new price applies');
@@ -497,6 +510,74 @@ describe('launch wording', () => {
     expect(on).toContain('still try to publish posts you have');
     // the price itself lives on the Plan page, never in the terms
     expect(on).not.toMatch(/[£€$]\d+/);
+  });
+
+  // OURS (2026-12-24)
+  it('terms cover paying by the year and changing plan only once those are on sale', () => {
+    const terms = (on: string) =>
+      render(TermsOfService, legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: 'true', NEXT_PUBLIC_LEGAL_BIGGER_PLANS: on })).replace(/<!-- -->/g, '').replace(/\s+/g, ' ');
+    const off = terms('false');
+    expect(off).not.toMatch(/by the year|or year|Changing your plan/);
+    const on = terms('true');
+    expect(on).toContain('every month (or every year, if you chose to pay by the year), unless you cancel');
+    expect(on).toContain('If you pay by the year, we will email you two reminders before each renewal: one 35 to 28 days before it, and one 8 to 5 days before it. If you start with a free trial, we will email you two before your first yearly payment too: one 6 to 5 days before it, and one 4 to 2 days before it. If you ask to move');
+    expect(on).toContain('If you ask to move to another plan with less notice than that, the email that confirms the move takes the place of any reminder there is no longer time for. If your trial');
+    expect(off).toContain('unless you cancel before the trial ends. We will email you a reminder 4 to 2 days before your first payment, and then before a payment about every six months, 8 to 5 days before it. If your trial');
+    expect(on).toContain('already scheduled, unless you cancel them. This does not apply when we refund only what you paid to move to a bigger plan.');
+    expect(on).toContain('Your plan renews automatically each month or each year until you cancel it.');
+    expect(on).toContain('from your first yearly payment, and from each renewal. If you were paying by the month before that, we also refund what we took off the year for the rest of that month.');
+    expect(on).toContain('not refund the month or year you are in');
+    expect(on).toContain('if you pay by the month and ask within 120 days');
+    expect(on).toContain('If you change from paying by the month to paying by the year, that starts straight away too: you pay for the year that day, less the part of the month you have paid for and not used. Any other move happens when the month or year you have paid for ends, and you pay the new price from then. You cannot change plan during a free trial, only once it has ended. You can take back a move that has not happened yet.');
+    expect(on).toContain('we will put you back on the plan you had and refund what you paid to move');
+    expect(on.match(/any part of a month or year you have paid for/g)).toHaveLength(3);
+    // no space lost or doubled where the words change
+    expect(on).not.toMatch(/ [,.]|yearyou|monthyou/);
+  });
+
+  // OURS (2026-12-23)
+  it('terms are for anyone, and a private customer keeps their legal rights', () => {
+    const html = render(TermsOfService, legalFacts({ NEXT_PUBLIC_LEGAL_BIGGER_PLANS: 'false' })).replace(/\s+/g, ' ');
+    expect(html).toContain('for a business, an organisation or yourself');
+    expect(html).not.toContain('is for businesses');
+    // the limits come after the heading for business customers only
+    const section = (id: string) => html.match(new RegExp(`<section id="${id}"[^>]*>[\\s\\S]*?</section>`))?.[0] ?? '';
+    const [privately, business] = section('liability').split('for a business or organisation</p>');
+    expect(privately).toContain('The limits below do not apply to you.');
+    expect(privately.match(/negligence, or for fraud|negligence, for fraud/g)).toHaveLength(2);
+    expect(privately).toContain('reasonable care and skill');
+    for (const limit of ['£100', 'loss of profits', 'cover our reasonable losses']) {
+      expect(privately).not.toContain(limit);
+      expect(business).toContain(limit);
+    }
+    expect(section('who')).toContain('Nothing in these terms takes them away');
+    expect(section('platforms')).toContain('unless that is our fault');
+    expect(section('ending').match(/we will refund any part of a month/g)).toHaveLength(2);
+    expect(section('changes')).toContain('We will email you at least 30 days before a significant change');
+    expect(section('changes')).toContain('we will refund any part of a month you have paid for and do not use');
+    const general = section('general');
+    expect(general).toMatch(/If you use \S+ for a business or organisation, its courts have exclusive jurisdiction/);
+    expect(general).toMatch(/If you use \S+ for a business or organisation, these terms, our privacy policy and the plan details/);
+    expect(general).toContain('what we told you before you agreed counts as well');
+    expect(general).toContain('courts of the country you live in');
+  });
+
+  it('terms name the countries our plans are closed in only once plans are sold', () => {
+    const who = (on: string) => render(TermsOfService, legalFacts({ NEXT_PUBLIC_LEGAL_PAID_PLANS: on })).replace(/\s+/g, ' ');
+    expect(who('true')).toContain('our plans, including the free trial, in every country');
+    expect(who('true')).toContain('do not offer them in the EU, Iceland, Liechtenstein or Norway');
+    expect(who('false')).not.toMatch(/Liechtenstein|before you give a card/);
+    for (const on of ['true', 'false']) expect(who(on)).toContain('where sanctions or other laws forbid us');
+  });
+
+  it('privacy policy covers private customers and the country we ask for', () => {
+    const html = render(PrivacyPolicy, legalFacts({})).replace(/\s+/g, ' ');
+    expect(html).toMatch(/If you use \S+ for a business or organisation and put other people&#x27;s personal data into it/);
+    expect(html).toContain('for yourself, we are the controller of the personal data about other people');
+    expect(html).toContain('On plans that include it, it also reads your public website');
+    expect(html).toContain('Ask which country you are in, suggest one from your internet connection');
+    expect(html).toContain('The country you chose before starting a plan');
+    expect(html).toContain('the one made from your email address when you start a free trial');
   });
 });
 
@@ -539,5 +620,32 @@ describe('guided first week wording', () => {
     // the words name Amazon SES in Sweden: another sender or region needs its own
     const sender = live('OURS_FIRST_WEEK_REMINDERS');
     if (sender) expect([sender, live('SES_REGION')]).toEqual(['ses', 'eu-north-1']);
+  });
+});
+
+// OURS (2026-12-24): invitations by email, and accounts with no business left.
+describe('team invitation wording', () => {
+  it('shows only once it is switched on, and says what the code does', () => {
+    const words = (on: string) => {
+      const html = render(PrivacyPolicy, legalFacts({ NEXT_PUBLIC_LEGAL_TEAM_INVITES: on })).replace(/\s+/g, ' ');
+      return [
+        'Invitations:',
+        'we got your address from the person named in the email',
+        `for 30 days after it runs out. An invitation lasts ${INVITE_DAYS} days`,
+        `Closed for you after ${LEFT_DAYS} days`,
+      ].map((text) => html.includes(text));
+    };
+    expect(words('false')).not.toContain(true);
+    expect(words('true')).not.toContain(false);
+  });
+
+  it('is published before the live site sends any', () => {
+    const wrangler = readFileSync(
+      new URL('../../../../../ours/deploy/cloudflare/wrangler.jsonc', import.meta.url),
+      'utf8'
+    );
+    const own = /^\s*"NEXT_PUBLIC_LEGAL_TEAM_INVITES":\s*"([^"]*)"/m.exec(wrangler)?.[1];
+    const published = defaults.teamInvites && legalFacts({ NEXT_PUBLIC_LEGAL_TEAM_INVITES: own }).teamInvites;
+    if (!published) expect(wrangler).not.toMatch(/^\s*"OURS_TEAM_INVITES"\s*:\s*"true"/m);
   });
 });

@@ -26,7 +26,7 @@ Same-origin JSON with exactly `{"email", "code", "company", "password"}` and not
 
 The trial completion transaction records one signup in `OursUsageCounter` under the new organisation ID, period `lifetime`, metric `publicTrialSignups`, even when the service-wide cap is off. <!-- OURS (2026-12-19) --> On the hosted app, while Standard is recognised (`hostedStandardMode()`), the same transaction also records `schedulerTrialSignups`, so the workspace starts the Standard trial and can later buy Standard (`stripe-rollout.md`, "The first-customer journey"). A failed write rolls back the account and workspace. Preserve this row when maintaining counters. Its presence identifies the workspace across sign-ins, team members, plan changes and pauses in registration. The single-use onboarding reminder has no role in authorisation.
 
-Ship the backend and matching UI before admitting public owners. Earlier workspaces, private owner invitations and ordinary registration have no marker and keep their existing access. There is no automatic backfill. Keep ordinary registration closed for a trial-only release.
+Ship the backend and matching UI before admitting public owners. Earlier workspaces and ordinary registration have no marker and keep their existing access. A private owner invitation records the same marker, so an invited owner gets the same channels <!-- OURS (2026-12-23): invitations used to have none -->. There is no automatic backfill. Keep ordinary registration closed for a trial-only release.
 
 The app uses signed-in `GET /integrations/available`. The public provider directory remains general. New self-service workspaces may connect Facebook Pages, Instagram professional accounts linked to a Page, Tumblr, Discord, Bluesky, WordPress and Listmonk <!-- OURS (2026-12-21): the last three added --> (`publicChannels` in `trial.channel.service.ts`), subject to `HIDDEN_PROVIDERS` and the usual plan limits. X, review-only providers, Instagram Standalone and Sandbox stay unavailable. No environment switch can enable X for these workspaces.
 
@@ -50,7 +50,7 @@ A code lasts 10 minutes. Every wrong code for an address counts one wrong guess 
 | Status | Step one | Step two |
 |---|---|---|
 | 200 | `{"sent": true}`, for new and existing addresses alike | `{"created": true}` |
-| 400 | Invalid address, extra fields, query data, wrong origin, a session or a live team invitation | The same, invalid details, or a wrong, expired, used or voided code (one answer for all) |
+| 400 | Invalid address, extra fields, query data, wrong origin or a session | The same, invalid details, or a wrong, expired, used or voided code (one answer for all) |
 | 403 | The cap is paused or full, or the wave's code allowance is used up. No email is sent | The cap is paused or full, or another request took the last place. No workspace is created |
 | 404 | Sign-up is off | Sign-up is off |
 | 409 | — | The code was right, but the address has an account (made since the code was sent) |
@@ -59,10 +59,10 @@ A code lasts 10 minutes. Every wrong code for an address counts one wrong guess 
 
 Validation errors keep Nest's usual 400 body, which names the field that failed. A wrong code gets a plain 400 without detail. Only someone holding a valid code for the address can see a 409.
 
-Both steps are for signed-out browsers that are not joining a team:
+Both steps are for signed-out browsers:
 
 - A session (`auth`, as cookie or header, if not empty) is refused with 400.
-- A team invitation (`org`, as cookie or header) is refused with 400 when upstream's own check (`AuthService.getOrgFromCookie`) accepts it: correctly signed and not expired, so that upstream's sign-in would still join that team. The check only reads it; nothing joins a team. An invitation that has expired or does not verify is ignored, as upstream's sign-in ignores it.
+- One of upstream's team invitations (`org`, as cookie or header) is ignored, as everywhere (`ours/README.md`, "Team invitations"). Nothing here joins a team.
 - An organisation choice (`showorg`) or impersonation (`impersonate`), as cookie or header, is ignored. Both mean something only with a session, and logging out can leave the httpOnly cookies behind where the page cannot clear them. The sign-up never uses, honours or clears them.
 
 The app's fetch helper sends JSON with credentials, and an `auth` header only when it can read one. The private owner invitation (`POST /auth/owner-invite`) is unchanged and stricter: any of the four, if not empty, is refused.

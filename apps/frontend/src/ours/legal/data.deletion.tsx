@@ -271,8 +271,8 @@ export const DataDeletion: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
       <Section id="others" title="If you are not a customer">
         <p>
-          If your details appear in {name} because a business we work with
-          published them on its website or in a post, email {email} and we
+          If your details appear in {name} because one of our customers
+          published them on a website or in a post, email {email} and we
           will help.
         </p>
         <p>

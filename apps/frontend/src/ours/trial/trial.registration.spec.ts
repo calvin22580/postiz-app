@@ -17,8 +17,9 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AuthPage from '@gitroom/frontend/app/(app)/auth/page';
-import TrialPage from '@gitroom/frontend/app/(app)/auth/trial/page';
+import TrialPage, { generateMetadata } from '@gitroom/frontend/app/(app)/auth/trial/page';
 import TrialNotFound from '@gitroom/frontend/app/(app)/auth/trial/not-found';
+import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { TrialRegistration } from './trial.registration';
 import { trialSource, trialTakesCard } from './trial.sign.up';
 import {
@@ -109,7 +110,7 @@ const fillCompleteForm = (values: {
   password?: string;
 }) => {
   const code = screen.getByLabelText('Verification code') as HTMLInputElement;
-  const company = screen.getByLabelText('Business name') as HTMLInputElement;
+  const company = screen.getByLabelText('Business name, or your own') as HTMLInputElement;
   const password = screen.getByLabelText('Password') as HTMLInputElement;
   if (values.code !== undefined) {
     fireEvent.change(code, { target: { value: values.code } });
@@ -694,7 +695,7 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
   // OURS (2026-12-22): with Autumn the free trial starts on the plan page, with a card
   it('says a card comes next, promises no charge only before the trial ends, and sends a new account to its plan', async () => {
     render(createElement(TrialRegistration, { takesCard: true }));
-    expect(screen.getByTestId('trial-signup').textContent).toContain('14 days free. Cancel any time.');
+    expect(screen.getByTestId('trial-signup').textContent).toContain(`${STANDARD_TRIAL_DAYS} days free. Cancel any time.`);
     expect(document.body.textContent).not.toMatch(/no card needed/i);
     // someone who already has an account just signs in
     expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login');
@@ -704,7 +705,7 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
       screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
     });
     const step2 = screen.getByTestId('trial-complete');
-    expect(step2.textContent).toContain('you’ll add a card to start your 14-day free trial. You pay nothing during it.');
+    expect(step2.textContent).toContain(`you’ll add a card to start your ${STANDARD_TRIAL_DAYS}-day free trial. You pay nothing during it.`);
     expect(step2.textContent).toContain('If you cancel before that date, you won’t be charged.');
     expect(step2.textContent).toContain('By creating your account, you agree');
     expect(step2.textContent).not.toMatch(/charged automatically|no card needed/i);
@@ -724,6 +725,12 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(trialTakesCard({ OURS_BILLING_MODE: 'autumn' })).toBe(true);
     expect(trialTakesCard({ OURS_BILLING_MODE: 'stripe' })).toBe(false);
     expect(trialTakesCard({})).toBe(false);
+    // OURS (2026-12-25): what a search result says
+    vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+    expect(generateMetadata().description).toMatch(new RegExp(`^Start a ${STANDARD_TRIAL_DAYS}-day free trial of [^.]+\\.$`));
+    vi.stubEnv('OURS_BILLING_MODE', '');
+    expect(generateMetadata().description).toMatch(/^Start a 14-day free trial of .+ No card needed\.$/);
+    vi.unstubAllEnvs();
   });
 
   // OURS (2026-12-22): the label in the link they followed.
@@ -1030,7 +1037,7 @@ describe('Two-step happy path, resend, Change email, Step 3 confirmation and sec
     await advanceToCompleteStep('owner@example.invalid');
     const form = screen.getByTestId('trial-complete').querySelector('form')!;
     const code = screen.getByLabelText('Verification code') as HTMLInputElement;
-    const company = screen.getByLabelText('Business name') as HTMLInputElement;
+    const company = screen.getByLabelText('Business name, or your own') as HTMLInputElement;
     const password = screen.getByLabelText('Password') as HTMLInputElement;
 
     await act(async () => {
@@ -1148,7 +1155,7 @@ describe('Two-step happy path, resend, Change email, Step 3 confirmation and sec
       (screen.getByLabelText('Verification code') as HTMLInputElement).value
     ).toBe('');
     expect(
-      (screen.getByLabelText('Business name') as HTMLInputElement).value
+      (screen.getByLabelText('Business name, or your own') as HTMLInputElement).value
     ).toBe('');
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe(
       ''

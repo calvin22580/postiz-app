@@ -1,6 +1,6 @@
 # Invite one business owner
 
-This pilot is off by default. The owner gets a new local account and a new workspace. Never use the review login, share its workspace or use a team link. No existing role, subscription or channel is copied.
+This pilot is off by default. The owner gets a new local account and a new workspace. Never use the review login, share its workspace or use a team link. No existing role, subscription or channel is copied. Since 23/12/2026 the workspace gets the same channels as a public sign-up, so it can never connect X (`trial-signup.md`, "Channel access for new workspaces").
 
 ## Before enabling
 
