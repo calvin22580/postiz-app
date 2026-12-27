@@ -192,20 +192,34 @@ export const wrongAmounts = (piece: string, facts: Pick<CampaignFact, 'value'>[]
   ];
 };
 
-// "after that it goes back to £100"
-const BACK_TO = '(?:back|returns?|(?:goes?|going) up) (?:up )?to';
-const WAS = `\\b(?:was|were|usually|normally|usual price|instead of|down from|${BACK_TO})\\b[^.!?£$€]{0,25}${AMOUNT}`;
+const WAS = `\\b(?:was|were|usually|normally|usual price|instead of|down from)\\b[^.!?£$€]{0,25}${AMOUNT}`;
 const NOW = `\\b(?:now|just|only|yours for)\\s+(?:just |only )?${AMOUNT}(?!\\s+(?:off|less|cheaper|more|extra))`;
 // how the old price is said without selling it: "the usual £100", "£100
-// normally", "not £100", "from £100 to £75", "a £100 service for £75",
-// "after that it’s £100"
+// normally", "not £100", "from £100 to £75", "a £100 service for £75"
 const OLD = [
-  `\\b(?:was|were|usual(?:ly)?|normal(?:ly)?|regular(?:ly)?|full price|instead of|rather than|not|before|worth|(?:down|reduced|cut) from|${BACK_TO}|after (?:that|then|(?:\\w+ )?\\d{1,2} \\w+)|afterwards)\\b[^.!?£$€]{0,25}${AMOUNT}`,
+  `\\b(?:was|were|usual(?:ly)?|normal(?:ly)?|regular(?:ly)?|full price|instead of|rather than|not|before|worth|(?:down|reduced|cut) from)\\b[^.!?£$€]{0,25}${AMOUNT}`,
   `${AMOUNT}[\\s,(]+(?:usually|normally|before|until now)\\b`,
   `${AMOUNT}(?=[^.!?£$€]{0,40}\\b(?:to|for|now)\\s+(?:just |only )?[£$€])`,
 ];
 const without = (piece: string, patterns: string[]) =>
   patterns.reduce((left, pattern) => left.replace(new RegExp(pattern, 'gi'), ' '), piece);
+
+// What the price is once the offer is over: "then it goes back to £100",
+// "after that it’s £100", "after Sunday 31 January it’s £100". Not "get your
+// boiler back to full health for £100".
+const AGAIN = '(?:(?:the|our|its|usual|normal|full|regular|price|of)\\s+){0,4}';
+const laterPrices = (endsOn?: string) => {
+  const last = endsOn && dayjs(endsOn);
+  const over = [
+    'that',
+    'the (?:offer|sale)(?: ends| is over)?',
+    ...(last ? [`(?:${last.format('dddd')} )?(?:the )?${last.date()}(?:st|nd|rd|th)?(?: (?:of )?${last.format('MMM')}(?:${last.format('MMMM').slice(3)})?)?`] : []),
+  ].join('|');
+  return [
+    `\\b(?:back(?: up)?|returns?|goes up|going up) to\\s+${AGAIN}${AMOUNT}`,
+    `\\b(?:after (?:${over})|afterwards),? (?:it['’]s|it is|it['’]ll be|it will be|(?:the |our )?price (?:is|will be))\\s+${AGAIN}${AMOUNT}`,
+  ];
+};
 
 // The old price sold as the new one, the other way round, or the saving sold
 // as the price. An amount the owner typed themselves may be something else of
@@ -216,13 +230,14 @@ export const pricesSwapped = (piece: string, b: Pick<CampaignBrief, 'price' | 'u
   const saved = Math.round((usual - price) * 100) / 100;
   const numbers = (amounts: string[]) => amounts.map((s) => Number(s.slice(1)));
   const of = (pattern: string) => numbers(amountsIn(piece, pattern));
+  const later = laterPrices(b.endsOn);
   const theirs = numbers(amountsIn([b.headline, b.details, b.conditions].filter(Boolean).join('\n')));
   const sold = (n: number, said: string[]) => n !== price && !theirs.includes(n) && numbers(amountsIn(without(piece, said))).includes(n);
   return (
-    of(WAS).some((n) => n === price) ||
+    [WAS, ...later].some((pattern) => of(pattern).includes(price)) ||
     of(NOW).some((n) => n === usual || (n === saved && n !== price)) ||
-    sold(saved, saved === usual ? [...SAVINGS, ...OLD] : SAVINGS) ||
-    sold(usual, OLD)
+    sold(saved, saved === usual ? [...SAVINGS, ...OLD, ...later] : SAVINGS) ||
+    sold(usual, [...OLD, ...later])
   );
 };
 
