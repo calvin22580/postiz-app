@@ -1,11 +1,16 @@
+import { OFFERS } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
+
 // OURS (2026-12-18): only the plan page and its two Checkout notices can
 // travel through login (the page itself since 22/12/2026: a new sign-up
 // starts its free trial there).
 // Billing and approval still come from the server.
 // OURS (2026-12-22): and the First week page, which our emails link to.
 // OURS (2026-12-24): and Settings, which our emails' footers link to (settings.login.ts).
+// OURS (2026-12-27): and the plan page opened on the plan they pressed on our website.
+export const planPath = (id?: string) => (id ? '/plan?choose=' + id : '/plan');
+
 export function isCheckoutReturn(path: string) {
-  return path === '/first-week' || path === '/settings' || path === '/plan' || path === '/plan?checkout=success' || path === '/plan?checkout=cancelled';
+  return OFFERS.some(({ id }) => path === planPath(id)) || path === '/first-week' || path === '/settings' || path === '/plan' || path === '/plan?checkout=success' || path === '/plan?checkout=cancelled';
 }
 
 export function checkoutLogin(url: Pick<URL, 'pathname' | 'searchParams' | 'href'>) {

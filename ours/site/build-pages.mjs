@@ -89,13 +89,49 @@ const TIERS = [
   ['Pro', 30, '£49', '£470'],
   ['Ultimate', 100, '£99', '£950'],
 ];
-const tiersTable = `<table class="tiers">
-          <caption>Plans and prices</caption>
-          <thead><tr><th scope="col">Plan</th><th scope="col">Connected channels</th><th scope="col">Paying monthly</th><th scope="col">Paying yearly</th></tr></thead>
-          <tbody>
-            ${TIERS.map(([name, channels, month, year]) => `<tr><th scope="row">${name}</th><td>Up to ${channels}</td><td>${month}</td><td>${year}</td></tr>`).join('\n            ')}
-          </tbody>
-        </table>`;
+// OURS (2026-12-27): what every plan has, on the plan cards. Only what a new
+// customer can use today on that plan (no AI images or videos, and no promise
+// about how many posts). On a phone only Standard lists them, and the others
+// say "Everything in Standard".
+const EVERY_PLAN = [
+  'One calendar for every post',
+  'Post to several channels at once',
+  'Different words on each channel',
+  'Check a preview before it goes out',
+  'Repeat posts daily or weekly',
+  'Save drafts from AI assistants, such as Claude',
+  'On your phone and computer',
+  'Help by email',
+];
+// OURS (2026-12-27): the plan in each button's link. It must match the ids in
+// libraries/nestjs-libraries/src/ours/plans/autumn/offers.ts. The app opens
+// checkout on that plan, or on Standard if it doesn't know it.
+const offerId = (name, paid) => name === 'Standard' && paid === 'month' ? 'standard' : `${name.toLowerCase()}_${paid}`;
+// OURS (2026-12-27): the trial's limit on scheduled posts, for each of the
+// plan's channels. Leave it null until that limit is live in the app, then the
+// line under each button gives it.
+const TRIAL_POSTS_EACH = null;
+const pounds = (price) => Number(price.slice(1));
+const offerPrice = (name, channels, paid, price, other) => `<div class="${paid}">
+              <p class="cost"><b>${price}</b> a ${paid}</p>
+              <p class="other">${other}</p>
+              <a class="btn" href="${TRIAL_URL}?plan=${offerId(name, paid)}">Start a ${TRIAL_DAYS}-day trial for £0<span> on ${name}, paid ${paid}ly</span></a>
+              <p class="cap">Free for ${TRIAL_DAYS} days${TRIAL_POSTS_EACH ? `, with up to ${(channels * TRIAL_POSTS_EACH).toLocaleString('en-GB')} scheduled posts` : ''}, then ${price} is charged to your card every ${paid} until you cancel.</p>
+            </div>`;
+const offerCards = `<ul class="offers">
+          ${TIERS.map(([name, channels, month, year]) => `<li>
+            <h3>${name}</h3>
+            ${offerPrice(name, channels, 'month', month, `or ${year} a year`)}
+            ${offerPrice(name, channels, 'year', year, `£${pounds(month) * 12 - pounds(year)} less than 12 monthly payments`)}
+            <ul>
+              ${[
+                `<li><b>Up to ${channels} channels</b></li>`,
+                ...(name === 'Standard' ? [] : ['<li><b>Invite your team</b></li>', '<li class="same">Everything in Standard</li>']),
+                ...EVERY_PLAN.map((has) => `<li>${has}</li>`),
+              ].join('\n              ')}
+            </ul>
+          </li>`).join('\n          ')}
+        </ul>`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 // OURS (2026-12-22): 'open' while anyone can sign up, which is what public/
 // holds, so deploying it publishes the price and the trial. With 'invitation'
@@ -1075,7 +1111,9 @@ function signUpLabel(rel) {
 function write(rel, content) {
   const file = join(options.out, rel);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, content.replaceAll(`"${TRIAL_URL}"`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}"`));
+  writeFileSync(file, content
+    .replaceAll(`"${TRIAL_URL}"`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}"`)
+    .replaceAll(`"${TRIAL_URL}?plan=`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}&amp;plan=`));
   console.log('wrote', rel);
 }
 
@@ -1092,7 +1130,7 @@ function template(file, path) {
     .replace('<!-- header -->', () => siteHeader(file === 'home.html' ? { home: '' } : { skip: ['review', 'Skip to drafts'] }))
     .replaceAll('<!-- trial link -->', TRIAL_URL)
     .replaceAll('<!-- access link -->', ACCESS_URL)
-    .replace('<!-- tiers -->', tiersTable)
+    .replace('<!-- offers -->', offerCards)
     .replace('<!-- offer -->', access.offer)
     .replaceAll('<!-- price -->', PRICE)
     .replaceAll('<!-- trial days -->', TRIAL_DAYS)
