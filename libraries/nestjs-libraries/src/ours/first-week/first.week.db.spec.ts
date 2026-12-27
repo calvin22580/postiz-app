@@ -183,11 +183,14 @@ describe.skipIf(!onThisMachine(url))('the guided first week on PostgreSQL', () =
       row({ integrationId: third, batchId: randomUUID() }), row({ integrationId: third, batchId: null }),
       row({ organizationId: other, integrationId: theirs }),
     ] });
-    expect(await repositories[0].sentTogether(org, { batchId, group: 'alone', publishDate }))
-      .toEqual([{ integrationId: page, state: 'QUEUE' }, { integrationId: second, state: 'ERROR' }]);
+    expect(await repositories[0].sentTogether(org, { batchId, group: 'alone', publishDate, state: 'QUEUE' }))
+      .toEqual([{ integrationId: page, state: 'QUEUE', publishDate }, { integrationId: second, state: 'ERROR', publishDate }]);
+    // out somewhere: the copy that was tried again later counts too
+    expect((await repositories[0].sentTogether(org, { batchId, group: 'alone', publishDate, state: 'PUBLISHED' }))
+      .map(({ integrationId }) => integrationId)).toEqual([page, second, third]);
     // from before posts had a batch
-    expect(await repositories[0].sentTogether(org, { batchId: null, group: 'alone', publishDate }))
-      .toEqual([{ integrationId: page, state: 'QUEUE' }]);
+    expect(await repositories[0].sentTogether(org, { batchId: null, group: 'alone', publishDate, state: 'PUBLISHED' }))
+      .toEqual([{ integrationId: page, state: 'QUEUE', publishDate }]);
     for (const organizationId of [org, other]) {
       await db.post.deleteMany({ where: { organizationId } });
       await db.integration.deleteMany({ where: { organizationId } });

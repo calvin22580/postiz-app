@@ -384,8 +384,8 @@ const WriteStep: FC<{
   }
 
   const needs = [...new Set(chosen.flatMap((c) => CHANNEL_NEEDS[c.identifier]?.editor ?? []))];
-  // only once something of theirs is in it
-  const shorter = starter && missing.length && missing.length < starter.fields.length ? withoutUnfinished(starter, missing) : null;
+  // offered only when something of theirs would be left in it
+  const shorter = starter && missing.length ? withoutUnfinished(starter, missing) : null;
   return (
     <>
       <p className="text-[15px] leading-[1.6]">Pick a starter and fill in the gaps, or write your own.</p>
@@ -433,7 +433,7 @@ const WriteStep: FC<{
               {!!missing.length && (
                 <p role="alert" className="text-[14px] leading-[1.6]">
                   {missing.length === 1 ? 'One gap still needs' : `${missing.length} gaps still need`} your words.{' '}
-                  {shorter && (
+                  {!!shorter?.fields.length && (
                     <>
                       Or{' '}
                       <button type="button" className={textLink} disabled={busy} onClick={() => open(starterContent(shorter, values))}>
@@ -625,7 +625,7 @@ const Steps: FC<{ week: FirstWeek; problem: boolean; onSaved: (step: number) => 
               Your first post is on {out.channel}.{' '}
               {out.url && <a href={out.url} target="_blank" rel="noopener noreferrer" className={textLink}>See it there</a>}
             </p>
-            {out.refused && <PostFailed channel={out.refused} at={out.at} />}
+            {out.refused && <PostFailed {...out.refused} />}
           </>
         ) : <PostStep week={week} />}
       </Step>

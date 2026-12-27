@@ -34,7 +34,7 @@ export interface FirstWeek {
     channel: string;
     channelReady: boolean;
     // where it didn't go out, when it is out elsewhere
-    refused: string | null;
+    refused: { channel: string; at: string } | null;
   } | null;
   days: number;
   daysNeeded: number;

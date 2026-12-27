@@ -53,12 +53,13 @@ const pickPost = (posts: Post[]) =>
 // could all take it now; if not, channel names the ones that can't. refused:
 // the ones it didn't reach, when it is out on others.
 const shownPost = (
-  post: Post | undefined, copies: { integrationId: string; state: string }[], ready: Set<string>, labels: Map<string, string>
+  post: Post | undefined, copies: Awaited<ReturnType<FirstWeekRepository['sentTogether']>>, ready: Set<string>, labels: Map<string, string>
 ) => {
   if (!post) return null;
   const on = (state: string) => copies.filter((c) => c.state === state && labels.has(c.integrationId)).map((c) => c.integrationId);
   const names = (ids: string[]) => andList(ids.map((id) => labels.get(id)!));
   const together = on(post.state);
+  const refused = post.state === 'PUBLISHED' ? on('ERROR').filter((id) => !together.includes(id)) : [];
   const stuck = together.filter((id) => !ready.has(id));
   return {
     state: post.state === 'PUBLISHED' ? 'published' as const : post.state === 'QUEUE' ? 'waiting' as const : 'failed' as const,
@@ -66,7 +67,9 @@ const shownPost = (
     url: post.state === 'PUBLISHED' && /^https:\/\//.test(post.releaseURL ?? '') ? post.releaseURL : null,
     channel: names(post.state === 'QUEUE' && stuck.length ? stuck : together) || post.integration.customName || post.integration.name,
     channelReady: together.length ? !stuck.length : ready.has(post.integration.id),
-    refused: post.state === 'PUBLISHED' ? names(on('ERROR').filter((id) => !together.includes(id))) || null : null,
+    refused: refused.length
+      ? { channel: names(refused), at: copies.find((c) => c.state === 'ERROR' && c.integrationId === refused[0])!.publishDate.toISOString() }
+      : null,
   };
 };
 

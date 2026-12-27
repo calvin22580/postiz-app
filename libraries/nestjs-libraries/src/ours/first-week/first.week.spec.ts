@@ -29,7 +29,7 @@ const post = (over = {}) => ({
   integration: { id: 'c1', name: 'Towpath Cycles', customName: null }, ...over,
 });
 
-const setup = ({ row = weekRow(), signedUpAt = at(-2), plan = trial(), channels = [], posts = [], together = [{ integrationId: 'c1', state: 'QUEUE' }] }: Record<string, any> = {}) => {
+const setup = ({ row = weekRow(), signedUpAt = at(-2), plan = trial(), channels = [], posts = [], together = [{ integrationId: 'c1', state: 'QUEUE', publishDate: at(1) }] }: Record<string, any> = {}) => {
   let stored = row;
   const repository = {
     find: vi.fn(async () => stored),
@@ -207,7 +207,10 @@ describe('what counts as done', () => {
   it('names every channel a post was written for, and only the ones in trouble', async () => {
     const instagram = { id: 'c2', providerIdentifier: 'instagram' };
     const shown = async (channels: object[], [first, second] = ['QUEUE', 'QUEUE']) => {
-      const together = [{ integrationId: 'c1', state: first }, { integrationId: 'c2', state: second }, { integrationId: 'gone', state: first }];
+      const together = [
+        { integrationId: 'c1', state: first, publishDate: at(1) }, { integrationId: 'c2', state: second, publishDate: at(2) },
+        { integrationId: 'gone', state: first, publishDate: at(1) },
+      ];
       const given = setup({ channels, posts: [post({ state: first })], together });
       const overview = await given.service.overview(org, true);
       expect(given.repository.sentTogether).toHaveBeenCalledWith(org, expect.objectContaining({ batchId: 'b1' }));
@@ -223,7 +226,7 @@ describe('what counts as done', () => {
     expect(await shown(lapsed, ['PUBLISHED', 'PUBLISHED'])).toMatchObject({ channel: both, refused: null });
     // out on one, refused by the other: both are said
     expect(await shown(lapsed, ['PUBLISHED', 'ERROR']))
-      .toMatchObject({ state: 'published', channel: 'Towpath Cycles (Facebook)', refused: 'Towpath Cycles (Instagram)' });
+      .toMatchObject({ state: 'published', channel: 'Towpath Cycles (Facebook)', refused: { channel: 'Towpath Cycles (Instagram)', at: at(2).toISOString() } });
     // two on one platform are told apart as the calendar does, by their handles
     const pages = [channel({ profile: 'ely' }), channel({ id: 'c2', profile: 'soham' })];
     expect(await shown(pages)).toMatchObject({ channel: 'Towpath Cycles (ely) and Towpath Cycles (soham)' });

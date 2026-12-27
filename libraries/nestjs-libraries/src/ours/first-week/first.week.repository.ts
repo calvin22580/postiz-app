@@ -114,11 +114,16 @@ export class FirstWeekRepository {
 
   // How one post stands on each channel it was written for. Every channel's
   // copy has a group of its own; the batch is what they share, and a post from
-  // before batches has only its group.
-  sentTogether(orgId: string, { batchId, group, publishDate }: Pick<Post, 'batchId' | 'group' | 'publishDate'>) {
+  // before batches has only its group. Once one is out, a copy tried again has
+  // a later date.
+  sentTogether(orgId: string, { batchId, group, publishDate, state }: Pick<Post, 'batchId' | 'group' | 'publishDate' | 'state'>) {
     return this._posts.model.post.findMany({
-      where: { organizationId: orgId, deletedAt: null, parentPostId: null, publishDate, ...(batchId ? { batchId } : { group }) },
-      orderBy: { integration: { createdAt: 'asc' } }, distinct: ['integrationId', 'state'], select: { integrationId: true, state: true },
+      where: {
+        organizationId: orgId, deletedAt: null, parentPostId: null,
+        ...(batchId ? { batchId } : { group }), ...(batchId && state === 'PUBLISHED' ? {} : { publishDate }),
+      },
+      orderBy: { integration: { createdAt: 'asc' } }, distinct: ['integrationId', 'state'],
+      select: { integrationId: true, state: true, publishDate: true },
     });
   }
 
