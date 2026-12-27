@@ -223,8 +223,11 @@ const missedReminder = (plan: AutumnPlanState, row: PlanRow, readAt: Date) => {
 // OURS (2026-12-27): undoing scheduled posts in a free trial (giveBackUndone).
 // A post this close to its time may already be on its way out.
 const UNDO_MARGIN = 5 * 60_000;
-// Longer than the sweep needs to send a row, and to try again
-const TELL_MARGIN = 6 * 60 * 60_000;
+// Autumn is only told while every try to send the row (USAGE_WINDOW) falls before
+// the trial ends, so a paid month never has a trial's use taken away.
+const TELL_BEFORE_END = 24 * 60 * 60_000;
+// A use still unsent after this may never reach Autumn
+const TELL_WAITING = 60 * 60_000;
 const isUniqueClash = (e: unknown) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002';
 
 // OURS (2026-12-21): the longest a plan change on the plan screen can hold
@@ -718,11 +721,10 @@ export class AutumnRepository {
     });
     // the last one, for a post that has used more than one
     const last = new Map(uses.map((use) => [use.postId, use]));
-    // Autumn is told only when it has the use, or is about to get it, and there's
-    // time before the trial ends, so a paid month never starts with a use taken
-    // away. Its own count may then stay high; the trial's limit doesn't read it.
+    // When Autumn isn't told, its own count stays high; the trial's limit
+    // doesn't read it.
     const tell = (use: { sentAt: Date | null; createdAt: Date }) =>
-      +trial.endsAt - +now > TELL_MARGIN && (!!use.sentAt || +now - +use.createdAt < TELL_MARGIN);
+      +trial.endsAt - +now > TELL_BEFORE_END && (!!use.sentAt || +now - +use.createdAt < TELL_WAITING);
     const { count } = await this.outbox.model.oursUsageOutbox.createMany({
       data: [...last.values()].map((use) => ({
         organizationId, featureId, value: -1, idempotencyKey: `undo:${use.id}`, postId: use.postId, sentAt: tell(use) ? null : now,

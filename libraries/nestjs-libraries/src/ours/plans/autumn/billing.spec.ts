@@ -597,9 +597,9 @@ describe('AutumnRepository', () => {
 
     it.each([
       ['tells Autumn about a use it is about to get', null, 1, trial.endsAt, null],
-      ['doesn’t tell Autumn about a use it may never get', null, 360, trial.endsAt, at],
+      ['doesn’t tell Autumn about a use it may never get', null, 60, trial.endsAt, at],
       ['tells Autumn about an old use that it has', at, 5000, trial.endsAt, null],
-      ['doesn’t tell Autumn when the trial is about to end', at, 1, new Date(+at + 360 * minute), at],
+      ['doesn’t tell Autumn in the trial’s last day', at, 1, new Date(+at + 1440 * minute), at],
     ])('%s', async (_, sentAt, minutesAgo, endsAt, saved) => {
       const { repository, outbox, post } = setup();
       post.findMany.mockResolvedValue([removed('p1')]);
