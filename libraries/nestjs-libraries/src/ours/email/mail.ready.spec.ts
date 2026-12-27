@@ -32,9 +32,17 @@ const provider = (port: number) => {
   return { verify: vi.fn(() => transporter.verify()) };
 };
 
+// the check has worked once, and its answer is no longer fresh
+const worked = async () => {
+  await mailReady({ verify: async () => true });
+  await vi.waitFor(() => expect(console.log).toHaveBeenCalledTimes(1));
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 30_000);
+};
+
 beforeEach(() => {
   forgetMailCheck();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.spyOn(console, 'log').mockImplementation(() => undefined);
 });
 afterEach(async () => {
   vi.useRealTimers();
@@ -50,20 +58,59 @@ it('is ready when the server lets us sign in, and asks it once for everyone', as
   expect(await Promise.all([mailReady(mail), mailReady(mail)])).toEqual([true, true]);
   expect(await mailReady(mail)).toBe(true);
   expect(mail.verify).toHaveBeenCalledTimes(1);
+  await vi.waitFor(() => expect(console.log).toHaveBeenCalledTimes(1));
   expect(console.error).not.toHaveBeenCalled();
 });
 
+it('refuses nobody, and keeps nobody waiting, while the check has never worked', async () => {
+  const mail = provider(await smtp('535 5.7.8 Authentication failed'));
+  const now = Date.now();
+  for (let time = 1; time <= 3; time++) {
+    vi.spyOn(Date, 'now').mockReturnValue(now + time * 15_000);
+    expect(await mailReady(mail)).toBe(true);
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalledTimes(time));
+    expect(await mailReady(mail)).toBe(true);
+    expect(mail.verify).toHaveBeenCalledTimes(time);
+  }
+  let stop = () => {};
+  vi.spyOn(Date, 'now').mockReturnValue(now + 4 * 15_000);
+  expect(await mailReady({ verify: () => new Promise((_, reject) => { stop = () => reject(new Error('no answer')); }) })).toBe(true);
+  stop();
+  await vi.waitFor(() => expect(console.error).toHaveBeenCalledTimes(4));
+  expect(console.error).toHaveBeenLastCalledWith(expect.stringContaining('nobody is refused'));
+  expect(console.log).not.toHaveBeenCalled();
+});
+
+it('refuses once the check has worked and then fails, and says in the log when it first worked', async () => {
+  const mail = { verify: vi.fn(async () => true) };
+  let now = Date.now();
+  vi.spyOn(Date, 'now').mockImplementation(() => now);
+  const later = async () => { now += 30_000; return mailReady(mail); };
+  expect(await mailReady(mail)).toBe(true);
+  expect(await later()).toBe(true);
+  mail.verify.mockRejectedValueOnce(new Error('refused for me@example.test'));
+  expect(await later()).toBe(false);
+  expect(await later()).toBe(true);
+  expect(vi.mocked(console.log).mock.calls).toEqual([['The email provider check worked for the first time since the app started.']]);
+  expect(vi.mocked(console.error).mock.calls).toEqual([[expect.stringContaining('are refused for now')]]);
+});
+
 it('is not ready when the server is away or refuses our password, and says so in the log', async () => {
+  await worked();
   const port = await smtp();
   await new Promise((done) => servers.pop()!.close(done));
   expect(await mailReady(provider(port))).toBe(false);
   forgetMailCheck();
+  vi.mocked(console.log).mockClear();
+  await worked();
   expect(await mailReady(provider(await smtp('535 5.7.8 Authentication failed')))).toBe(false);
   expect(console.error).toHaveBeenCalledTimes(2);
 });
 
 it('waits 8 seconds for a server that never answers, then asks again after 15', async () => {
   vi.useFakeTimers();
+  await mailReady({ verify: async () => true });
+  await vi.advanceTimersByTimeAsync(30_000);
   const verify = vi.fn(() => new Promise(() => {}));
   const answer = mailReady({ verify });
   await vi.advanceTimersByTimeAsync(8_000);
