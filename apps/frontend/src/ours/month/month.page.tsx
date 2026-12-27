@@ -348,7 +348,7 @@ const MonthPosts: FC<{
         </span>
         {batch.progress && <span className="text-[14px]">Keep this page open until it’s done. A post with a video takes a little longer.</span>}
         {review.channels && review.manualOnly && ready.length > 0 ? (
-          <Link href="/launches" className="flex min-h-[38px] items-center self-start rounded-full bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white">
+          <Link href="/launches" className="flex min-h-[38px] items-center self-start rounded-[10px] bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white">
             Connect your channels to schedule them
           </Link>
         ) : checkingNews ? (
@@ -408,7 +408,7 @@ const ForChannels: FC<{ channels: MonthChannels; picked: MonthChannels['chosen']
               disabled={!on && full}
               onClick={() => onPick(connected.filter((x) => (x === p ? !on : picked.includes(x))))}
               className={clsx(
-                'flex h-[38px] items-center gap-[8px] rounded-full border pe-[14px] ps-[8px] text-[14px] disabled:opacity-60',
+                'flex h-[38px] items-center gap-[8px] rounded-[10px] border pe-[14px] ps-[8px] text-[14px] disabled:opacity-60',
                 on ? 'border-btnPrimary bg-btnPrimary text-white' : 'border-newBorder enabled:hover:bg-newBgColorInner'
               )}
             >
@@ -582,7 +582,7 @@ export const MonthPage: FC = () => {
         </p>
         <Link
           href={data.enabled ? '/business-profile' : '/launches'}
-          className="flex h-[44px] items-center self-start rounded-full bg-btnPrimary px-[20px] text-[15px] font-[500] text-white"
+          className="flex h-[44px] items-center self-start rounded-[10px] bg-btnPrimary px-[20px] text-[15px] font-[500] text-white"
         >
           {data.enabled ? 'Tell us about your business' : 'Open the calendar'}
         </Link>
