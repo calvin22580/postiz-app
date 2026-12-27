@@ -131,6 +131,7 @@ export const FILE_REASON = 'We couldn’t open this photo. Try sending it again.
 export const SMALL_REASON = 'This photo is too small to post. Send the original if you have it.';
 export const AGAIN_REASON = 'We couldn’t write this one. Please tell us again what it shows.';
 export const UNSEEN_REASON = 'We couldn’t check this one for faces or private details. Are you happy to show it?';
+const HAPPY = / Are you happy to show (?:it|them)\?$/;
 const QUESTION_MAX = 140;
 // a maker's question for the owner, or '' when it isn't one we can show
 const asQuestion = (question: unknown) => {
@@ -145,22 +146,27 @@ const mostCautious = <T extends string>(order: readonly T[], values: (T | undefi
 const photoNumber = (photo: unknown) => String(photo ?? '').match(/\d+/)?.[0] || '';
 
 // Why a post waits for the owner, from what the writer and then the checker
-// saw in its photos: the most cautious reading wins, and a photo that either
-// of them said nothing about, or nothing we know, waits too.
+// saw in its photos: the most cautious reading wins, everything they saw is
+// named, and a photo that either of them said nothing about, or nothing we
+// know, waits too.
 export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boolean) => {
   const read = looks.map((seen) =>
     seen.filter((s) => photos.includes(photoNumber(s?.photo)) && PEOPLE.includes(s.people) && PRIVATE.includes(s.private))
   );
   const about = read.flat();
+  const reasons: string[] = [];
   const people = mostCautious(PEOPLE, about.map((s) => s.people));
-  if (people === 'child') return CHILD_REASON;
-  if (people === 'face' && askPeople) return FACE_REASON;
+  if (people === 'child') reasons.push(CHILD_REASON);
+  if (people === 'face' && askPeople) reasons.push(FACE_REASON);
   const found = mostCautious(PRIVATE, about.map((s) => s.private));
-  if (found !== 'none') return PRIVATE_REASONS[found];
-  // a question about what is unsafe comes before one about a torn finish
-  const doubt = [...about.filter((s) => s.unsafe === true), ...about].map((s) => asQuestion(s.question)).find(Boolean);
-  if (doubt) return doubt;
-  if (about.some((s) => s.unsafe === true)) return UNSAFE_REASON;
+  if (found !== 'none') reasons.push(PRIVATE_REASONS[found]);
+  // what is unsafe comes before a torn finish
+  const unsafe = about.filter((s) => s.unsafe === true);
+  const doubt = [...unsafe, ...about].map((s) => asQuestion(s.question)).find(Boolean);
+  if (doubt || unsafe.length) reasons.push(doubt || UNSAFE_REASON);
+  // One yes covers all of it, so the owner reads all of it, and is asked once
+  // whether they are happy to show it.
+  if (reasons.length) return reasons.map((r, n) => (n < reasons.length - 1 ? r.replace(HAPPY, '') : r)).join(' ');
   return read.every((seen) => photos.every((p) => seen.some((s) => photoNumber(s.photo) === p))) ? null : UNSEEN_REASON;
 };
 
@@ -169,7 +175,9 @@ export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boole
 export const alsoSeen = (photo: string, looks: SeenPhoto[][], askPeople: boolean) => {
   const noQuestions = looks.map((seen) => seen.map((s) => ({ ...s, question: '' })));
   const reason = holdFor([photo], noQuestions, askPeople);
-  return reason && reason !== UNSEEN_REASON ? `${reason.split('. ')[0]}.` : '';
+  if (!reason || reason === UNSEEN_REASON) return '';
+  // without its questions
+  return reason.split(/(?<=[.?]) /).filter((sentence) => !sentence.endsWith('?')).join(' ');
 };
 
 // The channels a post could go to. The Sandbox takes any platform's post.

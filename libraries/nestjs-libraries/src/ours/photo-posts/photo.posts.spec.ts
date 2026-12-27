@@ -120,8 +120,15 @@ describe('the rules no model decides', () => {
     const wires = 'There are bare wires at the bottom left. Are you happy to show them?';
     expect(holdFor(['1'], [[clear], [{ ...clear, question: wires }]], true)).toBe(wires);
     expect(holdFor(['1'], [[{ ...clear, private: 'date' }], [clear]], true)).toContain('A date');
-    // a child comes first, and a remark isn't a question
-    expect(holdFor(['1'], [[{ ...clear, question: wires, people: 'child' }], [clear]], true)).toBe(CHILD_REASON);
+    // one yes covers everything seen, so everything is named. A child comes first
+    expect(holdFor(['1'], [[{ ...clear, question: wires, people: 'child' }], [clear]], true)).toBe(`${CHILD_REASON} ${wires}`);
+    expect(holdFor(['1'], [[{ ...clear, private: 'date' }], [{ ...clear, unsafe: true, question: wires }]], true)).toBe(
+      `A date or a phone’s name is printed on this photo. ${wires}`
+    );
+    expect(holdFor(['1'], [[{ ...clear, private: 'number-plate' }], [{ ...clear, people: 'face' }]], true)).toBe(
+      `${FACE_REASON} A number plate can be read in this photo. Are you happy to show it?`
+    );
+    // a remark isn't a question
     expect(holdFor(['1'], [[{ ...clear, question: 'Nice joint.' }], [clear]], true)).toBeNull();
     // one look calling it unsafe is enough, with or without a question
     const torn = 'The icing is torn on the left. Are you happy to show it?';
@@ -136,6 +143,7 @@ describe('the rules no model decides', () => {
     expect(alsoSeen('1', [[{ ...van, private: 'none', people: 'face' }]], true)).toBe('Someone’s face can be seen.');
     expect(alsoSeen('1', [[{ ...van, private: 'none' }]], true)).toBe('');
     expect(alsoSeen('1', [[]], true)).toBe('');
+    expect(alsoSeen('1', [[{ ...van, people: 'face' }]], true)).toBe('Someone’s face can be seen. A number plate can be read in this photo.');
   });
 
   it('takes no price or claim put in words, unless the owner told us', () => {

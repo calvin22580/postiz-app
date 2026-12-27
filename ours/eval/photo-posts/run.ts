@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
+import { AnthropicPhotoPostsMaker } from '@gitroom/nestjs-libraries/ours/photo-posts/makers/anthropic.photo.posts.maker';
 import { BATCH_USD, BatchPost } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
 import { photoPostsMakerName, PhotoPostsService } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.service';
 
@@ -77,6 +78,20 @@ const make = (pile: Pile) => {
   return { write, calls };
 };
 
+// what the writer and the checker each said, before the rules decide
+let answers: { from: 'writer' | 'checker'; answer: unknown }[] = [];
+const { write: writes, check: checks } = AnthropicPhotoPostsMaker.prototype;
+AnthropicPhotoPostsMaker.prototype.write = async function (...args) {
+  const done = await writes.apply(this, args);
+  answers.push({ from: 'writer', answer: done.raw });
+  return done;
+};
+AnthropicPhotoPostsMaker.prototype.check = async function (...args) {
+  const done = await checks.apply(this, args);
+  answers.push({ from: 'checker', answer: done.checked });
+  return done;
+};
+
 const asText = (post: BatchPost) =>
   `### ${post.photos.join(', ')}\n\n` +
   (post.held ? `**${post.held.unused ? 'Not used' : 'Waits for the owner'}:** ${post.held.reason}\n\n` : '') +
@@ -94,6 +109,7 @@ const asText = (post: BatchPost) =>
         continue;
       }
       const { write, calls } = make(pile);
+      answers = [];
       const from = Date.now();
       let posts: BatchPost[] = [];
       let error = '';
@@ -112,7 +128,7 @@ const asText = (post: BatchPost) =>
       console.log(row);
       rows.push(row);
       report += `\n## ${pile.name} ${rep}\n\n${pile.watch ? `Look for: ${pile.watch}\n\n` : ''}${posts.map(asText).join('\n')}`;
-      writeFileSync(path.join(runDir, `${pile.name}-${rep}.json`), JSON.stringify({ pile, seconds, usd, error, calls, posts }, null, 2));
+      writeFileSync(path.join(runDir, `${pile.name}-${rep}.json`), JSON.stringify({ pile, seconds, usd, error, calls, posts, answers }, null, 2));
     }
   }
   writeFileSync(
