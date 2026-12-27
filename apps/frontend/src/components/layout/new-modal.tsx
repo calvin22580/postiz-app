@@ -15,6 +15,7 @@ import { Button } from '@gitroom/react/form/button';
 import { useHotkeys } from 'react-hotkeys-hook';
 import clsx from 'clsx';
 import { EventEmitter } from 'events';
+import { nothingToLose } from '@gitroom/frontend/ours/editor/quiet.leave'; // OURS (2026-12-27)
 import { OursModalFocus } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): keyboard focus in modals
 import { useT } from '@gitroom/react/translation/get.transation.service.client'; // OURS (2026-12-21): names the close button
 
@@ -107,7 +108,7 @@ export const Component: FC<{
   const decision = useDecisionModal();
   const t = useT(); // OURS (2026-12-21): names the close button
   const closeModalFunction = useCallback(async () => {
-    if (modal.askClose) {
+    if (modal.askClose && !(await nothingToLose(modal.id))) { // OURS (2026-12-27): a sent post that was only looked at closes without a question
       const open = await decision.open();
       if (!open) {
         return;
