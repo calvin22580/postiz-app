@@ -191,6 +191,18 @@ const COMING = [
   'guide-facebook-and-instagram-qr-codes',
   'guide-uk-awareness-days',
   'guide-ai-social-media-tools-uk',
+  'guide-buffer-pricing-uk',
+  'guide-hootsuite-pricing-uk',
+  'guide-metricool-pricing-uk',
+  'guide-later-pricing-and-alternatives',
+  'guide-sprout-social-pricing-and-alternatives',
+  'guide-buffer-vs-hootsuite',
+  'guide-canva-content-planner',
+  'guide-post-to-all-social-media-at-once',
+  'guide-post-to-facebook-and-instagram-together',
+  'guide-schedule-instagram-stories',
+  'guide-social-media-planner-template',
+  'guide-social-media-tool-price-calculator',
   'trade-electricians',
 ];
 
