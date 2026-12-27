@@ -10,7 +10,7 @@ import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service'
 import { usagesFrom } from '@gitroom/nestjs-libraries/ours/profile/extractors/anthropic.profile.extractor';
 import { Month, PICTURE_KEY, pieceKey, VIDEO_KEY } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { MonthOutside, MonthProblem } from '@gitroom/nestjs-libraries/ours/month/month.check';
-import { MonthMakerError, MonthMakerInput } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
+import { MonthMakerError, MonthMakerInput, NOT_WRITTEN } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 import { businessBlock, channelsBlock, CHECK_PROMPT, monthBlock } from '@gitroom/nestjs-libraries/ours/month/makers/month.prompts';
 import { timer } from '@gitroom/helpers/utils/timer';
 
@@ -131,7 +131,7 @@ export const askMonthModel = async <Answer>(
   }
 ): Promise<Answer | null> => {
   const { step, model, effort, system, content, schema, atMost = MAX_TOKENS, bill } = request;
-  const failed = (message: string) => new MonthMakerError(message, spend.usages, spend.checkUsages);
+  const failed = (message: string, ownerMessage = message) => new MonthMakerError(message, spend.usages, spend.checkUsages, 0, ownerMessage);
   const read = readTokens(system, content);
   // Structured output can end without matching the schema. The same request
   // again can succeed, so it is asked once more before giving up.
@@ -139,7 +139,7 @@ export const askMonthModel = async <Answer>(
   for (let attempt = 1; ; attempt++) {
     const maxTokens = roomFor(spend, model, read, atMost);
     if (maxTokens < MIN_TOKENS) {
-      throw failed(`There isn't enough of the month's budget left for this step (${step}).`);
+      throw failed(`There isn't enough of the month's budget left for this step (${step}).`, NOT_WRITTEN);
     }
     let message: Anthropic.Beta.BetaMessage;
     try {
@@ -188,7 +188,7 @@ export const askMonthModel = async <Answer>(
           attempt--;
           continue;
         }
-        throw failed(`The AI service returned an error (${status}). Please try again.`);
+        throw failed(`The AI service returned an error (${status}). Please try again.`, NOT_WRITTEN);
       }
       throw e;
     }
@@ -198,7 +198,7 @@ export const askMonthModel = async <Answer>(
     }
     // the same request again would be cut off again
     if (message.stop_reason === 'max_tokens') {
-      throw failed(`The answer was too long to write in one go (${step}). Please try again.`);
+      throw failed(`The answer was too long to write in one go (${step}). Please try again.`, NOT_WRITTEN);
     }
     if (message.stop_reason === 'end_turn') {
       try {
@@ -213,7 +213,7 @@ export const askMonthModel = async <Answer>(
       }
     }
     if (attempt === 2) {
-      throw failed(`The AI returned something we could not read (${step}, ${message.stop_reason}). Please try again.`);
+      throw failed(`The AI returned something we could not read (${step}, ${message.stop_reason}). Please try again.`, NOT_WRITTEN);
     }
   }
 };

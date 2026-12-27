@@ -24,7 +24,7 @@ const ffmpegPath = () => process.env.OURS_FFMPEG_PATH || 'ffmpeg';
 
 const run = (args: string[], signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
-    const child = spawn(ffmpegPath(), args, { stdio: ['ignore', 'ignore', 'pipe'], signal });
+    const child = spawn(ffmpegPath(), args, { stdio: ['ignore', 'ignore', 'pipe'], signal, killSignal: 'SIGKILL' });
     let errors = '';
     child.stderr.on('data', (d) => (errors = (errors + d).slice(-2000)));
     child.on('error', reject);
