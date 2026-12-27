@@ -150,7 +150,9 @@ export function paymentReminder(
   const price = priceOf(offer.minor, currency);
   const { name } = offer.plan;
   const on = planDate(payment);
-  const next = planDate(offer.interval === 'year' ? dayjs.utc(payment).add(1, 'year').toDate() : monthAfter(payment, monthlyFrom));
+  const next = planDate(offer.interval === 'year' ? dayjs.utc(payment).add(1, 'year').toDate()
+    // OURS (2026-12-27): after a year, Stripe counts the months from the day it ends
+    : monthAfter(payment, was?.interval === 'year' ? payment : monthlyFrom));
   return {
     subject: `Reminder: ${price} will be taken on ${on} for ${brandName()} ${name}`,
     lines: [
