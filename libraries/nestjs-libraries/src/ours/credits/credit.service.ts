@@ -36,15 +36,16 @@ dayjs.extend(timezone);
 
 // The month a paid period is in, counted back from its end, which is a year
 // away on a yearly plan. Named after the month it ends in, which no two of
-// them share, also for a customer billed on the 31st.
-const paidMonth = (paidUntil: Date, now: Date) => {
-  const at = (months: number) => dayjs.utc(paidUntil).add(months, 'month');
+// them share, also for a customer billed on the 31st. Moving to a yearly plan
+// starts a new one that day, so the two are told apart.
+const paidMonth = ({ until, interval }: { until: Date; interval: string }, now: Date) => {
+  const at = (months: number) => dayjs.utc(until).add(months, 'month');
   let months = 0;
   while (at(months - 1).isAfter(now)) months--;
   // a renewal we haven't read yet carries on from there
   while (!at(months).isAfter(now)) months++;
   const end = at(months);
-  return { key: end.format('YYYY-MM'), end: end.toDate(), resetsOn: end.tz(captionTimezone()).format('YYYY-MM-DD') };
+  return { key: `${interval}-${end.format('YYYY-MM')}`, end: end.toDate(), resetsOn: end.tz(captionTimezone()).format('YYYY-MM-DD') };
 };
 
 const NOT_ON_PLAN = 'Credits aren’t available on your plan yet.';
@@ -74,7 +75,7 @@ export class CreditService {
     // amount for the whole of it.
     if (row.billedBy) {
       if (status === 'trial') return { period: 'trial', limit: includedCredits('trial'), end: row.trialEndsAt ?? now, resetsOn: null };
-      const { key, end, resetsOn } = row.billedBy.paidUntil ? paidMonth(row.billedBy.paidUntil, now) : usagePeriod(row.startedAt, now);
+      const { key, end, resetsOn } = row.billedBy.paidFor ? paidMonth(row.billedBy.paidFor, now) : usagePeriod(row.startedAt, now);
       return { period: key, limit: status === 'active' ? includedCredits(plan.key) : 0, end, resetsOn, paying: status === 'active' };
     }
     const { key, end, resetsOn } = allowancePeriod(row, now);

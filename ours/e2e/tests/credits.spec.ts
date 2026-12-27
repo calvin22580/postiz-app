@@ -22,6 +22,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 // Pictures of each step, only when a folder for them is given.
+test.use({ deviceScaleFactor: process.env.E2E_SHOTS ? 2 : 1 });
 const shoot = async (page: Page, name: string) => {
   const folder = process.env.E2E_SHOTS;
   if (!folder) return;

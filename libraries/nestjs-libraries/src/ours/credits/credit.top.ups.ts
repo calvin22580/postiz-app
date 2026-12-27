@@ -180,7 +180,9 @@ export class CreditTopUps {
   // Credits a closed business never used are refunded, by a person: one entry
   // for each payment, emailed once (ours/docs/credits.md, "Refunds").
   private async closed(orgId: string, now: Date) {
-    for (const { invoiceId, minor, currency } of await this._creditRepository.unused(orgId, now)) {
+    // what a job still running took counts as unused: this is only asked once
+    const settled = new Date(+now + LOOK_FOR_PAYMENT_MS);
+    for (const { invoiceId, minor, currency } of await this._creditRepository.unused(orgId, settled)) {
       await this._plans.noteReview(AUTUMN_PROVIDER, {
         orgId, externalId: orgId, kind: 'credits-unused', reference: `unused_${invoiceId}`, reason: 'business-closed',
         invoiceId, amount: minor, currency, advice: 'credits-unused',

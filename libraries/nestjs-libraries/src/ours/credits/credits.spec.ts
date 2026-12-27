@@ -111,9 +111,9 @@ describe('CreditService', () => {
       const made = makeService({ plan: 'scheduler_team', startedAt: new Date('2026-11-03T09:00:00Z'), trialEndsAt: null, billedBy: {}, ...row }, 0, status);
       return made.service.balance('org-1', NOW).then((balance) => [balance.limit, balance.resetsOn, (made.repo.used.mock.calls[0] as unknown[])?.[1]]);
     };
-    expect(await autumn({ billedBy: { paidUntil: new Date('2027-01-17T10:00:00Z') } })).toEqual([1200, '2027-01-17', '2027-01']);
-    // paid for the year
-    expect(await autumn({ billedBy: { paidUntil: new Date('2027-06-05T10:00:00Z') } })).toEqual([1200, '2027-01-05', '2027-01']);
+    expect(await autumn({ billedBy: { paidFor: { until: new Date('2027-01-17T10:00:00Z'), interval: 'month' } } })).toEqual([1200, '2027-01-17', 'month-2027-01']);
+    // moved to paying for the year this month: that starts a new lot
+    expect(await autumn({ billedBy: { paidFor: { until: new Date('2027-06-05T10:00:00Z'), interval: 'year' } } })).toEqual([1200, '2027-01-05', 'year-2027-01']);
     expect(await autumn({}, 'trial')).toEqual([100, null, 'trial']);
     // nothing is included once it has ended, and what was bought stays on record
     expect(await autumn({}, 'ended')).toEqual([0, null, undefined]);
@@ -121,20 +121,20 @@ describe('CreditService', () => {
 
   it('has one amount for each month paid for, also when that is on the 31st', async () => {
     const month = async (paidUntil: string, now: string) => {
-      const { service, repo } = makeService({ plan: 'scheduler_standard', startedAt: NOW, trialEndsAt: null, billedBy: { paidUntil: new Date(paidUntil) } });
+      const { service, repo } = makeService({ plan: 'scheduler_standard', startedAt: NOW, trialEndsAt: null, billedBy: { paidFor: { until: new Date(paidUntil), interval: 'month' } } });
       const { resetsOn } = await service.balance('org-1', new Date(now));
       return [(repo.used.mock.calls[0] as unknown[])[1], resetsOn];
     };
     // paid on 31 January until 28 February, then until 31 March
-    expect(await month('2027-02-28T10:00:00Z', '2027-01-31T10:00:01Z')).toEqual(['2027-02', '2027-02-28']);
-    expect(await month('2027-02-28T10:00:00Z', '2027-02-28T09:59:59Z')).toEqual(['2027-02', '2027-02-28']);
-    expect(await month('2027-03-31T10:00:00Z', '2027-02-28T10:00:01Z')).toEqual(['2027-03', '2027-03-31']);
+    expect(await month('2027-02-28T10:00:00Z', '2027-01-31T10:00:01Z')).toEqual(['month-2027-02', '2027-02-28']);
+    expect(await month('2027-02-28T10:00:00Z', '2027-02-28T09:59:59Z')).toEqual(['month-2027-02', '2027-02-28']);
+    expect(await month('2027-03-31T10:00:00Z', '2027-02-28T10:00:01Z')).toEqual(['month-2027-03', '2027-03-31']);
     // the renewal hasn't been read yet: the same month as once it has
-    expect((await month('2027-02-28T10:00:00Z', '2027-02-28T10:00:00Z'))[0]).toBe('2027-03');
-    expect((await month('2027-01-31T10:00:00Z', '2027-01-31T10:00:01Z'))[0]).toBe('2027-02');
+    expect((await month('2027-02-28T10:00:00Z', '2027-02-28T10:00:00Z'))[0]).toBe('month-2027-03');
+    expect((await month('2027-01-31T10:00:00Z', '2027-01-31T10:00:01Z'))[0]).toBe('month-2027-02');
     // a year paid for on 31 August
-    expect(await month('2027-08-31T10:00:00Z', '2026-08-31T10:00:01Z')).toEqual(['2026-09', '2026-09-30']);
-    expect(await month('2027-08-31T10:00:00Z', '2027-02-28T10:00:00Z')).toEqual(['2027-03', '2027-03-31']);
+    expect(await month('2027-08-31T10:00:00Z', '2026-08-31T10:00:01Z')).toEqual(['month-2026-09', '2026-09-30']);
+    expect(await month('2027-08-31T10:00:00Z', '2027-02-28T10:00:00Z')).toEqual(['month-2027-03', '2027-03-31']);
   });
 
   it('has nothing to spend until credits are switched on, and only bought ones while just those are', async () => {
