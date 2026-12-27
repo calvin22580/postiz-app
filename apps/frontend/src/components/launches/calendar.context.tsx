@@ -15,6 +15,7 @@ import dayjs from 'dayjs';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { calendarReloading } from '@gitroom/frontend/ours/calendar/calendar.hold'; // OURS (2026-12-22): held calendar cards wait for the reload
+import { calendarFetchRange } from '@gitroom/frontend/ours/calendar/month.range'; // OURS (2026-12-24): Month fetches its whole grid
 import { Post, Integration, Tags } from '@prisma/client';
 import { useSearchParams } from 'next/navigation';
 import isoWeek from 'dayjs/plugin/isoWeek';
@@ -237,11 +238,12 @@ export const CalendarWeekProvider: FC<{
 
   // Calendar view data fetcher
   const loadData = useCallback(async () => {
+    const range = calendarFetchRange(filters); // OURS (2026-12-24): Month fetches every day its grid shows, the months either side included (QA R21-001)
     const modifiedParams = new URLSearchParams({
       display: filters.display,
       customer: filters?.customer?.toString() || '',
-      startDate: newDayjs(filters.startDate).startOf('day').utc().format(),
-      endDate: newDayjs(filters.endDate).endOf('day').utc().format(),
+      startDate: newDayjs(range.startDate).startOf('day').utc().format(), // OURS (2026-12-24): range, not filters
+      endDate: newDayjs(range.endDate).endOf('day').utc().format(), // OURS (2026-12-24): range, not filters
     }).toString();
 
     const data = await (await fetch(`/posts?${modifiedParams}`)).json();

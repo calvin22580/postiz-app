@@ -124,7 +124,7 @@ test('trial, switching plan, counting usage and stopping at a limit', async ({ p
     await page.goto('/launches');
     await page.getByRole('button', { name: /add channel/i }).first().click();
     await page.getByText('Instagram (Facebook Business)').first().click();
-    await expect(page.getByText('Can’t connect another channel')).toBeVisible();
+    await expect(page.getByText('Can’t connect this channel')).toBeVisible();
     await expect(page.getByText(/Your Starter plan includes 2 connected channels/)).toBeVisible();
     await page.screenshot({ path: 'test-results/plan-channel-limit.png' });
     await page.getByRole('button', { name: 'Go to Plan and usage' }).click();

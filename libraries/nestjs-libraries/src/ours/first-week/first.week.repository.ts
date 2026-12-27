@@ -23,7 +23,8 @@ export class FirstWeekRepository {
     return this._weeks.model.oursFirstWeek.findUnique({ where: { organizationId: orgId } });
   }
 
-  // When this workspace came through the public sign-up, or null.
+  // When this workspace came through the public sign-up or an owner
+  // invitation (the same row), or null.
   async signedUpAt(orgId: string) {
     const row = await this._signups.model.oursUsageCounter.findUnique({
       where: { organizationId_period_metric: { organizationId: orgId, ...signup } },
@@ -75,7 +76,7 @@ export class FirstWeekRepository {
   plan(orgId: string) {
     return this._plans.model.oursAutumnCustomer.findUnique({
       where: { organizationId: orgId },
-      select: { status: true, trialEndsAt: true, periodEnd: true, carriedTrialEndsAt: true, currency: true },
+      select: { status: true, planStartedAt: true, trialEndsAt: true, periodEnd: true, carriedTrialEndsAt: true, currency: true, planId: true },
     });
   }
 

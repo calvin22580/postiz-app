@@ -16,12 +16,13 @@ const schedulingOnly: PlanLimits = {
   aiSpendUsd: 0,
 };
 
-const monthly = (name: string, cents: number, channels: number): PlanDefinition => ({
+const monthly = (name: string, cents: number, channels: number, teamMembers = false): PlanDefinition => ({
   key: 'scheduler_' + name.toLowerCase(),
   name,
   summary: 'Schedule your own posts in Calendar.',
   monthlyPence: cents, // existing API field holds minor currency units
   limits: { ...schedulingOnly, channels },
+  ...(teamMembers && { teamMembers }),
 });
 
 // OURS (2026-12-19): the currency the scheduler prices are set in (their
@@ -34,9 +35,9 @@ export const SCHEDULER_STANDARD = monthly('Standard', 2900, 5);
 
 export const SCHEDULER_PLANS = [
   SCHEDULER_STANDARD,
-  monthly('Team', 3900, 10),
-  monthly('Pro', 4900, 30),
-  monthly('Ultimate', 9900, 100),
+  monthly('Team', 3900, 10, true),
+  monthly('Pro', 4900, 30, true),
+  monthly('Ultimate', 9900, 100, true),
 ];
 
 export const schedulerPlan = (key: string) => SCHEDULER_PLANS.find((p) => p.key === key);

@@ -91,6 +91,19 @@ describe('Listmonk provider (limited API user)', () => {
     ).toContain(message);
   });
 
+  it('stops a post with an attachment, which would be left out', async () => {
+    const picture = { path: 'https://media.example/soup.png' };
+    const video = { path: 'https://media.example/soup.mp4' };
+    expect(await provider.checkValidity([[]])).toBe(true);
+    for (const posts of [[[picture]], [[video]]]) {
+      expect(await provider.checkValidity(posts)).toContain('aren’t sent');
+    }
+  });
+
+  it('stops a post with more than one part, as only the first is sent', async () => {
+    expect(await provider.checkValidity([[], []])).toContain('Only the first post is sent');
+  });
+
   it('refuses an http address before sending anything', async () => {
     const http = Buffer.from(
       JSON.stringify({ ...details, url: 'http://news.example.com' })
