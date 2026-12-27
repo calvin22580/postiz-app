@@ -153,6 +153,21 @@ final class Notifier {
         return true
     }
 
+    // MARK: From this phone itself
+
+    nonisolated static let notSent = "photos-not-sent"
+
+    /// We said the photos would go by themselves, and they won't.
+    func sayNotSent(_ batch: PhotoBatch) {
+        guard willHear else { return }
+        let notice = UNMutableNotificationContent()
+        notice.title = String(localized: "Your photos weren’t sent")
+        notice.body = String(localized: "Open Kanosena to see why.")
+        notice.sound = .default
+        notice.userInfo = ["type": Self.notSent, "organizationId": batch.business]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Self.notSent, content: notice, trigger: nil))
+    }
+
     // MARK: Tapping one
 
     func tapped(_ tap: Tap) {

@@ -76,7 +76,11 @@ struct DraftTests {
         try store.keep(draft)
         #expect(store.all(business: "b") == [draft])
         #expect(store.all(business: "other").isEmpty)
+        // whoever signs in next on this phone doesn't see it
+        draft.person = "me"
+        try store.keep(draft)
+        #expect(store.all(business: "b", person: "me") == [draft] && store.all(business: "b", person: "someone else").isEmpty && store.all(business: "b").isEmpty)
         store.remove(draft.id)
-        #expect(store.all(business: "b").isEmpty)
+        #expect(store.all(business: "b", person: "me").isEmpty)
     }
 }

@@ -7,7 +7,7 @@ struct KanosenaApp: App {
     @Environment(\.scenePhase) private var scene
     @State private var model = AppModel()
 
-    private static let photos = "com.kanosena.app.photos"
+    nonisolated private static let photos = "com.kanosena.app.photos"
 
     init() {
         let bar = UINavigationBar.appearance()
@@ -32,12 +32,20 @@ struct KanosenaApp: App {
                     await model.start()
                 }
                 .onChange(of: scene, initial: true) { _, scene in
+                    if scene != .inactive { model.photos.isVisible = scene == .active }
                     if scene == .active { Task { await model.catchUp(); await Notifier.shared.opened(); await model.photos.refresh() } }
-                    if scene == .background, model.photos.isUnfinished { try? BGTaskScheduler.shared.submit(BGAppRefreshTaskRequest(identifier: Self.photos)) }
+                    if scene == .background, model.photos.isUnfinished { Self.wakeForPhotos() }
                 }
         }
-        .backgroundTask(.appRefresh(Self.photos)) { await model.finishPhotos() }
+        .backgroundTask(.appRefresh(Self.photos)) {
+            // first, because iOS can end this at any moment
+            Self.wakeForPhotos()
+            await model.finishPhotos()
+            if await !model.photos.isUnfinished { BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.photos) }
+        }
     }
+
+    nonisolated private static func wakeForPhotos() { try? BGTaskScheduler.shared.submit(BGAppRefreshTaskRequest(identifier: photos)) }
 }
 
 struct RootView: View {

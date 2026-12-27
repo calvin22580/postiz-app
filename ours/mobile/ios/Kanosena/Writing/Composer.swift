@@ -410,12 +410,22 @@ final class Composer: Identifiable {
                     Notifier.shared.offer()
                 }
             }
-        case .no(.reason(let reason)): problems = [reason ?? String(localized: "Kanosena couldn’t take this post. Nothing was saved.")]
-        case .no(.changed): isStale = true
-        case .no(.signedOut): api.onProblem(.signedOut, api)
-        case .no(.businessGone): api.onProblem(.businessGone, api)
+        case .no(let why, let done):
+            if !done.isEmpty { model.changed() }
+            switch why {
+            case .reason(let reason): problems = refused(reason, done)
+            case .changed: isStale = true
+            case .signedOut: api.onProblem(.signedOut, api)
+            case .businessGone: api.onProblem(.businessGone, api)
+            }
         case .unsure: model.changed()
         }
+    }
+
+    private func refused(_ reason: String?, _ done: [String]) -> [String] {
+        guard !done.isEmpty else { return [reason ?? String(localized: "Kanosena couldn’t take this post. Nothing was saved.")] }
+        let names = done.map { name($0) }.formatted(.list(type: .and).locale(When.locale))
+        return [String(localized: "It’s saved for \(names), but not for the rest."), reason].compactMap(\.self)
     }
 
     private func keep(_ draft: Draft) throws {
@@ -446,6 +456,7 @@ final class Composer: Identifiable {
                 return
             }
             guard !isOver else { return }
+            newer.person = draft.person
             if keepingMine { change { $0.original = Original(post) } } else {
                 stop()
                 uploads = [:]

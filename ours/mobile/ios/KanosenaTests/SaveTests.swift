@@ -102,6 +102,17 @@ struct SaveTests {
         #expect(try play.posts(2) == [play.posts(0)[1]])
     }
 
+    @Test func aRefusalOfTheRestNamesWhatWasSaved() async throws {
+        let play = Play([nil, answer(409, #"{"calendarAlreadySaved":true,"savedIntegrationIds":["a"]}"#), nil, answer(400, #"{"calendarRefused":true}"#)])
+        let (kept, _) = try await play.saver.save(draft(["a", "b"]), as: .schedule, known: [], overview: nil)
+        let (half, second) = try await play.saver.again(kept)
+        #expect(second == .unsure && half.channels == ["b"])
+        // the app may have been closed in between
+        let read = try JSONDecoder().decode(Draft.self, from: JSONEncoder().encode(half))
+        let (left, third) = try await play.saver.again(read)
+        #expect(third == .no(.reason(nil), saved: ["a"]) && left.channels == ["b"] && left.unsure == nil)
+    }
+
     @Test func aRefusalOpensTheDraftAgainWithNewIds() async throws {
         let play = Play([answer(400, #"{"calendarRefused":true,"message":"M"}"#), answer(201, #"[{"postId":"1","integration":"a"}]"#)])
         let (kept, first) = try await play.saver.save(draft(["a"]), as: .schedule, known: [], overview: nil)

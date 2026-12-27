@@ -16,6 +16,15 @@ private final class PhotoServer: Sendable {
         var on = true
         var batches = "[]"
         var about = "null"
+        /// Whether the first channel is one of the usual ones.
+        var usual = true
+        /// Businesses they can't get into any more.
+        var gone: Set<String> = []
+        var lostUndo = false
+        /// A server from before there were photo posts.
+        var unknown = false
+        /// Answers wait until this is off again.
+        var slow = false
         /// What an undo says instead of doing all of it.
         var stuck = false
         /// Whole batches as the server has them, instead of the ones made here.
@@ -31,6 +40,8 @@ private final class PhotoServer: Sendable {
         PretendServer { [self] request in
             let path = request.url?.path() ?? "", business = request.value(forHTTPHeaderField: "showorg")
             func say(_ status: Int, _ text: String) -> Answer { Answer(status: status, data: Data(text.utf8), headers: [:]) }
+            while state.withLock({ $0.slow }) { try await Task.sleep(for: .milliseconds(5)) }
+            if state.withLock({ $0.gone.contains(business ?? "") }) { return Answer(status: 403, data: Data(), headers: ["reload": "true"]) }
             return try state.withLock { state in
                 func batch(_ id: String) -> String { #"{"id":"\#(id)","state":"\#(state.known[id]!.state)","reason":null,"photos":2,"first":null,"posts":[],"again":[],"replaces":\#(state.known[id]!.replaces.map { "\"\($0)\"" } ?? "null")}"# }
                 if path.hasSuffix("upload-simple") {
@@ -38,7 +49,8 @@ private final class PhotoServer: Sendable {
                     return say(201, #"{"id":"m\#(state.uploads)","path":"https://example.test/\#(state.uploads).jpg"}"#)
                 }
                 if path.hasSuffix("/photo-posts"), request.httpMethod == "GET" {
-                    return say(200, state.on ? #"{"on":true,"most":10,"noteMax":500,"about":\#(state.about),"everyDays":2,"askPeople":true,"batches":\#(state.batches),"channels":[{"id":"a","name":"Mine","identifier":"facebook","picture":null,"chosen":true,"why":null},{"id":"b","name":"Mine","identifier":"instagram","picture":null,"chosen":true,"why":"Connect it again."}]}"# : #"{"on":false}"#)
+                    if state.unknown { return say(404, #"{"message":"Cannot GET /ours/photo-posts"}"#) }
+                    return say(200, state.on ? #"{"on":true,"most":10,"noteMax":500,"about":\#(state.about),"everyDays":2,"askPeople":true,"batches":\#(state.batches),"channels":[{"id":"a","name":"Mine","identifier":"facebook","picture":null,"chosen":\#(state.usual),"why":null},{"id":"b","name":"Mine","identifier":"instagram","picture":null,"chosen":true,"why":"Connect it again."}]}"# : #"{"on":false}"#)
                 }
                 if path.hasSuffix("/undo") {
                     let id = request.url!.pathComponents.dropLast().last!
@@ -47,6 +59,10 @@ private final class PhotoServer: Sendable {
                         return say(503, #"{"statusCode":503,"message":"We couldn’t take everything off your calendar. Please try again."}"#)
                     }
                     state.ready[id] = nil
+                    if state.lostUndo {
+                        state.ready[id] = #"{"id":"\#(id)","state":"undone","photos":1,"posts":[]}"#
+                        throw URLError(.timedOut)
+                    }
                     return say(201, #"{"id":"\#(id)","state":"undone","reason":null,"photos":2,"first":null,"posts":[],"gone":2}"#)
                 }
                 if request.httpMethod == "GET", path.contains("/photo-posts/") {
@@ -337,14 +353,23 @@ struct PhotoTests {
         #expect(desk.led[id] == "old" && result.writing == 1 && result.needsYou.isEmpty && result.answers.map(\.id) == ["old", new])
     }
 
-    @Test func onlyWhatTheOwnerChangedIsSentWithAnAnswer() async throws {
+    @Test func onceAnythingIsChangedAnAnswerGoesExactlyAsItWasShown() async throws {
         let desk = await desk()
+        // the first batch went to the only channel that isn't among the usual ones
+        server.set {
+            $0.usual = false
+            $0.ready["old"] = #"{"id":"old","organizationId":"b","state":"done","photos":2,"again":[],"posts":[{"key":"p1","photos":[],"channels":[{"id":"a","name":"A","identifier":"x","postId":"1","state":"scheduled"}]},{"key":"p2","photos":[],"channels":[],"held":{"reason":"What is it?","question":true}}]}"#
+        }
+        await desk.loadSetup()
+        await desk.reload("old")
         let id = try #require(desk.begin(again: [PostMedia(id: "m9", path: "https://example.test/9.jpg")], note: "A boiler", replaces: .init(batch: "old", post: "p2")))
+        #expect(desk[id].map(desk.channels) == ["a"])
         desk.change(id) { $0.everyDays = 7 }
+        #expect(desk[id].map(desk.channels) == ["a"])
         desk.press(id)
         try await until { desk[id]?.landed == true }
         let body = try #require(server.state.withLock { $0.sent.first?.body })
-        #expect(body.contains(#""everyDays":7"#) && !body.contains("channels") && !body.contains("askPeople"))
+        #expect(body.contains(#""everyDays":7"#) && body.contains(#""channels":["a"]"#) && body.contains(#""askPeople":true"#))
     }
 
     @Test(arguments: [404, 409])
@@ -477,6 +502,203 @@ struct PhotoTests {
         desk.goOnWithoutSlow(id)
         try await until { desk[id]?.sent == 1 }
         #expect(desk[id]?.photos.count == 1 && desk.slow.isEmpty && desk[id].flatMap(desk.missing) == nil)
+    }
+
+    // MARK: What the reviewers found
+
+    @Test func anAnswerForOneBusinessIsNeverKeptUnderAnother() async throws {
+        server.set {
+            $0.ready["one"] = #"{"id":"one","organizationId":"b","state":"done","photos":1,"posts":[]}"#
+            $0.ready["wrong"] = #"{"id":"wrong","organizationId":"someone else's","state":"done","photos":1,"posts":[]}"#
+        }
+        let desk = await desk()
+        await desk.reload("wrong")
+        #expect(desk.answers.isEmpty)
+        server.set { $0.slow = true }
+        let late = Task { await desk.act("one", "posts/p1/leave") }, read = Task { await desk.refresh() }
+        try await Task.sleep(for: .milliseconds(30))
+        desk.open(Owner(person: "me", business: Business(id: "second", name: "Second")), api: api(server.carrier, business: "second"))
+        server.set { $0.slow = false }
+        #expect(await late.value == nil)
+        await read.value
+        #expect(desk.answers.isEmpty && desk.remarks.isEmpty && desk.news.isEmpty)
+    }
+
+    @Test func whatIsntThereAnyMoreIsntFollowed() async throws {
+        let desk = await desk()
+        let id = try await ready(desk)
+        desk.press(id)
+        try await until { desk[id]?.landed == true }
+        #expect(desk.writing.count == 1)
+        server.set { $0.known = [:] }
+        try await until { desk.writing.isEmpty }
+        #expect(desk[id] == nil)
+    }
+
+    @Test func nothingIsFollowedWhileTheAppIsClosed() async throws {
+        let desk = await desk()
+        let id = try await ready(desk)
+        desk.isVisible = false
+        desk.press(id)
+        try await until { desk[id]?.landed == true }
+        let looked = server[\.looked]
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(server[\.looked] == looked && desk.writing.count == 1)
+        desk.isVisible = true
+        try await until { server[\.looked] > looked }
+    }
+
+    @Test func aFullPhoneStopsAndNeverGoesRound() async throws {
+        let desk = await desk()
+        let id = try await ready(desk)
+        let folder = store.file("", of: id).path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+        desk.press(id)
+        #expect(desk[id]?.press == nil && desk.troubles[id] == .full && server[\.sent.count] == 0)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+        server.set { $0.slow = true }
+        desk.press(id)
+        try await Task.sleep(for: .milliseconds(30))
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder)
+        server.set { $0.slow = false }
+        try await until { desk.troubles[id] == .full }
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(desk[id]?.landed == false && server[\.sent.count] == 1)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder)
+        desk.tryAgain(id)
+        try await until { desk[id]?.landed == true }
+        #expect(server[\.known.count] == 1 && server[\.sent.count] == 1)
+    }
+
+    @Test func aFullPhoneIsntABadPhoto() async throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path(percentEncoded: false))
+        do {
+            _ = try await MediaFile.prepare(try MediaTests.photo(), in: folder)
+            Issue.record("It can't be written there")
+        } catch { #expect(Problem(error) == .full) }
+        #expect(Problem(CocoaError(.fileReadNoSuchFile)) == .unreadable && Problem(URLError(.timedOut)) == .unavailable && Problem(URLError(.notConnectedToInternet)) == .offline)
+    }
+
+    @Test func photosForALostBusinessAreGivenBack() async throws {
+        server.set { $0.next = Array(repeating: .neverArrives, count: 500) }
+        let first = await desk()
+        let id = try await ready(first)
+        first.press(id)
+        try await until { first.troubles[id] == .offline }
+        first.close()
+        server.set { $0.next = []; $0.sent = []; $0.gone = ["b"] }
+        let desk = await desk(Owner(person: "me", business: Business(id: "second", name: "Second")))
+        var told = 0
+        desk.refused = { _ in told += 1 }
+        await desk.refresh()
+        try await until { desk[id]?.refusal != nil }
+        #expect(desk[id]?.press == nil && told == 1 && server[\.sent.count] == 0)
+        await desk.refresh()
+        try await until { desk[id]?.sent == 2 }
+        #expect(desk.unsent.map(\.id) == [id] && desk[id]?.refusal?.contains("no longer have access") == true)
+        desk.press(id)
+        try await until { desk[id]?.landed == true }
+        #expect(server.state.withLock { $0.sent.map(\.business) } == ["second"])
+    }
+
+    @Test func aNoToAYesIsTold() async throws {
+        server.set { $0.refusal = (403, #"{"message":"No posts left."}"#) }
+        let desk = await desk()
+        var told: [UUID] = []
+        desk.refused = { told.append($0.id) }
+        let id = try await ready(desk)
+        desk.press(id)
+        try await until { desk[id]?.refusal != nil }
+        #expect(told == [id])
+    }
+
+    @Test func photosThatWereNeverCopiedAreSaidToBeGone() async throws {
+        var some = PhotoBatch(person: "me", business: "b"), all = some
+        all.id = UUID()
+        let here = "in.jpg"
+        try store.keep(some)
+        try store.take(try MediaTests.photo(), as: here, for: some.id)
+        some.photos = [.init(source: here), .init(), .init()]
+        all.photos = [.init(), .init()]
+        try store.keep(some)
+        try store.keep(all)
+        // the share sheet is still busy with this one
+        var shared = PhotoBatch(person: "me", business: "b")
+        shared.photos = [.init()]
+        shared.isShared = true
+        try store.keep(shared)
+        let desk = await desk()
+        await desk.refresh()
+        #expect(desk.leftOut[some.id] == 2 && desk[some.id]?.photos.count == 1)
+        #expect(desk[all.id] == nil && desk.notice?.contains("The 2 photos") == true)
+        #expect(desk[shared.id] == nil && store.has(shared.id))
+        desk.readNotice()
+        #expect(desk.notice == nil)
+    }
+
+    @Test func whatTheAppFinishedTheShareSheetNeverSendsAgain() async throws {
+        let sheet = await desk()
+        let id = try await ready(sheet)
+        store.remove(id)
+        sheet.press(id)
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(sheet[id] == nil && server[\.sent.count] == 0)
+    }
+
+    @Test func anUndoneOneWithSomethingLeftIsFoundAgain() async throws {
+        server.set {
+            $0.batches = #"[{"id":"u","state":"undone","photos":2},{"id":"v","state":"undone","photos":2}]"#
+            $0.ready["u"] = #"{"id":"u","state":"undone","photos":2,"posts":[],"gone":0,"still":1}"#
+            $0.ready["v"] = #"{"id":"v","state":"undone","photos":2,"posts":[],"gone":0,"still":0}"#
+        }
+        let desk = await desk()
+        await desk.refresh()
+        #expect(desk.stuck.map(\.id) == ["u"] && server[\.looked] == 2)
+        await desk.refresh()
+        #expect(server[\.looked] == 3)
+        #expect(PhotoWords.outcome(desk.past[0], still: 1) == "Not all undone yet" && PhotoWords.outcome(desk.past[1]) == "Undone")
+    }
+
+    @Test func onlyWhatIsScheduledIsCalledThat() throws {
+        func post(_ key: String, _ state: String, id: String = #""1""#) -> String { #"{"key":"\#(key)","photos":[],"channels":[{"id":"a","name":"A","identifier":"x","postId":\#(id),"state":"\#(state)","text":"W"}]}"# }
+        let posts = [post("1", "scheduled"), post("2", "scheduled"), post("3", "sent"), post("4", "failed"), post("5", "draft"), post("6", "failed", id: "null"), post("7", "removed")]
+        let answer: PhotoAnswer = try API.read(Data(#"{"id":"1","state":"done","photos":1,"posts":[\#(posts.joined(separator: ","))]}"#.utf8))
+        let result = PhotoResult(answers: [answer])
+        #expect(PhotoWords.title(result) == "2 posts are scheduled")
+        #expect(PhotoWords.others(result) == "1 went out, 1 didn’t go out, 1 couldn’t be scheduled, 1 is back in drafts")
+    }
+
+    @Test func everyChannelsWordsAreThere() throws {
+        let post: PhotoAnswer = try API.read(Data(#"{"id":"1","state":"done","photos":1,"posts":[{"key":"k","photos":[],"held":{"reason":"R"},"channels":[{"id":"a","name":"A","identifier":"x","state":"waiting","text":"Same"},{"id":"b","name":"B","identifier":"y","state":"waiting","text":"Other"},{"id":"c","name":"C","identifier":"z","state":"waiting","text":"Same"}]}]}"#.utf8))
+        #expect(post.posts[0].wordings.map(\.words) == ["Same", "Other"] && post.posts[0].wordings[0].channels.map(\.id) == ["a", "c"])
+    }
+
+    @Test func anUndoWhoseAnswerWasLostIsNoProblem() async throws {
+        server.set { $0.ready["one"] = #"{"id":"one","state":"done","photos":1,"posts":[]}"#; $0.lostUndo = true }
+        let desk = await desk()
+        await desk.reload("one")
+        #expect(await desk.act("one", "undo") == nil)
+        #expect(desk.answers["one"]?.state == .undone && desk.remarks.isEmpty)
+    }
+
+    @Test func anAnswerThatCantBeReadKeepsWhatWasThere() async throws {
+        server.set { $0.ready["one"] = #"{"id":"one","state":"done","photos":3,"again":[],"posts":[{"key":"p1","photos":[],"channels":[]}]}"# }
+        let desk = await desk()
+        await desk.reload("one")
+        server.set {
+            $0.ready["one"] = #"{"id":"one","state":"done","photos":3,"again":["two"],"posts":[]}"#
+            $0.ready["two"] = "nothing we can read"
+        }
+        await desk.reload("one")
+        #expect(desk.answers["one"]?.posts.count == 1)
+    }
+
+    @Test func aServerThatNeverHeardOfItIsOff() async throws {
+        server.set { $0.unknown = true }
+        let desk = await desk()
+        #expect(desk.setup == nil && desk.setupProblem == nil)
     }
 
     @Test func switchedOffShowsNothing() async {

@@ -46,8 +46,13 @@ struct PhotoScreen: View {
         .toolbar { if !isPushed, page == .past || sent != nil || isPressed { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: led, initial: true) { if let led { sent = led } }
-        .task(id: sent) { if let sent, desk.answers[sent] == nil { await load(sent) } }
+        // also when it turns out not to be there any more
+        .task(id: sent.map { desk.answers[$0] == nil ? $0 : "" }) { if let sent, desk.answers[sent] == nil { await load(sent) } }
+        // the share sheet had the same one, and finished it
+        .onChange(of: isOver) { _, over in if over { dismiss() } }
     }
+
+    private var isOver: Bool { if case .phone(let id) = page { sent == nil && led == nil && model.photos[id] == nil } else { false } }
 
     private var batch: PhotoBatch? { if case .phone(let id) = page { model.photos[id] } else { nil } }
     private var isPressed: Bool { batch?.press != nil }
@@ -71,13 +76,13 @@ struct PhotoScreen: View {
 
     private func wait(_ batch: PhotoBatch?) -> some View {
         let notices = Notifier.shared
-        return PhotoWait(batch: batch, trouble: batch.flatMap { model.photos.troubles[$0.id] }, willHear: notices.willHear) {
+        return PhotoWait(batch: batch, trouble: batch.flatMap { model.photos.troubles[$0.id] }, willHear: notices.willHear, retry: {
             if let batch { model.photos.tryAgain(batch.id) }
-        } stop: {
+        }, isStopping: stopping, stop: {
             guard let sent, !stopping else { return }
             stopping = true
             Task { await model.photos.act(sent, "undo"); stopping = false }
-        } offer: {
+        }) {
             if batch == nil, let sent, let remark = model.photos.remarks[sent] { Trouble(words: remark) }
             if notices.canOffer { Button("Tell me when they’re ready") { Task { await notices.ask() } }.buttonStyle(.quiet) }
         }
@@ -96,7 +101,7 @@ private struct PhotoPast: View {
                         HStack(spacing: 12) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(PhotoWords.photos(batch.photos ?? 0)).font(.ui(.callout, .semibold))
-                                Text(PhotoWords.outcome(batch)).font(.ui(.footnote)).foregroundStyle(.muted)
+                                Text(PhotoWords.outcome(batch, still: model.photos.result(batch.id)?.still ?? 0)).font(.ui(.footnote)).foregroundStyle(.muted)
                                 if let date = batch.startedAt { Text(When().exact(date)).font(.ui(.footnote)).foregroundStyle(.muted) }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -111,8 +116,8 @@ private struct PhotoPast: View {
             .padding(Look.edge)
         }
         .background(.cloud)
-        .refreshable { await model.photos.loadSetup() }
-        .task { await model.photos.loadSetup() }
+        .refreshable { await model.photos.refresh() }
+        .task { await model.photos.refresh() }
         .navigationTitle("Your last photos")
     }
 }
@@ -127,6 +132,8 @@ struct PhotoOutcome: View {
     @State private var reading: Set<String> = []
     @State private var busy: String?
     @State private var looking: PostMedia?
+    /// Photos that were on the screen: only then can they be said yes to.
+    @State private var seen: Set<String> = []
 
     var body: some View {
         ScrollView {
@@ -158,8 +165,8 @@ struct PhotoOutcome: View {
     @ViewBuilder private var posts: some View {
         let planned = result.planned, needs = result.needsYou
         VStack(alignment: .leading, spacing: 4) {
-            Text(planned.isEmpty ? String(localized: "Nothing is scheduled yet") : PhotoWords.scheduled(planned.count))
-                .font(.display(26)).accessibilityAddTraits(.isHeader)
+            Text(PhotoWords.title(result)).font(.display(26)).accessibilityAddTraits(.isHeader)
+            if let others = PhotoWords.others(result) { Text(others).font(.ui(.callout, .semibold)) }
             if !places(planned.map(\.post)).isEmpty { Text("On \(places(planned.map(\.post)))").font(.ui(.callout)).foregroundStyle(.muted) }
             if !planned.isEmpty, !needs.isEmpty { Text("\(PhotoWords.needYou(needs.count)), at the end.").font(.ui(.callout)).foregroundStyle(.muted) }
         }
@@ -184,8 +191,12 @@ struct PhotoOutcome: View {
 
     /// The kinds of channel they go to, as the owner knows them.
     private func places(_ posts: [PhotoAnswer.Post]) -> String {
+        names(posts.flatMap(\.channels).filter { $0.date != nil })
+    }
+
+    private func names(_ channels: [PhotoAnswer.Channel]) -> String {
         var names: [String] = []
-        for channel in posts.flatMap(\.channels) where channel.date != nil {
+        for channel in channels {
             let name = model.kindTitle(channel.identifier)
             if !names.contains(name) { names.append(name) }
         }
@@ -230,30 +241,25 @@ struct PhotoOutcome: View {
         }
     }
 
-    /// With its photos whole: what they say yes to is what goes out.
+    /// Whole, photos and words: what they say yes to is what goes out.
     private func held(_ piece: PhotoResult.Piece) -> some View {
-        let post = piece.post, isOpen = reading.contains(piece.id)
-        let texts = post.channels.filter { $0.text?.isBlank == false }
+        let post = piece.post, wordings = post.wordings, isSeen = post.photos.allSatisfy { seen.contains($0.id) }
         return VStack(alignment: .leading, spacing: 12) {
             if let reason = post.held?.reason { Text(reason).font(.ui(.callout, .semibold)) }
-            WholePhotos(photos: post.photos) { looking = $0 }
-            if isOpen {
-                ForEach(texts) { channel in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(model.kindTitle(channel.identifier)).font(.ui(.footnote, .semibold)).foregroundStyle(.muted)
-                        Text(PostText.reading(channel.text ?? "")).font(.ui(.callout)).textSelection(.enabled)
-                    }
+            WholePhotos(photos: post.photos, seen: $seen) { looking = $0 }
+            ForEach(wordings, id: \.words) { wording in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(names(wording.channels)).font(.ui(.footnote, .semibold)).foregroundStyle(.muted)
+                    Text(PostText.reading(wording.words)).font(.ui(.callout)).textSelection(.enabled)
                 }
-            } else if let words = texts.first?.text { Text(PostText.reading(words)).font(.ui(.callout)).foregroundStyle(.muted).lineLimit(3) }
-            if isByAI(post) { WrittenByAI() }
-            if !texts.isEmpty {
-                Button(isOpen ? "Show less" : "Read it in full") { if isOpen { reading.remove(piece.id) } else { reading.insert(piece.id) } }.buttonStyle(.words)
             }
+            if isByAI(post) { WrittenByAI() }
             if post.held?.question == true {
                 Button("Add a few words") { again(piece) }.buttonStyle(.main)
             } else {
                 Button("Schedule") { act(piece.batch, "posts/\(post.key)/schedule") }
-                    .buttonStyle(.main(busy: busy == "\(piece.batch)/posts/\(post.key)/schedule"))
+                    .buttonStyle(.main(busy: busy == "\(piece.batch)/posts/\(post.key)/schedule")).disabled(!isSeen)
+                if !isSeen { Text("You can schedule it once you’ve seen its photos.").font(.ui(.footnote)).foregroundStyle(.muted) }
             }
             Button("Leave it out") { act(piece.batch, "posts/\(post.key)/leave") }.buttonStyle(.quiet(wide: true))
         }
@@ -267,7 +273,7 @@ struct PhotoOutcome: View {
             Text(result.first.reason ?? String(localized: "Something went wrong on our side. Nothing was scheduled.")).font(.ui(.callout))
             if let batch = model.photos.batch(of: result.id) {
                 Button("Try again") {
-                    if let id = model.photos.begin(again: batch.photos.compactMap(\.uploaded), note: batch.note, channels: batch.press?.channels, replaces: batch.replaces, question: batch.question) { open(.phone(id)) }
+                    if let id = model.photos.begin(again: batch.photos.compactMap(\.uploaded), note: batch.note, as: batch.press, replaces: batch.replaces, question: batch.question) { open(.phone(id)) }
                 }
                 .buttonStyle(.main)
             }

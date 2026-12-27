@@ -10,6 +10,7 @@ final class ShareController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         desk.hold = Self.holdOn
+        desk.isShared = true
         let photos = (extensionContext?.inputItems ?? []).compactMap { ($0 as? NSExtensionItem)?.attachments }.joined()
             .filter { $0.hasItemConformingToTypeIdentifier(UTType.image.identifier) }.map(Handed.init)
         let page = UIHostingController(rootView: ShareView(desk: desk, photos: photos) { [weak self] in self?.extensionContext?.completeRequest(returningItems: nil) })
@@ -59,6 +60,7 @@ struct ShareView: View {
     private enum Step { case opening, signedOut, off, batch(UUID) }
     @State private var step = Step.opening
     @State private var remark: String?
+    @State private var stopping = false
 
     var body: some View {
         NavigationStack {
@@ -69,7 +71,7 @@ struct ShareView: View {
                 case .signedOut: Nothing(title: "Sign in first", text: "Open the Kanosena app and sign in. Then share your photos again.", symbol: "person.crop.circle")
                 case .off: Nothing(title: "This isn’t switched on yet", text: "You can write a post in the Kanosena app in the meantime.", symbol: "photo.stack")
                 case .batch(let id):
-                    if let batch = desk[id], batch.press == nil { PhotoSheet(desk: desk, id: id, remark: remark, business: desk.owner.flatMap { $0.hasOthers ? $0.business.name : nil }, close: close) } else { after(id) }
+                    if let batch = desk[id], batch.press == nil { PhotoSheet(desk: desk, id: id, remark: remark, business: desk.owner?.business.name, close: close) } else { after(id) }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -80,18 +82,29 @@ struct ShareView: View {
         .environment(\.locale, When.locale)
         .font(.ui()).foregroundStyle(.ink).tint(.violetText)
         .task { await open() }
+        // the app had the same one, sent it and cleared it up
+        .onChange(of: isOver) { _, over in if over { close() } }
     }
+
+    private var isOver: Bool { if case .batch(let id) = step { desk[id] == nil && desk.led[id] == nil } else { false } }
 
     private var isChoosing: Bool { if case .batch(let id) = step { desk[id]?.press == nil && desk[id] != nil } else { false } }
 
     private func after(_ id: UUID) -> some View {
         let batch = desk[id].flatMap { $0.landed ? nil : $0 }
-        return PhotoWait(batch: batch, trouble: desk.troubles[id], willHear: desk.owner?.willHear == true) { desk.tryAgain(id) } stop: { stop(id) } offer: { EmptyView() }
+        return PhotoWait(batch: batch, trouble: desk.troubles[id], willHear: desk.owner?.willHear == true, retry: { desk.tryAgain(id) }, isStopping: stopping, stop: { stop(id) }) {
+            if let words = desk.led[id].flatMap({ desk.remarks[$0] }) { Trouble(words: words) }
+        }
     }
 
     private func stop(_ id: UUID) {
-        guard let sent = desk[id]?.press?.id else { return }
-        Task { if await desk.act(sent, "undo") == nil { close() } }
+        guard let sent = desk.led[id], !stopping else { return }
+        stopping = true
+        Task {
+            let problem = await desk.act(sent, "undo")
+            stopping = false
+            if problem == nil { close() }
+        }
     }
 
     private func open() async {

@@ -20,6 +20,7 @@ struct PhotoSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if let words = batch.refusal ?? trouble { Trouble(words: words) }
+                    if trouble != nil { Button("Try again") { desk.tryAgain(id) }.buttonStyle(.quiet) }
                     if let question = batch.question {
                         Text(question).font(.ui(.callout, .semibold)).card(fill: .violetSoft)
                     }
@@ -51,14 +52,14 @@ struct PhotoSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { if batch.note.isBlank || batch.question != nil { leave() } else { leaving = true } }
+                    Button("Close", systemImage: "xmark") { if batch.isTyped { leaving = true } else { leave() } }
                 }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Hide the keyboard", systemImage: "keyboard.chevron.compact.down") { writing = false } }
             }
             .confirmationDialog("Throw this away?", isPresented: $leaving, titleVisibility: .visible) {
                 Button("Throw away", role: .destructive, action: leave)
                 Button("Keep writing", role: .cancel) {}
-            } message: { Text("Your photos stay in your photo library.") }
+            } message: { if batch.question == nil { Text("Your photos stay in your photo library.") } else { Text("The post keeps waiting for you.") } }
             .sheet(isPresented: $changing) { PhotoChoices(desk: desk, id: id) }
             .interactiveDismissDisabled()
             // the last photo couldn't be opened, or was taken out
@@ -114,7 +115,7 @@ struct PhotoSheet: View {
 
     private func choices(_ batch: PhotoBatch) -> some View {
         let chosen = desk.channels(of: batch), channels = desk.setup?.channels.filter { chosen.contains($0.id) } ?? []
-        let isAsBefore = batch.replaces != nil && batch.channels == nil && batch.everyDays == nil && batch.askPeople == nil
+        let isAsBefore = batch.replaces != nil && !batch.isChanged
         return VStack(alignment: .leading, spacing: 12) {
             if isAsBefore {
                 Text("It goes where your other posts from these photos go.").font(.ui(.callout))
@@ -197,7 +198,8 @@ struct PhotoTile: View {
     }
 
     private var address: URL? {
-        if let file = photo.file ?? photo.source { return desk.store.file(file, of: batch.id) }
+        // not the original: opening that twice can be too much for the share sheet
+        if let file = photo.file { return desk.store.file(file, of: batch.id) }
         return photo.uploaded.flatMap { Site.address(of: $0.path) }
     }
 }
@@ -287,6 +289,7 @@ struct PhotoWait<Offer: View>: View {
     let trouble: Problem?
     let willHear: Bool
     let retry: () -> Void
+    var isStopping = false
     /// Takes back what is being written.
     var stop: (() -> Void)?
     @ViewBuilder let offer: Offer
@@ -309,7 +312,7 @@ struct PhotoWait<Offer: View>: View {
                     Text(willHear ? "Back to work. We’ll tell you when they’re scheduled." : "Back to work. You’ll find them on Home when they’re ready.")
                         .font(.ui(.callout)).foregroundStyle(.muted).multilineTextAlignment(.center)
                     offer
-                    if let stop { Button("Stop, and schedule nothing", action: stop).buttonStyle(.words).padding(.top, 8) }
+                    if let stop { Button(isStopping ? "Stopping…" : "Stop, and schedule nothing", action: stop).buttonStyle(.words).disabled(isStopping).padding(.top, 8) }
                 }
             }
             .frame(maxWidth: .infinity)
@@ -327,14 +330,35 @@ enum PhotoWords {
     static func photos(_ count: Int) -> String { count == 1 ? String(localized: "1 photo") : String(localized: "\(count) photos") }
     static func leftOut(_ count: Int) -> String { count == 1 ? String(localized: "1 photo couldn’t be opened, so it’s left out.") : String(localized: "\(count) photos couldn’t be opened, so they’re left out.") }
     static func scheduled(_ count: Int) -> String { count == 1 ? String(localized: "1 post is scheduled") : String(localized: "\(count) posts are scheduled") }
+    static func title(_ result: PhotoResult) -> String {
+        let scheduled = result.count(.scheduled)
+        return scheduled > 0 ? self.scheduled(scheduled) : result.planned.isEmpty ? String(localized: "Nothing is scheduled yet") : String(localized: "Nothing more is scheduled")
+    }
+    /// The ones that aren't scheduled, each by what became of it.
+    static func others(_ result: PhotoResult) -> String? {
+        let parts = PhotoResult.Fate.allCases.compactMap { fate -> String? in
+            let count = result.count(fate), one = count == 1
+            guard count > 0 else { return nil }
+            return switch fate {
+            case .scheduled: nil
+            case .sent: one ? String(localized: "1 went out") : String(localized: "\(count) went out")
+            case .failed: one ? String(localized: "1 didn’t go out") : String(localized: "\(count) didn’t go out")
+            case .refused: one ? String(localized: "1 couldn’t be scheduled") : String(localized: "\(count) couldn’t be scheduled")
+            case .draft: one ? String(localized: "1 is back in drafts") : String(localized: "\(count) are back in drafts")
+            case .other: one ? String(localized: "1 to look at in the calendar") : String(localized: "\(count) to look at in the calendar")
+            }
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+    static func lost(_ count: Int) -> String { count == 1 ? String(localized: "The photo you chose wasn’t kept, because Kanosena was closed too soon. Choose it again.") : String(localized: "The \(count) photos you chose weren’t kept, because Kanosena was closed too soon. Choose them again.") }
     static func needYou(_ count: Int) -> String { count == 1 ? String(localized: "1 needs you") : String(localized: "\(count) need you") }
     static func gone(_ count: Int) -> String { count == 1 ? String(localized: "1 post had already gone out.") : String(localized: "\(count) posts had already gone out.") }
     static func still(_ count: Int) -> String { count == 1 ? String(localized: "1 post is still on your calendar. Press the button to try again.") : String(localized: "\(count) posts are still on your calendar. Press the button to try again.") }
-    static func outcome(_ batch: PhotoSetup.Batch) -> String {
+    static func outcome(_ batch: PhotoSetup.Batch, still: Int = 0) -> String {
         switch batch.state {
         case .writing: return String(localized: "Writing the posts")
         case .failed: return String(localized: "Nothing was scheduled")
-        case .undone: return String(localized: "Undone")
+        case .undone: return still > 0 ? String(localized: "Not all undone yet") : String(localized: "Undone")
         default:
             let posts = batch.posts ?? 0, needs = batch.needsYou ?? 0
             let parts = [posts == 0 ? nil : posts == 1 ? String(localized: "1 post") : String(localized: "\(posts) posts"), needs == 0 ? nil : needYou(needs)].compactMap(\.self)

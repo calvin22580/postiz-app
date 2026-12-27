@@ -29,6 +29,13 @@ struct PhotoCards: View {
             }
         }
         if model.photoPage == nil {
+            if let notice = desk.notice {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(notice).font(.ui(.callout))
+                    Button("OK") { desk.readNotice() }.buttonStyle(.words)
+                }
+                .card(fill: .violetSoft)
+            }
             ForEach(desk.unsent) { batch in
                 card(.phone(batch.id), title: title(batch), text: text(batch), symbol: batch.press == nil ? "photo.stack" : "arrow.up.circle")
             }
@@ -76,13 +83,14 @@ struct PhotoCards: View {
 
     private func title(_ result: PhotoResult) -> String {
         if result.state == .failed { return String(localized: "Your photos didn’t turn into posts") }
-        return result.planned.isEmpty ? PhotoWords.needYou(result.needsYou.count) : PhotoWords.scheduled(result.planned.count)
+        return result.planned.isEmpty ? PhotoWords.needYou(result.needsYou.count) : PhotoWords.title(result)
     }
 
     private func text(_ result: PhotoResult) -> String {
         if let remark = model.photos.remarks[result.id] { return remark }
         if result.state == .failed { return result.first.reason ?? String(localized: "Nothing was scheduled.") }
-        if !result.planned.isEmpty, !result.needsYou.isEmpty { return PhotoWords.needYou(result.needsYou.count) }
+        let parts = [PhotoWords.others(result), !result.planned.isEmpty && !result.needsYou.isEmpty ? PhotoWords.needYou(result.needsYou.count) : nil].compactMap(\.self)
+        if !parts.isEmpty { return parts.joined(separator: ", ") }
         return result.firstDate.map { String(localized: "The first goes out \(When().near($0)).") } ?? String(localized: "Tap to look at them.")
     }
 }

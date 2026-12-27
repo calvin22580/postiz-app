@@ -64,6 +64,7 @@ final class AppModel {
         Notifier.shared.model = self
         self.photos.hold = { let time = BackgroundTime(); return { time.end() } }
         self.photos.changed = { [weak self] in self?.changed() }
+        self.photos.refused = { [weak self] batch in if self?.photos.isVisible == false { Notifier.shared.sayNotSent(batch) } }
         api.onProblem = { [weak self] problem, api in Task { @MainActor in self?.lost(problem, from: api) } }
     }
 
@@ -176,7 +177,7 @@ final class AppModel {
     /// Tells the photos and the share sheet who is signed in, for which business.
     func openPhotos() {
         guard let person, let business else { return }
-        let owner = Owner(person: person, business: business, hasOthers: businesses.count > 1, practice: overview?.channels.filter { $0.test == true }.flatMap(\.providers) ?? [], names: overview?.names ?? [:], willHear: Notifier.shared.willHear)
+        let owner = Owner(person: person, business: business, practice: overview?.channels.filter { $0.test == true }.flatMap(\.providers) ?? [], names: overview?.names ?? [:], willHear: Notifier.shared.willHear)
         owner.keep()
         photos.open(owner, api: api, cache: cache)
     }
@@ -297,6 +298,8 @@ final class AppModel {
         switch tap.type {
         case "success": queueList = .sent; tab = .queue
         case "fail": queueList = .attention; tab = .queue
+        // Home shows them, with why
+        case Notifier.notSent: tab = .home
         default:
             tab = .home
             Task {
@@ -309,10 +312,13 @@ final class AppModel {
         }
     }
 
+    /// Kept on this phone by whoever is signed in, for this business.
+    var myDrafts: [Draft] { business.map { drafts.all(business: $0.id, person: person) } ?? [] }
+
     /// Opens the post they were writing, or a new one (for the day they pressed).
     func write(on day: Date? = nil) {
         guard let business else { return }
-        let draft = drafts.all(business: business.id).first { $0.original == nil } ?? Draft(business: business.id)
+        let draft = myDrafts.first { $0.original == nil } ?? Draft(business: business.id)
         guard let composer = composer(for: draft) else { return }
         if let day {
             let calendar = When().calendar
@@ -325,7 +331,7 @@ final class AppModel {
     /// Opens a saved post, with any changes that weren't saved yet.
     func edit(_ post: PostGroup) {
         guard let business else { return }
-        let kept = drafts.all(business: business.id).first { $0.original?.group == post.group }
+        let kept = myDrafts.first { $0.original?.group == post.group }
         if let draft = kept ?? Draft(editing: post, business: business.id) { open(draft) }
     }
 
@@ -339,6 +345,8 @@ final class AppModel {
     func composer(for draft: Draft) -> Composer? {
         if let same = composers[draft.id], !same.isOver { return same }
         guard draft.business == api.business else { return nil }
+        var draft = draft
+        draft.person = draft.person ?? person
         let new = Composer(draft, model: self, api: api, store: drafts)
         composers[draft.id] = new
         return new

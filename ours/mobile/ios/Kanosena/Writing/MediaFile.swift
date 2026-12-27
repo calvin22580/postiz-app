@@ -75,9 +75,12 @@ enum MediaFile {
     }
 
     private static func write(_ picture: CGImage, as type: UTType, to url: URL) throws {
-        guard let file = CGImageDestinationCreateWithURL(url as CFURL, type.identifier as CFString, 1, nil) else { throw Problem.unreadable }
+        // in memory first, so that a full phone can be told from a bad photo
+        let data = NSMutableData()
+        guard let file = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { throw Problem.unreadable }
         CGImageDestinationAddImage(file, picture, [kCGImageDestinationLossyCompressionQuality: 0.9, kCGImageDestinationOptimizeColorForSharing: true] as CFDictionary)
         guard CGImageDestinationFinalize(file) else { throw Problem.unreadable }
+        try (data as Data).write(to: url, options: .atomic)
     }
 
     /// See-through parts would turn black in a JPEG.
@@ -108,7 +111,9 @@ enum MediaFile {
             }
         }
         defer { watch.cancel() }
-        do { try await export.export(to: file, as: .mp4) } catch is CancellationError { throw CancellationError() } catch { throw Problem.unreadable }
+        do { try await export.export(to: file, as: .mp4) } catch is CancellationError { throw CancellationError() } catch {
+            throw (error as? AVError)?.code == .diskFull || Problem(error) == .full ? Problem.full : Problem.unreadable
+        }
     }
 }
 

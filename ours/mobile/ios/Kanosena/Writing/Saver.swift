@@ -6,8 +6,9 @@ enum Saved: Equatable, Sendable {
     /// for the business's owner to say yes first, and nil when the server only
     /// told us that an earlier press had worked.
     case yes(waiting: Bool? = false)
-    /// Nothing was saved. The draft can be changed and saved again.
-    case no(Refusal)
+    /// Not saved, apart from the channels in `saved`. The draft has the others,
+    /// and can be changed and saved again.
+    case no(Refusal, saved: [String] = [])
     /// It may have worked. Only the very same save may be sent again.
     case unsure
 
@@ -46,9 +47,10 @@ struct Saver: Sendable {
             guard let answer = try? await send(Self.encoder.encode(tried.body)) else { return (draft, .unsure) }
             switch Self.judge(answer, to: tried, original: draft.original?.parts.first?.id, first: first) {
             case .settled(let saved):
-                if case .no = saved {
+                if case .no(let why, _) = saved {
                     draft.unsure = nil
                     try await keep(draft)
+                    return (draft, .no(why, saved: tried.saved ?? []))
                 }
                 return (draft, saved)
             case .partly(let done):
@@ -120,6 +122,6 @@ extension Attempt {
             guard case .object(let fields) = post, case .object(let channel)? = fields["integration"], let id = channel["id"]?.string else { return false }
             return left.contains(id)
         })
-        return Attempt(kind: kind, channels: left, body: .object(body))
+        return Attempt(kind: kind, channels: left, body: .object(body), saved: (saved ?? []) + channels.filter { !left.contains($0) })
     }
 }

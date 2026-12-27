@@ -21,6 +21,7 @@ struct PhotoSetup: Decodable, Sendable {
 
     struct About: Decodable, Sendable { let question: String, max: Int }
 
+    let organizationId: String?
     let on: Bool
     /// Written without looking at the photos: a server without AI.
     let demo: Bool
@@ -34,10 +35,11 @@ struct PhotoSetup: Decodable, Sendable {
     /// The newest first.
     let batches: [Batch]
 
-    enum CodingKeys: String, CodingKey { case on, demo, most, noteMax, about, channels, everyDays, askPeople, batches }
+    enum CodingKeys: String, CodingKey { case organizationId, on, demo, most, noteMax, about, channels, everyDays, askPeople, batches }
 
     init(from decoder: any Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
+        organizationId = try box.decodeIfPresent(String.self, forKey: .organizationId)
         on = try box.decode(Bool.self, forKey: .on)
         demo = try box.decodeIfPresent(Bool.self, forKey: .demo) ?? false
         most = try box.decodeIfPresent(Int.self, forKey: .most) ?? 10
@@ -88,6 +90,8 @@ struct PhotoAnswer: Decodable, Identifiable, Sendable {
     }
 
     let id: String
+    /// The business it was made for.
+    let organizationId: String?
     let state: State
     let reason: String?
     let demo: Bool
@@ -102,11 +106,12 @@ struct PhotoAnswer: Decodable, Identifiable, Sendable {
     /// off the calendar. Those of the answers are in it.
     let gone: Int?, still: Int?
 
-    enum CodingKeys: String, CodingKey { case id, state, reason, demo, photos, first, posts, again, replaces, gone, still }
+    enum CodingKeys: String, CodingKey { case id, organizationId, state, reason, demo, photos, first, posts, again, replaces, gone, still }
 
     init(from decoder: any Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
         id = try box.decode(String.self, forKey: .id)
+        organizationId = try box.decodeIfPresent(String.self, forKey: .organizationId)
         state = try box.decode(State.self, forKey: .state)
         reason = try box.decodeIfPresent(String.self, forKey: .reason).map(ServerWords.shown)
         demo = try box.decodeIfPresent(Bool.self, forKey: .demo) ?? false
@@ -127,7 +132,15 @@ struct PhotoResult: Identifiable, Sendable {
     struct Piece: Identifiable, Sendable {
         let batch: String, post: PhotoAnswer.Post
         var id: String { "\(batch) \(post.key)" }
+        var fate: Fate {
+            let states = post.channels.map(\.state)
+            return states.contains(.scheduled) ? .scheduled : post.isRefused ? .refused : states.contains(.failed) ? .failed
+                : states.contains(.sent) ? .sent : states.contains(.draft) ? .draft : .other
+        }
     }
+    /// What became of a post. One that is still to go out somewhere is
+    /// scheduled, and one that failed somewhere needs a look.
+    enum Fate: CaseIterable, Sendable { case scheduled, sent, failed, refused, draft, other }
 
     /// The first one leads.
     let answers: [PhotoAnswer]
@@ -140,6 +153,7 @@ struct PhotoResult: Identifiable, Sendable {
     var needsYou: [Piece] { pieces.filter { $0.post.held != nil } }
     /// On their way, or out already.
     var planned: [Piece] { pieces.filter { $0.post.held == nil && $0.post.channels.contains { $0.state != .removed } } }
+    func count(_ fate: Fate) -> Int { planned.count { $0.fate == fate } }
     /// Answers of the owner that are being written.
     var writing: Int { answers.dropFirst().count { $0.state == .writing } }
     var failures: [PhotoAnswer] { answers.dropFirst().filter { $0.state == .failed } }
@@ -154,6 +168,16 @@ extension PhotoAnswer.Post {
     /// The calendar refused it for a channel. One that failed later is in the
     /// calendar, and is tried again there.
     var isRefused: Bool { held == nil && channels.contains(where: \.isRefused) }
+
+    /// All its words, with the channels that say the same together.
+    var wordings: [(channels: [PhotoAnswer.Channel], words: String)] {
+        var all: [(channels: [PhotoAnswer.Channel], words: String)] = []
+        for channel in channels {
+            guard let words = channel.text, !words.isBlank else { continue }
+            if let place = all.firstIndex(where: { $0.words == words }) { all[place].channels.append(channel) } else { all.append(([channel], words)) }
+        }
+        return all
+    }
 }
 
 extension PhotoAnswer.Channel {

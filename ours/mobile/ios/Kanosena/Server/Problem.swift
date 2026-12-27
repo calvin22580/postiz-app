@@ -32,10 +32,18 @@ enum Problem: Error, Equatable, Sendable {
         }
     }
 
+    /// The server said no. Anything else may only have lost its answer.
+    var isRefusal: Bool { if case .refused = self { true } else { false } }
+
+    /// No connection. A server that takes too long is something else.
+    private static let unreachable: Set<URLError.Code> = [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff, .callIsActive, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed]
+
     init(_ error: any Error) {
         if let problem = error as? Problem { self = problem }
-        else if error is URLError { self = .offline }
-        else if error is CocoaError || error is POSIXError { self = .full }
+        else if let error = error as? URLError { self = Self.unreachable.contains(error.code) ? .offline : .unavailable }
+        // the codes from 512 are about writing, those below it about reading
+        else if let error = error as? CocoaError { self = (512..<1024).contains(error.code.rawValue) ? .full : .unreadable }
+        else if let error = error as? POSIXError { self = [.ENOSPC, .EDQUOT, .EROFS].contains(error.code) ? .full : .unreadable }
         else { self = .unavailable }
     }
 }

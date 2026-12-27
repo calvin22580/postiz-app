@@ -4,23 +4,38 @@ import SwiftUI
 /// be right at the edge.
 struct WholePhotos: View {
     let photos: [PostMedia]
+    /// Those that were really shown.
+    var seen: Binding<Set<String>> = .constant([])
     let look: (PostMedia) -> Void
+    @State private var failed: Set<String> = []
+    @State private var tries: [String: Int] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(photos.enumerated()), id: \.element.id) { place, photo in
-                Button { look(photo) } label: {
-                    RemoteImage(url: Site.address(of: photo.path), mode: .fit) { failed in
-                        Rectangle().fill(.line).frame(height: 180).overlay {
-                            if failed { Text("This photo didn’t load.").font(.ui(.footnote)).foregroundStyle(.muted) } else { ProgressView() }
+                if failed.contains(photo.id) {
+                    VStack(spacing: 4) {
+                        Text("Photo \(place + 1) of \(photos.count) didn’t load.").font(.ui(.footnote)).foregroundStyle(.muted)
+                        Button("Try again") {
+                            failed.remove(photo.id)
+                            tries[photo.id, default: 0] += 1
                         }
+                        .buttonStyle(.words)
                     }
-                    .frame(maxHeight: 360).clipShape(.rect(cornerRadius: Look.small))
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: 180).background(.line, in: .rect(cornerRadius: Look.small))
+                } else {
+                    Button { look(photo) } label: {
+                        RemoteImage(url: Site.address(of: photo.path), mode: .fit, done: { came in if came { seen.wrappedValue.insert(photo.id) } else { failed.insert(photo.id) } }) { _ in
+                            Rectangle().fill(.line).frame(height: 180).overlay { ProgressView() }
+                        }
+                        .id(tries[photo.id] ?? 0)
+                        .frame(maxHeight: 360).clipShape(.rect(cornerRadius: Look.small))
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Photo \(place + 1) of \(photos.count)")
+                    .accessibilityHint("Shows it larger")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Photo \(place + 1) of \(photos.count)")
-                .accessibilityHint("Shows it larger")
             }
         }
     }

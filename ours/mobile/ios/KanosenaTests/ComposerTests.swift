@@ -61,7 +61,7 @@ struct ComposerTests {
         let gate = Mutex(false)
         let server = PretendServer { request in
             guard request.url?.path().hasSuffix("upload-simple") == true else { return Answer(status: 200, data: Data("[]".utf8), headers: [:]) }
-            while !gate.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) }
+            while !gate.withLock({ $0 }) { try await Task.sleep(for: .seconds(0.01)) }
             return Answer(status: 201, data: Data(#"{"id":"1","path":"https://example.test/a.jpg"}"#.utf8), headers: [:])
         }
         let (model, store) = await model(server)
@@ -171,7 +171,7 @@ struct ComposerTests {
         let gate = Mutex(false)
         let server = PretendServer { request in
             guard request.httpMethod == "POST", request.url?.path().hasSuffix("/posts") == true else { return Answer(status: 200, data: Data("[]".utf8), headers: [:]) }
-            while !gate.withLock({ $0 }) { Thread.sleep(forTimeInterval: 0.01) }
+            while !gate.withLock({ $0 }) { try await Task.sleep(for: .seconds(0.01)) }
             return Answer(status: 201, data: Data(#"[{"postId":"1","integration":"a"}]"#.utf8), headers: [:])
         }
         func saves() -> Int { server.asked.withLock { $0.count { $0.httpMethod == "POST" && $0.url?.path().hasSuffix("/posts") == true } } }

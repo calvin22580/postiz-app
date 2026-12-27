@@ -39,8 +39,8 @@ struct DraftStore: Sendable {
 
     func remove(_ id: UUID) { line.sync { try? FileManager.default.removeItem(at: folder(id)) } }
 
-    /// Newest first.
-    func all(business: String) -> [Draft] { line.sync { read(business) } }
+    /// Newest first. Those from before we wrote down whose they are, are everyone's.
+    func all(business: String, person: String? = nil) -> [Draft] { line.sync { read(business) }.filter { $0.person == nil || $0.person == person } }
 
     private func read(_ business: String) -> [Draft] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []

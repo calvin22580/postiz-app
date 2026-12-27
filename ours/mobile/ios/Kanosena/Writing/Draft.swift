@@ -8,6 +8,8 @@ struct Draft: Codable, Equatable, Identifiable, Sendable {
     var id = UUID()
     /// The business it was started in. It is never saved into another one.
     let business: String
+    /// Who is writing it: nobody else who signs in on this phone sees it.
+    var person: String?
     var text = ""
     var channels: [String] = []
     var media: [DraftMedia] = []
@@ -92,6 +94,8 @@ struct Attempt: Codable, Equatable, Sendable {
     let kind: SaveKind
     let channels: [String]
     let body: JSONValue
+    /// Channels of the same post that an earlier press had saved already.
+    var saved: [String]?
 }
 
 extension Draft {

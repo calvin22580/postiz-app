@@ -6,14 +6,14 @@ import Testing
 /// Answers instead of the server, and remembers what was asked.
 final class PretendServer: Carrier {
     let asked = Mutex<[URLRequest]>([])
-    let answer: @Sendable (URLRequest) throws -> Answer
-    init(_ answer: @escaping @Sendable (URLRequest) throws -> Answer) { self.answer = answer }
+    let answer: @Sendable (URLRequest) async throws -> Answer
+    init(_ answer: @escaping @Sendable (URLRequest) async throws -> Answer) { self.answer = answer }
     convenience init(_ status: Int, _ body: String = "", _ headers: [String: String] = [:]) {
         self.init { _ in Answer(status: status, data: Data(body.utf8), headers: headers) }
     }
     func carry(_ request: URLRequest) async throws -> Answer {
         asked.withLock { $0.append(request) }
-        return try answer(request)
+        return try await answer(request)
     }
     func upload(_ body: URL, with request: URLRequest, progress: @escaping @Sendable (Double) -> Void) async throws -> Answer {
         var request = request

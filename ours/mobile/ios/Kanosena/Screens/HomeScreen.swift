@@ -112,7 +112,7 @@ struct HomeScreen: View {
 
     /// What is still only on this phone.
     @ViewBuilder private var kept: some View {
-        let drafts = model.drafts.all(business: model.business?.id ?? "")
+        let drafts = model.myDrafts
         if model.writing == nil, !drafts.isEmpty {
             VStack(spacing: Look.gap) {
                 ForEach(drafts) { draft in

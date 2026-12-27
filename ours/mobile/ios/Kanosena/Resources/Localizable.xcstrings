@@ -89,7 +89,10 @@
     "%@, draft" : {},
     "%@, nothing scheduled yet." : {},
     "%@, waiting for your yes" : {},
+    "%lld are back in drafts" : {},
+    "%lld couldn’t be scheduled" : {},
     "%lld days" : {},
+    "%lld didn’t go out" : {},
     "%lld left for %@" : {
       "localizations" : {
         "en-GB" : {
@@ -172,9 +175,14 @@
       }
     },
     "%lld posts, one or more didn’t go out" : {},
+    "%lld to look at in the calendar" : {},
+    "%lld went out" : {},
     "+%lld" : {},
     "1 click" : {},
     "1 comment" : {},
+    "1 couldn’t be scheduled" : {},
+    "1 didn’t go out" : {},
+    "1 is back in drafts" : {},
     "1 like" : {},
     "1 needs you" : {},
     "1 photo" : {},
@@ -184,7 +192,9 @@
     "1 post is scheduled" : {},
     "1 post is still on your calendar. Press the button to try again." : {},
     "1 share" : {},
+    "1 to look at in the calendar" : {},
     "1 view" : {},
+    "1 went out" : {},
     "A channel you chose isn’t connected any more, so it’s no longer on this post." : {},
     "A draft for %@. It won’t go out until you schedule it." : {},
     "A few words about it" : {},
@@ -385,6 +395,7 @@
     "It will go out at the new time." : {},
     "It won’t go out on %@." : {},
     "It won’t go out, and it’s removed from your drafts." : {},
+    "It’s saved for %@, but not for the rest." : {},
     "It’s time for an update" : {},
     "Its posts never leave Kanosena" : {},
     "Its posts never leave Kanosena, so nobody sees them." : {},
@@ -454,6 +465,7 @@
     "Nothing is scheduled yet." : {},
     "Nothing is waiting for your yes." : {},
     "Nothing left to schedule" : {},
+    "Nothing more is scheduled" : {},
     "Nothing new" : {},
     "Nothing planned" : {},
     "Nothing to show yet" : {},
@@ -465,17 +477,20 @@
     "Now" : {},
     "Numbers show up a day or two after a post goes out." : {},
     "Offline. Last updated %@." : {},
+    "OK" : {},
     "On %@" : {},
     "On %@, a video goes on its own, without other photos or videos." : {},
     "On its way" : {},
     "On Kanosena" : {},
     "Once a post has gone out, you’ll see here how many people saw it, liked it and commented." : {},
+    "One of your photos isn’t on this phone any more. Press the button to go on without it." : {},
     "One photo is taking a while to reach this phone." : {},
     "Only on this phone" : {},
     "Only the first %lld are used." : {},
     "Open it in the calendar" : {},
     "Open it to try again. It can’t be posted twice." : {},
     "Open Kanosena" : {},
+    "Open Kanosena to see why." : {},
     "Open settings" : {},
     "Open the App Store" : {},
     "Open the Kanosena app and sign in. Then share your photos again." : {},
@@ -494,6 +509,16 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Photo %1$lld of %2$lld"
+          }
+        }
+      }
+    },
+    "Photo %lld of %lld didn’t load." : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Photo %1$lld of %2$lld didn’t load."
           }
         }
       }
@@ -585,6 +610,7 @@
     "Sorted by: %@" : {},
     "Source code" : {},
     "Stop, and schedule nothing" : {},
+    "Stopping…" : {},
     "Switched off" : {},
     "Take out photo %lld of %lld" : {
       "localizations" : {
@@ -606,6 +632,7 @@
     "That one isn’t waiting any more, so nothing new was made." : {},
     "That time has passed. Choose a later one." : {},
     "That took too long. Please sign in again." : {},
+    "The %lld photos you chose weren’t kept, because Kanosena was closed too soon. Choose them again." : {},
     "The channel over time" : {},
     "The first goes out %@." : {},
     "The newer version can only be opened on the website." : {},
@@ -613,7 +640,9 @@
     "The next one" : {},
     "The one before" : {},
     "The phone app isn’t switched on yet" : {},
+    "The photo you chose wasn’t kept, because Kanosena was closed too soon. Choose it again." : {},
     "The post itself stays as it was." : {},
+    "The post keeps waiting for you." : {},
     "The post you haven’t finished stays on this phone until you sign in again." : {},
     "The rest are off your calendar." : {},
     "Then, as a reply" : {},
@@ -621,6 +650,7 @@
     "There’s no connection right now. Your photos are safe on this phone, and go by themselves when Kanosena is open and there’s a signal." : {},
     "These photos couldn’t be sent. Press the button to start again." : {},
     "These photos couldn’t be sent. They’re still on this phone." : {},
+    "These photos were for a business you no longer have access to, so nothing was made. You can use them for this one instead." : {},
     "They’re turned off for Kanosena in your phone’s settings." : {},
     "this channel" : {},
     "This channel needs connecting again on the website first." : {},
@@ -726,6 +756,7 @@
     "yesterday at %@" : {},
     "Yesterday, %@" : {},
     "You can do everything on the website in the meantime." : {},
+    "You can schedule it once you’ve seen its photos." : {},
     "You can write a post in the Kanosena app in the meantime." : {},
     "You no longer have access to this business." : {},
     "You’ll hear when a post goes out, and straight away if one doesn’t." : {},
@@ -733,6 +764,7 @@
     "You’re offline, so nothing was sent. Your post is safe on this phone." : {},
     "You’re offline. Check your connection, then try again." : {},
     "You’ve been signed out. Sign in again to carry on." : {},
+    "Your answer was for a business you no longer have access to, so nothing was made." : {},
     "Your last photos" : {},
     "Your photos and videos are still uploading." : {},
     "Your photos didn’t turn into posts" : {},

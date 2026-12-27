@@ -33,13 +33,12 @@ final class Pictures {
             maker.appliesPreferredTrackTransform = true
             maker.maximumSize = CGSize(width: size, height: size)
             image = UIImage(cgImage: try await maker.image(at: .zero).image)
+        } else if url.isFileURL {
+            guard let small = await Self.small(url, size) else { throw Problem.unreadable }
+            image = small
         } else {
-            let data: Data
-            if url.isFileURL { data = try Data(contentsOf: url) } else {
-                let (found, response) = try await session.data(from: url)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Problem.unavailable }
-                data = found
-            }
+            let (data, response) = try await session.data(from: url)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Problem.unavailable }
             guard let small = await Self.small(data, size) else { throw Problem.unreadable }
             image = small
         }
@@ -47,10 +46,18 @@ final class Pictures {
         return image
     }
 
-    private nonisolated static func small(_ data: Data, _ size: CGFloat) async -> UIImage? {
+    /// Straight from the file, so that the whole of it is never in memory.
+    @concurrent private nonisolated static func small(_ file: URL, _ size: CGFloat) async -> UIImage? {
+        CGImageSourceCreateWithURL(file as CFURL, nil).flatMap { small($0, size) }
+    }
+
+    @concurrent private nonisolated static func small(_ data: Data, _ size: CGFloat) async -> UIImage? {
+        CGImageSourceCreateWithData(data as CFData, nil).flatMap { small($0, size) }
+    }
+
+    private nonisolated static func small(_ source: CGImageSource, _ size: CGFloat) -> UIImage? {
         let options = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: size] as CFDictionary
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options) else { return nil }
-        return UIImage(cgImage: image)
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options).map { UIImage(cgImage: $0) }
     }
 }
 
@@ -58,6 +65,8 @@ struct RemoteImage<Missing: View>: View {
     let url: URL?
     var size: CGFloat = 1200
     var mode: ContentMode = .fill
+    /// Whether it came, once that is known.
+    var done: (Bool) -> Void = { _ in }
     @ViewBuilder let missing: (_ failed: Bool) -> Missing
     /// Never a picture from the address before.
     @State private var got: (url: URL, image: UIImage?)?
@@ -71,7 +80,9 @@ struct RemoteImage<Missing: View>: View {
         .task(id: url) {
             guard let url else { return }
             let image = try? await Pictures.shared.load(url, size: size)
-            if !Task.isCancelled { got = (url, image) }
+            if Task.isCancelled { return }
+            got = (url, image)
+            done(image != nil)
         }
     }
 

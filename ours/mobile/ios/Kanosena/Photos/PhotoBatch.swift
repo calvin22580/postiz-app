@@ -30,7 +30,9 @@ struct PhotoBatch: Codable, Identifiable, Equatable, Sendable {
 
     var id = UUID()
     let person: String
-    let business: String
+    /// Empty when it was for a business that isn't theirs any more: the next
+    /// one they open can have the photos.
+    var business: String
     var photos: [Photo] = []
     var note = ""
     var about: String?
@@ -38,6 +40,8 @@ struct PhotoBatch: Codable, Identifiable, Equatable, Sendable {
     var everyDays: Int?
     var askPeople: Bool?
     var replaces: Place?
+    /// Where the batch it answers a question of went.
+    var usual: [String]?
     /// What the owner was asked, when this is for a post that was held back.
     var question: String?
     var press: Press?
@@ -46,7 +50,12 @@ struct PhotoBatch: Codable, Identifiable, Equatable, Sendable {
     /// The server has it. What is left here is only for trying again.
     var landed = false
     var made = Date.now
+    /// Made in the share sheet, which may still be copying them.
+    var isShared: Bool?
 
+    /// The owner chose something else than the usual, or than the first batch's.
+    var isChanged: Bool { channels != nil || everyDays != nil || askPeople != nil }
+    var isTyped: Bool { !note.isBlank || about?.isBlank == false }
     var isReady: Bool { !photos.isEmpty && photos.allSatisfy { $0.file != nil || $0.uploaded != nil } }
     var readied: Int { photos.count { $0.file != nil || $0.uploaded != nil } }
     var sent: Int { photos.count { $0.uploaded != nil } }
@@ -71,6 +80,7 @@ struct PhotoStore: Sendable {
     }
 
     func drop(_ name: String, of id: UUID) { try? FileManager.default.removeItem(at: file(name, of: id)) }
+    func has(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: file("batch.json", of: id).path(percentEncoded: false)) }
     func remove(_ id: UUID) { try? FileManager.default.removeItem(at: folder(id)) }
 
     /// As the app or the share sheet wrote it last.
@@ -126,8 +136,6 @@ struct PhotoStore: Sendable {
 struct Owner: Codable, Equatable, Sendable {
     let person: String
     let business: Business
-    /// This person has more than one business, so it matters which one this is.
-    var hasOthers = false
     /// The kinds of channel whose posts never leave Kanosena.
     var practice: [String] = []
     /// What each kind of channel is called.
