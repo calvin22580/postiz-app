@@ -19,6 +19,7 @@ Four tabs and one button: **Home**, **Calendar**, **Write** (the large button in
 
 1. **Sign in.** Logo, "Welcome back", email, password (with the system's password filling and a show button), Sign in. Underneath: "Use the account you made on kanosena.com." and "Forgotten your password?", which opens the website. The server's own words show for a wrong password.
 2. **Home.** In this order, each part only when it has something:
+   - *Turn your photos into posts*, right under the greeting, only when the server has it switched on. Under it, how the last photos are getting on.
    - *Needs attention*: posts that didn't go out (reason in plain words, Fix), channels that need connecting again (opens the website).
    - *Waiting for your yes*: drafts from an AI assistant, with the first ones shown, and how many written posts wait on the website. Approve is never offered without the whole text and picture on screen.
    - *Next to go out*: the next three, "Goes out today at 12:30".
@@ -32,10 +33,11 @@ Four tabs and one button: **Home**, **Calendar**, **Write** (the large button in
 7. **Approve.** One waiting post at a time, whole text and picture, channel and time. Approve and Edit side by side, Not this one underneath. Approve says what happens next: "It goes out Tue 29 Dec at 09:00".
 8. **Results.** What did well, in words first ("Your Friday photo reached the most people"), only from numbers the server gave. Then each channel's numbers for 7, 30 or 90 days. Sandbox results are labelled as made up. "Nothing to show yet" says when there will be.
 9. **Account.** Business switcher, channels and their state, notifications (went out, didn't go out, other news; asked for after the first scheduled post, never at launch), appearance (as the phone, light, dark), help, privacy, terms, "Source code", "Delete my account" (opens the website), Sign out.
+10. **Photos into posts.** Choose photos (or share them from the gallery), add a word or none, press "Create and schedule". The server looks at the photos, writes the posts and schedules them from the next free day. The result shows each one with its day, says "Written by AI", and asks about the ones it isn't sure of, with their photos whole. "Undo all" takes everything back. How the server does it: `ours/docs/photo-posts.md` (on its own branch until that is merged).
 
 Each screen has four states: loading (grey shapes in the layout, not a spinner on white), empty (one sentence and one thing to do), problem (what happened, Try again, and the last loaded content kept on screen), and content.
 
-Offline: the last loaded calendar and queue can still be read, with "Offline. Last updated 14:05". Writing works. Saving waits for the owner to press again: nothing is ever sent later by surprise.
+Offline: the last loaded calendar and queue can still be read, with "Offline. Last updated 14:05". Writing works. Saving waits for the owner to press again: nothing is ever sent later by surprise. The one exception is "Create and schedule", because a job site often has no signal: what was on the screen is written down with its own id when the owner presses it, and goes by itself within a day. The server makes one set of posts for one id, however often it hears it. After a day the app asks again instead.
 
 ## Look
 

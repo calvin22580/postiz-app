@@ -114,19 +114,25 @@ struct PhotoSheet: View {
 
     private func choices(_ batch: PhotoBatch) -> some View {
         let chosen = desk.channels(of: batch), channels = desk.setup?.channels.filter { chosen.contains($0.id) } ?? []
+        let isAsBefore = batch.replaces != nil && batch.channels == nil && batch.everyDays == nil && batch.askPeople == nil
         return VStack(alignment: .leading, spacing: 12) {
-            if channels.isEmpty {
-                Text(desk.setup?.channels.contains { $0.why == nil } == true ? "Choose at least one channel." : "None of your channels can be used for this yet.").font(.ui(.callout, .semibold))
-            } else {
-                HStack(spacing: 6) { ForEach(channels.prefix(6)) { KindMark(kind: $0.identifier, name: $0.name, size: 28) } }
-                    .accessibilityElement().accessibilityLabel(channels.map { desk.owner?.names[$0.identifier] ?? $0.name }.formatted(.list(type: .and).locale(When.locale)))
-            }
-            HStack {
-                Text(PhotoWords.often(desk.everyDays(of: batch))).font(.ui(.callout))
-                Spacer(minLength: 8)
+            if isAsBefore {
+                Text("It goes where your other posts from these photos go.").font(.ui(.callout))
                 Button("Change") { changing = true }.buttonStyle(.words).accessibilityHint("Changes the channels and how often")
+            } else {
+                if channels.isEmpty {
+                    Text(desk.setup?.channels.contains { $0.why == nil } == true ? "Choose at least one channel." : "None of your channels can be used for this yet.").font(.ui(.callout, .semibold))
+                } else {
+                    HStack(spacing: 6) { ForEach(channels.prefix(6)) { KindMark(kind: $0.identifier, name: $0.name, size: 28) } }
+                        .accessibilityElement().accessibilityLabel(channels.map { desk.owner?.names[$0.identifier] ?? $0.name }.formatted(.list(type: .and).locale(When.locale)))
+                }
+                HStack {
+                    Text(PhotoWords.often(desk.everyDays(of: batch))).font(.ui(.callout))
+                    Spacer(minLength: 8)
+                    Button("Change") { changing = true }.buttonStyle(.words).accessibilityHint("Changes the channels and how often")
+                }
+                if channels.contains(where: { desk.owner?.practice.contains($0.identifier) == true }) { PracticeLabel() }
             }
-            if channels.contains(where: { desk.owner?.practice.contains($0.identifier) == true }) { PracticeLabel() }
         }
         .card()
     }
@@ -323,6 +329,7 @@ enum PhotoWords {
     static func scheduled(_ count: Int) -> String { count == 1 ? String(localized: "1 post is scheduled") : String(localized: "\(count) posts are scheduled") }
     static func needYou(_ count: Int) -> String { count == 1 ? String(localized: "1 needs you") : String(localized: "\(count) need you") }
     static func gone(_ count: Int) -> String { count == 1 ? String(localized: "1 post had already gone out.") : String(localized: "\(count) posts had already gone out.") }
+    static func still(_ count: Int) -> String { count == 1 ? String(localized: "1 post is still on your calendar. Press the button to try again.") : String(localized: "\(count) posts are still on your calendar. Press the button to try again.") }
     static func outcome(_ batch: PhotoSetup.Batch) -> String {
         switch batch.state {
         case .writing: return String(localized: "Writing the posts")

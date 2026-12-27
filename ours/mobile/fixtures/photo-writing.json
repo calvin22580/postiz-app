@@ -1,12 +1,14 @@
 {
-  "id": "a23516d0-9b1e-4634-aafd-df2d8adb2d04",
+  "id": "d1cc23cf-693b-4e1e-a95f-9ee43f8833ac",
   "organizationId": "abe3f787-03e9-4ae1-ba22-38f6d5e89ba3",
   "state": "writing",
   "reason": null,
   "demo": false,
   "photos": 5,
-  "startedAt": "2026-12-27T13:00:44.064Z",
+  "startedAt": "2026-12-27T13:42:16.460Z",
   "finishedAt": null,
   "first": null,
-  "posts": []
+  "posts": [],
+  "replaces": null,
+  "again": []
 }

@@ -32,11 +32,14 @@ struct PhotoCards: View {
             ForEach(desk.unsent) { batch in
                 card(.phone(batch.id), title: title(batch), text: text(batch), symbol: batch.press == nil ? "photo.stack" : "arrow.up.circle")
             }
-            ForEach(desk.writing) { answer in
-                card(.server(answer.id), title: String(localized: "Writing your posts"), text: String(localized: "From \(PhotoWords.photos(answer.photos)). You’ll find them here when they’re ready."), symbol: "pencil.and.scribble")
+            ForEach(desk.stuck) { result in
+                card(.server(result.id), title: String(localized: "Not all undone yet"), text: PhotoWords.still(result.still), symbol: "exclamationmark.circle")
             }
-            ForEach(desk.news.compactMap { desk.answers[$0] }) { answer in
-                card(.server(answer.id), title: title(answer), text: text(answer), symbol: answer.state == .failed ? "exclamationmark.circle" : "checkmark.circle")
+            ForEach(desk.writing) { answer in
+                card(.server(desk.root(of: answer.id)), title: String(localized: "Writing your posts"), text: String(localized: "From \(PhotoWords.photos(answer.photos)). You’ll find them here when they’re ready."), symbol: "pencil.and.scribble")
+            }
+            ForEach(desk.news.compactMap(desk.result)) { result in
+                card(.server(result.id), title: title(result), text: text(result), symbol: result.state == .failed ? "exclamationmark.circle" : "checkmark.circle")
             }
         }
     }
@@ -71,14 +74,15 @@ struct PhotoCards: View {
         return model.photos.resumed.contains(batch.id) ? String(localized: "Carrying on now: \(PhotoWords.sent(batch)).") : PhotoWords.sent(batch)
     }
 
-    private func title(_ answer: PhotoAnswer) -> String {
-        if answer.state == .failed { return String(localized: "Your photos didn’t turn into posts") }
-        return answer.planned.isEmpty ? PhotoWords.needYou(answer.needsYou.count) : PhotoWords.scheduled(answer.planned.count)
+    private func title(_ result: PhotoResult) -> String {
+        if result.state == .failed { return String(localized: "Your photos didn’t turn into posts") }
+        return result.planned.isEmpty ? PhotoWords.needYou(result.needsYou.count) : PhotoWords.scheduled(result.planned.count)
     }
 
-    private func text(_ answer: PhotoAnswer) -> String {
-        if answer.state == .failed { return answer.reason ?? String(localized: "Nothing was scheduled.") }
-        if !answer.planned.isEmpty, !answer.needsYou.isEmpty { return PhotoWords.needYou(answer.needsYou.count) }
-        return answer.first.map { String(localized: "The first goes out \(When().near($0)).") } ?? String(localized: "Tap to look at them.")
+    private func text(_ result: PhotoResult) -> String {
+        if let remark = model.photos.remarks[result.id] { return remark }
+        if result.state == .failed { return result.first.reason ?? String(localized: "Nothing was scheduled.") }
+        if !result.planned.isEmpty, !result.needsYou.isEmpty { return PhotoWords.needYou(result.needsYou.count) }
+        return result.firstDate.map { String(localized: "The first goes out \(When().near($0)).") } ?? String(localized: "Tap to look at them.")
     }
 }

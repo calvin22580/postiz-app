@@ -95,6 +95,76 @@ final class Walk: XCTestCase {
 
     /// Needs a server where ours/photo-posts is on.
     private func photos(_ look: String, _ arguments: [String]) throws {
+        try choosePhotos(look, arguments)
+        let button = app.buttons["Create and schedule"]
+        XCTAssert(find(app.buttons["Change"]))
+        app.buttons["Change"].tap()
+        XCTAssert(app.navigationBars["Change"].waitForExistence(timeout: 5))
+        picture("photos-change", look)
+        app.navigationBars["Change"].buttons["Done"].tap()
+        button.tap()
+        // only on a slow connection is there time to see it
+        if app.staticTexts["Sending your photos"].waitForExistence(timeout: 1) { picture("photos-sending", look) }
+        XCTAssert(app.staticTexts["Writing your posts"].waitForExistence(timeout: 60))
+        picture("photos-writing", look)
+        app.buttons["Done"].tap()
+        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS '4 posts are scheduled'")).firstMatch
+        XCTAssert(card.waitForExistence(timeout: 60))
+        picture("photos-ready", look)
+        XCTAssert(find(card))
+        card.tap()
+        XCTAssert(app.staticTexts["4 posts are scheduled"].waitForExistence(timeout: 10))
+        picture("photos-result", look)
+        XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Written by AI'")).firstMatch.exists)
+        app.buttons["Read it in full"].firstMatch.tap()
+        picture("photos-full", look)
+        XCTAssert(find(app.buttons["Add a few words"].firstMatch))
+        picture("photos-needs", look)
+        // the whole photo, and larger with a tap
+        let whole = app.buttons["Photo 1 of 1"].firstMatch
+        XCTAssert(find(whole))
+        whole.tap()
+        XCTAssert(app.images["Photo"].firstMatch.waitForExistence(timeout: 5) || app.otherElements["Photo"].firstMatch.exists)
+        picture("photos-whole", look)
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssert(find(app.buttons["Add a few words"].firstMatch))
+
+        // the held one again, with a few words
+        app.buttons["Add a few words"].firstMatch.tap()
+        XCTAssert(button.waitForExistence(timeout: 15))
+        XCTAssertFalse(button.isEnabled)
+        let words = app.textFields["A few words about it"].exists ? app.textFields["A few words about it"] : app.textViews["A few words about it"]
+        XCTAssert(find(words))
+        words.tap()
+        words.typeText("New stopcock under the sink")
+        app.buttons["Hide the keyboard"].tap()
+        picture("photos-words", look)
+        button.tap()
+        // back in the first result: being written, and then counted with the others
+        XCTAssert(app.staticTexts["5 posts are scheduled"].waitForExistence(timeout: 60))
+        picture("photos-five", look)
+        app.buttons["Done"].tap()
+
+        // and all of it undone, from the list of the last ones
+        for _ in 0..<4 { app.swipeDown() }
+        XCTAssert(find(app.buttons["Your last photos"]))
+        app.buttons["Your last photos"].tap()
+        XCTAssert(app.navigationBars["Your last photos"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label MATCHES '[0-9]+ photos?,.*'")).count, 1, "one line for all of it")
+        picture("photos-past", look)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '5 photos'")).firstMatch.tap()
+        XCTAssert(find(app.buttons["Undo all"]))
+        app.buttons["Undo all"].tap()
+        picture("photos-undo", look)
+        app.buttons["Yes, undo all"].tap()
+        XCTAssert(app.staticTexts["Undone"].waitForExistence(timeout: 15))
+        picture("photos-undone", look)
+        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["Done"].tap()
+    }
+
+    /// Five photos on the sheet, as the plumber.
+    private func choosePhotos(_ look: String, _ arguments: [String]) throws {
         open(arguments)
         be("Harbour Plumbing (example)", "plumber@example.test")
         XCTAssert(find(app.buttons["Choose photos"]))
@@ -118,59 +188,20 @@ final class Walk: XCTestCase {
         XCTAssert(button.waitForExistence(timeout: 30))
         XCTAssert(app.navigationBars["5 photos"].exists)
         picture("photos-sheet", look)
-        XCTAssert(find(app.buttons["Change"]))
-        app.buttons["Change"].tap()
-        XCTAssert(app.navigationBars["Change"].waitForExistence(timeout: 5))
-        picture("photos-change", look)
-        app.navigationBars["Change"].buttons["Done"].tap()
-        button.tap()
-        // only on a slow connection is there time to see it
-        if app.staticTexts["Sending your photos"].waitForExistence(timeout: 1) { picture("photos-sending", look) }
-        XCTAssert(app.staticTexts["Writing your posts"].waitForExistence(timeout: 60))
-        picture("photos-writing", look)
-        app.buttons["Done"].tap()
-        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS '4 posts are scheduled'")).firstMatch
-        XCTAssert(card.waitForExistence(timeout: 60))
-        picture("photos-ready", look)
-        XCTAssert(find(card))
-        card.tap()
-        XCTAssert(app.staticTexts["4 posts are scheduled"].waitForExistence(timeout: 10))
-        picture("photos-result", look)
-        app.buttons["Read it in full"].firstMatch.tap()
-        picture("photos-full", look)
-        XCTAssert(find(app.buttons["Add a few words"].firstMatch))
-        picture("photos-needs", look)
+    }
 
-        // the held one again, with a few words
-        app.buttons["Add a few words"].firstMatch.tap()
-        XCTAssert(button.waitForExistence(timeout: 15))
-        XCTAssertFalse(button.isEnabled)
-        let words = app.textFields["A few words about it"].exists ? app.textFields["A few words about it"] : app.textViews["A few words about it"]
-        XCTAssert(find(words))
-        words.tap()
-        words.typeText("New stopcock under the sink")
-        app.buttons["Hide the keyboard"].tap()
-        picture("photos-words", look)
-        button.tap()
-        XCTAssert(app.staticTexts["1 post is scheduled"].waitForExistence(timeout: 60))
-        picture("photos-one", look)
-        app.buttons["Done"].tap()
-
-        // and all of it undone, from the list of the last ones
-        for _ in 0..<4 { app.swipeDown() }
-        XCTAssert(find(app.buttons["Your last photos"]))
-        app.buttons["Your last photos"].tap()
-        XCTAssert(app.navigationBars["Your last photos"].waitForExistence(timeout: 5))
-        picture("photos-past", look)
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '5 photos'")).firstMatch.tap()
+    /// The calendar won't let go of one of them (the server has to be told to
+    /// refuse that before this is walked).
+    func testPhotosKept() throws {
+        try choosePhotos("light", ["-appearance", "light"])
+        app.buttons["Create and schedule"].tap()
+        XCTAssert(app.staticTexts["4 posts are scheduled"].waitForExistence(timeout: 90))
         XCTAssert(find(app.buttons["Undo all"]))
         app.buttons["Undo all"].tap()
-        picture("photos-undo", look)
         app.buttons["Yes, undo all"].tap()
-        XCTAssert(app.staticTexts["Undone"].waitForExistence(timeout: 15))
-        picture("photos-undone", look)
-        app.navigationBars.buttons.firstMatch.tap()
-        app.buttons["Done"].tap()
+        XCTAssert(app.staticTexts["Not all undone yet"].waitForExistence(timeout: 15))
+        XCTAssert(app.buttons["Undo all"].isEnabled)
+        picture("photos-kept", "light")
     }
 
     /// "Share" in the Photos app, with the same sheet.

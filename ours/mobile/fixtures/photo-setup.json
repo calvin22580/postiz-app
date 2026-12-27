@@ -7,7 +7,15 @@
   "about": null,
   "channels": [
     {
-      "id": "cmy5uwh1t0001v1part3mectc",
+      "id": "cmy5wdw4v0001v1z0e5feng3k",
+      "name": "Sandbox · Practice",
+      "identifier": "sandbox",
+      "picture": null,
+      "why": null,
+      "chosen": false
+    },
+    {
+      "id": "cmy5wdw530001v12m304v66ri",
       "name": "Harbour Plumbing",
       "identifier": "facebook",
       "picture": null,
@@ -15,34 +23,38 @@
       "chosen": true
     },
     {
-      "id": "cmy5uwh1w0003v1pafo0llvly",
+      "id": "cmy5wdw570003v12mf93tscq4",
       "name": "Harbour Plumbing",
       "identifier": "instagram",
       "picture": null,
       "why": null,
       "chosen": true
-    },
-    {
-      "id": "cmy5uwh1p000fv1bbqxoftx9w",
-      "name": "Sandbox · Practice",
-      "identifier": "sandbox",
-      "picture": null,
-      "why": null,
-      "chosen": false
     }
   ],
   "everyDays": 1,
   "askPeople": true,
   "batches": [
     {
-      "id": "a23516d0-9b1e-4634-aafd-df2d8adb2d04",
+      "id": "84cffa03-bad4-4054-9494-e55939bd2953",
       "state": "done",
-      "startedAt": "2026-12-27T13:00:44.064Z",
-      "finishedAt": "2026-12-27T13:00:47.315Z",
+      "startedAt": "2026-12-27T13:42:20.571Z",
+      "finishedAt": "2026-12-27T13:42:23.710Z",
+      "photos": 1,
+      "posts": 1,
+      "needsYou": 0,
+      "first": "2026-12-31T12:30:00.000Z",
+      "replaces": "d1cc23cf-693b-4e1e-a95f-9ee43f8833ac"
+    },
+    {
+      "id": "d1cc23cf-693b-4e1e-a95f-9ee43f8833ac",
+      "state": "done",
+      "startedAt": "2026-12-27T13:42:16.460Z",
+      "finishedAt": "2026-12-27T13:42:19.807Z",
       "photos": 5,
       "posts": 3,
-      "needsYou": 2,
-      "first": "2026-12-28T12:30:00.000Z"
+      "needsYou": 1,
+      "first": "2026-12-28T12:30:00.000Z",
+      "replaces": null
     }
   ]
 }

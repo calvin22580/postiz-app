@@ -106,15 +106,24 @@ if (plumber) {
       form.append('file', new Blob([jpeg], { type: 'image/jpeg' }), `${file}.jpg`);
       media.push(await call('POST', '/media/upload-simple', form));
     }
-    const batch = `/ours/photo-posts/${randomUUID()}`;
+    const send = async (id, body) => {
+      const writing = await call('POST', '/ours/photo-posts', { id, timezone: 'Europe/London', ...body });
+      let answer;
+      do {
+        await new Promise((done) => setTimeout(done, 1000));
+        answer = await call('GET', `/ours/photo-posts/${id}`);
+      } while (answer.state === 'writing');
+      return { writing, answer };
+    };
+    const id = randomUUID(), batch = `/ours/photo-posts/${id}`;
     const save = (name, data) => writeFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), JSON.stringify(data, null, 2) + '\n');
-    save('photo-writing', await call('POST', '/ours/photo-posts', { id: batch.split('/').pop(), media: media.map(({ id, path }) => ({ id, path })), timezone: 'Europe/London', note: 'face' }));
-    let answer;
-    do {
-      await new Promise((done) => setTimeout(done, 1000));
-      answer = await call('GET', batch);
-    } while (answer.state === 'writing');
+    const { writing, answer } = await send(id, { media: media.map(({ id, path }) => ({ id, path })), note: 'face' });
+    save('photo-writing', writing);
     save('photo-done', answer);
+    // the owner says what the last one is: a batch of its own, shown with the first
+    const asked = answer.posts.find((post) => post.held?.question);
+    save('photo-answer', (await send(randomUUID(), { media: asked.photos, note: 'New stopcock under the sink', replaces: { batch: id, post: asked.key } })).answer);
+    save('photo-again', await call('GET', batch));
     save('photo-setup', await call('GET', '/ours/photo-posts'));
     save('photo-undone', await call('POST', `${batch}/undo`));
     console.log('Saved the photo fixtures.');

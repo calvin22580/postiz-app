@@ -97,6 +97,12 @@ struct API: Sendable {
         return words(json).map(ServerWords.shown)
     }
 
+    /// Only one that was written for people: an error page has none.
+    static func reason(_ answer: Answer) -> String? {
+        guard case .object(let fields)? = try? JSONDecoder().decode(JSONValue.self, from: answer.data), case .string(let words)? = fields["message"], !words.isEmpty else { return nil }
+        return ServerWords.shown(words)
+    }
+
     static func read<Value: Decodable>(_ data: Data) throws -> Value {
         do { return try ServerDate.decoder.decode(Value.self, from: data) } catch { throw Problem.unavailable }
     }

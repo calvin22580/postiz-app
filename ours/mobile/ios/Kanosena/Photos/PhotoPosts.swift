@@ -13,7 +13,10 @@ struct PhotoSetup: Decodable, Sendable {
         let id: String
         let state: PhotoAnswer.State
         let startedAt: Date?, finishedAt: Date?
-        let photos: Int?, posts: Int?, needsYou: Int?
+        let photos: Int?
+        var posts: Int?, needsYou: Int?
+        /// The batch this one answers a question of.
+        var replaces: String?
     }
 
     struct About: Decodable, Sendable { let question: String, max: Int }
@@ -90,11 +93,16 @@ struct PhotoAnswer: Decodable, Identifiable, Sendable {
     let demo: Bool
     let photos: Int
     let first: Date?
-    let posts: [Post]
-    /// How many had gone out before it was undone.
-    let gone: Int?
+    var posts: [Post]
+    /// The batches made of the owner's answers to this one's questions.
+    var again: [String]
+    /// The one this is such an answer to.
+    let replaces: String?
+    /// How many had gone out before it was undone, and how many wouldn't come
+    /// off the calendar. Those of the answers are in it.
+    let gone: Int?, still: Int?
 
-    enum CodingKeys: String, CodingKey { case id, state, reason, demo, photos, first, posts, gone }
+    enum CodingKeys: String, CodingKey { case id, state, reason, demo, photos, first, posts, again, replaces, gone, still }
 
     init(from decoder: any Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
@@ -105,17 +113,41 @@ struct PhotoAnswer: Decodable, Identifiable, Sendable {
         photos = try box.decodeIfPresent(Int.self, forKey: .photos) ?? 0
         first = try box.decodeIfPresent(Date.self, forKey: .first)
         posts = try box.decodeIfPresent([Post].self, forKey: .posts) ?? []
+        again = try box.decodeIfPresent([String].self, forKey: .again) ?? []
+        replaces = try box.decodeIfPresent(String.self, forKey: .replaces)
         gone = try box.decodeIfPresent(Int.self, forKey: .gone)
+        still = try box.decodeIfPresent(Int.self, forKey: .still)
     }
 }
 
-extension PhotoAnswer {
+/// A batch with the ones made of the owner's answers to its questions: for
+/// them it is one result.
+struct PhotoResult: Identifiable, Sendable {
+    /// One post, and the batch it is asked about under.
+    struct Piece: Identifiable, Sendable {
+        let batch: String, post: PhotoAnswer.Post
+        var id: String { "\(batch) \(post.key)" }
+    }
+
+    /// The first one leads.
+    let answers: [PhotoAnswer]
+    var first: PhotoAnswer { answers[0] }
+    var id: String { first.id }
+    var state: PhotoAnswer.State { first.state }
+
+    private var pieces: [Piece] { answers.filter { $0.state == .done }.flatMap { answer in answer.posts.map { Piece(batch: answer.id, post: $0) } } }
     /// Waiting for the owner.
-    var needsYou: [Post] { posts.filter { $0.held != nil } }
+    var needsYou: [Piece] { pieces.filter { $0.post.held != nil } }
     /// On their way, or out already.
-    var planned: [Post] { posts.filter { $0.held == nil && $0.channels.contains { $0.state != .removed } } }
-    var goneOut: Int { posts.count { $0.channels.contains { $0.state == .sent } } }
-    var canUndo: Bool { state == .done && posts.contains { $0.channels.contains { $0.state == .scheduled } } }
+    var planned: [Piece] { pieces.filter { $0.post.held == nil && $0.post.channels.contains { $0.state != .removed } } }
+    /// Answers of the owner that are being written.
+    var writing: Int { answers.dropFirst().count { $0.state == .writing } }
+    var failures: [PhotoAnswer] { answers.dropFirst().filter { $0.state == .failed } }
+    var goneOut: Int { pieces.count { $0.post.channels.contains { $0.state == .sent } } }
+    var canUndo: Bool { state == .done && (writing > 0 || pieces.contains { $0.post.channels.contains { $0.state == .scheduled } }) }
+    /// Undone, and yet these are still to go out.
+    var still: Int { state == .undone ? first.still ?? 0 : 0 }
+    var firstDate: Date? { answers.compactMap(\.first).min() }
 }
 
 extension PhotoAnswer.Post {
@@ -132,6 +164,7 @@ extension API {
     private struct Send: Encodable {
         struct Media: Encodable { let id: String, path: String }
         let id: String, media: [Media], note: String?, about: String?, timezone: String
+        /// Those of the first batch when it is an answer and they are left out.
         let channels: [String]?, everyDays: Int?, askPeople: Bool?
         let replaces: PhotoBatch.Place?
     }

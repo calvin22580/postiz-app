@@ -1,0 +1,49 @@
+{
+  "id": "84cffa03-bad4-4054-9494-e55939bd2953",
+  "organizationId": "abe3f787-03e9-4ae1-ba22-38f6d5e89ba3",
+  "state": "done",
+  "reason": null,
+  "demo": false,
+  "photos": 1,
+  "startedAt": "2026-12-27T13:42:20.571Z",
+  "finishedAt": "2026-12-27T13:42:23.710Z",
+  "first": "2026-12-31T12:30:00.000Z",
+  "posts": [
+    {
+      "key": "p1",
+      "photos": [
+        {
+          "id": "11bfba41-056c-47d8-af7c-784f537ef03e",
+          "path": "http://localhost:3101/uploads/2026/12/27/f79f26384d1d591042405015cfdcecaf5.jpg"
+        }
+      ],
+      "channels": [
+        {
+          "id": "cmy5wdw530001v12m304v66ri",
+          "name": "Harbour Plumbing",
+          "identifier": "facebook",
+          "postId": "cmy5we1tb0008v1z05ckgflqq",
+          "group": "fd52362a-59c1-44fe-8c4f-1e65057841af",
+          "date": "2026-12-31T12:30:00.000Z",
+          "state": "scheduled",
+          "problem": null,
+          "text": "New stopcock in under the sink, with a handle you can turn without a spanner."
+        },
+        {
+          "id": "cmy5wdw570003v12mf93tscq4",
+          "name": "Harbour Plumbing",
+          "identifier": "instagram",
+          "postId": "cmy5we1ud0009v1z0acvm2bz6",
+          "group": "eb291dba-49e2-4c1e-a981-df81ab4133f6",
+          "date": "2026-12-31T18:30:00.000Z",
+          "state": "scheduled",
+          "problem": null,
+          "text": "New stopcock in under the sink, with a handle you can turn without a spanner."
+        }
+      ],
+      "held": null
+    }
+  ],
+  "replaces": "d1cc23cf-693b-4e1e-a95f-9ee43f8833ac",
+  "again": []
+}

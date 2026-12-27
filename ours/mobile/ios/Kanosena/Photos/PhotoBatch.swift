@@ -21,9 +21,9 @@ struct PhotoBatch: Codable, Identifiable, Equatable, Sendable {
         let at: Date
         let zone: String
         let about: String?
-        let channels: [String]
-        let everyDays: Int
-        let askPeople: Bool
+        let channels: [String]?
+        let everyDays: Int?
+        let askPeople: Bool?
         /// It may have arrived: ask before sending it again.
         var tried = false
     }
@@ -126,9 +126,9 @@ struct PhotoStore: Sendable {
 struct Owner: Codable, Equatable, Sendable {
     let person: String
     let business: Business
-    /// The kinds of channel whose posts never leave Kanosena.
     /// This person has more than one business, so it matters which one this is.
     var hasOthers = false
+    /// The kinds of channel whose posts never leave Kanosena.
     var practice: [String] = []
     /// What each kind of channel is called.
     var names: [String: String] = [:]
