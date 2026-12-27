@@ -14,6 +14,11 @@ struct PhotoScreen: View {
     /// What the server calls it, once it has it.
     @State private var sent: String?
 
+    init(page: PhotoPage) {
+        self.page = page
+        if case .server(let id) = page { _sent = State(initialValue: id) }
+    }
+
     var body: some View {
         let desk = model.photos
         Group {
@@ -29,8 +34,7 @@ struct PhotoScreen: View {
         }
         .toolbar { if sent != nil || isPressed { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { if case .server(let id) = page { sent = id } else { move() } }
-        .onChange(of: landed) { move() }
+        .onChange(of: landed, initial: true) { move() }
         .task(id: sent) { if let sent, desk.answers[sent] == nil { await desk.reload(sent) } }
     }
 
@@ -108,7 +112,7 @@ struct PhotoResult: View {
         .card()
     }
 
-    private func top(_ post: PhotoAnswer.Post, words: String?) -> some View {
+    private func top(_ post: PhotoAnswer.Post, words: String?, whole: Bool = false) -> some View {
         HStack(alignment: .top, spacing: 12) {
             if let photo = post.photos.first {
                 RemoteImage(url: Site.address(of: photo.path), size: 240) { _ in Rectangle().fill(.line) }
@@ -122,13 +126,13 @@ struct PhotoResult: View {
                     }
                     .accessibilityLabel(PhotoWords.photos(post.photos.count))
             }
-            if let words, !words.isBlank { Text(PostText.reading(words)).font(.ui(.callout)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading) }
+            if let words, !words.isBlank { Text(PostText.reading(words)).font(.ui(.callout)).lineLimit(whole ? nil : 3).frame(maxWidth: .infinity, alignment: .leading) }
         }
     }
 
     private func held(_ post: PhotoAnswer.Post) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            top(post, words: post.held?.reason ?? post.channels.first { $0.state == .failed }?.problem ?? String(localized: "It couldn’t be put in your calendar."))
+            top(post, words: post.held?.reason ?? post.channels.first { $0.state == .failed }?.problem ?? String(localized: "It couldn’t be put in your calendar."), whole: true)
             if let words = post.channels.first?.text, !words.isBlank { Text(PostText.reading(words)).font(.ui(.callout)).foregroundStyle(.muted).lineLimit(4) }
             if post.held?.question == true {
                 Button("Add a few words") { again(post) }.buttonStyle(.main)

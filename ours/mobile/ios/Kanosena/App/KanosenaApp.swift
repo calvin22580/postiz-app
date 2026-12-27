@@ -12,7 +12,7 @@ struct KanosenaApp: App {
     init() {
         let bar = UINavigationBar.appearance()
         if let large = UIFont(name: "DelaGothicOne-Regular", size: 28) {
-            bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large, maximumPointSize: 44), .foregroundColor: UIColor(resource: .ink)]
+            bar.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large, maximumPointSize: 36), .foregroundColor: UIColor(resource: .ink)]
         }
         if let small = UIFont(name: "InstrumentSans-Regular_SemiBold", size: 17) {
             bar.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small, maximumPointSize: 24), .foregroundColor: UIColor(resource: .ink)]

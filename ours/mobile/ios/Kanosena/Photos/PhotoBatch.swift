@@ -123,6 +123,8 @@ struct Owner: Codable, Equatable, Sendable {
     let business: Business
     /// The kinds of channel whose posts never leave Kanosena.
     var practice: [String] = []
+    /// What each kind of channel is called.
+    var names: [String: String] = [:]
     /// Whether this phone would say that the posts are ready.
     var willHear = false
 

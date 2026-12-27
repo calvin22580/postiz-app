@@ -11,6 +11,7 @@ struct PhotoSheet: View {
     @State private var changing = false
     @State private var leaving = false
     @FocusState private var writing: Bool
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         if let batch = desk[id] {
@@ -28,6 +29,7 @@ struct PhotoSheet: View {
                     if desk.setup != nil { choices(batch) } else if let problem = desk.setupProblem {
                         ProblemBar(problem: problem) { await desk.loadSetup() }
                     } else { Loading(cards: 1) }
+                    if textSize.isAccessibilitySize { undoable }
                 }
                 .padding(Look.edge)
             }
@@ -106,7 +108,7 @@ struct PhotoSheet: View {
                 Text(desk.setup?.channels.contains { $0.why == nil } == true ? "Choose at least one channel." : "None of your channels can be used for this yet.").font(.ui(.callout, .semibold))
             } else {
                 HStack(spacing: 6) { ForEach(channels.prefix(6)) { KindMark(kind: $0.identifier, name: $0.name, size: 28) } }
-                    .accessibilityElement().accessibilityLabel(channels.map(\.name).formatted(.list(type: .and).locale(When.locale)))
+                    .accessibilityElement().accessibilityLabel(channels.map { desk.owner?.names[$0.identifier] ?? $0.name }.formatted(.list(type: .and).locale(When.locale)))
             }
             HStack {
                 Text(PhotoWords.often(desk.everyDays(of: batch))).font(.ui(.callout))
@@ -118,6 +120,8 @@ struct PhotoSheet: View {
         .card()
     }
 
+    private var undoable: some View { Text("You can undo it before they go out.").font(.ui(.footnote)).foregroundStyle(.muted) }
+
     private func button(_ batch: PhotoBatch) -> some View {
         let missing = desk.missing(batch)
         return VStack(spacing: 8) {
@@ -125,7 +129,8 @@ struct PhotoSheet: View {
                 if missing == .photos { Text("Getting your photos ready") } else { Text("Create and schedule") }
             }
             .buttonStyle(.main).disabled(missing != nil)
-            Text("You can undo it before they go out.").font(.ui(.footnote)).foregroundStyle(.muted)
+            // the largest text leaves no room for it here
+            if !textSize.isAccessibilitySize { undoable }
         }
         .padding(.horizontal, Look.edge).padding(.vertical, 12)
         .frame(maxWidth: .infinity)
@@ -198,6 +203,8 @@ private struct PhotoChoices: View {
                                     }
                                 }
                                 .disabled(channel.why != nil)
+                                .accessibilityLabel([desk.owner?.names[channel.identifier], channel.name].compactMap(\.self).formatted(.list(type: .and, width: .narrow).locale(When.locale)))
+                                .accessibilityHint(channel.why ?? "")
                                 if channel.id != setup.channels.last?.id { Divider().overlay(.line) }
                             }
                         }
