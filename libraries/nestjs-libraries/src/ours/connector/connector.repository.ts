@@ -3,20 +3,20 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
-import { connectorAccess, type ConnectorCatalogue } from './connector.grant';
+import { connectorGrant, type ConnectorCatalogue, isLookup } from './connector.grant';
 import { bindMembership, enabledMember } from './connector.membership';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
 // OURS (2026-12-15): keep the stored value and membership inside the
 // repository. A receipt describes only a matching, current assistant choice.
-function receiptChoice(encrypted: string | null, member: string | undefined, catalogue?: ConnectorCatalogue) {
+function receiptGrant(encrypted: string | null, member: string | undefined, catalogue?: ConnectorCatalogue) {
   if (!catalogue || !encrypted || !member) return null;
   try {
     const value = AuthService.fixedDecryption(encrypted);
-    const choice = connectorAccess(value, catalogue);
-    if (!choice || AuthService.fixedEncryption(value) !== encrypted) return null;
+    const grant = connectorGrant(value, catalogue);
+    if (!grant || AuthService.fixedEncryption(value) !== encrypted) return null;
     const separator = value.indexOf('.');
-    return separator > 0 && bindMembership(value.slice(0, separator), member) === value ? choice : null;
+    return separator > 0 && bindMembership(value.slice(0, separator), member) === value ? grant : null;
   } catch {
     // An unreadable entry must still be listed and individually removable.
     return null;
@@ -175,12 +175,16 @@ export class ConnectorRepository {
         }),
       },
     });
-    return rows.map(row => ({
-      id: row.id,
-      createdAt: row.createdAt,
-      name: row.oauthApp?.name?.trim() || 'Unnamed app',
-      choice: receiptChoice(row.accessToken, row.organization?.users?.[0]?.id, catalogue),
-    }));
+    return rows.map(row => {
+      const grant = receiptGrant(row.accessToken, row.organization?.users?.[0]?.id, catalogue);
+      return {
+        id: row.id,
+        createdAt: row.createdAt,
+        name: row.oauthApp?.name?.trim() || 'Unnamed app',
+        choice: grant?.access ?? null,
+        destinationLookups: !!grant?.tools.some(isLookup),
+      };
+    });
   }
 
   // One of those connections, by id.

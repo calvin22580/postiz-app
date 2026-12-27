@@ -143,6 +143,8 @@ function checkListing(plugin) {
   assert.ok(positive.at(-1).description.includes('‘Allow draft saves and destination lookups’'));
   assert.equal(new Set([...positive, ...negative].map((c) => c.prompt)).size, 8);
   for (const c of [...positive, ...negative]) assert.ok(c.prompt.trim() && c.description.trim());
+  // A request that doesn’t name Kanosena may never reach it.
+  for (const c of [...positive, ...negative]) assert.match(c.prompt, /Kanosena/);
   const tools = readFileSync(
     join(
       import.meta.dirname,
@@ -177,7 +179,7 @@ function checkListing(plugin) {
     assert.ok(tools.includes("destinationTool('" + tool + "'"), tool);
   }
   const save = positive.at(-1).expected_behavior;
-  for (const phrase of ['waits for confirmation', 'saves one draft', 'Nothing is scheduled or published']) {
+  for (const phrase of ['may first show the text, business, channel, date and UK time and wait for a yes', 'saves one draft', 'Nothing is scheduled or published']) {
     assert.ok(save.includes(phrase), phrase);
   }
 }
