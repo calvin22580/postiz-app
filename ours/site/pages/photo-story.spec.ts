@@ -1,0 +1,53 @@
+// OURS (2026-12-27): the "photos in, posts scheduled" homepage stays off the
+// live site until the feature it shows is live.
+// @vitest-environment jsdom
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { PUBLIC, site } from './site';
+
+const page = (root: string) => new DOMParser().parseFromString(readFileSync(join(root, 'index.html'), 'utf8'), 'text/html');
+const words = (element: Element | null) => (element?.textContent || '').replace(/\s+/g, ' ');
+
+describe('the photos story', () => {
+  it('is nowhere on the live homepage', () => {
+    for (const home of [page(PUBLIC), page(site())]) {
+      expect(home.querySelector('.story, #photos, link[href*="photo-story"]')).toBeNull();
+      expect(words(home.body)).not.toMatch(/Create and schedule|Photos in/);
+    }
+  });
+
+  const root = site(undefined, undefined, undefined, 'on');
+  const home = page(root);
+
+  it('leads with the photos and keeps the brand, the trial and one main heading', () => {
+    expect(home.querySelectorAll('h1')).toHaveLength(1);
+    expect(words(home.querySelector('h1'))).toContain('Photos in. Posts scheduled.');
+    expect(words(home.querySelector('h1'))).toContain('Kanosena');
+    expect(home.querySelector('.hero a.btn')?.getAttribute('href')).toBe('#pricing');
+    expect(words(home.querySelector('.hero .small'))).toMatch(/unless you cancel/);
+  });
+
+  it('shows every trade five photos, four scheduled posts and the one it asks about', () => {
+    const desks = [...home.querySelectorAll('.story .desk')];
+    expect(desks).toHaveLength(home.querySelectorAll('.story input[type="radio"]').length);
+    for (const desk of desks) {
+      expect(desk.querySelectorAll('.pile img')).toHaveLength(5);
+      expect(desk.querySelectorAll('.lined li')).toHaveLength(4);
+      expect(words(desk.querySelector('.held'))).toContain('One needs you.');
+    }
+    expect(words(home.querySelector('.story'))).toContain('Made-up businesses and posts.');
+  });
+
+  it('has every photo it shows, and says nothing about a phone app', () => {
+    const shown = home.querySelectorAll('.story img, #photos img, h1 img');
+    for (const img of shown) expect(existsSync(join(root, img.getAttribute('src')!)), img.getAttribute('src')!).toBe(true);
+    expect(`${words(home.querySelector('.hero'))} ${words(home.querySelector('#photos'))}`).not.toMatch(/\bapps?\b|App Store|Google Play/i);
+  });
+
+  it('keeps the calendar to try, with one of each id', () => {
+    expect(home.querySelector('#calendar-to-try')).toBeTruthy();
+    const ids = [...home.querySelectorAll('[id]')].map(({ id }) => id);
+    expect(ids).toEqual([...new Set(ids)]);
+  });
+});

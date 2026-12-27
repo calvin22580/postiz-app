@@ -25,6 +25,7 @@ import { COMPANY, promises, platforms, updates } from './pages/company.mjs';
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
 import { calendar, monthOf, otherMonths } from './pages/calendar.mjs';
 import { businesses } from './pages/showcase.mjs';
+import { storyStage, storySteps, storyWords } from './pages/photo-story.mjs';
 import { channelPage, channelPath, examples } from './pages/channels.mjs';
 import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
 import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
@@ -100,13 +101,17 @@ const LIVE = 'open';
 // shows once sign-up is open.
 const LIVE_PLANS = 'all';
 const LIVE_TRIAL_POSTS = 0;
+// OURS (2026-12-27): 'on' once owners can turn photos into scheduled posts in
+// the live app and the words are approved (pages/photo-story.mjs).
+const LIVE_PHOTOS = 'off';
 const { values: options } = parseArgs({ options: {
   'sign-up': { type: 'string', default: LIVE },
   plans: { type: 'string', default: LIVE_PLANS },
   'trial-posts': { type: 'string', default: String(LIVE_TRIAL_POSTS) },
+  photos: { type: 'string', default: LIVE_PHOTOS },
   out: { type: 'string', default: PUBLIC },
 } });
-if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS) && resolve(options.out) === PUBLIC) {
+if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS || options.photos !== LIVE_PHOTOS) && resolve(options.out) === PUBLIC) {
   throw new Error('public/ holds the part that is live. Build the other one elsewhere with --out.');
 }
 const OPEN = options['sign-up'] === 'open';
@@ -1122,12 +1127,13 @@ function write(rel, content) {
 
 function template(file, path) {
   // The words between <!-- open --> or <!-- invitation --> and its closing comment belong to one part only,
-  // as do those between <!-- one plan --> or <!-- all plans --> to what is on sale.
+  // as do those between <!-- one plan --> or <!-- all plans --> to what is on sale,
+  // and <!-- photos --> or <!-- no photos --> to whether photos can become posts.
   const part = (html, [keep, drop]) => html
     .replace(new RegExp(`^ *<!-- ${drop} -->\\n.*?<!-- /${drop} -->\\n`, 'gms'), '')
     .replace(new RegExp(`<!-- ${drop} -->.*?<!-- /${drop} -->`, 'gs'), '')
     .replace(new RegExp(`^ *<!-- /?${keep} -->\\n|<!-- /?${keep} -->`, 'gm'), '');
-  return [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans']]
+  return [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans'], options.photos === 'on' ? ['photos', 'no photos'] : ['no photos', 'photos']]
     .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'))
     .replace('<!-- share image -->', () => shareImage(path))
     .replace('<!-- header -->', () => siteHeader(file === 'home.html' ? { home: '' } : { skip: ['review', 'Skip to drafts'] }))
@@ -1142,6 +1148,9 @@ function template(file, path) {
     .replace('<!-- logo -->', () => LOGO('#121212'))
     .replace('<!-- word -->', () => esc(showcaseWord()))
     .replace('<!-- showcase -->', showcaseCards)
+    .replace('<!-- story words -->', () => storyWords(esc))
+    .replace('<!-- story stage -->', () => storyStage(esc))
+    .replace('<!-- story steps -->', () => storySteps(esc))
     .replace('<!-- previews -->', showcasePreviews)
     .replace('<!-- connect -->', connectRows)
     .replace('<!-- reach -->', reachRows)

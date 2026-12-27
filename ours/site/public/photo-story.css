@@ -1,0 +1,116 @@
+/* OURS (2026-12-27): the photos story on the homepage. Linked only when it is built with --photos on. */
+.hero{padding-top:clamp(30px,3.4vw,52px)}
+.hero h1{font-size:clamp(42px,6.6vw,96px)}
+.hero h1 i{display:inline-block;font-style:normal}
+.hero .lede{max-width:45em;margin-top:22px}
+.hero .start{margin-top:26px}
+.hero .stage+.networks{margin:26px 0 0}
+.hero .trade{vertical-align:bottom}
+.trade .job{display:none;align-items:baseline;gap:.16em;font-style:normal}
+.trade .job img{align-self:center;width:1.28em;height:.86em;border-radius:.2em;object-fit:cover}
+.desk.job{display:none}
+.hero:has(.picks label:nth-of-type(1) :checked) .job:nth-of-type(1),
+.hero:has(.picks label:nth-of-type(2) :checked) .job:nth-of-type(2),
+.hero:has(.picks label:nth-of-type(3) :checked) .job:nth-of-type(3),
+.hero:has(.picks label:nth-of-type(4) :checked) .job:nth-of-type(4){display:grid}
+.hero:has(.picks) .trade .job{align-items:center}
+.hero:has(.picks) .trade .job:is(*){grid-auto-flow:column}
+.picks{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;margin:0;padding:0;border:0}
+.picks legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.picks label{position:relative}
+.picks input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.picks span{display:grid;place-items:center;min-height:44px;padding:0 17px;border-radius:10px;font-size:16px;font-weight:500}
+.picks label:hover span{background:rgba(255,255,255,.1)}
+.picks label :checked+span{background:var(--k-butter);color:var(--k-ink)}
+.picks :focus-visible+span{outline:3px solid #fff;outline-offset:2px}
+.story h2{font-size:22px;line-height:1.2;letter-spacing:-.025em}
+.story .desk{grid-template-columns:minmax(0,.62fr) minmax(0,1fr)}
+.pile{position:relative;display:flex;flex-direction:column;padding:26px 28px 28px;background:var(--lilac)}
+.pile>div{position:relative;flex:1;min-height:356px;margin:18px 0 22px}
+.pile p{position:absolute;width:47%;padding:7px;border-radius:12px;background:#fff;box-shadow:0 1px 2px rgba(18,18,18,.1),0 14px 28px -14px rgba(18,18,18,.4)}
+.pile p>img{width:100%;height:auto;aspect-ratio:4/3;border-radius:7px;object-fit:cover}
+.pile i{position:absolute;right:13px;bottom:13px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--k-violet);color:#fff;box-shadow:0 0 0 2px #fff}
+.pile p:is(:nth-child(1),:nth-child(3)) i{right:auto;left:13px}
+.pile p:nth-child(1){left:0;top:0;rotate:-4deg}
+.pile p:nth-child(2){right:0;top:3%;rotate:3deg}
+.pile p:nth-child(3){left:-1%;bottom:2%;rotate:3deg}
+.pile p:nth-child(4){right:-1%;bottom:0;rotate:-4deg}
+.pile p:nth-child(5){left:27%;top:28%;rotate:1.5deg}
+.pile .btn{min-height:58px;border-radius:14px;font-size:19px}
+.pile::after{content:"";position:absolute;z-index:1;right:-25px;top:50%;width:50px;height:50px;border-radius:50%;background:var(--k-butter) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' fill='none' stroke='%23121212' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12h16M13 5l7 7-7 7'/%3E%3C/svg%3E") center no-repeat}
+.lined{display:flex;flex-direction:column;padding:26px 28px 28px 44px}
+.lined ol{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;flex:1;margin:18px 0}
+.lined li{border-radius:14px;overflow:hidden;background:#fff;box-shadow:var(--card)}
+.lined li>img{width:100%;height:auto;aspect-ratio:1;object-fit:cover}
+.lined li p{padding:0 13px 14px;font-size:15px;line-height:1.42}
+.lined .slot{display:flex;align-items:center;gap:5px;padding:12px 13px 7px;font-size:14px;color:var(--muted)}
+.slot b{color:var(--k-ink)}
+.slot span{display:flex;gap:4px;margin-left:auto}
+.slot img,.to img{border-radius:6px}
+.held{display:flex;align-items:center;gap:14px;padding:10px 18px 10px 10px;border-radius:14px;background:#FFF6CF;font-size:16px;line-height:1.4}
+.held img{width:64px;height:52px;border-radius:8px;object-fit:cover}
+.held span{flex:1}
+.held u,.to u{font-weight:600;color:var(--k-violet-deep);text-decoration:none;white-space:nowrap}
+
+.taps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:clamp(32px,4vw,56px);color:var(--k-ink)}
+.taps>li{display:flex;flex-direction:column;justify-content:space-between;gap:30px;padding:clamp(24px,2.6vw,36px) clamp(20px,2.4vw,34px) 0;border-radius:28px;background:var(--lilac);overflow:hidden}
+.taps>li:nth-child(2){background:var(--k-butter)}
+.taps>li:nth-child(3){background:var(--k-violet);color:#fff}
+.taps h3{font-size:clamp(25px,2.3vw,33px);line-height:1.12;letter-spacing:-.035em}
+.taps h3+p{margin-top:10px;font-size:17px;line-height:1.5}
+.handset{width:min(100%,310px);height:456px;margin:0 auto;padding:9px 9px 0;border-radius:42px 42px 0 0;background:var(--k-ink);color:var(--k-ink);--muted:#5B5868;--line:#E7E5EE}
+.handset>div{position:relative;height:100%;padding:26px 16px 0;border-radius:34px 34px 0 0;overflow:hidden;background:#F6F4FF;font-size:14px;line-height:1.4}
+.top{display:flex;justify-content:space-between;padding:0 4px 14px;font-size:15px;color:var(--k-violet-deep)}
+.top b{color:var(--k-ink)}
+.top span{font-weight:600}
+.album{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;margin:0 -16px}
+.album p{position:relative}
+.album img{width:100%;height:auto;aspect-ratio:1;object-fit:cover}
+.album p:not(.on) img{opacity:.55}
+.album i{position:absolute;right:6px;bottom:6px;display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:var(--k-violet);color:#fff;font:600 13px/1 var(--k-font-ui);box-shadow:0 0 0 2px #fff}
+.handset:has(.sheet)>div{background:#8E88A3}
+.sheet{position:absolute;inset:auto 0 0;padding:22px 18px 26px;border-radius:24px 24px 0 0;background:#fff}
+.handset h4{font-size:22px;line-height:1.15;letter-spacing:-.03em}
+.strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:14px 0}
+.strip img{width:100%;height:auto;aspect-ratio:1;border-radius:9px;object-fit:cover}
+.box{min-height:66px;padding:11px 13px;border-radius:12px;box-shadow:inset 0 0 0 1px var(--edge);color:var(--muted)}
+.to{display:flex;align-items:center;gap:7px;margin:16px 0}
+.to span{flex:1;margin-left:3px}
+.sheet .btn{width:100%;min-height:52px;border-radius:14px;font-size:17px}
+.undo{margin-top:12px;text-align:center;color:var(--muted)}
+.on-both{margin:4px 0 14px;color:var(--muted)}
+.handset ul{padding:2px 12px;border-radius:16px;background:#fff;box-shadow:var(--card)}
+.handset li{display:flex;gap:11px;padding:10px 0}
+.handset li+li{border-top:1px solid var(--line)}
+.handset li img{width:52px;height:52px;border-radius:9px;object-fit:cover}
+.handset li p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-size:13px;line-height:1.35}
+.handset li b{display:block}
+.handset .all{padding-top:14px;text-align:center;font-weight:600;color:#B3261E}
+.sure{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px clamp(24px,3.4vw,52px);margin-top:clamp(30px,3.4vw,48px)}
+.sure li{padding-top:16px;border-top:1px solid var(--rule)}
+.sure h3{font-size:20px}
+.sure p{margin-top:6px;color:var(--muted)}
+#calendar-to-try em{font-style:normal}
+
+@media (max-width:1180px){.lined ol{grid-template-columns:repeat(2,minmax(0,1fr))}.lined li>img{aspect-ratio:16/10}}
+@media (max-width:920px){
+  .hero .story{margin-inline:12px;padding-inline:12px}
+  .story .desk{grid-template-columns:minmax(0,1fr)}
+  .pile{padding:22px 18px 40px}
+  .pile>div{min-height:0;aspect-ratio:1.12}
+  .pile::after{right:50%;top:auto;bottom:-25px;translate:50%;rotate:90deg}
+  .lined{padding:42px 18px 20px}
+  /* One row to swipe, with the next card showing at the edge. */
+  .taps{grid-template-columns:repeat(3,min(82vw,360px));gap:12px;margin-inline:calc(-1*var(--side));padding-inline:var(--side);overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:var(--side);scrollbar-width:none}
+  .taps>li{scroll-snap-align:start}
+  .sure{grid-template-columns:minmax(0,1fr);gap:22px}
+}
+@media (max-width:640px){
+  .picks{gap:0}
+  .picks span{padding:0 11px;font-size:15px}
+  .lined ol{grid-template-columns:minmax(0,1fr);gap:12px}
+  .lined li{display:grid;grid-template-columns:104px minmax(0,1fr);grid-template-rows:auto 1fr}
+  .lined li>img{grid-row:1/3;height:100%;aspect-ratio:auto}
+  .held{flex-wrap:wrap}
+  .held u{margin-left:78px}
+}
