@@ -109,7 +109,9 @@ test('a photo we can’t make out is asked about, and used once the owner has sa
   await expect(page.getByTestId('photo-posts-post')).toHaveCount(2);
   await expect(page.getByTestId('photo-posts-needs-you')).toBeHidden();
   expect(await owner.queued()).toHaveLength(4);
-  // both are undone together
+  // both are undone together, also after a reload
+  await page.reload();
+  await expect(page.getByTestId('photo-posts-post')).toHaveCount(2);
   await page.getByTestId('photo-posts-undo').click();
   await page.getByTestId('photo-posts-undo-yes').click();
   await expect(page.getByTestId('photo-posts-undone')).toBeVisible();

@@ -3167,6 +3167,8 @@ model OursPhotoBatch {
   channels       Json
   media          Json
   posts          Json                @default("[]")
+  // the batch whose question the owner answered with this one, by id
+  replaces       String?
   writer         String?
   // the run that is working on it now. One that stopped (a restart) is taken
   // over once runAt is a few minutes old

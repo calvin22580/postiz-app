@@ -41,7 +41,7 @@ const post = (key: string, over: Partial<PhotoBatchPost> = {}): PhotoBatchPost =
   ...over,
 });
 const batch = (over: Partial<PhotoBatch> = {}): PhotoBatch => ({
-  id: 'b-1', organizationId: 'org-1', state: 'done', reason: null, demo: false, photos: 2, first: null, posts: [post('p1')], ...over,
+  id: 'b-1', organizationId: 'org-1', state: 'done', reason: null, demo: false, photos: 2, first: null, posts: [post('p1')], again: [], ...over,
 });
 
 let server: { overview: object; batches: Record<string, PhotoBatch>; post: (path: string, body?: any) => { status?: number; body: object } };
@@ -145,6 +145,44 @@ describe('choosing photos', () => {
     create();
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(`/photo-posts?batch=${id}`));
     expect(sent('/ours/photo-posts/')).toHaveLength(1);
+  });
+
+  it('keeps photos added after a lost answer, and says they aren’t sent', async () => {
+    let id = '';
+    server.post = (_, body) => {
+      id = body.id;
+      throw new Error('connection lost');
+    };
+    const cache = new Map();
+    const page = () => createElement(SWRConfig, { value: { provider: () => cache, dedupingInterval: 0 } }, createElement(PhotoPostsPage));
+    const view = render(page());
+    await choose('a.jpg');
+    await ready(1);
+    create();
+    await screen.findByText(/couldn’t reach Kanosena/);
+    server.batches[id] = batch({ id });
+    await canPress();
+    fireEvent.change(screen.getByTestId('photo-posts-more-input'), { target: { files: files('b.jpg') } });
+    await ready(2);
+    create();
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalled());
+    mocks.search = `batch=${id}`;
+    view.rerender(page());
+    expect((await screen.findByTestId('photo-posts-rest')).textContent).toContain('1 photo hasn’t been sent yet.');
+    mocks.search = '';
+    view.rerender(page());
+    await ready(1);
+  });
+
+  it('can be pressed again when an answer breaks off half way', async () => {
+    show();
+    await choose('a.jpg');
+    await ready(1);
+    const real = mocks.fetch.getMockImplementation()!;
+    mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => (url === '/ours/photo-posts/' ? new Response('{"id":') : real(url, init)));
+    create();
+    await screen.findByText(/couldn’t reach Kanosena/);
+    await canPress();
   });
 
   it('sends them again when the first try never arrived', async () => {
@@ -265,11 +303,11 @@ describe('the batch', () => {
 
   it('keeps Undo all until every post is off the calendar', async () => {
     server.batches['b-1'] = batch();
-    server.post = () => ({ status: 503, body: { message: 'Some of these posts are still on your calendar. Please press Undo all again.' } });
+    server.post = () => ({ status: 503, body: { message: 'We couldn’t take everything off your calendar. Please try again.' } });
     show();
     fireEvent.click(await screen.findByTestId('photo-posts-undo'));
     fireEvent.click(screen.getByTestId('photo-posts-undo-yes'));
-    expect((await screen.findByTestId('photo-posts-problem')).textContent).toContain('still on your calendar');
+    expect((await screen.findByTestId('photo-posts-problem')).textContent).toContain('take everything off');
     // and the same after closing the page
     cleanup();
     server.batches['b-1'] = batch({ state: 'undone', gone: 0, still: 1 });
@@ -300,7 +338,7 @@ describe('the batch', () => {
     server.batches['b-1'] = batch({ posts: [post('p1'), asked] });
     server.batches['b-2'] = batch({ id: 'b-2', posts: [post('p1')] });
     server.post = () => {
-      server.batches['b-1'] = batch({ posts: [post('p1')] });
+      server.batches['b-1'] = batch({ posts: [post('p1')], again: ['b-2'] });
       return { body: batch({ id: 'b-2', state: 'writing', posts: [] }) };
     };
     show();

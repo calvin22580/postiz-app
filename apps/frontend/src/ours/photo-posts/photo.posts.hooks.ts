@@ -71,6 +71,8 @@ export interface PhotoBatch {
   photos: number;
   first: string | null;
   posts: PhotoBatchPost[];
+  // the batches with which the owner answered one of its questions, by id
+  again: string[];
   // after "Undo all": posts that had already gone out, and any that wouldn't
   // come off the calendar
   gone?: number;
@@ -131,6 +133,8 @@ export interface PhotoPostsBody {
 const NO_ANSWER = 'We couldn’t reach Kanosena. Check your connection and try again.';
 
 type Answer = { batch: PhotoBatch } | { error: string; unanswered?: boolean };
+// sent: the photos it was made from, which can be fewer than are chosen now
+type Started = { batch: PhotoBatch; sent: string[] } | { error: string };
 
 // Each call answers with the batch as it now is, or with what went wrong in
 // words for the owner.
@@ -139,7 +143,7 @@ export const usePhotoPostsActions = () => {
   const orgId = useOrg();
   const { mutate } = useSWRConfig();
   // the same photos and choices are the same batch, however often they are sent
-  const last = useRef<{ id: string; what: string; unanswered?: boolean } | null>(null);
+  const last = useRef<{ id: string; what: string; sent: string[]; unanswered?: boolean } | null>(null);
   const send = useCallback(
     async (path: string, body?: object): Promise<Answer> => {
       const init: RequestInit = { method: 'POST', ...(body ? { body: JSON.stringify(body) } : {}) };
@@ -152,7 +156,8 @@ export const usePhotoPostsActions = () => {
       if (!res.ok) {
         return { error: (await readError(res)) || 'Something went wrong. Please try again.', unanswered: res.status >= 500 };
       }
-      const batch: PhotoBatch = await res.json();
+      const batch: PhotoBatch | null = await res.json().catch((): null => null);
+      if (!batch) return { error: NO_ANSWER, unanswered: true };
       await mutate(batchKey(batch.id), batch, { revalidate: false });
       void mutate(`ours-photo-posts:${orgId}`);
       return { batch };
@@ -160,18 +165,20 @@ export const usePhotoPostsActions = () => {
     [fetch, mutate, orgId]
   );
   const start = useCallback(
-    async (body: Omit<PhotoPostsBody, 'id'>): Promise<Answer> => {
+    async (body: Omit<PhotoPostsBody, 'id'>): Promise<Started> => {
       const before = last.current;
       if (before?.unanswered) {
         // it may have arrived, and been changed here since: never send it twice
         const res = await fetch(`/ours/photo-posts/${before.id}`).catch((): null => null);
-        if (!res || res.status >= 500) return { error: NO_ANSWER };
-        if (res.ok) return { batch: await res.json() };
+        const batch: PhotoBatch | null = res?.ok ? await res.json().catch((): null => null) : null;
+        if (batch) return { batch, sent: before.sent };
+        if (res?.status !== 404) return { error: NO_ANSWER };
       }
       const what = JSON.stringify(body);
-      last.current = { id: before?.what === what ? before.id : crypto.randomUUID(), what };
+      last.current = { id: before?.what === what ? before.id : crypto.randomUUID(), what, sent: body.media.map((m) => m.id) };
       const answer = await send('/', { id: last.current.id, ...body });
-      last.current.unanswered = 'error' in answer && answer.unanswered;
+      if ('batch' in answer) return { ...answer, sent: last.current.sent };
+      last.current.unanswered = answer.unanswered;
       return answer;
     },
     [fetch, send]
@@ -329,6 +336,5 @@ export const usePickedPhotos = (most: number) => {
     show(list.current.map((p) => (p.state === 'lost' ? { ...p, state: 'sending' as const } : p)));
     queue(lost);
   }, [queue, show]);
-  const clear = useCallback(() => show([]), [show]);
-  return { photos, add, remove, putBack, again, clear };
+  return { photos, add, remove, putBack, again };
 };

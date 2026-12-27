@@ -18,6 +18,7 @@ const BATCH_SELECT = {
   channels: true,
   media: true,
   posts: true,
+  replaces: true,
   writer: true,
   runId: true,
   attempts: true,
@@ -55,7 +56,7 @@ const data = ({ media, posts, ...rest }: BatchChange) => ({
 export class PhotoPostsRepository {
   constructor(
     private _batch: PrismaRepository<'oursPhotoBatch'>,
-    private _upstream: PrismaRepository<'post' | 'media' | 'oursAiUsage'>
+    private _upstream: PrismaRepository<'post' | 'media' | 'oursAiUsage' | 'oursCalendarSave'>
   ) {}
 
   // The app chose the id, so it is read before anyone knows whose it is.
@@ -68,6 +69,15 @@ export class PhotoPostsRepository {
     return stored(
       await this._batch.model.oursPhotoBatch.findFirst({ where: { organizationId: orgId, id }, select: BATCH_SELECT })
     );
+  }
+
+  // These batches and the ones that answer a question of theirs, oldest first.
+  together(orgId: string, ids: string[]) {
+    return this._batch.model.oursPhotoBatch.findMany({
+      where: { organizationId: orgId, OR: [{ id: { in: ids } }, { replaces: { in: ids } }] },
+      orderBy: { createdAt: 'asc' },
+      select: BATCH_SELECT,
+    }) as unknown as Promise<StoredBatch[]>;
   }
 
   // newest first
@@ -84,7 +94,7 @@ export class PhotoPostsRepository {
   // null: the id is taken, by the same request sent twice at once or another
   async create(
     orgId: string,
-    body: Pick<StoredBatch, 'id' | 'request' | 'timezone' | 'note' | 'about' | 'everyDays' | 'askPeople' | 'channels' | 'media' | 'runId'> & {
+    body: Pick<StoredBatch, 'id' | 'request' | 'timezone' | 'note' | 'about' | 'everyDays' | 'askPeople' | 'channels' | 'media' | 'replaces' | 'runId'> & {
       approvedBy: string;
     }
   ) {
@@ -183,12 +193,16 @@ export class PhotoPostsRepository {
     });
   }
 
-  // What the calendar took for a channel since then, newest first.
-  savedPosts(orgId: string, integrationId: string, since: Date, not: string[]) {
+  // What a channel's calendar holds since then, oldest first and deleted ones
+  // too. Nothing unless the calendar did take this save: a post with the same
+  // words is then the owner's own.
+  async savedPosts(orgId: string, integrationId: string, saveId: string, since: Date, not: string[]) {
+    const taken = await this._upstream.model.oursCalendarSave.count({ where: { organizationId: orgId, integrationId, saveId } });
+    if (!taken) return [];
     return this._upstream.model.post.findMany({
-      where: { organizationId: orgId, integrationId, createdAt: { gte: since }, id: { notIn: not }, parentPostId: null, deletedAt: null },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true, content: true },
+      where: { organizationId: orgId, integrationId, createdAt: { gte: since }, id: { notIn: not }, parentPostId: null },
+      orderBy: { createdAt: 'asc' },
+      select: { id: true, content: true, deletedAt: true },
     });
   }
 

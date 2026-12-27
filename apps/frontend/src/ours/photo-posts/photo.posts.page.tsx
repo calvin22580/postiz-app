@@ -235,7 +235,12 @@ const Picked: FC<{
     void start(body).then((answer) => {
       // sent: this waits here only until the batch opens
       if ('batch' in answer) {
-        onStarted({ id: answer.batch.id, photos, note, about });
+        onStarted({
+          id: answer.batch.id,
+          photos: photos.filter((p) => p.state === 'unreadable' || answer.sent.includes(p.media?.id || '')),
+          note,
+          about,
+        });
         return;
       }
       sending.current = false;
@@ -398,31 +403,26 @@ const Scheduled: FC<{ post: PhotoBatchPost }> = ({ post }) => {
   );
 };
 
-const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost; onSentAgain: (id: string) => void }> = ({ batch, post, onSentAgain }) => {
+const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post }) => {
   const { start, schedule, leave } = usePhotoPostsActions();
   const [words, setWords] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
-  const act = async (call: () => ReturnType<typeof schedule>) => {
+  const act = async (call: () => Promise<{ batch: PhotoBatch } | { error: string }>) => {
     setBusy(true);
     setError(null);
     const answer = await call();
     setBusy(false);
     if ('error' in answer) setError(answer.error);
-    return 'batch' in answer ? answer.batch : null;
   };
-  const answer = async () => {
-    const again = await act(() =>
-      start({
-        media: post.photos,
-        timezone: getTimezone(),
-        note: words.trim(),
-        replaces: { batch: batch.id, post: post.key },
-      })
-    );
-    if (again) onSentAgain(again.id);
-  };
+  const answer = () =>
+    start({
+      media: post.photos,
+      timezone: getTimezone(),
+      note: words.trim(),
+      replaces: { batch: batch.id, post: post.key },
+    });
   const question = post.held!.question;
   return (
     <li className="flex flex-col gap-[12px] border-t border-newBorder p-[16px] first:border-t-0" data-testid="photo-posts-held">
@@ -462,7 +462,7 @@ const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost; onSentAgain: (id: 
           type="button"
           className={clsx(primary, '!min-h-[42px] !text-[15px]')}
           disabled={busy || (question && !words.trim())}
-          onClick={() => (question ? answer() : act(() => schedule(batch.id, post.key)))}
+          onClick={() => act(() => (question ? answer() : schedule(batch.id, post.key)))}
           data-testid="photo-posts-schedule"
         >
           {busy ? 'One moment' : 'Schedule'}
@@ -476,15 +476,20 @@ const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost; onSentAgain: (id: 
 };
 
 // A photo the owner said more about, on its way: a batch of its own
-const SentAgain: FC<{ id: string; held: boolean; onSentAgain: (id: string) => void }> = ({ id, held, onSentAgain }) => {
+const SentAgain: FC<{ id: string; held: boolean }> = ({ id, held }) => {
   const { data } = usePhotoBatch(id);
   if (data?.state === 'undone') return null;
   if (data?.state === 'done') {
-    return data.posts
-      .filter((p) => !!p.held === held)
-      .map((p) =>
-        p.held ? <NeedsYou key={p.key} batch={data} post={p} onSentAgain={onSentAgain} /> : <Scheduled key={p.key} post={p} />
-      );
+    return (
+      <>
+        {data.posts
+          .filter((p) => !!p.held === held)
+          .map((p) => (p.held ? <NeedsYou key={p.key} batch={data} post={p} /> : <Scheduled key={p.key} post={p} />))}
+        {data.again.map((next) => (
+          <SentAgain key={next} id={next} held={held} />
+        ))}
+      </>
+    );
   }
   if (held !== (data?.state === 'failed')) return null;
   return (
@@ -496,7 +501,6 @@ const SentAgain: FC<{ id: string; held: boolean; onSentAgain: (id: string) => vo
 
 const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
   const { undo } = usePhotoPostsActions();
-  const [again, setAgain] = useState<string[]>([]);
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -504,18 +508,12 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
   const held = batch.posts.filter((p) => p.held);
   const waiting = scheduled.filter((p) => p.channels.some((c) => c.state === 'scheduled'));
   const places = platformsOf(scheduled);
-  const sentAgain = (id: string) => setAgain((ids) => [...ids, id]);
   const undoAll = async () => {
     setBusy(true);
     setError(null);
-    for (const id of [...again, batch.id]) {
-      const answer = await undo(id);
-      if ('error' in answer) {
-        setError(answer.error);
-        break;
-      }
-    }
+    const answer = await undo(batch.id);
     setBusy(false);
+    if ('error' in answer) setError(answer.error);
   };
   return (
     <>
@@ -526,25 +524,25 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
         {places.length > 0 && <p className="text-[16px] text-textItemBlur">{`On ${list(places)}`}</p>}
       </div>
       {batch.demo && <SandboxNotice text="Example posts. No AI looked at these photos, and nothing is published." />}
-      {(scheduled.length > 0 || again.length > 0) && (
+      {(scheduled.length > 0 || batch.again.length > 0) && (
         <ul className={panel} data-testid="photo-posts-scheduled">
           {scheduled.map((p) => (
             <Scheduled key={p.key} post={p} />
           ))}
-          {again.map((id) => (
-            <SentAgain key={id} id={id} held={false} onSentAgain={sentAgain} />
+          {batch.again.map((id) => (
+            <SentAgain key={id} id={id} held={false} />
           ))}
         </ul>
       )}
-      {(held.length > 0 || again.length > 0) && (
+      {(held.length > 0 || batch.again.length > 0) && (
         <section className="flex flex-col gap-[10px] [&:not(:has(li))]:hidden" data-testid="photo-posts-needs-you">
           <h2 className="text-[18px] font-[600]">Needs you</h2>
           <ul className={panel}>
             {held.map((p) => (
-              <NeedsYou key={p.key} batch={batch} post={p} onSentAgain={sentAgain} />
+              <NeedsYou key={p.key} batch={batch} post={p} />
             ))}
-            {again.map((id) => (
-              <SentAgain key={id} id={id} held={true} onSentAgain={sentAgain} />
+            {batch.again.map((id) => (
+              <SentAgain key={id} id={id} held={true} />
             ))}
           </ul>
         </section>
@@ -558,7 +556,7 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
         ) : (
           <span />
         )}
-        {(waiting.length > 0 || again.length > 0) &&
+        {(waiting.length > 0 || batch.again.length > 0) &&
           (sure ? (
             <span className="flex flex-wrap items-center gap-[16px]">
               Take them all off your calendar?
@@ -714,7 +712,7 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
   const router = useRouter();
   const batch = useSearchParams().get('batch');
   const picked = usePickedPhotos(data.most);
-  const { add, clear, photos, putBack, remove } = picked;
+  const { add, photos, putBack, remove } = picked;
   const [tooMany, setTooMany] = useState(0);
   const [sent, setSent] = useState<Sent | null>(null);
   // chosen on the calendar
@@ -733,23 +731,34 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
   }, [batch, remove, sent]);
 
   if (batch) {
+    // chosen after a try whose answer was lost, so not among those it sent
+    const rest = sent?.id === batch ? photos.filter((p) => !sent.photos.some((s) => s.key === p.key)).length : 0;
     return (
-      <Batch
-        id={batch}
-        picked={sent?.id === batch ? sent.photos : []}
-        onAgain={() => {
-          putBack(sent!.photos);
-          // no longer a batch, only what was typed
-          setSent({ ...sent!, id: '' });
-          open(null);
-        }}
-        onNew={(files) => {
-          clear();
-          setSent(null);
-          setTooMany(add(files));
-          open(null);
-        }}
-      />
+      <>
+        {rest > 0 && (
+          <Notice testId="photo-posts-rest">
+            {`${count(rest, 'photo hasn’t', 'photos haven’t')} been sent yet. `}
+            <button type="button" className={textLink} onClick={() => open(null)}>
+              See {rest === 1 ? 'it' : 'them'}
+            </button>
+          </Notice>
+        )}
+        <Batch
+          id={batch}
+          picked={sent?.id === batch ? sent.photos : []}
+          onAgain={() => {
+            putBack(sent!.photos);
+            // no longer a batch, only what was typed
+            setSent({ ...sent!, id: '' });
+            open(null);
+          }}
+          onNew={(files) => {
+            setSent(null);
+            setTooMany(add(files));
+            open(null);
+          }}
+        />
+      </>
     );
   }
   if (!data.channels.some((c) => !c.why)) {

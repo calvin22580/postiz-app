@@ -24,7 +24,7 @@ A business we know nothing about is asked one question first: what it does.
 
 ## How it works
 
-`PhotoPostsService` (`libraries/nestjs-libraries/src/ours/photo-posts/`) saves the batch in `OursPhotoBatch` and answers at once. The run then writes, checks and schedules. It keeps a sign of life every minute. If the app restarts, another run picks the batch up within a few minutes and never schedules a post twice (`calendarSaveId`). Photos nobody finished within a day are not scheduled any more. An "Undo all" that was cut short is finished by the same sweep. Deleting a business deletes its batches (`erasure.repository.ts`).
+`PhotoPostsService` (`libraries/nestjs-libraries/src/ours/photo-posts/`) saves the batch in `OursPhotoBatch` and answers at once. The run then writes, checks and schedules. It keeps a sign of life every minute. If the app restarts, another run picks the batch up within a few minutes and never schedules a post twice (`calendarSaveId`). Photos nobody finished within a day are not scheduled any more. An "Undo all" that was cut short is finished by the same sweep. When the answer to a question couldn't be written, the question is asked again. Deleting a business deletes its batches (`erasure.repository.ts`).
 
 ### The calls
 
@@ -34,10 +34,10 @@ The website and the phone apps make the same ones. All need a signed-in person, 
 |---|---|
 | `GET /ours/photo-posts` | `{ on: false }`, or the channels (each with `why` when it can't be used, and `chosen`), the usual choices and the last batches. |
 | `POST /ours/photo-posts` | Starts a batch. The app makes `id` (UUID v4) first and sends the same one until it is answered: the same id with the same request is the same batch. `media` holds media library ids, up to 20. Optional: `note`, `about`, `channels`, `everyDays` (1, 2 or 7), `askPeople`, `replaces`. With `replaces`, the last three are those of the first batch unless sent; 404 or 409 when that post isn't waiting, and nothing is made. |
-| `GET /ours/photo-posts/:id` | The batch: `state` is `writing`, `done`, `failed` or `undone`. Dates and words are read from the calendar, so a change made there shows here. |
-| `POST /ours/photo-posts/:id/undo` | Takes back every post that hasn't gone out. `gone` counts those that had. 503 when one wouldn't come off the calendar: ask the owner to press it again. Until then the batch is `undone` with `still` above 0. |
+| `GET /ours/photo-posts/:id` | The batch: `state` is `writing`, `done`, `failed` or `undone`. Dates and words are read from the calendar, so a change made there shows here. `again` lists the batches with which the owner answered one of its questions, by id: show their posts with these. |
+| `POST /ours/photo-posts/:id/undo` | Takes back every post that hasn't gone out, those of the batches in `again` included. `gone` counts those that had. 503 when one wouldn't come off the calendar: ask the owner to press it again. Until then the batch is `undone` with `still` above 0. |
 | `POST /ours/photo-posts/:id/posts/:key/schedule` | Schedules a post that waited. |
-| `POST /ours/photo-posts/:id/posts/:key/leave` | Leaves it out. |
+| `POST /ours/photo-posts/:id/posts/:key/leave` | Leaves it out. 503 as for undo. |
 
 After no answer to a start, ask for the batch by its `id` before sending anything changed: it may have arrived.
 
@@ -63,7 +63,7 @@ Only with the owner's word on each of these:
 1. That one press counts as the customer's yes.
 2. Which plans get it, and whether free trials do. Today every active plan would, trials included.
 3. The new words customers read, and a line in the privacy policy: photos chosen here are sent to Anthropic to write the posts.
-4. What a free trial's post limit counts, once it is on: posts taken back by "Undo all" still count as used, and a post over a plan's limit waits under "Needs you" with the plan's own words.
+4. The free trial's post limit, once it is on: posts taken back by "Undo all" must not count as used (`PlanService.giveBackUndone`, from pull request 297, called in `takeBack` with the ids it removed). A post over a plan's limit waits under "Needs you" with the plan's own words.
 5. A paid try with real photos. Until now only a stand-in has written the posts, so the quality of the words, the speed and the cost aren't proven.
 
 Then:

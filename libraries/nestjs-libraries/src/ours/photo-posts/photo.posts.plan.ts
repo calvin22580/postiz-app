@@ -120,6 +120,7 @@ export const FACE_REASON = 'Someone’s face can be seen. Have they said yes to 
 export const GUESS_REASON = 'We couldn’t write this one without guessing. What was the job?';
 export const FILE_REASON = 'We couldn’t open this photo. Try sending it again.';
 export const SMALL_REASON = 'This photo is too small to post. Send the original if you have it.';
+export const AGAIN_REASON = 'We couldn’t write this one. Please tell us again what it shows.';
 export const UNSEEN_REASON = 'We couldn’t check this one for faces or private details. Are you happy to show it?';
 const QUESTION_MAX = 140;
 

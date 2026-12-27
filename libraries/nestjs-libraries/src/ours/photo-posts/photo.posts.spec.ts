@@ -17,6 +17,7 @@ import { DemoPhotoPostsMaker } from '@gitroom/nestjs-libraries/ours/photo-posts/
 import { RUNNING, StoredBatch } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
 import { PhotoPostsService } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.service';
 import {
+  AGAIN_REASON,
   CHILD_REASON,
   customerMaxUsd,
   FACE_REASON,
@@ -34,6 +35,7 @@ import {
   textProblem,
   UNSEEN_REASON,
 } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
+import { captionToHtml } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import { CAPTION_PLATFORMS } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 
@@ -214,6 +216,12 @@ const world = async () => {
     logged: [] as string[],
     refuse: null as null | ((channelId: string) => void),
     onSave: null as null | (() => Promise<unknown>),
+    // what an owner does by hand in the calendar
+    byHand: (channelId: string, content: string) =>
+      calendar.set('by-hand', {
+        id: 'by-hand', org: 'org-a', channel: channelId, group: 'by-hand', state: 'QUEUE', deletedAt: null, content,
+        publishDate: new Date(Date.now() + 3 * 24 * 60 * 60 * 1000), images: [], settings: {},
+      }),
   };
   const copy = (b: any) => (b ? (structuredClone(b) as StoredBatch) : null);
   const mine = (org: string, id: string) => (batches.get(id)?.organizationId === org ? batches.get(id) : null);
@@ -257,8 +265,10 @@ const world = async () => {
       ids.filter((id) => w.library.get(org)?.includes(id)).map((id) => ({ id, path: `https://media.test/${id}.jpg` })),
     calendarPosts: async (org: string, ids: string[]) =>
       ids.map((id) => calendar.get(id)).filter((p) => p?.org === org).map((p) => ({ ...p })),
-    savedPosts: async (org: string, channelId: string, _: Date, not: string[]) =>
-      [...calendar.values()].filter((p) => p.org === org && p.channel === channelId && !not.includes(p.id) && !p.deletedAt),
+    savedPosts: async (org: string, channelId: string, saveId: string, _: Date, not: string[]) =>
+      saves.has(saveId) ? [...calendar.values()].filter((p) => p.org === org && p.channel === channelId && !not.includes(p.id)) : [],
+    together: async (org: string, ids: string[]) =>
+      [...batches.values()].filter((b) => b.organizationId === org && (ids.includes(b.id) || ids.includes(b.replaces))).map(copy),
     queued: async (org: string, channels: string[]) =>
       [...calendar.values()].filter((p) => p.org === org && channels.includes(p.channel) && p.state === 'QUEUE' && !p.deletedAt),
   };
@@ -553,6 +563,86 @@ describe('from photos to scheduled posts', () => {
     Object.assign(unheard(t, batch.id), { state: 'UNDONE', finishedAt: new Date() });
     await t.service.sweep();
     expect([...t.calendar.values()].map((p) => !!p.deletedAt)).toEqual([true, true]);
+  });
+
+  it('never takes the owner’s own post with the same words for one of ours', async () => {
+    const t = await world();
+    const words = captionToHtml(post([]).texts[1].text);
+    // Instagram refuses it, so the owner posts the same words by hand
+    t.w.refuse = (id) => {
+      if (id === 'ig') throw new HttpException('Not now', 400);
+    };
+    const batch = await t.make({ media: [{ id: 'm1' }] });
+    t.w.byHand('ig', words);
+    await t.service.undo('org-a', batch.id);
+    await t.service.sweep();
+    expect(t.calendar.get('by-hand').deletedAt).toBeNull();
+    // nor one made after ours was undone
+    t.w.refuse = null;
+    t.calendar.delete('by-hand');
+    const next = await t.make({ media: [{ id: 'm2' }] });
+    unheard(t, next.id);
+    await t.service.undo('org-a', next.id);
+    t.w.byHand('ig', words);
+    await t.service.sweep();
+    expect(t.calendar.get('by-hand').deletedAt).toBeNull();
+  });
+
+  it('undoes the answers to its questions with it, also after a reload', async () => {
+    const t = await world();
+    ai.write = async (input: PhotoPostsInput) =>
+      input.again ? onePerPhoto(input) : { raw: { photos: [seen('1'), seen('2', { use: 'unclear', question: 'What is it?' })], posts: [post(['1'])] }, usages: [] };
+    const batch = await t.make();
+    const answer = await t.make({ media: [{ id: 'm2' }], note: 'A tap', replaces: { batch: batch.id, post: 'p2' } });
+    expect((await t.service.get('org-a', batch.id)).again).toEqual([answer.id]);
+    t.postsService.deletePost.mockImplementationOnce(async () => {
+      throw new Error('database busy');
+    });
+    await expect(t.service.undo('org-a', batch.id)).rejects.toEqual(status(503));
+    expect((await t.service.get('org-a', batch.id)).still).toBe(1);
+    expect(await t.service.undo('org-a', batch.id)).toMatchObject({ state: 'undone', still: 0, again: [] });
+    expect([...t.calendar.values()].every((p) => p.deletedAt)).toBe(true);
+    expect((await t.service.get('org-a', answer.id)).state).toBe('undone');
+  });
+
+  it('keeps the pace over the answers to several questions', async () => {
+    const t = await world();
+    ai.write = async (input: PhotoPostsInput) =>
+      input.again
+        ? onePerPhoto(input)
+        : { raw: { photos: ['2', '3'].map((n) => seen(n, { use: 'unclear', question: 'What is it?' })), posts: [post(['1'])] }, usages: [] };
+    ai.check = async (input: PhotoPostsInput, posts: any[]) => passAll(input, posts);
+    const batch = await t.make({ media: ['m1', 'm2', 'm3'].map((id) => ({ id })), channels: ['fb'], everyDays: 7, askPeople: false });
+    // the writer said nothing about the first photo, so that one waits as well
+    await t.service.schedule('org-a', batch.id, 'p1');
+    for (const key of ['p2', 'p3']) await t.make({ media: [{ id: key === 'p2' ? 'm2' : 'm3' }], note: 'A tap', replaces: { batch: batch.id, post: key } });
+    const days = [...t.calendar.values()].map((p) => p.publishDate.toISOString().slice(0, 10));
+    expect(days).toEqual(freeDays(3, 7, new Set(), LONDON));
+  });
+
+  it('asks again when an answer could not be written', async () => {
+    const t = await world();
+    ai.write = async (input: PhotoPostsInput) => {
+      if (input.again) throw new PhotoPostsMakerError('the AI stopped early (refusal)', []);
+      return { raw: { photos: [seen('1', { use: 'unclear', question: 'What is it?' })], posts: [] }, usages: [] };
+    };
+    const batch = await t.make({ media: [{ id: 'm1' }] });
+    const answer = await t.make({ media: [{ id: 'm1' }], note: 'A tap', replaces: { batch: batch.id, post: 'p1' } });
+    expect(answer).toMatchObject({ state: 'done', posts: [{ key: 'p1', photos: [{ id: 'm1' }], held: { reason: AGAIN_REASON, question: true } }] });
+  });
+
+  it('says so when a post that is left out wouldn’t come off the calendar', async () => {
+    const t = await world();
+    ai.write = async () => ({ raw: { photos: [seen('1', { people: 'face' })], posts: [post(['1'])] }, usages: [] });
+    const batch = await t.make({ media: [{ id: 'm1' }] });
+    // a restart after the calendar took it, before the batch heard
+    const row = structuredClone(t.batches.get(batch.id));
+    await t.service.schedule('org-a', batch.id, 'p1');
+    t.batches.set(batch.id, row);
+    t.postsService.deletePost.mockRejectedValueOnce(new Error('database busy'));
+    await expect(t.service.leave('org-a', batch.id, 'p1')).rejects.toEqual(status(503));
+    expect((await t.service.leave('org-a', batch.id, 'p1')).posts).toEqual([]);
+    expect([...t.calendar.values()].every((p) => p.deletedAt)).toBe(true);
   });
 
   it('takes a post back when it is left out while on its way into the calendar', async () => {
