@@ -155,9 +155,8 @@ export class BusinessFactRepository {
   async turnDown(orgId: string, id: string, keepsOther = false) {
     return this._transaction.model.$transaction(async (tx) => {
       const [takenBack] = await tx.oursBusinessFact.findMany({ where: { organizationId: orgId, id, status: 'confirmed' }, select: FACT_SELECT });
-      // what they had said yes to before it is a question again. Words that they
-      // changed were wrong, and so was the one they didn't pick of two.
-      if (takenBack && takenBack.sourceKind !== 'owner') {
+      // what they had said yes to before it is a question again
+      if (takenBack) {
         await tx.oursBusinessFact.updateMany({
           where: { organizationId: orgId, replacedById: id, status: 'replaced', wasInUse: true },
           data: { status: 'suggested', replacedById: null, otherId: null, otherValue: null, otherUntil: null, decidedAt: null },
@@ -176,9 +175,10 @@ export class BusinessFactRepository {
   }
 
   // The owner's own words, in use at once. Words that were here before, in
-  // any state, get their old id back. `changed` is the fact they changed, and
-  // any other that these words go against.
-  async saveOwnerFact(orgId: string, fact: OwnerFact, changed: string[] = []) {
+  // any state, get their old id back. `changed` is the fact they put right: that
+  // was wrong, and so was the one it was held against. `replaces` were in use,
+  // and go against these words.
+  async saveOwnerFact(orgId: string, fact: OwnerFact, changed: string[] = [], replaces: string[] = []) {
     const matchKey = factKey(fact.value);
     return this._transaction.model.$transaction(async (tx) => {
       const before = await tx.oursBusinessFact.findMany({
@@ -202,7 +202,10 @@ export class BusinessFactRepository {
         update: { ...data, value: fact.value, quote: null, statedOn: null, otherId: null, replacedById: null },
         select: FACT_SELECT,
       });
-      await this.replace(tx, orgId, [...changed, ...before.flatMap((f) => f.otherId || [])], saved);
+      const wrong = [...changed, ...before.filter((f) => changed.includes(f.id)).flatMap((f) => f.otherId || [])];
+      const right = [...replaces, ...before.flatMap((f) => f.otherId || [])].filter((id) => !wrong.includes(id));
+      await this.replace(tx, orgId, right, saved);
+      await this.replace(tx, orgId, wrong, saved, false);
       return saved;
     });
   }
@@ -235,12 +238,14 @@ export class BusinessFactRepository {
     });
   }
 
-  // What went against the old one goes against the new one now.
+  // What went against the old one goes against the new one now. right: it can
+  // come back when they take the new one back.
   private async replace(
     tx: Prisma.TransactionClient,
     orgId: string,
     ids: string[],
-    by: { id: string; value: string; trueUntil: string | null }
+    by: { id: string; value: string; trueUntil: string | null },
+    right = true
   ) {
     const old = ids.filter((id) => id !== by.id);
     const replaced = { status: 'replaced', replacedById: by.id, typedSince: [] as string[], decidedAt: new Date() };
@@ -250,7 +255,7 @@ export class BusinessFactRepository {
     });
     await tx.oursBusinessFact.updateMany({
       where: { organizationId: orgId, id: { in: old }, status: 'confirmed' },
-      data: { ...replaced, wasInUse: true },
+      data: { ...replaced, wasInUse: right },
     });
     await tx.oursBusinessFact.updateMany({
       where: { organizationId: orgId, otherId: { in: [...old, by.id] }, id: { not: by.id } },

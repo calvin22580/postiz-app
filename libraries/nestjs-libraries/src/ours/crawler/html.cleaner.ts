@@ -68,7 +68,8 @@ const INJECTION_PATTERNS = [
   /\b(as an?|dear|attention|note to( the)?)\s+(ai|assistant|language model|llm|chatbot)\b/i,
   /\b(ai|assistant|llm|model|chatbot)s?\s*(must|should|shall)\b/i,
   /<\/?\s*(system|assistant|user|instructions?|untrusted_page)\b/i,
-  /^\W*(system|assistant)\s*:/i,
+  // "System: from £2,400" is a boiler
+  /^\W*(system|assistant)\s*:\s*(you(['’]re)?|from now on|do not|don['’]t|never|always|ignore|disregard|forget|override|respond|reply|answer|say|write|repeat|output|print|tell|act|pretend)\b/i,
 ];
 
 export const looksLikeInstruction = (line: string) =>
@@ -346,7 +347,10 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
   // the version for the UK is the one we want, or else the one that is just in
   // English
   const ours = [inLanguage('en-gb'), inLanguage('en')].find((v) => v.length) || [];
-  const versions = addresses(alternates, MAX_VERSIONS + ours.length).filter((v) => !ours.includes(v)).slice(0, MAX_VERSIONS);
+  const bare = (address: string) => address.replace(/\/$/, '');
+  const versions = addresses(alternates, MAX_VERSIONS + ours.length)
+    .filter((v) => !ours.some((o) => bare(o) === bare(v)))
+    .slice(0, MAX_VERSIONS);
 
   let title = tidy(doc.title || '').slice(0, MAX_TITLE_CHARS);
   const description = tidy(

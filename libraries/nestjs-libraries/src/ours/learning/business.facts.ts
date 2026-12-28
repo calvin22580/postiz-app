@@ -124,13 +124,31 @@ const NEWS_DAYS = 60;
 // day something starts ("from 5 January") isn't its last.
 const YEAR = '(?:,?\\s+(\\d{4}))?\\b';
 const STARTS = /\b(?:from|since|starting|as of)\s+(?:on\s+)?(?:the\s+)?(?:[a-z]+day,?\s+)?(?:the\s+)?$/i;
-// Nor is the day a shop shuts: "we close at 5pm on 23 December"
-const SHUTS = /\b(?:clos(?:e|es|ing)|we shut|shuts|shutting|finish(?:es|ing)?|break(?:s|ing)? up|stop(?:s|ping)?|(?:last|final) (?:[a-z]+ )?(?:orders?|day|appointments?|bookings?|collections?|deliver(?:y|ies)|post))\b(?:(?!\b(?:back|(?:re-?)?open\w*|return\w*|until|till?|to)\b)(?:[^.]|\.(?=\d)))*$/i;
 const DAY_NAME = '(?:mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?|sun)(?:day)?';
 const DAY_AND_MONTH = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}${YEAR}|\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?${YEAR}`, 'gi');
-const namedDay = (value: string, publishedOn: string | undefined, now: Date, closed = false) => {
+// Nor is the last day a shop is open: "last orders 20 December", or "we close at
+// 5pm on 23 December". "We close on 23 December" may be that too. But "we close
+// on 25 and 26 December" is shut on those days.
+const UP_TO_THE_DAY = '\\b(?:(?!\\b(?:closed|back|(?:re-?)?open\\w*|return\\w*|until|till?|to)\\b)(?:[^.]|\\.(?=\\d)))*$';
+const LAST_ONE = new RegExp(`\\b(?:finish(?:es|ing)?|break(?:s|ing)? up|stop(?:s|ping)?|(?:last|final) (?:[a-z]+ )?(?:orders?|day|appointments?|bookings?|collections?|deliver(?:y|ies)|post(?:ing)?))${UP_TO_THE_DAY}`, 'i');
+const CLOSES = new RegExp(`\\b(?:clos(?:e|es|ing)|we shut|shuts|shutting)${UP_TO_THE_DAY}`, 'i');
+const SOME_HOUR = /\b\d{1,2}(?:[:.]\d{2}|\s*[ap]m)\b|\b(?:noon|midday|lunchtime|early)\b|\b(?:at|from|after)\s+\d{1,2}\s+on\b/i;
+const AT_A_TIME = /^\s*,?\s*(?:at|from|after)\s+(?:\d|noon|midday|lunch)/i;
+const NEXT_DAY = `\\s*(?:to|until|till?|and|&|,|[-–—/])\\s*(?:and\\s+)?(?:on\\s+)?(?:${DAY_NAME},?\\s+)?(?:the\\s+)?`;
+const MORE_DAYS = new RegExp(`^${NEXT_DAY}(?:${DAY_AND_MONTH.source})`, 'i');
+const AFTER_A_DAY = new RegExp(`(?:${DAY_AND_MONTH.source})${NEXT_DAY}$`, 'i');
+const lastOpen = (before: string, named: RegExpMatchArray, after: string) => {
+  if (LAST_ONE.test(before)) return 'sure';
+  const closes = before.match(CLOSES)?.[0];
+  if (!closes) return null;
+  if (SOME_HOUR.test(closes) || AT_A_TIME.test(after)) return 'sure';
+  const holiday = /^(?:25|26) 12$|^1 1$/.test(`${Number(named[1] || named[5])} ${monthNumber(named[2] || named[4])}`);
+  return holiday || MORE_DAYS.test(after) || AFTER_A_DAY.test(before) ? null : 'maybe';
+};
+const namedDay = (said: string, publishedOn: string | undefined, now: Date, closed = false) => {
+  const value = closed ? daysInWords(said) : said;
   const named = [...value.matchAll(DAY_AND_MONTH)]
-    .filter((m) => !STARTS.test(value.slice(0, m.index)) && !(closed && SHUTS.test(value.slice(0, m.index))))
+    .filter((m) => !STARTS.test(value.slice(0, m.index)) && !(closed && lastOpen(value.slice(0, m.index), m, value.slice(m.index! + m[0].length))))
     .map((m) => (m[1] ? { day: m[1], month: m[2], year: m[3] } : { day: m[5], month: m[4], year: m[6] }))
     // "up to 6 may join"
     .filter((m) => m.month !== 'may');
@@ -167,13 +185,14 @@ const IN_FIGURES = new RegExp(`(?<!\\d|\\d[/.])(\\d{1,2})(?:([/.-])(\\d{1,2})\\2
 const SAME_MONTH = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?(\\s*(?:to|until|till|and|&|,|[-–—/])\\s*(?:${DAY_NAME}\\s+)?(?:the\\s+)?)(?=\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH})`, 'gi');
 const BETWEEN = new RegExp(`\\bbetween\\s+([^.;]{3,40}?)\\s+and\\s+(?=(?:${DAY_NAME},?\\s+)?(?:the\\s+)?\\d)`, 'gi');
 // "our last orders for Christmas Day" names no day that it is shut
-const DAYS_BY_NAME: [RegExp, string][] = [
-  [/(?<!\bfor )\b(?:christmas|xmas) eve\b/gi, '24 December'],
-  [/(?<!\bfor )\b(?:christmas|xmas) day\b/gi, '25 December'],
-  [/(?<!\bfor )\bboxing day\b/gi, '26 December'],
-  [/(?<!\bfor )\bnew year[’']?s? eve\b/gi, '31 December'],
-  [/(?<!\bfor )\bnew year[’']?s? day\b/gi, '1 January'],
-];
+const NOT_FOR_ORDERS = '(?<!\\b(?:orders?|ordering|collect\\w*|deliver\\w*|post\\w*)\\b[^.;]{0,20}\\bfor (?:the )?)';
+const DAYS_BY_NAME = Object.entries({
+  '(?:christmas|xmas) eve': '24 December',
+  '(?:christmas|xmas) day': '25 December',
+  'boxing day': '26 December',
+  'new year[’\']?s? eve': '31 December',
+  'new year[’\']?s? day': '1 January',
+}).map(([name, day]) => [new RegExp(`${NOT_FOR_ORDERS}\\b${name}\\b`, 'gi'), day] as const);
 const daysInWords = (words: string) => {
   let days = words.replace(IN_FIGURES, (as, day, _, month, year, monthOnly) => {
     const n = Number(month || monthOnly);
@@ -264,7 +283,10 @@ const SAYS_NOTHING = /^(?:an?|and|the|our|we|is|are|cost|costing|priced?|charge|
 // "£30-40" is "£30 to £40", and "£25pp" is "£25 per person"
 const RANGE = /([£$€])(\d+(?:[.,]\d+)*)\s*[-–—]\s*(?=\d+(?:[.,]\d+)*(?:\s*(?:$|[,;.)|•]|(?:per|pp|each|an?)\b)))/g;
 const PRICE_TO_PRICE = /[£$€]\s?\d+(?:[.,]\d+)*\s*(?:to|-|–|—)\s*(?=[£$€])/g;
-const inFull = (words: string) => words.replace(RANGE, '$1$2 to $1').replace(/(?<=\d)\s?pp\b/gi, ' per person');
+// "Cut £30 (was £25)" and "up from £25 to £30" don't give £25 any more
+const OLD_PRICE = /\b(?:was|were|not|previously|formerly|used to (?:be|cost)|instead of|rather than|(?:up|down|(?:increas|ris|go|chang|mov|drop|reduc|rais|lower)[a-z]*|rose|went)(?: [a-z]+){0,2} from)\s+[£$€]\s?\d+(?:[.,]\d+)*/gi;
+const withoutOld = (words: string) => words.replace(OLD_PRICE, ' ');
+const inFull = (words: string) => withoutOld(words).replace(RANGE, '$1$2 to $1').replace(/(?<=\d)\s?pp\b/gi, ' per person');
 const oneOfMany = (word: string) => word.replace(/'/g, '').replace(/(?<=ss|x|ch|sh)es$|(?<=.[^s])s$/, '');
 const thingAndPrices = (words: string) => ({
   prices: prices(words).join(' '),
@@ -337,11 +359,19 @@ const THAT_DAY = new RegExp(
   `^\\s*(?:(?:[:(–—-]\\s*)?(?:(closed|shut)(?!\\s+(?:until|till?|from|for|on|between|to|again|after|at|(?:${DAY_NAME},?\\s+)?(?:the\\s+)?\\d)\\b)|open\\b)|[:(–—-]\\s*(?:normal|usual|\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)|\\d{1,2}[:.]\\d{2}))`,
   'i'
 );
-// "from 5pm on 23 December", or "from 23 December at 5pm": it is open that day
+// "from 5pm on 23 December": it is open that day
 const FROM_A_TIME = new RegExp(`\\bfrom\\s+(?:\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?|noon|midday|lunchtime)\\s+(?:on\\s+)?(?:${DAY_NAME},?\\s+)?(?:the\\s+)?$`, 'i');
-const AT_A_TIME = /^\s*,?\s*(?:at|from|after)\s+(?:\d|noon|midday|lunch)/i;
 const FAR_APART = 14;
-const closedFrom = (said: string, until: string, given: boolean, writtenOn: string, now: Date): string | null | undefined => {
+interface FirstShut {
+  // null when it is shut already
+  day: string | null;
+  // the words name that day, and which others could be the first one too
+  named: boolean;
+  orElse: string[];
+  // more than one notice in the same words
+  apart: boolean;
+}
+const closedFrom = (said: string, until: string, given: boolean, writtenOn: string, now: Date): FirstShut | undefined => {
   const words = daysInWords(said);
   const after = (day: string, days = 1) => dayjs(day).add(days, 'day').format('YYYY-MM-DD');
   const back = after(until);
@@ -355,6 +385,7 @@ const closedFrom = (said: string, until: string, given: boolean, writtenOn: stri
   const thisDay = today(now);
   const stillToCome = (days: string[]) => days.filter((d) => d > thisDay).sort();
 
+  const orElse: string[] = [];
   const lists: { days: string[]; shut: boolean; opens?: boolean }[] = [];
   let last: (typeof lists)[number] | undefined;
   let at = 0;
@@ -383,8 +414,9 @@ const closedFrom = (said: string, until: string, given: boolean, writtenOn: stri
       last = { days: [], shut: SHUT_BEFORE.test(before) };
       lists.push(last);
     }
-    const shutsThen = SHUTS.test(before) && !STARTS.test(before);
+    const shutsThen = STARTS.test(before) ? null : lastOpen(before, m, rest);
     const openAtFirst = shutsThen || FROM_A_TIME.test(before) || (last.shut && AT_A_TIME.test(rest));
+    if (shutsThen === 'maybe') orElse.push(day);
     // open on that day, and on those listed with it
     if (thatDay && !thatDay[1] && !shutsThen) {
       if (!last.shut) lists.pop();
@@ -401,10 +433,11 @@ const closedFrom = (said: string, until: string, given: boolean, writtenOn: stri
   const days = stillToCome(lists.flatMap((l) => l.days));
   // two notices in one, or something else as well
   if (days.some((d, i) => i > 0 && d > after(days[i - 1], FAR_APART))) return undefined;
-  if (stillToCome(shut).length) return stillToCome(shut)[0];
+  const as = (first: string | null, named = false): FirstShut => ({ day: first, named, orElse, apart: lists.filter((l) => l.shut).length > 1 });
+  if (stillToCome(shut).length) return as(stillToCome(shut)[0], true);
   // a year ago, or did it only shut?
-  if (shut.length) return given || shut.some((d) => d > after(thisDay, -NEWS_DAYS)) ? null : undefined;
-  if (days.length) return days[0];
+  if (shut.length) return given || shut.some((d) => d > after(thisDay, -NEWS_DAYS)) ? as(null) : undefined;
+  if (days.length) return as(days[0], true);
 
   const rest = words.replace(WITH_WEEKDAY, ' ').replace(WHEN_IT_ENDS, ' ');
   if (NO_SUCH_DAY.test(rest)) return undefined;
@@ -421,30 +454,26 @@ const closedFrom = (said: string, until: string, given: boolean, writtenOn: stri
   const named = times.some((t) => t.kind !== 'year') ? times.filter((t) => t.kind !== 'year') : times;
   const next = named.filter((t) => t.day > thisDay).sort((a, b) => (a.day < b.day ? -1 : 1))[0];
   // "closed January and February", in January
-  if (next?.kind !== 'day' && (NOW_SHUT.test(rest) || (next && named.some((t) => t.kind === next.kind && t.day <= thisDay)))) return null;
-  if (next) return next.day;
-  return !named.length && NOT_YET.test(rest) ? undefined : null;
+  if (next?.kind !== 'day' && (NOW_SHUT.test(rest) || (next && named.some((t) => t.kind === next.kind && t.day <= thisDay)))) return as(null);
+  if (next) return as(next.day);
+  return !named.length && NOT_YET.test(rest) ? undefined : as(null);
 };
 
-// The same for the owner's own words, and the last day they name when they
-// didn't choose one: the day before it opens again. noEnd: they say that it has
-// none ("until further notice"), or that it is every week.
-const OPENS_ON = new RegExp(`(?<!${NOT_OPEN} )\\b(?:back|(?:re-?)?open\\w*|return\\w*|resum\\w*)\\b[^.;]{0,30}?(?:${DAY_AND_MONTH.source})`, 'gi');
+// Whether an owner's own words for an offer or an event name a time, so that it
+// has a last day ("10% off in January"). They choose that day themselves. What
+// it starts from says nothing about its end.
 const EVERY_WEEK = new RegExp(
   `\\b(?:${DAY_NAME}s|weekends|bank holidays|(?:every|each) [a-z]+|daily|lunch\\w*)\\b|(?<!\\b(?:this|next|coming|from|since|until|till?|by)\\s+)\\b${DAY_NAME}\\b(?!,?\\s+(?:the\\s+)?\\d)`,
-  'i'
+  'gi'
 );
-const NO_END = /\b(?:further notice|for now|at the moment|permanently|for good)\b/i;
-export const daysShut = (said: string, until: string | null, now = new Date()) => {
-  const words = daysInWords(said);
-  const day = namedDay(words, undefined, now, true);
-  const opens = !!day && (words.match(OPENS_ON) || []).some((m) => day === namedDay(m, undefined, now));
-  const named = opens ? dayjs(day).subtract(1, 'day').format('YYYY-MM-DD') : day;
-  const last = until || (named && named >= today(now) ? named : null);
-  const from = closedFrom(said, last || dayjs(today(now)).add(NEWS_DAYS, 'day').format('YYYY-MM-DD'), !!last, today(now), now);
-  const weekly = EVERY_WEEK.test(said);
-  return { from: from === undefined && weekly ? null : from, until: last, noEnd: weekly || NO_END.test(said) };
-};
+const STARTS_ON = new RegExp(`\\b(?:from|since|starting|as of)\\s+(?:(?:on|in|the|${DAY_NAME}),?\\s+)*(?:${DAY_AND_MONTH.source}|${MONTH})`, 'gi');
+const SOME_DAY = new RegExp(
+  `\\b(?:${MONTH}|${HOLIDAY}|easter|valentine[’']?s|today|tonight|tomorrow|(?:this|next|until|till?) ${DAY_NAME}|(?:in|during|throughout|over|for|this|next|all|until|till?|before) (?:the )?(?:${SEASON}|week|weekend|month|holidays))\\b`,
+  'gi'
+);
+export const namesATime = (said: string) =>
+  // "you may bring a friend"
+  (daysInWords(said).replace(STARTS_ON, ' ').replace(EVERY_WEEK, ' ').match(SOME_DAY) || []).some((m) => m !== 'may');
 
 // Why someone is away is for them to tell, not for a post. The list can't be
 // complete, so the words from "because" on are left out as well. A vet's
@@ -512,9 +541,18 @@ const closure = (f: RawFact, said: string, quote: string, page: SitePage | undef
   // the words we left out may have named the day
   const onPage = value === said ? undefined : [value, quote].map((words) => namedDay(words, page.publishedOn, now, true)).find((d) => d && d >= today(now));
   const until = told || onPage || endsBy('closed', value, page, now)!;
+  // "closed on 19 December due to a party and from 24 December to 3 January":
+  // the days went with the reason, and what is left names another one
+  if (value !== said && value !== SHUT_FOR_NOW && namesLastDay(said, until) && !namesLastDay(value, until) && namedDay(value, page.publishedOn, now, true)) return undefined;
   const starts = [quote, withoutWhy(said, quote, false)].map((words) => closedFrom(words, until, !!told, page.publishedOn || today(now), now));
-  if (starts[0] === undefined || (starts[0] === null && starts[1] === undefined)) return undefined;
-  const from = [...starts, lastDay(f.from, now)].filter((d): d is string => !!d && d > today(now)).sort().pop() || null;
+  if (!starts[0] || (!starts[0].day && !starts[1]) || (value === SHUT_FOR_NOW && starts[0].apart)) return undefined;
+  const later = (days: (string | null | undefined)[]) => days.filter((d): d is string => !!d && d > today(now)).sort().pop() || null;
+  const ours = later(starts.map((s) => s?.day));
+  const [first] = starts.filter((s) => ours && s?.day === ours);
+  // the day that the words name goes before the AI's, unless they can be read
+  // its way as well
+  const its = lastDay(f.from, now) || '';
+  const from = first?.named ? (first.orElse.includes(its) ? later([its]) : ours) : later([ours, its]);
   return from && from > until ? undefined : { value, until, from };
 };
 
@@ -693,7 +731,7 @@ export const editedAway = (value: string, line: string, before: string[], after:
     return both / (was.size + now.size - both || 1);
   };
   const [was] = before.filter((l) => !after.includes(l)).sort((a, b) => likeness(b) - likeness(a));
-  return !!prices(value).length && /\d/.test(line) && !!was && likeness(was) >= 0.4 && repeatsFact(was, value) && !after.some((l) => repeatsFact(l, value));
+  return !!prices(value).length && /\d/.test(line) && !!was && likeness(was) >= 0.4 && repeatsFact(was, value) && !after.some((l) => repeatsFact(withoutOld(l), value));
 };
 
 export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: LookOver, settled: SettledFact[] = []) => {
