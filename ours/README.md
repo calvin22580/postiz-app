@@ -229,7 +229,9 @@ footer, so not while connecting a channel or approving an assistant
 changes; upstream's own Discord button stays off while
 `NEXT_PUBLIC_DISCORD_SUPPORT` is empty). It opens the ways to reach a person:
 live chat once it is set up, email always, and the help pages for an owner who
-has the guided first week.
+has the guided first week. On a phone or tablet it waits at the end of the plan
+screen until it's opened, so it doesn't lie over the button that starts the free
+trial.
 
 The chat is Crisp's own page in a frame. It loads only when the customer presses
 "Chat with us", so there is no script or cookie from Crisp before that, and its
@@ -325,6 +327,36 @@ database restart of a second signs out everyone who is using the app.
   not available right now. Please try again in a few minutes." when a
   database or network error stops them. Refusals written in words, such as a
   wrong password, read as before.
+- A backend started while the database is away ends itself, and PM2 starts it
+  again until the database answers.
+
+## When email is down
+
+`ours/email/mail.ready.ts` (`libraries/nestjs-libraries/src`) asks the SMTP
+server whether it is there, at most every 15 to 30 seconds however many ask:
+
+- Sign-up codes, "Forgot password" and the activation email answer 503 "We
+  can't send emails right now. Please try again in a few minutes." instead of
+  "sent". It is the same for every address, and nothing is counted.
+  Nobody is refused until the check has worked once since the app started, so
+  a check that never works can't close sign-up. The log then says "The email
+  provider check worked for the first time since the app started".
+- With a code allowance (`OURS_TRIAL_CODE_CAP`, or the first-five wave), a
+  sign-up code that fails after that is sent again after 5, 20 and 60 seconds,
+  unless it may have arrived.
+- The scheduler keeps every other email and tries again for 24 hours, after 1
+  minute at first and then up to every 15 (`email.delivery.ts` in
+  `apps/orchestrator/src/ours`). That is only when the email was certainly
+  not taken. After the three quick tries it gives up, as before, if any of them
+  was refused for good (SMTP 550 to 559) or lost its connection halfway, and
+  with Resend and SES, whose errors don't say.
+
+A mail server that lets us sign in but refuses every email (such as over a
+daily limit) counts as there, so those screens still say "sent".
+
+Nobody is emailed about an email outage, of course: look for "The email
+provider can't be reached" in the backend's log, or "check has not worked
+since the app started", such as with a wrong password from the start.
 
 ## Team invitations (off by default)
 

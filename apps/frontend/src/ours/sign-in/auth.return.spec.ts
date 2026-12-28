@@ -3,7 +3,7 @@
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { OFFERS } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
-import { takeLoginReturn, useAuthReturnLink } from './auth.return';
+import { keepTrialReturn, takeLoginReturn, takeTrialReturn, useAuthReturnLink } from './auth.return';
 import { planPath } from './checkout.return';
 
 vi.mock('next/navigation', () => ({
@@ -167,4 +167,17 @@ it('keeps the forms usable without storage', () => {
   vi.stubGlobal('localStorage', undefined);
   expect(visit(login(target))).toBe('/auth');
   expect(takeLoginReturn()).toBeNull();
+});
+
+// OURS (2026-12-27): the account is signed in on the trial page itself.
+it('takes a new account back to an unfinished return first, else to its plan, once and in this tab only', () => {
+  visit(visit(login(target)));
+  keepTrialReturn('/plan?choose=team_year');
+  expect(takeTrialReturn()).toBe(target);
+  expect(takeTrialReturn()).toBeNull();
+
+  visit('/auth/trial?plan=team_year');
+  keepTrialReturn('/plan?choose=team_year');
+  expect(localStorage.getItem('returnUrl')).toBeNull();
+  expect(takeTrialReturn()).toBe(window.location.origin + '/plan?choose=team_year');
 });
