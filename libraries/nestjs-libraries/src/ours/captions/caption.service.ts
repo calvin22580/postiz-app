@@ -115,6 +115,11 @@ const MIN_LEAD_MS = 5 * 60 * 1000;
 // An approval takes seconds. One that has had no calendar post for this long
 // was cut off by a restart.
 const CUT_OFF_AFTER_MS = 10 * 60 * 1000;
+// Approved before this, a post can be on the calendar without its draft saying
+// so. Since the January 2027 release the two are saved together, so a draft
+// without one has none, and a post the owner made for the same minute is never
+// taken for it. Later than that release on purpose: sooner could post twice.
+const SAVED_APART_UNTIL = new Date('2027-02-01T00:00:00Z');
 // QA R11-003: what a post's graphic is drawn from when it is approved: when
 // the business profile and the brand kit last changed (null: there is none).
 // A month's posts also use the owner's photos: which versions, by idea.
@@ -900,7 +905,9 @@ export class CaptionService {
 
   private async finishApproval(draft: Awaited<ReturnType<CaptionRepository['cutOffApprovals']>>[number]) {
     const { organizationId, id } = draft;
-    const postId = await this._performanceService.savedFor(organizationId, draft, captionToHtml(draft.text));
+    const postId = draft.approvedAt! < SAVED_APART_UNTIL
+      ? await this._performanceService.savedFor(organizationId, draft, captionToHtml(draft.text))
+      : null;
     this._logger.warn(`The approval of draft=${id} for org=${organizationId} was cut off: ${postId ? `it is post=${postId}` : 'it waits again'}`);
     if (postId) await this._captionRepository.setPostId(organizationId, id, postId, null, false, true);
     else await this._captionRepository.releaseApproval(organizationId, id, draft.updatedAt);
