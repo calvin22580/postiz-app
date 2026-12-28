@@ -8,7 +8,8 @@ vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, fallback: string) => fallback,
 }));
 
-import { DidNotLoad, part, tryAgain, whenQuiet } from '@gitroom/frontend/ours/speed/load.later';
+import { ASKED, DidNotLoad, part, siteAnswers, tryAgain, whenQuiet } from '@gitroom/frontend/ours/speed/load.later';
+import { isHiddenPath } from '../../../../../ours/deploy/cloudflare/src/hidden.paths';
 
 const lost = () => Promise.reject(new Error('Failed to load chunk'));
 
@@ -60,11 +61,26 @@ describe('part', () => {
   });
 });
 
+describe('siteAnswers', () => {
+  it('asks for something the Worker answers without the app', () => {
+    expect(isHiddenPath(new Request(`https://app.example.com${ASKED}`, { method: 'HEAD' }))).toBe(true);
+  });
+
+  it('takes no answer in five seconds for no connection', async () => {
+    vi.useRealTimers();
+    const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, { signal }: RequestInit) => signal!.throwIfAborted()));
+    await expect(siteAnswers()).resolves.toBe(false);
+    expect(limit).toHaveBeenCalledWith(5000);
+    limit.mockRestore();
+  });
+});
+
 describe('DidNotLoad', () => {
   it('says it is our side when our site answers, even with an error', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 502 })));
     await act(async () => void render(h(DidNotLoad)));
-    expect(screen.getByRole('alert').textContent).toContain('Something went wrong on our side.');
+    expect(screen.getByRole('alert').textContent).toContain('a problem on our side');
     expect(screen.getByRole('alert').textContent).not.toContain('connection');
   });
 

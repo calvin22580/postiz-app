@@ -7,6 +7,7 @@
 // here, so upstream's files stay as they are. first.billing and media.windows are
 // imported by upstream's layout instead (UPSTREAM_PATCHES.md).
 import { FC, useEffect, useState } from 'react';
+import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -24,10 +25,14 @@ export const tryAgain = async <T,>(load: () => Promise<T>, pauses = [500, 2000])
 };
 
 // Whether the owner's connection works: any answer from our own address will do,
-// an error page too. No answer in five seconds counts as no connection.
+// "not found" too. This one comes from the Worker in front of the app
+// (ours/deploy/cloudflare/src/hidden.paths.ts), so it comes at once even while
+// the app restarts. No answer in five seconds counts as no connection.
+export const ASKED = '/api/docs';
+
 export const siteAnswers = async () => {
   try {
-    await fetch('/favicon.png', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    await fetch(ASKED, { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(5000) });
     return true;
   } catch {
     return false;
@@ -44,13 +49,13 @@ export const DidNotLoad: FC<{ onClose?: () => void }> = ({ onClose }) => {
   }, []);
 
   // a moment, so that the message doesn't change while it is being read
-  if (ourSide === undefined) return null;
+  if (ourSide === undefined) return <LoadingComponent />;
 
   return (
     <div role="alert" className="flex flex-col items-center gap-[12px] mx-auto my-[40px] max-w-[420px] rounded-[12px] bg-newBgColorInner p-[24px] text-center text-[14px] text-newTextColor">
       <p>
         {ourSide
-          ? t('ours_part_not_loaded_our_side', 'This part of the page didn’t load. Something went wrong on our side. Please refresh the page in a moment.')
+          ? t('ours_part_not_loaded_our_side', 'This part of the page didn’t load. It looks like a problem on our side. Please refresh the page in a moment.')
           : t('ours_part_not_loaded', 'This part of the page didn’t load. Check your connection, then refresh the page.')}
       </p>
       <button
