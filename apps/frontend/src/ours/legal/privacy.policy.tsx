@@ -283,11 +283,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <strong>X:</strong> your X user ID, name, username and profile
             picture, and whether your account is verified, which sets how long
             your posts can be. We use your permission to publish the posts you
-            approve, with any replies you wrote under them. When you type @ and
-            a name while writing a post, we look up matching public X accounts
-            so you can mention one. We do not read your timeline, your
-            followers, the posts you have liked or statistics about your
-            posts.
+            approve, with any replies you wrote under them. We do not read your
+            timeline, your followers, the posts you have liked or statistics
+            about your posts.
           </li>
           <li>
             <strong>Telegram:</strong> the name, ID, public username and
@@ -1327,6 +1325,11 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'impersonate (cookie)',
               'Set only in our own staff member\'s browser while they view your account to help you',
               'Until they leave your account',
+            ],
+            [
+              'Browser session storage',
+              'Keeps a new post you were still writing, so you can carry on if the page reloads',
+              'Until you save, close or delete the post, or your browser forgets the tab',
             ],
             [
               'Browser local storage',

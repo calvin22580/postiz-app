@@ -49,6 +49,10 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   "Putting them on sale"). To look first, add `--plans all` to the command above.
   The plans live once, in `TIERS`; the words that differ sit between
   `<!-- one plan -->` and `<!-- all plans -->` comments in `home.html`.
+  Each plan card's button carries its plan (`&plan=team_month`), and the app opens
+  the plan page on it. `EVERY_PLAN` is the list on every card: only what a new
+  customer can use today. `LIVE_TRIAL_POSTS` stays `0` until the trial's
+  limit on scheduled posts is live in the app, then it is that number for each channel.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
@@ -183,7 +187,10 @@ Checked 26/12/2026: LinkedIn allows its logo only on share and follow buttons fo
 an app like ours, Twitch doesn't approve its logos in other companies' marketing,
 Google allows neither its logo nor its G there (its product icons have rules of
 their own), and TikTok wants written permission first. Name those four in words:
-before opening one, give the wall a tile that shows a name, as it only has logos now.
+before opening one, give it a tile that shows its name, as X has. Checked 27/12/2026:
+X's developer policy lets an app like ours show its name and logo only to mark posts
+from X as its own, so `platforms/large/x.png` is our own tile with the name in
+Instrument Sans, never X's logo.
 Facebook's logo is the white f in a blue circle, never the f on a square.
 Pinterest's is its red circle, and needs a call to action beside it. Tumblr asks
 for the sentence about its API on `/connected-accounts/`.

@@ -14,6 +14,7 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { TrialEarlyAccess } from './trial.early.access';
 import { useAuthReturnLink } from '../sign-in/auth.return';
+import { planPath } from '../sign-in/checkout.return';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
 import { agreedClick } from '@gitroom/frontend/ours/analytics/consent';
@@ -108,17 +109,24 @@ const serverSnapshot = () => false;
 // account details and kept nowhere in the browser. Undefined while that is off.
 // closedInEurope (2026-12-24): the plan can't be bought there, said before an
 // account is made rather than after.
-export function TrialRegistration({ takesCard = false, closedInEurope = false, source }: {
-  takesCard?: boolean; closedInEurope?: boolean; source?: string;
+// plan (2026-12-27): the plan whose button they pressed, if any. The plan page opens on it.
+export function TrialRegistration({ takesCard = false, closedInEurope = false, source, plan }: {
+  takesCard?: boolean;
+  closedInEurope?: boolean;
+  source?: string;
+  plan?: { id: string; name: string; interval: 'month' | 'year' };
 }) {
   const fetch = useFetch();
   // OURS (2026-12-14): private refusals stay generic, even for the same 403.
   const { publicTrials } = useVariables();
   // OURS (2026-12-14): only an explicit return on /auth survives the query scrub.
-  const signInHref = useAuthReturnLink('/auth/login');
+  const returnHref = useAuthReturnLink('/auth/login');
+  const toPlan = '/auth/login?returnUrl=' + encodeURIComponent(planPath(plan?.id));
+  // someone who already has an account keeps the plan they pressed
+  const signInHref = takesCard && plan && returnHref === '/auth/login' ? toPlan : returnHref;
   // a new account goes on to start its free trial, unless it was already
   // on its way somewhere
-  const createdHref = takesCard && signInHref === '/auth/login' ? '/auth/login?returnUrl=%2Fplan' : signInHref;
+  const createdHref = takesCard && signInHref === '/auth/login' ? toPlan : signInHref;
 
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const [step, setStep] = useState<TrialStep>('email');
@@ -859,6 +867,11 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
           supported accounts you connect.{' '}
           Request an 8-digit code by email to get started.
         </p>
+        {plan && (
+          <p className="text-[15px] leading-[1.55] text-white" data-testid="trial-plan">
+            You chose {plan.name}, paid {plan.interval}ly. You can change this before your trial starts.
+          </p>
+        )}
         {takesCard && (
           <p className="text-[15px] leading-[1.55] text-white/80">
             You’ll need a card to start the trial. You pay nothing today.

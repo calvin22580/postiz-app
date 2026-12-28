@@ -451,7 +451,7 @@ export const trades = [
     faq: [
       ['How should I describe our team?', 'Use the names and titles you’ve checked against the register. Check again if the team changes.'],
       ['Do I need clinical photos?', 'A text update on a Facebook Page can cover practice hours or what to bring to a first appointment.'],
-      ['Which accounts can I use?', 'You can connect Facebook Pages, Instagram professional accounts linked to a Facebook Page, Bluesky, Discord servers, Tumblr blogs, and your own WordPress site or Listmonk server.'],
+      ['Which accounts can I use?', 'You can connect Facebook Pages, Instagram professional accounts linked to a Facebook Page, Bluesky, X, Discord servers, Tumblr blogs, and your own WordPress site or Listmonk server.'],
     ],
   },
   {

@@ -14,6 +14,7 @@ const channels = [
   ['discord', 'manage the server', 'channel permissions'],
   ['tumblr', 'publish on your chosen blog', 'separate topics with commas'],
   ['bluesky', 'Never use your main Bluesky password', 'up to 300 characters'],
+  ['x', 'up to 100 X posts a month, without links', 'Leave links out'],
   ['wordpress', 'your own WordPress site with an https:// address', 'Attached pictures aren’t published'],
   ['listmonk', 'run their own Listmonk newsletter server', 'Attached pictures aren’t sent'],
 ];
