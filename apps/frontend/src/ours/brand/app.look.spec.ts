@@ -16,7 +16,7 @@ const hooks: Record<string, string[]> = {
   'components/launches/calendar.tsx': [
     'k-card k-card-${display}', 'grid-rows-[62px_auto]', 'repeated-strip', 'bg-newColColor', 'min-h-[40px]', 'line-clamp-1',
     'ring-green-500', 'ring-red-500', 'bg-green-500', 'bg-red-500', 'px-[5px] bg-btnPrimary', 'text-shadow-tags', 'text-red-500',
-    'bg-newTableHeader', 'bg-newTableTextFocused text-black', 'whitespace-nowrap',
+    'bg-newTableHeader', 'bg-newTableTextFocused text-black', 'whitespace-nowrap', 'sr-only group-hover:not-sr-only',
   ],
   'components/launches/new.post.tsx': ['pt-[12px] pb-[14px]', 'text-start'],
   'components/launches/add.provider.component.tsx': ['pt-[12px] pb-[14px]', 'text-start'],

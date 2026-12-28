@@ -3,6 +3,7 @@
 import { BASICS_PATH, TELEGRAM, answers, faq, hero, sourceList, table } from '../basics.mjs';
 import { FREE_PATH, PRICES_PATH, RATES, inPounds, prices } from '../compare.mjs';
 import { ACCESS_PATH } from '../facebook.mjs';
+import { paidCalendar } from '../company.mjs';
 
 export const CHECKED = '27/12/2026';
 
@@ -87,7 +88,7 @@ const SOURCES = {
   hmrc: ['HMRC exchange rates, January 2027', 'https://www.trade-tariff.service.gov.uk/exchange_rates/view/2027-1'],
 };
 
-export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
+export function page(esc, { accountsPath, price, trialShort, allPlans, tiers, photos }) {
   const [, teamAccounts, teamPrice] = tiers[1];
   return {
     ...guide,
@@ -208,7 +209,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
         ['Metricool Starter', 'You run more than one business', `${inPounds('€', metricool.monthly, metricool.vat)} (€${metricool.monthly}, no VAT added)`, `X costs extra. Adding a second person needs Advanced, at ${inPounds('€', 54, metricool.vat)}`],
         ['Publer Professional', 'You need Google Business Profile or X as well', listed(5, '$', ', for 1 account'), 'The price goes up with each account and person. We couldn’t read by how much'],
         ['Planoly Starter', 'You like seeing your Instagram grid before you post, and want no cap on uploads', listed(29), 'It costs more than Later Starter, and is also for one person and one social set'],
-        ['Kanosena Standard', 'You write your own posts for Facebook and Instagram and want a bill in pounds', `${price} (no VAT added)`, '5 accounts. No TikTok, Pinterest, LinkedIn, YouTube or Threads for new accounts'],
+        ['Kanosena Standard', photos ? 'You have photos of your work, no time to write and want a bill in pounds' : 'You write your own posts for Facebook and Instagram and want a bill in pounds', `${price} (no VAT added)`, '5 accounts. No TikTok, Pinterest, LinkedIn, YouTube or Threads for new accounts'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.meta, SOURCES.buffer, SOURCES.bufferList, SOURCES.metricool, SOURCES.metricoolVat, SOURCES.publer, SOURCES.publerPlans, SOURCES.publerNetworks, SOURCES.planoly, SOURCES.planolyPlans, SOURCES.planolyTerms, SOURCES.hmrc])}. Paying month by month, with 20% VAT where the company adds tax. Euros are at €${RATES['€']} to the pound. See also <a href="${BASICS_PATH}buffer-pricing-uk/">Buffer’s UK prices</a> and <a href="${BASICS_PATH}metricool-pricing-uk/">Metricool’s UK prices</a>. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> has steps for switching.</p>
     </div>
@@ -219,7 +220,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       <h2>When to stay with Later</h2>
       <div class="say">
       <p>Stay with Later if you work alone, have one account on each network and post up to about six times a week on each. It costs less than we do, and it posts to TikTok, Pinterest, LinkedIn, YouTube, Threads and Snapchat, which new Kanosena accounts can’t connect.</p>
-      <p>Kanosena is a paid calendar for posts you write yourself. New accounts can connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, X,${TELEGRAM} Discord, Tumblr, and your own WordPress site or Listmonk server. You can send up to 100 posts a month to X, counting replies, without links for now. It has no inbox for comments and messages.</p>
+      <p>${paidCalendar(photos)}. New accounts can connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, X,${TELEGRAM} Discord, Tumblr, and your own WordPress site or Listmonk server. You can send up to 100 posts a month to X, counting replies, without links for now. It has no inbox for comments and messages.</p>
       <p>${allPlans ? `If you need a second person, our Team plan is ${esc(teamPrice)} a month for up to ${teamAccounts} accounts. ` : ''}${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>
     </div>

@@ -377,7 +377,7 @@ function calendarPage(esc, { hubPath }) {
   };
 }
 
-function schedulePage(esc, { accountsPath, access, compared }) {
+function schedulePage(esc, { accountsPath, access, compared, photos }) {
   return {
     path: SCHEDULE_PATH,
     name: 'How to schedule Facebook and Instagram posts',
@@ -477,7 +477,7 @@ function schedulePage(esc, { accountsPath, access, compared }) {
       <h2>Do you need a scheduling tool?</h2>
       <div class="say">
       <p>Maybe not. If you only post to one Page and one Instagram account, Meta’s free tools may be all you need.${compared ? ` If they aren’t, we’ve <a href="${BASICS_PATH}free-social-media-schedulers/">compared six free schedulers</a>.` : ''}</p>
-      <p>A separate calendar helps when you want to see the whole week in one place, use other platforms too, or plan with someone else. That’s what Kanosena is for. ${esc(access)} Check <a href="${accountsPath}">which accounts you can connect</a> first. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>A separate calendar helps when you want to see the whole week in one place, use other platforms too, or plan with someone else. That’s what Kanosena is for.${photos ? ' It can also write the posts for you, from photos of your work.' : ''} ${esc(access)} Check <a href="${accountsPath}">which accounts you can connect</a> first. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p>Next, see the <a href="${TIMES_PATH}">best time to post in the UK</a> or fill your diary from the <a href="${CALENDAR_PATH}">UK social media calendar for 2027</a>.</p>
       </div>
     </div>

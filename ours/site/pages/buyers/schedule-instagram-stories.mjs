@@ -140,7 +140,7 @@ export function page(esc, { accountsPath, trialShort }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>Kanosena is a paid calendar for posts you write yourself. When you add a post for Instagram, you can set its type to Story, add a picture or a video and choose the time. Put your words in the picture itself.</p>
+      <p>Kanosena is a paid calendar that sends your posts at the times you pick. When you add a post for Instagram, you can set its type to Story, add a picture or a video and choose the time. Put your words in the picture itself.</p>
       <p>If stories are your main reason to pay, choose something else. Meta Business Suite does more with them, for free, and a tool with reminders suits polls and music. Our <a href="${FREE_PATH}">free schedulers</a> and <a href="${PRICES_PATH}">UK prices</a> guides compare them.</p>
       <p>Kanosena makes more sense if you want stories and posts for several accounts on one calendar. Check <a href="${accountsPath}">which accounts you can connect</a>, then <a href="/#pricing">see the plans</a>. ${esc(trialShort)}</p>
       </div>

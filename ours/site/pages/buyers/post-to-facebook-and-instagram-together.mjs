@@ -4,6 +4,7 @@ import { BASICS_PATH, SCHEDULE_PATH, answers, faq, hero, sourceList, steps, tabl
 import { FREE_PATH } from '../compare.mjs';
 import { ACCESS_PATH, LINK_PATH } from '../facebook.mjs';
 import { SIZES_PATH } from '../howtos.mjs';
+import { paidCalendar } from '../company.mjs';
 
 export const CHECKED = '27/12/2026';
 
@@ -26,7 +27,7 @@ const SOURCES = {
   links: ['Facebook’s limit on links (Social Media Today, September 2026)', 'https://socialmediatoday.com/news/facebook-pages-get-charged-for-link-posts/830743'],
 };
 
-export function page(esc, { accountsPath, price, trialShort }) {
+export function page(esc, { accountsPath, price, trialShort, photos }) {
   return {
     ...guide,
     title: 'Post to Facebook and Instagram at the same time, free',
@@ -136,7 +137,7 @@ export function page(esc, { accountsPath, price, trialShort }) {
       <h2>Do you need to pay?</h2>
       <div class="say">
       <p>For one Page and one Instagram account, probably not. If you use other networks, start with our <a href="${FREE_PATH}">comparison of free schedulers</a>.</p>
-      <p>Kanosena is a paid calendar for posts you write yourself, from ${esc(price)} a month, with no free plan. It’s worth a look if you’d like Facebook, Instagram, Bluesky and X on one calendar. It doesn’t read or answer comments, and new accounts can’t connect LinkedIn, Google Business Profile or TikTok. ${esc(trialShort)}</p>
+      <p>${paidCalendar(photos)}, from ${esc(price)} a month, with no free plan. It’s worth a look if you’d like Facebook, Instagram, Bluesky and X on one calendar. It doesn’t read or answer comments, and new accounts can’t connect LinkedIn, Google Business Profile or TikTok. ${esc(trialShort)}</p>
       <p>Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>
     </div>

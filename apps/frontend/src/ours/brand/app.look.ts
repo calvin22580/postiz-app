@@ -14,6 +14,8 @@ const TABLET = '@media (max-width: 1300px)';
 // A mouse and no touch screen: only here can something appear under the pointer
 // without a tap landing on it.
 const MOUSE = '@media (hover: hover) and (not (any-pointer: coarse))';
+// A phone or a tablet, where nothing ever hovers.
+const TOUCH = '@media (hover: none), (pointer: coarse)';
 
 const LINE = 'var(--new-table-border)';
 const PANEL = 'var(--new-bgColorInner)';
@@ -49,11 +51,15 @@ html:root .light .bg-newTableTextFocused.text-black { color: #fff; }`;
 // A post: one quiet card. A tag keeps its coloured header, and what happened to
 // the post is a small mark on the channel's picture instead of a thick outline.
 // Without a tag, the actions wait along the bottom until the mouse or the
-// keyboard is on the card. On a touch screen they keep upstream's place in the
-// header, in a pale tint, so a tap on the post's text always opens the post. The
-// header is also there while the card says "Saving…" or "Deleting…".
+// keyboard is on the card. On a computer with a touch screen they keep upstream's
+// place in the header, in a pale tint, so a tap on the post's text always opens
+// the post. On a phone or tablet they always show, along the bottom, large enough
+// to press; Month keeps them out, its cards have no room. The header is also there
+// while the card says "Saving…" or "Deleting…".
 const ACTIONS = '.k-card > .bg-btnPrimary:not([style]):not([role="status"])';
 const BODY = '.k-card > .bg-newColColor';
+const ROOMY = '.k-card:not(.k-card-month)';
+const BAR = `${ROOMY} > .bg-btnPrimary:not([role="status"])`;
 // The time beside the picture, then up to two lines of the post.
 const stacked = (at: string) => `${at} > .bg-newColColor { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 7px; align-content: start; align-items: center; }
 ${at} .min-h-\\[40px\\] { grid-area: 2 / 1 / auto / -1; min-height: 36px; font-size: 13px; line-height: 18px; }
@@ -80,6 +86,19 @@ ${MOUSE} {
   ${ACTIONS} > * { pointer-events: auto; }
   .k-card-day > .bg-btnPrimary:not([style]):not([role="status"]) { inset-block: 0; inset-inline: auto 76px; margin-block: auto; width: auto; height: 28px; max-height: none; padding-inline: 10px; border-radius: 8px; }
   .k-card > [role="status"] ~ .bg-btnPrimary:not([style]) { position: static; width: 100%; height: 24px; margin: 0; }
+}
+${TOUCH} {
+  ${BAR} { order: 1; flex-wrap: wrap; gap: 0; height: auto; min-height: 36px; max-height: none; border-radius: 0 0 9px 9px; }
+  ${BAR} > .sr-only { position: static; display: flex; flex: 1 1 26px; align-items: center; justify-content: center; max-width: 64px; height: 36px; margin: 0; overflow: visible; clip: auto; }
+  ${BAR} > .sr-only > svg { width: 18px; height: 18px; }
+  ${BAR} > :first-child:not(.sr-only) { display: block; flex: 0 0 100%; padding-top: 6px; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+  ${BAR} > :first-child:empty { display: none; }
+  ${BAR}:not([style]):not(.k-card:has(:focus-visible) > *) { background: var(--new-col-color); color: var(--new-btn-text); }
+  ${BAR}:not([style]):not(.k-card:has(:focus-visible) > *) > .text-red-500 { color: #DC2626; }
+  ${BAR}[style] > .text-red-500 { color: #fff; }
+  ${ROOMY} > :is(.bg-green-500, .bg-red-500) { top: 3px; }
+  ${ROOMY} > [role="status"] { position: static; order: 1; height: 36px; border-radius: 0 0 9px 9px; }
+  ${ROOMY} > [role="status"] ~ .bg-btnPrimary { display: none; }
 }
 ${stacked('.k-card-week')}
 ${WIDE} {
