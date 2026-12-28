@@ -1,3 +1,6 @@
 # OURS (2026-12-21): the free guides are listed on the guides hub.
 /guides /social-media-for/ 302
 /guides/ /social-media-for/ 302
+# OURS (2026-12-28): the trial buttons on an advert's page go through its own
+# address, so visits to it can be counted without a script or a cookie.
+/start/chatgpt/go https://app.kanosena.com/auth/trial?from=ad-chatgpt-a 302

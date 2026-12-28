@@ -65,7 +65,8 @@ export class EmailService {
     subject: string,
     html: string,
     replyTo?: string,
-    privateDelivery = false // OURS (2026-12-12): provider responses and errors can contain the recipient
+    privateDelivery = false, // OURS (2026-12-12): provider responses and errors can contain the recipient
+    onFailure?: (err: unknown) => void // OURS (2026-12-26): why a try failed, each time, for a caller that tries again later
   ) {
     [subject, html] = [rebrandText(subject), rebrandText(html)]; // OURS (2026-11-15): our brand name in every email
     if (to.indexOf('@') === -1) {
@@ -157,6 +158,7 @@ export class EmailService {
         return true; // OURS (2026-12-23): accepted, so a caller can tell it from a failure
       } catch (err) {
         lastErr = err;
+        onFailure?.(err); // OURS (2026-12-26)
         if (!privateDelivery) console.log(`Email attempt ${attempt + 1}/3 failed:`, err); // OURS (2026-12-12): provider errors can contain addresses
         if (attempt < 2) {
           await timer(700);

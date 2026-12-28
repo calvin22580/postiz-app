@@ -43,6 +43,13 @@ export class PlatformBusy extends ApplicationFailure {
   }
 }
 
+// Refused by our own rules for this platform, before it was asked.
+export class NotAllowed extends ApplicationFailure {
+  constructor(identifier: string, reason: string) {
+    super(reason, 'bad_body', true, [{ identifier, json: '{}', body: '{}' }]);
+  }
+}
+
 // Something of ours was down before the platform was asked: as safe to repeat.
 export class NotSentYet extends ApplicationFailure {
   constructor(identifier: string) {

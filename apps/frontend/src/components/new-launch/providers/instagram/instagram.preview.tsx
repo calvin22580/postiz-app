@@ -113,7 +113,7 @@ export const InstagramPreview: FC<{
               strokeLinejoin="round"
             />
           </svg>
-          <div>121</div>
+          {/* OURS (2026-12-27): no made-up like count */}
         </div>
         <div className="flex gap-[4px] items-center">
           <svg
@@ -131,7 +131,7 @@ export const InstagramPreview: FC<{
               strokeLinejoin="round"
             />
           </svg>
-          <div>32</div>
+          {/* OURS (2026-12-27): no made-up comment count */}
         </div>
         <div className="flex gap-[4px] items-center flex-1">
           <svg
@@ -217,7 +217,7 @@ export const InstagramPreview: FC<{
                   <div className="flex font-[400] text-[12px] text-textLinkedin items-center">
                     <div className="flex gap-[16px] flex-1">
                       <div className="font-[700]">30m</div>
-                      <div className="font-[700]">8 Likes</div>
+                      {/* OURS (2026-12-27): no made-up like count */}
                       <div className="font-[700]">Reply</div>
                     </div>
                   </div>
