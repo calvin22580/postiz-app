@@ -149,6 +149,8 @@ export class BusinessLearningService {
     let url: URL;
     try {
       url = normaliseWebsiteUrl(rawUrl);
+      // some sites name a page after the "#": /#/joes-cafe
+      url.hash = rawUrl.match(/#!?\/.*/)?.[0].trim() || '';
       await assertPublicUrl(url);
     } catch (e) {
       if (e instanceof UnsafeUrlError) {

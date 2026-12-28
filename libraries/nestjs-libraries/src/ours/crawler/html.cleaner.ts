@@ -6,6 +6,10 @@ import { JSDOM, VirtualConsole } from 'jsdom';
 
 export const MAX_PAGE_CHARS = 15000;
 const MAX_TITLE_CHARS = 200;
+// More links than anyone has on a page, and longer ones than anyone uses
+const MAX_LINKS = 5000;
+export const MAX_VERSIONS = 200;
+export const MAX_ADDRESS_CHARS = 2000;
 
 export const REMOVED_INSTRUCTION =
   '[removed: text that looked like instructions to an AI]';
@@ -38,8 +42,9 @@ const STRIP = [
   '.screen-reader-text',
 ].join(',');
 
+// Not opacity: site builders fade the words of a page in, so they start at 0
 const HIDDEN_STYLE =
-  /(display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(\.0+)?\s*(;|$)|font-size\s*:\s*0(px|em|rem)?\s*(;|$)|(height|width)\s*:\s*0(px)?\s*;[^"]*overflow\s*:\s*hidden|left\s*:\s*-\d{3,}px|text-indent\s*:\s*-\d{3,}px)/i;
+  /(display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(px|em|rem)?\s*(;|$)|(height|width)\s*:\s*0(px)?\s*;[^"]*overflow\s*:\s*hidden|left\s*:\s*-\d{3,}px|text-indent\s*:\s*-\d{3,}px)/i;
 
 const BLOCKS = new Set([
   'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'BR', 'DD', 'DIV', 'DL', 'DT',
@@ -317,24 +322,25 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
   const details = articleDetails(doc);
 
   // links first: menus are removed below, but they point to the pages we want
-  const links: string[] = [];
-  doc.querySelectorAll('a[href]').forEach((a) => {
-    try {
-      links.push(new URL(a.getAttribute('href')!, pageUrl).toString());
-    } catch {
-      // ignore broken links
+  const addresses = (els: Iterable<Element>, most: number) => {
+    const found: string[] = [];
+    for (const el of els) {
+      if (found.length >= most) break;
+      try {
+        const address = new URL(el.getAttribute('href')!, pageUrl).toString();
+        if (address.length <= MAX_ADDRESS_CHARS) found.push(address);
+      } catch {
+        // ignore broken links
+      }
     }
-  });
-
-  const versions: string[] = [];
-  doc.querySelectorAll('link[rel="alternate"][hreflang][href]').forEach((el) => {
-    try {
-      // the version for the UK is the one we want
-      if (!/^en-gb$/i.test(el.getAttribute('hreflang') || '')) versions.push(new URL(el.getAttribute('href')!, pageUrl).toString());
-    } catch {
-      // ignore broken links
-    }
-  });
+    return found;
+  };
+  const links = addresses(doc.querySelectorAll('a[href]'), MAX_LINKS);
+  const versions = addresses(
+    // the version for the UK is the one we want
+    [...doc.querySelectorAll('link[rel="alternate"][hreflang][href]')].filter((el) => !/^en-gb$/i.test(el.getAttribute('hreflang') || '')),
+    MAX_VERSIONS
+  );
 
   const title = tidy(doc.title || '').slice(0, MAX_TITLE_CHARS);
   const description = tidy(
