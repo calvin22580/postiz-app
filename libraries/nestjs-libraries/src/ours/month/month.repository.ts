@@ -132,6 +132,14 @@ export class MonthRepository {
     });
   }
 
+  // The written months that started on one of those days, both included.
+  startedBetween(from: string, until: string) {
+    return this._month.model.oursMonth.findMany({
+      where: { status: OursMonthStatus.READY, monthStart: { gte: from, lte: until } },
+      select: { id: true, organizationId: true },
+    });
+  }
+
   // What a reminder goes by. A post's updatedAt also says when the owner last
   // approved, changed or turned it down.
   async forReminder(orgId: string, monthId: string) {

@@ -77,6 +77,7 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
     approvedAhead: vi.fn(async (..._: any[]): Promise<{ id: string }[]> => []),
     scheduledAhead: vi.fn(async (..._: any[]) => 0),
     forgetAhead: vi.fn(async (..._: any[]) => ({ count: 0 })),
+    startedBetween: vi.fn(async (..._: any[]): Promise<{ id: string; organizationId: string }[]> => []),
     waitingSoon: vi.fn(async (..._: any[]): Promise<{ weekId: string; organizationId: string }[]> => []),
     forReminder: vi.fn(async (..._: any[]): Promise<any> => null),
     told: vi.fn(async (..._: any[]) => false),
@@ -651,6 +652,75 @@ describe('a reminder that posts wait for a yes', () => {
     s.repo.forReminder.mockRejectedValueOnce(new Error('database down'));
     await expect(s.service.sweep()).resolves.toBeUndefined();
     expect(s.bell.inAppNotification.mock.calls.map(([org]) => org)).toEqual(['org-1']);
+  });
+});
+
+describe('saying that the next month can be written', () => {
+  // a Sunday, a week before the last day of the month from 04/01/2027
+  const day = new Date('2027-01-24T12:00:00Z');
+  const ago = (n: number) => new Date(+day - n * 60 * 60_000);
+  const ending = (over = {}, months = [row({ monthStart: '2027-01-04' })]) => {
+    vi.setSystemTime(day);
+    vi.stubEnv('FRONTEND_URL', 'https://app.example');
+    const made = makeService(months);
+    made.repo.startedBetween.mockResolvedValue([{ id: 'm1', organizationId: 'org-1' }]);
+    made.repo.forReminder.mockResolvedValue({ monthStart: '2027-01-04', newsStartedAt: null, updatedAt: ago(90), posts: [{ status: 'APPROVED', updatedAt: ago(90) }, { status: 'REJECTED', updatedAt: ago(90) }], ...over });
+    made.channels.getIntegrationsList.mockResolvedValue([{ providerIdentifier: 'facebook' }]);
+    return made;
+  };
+  const quiet = ({ bell, mail }: ReturnType<typeof ending>) => {
+    expect(bell.inAppNotification).not.toHaveBeenCalled();
+    expect(mail.sendEmailSync).not.toHaveBeenCalled();
+  };
+
+  it('says it in the bell and by email, from a week before the last day', async () => {
+    const s = ending();
+    await s.service.sweep();
+    expect(s.repo.startedBetween).toHaveBeenCalledWith('2026-12-31', '2027-01-04');
+    const words = 'Your month from 04/01/2027 runs until Sunday 31/01/2027. We can write the next four weeks when you ask. Nothing goes out until you approve it';
+    expect(s.bell.inAppNotification.mock.calls).toEqual([['org-1', 'Your next month of posts can be written now', `${words}: https://app.example/month`]]);
+    expect(s.mail.sendEmailSync.mock.calls[0].slice(0, 2)).toEqual(['owner@example.test', 'Your next month of posts can be written now']);
+    expect(s.mail.sendEmailSync.mock.calls[0][2]).toContain(`<p>${words}.</p>`);
+    // what it looks for is what it says
+    expect(words).toContain(s.repo.told.mock.calls[0][1]);
+    s.repo.told.mockResolvedValue(true);
+    await s.service.sweep();
+    expect(s.bell.inAppNotification).toHaveBeenCalledOnce();
+  });
+
+  it('is true: the next month can be written that day', async () => {
+    const s = ending();
+    vi.spyOn(s.service, 'runWriting').mockResolvedValue(undefined);
+    await s.service.startWriting('org-1', 'org-1');
+    expect(s.repo.claimMonth.mock.calls[0][1]).toBe('2027-02-01');
+  });
+
+  it.each([
+    ['nobody said yes to any of it', { posts: [{ status: 'PENDING_APPROVAL', updatedAt: ago(90) }] }],
+    ['the owner is at work on it', { posts: [{ status: 'APPROVED', updatedAt: ago(2) }] }],
+    ['their news is being checked', { newsStartedAt: ago(1) }],
+  ])('says nothing when %s', async (_name, over) => {
+    const s = ending(over);
+    await s.service.sweep();
+    quiet(s);
+  });
+
+  it('says nothing once the next one is there, or without a plan, a channel or an owner', async () => {
+    const written = ending({}, [row({ id: 'm2', monthStart: '2027-02-01', status: 'WRITING', startedAt: day }), row({ monthStart: '2027-01-04' })]);
+    const cancelled = ending();
+    cancelled.plans.current.mockResolvedValue({ status: 'active', row: { billedBy: { status: 'canceling' } } });
+    const trial = ending();
+    trial.plans.current.mockResolvedValue({ status: 'trial' });
+    const unconnected = ending();
+    unconnected.channels.getIntegrationsList.mockResolvedValue([]);
+    const closing = ending();
+    closing.autumn.closure.mockResolvedValue('closing');
+    const other = ending();
+    other.repo.claimReminder.mockResolvedValue(false);
+    for (const s of [written, cancelled, trial, unconnected, closing, other]) {
+      await s.service.sweep();
+      quiet(s);
+    }
   });
 });
 
@@ -1262,7 +1332,7 @@ describe('what a customer has cost', () => {
 describe('MonthRepository', () => {
   const makeRepo = () => {
     const db = {
-      oursMonth: {
+      oursMonth: { findMany: vi.fn(async (..._: any[]): Promise<any[]> => []),
         updateManyAndReturn: vi.fn(async (_: any): Promise<any[]> => []),
         create: vi.fn(async (_: any): Promise<any> => ({ id: 'm1' })),
         updateMany: vi.fn(async (_: any) => ({ count: 1 })),
@@ -1333,6 +1403,8 @@ describe('MonthRepository', () => {
     expect(db.oursCaptionDraft.findMany.mock.calls[0][0]).toMatchObject({
       where: { monthIdea: { not: null }, status: 'PENDING_APPROVAL', scheduledFor: { gte: NOW, lte: NOW } }, distinct: ['weekId'],
     });
+    await repo.startedBetween('2026-12-31', '2027-01-04');
+    expect(db.oursMonth.findMany.mock.calls[0][0].where).toEqual({ status: 'READY', monthStart: { gte: '2026-12-31', lte: '2027-01-04' } });
     expect(await repo.forReminder('org-1', 'm1')).toMatchObject({ posts: [] });
     expect(db.oursMonth.findFirst.mock.calls[0][0].where).toEqual({ organizationId: 'org-1', id: 'm1', status: 'READY' });
     expect(db.oursCaptionDraft.findMany.mock.calls[1][0].where).toEqual({ organizationId: 'org-1', weekId: 'm1' });
