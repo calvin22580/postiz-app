@@ -229,6 +229,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       most: MAX_BATCH_PHOTOS,
       noteMax: NOTE_MAX,
       about: hasEnoughToWrite(facts) || about ? null : { question: 'What does your business do?', max: ABOUT_MAX },
+      // what they answered, for the business profile to offer (ours/profile)
+      told: about || null,
       channels: channels.map(({ id, name, identifier, picture, why }) => ({
         id, name, identifier, picture, why, chosen: chosen.includes(id),
       })),

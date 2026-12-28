@@ -120,7 +120,9 @@ export const ProfileFieldCard: FC<{
   pages: BusinessProfile['pages'];
   opened?: string;
   writes: ProfileWrites;
-}> = ({ fieldKey, label, multiple, long, field, pages, opened, writes }) => {
+  // what they told us with their photos, while this is empty
+  told?: string;
+}> = ({ fieldKey, label, multiple, long, field, pages, opened, writes, told }) => {
   const fetch = useFetch();
   const toaster = useToaster();
   const [editing, setEditing] = useState(false);
@@ -131,9 +133,10 @@ export const ProfileFieldCard: FC<{
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<SaveProblem | null>(null);
   const empty = field.claims.length === 0;
+  const offered = empty && !field.ownerEdited ? told : undefined;
 
   const startEdit = () => {
-    setDraft(field.claims.map((c) => c.value).join('\n'));
+    setDraft(offered ?? field.claims.map((c) => c.value).join('\n'));
     setProblem((current) => (current?.changed ? current : null));
     setEditOpened(opened ?? writes.context);
     setEditing(true);
@@ -259,6 +262,7 @@ export const ProfileFieldCard: FC<{
             : pages.length
             ? 'Not found on your website.'
             : 'Not added yet.'}
+          {offered && ` With your photos you told us: “${offered}”. Press Add to use it.`}
         </div>
       ) : (
         <ul className="flex flex-col gap-[14px]">

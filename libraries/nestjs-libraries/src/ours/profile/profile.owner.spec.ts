@@ -678,6 +678,15 @@ describe('a profile from the owner’s details in the weekly posts', () => {
     ]);
     expect(hasEnoughToWrite(facts)).toBe(true);
 
+    // or all they do, as they told us with their photos
+    const other = setup().service;
+    const all = await other.startFromOwner('org-1', 'Example Roofing', ' Roofer in Leeds ', await contextFor(other), 'whatTheyDo');
+    expect(factsFromProfile(all.profile.fields)).toEqual([
+      { id: 'businessName.0', field: 'businessName', value: 'Example Roofing' },
+      { id: 'whatTheyDo.0', field: 'whatTheyDo', value: 'Roofer in Leeds' },
+    ]);
+    expect(hasEnoughToWrite(factsFromProfile(all.profile.fields))).toBe(true);
+
     const platforms = ['facebook' as const];
     const { raw } = await new DemoCaptionWriter().write({
       facts,

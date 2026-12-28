@@ -11,7 +11,7 @@ An owner chooses a pile of photos, presses "Create and schedule", and gets a pos
 5. **"Needs you"**: anything we weren't sure of waits, with its whole photos, one question and one button.
 6. **"Not used"**: near copies, blurred photos, pictures that aren't of the work, and photos already in a post made here (the same file, in the last 50 piles; we can't tell for posts made by hand). They ask nothing of the owner, who can still press "Use it anyway", with or without a few words. Without any, their first note is used. The writer reads what the earlier posts said about the photo, so it can say something new.
 
-A business we know nothing about is asked one question first: what it does.
+A business we know nothing about is asked one question first: what it does. The business profile then offers that answer (`told`) where nothing is saved yet, and keeps it only when the owner saves it.
 
 ## The rules no model decides
 
@@ -34,7 +34,7 @@ The website and the phone apps make the same ones. All need a signed-in person, 
 
 | Call | What it does |
 |---|---|
-| `GET /ours/photo-posts` | `{ on: false }`, or the channels (each with `why` when it can't be used, and `chosen`), the usual choices and the last batches in short. |
+| `GET /ours/photo-posts` | `{ on: false }`, or the channels (each with `why` when it can't be used, and `chosen`), the usual choices, `told` (what the owner last wrote about the business, or null) and the last batches in short. |
 | `POST /ours/photo-posts` | Starts a batch. The app makes `id` (UUID v4) first and sends the same one until it is answered: the same id with the same request is the same batch. `media` holds media library ids, up to 20. Optional: `note`, `about`, `channels`, `everyDays` (1, 2 or 7), `askPeople`, `askAll` (every post waits), `replaces`. With `replaces`, `channels`, `everyDays`, `askPeople` and `askAll` are those of the first batch unless sent; 404 or 409 when that post isn't waiting, and nothing is made. |
 | `GET /ours/photo-posts/:id` | The batch: `state` is `writing`, `done`, `failed` or `undone`. Dates and words are read from the calendar, so a change made there shows here. `again` lists the batches with which the owner answered one of its questions, by id, without any that were undone: show their posts with these. A waiting post's `held` has a `reason`, `question: true` when it needs words, and `unused: true` for a photo we left out that needs no answer. `replaces`, here and in the short list, is the first batch's id in such an answer, otherwise null. |
 | `POST /ours/photo-posts/:id/undo` | Takes back every post that hasn't gone out, those of the batches in `again` included. `gone` counts those that had. 503 when one wouldn't come off the calendar: ask the owner to press it again. Until then the batch is `undone` with `still` above 0. |

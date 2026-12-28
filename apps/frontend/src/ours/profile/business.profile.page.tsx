@@ -27,6 +27,7 @@ import {
 } from '@gitroom/frontend/ours/profile/profile.field';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
+import { usePhotoPosts } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
 import type { ProfileFieldKey } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 
 const GROUPS: {
@@ -197,11 +198,15 @@ const StartForm: FC<{
 const OwnerForm: FC<{
   opened?: string;
   writes: ProfileWrites;
+  told?: string;
   autoFocus?: boolean;
-}> = ({ opened, writes, autoFocus = true }) => {
+}> = ({ opened, writes, told, autoFocus = true }) => {
   const fetch = useFetch();
   const [businessName, setBusinessName] = useState('');
-  const [service, setService] = useState('');
+  // what they told us with their photos says what they do, so that is all
+  // there is to check
+  const [isTold] = useState(!!told);
+  const [service, setService] = useState(told || '');
   const [pinned] = useState(opened ?? writes.context);
   const busy = useRef(false);
   const [submitting, setSubmitting] = useState(false);
@@ -222,7 +227,7 @@ const OwnerForm: FC<{
       '/ours/business-profile/manual',
       {
         method: 'POST',
-        body: JSON.stringify({ businessName, service, context: sent }),
+        body: JSON.stringify({ businessName, ...(isTold ? { whatTheyDo: service } : { service }), context: sent }),
       },
       { failed: 'We could not save your details. Please try again.', unconfirmed: UNCONFIRMED }
     );
@@ -266,7 +271,7 @@ const OwnerForm: FC<{
       </div>
       <div className="flex flex-col gap-[6px]">
         <label htmlFor="ours-owner-service" className="text-[14px] font-[500]">
-          One thing you do or sell
+          {isTold ? 'What you do' : 'One thing you do or sell'}
         </label>
         <input
           id="ours-owner-service"
@@ -284,7 +289,9 @@ const OwnerForm: FC<{
           className="h-[48px] rounded-[10px] border border-newBorder bg-newBgColor px-[16px] text-[16px] outline-none focus:border-btnPrimary"
         />
         <span id="ours-owner-service-hint" className="text-[13px] text-textItemBlur">
-          For example: boiler servicing, or kitchen fitting. You can add more afterwards.
+          {isTold
+            ? 'This is what you told us with your photos. Change it if you like.'
+            : 'For example: boiler servicing, or kitchen fitting. You can add more afterwards.'}
         </span>
       </div>
       <p className="text-[14px] leading-[1.6] text-textItemBlur" data-testid="profile-owner-privacy">
@@ -321,7 +328,8 @@ const OwnerStart: FC<{
   // OURS (2026-12-23): the plan doesn't cover reading a website, so this form
   // is the only way to start
   only?: boolean;
-}> = ({ opened, writes, only }) => {
+  told?: string;
+}> = ({ opened, writes, only, told }) => {
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [direct, setDirect] = useState(false);
@@ -332,7 +340,7 @@ const OwnerStart: FC<{
   // a form already shown keeps its place, and the words in it, if the plan
   // changes meanwhile
   if (only && !mounted && !direct) setDirect(true);
-  if (direct) return <OwnerForm opened={opened} writes={writes} autoFocus={false} />;
+  if (direct) return <OwnerForm opened={opened} writes={writes} told={told} autoFocus={false} />;
   return (
     <section className="flex flex-col gap-[12px] border-t border-newBorder pt-[24px]">
       <h2 className="text-[18px] font-[600]">No website, or we couldn’t read it?</h2>
@@ -351,7 +359,7 @@ const OwnerStart: FC<{
       </button>
       {mounted && (
         <div hidden={!open} className={open ? undefined : 'hidden'}>
-          <OwnerForm opened={opened} writes={writes} />
+          <OwnerForm opened={opened} writes={writes} told={told} />
         </div>
       )}
     </section>
@@ -496,7 +504,8 @@ const SetupView: FC<{
   profile: BusinessProfile | null;
   writes: ProfileWrites;
   covers: Covers;
-}> = ({ profile, writes, covers }) => {
+  told?: string;
+}> = ({ profile, writes, covers, told }) => {
   // pinned once when this view opens: even forms expanded later never pick
   // up a background context that arrived afterwards
   const [opened] = useState(writes.context);
@@ -531,7 +540,7 @@ const SetupView: FC<{
           writes={writes}
         />
       )}
-      {!saved && <OwnerStart opened={opened} writes={writes} only={!covers.websiteReads} />}
+      {!saved && <OwnerStart opened={opened} writes={writes} only={!covers.websiteReads} told={told} />}
     </Shell>
   );
 };
@@ -540,7 +549,8 @@ const ReadyView: FC<{
   profile: BusinessProfile;
   writes: ProfileWrites;
   covers: Covers;
-}> = ({ profile, writes, covers }) => {
+  told?: string;
+}> = ({ profile, writes, covers, told }) => {
   const fetch = useFetch();
   // pinned once when this view opens; writes.latest() moves it on only past
   // changes this screen saved itself
@@ -677,6 +687,7 @@ const ReadyView: FC<{
               pages={profile.pages}
               opened={opened}
               writes={writes}
+              told={f.key === 'whatTheyDo' ? told : undefined}
             />
           ))}
         </section>
@@ -723,6 +734,10 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
   // Waits for the answer first; a failed read hides nothing.
   const { data: features, error: featuresError } = usePlanFeatures(orgId);
   const planPending = !!orgId && !features && !featuresError;
+  // what they told us with their photos, offered here and saved only by them
+  const { data: photoPosts, error: photoPostsError } = usePhotoPosts();
+  const toldPending = !!orgId && !photoPosts && !photoPostsError;
+  const told = (photoPosts?.on && photoPosts.told?.replace(/\s+/g, ' ').trim()) || undefined;
   const covers = {
     weeklyPosts: features?.weeklyPosts !== false,
     websiteReads: features?.websiteReads !== false,
@@ -861,7 +876,7 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
     );
   }
 
-  if (!ready || isLoading || !data || planPending) {
+  if (!ready || isLoading || !data || planPending || toldPending) {
     return (
       <Shell>
         <LoadingState />
@@ -872,7 +887,7 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
   const profile = data.profile;
 
   if (!profile || profile.status === 'FAILED') {
-    return <SetupView key={`setup-${round}`} profile={profile} writes={writes} covers={covers} />;
+    return <SetupView key={`setup-${round}`} profile={profile} writes={writes} covers={covers} told={told} />;
   }
 
   if (isBuilding(profile)) {
@@ -884,5 +899,5 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
     );
   }
 
-  return <ReadyView key={`ready-${round}`} profile={profile} writes={writes} covers={covers} />;
+  return <ReadyView key={`ready-${round}`} profile={profile} writes={writes} covers={covers} told={told} />;
 };

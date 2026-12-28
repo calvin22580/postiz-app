@@ -381,7 +381,9 @@ export class BusinessProfileService {
     orgId: string,
     businessName: string,
     service: string,
-    context: string
+    context: string,
+    // what those words are: one thing they sell, or all they do
+    as: 'services' | 'whatTheyDo' = 'services'
   ) {
     const name = businessName.trim();
     const offer = service.trim();
@@ -419,7 +421,7 @@ export class BusinessProfileService {
 
     const fields = emptyFields();
     fields.businessName = this.ownerField('businessName', [], [name]);
-    fields.services = this.ownerField('services', [], [offer]);
+    fields[as] = this.ownerField(as, [], [offer]);
 
     // the plan or trial must still be running, as for a website read
     await this._planService.assertActive(orgId);

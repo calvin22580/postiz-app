@@ -40,6 +40,8 @@ export type PhotoPostsOverview =
       most: number;
       noteMax: number;
       about: { question: string; max: number } | null;
+      // what the owner answered to it last
+      told: string | null;
       channels: PhotoPostsChannel[];
       everyDays: number;
       askPeople: boolean;

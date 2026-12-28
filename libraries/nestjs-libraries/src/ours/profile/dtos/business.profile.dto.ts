@@ -45,10 +45,18 @@ export class StartProfileFromOwnerDto {
   @MaxLength(200)
   businessName: string;
 
+  // one thing they do or sell, or whatTheyDo
+  @ValidateIf((body: StartProfileFromOwnerDto) => body.whatTheyDo === undefined)
   @IsString()
   @MinLength(1)
   @MaxLength(600)
-  service: string;
+  service?: string;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsString()
+  @MinLength(1)
+  @MaxLength(600)
+  whatTheyDo?: string;
 
   @IsString()
   @MinLength(1)
