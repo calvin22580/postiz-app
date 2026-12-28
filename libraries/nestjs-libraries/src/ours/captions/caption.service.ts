@@ -84,7 +84,7 @@ import {
 } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
 import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
-import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { CalendarRepository, savedRootId } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { CalendarPost, PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
 import { WriterPreferences } from '@gitroom/nestjs-libraries/ours/performance/performance.insights';
@@ -943,7 +943,9 @@ export class CaptionService {
         const now = await this._captionRepository.getDraft(orgId, draftId);
         return !!now && this.versionOf(now, await this.drawnFrom(orgId, now)) === yes.version;
       };
-      const ours = !(e instanceof HttpException) || e instanceof TryAgain || e.getStatus() >= 500 || (await raced());
+      // nor is it the post's fault when the plan reads as over halfway: the
+      // sweep decides what becomes of the yeses then (month.service.ts)
+      const ours = !(e instanceof HttpException) || e instanceof TryAgain || e.getStatus() >= 500 || e.getStatus() === PLAN_LIMIT_STATUS || (await raced());
       if (ours && !lastTry) throw e;
       this._logger.warn(`Could not schedule draft=${draftId} approved ahead for org=${orgId}: ${(e as Error)?.message}`);
       await this._captionRepository.setApprovedAhead(orgId, draftId, null, draft.updatedAt);
