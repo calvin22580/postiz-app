@@ -21,7 +21,7 @@ import TrialPage, { generateMetadata } from '@gitroom/frontend/app/(app)/auth/tr
 import TrialNotFound from '@gitroom/frontend/app/(app)/auth/trial/not-found';
 import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { TrialRegistration } from './trial.registration';
-import { trialClosedInEurope, trialSource, trialTakesCard } from './trial.sign.up';
+import { trialClosedInEurope, trialPlan, trialSource, trialTakesCard } from './trial.sign.up';
 import {
   classifyTrialCompleteResponse,
   classifyTrialStartResponse,
@@ -692,6 +692,37 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(screen.queryByRole('button', { name: /resend/i })).toBeNull();
   });
 
+  // OURS (2026-12-27): from a plan card on our website
+  it('says which plan they chose and opens the plan page on it', async () => {
+    render(createElement(TrialRegistration, { takesCard: true, plan: { id: 'team_year', name: 'Team', interval: 'year' } }));
+    expect(screen.getByTestId('trial-plan').textContent).toBe('You chose Team, paid yearly. You can change this before your trial starts.');
+    // someone who already has an account keeps it too
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login?returnUrl=%2Fplan%3Fchoose%3Dteam_year');
+    mock.fetch
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sent: true }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'owner@example.invalid' } });
+    await act(async () => {
+      screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
+    });
+    fillCompleteForm({ code: '00123456', company: 'North Street Bakery', password: 'a-long-test-password' });
+    await act(async () => {
+      screen.getByTestId('trial-complete').querySelector('form')!.requestSubmit();
+    });
+    // the choice is not sent with the account
+    expect(mock.fetch.mock.calls.map(([, init]) => init.body).join()).not.toContain('team');
+    expect(within(screen.getByTestId('trial-created')).getByRole('link', { name: 'Sign in' }).getAttribute('href'))
+      .toBe('/auth/login?returnUrl=%2Fplan%3Fchoose%3Dteam_year');
+  });
+
+  it('knows only the plans on sale, and none while Autumn isn’t billing', () => {
+    const env = { OURS_BILLING_MODE: 'autumn', OURS_BIGGER_PLANS: 'true' } as unknown as NodeJS.ProcessEnv;
+    expect(trialPlan('team_month', env)).toEqual({ id: 'team_month', name: 'Team', interval: 'month' });
+    for (const other of ['gold', '', undefined, ['team_month', 'pro_month']]) expect(trialPlan(other, env)).toBeUndefined();
+    expect(trialPlan('team_month', { ...env, OURS_BIGGER_PLANS: 'false' })).toBeUndefined();
+    expect(trialPlan('team_month', { ...env, OURS_BILLING_MODE: 'stripe' })).toBeUndefined();
+  });
+
   // OURS (2026-12-22): with Autumn the free trial starts on the plan page, with a card
   it('says a card comes next, promises no charge only before the trial ends, and sends a new account to its plan', async () => {
     render(createElement(TrialRegistration, { takesCard: true }));
@@ -819,6 +850,13 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(removeItem).toHaveBeenCalledWith('landingUrl');
     expect(removeItem).toHaveBeenCalledWith('referrer');
     expect(setItem).not.toHaveBeenCalled();
+  });
+
+  // OURS (2026-12-27): a phone may reload the form while they fetch the code
+  it.each([['team_year', '?plan=team_year'], ['gold', ''], ['', '']])('keeps only a plan we sell in the address (%s)', (id, left) => {
+    window.history.replaceState(null, '', '/auth/trial?from=home&utm_source=meta&plan=' + id);
+    render(createElement(TrialRegistration, { takesCard: true }));
+    expect(window.location.search).toBe(left);
   });
 
   it('retains the sign-in destination on /auth without saving ad details', () => {
