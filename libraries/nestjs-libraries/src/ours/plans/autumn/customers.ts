@@ -372,7 +372,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // Returns the plan as it now is. row: as read just before.
   async keep(
     organizationId: string, plan: AutumnPlanState, readAt: Date,
-    row: { refundAskedAt: Date | null; planStartedAt: Date | null; paidFrom: Date | null; trialEndsAt: Date | null } | null
+    row: { status: string; planId: string | null; periodEnd: Date | null; refundAskedAt: Date | null; planStartedAt: Date | null; paidFrom: Date | null; trialEndsAt: Date | null } | null
   ) {
     // OURS (2026-12-28): bought and cancelled on Stripe's page before we had seen it.
     // Saved first, so it is the plan the row is about, and then ended below
@@ -381,10 +381,10 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     if (unseen) row = await this.repository.find(organizationId);
     // OURS (2026-12-28): cancelled on Stripe's page while its first payment, or
     // one for a year, hadn't gone through. Not when a refund or dispute stopped
-    // the renewal, also one closed since (reversals.ts)
+    // the renewal, also one closed since then (reversals.ts)
     if (plan.status === 'past_due' && plan.ending && row && !row.refundAskedAt && samePlan(plan, row)) {
       const customer = await autumn.billingCustomer(organizationId);
-      if (unpaidStart(plan, row, customer.invoices) && !(await this.repository.reversalHold(organizationId, row.planStartedAt, 'closed too'))) {
+      if (unpaidStart(plan, row, customer.invoices) && !(await this.repository.reversalHold(organizationId, plan.startedAt ?? row.planStartedAt, plan.cancelledAt ?? true))) {
         // ended, now or by another read a moment ago: they are told that instead
         if ((await this.endUnpaid(organizationId, plan, readAt, row, customer, plan.cancelledAt)) || (await this.repository.find(organizationId))?.refundAskedAt) unseen = null;
       }
@@ -400,11 +400,19 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       }
     }
     // OURS (2026-12-28): their plan is over, so what is still unpaid is voided, and
-    // what was paid since goes back, also once the plan reads as paid again
-    if (row?.refundAskedAt && samePlan(plan, row) && plan.status !== 'none') {
-      await this.settle(organizationId, plan, { ...row, refundAskedAt: row.refundAskedAt });
+    // what was paid since goes back, also once the plan reads as paid again, and a
+    // last time when a person has ended it
+    let unsettled = false;
+    const gone = plan.status === 'none';
+    if (row?.refundAskedAt && (gone ? row.status !== 'none' : samePlan(plan, row))) {
+      await this.settle(organizationId, gone ? { ...plan, planId: row.planId, startedAt: row.planStartedAt, periodEnd: row.periodEnd } : plan, { ...row, refundAskedAt: row.refundAskedAt })
+        .catch((e) => {
+          // the plan is still saved, and this is tried again soon. A plan that has gone is read as new again
+          if (gone || !(e instanceof AutumnUnavailable)) throw e;
+          unsettled = true;
+        });
     }
-    const before = (await this.repository.save(organizationId, plan, readAt)) ?? unseen;
+    const before = (await (unsettled ? this.repository.save(organizationId, plan, readAt, true) : this.repository.save(organizationId, plan, readAt))) ?? unseen;
     if (before) await this.notices.changed(organizationId, before, plan, readAt);
     return plan;
   }
@@ -475,9 +483,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         // it left out wasn't in those 14 days
         const since = ofPlan(now, plan.startedAt ?? row.planStartedAt, ['paid'])
           .filter((i) => i.created_at >= +row.refundAskedAt || this.owing.has(i.stripe_id));
-        if (!since.length) return;
-        const known = [...(await this.repository.askedBack(organizationId, row.refundAskedAt)), ...(await this.repository.refundedInvoices(organizationId))];
-        await this.askBack(organizationId, row.refundAskedAt, since.filter((i) => !known.includes(i.stripe_id)));
+        await this.askBack(organizationId, row.refundAskedAt, since);
         return;
       }
       const paid = startPaid(plan, row, now);
@@ -485,7 +491,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         await this.askBack(organizationId, row.refundAskedAt, paid);
         if (!(await this.repository.paidAfterAll(organizationId, row.refundAskedAt, row.paidFrom))) return;
         this.told.set(organizationId, true);
-        await this.notices.refundAsked(organizationId, row.refundAskedAt, (plan.currency ?? 'gbp').toUpperCase(), offerOf(plan.planId),
+        await this.notices.refundAsked(organizationId, row.refundAskedAt, (paid[0].currency || plan.currency || 'gbp').toUpperCase(), offerOf(plan.planId),
           paid.reduce((sum, i) => sum + Math.round(i.total * 100), 0));
         return;
       }
@@ -500,9 +506,11 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     }
   }
 
-  // Asks support to refund these in full, once for each.
+  // Asks support to refund these in full, once for each, unless that is done.
   private async askBack(organizationId: string, askedAt: Date, invoices: Invoice[]) {
-    for (const invoice of invoices) {
+    if (!invoices.length) return;
+    const known = [...(await this.repository.askedBack(organizationId, askedAt)), ...(await this.repository.refundedInvoices(organizationId))];
+    for (const invoice of invoices.filter((i) => !known.includes(i.stripe_id))) {
       await this.plans.noteReview(AUTUMN_PROVIDER, {
         ...entryOf(organizationId, invoice), kind: 'refund-asked', reason: 'within-14-days', advice: 'refund-in-full',
         reference: `asked_${organizationId}_${+askedAt}_${invoice.stripe_id}`,
