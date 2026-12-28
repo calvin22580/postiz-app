@@ -26,7 +26,7 @@ const SAID = /\b(?:here(?:[’']s| is| are)|below (?:is|are)|(?:week|month|days)
 const COLUMN = /^\W*(?:posts?|captions?|copy|content)(?: (?:text|copy|caption))?\W*$/i;
 // "**Monday:** Fresh bread today", "## Monday – Meet the team"
 const MARKED = /^\s*(?:\d{1,3}[.)]\s+)?(?:#{1,6}\s\W*|[^\w*]*\*\*\W*)(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/i;
-const WEEK = /^\W*week\s+\d{1,2}\b/i;
+const WEEK = /^\W*week\s+(\d{1,2})\b/i;
 // "9am to 5pm", "at 8", "7.30pm", "£5": opening hours, a pub's week and a
 // timetable say when and how much, day after day
 const EVENT = /£\s?\d|\b\d{1,2}(?:[:.]\d{2})?\s*[ap]\.?m\b|\b\d{1,2}[:.]\d{2}\b|\b\d{1,2}\s*(?:[-–—]|to|till?|until)\s*\d{1,2}\b|\b(?:at|from|until|till?|by) \d{1,2}\b|\bclosed\b/i;
@@ -57,9 +57,10 @@ export const severalIn = (text: string): number => {
     if (split !== 'days' || !apart || areEvents(posts)) return 0;
     // "**Monday 6pm:** beginners’ yoga" can be a class
     if (count(MARKED) >= posts.length) return areWordy(posts, posts.some((p) => p.time) ? 12 : 7) ? posts.length : 0;
-    // weeks of days that each say when the post goes out. One for each week can
-    // be a course: "Week 1: 5 January, 7pm: breathing and balance"
-    const weeks = count(WEEK);
+    // weeks of days that each say when the post goes out, with the week named
+    // once or beside every day. One for each week can be a course: "Week 1:
+    // 5 January, 7pm: breathing and balance"
+    const weeks = new Set(lines.map((l) => Number(WEEK.exec(l)?.[1])).filter(Boolean)).size;
     const planned = weeks > 1 && posts.length > weeks && posts.every((p) => (p.date || p.meant) && p.time);
     return planned && areWordy(posts, 12) ? posts.length : 0;
   } catch {

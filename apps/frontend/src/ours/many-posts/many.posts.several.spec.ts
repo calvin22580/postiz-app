@@ -88,6 +88,13 @@ This is what the workshop looks like before you see your finished table.
 ### Friday – Thank you
 A big thank you to everyone who came along. You made our week.`;
 
+const WEEK_BESIDE = [
+  'Week 1 – Monday 4 January 9am\nWe are back, and the kettle is on. Come and see what is new on the shelves this week.',
+  'Week 1 – Wednesday 6 January 9am\nMeet Jo, who has made every one of our candles by hand for the last nine years.',
+  'Week 2 – Monday 11 January 9am\nHalf of the winter range has gone already, so have a look before the rest does.',
+  'Week 2 – Wednesday 13 January 9am\nA customer asked us how long a candle should burn for the first time. Here is the answer.',
+].join('\n\n');
+
 // what owners write as one post
 const ONE: Record<string, string> = {
   'opening hours': 'Monday: closed\nTuesday: 9am to 5pm\nWednesday: 9am to 5pm\nThursday: 9am to 7pm\nFriday: 9am to 5pm\nSaturday: 10am to 4pm',
@@ -131,7 +138,7 @@ const ONE: Record<string, string> = {
 describe('several posts pasted as one', () => {
   it.each([
     ['a week from an assistant', CAFE, 3], ['cells of a spreadsheet', GIFTS, 4], ['numbered days', GROOMER, 4],
-    ['two weeks of dates', YOGA, 4], ['two weeks of dates without their weekdays', YOGA_DATES, 4], ['numbered posts', NUMBERED, 3], ['a table an assistant drew', TABLE, 3], ['days in bold', BOLD, 3], ['days as headings', HEADED, 3],
+    ['two weeks of dates', YOGA, 4], ['two weeks of dates without their weekdays', YOGA_DATES, 4], ['two weeks, named beside every day', WEEK_BESIDE, 4], ['numbered posts', NUMBERED, 3], ['a table an assistant drew', TABLE, 3], ['days in bold', BOLD, 3], ['days as headings', HEADED, 3],
   ])('counts %s', (_, text, posts) => expect(severalIn(text)).toBe(posts));
 
   it.each(Object.entries(ONE))('leaves %s alone', (_, text) => expect(severalIn(text)).toBe(0));
