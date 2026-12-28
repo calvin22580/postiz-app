@@ -48,6 +48,15 @@ it.each(['/plan', '/plan?billing=updated', '/plan?checkout=unknown', '/plan/othe
   }
 );
 
+// OURS (2026-12-27): a plan card on our website, pressed by someone signed in
+it.each([['/auth/trial?from=home&plan=pro_year', '/plan?choose=pro_year'], ['/auth/trial?plan=gold', '/?plan=gold'], ['/auth/trial', '/']])(
+  'takes someone signed in from %s to %s', async (from, to) => {
+    const signedIn = await proxy(new NextRequest(origin + from, { headers: { cookie: 'auth=fixture' } }));
+    expect(signedIn.headers.get('location')).toBe(origin + to);
+    expect((await proxy(new NextRequest(origin + from))).headers.get('location')).toBeNull();
+  }
+);
+
 it('does not choose between ambiguous outcomes or relay a supplied return', async () => {
   const response = await proxy(new NextRequest(
     origin + '/plan?checkout=success&checkout=cancelled&returnUrl=https://other.invalid'

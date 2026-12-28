@@ -52,23 +52,25 @@ const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Ka
 // The new look changed what every page shows on 25/12/2026.
 // Only significant page edits change the date. Shared navigation can change separately.
 const lastModified = (path) => ({
-  '/': '2026-12-28',
+  '/': '2026-12-29',
   '/sample-week/': '2026-12-27',
   ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-27'])),
-  ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-27'])),
-  [ACCOUNTS_PATH]: '2026-12-28',
-  [UPDATES_PATH]: '2026-12-27',
+  '/channels/x/': '2026-12-29',
+  ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-29'])),
+  [ACCOUNTS_PATH]: '2026-12-29',
+  [UPDATES_PATH]: '2026-12-29',
   ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-27'])),
+  [`${HUB_PATH}dental-practices/`]: '2026-12-29',
   [AI_PATH]: '2026-12-28',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-28'])),
   [HUB_PATH]: '2026-12-27',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-27'])),
-  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-27'])),
+  ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-29'])),
   [ROOFERS_PATH]: '2026-12-27',
   [ABOUT_PATH]: '2026-12-27',
-  [PRIVACY_PATH]: '2026-12-28',
-  [TERMS_PATH]: '2026-12-28',
-  [DELETION_PATH]: '2026-12-28',
+  [PRIVACY_PATH]: '2026-12-29',
+  [TERMS_PATH]: '2026-12-29',
+  [DELETION_PATH]: '2026-12-29',
 }[path] ?? '2026-12-12');
 
 // Frozen CTA used only by appPage() so public/app/index.html stays byte-for-byte
@@ -91,13 +93,6 @@ const TIERS = [
   ['Pro', 30, '£49', '£470'],
   ['Ultimate', 100, '£99', '£950'],
 ];
-const tiersTable = `<table class="tiers">
-          <caption>Plans and prices</caption>
-          <thead><tr><th scope="col">Plan</th><th scope="col">Connected channels</th><th scope="col">Paying monthly</th><th scope="col">Paying yearly</th></tr></thead>
-          <tbody>
-            ${TIERS.map(([name, channels, month, year]) => `<tr><th scope="row">${name}</th><td>Up to ${channels}</td><td>${month}</td><td>${year}</td></tr>`).join('\n            ')}
-          </tbody>
-        </table>`;
 const PUBLIC = join(dirname(fileURLToPath(import.meta.url)), 'public');
 // OURS (2026-12-22): 'open' while anyone can sign up, which is what public/
 // holds, so deploying it publishes the price and the trial. With 'invitation'
@@ -108,16 +103,62 @@ const LIVE = 'open';
 // bigger plans and paying by the year are on sale (OURS_BIGGER_PLANS). Only
 // shows once sign-up is open.
 const LIVE_PLANS = 'all';
+const LIVE_TRIAL_POSTS = 0;
 const { values: options } = parseArgs({ options: {
   'sign-up': { type: 'string', default: LIVE },
   plans: { type: 'string', default: LIVE_PLANS },
+  'trial-posts': { type: 'string', default: String(LIVE_TRIAL_POSTS) },
   out: { type: 'string', default: PUBLIC },
 } });
-if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS) && resolve(options.out) === PUBLIC) {
+if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS) && resolve(options.out) === PUBLIC) {
   throw new Error('public/ holds the part that is live. Build the other one elsewhere with --out.');
 }
 const OPEN = options['sign-up'] === 'open';
 const ALL_PLANS = options.plans === 'all';
+// OURS (2026-12-27): what every plan has, on the plan cards. Only what a new
+// customer can use today on that plan (no AI images or videos, and no promise
+// about how many posts). On a phone only Standard lists them, and the others
+// say "Everything in Standard".
+const EVERY_PLAN = [
+  'One calendar for every post',
+  'Post to several channels at once',
+  'Different words on each channel',
+  'Check a preview before it goes out',
+  'Repeat posts daily or weekly',
+  'Save drafts from AI assistants, such as Claude',
+  'On your phone and computer',
+  'Help by email',
+];
+// OURS (2026-12-27): the plan in each button's link. It must match the ids in
+// libraries/nestjs-libraries/src/ours/plans/autumn/offers.ts. The app opens
+// checkout on that plan, or on Standard if it doesn't know it.
+const offerId = (name, paid) => name === 'Standard' && paid === 'month' ? 'standard' : `${name.toLowerCase()}_${paid}`;
+// OURS (2026-12-27): the trial's limit on scheduled posts, for each of the
+// plan's channels: TRIAL_POSTS_PER_CHANNEL in offers.ts (pull request 297). The
+// line under each button gives it. Leave LIVE_TRIAL_POSTS at 0, which shows
+// nothing, until that limit is live in the app. To look first: --trial-posts 30.
+const TRIAL_POSTS = Number(options['trial-posts']);
+const pounds = (price) => Number(price.slice(1));
+const offerPrice = (name, channels, paid, price, other) => `<div class="${paid}">
+              <p class="cost"><b>${price}</b> a ${paid}</p>
+              <p class="other">${other}</p>
+              <a class="btn" href="${TRIAL_URL}?plan=${offerId(name, paid)}">Start a ${TRIAL_DAYS}-day trial for £0<span> on ${name}, paid ${paid}ly</span></a>
+              <p class="cap">Free for ${TRIAL_DAYS} days${TRIAL_POSTS ? `, with up to ${(channels * TRIAL_POSTS).toLocaleString('en-GB')} scheduled posts` : ''}, then ${price} is charged to your card every ${paid} until you cancel.</p>
+            </div>`;
+const offerCards = `<ul class="offers">
+          ${TIERS.map(([name, channels, month, year]) => `<li>
+            <h3>${name}</h3>
+            ${offerPrice(name, channels, 'month', month, `or ${year} a year`)}
+            ${offerPrice(name, channels, 'year', year, `£${pounds(month) * 12 - pounds(year)} less than 12 monthly payments`)}
+            <ul>
+              ${[
+                `<li><b>Up to ${channels} channels</b></li>`,
+                ...(name === 'Standard' ? [] : ['<li><b>Invite your team</b></li>', '<li class="same">Everything in Standard</li>']),
+                ...EVERY_PLAN.map((has) => `<li>${has}</li>`),
+              ].join('\n              ')}
+            </ul>
+          </li>`).join('\n          ')}
+        </ul>`;
 const FROM = ALL_PLANS ? 'from ' : '';
 const TRIAL_SHORT =
   `${TRIAL_DAYS}-day free trial, then ${FROM}${PRICE} a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.`;
@@ -1093,7 +1134,9 @@ function signUpLabel(rel) {
 function write(rel, content) {
   const file = join(options.out, rel);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, content.replaceAll(`"${TRIAL_URL}"`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}"`));
+  writeFileSync(file, content
+    .replaceAll(`"${TRIAL_URL}"`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}"`)
+    .replaceAll(`"${TRIAL_URL}?plan=`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}&amp;plan=`));
   console.log('wrote', rel);
 }
 
@@ -1110,7 +1153,7 @@ function template(file, path) {
     .replace('<!-- header -->', () => siteHeader(file === 'home.html' ? { home: '' } : { skip: ['review', 'Skip to drafts'] }))
     .replaceAll('<!-- trial link -->', TRIAL_URL)
     .replaceAll('<!-- access link -->', ACCESS_URL)
-    .replace('<!-- tiers -->', tiersTable)
+    .replace('<!-- offers -->', offerCards)
     .replace('<!-- offer -->', access.offer)
     .replaceAll('<!-- price -->', PRICE)
     .replaceAll('<!-- trial days -->', TRIAL_DAYS)
