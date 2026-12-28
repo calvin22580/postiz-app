@@ -53,16 +53,17 @@ describe('PlanController Autumn routes', () => {
 
   // OURS (2026-12-28)
   it('says there is a first plan to start only to an admin, with Autumn billing', async () => {
+    const user = { id: 'user-1' } as never;
     const { controller, subscription } = setup();
     vi.stubEnv('OURS_BILLING_MODE', 'test');
-    await expect(controller.subscriptionToStart(admin)).resolves.toEqual({ toStart: false });
+    await expect(controller.subscriptionToStart(admin, user)).resolves.toEqual({ toStart: false });
     vi.stubEnv('OURS_BILLING_MODE', 'autumn');
-    await expect(controller.subscriptionToStart(member)).resolves.toEqual({ toStart: false });
+    await expect(controller.subscriptionToStart(member, user)).resolves.toEqual({ toStart: false });
     expect(subscription.neverStarted).not.toHaveBeenCalled();
-    await expect(controller.subscriptionToStart(admin)).resolves.toEqual({ toStart: true });
-    expect(subscription.neverStarted).toHaveBeenCalledWith('org-1');
+    await expect(controller.subscriptionToStart(admin, user)).resolves.toEqual({ toStart: true });
+    expect(subscription.neverStarted).toHaveBeenCalledWith('org-1', 'user-1');
     subscription.neverStarted.mockResolvedValue(false);
-    await expect(controller.subscriptionToStart(admin)).resolves.toEqual({ toStart: false });
+    await expect(controller.subscriptionToStart(admin, user)).resolves.toEqual({ toStart: false });
   });
 
   // OURS (2026-12-22): a page opened before this change doesn't say which it showed

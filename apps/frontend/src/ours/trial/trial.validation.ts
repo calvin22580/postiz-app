@@ -104,7 +104,7 @@ export const TRIAL_COMPLETE_ERROR_MESSAGES: Record<
 // OURS (2026-12-28): one address can ask for a few codes in 24 hours, so this
 // one doesn't clear in minutes. It never says whether a code was sent.
 export const TRIAL_ADDRESS_LIMIT_MESSAGE =
-  'We can’t send another code to this address today. If you have a code from the last 10 minutes, you can still use it. If not, please try again this time tomorrow.';
+  'We can’t send another code to this address today. If you have a code from the last 10 minutes, it may still work. If not, please try again this time tomorrow.';
 
 const LOCAL_PART_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/;
 const DOMAIN_LABEL_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;

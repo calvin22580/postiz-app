@@ -56,6 +56,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
     clearChange: vi.fn().mockResolvedValue(undefined),
     saveCountry: vi.fn().mockResolvedValue(undefined),
+    inOtherBusiness: vi.fn().mockResolvedValue(false),
     refundedInvoices: vi.fn().mockResolvedValue([]), askRefund: vi.fn().mockResolvedValue(true),
   };
   const customers = {
@@ -910,8 +911,13 @@ describe('neverStarted', () => {
       [{ ...fresh, carriedTrialEndsAt: at }, false], [{ ...fresh, state: 'closed' }, false], [null, false],
     ] as const) {
       repository.find.mockResolvedValue(row);
-      expect(await subscription.neverStarted(org)).toBe(never);
+      expect(await subscription.neverStarted(org, 'user-1')).toBe(never);
     }
+    // also in a team: the business opened may not be the one they mean
+    repository.find.mockResolvedValue(fresh);
+    repository.inOtherBusiness.mockResolvedValue(true);
+    expect(await subscription.neverStarted(org, 'user-1')).toBe(false);
+    expect(repository.inOtherBusiness).toHaveBeenCalledWith('user-1', org);
     expect(request).not.toHaveBeenCalled();
   });
 });

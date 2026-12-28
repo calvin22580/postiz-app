@@ -234,11 +234,13 @@ export class AutumnSubscription {
   }
 
   // OURS (2026-12-28): whether they have still to start their first plan, from
-  // our own copy. A workspace with none yet (made before the move) or with a
-  // trial carried over has had one, or is left for a person.
-  async neverStarted(organizationId: string) {
+  // our own copy. One without a copy (made before the move) or with a trial
+  // carried over isn't counted. Nor is someone in another business too: a new
+  // device may not have opened the one they mean to pay for.
+  async neverStarted(organizationId: string, userId: string) {
     const row = await this.repository.find(organizationId);
-    return !!row && row.state !== 'closed' && !row.planId && !row.planStartedAt && !row.carriedTrialEndsAt;
+    return !!row && row.state !== 'closed' && !row.planId && !row.planStartedAt && !row.carriedTrialEndsAt &&
+      !(await this.repository.inOtherBusiness(userId, organizationId));
   }
 
   // No plan: Stripe's page, which starts the free trial with a card (charged

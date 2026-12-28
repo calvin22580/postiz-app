@@ -516,7 +516,7 @@ describe('validation, emoji/bcrypt limits and response classification', () => {
     ).toEqual({
       kind: 'throttled',
       message:
-        'We can’t send another code to this address today. If you have a code from the last 10 minutes, you can still use it. If not, please try again this time tomorrow.',
+        'We can’t send another code to this address today. If you have a code from the last 10 minutes, it may still work. If not, please try again this time tomorrow.',
     });
 
     expect(
