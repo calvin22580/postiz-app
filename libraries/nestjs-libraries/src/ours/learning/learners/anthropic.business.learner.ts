@@ -52,6 +52,7 @@ const factProperties = {
   page: { type: 'integer' },
   quote: { type: 'string' },
   until: { type: 'string' },
+  from: { type: 'string' },
   before_vat: { type: 'boolean' },
   about_person: { type: 'boolean' },
 };
@@ -121,6 +122,7 @@ const FACT_FIELDS = `- value: one fact in plain British English, understandable 
 - page: the number of the page it is on.
 - quote: the words that prove it, copied character for character from that page's text: one unbroken passage of 10 to 350 characters, with no "..." and nothing changed. The owner sees only the quote, so on its own it has to show that the whole value is true. Take in the words that carry each part of it, and leave out of the value whatever that passage doesn't say. Every number, price, date and claim in the value must be in the quote, so give no year when the page doesn't.
 - until: the last day it is true, as YYYY-MM-DD. For something on one day, that day, in the year that fits when the page gives none. For a pre-order, the last day to order, or else the day it comes out. For being closed or booked up, the last day of that, as near as the page lets you work it out: "back on 4 January" ends on the 3rd, "closed all January" on the 31st, "back in January" or "in the new year", with no day, on 31 January, "until spring" at the end of February, "booked up for 2027" on 31 December 2027. For anything else, only a day the page gives. Otherwise an empty string.
+- from: only for being closed or booked up that hasn't started yet: the first day of it, as YYYY-MM-DD. "Our last day is 23 December, back on 5 January" starts on the 24th, "closed for a private event on 13 February" on the 13th, "closed all August" on the 1st. An empty string when it has started, and for anything else.
 - before_vat: true when it has a price that comes without the VAT the customer pays on top, because the page says so beside it or about its prices in general, or another page here does: "+ VAT", "ex VAT", "plus parts and VAT", "all our prices are subject to VAT". False when the VAT is in it, when the business says it doesn't charge VAT, when nothing is said about VAT, and when there is no price in the value.
 - about_person: true when it names a customer, a member of staff or the owner, or tells something about their life. What a one-person business does, makes or offers doesn't count, even when the page says "I": write it about the business, not about "I" or "she". The author of a book it sells or someone from history doesn't count either. Otherwise false.`;
 
@@ -221,6 +223,7 @@ interface ListedFact {
   page?: number;
   quote?: string;
   until?: string;
+  from?: string;
   before_vat?: boolean;
   about_person?: boolean;
 }
@@ -233,6 +236,7 @@ const asRawFacts = (listed: unknown, urls: (string | undefined)[]): RawFact[] =>
     url: urls[Number(f?.page) - 1],
     quote: f?.quote,
     until: f?.until,
+    from: f?.from,
     beforeVat: !!f?.before_vat,
     aboutPerson: !!f?.about_person,
   }));
@@ -352,7 +356,7 @@ export class AnthropicBusinessLearner implements BusinessLearner {
       system: [{ type: 'text', text: LOOK_OVER_SYSTEM_PROMPT }],
       ...withPages(
         [
-          ...facts.map((f, i) => ({ fact: i + 1, kind: f.category, value: f.value, until: f.trueUntil || undefined, quote: f.quote, address: f.sourceUrl })),
+          ...facts.map((f, i) => ({ fact: i + 1, kind: f.category, value: f.value, from: f.trueFrom || undefined, until: f.trueUntil || undefined, quote: f.quote, address: f.sourceUrl })),
           ...settled.map((f, i) => ({ fact: facts.length + i + 1, kind: f.category, value: f.value, until: f.trueUntil || undefined, settled: true })),
         ],
         'These are the facts from its pages. Look them over.'

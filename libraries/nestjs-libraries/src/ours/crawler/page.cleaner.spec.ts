@@ -52,6 +52,14 @@ describe('reading pages outside the app’s own thread', () => {
     ]);
   });
 
+  it('says how long a page waited for others', async () => {
+    const cleaner = new PageCleaner(file, 300);
+    const waited: number[] = [];
+    await Promise.allSettled(['never ends', 'next'].map((html) => cleaner.clean(html, url, {}, (ms) => waited.push(ms))));
+    expect(waited).toEqual([expect.closeTo(0, -2), expect.closeTo(300, -3)]);
+    expect(waited[1]).toBeGreaterThanOrEqual(290);
+  });
+
   it.each(['never ends', 'falls over', 'breaks'])('gives up on a page that %s and reads the next one', async (html) => {
     const cleaner = new PageCleaner(file, 500);
     const [bad, next] = await Promise.allSettled([cleaner.clean(html, url), cleaner.clean('next', url)]);

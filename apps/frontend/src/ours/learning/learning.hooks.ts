@@ -22,6 +22,8 @@ export interface LearnedFact {
   trueUntil: string | null;
   // false when that last day is our estimate
   untilGiven: boolean;
+  // being shut: the first day of that, when it was still to come
+  trueFrom: string | null;
   // what another page says instead, when the two can't both be right. With an
   // id, it is what the owner said yes to before. With neither, it is in their
   // business profile.

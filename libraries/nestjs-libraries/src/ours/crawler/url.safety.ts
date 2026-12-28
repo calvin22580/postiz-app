@@ -2,6 +2,7 @@
 // addresses are allowed, so nobody can point the crawler at our own network.
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
+import { parse } from 'tldts';
 import { isBlockedIp } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
 
 export class UnsafeUrlError extends Error {}
@@ -93,4 +94,26 @@ export const assertPublicUrl = async (
   if (addresses.some(isPrivateAddress)) {
     throw new UnsafeUrlError('That address is not a public website.');
   }
+};
+
+// Some sites only answer with "www." in front, or without it, or not on https.
+export const otherAddresses = (start: URL) => {
+  if (start.port) return [];
+  const host = start.hostname;
+  const other = host.startsWith('www.') ? host.slice(4) : parse(host).domain === host ? `www.${host}` : '';
+  return [...new Set([start.protocol, 'http:'])]
+    .flatMap((protocol) => [host, other].filter(Boolean).map((hostname) => Object.assign(new URL(start), { protocol, hostname })))
+    .slice(1);
+};
+
+// The same check for an address the owner has just typed. When there is
+// nothing under that name, one of its others will do, but none may be private.
+export const assertPublicSite = async (url: URL) => {
+  const problem = (address: URL) => assertPublicUrl(address).then(() => null, (e: Error) => e);
+  const first = await problem(url);
+  if (!first) return;
+  if (!(first instanceof UnknownSiteError)) throw first;
+  const others = await Promise.all(otherAddresses(url).map(problem));
+  const refused = others.find((e) => e && !(e instanceof UnknownSiteError));
+  if (refused || !others.includes(null)) throw refused || first;
 };
