@@ -33,7 +33,7 @@ The same sweep looks for businesses for which something last went out 7 or 21 da
 
 ## What it says
 
-Facts about their own posts: the day, the time and the channels of the last one, that nothing is scheduled after it (or that only repeating posts go out then, and it is their last "new" post; or that what is left isn't on a channel that works), how many have gone out in the last 30 days (left out at none, and when a repeating post went out in that time), and one button to the calendar. No offer and no price, which is what keeps it a service message rather than marketing. The email follows the owner's "Success Emails" setting, and its last line links to that.
+Facts about their own posts: the day, the time and the channels of the last one, that nothing is scheduled after it (or that only repeating posts go out then, and it is their last "new" post; or that what is left isn't on a channel that works), how many have gone out on your channels in the last 30 days (left out at none, and when a repeating post went out in that time), and one button to the calendar. No offer and no price, which is what keeps it a service message rather than marketing. The email follows the owner's "Success Emails" setting, and its last line links to that.
 
 While the calendar stays empty: the day their last post went out, that nothing has been scheduled since, and the same button.
 
@@ -50,14 +50,12 @@ The note in the bell is the record, found again by its first words (`TOLD`, one 
 
 ## How posts are counted
 
-A post on several channels at once is one post, though each channel has its own row. Rows saved together for the same time are one. So are rows with the same picture, on the same day (on the clock above), on different channels: posts made from photos are saved one channel at a time, with other words and another time for Facebook than for Instagram, and that feature tells the owner it is one post. Two things it can't see: a pair whose halves the owner has moved to different days counts as two, and two separate posts with the same picture on the same day on two channels count as one.
-
-One that is out on one channel and still to come on another has gone out, and isn't in "more are scheduled" (`countMore`).
+A post to two channels is two, as in the calendar's list and the trial's limit on posts: each channel has its own row. Plan and usage says so when posts have gone out on more than one channel, and the email says "on your channels".
 
 ## Your posts so far
 
 Plan and usage says, under the plan and its buttons, how many posts have gone out, on how many channels and how many more are scheduled (`GET /ours/posts-so-far`). It shows nothing until one has gone out, and doesn't need the setting. One deleted here since still counts: it did go out, and removing a channel deletes all of its posts. "More are scheduled" leaves out posts waiting on a channel that is off or needs signing in again.
 
-A repeating post is one row with its first date, and nothing keeps a full record of each time it went out (`OursPostSend` is cleared when the owner saves the post again), so repeating posts are in none of the counts. While one is repeating the line says "Repeating posts aren’t counted." When one has gone out and no longer repeats, the total would be too low without a word about it, so nothing is shown.
+A repeating post is one row with its first date, and nothing keeps a full record of each time it went out (`OursPostSend` is cleared when the owner saves the post again), so repeating posts are in none of the counts. While one is repeating the line says "Repeating posts aren’t counted." When one has gone out and no longer repeats, or was deleted, the total would be too low without a word about it, so nothing is shown.
 
 Tests: `running.low.spec.ts`, and `running.low.db.spec.ts`, which needs `OURS_PLAN_TEST_DATABASE_URL`.

@@ -3,7 +3,7 @@
 // said once.
 import { HttpException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { countMore, countPosts, stillRepeats, TOLD } from './running.low.repository';
+import { stillRepeats, TOLD } from './running.low.repository';
 import { lastPostNotice, RunningLowService, sendingTime, stillEmptyNotice } from './running.low.service';
 
 const org = 'org-1';
@@ -15,12 +15,12 @@ const at = (hours: number) => new Date(+now + hours * HOUR);
 const channel = (over = {}) => ({
   name: 'Towpath Cycles', customName: null, providerIdentifier: 'facebook', ...over,
 });
-const out = (batchId: string | null, over = {}) => ({ batchId, group: `group-${batchId}`, publishDate: at(-72), integrationId: 'c1', image: null as string | null, ...over });
+const out = (integrationId = 'c1') => ({ integrationId });
 
 // weekly, out twice so far
 const weekly = (over = {}) => ({ state: 'PUBLISHED', intervalInDays: 7, updatedAt: at(-72), publishedAt: at(-72), releaseId: 'r1', ...over });
 
-const setup = ({ last = { at: at(24), channels: [channel()] }, sent = [out('a'), out('b')], added = false, repeats = [], repeating = false, later = false, lastOut = null, since = false, channels = true, row = null, closure = null, wantsEmail = true }: Record<string, any> = {}) => {
+const setup = ({ last = { at: at(24), channels: [channel()] }, sent = [out(), out()], added = false, repeats = [], repeating = false, later = false, lastOut = null, since = false, channels = true, row = null, closure = null, wantsEmail = true }: Record<string, any> = {}) => {
   // one Redis and one bell for every container
   const claims = new Set<string>();
   const bell: { at: Date; content: string }[] = [];
@@ -36,7 +36,7 @@ const setup = ({ last = { at: at(24), channels: [channel()] }, sent = [out('a'),
     goneOut: vi.fn().mockResolvedValue(sent),
     repeats: vi.fn().mockResolvedValue(repeats),
     anyLater: vi.fn().mockResolvedValue(later),
-    scheduled: vi.fn().mockResolvedValue([]),
+    scheduled: vi.fn().mockResolvedValue(0),
     told: vi.fn(async (_org: string, since: Date) => bell.some((row) => row.at >= since && Object.values(TOLD).some((start) => row.content.startsWith(start)))),
     toldOfLast: vi.fn(async (_org: string, since: Date) => bell.filter((row) => row.at >= since && [TOLD.last, TOLD.lastNew].some((start) => row.content.startsWith(start))).length),
     claim: vi.fn(async (orgId: string) => !claims.has(orgId) && !!claims.add(orgId)),
@@ -71,7 +71,7 @@ describe('what it says', () => {
     expect(bell).toBe('Your last scheduled post goes out on 14/01/2027 at 09:00 on Facebook (Towpath Cycles) and Instagram (Tom & Jo). ' +
       'Nothing is scheduled after that. Add more posts: https://app.example.test/launches');
     expect(html).toContain('<p>It goes out on Thursday 14/01/2027 at 09:00 on Facebook (Towpath Cycles) and Instagram (Tom &amp; Jo). Nothing is scheduled after that.</p>');
-    expect(html).toContain('<p>12 posts have gone out in the last 30 days.</p>');
+    expect(html).toContain('<p>12 posts have gone out on your channels in the last 30 days.</p>');
     expect(html.match(/<a /g)).toHaveLength(1);
     expect(html).toMatch(/<a href="https:\/\/app\.example\.test\/launches"[^>]*>Add more posts<\/a>/);
     expect(subject + bell + html).not.toMatch(/£|offer|discount|upgrade|Postiz/i);
@@ -102,7 +102,7 @@ describe('what it says', () => {
   });
   it('leaves out the count at nought, and counts one', () => {
     expect(lastPostNotice(at(24), [channel()], 0).html).not.toContain('gone out');
-    expect(lastPostNotice(at(24), [channel()], 1).html).toContain('1 post has gone out in the last 30 days.');
+    expect(lastPostNotice(at(24), [channel()], 1).html).toContain('1 post has gone out on your channels in the last 30 days.');
   });
   it('uses the clock of the time zone setting, in summer and across midnight', () => {
     const said = (iso: string) => lastPostNotice(new Date(iso), [channel()], 0);
@@ -366,47 +366,17 @@ describe('who gets the email', () => {
 });
 
 describe('counting posts', () => {
-  it('counts a post on three channels at once as one', () => {
-    const three = ['g1', 'g2', 'g3'].map((group) => out('a', { group }));
-    expect(countPosts(three)).toBe(1);
-    // one of them moved to another day, or from before they were saved together
-    expect(countPosts([...three, out('a', { publishDate: at(-24) })])).toBe(2);
-    expect(countPosts([out(null, { group: 'g1' }), out(null, { group: 'g2' })])).toBe(2);
-  });
-  // Facebook at lunch and Instagram in the evening, saved one at a time
-  const photo = (path: string, integrationId: string, hours: number) =>
-    out(`${path}-${integrationId}-${hours}`, { integrationId, publishDate: at(hours), image: JSON.stringify([{ id: '1', path }]) });
-  it('counts the same picture on another channel that day as one', () => {
-    const pair = [photo('/a.jpg', 'c1', 0), photo('/a.jpg', 'c2', 6)];
-    expect(countPosts(pair)).toBe(1);
-    expect(countPosts([...pair, photo('/a.jpg', 'c3', 7)])).toBe(1);
-    expect(countPosts([...pair, photo('/b.jpg', 'c1', 1), photo('/b.jpg', 'c2', 7)])).toBe(2);
-    // twice on one channel, or on another day (midnight is London's)
-    expect(countPosts([...pair, photo('/a.jpg', 'c1', 8), photo('/a.jpg', 'c2', 9)])).toBe(2);
-    expect(countPosts([photo('/a.jpg', 'c1', 11), photo('/a.jpg', 'c2', 13)])).toBe(2);
-    // no picture, or one that can't be read
-    expect(countPosts([out('a', { image: '[]' }), out('b', { integrationId: 'c2', image: '[]' }), out('c', { integrationId: 'c3', image: '{' })])).toBe(3);
-  });
-  it('keeps posts saved together as one, whatever their pictures', () => {
-    const image = (path: string) => JSON.stringify([{ path }]);
-    expect(countPosts([out('a', { image: image('/a.jpg') }), out('a', { integrationId: 'c2', image: image('/b.jpg') })])).toBe(1);
-  });
-  it('doesn’t count one that is out on one channel as still to come on another', () => {
-    const [facebook, instagram] = [photo('/a.jpg', 'c1', -2), photo('/a.jpg', 'c2', 4)];
-    expect(countMore([facebook], [instagram])).toBe(0);
-    expect(countMore([facebook], [instagram, photo('/b.jpg', 'c1', 24), photo('/b.jpg', 'c2', 30)])).toBe(1);
-    expect(countMore([], [facebook, instagram])).toBe(1);
-  });
   it('gives Plan and usage the totals, whatever the setting says', async () => {
     vi.stubEnv('OURS_RUNNING_LOW', '');
-    const { service, repository } = setup({ sent: [out('a'), out('a', { integrationId: 'c2' }), out('b')] });
-    repository.scheduled.mockResolvedValue([out('c'), out('c', { integrationId: 'c2' })]);
-    expect(await service.soFar(org)).toEqual({ organizationId: org, sent: 2, repeats: false, channels: 2, scheduled: 1 });
+    const { service, repository } = setup({ sent: [out(), out('c2'), out()] });
+    repository.scheduled.mockResolvedValue(2);
+    expect(await service.soFar(org)).toEqual({ organizationId: org, sent: 3, repeats: false, channels: 2, scheduled: 2 });
   });
   it.each([
     ['one repeats: it says so', [weekly()], 2, true],
     ['one is still to go out for the first time', [weekly({ state: 'QUEUE', publishedAt: null, releaseId: null })], 2, true],
     ['one went out and has stopped: no total', [weekly({ state: 'ERROR', updatedAt: at(-24 * 9) })], 0, false],
+    ['one went out and was deleted: no total', [weekly({ deletedAt: at(-1) })], 0, false],
     ['one went out and is a draft now: no total', [weekly({ state: 'DRAFT' })], 0, false],
     ['one stopped without ever going out', [weekly({ state: 'ERROR', updatedAt: at(-24 * 9), publishedAt: null, releaseId: null })], 2, false],
   ])('never leaves a repeating post out without a word: %s', async (_name, repeats, sent, said) => {
