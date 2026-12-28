@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kanosena.app.AppModel
 import com.kanosena.app.Page
@@ -34,7 +35,7 @@ fun LazyListScope.photoCards(model: AppModel, state: PhotoState, now: Instant, o
             Text(if (state.setup?.askAll == true) Words.PHOTOS_TEXT_ASK else Words.PHOTOS_TEXT, Modifier.padding(top = 4.dp, bottom = 14.dp), style = MaterialTheme.typography.bodyMedium, color = colours.onButter)
             MainButton(Words.CHOOSE_PHOTOS, Modifier.fillMaxWidth(), Icons.Photo, onClick = onChoose)
             if (state.setup?.batches?.isNotEmpty() == true) TextButton({ model.go(Page.LastPhotos) }, Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp)) {
-                Text(Words.lastPhotos(state.waiting), color = colours.onButter)
+                Text(Words.lastPhotos(state.waiting), color = colours.onButter, textAlign = TextAlign.Center)
             }
         }
     }

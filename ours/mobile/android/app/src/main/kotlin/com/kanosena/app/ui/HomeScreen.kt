@@ -130,7 +130,7 @@ private fun Top(model: AppModel, now: Instant) {
             Text(business, Modifier.padding(top = 2.dp), color = colours.muted, style = MaterialTheme.typography.bodyMedium)
         }
         IconButton({ model.go(Page.Notices) }, Modifier.size(48.dp)) {
-            BadgedBox({ if (model.unread > 0) Badge(containerColor = colours.problem, contentColor = colours.card) { Text(if (model.unread > 9) "9+" else "${model.unread}") } }) {
+            BadgedBox({ if (model.unread > 0) TextAtMost(1.2f) { Badge(containerColor = colours.problem, contentColor = colours.card) { Text(if (model.unread > 9) "9+" else "${model.unread}") } } }) {
                 Icon(Icons.Bell, if (model.unread > 0) Words.unread(model.unread) else Words.NOTICES)
             }
         }
