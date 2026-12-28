@@ -12,6 +12,7 @@
 import twitter from 'twitter-text';
 import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { XProvider } from '@gitroom/nestjs-libraries/integrations/social/x.provider';
 import type { SendRules } from '@gitroom/nestjs-libraries/ours/publishing/send.rules';
 import { X_POSTS_A_MONTH } from './x.posts';
@@ -47,8 +48,15 @@ export class OursXProvider extends XProvider {
     wording: ({ body }) => (body && JSON.parse(String(body)).text) || '',
   };
 
-  override async checkValidity(posts: { path: string }[][], settings: any) {
-    return settings?.post_type === 'article' ? X_ARTICLE_MESSAGE : super.checkValidity(posts, settings);
+  // The words too, so a list of posts says so before anything is saved, and
+  // the editor opens the channel it is about.
+  override async checkValidity(
+    posts: { path: string }[][], settings: any, _additionalSettings?: any[], value: { content?: string }[] = []
+  ) {
+    if (settings?.post_type === 'article') return X_ARTICLE_MESSAGE;
+    const refused = value.map(({ content }) =>
+      this.sending.refuses?.(stripHtmlValidation('normal', content || '', true))).find(Boolean);
+    return refused || super.checkValidity(posts, settings);
   }
 
   // One that was scheduled, or was being prepared, before articles were left out.

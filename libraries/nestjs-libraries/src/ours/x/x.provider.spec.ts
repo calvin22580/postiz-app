@@ -80,6 +80,11 @@ it.each([
 it('refuses articles, looks nobody up, and lets ordinary posts through', async () => {
   expect(await provider.checkValidity([[]], { post_type: 'article' })).toBe(X_ARTICLE_MESSAGE);
   expect(await provider.checkValidity([[]], {})).toBe(true);
+  // before anything is saved, in the post or any of its replies
+  const said = (...words: string[]) => provider.checkValidity([[]], {}, [], words.map((content) => ({ content })));
+  expect(await said('<p>Order at kanosena.com</p>')).toBe(X_LINK_MESSAGE);
+  expect(await said('<p>Hot soup</p>', '<p>Order at https://kanosena.com</p>')).toBe(X_LINK_MESSAGE);
+  expect(await said('<p>Hot soup today</p>')).toBe(true);
   expect(await provider.mention()).toEqual([]);
   expect(web).not.toHaveBeenCalled();
 });
