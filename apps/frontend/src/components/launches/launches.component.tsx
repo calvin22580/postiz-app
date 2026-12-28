@@ -46,6 +46,7 @@ import { ReviewAskBanner } from '@gitroom/frontend/components/launches/review.as
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
+import { PauseAllPosts, PostPauseNotice } from '@gitroom/frontend/ours/post-pause/post.pause'; // OURS (2026-12-27): pausing posts, and the notice while they are
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
 import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R08-003)
 import { useCalendarChannels } from '@gitroom/frontend/ours/calendar/calendar.channels'; // OURS (2026-12-21): channel list read again after a channel is added
@@ -796,6 +797,7 @@ export const LaunchesComponent = () => {
                 />
               ))}
             </div>
+            <PauseAllPosts />{/* OURS (2026-12-27) */}
             <div className="mt-[5px] text-center flex flex-col mobile:hidden">
               {billingEnabled && user?.isLifetime && (
                 <div>{capitalize(user?.tier?.current || '')} tier</div>
@@ -844,6 +846,7 @@ export const LaunchesComponent = () => {
             )}
           </div>
           <ReviewAskBanner />
+          <PostPauseNotice />{/* OURS (2026-12-27): says what is paused, and starts it again */}
           <Filters />
           <div className="flex-1 flex">
             <Calendar />

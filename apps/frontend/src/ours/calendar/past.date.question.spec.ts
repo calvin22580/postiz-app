@@ -15,6 +15,11 @@ vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => i18n.t,
 }));
 
+const paused = vi.hoisted(() => ({ ids: [] as (string | undefined)[] }));
+vi.mock('@gitroom/frontend/ours/post-pause/post.pause.hooks', () => ({
+  useWaitingPost: () => (id?: string) => paused.ids.includes(id),
+}));
+
 import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 
@@ -45,6 +50,13 @@ describe('past-date question for a scheduled post', () => {
     expect(ask()).toBe(
       'That date has already passed. Post now to send it straight away, or just update the details and it stays scheduled for its current time.'
     );
+  });
+
+  it('says that a post whose time passed while posts were paused never went out', () => {
+    paused.ids = ['held'];
+    const html = renderToStaticMarkup(createElement(OursPastDateQuestion, { posts: [{ posts: [{ id: 'held', publishDate: '2026-12-26T15:35:00.000Z' }] }] }));
+    paused.ids = [];
+    expect(html).toMatch(/hasn’t gone out.*keeps waiting for you to choose a new time/);
   });
 
   it('is drawn in place of upstream\'s sentence only, so a published post keeps the republish question', () => {

@@ -10,7 +10,7 @@ import type { CreatePostDto, Post } from '@gitroom/nestjs-libraries/dtos/posts/c
 import { prepareSubmission } from '../publishing/calendar.intent'; // OURS (2026-12-17): authenticated Calendar only
 import { calendarAttempts } from './calendar.attempt';
 import { assertFailedMoveLater, assertFailedRetryChosen } from './calendar.failed';
-import { assertChannelAvailable } from '../publishing/channel.availability';
+import { assertChannelAvailable, PAST_SCHEDULE_MESSAGE } from '../publishing/channel.availability';
 import { calendarGroup, checkedRoot, checkCalendarEdits, type CalendarSession } from './calendar.editor';
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { calendarStale, checkCardVersion, checkEditorVersion } from './calendar.version';
@@ -24,8 +24,7 @@ dayjs.extend(utc);
 // rows it missed). Only "Post now" may do that, so the owner chooses it
 // knowingly. A short grace covers a slow save of "now-ish".
 export const PAST_SCHEDULE_GRACE_MS = 2 * 60 * 1000;
-export const PAST_SCHEDULE_MESSAGE =
-  'That time has already passed. Choose a later time, or use Post now to publish straight away.';
+export { PAST_SCHEDULE_MESSAGE };
 type SavedRoot = { state: string; integrationId: string; parentPostId: string | null; deletedAt: Date | null };
 
 export function isPast(date: string | undefined, now = Date.now()) {

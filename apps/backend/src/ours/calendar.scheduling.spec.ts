@@ -95,6 +95,7 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
     oursFacebookIntent: { findFirst: async (): Promise<null> => null }, // OURS (2026-12-17): unenrolled fixture
 
     oursPlanSubscription: model.oursPlanSubscription, // OURS (2026-12-17): write-time plan read
+    oursPostPause: { findFirst: async (): Promise<null> => null },
     post: {
       findMany: async ({ where }: any) => [...target.values()].filter(
         (p) => p.organizationId === where.organizationId && (where.group ? p.group === where.group && !p.deletedAt :

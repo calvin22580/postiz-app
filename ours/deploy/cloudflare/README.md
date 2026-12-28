@@ -78,7 +78,7 @@ Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (t
 
 1. Merge the release to `main` through a reviewed pull request, and deploy from a clean checkout of `main` at that commit.
 2. Back up the database and wait for the backup to finish ([rollback.md](rollback.md), "Before every deploy").
-3. Check that no post is due in the next 15 minutes (`Post.state = 'QUEUE'`, `publishDate`), with a read-only query.
+3. Check that no post is due in the next 15 minutes (`Post.state = 'QUEUE'`, `publishDate`), with a read-only query. A post whose date has passed while its owner had paused their posts (`ours_post_pause`) is waiting, not due.
 4. `pnpm run deploy`. If an image layer push times out ("timeout awaiting response headers" or "Container application settings were not fully applied"), run it again: the rebuild is cached.
 5. Wait for the container change-over (up to about 10 minutes, above). The old container keeps answering 200 until then, so look for a sign of the new version (a new route answering 401 rather than 404, or a new column) before calling the release live. The footer's "Source code" link is one: it opens `https://github.com/calvin22580/postiz-app/tree/<commit>`, where `<commit>` is the `git rev-parse HEAD` the deploy ran from.
 6. Check the site: sign in, open the calendar, publish a Sandbox post, upload an image, and look at the first real posts after the release for duplicates or errors.

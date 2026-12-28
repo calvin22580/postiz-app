@@ -104,7 +104,7 @@ describe('a List row', () => {
 
   it('leaves the text line of a post that does not repeat as it was', () => {
     row(null, true);
-    expect(screen.getByText('Holiday counter').parentElement!.className).not.toContain('min-h-[1lh]');
+    expect(screen.getByText('Holiday counter').parentElement!.className.split(' ')).not.toContain('min-h-[1lh]');
   });
 
   it('leaves the Day view, which shows each occurrence, as it was', () => {

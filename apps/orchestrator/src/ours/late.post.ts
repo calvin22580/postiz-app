@@ -4,14 +4,17 @@
 // post more than two hours late is held back and the owner is told.
 import { Context } from '@temporalio/activity';
 import type { Post, PrismaClient } from '@prisma/client';
+import type { TemporalService } from 'nestjs-temporal-core';
 import type { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { lastSend, movedLater } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { LostAnswer } from '@gitroom/nestjs-libraries/ours/publishing/send.errors';
 import { isOurWorkflow, LATE_MS, missedMessage } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 import { withdrawn } from './withdrawn.post';
 import { nameThePost } from './delivery.notice';
+import { holdForPause, waitsForOwner } from './paused.run';
 
 type Root = Pick<Post, 'id' | 'organizationId' | 'state' | 'intervalInDays' | 'publishDate' | 'updatedAt' | 'content'>;
+type Saved = Pick<Post, 'integrationId' | 'createdAt'>;
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -49,9 +52,10 @@ const carriesOn = () => {
 
 // Read by every workflow version just before it sends.
 export async function leaveUnsent(
-  db: PrismaClient, notifications: NotificationService, root: Root & { integration?: { providerIdentifier: string } }
+  db: PrismaClient, notifications: NotificationService, temporal: Pick<TemporalService, 'client'>, root: Root & Saved & { integration?: { providerIdentifier: string } }
 ) {
   if (withdrawn(root, carriesOn()) || movedLater(root)) return true;
+  if (await holdForPause(db, notifications, temporal, root)) return true;
   if (!missed(root)) return false;
   // The platform was already asked, before the outage: the run goes on and
   // reads how that ended (post.send.ts).
@@ -103,6 +107,7 @@ export async function holdBackForgotten(db: PrismaClient, notifications: Notific
     const { id, organizationId, updatedAt, integration: { providerIdentifier } } = root;
     try {
       const sent = await lastSend(db, organizationId, id);
+      if (await waitsForOwner(db, id)) continue;
       // as PostsRepository.updatePost does, unless the owner saved it meanwhile
       if (sent?.state === 'SENT') await db.post.updateMany({
         where: { id, organizationId, state: 'QUEUE', updatedAt, deletedAt: null },

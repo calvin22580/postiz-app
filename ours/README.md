@@ -649,6 +649,31 @@ missing without a word. Our code for this sits in
   scheduled post: put the check and the write in `asOneStep` (tested in
   `post.send.race.spec.ts`).
 
+### Pausing posts (off by default)
+
+`OURS_PAUSE_POSTS=true` lets the owner and admins pause every post of the
+business, or one channel's, from the calendar, and start them again when
+they're ready. Without it nothing new can be paused, but a pause that is
+already on still holds, and can still be ended.
+
+- **Where it holds** (`paused.posts.ts`, table `ours_post_pause`). `sendOnce`
+  asks in the same step as it claims the send, so every way a post can go out
+  is covered, on our workflow, upstream's and later versions. Post now is
+  refused with a reason (`paused.save.ts`). A delayed comment, an automatic repost and an
+  automatic comment of a paused channel don't go out either.
+- **Posts whose time passed.** They stay in the queue, are never sent by
+  themselves, also after the pause ends, and are not marked as late or failed.
+  The owner is told once per pause, and chooses in the calendar: move them to
+  the next free times (each channel's in the same order, at its usual times) or turn
+  them into drafts (`post.pause.service.ts`). One saved with a new time goes
+  out as usual, and one the owner sends with Post now goes out at once. A repeating post skips the dates that fall in a pause:
+  the run that finds it paused starts the one for the next date.
+- **One channel and all channels are separate pauses.** Starting everything
+  again leaves a channel paused that was paused on its own.
+- A post that is being sent at that moment can still go out.
+- Before a release, a post held by a pause is past its date but not due: leave
+  it out of the "no post is due" check.
+
 Once our workflow is on `main` it is frozen, like upstream's: a change needs a
 new version, and `POST_WORKFLOW` pointed at it. When an upstream release
 brings a newer post workflow, keep ours running, read what theirs changed, and
