@@ -904,10 +904,13 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
   const toaster = useToaster();
   const [tooMany, setTooMany] = useState(0);
   const [sent, setSent] = useState<Sent | null>(null);
-  // kept with the photos when the owner opens earlier posts and comes back
+  // kept with the photos when the owner opens earlier posts and comes back,
+  // and gone with them: other photos start with an empty note
   const typed = useRef<Said | null>(null);
   useEffect(() => {
-    if (!photos.length) typed.current = null;
+    if (photos.length) return;
+    typed.current = null;
+    setSent((now) => (now?.id === '' ? null : now));
   }, [photos.length]);
   const [sending, setSending] = useState(() => photosOnTheirWay(data.organizationId));
   // sent before the owner went to another page, and came back

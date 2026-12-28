@@ -208,7 +208,11 @@ test('a lost connection and a failed try both keep the photos', async ({ page })
   await page.getByTestId('photo-posts-create').click();
   await expect(page.getByTestId('photo-posts-problem')).toContainText('nothing was scheduled');
   await page.getByTestId('photo-posts-again').click();
-  await page.getByTestId('photo-posts-note').fill('');
+  await expect(page.getByTestId('photo-posts-note')).toHaveValue('broken');
+  // other photos don't get the note of the ones taken out
+  await page.getByRole('button', { name: 'Take out photo 1' }).click();
+  await page.getByTestId('photo-posts-choose-input').setInputFiles(PHOTOS.slice(1, 2));
+  await expect(page.getByTestId('photo-posts-note')).toHaveValue('');
   await page.getByTestId('photo-posts-create').click();
   await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
   expect(await owner.queued()).toHaveLength(2);
