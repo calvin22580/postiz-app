@@ -976,7 +976,11 @@ export const undrawn = (month: Month) =>
 
 // characters nobody can see, which the image library can't draw
 const UNSEEN = /[\u0000-\u0009\u000B-\u001F\u007F\u200B\u2060\uFEFF]/g;
-const text = (value: unknown, max = 5000) => (typeof value === 'object' ? '' : String(value ?? '')).replace(/\r\n?/g, '\n').replace(UNSEEN, '').trim().slice(0, max);
+// A cut in the middle of an emoji leaves half of it, and the database refuses
+// a whole month for that.
+export const cutTo = (value: string, max: number) => value.slice(0, max).replace(/\p{Cs}/gu, '');
+const text = (value: unknown, max = 5000) =>
+  cutTo((typeof value === 'object' ? '' : String(value ?? '')).replace(/\r\n?/g, '\n').replace(UNSEEN, '').trim(), max);
 const line = (value: unknown) => text(value, 200).replace(/\s+/g, ' ');
 const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
 
