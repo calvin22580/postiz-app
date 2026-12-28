@@ -1,7 +1,7 @@
 'use client';
 // OURS (2026-12-27): offers back the new post that was being written when the
 // page went away (kept.post.ts), at the top of the calendar.
-import { FC, useEffect, useState } from 'react';
+import { FC, useEffect, useRef, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -32,6 +32,13 @@ const Kept: FC<{ kept: KeptPost; onGone: () => void }> = ({ kept, onGone }) => {
   const { integrations, reloadCalendarView } = useCalendar();
   const [busy, setBusy] = useState(false);
   const words = firstWords(kept);
+  const offered = useRef(false);
+  useEffect(() => {
+    offered.current = true;
+    return () => {
+      offered.current = false;
+    };
+  }, []);
 
   const drop = () => {
     dropKeptPost(kept);
@@ -43,8 +50,11 @@ const Kept: FC<{ kept: KeptPost; onGone: () => void }> = ({ kept, onGone }) => {
     // its time has gone by, and scheduling a new post for then sends it at once
     if (!fromUtc(date).isAfter(newDayjs())) {
       setBusy(true);
+      const asked = offered.current;
       const slot = await fetch('/posts/find-slot').then((res) => (res.ok ? res.json() : null)).catch(() => null);
       setBusy(false);
+      // deleted, or the calendar was left, while the time was looked up
+      if (asked && !offered.current) return;
       if (!slot?.date) {
         toaster.show('We couldn’t open the editor. Please try again.', 'warning');
         return;
