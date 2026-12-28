@@ -140,6 +140,8 @@ export interface PhotoPostsBody {
   askPeople?: boolean;
   askAll?: boolean;
   replaces?: { batch: string; post: string };
+  // the batch this one takes the place of
+  instead?: string;
 }
 
 const NO_ANSWER = 'We couldn’t reach Kanosena. Check your connection and try again.';
@@ -150,7 +152,7 @@ type Started = { batch: PhotoBatch; sent: string[] } | { error: string };
 
 // the same photos and choices are the same batch, however often they are sent,
 // also from this page opened again. One for the pile and one for each question.
-const tried = new Map<string, { id: string; what: string; sent: string[]; unanswered?: boolean }>();
+const tried = new Map<string, { id: string; what: string; sent: string[]; instead?: string; unanswered?: boolean }>();
 
 // Each call answers with the batch as it now is, or with what went wrong in
 // words for the owner.
@@ -182,30 +184,39 @@ export const usePhotoPostsActions = () => {
     async (body: Omit<PhotoPostsBody, 'id'>): Promise<Started> => {
       const about = body.replaces ? `${body.replaces.batch} ${body.replaces.post}` : '';
       const before = tried.get(about);
-      if (before?.unanswered) {
+      const isIn = (id: string) => body.media.some((m) => m.id === id);
+      let instead: string | undefined;
+      // with none of its photos this is another pile, and that one stays
+      if (before?.unanswered && (about || before.sent.some(isIn))) {
         // it may have arrived, and been changed here since: never send it twice
         const res = await fetch(`/ours/photo-posts/${before.id}`).catch((): null => null);
         const batch: PhotoBatch | null = res?.ok ? await res.json().catch((): null => null) : null;
         const choices = ({ note, channels, everyDays, askPeople, askAll }: Partial<PhotoPostsBody>) =>
           JSON.stringify([note, channels, everyDays, askPeople, askAll]);
-        if (batch && !body.replaces && choices(JSON.parse(before.what)) !== choices(body)) {
-          // made with choices the owner has changed since: only the new ones count
-          const undone = await send(`/${batch.id}/undo`);
-          if ('error' in undone) return undone;
+        const isChanged = choices(JSON.parse(before.what)) !== choices(body) || !before.sent.every(isIn);
+        if (batch && !body.replaces && isChanged) {
+          // made with choices the owner has changed since, or with a photo they
+          // have taken out: only what they see now counts
+          instead = batch.id;
         } else if (batch) {
           tried.delete(about);
           return { batch, sent: before.sent };
         } else if (res?.status !== 404) return { error: NO_ANSWER };
+        else instead = before.instead;
       }
       const what = JSON.stringify(body);
-      const now: NonNullable<typeof before> = { id: before?.what === what ? before.id : crypto.randomUUID(), what, sent: body.media.map((m) => m.id) };
+      const now: NonNullable<typeof before> = {
+        id: before?.what === what ? before.id : crypto.randomUUID(), what, sent: body.media.map((m) => m.id), instead,
+      };
       tried.set(about, now);
-      const answer = await send('/', { id: now.id, ...body });
+      const answer = await send('/', { id: now.id, ...body, ...(instead ? { instead } : {}) });
       if ('batch' in answer) {
         tried.delete(about);
         return { ...answer, sent: now.sent };
       }
       now.unanswered = answer.unanswered;
+      // refused, so the one before still stands
+      if (instead && !answer.unanswered) tried.set(about, before!);
       return answer;
     },
     [fetch, send]

@@ -367,6 +367,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       throw new HttpException('We can only make posts from JPEG, PNG and WebP photos. Leave out anything else and try again.', 400);
     }
     await this.assertCanSpend(orgId, !!first);
+    if (body.instead) await this.undo(orgId, body.instead);
 
     const runId = randomUUID();
     const batch = await this._repository.create(orgId, {
@@ -537,8 +538,13 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       return words && !sameWords(words, post.texts[c.platform] || '') ? [[c.platform, words]] : [];
     });
     const photos = this.photosNow(batch, post, there);
-    const ours = batch.media.filter((m) => post.photos.includes(m.id)).map((m) => m.copy?.id);
-    if (!photos.length || there.some((p) => picturesOf(p).some((id) => !ours.includes(id)))) throw new HttpException(OTHER_PHOTOS, 400);
+    const isTheirOwn = (row: (typeof there)[number]) => {
+      // a channel that shows only the first may show one taken out elsewhere
+      const isFew = this.showsFew(post.channels.find((c) => c.postId === row.id));
+      const ours = batch.media.filter((m) => isFew || post.photos.includes(m.id)).map((m) => m.copy?.id);
+      return picturesOf(row).some((id) => !ours.includes(id));
+    };
+    if (!photos.length || there.some(isTheirOwn)) throw new HttpException(OTHER_PHOTOS, 400);
     if (!corrected.length && photos.length === post.photos.length) return;
     Object.assign(post, { photos, texts: { ...post.texts, ...Object.fromEntries(corrected) } });
     await this.change(batch.organizationId, batch.id, (b) => ({
@@ -547,16 +553,20 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   // The post's photos without those the owner took out of a copy in the
-  // calendar. A channel that shows only the first never had the others.
+  // calendar. A channel that shows only the first never had the others, so it
+  // can't tell.
   private photosNow(batch: StoredBatch, post: BatchPost, there: { id: string; image: string | null }[]) {
-    return post.photos.filter((id, i) => {
+    return post.photos.filter((id) => {
       const copy = batch.media.find((m) => m.id === id)?.copy?.id;
       return post.channels.every((c) => {
         const row = there.find((p) => p.id === c.postId);
-        const most = CAPTION_PLATFORMS.find((p) => p.key === c.platform)?.maxPictures ?? post.photos.length;
-        return !row || !copy || i >= most || picturesOf(row).includes(copy);
+        return !row || !copy || this.showsFew(c) || picturesOf(row).includes(copy);
       });
     });
+  }
+
+  private showsFew(channel?: BatchPost['channels'][number]) {
+    return !!CAPTION_PLATFORMS.find((p) => p.key === channel?.platform)?.maxPictures;
   }
 
   async leave(orgId: string, id: string, key: string) {
@@ -697,6 +707,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const days = await this.days(batch, photos.length);
     const going = channels.filter((c) => batch.channels.includes(c.id) && c.platform);
     const asked = batch.replaces ? this.asked(earlier, batch) : undefined;
+    const waited = batch.replaces ? new Map<string, string[]>() : await this.waitedBefore(batch);
+    const waitedFor = (these: string[]) => [...new Set(these.flatMap((photo) => waited.get(batch.media[Number(photo) - 1].sum!) || []))];
     const input: PhotoPostsInput = {
       photos,
       facts: [
@@ -759,8 +771,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const posts: BatchPost[] = written.map((post) => {
       const enough = Object.keys(post.texts).length > 0;
       const reason = enough
-        ? holdFor(post.photos, looks, batch.askPeople, asked) || (batch.askAll ? ASKED_REASON : null)
-        : [alsoSeen(post.photos, looks, batch.askPeople), GUESS_REASON].filter(Boolean).join(' ');
+        ? holdFor(post.photos, looks, batch.askPeople, asked, waitedFor(post.photos)) || (batch.askAll ? ASKED_REASON : null)
+        : [alsoSeen(post.photos, looks, batch.askPeople, waitedFor(post.photos)), GUESS_REASON].filter(Boolean).join(' ');
       return {
         key: post.key,
         photos: post.photos.map(idOf),
@@ -780,7 +792,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       const { problem } = looked[Number(photo) - 1];
       const again = (isUsed(Number(photo) - 1) && USED_REASON) || (isTwin(Number(photo) - 1) && USE_REASONS.duplicate);
       const quiet = (unused || again) && !problem && !batch.replaces;
-      const also = problem ? '' : alsoSeen([photo], looks, batch.askPeople);
+      const also = problem ? '' : alsoSeen([photo], looks, batch.askPeople, waitedFor([photo]));
       posts.push({
         key: `p${written.length + i + 1}`,
         photos: [idOf(photo)],
@@ -822,6 +834,27 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       }
     }
     return used;
+  }
+
+  // Why photos waited for the owner in earlier piles, by the file itself, as
+  // long as they never said yes: sent again with others, they still wait. What
+  // was only about our words, or about seeing every post, doesn't count.
+  private async waitedBefore({ id, organizationId }: StoredBatch) {
+    const before = (await this._repository.latest(organizationId, LOOK_BACK)).filter((b) => b.id !== id);
+    const waited = new Map<string, string[]>();
+    const agreed = new Set<string>();
+    for (const b of before) {
+      for (const post of b.posts) {
+        if (post.held?.unused || (!post.left && [ASKED_REASON, GUESS_REASON, AGAIN_REASON].includes(post.held?.reason!))) continue;
+        for (const photo of post.photos) {
+          const sum = b.media.find((m) => m.id === photo)?.sum;
+          if (!sum || agreed.has(sum)) continue;
+          if (post.held) waited.set(sum, [...(waited.get(sum) || []), post.held.reason]);
+          else agreed.add(sum);
+        }
+      }
+    }
+    return waited;
   }
 
   // Has a channel these are for had this photo? Another Page never showed it.
@@ -1222,9 +1255,11 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       // cropped to fit, where that was needed: what the owner sees is what goes out
       return { id, path: photo.copy?.path || photo.path };
     };
-    // as they are in the calendar, or as they were when none of ours is left
+    // those that still go out on any channel, or as they were when none of
+    // ours is left
     const photosOf = (post: BatchPost) => {
-      const now = this.photosNow(batch, post, [...saved.values()].filter((p) => !p.deletedAt));
+      const there = post.channels.flatMap((c) => saved.get(c.postId!) || []).filter((p) => !p.deletedAt);
+      const now = post.photos.filter((id) => !there.length || there.some((row) => this.photosNow(batch, post, [row]).includes(id)));
       return now.length ? now : post.photos;
     };
     const nameOf = (id?: string) => channels.find((c) => c.id === id)?.name || 'Removed channel';
