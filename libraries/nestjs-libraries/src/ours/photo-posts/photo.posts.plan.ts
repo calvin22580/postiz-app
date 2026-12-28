@@ -81,6 +81,8 @@ export interface BatchPost {
   held: { reason: string; question: boolean; unused?: boolean } | null;
   // the owner left it out, or sent its photos again
   left?: boolean;
+  // they pressed Schedule for it, whether or not the calendar took it
+  agreed?: boolean;
 }
 
 export const PEOPLE = ['none', 'not-recognisable', 'face', 'child'] as const;
@@ -137,7 +139,7 @@ export const SMALL_REASON = 'This photo is too small to post. Send the original 
 export const ASKED_REASON = 'You asked to see each post first.';
 export const USED_REASON = 'This photo is already in another of your posts.';
 export const READY_REASON = 'Here’s your post. Press Schedule if you’re happy with it.';
-export const WAITED_REASON = 'A photo in this post has waited for you before.';
+export const WAITED_REASON = 'You haven’t said yes to a photo in this post yet. Press Schedule if you’re happy with it.';
 export const AGAIN_REASON = 'We couldn’t write this one. Please tell us again what it shows.';
 export const UNSEEN_REASON = 'We couldn’t check this one for faces or private details. Are you happy to show it?';
 const HAPPY = / Are you happy to show (?:it|them)\?$/;
@@ -164,7 +166,7 @@ const withoutQuestions = (reason: string) =>
 
 // What an owner was told about photos: each thing by itself, or the maker's
 // own words about it.
-const toldIn = (reasons: string[], askPeople: boolean) => {
+export const toldIn = (reasons: string[], askPeople: boolean) => {
   const named = [CHILD_REASON, ...(askPeople ? [FACE_REASON] : []), ...NAMED];
   return reasons.flatMap((reason) => {
     const these = named.filter((r) => reason.includes(withoutQuestions(r)));

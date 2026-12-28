@@ -162,7 +162,7 @@ describe('choosing photos', () => {
     // refused at first: the one before still stands, and is still replaced later
     server.post = () => ({ status: 429, body: { message: 'Try again in a few minutes.' } });
     create();
-    await screen.findByText(/Try again in a few minutes/);
+    await screen.findByText(/Try again in a few minutes. Your first try still stands/);
     await canPress();
     server.post = (_, body) => ({ body: batch({ id: body.id, state: 'writing', posts: [] }) });
     create();

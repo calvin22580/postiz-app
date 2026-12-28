@@ -146,6 +146,8 @@ export interface PhotoPostsBody {
 
 const NO_ANSWER = 'We couldn’t reach Kanosena. Check your connection and try again.';
 
+const FIRST_STAYS = 'Your first try still stands: see “Your last photos” when you open this page again.';
+
 type Answer = { batch: PhotoBatch } | { error: string; unanswered?: boolean };
 // sent: the photos it was made from, which can be fewer than are chosen now
 type Started = { batch: PhotoBatch; sent: string[] } | { error: string };
@@ -215,9 +217,10 @@ export const usePhotoPostsActions = () => {
         return { ...answer, sent: now.sent };
       }
       now.unanswered = answer.unanswered;
+      if (!instead || answer.unanswered) return answer;
       // refused, so the one before still stands
-      if (instead && !answer.unanswered) tried.set(about, before!);
-      return answer;
+      tried.set(about, before!);
+      return { error: `${answer.error} ${FIRST_STAYS}` };
     },
     [fetch, send]
   );
