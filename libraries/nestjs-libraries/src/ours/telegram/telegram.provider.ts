@@ -1,15 +1,16 @@
 // OURS: Telegram connect for a bot that every customer shares, @KanosenaBot,
 // and so one inbox of messages. One reader at a time puts each connect code
 // away for the screen that waits for it, and an administrator connects a group.
-// Failures are logged by their code only. An owner is told while scheduling
-// about a post that Telegram would refuse when it's due. The words the bot
-// posts, the connect link and how posts are sent are upstream's
-// TelegramProvider, unchanged. Used
-// in place of upstream's by marked lines in integrations/integration.manager.ts
-// and api/routes/integrations.controller.ts.
+// The screen shows the chat it found (ours/channels/telegram.connect.tsx) and
+// the owner connects it. Failures are logged by their code only. An owner is
+// told while scheduling about a post that Telegram would refuse when it's due.
+// A post's words are written the way Telegram reads them, and then sent by
+// upstream's TelegramProvider, which also has the words the bot posts and the
+// connect link. Used in place of upstream's by marked lines in
+// integrations/integration.manager.ts and api/routes/integrations.controller.ts.
 import TelegramBot from 'node-telegram-bot-api';
 import dayjs from 'dayjs';
-import striptags from 'striptags';
+import { findLastIndex } from 'lodash';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
@@ -17,6 +18,8 @@ import { PostDetails, PostResponse } from '@gitroom/nestjs-libraries/integration
 import { ValidityMedia } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { getSsrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
+import { currentSend } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
+import { NotSentYet } from '@gitroom/nestjs-libraries/ours/publishing/send.errors';
 import { Integration } from '@prisma/client';
 
 const telegramBot = new TelegramBot(process.env.TELEGRAM_TOKEN!);
@@ -26,63 +29,177 @@ const telegramBot = new TelegramBot(process.env.TELEGRAM_TOKEN!);
 // Where it doesn't say, we take the stricter reading: an emoji counts as the
 // editor counts it, often two, and a MB is a million bytes.
 const CAPTION = 1024;
+const MESSAGE = 4096;
 const PICTURE_MB = 5;
 const VIDEO_MB = 20;
 
 const HOUR = 3600;
 const INBOX = 'telegramInbox';
 const codesKey = (word: string) => `telegramCodes:${word}`;
-// read by authenticate, under upstream's name
-const pairKey = (word: string) => `telegramPair:${word}`;
+const chatKey = (word: string, chatId: number) => `telegramChat:${word}:${chatId}`;
+// An owner whose own chat isn't among these starts again, with a new code.
+const MOST_CHATS = 5;
 
 type Code = Pick<TelegramBot.Message, 'chat' | 'message_id' | 'from' | 'sender_chat'>;
+// what the owner is shown about a chat before it is connected
+export type TelegramChat = {
+  id: number;
+  name: string;
+  channel: boolean;
+  username?: string;
+  picture: string;
+};
+
+// The tags that stripHtmlValidation leaves in a post. It has unescaped the
+// words around them, so any other "<" was typed by the owner.
+const TAG = /<(\/?)(ul|li|h[1-3]|p|strong|u|a|br)((?:\s(?:"[^"]*"|[^"<>])*)?)\/?>/gi;
+// Words without any tag arrive as they were saved, already escaped.
+const escaped = (text: string) =>
+  text
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&(?!(?:lt|gt|amp|quot|#\d+|#x[\da-f]+);)/gi, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+// Upstream sends bold, underline and new lines, and Telegram refuses a tag that
+// it doesn't know or that isn't closed. A list, a heading and the address of a
+// link become words and new lines.
+export const telegramWords = (message: string) => {
+  const out: string[] = [];
+  const open: { tag: string; at: number; typed: string; href: string }[] = [];
+  let last = '';
+  const add = (part: string) => {
+    out.push(part);
+    last = part || last;
+  };
+  const newLine = () => {
+    if (last && !/\n$|^- $/.test(last)) add('\n');
+  };
+  let from = 0;
+  for (const found of message.matchAll(TAG)) {
+    const [typed, closes, name, attributes] = found;
+    const tag = name.toLowerCase();
+    add(escaped(message.slice(from, found.index)));
+    from = found.index! + typed.length;
+    if (tag === 'br') {
+      add('\n');
+    } else if (!closes) {
+      if (tag !== 'strong' && tag !== 'u' && tag !== 'a') newLine();
+      const href = /\shref="((?:https?:|mailto:)[^"]*)"/i.exec(attributes)?.[1] || '';
+      open.push({ tag, at: out.length, typed, href });
+      if (tag === 'li') add('- ');
+      else out.push(tag === 'strong' || tag === 'u' ? `<${tag}>` : '');
+    } else {
+      const i = findLastIndex(open, (one) => one.tag === tag);
+      if (i < 0) {
+        add(escaped(typed));
+        continue;
+      }
+      // never closed, so the owner typed it
+      const [{ at, href }, ...unclosed] = open.splice(i);
+      for (const one of unclosed) out[one.at] = escaped(one.typed);
+      if (tag === 'strong' || tag === 'u') {
+        out.push(`</${tag}>`);
+      } else if (tag === 'a') {
+        const address = escaped(href.replace(/^mailto:/i, ''));
+        const same = (text: string) => text.replace(/^https?:\/\//i, '').replace(/\/$/, '').trim();
+        const text = out.slice(at).join('').replace(/<\/?(?:strong|u)>/g, '');
+        if (address && same(text) !== same(address)) add(text.trim() ? ` (${address})` : address);
+      } else if (tag === 'li') {
+        newLine();
+      } else if (tag !== 'ul') {
+        add('\n');
+      }
+    }
+  }
+  for (const one of open) out[one.at] = escaped(one.typed);
+  out.push(escaped(message.slice(from)));
+  return out.join('').trim();
+};
 
 const failure = (err: any) => err?.response?.body?.error_code || err?.code;
 
 export class OursTelegramProvider extends TelegramProvider {
-  // The browser asks every two seconds. The place in the inbox is kept here,
-  // so query.id isn't used.
+  // The browser asks every few seconds. The place in the inbox is kept here,
+  // so query.id isn't used. Nothing is connected or posted before the owner
+  // has chosen one of these chats.
   override async getBotId(query: { id?: number; word: string }) {
     await this.readInbox();
-    const paired = await ioRedis.get(pairKey(query.word));
-    if (paired) {
-      return { chatId: Number(paired) };
-    }
+    const chats = (await this.chats(query.word)).map(({ chat }) => chat);
+    return chats.length ? { chatId: chats[0].id, chats } : {};
+  }
+
+  // The chats where someone who may connect them posted the code, in order.
+  private async chats(word: string) {
+    const found: { chat: TelegramChat; messageId: number }[] = [];
     // A member of a group may post the code before its administrator does.
-    const refused = new Set<string>();
-    for (const saved of await ioRedis.lrange(codesKey(query.word), 0, -1)) {
+    const asked = new Map<string, boolean | undefined>();
+    for (const saved of await ioRedis.lrange(codesKey(word), 0, -1)) {
       const code: Code = JSON.parse(saved);
+      if (found.length === MOST_CHATS) {
+        break;
+      }
+      if (found.some(({ chat }) => chat.id === code.chat.id)) {
+        continue;
+      }
+      const known = await ioRedis.get(chatKey(word, code.chat.id));
+      if (known) {
+        found.push({ chat: JSON.parse(known), messageId: code.message_id });
+        continue;
+      }
       const sender = JSON.stringify([code.chat.id, code.from?.id, code.sender_chat?.id]);
-      const allowed = refused.has(sender) ? false : await this.mayConnect(code);
-      if (allowed === undefined) {
-        // its turn stays before any message that came after it
-        return {};
+      if (!asked.has(sender)) {
+        asked.set(sender, await this.mayConnect(code));
       }
-      if (allowed === false) {
-        refused.add(sender);
+      if (asked.get(sender) === false) {
         // only this message, as an administrator's may have come in since
-        await ioRedis.lrem(codesKey(query.word), 0, saved);
+        await ioRedis.lrem(codesKey(word), 0, saved);
       }
-      if (allowed) {
-        // Only the first answer posts in the chat. A phone that missed it asks again.
-        if (await ioRedis.set(pairKey(query.word), String(code.chat.id), 'EX', HOUR, 'NX')) {
-          await this.greet(code.chat.id, code.message_id);
-        }
-        return { chatId: code.chat.id };
+      const chat = asked.get(sender) && (await this.describe(code.chat));
+      if (chat) {
+        await ioRedis.set(chatKey(word, chat.id), JSON.stringify(chat), 'EX', HOUR);
+        found.push({ chat, messageId: code.message_id });
+      } else if (asked.get(sender)) {
+        // the next request asks again
+        asked.set(sender, undefined);
       }
     }
-    return {};
+    return found;
+  }
+
+  // Undefined when Telegram can't say now, or while the bot may not post there.
+  private async describe({ id, type }: Code['chat']): Promise<TelegramChat | undefined> {
+    try {
+      if (type === 'channel') {
+        const bot = await telegramBot.getMe();
+        const { status, can_post_messages } = await telegramBot.getChatMember(id, bot.id);
+        if (status !== 'administrator' || !can_post_messages) {
+          return undefined;
+        }
+      }
+      const { title, username, photo } = await telegramBot.getChat(id);
+      return {
+        id,
+        name: title || '',
+        channel: type === 'channel',
+        username,
+        picture: await this.picture(photo?.small_file_id),
+      };
+    } catch (err) {
+      console.log('Telegram connect: could not look into the chat', failure(err));
+      return undefined;
+    }
   }
 
   override async authenticate(params: { code: string; codeVerifier: string; refresh?: string }) {
-    const chatId = await ioRedis.get(pairKey(params.codeVerifier));
-    if (!chatId) {
+    // the chat that the owner chose, if it is one of those they were shown
+    const chosen = (await this.chats(params.codeVerifier)).find(({ chat }) => String(chat.id) === params.code);
+    await ioRedis.del(codesKey(params.codeVerifier));
+    if (!chosen) {
       return 'No chat found';
     }
-    await ioRedis.del(pairKey(params.codeVerifier));
-    await ioRedis.del(codesKey(params.codeVerifier));
 
-    const chat = await telegramBot.getChat(chatId).catch((err): undefined => {
+    const chat = await telegramBot.getChat(chosen.chat.id).catch((err): undefined => {
       console.log('Telegram connect: could not open the chat', failure(err));
       return undefined;
     });
@@ -90,8 +207,10 @@ export class OursTelegramProvider extends TelegramProvider {
       return 'No chat found';
     }
 
+    await this.greet(chat.id, chosen.messageId);
     return {
-      id: String(chat.username ? chat.username : chat.id),
+      // not its public name, as upstream does: that can change
+      id: String(chat.id),
       name: chat.title!,
       accessToken: String(chat.id),
       refreshToken: '',
@@ -109,11 +228,14 @@ export class OursTelegramProvider extends TelegramProvider {
     value: { content?: string }[] = []
   ): Promise<string | true> {
     for (const [i, media] of posts.entries()) {
-      const words = media?.length ? this.sentLength(value[i]?.content || '') : 0;
-      if (words > CAPTION) {
-        return `Telegram allows up to ${CAPTION.toLocaleString('en-GB')} characters with a picture or video, and ${
-          this.entry(i)
-        } has ${words.toLocaleString('en-GB')}. Shorten it, or take the picture or video out.`;
+      const words = this.sentLength(value[i]?.content || '');
+      const most = media?.length ? CAPTION : MESSAGE;
+      if (words > most) {
+        return `Telegram allows up to ${most.toLocaleString('en-GB')} characters${
+          media?.length ? ' with a picture or video' : ''
+        }, and ${this.entry(i)} has ${words.toLocaleString('en-GB')}. Shorten it${
+          media?.length ? ', or take the picture or video out' : ''
+        }.`;
       }
     }
     const large = await Promise.all(
@@ -126,12 +248,12 @@ export class OursTelegramProvider extends TelegramProvider {
     return i ? `reply ${i}` : 'this post';
   }
 
-  // The words as they are sent, by the post activity and then upstream's
-  // sendMessageInternal. Telegram trims both ends, and reads an escaped
-  // character (its four names, or a number) as one.
+  // The words as they are sent, by the post activity and then by post below.
+  // Telegram reads an escaped character (its four names, or a number) as one.
   private sentLength(content: string) {
     const html = stripHtmlValidation(this.editor, content, true, false, !/<\/?[a-z][\s\S]*>/i.test(content));
-    return striptags(html.replace(/<\/p>|<br[^>]*>/gi, '\n'))
+    return telegramWords(html)
+      .replace(/<\/?(?:strong|u)>/g, '')
       .trim()
       .replace(/&(?:lt|gt|amp|quot|#\d+|#x[\da-f]+);/gi, ' ').length;
   }
@@ -171,8 +293,10 @@ export class OursTelegramProvider extends TelegramProvider {
     } MB. Choose a smaller one.`;
   }
 
-  override async post(id: string, accessToken: string, postDetails: PostDetails[]) {
-    return this.linked(accessToken, await super.post(id, accessToken, postDetails));
+  override async post(id: string, accessToken: string, postDetails: PostDetails[], integration?: Integration) {
+    return this.deliver(id, accessToken, postDetails, integration, (chatId, details) =>
+      super.post(id, chatId, details)
+    );
   }
 
   override async comment(
@@ -183,18 +307,63 @@ export class OursTelegramProvider extends TelegramProvider {
     postDetails: PostDetails[],
     integration: Integration
   ) {
-    return this.linked(
-      accessToken,
-      await super.comment(id, postId, lastCommentId, accessToken, postDetails, integration)
+    return this.deliver(id, accessToken, postDetails, integration, (chatId, details) =>
+      super.comment(id, postId, lastCommentId, chatId, details, integration)
+    );
+  }
+
+  private async deliver(
+    id: string,
+    accessToken: string,
+    postDetails: PostDetails[],
+    integration: Integration | undefined,
+    send: (chatId: string, details: PostDetails[]) => Promise<PostResponse[]>
+  ) {
+    const details = postDetails.map((post) => ({ ...post, message: telegramWords(post.message || '') }));
+    const link = (chatId: string, sent: PostResponse[]) =>
+      sent.map((post) => ({ ...post, releaseURL: this.link(id, chatId, post, integration) }));
+    try {
+      return link(accessToken, await send(accessToken, details));
+    } catch (err) {
+      const moved = this.movedTo(err);
+      if (!moved) {
+        throw this.neverTaken(err) ? new NotSentYet(this.identifier) : err;
+      }
+      try {
+        return link(moved, await send(moved, details));
+      } catch (again) {
+        throw this.neverTaken(again) ? new NotSentYet(this.identifier) : again;
+      }
+    }
+  }
+
+  // A small group that Telegram has turned into a supergroup refuses every post
+  // and says its new number, each time. Not when a first album is out already.
+  private movedTo(err: any) {
+    if (err?.type !== 'bad_body' || currentSend()?.landed) {
+      return undefined;
+    }
+    try {
+      const moved = JSON.parse(err.details?.[0]?.json).parameters?.migrate_to_chat_id;
+      return moved && String(moved);
+    } catch {
+      return undefined;
+    }
+  }
+
+  // Telegram didn't know our bot, or no connection was made. The library keeps
+  // only the words of what went wrong.
+  private neverTaken(err: any) {
+    return (
+      (err?.code === 'ETELEGRAM' && [401, 404].includes(failure(err))) ||
+      (err?.code === 'EFATAL' && /\b(?:connect E[A-Z]+|getaddrinfo E[A-Z_]+|AggregateError|before secure TLS connection)\b/.test(err.message))
     );
   }
 
   // A private chat has no name to link by, so upstream's link leads nowhere.
-  private linked(chatId: string, sent: PostResponse[]) {
-    return sent.map((post) => ({
-      ...post,
-      releaseURL: post.releaseURL.replace(`https://t.me/${chatId}/`, `https://t.me/c/${chatId.replace('-100', '')}/`),
-    }));
+  private link(id: string, chatId: string, { postId }: PostResponse, integration?: Integration) {
+    const name = /^-?\d+$/.test(id) ? integration?.profile : id;
+    return `https://t.me/${name || `c/${chatId.replace('-100', '')}`}/${postId}`;
   }
 
   // Asking for the messages after the last one tells Telegram to forget those

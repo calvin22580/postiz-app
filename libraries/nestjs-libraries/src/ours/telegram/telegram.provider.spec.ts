@@ -39,7 +39,7 @@ import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validatio
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
 import { IntegrationManager, socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
-import { OursTelegramProvider } from './telegram.provider';
+import { OursTelegramProvider, telegramWords } from './telegram.provider';
 
 const WORD = 'aB3dE6gH9j';
 const OTHER = 'zY8xW5vU2t';
@@ -64,7 +64,13 @@ describe('Telegram connect', () => {
     const body = { message_id: next, text, chat, ...extra };
     inbox.push({ update_id: next++, [chat.type === 'channel' ? 'channel_post' : 'message']: body });
   };
-  const ask = (word = WORD, id?: number) => provider.getBotId({ word, id });
+  // the chats that the owner is shown
+  const ask = async (word = WORD, id?: number) => {
+    const { chatId, chats = [] }: any = await provider.getBotId({ word, id });
+    expect(chatId).toBe(chats[0]?.id);
+    return chats.map((chat: any) => chat.id);
+  };
+  const connect = (code: number, codeVerifier = WORD) => provider.authenticate({ code: String(code), codeVerifier });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -80,9 +86,10 @@ describe('Telegram connect', () => {
     bot.getMe.mockResolvedValue({ id: BOT });
     bot.getChatMember.mockImplementation(async (_: number, user: number) =>
       user === BOT || user === 7
-        ? { status: 'administrator', can_delete_messages: true }
+        ? { status: 'administrator', can_delete_messages: true, can_post_messages: true }
         : { status: 'member' }
     );
+    bot.getChat.mockImplementation(async (id: number) => ({ id, title: 'Bakery' }));
     bot.sendMessage.mockResolvedValue({ message_id: 900 });
     bot.deleteMessage.mockResolvedValue(true);
   });
@@ -99,17 +106,58 @@ describe('Telegram connect', () => {
     expect(list[0]).toBeInstanceOf(TelegramProvider);
   });
 
-  it('connects a channel, tidies up and posts its message once', async () => {
+  it('shows the owner the chat, and connects and posts in it only once they choose it', async () => {
     vi.useFakeTimers();
-    expect(await ask()).toEqual({});
+    bot.getChat.mockResolvedValue({ ...channel, title: 'Bakery', username: 'bakery', photo: { small_file_id: 'small' } });
+    bot.getFileLink.mockRejectedValue(refused(400));
+    expect(await provider.getBotId({ word: WORD })).toEqual({});
     post(`/connect ${WORD}`);
-    expect(await ask()).toEqual({ chatId: channel.id });
-    // the phone missed the answer and asks again
-    expect(await ask()).toEqual({ chatId: channel.id });
+    const shown = { id: channel.id, name: 'Bakery', channel: true, username: 'bakery', picture: '' };
+    expect(await provider.getBotId({ word: WORD })).toEqual({ chatId: channel.id, chats: [shown] });
+    expect(bot.getFileLink).toHaveBeenCalledWith('small');
+    // the screen keeps asking
+    expect(await ask()).toEqual([channel.id]);
+    expect(bot.getChat).toHaveBeenCalledTimes(1);
+    expect(bot.sendMessage).not.toHaveBeenCalled();
+    expect(bot.deleteMessage).not.toHaveBeenCalled();
+    expect(await connect(channel.id)).toMatchObject({ id: '-1001', name: 'Bakery', username: 'bakery', accessToken: '-1001' });
     expect(bot.sendMessage).toHaveBeenCalledTimes(1);
     expect(bot.deleteMessage).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(10000);
     expect(bot.deleteMessage).toHaveBeenLastCalledWith(channel.id, 900);
+  });
+
+  it('shows every chat that has the code, and connects the chosen one', async () => {
+    post(`/connect ${WORD}`, { id: -1009, type: 'channel' });
+    expect(await ask()).toEqual([-1009]);
+    post(`/connect ${WORD}`);
+    post(`/connect ${WORD}`);
+    expect(await ask()).toEqual([-1009, channel.id]);
+    expect(await connect(channel.id)).toMatchObject({ accessToken: '-1001' });
+    expect(bot.sendMessage.mock.calls.map(([chat]) => chat)).toEqual([channel.id]);
+  });
+
+  it('connects no chat but one that the owner was shown', async () => {
+    post(`/connect ${WORD}`);
+    post(`/connect ${OTHER}`, { id: -1003, type: 'channel' });
+    await ask();
+    expect(await connect(-1003)).toBe('No chat found');
+    expect(bot.sendMessage).not.toHaveBeenCalled();
+    expect(await connect(-1003, OTHER)).toMatchObject({ accessToken: '-1003' });
+  });
+
+  it('shows five chats at most', async () => {
+    for (let i = 0; i < 9; i++) post(`/connect ${WORD}`, { id: -2000 - i, type: 'channel' });
+    expect(await ask()).toHaveLength(5);
+  });
+
+  it('waits until the bot may post in the channel', async () => {
+    const may = { status: 'administrator', can_delete_messages: true, can_post_messages: true };
+    bot.getChatMember.mockResolvedValue({ ...may, can_post_messages: false });
+    post(`/connect ${WORD}`);
+    expect(await ask()).toEqual([]);
+    bot.getChatMember.mockResolvedValue(may);
+    expect(await ask()).toEqual([channel.id]);
   });
 
   it('carries on when its own message has gone already', async () => {
@@ -118,6 +166,7 @@ describe('Telegram connect', () => {
     process.on('unhandledRejection', unhandled);
     post(`/connect ${WORD}`);
     await ask();
+    await connect(channel.id);
     bot.deleteMessage.mockRejectedValue(refused(400));
     await vi.advanceTimersByTimeAsync(10000);
     vi.useRealTimers();
@@ -131,7 +180,8 @@ describe('Telegram connect', () => {
     bot.deleteMessage.mockRejectedValue(refused(400));
     bot.sendMessage.mockRejectedValue(refused(403));
     post(`/connect ${WORD}`);
-    expect(await ask()).toEqual({ chatId: channel.id });
+    await ask();
+    expect(await connect(channel.id)).toMatchObject({ accessToken: '-1001' });
   });
 
   it.each([
@@ -142,73 +192,72 @@ describe('Telegram connect', () => {
     ['nobody known', {}, false],
   ])('lets %s of a group connect it: %#', async (_, sender, allowed) => {
     post(`/connect@KanosenaBot ${WORD}`, group, sender);
-    expect(await ask()).toEqual(allowed ? { chatId: group.id } : {});
-    expect(bot.sendMessage).toHaveBeenCalledTimes(allowed ? 1 : 0);
+    expect(await ask()).toEqual(allowed ? [group.id] : []);
   });
 
   it('refuses a private conversation with the bot, and a group it may not look into', async () => {
     post(`/connect ${WORD}`, { id: 5, type: 'private' }, { from: { id: 7 } });
-    expect(await ask()).toEqual({});
+    expect(await ask()).toEqual([]);
     bot.getChatMember.mockRejectedValue(refused(403));
     post(`/connect ${WORD}`, group, { from: { id: 7 } });
-    expect(await ask()).toEqual({});
+    expect(await ask()).toEqual([]);
   });
 
   it('keeps the code of an owner whose screen asks after another has read the inbox', async () => {
     post(`/connect ${OTHER}`, { id: -1003, type: 'channel' });
     post('Good morning');
-    expect(await ask(WORD)).toEqual({});
-    expect(await ask(WORD, 999999999)).toEqual({});
+    expect(await ask(WORD)).toEqual([]);
+    expect(await ask(WORD, 999999999)).toEqual([]);
     expect(inbox).toEqual([]);
-    expect(await ask(OTHER)).toEqual({ chatId: -1003 });
+    expect(await ask(OTHER)).toEqual([-1003]);
   });
 
   it('keeps its own place in the inbox', async () => {
     post(`/connect ${OTHER}`);
     await ask(WORD, 999999999);
     expect(bot.getUpdates.mock.calls[0][0].offset).toBeUndefined();
-    expect(await ask(OTHER)).toEqual({ chatId: channel.id });
+    expect(await ask(OTHER)).toEqual([channel.id]);
   });
 
   it('reads through a busy group to the code behind it', async () => {
     for (let i = 0; i < 250; i++) post(`Message ${i}`, group, { from: { id: 5 } });
     post(`/connect ${WORD}`);
-    expect(await ask()).toEqual({ chatId: channel.id });
+    expect(await ask()).toEqual([channel.id]);
     expect(bot.getChatMember).toHaveBeenCalledTimes(1); // the bot itself
   });
 
   it('leaves the inbox to whoever is reading it', async () => {
     store.set('telegramInbox', '1');
-    expect(await ask()).toEqual({});
+    expect(await ask()).toEqual([]);
     expect(bot.getUpdates).not.toHaveBeenCalled();
   });
 
   it('asks again about an administrator after Telegram fails', async () => {
     post(`/connect ${WORD}`, group, { from: { id: 7 } });
     bot.getChatMember.mockRejectedValueOnce(refused(502));
-    expect(await ask()).toEqual({});
-    expect(await ask()).toEqual({ chatId: group.id });
+    expect(await ask()).toEqual([]);
+    expect(await ask()).toEqual([group.id]);
   });
 
   it('keeps one chat that Telegram cannot answer for from holding up the others', async () => {
-    bot.getChatMember.mockRejectedValue(refused(429));
+    bot.getChatMember.mockRejectedValueOnce(refused(429));
     post(`/connect ${WORD}`, group, { from: { id: 7 } });
     post(`/connect ${OTHER}`);
-    expect(await ask(WORD)).toEqual({});
-    expect(await ask(OTHER)).toEqual({ chatId: channel.id });
+    expect(await ask(WORD)).toEqual([]);
+    expect(await ask(OTHER)).toEqual([channel.id]);
   });
 
   it('lets an administrator post a code that a member tried first', async () => {
     post(`/connect ${WORD}`, group, { from: { id: 5 } });
-    expect(await ask()).toEqual({});
+    expect(await ask()).toEqual([]);
     post(`/connect ${WORD}`, group, { from: { id: 7 } });
-    expect(await ask()).toEqual({ chatId: group.id });
+    expect(await ask()).toEqual([group.id]);
   });
 
   it('connects when a member and an administrator post the same code at once', async () => {
     post(`/connect ${WORD}`, group, { from: { id: 5 } });
     post(`/connect ${WORD}`, group, { from: { id: 7 } });
-    expect(await ask()).toEqual({ chatId: group.id });
+    expect(await ask()).toEqual([group.id]);
   });
 
   it("keeps an administrator's code that comes in while a member's is still being checked", async () => {
@@ -217,20 +266,20 @@ describe('Telegram connect', () => {
     bot.getChatMember.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
     const slow = ask();
     await vi.waitFor(() => expect(bot.getChatMember).toHaveBeenCalledTimes(1));
-    expect(await ask()).toEqual({});
+    expect(await ask()).toEqual([]);
     post(`/connect ${WORD}`, group, { from: { id: 7 } });
     await ask(OTHER); // another owner's screen reads the inbox
     answer({ status: 'member' });
-    expect(await slow).toEqual({});
-    expect(await ask()).toEqual({ chatId: group.id });
+    expect(await slow).toEqual([]);
+    expect(await ask()).toEqual([group.id]);
   });
 
-  it('waits for an answer about the first message before it looks at a later one', async () => {
+  it('shows a later chat while Telegram cannot say about the first', async () => {
     post(`/connect ${WORD}`, group, { from: { id: 7 } });
     post(`/connect ${WORD}`, { id: -1009, type: 'channel' });
     bot.getChatMember.mockRejectedValueOnce(refused(502));
-    expect(await ask()).toEqual({});
-    expect(await ask()).toEqual({ chatId: group.id });
+    expect(await ask()).toEqual([-1009]);
+    expect(await ask()).toEqual([group.id, -1009]);
   });
 
   it.each([
@@ -239,7 +288,7 @@ describe('Telegram connect', () => {
   ])('asks once about somebody who repeats a code, when Telegram %s', async (_, answer) => {
     for (let i = 0; i < 50; i++) post(`/connect ${WORD}`, group, { from: { id: 5 } });
     bot.getChatMember.mockImplementation(answer);
-    expect(await ask()).toEqual({});
+    expect(await ask()).toEqual([]);
     expect(bot.getChatMember).toHaveBeenCalledTimes(1);
   });
 
@@ -254,7 +303,7 @@ describe('Telegram connect', () => {
     post(`/connect ${WORD}`);
     await ask();
     bot.getChat.mockResolvedValue({ ...channel, title: 'Bakery', invite_link: 'https://t.me/+secret' });
-    await provider.authenticate({ code: 'x', codeVerifier: WORD });
+    await connect(channel.id);
     expect(log).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
   });
@@ -264,12 +313,13 @@ describe('Telegram connect', () => {
     await ask();
     const links = await provider.getBotLinks().catch((err) => err);
     post(`/connect ${WORD}`);
-    bot.getChatMember.mockRejectedValue(refused(403));
+    bot.getChatMember.mockRejectedValueOnce(refused(403));
+    expect(await ask()).toEqual([]);
+    expect(await ask()).toEqual([channel.id]);
     bot.getChat.mockRejectedValue(refused(403));
-    expect(await ask()).toEqual({ chatId: channel.id });
-    expect(await provider.authenticate({ code: 'x', codeVerifier: WORD })).toBe('No chat found');
+    expect(await connect(channel.id)).toBe('No chat found');
     expect(links).toBeInstanceOf(Error);
-    expect(log).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledTimes(3);
     expect(inspect([links, log.mock.calls, error.mock.calls], { depth: null })).not.toContain('SECRET');
   });
 
@@ -279,11 +329,11 @@ describe('Telegram connect', () => {
     bot.getChat.mockResolvedValue({ ...channel, title: 'Bakery', photo: { big_file_id: 'file' } });
     bot.getFileLink.mockResolvedValue('https://api.telegram.org/file/bot/photo.jpg');
     vi.stubGlobal('fetch', vi.fn(async () => new Response('picture')));
-    expect(await provider.authenticate({ code: 'x', codeVerifier: WORD })).toMatchObject({
+    expect(await connect(channel.id)).toMatchObject({
       id: '-1001', name: 'Bakery', accessToken: '-1001',
       picture: `data:image/jpeg;base64,${Buffer.from('picture').toString('base64')}`,
     });
-    expect(await provider.authenticate({ code: 'x', codeVerifier: WORD })).toBe('No chat found');
+    expect(await connect(channel.id)).toBe('No chat found');
   });
 
   it('connects without a picture when it cannot be fetched', async () => {
@@ -291,7 +341,7 @@ describe('Telegram connect', () => {
     await ask();
     bot.getChat.mockResolvedValue({ ...channel, title: 'Bakery', photo: { big_file_id: 'file' } });
     bot.getFileLink.mockRejectedValue(refused(400));
-    expect(await provider.authenticate({ code: 'x', codeVerifier: WORD })).toMatchObject({ picture: '' });
+    expect(await connect(channel.id)).toMatchObject({ picture: '' });
   });
 });
 
@@ -321,7 +371,11 @@ describe('Telegram limits, checked as a post is scheduled', () => {
       'Telegram allows up to 1,024 characters with a picture or video, and this post has 1,025. Shorten it, or take the picture or video out.'
     );
     expect(await check({ content: `<p>${'a'.repeat(1025)}</p>`, image: [video, photo] })).toContain('this post has 1,025');
-    expect(await check({ content: `<p>${'a'.repeat(4000)}</p>`, image: [] })).toBe(true);
+    expect(await check({ content: `<p>${'a'.repeat(4096)}</p>`, image: [] })).toBe(true);
+    // the address of a link counts too
+    expect(await check({ content: `<p>${'a'.repeat(4080)} <a href="https://example.com">menu</a></p>`, image: [] })).toBe(
+      'Telegram allows up to 4,096 characters, and this post has 4,107. Shorten it.'
+    );
   });
 
   // the check that the editor, the public API and the assistants all make
@@ -344,10 +398,11 @@ describe('Telegram limits, checked as a post is scheduled', () => {
     expect(await check(short, { content: long, image: [] }, { content: long, image: [photo] })).toContain('reply 2 has 1,100');
   });
 
-  // What upstream really hands to Telegram, less the tags that it reads.
+  // What Telegram is really given, less the tags that it reads.
   it.each([
     ['formatting', '<p>Fish &amp; <strong>chips</strong> <u>today</u></p><p></p><p>5 &lt; 6 &quot;now&quot;</p>'],
     ['breaks and lists', '<p>One<br>two</p><ul><li><p>three</p></li><li><p>four</p></li></ul><h1>Five</h1>'],
+    ['a "<"', '<p>We &lt;3 our customers &amp; Sam &lt;sam@bakery.example&gt;</p>'],
     ['a link', '<p>See <a href="https://example.com/a?b=1&amp;c=2">our menu</a> 🎉</p>'],
     ['plain words', 'No tags\nat all & a 5 > 4'],
   ])('counts what is sent, not the raw text: %s', async (_, part) => {
@@ -356,7 +411,7 @@ describe('Telegram limits, checked as a post is scheduled', () => {
     const message = stripHtmlValidation(provider.editor, content, true, false, !/<\/?[a-z][\s\S]*>/i.test(content));
     await provider.post('bakery', '-1001234', [{ id: 'post', message, settings: {}, media: [photo] }] as any);
     const { caption } = bot.sendPhoto.mock.lastCall![2];
-    const length = caption.replace(/<\/?[bup]>/g, '').trim().length;
+    const length = caption.replace(/<\/?[bup]>/g, '').replace(/&\w+;/g, ' ').trim().length;
     expect(await check({ content, image: [photo] })).toContain(`this post has ${length.toLocaleString('en-GB')}.`);
   });
 
@@ -406,6 +461,90 @@ describe('Telegram limits, checked as a post is scheduled', () => {
   });
 });
 
+describe('The words of a post, as Telegram reads them', () => {
+  const words = (content: string) =>
+    telegramWords(stripHtmlValidation('html', content, true, false, !/<\/?[a-z][\s\S]*>/i.test(content)));
+
+  it.each([
+    ['<p>Email Sam &lt;sam@bakery.example&gt; to book</p>', 'Email Sam &lt;sam@bakery.example&gt; to book'],
+    ['<p>Children &lt;5 eat free, tables &gt;8 get 10% off</p>', 'Children &lt;5 eat free, tables &gt;8 get 10% off'],
+    ['<p>We &lt;3 you</p><p>Fish &amp; chips</p>', 'We &lt;3 you\nFish &amp; chips'],
+    // typed by the owner, not the editor's
+    ['<p>Press &lt;u&gt; or &lt;b&gt;</p><p>Now</p>', 'Press &lt;u&gt; or &lt;b&gt;\nNow'],
+    ['<p><strong>Now &lt;u&gt; open</strong></p>', '<strong>Now &lt;u&gt; open</strong>'],
+    // saved without any tag, and so still escaped
+    ['Fish &amp; chips&nbsp;&lt; £10 & tea', 'Fish &amp; chips &lt; £10 &amp; tea'],
+  ])('keeps a "<" and an "&": %s', (content, sent) => {
+    expect(words(content)).toBe(sent);
+  });
+
+  it.each([
+    ['a list', '<p>Today</p><ul><li><p>One</p></li><li>Two</li></ul><p>End</p>', 'Today\n- One\n- Two\nEnd'],
+    ['a list in a list', '<ul><li><p>One</p><ul><li><p>Two</p></li></ul></li></ul>', '- One\n- Two'],
+    ['a heading', '<h1>Big sale</h1><p><strong>Today</strong> <u>only</u></p>', 'Big sale\n<strong>Today</strong> <u>only</u>'],
+    ['breaks', '<p>One<br>two\nthree</p><p></p><p>four</p>', 'One\ntwo\nthree\n\nfour'],
+    ['a link', '<p>Book <a target="_blank" href="https://bakery.example/b?a=1&amp;c=2">here</a> now</p>', 'Book here (https://bakery.example/b?a=1&amp;c=2) now'],
+    ['a link that shows its address', '<p><a href="https://bakery.example/">bakery.example</a></p>', 'bakery.example'],
+    ['a bold link', '<p><a href="https://bakery.example"><strong>Book</strong></a></p>', '<strong>Book</strong> (https://bakery.example)'],
+    ['an email address', '<p><a href="mailto:sam@bakery.example">sam@bakery.example</a></p>', 'sam@bakery.example'],
+    ['a link within a page', '<p><a href="#top">Top</a></p>', 'Top'],
+  ])('writes out %s', (_, content, sent) => {
+    expect(words(content)).toBe(sent);
+  });
+});
+
+describe('Telegram, when it does not take a post', () => {
+  const provider = new OursTelegramProvider();
+  const details = [{ id: 'post', message: '<p>Hello</p>', settings: {}, media: [] }] as any;
+  const answer = (error_code: number, more: object = {}) => {
+    const err = refused(error_code);
+    Object.assign(err.response.body, more);
+    return err;
+  };
+  const fatal = (message: string) => Object.assign(new Error(`EFATAL: ${message}`), { code: 'EFATAL' });
+  beforeEach(() => {
+    bot.sendMessage.mockReset();
+  });
+
+  it.each([
+    'Error: connect ECONNREFUSED 149.154.167.220:443',
+    'Error: connect ETIMEDOUT 149.154.167.220:443',
+    'Error: getaddrinfo EAI_AGAIN api.telegram.org',
+    'AggregateError',
+  ])('tries again later when no connection was made: %s', async (message) => {
+    bot.sendMessage.mockRejectedValue(fatal(message));
+    await expect(provider.post('-1001', '-1001', details)).rejects.toMatchObject({ type: 'platform_busy' });
+  });
+
+  it('tries again later when Telegram does not know our bot', async () => {
+    bot.sendMessage.mockRejectedValue(answer(401));
+    await expect(provider.post('-1001', '-1001', details)).rejects.toMatchObject({ type: 'platform_busy' });
+  });
+
+  it.each([
+    ['lost its answer', fatal('Error: read ECONNRESET')],
+    ['waited too long', fatal('Error: ETIMEDOUT')],
+    ['failed', answer(502)],
+  ])('leaves it to the owner when it %s', async (_, err) => {
+    bot.sendMessage.mockRejectedValue(err);
+    await expect(provider.post('-1001', '-1001', details)).rejects.toBe(err);
+    expect(bot.sendMessage).toHaveBeenCalledTimes(1);
+  });
+
+  const upgraded = answer(400, {
+    description: 'Bad Request: group chat was upgraded to a supergroup chat', parameters: { migrate_to_chat_id: -1007 },
+  });
+  it('follows a group that became a supergroup, once', async () => {
+    bot.sendMessage.mockRejectedValueOnce(upgraded).mockResolvedValue({ message_id: 9 });
+    const [sent] = await provider.post('-4001', '-4001', details);
+    expect(sent).toMatchObject({ postId: '9', releaseURL: 'https://t.me/c/7/9' });
+    expect(bot.sendMessage.mock.calls.map(([chat, text]) => [chat, text])).toEqual([['-4001', 'Hello'], ['-1007', 'Hello']]);
+    bot.sendMessage.mockReset().mockRejectedValue(upgraded);
+    await expect(provider.comment('-4001', '9', undefined, '-4001', details, {} as any)).rejects.toMatchObject({ type: 'bad_body' });
+    expect(bot.sendMessage).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('Telegram links to posts', () => {
   const details = [{ id: 'post', message: 'Hello', settings: {}, media: [] }] as any;
   const provider = new OursTelegramProvider();
@@ -414,7 +553,7 @@ describe('Telegram links to posts', () => {
     bot.sendMessage.mockResolvedValue({ message_id: 9 });
     const [hidden] = await provider.post('-1001234', '-1001234', details);
     expect(hidden).toMatchObject({ postId: '9', releaseURL: 'https://t.me/c/1234/9' });
-    const [open] = await provider.post('bakery', '-1001234', details);
+    const [open] = await provider.post('-1001234', '-1001234', details, { profile: 'bakery' } as any);
     expect(open.releaseURL).toBe('https://t.me/bakery/9');
     const [reply] = await provider.comment('-1001234', '9', undefined, '-1001234', details, {} as any);
     expect(reply.releaseURL).toBe('https://t.me/c/1234/9');
