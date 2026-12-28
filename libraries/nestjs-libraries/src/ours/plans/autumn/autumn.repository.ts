@@ -159,7 +159,7 @@ const carriedOn = <Plan extends PlanMoment>(plan: Plan, row: Partial<PlanRow> | 
   // OURS (2026-12-28): nor one started since they ended a plan that was never paid for
   const over = !!row.refundAskedAt && !owesRefund(row as PlanRow) && plan.startedAt > row.refundAskedAt;
   const moves = !!plan.planId && !!row.planId && plan.planId !== row.planId && row.status !== 'none' && !over && !savedEnding(row as PlanRow & { ending: boolean });
-  return known || moves || cameAsBooked(plan.planId, plan.startedAt, row) ? { ...plan, startedAt: row.planStartedAt, movedAt: plan.startedAt } : plan;
+  return known || moves || (!over && cameAsBooked(plan.planId, plan.startedAt, row)) ? { ...plan, startedAt: row.planStartedAt, movedAt: plan.startedAt } : plan;
 };
 // While Autumn lists no plan for a moment, the row keeps the move that was
 // booked, to know it by when it comes.
@@ -543,6 +543,10 @@ export class AutumnRepository {
         },
         data: {
           ...copy(plan), ...days, paidPlanId: paidPlan(plan, row),
+          // cancelled on Stripe's page while unpaid: it may still have to be ended (customers.ts, keep), at once if we hadn't seen it
+          ...(plan.status === 'past_due' && plan.ending && {
+            nextAttemptAt: new Date(Math.min(+nextCheck(plan, readAt), +readAt + (samePlan(plan, row) ? 60 * MINUTE : REFUND_RETRY))),
+          }),
           // a renewal still to be stopped, a payment to be voided or an unpaid plan to be ended (customers.ts, keep): tried again soon, then less often, at most an hour apart
           ...(days.refundAskedAt && plan.status !== 'none' && (!plan.ending || plan.status === 'past_due' || !owesRefund(days)) && {
             nextAttemptAt: new Date(+readAt + Math.min(Math.max(+readAt - +days.refundAskedAt, REFUND_RETRY), 60 * MINUTE)),
