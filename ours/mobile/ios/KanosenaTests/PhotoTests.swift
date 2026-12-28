@@ -437,7 +437,7 @@ struct PhotoTests {
         #expect(try result(batch("1", "Hello", said)).unsaid == ["3 January", "2 pm", "St John’s"])
         #expect(try result(batch("1", "Hello")).unsaid.isEmpty)
         #expect(PhotoWords.unsaid(["a", "b", "c"], anyScheduled: true) == "None of these posts mentions “a”, “b” or “c”, which was in your note. If one should, change it in your calendar.")
-        #expect(PhotoWords.unsaid(["a"], anyScheduled: false) == "None of these posts mentions “a”, which was in your note. If one should, you can change it in your calendar once it’s scheduled.")
+        #expect(PhotoWords.unsaid(["2 pm"], anyScheduled: false) == "None of these posts mentions “2\u{a0}pm”, which was in your note. If one should, you can change it in your calendar once it’s scheduled.")
     }
 
     @Test func aChosenChannelThatStoppedWorkingStaysChosen() async throws {

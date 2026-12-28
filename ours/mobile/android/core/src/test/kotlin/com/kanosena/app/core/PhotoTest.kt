@@ -562,7 +562,7 @@ class PhotoTest {
         assertEquals(listOf("3 January", "2 pm", "St John's"), result(batch("1", "Hello", said)).unsaid)
         assertTrue(result(batch("1", "Hello")).unsaid.isEmpty())
         assertEquals("""None of these posts mentions "a", "b" or "c", which was in your note. If one should, change it in your calendar.""", Words.unsaid(listOf("a", "b", "c"), true))
-        assertEquals("""None of these posts mentions "a", which was in your note. If one should, you can change it in your calendar once it's scheduled.""", Words.unsaid(listOf("a"), false))
+        assertEquals("""None of these posts mentions "2~pm", which was in your note. If one should, you can change it in your calendar once it's scheduled.""".replace('~', '\u00a0'), Words.unsaid(listOf("2 pm"), false))
     }
 
     @Test fun `a chosen channel that stopped working stays chosen`() = trying {

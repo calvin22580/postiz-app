@@ -204,7 +204,7 @@ struct PhotoTile: View {
     var size: CGFloat = 96
 
     var body: some View {
-        RemoteImage(url: address, size: size * 3) { _ in Rectangle().fill(.line).overlay { if photo.file == nil, photo.uploaded == nil { ProgressView() } } }
+        RemoteImage(url: address, size: size * 3) { _ in Rectangle().fill(.line).overlay { if photo.file == nil, photo.uploaded == nil, desk.troubles[batch.id] != .full { ProgressView() } } }
             .frame(width: size, height: size).clipShape(.rect(cornerRadius: Look.small)).accessibilityHidden(true)
     }
 
@@ -433,7 +433,8 @@ enum PhotoWords {
     static func read(for places: [String]) -> String { String(localized: "Read the words for \(listed(places))") }
     /// What was in their note and is in none of the posts.
     static func unsaid(_ words: [String], anyScheduled: Bool) -> String {
-        let either = words.map { "“\($0)”" }.formatted(.list(type: .or).locale(When.locale))
+        // "2 pm" stays on one line
+        let either = words.map { "“\($0.replacing(" ", with: "\u{a0}"))”" }.formatted(.list(type: .or).locale(When.locale))
         return anyScheduled ? String(localized: "None of these posts mentions \(either), which was in your note. If one should, change it in your calendar.")
             : String(localized: "None of these posts mentions \(either), which was in your note. If one should, you can change it in your calendar once it’s scheduled.")
     }

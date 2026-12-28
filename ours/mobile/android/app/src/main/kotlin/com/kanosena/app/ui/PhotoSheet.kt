@@ -95,7 +95,7 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
                 if (trouble != null) SoftButton(Words.AGAIN) { desk.tryAgain(batch.id) }
                 batch.question?.let { Card(colour = colours.violetSoft) { Text(it, style = MaterialTheme.typography.titleSmall) } }
                 state.owner?.takeIf { it.several }?.let { Text(Words.forBusiness(it.business.name), style = MaterialTheme.typography.titleSmall) }
-                Tiles(model, batch)
+                Tiles(model, batch, isWaiting = trouble !is Problem.Full)
                 remark?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colours.muted) }
                 state.leftOut[batch.id]?.let { Text(Words.leftOut(it), style = MaterialTheme.typography.bodySmall, color = colours.problem) }
                 if (batch.id in state.slow) Card {
@@ -137,12 +137,12 @@ private fun Afterwards(state: PhotoState, batch: PhotoBatch) = Text(Words.afterw
 fun ExampleLabel() = Card(colour = colours.butter) { Text(Words.EXAMPLES, style = MaterialTheme.typography.titleSmall, color = colours.onButter) }
 
 @Composable
-private fun Tiles(model: AppModel, batch: PhotoBatch) {
+private fun Tiles(model: AppModel, batch: PhotoBatch, isWaiting: Boolean) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         batch.photos.forEachIndexed { i, photo ->
             Box(Modifier.size(104.dp).clip(RoundedCornerShape(16.dp)).background(colours.line), Alignment.Center) {
                 AsyncImage(model.photos.picture(photo, batch.id), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                if (!photo.isReady) CircularProgressIndicator(Modifier.size(28.dp).clearAndSetSemantics { }, color = colours.violetText, strokeWidth = 3.dp)
+                if (!photo.isReady && isWaiting) CircularProgressIndicator(Modifier.size(28.dp).clearAndSetSemantics { }, color = colours.violetText, strokeWidth = 3.dp)
                 if (batch.question == null) Box(
                     Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape)
                         .clickable(role = Role.Button) { model.photos.remove(photo.id, batch.id) }

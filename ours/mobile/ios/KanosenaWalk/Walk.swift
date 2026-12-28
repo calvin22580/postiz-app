@@ -133,16 +133,25 @@ final class Walk: XCTestCase {
 
         // the held one again, with a few words
         app.buttons["Add a few words"].firstMatch.tap()
-        XCTAssert(button.waitForExistence(timeout: 15))
-        XCTAssertFalse(button.isEnabled)
+        let write = app.buttons["Write my post"]
+        XCTAssert(write.waitForExistence(timeout: 15))
+        XCTAssertFalse(write.isEnabled)
         let words = app.textFields["A few words about it"].exists ? app.textFields["A few words about it"] : app.textViews["A few words about it"]
         XCTAssert(find(words))
         words.tap()
         words.typeText("New stopcock under the sink")
         app.buttons["Hide the keyboard"].tap()
         picture("photos-words", look)
-        button.tap()
-        // back in the first result: being written, and then counted with the others
+        write.tap()
+        // back in the first result: being written, and then it waits to be read
+        let schedule = app.buttons["Schedule"].firstMatch
+        XCTAssert(app.staticTexts["4 posts are scheduled"].waitForExistence(timeout: 30))
+        for _ in 0..<30 where !find(schedule) { sleep(1) }
+        picture("photos-answer", look)
+        for _ in 0..<5 where !schedule.isEnabled { app.swipeDown(velocity: .slow) }
+        XCTAssert(find(schedule) && schedule.isEnabled)
+        schedule.tap()
+        for _ in 0..<8 { app.swipeDown() }
         XCTAssert(app.staticTexts["5 posts are scheduled"].waitForExistence(timeout: 60))
         picture("photos-five", look)
         app.buttons["Done"].tap()

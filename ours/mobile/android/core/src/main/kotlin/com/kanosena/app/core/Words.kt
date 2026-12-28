@@ -473,7 +473,8 @@ object Words {
 
     /** What was in their note and is in none of the posts. */
     fun unsaid(words: List<String>, anyScheduled: Boolean): String {
-        val quoted = words.map { "\"$it\"" }
+        // "2 pm" stays on one line
+        val quoted = words.map { "\"${it.replace(' ', '\u00a0')}\"" }
         val either = if (quoted.size < 2) quoted.joinToString() else "${quoted.dropLast(1).joinToString()} or ${quoted.last()}"
         return "None of these posts mentions $either, which was in your note. If one should, " +
             if (anyScheduled) "change it in your calendar." else "you can change it in your calendar once it's scheduled."
