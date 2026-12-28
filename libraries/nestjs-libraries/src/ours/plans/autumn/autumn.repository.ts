@@ -152,11 +152,14 @@ const cameAsBooked = (planId: string | null | undefined, startedAt: Date, row: P
 // OURS (2026-12-24): a business that moves to another of our plans carries on
 // with us, but Autumn starts the new plan afresh. So it keeps the day it first
 // started, and with it the free trial, the first payment and the reminders
-// already sent. Not after a plan that was ending: that is a new start.
+// already sent. Not after a plan that was ending: that is a new start. Unless they
+// had asked for a full refund: a move that was still being paid for then goes back
+// too. A plan bought after that one had ended follows a row that says "none".
 const carriedOn = <Plan extends PlanMoment>(plan: Plan, row: Partial<PlanRow> | null): Plan => {
   if (!plan.startedAt || !row?.planStartedAt || +plan.startedAt === +row.planStartedAt) return plan;
   const known = !!row.movedAt && +row.movedAt === +plan.startedAt;
-  const moves = !!plan.planId && !!row.planId && plan.planId !== row.planId && row.status !== 'none' && !savedEnding(row as PlanRow & { ending: boolean });
+  const moves = !!plan.planId && !!row.planId && plan.planId !== row.planId && row.status !== 'none' &&
+    (!!row.refundAskedAt || !savedEnding(row as PlanRow & { ending: boolean }));
   return known || moves || cameAsBooked(plan.planId, plan.startedAt, row) ? { ...plan, startedAt: row.planStartedAt, movedAt: plan.startedAt } : plan;
 };
 // While Autumn lists no plan for a moment, the row keeps the move that was
@@ -335,6 +338,45 @@ export class AutumnRepository {
       select: { invoiceId: true },
     });
     return rows.map((row) => row.invoiceId);
+  }
+
+  // OURS (2026-12-28): the app's own notes about a plan they have cancelled for good,
+  // kept with support's entries but closed from the start, so nobody is emailed about
+  // them. In the database, so a restart doesn't lose them.
+  private async keepNote(organizationId: string, kind: string, notes: { reference: string; invoiceId?: string; createdAt?: Date }[]) {
+    await this.reviews.model.oursBillingReview.createMany({
+      data: notes.map((note) => ({
+        ...note, organizationId, paymentProvider: 'autumn', externalId: organizationId, kind, reason: 'app-note', resolvedAt: new Date(), resolution: 'noted',
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  // The invoices that were still unpaid once they had cancelled: one paid later goes back.
+  async noteUnpaid(organizationId: string, invoiceIds: string[]) {
+    if (invoiceIds.length) await this.keepNote(organizationId, 'still-unpaid', invoiceIds.map((id) => ({ reference: id, invoiceId: id })));
+  }
+
+  async notedUnpaid(organizationId: string) {
+    const rows = await this.reviews.model.oursBillingReview.findMany({
+      where: { organizationId, paymentProvider: 'autumn', kind: 'still-unpaid' }, select: { invoiceId: true },
+    });
+    return rows.map((row) => row.invoiceId);
+  }
+
+  // The owner is still to hear how it ended. cancelledAt: when they cancelled.
+  async noteToTell(organizationId: string, askedAt: Date, cancelledAt: Date) {
+    await this.keepNote(organizationId, 'to-tell', [{ reference: `tell_${organizationId}_${+askedAt}`, createdAt: cancelledAt }]);
+  }
+
+  // When they cancelled, for the one request that is to tell them now. Null for any other.
+  async claimToTell(organizationId: string, askedAt: Date) {
+    const { oursBillingReview } = this.reviews.model;
+    const about = { organizationId, paymentProvider: 'autumn', kind: 'to-tell', reference: `tell_${organizationId}_${+askedAt}`, resolution: 'noted' };
+    const note = await oursBillingReview.findFirst({ where: about, select: { createdAt: true } });
+    if (!note) return null;
+    const { count } = await oursBillingReview.updateMany({ where: about, data: { resolution: 'told' } });
+    return count === 1 ? note.createdAt : null;
   }
 
   // OURS (2026-12-24): invoices we know were refunded in full, so a later full

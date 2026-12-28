@@ -408,8 +408,16 @@ once the plan reads as paid again:
   an hour apart. The owner is emailed when it is void, and nothing is promised before that.
 - If it was paid before it could be voided, it is treated as a full refund: a `refund-asked`
   entry with that invoice, and the owner is told the money comes back. The same goes for a
-  later invoice that is still paid after they cancelled, also after an ordinary full refund. One
+  later invoice that is still paid after they cancelled, also after an ordinary full refund: the
+  app keeps a note of each one that was unpaid when they did (`still-unpaid`). One
   that is refunded already isn't asked for again.
+- The owner is told once how it ended, also when the app restarts in between: a `to-tell` note
+  waits until then.
+- If the plan has gone in Stripe while its invoice can still be paid, a second
+  `cancelled-unpaid` entry (`still-unpaid`) asks a person to void it. The app doesn't look again.
+
+A move to another plan that is paid for after they asked for a full refund belongs to the plan they gave
+up: it goes back too, and that plan doesn't renew.
 
 Only invoices since this plan started count, never one from a plan they had before. A plan
 whose renewal a refund or dispute stopped isn't ended this way, also if that is closed later: the

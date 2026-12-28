@@ -388,6 +388,8 @@ export class AutumnSubscription {
           amount: payment?.minor ?? amount ?? undefined, currency: currency.toLowerCase(), advice: 'refund-in-full',
         });
       }
+      // one that is still unpaid may be paid at any moment, and then goes back too (customers.ts, settle)
+      if (customer) await this.customers.noteUnpaid(organizationId, { startedAt: row.planStartedAt }, customer.invoices);
       if (!(await this.repository.askRefund(organizationId, paidFrom, askedAt))) throw refused(REFUND_ASKED);
       if (plan && !plan.ending) {
         await autumn.stop(organizationId, plan).catch(() => undefined);

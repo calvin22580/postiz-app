@@ -61,6 +61,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
   const customers = {
     create: vi.fn().mockResolvedValue(false),
     keep: vi.fn().mockImplementation(async (_org: string, plan: unknown) => plan),
+    noteUnpaid: vi.fn().mockResolvedValue(undefined),
   };
   const plans = { channelsUsed: vi.fn().mockResolvedValue(1), noteReview: vi.fn().mockResolvedValue(undefined) };
   const notices = { refundAsked: vi.fn().mockResolvedValue(undefined) };

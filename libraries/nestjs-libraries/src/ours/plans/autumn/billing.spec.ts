@@ -1261,7 +1261,7 @@ describe('AutumnCustomers and a closed business', () => {
     const row = { organizationId: org, planStartedAt: new Date(standard().started_at), refundAskedAt: new Date(now), paidFrom: new Date(now) };
     // and what they have paid or still owe is looked at each time
     const invoices = { ...customer([]), payment_methods: [], invoices: [] };
-    Object.assign(repository, { askedBack: vi.fn().mockResolvedValue([]), refundedInvoices: vi.fn().mockResolvedValue([]) });
+    Object.assign(repository, { askedBack: vi.fn().mockResolvedValue([]), refundedInvoices: vi.fn().mockResolvedValue([]), notedUnpaid: vi.fn().mockResolvedValue([]), noteUnpaid: vi.fn() });
     repository.find.mockResolvedValue(row);
     const sub = standard({ trial_ends_at: null });
     request.mockResolvedValueOnce(reply(customer([sub]))).mockResolvedValueOnce(reply({ customer_id: org })).mockResolvedValueOnce(reply(invoices));
