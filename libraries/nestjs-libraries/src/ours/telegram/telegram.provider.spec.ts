@@ -143,12 +143,56 @@ describe('Telegram connect', () => {
     await ask();
     expect(await connect(-1003)).toBe('No chat found');
     expect(bot.sendMessage).not.toHaveBeenCalled();
+    expect(await ask(OTHER)).toEqual([-1003]);
     expect(await connect(-1003, OTHER)).toMatchObject({ accessToken: '-1003' });
   });
 
-  it('shows five chats at most', async () => {
+  it('shows five chats at most, and connects one that has left the list since', async () => {
+    const may = { status: 'administrator', can_post_messages: true };
+    bot.getChatMember.mockImplementation(async (chat: number) => ({ ...may, can_post_messages: chat !== -2000 }));
     for (let i = 0; i < 9; i++) post(`/connect ${WORD}`, { id: -2000 - i, type: 'channel' });
-    expect(await ask()).toHaveLength(5);
+    expect(await ask()).toEqual([-2001, -2002, -2003, -2004, -2005]);
+    bot.getChatMember.mockResolvedValue(may);
+    expect(await ask()).toEqual([-2000, -2001, -2002, -2003, -2004]);
+    expect(await connect(-2005)).toMatchObject({ accessToken: '-2005' });
+  });
+
+  it('answers only the business whose screen shows the code', async () => {
+    expect(await provider.getBotId({ word: WORD }, 'bakery')).toEqual({});
+    post(`/connect ${WORD}`);
+    expect(await provider.getBotId({ word: WORD }, 'stranger')).toEqual({});
+    expect(await provider.getBotId({ word: WORD }, 'bakery')).toMatchObject({ chatId: channel.id });
+  });
+
+  it.each([
+    ['by its public name', '-1001', 'bakery'],
+    ['by the number it had before it was upgraded', '-4001', '-4001'],
+  ])('keeps the channel that the business has already, saved %s', async (_, token, internalId) => {
+    const saved: any = {
+      other: { id: 'other', providerIdentifier: 'discord', token: '-1001', internalId: 'discord' },
+      mine: { id: 'mine', providerIdentifier: 'telegram', token, internalId },
+    };
+    const channels: any = {
+      getIntegrationsList: async (org: string) => (org === 'org' ? Object.values(saved) : []),
+      getIntegrationById: async (_: string, id: string) => saved[id],
+    };
+    post('', { id: -4001, type: 'group' }, { migrate_to_chat_id: -1001 });
+    post(`/connect ${WORD}`);
+    await provider.getBotId({ word: WORD }, 'org', channels);
+    expect(await connect(channel.id)).toMatchObject({ id: internalId, accessToken: '-1001' });
+  });
+
+  it.each([
+    ['is an administrator', { status: 'administrator' }, false, true],
+    ['is a member', { status: 'member' }, true, true],
+    ['is a member of a group where only administrators write', { status: 'member' }, false, false],
+    ['is not allowed to write', { status: 'restricted', can_send_messages: false }, true, false],
+    ['has left', { status: 'left' }, true, false],
+  ])('offers a group, or not, when the bot %s', async (_, me, everyone, offered) => {
+    bot.getChatMember.mockImplementation(async (_: number, user: number) => (user === BOT ? me : { status: 'creator' }));
+    bot.getChat.mockResolvedValue({ ...group, title: 'Run club', permissions: { can_send_messages: everyone } });
+    post(`/connect ${WORD}`, group, { from: { id: 7 } });
+    expect(await ask()).toEqual(offered ? [group.id] : []);
   });
 
   it('waits until the bot may post in the channel', async () => {
@@ -372,10 +416,23 @@ describe('Telegram limits, checked as a post is scheduled', () => {
     );
     expect(await check({ content: `<p>${'a'.repeat(1025)}</p>`, image: [video, photo] })).toContain('this post has 1,025');
     expect(await check({ content: `<p>${'a'.repeat(4096)}</p>`, image: [] })).toBe(true);
-    // the address of a link counts too
-    expect(await check({ content: `<p>${'a'.repeat(4080)} <a href="https://example.com">menu</a></p>`, image: [] })).toBe(
-      'Telegram allows up to 4,096 characters, and this post has 4,107. Shorten it.'
+    expect(await check({ content: `<p>${'a'.repeat(4097)}</p>`, image: [] })).toBe(
+      'Telegram allows up to 4,096 characters, and this post has 4,097. Shorten it.'
     );
+  });
+
+  it('leaves out the addresses of links when only they make a post too long', async () => {
+    const post = (letters: number) => `<p>${'a'.repeat(letters)} <a href="https://example.com">menu</a></p>`;
+    bot.sendPhoto.mockResolvedValue({ message_id: 9 });
+    const caption = async (content: string) => {
+      const message = stripHtmlValidation(provider.editor, content, true);
+      await provider.post('bakery', '-1001234', [{ id: 'post', message, settings: {}, media: [photo] }] as any);
+      return bot.sendPhoto.mock.lastCall![2].caption;
+    };
+    expect(await caption(post(997))).toMatch(/a menu \(https:\/\/example\.com\)$/);
+    expect(await caption(post(1019))).toMatch(/a menu$/);
+    expect(await check({ content: post(1019), image: [photo] })).toBe(true);
+    expect(await check({ content: post(1020), image: [photo] })).toContain('this post has 1,025');
   });
 
   // the check that the editor, the public API and the assistants all make
@@ -472,6 +529,8 @@ describe('The words of a post, as Telegram reads them', () => {
     // typed by the owner, not the editor's
     ['<p>Press &lt;u&gt; or &lt;b&gt;</p><p>Now</p>', 'Press &lt;u&gt; or &lt;b&gt;\nNow'],
     ['<p><strong>Now &lt;u&gt; open</strong></p>', '<strong>Now &lt;u&gt; open</strong>'],
+    ['<p>Wrap it in &lt;strong&gt; or &lt;p&gt; to start</p>', 'Wrap it in &lt;strong&gt; or &lt;p&gt; to start'],
+    ['<p>Type &amp;lt; and &amp;amp;</p>', 'Type &amp;lt; and &amp;amp;'],
     // saved without any tag, and so still escaped
     ['Fish &amp; chips&nbsp;&lt; £10 & tea', 'Fish &amp; chips &lt; £10 &amp; tea'],
   ])('keeps a "<" and an "&": %s', (content, sent) => {
@@ -487,6 +546,7 @@ describe('The words of a post, as Telegram reads them', () => {
     ['a link that shows its address', '<p><a href="https://bakery.example/">bakery.example</a></p>', 'bakery.example'],
     ['a bold link', '<p><a href="https://bakery.example"><strong>Book</strong></a></p>', '<strong>Book</strong> (https://bakery.example)'],
     ['an email address', '<p><a href="mailto:sam@bakery.example">sam@bakery.example</a></p>', 'sam@bakery.example'],
+    ['quote marks in an address', '<p><a href="https://b.example/?q=&quot;rye&quot;" target="_blank">Rye</a> &amp; <a target="_blank" href="https://b.example/?a=&quot;b">more</a></p>', 'Rye (https://b.example/?q=%22rye%22) &amp; more (https://b.example/?a=%22b)'],
     ['a link within a page', '<p><a href="#top">Top</a></p>', 'Top'],
   ])('writes out %s', (_, content, sent) => {
     expect(words(content)).toBe(sent);
@@ -542,6 +602,9 @@ describe('Telegram, when it does not take a post', () => {
     bot.sendMessage.mockReset().mockRejectedValue(upgraded);
     await expect(provider.comment('-4001', '9', undefined, '-4001', details, {} as any)).rejects.toMatchObject({ type: 'bad_body' });
     expect(bot.sendMessage).toHaveBeenCalledTimes(2);
+    // the new group may have another message with that number
+    expect(bot.sendMessage.mock.calls.map(([, , options]) => options.reply_to_message_id)).toEqual([9, undefined]);
+    expect(store.get('telegramMoved:-4001')).toBe('-1007');
   });
 });
 

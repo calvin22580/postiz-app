@@ -64,3 +64,15 @@ it('adds a chat where the code is posted later, and connects the one that is cho
   fireEvent.click(screen.getByRole('button', { name: 'Connect Joe’s Bakery' }));
   await waitFor(() => expect(complete.mock.calls).toEqual([['-1002', 'state']]));
 });
+
+it('says to start again when the list is full, as no other chat can appear', async () => {
+  chats = [1, 2, 3, 4].map((id) => ({ ...club, id }));
+  show();
+  act(() => mock.found!('1', 'state'));
+  await screen.findByText('Which one is yours?');
+  expect(document.body.textContent).toContain('/connect aB3dE6gH9j in your own channel or group, and it appears here.');
+  chats = [bakery, ...chats];
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+  expect(await screen.findByText(/Close this and start again for a new code\./)).toBeTruthy();
+  expect(document.body.textContent).not.toContain('it appears here');
+});

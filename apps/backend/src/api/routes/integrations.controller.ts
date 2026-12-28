@@ -587,7 +587,7 @@ export class IntegrationsController {
   @Get('/telegram/updates')
   async getUpdates(@Query() query: { word: string; id?: number }, @GetOrgFromRequest() org: Organization) {
     await this._integrationService.trialChannels.assertAllowed(org.id, 'telegram'); // OURS (2026-12-14): channel setup
-    return new TelegramProvider().getBotId(query);
+    return new TelegramProvider().getBotId(query, org.id, this._integrationService); // OURS (2026-12-28): the code is this workspace's
   }
 
   @Post('/moltbook/register')

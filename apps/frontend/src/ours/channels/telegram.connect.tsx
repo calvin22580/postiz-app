@@ -18,6 +18,9 @@ type TelegramChat = {
   picture: string;
 };
 
+// the most that the server lists (ours/telegram/telegram.provider.ts)
+const MOST_CHATS = 5;
+
 const useTelegramChats = (word: string, on: boolean) => {
   const fetch = useFetch();
   return useSWR<{ chats?: TelegramChat[] }>(
@@ -74,7 +77,12 @@ export const TelegramProvider: FC<Web3ProviderInterface> = ({ onComplete, nonce 
         </div>
       ))}
       <p className="opacity-70">
-        Your posts will go to the one you connect. Not yours? Post <strong>/connect {word}</strong> in your own channel or group, and it appears here.
+        Your posts will go to the one you connect. Not yours?{' '}
+        {shown.length < MOST_CHATS ? (
+          <>Post <strong>/connect {word}</strong> in your own channel or group, and it appears here.</>
+        ) : (
+          'Close this and start again for a new code.'
+        )}
       </p>
     </div>
   );
