@@ -15,6 +15,9 @@ vi.mock('@gitroom/frontend/ours/first-week/first.week.hooks', () => ({
   useFirstWeekActions: () => ({}),
 }));
 
+const page = vi.hoisted(() => ({ path: '/launches' }));
+vi.mock('next/navigation', () => ({ usePathname: () => page.path }));
+
 // made up
 const CHAT = '00000000-aaaa-4bbb-8ccc-000000000000';
 const button = () => screen.getByRole('button', { name: 'Help' });
@@ -26,6 +29,7 @@ afterEach(() => {
   cleanup();
   support.chat = '';
   firstWeek.data = undefined;
+  page.path = '/launches';
 });
 
 it('takes only a full Website ID', () => {
@@ -92,6 +96,21 @@ it('closes with the button, Escape or a click outside', () => {
   fireEvent.click(button());
   fireEvent.pointerDown(document.body);
   expect(open()).toBe('false');
+});
+
+it('keeps off the free trial button on a phone until it is opened', () => {
+  const floats = () => !button().parentElement!.classList.contains('mobile:static');
+  render(createElement(SupportButton));
+  expect(floats()).toBe(true);
+  cleanup();
+  page.path = '/plan';
+  render(createElement(SupportButton));
+  expect(floats()).toBe(false);
+  // what it opens would run off the end of the page
+  fireEvent.click(button());
+  expect(floats()).toBe(true);
+  fireEvent.click(button());
+  expect(floats()).toBe(false);
 });
 
 it('explains the live chat in the privacy policy only while there is one', () => {
