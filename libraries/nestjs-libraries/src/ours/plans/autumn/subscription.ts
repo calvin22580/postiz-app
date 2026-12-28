@@ -316,9 +316,8 @@ export class AutumnSubscription {
   // refund would cover (customers.ts, endUnpaid).
   // endsNow: whether they were told so.
   async cancel(organizationId: string, canManage: boolean, endsNow = false) {
-    return this.change(organizationId, canManage, async (customer, plan) => {
+    return this.change(organizationId, canManage, async (customer, plan, _stillListed, row) => {
       if (plan.status === 'none') throw refused('There’s no plan to cancel.');
-      const row = await this.repository.find(organizationId);
       if (row && samePlan(plan, row) && unpaidStart(plan, row, customer.invoices)) {
         if (!(await this.customers.endUnpaid(organizationId, plan, new Date(), row, customer))) throw await this.notEnded(organizationId);
         return undefined;
@@ -621,7 +620,10 @@ export class AutumnSubscription {
   private async change(
     organizationId: string,
     canManage: boolean,
-    work: (customer: AutumnBillingCustomer, plan: AutumnPlanState, stillListed: boolean) => Promise<string | undefined>
+    // row: as it was before Autumn was read, so a payment saved since then is noticed
+    work: (
+      customer: AutumnBillingCustomer, plan: AutumnPlanState, stillListed: boolean, row: Awaited<ReturnType<AutumnRepository['find']>>
+    ) => Promise<string | undefined>
   ): Promise<AutumnPlanView & { redirect?: string }> {
     if (!canManage) throw new HttpException('Only an admin of your team can change the plan.', 403);
     if (this.busy.has(organizationId)) throw refused('We’re already changing your plan. Please wait a moment.');
@@ -632,7 +634,7 @@ export class AutumnSubscription {
       const readAt = new Date();
       const customer = await autumn.billingCustomer(organizationId);
       const plan = withTrialEnd(planState(customer, +readAt), row, readAt);
-      const redirect = await work(customer, settledPlan(row, plan, readAt), carriedTrialOver(row, plan, readAt));
+      const redirect = await work(customer, settledPlan(row, plan, readAt), carriedTrialOver(row, plan, readAt), row);
       // Off to Stripe: nothing has changed yet, so no second read.
       if (redirect) return { ...(await this.fresh(organizationId, canManage, { customer, readAt })), redirect };
       return await this.latest(organizationId, canManage);
@@ -657,10 +659,11 @@ export class AutumnSubscription {
     organizationId: string, canManage: boolean, read?: { customer: AutumnBillingCustomer; readAt: Date }
   ): Promise<AutumnPlanView> {
     const readAt = read?.readAt ?? new Date();
-    const customer: AutumnCustomer | AutumnBillingCustomer =
+    let customer: AutumnCustomer | AutumnBillingCustomer =
       read?.customer ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
     const row = await this.repository.find(organizationId);
-    const plan = await this.customers.keep(organizationId, settledPlan(row, withTrialEnd(planState(customer, +readAt), row, readAt), readAt), readAt, row);
+    const found = settledPlan(row, withTrialEnd(planState(customer, +readAt), row, readAt), readAt);
+    const plan = await this.customers.keep(organizationId, found, readAt, row);
     const view = this.view(organizationId, canManage, plan.status, plan);
     // this workspace's own trial: the list has others with the same sign-up address
     view.trialUsed = customer.trials_used.some(
@@ -671,6 +674,10 @@ export class AutumnSubscription {
     view.trialCharges = !row?.carriedTrialEndsAt;
     // read again: keep() has just saved a first payment
     Object.assign(view, await this.refundDays(organizationId));
+    // what was just voided isn't due any more
+    if (canManage && (view.over ? plan.status === 'past_due' : plan.status !== found.status && plan.status === 'none')) customer = await autumn.billingCustomer(organizationId).catch(() => customer);
+    // whether it covers the unpaid one takes the invoices, which only an admin's page reads
+    if (!canManage && plan.status === 'past_due') Object.assign(view, { refundUntil: null, refundMinor: null });
     view.country = canManage ? row?.country ?? null : null;
     if (plan.status === 'none' && canManage && view.salesOpen) {
       const agreement = (offer?: Offer) => planAgreement({

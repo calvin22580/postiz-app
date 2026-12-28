@@ -41,7 +41,7 @@ export function autumnKey(env: NodeJS.ProcessEnv = process.env) {
 const timestamp = z.number().int().nonnegative();
 const subscription = z.object({
   // OURS (2026-12-28): Autumn's own id for this one, also after the same plan is bought again
-  id: z.string().optional(),
+  id: z.string().nullish(),
   plan_id: z.string(),
   status: z.string(),
   add_on: z.boolean(),

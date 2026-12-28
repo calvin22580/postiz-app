@@ -1117,7 +1117,8 @@ export class PlanService {
         this._emailService.sendEmail(
           to,
           `Billing review needed: ${note.kind}`,
-          (note.kind === 'two-plans' ? '<p>A customer’s billing needs a person to look at it.</p>'
+          // OURS (2026-12-28): the app may still end an unpaid plan itself, as its advice says
+          (['two-plans', 'cancelled-unpaid'].includes(note.kind) ? '<p>A customer’s billing needs a person to look at it.</p>'
             : '<p>A payment needs a person to look at it. Nothing more happens to it by itself.</p>') +
             // OURS (2026-12-21): advice for Autumn's disputes (autumn/reversals.ts)
             (note.advice ? `<p><strong>${REVIEW_ADVICE[note.advice]}</strong></p>` : '') +

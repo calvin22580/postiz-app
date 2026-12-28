@@ -467,7 +467,7 @@ Don't use Autumn's "Cancel immediately" for this. Its dashboard starts on
 "Invoice credits", whose preview for another paid test customer credited the
 unused time, on top of any refund or chargeback. It does have a "No refund"
 choice (the preview then showed a total of 0), but one missed click there
-moves money. Our code calls `cancel_immediately` only for a plan nobody has paid for, without a credit ("Cancelling a payment that didn't go through").
+moves money. Our code calls `cancel_immediately` only for a plan whose first payment, or one for a year, was never paid, without a credit ("Cancelling a payment that didn't go through").
 
 1. In Stripe's dashboard (the same side, test or live, as the event), open
    Customers, find the customer by the `cus_…` id in the review entry, and
