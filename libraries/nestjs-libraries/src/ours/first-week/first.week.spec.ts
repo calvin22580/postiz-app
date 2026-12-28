@@ -2,7 +2,7 @@
 // and the rules its emails keep.
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { firstWeekFrom, REMINDER_WORDING, reminderProvider } from './first.week.config';
+import { firstWeekFrom, REMINDER_WORDING, reminderProvider, VISIT_EVERY } from './first.week.config';
 import { FirstWeekEmails, reminderEmail, remindersDue, welcomeEmail } from './first.week.emails';
 import { FirstWeekService, stopToken } from './first.week.service';
 import { STANDARD_OFFER } from '../plans/autumn/offers';
@@ -294,19 +294,27 @@ describe('asking for reminders', () => {
       expect(await asks(days, length)).toMatchObject({ reminders: { ask } });
     }
   });
-  // OURS (2026-12-26): what is offered can be sent, whatever time they answer
-  it('is offered only while a reminder can still go out in the hours they are sent', async () => {
-    const started = new Date('2026-12-22T08:00:00Z'), ends = new Date(+started + 7 * DAY);
-    for (const [asked, ask] of [
-      ['2026-12-24T17:59:00Z', true], ['2026-12-24T18:00:00Z', false], ['2026-12-24T23:30:00Z', false], ['2026-12-25T07:00:00Z', false],
+  // OURS (2026-12-26): what is offered is sent, whatever time they answer and
+  // wherever in the half hour the visits fall
+  it('is offered only while a reminder will still go out in the hours they are sent', async () => {
+    for (const [start, asked, ask] of [
+      ['2026-12-22T08:00:00Z', '2026-12-24T06:30:00Z', true], ['2026-12-22T08:00:00Z', '2026-12-24T16:59:00Z', true],
+      ['2026-12-22T08:00:00Z', '2026-12-24T17:45:00Z', false], ['2026-12-22T08:00:00Z', '2026-12-24T23:30:00Z', false],
+      ['2026-12-22T17:55:00Z', '2026-12-24T23:30:00Z', true], ['2026-12-22T17:55:00Z', '2026-12-25T17:50:00Z', false],
+      // the quiet days begin a quarter of an hour after the first sending time
+      ['2026-12-22T09:15:00Z', '2026-12-24T23:30:00Z', false],
+      // the clocks go forward on 28/03/2027
+      ['2027-03-25T08:00:00Z', '2027-03-27T08:10:00Z', true], ['2027-03-25T08:00:00Z', '2027-03-27T16:30:00Z', false],
     ] as const) {
-      vi.setSystemTime(new Date(asked));
+      const started = new Date(start), ends = new Date(+started + 7 * DAY), yes = new Date(asked);
+      vi.setSystemTime(yes);
       const { service } = setup({ plan: trial({ planStartedAt: started, trialEndsAt: ends, periodEnd: ends }) });
       expect(await service.overview(org, true), asked).toMatchObject({ reminders: { ask } });
-      const row = weekRow({ startedAt: started, trialEndsAt: ends, remindersAt: new Date(asked) });
-      const sent = Array.from({ length: 5 * 24 * 60 }, (_, minute) => new Date(+new Date(asked) + minute * 60_000))
-        .some((time) => remindersDue(row, time) !== null);
-      expect(sent, asked).toBe(ask);
+      const row = weekRow({ startedAt: started, trialEndsAt: ends, remindersAt: yes });
+      // the sweep runs each minute, so a visit can be a minute late
+      const sent = Array.from({ length: 31 }, (_, first) => Array.from({ length: 5 * 48 }, (_, n) => n)
+        .some((n) => remindersDue(row, new Date(+yes + first * 60_000 + n * (VISIT_EVERY + 60_000))) !== null));
+      expect(sent.every(Boolean), asked).toBe(ask);
     }
   });
   it('stops from the signed link only', async () => {

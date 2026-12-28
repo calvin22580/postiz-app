@@ -161,7 +161,9 @@ describe('AutumnCustomers with a carried trial', () => {
     return { repository, customers: new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), {} as never, {} as never) };
   };
 
-  it('carries the days it had left, rounded up and never more than Standard’s, and never charges at the end', async () => {
+  it('carries the days it had left, rounded up and never more than it was given, and never charges at the end', async () => {
+    // the length of a trial we give today has no say in it
+    vi.stubEnv('OURS_TRIAL_DAYS', '7');
     for (const [ends, days] of [[5 * day - 3_600_000, 5], [30 * day, 14]] as const) {
       request.mockReset();
       const { repository, customers } = setup(at(ends));

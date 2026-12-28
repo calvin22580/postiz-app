@@ -329,6 +329,12 @@ it('says which plans cover weekly posts and website reads, without starting a tr
   // in Autumn, or brought over at its next plan check
   for (const plan of [null, 'trial']) expect(await at(plan, { importable: true })).toEqual(neither);
   expect(await at('growth', { copy: {} })).toEqual(neither);
+  // a failed payment, until its plan ends or is being refunded (the calendar's notice)
+  const unpaid = { state: 'ready', status: 'past_due', ending: false, planId: null, periodEnd: null, createdAt: new Date(0) };
+  expect(await at('growth', { copy: unpaid })).toEqual({ ...neither, paymentFailed: true });
+  expect(await at('growth', { copy: { ...unpaid, status: 'active' } })).toEqual(neither);
+  expect(await at('growth', { copy: { ...unpaid, ending: true, periodEnd: new Date(0) } })).toEqual(neither);
+  expect(await at('growth', { copy: { ...unpaid, refundAskedAt: new Date(0) } })).toEqual(neither);
   // left where it is for a person to decide
   for (const plan of ['trial', 'growth']) expect(await at(plan)).toEqual(both);
 
