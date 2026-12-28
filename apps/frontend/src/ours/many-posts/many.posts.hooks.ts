@@ -56,12 +56,17 @@ const NO_ANSWER = 'We couldn’t reach Kanosena. Check your connection and try a
 const SWITCHED = 'You’ve switched to another business. Reload this page.';
 const UNSAID = 'Something went wrong. Please try again.';
 
+const useOrg = () => {
+  const user = useUser();
+  return typeof user?.orgId === 'string' && user.orgId ? user.orgId : undefined;
+};
+const overviewKey = (orgId?: string) => (orgId ? `ours-many-posts:${orgId}` : null);
+
 export const useManyPosts = () => {
   const fetch = useFetch();
-  const user = useUser();
-  const orgId = typeof user?.orgId === 'string' && user.orgId ? user.orgId : undefined;
+  const orgId = useOrg();
   return useSWR<ManyPostsOverview>(
-    orgId ? `ours-many-posts:${orgId}` : null,
+    overviewKey(orgId),
     async () => {
       const res = await fetch('/ours/many-posts');
       if (!res.ok) throw new Error('load failed');
@@ -72,6 +77,19 @@ export const useManyPosts = () => {
     { revalidateOnFocus: false }
   );
 };
+
+// What the calendar's line (many.posts.link.tsx) or First week has already
+// asked. This never asks by itself.
+export const useKnownManyPosts = () => useSWR<ManyPostsOverview>(overviewKey(useOrg()), null);
+
+// Reloading or closing the page asks first
+export const useAskToLeave = (unfinished: boolean) =>
+  useEffect(() => {
+    if (!unfinished) return;
+    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', ask);
+    return () => window.removeEventListener('beforeunload', ask);
+  }, [unfinished]);
 
 // The answer itself, before the dashboard asks anything about it
 const useAsk = () => {
@@ -482,7 +500,8 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
 
   const start = useCallback(
     (kind: Kind, going: Goes[]) => {
-      setManyPosts({ kind, going, finished: [], stopped: '', post: null });
+      // the post it came from is in the calendar now, as these. Another list leaves it
+      setManyPosts((s) => ({ kind, going, finished: [], stopped: '', post: s.ofPost ? null : s.post }));
       return run();
     },
     [run]

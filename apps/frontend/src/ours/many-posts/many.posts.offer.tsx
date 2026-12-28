@@ -11,8 +11,8 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
-import { useManyPosts } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
-import { takeFromEditor, useManyPostsStore } from '@gitroom/frontend/ours/many-posts/many.posts.store';
+import { useKnownManyPosts } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
+import { isFree, takeFromEditor, useManyPostsStore } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 
 const PAGE = '/many-posts';
 // three short posts have at least this many letters
@@ -56,70 +56,115 @@ const useKeyboard = () => {
   return height;
 };
 
-const Offer: FC<{ posts: number; onDismiss: () => void }> = ({ posts, onDismiss }) => {
+const take = (orgId: string) => {
+  const { global, selectedIntegrations, date, tags, repeater } = useLaunchStore.getState();
+  const text = textNow();
+  // a picture or a comment added since doesn't fit in a list
+  if (!text) return;
+  takeFromEditor(orgId, {
+    content: global[0].content,
+    text,
+    channels: selectedIntegrations.map(({ integration, settings, ref }) => ({
+      id: integration.id,
+      settings: ref?.current?.getValues?.().settings ?? settings,
+    })),
+    date,
+    tags,
+    repeater,
+  });
+};
+
+const Offer: FC<{ orgId: string }> = ({ orgId }) => {
   const t = useT();
   const path = usePathname();
   const router = useRouter();
   const modal = useModals();
   const keyboard = useKeyboard();
-  const { data } = useManyPosts();
-  const saving = useManyPostsStore((s) => s.busy || s.step === 'saving');
+  const id = useLaunchStore((state) => onlyText(state)?.id || '');
+  const content = useLaunchStore((state) => onlyText(state)?.content || '');
+  // a list the owner has typed or is looking through there is never written over
+  const free = useManyPostsStore((s) => isFree(s, orgId));
+  const [found, setFound] = useState(0);
   const [going, setGoing] = useState(false);
   // The editor closes once the page is there: closed sooner, its own step back
   // in the browser's history (editor/leave.guard.ts) would undo the way there.
   useEffect(() => {
-    if (going && path === PAGE) modal.closeAll();
+    if (!going || path !== PAGE) return;
+    // with whatever was written on the way
+    take(orgId);
+    modal.closeAll();
   }, [going, path]);
 
-  if (!data?.on || saving || !data.channels.some((c) => !c.why)) return null;
+  useEffect(() => {
+    if (going) return;
+    if (!free || content.length < LEAST || dismissed === id) {
+      setFound(0);
+      return;
+    }
+    let gone = false;
+    const timer = setTimeout(async () => {
+      // most posts are written without ever needing the reader
+      const reader = await import('@gitroom/frontend/ours/many-posts/many.posts.several').catch((): null => null);
+      if (!gone) setFound(reader ? reader.severalIn(textNow()) : 0);
+    }, 400);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  }, [id, content, free, going]);
+
   const go = () => {
-    const { global, selectedIntegrations, date, tags, repeater } = useLaunchStore.getState();
-    takeFromEditor(data.organizationId, textNow(), {
-      content: global[0].content,
-      channels: selectedIntegrations.map(({ integration, settings, ref }) => ({
-        id: integration.id,
-        settings: ref?.current?.getValues?.().settings ?? settings,
-      })),
-      date,
-      tags,
-      repeater,
-    });
     setGoing(true);
+    take(orgId);
     if (path !== PAGE) router.push(PAGE);
   };
+  // the empty line is there from the start, so that its words are read out
+  // when they come
   return (
     <div
-      role="status"
-      data-testid="many-posts-offer"
+      data-testid={found ? 'many-posts-offer' : undefined}
       style={{ '--keyboard': `${keyboard}px` } as object}
-      className="sticky bottom-0 z-[100] flex items-center gap-[12px] rounded-b-[12px] border-t border-newBorder bg-newBgColorInner px-[16px] py-[8px] text-[14px] leading-[1.45] mobile:fixed mobile:inset-x-0 mobile:bottom-[calc(64px+var(--keyboard))] mobile:z-[439] mobile:rounded-none"
+      className={
+        found
+          ? 'sticky bottom-0 z-[100] flex items-center gap-[12px] rounded-b-[12px] border-t border-newBorder bg-newBgColorInner px-[16px] py-[8px] text-[14px] leading-[1.45] mobile:fixed mobile:inset-x-0 mobile:bottom-[calc(64px+var(--keyboard))] mobile:z-[439] mobile:rounded-none'
+          : 'sr-only'
+      }
     >
-      <p className="flex-1">
-        This looks like {posts} posts.{' '}
-        <button type="button" className={clsx('rounded-[4px] py-[6px] font-[600] underline underline-offset-4', focusRing)} disabled={going} onClick={go}>
-          Add them all at once
-        </button>
+      <p role="status" className="flex-1">
+        {found > 0 && (
+          <>
+            This looks like {found} posts.{' '}
+            <button type="button" className={clsx('rounded-[4px] py-[6px] font-[600] underline underline-offset-4', focusRing)} disabled={going} onClick={go}>
+              Add them all at once
+            </button>
+          </>
+        )}
       </p>
-      <button
-        type="button"
-        aria-label={t('close', 'Close')}
-        className={clsx('flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-[8px] mobile:h-[44px] mobile:w-[44px]', focusRing)}
-        onClick={onDismiss}
-      >
-        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none">
-          <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-        </svg>
-      </button>
+      {found > 0 && (
+        <button
+          type="button"
+          aria-label={t('close', 'Close')}
+          className={clsx('flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-[8px] mobile:h-[44px] mobile:w-[44px]', focusRing)}
+          onClick={() => {
+            dismissed = id;
+            setFound(0);
+          }}
+        >
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none">
+            <path d="M5 5l14 14M19 5L5 19" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          </svg>
+        </button>
+      )}
     </div>
   );
 };
 
 export const ManyPostsOffer: FC = () => {
-  const id = useLaunchStore((state) => onlyText(state)?.id || '');
-  const content = useLaunchStore((state) => onlyText(state)?.content || '');
-  const [posts, setPosts] = useState(0);
+  const { data } = useKnownManyPosts();
+  const orgId = data?.on && data.channels.some((c) => !c.why) ? data.organizationId : '';
 
   useEffect(() => {
+    if (!orgId) return;
     const onPaste = (event: ClipboardEvent) => {
       const post = onlyText(useLaunchStore.getState());
       const text = event.clipboardData?.getData('text/plain');
@@ -131,34 +176,8 @@ export const ManyPostsOffer: FC = () => {
     };
     document.addEventListener('paste', onPaste, true);
     return () => document.removeEventListener('paste', onPaste, true);
-  }, []);
+  }, [orgId]);
 
-  useEffect(() => {
-    // the browser extension draws the editor in a window of its own
-    if (content.length < LEAST || dismissed === id || window.location.pathname.startsWith('/modal/')) {
-      setPosts(0);
-      return;
-    }
-    let gone = false;
-    const timer = setTimeout(async () => {
-      // most posts are written without ever needing the reader
-      const reader = await import('@gitroom/frontend/ours/many-posts/many.posts.several').catch((): null => null);
-      if (!gone) setPosts(reader ? reader.severalIn(textNow()) : 0);
-    }, 400);
-    return () => {
-      gone = true;
-      clearTimeout(timer);
-    };
-  }, [id, content]);
-
-  if (!posts) return null;
-  return (
-    <Offer
-      posts={posts}
-      onDismiss={() => {
-        dismissed = id;
-        setPosts(0);
-      }}
-    />
-  );
+  // the browser extension draws the editor in a window of its own
+  return orgId && !window.location.pathname.startsWith('/modal/') ? <Offer orgId={orgId} /> : null;
 };

@@ -13,24 +13,36 @@ import { WaysIn } from '@gitroom/frontend/ours/first-week/first.week.ways';
 import { useOursLeaveGuard } from '@gitroom/frontend/ours/editor/leave.guard';
 import { BackToPost } from '@gitroom/frontend/ours/many-posts/many.posts.back';
 import { ManyPostsOffer } from '@gitroom/frontend/ours/many-posts/many.posts.offer';
-import { setManyPosts, startAfresh, useManyPostsStore } from '@gitroom/frontend/ours/many-posts/many.posts.store';
+import { useManyPosts, useSaving } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
+import { ManyPostsPage } from '@gitroom/frontend/ours/many-posts/many.posts.page';
+import { rowOf, setManyPosts, startAfresh, useManyPostsStore } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 
 const h = createElement;
 const state = { path: '/launches', many: {} as object, photos: {} as object, slot: '2030-01-01T09:00:00' };
-const push = vi.fn((path: string) => {
-  history.pushState({}, '', path);
-  state.path = path;
-});
+const push = vi.fn();
+// the page is there a moment after it was asked for
+const arrive = () => {
+  state.path = push.mock.lastCall![0];
+  history.pushState({}, '', state.path);
+};
 const opened = vi.fn();
+const asked = vi.fn();
+const reader = vi.hoisted(() => ({ loaded: 0 }));
+vi.mock('@gitroom/frontend/ours/many-posts/many.posts.several', async (original) => {
+  reader.loaded++;
+  return original();
+});
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }), usePathname: () => state.path }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
-  useFetch: () => async (path: string) =>
-    Response.json(
+  useFetch: () => async (path: string) => {
+    asked(path);
+    return Response.json(
       path === '/ours/many-posts' ? state.many
       : path === '/ours/photo-posts' ? state.photos
       : path === '/posts/find-slot' ? { date: state.slot }
       : { integrations: [{ id: 'page', name: 'Brook Lane Bakery', identifier: 'facebook' }] }
-    ),
+    );
+  },
 }));
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: vi.fn() }) }));
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => ({ orgId: 'org-1' }) }));
@@ -63,12 +75,17 @@ const Editor = () => {
   useOursLeaveGuard({ off: false, saved: false });
   return h('div', null, h('div', { className: 'ProseMirror', 'data-testid': 'box' }), h(ManyPostsOffer));
 };
+// the calendar's own line, which has asked before an editor opens
+const Asked = () => {
+  useManyPosts();
+  return null;
+};
 const app = (...children: any[]) => h(SWRConfig, { value: { provider: () => new Map() } }, h(ModalManager, null, h(Grab), ...children));
 let page: ReturnType<typeof render>;
 const write = (content: string) => act(async () => useLaunchStore.getState().setGlobalValueText(0, content));
 const settle = (ms = 550) => act(() => new Promise((r) => setTimeout(r, ms)));
-const openEditor = async (post: object = {}) => {
-  page = render(app());
+const openEditor = async (post: object = {}, under: any = Asked) => {
+  page = render(app(h(under)));
   await act(async () => {
     useLaunchStore.getState().addGlobalValue(0, [{ id: 'first', content: '', delay: 0, media: [], ...post }]);
     modals.openModal({ id: 'add-edit-modal', askClose: true, removeLayout: true, children: h(Editor) });
@@ -109,9 +126,13 @@ describe('a list pasted into one post', () => {
     fireEvent.click(screen.getByText('Add them all at once'));
     expect(push).toHaveBeenCalledWith('/many-posts');
     expect(useManyPostsStore.getState()).toMatchObject({ orgId: 'org-1', step: 'start', pasted: WEEK });
-    page.rerender(app());
+    // still writing while the page is on its way
+    await write(html(`${WEEK} See you soon!`));
+    arrive();
+    page.rerender(app(h(ManyPostsPage)));
     await settle(100);
     expect(screen.queryByTestId('box')).toBeNull();
+    expect((screen.getByTestId('many-posts-paste') as HTMLTextAreaElement).value).toBe(`${WEEK} See you soon!`);
     // and nothing steps back off the page they were taken to
     expect(window.location.pathname).toBe('/many-posts');
   });
@@ -123,6 +144,61 @@ describe('a list pasted into one post', () => {
     await settle();
     fireEvent.click(screen.getByText('Add them all at once'));
     expect(useManyPostsStore.getState().pasted).toBe(WEEK.replace('two gaps', 'three gaps'));
+  });
+
+  it('is read out: the line’s place is there before its words', async () => {
+    await openEditor();
+    const status = screen.getByRole('status');
+    expect(status.textContent).toBe('');
+    await paste(WEEK);
+    expect(screen.getByRole('status')).toBe(status);
+    expect(status.textContent).toContain('This looks like 3 posts.');
+  });
+
+  const scheduled = (text: string) => ({
+    ...rowOf({ text, pictures: [], date: '', time: '', channels: '', unread: '' }, null, ''),
+    went: [{ to: ['page'], text, date: '2030-01-01T09:00:00', as: 'schedule' as const, saved: ['page'], posts: [text], lost: 0 }],
+  });
+
+  it('is a list of its own after one that is finished', async () => {
+    setManyPosts({ orgId: 'org-1', step: 'done', pasted: 'One\nTwo', rows: [scheduled('One'), scheduled('Two')] });
+    await openEditor();
+    await paste(WEEK);
+    fireEvent.click(screen.getByText('Add them all at once'));
+    expect(useManyPostsStore.getState()).toMatchObject({ step: 'start', pasted: WEEK, rows: [] });
+  });
+
+  it.each([
+    ['typed', { step: 'start' as const, pasted: 'Our winter menu starts today' }],
+    ['being looked through', { step: 'look' as const, rows: [scheduled('One')] }],
+    ['partly scheduled', { step: 'done' as const, rows: [scheduled('One'), { ...scheduled('Two'), went: [] }] }],
+    ['scheduled on one channel of two', { step: 'done' as const, rows: [{ ...scheduled('One'), sent: { ...scheduled('One').went[0], to: ['page', 'x'] } }] }],
+  ])('never takes the place of a list already %s', async (_, there) => {
+    setManyPosts({ orgId: 'org-1', ...there });
+    await openEditor();
+    await paste(WEEK);
+    expect(offer()).toBeNull();
+    expect(useManyPostsStore.getState()).toMatchObject(there);
+  });
+
+  it('loads and asks nothing while many posts at once is off', async () => {
+    const before = reader.loaded;
+    vi.resetModules();
+    state.many = { on: false };
+    await openEditor();
+    asked.mockClear();
+    await paste(WEEK);
+    expect(offer()).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(asked).not.toHaveBeenCalled();
+    expect(reader.loaded).toBe(before);
+  });
+
+  it('asks nothing where nobody has asked yet', async () => {
+    await openEditor({}, () => null);
+    await paste(WEEK);
+    expect(offer()).toBeNull();
+    expect(asked).not.toHaveBeenCalled();
   });
 
   it('is left alone once they close the line', async () => {
@@ -149,14 +225,14 @@ describe('a list pasted into one post', () => {
 
 describe('the way back to the post', () => {
   const post = {
-    content: html(WEEK), channels: [{ id: 'page', settings: { post_type: 'post' } }], date: dayjs().add(1, 'day'),
+    content: html(WEEK), text: WEEK, channels: [{ id: 'page', settings: { post_type: 'post' } }], date: dayjs().add(1, 'day'),
     tags: [{ label: 'News', value: 'News' }], repeater: 7,
   };
 
   it('opens the editor as it was left', async () => {
     render(app(h(BackToPost)));
     expect(screen.queryByText('Back to your post')).toBeNull();
-    act(() => setManyPosts({ orgId: 'org-1', post }));
+    act(() => setManyPosts({ orgId: 'org-1', post, pasted: WEEK }));
     await settle(50);
     await act(async () => fireEvent.click(screen.getByText('Back to your post')));
     await waitFor(() => expect(opened).toHaveBeenCalled());
@@ -165,6 +241,39 @@ describe('the way back to the post', () => {
     expect(props.set.posts).toEqual([{ integration: { id: 'page' }, settings: { post_type: 'post' }, value: [{ content: post.content, media: [] }] }]);
     expect(useLaunchStore.getState()).toMatchObject({ tags: post.tags, repeater: 7 });
     expect(screen.queryByText('Back to your post')).toBeNull();
+    // so the line can offer it again
+    expect(useManyPostsStore.getState().pasted).toBe('');
+  });
+
+  const leaves = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  it('asks before a reload loses the post', async () => {
+    render(app(h(BackToPost)));
+    expect(leaves()).toBe(true);
+    act(() => setManyPosts({ orgId: 'org-1', post }));
+    expect(leaves()).toBe(false);
+    act(() => setManyPosts({ post: null }));
+    expect(leaves()).toBe(true);
+  });
+
+  it.each([
+    ['goes once its own list is scheduled', WEEK.replace('two gaps', 'three gaps'), null],
+    ['stays when another list is', 'Our winter menu starts today, with a soup.\n\nWe are open late on Saturday, so come in.', post],
+  ])('%s', async (_, pasted, left) => {
+    startAfresh('org-1');
+    setManyPosts({ post, pasted });
+    let saving: ReturnType<typeof useSaving>;
+    const Save = () => {
+      saving = useSaving([]);
+      return null;
+    };
+    render(app(h(ManyPostsPage), h(Save)));
+    await settle(50);
+    await act(async () => fireEvent.click(screen.getByTestId('many-posts-look')));
+    await act(async () => saving.start('schedule', []));
+    expect(useManyPostsStore.getState()).toMatchObject({ step: 'done', post: left });
+    // and a new list still leaves it
+    fireEvent.click(screen.getByTestId('many-posts-new'));
+    expect(useManyPostsStore.getState()).toMatchObject({ step: 'start', pasted: '', post: left });
   });
 
   it('takes the next free time when the post’s own has gone by', async () => {

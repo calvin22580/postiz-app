@@ -31,6 +31,7 @@ import {
 import {
   ManyPostsChannel,
   ManyPostsReady,
+  useAskToLeave,
   useChecks,
   useFreeTimes,
   useManyPosts,
@@ -41,7 +42,9 @@ import { channelName, look, placesFor, placesOf, repeatsOf, when } from '@gitroo
 import {
   changeRow,
   Goes,
+  isOfPost,
   isOut,
+  isUnfinished,
   Kind,
   Row,
   rowOf,
@@ -181,7 +184,7 @@ const downloadExample = (channels: ManyPostsChannel[]) => {
 };
 
 const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
-  const { pasted, rows } = useManyPostsStore();
+  const { pasted, rows, post } = useManyPostsStore();
   const [chosen, setChosen] = useState<Split | null>(null);
   const [error, setError] = useState('');
   const { collect, put } = usePictures();
@@ -198,7 +201,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
   }, [pasted, cellsPasted, split]);
   const found = 'posts' in read ? read.posts.length : 0;
 
-  const lookThrough = ({ posts, unused, sheets = [], said = [] }: ReadList) => {
+  const lookThrough = ({ posts, unused, sheets = [], said = [] }: ReadList, ofPost = false) => {
     if (!posts.length) {
       setError('There are no posts in this file.');
       return;
@@ -209,7 +212,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
     });
     // what the calendar has of the list before stays known, for "Undo all"
     const out = rows.filter(isOut).map((r) => ({ ...r, dropped: true }));
-    setManyPosts({ step: 'look', rows: [...out, ...next], unused, sheets, said, left: posts.length - next.length, stopped: '' });
+    setManyPosts({ step: 'look', rows: [...out, ...next], unused, sheets, said, left: posts.length - next.length, stopped: '', ofPost });
     for (const row of next) {
       for (const picture of row.pictures) {
         if (/^https?:\/\//i.test(picture.name)) void put(row.key, picture.key, collect(picture.name));
@@ -280,7 +283,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
             type="button"
             className={clsx(primary, 'mobile:w-full')}
             disabled={!found}
-            onClick={() => 'posts' in read && lookThrough(read)}
+            onClick={() => 'posts' in read && lookThrough(read, isOfPost(pasted, post))}
             data-testid="many-posts-look"
           >
             {found ? `Look through ${count(found, 'post', 'posts')}` : 'Look through your posts'}
@@ -739,24 +742,18 @@ const usual = (channels: ManyPostsChannel[]) => {
 };
 
 const Flow: FC<{ data: ManyPostsReady; refresh: () => void }> = ({ data, refresh }) => {
-  const { orgId, step, channels, rows, post } = useManyPostsStore();
+  const state = useManyPostsStore();
+  const { orgId, step, channels, post } = state;
   const mine = orgId === data.organizationId;
   useEffect(() => {
-    if (!mine) startAfresh(data.organizationId);
+    // the editor's text may have come first (many.posts.offer.tsx)
+    if (useManyPostsStore.getState().orgId !== data.organizationId) startAfresh(data.organizationId);
   }, [mine, data.organizationId]);
   const main = useMemo(
     () => (channels || usual(data.channels)).filter((id) => data.channels.some((c) => c.id === id && !c.why)),
     [channels, data.channels]
   );
-  // closing the page now would lose the list, or the post it came from
-  const unfinished = step === 'done' && rows.some((r) => r.doubt.length || (!r.dropped && !r.went.length));
-  const busy = mine && (step === 'look' || step === 'saving' || unfinished || !!post);
-  useEffect(() => {
-    if (!busy) return;
-    const ask = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
-  }, [busy]);
+  useAskToLeave(mine && isUnfinished(state));
   // the plan has less room after a run
   useEffect(() => {
     if (step === 'done' || step === 'undone') refresh();
@@ -778,7 +775,11 @@ const Flow: FC<{ data: ManyPostsReady; refresh: () => void }> = ({ data, refresh
       </section>
     );
   }
-  const onNew = () => startAfresh(data.organizationId);
+  const onNew = () => {
+    startAfresh(data.organizationId);
+    // a post whose own list isn't scheduled yet can still be gone back to
+    setManyPosts({ post });
+  };
   if (step === 'look') return <Look data={data} main={main} />;
   if (step === 'saving') return <Saving data={data} />;
   if (step === 'done') return <Done data={data} onNew={onNew} />;

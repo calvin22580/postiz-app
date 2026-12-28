@@ -76,6 +76,8 @@ export interface Goes {
 // (many.posts.offer.tsx), as the editor had it
 export interface FromEditor {
   content: string;
+  // its words, as they went to "Add many posts"
+  text: string;
   channels: { id: string; settings: unknown }[];
   date: Dayjs;
   tags: { label: string; value: string }[];
@@ -86,8 +88,10 @@ interface State {
   orgId: string;
   step: Step;
   pasted: string;
-  // until the list is saved, or the owner goes back to it
+  // until its list is saved, or the owner goes back to it
   post: FromEditor | null;
+  // the list being looked through is the one out of that post
+  ofPost: boolean;
   rows: Row[];
   unused: string[];
   sheets: string[];
@@ -110,18 +114,30 @@ interface State {
 }
 
 const fresh: State = {
-  orgId: '', step: 'start', pasted: '', post: null, rows: [], unused: [], sheets: [], said: [], left: 0, channels: null, choices: {}, every: 1,
+  orgId: '', step: 'start', pasted: '', post: null, ofPost: false, rows: [], unused: [], sheets: [], said: [], left: 0, channels: null, choices: {}, every: 1,
   kind: 'schedule', going: [], finished: [], stopped: '', busy: false, gone: 0, lost: 0,
 };
 
 export const useManyPostsStore = create<State>(() => fresh);
 export const setManyPosts = useManyPostsStore.setState;
 export const startAfresh = (orgId: string) => setManyPosts({ ...fresh, orgId });
-// A text out of the editor. A list already being looked through stays.
-export const takeFromEditor = (orgId: string, pasted: string, post: FromEditor) => {
-  if (useManyPostsStore.getState().orgId !== orgId) startAfresh(orgId);
-  setManyPosts({ step: 'start', pasted, post });
-};
+
+// Closing the page now would lose the list, or the post it came from
+const isWaiting = (row: Row) =>
+  !!row.doubt.length || (!row.dropped && (!row.went.length || !!row.sent?.to.some((id) => !savedOn(row).includes(id))));
+export const isUnfinished = ({ step, rows, post }: State) =>
+  !!post || step === 'look' || step === 'saving' || (step === 'done' && rows.some(isWaiting));
+// Nothing an owner typed or is looking through would be lost by a new list
+export const isFree = (state: State, orgId: string) =>
+  state.orgId !== orgId ||
+  (!state.busy && !isUnfinished(state) && (state.step !== 'start' || (!state.pasted.trim() && state.rows.every((r) => r.dropped))));
+// A text out of the editor, once isFree: a list of its own, so what was
+// scheduled before it isn't counted, or undone, with it.
+export const takeFromEditor = (orgId: string, post: FromEditor) =>
+  setManyPosts({ ...fresh, orgId, pasted: post.text, post });
+// Whether a list is still that post's, whatever the owner has changed in it
+export const isOfPost = (pasted: string, post: FromEditor | null) =>
+  !!post && pasted.split('\n').some((line) => line.trim().length > 20 && post.text.includes(line.trim()));
 
 export const changeRow = (key: string, to: Partial<Row> | ((row: Row) => Partial<Row>)) =>
   setManyPosts((s) => ({

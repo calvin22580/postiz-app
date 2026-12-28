@@ -12,6 +12,7 @@ import { fromUtc, newDayjs } from '@gitroom/frontend/components/layout/set.timez
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
+import { useAskToLeave } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
 import { FromEditor, setManyPosts, useManyPostsStore } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 
 const Back: FC<{ post: FromEditor }> = ({ post }) => {
@@ -21,6 +22,8 @@ const Back: FC<{ post: FromEditor }> = ({ post }) => {
   const { mutate } = useSWRConfig();
   const { data: integrations } = useIntegrationList();
   const [busy, setBusy] = useState(false);
+  // it is kept only while the app is open
+  useAskToLeave(true);
 
   const open = async () => {
     if (busy) return;
@@ -46,7 +49,8 @@ const Back: FC<{ post: FromEditor }> = ({ post }) => {
       useLaunchStore.setState({ tags: post.tags, repeater: post.repeater });
     });
     const value = [{ content: post.content, media: [] as object[] }];
-    setManyPosts({ post: null });
+    // its words are in the editor again, not here too
+    setManyPosts((s) => ({ post: null, pasted: s.pasted === post.text ? '' : s.pasted }));
     modal.openModal({
       id: 'add-edit-modal',
       closeOnClickOutside: false,
