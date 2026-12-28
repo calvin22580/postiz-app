@@ -25,7 +25,7 @@ export const examples = {
     heading: 'Connect your <span class="hl">Facebook Page</span> to Kanosena',
     intro: 'You can schedule posts to a business Page without us, as Meta Business Suite does it for free. Kanosena is a paid calendar for planning Facebook alongside your other accounts.',
     needs: 'Use a Facebook account that can publish on your business Page. You can’t post to a personal profile or group here.',
-    choose: 'Start with Meta’s free tools if Facebook and Instagram are all you use. A separate calendar is for seeing your Page beside Bluesky, Tumblr, Discord or your website, with one place to change or cancel a post.',
+    choose: 'Start with Meta’s free tools if one Page and one Instagram account are all you use. A separate calendar is for seeing your Page beside Bluesky, Tumblr, Discord or your website, with one place to change or cancel a post.',
     options: [
       ['Meta Business Suite', 'Yes, to Facebook Pages and Instagram', 'From 20 minutes to 29 days ahead, most guides say. One says 75 days', 'A Page, with or without Instagram'],
       ['Kanosena', 'Yes, to Pages you manage', 'Words alone, with photos or with one video. Not photos and a video together', 'A Page and other kinds of account'],
@@ -36,7 +36,7 @@ export const examples = {
       ['75 days (OneUp, 11/11/2026)', 'https://www.oneupapp.io/blog/schedule-facebook-and-instagram-posts-more-than-29-days-into-future'],
     ],
     questions: [
-      ['Do I need Kanosena to schedule Facebook posts?', 'No. Meta Business Suite is free and covers Facebook Pages and Instagram. Kanosena is paid, and helps when you post to other kinds of account too.'],
+      ['Do I need Kanosena to schedule Facebook posts?', 'No. Meta Business Suite is free and covers Facebook Pages and Instagram. Kanosena is paid, and helps when you have more than one Page, plan months ahead or post to other kinds of account too.'],
       ['Why can’t I see my Facebook Page when I connect?', 'Check you’re using the Facebook account that manages the Page, and that you chose that Page on Facebook’s own screen. You also need permission to create content on it.'],
       ['Can Kanosena post to a personal profile or a group?', 'No. On Facebook, Kanosena only posts to Pages.'],
       ['Will posts I plan in Kanosena show in Meta Business Suite first?', 'No. They wait in the Kanosena calendar and go to your Page at the time you picked. Until then, change or cancel them in Kanosena.'],
@@ -62,7 +62,7 @@ export const examples = {
     heading: 'Connect <span class="hl">Instagram</span> to Kanosena',
     intro: 'You may not need us: the Instagram app can schedule posts itself, up to 30 days ahead from a public account. Kanosena is a paid calendar for when Instagram is one of several accounts you post to.',
     needs: 'You’ll need an Instagram business or creator account linked to a Facebook Page you manage. Bring a picture for your feed post.',
-    choose: 'The Instagram app is enough if Instagram is all you use, and Meta Business Suite adds your Facebook Page. A separate calendar is for planning Instagram beside Bluesky, Tumblr, Discord or your website.',
+    choose: 'The Instagram app is enough if one Instagram account is all you use, and Meta Business Suite adds your Facebook Page. A separate calendar is for planning Instagram beside Bluesky, Tumblr, Discord or your website.',
     options: [
       ['Instagram app', 'Yes, posts, reels and carousels', 'Public accounts. Up to 25 posts a day and 30 days ahead. Some guides still give the older limit of 75 days', 'Instagram by itself'],
       ['Meta Business Suite', 'Yes, to Instagram and Facebook', 'A business or creator account connected to your Page', 'Instagram and a Facebook Page'],
@@ -74,7 +74,7 @@ export const examples = {
       ['30 days, not the older 75 (Mostly, 26/12/2026)', 'https://mostly.so/blog/how-to-schedule-instagram-posts'],
     ],
     questions: [
-      ['Do I need Kanosena to schedule Instagram posts?', 'No. The Instagram app and Meta Business Suite both do it for free. Kanosena is paid, and helps when you post to other kinds of account too.'],
+      ['Do I need Kanosena to schedule Instagram posts?', 'No. The Instagram app and Meta Business Suite both do it for free. Kanosena is paid, and helps when you plan months ahead or post to other kinds of account too.'],
       ['Do I need a business account to connect Instagram?', 'For Kanosena, yes: a business or creator account linked to a Facebook Page you manage. The Instagram app’s own scheduler only asks for a public account.'],
       ['Will posts I plan in Kanosena show in the Instagram app first?', 'No. They wait in the Kanosena calendar and go to Instagram at the time you picked. Until then, change or cancel them in Kanosena.'],
     ],
@@ -122,7 +122,6 @@ export const examples = {
       ['Be there for the replies', 'A question works best when someone can answer. Pick a local time when you can look in on Bluesky. Check the account, then choose Schedule.'],
     ],
   },
-  // Built as soon as X is open to new accounts in company.mjs. Until then nothing uses it.
   x: {
     name: 'X',
     title: 'Schedule posts on X (Twitter): free or paid',
@@ -161,7 +160,6 @@ export const examples = {
       ['Post while it’s useful', 'An offer of a dry table is only good while it’s raining. Pick a local time when people can still act on your post. Check the account, then choose Schedule.'],
     ],
   },
-  // Built, like X, as soon as Telegram is open to new accounts in company.mjs.
   telegram: {
     name: 'Telegram',
     title: 'Schedule Telegram channel posts: free or paid',

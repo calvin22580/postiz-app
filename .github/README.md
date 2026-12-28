@@ -8,8 +8,8 @@
 
 This is the source code of [Kanosena](https://kanosena.com). You write a post
 once, tick the accounts it's for and pick a time, and Kanosena publishes it for
-you. It works with Facebook Pages, Instagram professional accounts, Bluesky,
-Discord servers, Tumblr, WordPress and Listmonk.
+you. It works with Facebook Pages, Instagram professional accounts, Bluesky, X,
+Telegram, Discord servers, Tumblr, WordPress and Listmonk.
 
 - Website: [kanosena.com](https://kanosena.com)
 - App: [app.kanosena.com](https://app.kanosena.com)
