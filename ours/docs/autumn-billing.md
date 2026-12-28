@@ -410,10 +410,18 @@ customer again first, names that one subscription, and asks Autumn for a preview
 in the open entry is void, nothing has been paid and the preview moves no money, it leaves the plan
 to a person. It tries again at each read of the plan, at most an hour apart.
 
-If the invoice can't be voided, it may have been paid at that very moment. Then it is
-treated as a full refund: a `refund-asked` entry with that invoice, and the owner is
-told the money comes back. While the plan is still unpaid, every read tries again to void it,
-at most an hour apart. Only invoices since this plan started count, never one from a plan they had before.
+`settle` sees the invoice through, at that moment and at every later read of the plan, also
+once the plan reads as paid again:
+
+- While the invoice can't be voided, it is tried again after five minutes and then at most
+  an hour apart. The owner is emailed when it is void, and nothing is promised before that.
+- If it was paid before it could be voided, it is treated as a full refund: a `refund-asked`
+  entry with that invoice, and the owner is told the money comes back. The same goes for a
+  later invoice that is still paid after they cancelled, also after an ordinary full refund.
+
+Only invoices since this plan started count, never one from a plan they had before. A plan
+whose renewal a refund or dispute stopped isn't ended this way, also once that is closed: the
+owner may still want it. For one cancelled on Stripe's page the email gives the time they did.
 
 The person who gets the email looks at the entry an hour later. If it is closed, there is nothing
 to do: the app has ended the plan (`plan-ended`), or the payment went through first and it
