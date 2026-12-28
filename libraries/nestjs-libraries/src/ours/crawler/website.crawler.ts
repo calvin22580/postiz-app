@@ -202,9 +202,11 @@ const nameOf = (u: URL) => {
 // Older sites aren't in UTF-8, and what the server or the page says about it is
 // often out of date. So it is UTF-8 when it can be read as that, and only then
 // what they say it is. A letter that was cut in half doesn't change it.
-const CHARSET = /charset\s*=\s*["']?\s*([\w-]+)/i;
-const CHARSET_IN_PAGE = /<meta\s[^>]{0,200}?charset\s*=\s*["']?\s*([\w-]+)/i;
+const CHARSET = /charset\s*=[\s"']*([\w-]+)/i;
+const CHARSET_IN_PAGE = /<meta\s[^>]{0,200}?charset\s*=[\s"']*([\w-]+)/i;
 const COMMENTS = /<!--[\s\S]*?(?:-->|$)/g;
+// a page says it near its start
+const LOOKED_AT = 100_000;
 const MARKS: [string, string][] = [
   ['efbbbf', 'utf-8'],
   ['fffe', 'utf-16le'],
@@ -226,7 +228,7 @@ const decode = (body: Buffer, type: string) => {
   const letters = utf8.replace(/[\x00-\x7f]+/g, '');
   const wrong = letters.split('\ufffd').length - 1;
   if (letters.length >= 2 * wrong) return utf8;
-  const said = served || body.toString('latin1').replace(COMMENTS, '').match(CHARSET_IN_PAGE)?.[1] || '';
+  const said = served || body.toString('latin1', 0, LOOKED_AT).replace(COMMENTS, '').match(CHARSET_IN_PAGE)?.[1] || '';
   try {
     return as(/^utf-?(8|16)/i.test(said) ? 'windows-1252' : said);
   } catch {

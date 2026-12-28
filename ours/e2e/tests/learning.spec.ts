@@ -116,6 +116,27 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     await offer.getByRole('button', { name: 'Stop using it' }).click();
     await expect(confirmed).toContainText('We can use 7 facts in your posts');
 
+    // being closed needs both its days, or that it's every week: we never guess
+    // them from the words
+    await add.getByLabel('What it’s about').selectOption('closed');
+    await add.getByLabel('Something about your business').fill('Closed Thursday and Friday for a refit');
+    await add.getByRole('button', { name: 'Add' }).click();
+    await expect(add.getByRole('alert')).toContainText('choose the first and the last day');
+    await add.getByLabel('First day').fill('2030-03-07');
+    await add.getByLabel('Last day').fill('2030-03-08');
+    await add.getByRole('button', { name: 'Add' }).click();
+    await expect(confirmed).toContainText('We can use 8 facts in your posts');
+    const closed = confirmed.getByTestId('learning-fact').filter({ hasText: 'Closed Thursday and Friday' });
+    await expect(closed).toContainText('Starts on 07/03/2030 · Until 08/03/2030');
+    await closed.getByRole('button', { name: 'Change' }).click();
+    await expect(confirmed.getByLabel('First day')).toHaveValue('2030-03-07');
+    await confirmed.getByLabel('It’s every week').check();
+    await expect(confirmed.getByLabel('First day')).toHaveCount(0);
+    await confirmed.getByTestId('learning-edit').getByRole('button', { name: 'Save' }).click();
+    await expect(closed).toContainText('Every week');
+    await closed.getByRole('button', { name: 'Stop using it' }).click();
+    await expect(confirmed).toContainText('We can use 7 facts in your posts');
+
     // how they sound was learned too, with the words that show it
     const voice = page.getByTestId('memory-folder-voice').getByTestId('memory-lesson').first();
     await expect(voice).toContainText('From how you write already');

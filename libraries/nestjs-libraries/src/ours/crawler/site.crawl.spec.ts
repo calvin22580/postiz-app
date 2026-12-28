@@ -610,6 +610,7 @@ describe('reading a whole site', () => {
         ).pages
       );
     expect(await read(['en /en/', 'en-us /en/', 'cy /cy/', 'en-ie /en-gb/'])).toEqual(['/', '/en/about']);
+    expect(await read(['en /en/', 'x-default /en', 'cy /cy/', 'en-ie /en-gb'])).toEqual(['/', '/en/about']);
     // a version for the UK goes first
     expect(await read(['en /en/', 'EN-GB /en-gb/', 'x-default /en-gb/', 'cy /cy/'])).toEqual(['/', '/en-gb/about']);
   });
@@ -809,6 +810,7 @@ describe('reading a whole site', () => {
     const before = addresses.waiting('page');
     addresses.add(`https://a.example/${endless}`);
     addresses.add(`https://a.example/${'é'.repeat(1900)}`);
+    addresses.add(`https://a.example/${'a/'.repeat(30)}`);
     expect(addresses.waiting('page')).toBe(before);
     expect(rules.isAllowed(`/${endless}`)).toBe(false);
     const listed = ['a'.repeat(255), 'a'.repeat(256), endless].map((handle) => ({ title: 'Loaf', handle }));
