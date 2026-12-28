@@ -258,7 +258,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         const posts = all.flatMap((b) => b.posts);
         return {
           id: batch.id,
-          state,
+          // still at work on the answer to one of its questions
+          state: all.some((b) => b.state === 'writing') ? ('writing' as const) : state,
           startedAt: batch.createdAt,
           finishedAt,
           photos,
@@ -766,7 +767,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     // the owner knew, and wants it all the same
     for (let answer = batch; answer.replaces; ) {
       const first = await this._repository.get(batch.organizationId, answer.replaces);
-      if (!first || this.questionAbout(first, answer)?.held?.reason === USED_REASON) return false;
+      const asked = first && this.questionAbout(first, answer)?.held?.reason;
+      if (!first || asked === USED_REASON || asked === USE_REASONS.duplicate) return false;
       answer = first;
     }
     return true;

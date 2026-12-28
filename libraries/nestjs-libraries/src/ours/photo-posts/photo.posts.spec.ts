@@ -170,7 +170,9 @@ describe('the rules no model decides', () => {
     const named = 'Writing or a screen that may be private can be read in this photo. What is this drawing for?';
     // an answer about something else is no yes
     expect(hold(paper, named, 'A table for the hall')).toContain('Writing or a screen');
-    expect(hold(paper, named, 'Yes, it’s for a table')).toBeNull();
+    // only a plain yes, as the rest of it could be about anything
+    expect(hold(paper, named, 'Yes, it’s for a table')).toContain('Writing or a screen');
+    expect(hold(paper, named, 'Yes')).toBeNull();
     expect(hold(paper, named, 'No problem, happy to show it')).toBeNull();
     // not named the first time, so they are told now, whatever they said then
     expect(hold(paper, 'What is this drawing for?', 'A table for the hall')).toContain('Writing or a screen');
@@ -181,13 +183,16 @@ describe('the rules no model decides', () => {
     expect(hold(face, `${FACE_REASON} What is this?`, 'We got permission from the council')).toBe(FACE_REASON);
     expect(hold(paper, 'What is this drawing for?', 'I’m not happy to show it')).toContain('Writing or a screen');
     // a face, when we asked whether it is the owner
-    expect(hold(face, 'Is this you at work?', 'Yes, that’s in my workshop')).toBeNull();
+    expect(hold(face, 'Is this you at work?', 'Yes, that’s me')).toBeNull();
+    for (const note of ['Me and my customer', 'That’s me with the homeowner', 'Yes, me and Mrs Jones']) {
+      expect(hold(face, 'Is this you at work?', note), note).toBe(FACE_REASON);
+    }
     expect(hold(face, 'Is this you at work?', 'No, that’s Tom')).toBe(FACE_REASON);
     expect(hold(face, 'What is this?', 'Yes')).toBe(FACE_REASON);
     expect(hold(face, `Someone’s face can be seen. What is this?`, 'Tom, he hasn’t said yes')).toBe(FACE_REASON);
     // a child, only when they were told one can be seen
     expect(hold({ people: 'child' }, 'What is this?', 'Happy to show it')).toBe(CHILD_REASON);
-    expect(hold({ people: 'child' }, `${CHILD_REASON} What is this?`, 'Our open day, their mum said yes')).toBeNull();
+    expect(hold({ people: 'child' }, `${CHILD_REASON} What is this?`, 'Yes, their mum said yes')).toBeNull();
     expect(hold({ people: 'child' }, `${CHILD_REASON} Is this a birthday cake?`, 'Yes')).toBe(CHILD_REASON);
     // something else wrong is still asked about, but not in the same words
     expect(hold({ question: 'Is this your own job?' }, 'Is this your own job?', 'One of our fitters did it')).toBeNull();
@@ -206,6 +211,8 @@ describe('the rules no model decides', () => {
         'Yes but pixelate the plate', 'Yes, but the plate should be covered', 'Yes if it can’t be read', 'Happy to show it, ask Dave first',
         'Yes, happy to show it once Dave agrees', 'Yes, crop it first', 'Yes, can you remove the plate', 'They said yes if the face is covered',
         'I will ask if they say yes', 'Happy to show it, cover the face', 'Yes, do I have permission?', 'Yes, black it out', 'Yes, after I check with her',
+        'Mum said yes, put a sticker over his face', 'Yes, block out the number plate', 'Yes, scribble over it', 'They said yes, as soon as they’ve seen it',
+        'Should have permission by Friday', 'Mum said yes, dad to confirm', 'Yes its private', 'They said yes to the quote', 'I think they said yes', 'Yes 🙈',
       ]) {
         expect(hold(more, note), `${JSON.stringify(more)} ${note}`).not.toBeNull();
       }
@@ -905,6 +912,14 @@ describe('from photos to scheduled posts', () => {
     const batch = await t.make();
     expect(batch.posts.map((p) => p.held)).toEqual([null, { reason: 'This is nearly the same as another of your photos.', question: true, unused: true }]);
     expect(ai.write.mock.calls[0][0].photos.map(Boolean)).toEqual([true, false]);
+  });
+
+  it('uses the second name of a file too when the owner wants it', async () => {
+    const t = await world();
+    for (const id of ['m1', 'm2']) t.w.files.set(`https://media.test/${id}.jpg`, t.jpeg);
+    const batch = await t.make();
+    const anyway = await t.make({ media: [{ id: 'm2' }], replaces: { batch: batch.id, post: batch.posts[1].key } });
+    expect(anyway.posts.map((p) => p.held)).toEqual([null]);
   });
 
   it('joins the copies of a post, so changing one in the calendar asks about the others', async () => {

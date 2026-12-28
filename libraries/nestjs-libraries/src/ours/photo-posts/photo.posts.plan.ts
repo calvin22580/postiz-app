@@ -160,7 +160,7 @@ export interface Answered {
 // too many.
 const SAYS_NO = new RegExp(
   [
-    /\b(?:no|nope|nah|not|never|nobody|none|cannot|without|until|unless|waiting|unsure|refus\w*|declin\w*|blur\w*|hid(?:e|den)|prefer|but|if|once|maybe|ask|asking)\b/,
+    /\b(?:no|nope|nah|not|never|nobody|none|cannot|without|until|unless|waiting|wait|wish|hope|think|unsure|refus\w*|declin\w*|blur\w*|hid(?:e|den)|prefer|but|if|once|maybe|ask|asking)\b/,
     /\b(?:as|so) long as\b|\bcheck with\b|\b(?:when|after) (?:i|we|you|he|she|they|that|asking)\b|\b(?:me|him|her|them|it|that) first\b|\?/,
     /\b(?:do|does|did|ca|wo|is|are|was|were|has|have|had|should|could|would|must)n[’']?t\b/,
     /[’']d rather\b|\b(?:need|have|got|going) to ask\b|[’']s private\b/,
@@ -169,9 +169,17 @@ const SAYS_NO = new RegExp(
   'i'
 );
 const NO_PROBLEM = /\bno (?:problem|worries)\b/gi;
-const SAYS_YES = /^\W*(?:yes|yeah|yep|(?:it|that)[’']?s me|me\b)/i;
 const SAYS_HAPPY = /\b(?:happy|fine|ok|okay) (?:to|for (?:you|us) to) (?:show|post|use|share)\b/i;
-const HAS_ASKED = /\bsa(?:id|ys?) (?:yes|(?:it|that)[’']?s (?:ok|okay|fine))\b|\bagreed(?=\W*$| to (?:it|this|that|be|being|us|me|show|post|share)\b)|\b(?:gave|given|got|have|has|with) (?:(?:us|me|their|his|her) )?permission\b(?!.*\b(?:council|build)\b)/i;
+// A person or something private takes a plain yes and nothing else, as there is
+// no end to the ways of saying "yes, but hide it".
+const YES = /^(?:yes|yeah|yep|yes please|sure|of course|ok|okay|fine|no (?:problem|worries))$/;
+const HAPPY_TO = /^(?:(?:yes|yeah) )?(?:(?:i|we|they|he|she)(?:[’']m|[’']re|[’']s| am| are| is) )?(?:very |quite |all )?(?:happy|fine|ok|okay) (?:to|for (?:you|us) to) (?:show|post|use|share)(?: (?:it|this|that|them|these|him|her|me|us|(?:the|this|that) (?:photo|picture|post)))?$/;
+const ASKED_THEM = /^(?:(?:yes|yeah) )?(?:[a-z’']+ ){1,4}(?:said (?:yes|(?:it|that)[’']?s (?:ok|okay|fine))|agreed(?: to (?:it|this|that|(?:be|being) in (?:it|the (?:photo|picture|post))))?|gave (?:us |me )?(?:their |his |her )?permission)$/;
+const ITS_ME = /^(?:(?:yes|yeah) )?(?:(?:it|that)[’']?s )?me(?: at work)?$/;
+const saysOnly = (note: string, ways: RegExp[]) => {
+  const parts = note.toLowerCase().split(/[,.;!\n]| and /).map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  return parts.length > 0 && parts.every((p) => ways.some((way) => way.test(p)));
+};
 
 const withoutQuestions = (reason: string) =>
   reason.split(/(?<=[.?]) /).filter((sentence) => !sentence.endsWith('?')).join(' ');
@@ -184,10 +192,12 @@ const withoutQuestions = (reason: string) =>
 const saidYes = (reason: string, { asked, note }: Answered) => {
   if (SAYS_NO.test(note.replace(NO_PROBLEM, ''))) return false;
   const told = asked.includes(withoutQuestions(reason) || reason);
-  const theirs = told && (HAS_ASKED.test(note) || SAYS_HAPPY.test(note));
-  if (reason === CHILD_REASON) return theirs;
-  if (reason === FACE_REASON) return theirs || (/\bis (?:this|that|it) you\b/i.test(asked) && SAYS_YES.test(note));
-  if (NAMED.includes(reason)) return told && (SAYS_HAPPY.test(note) || SAYS_YES.test(note));
+  if (reason === CHILD_REASON || reason === FACE_REASON) {
+    const isIt = reason === FACE_REASON && /\bis (?:this|that|it) you\b/i.test(asked);
+    if (isIt && saysOnly(note, [YES, ITS_ME])) return true;
+    return told && !saysOnly(note, [YES]) && saysOnly(note, [YES, HAPPY_TO, ASKED_THEM]);
+  }
+  if (NAMED.includes(reason) || HAPPY.test(reason)) return told && saysOnly(note, [YES, HAPPY_TO, ASKED_THEM]);
   return told || SAYS_HAPPY.test(note);
 };
 

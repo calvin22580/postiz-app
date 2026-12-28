@@ -240,7 +240,7 @@ const Picked: FC<{
   const [note, setNote] = useState(before?.note || '');
   const [about, setAbout] = useState(before?.about || '');
   const [channels, setChannels] = useState(
-    () => before?.choices.channels || data.channels.filter((c) => c.chosen && !c.why).map((c) => c.id)
+    () => data.channels.filter((c) => !c.why && (before ? before.choices.channels.includes(c.id) : c.chosen)).map((c) => c.id)
   );
   const [everyDays, setEveryDays] = useState(before?.choices.everyDays ?? data.everyDays);
   const [askPeople, setAskPeople] = useState(before?.choices.askPeople ?? data.askPeople);
@@ -919,7 +919,8 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
     );
   };
   useEffect(() => {
-    if (!sending) return;
+    // while posts are open this waits, as on any other page of the app
+    if (!sending || batch) return;
     let here = true;
     sending.shown = true;
     void sending.outcome.then((now) => {
@@ -935,14 +936,14 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
       setProblem(now.error || null);
       if (away) {
         setSent(now);
-        putBack(now.photos);
+        setTooMany(putBack(now.photos));
       }
     });
     return () => {
       here = false;
       sending.shown = false;
     };
-  }, [sending, away, putBack]);
+  }, [sending, batch, away, putBack]);
   // once their batch is open they are no longer here to be sent again
   useEffect(() => {
     if (sent && sent.id === batch) remove(sent.photos.map((p) => p.key));
@@ -965,7 +966,7 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
           id={batch}
           picked={sent?.id === batch ? sent.photos : []}
           onAgain={() => {
-            putBack(sent!.photos);
+            setTooMany(putBack(sent!.photos));
             // no longer a batch, only what was typed
             setSent({ ...sent!, id: '' });
             open(null);

@@ -189,6 +189,12 @@ describe('choosing photos', () => {
     mocks.search = '';
     view.rerender(page());
     await ready(1);
+    // and then it is sent, as a pile of its own
+    server.post = (_, body) => ({ body: batch({ id: body.id, state: 'writing', posts: [] }) });
+    create();
+    await waitFor(() => expect(sent('/ours/photo-posts/')).toHaveLength(2));
+    expect(sent('/ours/photo-posts/')[1].id).not.toBe(id);
+    expect(sent('/ours/photo-posts/')[1].media).toMatchObject([{ id: 'm-2' }]);
   });
 
   it('can be pressed again when an answer breaks off half way', async () => {
@@ -332,6 +338,23 @@ describe('choosing photos', () => {
       arrive(true);
       await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/photo-posts?batch=b-1'));
       expect(sent('/ours/photo-posts/')).toHaveLength(1);
+    });
+
+    it('says so over other posts too when it didn’t work, and keeps the photos', async () => {
+      server.batches['b-9'] = batch({ id: 'b-9' });
+      server.post = () => ({ status: 429, body: { message: 'We’re still writing your last photos. Try again in a few minutes.' } });
+      const go = app();
+      await choose('a.jpg');
+      create();
+      mocks.search = 'batch=b-9';
+      go(PhotoPostsPage);
+      await screen.findByText('1 post is scheduled');
+      arrive(true);
+      expect(await screen.findByText(/Your photos haven’t been sent/)).toBeTruthy();
+      mocks.search = '';
+      go(PhotoPostsPage);
+      expect(await screen.findByText(/still writing your last photos/)).toBeTruthy();
+      expect(tiles('ready')).toHaveLength(1);
     });
 
     it('keeps the photos, the note and the choices for them when it didn’t work', async () => {

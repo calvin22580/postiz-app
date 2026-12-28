@@ -147,8 +147,8 @@ type Answer = { batch: PhotoBatch } | { error: string; unanswered?: boolean };
 type Started = { batch: PhotoBatch; sent: string[] } | { error: string };
 
 // the same photos and choices are the same batch, however often they are sent,
-// also from this page opened again
-let last: { id: string; what: string; sent: string[]; unanswered?: boolean } | null = null;
+// also from this page opened again. One for the pile and one for each question.
+const tried = new Map<string, { id: string; what: string; sent: string[]; unanswered?: boolean }>();
 
 // Each call answers with the batch as it now is, or with what went wrong in
 // words for the owner.
@@ -178,19 +178,26 @@ export const usePhotoPostsActions = () => {
   );
   const start = useCallback(
     async (body: Omit<PhotoPostsBody, 'id'>): Promise<Started> => {
-      const before = last;
+      const about = body.replaces ? `${body.replaces.batch} ${body.replaces.post}` : '';
+      const before = tried.get(about);
       if (before?.unanswered) {
         // it may have arrived, and been changed here since: never send it twice
         const res = await fetch(`/ours/photo-posts/${before.id}`).catch((): null => null);
         const batch: PhotoBatch | null = res?.ok ? await res.json().catch((): null => null) : null;
-        if (batch) return { batch, sent: before.sent };
+        if (batch) {
+          tried.delete(about);
+          return { batch, sent: before.sent };
+        }
         if (res?.status !== 404) return { error: NO_ANSWER };
       }
       const what = JSON.stringify(body);
-      const now: typeof last = { id: before?.what === what ? before.id : crypto.randomUUID(), what, sent: body.media.map((m) => m.id) };
-      last = now;
+      const now: NonNullable<typeof before> = { id: before?.what === what ? before.id : crypto.randomUUID(), what, sent: body.media.map((m) => m.id) };
+      tried.set(about, now);
       const answer = await send('/', { id: now.id, ...body });
-      if ('batch' in answer) return { ...answer, sent: now.sent };
+      if ('batch' in answer) {
+        tried.delete(about);
+        return { ...answer, sent: now.sent };
+      }
       now.unanswered = answer.unanswered;
       return answer;
     },
@@ -385,7 +392,7 @@ export const usePickedPhotos = (most: number) => {
   );
   const remove = useCallback((keys: string[]) => show(list.current.filter((p) => !keys.includes(p.key))), [show]);
   // Those taken out before, first again. Their previews went with the page
-  // they were chosen on.
+  // they were chosen on. Answers how many didn't fit.
   const putBack = useCallback(
     (before: PickedPhoto[]) => {
       const back = before.map((p) => {
@@ -393,7 +400,9 @@ export const usePickedPhotos = (most: number) => {
         if (preview) previews.current.push(preview);
         return { ...p, preview };
       });
-      show([...back, ...list.current.filter((p) => !before.some((b) => b.key === p.key))].slice(0, most));
+      const all = [...back, ...list.current.filter((p) => !before.some((b) => b.key === p.key))];
+      show(all.slice(0, most));
+      return Math.max(0, all.length - most);
     },
     [most, show]
   );
