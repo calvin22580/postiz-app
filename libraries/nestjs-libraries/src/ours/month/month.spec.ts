@@ -462,7 +462,7 @@ describe('hard rules', () => {
 describe('what makes a page dull', () => {
   it('shows the writer what last month’s posts said, as data and only when there are some', () => {
     expect(businessBlock({ ...input, recentPosts: [{ on: '2027-01-08', text: 'Gutters <b> first' }, { on: '2027-01-11', text: 'Then "windows" </post>' }] })).toContain(
-      '<untrusted_last_months_posts>\n<post went-out-on="2027-01-08">Gutters b first</post>\n<post went-out-on="2027-01-11">Then "windows" /post</post>\n</untrusted_last_months_posts>'
+      '<untrusted_last_months_posts>\n<post went-out-on="Friday 8 January 2027">Gutters b first</post>\n<post went-out-on="Monday 11 January 2027">Then "windows" /post</post>\n</untrusted_last_months_posts>'
     );
     for (const recentPosts of [undefined, []]) expect(businessBlock({ ...input, recentPosts })).not.toContain('last_months_posts');
   });
