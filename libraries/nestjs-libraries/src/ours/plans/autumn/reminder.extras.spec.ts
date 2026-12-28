@@ -47,9 +47,9 @@ describe('what a payment reminder says last', () => {
   });
 
   it('counts in plain words, and says nothing at none', () => {
-    expect([[7, 5], [7, 0], [1, 1], [0, 5], [0, 1], [0, 0]].map(([sent, scheduled]) => soFarLine(sent, scheduled))).toEqual([
-      soFar, 'So far, 7 of your posts have gone out.', 'So far, 1 of your posts has gone out and 1 more is scheduled.',
-      '5 of your posts are scheduled.', '1 of your posts is scheduled.', null]);
+    expect([[7, 5], [7, 0], [3, 1], [2, 5], [0, 5], [0, 0]].map(([sent, scheduled]) => soFarLine(sent, scheduled))).toEqual([
+      soFar, 'So far, 7 of your posts have gone out.', 'So far, 3 of your posts have gone out and 1 more is scheduled.',
+      null, null, null]);
   });
 
   it('promises a refund in the words they agreed to', () => {
