@@ -25,6 +25,7 @@ import {
   FirstWeek, FirstWeekChannel, OfferedChannel, useFirstWeek, useFirstWeekActions, useOfferedChannels,
 } from '@gitroom/frontend/ours/first-week/first.week.hooks';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
+import { PhotosFirst } from '@gitroom/frontend/ours/first-week/first.week.photos';
 import { rememberConnect } from '@gitroom/frontend/ours/first-week/first.week.return';
 
 const primaryButton = clsx(
@@ -320,6 +321,7 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
   const editor = CHANNEL_NEEDS[ready[0].identifier]?.editor;
   return (
     <>
+      <PhotosFirst />
       <p className="text-[15px] leading-[1.6]">Pick a starter and fill in the gaps, or write your own.</p>
       <div role="group" aria-label="Choose a starter post" className="grid grid-cols-2 gap-[10px] mobile:grid-cols-1">
         {STARTERS.map((s) => (

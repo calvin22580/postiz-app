@@ -7,6 +7,7 @@ Helps the owner of a small business get from sign-up to their first published po
 1. **Your first week** (`/first-week`): five steps. Start the free trial, connect a channel, write and schedule a post, see it go out, plan posts on three days. A step is done when it has really happened. There is nothing to tick.
    - Each channel says what to have ready before connecting (a Page, a business account, a photo).
    - Four starter posts with gaps. The owner fills them in, then the usual editor opens. Nothing is written for them and nothing is scheduled until they press Schedule.
+   - Above the starter posts, "Send your photos" (`photo-posts.md`), only while it is on and a connected channel can take its posts. Posts scheduled there tick the same steps.
    - A connection that didn't finish, a channel that needs signing in again, a post that didn't go out and a declined payment each say what to do next.
 2. **A menu entry and a line in the footer** on every other screen, until the week is done or they choose "I don't need this guide".
 3. **One welcome email** when the trial starts, and **up to three reminders** (days 1, 3 and 5) for owners who press "Yes, remind me".
