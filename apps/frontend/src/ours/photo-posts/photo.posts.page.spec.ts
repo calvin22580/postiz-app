@@ -33,7 +33,7 @@ const FACEBOOK = { id: 'fb', name: 'Harbour Plumbing', identifier: 'facebook', p
 const TIKTOK = { ...FACEBOOK, id: 'tt', identifier: 'tiktok', why: 'Post to this one from the calendar', chosen: false };
 const overview = (over: Partial<PhotoPostsReady> = {}): PhotoPostsReady => ({
   on: true, organizationId: 'org-1', demo: false, most: 20, noteMax: 500, about: null,
-  channels: [FACEBOOK, TIKTOK], everyDays: 1, askPeople: true, askAll: false, batches: [], ...over,
+  channels: [FACEBOOK, TIKTOK], everyDays: 1, askPeople: true, askAll: false, next: null, batches: [], ...over,
 });
 const post = (key: string, over: Partial<PhotoBatchPost> = {}): PhotoBatchPost => ({
   key,
@@ -279,16 +279,60 @@ describe('choosing photos', () => {
     await choose('a.jpg');
     expect(screen.getByTestId('photo-posts-where').textContent).toBe('On Bloom Hove');
     unmount();
-    // theirs broke: nothing is ticked for them, and the choice is open
-    server.overview = overview({ channels: [{ ...hove, chosen: false, missing: true, why: 'Needs connecting again' }, lewes] });
+    // theirs broke: nothing else is ticked for them, and the choice is open
+    server.overview = overview({ channels: [{ ...hove, missing: true, why: 'Needs connecting again' }, lewes] });
     show();
     await choose('a.jpg');
     expect(screen.getByTestId('photo-posts-where').textContent).toBe('Choose where these go');
     expect(screen.getByTestId('photo-posts-missing').textContent).toContain('These posts won’t go to Bloom Hove. Needs connecting again.');
-    expect(within(screen.getByTestId('photo-posts-choices')).getAllByRole('checkbox').slice(0, 2).map((b) => (b as HTMLInputElement).checked)).toEqual([false, false]);
+    expect(within(screen.getByTestId('photo-posts-choices')).getAllByRole('checkbox').slice(0, 2).map((b) => (b as HTMLInputElement).checked)).toEqual([true, false]);
     create();
     expect(await screen.findByText('Choose at least one channel.')).toBeTruthy();
     expect(sent('/ours/photo-posts/')).toHaveLength(0);
+  });
+
+  it('keeps a Page that needs connecting again among theirs, until they take it off', async () => {
+    const lewes = { ...FACEBOOK, id: 'fb2', name: 'Bloom Lewes', missing: true, why: 'Needs connecting again' };
+    server.overview = overview({ channels: [{ ...FACEBOOK, name: 'Bloom Hove' }, lewes] });
+    show();
+    await choose('a.jpg');
+    await ready(1);
+    expect(screen.getByTestId('photo-posts-where').textContent).toBe('On Bloom Hove');
+    create();
+    await waitFor(() => expect(sent('/ours/photo-posts/')[0].channels).toEqual(['fb', 'fb2']));
+    cleanup();
+    show();
+    await choose('a.jpg');
+    fireEvent.click(screen.getByTestId('photo-posts-change'));
+    const box = () => within(screen.getByTestId('photo-posts-choices')).getAllByRole('checkbox')[1] as HTMLInputElement;
+    expect([box().checked, box().disabled]).toEqual([true, false]);
+    fireEvent.click(box());
+    expect([box().checked, box().disabled]).toEqual([false, true]);
+    expect(screen.queryByTestId('photo-posts-missing')).toBeNull();
+    await ready(1);
+    create();
+    await waitFor(() => expect(sent('/ours/photo-posts/')[1].channels).toEqual(['fb']));
+  });
+
+  it('says from which day, until they choose otherwise', async () => {
+    server.overview = overview({ next: '2027-01-18' });
+    show();
+    await choose('a.jpg');
+    expect(screen.getByTestId('photo-posts-summary').textContent).toBe('A post a day, from Mon 18 Jan');
+    fireEvent.click(screen.getByTestId('photo-posts-change'));
+    fireEvent.click(screen.getByText('A post a week'));
+    expect(screen.getByTestId('photo-posts-summary').textContent).toBe('A post a week, from your next free day');
+  });
+
+  it('chooses the channels of now, also when it opened with older ones', async () => {
+    const cache = new Map([['ours-photo-posts:org-1', { data: overview() }]]);
+    server.overview = overview({ channels: [FACEBOOK, { ...FACEBOOK, id: 'fb2', name: 'Harbour Heating' }] });
+    render(createElement(SWRConfig, { value: { provider: () => cache as never, dedupingInterval: 0 } }, createElement(PhotoPostsPage)));
+    await choose('a.jpg');
+    await ready(1);
+    await waitFor(() => expect(screen.getByTestId('photo-posts-where').textContent).toContain('Harbour Heating'));
+    create();
+    await waitFor(() => expect(sent('/ours/photo-posts/')[0].channels).toEqual(['fb', 'fb2']));
   });
 
   describe('when the owner opens another page while the photos are being sent', () => {
@@ -358,7 +402,7 @@ describe('choosing photos', () => {
     });
 
     it('keeps the photos, the note and the choices for them when it didn’t work', async () => {
-      server.overview = overview({ channels: [FACEBOOK, { ...FACEBOOK, id: 'ig', identifier: 'instagram' }] });
+      server.overview = overview({ channels: [FACEBOOK, { ...FACEBOOK, id: 'fb2', name: 'Harbour Heating' }] });
       server.post = () => ({ status: 429, body: { message: 'We’re still writing your last photos. Try again in a few minutes.' } });
       const go = app();
       await choose('a.jpg');
@@ -636,6 +680,17 @@ describe('the batch', () => {
     fireEvent.click(screen.getByTestId('photo-posts-schedule'));
     expect(await screen.findByText('1 post is scheduled')).toBeTruthy();
     expect(mocks.fetch).toHaveBeenCalledWith('/ours/photo-posts/b-1/posts/p2/schedule', expect.anything());
+  });
+
+  it('shows how it really is when only the answer was lost', async () => {
+    server.batches['b-1'] = batch({ posts: [post('p2', { held: { reason: 'Someone’s face can be seen.', question: false } })] });
+    server.post = () => {
+      server.batches['b-1'] = batch({ posts: [post('p2')] });
+      return { status: 502, body: {} };
+    };
+    show();
+    fireEvent.click(await screen.findByTestId('photo-posts-schedule'));
+    expect(await screen.findByText('1 post is scheduled')).toBeTruthy();
   });
 
   it('says what went wrong when nothing could be written', async () => {

@@ -244,3 +244,24 @@ test('posts never go to a Page the owner left out, and it is named', async ({ pa
   await expect(page.getByTestId('photo-posts-problem')).toContainText('Choose at least one channel.');
   expect(await owner.queued()).toHaveLength(1);
 });
+
+test('a Page that needs connecting again is said, and gets the posts afterwards', async ({ page }) => {
+  const owner = await ownerWithChannels(page, 'Bloom Hove');
+  await create(page, [PHOTOS[0]]);
+  await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
+  const reconnect = (needed: boolean) =>
+    query(`update "Integration" set "refreshNeeded" = $2 where "organizationId" = $1 and "providerIdentifier" = 'instagram'`, [owner.orgId, needed]);
+  await reconnect(true);
+  await page.goto('/photo-posts');
+  await page.getByTestId('photo-posts-choose-input').setInputFiles([PHOTOS[1]]);
+  await expect(page.getByTestId('photo-posts-missing')).toContainText('These posts won’t go to bloomhove. Needs connecting again.');
+  await expect(page.getByTestId('photo-posts-summary')).toHaveText(/^A post a day, from \w{3} \d+ \w{3}$/);
+  await page.getByTestId('photo-posts-create').click();
+  await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
+  expect(await owner.queued()).toHaveLength(3);
+  await reconnect(false);
+  await page.getByRole('button', { name: 'Try Instagram again' }).click();
+  await expect.poll(async () => (await owner.queued()).length).toBe(4);
+  const days = (await owner.queued()).map((p) => p.publishDate.toISOString().slice(0, 10));
+  expect(new Set(days.slice(2)).size).toBe(1);
+});

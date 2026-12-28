@@ -16,7 +16,7 @@ export interface PhotoPostsChannel {
   // what keeps it from being used, in plain words
   why: string | null;
   chosen: boolean;
-  // the last posts went to it, and these can't
+  // chosen, and these can't go there now
   missing: boolean;
 }
 
@@ -46,6 +46,8 @@ export type PhotoPostsOverview =
       everyDays: number;
       askPeople: boolean;
       askAll: boolean;
+      // the day the first post would go out with the usual choices, YYYY-MM-DD
+      next: string | null;
       // newest first
       batches: PhotoBatchSummary[];
     };
@@ -203,16 +205,25 @@ export const usePhotoPostsActions = () => {
     },
     [fetch, send]
   );
+  // what the owner sees may no longer be so: it was done, and only the answer
+  // was lost, or somebody else did it
+  const change = async (id: string, path: string) => {
+    const answer = await send(`/${id}${path}`);
+    if ('error' in answer) await mutate(batchKey(id));
+    return answer;
+  };
   return {
     start: async (body: Omit<PhotoPostsBody, 'id'>) => {
       const answer = await start(body);
+      // a channel may have stopped working since the page was opened
+      if ('error' in answer) void mutate(`ours-photo-posts:${orgId}`);
       // the post these photos were sent again for may no longer wait
       if (body.replaces) await mutate(batchKey(body.replaces.batch));
       return answer;
     },
-    undo: (id: string) => send(`/${id}/undo`),
-    schedule: (id: string, key: string) => send(`/${id}/posts/${key}/schedule`),
-    leave: (id: string, key: string) => send(`/${id}/posts/${key}/leave`),
+    undo: (id: string) => change(id, '/undo'),
+    schedule: (id: string, key: string) => change(id, `/posts/${key}/schedule`),
+    leave: (id: string, key: string) => change(id, `/posts/${key}/leave`),
   };
 };
 

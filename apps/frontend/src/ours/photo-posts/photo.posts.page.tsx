@@ -109,6 +109,8 @@ const Problem: FC<{ children: ReactNode }> = ({ children }) => (
 
 const Choices: FC<{
   data: PhotoPostsReady;
+  // the day the first one goes out, where we know it
+  from: string | null;
   channels: string[];
   setChannels: (ids: string[]) => void;
   everyDays: number;
@@ -117,9 +119,10 @@ const Choices: FC<{
   setAskPeople: (ask: boolean) => void;
   askAll: boolean;
   setAskAll: (ask: boolean) => void;
-}> = ({ data, channels, setChannels, everyDays, setEveryDays, askPeople, setAskPeople, askAll, setAskAll }) => {
-  const [open, setOpen] = useState(!channels.length);
-  const chosen = data.channels.filter((c) => channels.includes(c.id));
+}> = ({ data, from, channels, setChannels, everyDays, setEveryDays, askPeople, setAskPeople, askAll, setAskAll }) => {
+  const chosen = data.channels.filter((c) => !c.why && channels.includes(c.id));
+  const missing = data.channels.filter((c) => c.why && channels.includes(c.id));
+  const [open, setOpen] = useState(!chosen.length);
   // two Pages have the same logo
   const named = chosen.some((c) => hasTwin(c, data.channels));
   const box = 'mt-[2px] h-[18px] w-[18px] shrink-0 accent-btnPrimary';
@@ -138,18 +141,16 @@ const Choices: FC<{
             </span>
           )}
           <span data-testid="photo-posts-summary">
-            {EVERY[everyDays]}, from your next free day{askAll ? ', once you’ve said yes to each' : ''}
+            {EVERY[everyDays]}, from {from ? newDayjs(`${from}T12:00`).format('ddd D MMM') : 'your next free day'}{askAll ? ', once you’ve said yes to each' : ''}
           </span>
         </span>
         <button type="button" aria-expanded={open} className={clsx(textLink, 'text-[15px] font-[600]')} data-testid="photo-posts-change" onClick={() => setOpen(!open)}>
           {open ? 'Close' : 'Change'}
         </button>
       </div>
-      {data.channels
-        .filter((c) => c.missing)
-        .map((c) => (
-          <Notice key={c.id} tone="attention" testId="photo-posts-missing">{`These posts won’t go to ${c.name}. ${c.why}.`}</Notice>
-        ))}
+      {missing.map((c) => (
+        <Notice key={c.id} tone="attention" testId="photo-posts-missing">{`These posts won’t go to ${c.name}. ${c.why}.`}</Notice>
+      ))}
       {open && (
         <div className="flex flex-col gap-[18px] border-t border-newBorder pt-[16px] text-[15px]" data-testid="photo-posts-choices">
           <fieldset className="flex flex-col gap-[10px]">
@@ -159,7 +160,8 @@ const Choices: FC<{
                 <input
                   type="checkbox"
                   className={box}
-                  disabled={!!c.why}
+                  // one that stopped working can still be taken off
+                  disabled={!!c.why && !channels.includes(c.id)}
                   checked={channels.includes(c.id)}
                   onChange={(e) => setChannels(e.target.checked ? [...channels, c.id] : channels.filter((id) => id !== c.id))}
                 />
@@ -239,9 +241,9 @@ const Picked: FC<{
   const { photos } = picked;
   const [note, setNote] = useState(before?.note || '');
   const [about, setAbout] = useState(before?.about || '');
-  const [channels, setChannels] = useState(
-    () => data.channels.filter((c) => !c.why && (before ? before.choices.channels.includes(c.id) : c.chosen)).map((c) => c.id)
-  );
+  // null: as they are, also when that is newer than what this page opened with
+  const [ticked, setTicked] = useState<string[] | null>(before?.choices.channels || null);
+  const channels = data.channels.filter((c) => (ticked ? ticked.includes(c.id) : c.chosen)).map((c) => c.id);
   const [everyDays, setEveryDays] = useState(before?.choices.everyDays ?? data.everyDays);
   const [askPeople, setAskPeople] = useState(before?.choices.askPeople ?? data.askPeople);
   const [askAll, setAskAll] = useState(before?.choices.askAll ?? data.askAll);
@@ -257,7 +259,7 @@ const Picked: FC<{
       document.getElementById('photo-posts-about')?.focus();
       return;
     }
-    if (!channels.length) {
+    if (!data.channels.some((c) => !c.why && channels.includes(c.id))) {
       setWrong('Choose at least one channel.');
       return;
     }
@@ -310,7 +312,7 @@ const Picked: FC<{
           placeholder="Anything to add? You can leave this empty."
           data-testid="photo-posts-note"
         />
-        <Choices {...{ data, channels, setChannels, everyDays, setEveryDays, askPeople, setAskPeople, askAll, setAskAll }} />
+        <Choices {...{ data, from: ticked || everyDays !== data.everyDays ? null : data.next, channels, setChannels: setTicked, everyDays, setEveryDays, askPeople, setAskPeople, askAll, setAskAll }} />
       </fieldset>
       {(error || (lost > 0 && !pressed)) && (
         <Problem>
@@ -460,14 +462,16 @@ const Scheduled: FC<{ batch: PhotoBatch; post: PhotoBatchPost; told: string[] }>
           {broken.length > 0 && !open && (
             <p className="mt-[4px] text-[14px]">{`This didn’t go out on ${list(broken.map((c) => placeOf(c, post.channels)))}. Your calendar says why.`}</p>
           )}
-          <button type="button" aria-expanded={open} className={clsx(textLink, 'mt-[4px] text-[14px]')} onClick={() => setOpen(!open)}>
-            {open ? 'Show less' : readMore(post)}
-          </button>
-          {retry.length > 0 && (
-            <button type="button" className={clsx(textLink, 'ms-[16px] mt-[4px] text-[14px]')} disabled={busy} onClick={tryAgain} data-testid="photo-posts-retry">
-              {busy ? 'One moment' : `Try ${list(retry.map((c) => placeOf(c, post.channels)))} again`}
+          <div className="mt-[4px] flex flex-wrap gap-x-[16px] gap-y-[4px] text-[14px]">
+            <button type="button" aria-expanded={open} className={textLink} onClick={() => setOpen(!open)}>
+              {open ? 'Show less' : readMore(post)}
             </button>
-          )}
+            {retry.length > 0 && (
+              <button type="button" className={textLink} disabled={busy} onClick={tryAgain} data-testid="photo-posts-retry">
+                {busy ? 'One moment' : `Try ${list(retry.map((c) => placeOf(c, post.channels)))} again`}
+              </button>
+            )}
+          </div>
         </div>
       </div>
       {open && (
@@ -851,7 +855,7 @@ const Recent: FC<{ batches: PhotoBatchSummary[]; onOpen: (id: string) => void }>
                 <span className="font-[600]">{count(b.photos, 'photo', 'photos')}</span>
                 <span className="block text-textItemBlur">{said}</span>
               </span>
-              <span className="shrink-0 text-textItemBlur">{newDayjs(b.startedAt).format('DD/MM/YYYY')}</span>
+              <span className="shrink-0 text-textItemBlur">{newDayjs(b.startedAt).format('DD/MM/YYYY, HH:mm')}</span>
             </button>
           </li>
         );
