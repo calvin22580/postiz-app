@@ -1,6 +1,6 @@
 'use client';
 
-import { deleteCalendarPosts, repeatingDeleteWarning } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation; (2026-12-22) say a repeating post goes as a whole
+import { deleteCalendarPosts, deletePostNote, repeatingDeleteWarning } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation; (2026-12-22) say a repeating post goes as a whole
 import React, {
   FC,
   ReactNode,
@@ -382,12 +382,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           'are_you_sure_you_want_to_delete_post',
           'Are you sure you want to delete this post?'
         ) +
-          (existingData.posts?.[0]?.state === 'PUBLISHED'
-            ? ` ${t(
-                'delete_this_published_post_note',
-                'It is removed from Postiz only and stays live where it was published.'
-              )}`
-            : '') + repeatingDeleteWarning(t, existingData.posts?.[0]?.intervalInDays), // OURS (2026-12-22): every occurrence goes with it (QA R11-002)
+          deletePostNote(t, { ...existingData.posts?.[0], integration: { id: existingData.integration } }, integrations), // OURS (2026-12-28): names the channel, says what goes with a repeating post, and never calls a Sandbox post live
         t('yes_delete_it', 'Yes, delete it!')
       ))
     ) {
