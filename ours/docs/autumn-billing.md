@@ -417,10 +417,11 @@ once the plan reads as paid again:
   an hour apart. The owner is emailed when it is void, and nothing is promised before that.
 - If it was paid before it could be voided, it is treated as a full refund: a `refund-asked`
   entry with that invoice, and the owner is told the money comes back. The same goes for a
-  later invoice that is still paid after they cancelled, also after an ordinary full refund.
+  later invoice that is still paid after they cancelled, also after an ordinary full refund. One
+  that is refunded already isn't asked for again.
 
 Only invoices since this plan started count, never one from a plan they had before. A plan
-whose renewal a refund or dispute stopped isn't ended this way, also once that is closed: the
+whose renewal a refund or dispute stopped isn't ended this way, also if that is closed later: the
 owner may still want it. For one cancelled on Stripe's page the email gives the time they did.
 
 The person who gets the email looks at the entry an hour later. If it is closed, there is nothing

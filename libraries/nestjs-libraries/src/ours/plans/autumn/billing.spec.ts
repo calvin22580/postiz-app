@@ -599,10 +599,11 @@ describe('AutumnRepository', () => {
     expect(where).toMatchObject({
       resolvedAt: null, kind: { in: ['refund', 'dispute'] }, OR: [{ kind: 'dispute' }, { invoiceId: null }, { invoiceId: { notIn: ['in_first'] } }],
     });
-    // who stopped the renewal: also one that was closed since this plan started
-    await repository.reversalHold('org-1', at, 'closed too');
+    // who stopped the renewal: also one that was only closed after it was stopped
+    const stoppedAt = new Date(+at + 1000);
+    await repository.reversalHold('org-1', at, stoppedAt);
     const stopped = reviews.count.mock.calls[2][0].where;
-    expect(stopped).toMatchObject({ AND: [{ OR: [{ resolvedAt: null }, { resolvedAt: { gte: at } }] }], OR: [{ kind: 'dispute' }, { invoiceId: null }, { invoiceId: { notIn: ['in_first'] } }] });
+    expect(stopped).toMatchObject({ AND: [{ OR: [{ resolvedAt: null }, { resolvedAt: { gte: stoppedAt } }] }], OR: [{ kind: 'dispute' }, { invoiceId: null }, { invoiceId: { notIn: ['in_first'] } }] });
     expect(['resolvedAt' in stopped, 'createdAt' in stopped]).toEqual([false, false]);
     // with no start known, every open entry
     await repository.reversalHold('org-1', null, true);

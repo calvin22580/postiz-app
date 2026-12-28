@@ -352,8 +352,8 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect([did, held.row.refundAskedAt]).toEqual([[], null]);
     // the email there already was: it won’t renew, and that month may still be taken
     expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has been cancelled']);
-    // also once that is closed: a dispute we won doesn’t make it theirs
-    expect(repository.reversalHold).toHaveBeenLastCalledWith(org, at(trialEnd - 7 * day), 'closed too');
+    // also when that was closed after it stopped the renewal: a dispute we won doesn’t make it theirs
+    expect(repository.reversalHold).toHaveBeenLastCalledWith(org, at(trialEnd - 7 * day), at(now));
   });
 
   it('ends a new plan that was cancelled on Stripe’s page before we had seen it, also when two reads see it together', async () => {
@@ -547,6 +547,54 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(autumn.invoices[0].status).toBe('void');
     expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
     expect([held.row.paidFrom, did.filter((d) => d.includes('refund-asked'))]).toEqual([null, []]);
+  });
+
+  it('doesn’t ask support again for one they have refunded already, and still tells the owner', async () => {
+    const { did, told, autumn, repository, customers, subscription } = setup();
+    autumn.voids = false;
+    await subscription.cancel(org, true, true);
+    autumn.invoices[0].status = 'paid';
+    autumn.sub.past_due = false;
+    vi.mocked(repository.refundedInvoices).mockResolvedValue(['in_1']);
+    vi.setSystemTime(now + 5 * 60_000);
+    await customers.sync(org);
+    await customers.sync(org);
+    expect(did).not.toContain('note refund-asked in_1');
+    expect(told.map((t) => t.subject)).toEqual(['Your Kanosena Standard plan has ended, and we’re refunding you']);
+  });
+
+  it.each([['void', 'Your Standard plan has ended'], ['paid', 'Your Kanosena Standard plan has ended, and we’re refunding you']])(
+    'still tells them when support ended it in Stripe before the app had finished, and it is %s', async (status, subject) => {
+      const { did, told, held, autumn, customers, subscription } = setup();
+      autumn.voids = false;
+      await subscription.cancel(org, true, true);
+      expect(told).toEqual([]);
+      autumn.invoices[0].status = status;
+      Object.assign(autumn.sub, { status: 'expired', past_due: false });
+      vi.setSystemTime(now + 5 * 60_000);
+      await customers.sync(org);
+      await customers.sync(org);
+      expect(held.row.status).toBe('none');
+      expect(told.map((t) => t.subject)).toEqual([subject]);
+      expect(did.includes('note refund-asked in_1')).toBe(status === 'paid');
+    });
+
+  it('still saves the plan when the invoices can’t be read, and looks again in minutes', async () => {
+    const { held, told, autumn, customers, subscription } = setup();
+    autumn.voids = false;
+    await subscription.cancel(org, true, true);
+    autumn.sub.past_due = false; // void after all
+    autumn.invoices[0].status = 'void';
+    const real = globalThis.fetch;
+    let reads = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, options: never) => (++reads === 2 ? Promise.reject(new Error('down')) : real(url, options))));
+    vi.setSystemTime(now + 5 * 60_000);
+    await customers.sync(org);
+    expect(held.row).toMatchObject({ status: 'canceling', nextAttemptAt: at(now + 10 * 60_000) });
+    expect(told).toEqual([]);
+    vi.setSystemTime(now + 10 * 60_000);
+    await customers.sync(org);
+    expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
   });
 
   it('gives back the next month too, if Stripe was already drawing it up', async () => {
