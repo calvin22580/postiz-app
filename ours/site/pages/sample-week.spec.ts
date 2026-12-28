@@ -149,14 +149,14 @@ it('connects a channel before composing the first post in the app', () => {
 });
 
 it('says on every trial button which page it is on, with a label the app knows', () => {
-  const labels = pagePaths().filter((path) => !NON_MARKETING_PAGES.has(path)).map((path) => {
+  const labels = pagePaths().filter((path) => !NON_MARKETING_PAGES.has(path) && !path.startsWith('start/')).map((path) => {
     const links = Array.from(html(read(path)).querySelectorAll('a[href*="/auth/trial"]'), (link) => link.getAttribute('href')!);
     expect(new Set(links).size, path).toBe(1);
     expect(links[0], path).toContain(TRIAL_URL + '?from=');
     return links[0].split('?from=')[1];
   });
   // one for each page, and none on the list for a page that isn't there (adverts.spec.ts checks the adverts' own)
-  expect(labels.filter((label) => !label.startsWith('ad-')).sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
+  expect(labels.sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
 });
 
 it('offers the same trial on every marketing page, with its price, and no old promise', () => {
@@ -189,7 +189,7 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     for (const link of emailLinks) expect(link, path).toBe('mailto:support@kanosena.com');
     // every link to sign-up says beside it what it costs, that it charges by
     // itself, how to stop that and that a card is needed
-    for (const link of Array.from(page.querySelectorAll('a[href*="/auth/trial"]'))) {
+    for (const link of Array.from(page.querySelectorAll('a[href*="/auth/trial"], a[href$="/go"]'))) {
       const beside = link.closest('section')?.textContent;
       expect(beside, path).toContain(`${TRIAL_DAYS}-day free trial`);
       expect(beside, path).toContain(`£${STANDARD_MONTHLY} a month`);

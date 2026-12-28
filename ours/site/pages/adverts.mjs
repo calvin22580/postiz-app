@@ -67,7 +67,7 @@ export const adverts = [
       ['One post, different words', 'Send a post to up to 5 accounts at once, and change the words for any of them.'],
       ['An email if one fails', 'If a post fails, or we can’t confirm it went out, we normally email you and leave a note in Kanosena.'],
     ],
-    free: 'Often, yes. With one Page, one Instagram account and plans under a month ahead, Meta’s free tools may be all you need. Kanosena is for planning months ahead, posting to more places in one go, or changing the words for each one.',
+    free: 'Free tools, Meta’s own included, will schedule posts to Facebook and Instagram. Kanosena is for planning months ahead, posting to more places in one go, and changing the words for each one.',
     words: ['Yes, if you’ve got the words', 'From ChatGPT, a notebook or your own head. You add the photos, and Kanosena gets each post out on time.'],
     questions: [
       ['Does Kanosena write the posts?', 'No. You bring the words and check them. Kanosena puts them on your accounts at the times you pick.'],

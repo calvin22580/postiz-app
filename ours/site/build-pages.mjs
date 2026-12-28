@@ -1091,10 +1091,16 @@ function signUpLabel(rel) {
   return page ? `${{ 'ai-assistants': 'ai', channels: 'channel', guides: 'guide' }[section]}-${page}` : section;
 }
 
+// An advert's page with its own /go address in public/_redirects uses that instead.
+function trialLink(rel) {
+  const go = `/${dirname(rel)}/go`;
+  return readFileSync(join(PUBLIC, '_redirects'), 'utf8').includes(`\n${go} `) ? go : `${TRIAL_URL}?from=${signUpLabel(rel)}`;
+}
+
 function write(rel, content) {
   const file = join(options.out, rel);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, content.replaceAll(`"${TRIAL_URL}"`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}"`));
+  writeFileSync(file, content.replaceAll(`"${TRIAL_URL}"`, () => `"${trialLink(rel)}"`));
   console.log('wrote', rel);
 }
 
