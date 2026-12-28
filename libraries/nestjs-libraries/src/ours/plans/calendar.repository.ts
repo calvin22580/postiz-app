@@ -24,7 +24,7 @@ export const savedRootId = (result: unknown) =>
 
 const select = {
   id: true, state: true, integrationId: true, parentPostId: true, deletedAt: true, updatedAt: true,
-  group: true, creationMethod: true, content: true, publishDate: true, intervalInDays: true,
+  group: true, creationMethod: true, content: true, publishDate: true, intervalInDays: true, createdAt: true,
 } as const;
 type SavedPost = Pick<Post, keyof typeof select>;
 type CalendarEdit = {

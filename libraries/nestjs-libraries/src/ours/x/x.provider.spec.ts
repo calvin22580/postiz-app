@@ -10,6 +10,7 @@ vi.mock('@temporalio/activity', async (original) => ({
 vi.mock('@gitroom/helpers/utils/timer', () => ({ timer: async () => {} }));
 
 import { IntegrationManager, socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { XProvider } from '@gitroom/nestjs-libraries/integrations/social/x.provider';
 import { sendOnce } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { sendStore } from '@gitroom/nestjs-libraries/ours/publishing/send.test.store';
@@ -69,6 +70,8 @@ it('keeps upstream’s rule for which request publishes', () => {
 
 it.each([
   ['See https://kanosena.com/guides', true], ['See kanosena.com', true], ['Book at salon.london', true], ['bit.ly/abc', true], ['See https://glow.spa/book', true], ['See www.glow.spa', true],
+  ['Book at glow.spa', true], ['glow.spa/book, or call', true], ['Swim.kids.', true], ['See café.spa', true], ['\uFEFFshop.com', true],
+  ['Email me@glow.spa', false], ['Email jo.music@shop.co.uk', false], ['A day at the spa. Music all night', false], ['See glow.spaces', false], ['#glow.spa', false], ['jo.music+news@shop.com', false],
   ['Email hello@shop.co.uk', false], ['Email hello@www.shop.co.uk', false], ['Open 9.30am to 5pm, £4.50 each', false], ['With @bakery and #bread', false],
 ])('reads "%s" as X does', (text, link) => {
   expect(provider.sending.refuses!(text)).toBe(link ? X_LINK_MESSAGE : undefined);
@@ -77,6 +80,11 @@ it.each([
 it('refuses articles, looks nobody up, and lets ordinary posts through', async () => {
   expect(await provider.checkValidity([[]], { post_type: 'article' })).toBe(X_ARTICLE_MESSAGE);
   expect(await provider.checkValidity([[]], {})).toBe(true);
+  // before anything is saved, in the post or any of its replies
+  const said = (...words: string[]) => provider.checkValidity([[]], {}, [], words.map((content) => ({ content })));
+  expect(await said('<p>Order at kanosena.com</p>')).toBe(X_LINK_MESSAGE);
+  expect(await said('<p>Hot soup</p>', '<p>Order at https://kanosena.com</p>')).toBe(X_LINK_MESSAGE);
+  expect(await said('<p>Hot soup today</p>')).toBe(true);
   expect(await provider.mention()).toEqual([]);
   expect(web).not.toHaveBeenCalled();
 });
@@ -121,6 +129,49 @@ describe('as it goes out', () => {
     expect(used()).toBe(99);
   });
 
+  it('sends a thread only when its replies fit in the month too, and hold no link', async () => {
+    const prepare = (id: string) => {
+      start(id);
+      return failure(sendOnce(db as any, provider, 'org', 'prepare', { id, group: id } as any, async () => { await web('upload'); return []; }));
+    };
+    db.counters.push({ organizationId: 'org', period: '2027-01', metric: 'xPosts', used: 99 });
+    expect(await prepare('a')).toBe('This needs 2 X posts in January, and you have 1 of your 100 left. Use fewer replies, choose a date in February, or leave X out.');
+    expect(web).not.toHaveBeenCalled();
+    expect(await prepare('b')).toBe('sent');
+    db.counters[0].used = 98;
+    expect(await prepare('a')).toBe('sent');
+    db.posts.find(({ id }) => id === 'reply')!.content = '<p>Order at kanosena.com</p>';
+    expect(await prepare('a')).toBe(X_LINK_MESSAGE);
+    // taken out of the thread
+    db.posts.find(({ id }) => id === 'reply')!.deletedAt = new Date();
+    db.counters[0].used = 99;
+    expect(await prepare('a')).toBe('sent');
+    expect(web).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops an article that was already prepared, and not an ordinary post', async () => {
+    const pending = (post_type: string) => ({ message: 'Long', settings: { post_type, article_title: 'News' }, mediaIds: [], processingIds: [], attempting: true, confirmed: true }) as any;
+    const finish = (id: string, post_type: string) => {
+      start(id);
+      return failure(sendOnce(db as any, provider, 'org', 'finish', undefined, () => provider.finalizePost('oauth2:token', pending(post_type), integration)));
+    };
+    expect(await finish('a', 'article')).toBe(X_ARTICLE_MESSAGE);
+    expect(web).not.toHaveBeenCalled();
+    expect(await finish('b', 'post')).toBe('sent');
+  });
+
+  it('asks X nothing for a repost or reply that waited for likes', async () => {
+    const getPlug = async () => ({ plugFunction, data: '[{"name":"likesAmount","value":"1"},{"name":"post","value":"More"}]', integration: { ...integration, providerIdentifier: 'x', token: 'oauth2:token' } });
+    const service = new IntegrationService(
+      { getPlug } as any, null as never, new IntegrationManager(), null as never, null as never, null as never, null as never, null as never
+    );
+    let plugFunction = '';
+    for (plugFunction of ['autoRepostPost', 'autoPlugPost']) {
+      expect(await service.processPlugs({ plugId: 'plug', postId: '1', delay: 0, totalRuns: 3, currentRun: 1 })).toBe(true);
+    }
+    expect(web).not.toHaveBeenCalled();
+  });
+
   it('stops an article that was scheduled before', async () => {
     const article = [{ id: 'a', message: 'Long', settings: { post_type: 'article' }, media: [] }] as any;
     expect(await failure(provider.postPending('account', 'oauth2:token', article, integration))).toBe(X_ARTICLE_MESSAGE);
@@ -151,6 +202,53 @@ describe('as it goes out', () => {
     web.mockImplementation(async () => new Response('{"detail":"You are not permitted to perform this action"}', { status: 403 }));
     expect(await failure(send('b'))).not.toBe('sent');
     expect(used()).toBe(1);
+  });
+
+  it.each([
+    ['the record', 'oursPostSend'], ['the counter', 'oursUsageCounter'],
+  ] as const)('gives the place back once when a write to %s fails for a moment', async (_, table) => {
+    const refusal = async () => new Response('{"detail":"You are not permitted to perform this action"}', { status: 403 });
+    const write = db[table].updateMany;
+    db.counters.push({ organizationId: 'org', period: '2027-01', metric: 'xPosts', used: 5 });
+    // more failures than one release repeats
+    let down = 0;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    web.mockImplementation(async () => { down = 4; return refusal(); });
+    db[table].updateMany = async (args: any) => {
+      if (down && down--) throw new Error('database is away');
+      return write(args);
+    };
+    db.$transaction = async (run) => {
+      const before = structuredClone([db.sends, db.counters]);
+      try { return await run(db); } catch (err) {
+        db.sends.splice(0, Infinity, ...before[0]);
+        db.counters.splice(0, Infinity, ...before[1]);
+        throw err;
+      }
+    };
+    expect(await failure(send('a'))).not.toContain('may already be live');
+    expect(log).toHaveBeenCalledTimes(4);
+    expect(used()).toBe(5);
+    expect(db.sends[0].state).toBe('PREPARING');
+    log.mockRestore();
+  });
+
+  // the database did what it was asked, and its answer was lost
+  it.each([
+    ['once', 1, 2, 'sent', 6], ['for as long as it is tried', 3, 1, 'too busy', 5],
+  ])('takes a place back once, and never asks X on an unknown record, when the answer is lost %s', async (_, lost, asked, result, count) => {
+    db.counters.push({ organizationId: 'org', period: '2027-01', metric: 'xPosts', used: 5 });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    db.$transaction = async (run) => {
+      await run(db);
+      if (lost-- > 0) throw new Error('connection closed');
+    };
+    web.mockImplementationOnce(async () => new Response('{"detail":"Too Many Requests"}', { status: 429 }));
+    expect(await failure(send('a'))).toContain(result);
+    expect(web).toHaveBeenCalledTimes(asked);
+    expect(used()).toBe(count);
+    expect(db.sends[0].state).toBe(count === 6 ? 'SENT' : 'PREPARING');
+    log.mockRestore();
   });
 
   it('keeps the place when the answer is lost, because the post may be live', async () => {

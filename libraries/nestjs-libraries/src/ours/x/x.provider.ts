@@ -12,6 +12,7 @@
 import twitter from 'twitter-text';
 import { BadBody } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
+import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { XProvider } from '@gitroom/nestjs-libraries/integrations/social/x.provider';
 import type { SendRules } from '@gitroom/nestjs-libraries/ours/publishing/send.rules';
 import { X_POSTS_A_MONTH } from './x.posts';
@@ -20,6 +21,11 @@ export const X_LINK_MESSAGE =
   'Links in X posts aren’t available yet, because X charges extra for them. Take the link out to schedule this post.';
 export const X_ARTICLE_MESSAGE =
   'X articles aren’t available in Kanosena yet. Change this to an ordinary post to schedule it.';
+
+// Endings in the `tlds` list that twitter-text 3.1.0 doesn't know are read as
+// one that it does. Left out: three that aren't written in Latin letters. The
+// mark some Windows files start with hides a link from it.
+const known = (text: string) => text.replace(/\uFEFF/g, ' ').replace(/\.(?:amazon|kids|music|spa)(?![\w@-])/gi, '.com');
 
 @Rules(
   [
@@ -35,21 +41,48 @@ export class OursXProvider extends XProvider {
     monthly: X_POSTS_A_MONTH,
     // X's own reading of what is a link: "kanosena.com" is one, with or
     // without https://, and an email address isn't. Its list of endings is
-    // older than some (.spa), so a full address, or one with www., is always one.
-    refuses: (text) => (/(https?:\/\/|(?<![\w@])www\.)\S/i.test(text) || twitter.extractUrls(text).length ? X_LINK_MESSAGE : undefined),
+    // older than a few, and a full address, or one with www., is always one.
+    refuses: (text) =>
+      /(https?:\/\/|(?<![\w@])www\.)\S/i.test(text) || twitter.extractUrls(known(text)).length
+        ? X_LINK_MESSAGE : undefined,
     wording: ({ body }) => (body && JSON.parse(String(body)).text) || '',
   };
 
-  override async checkValidity(posts: { path: string }[][], settings: any) {
-    return settings?.post_type === 'article' ? X_ARTICLE_MESSAGE : super.checkValidity(posts, settings);
+  // The words too, so a list of posts says so before anything is saved, and
+  // the editor opens the channel it is about.
+  override async checkValidity(
+    posts: { path: string }[][], settings: any, _additionalSettings?: any[], value: { content?: string }[] = []
+  ) {
+    if (settings?.post_type === 'article') return X_ARTICLE_MESSAGE;
+    const refused = value.map(({ content }) =>
+      this.sending.refuses?.(stripHtmlValidation('normal', content || '', true))).find(Boolean);
+    return refused || super.checkValidity(posts, settings);
   }
 
-  // One that was scheduled before articles were left out.
+  // One that was scheduled, or was being prepared, before articles were left out.
   override async postPending(...args: Parameters<XProvider['postPending']>) {
-    if ((args[2][0]?.settings as any)?.post_type === 'article') {
+    this.refuseArticle(args[2][0]?.settings);
+    return super.postPending(...args);
+  }
+
+  override async finalizePost(...args: Parameters<XProvider['finalizePost']>) {
+    this.refuseArticle(args[1]?.settings);
+    return super.finalizePost(...args);
+  }
+
+  private refuseArticle(settings: any) {
+    if (settings?.post_type === 'article') {
       throw new BadBody(this.identifier, '{}', '{}', X_ARTICLE_MESSAGE);
     }
-    return super.postPending(...args);
+  }
+
+  // For a post that went out before these were left out: nothing more to do.
+  override async autoRepostPost() {
+    return true;
+  }
+
+  override async autoPlugPost() {
+    return true;
   }
 
   override async mention(): Promise<[]> {

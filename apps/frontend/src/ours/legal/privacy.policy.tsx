@@ -1260,6 +1260,11 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Until they leave your account',
             ],
             [
+              'Browser session storage',
+              'Keeps a new post you were still writing, so you can carry on if the page reloads',
+              'Until you save, close or delete the post, or your browser forgets the tab',
+            ],
+            [
               'Browser local storage',
               `Remembers your time zone, display preferences and where to return after signing in${facts.signupSource ? '' : ', and the sign-up source described in section 2'}`,
               'Until you clear your browser data',
