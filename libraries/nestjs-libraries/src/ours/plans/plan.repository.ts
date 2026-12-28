@@ -1101,6 +1101,47 @@ export class PlanRepository {
     });
   }
 
+  // OURS (2026-12-27): closes a refund they asked for once nothing is left to do:
+  // Stripe has told us that payment went back, and they have started a later plan.
+  // No plan isn't enough: Autumn can list none for a moment, and then nobody would
+  // know the old one still has to be ended. Its refund and reminder entries go with
+  // it. Left for a person: one with no invoice or amount, one sent only in part, a
+  // refund nobody asked for in the app, and any business with an open dispute.
+  // Returns how many were closed.
+  closeRefunded(paymentProvider: string, now = new Date()) {
+    return this._transaction.model.$transaction(async ({ oursBillingReview, oursAutumnCustomer }) => {
+      const open = await oursBillingReview.findMany({
+        where: { paymentProvider, kind: 'refund-asked', resolvedAt: null, invoiceId: { not: null }, amount: { gt: 0 } },
+        select: { id: true, organizationId: true, reference: true, createdAt: true, invoiceId: true, amount: true },
+      });
+      if (!open.length) return 0;
+      // refundAskedAt: they have asked for the plan they have now back too
+      const plans = await oursAutumnCustomer.findMany({
+        where: { organizationId: { in: [...new Set(open.map((a) => a.organizationId))] }, status: { not: 'none' }, refundAskedAt: null },
+        select: { organizationId: true, planStartedAt: true },
+      });
+      const asked = open.filter((a) => plans.some((p) => p.organizationId === a.organizationId && !!p.planStartedAt && p.planStartedAt > a.createdAt));
+      if (!asked.length) return 0;
+      const others = await oursBillingReview.findMany({
+        where: {
+          paymentProvider, organizationId: { in: [...new Set(asked.map((a) => a.organizationId))] }, resolvedAt: null,
+          kind: { in: ['refund', 'partial-refund', 'refund-late', 'dispute'] },
+        },
+        select: { id: true, organizationId: true, kind: true, reference: true, createdAt: true, invoiceId: true, amount: true },
+      });
+      const done = asked.flatMap((a) => {
+        const own = others.filter((o) => o.organizationId === a.organizationId);
+        if (own.some((o) => o.kind === 'dispute')) return [];
+        const sent = own.filter((o) => ['refund', 'partial-refund'].includes(o.kind) && o.invoiceId === a.invoiceId && o.createdAt >= a.createdAt);
+        if (!sent.some((o) => (o.amount ?? 0) >= a.amount!)) return [];
+        return [a, ...sent, ...own.filter((o) => o.kind === 'refund-late' && o.reference === a.reference)].map((o) => o.id);
+      });
+      if (!done.length) return 0;
+      const { count } = await oursBillingReview.updateMany({ where: { id: { in: done }, resolvedAt: null }, data: { resolvedAt: now, resolution: 'refunded' } });
+      return count;
+    });
+  }
+
   // OURS (2026-12-18): keeps something a person must look at, once per
   // provider object (a repeat changes nothing). Only for an organisation
   // that has a plan row, and never under another organisation's entry.

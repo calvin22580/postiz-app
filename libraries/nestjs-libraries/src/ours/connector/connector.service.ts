@@ -190,9 +190,7 @@ export class ConnectorService {
         name: c.name,
         connectedAt: c.createdAt.toISOString(),
         choice: c.choice,
-        destinationLookups: !!c.choice && c.choice !== 'read' && !!catalogue?.[c.choice]?.some(
-          name => name === 'listDiscordChannels' || name === 'listPinterestBoards'
-        ),
+        destinationLookups: c.destinationLookups,
       })),
       waiting: waiting.map(presentWaiting),
       waitingTotal,

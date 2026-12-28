@@ -91,7 +91,7 @@ describe('frontend build-time rebrand', () => {
     const after = JSON.parse(load(translation));
     expect(Object.keys(after)).toEqual(Object.keys(before));
     expect(after.connect_your_accounts).toBe(
-      'Connect your social accounts to start scheduling, publishing, and analysing — all in one place.'
+      'Connect an account you manage to start planning your posts.'
     );
     expect(after.we_have_send_you_an_email_with_a_link_to_reset_your_password).toBe(
       'We have sent you an email with a link to reset your password.'

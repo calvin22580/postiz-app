@@ -227,7 +227,8 @@ test('the first post goes out through the scheduler and the page says so by itse
   await page.keyboard.type('Our first post.');
   const schedule = page.getByRole('button', { name: 'Schedule', exact: true });
   await expect(schedule).toBeEnabled();
-  await schedule.hover();
+  // the arrow on Schedule opens it
+  await schedule.locator('.arrow-change').click();
   await page.getByRole('button', { name: /^post now$/i }).click();
   await isDone(page, 3);
   // the worker takes it from here
@@ -317,8 +318,12 @@ test('help pages and the stop link work signed out', async ({ page }) => {
     ['/help-facebook.html', 'Connect a Facebook Page'],
     ['/help-instagram.html', 'Connect Instagram'],
     ['/help-tumblr-discord.html', 'Connect Tumblr or Discord'],
+    ['/help-bluesky-wordpress.html', 'Connect Bluesky or WordPress'],
     ['/help-first-post.html', 'Write and schedule your first post'],
     ['/help-post-problem.html', 'If a post didn’t go out'],
+    ['/help-trial-payment.html', 'Your free trial and first payment'],
+    ['/help-cancel-refund.html', 'Cancel your plan or get a refund'],
+    ['/help-delete-account.html', 'Delete your account'],
   ]) {
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
@@ -335,5 +340,6 @@ test('help pages and the stop link work signed out', async ({ page }) => {
 
   // a link from an email, opened signed out, comes back after signing in
   await page.goto('/first-week');
-  await page.waitForURL(/\/auth\/login\?returnUrl=%2Ffirst-week/);
+  // (the sign-in page soon keeps the address itself and shows ?resume= instead)
+  await page.waitForURL(/\/auth\/login\?(returnUrl=%2Ffirst-week|resume=)/);
 });

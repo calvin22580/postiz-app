@@ -1458,7 +1458,7 @@ it.skipIf(!socket).each([
   ['auto', 'draft', 'listDiscordChannels', { discord: false }, { integrationId: channel.id }],
   ['legacy', 'draft', 'listPinterestBoards', { platform: 'sandbox' }, { integrationId: channel.id }],
   ['auto', 'draft', 'uploadFromUrlTool', { mediaImport: false }, { url: 'https://example.test/photo.jpg' }],
-] as const)('PostgreSQL %s %s requires new consent to add %s', async (mode, access, name, disabled, args) => {
+] as const)('PostgreSQL %s %s never adds %s without new consent', async (mode, access, name, disabled, args) => {
   const model = storage();
   const host = await loopback();
   const org = await model.organization.create({ data: { name: 'Restart test' }, select: { id: true, name: true } });
@@ -1468,6 +1468,14 @@ it.skipIf(!socket).each([
     select: { id: true, email: true },
   });
   const options = { host, model, user, org, mode, platform: 'pinterest' };
+  // OURS (2026-12-22): a real channel, so only the permission can refuse a look-up.
+  const lookup = name === 'listDiscordChannels' ? 'discord' : name === 'listPinterestBoards' && 'pinterest';
+  const integration = lookup && await model.integration.create({
+    data: { ...channel, id: randomUUID(), providerIdentifier: lookup, organizationId: org.id, type: 'social',
+      internalId: 'example-server', token: 'fixture-only' },
+    select: { id: true },
+  });
+  const input = integration ? { integrationId: integration.id } : args;
   const before = await launch({ ...options, ...disabled });
   await before.authorise('approve', access);
   const { client, transport } = before.originalSession();
@@ -1477,14 +1485,32 @@ it.skipIf(!socket).each([
   await launch({ ...options, ...disabled });
   expect(await before.probe()).toBe(200);
   const after = await launch(options);
-  if (name === 'uploadFromUrlTool') {
-    // An unselected extra becoming available must not change this grant.
+  if (name !== 'businessProfileTool') {
+    // An unselected extra or a new look-up must not change this grant.
     expect(await before.probe()).toBe(200);
     expect((await client.listTools()).tools.map(tool => tool.name)).not.toContain(name);
-    await after.authorise('approve', access, undefined, { ...noExtras, allowImport: true });
+    // OURS (2026-12-22): nor can a client that knows the new name call it.
+    const refused = await client.callTool({ name, arguments: input }).catch((err: Error) => err);
+    expect(refused instanceof Error || refused.isError === true).toBe(true);
+    const again = before.originalSession();
+    await again.client.connect(again.transport);
+    if (lookup) expect(again.client.getInstructions()).not.toContain(name);
+    expect(after.channels).not.toHaveBeenCalled();
+    expect(after.boards).not.toHaveBeenCalled();
+    expect(after.media.uploadFromUrl).not.toHaveBeenCalled();
+    await after.authorise('approve', access, undefined, { ...noExtras, allowImport: name === 'uploadFromUrlTool' });
     const fresh = after.originalSession();
     await fresh.client.connect(fresh.transport);
     expect((await fresh.client.listTools()).tools.map(tool => tool.name)).toContain(name);
+    if (!lookup) return;
+    expect(fresh.client.getInstructions()).toContain(name);
+    expect((await fresh.client.callTool({ name, arguments: input })).structuredContent)
+      .toEqual({ output: [{ id: '123456', name: 'Example destination' }] });
+    // Switched off again, both keep working and neither has it.
+    await launch({ ...options, ...disabled });
+    for (const own of [client, fresh.client]) {
+      expect((await own.listTools()).tools.map(tool => tool.name)).not.toContain(name);
+    }
     return;
   }
   expect(await before.probe()).toBe(401);
@@ -1632,12 +1658,18 @@ it.skipIf(!socket)('PostgreSQL keeps consent, revocation and owner review scoped
   expect((await remove(id, updatedAt)).status).toBe(409);
   draft.signedIn.org = business;
   expect((await remove(id, new Date(0).toISOString())).status).toBe(409);
+  const about = { organizationId: business.id, postId: id };
+  await audit.comments.create({ data: { ...about, content, displayName: 'Sam', anchorQuote: content } });
+  await audit.errors.create({ data: { ...about, message: content, platform: channel.providerIdentifier, body: JSON.stringify([{ content }]) } });
   expect((await remove(id, updatedAt)).status).toBe(200);
   expect(await overview()).toMatchObject({ waitingTotal: 0, waiting: [] });
   expect((await check(business.id)).status).toBe(409);
   expect(await audit.post.count({
-    where: { id, organizationId: business.id, state: 'DRAFT', deletedAt: { not: null }, publishedAt: null },
+    where: { id, organizationId: business.id, state: 'DRAFT', deletedAt: { not: null }, publishedAt: null, content: '', settings: null, image: null },
   })).toBe(1);
+  expect(await audit.comments.findMany({ where: about, select: { content: true, displayName: true, anchorQuote: true } }))
+    .toEqual([{ content: '', displayName: null, anchorQuote: null }]);
+  expect(await audit.errors.count({ where: about })).toBe(0);
   expect(draft.workflow.start).not.toHaveBeenCalled();
   expect(draft.media.uploadFromUrl).not.toHaveBeenCalled();
 });
@@ -1959,8 +1991,9 @@ it.skipIf(!socket).each(['auto', 'legacy'] as const)(
         if (extras.allowDelete) expect(deleted).toEqual({ output: { postId: id } });
         if (access === 'draft') {
           expect(await options.model.post.count({ where: {
-            id, organizationId, integrationId, content, parentPostId: null, state: 'DRAFT', creationMethod: 'MCP',
-            publishedAt: null, deletedAt: extras.allowDelete ? { not: null } : null,
+            id, organizationId, integrationId, parentPostId: null, state: 'DRAFT', creationMethod: 'MCP', publishedAt: null,
+            // a deleted draft keeps an empty row and none of its words
+            ...(extras.allowDelete ? { deletedAt: { not: null }, content: '', settings: null, image: null } : { deletedAt: null, content }),
           } })).toBe(1);
         }
         const imported = await call('uploadFromUrlTool', { url: 'https://example.test/photo.jpg' }, extras.allowImport);
