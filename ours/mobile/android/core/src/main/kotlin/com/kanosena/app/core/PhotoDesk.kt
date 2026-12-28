@@ -489,9 +489,11 @@ class PhotoDesk(
             // it can still be had: the copy from an earlier try may have been cut short
             if (source == null || photo.id in loads) {
                 source = "in-${photo.id}"
-                fetchPhoto(photo.id, id, store.file("$source.part", id))
+                // on a full phone the batch has no folder yet
+                val part = store.file("$source.part", id).apply { parentFile?.mkdirs() }
+                fetchPhoto(photo.id, id, part)
                 if (!isWanted()) return
-                if (!store.file("$source.part", id).renameTo(store.file(source, id))) throw IOException("Couldn't keep the photo")
+                if (!part.renameTo(store.file(source, id))) throw IOException("Couldn't keep the photo")
                 write(photo.id, id) { it.copy(source = source) }
             }
             val name = "${photo.id}.jpg"

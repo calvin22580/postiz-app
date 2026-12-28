@@ -953,6 +953,21 @@ class PhotoTest {
         assertNull(desk.now.leftOut[id])
     }
 
+    @Test fun `photos chosen on a full phone are all there once it has room`() = trying {
+        val desk = desk()
+        // a file where the folder belongs: no folder can be made in it
+        folder.deleteRecursively()
+        folder.writeText("")
+        val id = desk.begin(listOf(photo, photo))!!
+        until { desk.now.troubles[id] is Problem.Full }
+        folder.delete()
+        folder.mkdirs()
+        desk.tryAgain(id)
+        until { desk.now.batch(id)?.sent == 2 }
+        assertNull(desk.now.leftOut[id])
+        assertEquals(1, store.all("me").size)
+    }
+
     @Test fun `an answer for one business is never kept under another`() = trying {
         server.ready["one"] = """{"id":"one","organizationId":"shop","state":"done","photos":1,"posts":[]}"""
         server.ready["wrong"] = """{"id":"wrong","organizationId":"someone else's","state":"done","photos":1,"posts":[]}"""
