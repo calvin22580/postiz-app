@@ -1,8 +1,10 @@
 // OURS: whether one post being written is really several, pasted in one go.
-// Strict, as the owner may only be writing: it counts days, numbered posts and
-// tables, and only with a post's worth of words under each. Opening hours,
-// prices, tips and paragraphs aren't posts. Loaded by the editor only once
-// there is enough to read (many.posts.offer.tsx).
+// Strict, as the owner may only be writing: a missed list is better than a
+// wrong guess. It takes something only a plan of posts has: a caption or
+// hashtags under each, "Post 1", a column of posts, an assistant's "Here are 7
+// posts", or its marks around each day. Days alone don't do: a pub's week, a
+// timetable, market dates and a diary have those too. Loaded by the editor
+// only once there is enough to read (many.posts.offer.tsx).
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils';
 import { isCells, ReadPost, readCells, readPieces, splitsOf } from '@gitroom/frontend/ours/many-posts/many.posts.read';
@@ -16,11 +18,19 @@ const areWordy = (posts: ReadPost[], usual: number) => {
   return posts.length >= FEWEST && sizes[Math.floor((sizes.length - 1) / 2)] >= usual;
 };
 
-const DAY = /^\W*(?:post\s*\d{1,3}\W+|week\s*\d{1,3}\W+)?(?:\d{1,3}[.)]\W+)?(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/i;
 const NUMBERED = /^\W*(?:post|caption)\s*#?\s*\d{1,3}\b/i;
 // what an assistant writes beside a post, and nobody writes in one
 const LABEL = /^\W*(?:(?:facebook |instagram )?caption|hashtags|(?:image|photo|visual) (?:idea|suggestion))\W*:/i;
-const SAID = /\b(?:posts|captions)\b/i;
+// "Here are 7 posts for the week", never "Would you like more posts?"
+const SAID = /\b(?:here(?:[’']s| is| are)|below (?:is|are)|(?:week|month|days)(?:[’']s worth)? of)\b.*\b(?:posts|captions)\b/i;
+const COLUMN = /^\W*(?:posts?|captions?|copy|content)(?: (?:text|copy|caption))?\W*$/i;
+// "**Monday:** Fresh bread today", "## Monday – Meet the team"
+const MARKED = /^\s*(?:\d{1,3}[.)]\s+)?(?:#{1,6}\s\W*|[^\w*]*\*\*\W*)(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b/i;
+const WEEK = /^\W*week\s+\d{1,2}\b/i;
+// "9am to 5pm", "at 8", "7.30pm", "£5": opening hours, a pub's week and a
+// timetable say when and how much, day after day
+const EVENT = /£\s?\d|\b\d{1,2}(?:[:.]\d{2})?\s*[ap]\.?m\b|\b\d{1,2}[:.]\d{2}\b|\b\d{1,2}\s*(?:[-–—]|to|till?|until)\s*\d{1,2}\b|\b(?:at|from|until|till?|by) \d{1,2}\b|\bclosed\b/i;
+const areEvents = (posts: ReadPost[]) => posts.filter((p) => EVENT.test(p.text)).length * 2 >= posts.length;
 
 // How many posts the "Add many posts" page would find, or 0 when this may well
 // be one post.
@@ -31,6 +41,8 @@ export const severalIn = (text: string): number => {
   const count = (test: RegExp) => lines.filter((l) => test.test(l)).length;
   try {
     if (isCells(text)) {
+      const names = lines.find((l) => /[\t|]/.test(l)) || '';
+      if (!names.split(/[\t|]/).some((name) => COLUMN.test(name))) return 0;
       const { posts } = readCells(text, isUSCitizen(), today);
       const placed = posts.filter((p) => p.date || p.unread || p.channels).length;
       return placed >= FEWEST && areWordy(posts, 6) ? posts.length : 0;
@@ -38,16 +50,16 @@ export const severalIn = (text: string): number => {
     const [split] = splitsOf(text);
     if (!split || split === 'one' || split === 'lines') return 0;
     const { posts, said = [] } = readPieces(text, split, isUSCitizen(), today);
-    const labelled = count(LABEL) >= FEWEST || said.some((s) => SAID.test(s));
-    // a diary of events has its days line under line, or the event on the day's
-    // own line. A week of posts has the day alone, and room between
-    const apart =
-      text.trim().split(/\n[ \t]*\r?\n/).length >= posts.length &&
-      (split === 'gaps' || lines.filter((l) => DAY.test(l) && l.trim().length < 45).length >= FEWEST);
-    const sure = labelled || count(NUMBERED) >= FEWEST;
-    const dated = split === 'gaps' ? posts.every((p) => p.date) : count(DAY) >= FEWEST;
-    if (!sure && !dated) return 0;
-    return areWordy(posts, sure || apart ? 7 : 14) ? posts.length : 0;
+    const sure = count(LABEL) >= FEWEST || count(NUMBERED) >= FEWEST || said.some((s) => SAID.test(s));
+    if (sure) return areWordy(posts, 7) ? posts.length : 0;
+    // each day a paragraph of its own
+    const apart = text.trim().split(/\n[ \t]*\r?\n/).length >= posts.length;
+    if (split !== 'days' || !apart || areEvents(posts)) return 0;
+    // "**Monday 6pm:** beginners’ yoga" can be a class
+    if (count(MARKED) >= posts.length) return areWordy(posts, posts.some((p) => p.time) ? 12 : 7) ? posts.length : 0;
+    // weeks of days that each say when the post goes out
+    const planned = count(WEEK) > 1 && posts.every((p) => (p.date || p.meant) && p.time);
+    return planned && areWordy(posts, 12) ? posts.length : 0;
   } catch {
     return 0;
   }

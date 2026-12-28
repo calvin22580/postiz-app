@@ -71,14 +71,20 @@ const TABLE = `| Date | Post |
 | 07/01/2027 | Meet Sam, who joined us this week and makes a very good flat white. |
 | 09/01/2027 | We are open late on Saturday, so come in after the match and warm up. |`;
 
-const DATES = `05/01/2027
-Our winter menu starts today, with a soup that changes every morning.
+const BOLD = `**Monday:** New week, fresh bread. Come and say hello on your way to work.
 
-07/01/2027
-Meet Sam, who joined us this week and makes a very good flat white.
+**Tuesday:** Meet Sam, who joined us this week and makes a very good flat white.
 
-09/01/2027
-We are open late on Saturday, so come in after the match and warm up.`;
+**Wednesday:** Jam first or cream first? Settle it for us in the comments.`;
+
+const HEADED = `### Monday – Meet the team
+Sam joined us this week, and has already fixed the kettle for everyone.
+
+### Wednesday – Behind the scenes
+This is what the workshop looks like before you see your finished table.
+
+### Friday – Thank you
+A big thank you to everyone who came along. You made our week.`;
 
 // what owners write as one post
 const ONE: Record<string, string> = {
@@ -99,13 +105,28 @@ const ONE: Record<string, string> = {
   'a list of what’s included': 'What you get with every valet:\n\n- Wheels, arches and tyres cleaned by hand\n- Seats and carpets shampooed and dried\n- Windows done inside and out\n- A proper wax, not a spray\n\nMessage us to book yours in.',
   'an event with its dates': 'Three dates for your diary:\n\nSaturday 9 January: craft fair in the town hall, 10am to 4pm\nSaturday 16 January: candle making for beginners, 2pm\nSaturday 23 January: pottery taster session, 11am\n\nBook at the counter or send us a message.',
   'a diary without a title': 'Saturday 9 January: craft fair in the town hall, 10am to 4pm\n\nSaturday 16 January: candle making for complete beginners, 2pm\n\nSaturday 23 January: pottery taster session for all ages, 11am',
+  'opening hours with a sentence': 'Monday: Open 9am to 5pm, last orders 4.30\n\nTuesday: Open 9am to 5pm, last orders 4.30\n\nWednesday: Closed so the whole team can have a rest\n\nThursday: Open 9am to 8pm, with last orders for the kitchen at 7.30\n\nFriday: Open 9am to 5pm, last orders 4.30',
+  'opening hours in bold': '**Monday:** Open 9am to 5pm, and last orders for the kitchen are at 4.30\n\n**Tuesday:** Open 9am to 5pm, and last orders for the kitchen are at 4.30\n\n**Wednesday:** Closed all day so the whole team can have a rest',
+  'a pub’s week': 'Monday: quiz night at 8\nTuesday: pie night, two for £20\nWednesday: open mic, all welcome\nThursday: curry night from 6\nFriday: live music with The Lamplighters at 9',
+  'a pub’s week with room between': 'Monday: quiz night at 8, teams of up to six, and the winners drink on us\n\nTuesday: pie night, with every pie made here and proper gravy on the side\n\nWednesday: open mic, and all are welcome whether you have played before or not\n\nFriday: live music with The Lamplighters, back by popular demand from last month',
+  'a pub’s week in bold': '**Monday:** Quiz night at 8pm, teams of up to six, and the winners drink on us\n\n**Tuesday:** Pie night from 6pm, with every pie made here and proper gravy\n\n**Friday:** Live music from 9pm with The Lamplighters, back by popular demand',
+  'a pub’s week, a day over each': 'Monday\nQuiz night in the back bar. Teams of up to six, and the winners get a round on the house.\n\nWednesday\nOpen mic. All are welcome, whether you have played for years or never been on a stage before.\n\nFriday\nLive music with The Lamplighters, who are back by popular demand after last month.',
+  'market dates': 'Saturday 9 January\nLincoln farmers’ market, on the square by the cathedral, with all of our winter chutneys.\n\nSaturday 16 January\nNewark market, in our usual place by the fountain. Come early for the sourdough.\n\nSunday 24 January\nSouthwell, for the first time this year. Come and say hello if you are nearby.',
+  'market dates with their hours': 'Saturday 9 January, 9am\nLincoln farmers’ market, on the square by the cathedral, with all of our winter chutneys.\n\nSaturday 16 January, 9am\nNewark market, in our usual place by the fountain. Come early for the sourdough.\n\nSunday 24 January, 10am\nSouthwell, for the first time this year. Come and say hello if you are nearby.',
+  'market dates from a sheet': 'Date\tMarket\tWhat we’re bringing\n09/01/2027\tLincoln\tAll of our winter chutneys and the last of the Christmas puddings\n16/01/2027\tNewark\tSourdough, rye and a tray of cinnamon buns while they last\n24/01/2027\tSouthwell\tMarmalade, three kinds, and samples of all of them to try',
+  'a class timetable in bold': '**Monday 6pm:** Beginners’ yoga at the village hall, bring a mat\n\n**Wednesday 7pm:** Slow flow in the studio with Sarah, all levels\n\n**Saturday 9am:** Family yoga, and children can come along too',
+  'a class timetable, a time over each': 'Monday 6pm\nBeginners’ yoga at the village hall. Bring a mat if you have one, or borrow one of ours.\n\nWednesday 7pm\nSlow flow in the studio with Sarah, for anyone who has been coming for a few months.\n\nSaturday 9am\nFamily yoga, for you and your children, with a story at the end for the little ones.',
+  'a course by weeks': 'Week 1: breathing and balance, and getting to know one another\n\nWeek 2: standing poses, with plenty of time for your questions\n\nWeek 3: putting it all together, and tea and cake afterwards',
+  'a building diary': 'Monday\nFoundations poured this morning, and the rain held off until we had packed up for the day.\n\nTuesday\nThe bricks arrived early for once, so Dave and I had the first four courses down by lunch.\n\nWednesday\nWindows in. You can see the garden from the kitchen now, which is what it was all about.',
+  'a building diary by dates': '05/01/2027\nFoundations poured this morning, and the rain held off until we had packed up for the day.\n\n07/01/2027\nThe bricks arrived early for once, so Dave and I had the first four courses down by lunch.\n\n09/01/2027\nWindows in. You can see the garden from the kitchen now, which is what it was all about.',
+  'one post from an assistant': 'Here’s a post for your page:\n\n1. **Check the pressure.** It should sit between 1 and 1.5 bar when it is cold.\n\n2. **Bleed your radiators.** Cold at the top means there is air in there.\n\n3. **Book a service.** Once a year keeps it safe and keeps you warm.\n\nWould you like me to write more posts like this?',
   'two days': 'Monday\nWe are closed for the bank holiday, so have a lovely long weekend and see you soon.\n\nTuesday\nWe are back from nine o’clock, with the kettle on and the first loaves out of the oven.',
 };
 
 describe('several posts pasted as one', () => {
   it.each([
     ['a week from an assistant', CAFE, 3], ['cells of a spreadsheet', GIFTS, 4], ['numbered days', GROOMER, 4],
-    ['two weeks of dates', YOGA, 4], ['numbered posts', NUMBERED, 3], ['a table an assistant drew', TABLE, 3], ['dates over each', DATES, 3],
+    ['two weeks of dates', YOGA, 4], ['numbered posts', NUMBERED, 3], ['a table an assistant drew', TABLE, 3], ['days in bold', BOLD, 3], ['days as headings', HEADED, 3],
   ])('counts %s', (_, text, posts) => expect(severalIn(text)).toBe(posts));
 
   it.each(Object.entries(ONE))('leaves %s alone', (_, text) => expect(severalIn(text)).toBe(0));
