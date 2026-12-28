@@ -312,7 +312,8 @@ export class CaptionService {
 
   // A week and its posts, as the screen shows them. A hands-off month's posts
   // are drafts too, so its screen gets them from here, with the same versions.
-  async show(orgId: string, week: StoredCaptionWeek) {
+  // lastDay: the last day it was written for, when it isn't a week.
+  async show(orgId: string, week: StoredCaptionWeek, lastDay = postingDates(week.weekStart).pop()!) {
     let drafts =
       week.status === OursCaptionWeekStatus.READY
         ? await this._captionRepository.getDrafts(orgId, week.id)
@@ -333,7 +334,7 @@ export class CaptionService {
       orgId,
       drafts.flatMap((d) => (d.postId ? [d.postId] : []))
     );
-    return this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts), profile?.fields ? await this.factsFor(orgId, profile.fields as ProfileFields) : []);
+    return this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts), await this.factsToCheck(orgId, week, lastDay, drafts, profile?.fields as ProfileFields | undefined));
   }
 
   // The weekly screen: the week, and which business it belongs to, so the
@@ -1467,6 +1468,23 @@ export class CaptionService {
     return (await this._businessFactService?.forPosts(orgId, facts, goodUntil, from)) ?? facts;
   }
 
+  // What each post the owner edited is checked against: the facts for its own
+  // day, and those its week (or month) was written from, which say how long a
+  // closure lasts.
+  private async factsToCheck(orgId: string, week: StoredCaptionWeek, lastDay: string, drafts: StoredCaptionDraft[], fields?: ProfileFields) {
+    const facts = new Map<string, CaptionFact[]>();
+    const edited = drafts.filter((d) => d.editedAt);
+    if (!fields || !edited.length) return facts;
+    const ofWeek = await this.factsFor(orgId, fields, lastDay, week.weekStart);
+    const ofDay = new Map<string, CaptionFact[]>();
+    for (const d of edited) {
+      const day = dayjs(d.scheduledFor).tz(week.timezone || captionTimezone()).format('YYYY-MM-DD');
+      if (!ofDay.has(day)) ofDay.set(day, await this.factsFor(orgId, fields, day, day));
+      facts.set(d.id, [...ofWeek, ...ofDay.get(day)!]);
+    }
+    return facts;
+  }
+
   // Content engine E2: the Checker passes, fixes or drops each caption before
   // the hard rules. If the check itself fails, the captions go on to the hard
   // rules unchanged: those still run, and the owner still approves each post.
@@ -1521,7 +1539,7 @@ export class CaptionService {
     calendar: Map<string, CalendarPost> = new Map(),
     drawnFrom: GraphicSource | null = null,
     photos: Map<string, Awaited<ReturnType<PhotoService['summaries']>>[number]> = new Map(),
-    profileFacts: CaptionFact[] = []
+    factsToCheck: Map<string, CaptionFact[]> = new Map()
   ) {
     const fields = profile?.fields as ProfileFields | undefined;
     // OURS (2026-12-14): the supervised writing budget never permits rewrites.
@@ -1593,7 +1611,7 @@ export class CaptionService {
           d.editedAt && fields
             ? unsupportedDetails(
                 withoutCitedDates(d.text, ((d.facts || []) as unknown as CaptionFact[]).filter(isSeasonalFact)),
-                profileFacts
+                factsToCheck.get(d.id) || []
               )
             : [],
         graphic: {

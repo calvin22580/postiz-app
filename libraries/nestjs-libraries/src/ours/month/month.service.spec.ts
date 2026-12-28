@@ -26,6 +26,7 @@ import { AiUsageService } from '../ai/ai.usage.service';
 import { factsFromProfile } from '../captions/caption.plan';
 import { captionVersion } from '../captions/caption.service';
 import { ApproveCaptionDto } from '../captions/dtos/caption.dto';
+import { BusinessFactService } from '../learning/business.fact.service';
 import { DemoMonthMaker } from './makers/demo.month.maker';
 import { MonthMakerError, MonthMakerInput } from './makers/month.maker';
 import { MonthMediaService, VideoNotReady } from './month.media.service';
@@ -173,11 +174,11 @@ describe('starting a month', () => {
   it('writes from the learned facts too, only ones that hold to its last day', async () => {
     const { service, learned } = makeService();
     const facts = [{ id: 'learned.a', field: 'learned', value: 'Closed for a week (only until 20 January 2027)' }];
-    learned.forPosts.mockResolvedValue(facts);
+    learned.forPosts.mockImplementation(async (_org, profile) => [...profile, ...facts]);
     vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
     await service.startWriting('org-1', 'org-1');
     expect(learned.forPosts).toHaveBeenCalledWith('org-1', expect.any(Array), '2027-02-07', '2027-01-11');
-    expect(vi.mocked(service.runWriting).mock.calls[0][2]).toEqual(facts);
+    expect(vi.mocked(service.runWriting).mock.calls[0][2]).toEqual([...factsFromProfile(FIELDS as never), ...facts]);
   });
 
   it('writes about an event or offer that ends before the month does, up to its last day', async () => {
@@ -195,11 +196,40 @@ describe('starting a month', () => {
     await service.startWriting('org-1', 'org-1');
     const written = () => vi.mocked(service.runWriting).mock.calls.slice(-1)[0][2].filter((f) => f.field === 'learned');
     expect(written()).toEqual([fact('bbbbbbbb'), { ...fact('aaaaaaaa'), trueUntil: '2027-01-20' }]);
-    expect(learned.forPosts).toHaveBeenLastCalledWith('org-1', [], '2027-01-11', '2027-01-11');
+    expect(learned.forPosts).toHaveBeenLastCalledWith('org-1', factsFromProfile(FIELDS as never), '2027-01-11', '2027-01-11');
     // a month never waits for them
     learned.overview.mockRejectedValue(new Error('database away'));
     await service.startWriting('org-1', 'org-1');
     expect(written()).toEqual([fact('bbbbbbbb')]);
+  });
+
+  it('gives one thing one price, and news and offers their last day, with the facts as they are kept', async () => {
+    vi.stubEnv('OURS_BUSINESS_LEARNING', 'true');
+    const stored = (id: string, category: string, value: string, over = {}) => ({
+      id: `${id}-1111`, category, value, status: 'confirmed', trueUntil: null, untilGiven: true, otherValue: null, otherId: null, typedSince: [], ...over,
+    });
+    const service = async (profile: object, facts: object[]) => {
+      const s = makeService([], { status: 'READY', fields: { ...FIELDS, ...profile }, updatedAt: NOW });
+      Object.assign(s.service, { _businessFactService: new BusinessFactService({ list: async (_org: string, statuses: string[]) => facts.filter((f: any) => statuses.includes(f.status)) } as never) });
+      vi.spyOn(s.service, 'runWriting').mockResolvedValue(undefined);
+      await s.service.startWriting('org-1', 'org-1');
+      return vi.mocked(s.service.runWriting).mock.calls[0][2].filter((f) => ['services', 'learned'].includes(f.field)).map((f) => [f.value, f.trueUntil]);
+    };
+    const services = { services: claims('Sourdough loaf £4', 'Large hamper £30', 'Baking class £45') };
+    expect(await service(services, [
+      stored('aaaaaaaa', 'price', 'Sourdough loaf £5'),
+      stored('bbbbbbbb', 'news', 'Large hampers now £35', { trueUntil: '2027-01-20' }),
+      stored('cccccccc', 'offer', 'Baking class £40', { trueUntil: '2027-01-24' }),
+      stored('dddddddd', 'event', 'Open day on Saturday', { trueUntil: '2027-01-16', untilGiven: false }),
+    ])).toEqual([
+      // an offer goes against no price: it is there again afterwards
+      ['Baking class £45', undefined],
+      ['Sourdough loaf £5', undefined],
+      ['Large hampers now £35', '2027-01-20'],
+      ['Baking class £40', '2027-01-24'],
+    ]);
+    // what they do can be among their answers only
+    expect(await service({ whatTheyDo: claims(), services: claims() }, [stored('eeeeeeee', 'service', 'Sourdough classes')])).toEqual([['Sourdough classes', undefined]]);
   });
 
   it('is for the channels the owner picks, else the ones their last month was for', async () => {
