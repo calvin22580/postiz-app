@@ -55,9 +55,11 @@ import { useShallow } from 'zustand/react/shallow';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useDebounce } from 'use-debounce';
 import { keyboardButton, keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable media controls
+import { smallPicture } from '@gitroom/frontend/ours/speed/small.picture'; // OURS (2026-12-27): small copies of pictures in the library
+import { part } from '@gitroom/frontend/ours/speed/load.later'; // OURS (2026-12-28): for Design Media
 import { OursIfAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no AI image button without OPENAI_API_KEY
 const Polonto = dynamic(
-  () => import('@gitroom/frontend/components/launches/polonto')
+  () => part(() => import('@gitroom/frontend/components/launches/polonto'), 'default') // OURS (2026-12-28): says so when it can't be downloaded, instead of closing the app
 );
 const showModalEmitter = new EventEmitter();
 // on phones the media library takes the whole screen
@@ -544,6 +546,7 @@ export const MediaBox: FC<{
               hidePauseResumeButton={true}
               hideCancelButton={true}
               hideProgressAfterFinish={true}
+              disableThumbnailGenerator={true} // OURS (2026-12-27): this bar never shows them, and each one froze a phone for seconds
             />
           </div>
           <div className="w-full h-[46px] uppyChange" />
@@ -694,7 +697,7 @@ export const MediaBox: FC<{
                           width="100%"
                           height="100%"
                           className="w-full h-full object-cover"
-                          src={mediaDirectory.set(media.path)}
+                          {...smallPicture(mediaDirectory.set(media.path))} // OURS (2026-12-27): a small copy, once switched on
                           alt="media"
                         />
                       )}
