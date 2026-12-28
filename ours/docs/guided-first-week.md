@@ -11,13 +11,13 @@ Helps the owner of a small business get from sign-up to their first published po
 2. **A menu entry and a line in the footer** on every other screen, until the week is done or they choose "I don't need this guide".
 3. **One welcome email** when the trial starts, and **up to three reminders** (days 1, 3 and 5) for owners who press "Yes, remind me".
 4. **Two short questions**: "What nearly stopped you?" from day 3 ("What's making it hard to get started?" if no post is out yet), and "Why did you stay?" or "Why did you decide not to stay?" for 30 days after the first payment or a cancellation. One tap, an optional note, or Skip. Each is asked once, and only one of the last two. Someone who paid without a free trial isn't asked why they stayed.
-5. **Help pages** without signing in: `/help.html` and one page per job (`help-facebook`, `help-instagram`, `help-tumblr-discord`, `help-first-post`, `help-post-problem`, all `.html`).
+5. **Help pages** without signing in: `/help.html` and one page per job (`help-facebook`, `help-instagram`, `help-tumblr-discord`, `help-bluesky-wordpress`, `help-first-post`, `help-post-problem`, `help-trial-payment`, `help-cancel-refund`, `help-delete-account`, all `.html`).
 
-Money questions are answered on Plan and usage and in the terms. Only the welcome email repeats the price and the date of the first charge, taken from the same plan data as Plan and usage.
+The help pages say how the trial, paying, cancelling and refunds work, in step with the terms and `autumn/agreement.ts`, but no price or date: those are on Plan and usage. When the terms, the plan screen's buttons or Delete Account change, change these pages too. Only the welcome email repeats the price and the date of the first charge, taken from the same plan data as Plan and usage.
 
 ## Who gets it
 
-Only the owner (SUPERADMIN) of a workspace that came through the public sign-up on or after the start day, with `OURS_BILLING_MODE=autumn`. Free trials carried over from before never see it. For everyone else the API answers `{ "on": false }` and the app is as it was.
+Only the owner (SUPERADMIN) of a workspace that came through the public sign-up or an owner invitation on or after the start day, with `OURS_BILLING_MODE=autumn`. Free trials carried over from before never see it. For everyone else the API answers `{ "on": false }` and the app is as it was.
 
 ## Settings (backend, frontend and orchestrator get the same ones)
 
@@ -34,7 +34,7 @@ On the live site they are plain vars in `ours/deploy/cloudflare/wrangler.jsonc`,
 
 1. The card-first trial is live and sign-up is open.
 2. Publish the privacy wording (below). Everything here waits for it, because the guide notes how far each new owner gets.
-3. Set `OURS_FIRST_WEEK_FROM` to the day sign-up opens, with `OURS_FIRST_WEEK_WELCOME=true` and `OURS_FIRST_WEEK_QUESTIONS=true`.
+3. Set `OURS_FIRST_WEEK_FROM` to the day sign-up opens, with `OURS_FIRST_WEEK_QUESTIONS=true`. Leave `OURS_FIRST_WEEK_WELCOME` unset at launch: under Autumn billing the owner already gets an email when the trial starts, with what they agreed to and a link to start (`autumn-billing.md`, "Telling owners"), so they would get two at once.
 4. Once Amazon SES is ready (below), set `OURS_FIRST_WEEK_REMINDERS=ses`. This can follow later.
 
 To switch off, remove the variable. Removing `OURS_FIRST_WEEK_FROM` hides everything and stops the emails. Saved progress stays. The stop link in old emails keeps working, unless `JWT_SECRET` changes: then the page asks them to use a newer email or write to us.
@@ -46,7 +46,7 @@ To switch off, remove the variable. Removing `OURS_FIRST_WEEK_FROM` hides everyt
 **The reminders are treated as marketing.** They encourage someone to use a service they are deciding whether to pay for, which is likely to be direct marketing, and sole traders have the same protection as individuals ([ICO on business-to-business marketing](https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/business-to-business-marketing/)). So:
 
 - They go only to the person who pressed "Yes, remind me". We keep who, when and the exact words (`REMINDER_WORDING`).
-- Three at most, all in the first seven days of the trial, at least a day apart, 9am to 6pm London time. None once a post is out, or waiting on a channel that can take it. None after a cancellation, and none in the last 8 days of the trial (Stripe writes about the first charge about 7 days before it).
+- Three at most, all in the first seven days of the trial, at least a day apart, 9am to 6pm London time. None once a post is out, or waiting on a channel that can take it. None after a cancellation, and none in the last 3 days of the trial (`QUIET_BEFORE_TRIAL_END`) when the email about a monthly plan's first payment goes. So on a 7-day trial only the first two are ever sent.
 - "I don't need this guide" stops them too.
 - If you change how many there are or when they go, change `REMINDER_WORDING` with it. People who said yes before then agreed to the old words.
 - Every one has a stop link, and the mail app's own unsubscribe button works.

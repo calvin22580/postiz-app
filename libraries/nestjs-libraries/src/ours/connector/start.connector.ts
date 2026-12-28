@@ -16,7 +16,7 @@
 import { randomUUID } from 'node:crypto';
 import { type ConnectorCaller, runWithCaller } from './connector.caller';
 import { ConnectorScheduleService } from './connector.schedule.service';
-import { catalogueNames, connectorAccess, type ConnectorAccess, type ConnectorCatalogue, isConnectorToken } from './connector.grant';
+import { catalogueNames, connectorGrant, type ConnectorAccess, type ConnectorCatalogue, isConnectorToken, isLookup, lookupSets } from './connector.grant';
 import { INestApplication, Logger } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { MCPServer } from '@mastra/mcp';
@@ -115,10 +115,16 @@ export const startConnector = async (
   const servers = new Map<string, MCPServer>();
   const mount = (access: ConnectorAccess, tools: typeof reads) => {
     catalogue[access] = catalogueNames(tools);
-    servers.set(access, new MCPServer({
-      name: connectorName(), version: '2.0.0', protocolVersion: '2026-07-28',
-      instructions: connectorInstructions(tools), tools: withPlainErrors(tools),
-    }));
+    // OURS (2026-12-22): one for each set of look-ups an owner may have approved.
+    for (const approved of lookupSets) {
+      const own = Object.fromEntries(Object.entries(tools).filter(([name]) => !isLookup(name) || approved.includes(name)));
+      const key = catalogueNames(own).join();
+      if (servers.has(key)) continue;
+      servers.set(key, new MCPServer({
+        name: connectorName(), version: '2.0.0', protocolVersion: '2026-07-28',
+        instructions: connectorInstructions(own), tools: withPlainErrors(own),
+      }));
+    }
   };
   mount('read', reads);
   const scheduler = schedulingBusinesses().length ? app.get(ConnectorScheduleService, { strict: false }) : undefined;
@@ -158,10 +164,10 @@ export const startConnector = async (
         const grant = isConnectorToken(token)
           ? await oauthService.getOrgByOAuthToken(token, true)
           : null;
-        const access = grant?.organization && connectorAccess(token, currentCatalogue());
-        return access
+        const approved = grant?.organization && connectorGrant(token, currentCatalogue());
+        return approved
           ? {
-              valid: true, subject: access, claims: {
+              valid: true, subject: approved.tools.join(), claims: {
                 organization: grant.organization,
                 caller: { connectionId: grant.id, userId: grant.userId, token } satisfies ConnectorCaller,
               },

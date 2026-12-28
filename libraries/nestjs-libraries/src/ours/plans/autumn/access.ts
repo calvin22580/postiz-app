@@ -4,20 +4,27 @@
 import type { OursAutumnCustomer } from '@prisma/client';
 import type { PlanDefinition } from '../plans.config';
 import { trialOnlyMode } from '../plans.config';
-import { SCHEDULER_STANDARD } from '../scheduler.plans';
+import { findOffer, offerOf } from './offers';
 import type { AutumnPlanState } from './customers';
 import { features } from './validation';
 
 // A workspace billed by Autumn (OURS_BILLING_MODE=autumn) with its row in
 // the local copy. Access and limits come from that copy, so
 // posting never waits on Autumn (ours/docs/autumn-billing.md, "Limits and
-// access"). Standard is scheduling only: its limits are the scheduler
-// Standard's, with channels and posts as Autumn grants them.
+// access"). Our plans are scheduling only: their limits are the scheduler
+// plans', with channels and posts as Autumn grants them.
 export type AutumnAccess = {
   status: AutumnPlanState['status'] | 'pending';
   balances: AutumnPlanState['balances'];
   // a cancelled plan that has run out, or a sign-up never set up in Autumn
   ended: boolean;
+  // OURS (2026-12-23): cancelled for a full refund that a person still has to send
+  refunding?: boolean;
+  // OURS (2026-12-24): the smaller plan they have asked to move to, and when.
+  // Until then no more channels than it includes can be connected.
+  movingTo?: { name: string; channels: number; on: Date | null };
+  // the bigger one they have asked to move to, which they don't have yet
+  movingUp?: { name: string; channels: number; on: Date | null };
 };
 
 const PENDING_FOR = 14 * 24 * 60 * 60 * 1000;
@@ -32,11 +39,17 @@ const autumnGranted = (balances: AutumnPlanState['balances'], feature: string, f
 // becomes one. Standard bought later has no trial end.
 export const carriedTrialOver = (
   row: { carriedTrialEndsAt?: Date | null } | null, plan: { status: string; trialEndsAt: Date | null }, now: Date
-) => !!row?.carriedTrialEndsAt && ['trialing', 'active'].includes(plan.status) && !!plan.trialEndsAt && +plan.trialEndsAt <= +now;
+) => !!row?.carriedTrialEndsAt && ['trialing', 'active', 'canceling'].includes(plan.status) && !!plan.trialEndsAt && +plan.trialEndsAt <= +now;
 
 // Autumn's answer, with such a trial read as no plan.
 export const settledPlan = (row: { carriedTrialEndsAt?: Date | null } | null, plan: AutumnPlanState, now: Date): AutumnPlanState =>
-  carriedTrialOver(row, plan, now) ? { ...plan, planId: null, status: 'none' } : plan;
+  carriedTrialOver(row, plan, now) ? { ...plan, planId: null, status: 'none', ending: false, nextPlanId: null, nextStartsAt: null } : plan;
+
+// OURS (2026-12-23): whether a saved plan is set to end. "ending" is only read
+// where the status can't say it, so a row saved before it was kept, or while an
+// older version of the app ran, is never misread.
+export const savedEnding = (row: { status: string; ending: boolean }) =>
+  row.status === 'canceling' || (row.status === 'past_due' && row.ending);
 
 export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   const balances = (copy.balances && typeof copy.balances === 'object' ? copy.balances : {}) as AutumnPlanState['balances'];
@@ -54,16 +67,24 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   // starts the free trial with a card, so waiting for Autumn gives no access;
   // only a carried trial keeps going while it waits.
   const ends = copy.periodEnd ?? copy.trialEndsAt;
-  const ended = pending ? !copy.carriedTrialEndsAt || +copy.createdAt + PENDING_FOR <= +now
-    : status === 'canceling' ? !!ends && +ends <= +now
+  // OURS (2026-12-23): cancelled for a full refund, so it's over already
+  const refunding = !!copy.refundAskedAt && copy.status !== 'none';
+  const ended = refunding ? true : pending ? !copy.carriedTrialEndsAt || +copy.createdAt + PENDING_FOR <= +now
+    : savedEnding(copy) ? !!ends && +ends <= +now
     : carriedTrialOver(copy, copy, now);
-  const access: AutumnAccess = { status, balances, ended };
+  const { plan: sold } = offerOf(copy.planId);
+  const channels = autumnGranted(balances, features.channels, sold.limits.channels);
+  const next = findOffer(copy.nextPlanId)?.plan;
+  const move = next && { name: next.name, channels: next.limits.channels, on: copy.nextStartsAt };
+  const movingTo = move && move.channels < channels && move;
+  const movingUp = move && move.channels > channels && move;
+  const access: AutumnAccess = { status, balances, ended, ...(refunding && { refunding }), ...(movingTo && { movingTo }), ...(movingUp && { movingUp }) };
   const plan: PlanDefinition = {
-    ...SCHEDULER_STANDARD,
+    ...sold,
     limits: {
-      ...SCHEDULER_STANDARD.limits,
-      channels: autumnGranted(balances, features.channels, SCHEDULER_STANDARD.limits.channels),
-      postsScheduled: autumnGranted(balances, features.postsScheduled, SCHEDULER_STANDARD.limits.postsScheduled),
+      ...sold.limits,
+      channels: movingTo ? movingTo.channels : channels,
+      postsScheduled: autumnGranted(balances, features.postsScheduled, sold.limits.postsScheduled),
     },
   };
   const inTrial = status === 'pending' || status === 'trialing' ||
@@ -86,7 +107,10 @@ export const autumnStopped = (access: AutumnAccess, trialOnly = trialOnlyMode())
   if (access.status === 'pending') {
     return 'We’re still setting up your account. Please try again in a minute, or get in touch if this doesn’t change.';
   }
-  if (access.status === 'past_due') {
+  if (access.refunding) {
+    return `You’ve cancelled for a full refund, so new work is paused.${trialOnly ? '' : ' You can choose a plan again once the refund is done.'}`;
+  }
+  if (access.status === 'past_due' && !access.ended) {
     return 'Your last payment didn’t go through, so new work is paused. Update your card from the billing page on Plan and usage.';
   }
   // before the free trial starts, or once a trial or plan has ended

@@ -35,7 +35,7 @@ export const promises = [
   ['Review before scheduling', 'Check each post, account and time before scheduling. You can change or cancel a scheduled post before it goes out.'],
   ['Your words, your call', 'Bring the copy you’ve written. Check prices, dates and any offers against your own records before sharing.'],
   ['Your accounts stay yours', 'You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.'],
-  ['Your data isn’t for sale', 'We never send messages on your behalf, and never use your platform data for advertising or to train AI models.'],
+  ['Your data isn’t for sale', 'We never send private messages for you, and never use your platform data for advertising or to train AI models.'],
 ];
 
 // Platforms. 'now' includes workspace-specific channels (limitedAccess). 'next' = built or
@@ -45,6 +45,10 @@ export const promises = [
 // OURS_RESTRICTED_PROVIDERS (ours/deploy/cloudflare/wrangler.jsonc). That list
 // also holds LinkedIn Page, which the app shows but nobody can connect until
 // LinkedIn approves us, so it stays 'next' here.
+// wall: true names a platform we have applied to, or are about to, under the
+// homepage's logos while new customers can't connect it. Once its status opens
+// it joins the logos. The README lists the platforms whose logo we can't use:
+// they need a tile with their name first.
 export const platforms = [
   {
     name: 'Facebook Pages',
@@ -63,24 +67,28 @@ export const platforms = [
   },
   {
     name: 'LinkedIn Pages',
+    wall: true,
     status: 'next',
     sees: 'Your LinkedIn member ID, name and picture, and the name, ID and logo of the Pages you administer and choose to connect.',
     does: 'Show the Pages you administer so you can pick one, publish the posts you approve, and show you how those posts performed.',
   },
   {
     name: 'Google Business Profile',
+    wall: true,
     status: 'next',
     sees: 'Your Google account ID, name, email address and picture, and the Business Profiles you manage, with the name, address, ID and photos of each location.',
     does: 'Show your profiles so you can pick one, publish the updates you approve, and show you how the profile performed, such as website clicks, calls, direction requests and map views.',
   },
   {
     name: 'YouTube',
+    wall: true,
     status: 'next',
     sees: 'Your Google account ID, name and picture, and the name, ID, picture, web address and subscriber count of your channels.',
     does: 'Upload the videos you approve with the title, description, privacy setting and thumbnail you chose, check YouTube has finished processing them, and show you their views, likes and comments. We never edit or delete your other videos.',
   },
   {
     name: 'TikTok',
+    wall: true,
     limitedAccess: true,
     review: true,
     note: 'Shown in some workspaces while TikTok audits our posting access. Until the audit passes, every video we publish for you is private (“Only me”), and new workspaces can’t connect TikTok.',
@@ -90,12 +98,14 @@ export const platforms = [
   },
   {
     name: 'Pinterest',
+    wall: true,
     status: 'next',
     sees: 'Your Pinterest username, ID and picture, and the names and IDs of your boards.',
     does: 'Publish the pins you approve to the board you pick, and show you impressions, saves and clicks.',
   },
   {
     name: 'Threads',
+    wall: true,
     limitedAccess: true,
     review: true,
     note: 'Shown in some workspaces while Meta reviews our Threads access. Until Meta approves it, only our own test accounts can connect Threads.',
@@ -211,9 +221,17 @@ export const platforms = [
 // iso the same date as YYYY-MM-DD.
 export const updates = [
   {
+    date: '26/12/2026',
+    iso: '2026-12-26',
+    title: 'Bigger plans, and room for your team',
+    bodyHtml:
+      'You can now pick from four plans, for up to 5, 10, 30 or 100 connected channels, and pay by the month or by the year. On Team, Pro and Ultimate you can invite the people you work with to share your calendar. <a href="/#pricing">See the plans and prices</a>.',
+  },
+  {
     date: '23/12/2026',
     iso: '2026-12-23',
     title: 'Guides for 49 trades and professions',
+    photos: ['tools', 'chambers', 'evening'],
     bodyHtml:
       'Our free <a href="/social-media-for/">social media guides</a> now cover 49 kinds of work, from pubs and garages to law firms and banks. You’ll find posts to copy, times of year to plan for and advertising rules to know. The website has a new look too, and you can <a href="/#try">try the calendar</a> with example posts for 18 kinds of business.',
   },
@@ -222,8 +240,9 @@ export const updates = [
     iso: '2026-12-23',
     anchor: 'channels',
     title: 'Bluesky, WordPress and Listmonk are open',
+    icons: ['bluesky', 'wordpress', 'listmonk'],
     bodyHtml:
-      'Businesses we work with can now connect their Bluesky account, their own WordPress site or their own Listmonk email server, and Kanosena publishes the posts, articles and email campaigns they approve. WordPress articles and Listmonk emails are ones you write yourself: our weekly drafts don’t include them. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+      'Businesses we work with can now connect their Bluesky account, their own WordPress site or their own Listmonk email server, and Kanosena publishes the posts, articles and email campaigns they approve. WordPress articles and Listmonk emails are ones you write yourself: our weekly drafts don’t include them.',
   },
   {
     date: '12/12/2026',
@@ -236,16 +255,18 @@ export const updates = [
     date: '11/12/2026',
     iso: '2026-12-11',
     title: 'Discord is open',
+    icons: ['discord'],
     bodyHtml:
-      'Businesses we work with can now add the Kanosena bot to their Discord server, and Kanosena publishes the posts they approve to the channel they choose. The bot doesn’t read the messages in your server. As with X and Tumblr, the posts we write each week don’t include Discord yet, so Discord posts are the ones you write or schedule yourself. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+      'Businesses we work with can now add the Kanosena bot to their Discord server, and Kanosena publishes the posts they approve to the channel they choose. The bot doesn’t read the messages in your server. You write Discord posts yourself and schedule them in your calendar.',
   },
   {
     date: '11/12/2026',
     iso: '2026-12-11',
     anchor: 'tumblr',
     title: 'Tumblr is open',
+    icons: ['tumblr'],
     bodyHtml:
-      'Businesses we work with can now connect their Tumblr blog, and Kanosena publishes the posts they approve there. As with X, the posts we write each week don’t include Tumblr yet, so Tumblr posts are the ones you write or schedule yourself. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+      'Businesses we work with can now connect their Tumblr blog, and Kanosena publishes the posts they approve there. You write Tumblr posts yourself and schedule them in your calendar. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr.',
   },
   {
     date: '11/12/2026',
@@ -253,14 +274,15 @@ export const updates = [
     anchor: 'x',
     title: 'X is open',
     bodyHtml:
-      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. The posts we write each week don’t include X yet, so X posts are the ones you write or schedule yourself in your calendar. New accounts can’t connect X. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. You write X posts yourself and schedule them in your calendar. New accounts can’t connect X.',
   },
   {
     date: '10/12/2026',
     iso: '2026-12-10',
     title: 'Facebook and Instagram are open',
+    icons: ['facebook', 'instagram'],
     bodyHtml:
-      'Meta approved Kanosena’s app in its App Review on 09/12/2026, and from today every business we work with can connect its Facebook Page and Instagram professional account. Kanosena publishes the posts you approve and shows you how they did. See <a href="/connected-accounts/">what we do with each account you connect</a>.',
+      'Meta approved Kanosena’s app in its App Review on 09/12/2026, and from today every business we work with can connect its Facebook Page and Instagram professional account. Kanosena publishes the posts you approve and shows you how they did.',
   },
   {
     date: '27/11/2026',

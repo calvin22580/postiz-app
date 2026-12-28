@@ -23,6 +23,7 @@ const fakeContainer = () => {
     }),
     stopped: () => { container.running = false; exit(); },
     signal: vi.fn(),
+    exec: vi.fn(async () => ({ output: async () => ({ stdout: new ArrayBuffer(0), exitCode: 0 }) })),
     destroy: vi.fn(async () => container.stopped()),
     monitor: vi.fn(() => exited),
     setInactivityTimeout: vi.fn(async () => undefined),
@@ -79,6 +80,59 @@ describe('replacing the running container', () => {
     await app.keepAlive();
     expect(container.signal).not.toHaveBeenCalled();
     expect(container.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('replaces it even when its logs can not be read, and asks for them once at a time', async () => {
+    const { app, container } = await running();
+    container.exec.mockClear();
+    container.exec.mockImplementation(() => new Promise(() => undefined));
+    container.images.base = 'image-2';
+    const tick = app.keepAlive();
+    await vi.advanceTimersByTimeAsync(5_000);
+    const other = app.keepAlive();
+    expect(container.signal).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await askedToStop(container);
+    expect(container.exec).toHaveBeenCalledTimes(1);
+    container.stopped();
+    await vi.advanceTimersByTimeAsync(5_000);
+    await Promise.all([tick, other]);
+    await vi.waitFor(() => expect(container.start).toHaveBeenCalledTimes(2));
+  });
+
+  it('reads the logs of an app that does not start', async () => {
+    const { app, container } = await running();
+    container.images.base = 'image-2';
+    const tick = app.keepAlive();
+    await askedToStop(container);
+    container.exec.mockClear();
+    container.broken = true;
+    container.stopped();
+    await tick;
+    await vi.waitFor(() => expect(container.start).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(container.exec).toHaveBeenCalled());
+    container.broken = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+  });
+
+  it('reads them even while a copy from the old container still waits', async () => {
+    const { app, container } = await running();
+    container.exec.mockImplementation(() => new Promise(() => undefined));
+    container.images.base = 'image-2';
+    const tick = app.keepAlive();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await askedToStop(container);
+    container.exec.mockClear();
+    container.broken = true;
+    container.stopped();
+    await tick;
+    await vi.waitFor(() => expect(container.start).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(container.exec).toHaveBeenCalledTimes(1));
+    // The old copy gives up without letting a second one start beside this one.
+    await vi.advanceTimersByTimeAsync(80_000);
+    expect(container.exec).toHaveBeenCalledTimes(1);
+    container.broken = false;
+    await vi.advanceTimersByTimeAsync(5_000);
   });
 
   it('asks it to stop, serves visitors from it until it has, then starts the new one', async () => {

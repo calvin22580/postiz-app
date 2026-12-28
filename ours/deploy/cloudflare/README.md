@@ -44,7 +44,7 @@ Plain settings are in `wrangler.jsonc` under `vars`. Secrets are set on the Work
 
 Every string var and secret on the Worker is passed to the container as an environment variable, so a new app setting only needs `vars` or a new secret. No code change is needed.
 
-The committed settings (`vars` in `wrangler.jsonc`) keep sign-up closed (`DISABLE_REGISTRATION=true`), keep the labelled Sandbox channel on for platform reviews (`SANDBOX_CHANNEL_ENABLED=true`) and use our own Stripe billing (`OURS_BILLING_MODE=stripe`). Which hosted Standard stage they make is printed by the gate (below). AI uses the `ANTHROPIC_API_KEY` stored on the Worker; without it, AI features use their demo fallbacks.
+The committed settings (`vars` in `wrangler.jsonc`) keep sign-up closed (`DISABLE_REGISTRATION=true`), keep the labelled Sandbox channel on for platform reviews (`SANDBOX_CHANNEL_ENABLED=true`) and use our own billing through Autumn with live keys (`OURS_BILLING_MODE=autumn`, `OURS_AUTUMN_ALLOW_LIVE=true`, `OURS_STRIPE_ALLOW_LIVE=true`). Which Autumn stage they make is printed by the gate (below). AI uses the `ANTHROPIC_API_KEY` stored on the Worker; without it, AI features use their demo fallbacks.
 
 ## One-time Temporal Cloud setup
 
@@ -82,7 +82,7 @@ Deploys attach the `app.kanosena.com` and `app.steadylamp.com` custom domains (t
 4. `pnpm run deploy`. If an image layer push times out ("timeout awaiting response headers" or "Container application settings were not fully applied"), run it again: the rebuild is cached.
 5. Wait for the container change-over (up to about 10 minutes, above). The old container keeps answering 200 until then, so look for a sign of the new version (a new route answering 401 rather than 404, or a new column) before calling the release live. The footer's "Source code" link is one: it opens `https://github.com/calvin22580/postiz-app/tree/<commit>`, where `<commit>` is the `git rev-parse HEAD` the deploy ran from.
 6. Check the site: sign in, open the calendar, publish a Sandbox post, upload an image, and look at the first real posts after the release for duplicates or errors.
-7. Check the new container's own logs arrive: in the Cloudflare dashboard, Workers → Containers → `tidepost-app-appcontainer` → Logs shows `backend` and `orchestrator` lines with times after the change-over.
+7. Check the app's own logs arrive: in the Cloudflare dashboard, Workers → `tidepost-app` → Observability shows `schema-push |`, `backend-out |` and `orchestrator-out |` lines with times after the change-over.
 
 <!-- OURS (2026-12-19): one release gate on both deploy paths. -->
 `pnpm run deploy` runs `deploy.sh`. It and the GitHub workflow run the same release gate on the same inputs, before anything is built:
@@ -168,6 +168,7 @@ Billing through Autumn (`OURS_BILLING_MODE=autumn`) has its own four stages. The
 
 - "Autumn and Stripe secrets" means `AUTUMN_SECRET_KEY`, `OURS_AUTUMN_WEBHOOK_SECRET`, `OURS_STRIPE_SECRET_KEY` and `OURS_STRIPE_WEBHOOK_SECRET`, all stored, all on the stage's side. If a deploy sends `AUTUMN_SECRET_KEY` or `OURS_STRIPE_SECRET_KEY`, the prefix must match that side.
 - `OURS_AUTUMN_LOCK_TEST` and `OURS_AUTUMN_LOCK_LIVE` work like the Standard locks above. While one is stored, every deploy must bill through Autumn on that side. A stored Standard lock refuses every Autumn stage.
+- `OURS_BIGGER_PLANS` (what is on sale, `ours/docs/autumn-billing.md`, "Putting them on sale") doesn't change the stage: the gate leaves it alone.
 - `first-five` runs beside `autumn-live-sales` only (`first-five+autumn-live-sales`), with both confirmations. It never runs beside the test side, nor beside `autumn-live`: the free trial starts with a card, so with payments closed nobody who signed up could use it.
 - Refused in every stage, from every source: `OURS_AUTUMN_ORG_ID` and `OURS_SCHEDULER_AUTUMN*` (the sandbox mirror and scheduler tests). `OURS_AUTUMN_ALLOW_LIVE`, `OURS_BILLING_MODE` and the Autumn locks never come from a `WORKER_*` input, the shell or `secrets.required`. `AUTUMN_SECRET_KEY` and `OURS_AUTUMN_WEBHOOK_SECRET` are refused as `vars`.
 - Locally: `AUTUMN_TEST_SALES_CONFIRMED=true pnpm run deploy` or `AUTUMN_LIVE_SALES_CONFIRMED=true pnpm run deploy`. In the workflow: the boxes "Autumn test sales" and "Autumn LIVE sales".
@@ -190,7 +191,7 @@ Limits of the gate:
 - Setting `OURS_DEPLOY_STAGE` by hand on a bare `wrangler deploy` passes the build-command check while skipping the stored-name check. The `vars` and confirmation checks still run. The workflow's trial stages are accepted at build time only when `GITHUB_ACTIONS=true`.
 - On the workflow path, a set `OURS_STRIPE_SECRET_KEY` repository secret replaces the Worker's key on every deploy. Delete that repository secret before deploying a Standard or Autumn stage from the workflow, or keep it holding the key for that stage.
 
-- Logs: `pnpm run logs` for the Worker. Container logs are in the Cloudflare dashboard under Workers → Containers.
+- Logs: `pnpm run logs` for the Worker. The app's own logs are among the Worker's in the Cloudflare dashboard, under Workers → `tidepost-app` → Observability: search for `backend`, `orchestrator` or `frontend` with `-out` or `-error` after it, or `schema-push`. The Worker copies them from the container every minute (`src/app.logs.ts`), because Cloudflare has kept nothing the container prints since it moved to the EU. Not copied: what nginx, Redis and `start.sh` itself print (such as its warning that it found no orchestrator to wait for), pm2's own log of restarts, and the app's last lines before it stops. Lines can hold customers' email addresses, and Cloudflare keeps them for 7 days.
 - Type check after changing `wrangler.jsonc`: `pnpm run types && pnpm run check`
 
 ## Costs (estimate)

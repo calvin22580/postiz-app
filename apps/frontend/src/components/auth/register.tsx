@@ -29,6 +29,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import useCookie from 'react-use-cookie';
 import { useAttribution } from '@gitroom/frontend/components/auth/attribution.component';
 import { OursIfGoogleSignIn, OursIfSocialSignIn } from '@gitroom/frontend/ours/sign-in/sign.in.options'; // OURS (2026-12-12): no Google on our hosted app until it is switched on, no empty "Continue With"
+import { CONNECTION_LOST, unusableAnswer } from '@gitroom/frontend/ours/sign-in/connection.lost'; // OURS (2026-12-24): what to say when the request got no usable answer
 const WalletProvider = dynamic(
   () => import('@gitroom/frontend/components/auth/providers/wallet.provider'),
   {
@@ -136,8 +137,10 @@ export function RegisterAfter({
         ...(pixelsEnabled ? { trackSignup: true } : {}),
       }),
     })
+      .catch(() => null) // OURS (2026-12-24): no answer (offline) is told apart below from a failure after the account was made
       .then(async (response) => {
         setLoading(false);
+        const problem = unusableAnswer(response); if (!response || problem) { form.setError(isAfterProvider ? 'company' : 'email', { message: problem || CONNECTION_LOST }); return; } // OURS (2026-12-24): offline or an answer that isn't the form's (a 503 during a release), under a box that is shown; the fields stay as typed
         if (response.status === 200) {
           fireEvents('register');
           // the server sent the sign-up to the ads platforms
@@ -167,7 +170,7 @@ export function RegisterAfter({
   };
   return (
     <FormProvider {...form}>
-      <form className="flex-1 flex" onSubmit={form.handleSubmit(onSubmit)}>
+      <form method="post" className="flex-1 flex" onSubmit={form.handleSubmit(onSubmit)}>{/* OURS (2026-12-24): the form is sent by POST (QA R36-001) */}
         <div className="flex flex-col flex-1">
           <div>
             <h1 className="text-[40px] font-[500] -tracking-[0.8px] text-start cursor-pointer">

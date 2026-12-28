@@ -196,9 +196,7 @@ export class ConnectorService {
         // OURS (2026-12-23): scheduling is an extra on top of the saving choice.
         choice: c.choice?.replace('-schedule', '') ?? null,
         ...(c.choice && canSchedule(c.choice) ? { schedule: true } : {}),
-        destinationLookups: !!c.choice && c.choice !== 'read' && !!catalogue?.[c.choice]?.some(
-          name => name === 'listDiscordChannels' || name === 'listPinterestBoards'
-        ),
+        destinationLookups: c.destinationLookups,
       })),
       waiting: waiting.map(presentWaiting),
       waitingTotal,

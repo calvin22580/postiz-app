@@ -2,7 +2,7 @@
 // OURS: data for the plan and usage screen (Milestone 7).
 // OURS (2026-12-14): keep each business’s plan and Autumn test credits separate.
 import useSWR from 'swr';
-import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 
 // blogPosts: only sent while blog posts are switched on (B1); photoEdits:
@@ -111,12 +111,27 @@ export const usePlanOverview = (
 export type AutumnPlanStatus =
   | 'setting-up' | 'unavailable' | 'none' | 'trialing' | 'active' | 'past_due' | 'canceling';
 
+// OURS (2026-12-24): a plan that can be chosen. agreement: as in AutumnPlan
+export interface AutumnOffer {
+  id: string;
+  name: string;
+  interval: 'month' | 'year';
+  // what one payment is, in minor units
+  minor: number;
+  channels: number;
+  // the plan has team members and they can be invited
+  teamMembers?: boolean;
+  agreement: AutumnPlan['agreement'];
+}
+
 export interface AutumnPlan {
   organizationId: string;
   mode: 'autumn';
   canManage: boolean;
   testPayments: boolean;
   status: AutumnPlanStatus;
+  // cancelled, so it ends with its period (also when a payment has failed)
+  ending: boolean;
   // false: new plans are switched off for now
   salesOpen: boolean;
   // false: billing couldn't be reached, so this is the last saved copy
@@ -131,14 +146,39 @@ export interface AutumnPlan {
   trialOffer: number | null;
   // false: a trial from before the move, which ends without charging
   trialCharges: boolean;
+  // what must be read before starting, in the server's words (the email that
+  // follows says the same), or null when this person can't start now
+  agreement: { dates: string; key: string[]; full: { heading: string; lines: string[] }[] } | null;
+  // the country chosen before, or where the visitor seems to be (a suggestion)
+  country: string | null;
+  // where Standard can't be started
+  closedCountries: string[];
+  // the last day to cancel for a full refund, while there is one
+  refundUntil: string | null;
+  // OURS (2026-12-24): what would be refunded, in minor units, when it's known
+  refundMinor: number | null;
+  // cancelled for one: it's paid back by this day
+  refundBy: string | null;
   // minor units of currency (an ISO code)
   price: { minor: number; currency: string };
+  // OURS (2026-12-24): the plan they have, or null, and how it is paid for
+  planId: string | null;
+  planName: string | null;
+  interval: 'month' | 'year';
+  // the plan they've asked to move to, and the day they do
+  next: (Omit<AutumnOffer, 'agreement'> & { on: string | null }) | null;
+  // what they can choose from; empty while Standard is the only one on sale
+  offers: AutumnOffer[];
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
   channels: number | null;
   // the payment method Standard would be charged to, sent back with "start"
   paysWith: string | null;
   card: { brand: string; last4: string } | null;
-  invoices: { id: string; date: string; minor: number; currency: string; status: string; url: string | null }[];
+  invoices: {
+    id: string; date: string; minor: number; currency: string; status: string; url: string | null;
+    // given back on a paid one: all of it, or part
+    refund?: { minor: number; full: boolean } | null;
+  }[];
   // Stripe's page to go to next
   redirect?: string;
 }
@@ -151,14 +191,24 @@ const AUTUMN_STATUSES: AutumnPlanStatus[] = [
 export const readAutumnPlan = async (res: Response, orgId: string): Promise<AutumnPlan | null> => {
   const data = await res.json();
   if (data?.mode === 'other') return null;
+  // OURS (2026-12-24): from a server that isn't on this version yet
+  if (data) {
+    data.offers ??= [];
+    data.interval ??= 'month';
+    data.next ??= null;
+    data.planName ??= null;
+    if (data.refundMinor === undefined) data.refundMinor = data.price?.minor;
+  }
   if (data?.mode !== 'autumn' || typeof data.organizationId !== 'string') throw new Error('Invalid plan');
   if (data.organizationId !== orgId) throw new BusinessSwitchedError();
   if (
-    !AUTUMN_STATUSES.includes(data.status) || typeof data.canManage !== 'boolean' ||
+    !AUTUMN_STATUSES.includes(data.status) || typeof data.canManage !== 'boolean' || typeof data.ending !== 'boolean' ||
     typeof data.current !== 'boolean' || typeof data.salesOpen !== 'boolean' ||
     !(data.trialOffer === null || Number.isInteger(data.trialOffer)) || typeof data.trialCharges !== 'boolean' ||
     !(data.paysWith === null || typeof data.paysWith === 'string') || !Number.isFinite(data.price?.minor) ||
-    typeof data.price?.currency !== 'string' || !data.pricing || !Array.isArray(data.invoices)
+    typeof data.price?.currency !== 'string' || !Array.isArray(data.closedCountries) ||
+    !(data.agreement === null || (data.agreement?.dates && data.agreement.key?.length && data.agreement?.full?.length)) || !data.pricing || !Array.isArray(data.invoices) ||
+    !Array.isArray(data.offers) || !['month', 'year'].includes(data.interval)
   ) throw new Error('Invalid plan');
   return data as AutumnPlan;
 };
@@ -181,6 +231,34 @@ export const useAutumnPlan = (
       shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError),
       refreshInterval,
     }
+  );
+};
+
+// OURS (2026-12-24): what moving to another plan means, in the server's words.
+export interface AutumnMove {
+  plan: string;
+  // taken today, in minor units, or null when the move waits for "on"
+  today: number | null;
+  currency: string;
+  on: string | null;
+  lines: string[];
+}
+
+export const useMoveQuote = (orgId: string, plan: string | null) => {
+  const fetch = useFetch();
+  return useSWR<AutumnMove>(
+    plan ? ['ours-plan-move', orgId, plan] : null,
+    async () => {
+      const res = await fetch('/ours/plan/subscription/move/quote', { method: 'POST', body: JSON.stringify({ plan }) });
+      if (!res.ok) throw new Error((await readError(res)) || 'We couldn’t work out what this change costs. Please try again.');
+      const data: AutumnMove = await res.json();
+      if (data?.plan !== plan || !Array.isArray(data.lines) || !(data.today === null || Number.isInteger(data.today))) {
+        throw new Error('We couldn’t work out what this change costs. Please try again.');
+      }
+      return data;
+    },
+    // the price falls as the period goes by, so each look asks again
+    { revalidateOnFocus: false, shouldRetryOnError: false, dedupingInterval: 0, keepPreviousData: false }
   );
 };
 

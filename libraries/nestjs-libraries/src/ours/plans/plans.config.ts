@@ -85,6 +85,8 @@ export interface PlanDefinition {
   // price per month in minor currency units, before VAT (null for the trial)
   monthlyPence: number | null;
   limits: PlanLimits;
+  // OURS (2026-12-24): people can be invited to the team; left out for no
+  teamMembers?: boolean;
 }
 
 export const TRIAL_PLAN_KEY = 'trial';

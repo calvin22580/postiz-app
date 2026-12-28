@@ -1,6 +1,6 @@
 'use client';
 // OURS (2026-12-16): Introduce Calendar and explain what happens at expiry.
-// OURS: two-step self-service 14-day free trial sign-up screen (/auth/trial and
+// OURS: two-step self-service free trial sign-up screen (/auth/trial and
 // /auth when public trials are switched on).
 // Step 1 requests an 8-digit verification code via POST /auth/trial ({ email })
 // without collecting or storing a password or creating an account first.
@@ -103,7 +103,11 @@ const serverSnapshot = () => false;
 // takesCard (2026-12-22): the free trial starts on the plan page, with a card.
 // source (2026-12-22): which page or advert they came from, sent once with the
 // account details and kept nowhere in the browser. Undefined while that is off.
-export function TrialRegistration({ takesCard = false, source }: { takesCard?: boolean; source?: string }) {
+// closedInEurope (2026-12-24): the plan can't be bought there, said before an
+// account is made rather than after.
+export function TrialRegistration({ takesCard = false, closedInEurope = false, source }: {
+  takesCard?: boolean; closedInEurope?: boolean; source?: string;
+}) {
   const fetch = useFetch();
   // OURS (2026-12-14): private refusals stay generic, even for the same 403.
   const { publicTrials } = useVariables();
@@ -491,7 +495,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
       >
         <div className="flex flex-col gap-2.5">
           <span className="inline-flex self-start rounded-full bg-[#FFE15A] px-3 py-1 text-xs font-semibold text-[#121212]">
-            {takesCard ? '14 days free. Cancel any time.' : '14 days free. No card needed.'}
+            {takesCard ? '7 days free. Cancel any time.' : '14 days free. No card needed.'}
           </span>
           <h1
             id="trial-complete-heading"
@@ -686,7 +690,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
               htmlFor="trial-company"
               className="text-sm font-medium text-white"
             >
-              Business name
+              Business name, or your own
             </label>
             <input
               id="trial-company"
@@ -701,7 +705,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
                 setCompany(event.target.value);
                 clearCompleteFieldError('company');
               }}
-              placeholder="Your business name"
+              placeholder="Your business, organisation or own name"
               aria-invalid={completeFieldErrors.company ? 'true' : undefined}
               aria-describedby={
                 completeFieldErrors.company ? 'trial-company-error' : undefined
@@ -768,7 +772,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
               </button>
             </div>
             <p id="trial-password-hint" className="text-xs text-white/65">
-              12 to 64 characters (up to 72 bytes). A short passphrase of a few
+              12 to 64 characters. A short passphrase of a few
               words works well.
             </p>
             {completeFieldErrors.password && (
@@ -784,7 +788,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
           >
             <p>
               {takesCard
-                ? 'Next, you’ll add a card to start your 14-day free trial. You pay nothing during it. We show the price and the date of your first payment before you add your card. If you cancel before that date, you won’t be charged.'
+                ? 'Next, you’ll add a card to start your 7-day free trial. You pay nothing during it. We show the price and the date of your first payment before you add your card. If you cancel before that date, you won’t be charged.'
                 : 'When your trial ends, new scheduling and channel connections pause. We’ll still try to publish scheduled posts, including repeats, unless you cancel them. You won’t be charged automatically.'}
             </p>
             <p>By {takesCard ? 'creating your account' : 'starting your free trial'}, you agree to the terms and privacy policy below.</p>
@@ -834,7 +838,7 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
     >
       <div className="flex flex-col gap-2.5">
         <p className="inline-flex self-start rounded-full bg-[#FFE15A] px-3 py-1 text-xs font-semibold text-[#121212]">
-          {takesCard ? '14 days free. Cancel any time.' : '14 days free. No card needed.'}
+          {takesCard ? '7 days free. Cancel any time.' : '14 days free. No card needed.'}
         </p>
         <h1
           id="trial-signup-heading"
@@ -847,6 +851,16 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
           supported accounts you connect.{' '}
           Request an 8-digit code by email to get started.
         </p>
+        {takesCard && (
+          <p className="text-[15px] leading-[1.55] text-white/80">
+            You’ll need a card to start the trial. You pay nothing today.
+          </p>
+        )}
+        {closedInEurope && (
+          <p data-testid="trial-closed-in-europe" className="text-[15px] leading-[1.55] text-white/80">
+            {brand.name} isn’t available in the EU, Iceland, Liechtenstein or Norway yet.
+          </p>
+        )}
       </div>
 
       <form
@@ -949,6 +963,18 @@ export function TrialRegistration({ takesCard = false, source }: { takesCard?: b
           {busy ? 'Sending code…' : 'Send my code'}
         </button>
       </form>
+
+      {/* OURS (2026-12-24): a page reloaded at the code step comes back here */}
+      {!submitError && (
+        <button
+          type="button"
+          className={clsx(touchLinkClass, 'self-center text-sm')}
+          disabled={!hydrated || busy}
+          onClick={resumeCode}
+        >
+          I already have a code
+        </button>
+      )}
 
       <div className="border-t border-white/10 pt-3 text-center text-sm text-white/80">
         <p className="inline-flex flex-wrap items-center justify-center gap-x-1.5">

@@ -447,6 +447,9 @@ describe('using the forms', () => {
     await vi.waitFor(() => expect(mock.fetch).toHaveBeenCalledTimes(1));
     expect(mock.fetch.mock.calls[0][0]).toBe('/auth/login');
     expect(JSON.parse(mock.fetch.mock.calls[0][1].body)).toEqual({ ...values, providerToken: '', provider: 'LOCAL' });
+    // a success shows no error (second review)
+    expect(document.body.textContent).not.toContain('Something went wrong on our side');
+    expect(document.body.textContent).not.toContain('reach the server');
   });
 
   it('email sign-up works on our hosted app, where there is no Google to press', async () => {
@@ -463,5 +466,32 @@ describe('using the forms', () => {
     await vi.waitFor(() => expect(mock.fetch).toHaveBeenCalledTimes(1));
     expect(mock.fetch.mock.calls[0][0]).toBe('/auth/register');
     expect(JSON.parse(mock.fetch.mock.calls[0][1].body)).toMatchObject({ ...values, provider: 'LOCAL' });
+    expect(document.body.textContent).not.toContain('Something went wrong on our side');
+    expect(document.body.textContent).not.toContain('reach the server');
+  });
+
+  // QA R23-001: offline, the button kept spinning and ignored clicks once the
+  // connection came back
+  // and a 503 while a release starts kept the sign-in spinner going too
+  const failures: [string, () => void, string][] = [
+    ['no answer', () => mock.fetch.mockRejectedValue(new TypeError('Failed to fetch')), 'Check your connection and try again.'],
+    ['a 503 holding page', () => mock.fetch.mockResolvedValue(new Response('<html>Back in a moment</html>', { status: 503 })), 'Please try again in a moment.'],
+  ];
+  it.each(screens.flatMap(([name, screen]) => failures.map(([kind, fail, message]) => [name, kind, screen, fail, message] as const)))('the %s form stops its spinner and says what to do after %s', async (_name, _kind, screen, fail, message) => {
+    fail();
+    act(() => view.render(withVars(screen, signInVars({ FRONTEND_URL: hosted }))));
+    const values: Record<string, string> = { email: 'owner@example.invalid', password: crypto.randomUUID(), company: 'Test business' };
+    await act(async () => {
+      for (const [name, value] of Object.entries(values)) {
+        if (document.querySelector(`input[name="${name}"]`)) type(name, value);
+      }
+    });
+    await act(async () => { document.querySelector('form')!.requestSubmit(); });
+    await vi.waitFor(() => expect(document.body.textContent).toContain(message));
+    expect(document.body.textContent).not.toContain('Failed to fetch');
+    expect(document.body.textContent).not.toContain('Back in a moment');
+    const submit = document.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+    expect(submit.className).not.toContain('pointer-events-none');
+    expect(document.querySelector<HTMLInputElement>('input[name="email"]')!.value).toBe(values.email);
   });
 });
