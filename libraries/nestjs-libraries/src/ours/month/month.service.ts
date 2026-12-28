@@ -390,8 +390,9 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
 
   // Every post they had already said yes to. One we couldn't make or schedule
   // is tried again on the next sweeps, and holds up none of the others. False
-  // while there is one of those, or one that another container still has on its
-  // way to the calendar (cut off, it waits with its yes again: finishCutOff).
+  // while any yes is still kept: one of those, or one that another container
+  // has on its way to the calendar or has just put back (cut off, it waits with
+  // its yes again: finishCutOff).
   private async scheduleAhead(orgId: string, monthId: string) {
     let done = true;
     for (const { id, status } of await this._monthRepository.approvedAhead(orgId, monthId)) {
@@ -406,7 +407,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         this._logger.error(`Could not schedule draft=${id} approved in a trial, org=${orgId}, try ${tries}: ${(e as Error)?.message}`);
       }
     }
-    return done && !(await this._monthRepository.approvedAhead(orgId, monthId)).some((p) => p.status === OursCaptionStatus.APPROVED);
+    return done && !(await this._monthRepository.approvedAhead(orgId, monthId)).length;
   }
 
   // Once the paid plan has started: how many of a month's posts went on the

@@ -1295,8 +1295,9 @@ describe('CaptionService with a hands-off month', () => {
     repo.getDraft.mockResolvedValue(draft({ approvedAhead: yes }));
     expect(await service.scheduleAhead('org-1', 'd1')).toBe(true);
     expect(posts.createPost).toHaveBeenCalledOnce();
-    // changed since, or its channel gone: not scheduled, and the yes is let go
-    for (const over of [{ approvedAhead: { ...yes, version: 'older' } }, { approvedAhead: { ...yes, channelId: 'gone' } }]) {
+    // changed since, its channel gone or its time passed: not scheduled, and the
+    // yes is let go, so no sweep asks for it again
+    for (const over of [{ approvedAhead: { ...yes, version: 'older' } }, { approvedAhead: { ...yes, channelId: 'gone' } }, { approvedAhead: yes, scheduledFor: new Date(Date.now() - 60_000) }]) {
       repo.setApprovedAhead.mockClear();
       repo.getDraft.mockResolvedValue(draft(over));
       expect(await service.scheduleAhead('org-1', 'd1')).toBe(false);

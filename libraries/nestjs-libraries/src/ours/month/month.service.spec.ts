@@ -116,6 +116,13 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
   );
   return { service, bell, autumn, billing, mail, repo, captions, usages, channels, seasonal, plans, memory, photos, learned };
 };
+// posts approved in a trial, each until it is scheduled or its yes is let go of
+const keepsYes = ({ repo, captions }: Pick<ReturnType<typeof makeService>, 'repo' | 'captions'>, ...ids: string[]) => {
+  const kept = new Set(ids);
+  repo.approvedAhead.mockImplementation(async () => [...kept].map((id) => ({ id, status: 'PENDING_APPROVAL' })));
+  captions.scheduleAhead.mockImplementation(async (_org, id) => kept.delete(id));
+  return kept;
+};
 const claimed = { id: 'm1', monthStart: '2027-01-11', timezone: 'Europe/London', startedAt: NOW };
 const FACTS = [{ id: 'services.0', field: 'services' as const, label: 'Services', value: 'Sourdough loaves' }];
 
@@ -309,7 +316,7 @@ describe('starting a month', () => {
     vi.stubEnv('FRONTEND_URL', 'https://app.example');
     const { service, repo, captions, plans, bell, mail } = makeService();
     repo.waitingForPlan.mockResolvedValue([{ id: 'm1', organizationId: 'org-1' }]);
-    repo.approvedAhead.mockResolvedValue([{ id: 'd1' }, { id: 'd2' }]);
+    let kept = keepsYes({ repo, captions }, 'd1', 'd2');
     plans.current.mockResolvedValueOnce({ status: 'trial' });
     await service.sweep();
     expect(captions.scheduleAhead).not.toHaveBeenCalled();
@@ -338,6 +345,7 @@ describe('starting a month', () => {
     plans.current.mockResolvedValueOnce(leaving).mockResolvedValueOnce(leaving);
     bell.inAppNotification.mockClear();
     captions.scheduleAhead.mockClear();
+    kept.add('d1').add('d2');
     await said(0, 3).catch(() => undefined);
     expect(captions.scheduleAhead).toHaveBeenCalledTimes(2);
     expect(bell.inAppNotification).not.toHaveBeenCalled();
@@ -347,8 +355,10 @@ describe('starting a month', () => {
     repo.setWaitsForPlan.mockClear();
     bell.inAppNotification.mockClear();
     captions.scheduleAhead.mockClear();
+    kept = keepsYes({ repo, captions }, 'd1', 'd2');
     captions.scheduleAhead.mockImplementation(async (_org, id, lastTry) => {
       if (id === 'd1' && !lastTry) throw new Error('database down');
+      kept.delete(id);
       return id !== 'd1';
     });
     await service.sweep();
@@ -356,8 +366,8 @@ describe('starting a month', () => {
     expect(repo.setWaitsForPlan).not.toHaveBeenCalled();
     expect(bell.inAppNotification).not.toHaveBeenCalled();
     for (let i = 0; i < 11; i++) await service.sweep();
-    expect(captions.scheduleAhead.mock.lastCall?.slice(1)).toEqual(['d2', false]);
-    expect(captions.scheduleAhead.mock.calls.at(-2)?.slice(1)).toEqual(['d1', true]);
+    expect(captions.scheduleAhead).toHaveBeenCalledTimes(13);
+    expect(captions.scheduleAhead.mock.lastCall?.slice(1)).toEqual(['d1', true]);
     expect(repo.setWaitsForPlan).toHaveBeenCalledOnce();
   });
 
@@ -422,8 +432,16 @@ describe('starting a month', () => {
     await service.sweep();
     expect(repo.setWaitsForPlan).not.toHaveBeenCalled();
     captions.scheduleAhead.mockClear();
-    // put back after a restart, it is scheduled like the others
-    repo.approvedAhead.mockResolvedValue([{ id: 'd1', status: 'PENDING_APPROVAL' }]);
+    // nor when that one put its post back to waiting, yes and all, while the
+    // others were scheduled here
+    repo.approvedAhead.mockResolvedValueOnce([{ id: 'd1', status: 'APPROVED' }, { id: 'd2', status: 'PENDING_APPROVAL' }]);
+    repo.approvedAhead.mockResolvedValueOnce([{ id: 'd1', status: 'PENDING_APPROVAL' }]);
+    await service.sweep();
+    expect(captions.scheduleAhead.mock.calls.map((c) => c[1])).toEqual(['d2']);
+    expect(repo.setWaitsForPlan).not.toHaveBeenCalled();
+    captions.scheduleAhead.mockClear();
+    // it is scheduled like the others on the next sweep, and then the month is done
+    keepsYes({ repo, captions }, 'd1');
     await service.sweep();
     expect(captions.scheduleAhead).toHaveBeenCalledOnce();
     expect(repo.setWaitsForPlan).toHaveBeenCalledOnce();
