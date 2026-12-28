@@ -37,8 +37,17 @@ export interface Row {
   // what only the owner can say of it (ReadPost), and the day it says
   ask: '' | 'ending' | 'post' | 'when';
   says: string;
+  isBeside: boolean;
+  // the list it is from is still to be checked as a whole
+  check: boolean;
+  // the free day and time it had when the owner said they are right, and the
+  // time it came with. Another pace makes them free again
+  kept: { time: string } | null;
   // the owner wants these words again
   again: boolean;
+  // when the calendar already has these words, from another time. "Undo all"
+  // leaves that one there
+  there: string;
   // one key for each channel, sent with every try, so a post is saved once
   saveIds: Map<string, string>;
   // the version last sent to the calendar, and the channels whose answer never
@@ -89,6 +98,7 @@ interface State {
   sheets: string[];
   // what an assistant said around the posts, left out of them
   said: string[];
+  checks: string[];
   // how many rows its filter hides
   hidden: number;
   left: number;
@@ -108,7 +118,7 @@ interface State {
 }
 
 const fresh: State = {
-  orgId: '', step: 'start', pasted: '', rows: [], unused: [], sheets: [], said: [], hidden: 0, left: 0, channels: null, choices: {}, every: 1,
+  orgId: '', step: 'start', pasted: '', rows: [], unused: [], sheets: [], said: [], checks: [], hidden: 0, left: 0, channels: null, choices: {}, every: 1,
   kind: 'schedule', going: [], finished: [], stopped: '', busy: false, gone: 0, lost: 0,
 };
 
@@ -121,9 +131,22 @@ export const changeRow = (key: string, to: Partial<Row> | ((row: Row) => Partial
     rows: s.rows.map((r) => (r.key === key ? { ...r, ...(typeof to === 'function' ? to(r) : to) } : r)),
   }));
 
+// The next free time instead. In a list the owner checks, that is new to them
+export const freeAgain = (): Partial<Row> => ({ date: '', time: '', kept: null, check: !!useManyPostsStore.getState().checks.length });
+
 // "Monday 9am" is when it goes, so it leaves the words, or it isn't
 export const goesAt = (key: string, isWhen: boolean) =>
-  changeRow(key, ({ text, says, aside }) => ({ ask: '', ...(isWhen ? { text: withoutWhen(text, says), ...(withoutWhen(text, says) !== text && { aside: [aside, says].filter(Boolean).join('. ') }) } : { date: '', time: '' }) }));
+  changeRow(key, ({ text, says, isBeside, aside }) => {
+    if (!isWhen) return { ask: '', ...freeAgain() };
+    // said in a column of its own, it isn't in the words
+    const words = isBeside ? text : withoutWhen(text, says);
+    return { ask: '', text: words, aside: words === text ? aside : [aside, says].filter(Boolean).join('. ') };
+  });
+
+// Another pace: the free days the owner said yes to are free again, and
+// checked again
+export const goesEvery = (every: number) =>
+  setManyPosts((s) => ({ every, rows: s.rows.map((r) => (r.kept ? { ...r, ...freeAgain(), time: r.kept.time } : r)) }));
 
 // wherever it is by now: its post can be joined to another while it is sent
 export const changePicture = (key: string, to: Partial<Picture>) =>
@@ -151,7 +174,11 @@ export const rowOf = (post: ReadPost, channels: string[] | null, unknown: string
   aside: post.aside || '',
   ask: post.ask || '',
   says: post.says || '',
+  isBeside: !!post.isBeside,
+  check: !!post.check,
+  kept: null,
   again: false,
+  there: '',
   saveIds: new Map(),
   sent: null,
   doubt: [],

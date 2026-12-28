@@ -35,6 +35,12 @@ export interface ReadPost {
   // the quiz is
   ask?: 'ending' | 'post' | 'when';
   says?: string;
+  // that day stood in a column of its own, not in the words
+  isBeside?: boolean;
+  // its day was worked out from a "Monday" or a "Week 2"
+  isWorkedOut?: boolean;
+  // the list it is from is to be checked as a whole first
+  check?: boolean;
 }
 
 export interface ReadList {
@@ -47,6 +53,8 @@ export interface ReadList {
   said?: string[];
   // how many rows are hidden in the spreadsheet, as a filter does
   hidden?: number;
+  // what the owner has to check before any of it goes out
+  checks?: string[];
 }
 
 // for the owner, as it is
@@ -90,7 +98,8 @@ const readDate = (text: string, monthFirst: boolean, today: string) => {
   // "Monday 4th": the first 4th to come that is a Monday
   const alone = named && /^\s*[a-z]+\.?,?\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?$/i.exec(text.trim());
   if (alone) {
-    const months = [0, 1, 2].map((n) => dayjs(today).startOf('month').add(n, 'month'));
+    // any day falls on the 29th within a few years, when only its shape matters
+    const months = Array.from({ length: today === ANY_YEAR ? 48 : 3 }, (_, n) => n).map((n) => dayjs(today).startOf('month').add(n, 'month'));
     return months.map((m) => day(m.year(), m.month() + 1, Number(alone[1]))).find((d) => d && d >= today && dayjs(d).day() === weekdayOf(named[1])) || null;
   }
   const date = dateOf(text, monthFirst, today);
@@ -214,7 +223,7 @@ const setDates = (days: OnDay[], today: string) => {
     const reached = { at: at.isBefore(tomorrow) ? tomorrow : at, week };
     if (!last.size) start = reached;
     last.set(post.channels, reached);
-    post.date = at.format('YYYY-MM-DD');
+    if (!post.date) Object.assign(post, { date: at.format('YYYY-MM-DD'), isWorkedOut: true });
   }
 };
 // "Week 2 (11–17 January)", "w/c 11 January", "04/01/2027": the day a week
@@ -237,6 +246,18 @@ const weekStart = (text: string, monthFirst: boolean, today: string) => {
     const range = RANGED.exec(words);
     const date = range ? `${range[1]} ${range[2]}${range[3]}` : STARTS.exec(words)?.[0];
     if (date) return readDate(date, monthFirst, today) || undefined;
+  }
+  return undefined;
+};
+
+// "Here’s a week of posts, for the week of 11 January:"
+const OVER = /\b(?:week (?:of|commencing|beginning|starting|from)|w\/c|(?:starting|beginning)(?: on| from)?|from|for(?=\s+\d{1,2}\w{0,2}\s*(?:to|[–—-])))\s+(?:the\s+)?(?=(.{3,40}))/gi;
+const weekOver = (said: string[], monthFirst: boolean, today: string) => {
+  for (const line of said) {
+    for (const [, words] of line.matchAll(OVER)) {
+      const from = weekStart(words.replace(/[\s:.,!)–—-]+$/, ''), monthFirst, today);
+      if (from) return from;
+    }
   }
   return undefined;
 };
@@ -309,8 +330,8 @@ type Field = 'text' | 'picture' | 'when' | 'date' | 'time' | 'channels' | 'link'
 const NAMES: Record<Field, string> = {
   text: 'text post posts caption captions message messages content copy words wording body description posttext postcopy postcontent',
   picture: 'image images imageurl imageurls imagelink photo photos photourl picture pictures media mediaurl mediaurls file filename video videourl',
-  when: 'postingtime datetime dateandtime dateandtimeutc scheduledtime scheduledat scheduledfor scheduled schedule scheduledate scheduleddate when publishtime publishdate publishat posttime postat',
-  date: 'date day postdate postingdate',
+  when: 'postingtime datetime dateandtime dateandtimeutc scheduledtime scheduledat scheduledfor scheduled schedule scheduledate scheduleddate scheduleddatetime scheduleddateandtime scheduledatetime scheduledateandtime timeanddate golive golivedate golivetime when publishtime publishdate publishat posttime postat',
+  date: 'date day weekday dayofweek scheduledday postday postdate postingday postingdate',
   time: 'time hour',
   channels: 'channel channels platform platforms network networks socialnetwork account accounts where profile profiles',
   link: 'link links url website weblink',
@@ -351,7 +372,7 @@ const letterOf = (at: number): string => (at > 25 ? letterOf(Math.floor(at / 26)
 // a few words, not a date or a name
 const isWords = (cell: string) => /\p{L}+\S*\s+\S*\p{L}+\S*\s+\S*\p{L}+/u.test(cell);
 
-export const readTable = (table: string[][], usualMonthFirst: boolean, today: string, above: string[] = []): ReadList => {
+export const readTable = (table: string[][], usualMonthFirst: boolean, today: string, above: string[] = [], around: string[] = []): ReadList => {
   const whole = table.filter((r) => r.some((c) => c.trim()));
   if (!whole.length) return { posts: [], unused: [] };
   // a title over the sheet, before the names of its columns
@@ -359,7 +380,7 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
   const names = whole.slice(0, 6).findIndex(isNames);
   const over = names > 0 && whole.slice(0, names).every((r) => r.filter((c) => c.trim()).length < 3 && !r.some((c) => readWhen(c, usualMonthFirst, today))) ? names : 0;
   const filled = whole.slice(over);
-  const said = whole.slice(0, over).map((r) => r.filter((c) => c.trim()).join(' '));
+  const said = [...around, ...whole.slice(0, over).map((r) => r.filter((c) => c.trim()).join(' '))];
   const named = filled[0].map(fieldOf);
   // the names can come again above each week, and "Post" may only count them
   const rows = filled.filter((r, i) => !i || !named.includes('text') || r.some((c, at) => c.trim() !== (filled[0][at] || '').trim()));
@@ -378,6 +399,13 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
     usualMonthFirst
   );
   const fields = hasNames ? named : guessColumns(rows, monthFirst, today);
+  // "Best time to post": the one other column with a time in most of its cells
+  const others = hasNames && !fields.some((f) => f === 'time' || f === 'when') ? fields.flatMap((f, at) => (f ? [] : [at])) : [];
+  const timed = others.filter((at) => {
+    const filledIn = rows.slice(1).map((r) => (r[at] || '').trim()).filter(Boolean);
+    return filledIn.filter(readTime).length > filledIn.length / 2;
+  });
+  if (timed.length === 1) fields[timed[0]] = 'time';
   // a sheet of only pictures is fine, unless a column we don't know holds words
   const wordy = (at: number) => !/\b(?:alt|notes?|status)\b/i.test(rows[0][at] || '') && rows.slice(1).some((r) => (r[at] || '').trim().length > 30);
   if (hasNames && !fields.includes('text') && (!fields.includes('picture') || fields.some((f, at) => !f && wordy(at)))) {
@@ -387,7 +415,7 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
   // which week each post is in, and whether a day isn't its date's
   const weeks = new Map<ReadPost, number>();
   let isUnsure = false;
-  const weekAt = hasNames ? rows[0].findIndex((name) => /^\s*(?:week(?:\s*(?:no\.?|number|#|commencing|beginning|starting|of))?|w\/c)\s*$/i.test(name)) : -1;
+  const weekAt = hasNames ? rows[0].findIndex((name) => /^\s*(?:(?:week|wk)(?:\s*(?:no\.?|number|#|commencing|beginning|starting|of))?|w\/c)\s*$/i.test(name)) : -1;
   let week = '';
   let before: ReadPost | null = null;
   const posts = (hasNames ? rows.slice(1) : rows).map((row) => {
@@ -452,7 +480,7 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
   // "Week 1" to "Week 4" and no days, one post each: a week apart
   const numbers = posts.map((p) => weeks.get(p)!);
   const isWeekly = posts.length > 1 && numbers.every((n, i) => n && (!i || n > numbers[i - 1])) && posts.every((p) => !p.date && !p.unread) && !days.length;
-  if (isWeekly) posts.forEach((p, i) => (p.date = weeksOn(today, numbers[i] - numbers[0])));
+  if (isWeekly) posts.forEach((p, i) => Object.assign(p, { date: weeksOn(today, numbers[i] - numbers[0]), isWorkedOut: true }));
   const isDay = new Map(days.map((d) => [d.post, d]));
   // a post with a date of its own says how far the list has got
   const inOrder = posts.flatMap((post) => isDay.get(post) || (post.date ? { post, weekday: -1, week: weeks.get(post) } : []));
@@ -460,20 +488,44 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
   if (isWeekly) inOrder.length = 0;
   if (isUnsure) inOrder.filter((d) => !d.post.date).forEach((d) => (d.post.unread = [dayjs(today).day(d.weekday).format('dddd'), d.post.unread].filter(Boolean).join(' ')));
   else {
+    const over = weekOver([...above, ...said], monthFirst, today);
+    if (inOrder[0] && !inOrder[0].from && !inOrder[0].week) inOrder[0].from = over;
     setDates(inOrder, today);
     startSooner(inOrder, posts, [...above, ...table.flat()], today);
   }
+  // a column we don't know may say when, and only the owner knows. So may the
+  // week a post is in
+  let inWeek = '';
+  setDates(posts.flatMap((post, i) => {
+    const row = rows[hasNames ? i + 1 : i];
+    inWeek = row[weekAt]?.trim() || inWeek;
+    if (post.date || post.unread) return [];
+    const read = (cell: string) => readWhen(cell, monthFirst, today);
+    const told = row.find((c, at) => !fields[at] && at !== weekAt && nearDay(c) && !((read(c)?.date || today) < today))?.trim();
+    const from = told ? undefined : weekStart(inWeek, monthFirst, today);
+    const when = from ? { date: from, time: '' } : read(told || '');
+    const day = told && !when ? readWeekday(told) : null;
+    // in a cell of its own it can only be when
+    if (told && !when?.date && !day && told.length < 25) {
+      post.unread = told;
+      return [];
+    }
+    if (when?.date || day) Object.assign(post, { date: when?.date || '', time: (when || day)!.time || post.time, ask: 'when', says: told || inWeek, isBeside: true });
+    return day ? [{ post, weekday: day.weekday }] : [];
+  }), today);
   // no words are left out without a word about it
   posts.forEach((p, i) => {
     if (!p.text && !p.pictures.length) said.push(...rows[hasNames ? i + 1 : i].filter((c) => isWords(c) && !readWhen(c, monthFirst, today)).map(tidy));
   });
-  return {
+  const list = {
     posts: posts.filter((p) => p.text || p.pictures.length).map((p) => settle(p, monthFirst, today)),
     ...(said.length && { said }),
     unused: Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, at) => at)
       .filter((at) => !fields[at] && (at !== weekAt || (!days.length && !isWeekly)) && rows.some((r) => r[at]?.trim()))
       .map((at) => (hasNames && rows[0][at]?.trim()) || letterOf(at)),
   };
+  const besides = rows.flatMap((r) => r.filter((c, at) => !fields[at] && at !== weekAt));
+  return checked(list, [...around, ...whole.flat()].join('\n'), { beside: besides.join('\n'), isSheet: true, timed: timed.length === 1 ? rows[0][timed[0]].trim() : '' });
 };
 
 // ---------------------------------------------------------------- lists
@@ -482,7 +534,7 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
 const HEADING = /^(?:#{1,6}\s+\S|(?:\d{1,3}[.)]\s+)?\*\*[^*]+\*\*:?\s*$)/;
 const DASHES = /^\s*(?:-{3,}|\*{3,}|_{3,}|={3,}|—{2,})\s*$/;
 const NUMBER =
-  /^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:(?:post|day|week|caption)\s*#?\s*(\d{1,3})(?:\*\*)?\s*(?:[.):\-–—]|$)|(\d{1,3})\s*[.)](?=\s))(?:\*\*)?\s*/i;
+  /^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:(?:post|day|week|caption)\s*#?\s*(\d{1,3})(?:\*\*)?\s*(?:[.):\-–—]|(?<=post\s*#?\s*\d{1,3}\s*)(?=\()|$)|(\d{1,3})\s*[.)](?=\s))(?:\*\*)?\s*/i;
 
 // What an assistant or a document leaves around the words
 const tidy = (text: string) => {
@@ -514,7 +566,9 @@ const numberedAt = (lines: string[]) => {
     at.push(i);
   }
   const before = lines.slice(0, at[0] || 0).join('\n').trim();
-  return at.length > 1 && (!before || isOpener(before)) ? at : [];
+  // "No worries, Dave." and then posts with gaps between them
+  const isApart = !/\n|:$/.test(before) && at.every((i) => !lines[i - 1]?.trim());
+  return at.length > 1 && (!before || isOpener(before) || isApart) ? at : [];
 };
 
 // what can come before the words of a line, boxes and "1️⃣" too
@@ -552,6 +606,8 @@ const isSomeDay = (text: string) => {
   if (dates > 1 || days > 1 || /[^\s.,:;@|()*–—-]/.test(rest)) return false;
   return dates ? !(hours && /(?<!\d):\s*\d+\s*(?:[ap]m)?\s*(?:[–—-]|to\b)/i.test(left)) : !!days && !hours;
 };
+// "4th, 9am" too
+const isBareDay = (text: string) => isSomeDay(text) || isSomeDay(text.replace(/\b\d{1,2}(?:st|nd|rd|th)\b/, '4 May'));
 const headOf = (line: string, monthFirst: boolean, today: string) => {
   const bare = line.trim().replace(/^#{1,6}\s*/, '').replace(/^[*•-]\s+/, '').replace(/^\d{1,3}[.)]\s+/, '').replace(/\*\*/g, '').replace(ICONS, '')
     // WhatsApp's own bold
@@ -725,6 +781,10 @@ const TAGS = /^\s*(?:#[\p{L}\p{N}_]+[\s,]*)+$/u;
 const partsOf = (text: string, split: Split) => {
   const parts = pieces(text, split).filter((p) => tidy(p));
   if (split !== 'gaps' && split !== 'lines') return parts;
+  // each post's day under its words, all the way down. It may be the day of
+  // the quiz, so it stays for the owner to say
+  const isUnder = parts.length > 3 && parts.length % 2 === 0 && parts.every((p, i) => (isBareDay(tidy(p)) || !!anyHead(p)?.date && !anyHead(p)?.words) === (i % 2 === 1));
+  if (isUnder) return parts.flatMap((p, i) => (i % 2 ? [] : [`${p.trimEnd()}\n${tidy(parts[i + 1])}`]));
   // "Hashtags: #hove" or "#hove" in a paragraph of its own belongs to the post above
   return parts.reduce<string[]>((all, p) => {
     if (all.length && (TAGS.test(p) || (split === 'gaps' && isTheirs(labelOf(p.split('\n')[0]))))) all[all.length - 1] += `\n\n${p}`;
@@ -785,6 +845,7 @@ const OPENING = new RegExp(
 );
 const isOpening = (line: string) =>
   OPENING.test(line) && !OWNERS.test(line) && !/\b(?:we|our|us)\b/i.test(line) && (/\bfor (?:you|your)\b/i.test(line) || /(?::|\p{Extended_Pictographic}\uFE0F?)$/u.test(line));
+const GREETS = /^(?:of course|sure|certainly|absolutely|great|got it|no problem|no worries|happy to help|perfect|thanks?)\b[^\n]{0,60}$/i;
 const ASKING = '(?:would|do) you (?:like|want|need)|want me to|shall i|let me know|feel free to|happy to|i(?:(?:’|\')ll| can| could|(?:’|\')d be happy to)|(?:just )?(?:tell|send|give) me|if you\\b.*\\bi(?:(?:’|\')ll| can| could)';
 const ABOUT = 'posts?|captions?|versions?|hashtags?|(?:photo|image|picture) ideas?|(?:next|another|following)\\b.*\\b(?:weeks?|month)|tone|images?|content|changes|different|adjust|tweak|edit|customi[sz]e|personali[sz]e|tailor|swap|replace|copy|rewrite|shorter|longer|calendar|schedule|expand|which ones|(?:make|turn) (?:these|them)|write';
 // on its own, with none of an assistant's marks on the list
@@ -808,6 +869,8 @@ const isTips = (p: string) => TIPS.test(p.split('\n')[0]) && (/^\W*(?:why|next s
 
 // Words that can only be the business's: how to find it, a price, its tags
 const isOwn = (p: string) => TAGS.test(p) || OWNERS.test(p) || /\b0\d[\d\s]{7,}\d\b|https?:|www\.|(?:^|\s)@\w|\w\.(?:co\.uk|com|uk|org|net)\b/i.test(p);
+const I_WROTE = /^happy to help\b|^these are (?:ready|short|friendly|all)\b|\bi(?:(?:’|')ve)? (?:(?:kept|made) (?:them|these|it|each)|(?:wrote|written) (?:them|these|some|a|two|three|four|five|six|seven|\d+|your))\b/i;
+const OFFERS = /^(?:want me to|shall i|(?:would|do) you (?:like|want) (?:me to|a|an|some|another|more)\b.*\b(?:posts?|captions?|versions?|set|week|month)\b|if you (?:tell|give|send) me\b|i can also\b|these are ready\b|happy to\b)/i;
 const CHATTY = /\b(?:posts?|posting|captions?|hashtags?|these|style|tone|characters|anything else|anything you|want me|shall i|like me|i(?:(?:’|')(?:ve|ll|d)| can| could| kept))\b|\b(?:this|that) helps\b|^(?:let me know|feel free|remember to|need any|shall i|sorry|thanks|cheers|next steps?|bonus)\b/i;
 
 // The parts of a post's words, and whether its last one may be an assistant's
@@ -820,6 +883,8 @@ export const lastOf = (text: string) => partsIn(text).pop()!;
 // "Monday 9am: Soup" loses its day, "Friday night is curry night" doesn't
 export const withoutWhen = (text: string, when: string) => {
   const at = text.indexOf(when);
+  // it was in a column of its own
+  if (at < 0) return text;
   const [before, after] = [text.slice(0, at), text.slice(at + when.length)];
   if (/^every\b/i.test(when)) return text;
   // "Monday Madness" and "SUNDAY ROAST" are names
@@ -828,14 +893,17 @@ export const withoutWhen = (text: string, when: string) => {
   return /^[\s)*_]*$/.test(after) ? before.replace(/[\s(|*_–—-]+$/, '') : text;
 };
 export const withoutLast = (text: string) => text.slice(0, text.lastIndexOf(lastOf(text))).trim();
-export const mayEndOver = (text: string) => partsIn(text).length > 1 && !isOwn(lastOf(text));
+export const mayEndOver = (text: string) => partsIn(text).length > 1 && !TAGS.test(lastOf(text));
 // a whole list of days in one, under words that aren't
 const isList = (p: ReadPost) => p.text.includes('\n') && p.text.split('\n').every((l) => anyHead(l)?.date || anyHead(l)?.unread || isOnDay(anyHead(l), l));
-const askAbout = (posts: ReadPost[], theirs: boolean, split: Split) => {
+const askAbout = (posts: ReadPost[], split: Split, theirs: boolean, isTopped: boolean) => {
   const [first, last] = [posts[0], posts[posts.length - 1]];
   if (posts.length < 2) return;
   const opens = isOpener(first.text) || (split === 'gaps' && /:$/.test(first.text) && !first.text.includes('\n'));
-  if (opens && !first.ask) first.ask = 'post';
+  // "No worries, Dave. I kept them short." over the posts, or over "1."
+  const isGap = split === 'gaps' || split === 'lines' || split === 'dashes';
+  const isTalk = isTopped || (isGap && ((I_WROTE.test(first.text) && !isOwn(first.text)) || (!first.text.includes('\n') && OPENING.test(first.text)) || (!NUMBER.test(first.text) && posts.length > 2 && posts.slice(1).every((p) => NUMBER.test(p.text)))));
+  if ((opens || isTalk) && !first.ask) first.ask = 'post';
   const isEmail = posts.some((p) => /^(?:from|sent|subject|to):/im.test(p.text) && PRIVATE.test(p.text));
   // "Option 1: ..." over "Option 2: ..."
   const isChoice = (p: ReadPost) => p.text.split('\n').filter((l) => /^\W*(?:option|version)\s*(?:\d|[a-c]\b)/i.test(l)).length > 1;
@@ -847,17 +915,25 @@ const askAbout = (posts: ReadPost[], theirs: boolean, split: Split) => {
   const saysWhen = (p: ReadPost) => !!(p.date || p.unread) && !(p.ask === 'when' && withoutWhen(p.text, p.says!) === p.text);
   if (posts.filter(saysWhen).length >= Math.max(2, posts.length / 2)) posts.filter((p) => !p.ask && !p.time && !p.date && !p.unread).forEach((p) => (p.ask = 'post'));
   if (last.ask) return;
-  const isChatty = CHATTY.test(lastOf(last.text));
-  // a paragraph or a line of its own at the end of a list can be a post of its own
-  if (split === 'gaps' || split === 'lines' || split === 'dashes') {
-    if (isChatty && !isOwn(last.text) && (theirs || opens || /\b(?:posts?|captions?|hashtags?)\b/i.test(last.text) || /^(?:want me|shall i|need any)\b.*\?/i.test(last.text))) last.ask = 'post';
+  const end = lastOf(last.text);
+  const isParted = !TAGS.test(end) && partsIn(last.text).length > 1;
+  // an assistant's last words can hold a price or a phone number too, so they
+  // are always asked about: nothing in them proves they are the business's
+  if (theirs || isTalk || isOpener(first.text)) {
+    if (isGap && !(split === 'dashes' && isParted)) last.ask = 'post';
+    else if (isParted && (/\n[ \t]*\n/.test(last.text) || CHATTY.test(end) || posts.slice(0, -1).every((p) => !p.text.includes('\n')))) last.ask = 'ending';
     return;
   }
-  // a line right under the others only when it sounds like one
-  if (!mayEndOver(last.text) || !(isChatty || ((theirs || opens || split === 'days') && /\n[ \t]*\n/.test(last.text)))) return;
-  // its other posts end the same way
+  const isChatty = OFFERS.test(end) || (CHATTY.test(end) && !isOwn(end));
+  // a paragraph or a line of its own at the end of a list can be a post of its own
+  if (isGap) {
+    if (OFFERS.test(last.text) || (isChatty && !isOwn(last.text) && (opens || /\b(?:posts?|captions?|hashtags?)\b/i.test(last.text) || /^need any\b.*\?/i.test(last.text)))) last.ask = 'post';
+    return;
+  }
+  // a line right under the others only when it sounds like one, or when its
+  // other posts end another way
   const like = (p: ReadPost) => partsIn(p.text).length === partsIn(last.text).length && !TAGS.test(lastOf(p.text));
-  if (isChatty || !posts.slice(0, -1).every(like)) last.ask = 'ending';
+  if (isParted && (isChatty || ((opens || split === 'days') && /\n[ \t]*\n/.test(last.text) && !isOwn(end) && !posts.slice(0, -1).every(like)))) last.ask = 'ending';
 };
 
 // A day that is still in the words: "Quiz night (Mon 4 Jan, 9am)", "4/1 9am New
@@ -866,7 +942,7 @@ const askAbout = (posts: ReadPost[], theirs: boolean, split: Split) => {
 // "1/2 price", "5/5", "24/7": a date only beside one that must be
 const NOT_ONE = /^(?:24\/7|(\d+)\/\1|1\/2|[1-3]\/[34]|\d\/5|\d+\/10)$/;
 // "Post for Monday 4 January at 9am:", "Every Monday 9am"
-const LEADS = /^[\W_]*(?:(?:(?:please )?(?:post(?:ing)?|schedule|send|publish)(?: this| it)?|goes out|to go out|scheduled|go(?:es)? live)(?: date| day| time)?(?: for| on)?:? |(?:for|on|every|each|from|by) )?/i;
+const LEADS = /^[\W_]*(?:(?:(?:please )?(?:post(?:ing)?|schedule|send|publish)(?: this| it)?|goes out|to go out|scheduled|go(?:es)? live)(?: date| day| time)?(?: for| on)?:? |(?:date|day|when)\s*:\s*|(?:for|on|every|each|from|by) )?/i;
 const ENDS = new RegExp(`(?:\\d(?:st|nd|rd|th|\\s*[ap]\\.?m\\.?|\\s*hrs?)?|\\d\\d?h\\d*|ish|day|dya|ady|mon|tues?|weds?|thurs?|thu|fri|sat|sun|morning|afternoon|evening|night|lunchtime|noon|midday|tomorrow|today|tonight|${SAID_MONTH})$`, 'i');
 // the longest start of a line that says when, and what comes after it
 const whenAtStart = (line: string, among = false) => {
@@ -892,9 +968,9 @@ const innerDay = (line: string) => {
 // "Saturday 9 January, 10am - 4pm" is when the fair is
 const OPEN = /\d\s*(?:[ap]m)?\s*(?:[–—-]|to\b|(?:un)?till?\b)\s*\d{1,2}(?:[:.]\d\d)?\s*(?:[ap]m)?$/i;
 // "New year sale - Mon 4 Jan 9am", never "Monday - Friday"
-const AT_END = new RegExp(`(?<!\\d|${DAY_NAME})\\s+[|–—-]\\s+([^|–—]{3,40})$`, 'i');
+const AT_END = new RegExp(`(?<!(?:^|[^£\\d])\\d{1,2}|\\d[ap]m|:\\d\\d|${DAY_NAME})\\s+[|–—-]\\s+([^|–—]{3,40})$`, 'i');
 // the 4th of what
-const NO_MONTH = /^\W*(?:the\s+)?(\d{1,2}(?:st|nd|rd|th))\s*[:–—-]/i;
+const NO_MONTH = /^\W*(?:the\s+)?(\d{1,2}(?:st|nd|rd|th))\s*(?:$|[:,–—-])/i;
 const sayDay = (post: ReadPost, among: boolean, monthFirst: boolean, today: string) => {
   if (post.ask || post.unread) return;
   const lines = post.text.split('\n');
@@ -928,9 +1004,127 @@ const sayDay = (post: ReadPost, among: boolean, monthFirst: boolean, today: stri
   return day?.weekday;
 };
 
+// The days a post's words hold anywhere, to point out beside the one it goes
+// out on: "Join us on Thursday", "ends 31 January", "Mother's Day". Not "every
+// Friday", "Mondays", "Monday to Friday", "9/10" or "our 10th year"
+const FULL_DAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day';
+const USUAL = new RegExp(`\\b(?:every|each|all|most)\\s+(?:other\\s+)?${DAY_NAME}\\b(?:\\s*(?:,|&|\\band\\b|\\bor\\b)\\s*${DAY_NAME}\\b)*|\\b${FULL_DAY}s\\b|\\b${DAY_NAME}\\s+(?:mornings|lunchtimes|afternoons|evenings|nights)\\b|\\b${DAY_NAME}\\s*(?:[–—-]|\\bto\\b|\\b(?:un)?till?\\b|\\bthrough\\b)\\s*${DAY_NAME}\\b`, 'gi');
+const OCCASION = `(?:valentine(?:’|')?s?(?:\\s+day)?|(?:mother|father)(?:’|')?s(?:’|')?\\s+day|pancake\\s+day|easter|halloween|bonfire\\s+night|christmas(?:\\s+(?:eve|day))?|boxing\\s+day|new\\s+year(?:’|')?s?\\s+(?:eve|day)|happy\\s+new\\s+year|burns\\s+night|bank\\s+holiday|st\\.?\\s+(?:patrick|george|david|andrew)(?:’|')?s?\\s+day|(?:world|national|international)\\s+(?:[\\w’']+\\s+){1,3}day)`;
+const ON = '(?:on|by|until|till|before|from|this|next|closed|open|see you)';
+const DAY_WORDS = [
+  ...[
+    `(?:${DAY_NAME},?\\s+)?(?:\\d{4}-\\d{1,2}-\\d{1,2}|\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}|\\d{1,2}${ORDINAL}(?:\\s+(?:of\\s+)?|-)${SAID_MONTH}|${MONTH}\\.?\\s+(?:the\\s+)?\\d{1,2}${ORDINAL}\\b(?![:%]))`,
+    `${DAY_NAME}\\s+(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\b(?![:.]?\\d|\\s*[ap]\\.?m)`,
+    `(?:${FULL_DAY}|tues?|weds|thur?s?|fri|tomorrow|(?:this|next)\\s+weekend|next\\s+week)\\b`,
+    // "this Sat from 10", "on the 14th for soup"
+    `(?<=\\b${ON}\\s{1,3})(?:mon|tue|wed|thur?|fri|sat|sun)\\b`,
+    `(?<=\\b(?:on|by|until|till|before|from)\\s{1,3}(?:the\\s{1,3})?)\\d{1,2}(?:st|nd|rd|th)\\b`,
+    // "ends 31.01", never half past five in the evening
+    `(?:0[1-9]|1[3-9]|2\\d|3[01])\\.(?:0[1-9]|1[0-2])\\b(?!\\.?\\d|%|\\s*[ap]\\.?m)`,
+    `${OCCASION}\\b`,
+  ].map((words) => new RegExp(`(?<![\\p{L}\\d£.,/])${words}`, 'giu')),
+  // "January" over the words
+  new RegExp(`(?<=(?:^|\\n)[^\\p{L}\\d\\n]{0,20})${MONTH}(?:\\s+20\\d\\d)?(?=\\s*(?:[:–—-]|\\n|$))`, 'giu'),
+  /(?<![\p{L}\d])(?:Mon|Tue|Wed|Thur?|Fri|Sat|Sun)\b(?=\.?\s*(?:\d|[&+/:,;)|–—-]|\n|$)|\s+(?:from|at|night|morning|afternoon|evening|and)\b)/gu,
+  /(?<![\d/.£])(?!24\/7\b)(?!(\d+)\/\1\b)(?!(?:1\/2|[1-3]\/[34]|\d\/5|(?:\d|10)\/10)\b)(?:0?[1-9]|[12]\d|3[01])\/(?:0?[1-9]|1[0-2])\b(?![\d/])/g,
+  /(?<![\p{L}\d£.])(?:[12]?\d|3[01])(?:st|nd|rd|th)\b(?!\s+(?!(?:at|and|from|of|or|to|until)\b)\p{Ll})/gu,
+];
+const daysIn = (text: string) => {
+  const left = text.replace(USUAL, (usual) => ' '.repeat(usual.length));
+  const found = DAY_WORDS.flatMap((words) => [...left.matchAll(words)].map((m) => ({ at: m.index!, said: m[0].trim() })));
+  // the longest of those at one place, and "you may 2 or 3 times" is no 2 May
+  return found.filter(({ at, said }) => !/^may\b/.test(said) && !found.some((f) => f.said.length > said.length && f.at <= at && f.at + f.said.length >= at + said.length))
+    .sort((a, b) => a.at - b.at).map(({ said }) => said);
+};
+// The first of them, or the first that isn't the day a post goes out on
+export const mentionsDay = (text: string, date = '', monthFirst = false) =>
+  daysIn(text).find((said) => {
+    if (!date) return true;
+    // "the 29th" says no month
+    if (/^\d+\p{L}+$/u.test(said)) return parseInt(said, 10) !== dayjs(date).date();
+    return /\d/.test(said) ? readWhen(said, monthFirst, date)?.date !== date : !namesDay(said) || weekdayOf(said) !== dayjs(date).day();
+  }) || '';
+// a cell of a sheet can say it in fewer words: "fri", "sat am", "the 9th please"
+const nearDay = (cell: string) =>
+  !!mentionsDay(cell) || (cell.length < 25 && new RegExp(`\\b(?:${DAY_NAME}|today|tonight|weekend|\\d{1,2}(?:st|nd|rd|th))\\b`, 'i').test(cell));
+
 // Not for customers: "Hi Karen, here’s the posts", "Note to self: ask Dad",
 // "[28/12/2026, 08:16:10] Jo: ", an email’s first lines
 const PRIVATE = new RegExp(`^\\W*(?:to ?do\\s*(?::|$)|(?:(?:hi|hey|hello)\\b[^\\n]{0,20}\\s)?(?:please )?(?:can|could) (?:you|u) (?:please )?(?:put|post|schedule) (?:this|these|them|those)\\b|let me know what you think\\b|(?:cheers|ta)\\s*\\n|(?:cheers|ta)\\W*$|(?:kind|best|warm|many) (?:regards|wishes)\\s*,?\\s*\\n|(?:sent from|get) outlook\\b|\\d{1,2}:\\d\\d(?: ?[ap]m)?, \\d{1,2}\\/\\d{1,2}\\/\\d{4}\\]|notes? (?:to self|for you)\\b|nb\\b|n\\.b\\.|note:|draft\\s*[-:–(]|don(?:’|')t post\\b|let me know if you need (?:any )?(?:more )?(?:photos|pictures|pics|images|changes)\\b|(?:hi|hiya|hey|hello|dear|morning)\\b[^\\n]*\\b(?:posts|post (?:these|this|them)|these are|for the page|attached|below)\\b|sent from my\\b|(?:hi|hiya|hey|hello|dear)\\s+\\w+\\W*$|(?:many |kind |best |warm )?(?:thanks|regards|wishes)\\b\\W*(?:\\w+\\W*){0,2}$|(?:from|sent|subject|to|cc):|\\d{1,2}\\/\\d{1,2}\\/\\d{4}, \\d|(?:[a-z]+ ){0,3}posts$|${MONTH}(?:\\s+20\\d\\d)?\\W*$)`, 'i');
+
+// ------------------------------------------------------- the whole list
+
+// We can't know every way to say when, or every line that isn't for a post. So
+// a list goes out unasked only when each post has a date of its own, or nothing
+// in it says any day or time, and when it holds nothing but posts. Otherwise
+// the owner checks what we made of it, once for the whole list. These would
+// rather see too much than too little.
+const DAY_SIGNS = [
+  new RegExp(`\\b(?:${FULL_DAY}s?|tues?|weds|thur?s?|fri|(?:on|by|this|next|from|until|till) (?:mon|wed|sat|sun)|jan(?:uary)?|feb(?:ruary)?|april|june|july|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b`, 'gi'),
+  /\b(?:Mon|MON|Wed|WED|Sat|SAT|Sun|SUN|Mar(?:ch)?|MAR(?:CH)?|Apr|APR|May|MAY|Jun|JUN|Jul|JUL)\b/g,
+  /\b\d{1,2}(?:st|nd|rd|th)\b|\b(?:on|by|from|until|till|before|after) the \d{1,2}\b/gi,
+  /(?<![\d/.£$€])(?!24\/7\b)(?!(\d+)\/\1\b)(?!(?:1\/2|[1-3]\/[34]|\d\/5|(?:\d|10)\/10)\b)(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{1,2}\.\d{1,2}\.\d{2,4})(?![\d/%]|\s*(?:years?|yrs?|months?|mins?|minutes|hours|hrs|people|kg|g|ml|mm|cm|m|miles|percent)\b)/g,
+  /(?<![\d.:£$€])\d{1,2}[:.][0-5]\d(?![\d%]|\s*(?:kg|g|ml|mm|cm|m|miles|stars?)\b)|\b\d{1,2}\s*(?:[ap]\.?m\b|o(?:’|')?clock)|\b(?:noon|midday|midnight)\b/gi,
+  /(?:^|\n)\W{0,4}(?:(?:early |mid[ -]?|late )?(?:morning|lunch(?:time)?|afternoon|evening|night)|am|pm|today)\b(?=\s*(?:[:|–—-]|\n|$))/gi,
+  /\b(?:tomorrow|tonight|weekends?|fortnight(?:ly)?|weekly|daily|(?:next|last|first|second|third|\d+(?:st|nd|rd|th)|every|each|one|a|per|other) week|week (?:\d+|of|commencing|beginning|starting|ending|after|one|two|three|four)|weekly|w\/c|wk ?\d+|day \d+)\b/gi,
+  new RegExp(`\\b(?:${OCCASION}|new year|christmas|xmas|black friday|ramadan|eid|diwali|hanukkah|lent|advent)\\b`, 'gi'),
+  /\b[A-Z][\w’']+ Day\b/g,
+  // "4.1 New soup"
+  /(?:^|\n)\s*\d{1,2}\.\d{1,2}(?=\s+\p{L})/gu,
+];
+// in the order they come, and "Monday 14 March" as one
+const daySigns = (text: string) => {
+  const spans: [number, number][] = [];
+  DAY_SIGNS.flatMap((sign) => Array.from(text.matchAll(sign), (m) => [m.index! + m[0].search(/[\p{L}\d]/u), m.index! + m[0].length]))
+    .sort((a, b) => a[0] - b[0])
+    .forEach(([from, to]) => {
+      const last = spans[spans.length - 1];
+      if (last && (from < last[1] || /^,?[ \t]{1,3}(?:\d{1,2}[ \t]{1,3})?(?:of[ \t])?$/.test(text.slice(last[1], from)))) last[1] = Math.max(last[1], to);
+      else spans.push([from - (/\b\d{1,2}[ \t]$/.exec(text.slice(Math.max(0, from - 4), from))?.[0].length || 0), to]);
+    });
+  return spans.map(([from, to]) => text.slice(from, to));
+};
+
+// what an assistant, an email or a note to a colleague says, and what is left
+// of a list, on a line of a post
+const TALK_SIGNS = [
+  /\b(?:posts?|captions?|drafts?|versions?|options?|hashtags?|chat ?gpt|gemini|copilot|claude|tone|tweak|adapt(?:ed)?|wording|reworded?|characters|words?\)|copy|paste|schedule|approved?|(?:let|give|send|tell|want|ask) me|(?:would|do) you (?:like|want|need)|if you(?:(?:’|')?d| would) like|if you (?:want|need) (?:me|any|more)|feel free|happy to|i can|i could|i(?:’|')ve|i have|i left|i kept|(?:content|posting|social media) (?:plan|calendar|ideas)|shout|regards|speak soon|sent from|notes?|nb|to ?do|tb[ac]|reminder to|images?|visuals?|graphics?|carousel|reels?|photo (?:of|idea|from)|picture of|use the (?:photo|picture)|hook|cta|why (?:it|this) works|goal|theme|check important|any of these|these (?:will|should|would|work|are)|swap|don(?:’|')?t forget to add|your (?:own|business|audience|followers|page|brand|logo|booking link|café|cafe|shop|salon|pub|restaurant|team))\b|^\W*ask (?!us|for|about)/iu,
+  /^\W*(?:hi|hiya|hey|hello|dear|morning|good morning|afternoon|thanks|many thanks|cheers|best|tip|here (?:is|are)|here(?:’|')s|sure|of course|certainly|absolutely|great)\b[^.!?]{0,40}[,:.!]*$/i,
+  /^\s*(?:\d\uFE0F?\u20E3|[-*•·▪◦–—]|\d{1,3}[.)]|#{1,6}|>)\s|\||\*\*|^\s*[[(].*[\])]\s*$|:\s*$/,
+];
+const isOdd = (line: string) => {
+  const words = line.match(/[\p{L}\d]+(?:[’'.@/-][\p{L}\d]+)*/gu) || [];
+  if (/^\s*[#@]/.test(line) && !/\s#+\s|^#+\s/.test(line)) return false;
+  return !words.length ? !/\p{Extended_Pictographic}/u.test(line) : (words.length < 3 && !/[.!?)…]\W*$/.test(line)) || TALK_SIGNS.some((sign) => sign.test(line));
+};
+
+// in the cell for the words: "tbc", "Rest day", "???"
+const NO_POST = /^[^\p{L}\n]+$|^\W*(?:\p{L}+|(?:rest|no|day|not|nothing|leave|to be|bank|ask) .{0,20})\W*$/iu;
+const quoted = (said: string[]) => {
+  const some = [...new Set(said.map((s) => ([...s].length > 60 ? `${[...s].slice(0, 60).join('').trim()}…` : s)))];
+  const shown = some.slice(0, 3).map((s) => `“${s}”`);
+  return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
+};
+// A post on a date of its own says when by itself, unless lines of it do too
+const hasOwnDay = (post: ReadPost) =>
+  (!!post.date && !post.isWorkedOut && post.text.split('\n').filter((l) => DAY_SIGNS.some((sign) => l.search(sign) === 0)).length < 2) || !!post.unread || post.ask === 'when';
+
+const checked = (list: ReadList, whole: string, { beside = '', timed = '', isTheirs = false, isSheet = false } = {}): ReadList => {
+  const days = daySigns(list.posts.every(hasOwnDay) ? beside : whole);
+  const asked = (p: ReadPost) => p.ask === 'post' || p.ask === 'ending';
+  const odd = list.posts.filter((p) => !asked(p)).flatMap((p) =>
+    isSheet ? (PRIVATE.test(p.text) || NO_POST.test(p.text) ? [p.text] : []) : p.text.split('\n').filter((l) => l.trim() && isOdd(l))
+  );
+  const checks = [
+    days.length && `Your list mentions ${quoted(days)}. Check the day and time of each post.`,
+    !days.length && list.posts.some((p) => p.isWorkedOut) && 'We worked out some of the days. Check the day and time of each post.',
+    timed && `We took the time of each post from “${timed}”.`,
+    odd.length && `${quoted(odd.map(tidy))} may not be for posting. Check the words of each post.`,
+    !odd.length && (isTheirs || !!list.said?.length) && 'Some of this list wasn’t for posting. Check the words of each post.',
+    list.unused.some((name) => !/^(?:tags?|labels?|id|no\.?|number|ref)$/i.test(name.trim())) && 'Check that no post needs what we didn’t use of your spreadsheet.',
+  ].flatMap((c) => c || []);
+  return checks.length && list.posts.length ? { ...list, posts: list.posts.map((p) => ({ ...p, check: true })), checks } : list;
+};
 
 // Whether an assistant wrote this list. Only then does anything but the split
 // change the words: an owner's own go as they were typed.
@@ -941,15 +1135,23 @@ const isAssistants = (text: string) =>
   (['time', 'words'] as Label[]).every((label) => labelsIn(text).filter((l) => l.label === label).length > 1) ||
   (/^(?:time|when)$/.test(labelOf(text.trim().split('\n')[0])?.label || '') && labelsIn(text).filter((l) => l.label === 'words').length === 1);
 
-const withoutTalk = (pasted: string) => {
+// a page copied whole: "You said: ... ChatGPT said: ..."
+const SPEAKS = /^(?:you|chatgpt|claude|gemini|copilot|assistant) said:?\s*$/i;
+const withoutTalk = (whole: string) => {
+  const lines = whole.replace(/\r\n?/g, '\n').split('\n');
+  const spoke = lines.map((l) => SPEAKS.test(l.trim())).lastIndexOf(true) + 1;
+  const pasted = spoke ? lines.slice(spoke).join('\n') : whole;
   const parts = pasted.replace(/\r\n?/g, '\n').trim().split(/\n[ \t]*\n+/);
-  const said: string[] = [];
-  const opens = parts.length > 1 && parts[0].length < 400 && !parts[0].includes('\n') && isOpening(tidy(parts[0]));
-  const theirs = opens || isAssistants(pasted);
+  const said: string[] = spoke ? [tidy(lines.slice(0, spoke).join('\n'))] : [];
+  // "Of course!" on a line or in a paragraph of its own before it
+  const linesOf = (p: string) => tidy(p).split('\n').filter((l) => l.trim());
+  const opening = parts.findIndex((p) => !linesOf(p).every((l) => GREETS.test(l)));
+  const opens = opening >= 0 && opening < parts.length - 1 && parts[opening].length < 400 && isOpening(linesOf(parts[opening]).pop() || '') && linesOf(parts[opening]).slice(0, -1).every((l) => GREETS.test(l));
+  const theirs = opens || !!spoke || isAssistants(pasted);
   const top = (p: string) => p.split('\n').find((l) => l.trim() && !isWeek(l) && !DASHES.test(l)) || '';
   // a day or a number over each post
   const starts = parts.map((p) => !!anyHead(top(p)) || NUMBER.test(top(p)));
-  const [first, last] = theirs && starts.filter(Boolean).length > 1 ? [starts.indexOf(true), starts.lastIndexOf(true)] : [opens ? 1 : 0, 0];
+  const [first, last] = theirs && starts.filter(Boolean).length > 1 ? [starts.indexOf(true), starts.lastIndexOf(true)] : [opens ? opening + 1 : 0, 0];
   let end = parts.length;
   const tips = parts.findIndex((p, i) => theirs && i > last && i > 0 && isTips(p) && !parts.slice(i).some(isOwn));
   if (tips > 0) end = tips;
@@ -960,10 +1162,10 @@ const withoutTalk = (pasted: string) => {
   const isLast = (p: string) => DASHES.test(p) || CLOSING.test(tidy(p)) || (theirs && !isOwn(p) && POSTS.test(p) && AFTERWARDS.test(tidy(p).replace(/\n/g, ' ')));
   while (end > Math.max(first, last) + 1 && isLast(parts[end - 1].replace(/^\s*-{3,}\s*\n/, ''))) end--;
   // the heading of the first week stays with it
-  const opening = parts.slice(0, first);
-  const kept = opening.filter((p) => isWeek(p.trim()));
-  said.push(...[...opening.filter((p) => !kept.includes(p)), ...parts.slice(end)].flatMap((p) => tidy(p.split('\n').filter((l) => !DASHES.test(l) && !/^\s*```/.test(l)).join('\n')) || []));
-  return { text: said.length ? [...kept, ...parts.slice(first, end)].join('\n\n') : pasted, said, theirs };
+  const above = parts.slice(0, first);
+  const kept = above.filter((p) => isWeek(p.trim()));
+  said.push(...[...above.filter((p) => !kept.includes(p)), ...parts.slice(end)].flatMap((p) => tidy(p.split('\n').filter((l) => !DASHES.test(l) && !/^\s*```/.test(l)).join('\n')) || []));
+  return { text: said.length ? [...kept, ...parts.slice(first, end)].join('\n\n') : pasted, said, theirs, opens, spoke: spoke > 0 };
 };
 
 const IDEA = /^\W*[📸📷🖼🎥]\uFE0F?\W*(?:a |an )?(?:photo|picture|image|video|graphic)s? (?:of|showing|with)\b/iu;
@@ -997,6 +1199,9 @@ const readTheirs = (piece: string, byDay: boolean, monthFirst: boolean, today: s
       const [, about, when] = AFTER_IT.exec(words)!;
       aside.push(about);
       if (!read(when)) post.unread = when;
+    } else if (labelOf(words)?.label === 'when' || labelOf(words)?.label === 'time') {
+      // "(Best time: 5pm)" beside the day
+      if (!read(labelOf(words)!.value)) post.unread = labelOf(words)!.value;
     } else if (!read(words)) {
       const [, first, more] = /^(.{3,30}?)\s+[–—-]\s+(.+)$/.exec(words) || [];
       if (first && read(first)) aside.push(more);
@@ -1019,7 +1224,7 @@ const readTheirs = (piece: string, byDay: boolean, monthFirst: boolean, today: s
   for (let i = 0; i < lines.length; i++) {
     const found = labelOf(lines[i]);
     // these say something of the post itself unless its words have a label too
-    const isOwn = found?.label === 'about' || found?.label === 'time' ? !labelled && kept.some((l) => l.trim()) : found?.label === 'platform';
+    const isOwn = (found?.label === 'about' && !/^why\b/i.test(found.name)) || found?.label === 'time' ? !labelled && kept.some((l) => l.trim()) : found?.label === 'platform';
     if (!found || isOwn || (found.label === 'words' && !labelled)) {
       kept.push(lines[i]);
       continue;
@@ -1201,6 +1406,7 @@ export const readPieces = (pasted: string, split: Split, usualMonthFirst: boolea
   // after a day that can't be right, nobody can say which Wednesday comes next
   if (byDay && allHeads.some((h) => h?.unread && h.weekday < 0)) onDays.filter((r) => !r.post.date).forEach((r) => (r.post.unread = dayjs(today).day(r.weekday).format('dddd')));
   else if (dated) {
+    if (onDays[0] && !onDays[0].from && !heading) onDays[0].from = weekOver(talk.said, monthFirst, today);
     setDates(onDays, today);
     startSooner(onDays, read.map((r) => r.post), pasted.split('\n'), today);
   }
@@ -1208,7 +1414,7 @@ export const readPieces = (pasted: string, split: Split, usualMonthFirst: boolea
   if (split === 'numbers' && read.every((r) => !r.post.date && !r.post.unread)) {
     const lines = text.split('\n');
     const at = numberedAt(lines);
-    if (at.every((i) => /^\W*week\b/i.test(lines[i]))) read.slice(-at.length).forEach(({ post }, i) => (post.date = weeksOn(today, i)));
+    if (at.every((i) => /^\W*week\b/i.test(lines[i]))) read.slice(-at.length).forEach(({ post }, i) => Object.assign(post, { date: weeksOn(today, i), isWorkedOut: true }));
   }
   // the day is when it goes out, as a date is
   if (!theirs && byDay && read.every((r) => isOnItsDay(r.post))) {
@@ -1243,8 +1449,13 @@ export const readPieces = (pasted: string, split: Split, usualMonthFirst: boolea
     const weekday = sayDay(post, among, monthFirst, today);
     return weekday === undefined ? [] : [{ post, weekday }];
   }), today);
-  if (!whole) askAbout(answer, theirs, split);
-  return { posts: answer, unused: [], said: whole ? [] : talk.said };
+  // where words beside the posts are nothing but a day, the others may have one too
+  const alone = answer.find((p) => isBareDay(p.text));
+  if (alone && !whole) answer.filter((p) => !p.date && !p.unread && !p.ask).forEach((p) => (p.unread = alone.text));
+  // words over "1." that no list starts with, or an assistant's first ones
+  const isTopped = (split === 'numbers' && numberedAt(text.split('\n'))[0] > 0) || (talk.spoke && !talk.opens && split === 'gaps');
+  if (!whole) askAbout(answer, split, theirs || talk.opens, isTopped);
+  return checked({ posts: answer, unused: [], said: whole ? [] : talk.said }, pasted, { isTheirs: !whole && (theirs || talk.opens || talk.spoke) });
 };
 
 // Cells copied from a spreadsheet arrive with tabs between them, a table from
@@ -1274,8 +1485,7 @@ export const readCells = (text: string, monthFirst: boolean, today: string): Rea
   if (!table && isSeparated(text)) return readSeparated(text, monthFirst, today);
   if (!table) return readTable(cells(text.replace(/\r\n?/g, '\n'), '\t'), monthFirst, today);
   const around = text.split(/\r?\n/).filter((l) => !/^\s*\|.*\|\s*$/.test(l) && !DASHES.test(l)).join('\n').split(/\n[ \t]*\n+/).map(tidy).filter(Boolean);
-  const read = readTable(table, monthFirst, today, text.slice(0, text.indexOf('|')).split('\n'));
-  return { ...read, said: [...around, ...(read.said || [])] };
+  return readTable(table, monthFirst, today, text.slice(0, text.indexOf('|')).split('\n'), around);
 };
 
 export const readSeparated = (text: string, monthFirst: boolean, today: string) => {

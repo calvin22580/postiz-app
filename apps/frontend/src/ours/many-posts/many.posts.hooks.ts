@@ -324,6 +324,27 @@ const PATIENCE = 45_000;
 const onTheWay = new Set<string[]>();
 const isOnTheWay = (saveId: string) => [...onTheWay].some((ids) => ids.includes(saveId));
 
+// The same list can be on its way from another tab of this browser. Looking for
+// a post and saving it is for one tab at a time. One that keeps it for longer
+// than any save can take is asleep.
+const oneTabAtATime = async <T>(orgId: string, work: () => Promise<T>): Promise<T> => {
+  if (!navigator.locks) return work();
+  const wait = new AbortController();
+  const timer = setTimeout(() => wait.abort(), (TRIES + 2) * PATIENCE);
+  let began = false;
+  const begin = () => {
+    began = true;
+    clearTimeout(timer);
+    return work();
+  };
+  try {
+    return await navigator.locks.request(`ours-many-posts:${orgId}`, { signal: wait.signal }, begin);
+  } catch (e) {
+    if (began) throw e;
+    return begin();
+  }
+};
+
 // Saves the posts one after another, first to last. A post the calendar turns
 // down waits with its reason, and the rest go on. When none can go on (the
 // plan is used up, signed out, no connection) it stops there and says so, and
@@ -396,19 +417,22 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
         const error = await settle(row.key);
         if (error) return { stop: error };
         // still on its way: only the very same post can be sent beside it
-        const { sent, doubt } = rowNow(row.key)!;
+        const now = rowNow(row.key);
+        if (!now) return {};
+        const { sent, doubt } = now;
         const isSame = sent!.text === row.text && sent!.date === goes.date && sent!.as === kind && sent!.pictures.join() === picturesOf(row).join();
         if (doubt.length && !isSame) return { stop: NO_ANSWER };
       }
       const missing = () => {
-        const saved = savedOn(rowNow(row.key)!);
-        return goes.channels.filter((id) => !saved.includes(id));
+        const now = rowNow(row.key);
+        return now ? goes.channels.filter((id) => !savedOn(now).includes(id)) : [];
       };
       let left = missing();
       changeRow(row.key, { sent: { to: goes.channels, text: row.text, pictures: picturesOf(row), date: goes.date, as: kind } });
       let said = '';
       for (let tries = 0; left.length && tries < TRIES; tries++) {
         if (tries) await new Promise((r) => setTimeout(r, tries * 1500));
+        if (!rowNow(row.key)) return {};
         const data: Save = {
           type: kind,
           shortLink: false,
@@ -478,39 +502,39 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
     [channels, fetch, settle, settled]
   );
 
-  // The calendar may have some of these by now: the same list, finished in
-  // another tab or by someone else. They wait for the owner. Answers what went
-  // wrong, or nothing.
-  const leaveOut = useCallback(async () => {
-    const error = await settleAll();
-    if (error) return error;
-    const { going, finished, rows, choices } = useManyPostsStore.getState();
-    const todo = going.flatMap((goes) => {
-      const row = rows.find((r) => r.key === goes.key);
-      if (!row || finished.includes(goes.key) || row.again || !row.text.trim()) return [];
-      const channels = goes.channels.filter((id) => !savedOn(row).includes(id) && !row.doubt.includes(id));
-      return channels.length ? [{ row, channels }] : [];
-    });
-    while (todo.length) {
-      const few = nextFew(todo, (t) => t.row.text);
-      const answer = await ask<{ posts: Checked[] }>('/check', { posts: few.map((t) => asChecked(t.row, t.channels)), choices });
-      if (useManyPostsStore.getState().going !== going) return '';
-      if ('error' in answer) return answer.error;
-      few.forEach(({ row }, i) => {
-        const { already } = answer.data.posts[i];
-        if (!already) return;
-        changeRow(row.key, { problem: alreadyThere(already) });
-        setManyPosts((s) => ({ finished: [...s.finished, row.key] }));
-      });
+  // Just before its save: the calendar may have this post by now, from the same
+  // list in another tab or from someone else. Then it waits for the owner.
+  // Answers what went wrong, or whether it is there.
+  const isThere = useCallback(async ({ key, channels: goes }: Goes, choices: Record<string, string>): Promise<{ error: string } | { there: boolean }> => {
+    const look = async () => {
+      const row = rowNow(key);
+      // another business, or a new list
+      if (!row) return { data: { already: '', left: [] as string[] } };
+      const left = goes.filter((id) => !savedOn(row).includes(id) && !row.doubt.includes(id));
+      if (row.again || !left.length) return { data: { already: '', left } };
+      const answer = await ask<{ posts: Checked[] }>('/check', { posts: [asChecked(row, left)], choices });
+      return 'error' in answer ? answer : { data: { already: answer.data.posts[0].already || '', left } };
+    };
+    let answer = await look();
+    // an earlier try that ended after all is this very post
+    const sent = 'data' in answer && answer.data.already ? answer.data.left.filter((id) => rowNow(key)?.sent && rowNow(key)!.saveIds.has(id)) : [];
+    if (sent.length) {
+      changeRow(key, (r) => ({ doubt: [...new Set([...r.doubt, ...sent])] }));
+      const error = await settle(key);
+      if (error) return { error };
+      answer = await look();
     }
-    return '';
-  }, [ask, settleAll]);
+    if ('error' in answer) return { error: answer.error };
+    const { already } = answer.data;
+    if (already) changeRow(key, (r) => ({ there: already, problem: alreadyThere(already, r.text) }));
+    return { there: !!already };
+  }, [ask, settle]);
 
   const run = useCallback(async () => {
     const { orgId, going, kind, choices, busy } = useManyPostsStore.getState();
     if (busy) return;
     setManyPosts({ step: 'saving', stopped: '' });
-    const error = await leaveOut();
+    const error = await settleAll();
     if (useManyPostsStore.getState().going !== going) return;
     if (error) {
       setManyPosts({ stopped: error });
@@ -522,8 +546,15 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
       const row = now.rows.find((r) => r.key === goes.key);
       // another business, or a new list
       if (now.orgId !== orgId || now.going !== going || !row) return;
-      changeRow(row.key, { problem: '' });
-      const { stop, problem } = await save(row, goes, kind, choices);
+      changeRow(row.key, { problem: '', there: '' });
+      const { stop, problem } = await oneTabAtATime(orgId, async (): ReturnType<typeof save> => {
+        // another business, or a new list, by now
+        if (useManyPostsStore.getState().going !== going) return {};
+        const found = await isThere(goes, choices);
+        if ('error' in found) return { stop: found.error };
+        if (found.there || useManyPostsStore.getState().going !== going) return {};
+        return save(rowNow(row.key)!, goes, kind, choices);
+      });
       if (useManyPostsStore.getState().going !== going) return;
       if (stop) {
         setManyPosts({ stopped: stop });
@@ -535,7 +566,7 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
     // whatever can be found out now needn't be asked of the owner
     await settleAll();
     setManyPosts({ step: 'done' });
-  }, [leaveOut, save, settleAll]);
+  }, [isThere, save, settleAll]);
 
   const stopHere = useCallback(async () => {
     await alone(settleAll);

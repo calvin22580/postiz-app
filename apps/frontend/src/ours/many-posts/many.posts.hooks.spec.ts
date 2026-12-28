@@ -89,6 +89,91 @@ describe('saving a list', () => {
     expect(now().rows.map((r) => r.problem)).toEqual(['', 'These words are already in your calendar for 05/01/2027.', '']);
   });
 
+  it('looks again just before each save, as another tab may be at the same list', async () => {
+    const going = list(['A', 'B']);
+    server.next['/posts'] = [() => {
+      server.posts.push({ id: 'a', channel: 'fb', saveId: now().rows[0].saveIds.get('fb')!, text: 'A' }, { id: 'x', channel: 'fb', saveId: 'other', text: 'B' });
+      return json([{ postId: 'a', integration: 'fb' }]);
+    }];
+    const { start, undo } = saving();
+    await act(() => start('schedule', going));
+    expect(server.posts.map((p) => p.text)).toEqual(['A', 'B']);
+    // the other one isn’t this list’s to take back, and the page says so
+    await act(() => undo());
+    expect(server.posts.map((p) => p.text)).toEqual(['B']);
+    expect(now().rows.map((r) => r.there)).toEqual(['', '2027-01-05T09:00:00.000Z']);
+  });
+
+  it('lets one tab at a time look and save', async () => {
+    const waiting: (() => void)[] = [];
+    let held = false;
+    const request = vi.fn(async (_: string, __: object, work: () => Promise<unknown>) => {
+      while (held) await new Promise<void>((next) => waiting.push(next));
+      held = true;
+      try {
+        return await work();
+      } finally {
+        held = false;
+        waiting.shift()?.();
+      }
+    });
+    Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true });
+    try {
+      const going = list(['A', 'B']);
+      held = true;
+      const { start } = saving();
+      const run = act(() => start('schedule', going));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(server.asked).toEqual([]);
+      // the other tab saved the first one, and lets go
+      server.posts.push({ id: 'x', channel: 'fb', saveId: 'other', text: 'A' });
+      held = false;
+      waiting.shift()?.();
+      await run;
+      expect(server.posts.map((p) => p.text)).toEqual(['A', 'B']);
+      expect(request).toHaveBeenCalledTimes(2);
+    } finally {
+      Reflect.deleteProperty(navigator, 'locks');
+    }
+  });
+
+  it('takes a save that ended late for its own, not for somebody else’s', async () => {
+    const going = list(['A']);
+    // refused as far as we know, and yet it lands
+    server.next['/posts'] = [() => json({ message: 'Bad' }, 400)];
+    const { start, carryOn, undo } = saving();
+    await act(() => start('schedule', going));
+    server.posts.push({ id: 'a', channel: 'fb', saveId: now().rows[0].saveIds.get('fb')!, text: 'A' });
+    setManyPosts({ finished: [] });
+    await act(() => carryOn());
+    expect(now().rows[0]).toMatchObject({ there: '', problem: '' });
+    await act(() => undo());
+    expect(server.posts).toEqual([]);
+  });
+
+  it('is a repeat on a channel that has its words already, and never one we lost', async () => {
+    const going = list(['A']);
+    server.next['/posts'] = [() => json({ message: 'Bad' }, 400)];
+    const { start, carryOn } = saving();
+    await act(() => start('schedule', going));
+    // sent to one channel, and now for one more
+    setManyPosts((s) => ({ finished: [], going: s.going.map((g) => ({ ...g, channels: ['fb', 'ig'] })) }));
+    server.posts.push({ id: 'x', channel: 'ig', saveId: 'other', text: 'A' });
+    await act(() => carryOn());
+    expect(now().rows[0]).toMatchObject({ there: '2027-01-05T09:00:00.000Z', doubt: [] });
+  });
+
+  it('stops without a word when the list is gone by its turn', async () => {
+    const going = list(['A', 'B']);
+    server.next['/posts'] = [() => {
+      startAfresh();
+      return json([]);
+    }];
+    const { start } = saving();
+    await act(() => start('schedule', going).catch((e) => expect(e).toBeUndefined()));
+    expect(server.posts).toEqual([]);
+  });
+
   it('sends words again when the owner said so', async () => {
     const going = list(['A']);
     setManyPosts((s) => ({ rows: s.rows.map((r) => ({ ...r, again: true })) }));

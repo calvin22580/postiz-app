@@ -11,7 +11,7 @@ import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { ManyPostsChannel, usePictures } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
 import { channelName, Looked, saysDay, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
 import { lastOf, mayEndOver, withoutLast } from '@gitroom/frontend/ours/many-posts/many.posts.read';
-import { changeRow, goesAt, isOut, newPicture, Picture, Row, savedOn, setManyPosts } from '@gitroom/frontend/ours/many-posts/many.posts.store';
+import { changeRow, freeAgain, goesAt, isOut, newPicture, Picture, Row, savedOn, setManyPosts } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
 import { MAX_POST_CHARACTERS, MAX_POST_PICTURES } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
@@ -145,7 +145,7 @@ const Edit: FC<{ looked: Looked; channels: ManyPostsChannel[] }> = ({ looked, ch
   const local = date ? newDayjs(`${date}Z`) : null;
   const change = (to: Partial<Row>) => changeRow(row.key, { problem: '', ...to });
   // choosing when it goes answers what was asked about that
-  const answered: Partial<Row> = { unread: '', ask: row.ask === 'when' ? '' : row.ask };
+  const answered: Partial<Row> = { unread: '', ask: row.ask === 'when' ? '' : row.ask, kept: null };
   const shown = { date: row.date || local?.format('YYYY-MM-DD') || '', time: row.time || local?.format('HH:mm') || '' };
   return (
     <div className="flex flex-col gap-[16px] border-t border-newBorder pt-[14px]" data-testid="many-posts-edit">
@@ -155,7 +155,7 @@ const Edit: FC<{ looked: Looked; channels: ManyPostsChannel[] }> = ({ looked, ch
         className={clsx(field, 'w-full resize-y py-[10px] leading-[1.5]')}
         maxLength={MAX_POST_CHARACTERS}
         value={row.text}
-        onChange={(e) => change({ text: e.target.value, ask: '' })}
+        onChange={(e) => change({ text: e.target.value, ask: row.ask === 'when' ? row.ask : '' })}
         data-testid="many-posts-words"
       />
       <Pictures row={row} />
@@ -179,7 +179,7 @@ const Edit: FC<{ looked: Looked; channels: ManyPostsChannel[] }> = ({ looked, ch
           data-testid="many-posts-time"
         />
         {(row.date || row.time || row.unread) && (
-          <button type="button" className={textLink} onClick={() => change({ date: '', time: '', ...answered })}>
+          <button type="button" className={textLink} onClick={() => change({ ...answered, ...freeAgain() })}>
             Use the next free time
           </button>
         )}
@@ -229,7 +229,14 @@ export const PostCard: FC<{ looked: Looked; number: number; channels: ManyPostsC
         .filter((r) => r.key !== row.key)
         .map((r) =>
           r.key === above!.key
-            ? { ...r, text: [r.text, row.text].filter(Boolean).join('\n\n'), pictures: [...r.pictures, ...row.pictures], ask: row.ask === 'ending' ? row.ask : '' }
+            ? {
+                ...r,
+                text: [r.text, row.text].filter(Boolean).join('\n\n'),
+                pictures: [...r.pictures, ...row.pictures],
+                // a day in its words that nobody has answered for
+                check: r.check || row.check || row.ask === 'when',
+                ask: r.ask === 'when' ? r.ask : row.ask === 'ending' ? row.ask : '',
+              }
             : r
         ),
     }));

@@ -180,6 +180,13 @@ describe('looking through', () => {
     expect(posts.map((p) => p.already)).toEqual(['2027-01-09T09:00:00.000Z', null, null, null]);
   });
 
+  it('spots a picture without words that already goes out', async () => {
+    const { service } = setUp({ words: [{ integrationId: 'fb', content: '<p></p>', image: '[{"id":"a","path":"p"}]', publishDate: new Date('2027-01-09T09:00:00Z') }] });
+    const photo = (id: string) => row({ text: '', image: [{ id, path: 'p' }] });
+    const { posts } = await service.check('org', { posts: [photo('a'), photo('b'), { ...photo('a'), text: 'New van' }] }, MONDAY);
+    expect(posts.map((p) => p.already)).toEqual(['2027-01-09T09:00:00.000Z', null, null]);
+  });
+
   it('says what is wrong in plain words, channel by channel', async () => {
     const problem = async (validation: object, over: object = {}, identifier = 'instagram', choices?: Record<string, string>) => {
       const { service } = setUp({ list: [channel({ providerIdentifier: identifier })], validation });
@@ -266,6 +273,19 @@ describe('undo', () => {
     expect(posts.deletePost.mock.calls).toEqual([['org', 'ga'], ['org', 'ge'], ['org', 'gf'], ['org', 'gh'], ['org', 'gi']]);
     expect(repository.root).toHaveBeenCalledWith('org', 'not-ours');
     expect(repository.keepSent).toHaveBeenCalledWith('org', 'i', 'gi');
+  });
+
+  it('stops a post the owner made repeat, though it went out before', async () => {
+    const { service, repository, posts } = setUp();
+    repository.root.mockImplementation(async (_, id) => ({ id, group: `g${id}`, state: 'PUBLISHED', deletedAt: null, intervalInDays: id === 'weekly' ? 7 : null }));
+    posts.deletePost.mockImplementation((async () => ({ id: 'weekly' })) as never);
+    expect(await service.undo('org', ['once', 'weekly'])).toEqual({ organizationId: 'org', gone: ['once', 'weekly'], left: [] });
+    expect(posts.deletePost.mock.calls).toEqual([['org', 'gweekly']]);
+    // refused while one of them is on its way: it is there still, for another try
+    posts.deletePost.mockRejectedValue(new HttpException({ postSending: true }, 409));
+    expect(await service.undo('org', ['weekly'])).toEqual({ organizationId: 'org', gone: [], left: ['weekly'] });
+    // it wouldn't be put back as the record of what went out
+    expect(repository.keepSent).not.toHaveBeenCalled();
   });
 
   it('says what became of a save whose answer was lost', async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ManyPostsChannel } from './many.posts.hooks';
-import { isMonthFirst, look, photosFor, placesFor, placesOf, repeatsOf, when } from './many.posts.look';
-import { changePicture, goesAt, newPicture, Row, rowOf, setManyPosts, useManyPostsStore } from './many.posts.store';
+import { isMonthFirst, isOwnTwin, isRight, isToCheck, look, photosFor, placesFor, placesOf, repeatsOf, when } from './many.posts.look';
+import { changePicture, goesAt, goesEvery, newPicture, Row, rowOf, setManyPosts, useManyPostsStore } from './many.posts.store';
 
 vi.mock('@gitroom/frontend/components/layout/set.timezone', async () => {
   const dayjs = (await import('dayjs')).default;
@@ -76,6 +76,12 @@ describe('repeats', () => {
     expect([...of(rows)]).toEqual([[rows[1].key, 'The same words as post 1.']]);
     expect(of([rows[0], { ...rows[1], again: true }]).size).toBe(0);
   });
+  it('knows a picture without words again', () => {
+    const photo = (id: string, state: 'ready' | 'sending' = 'ready') => row('', { pictures: [{ ...newPicture('van.jpg', state), media: state === 'ready' ? { id, path: 'p' } : null }] });
+    const rows = [photo('a'), photo('b'), photo('a'), photo('a', 'sending')];
+    expect([...of(rows)]).toEqual([[rows[2].key, 'The same pictures as post 1.']]);
+    expect([...of([rows[1]], '2099-01-05T09:00:00.000Z').values()]).toEqual(['This is already in your calendar for 05/01/2099.']);
+  });
   it('says when the words went out, or will', () => {
     const r = row('Hello');
     expect(of([r], '2026-01-05T10:00:00.000Z').get(r.key)).toBe('These words already went out on 05/01/2026.');
@@ -113,17 +119,59 @@ describe('what needs the owner', () => {
     };
     expect(answered(true)).toEqual(['', 'Quiz', '2027-01-04', '19:00', 'Monday 7pm']);
     expect(answered(false)).toEqual(['', 'Monday 7pm: Quiz', '', '', '']);
+    // said in a column of its own, so the words stay whole
+    const night = row('Quiz night on Friday', { ask: 'when', says: 'Friday', isBeside: true, date: '2027-01-01' });
+    setManyPosts({ rows: [night] });
+    goesAt(night.key, true);
+    expect(useManyPostsStore.getState().rows[0]).toMatchObject({ ask: '', text: 'Quiz night on Friday', date: '2027-01-01', aside: '' });
   });
   it('points out words that start with another day than the post goes out', () => {
-    const note = (text: string) => looked(row(text, { channels: ['fb'] }), { timeOf: () => '2027-01-06T09:00:00' }).note;
+    const note = (text: string) => looked(row(text, { channels: ['fb'], date: '2027-01-06' }), { timeOf: () => '2027-01-06T09:00:00' }).note;
     expect(note('Tuesday 5pm: Buns are out')).toBe('It starts with “Tuesday”, and goes out on a Wednesday.');
     for (const text of ['Wednesday: Pie', 'Monday to Friday we open at 8', 'Mondays are for cake', 'Every Monday: 2 for 1', 'Pie on Monday']) expect(note(text)).toBe('');
+  });
+  it('points out a day in the words of a post that takes a free one', () => {
+    const at = { timeOf: () => '2027-01-06T09:00:00' };
+    const note = (more: Partial<Row>, text = 'We’re back from Monday 4 January.') => looked(row(text, { channels: ['fb'], ...more }), at).note;
+    expect(note({})).toBe('It mentions “Monday 4 January”, and goes out on Wednesday 6 January.');
+    expect(note({}, 'Pie on Friday. The fair is on 6 January')).toContain('“Friday”');
+    expect([note({}, 'Pie on Wednesday 6 January'), note({ date: '2027-01-06' })]).toEqual(['', '']);
+    const beside = { channels: ['fb'], ask: 'when' as const, says: '04/01/2027', isBeside: true };
+    expect(looked(row('Soup', beside), at).problems).toEqual(['Your list says “04/01/2027”. Is that when it goes out?']);
+  });
+  it('waits until its list is checked, and then keeps the day it was shown with', () => {
+    const at = { timeOf: (r: Row) => `${r.date || '2027-07-06'}T09:00:00` };
+    const rows = [row('Pie', { channels: ['fb'], check: true }), row('Soup', { channels: ['fb'], check: true, date: '2027-01-05' }), row('Cake', { channels: ['fb'], check: true, ask: 'when', says: 'Monday', isBeside: true })];
+    const seen = rows.map((r) => looked(r, at));
+    expect(seen.map((l) => l.ready)).toEqual([false, false, false]);
+    setManyPosts({ rows });
+    isRight(seen);
+    const now = () => useManyPostsStore.getState().rows.map((r) => [r.check, r.date, r.time]);
+    expect(now()).toEqual([[false, '2027-07-06', '10:00'], [false, '2027-01-05', '09:00'], [false, '', '']]);
+    expect(looked(useManyPostsStore.getState().rows[0], at).ready).toBe(true);
+    // another pace gives it another day, so that is checked again
+    setManyPosts({ checks: ['Your list mentions “Monday”.'] });
+    goesEvery(7);
+    expect(now()).toEqual([[true, '', ''], [false, '2027-01-05', '09:00'], [false, '', '']]);
+    // and so is a free time it takes after that
+    goesAt(rows[2].key, false);
+    expect(now()[2]).toEqual([true, '', '']);
+    // with no day shown yet there is nothing to say yes to
+    const unseen = useManyPostsStore.getState().rows.map((r) => looked(r, { timeOf: () => undefined }));
+    expect(unseen.map(isToCheck)).toEqual([false, false, false]);
+    isRight(unseen);
+    expect(now()[0][0]).toBe(true);
   });
   it('leaves out what was taken from the list, and what the calendar has', () => {
     const sent = { to: ['fb', 'ig'], text: 'Hello', pictures: [], date: soon, as: 'schedule' as const };
     const partly = row('Hello', { sent, went: [{ ...sent, saved: ['fb'], posts: ['p'], lost: 0 }] });
     expect(placesFor(partly, ['fb'], channels)).toEqual(['ig']);
     expect(placesFor({ ...partly, dropped: true }, ['fb'], channels)).toEqual([]);
+  });
+  it('knows words the calendar has from this very list', () => {
+    const sent = { to: ['fb'], text: 'Pie', pictures: [], date: soon, as: 'schedule' as const };
+    const first = row('Pie', { sent, went: [{ ...sent, saved: ['fb'], posts: ['p'], lost: 0 }] });
+    expect([isOwnTwin(row('pie '), [first]), isOwnTwin(row('Soup'), [first])]).toEqual([true, false]);
   });
   it('is never ready before its answers are in', () => {
     expect(looked(row('Hello'), { checkOf: () => undefined })).toMatchObject({ waiting: true, ready: false });

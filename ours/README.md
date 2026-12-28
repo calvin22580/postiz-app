@@ -1698,7 +1698,19 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   the owner chooses between the two.
 - **When.** A post keeps its own date. The others take the calendar's next free
   times from tomorrow, by the same rule as "next free time" there: a post a day
-  unless the owner chooses every free time, every other day or a week.
+  unless the owner chooses every free time, every other day or a week. The card
+  of such a post says so when its words mention another day ("We're back on
+  Monday 4 January").
+- **One question for the whole list.** People write days and times in more
+  ways than we can learn, so we don't guess. A list goes out unasked only when
+  every post has a full date of its own, or nothing in it says a day, a date
+  or a time, and when it holds nothing but posts and every column was used
+  (one for tags or numbers doesn't count). In every other case the screen asks
+  once, "Is everything below right?", says why, and nothing is scheduled until
+  the owner presses "Yes, it's all right". That keeps each post at the day and
+  time shown. Another pace, or another free time, asks again. The rule is
+  `checked` in `many.posts.read.ts`: a new way to write a day belongs in
+  `DAY_SIGNS` there, so that it is asked about, before it is ever read.
 - **Where.** Every usable channel unless the owner or the list says otherwise. A
   channel that takes only pictures is skipped for a post without one. Channels
   with questions of their own for each post (TikTok, YouTube) stay with the
@@ -1712,15 +1724,21 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   left to the next free time: that post waits. Some things only the owner can
   say, so the card asks: whether a day in the words ("Monday 9am: Soup is
   on", "Friday night is curry night") is when it goes out, whether "Hi Sam" or "Kind regards" is one of
-  the posts, and whether an assistant's last words belong to the last post.
+  the posts, and whether an assistant's last words belong to the last post
+  (always asked where such a list ends in a paragraph of its own). A day in a
+  column we don't know is asked about too.
   Dates such as 05/01 are day first, except in an American browser in America.
   Rows hidden in a spreadsheet are left out, and the screen says how many.
   The same words on the same channel (in the list, coming up, or out in the last 90 days) are left out
   unless they say "Post it anyway".
 - **Saving.** One post after another through the calendar's own `POST /posts`,
   with its saved-once keys, so plan and trial limits are the calendar's and a
-  lost answer never makes a second post. When the plan is full the run stops,
-  says why and keeps the rest. "Undo all" takes back what hasn't gone out. A
+  lost answer never makes a second post. The calendar is looked at again just
+  before each one, by one tab of the browser at a time, so a list open in two
+  tabs goes out once. Two people saving the same list in the same second on two
+  computers can still both save it. When the plan is full the run stops,
+  says why and keeps the rest. "Undo all" takes back what hasn't gone out, and
+  stops a post the owner has since made repeat. A
   save whose answer never came is looked up by its key first (`/find`), so the
   screen never says a post is off the calendar when it may be on it.
 - The list lives in the open page only. A reload starts afresh. Signed out while

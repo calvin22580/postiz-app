@@ -5,8 +5,8 @@ import { getTimezone, newDayjs } from '@gitroom/frontend/components/layout/set.t
 import { MAX_POST_CHARACTERS } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import type { Checked, ManyPostsChannel } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
-import { lastOf, namesDay } from '@gitroom/frontend/ours/many-posts/many.posts.read';
-import { Picture, Row, savedOn } from '@gitroom/frontend/ours/many-posts/many.posts.store';
+import { lastOf, mentionsDay, namesDay } from '@gitroom/frontend/ours/many-posts/many.posts.read';
+import { changeRow, Picture, Row, savedOn } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 
 // 05/01 is 1 May only in American English in America. The clock people choose
 // (isUSCitizen) says nothing about it.
@@ -85,27 +85,40 @@ export const skippedFor = (row: Row, main: string[], channels: ManyPostsChannel[
 };
 
 const sameWords = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
+// The owner has checked the list: each post keeps the day and time it is shown
+// with. One that shows none, such as a repeat, is checked once it does. One
+// that asks when it goes is answered on its card.
+export const isToCheck = ({ row, repeat, date }: Looked) => row.check && !repeat && (!!date || !!row.unread || row.ask === 'when');
+export const isRight = (looked: Looked[]) =>
+  looked.filter(isToCheck).forEach(({ row, date }) => {
+    const shown = !row.unread && row.ask !== 'when' && date ? { date: localOf(date).format('YYYY-MM-DD'), time: localOf(date).format('HH:mm') } : {};
+    changeRow(row.key, { check: false, ...shown, ...(shown.date && !row.date && { kept: { time: row.time } }) });
+  });
+// whether the calendar has these words from this very list
+export const isOwnTwin = (row: Row, rows: Row[]) => rows.some((r) => r.went.some((w) => (row.text.trim() ? sameWords(w.text) === sameWords(row.text) : w.pictures.join() === row.pictures.map((p) => p.media?.id).join())));
 
-export const alreadyThere = (already: string) => {
-  const date = localOf(already);
-  return `These words ${date.isAfter(newDayjs()) ? 'are already in your calendar for' : 'already went out on'} ${date.format('DD/MM/YYYY')}.`;
+export const isToCome = (date: string) => localOf(date).isAfter(newDayjs());
+export const alreadyThere = (already: string, words: string) => {
+  const [is, went] = words.trim() ? ['These words are', 'These words'] : ['This is', 'This'];
+  return `${isToCome(already) ? `${is} already in your calendar for` : `${went} already went out on`} ${localOf(already).format('DD/MM/YYYY')}.`;
 };
 
-// Posts whose words are in the list already, or on the calendar, on one of
+// Posts whose words, or pictures without words, are in the list already, or on the calendar, on one of
 // the same channels. They are left out until the owner says otherwise.
 export const repeatsOf = (rows: Row[], channelsOf: (row: Row) => string[], checkOf: (row: Row) => Checked | undefined) => {
   const repeats = new Map<string, string>();
   const seen = new Map<string, number>();
   rows.forEach((row, i) => {
-    const words = sameWords(row.text);
+    const pictures = row.pictures.map((p) => p.media?.id);
+    const words = sameWords(row.text) || (pictures.every(Boolean) && pictures.join());
     if (!words) return;
     const keys = channelsOf(row).map((id) => `${id} ${words}`);
     const twin = keys.map((k) => seen.get(k)).find((n) => n !== undefined);
     const already = checkOf(row)?.already;
     keys.forEach((k) => seen.has(k) || seen.set(k, i));
     if (row.again) return;
-    if (twin !== undefined) repeats.set(row.key, `The same words as post ${twin + 1}.`);
-    else if (already) repeats.set(row.key, alreadyThere(already));
+    if (twin !== undefined) repeats.set(row.key, `The same ${row.text.trim() ? 'words' : 'pictures'} as post ${twin + 1}.`);
+    else if (already) repeats.set(row.key, alreadyThere(already, row.text));
   });
   return repeats;
 };
@@ -123,10 +136,16 @@ export interface Looked {
 }
 
 // "[your phone number]": an assistant leaves these for the owner to fill in
-const GAP = /\[(?:[^\]\n]{0,40}\b)?(?:your|insert|add|name|phone|address|link|website|date|time|price|location|town|city|email|number|hours|amount|£?x+%?)\b[^\]\n]{0,40}\]|\[£?x+%?\]/i;
+const GAP = /\[(?:[^\]\n]{0,40}\b)?(?:your|insert|add|name|phone|address|link|website|date|time|price|location|town|city|email|number|hours|amount|£?x+%?)\b[^\]\n]{0,40}\]|\[£?x+%?\]|\((?:insert|add) (?:an? |your |the )?(?:photo|picture|image|video|link|name|phone|address|website|date|price|number)\b[^)\n]{0,60}\)/i;
 
 // "Monday" in the words of a post for Monday
 export const saysDay = (row: Row) => !!row.onDay && new RegExp(`\\b${dayjs(row.onDay).format('dddd')}\\b`, 'i').test(row.text);
+
+// A day in the words of a post that takes a free one, where that is another
+const otherMention = (row: Row, date: string) => {
+  const mentions = !row.date || row.kept ? mentionsDay(row.text, localOf(date).format('YYYY-MM-DD'), isMonthFirst()) : '';
+  return mentions && `It mentions “${mentions}”, and goes out on ${localOf(date).format('dddd D MMMM')}.`;
+};
 
 // "Tuesday 5pm: Buns are out" for a Wednesday. "Monday to Friday" and "Mondays"
 // are no day of theirs
@@ -167,7 +186,7 @@ export const look = (
     const problems: string[] = [];
     if (row.ask === 'post') problems.push('Is this one of your posts?');
     if (row.ask === 'ending') problems.push(`Is “${short(lastOf(row.text))}” part of this post?`);
-    if (row.ask === 'when') problems.push(`${row.text.startsWith(row.says) ? 'It starts with' : 'It says'} “${row.says}”. Is that when it goes out?`);
+    if (row.ask === 'when') problems.push(`${row.isBeside ? 'Your list says' : row.text.startsWith(row.says) ? 'It starts with' : 'It says'} “${row.says}”. Is that when it goes out?`);
     if (row.unread) {
       const isWrong = namesDay(row.unread) && !row.unread.toLowerCase().startsWith(dayjs(row.meant).format('ddd').toLowerCase());
       problems.push(
@@ -209,10 +228,10 @@ export const look = (
       skipped.length
         ? `Not going to ${[...new Set(skipped.map((c) => platformForProvider(c.identifier)?.label || c.name))].join(' or ')} without a photo.`
         : '',
-      date && !row.ask && !row.unread ? otherDay(row, date) : '',
+      date && !row.ask && !row.unread ? otherMention(row, date) || otherDay(row, date) : '',
       row.problem,
     ].filter(Boolean).join(' ');
     const waiting =
       !repeat && !!goes.length && (row.pictures.some((p) => p.state === 'sending') || (!checked && !long) || !timesSettled || date === undefined);
-    return { row, channels: goes, date, problems, note, repeat, waiting, ready: !waiting && !problems.length && !repeat && !!goes.length && !!date };
+    return { row, channels: goes, date, problems, note, repeat, waiting, ready: !waiting && !row.check && !problems.length && !repeat && !!goes.length && !!date };
   });

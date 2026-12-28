@@ -42,6 +42,12 @@ const paste = async (page: Page, posts: string[]) => {
   await expect(page.getByTestId('many-posts-schedule')).toHaveText(`Schedule ${posts.length} posts`);
 };
 
+// one question about the whole list, when it says a day or may hold other words
+const saysItIsRight = async (page: Page) => {
+  await page.getByTestId('many-posts-is-right').click();
+  await expect(page.getByTestId('many-posts-check')).toBeHidden();
+};
+
 test.describe('switched on', () => {
   test.skip(MODE !== 'on', 'needs a stack started with OURS_MANY_POSTS=true (set E2E_MANY_POSTS=on)');
 
@@ -64,7 +70,7 @@ test.describe('switched on', () => {
 
     const list = page.getByTestId('many-posts-list').locator('> li');
     await expect(list).toHaveCount(6);
-    await expect(page.getByTestId('many-posts-needs-you')).toHaveText('3 posts need you. Show the first. 1 repeat is left out.');
+    await expect(page.getByTestId('many-posts-needs-you')).toHaveText('Check your list first. 3 posts need you. Show the first. 1 repeat is left out.');
     await expect(list.nth(0)).toContainText('09:35');
     await expect(list.nth(2)).toContainText('The same words as post 2.');
     await expect(list.nth(3)).toContainText('Add the photo “sam.png”');
@@ -78,6 +84,7 @@ test.describe('switched on', () => {
       'base64'
     );
     await page.getByTestId('many-posts-add-photos-input').setInputFiles({ name: 'Sam.PNG', mimeType: 'image/png', buffer: png });
+    await saysItIsRight(page);
     await expect(page.getByTestId('many-posts-schedule')).toHaveText('Schedule 3 posts');
     await page.getByTestId('many-posts-schedule').click();
     await expect(page.getByTestId('many-posts-done')).toContainText('3 posts are scheduled');
@@ -147,6 +154,7 @@ test.describe('switched on', () => {
     await page.getByTestId('many-posts-back').click();
     await page.getByTestId('many-posts-look').click();
     await expect(notice).toBeVisible();
+    await saysItIsRight(page);
     await page.getByTestId('many-posts-schedule').click();
     await expect(page.getByTestId('many-posts-done')).toContainText('2 posts are scheduled');
     expect((await saved(overview.organizationId)).map((p) => p.date.slice(0, 10)).sort()).toEqual([day(1), day(7)]);
@@ -172,6 +180,7 @@ test.describe('switched on', () => {
     await expect(list.nth(1)).toContainText('Fill in “[your phone number]” first, or take it out.');
     await list.nth(1).getByTestId('many-posts-edit-button').click();
     await list.nth(1).getByTestId('many-posts-words').fill('Radiators cold at the top? Ring us.');
+    await saysItIsRight(page);
     await expect(page.getByTestId('many-posts-schedule')).toHaveText('Schedule 2 posts');
     await page.getByTestId('many-posts-schedule').click();
     await expect(page.getByTestId('many-posts-done')).toContainText('2 posts are scheduled');
@@ -192,6 +201,7 @@ test.describe('switched on', () => {
     await page.getByTestId('many-posts-back').click();
     await page.getByTestId('many-posts-look').click();
     await page.getByTestId('many-posts-all-when').click();
+    await saysItIsRight(page);
     await page.getByTestId('many-posts-schedule').click();
     await expect(page.getByTestId('many-posts-done')).toContainText('2 posts are scheduled');
     const posts = await saved(overview.organizationId);
@@ -203,9 +213,43 @@ test.describe('switched on', () => {
     await page.getByTestId('many-posts-look').click();
     await expect(list.nth(1)).toContainText('Is “Let me know if you’d like more like these!” part of this post?');
     await list.nth(1).getByTestId('many-posts-leave-out').click();
+    await saysItIsRight(page);
     await page.getByTestId('many-posts-schedule').click();
     await expect(page.getByTestId('many-posts-done')).toContainText('2 posts are scheduled');
     expect((await saved(overview.organizationId)).map((p) => p.content).join()).not.toContain('Let me know');
+  });
+
+  test('a list that says a day is checked once, and “Undo all” says what was there before', async ({ page }) => {
+    const { overview } = await signUpWithSandbox(page);
+    await page.goto('/many-posts');
+    await page.getByTestId('many-posts-paste').fill('New mugs are in.');
+    await page.getByTestId('many-posts-look').click();
+    await expect(page.getByTestId('many-posts-check')).toBeHidden();
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('1 post is scheduled');
+
+    await page.goto('/many-posts');
+    await page.getByTestId('many-posts-paste').fill('We’re back from 14 March.\n\nNew mugs are in.\n\nOur soup is on.');
+    await page.getByTestId('many-posts-look').click();
+    const list = page.getByTestId('many-posts-list').locator('> li');
+    await expect(page.getByTestId('many-posts-check')).toContainText('Your list mentions “14 March”. Check the day and time of each post.');
+    await expect(list.nth(0)).toContainText('It mentions “14 March”, and goes out on');
+    await expect(list.nth(1)).toContainText('These words are already in your calendar for');
+    // nothing goes out before the answer, and another pace asks again
+    await expect(page.getByTestId('many-posts-schedule')).toBeDisabled();
+    await saysItIsRight(page);
+    await expect(page.getByTestId('many-posts-schedule')).toHaveText('Schedule 2 posts');
+    await page.getByTestId('many-posts-change').click();
+    await page.getByText('A post a week').click();
+    await expect(page.getByTestId('many-posts-check')).toBeVisible();
+    await expect(page.getByTestId('many-posts-schedule')).toBeDisabled();
+    await saysItIsRight(page);
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('2 posts are scheduled');
+    await page.getByTestId('many-posts-undo').click();
+    await page.getByTestId('many-posts-undo-yes').click();
+    await expect(page.getByTestId('many-posts-undone')).toHaveText('1 post was in your calendar before this, and is still there. The rest are off your calendar.');
+    expect((await saved(overview.organizationId)).map((p) => p.content.replace(/<[^>]+>/g, ''))).toEqual(['New mugs are in.']);
   });
 
   test('signed out while the list goes out, the owner keeps it and carries on', async ({ page, context }) => {

@@ -252,7 +252,8 @@ export class ManyPostsService {
     const letters = new Set(body.posts.map((p) => lettersOf(p.text)));
     for (const post of await this._repository.wordsSince(orgId, asked, dayjs(now).subtract(REPEAT_DAYS, 'day').toDate(), now)) {
       if (!letters.has(htmlLetters(post.content))) continue;
-      const words = wordsOf(post.content);
+      // one without words is known by its pictures
+      const words = wordsOf(post.content) || picturesOf(post.image).join();
       const key = `${post.integrationId} ${words}`;
       if (words && !before.has(key)) before.set(key, post.publishDate);
     }
@@ -268,7 +269,7 @@ export class ManyPostsService {
           : await this.problem(orgId, post, channel, body.choices?.[id]);
         if (problem) problems.push({ channel: id, problem });
       }
-      const words = sameWords(post.text);
+      const words = sameWords(post.text) || post.image.map((p) => p.id).join();
       const already = post.channels.map((id) => before.get(`${id} ${words}`)).find((date) => !!date);
       posts.push({ already: already?.toISOString() || null, problems });
     }
@@ -371,17 +372,20 @@ export class ManyPostsService {
       const post = await this._repository.root(orgId, id);
       if (!post) left.push(id);
       else if (post.deletedAt) continue;
-      else if (post.state === 'PUBLISHED') gone.push(id);
+      // the owner made it repeat since, so it isn't over once it has gone out
+      else if (post.state === 'PUBLISHED' && !post.intervalInDays) gone.push(id);
       else {
         try {
           // nothing was removed: it was saved again meanwhile, in a group of its own
           if (!('id' in (await this._postsService.deletePost(orgId, post.group)))) left.push(id);
+          // it won't go out again, and the owner still hears that it did
+          else if (post.state === 'PUBLISHED') gone.push(id);
           // it went out in that very moment: the calendar keeps it
-          else if (await this._repository.keepSent(orgId, id, post.group)) gone.push(id);
+          else if (!post.intervalInDays && (await this._repository.keepSent(orgId, id, post.group))) gone.push(id);
         } catch (e) {
           // refused while it is being sent (publishing/post.send.ts)
           if (e instanceof HttpException && (e.getResponse() as { postSending?: boolean })?.postSending) {
-            gone.push(id);
+            (post.intervalInDays ? left : gone).push(id);
             continue;
           }
           this._logger.error(`Post ${id} could not be undone: ${(e as Error)?.message}`);

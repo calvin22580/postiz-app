@@ -39,7 +39,7 @@ export class ManyPostsRepository {
       },
       orderBy: { publishDate: 'desc' },
       take: MOST_COMPARED,
-      select: { integrationId: true, content: true, publishDate: true },
+      select: { integrationId: true, content: true, image: true, publishDate: true },
     });
   }
 
@@ -62,7 +62,7 @@ export class ManyPostsRepository {
   root(organizationId: string, id: string) {
     return this._post.model.post.findFirst({
       where: { organizationId, id, parentPostId: null },
-      select: { id: true, group: true, state: true, deletedAt: true },
+      select: { id: true, group: true, state: true, deletedAt: true, intervalInDays: true },
     });
   }
 
