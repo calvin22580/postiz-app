@@ -367,7 +367,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const batch = await this.change(orgId, id, (b) => (b.state === OursPhotoBatchState.UNDONE ? null : { state: OursPhotoBatchState.UNDONE, finishedAt: new Date() }));
     const stopped = await Promise.allSettled([
       this.takeBack(batch, batch.posts),
-      ...(await this.answersTo(batch)).map((b) => this.undo(orgId, b.id)),
+      // not awaited in this list: a failure of the one above would be nobody's
+      this.answersTo(batch).then((answers) => Promise.all(answers.map((b) => this.undo(orgId, b.id)))),
     ]);
     const failed = stopped.find((s) => s.status === 'rejected');
     if (failed) throw failed.reason;

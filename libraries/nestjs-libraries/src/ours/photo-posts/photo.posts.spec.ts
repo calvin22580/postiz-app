@@ -758,6 +758,25 @@ describe('from photos to scheduled posts', () => {
     expect([...t.calendar.values()].every((p) => p.deletedAt)).toBe(true);
   });
 
+  it('fails an undo that the database refused, and nothing else', async () => {
+    const t = await world();
+    const batch = await t.make({ media: [{ id: 'm1' }] });
+    const { together } = t.repository;
+    t.repository.together = async (org: string, ids: string[]) => {
+      await new Promise((r) => setTimeout(r, 20));
+      return together(org, ids);
+    };
+    t.repository.calendarPosts = async () => {
+      throw new Error('database gone');
+    };
+    const unhandled: unknown[] = [];
+    const listen = (e: unknown) => unhandled.push(e);
+    process.on('unhandledRejection', listen);
+    await expect(t.service.undo('org-a', batch.id)).rejects.toThrow('database gone');
+    process.off('unhandledRejection', listen);
+    expect(unhandled).toEqual([]);
+  });
+
   // as a restart leaves it: the calendar has the post, the batch never heard
   const unheard = (t: Awaited<ReturnType<typeof world>>, id: string) => {
     const b = t.batches.get(id);

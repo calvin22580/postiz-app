@@ -134,11 +134,12 @@ export class PhotoPostsRepository {
     });
   }
 
-  // Batches undone a moment ago, across businesses, for the same sweep.
+  // Batches undone a moment ago, across businesses, for the same sweep. The
+  // newest first, so that each gets its turn however many there are.
   undone(since: Date) {
     return this._batch.model.oursPhotoBatch.findMany({
       where: { state: OursPhotoBatchState.UNDONE, finishedAt: { gte: since } },
-      orderBy: { finishedAt: 'asc' },
+      orderBy: { finishedAt: 'desc' },
       take: 50,
       select: BATCH_SELECT,
     }) as unknown as Promise<StoredBatch[]>;
