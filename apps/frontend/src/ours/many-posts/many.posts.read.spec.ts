@@ -319,6 +319,7 @@ describe('pasted lists', () => {
     const dates = (text: string) => readPieces(text, 'days', false, TODAY).posts.map((p) => p.date);
     expect(dates('## Week 1\n**Monday:** A\n\n## Week 3\n**Monday:** B')).toEqual(['2026-12-28', '2027-01-11']);
     expect(dates('## Week 53\n**Monday:** A\n\n## Week 1\n**Monday:** B\n\n## Week 2\n**Monday:** C')).toEqual(['2026-12-28', '2027-01-04', '2027-01-11']);
+    expect(dates('## Week 53\n**Monday:** A\n\n## Week 1\n**Monday:** B\n\n## Week 3\n**Monday:** C')).toEqual(['2026-12-28', '2027-01-04', '2027-01-18']);
     expect(dates('## Week 4–10 January\n**Monday:** A\n\n**Tuesday:** B')).toEqual(['2027-01-04', '2027-01-05']);
     expect(dates('## 3–9 January 2028\n**Monday:** A\n\n**Tuesday:** B')).toEqual(['2028-01-03', '2028-01-04']);
     expect(dates('**5 January:** A\n\n**Wednesday:** B\n\n**Friday:** C')).toEqual(['2027-01-05', '2027-01-06', '2027-01-08']);

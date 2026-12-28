@@ -829,10 +829,14 @@ export const readPieces = (pasted: string, split: Split, usualMonthFirst: boolea
   const byDay = split === 'days' || (parts.length > 1 && parts.every((p) => headOf(headLine(p), monthFirst, today)));
   let heading = '';
   let week = 0;
+  let last = 0;
   const read = parts.map((p) => {
     const top = p.trim().split('\n')[0];
     // "Week 3" after "Week 1", but "Week 1" after "Week 53" is the next one
-    if (isWeek(top) && top !== heading) [heading, week] = [top, Math.max(week + 1, Number(new RegExp(`^\\W*${WEEK_NUMBER}`, 'i').exec(top)?.[1] || 0))];
+    if (isWeek(top) && top !== heading) {
+      const number = Number(new RegExp(`^\\W*${WEEK_NUMBER}`, 'i').exec(top)?.[1] || last + 1);
+      [heading, week, last] = [top, week + Math.max(1, number - last), number];
+    }
     const named = Number(/^\W*week\s+(\d{1,2})\b/i.exec(headLine(p))?.[1] || 0);
     const own = theirs || !heading || !isWeek(top) ? p : p.trim().split('\n').slice(1).join('\n');
     const day = (theirs ? readTheirs : readOwn)(own, byDay, monthFirst, today);
