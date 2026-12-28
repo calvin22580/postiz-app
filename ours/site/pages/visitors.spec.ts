@@ -90,6 +90,18 @@ it('takes an unanswered click along to sign-up in the address, and nowhere else'
   expect(document.cookie).toBe('');
 });
 
+it('leaves the box people paste into on an advert’s page out of PostHog', async () => {
+  const left = async (address: string) => {
+    await open(address);
+    document.body.insertAdjacentHTML('beforeend', '<section id="try"></section>');
+    vi.resetModules();
+    await import('./visitors');
+    return document.getElementById('try')!.className;
+  };
+  expect(await left('/start/chatgpt/')).toBe('ph-no-capture');
+  expect(await left('/')).toBe('');
+});
+
 describe('the built pages', () => {
   const pages = (folder: string): string[] => readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.html'));
   const SCRIPT = '<script type="module" src="/visitors/visitors.js"></script>';

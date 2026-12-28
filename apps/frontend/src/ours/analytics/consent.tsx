@@ -129,7 +129,11 @@ export const CookieChoice: FC<{ posthogKey: string; adverts: boolean }> = ({ pos
     <section
       aria-labelledby="ours-cookies-title"
       data-testid="cookie-choice"
-      className="ph-no-capture fixed bottom-[20px] start-[20px] z-[250] flex max-h-[calc(100dvh-40px)] w-[400px] max-w-[calc(100vw-24px)] flex-col gap-[12px] overflow-y-auto rounded-[18px] border border-newBorder bg-newBgColorInner p-[20px] text-start text-[14px] leading-[1.5] text-newTextColor shadow-menu mobile:bottom-[12px] mobile:end-[12px] mobile:start-[12px] mobile:w-auto mobile:p-[16px]"
+      className={clsx(
+        'ph-no-capture fixed bottom-[20px] z-[250] flex max-h-[calc(100dvh-40px)] w-[400px] max-w-[calc(100vw-24px)] flex-col gap-[12px] overflow-y-auto rounded-[18px] border border-newBorder bg-newBgColorInner p-[20px] text-start text-[14px] leading-[1.5] text-newTextColor shadow-menu mobile:bottom-[12px] mobile:end-[12px] mobile:start-[12px] mobile:w-auto mobile:p-[16px]',
+        // clear of the sign-up form, which is on the other side
+        owner ? 'start-[20px]' : 'end-[20px]'
+      )}
     >
       <h2 id="ours-cookies-title" className="text-[16px] font-[600]">
         {settingsOpen ? words.settings : words.title}

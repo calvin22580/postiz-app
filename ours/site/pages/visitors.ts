@@ -146,6 +146,10 @@ document.addEventListener('click', (event) => {
   target.href = url.href;
 }, true);
 
+// The adverts' pages promise that what someone pastes there stays on the page,
+// so PostHog doesn't even see what they press in that box.
+if (location.pathname.startsWith('/start/')) document.getElementById('try')?.classList.add('ph-no-capture');
+
 subscribeChoice(follow);
 follow();
 // The privacy policy links here to change an answer.
