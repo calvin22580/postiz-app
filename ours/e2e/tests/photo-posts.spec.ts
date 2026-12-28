@@ -131,6 +131,17 @@ test('the calendar opens on them, and the same photo isn’t posted twice', asyn
   await expect(page.getByTestId('photo-posts-unused')).toContainText('This photo is already in another of your posts.');
   await expect(page.getByTestId('photo-posts-post')).toHaveCount(1);
   expect(await owner.queued()).toHaveLength(4);
+  // unless the owner wants it to, with nothing more to say about it
+  await page.getByText('Use it anyway').click();
+  await page.getByTestId('photo-posts-schedule').click();
+  await expect(page.getByTestId('photo-posts-post')).toHaveCount(2);
+  expect(await owner.queued()).toHaveLength(6);
+});
+
+test('a day in the owner’s note that no post mentions is said on the screen', async ({ page }) => {
+  await ownerWithChannels(page);
+  await create(page, [PHOTOS[1]], 'Open every Saturday from 9am');
+  await expect(page.getByTestId('photo-posts-unsaid')).toContainText('None of these posts mentions “Saturday” or “9am”');
 });
 
 test('a made-up price never reaches the calendar', async ({ page }) => {

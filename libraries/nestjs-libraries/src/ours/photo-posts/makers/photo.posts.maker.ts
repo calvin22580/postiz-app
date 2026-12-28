@@ -13,6 +13,8 @@ export interface PhotoPostsInput {
   facts: CaptionFact[];
   tone: string;
   platforms: CaptionPlatform[];
+  // the first and about the last day they can go out, in words
+  goOut: { first: string; last: string };
   // what brand memory has learned about how the owner likes posts written
   brief?: string;
   // the owner sent these photos again with a few words, so they want them used
