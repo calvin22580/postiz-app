@@ -14,7 +14,7 @@ A sweep every half an hour looks for businesses whose **last** waiting post, lea
 - Nobody has scheduled a post in the last 24 hours, so someone who adds a post a day isn't told. A draft doesn't count until it is scheduled. Changing a waiting post counts as well (`updatedAt`): nothing we do in the background touches one before it is due.
 - Something has gone out before. While a post repeats on a channel that works, it has to be another one, in the last 30 days: someone who leaves it to their repeating posts isn't told about the odd one beside them.
 - The business can post now, by the calendar's own check, and with Autumn still will when that post goes out: not after a plan has ended, nor when a cancelled one ends first. Not while the account is closing.
-- It hasn't been told anything here in the last 6 days.
+- It hasn't been told anything here in the last 6 days, nor twice about a last post in the last 28: someone who schedules one post a week would otherwise hear it every week.
 
 A repeating post that failed counts as repeating until its interval and a day have passed without another try: we stop it after five failures in a row.
 
@@ -22,7 +22,7 @@ A repeating post that failed counts as repeating until its interval and a day ha
 
 The same sweep looks for businesses for which something last went out 7 or 21 days ago, and says so again: once in the two days from the 7th, once in the two days from the 21st, then never until something else has gone out. The hours, the closing accounts, the 6 days and "Success Emails" are as above, and:
 
-- Nothing is waiting, on any channel, and nothing has been scheduled since that post, even if it failed or was deleted. Drafts don't count.
+- Nothing is waiting, on any channel, and nothing has been scheduled since that post, even if it failed or was deleted. Nor has one that was already waiting failed since: they did schedule it, and we have told them it failed. Drafts don't count.
 - No post repeats, on any channel.
 - At least one channel works.
 - The business can post now and, with Autumn, its plan isn't cancelled, even if it has days left.
@@ -56,7 +56,7 @@ One that is out on one channel and still to come on another has gone out, and is
 
 ## Your posts so far
 
-Plan and usage says, under the plan and its buttons, how many posts have gone out, on how many channels and how many more are scheduled (`GET /ours/posts-so-far`). It shows nothing until one has gone out, and doesn't need the setting.
+Plan and usage says, under the plan and its buttons, how many posts have gone out, on how many channels and how many more are scheduled (`GET /ours/posts-so-far`). It shows nothing until one has gone out, and doesn't need the setting. One deleted here since still counts: it did go out, and removing a channel deletes all of its posts. "More are scheduled" leaves out posts waiting on a channel that is off or needs signing in again.
 
 A repeating post is one row with its first date, and nothing keeps a full record of each time it went out (`OursPostSend` is cleared when the owner saves the post again), so repeating posts are in none of the counts. While one is repeating the line says "Repeating posts aren’t counted." When one has gone out and no longer repeats, the total would be too low without a word about it, so nothing is shown.
 
