@@ -50,7 +50,7 @@ describe.skipIf(!onThisMachine(url))('running low on PostgreSQL', () => {
     db = new PrismaClient({ datasources: { db: { url } } });
     await db.$connect();
     const model = { model: db } as never;
-    repository = new RunningLowRepository(model, model, model);
+    repository = new RunningLowRepository(model, model, model, model);
   });
   beforeEach(async () => {
     org = await business();
@@ -121,36 +121,102 @@ describe.skipIf(!onThisMachine(url))('running low on PostgreSQL', () => {
     // or one that repeats there, with its first date long gone
     await db.post.update({ where: { id }, data: { state: 'PUBLISHED', publishDate: at(-90), intervalInDays: 7 } });
     expect(await repository.anyLater(org, at(24), now)).toBe(true);
-    expect(await repository.looksAfterItself(org, now)).toBe(false);
+    expect(await repository.repeating(org, now)).toBe(false);
+    expect(await repository.repeating(org, now, {})).toBe(true);
+  });
+  it('looks past a repeating post for the last new one', async () => {
+    await post({ intervalInDays: 7 });
+    expect(await repository.last(org)).toBeNull();
+    expect(await repository.dueSoon(now, '', 500)).not.toContain(org);
+    await post({ publishDate: at(20), intervalInDays: 0 });
+    expect((await repository.last(org))?.at).toEqual(at(20));
+    expect(await repository.dueSoon(now, '', 500)).toContain(org);
   });
 
-  it('stays out of the way of a repeating post and of someone who added one in the last day', async () => {
+  it('knows a repeating post and someone who added one in the last day', async () => {
     await post();
     await post({ state: 'DRAFT', createdAt: at(-1) });
     await post({ state: 'DRAFT', intervalInDays: 7 });
     await post({ deletedAt: new Date(), createdAt: at(-1) });
     await post({ createdAt: at(-24.1) });
-    expect(await repository.looksAfterItself(org, now)).toBe(false);
+    expect(await repository.justAdded(org, now)).toBe(false);
     const { id } = await post({ createdAt: at(-23.9) });
-    expect(await repository.looksAfterItself(org, now)).toBe(true);
+    expect(await repository.justAdded(org, now)).toBe(true);
     await db.post.update({ where: { id }, data: { createdAt: at(-72), updatedAt: at(-72) } });
-    expect(await repository.looksAfterItself(org, now)).toBe(false);
+    expect(await repository.justAdded(org, now)).toBe(false);
     // written as a draft days ago, scheduled just now
     await db.post.update({ where: { id }, data: { state: 'DRAFT', updatedAt: at(-1) } });
-    expect(await repository.looksAfterItself(org, now)).toBe(false);
+    expect(await repository.justAdded(org, now)).toBe(false);
     await db.post.update({ where: { id }, data: { state: 'QUEUE' } });
-    expect(await repository.looksAfterItself(org, now)).toBe(true);
+    expect(await repository.justAdded(org, now)).toBe(true);
     // going out isn't adding one
     await db.post.update({ where: { id }, data: { state: 'PUBLISHED', updatedAt: at(-1) } });
-    expect(await repository.looksAfterItself(org, now)).toBe(false);
+    expect(await repository.justAdded(org, now)).toBe(false);
     // it went out last week and goes out again next week
     await db.post.update({ where: { id }, data: { state: 'PUBLISHED', publishDate: at(-168), updatedAt: at(-168), intervalInDays: 14 } });
-    expect(await repository.looksAfterItself(org, now)).toBe(true);
+    expect(await repository.repeating(org, now)).toBe(true);
     // failed, and tried again on its next date, until we stop it
     await db.post.update({ where: { id }, data: { state: 'ERROR', updatedAt: at(-24 * 14.9) } });
-    expect(await repository.looksAfterItself(org, now)).toBe(true);
+    expect(await repository.repeating(org, now)).toBe(true);
     await db.post.update({ where: { id }, data: { updatedAt: at(-24 * 15.1) } });
-    expect(await repository.looksAfterItself(org, now)).toBe(false);
+    expect(await repository.repeating(org, now)).toBe(false);
+  });
+
+  describe('once the last one is out', () => {
+    const days = (n: number) => at(-24 * n);
+    const gone = (n: number, fields = {}) => post({ state: 'PUBLISHED', publishDate: days(n), publishedAt: days(n), createdAt: days(60), updatedAt: days(n), ...fields });
+    const quiet = async () => (await repository.goneQuiet(now, '', 500)).includes(org);
+
+    it.each([[6.9, false], [7.1, true], [8.9, true], [9.1, false], [20.9, false], [21.1, true], [22.9, true], [23.1, false], [90, false]])(
+      '%s days ago: %s', async (ago, found) => {
+        await gone(ago);
+        expect(await quiet()).toBe(found);
+      });
+    it('goes by when it went out, or its date when that wasn’t kept', async () => {
+      await gone(30, { publishedAt: days(8) });
+      expect(await quiet()).toBe(true);
+      expect(await repository.lastOut(org)).toEqual(days(8));
+      await gone(7.5, { publishedAt: null });
+      expect(await repository.lastOut(org)).toEqual(days(7.5));
+    });
+    it('leaves out one with a post waiting on any channel, never a draft', async () => {
+      await gone(8);
+      await post({ state: 'DRAFT' });
+      expect(await quiet()).toBe(true);
+      expect(await repository.scheduledSince(org, days(8), now)).toBe(false);
+      await db.integration.update({ where: { id: instagram }, data: { disabled: true } });
+      await post({ integrationId: instagram });
+      expect(await quiet()).toBe(false);
+      expect(await repository.scheduledSince(org, days(8), now)).toBe(true);
+    });
+    it('takes the last of all: a stopped repeat, or one deleted since, never the Sandbox’s', async () => {
+      expect(await repository.lastOut(org)).toBeNull();
+      await gone(8);
+      await gone(1, { integrationId: await channel(org, 'sandbox') });
+      expect(await repository.lastOut(org)).toEqual(days(8));
+      await gone(40, { publishedAt: days(5), state: 'ERROR', intervalInDays: 7 });
+      expect(await repository.lastOut(org)).toEqual(days(5));
+      await gone(3, { deletedAt: days(2) });
+      expect(await repository.lastOut(org)).toEqual(days(3));
+    });
+    it('sees whatever was scheduled since, and one that may be on its way', async () => {
+      await gone(8);
+      // was waiting already, and failed after it
+      await gone(7, { publishedAt: null, state: 'ERROR' });
+      expect(await repository.scheduledSince(org, days(8), now)).toBe(false);
+      const { id } = await post({ publishDate: at(-1), createdAt: days(60) });
+      expect(await repository.scheduledSince(org, days(8), now)).toBe(true);
+      await db.post.update({ where: { id }, data: { publishDate: days(2) } });
+      expect(await repository.scheduledSince(org, days(8), now)).toBe(false);
+      await db.post.update({ where: { id }, data: { createdAt: days(4), deletedAt: days(3) } });
+      expect(await repository.scheduledSince(org, days(8), now)).toBe(true);
+    });
+    it('looks for a channel that works', async () => {
+      expect(await repository.hasChannel(org)).toBe(true);
+      await db.integration.updateMany({ where: { organizationId: org }, data: { refreshNeeded: true } });
+      await channel(org, 'sandbox');
+      expect(await repository.hasChannel(org)).toBe(false);
+    });
   });
 
   it('counts posts, not channels, and nothing from the Sandbox', async () => {
@@ -189,12 +255,17 @@ describe.skipIf(!onThisMachine(url))('running low on PostgreSQL', () => {
     const other = await business();
     const note = (content: string, organizationId = org) => db.notifications.create({ data: { organizationId, content } });
     await note('Your post is out');
-    await note(`${TOLD}14/01/2027`, other);
+    await note(`${TOLD.last}14/01/2027`, other);
     expect(await repository.told(org, at(-1))).toBe(false);
-    const { id } = await note(`${TOLD}14/01/2027 at 09:00`);
+    const { id } = await note(`${TOLD.last}14/01/2027 at 09:00`);
     expect(await repository.told(org, at(-1))).toBe(true);
     await db.notifications.update({ where: { id }, data: { createdAt: at(-24 * 7) } });
     expect(await repository.told(org, at(-24 * 6))).toBe(false);
+    for (const start of [TOLD.lastNew, TOLD.empty]) {
+      const { id } = await note(`${start} and so on`);
+      expect(await repository.told(org, at(-1))).toBe(true);
+      await db.notifications.delete({ where: { id } });
+    }
   });
 
   it('asks the person’s own setting, in their own business', async () => {
