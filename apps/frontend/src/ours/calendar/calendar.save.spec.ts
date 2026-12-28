@@ -1273,7 +1273,8 @@ describe('a save the dashboard holds, or that gets no answer', () => {
       if (when === 'during the check') await land();
       await act(async () => { decided(true); });
       if (when === 'after the check') {
-        expect(setSent).toHaveBeenLastCalledWith(false);
+        // still unanswered, so still not safe to offer back
+        expect(setSent).toHaveBeenLastCalledWith(true);
         await land();
       }
     }
@@ -1284,7 +1285,11 @@ describe('a save the dashboard holds, or that gets no answer', () => {
     expect(writes()).toHaveLength(1);
   });
 
-  it('still knows it once a retry is refused', async () => {
+  it.each([
+    ['saved, before the retry is refused', () => success('first'), ''],
+    ['saved, after the retry is refused', () => success('first'), 'Confirmed saves — Shop (schedule). No channels left to save here.'],
+    ['already saved, after the retry is refused', () => earlier(['first']), 'Confirmed saves — Shop (earlier save). No channels left to save here.'],
+  ] as const)('still knows it when the first answer is %s', async (when, answer, says) => {
     const ui = editor({ integration: '', posts: [] });
     const answers: ((response: Response) => void)[] = [];
     const slow = () => new Promise<Response>(resolve => { answers.push(resolve); });
@@ -1296,10 +1301,27 @@ describe('a save the dashboard holds, or that gets no answer', () => {
     const retry = update(ui, single(), () => 'schedule');
     await wait(0);
     expect(writes()).toHaveLength(2);
-    await act(async () => { answers[0](success('first')); });
+    const land = () => act(async () => { answers[0](answer()); });
+    if (when.includes('before')) await land();
     await act(async () => { answers[1](failure(402)); });
     await wait(0, retry);
     expect(setSent).toHaveBeenLastCalledWith(true);
+    if (says) await land();
+    expect(setSent).toHaveBeenLastCalledWith(true);
     expect(ui.result.current.pending('first')).toBe(false);
+    if (says) expect(notice(ui)).toEqual({ text: says, check: false });
+    else expect(notice(ui).text).toContain('Confirmed saves — Shop (schedule).');
+  });
+
+  it('keeps the post again once every slow answer was a refusal', async () => {
+    const ui = editor({ integration: '', posts: [] });
+    let respond!: (response: Response) => void;
+    request.mockReturnValueOnce(new Promise<Response>(resolve => { respond = resolve; }));
+    await wait(unanswered, update(ui, single(), () => 'schedule'));
+    decide.mockResolvedValueOnce(true);
+    await ui.check();
+    expect(setSent).toHaveBeenLastCalledWith(true);
+    await act(async () => { respond(failure(402)); });
+    expect(setSent).toHaveBeenLastCalledWith(false);
   });
 });
