@@ -205,8 +205,8 @@ const OwnerForm: FC<{
   const [businessName, setBusinessName] = useState('');
   // what they told us with their photos says what they do, so that is all
   // there is to check
-  const [isTold] = useState(!!told);
-  const [service, setService] = useState(told || '');
+  const [typed, setTyped] = useState<{ isTold: boolean; service: string } | null>(null);
+  const { isTold, service } = typed ?? { isTold: !!told, service: told || '' };
   const [pinned] = useState(opened ?? writes.context);
   const busy = useRef(false);
   const [submitting, setSubmitting] = useState(false);
@@ -279,7 +279,7 @@ const OwnerForm: FC<{
           maxLength={600}
           disabled={submitting}
           value={service}
-          onChange={(e) => setService(e.target.value)}
+          onChange={(e) => setTyped({ isTold, service: e.target.value })}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && (stale || submitting || busy.current)) {
               e.preventDefault();
@@ -523,6 +523,8 @@ const SetupView: FC<{
               : 'We couldn’t read your website. The details you saved before are still here.'
             : covers.websiteReads && covers.weeklyPosts
             ? 'A business profile is optional. If you’d like help drafting weekly posts, add your website or enter your details below.'
+            : told && !covers.websiteReads
+            ? 'A business profile is optional. If you’d like one, add your business name and check what you do. We only use what you tell us.'
             : 'A business profile is optional. If you’d like one, start with your business name and one thing you do. We only use what you type.'}
         </p>
         {!saved && (
@@ -735,8 +737,7 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
   const { data: features, error: featuresError } = usePlanFeatures(orgId);
   const planPending = !!orgId && !features && !featuresError;
   // what they told us with their photos, offered here and saved only by them
-  const { data: photoPosts, error: photoPostsError } = usePhotoPosts();
-  const toldPending = !!orgId && !photoPosts && !photoPostsError;
+  const { data: photoPosts } = usePhotoPosts();
   const told = (photoPosts?.on && photoPosts.told?.replace(/\s+/g, ' ').trim()) || undefined;
   const covers = {
     weeklyPosts: features?.weeklyPosts !== false,
@@ -876,7 +877,7 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
     );
   }
 
-  if (!ready || isLoading || !data || planPending || toldPending) {
+  if (!ready || isLoading || !data || planPending) {
     return (
       <Shell>
         <LoadingState />

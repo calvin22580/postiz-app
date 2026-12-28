@@ -179,6 +179,22 @@ describe('what the owner said about the business with their photos', () => {
     expect((await screen.findByTestId('profile-field-whatTheyDo')).textContent).not.toContain(told);
   });
 
+  it('can arrive after the form, but never over what they typed', async () => {
+    photos.value = undefined;
+    features.value = { weeklyPosts: false, websiteReads: false };
+    request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', null)));
+    const { rerender } = renderPage();
+    await screen.findByLabelText('One thing you do or sell');
+    photos.value = { on: true, told };
+    rerender(page());
+    const box = (await screen.findByLabelText('What you do')) as HTMLInputElement;
+    expect(box.value).toBe(told);
+    fireEvent.change(box, { target: { value: '' } });
+    photos.value = { on: true, told: 'Something newer' };
+    rerender(page());
+    expect((screen.getByLabelText('What you do') as HTMLInputElement).value).toBe('');
+  });
+
   it('opens the page as before when the photo posts can’t be read', async () => {
     photos.value = undefined;
     photos.error = new Error('load failed');

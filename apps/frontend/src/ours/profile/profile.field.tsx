@@ -262,7 +262,7 @@ export const ProfileFieldCard: FC<{
             : pages.length
             ? 'Not found on your website.'
             : 'Not added yet.'}
-          {offered && ` With your photos you told us: “${offered}”. Press Add to use it.`}
+          {offered && ` With your photos you told us: “${offered}”. Press Add to check and save it.`}
         </div>
       ) : (
         <ul className="flex flex-col gap-[14px]">
