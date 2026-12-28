@@ -5,7 +5,7 @@ import { getTimezone, newDayjs } from '@gitroom/frontend/components/layout/set.t
 import { MAX_POST_CHARACTERS } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import type { Checked, ManyPostsChannel } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
-import { lastOf, mentionsDay, namesDay } from '@gitroom/frontend/ours/many-posts/many.posts.read';
+import { daysBefore, lastOf, mentionsDay, namesDay } from '@gitroom/frontend/ours/many-posts/many.posts.read';
 import { Goes, Picture, Row, savedOn } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 
 // 05/01 is 1 May only in American English in America. The clock people choose
@@ -98,7 +98,7 @@ export const skippedFor = (row: Row, main: string[], channels: ManyPostsChannel[
 
 const sameWords = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 // whether the calendar has these words from this very list
-export const isOwnTwin = (row: Row, rows: Row[]) => rows.some((r) => r.went.some((w) => (row.text.trim() ? sameWords(w.text) === sameWords(row.text) : w.pictures.join() === row.pictures.map((p) => p.media?.id).join())));
+export const isOwnTwin = (row: Row, rows: Row[]) => rows.some((r) => r.went.some((w) => (row.text.trim() ? sameWords(w.text) === sameWords(row.text) : row.pictures.every((p) => p.media) && w.pictures.join() === row.pictures.map((p) => p.media?.id).join())));
 
 export const isToCome = (date: string) => localOf(date).isAfter(newDayjs());
 export const alreadyThere = (already: string, words: string) => {
@@ -150,6 +150,9 @@ const otherMention = (row: Row, date: string) => {
   return mentions && `It mentions “${mentions}”, and goes out on ${localOf(date).format('dddd D MMMM')}.`;
 };
 
+// The days in its words that are over by the time it goes out
+export const overBy = (text: string, date: string) => daysBefore(text, localOf(date).format('YYYY-MM-DD'), isMonthFirst());
+
 // "Tuesday 5pm: Buns are out" for a Wednesday. "Monday to Friday" and "Mondays"
 // are no day of theirs
 const STARTS_ON = /^[^\p{L}\d]*(?:(?:next|this|on)\s+)?((?:mon|tues|wednes|thurs|fri|satur|sun)day)\b(?!(?:\s*[,&–—-]\s*|\s+(?:to|and|or|till?|until)\s+)(?:mon|tue|wed|thu|fri|sat|sun))/iu;
@@ -157,6 +160,17 @@ const otherDay = (row: Row, date: string) => {
   const day = localOf(date).format('dddd');
   const said = STARTS_ON.exec(row.text)?.[1];
   return said && said.toLowerCase() !== day.toLowerCase() ? `It starts with “${said}”, and goes out on a ${day}.` : '';
+};
+
+// What the calendar has against a post. The same words for each channel are said
+// once
+export const inTheWay = (checked: Checked | undefined, goes: string[], channels: ManyPostsChannel[]) => {
+  const said = new Map<string, string[]>();
+  for (const { channel, problem } of checked?.problems || []) said.set(problem, [...(said.get(problem) || []), channel]);
+  return [...said].map(([problem, ids]) => {
+    const names = ids.map((id) => channels.find((c) => c.id === id)).filter((c) => !!c).map((c) => channelName(c!));
+    return !names.length || (ids.length === goes.length && goes.length > 1) ? problem : `${names.join(', ')}: ${problem}`;
+  });
 };
 
 const short = (text: string) => (text.length > 140 ? `${text.slice(0, 140).trim()}…` : text);
@@ -216,23 +230,15 @@ export const look = (
     if (row.date && row.date < day) problems.push('This day has passed. Choose a later one.');
     else if (date && !localOf(date).isAfter(newDayjs())) problems.push('This time has passed. Choose a later one.');
     else if (date === null && timesSettled) problems.push('There’s no free time left that day. Choose a time.');
-    // the same words for each channel are said once
-    const said = new Map<string, string[]>();
     // a photo on its way may be all that is missing
-    if (goes.length && row.pictures.every((p) => p.state === 'ready')) {
-      for (const { channel, problem } of checked?.problems || []) said.set(problem, [...(said.get(problem) || []), channel]);
-    }
-    for (const [problem, ids] of said) {
-      const names = ids.map((id) => channels.find((c) => c.id === id)).filter((c) => !!c).map((c) => channelName(c!));
-      problems.push(!names.length || (ids.length === goes.length && goes.length > 1) ? problem : `${names.join(', ')}: ${problem}`);
-    }
+    if (goes.length && row.pictures.every((p) => p.state === 'ready')) problems.push(...inTheWay(checked, goes, channels));
     const skipped = skippedFor(row, main, channels);
     const note = [
       skipped.length
         ? `Not going to ${[...new Set(skipped.map((c) => platformForProvider(c.identifier)?.label || c.name))].join(' or ')} without a photo.`
         : '',
       date && !row.ask && !row.unread ? otherMention(row, date) || otherDay(row, date) : '',
-      row.problem,
+      problems.includes(row.problem) ? '' : row.problem,
     ].filter(Boolean).join(' ');
     const waiting =
       !repeat && !!goes.length && (row.pictures.some((p) => p.state === 'sending') || (!checked && !long) || !timesSettled || date === undefined);

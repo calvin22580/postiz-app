@@ -99,6 +99,8 @@ interface State {
   // how many rows its filter hides, or are crossed out in it
   hidden: number;
   crossed: number;
+  // what its rows without a post say
+  empty: string[];
   left: number;
   channels: string[] | null;
   choices: Record<string, string>;
@@ -116,7 +118,7 @@ interface State {
 }
 
 const fresh: State = {
-  orgId: '', step: 'start', pasted: '', rows: [], unused: [], sheets: [], said: [], checks: [], isSheet: false, hidden: 0, crossed: 0, left: 0, channels: null, choices: {}, every: 1,
+  orgId: '', step: 'start', pasted: '', rows: [], unused: [], sheets: [], said: [], checks: [], isSheet: false, hidden: 0, crossed: 0, empty: [], left: 0, channels: null, choices: {}, every: 1,
   kind: 'schedule', going: [], finished: [], stopped: '', busy: false, gone: 0, lost: 0,
 };
 

@@ -22,6 +22,7 @@ import {
   doubts,
   isCells,
   namesDay,
+  quoted,
   ReadError,
   ReadList,
   readCells,
@@ -40,7 +41,7 @@ import {
   useSaving,
 } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
 import { holdPage } from '@gitroom/frontend/ours/editor/signed.out';
-import { alreadyThere, channelName, isMonthFirst, isOwnTwin, isToCome, look, photosFor, placesFor, placesOf, repeatsOf, saysDay, spread, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
+import { alreadyThere, channelName, isMonthFirst, isOwnTwin, isToCome, look, overBy, photosFor, placesFor, placesOf, repeatsOf, saysDay, spread, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
 import {
   changeRow,
   Goes,
@@ -207,7 +208,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
   }, [pasted, cellsPasted, split]);
   const found = 'posts' in read ? read.posts.length : 0;
 
-  const lookThrough = ({ posts, unused, sheets = [], said = [], checks = [], isSheet = false, hidden = 0, crossed = 0 }: ReadList) => {
+  const lookThrough = ({ posts, unused, sheets = [], said = [], checks = [], isSheet = false, hidden = 0, crossed = 0, empty = [] }: ReadList) => {
     if (!posts.length) {
       setError('There are no posts in this file.');
       return;
@@ -218,7 +219,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
     });
     // what the calendar has of the list before stays known, for "Undo all"
     const out = rows.filter(isOut).map((r) => ({ ...r, dropped: true }));
-    setManyPosts({ step: 'look', rows: [...out, ...next], unused, sheets, said, checks, isSheet, hidden, crossed, left: posts.length - next.length, stopped: '' });
+    setManyPosts({ step: 'look', rows: [...out, ...next], unused, sheets, said, checks, isSheet, hidden, crossed, empty, left: posts.length - next.length, stopped: '' });
     for (const row of next) {
       for (const picture of row.pictures) {
         if (/^https?:\/\//i.test(picture.name)) void put(picture.key, collect(picture.name));
@@ -402,13 +403,14 @@ const Choices: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) =
 };
 
 // What of the list isn't among the posts, for the owner to know
-const leftOut = ({ left, unused, said, hidden, crossed, sheets }: ReturnType<typeof useManyPostsStore.getState>, most: number) =>
+const leftOut = ({ left, unused, said, hidden, crossed, empty, sheets }: ReturnType<typeof useManyPostsStore.getState>, most: number) =>
   Object.entries({
     left: left > 0 && `You can add ${most} posts at a time. We left out the last ${left === 1 ? 'one' : left}.`,
     unused: unused.length > 0 && `We didn’t use ${unused.length === 1 ? 'this column' : 'these columns'}: ${unused.join(', ')}.`,
     said: said.length > 0 && `We left out ${said.map((s) => `“${s}”`).join(' and ')}, as ${said.length === 1 ? 'it doesn’t look like a post' : 'they don’t look like posts'}.`,
     hidden: hidden > 0 && `We left out ${count(hidden, 'row that is', 'rows that are')} hidden in your spreadsheet.`,
     crossed: crossed > 0 && `We left out ${count(crossed, 'row that is', 'rows that are')} crossed out in your spreadsheet.`,
+    empty: empty.length > 0 && `We left out ${count(empty.length, 'row that has', 'rows that have')} no post in ${empty.length === 1 ? 'it' : 'them'}: ${quoted(empty)}.`,
     sheets: sheets.length > 0 && `We didn’t read ${sheets.length === 1 ? 'this sheet' : 'these sheets'} of your file: ${sheets.join(', ')}.`,
   }).flatMap(([about, text]) => (text ? [{ about, text }] : []));
 
@@ -425,38 +427,13 @@ const Room: FC<{ data: ManyPostsReady; uses: number }> = ({ data, uses }) =>
     </Notice>
   ) : null;
 
-// Most of a post at a glance, and the rest of it when asked
-const Words: FC<{ text: string; number: number }> = ({ text, number }) => {
-  const ref = useRef<HTMLParagraphElement>(null);
-  const [open, setOpen] = useState(false);
-  const [isCut, setCut] = useState(false);
-  useEffect(() => {
-    if (open) return;
-    const measure = () => setCut(!!ref.current && ref.current.scrollHeight > ref.current.clientHeight + 1);
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [open, text]);
-  return (
-    <>
-      <p ref={ref} className={clsx('whitespace-pre-line text-[15px] leading-[1.45] [overflow-wrap:anywhere]', !open && 'line-clamp-6')}>{text}</p>
-      {isCut && (
-        <button type="button" aria-expanded={open} className={clsx(textLink, 'mt-[4px] text-[15px]')} onClick={() => setOpen(!open)} data-testid="many-posts-whole">
-          {open ? 'Show less' : 'Read it in full'}
-          <span className="sr-only">{`, post ${number}`}</span>
-        </button>
-      )}
-    </>
-  );
-};
-
 // One post of a list by day, before and after it is scheduled
-const Line: FC<{ row: Row; date: string; text: string; channels: ManyPostsChannel[]; number?: number; children?: ReactNode }> = ({ row, date, text, channels, number, children }) => (
+const Line: FC<{ row: Row; date: string; text: string; channels: ManyPostsChannel[]; whole?: boolean; children?: ReactNode }> = ({ row, date, text, channels, whole, children }) => (
   <li className="flex items-start gap-[14px] border-t border-newBorder p-[16px] first:border-t-0">
     {row.pictures[0]?.media && <Thumb picture={row.pictures[0]} className="h-[56px] w-[56px] shrink-0 rounded-[12px]" />}
     <div className="min-w-0 flex-1">
       <p className="text-[15px] font-[600]">{when(date)}</p>
-      {number ? <Words text={text} number={number} /> : <p className="line-clamp-2 text-[15px] leading-[1.45] [overflow-wrap:anywhere]">{text}</p>}
+      <p className={clsx('text-[15px] leading-[1.45] [overflow-wrap:anywhere]', whole ? 'whitespace-pre-line' : 'line-clamp-2')}>{text}</p>
       {children}
     </div>
     <div className="flex shrink-0 gap-[6px]">
@@ -469,7 +446,7 @@ const Line: FC<{ row: Row; date: string; text: string; channels: ManyPostsChanne
 
 // The last step, for every list: all of it by day, as it will be saved, with
 // what may have been read wrong above it
-const Sure: FC<{ data: ManyPostsReady; going: Goes[]; needing: number; repeats: number; onBack: () => void; onYes: () => void }> = ({
+const Sure: FC<{ data: ManyPostsReady; going: Goes[]; needing: Row[]; repeats: number; onBack: () => void; onYes: () => void }> = ({
   data,
   going,
   needing,
@@ -478,8 +455,12 @@ const Sure: FC<{ data: ManyPostsReady; going: Goes[]; needing: number; repeats: 
   onYes,
 }) => {
   const state = useManyPostsStore();
+  // a second press of the button that opened this is no yes
+  const [isNew, setNew] = useState(true);
   useEffect(() => {
     window.scrollTo(0, 0);
+    const timer = setTimeout(() => setNew(false), 1000);
+    return () => clearTimeout(timer);
   }, []);
   const posts = going.flatMap((g) => state.rows.filter((r) => r.key === g.key).map((row) => ({ ...g, row, on: data.channels.filter((c) => g.channels.includes(c.id)) })));
   const free = posts.filter((p) => !p.row.date).length;
@@ -489,13 +470,15 @@ const Sure: FC<{ data: ManyPostsReady; going: Goes[]; needing: number; repeats: 
   const isTest = (c: ManyPostsChannel) => isSandboxChannel(c.identifier);
   const allTests = posts.every((p) => p.on.every(isTest));
   const asides = posts.flatMap((p) => p.row.aside || []);
+  const over = [...new Set(posts.flatMap((p) => overBy(p.row.text, p.date)))];
   const notes = new Set([
     ...state.checks,
     ...doubts(posts.map((p) => p.row.text), state.isSheet),
+    ...(over.length ? [`${quoted(over)} ${over.length === 1 ? 'is over when its post goes' : 'are over when their posts go'} out.`] : []),
     ...(asides.length ? [`We left words out of ${count(asides.length, 'post', 'posts')}: “${asides[0]}”${asides.length > 1 ? ', for example' : ''}.`] : []),
     // a column whose marks are named above isn't named again
     ...leftOut({ ...state, unused: state.unused.filter((name) => !state.checks.some((c) => c.startsWith(`“${name}” says`))) }, data.most).map((l) => l.text),
-    ...(needing ? [`${count(needing, 'post still needs', 'posts still need')} you, and won’t be scheduled now.`] : []),
+    ...(needing.length ? [`${count(needing.length, 'post still needs', 'posts still need')} you, and won’t be scheduled now: ${quoted(needing.map((r) => r.text || r.pictures[0]?.name || r.unread))}.`] : []),
     ...(repeats ? [`${count(repeats, 'repeat is', 'repeats are')} left out.`] : []),
   ]);
   return (
@@ -525,8 +508,8 @@ const Sure: FC<{ data: ManyPostsReady; going: Goes[]; needing: number; repeats: 
       <Room data={data} uses={posts.reduce((sum, p) => sum + p.channels.length, 0)} />
       {posts.some((p) => p.on.some(isTest)) && <SandboxNotice text="Posts to the Sandbox are tests. They’re recorded here and never published." />}
       <ul className={panel} data-testid="many-posts-going">
-        {posts.map(({ row, date, on }, i) => (
-          <Line key={row.key} row={row} date={date} text={row.text} channels={on} number={i + 1}>
+        {posts.map(({ row, date, on }) => (
+          <Line key={row.key} row={row} date={date} text={row.text} channels={on} whole>
             {isNamed && <p className="mt-[4px] text-[14px] text-textItemBlur [overflow-wrap:anywhere]">{list(on.map(channelName))}</p>}
             {row.pictures.length > 1 && <p className="mt-[4px] text-[14px] text-textItemBlur">{`${row.pictures.length} photos`}</p>}
             {free < posts.length && !row.date && <p className="mt-[4px] text-[14px] text-textItemBlur">On a free day</p>}
@@ -536,10 +519,10 @@ const Sure: FC<{ data: ManyPostsReady; going: Goes[]; needing: number; repeats: 
       <p className="text-[15px] leading-[1.5] text-textItemBlur">{allTests ? 'You can undo it all afterwards.' : `The first goes out ${when(posts[0].date)}. You can undo it all before then, while this page is open.`}</p>
       {/* clear of the Help button on a phone */}
       <div className="sticky bottom-0 z-10 -mx-[16px] flex items-center gap-[20px] border-t border-newBorder bg-newBgColorInner px-[16px] py-[14px] mobile:flex-col mobile:items-start mobile:gap-[10px] mobile:pb-[24px]">
-        <button type="button" className={clsx(primary, 'mobile:w-full')} disabled={!!data.stopped} onClick={onYes} data-testid="many-posts-yes">
+        <button type="button" className={clsx(primary, 'mobile:w-full')} disabled={isNew || !!data.stopped} onClick={onYes} data-testid="many-posts-yes">
           {`Yes, schedule ${posts.length === 1 ? 'it' : 'them'}`}
         </button>
-        <button type="button" className={clsx(textLink, 'text-[15px]')} onClick={onBack} data-testid="many-posts-not-yet">
+        <button type="button" className={clsx(textLink, 'text-[15px]')} disabled={isNew} onClick={onBack} data-testid="many-posts-not-yet">
           Go back and change something
         </button>
       </div>
@@ -605,7 +588,7 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
     else setSure(going);
   };
   if (sure) {
-    return <Sure data={data} going={sure} needing={needing.length} repeats={repeats.length} onBack={() => setSure(null)} onYes={() => void start('schedule', sure)} />;
+    return <Sure data={data} going={sure} needing={needing.map((l) => l.row)} repeats={repeats.length} onBack={() => setSure(null)} onYes={() => void start('schedule', sure)} />;
   }
 
   return (
@@ -778,7 +761,10 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
     .flatMap((r) => r.went.map((w) => ({ row: r, ...w })))
     .sort((a, b) => a.date.localeCompare(b.date));
   const unsure = rows.filter((r) => r.doubt.length);
-  const rest = rows.filter((r) => !r.dropped && !r.doubt.length && (!r.went.length || placesFor(r, [], data.channels).length));
+  // in the calendar before this list, or the same as another post of it
+  const there = rows.filter((r) => !r.dropped && r.there);
+  const isTwin = (r: Row) => !r.sent && !r.again && !r.channels && isOwnTwin(r, rows);
+  const rest = rows.filter((r) => !r.dropped && !r.there && !isTwin(r) && !r.doubt.length && (!r.went.length || placesFor(r, [], data.channels).length));
   const scheduled = saved.filter((s) => s.as === 'schedule');
   const posts = new Set(scheduled.map((s) => s.row.key)).size;
   const drafts = saved.length - scheduled.length;
@@ -789,6 +775,7 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
     ),
   ];
   const act = async (work: () => Promise<string>) => setError(await work());
+  const lookAgain = () => setManyPosts({ step: 'look', left: 0, unused: [], sheets: [], said: [], hidden: 0, crossed: 0, empty: [] });
   return (
     <>
       <div className="flex flex-col gap-[6px]" role="status" data-testid="many-posts-done">
@@ -807,6 +794,16 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
         {drafts > 0 && (
           <p className="text-[16px] text-textItemBlur">
             {scheduled.length ? `${count(drafts, 'more is a draft', 'more are drafts')} in your calendar.` : 'Nothing goes out until you schedule them.'}
+          </p>
+        )}
+        {there.length > 0 && (
+          <p className="text-[16px] text-textItemBlur" data-testid="many-posts-there">
+            {`${count(there.length, 'post was', 'posts were')} in your calendar already. `}
+            {!rest.length && (
+              <button type="button" className={textLink} disabled={busy} onClick={lookAgain}>
+                {there.length === 1 ? 'Look at it' : 'Look at them'}
+              </button>
+            )}
           </p>
         )}
       </div>
@@ -828,7 +825,7 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
               type="button"
               className={clsx(textLink, 'font-[600]')}
               disabled={busy}
-              onClick={() => setManyPosts({ step: 'look', left: 0, unused: [], sheets: [], said: [], hidden: 0, crossed: 0 })}
+              onClick={lookAgain}
               data-testid="many-posts-see-rest"
             >
               {rest.length === 1 ? 'Look at it' : 'Look at them'}

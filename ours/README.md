@@ -1704,10 +1704,11 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
 - **One last step, for every list.** People write days and times in more ways
   than we can learn, so nothing goes out on our reading alone. "Schedule 8
   posts" opens "Is this right?": how many posts, how often, the first and the
-  last day, whether they have days of their own, and every post by day, with
-  "Read it in full" under a long one. Above
-  them it says which columns the words and days came from, what was left out,
-  which days the list mentions, and which words may not be for posting. Only
+  last day, whether they have days of their own, and every word of every post,
+  by day. Its buttons wait a second, so a double-click on the one before is no
+  yes. Above them it says which columns the words and days came from, what was left out,
+  which days the list mentions, which are over by the time a post goes out, and
+  which words may not be for posting, such as a note to a colleague. Only
   "Yes, schedule them" there saves anything, at exactly the times shown. The
   notes come from `checked` and `doubts` in `many.posts.read.ts`: a new way to
   write a day belongs in `DAY_SIGNS` there, so that it is pointed out, before it
@@ -1731,8 +1732,10 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   Dates such as 05/01 are day first, except in an American browser in America.
   Rows hidden or crossed out in a spreadsheet are left out, and the screen says
   how many. Of a cell only partly crossed out, the rest is kept and the card
-  names what was left out. Where several sheets of a file hold posts, the owner first ticks
-  those that should go out: one may be "Already posted". Of two columns with
+  names what was left out. A post whose day is crossed out asks whether that is
+  still when it goes out. Where several sheets of a file hold posts, the owner first ticks
+  those that should go out: one may be "Already posted". A hidden sheet, and rows
+  with a day but no post, are named as left out. Of two columns with
   different dates, the one named for posting is used ("Publish date", not
   "Date").
   The same words on the same channel (in the list, coming up, or out in the last 90 days) are left out

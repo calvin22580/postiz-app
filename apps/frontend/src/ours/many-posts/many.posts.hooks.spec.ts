@@ -163,6 +163,24 @@ describe('saving a list', () => {
     expect(now().rows[0]).toMatchObject({ there: '2027-01-05T09:00:00.000Z', doubt: [] });
   });
 
+  it('leaves a post waiting when its channel needs something first', async () => {
+    const going = list(['A', 'B']);
+    server.next['/ours/many-posts/check'] = [() => json({ posts: [{ already: null, problems: [{ channel: 'fb', problem: 'Needs connecting again.' }] }] })];
+    const { start } = saving();
+    await act(() => start('schedule', going));
+    expect(server.posts.map((p) => p.text)).toEqual(['B']);
+    expect(now().step).toBe('done');
+    expect(now().rows.map((r) => r.problem)).toEqual(['fb: Needs connecting again.', '']);
+  });
+
+  it('says so, and can carry on, when something breaks', async () => {
+    const going = list(['A'], ['gone']);
+    const { start } = saving();
+    await act(() => start('schedule', going));
+    expect(now()).toMatchObject({ step: 'saving', stopped: 'Something went wrong. Please try again.' });
+    expect(server.posts).toEqual([]);
+  });
+
   it('stops without a word when the list is gone by its turn', async () => {
     const going = list(['A', 'B']);
     server.next['/posts'] = [() => {
@@ -181,7 +199,7 @@ describe('saving a list', () => {
     const { start } = saving();
     await act(() => start('schedule', going));
     expect(server.posts).toHaveLength(2);
-    expect(server.asked).toEqual(['/posts']);
+    expect(server.asked).toEqual(['/ours/many-posts/check', '/posts']);
   });
 
   it('stops before it sends anything when it can’t find out', async () => {

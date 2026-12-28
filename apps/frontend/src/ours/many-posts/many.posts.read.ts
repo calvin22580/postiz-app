@@ -53,6 +53,8 @@ export interface ReadList {
   hidden?: number;
   // or crossed out in it
   crossed?: number;
+  // the day, or the error, of each row without a post
+  empty?: string[];
   // what the owner should know of it before they schedule it
   checks?: string[];
   isSheet?: boolean;
@@ -370,6 +372,8 @@ const guessColumns = (rows: string[][], monthFirst: boolean, today: string) => {
 // a column as a spreadsheet names it
 const letterOf = (at: number): string => (at > 25 ? letterOf(Math.floor(at / 26) - 1) : '') + String.fromCharCode(65 + (at % 26));
 
+// what a spreadsheet shows where a cell went wrong
+const ERROR = /^#(?:NAME\?|N\/A|DIV\/0!|GETTING_DATA|(?:REF|VALUE|NUM|NULL|SPILL|CALC|ERROR|FIELD|BLOCKED|CONNECT|BUSY|UNKNOWN|EXTERNAL|PYTHON|TIMEOUT)!)$/;
 // a few words, not a date or a name
 const isWords = (cell: string) => /\p{L}+\S*\s+\S*\p{L}+\S*\s+\S*\p{L}+/u.test(cell);
 
@@ -453,9 +457,17 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
     fields.forEach((field, at) => {
       const cell = (row[at] || '').trim();
       if (!cell) return;
-      const struck = field && !['when', 'date', 'time'].includes(field) ? cut.get(row)?.get(at) : undefined;
-      if (struck !== undefined) post.aside = [post.aside, struck || cell].filter(Boolean).join('. ');
-      if (struck === '') return;
+      const struck = field && cut.get(row)?.get(at);
+      const isDay = field === 'when' || field === 'date';
+      // a day with a line through it may be off, so the owner says
+      if (isDay && struck === '') Object.assign(post, { ask: 'when', says: plainDates(cell), isBeside: true });
+      else if (!isDay && struck !== undefined) post.aside = [post.aside, struck || cell].filter(Boolean).join('. ');
+      if (!isDay && struck === '') return;
+      // any other column with one waits for the owner on the post's card
+      if (['text', 'link', 'hashtags'].includes(field || '') && ERROR.test(cell)) {
+        post.aside = [post.aside, cell].filter(Boolean).join('. ');
+        return;
+      }
       if (field === 'text') lines.push(cell);
       if (field === 'link' || field === 'hashtags') after.push(cell);
       if (field === 'picture') post.pictures.push(...cell.split(isLink(cell) || /\bhttps?:/.test(cell) ? /[\s|]+|,(?=\s*https?:)/ : /[,;|\n]+/).map((p) => p.trim()).filter(Boolean));
@@ -495,7 +507,7 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
     }
     // a day written once for its posts: a later time under it is on that day
     if (before?.date && post.time && !post.date && !post.unread && weekday < 0) {
-      if (post.time > before.time) post.date = before.date;
+      if (post.time > before.time) Object.assign(post, { date: before.date, ...(before.ask && { ask: before.ask, says: before.says, isBeside: true }) });
       else post.unread = post.time;
     }
     before = post;
@@ -543,7 +555,18 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
   posts.forEach((p, i) => {
     if (!p.text && !p.pictures.length) said.push(...rows[hasNames ? i + 1 : i].filter((c) => isWords(c) && !readWhen(c, monthFirst, today)).map(tidy));
   });
-  const nameOf = (at: number) => (hasNames && rows[0][at]?.trim()) || letterOf(at);
+  // a day with its post still to be written, unless the next post took it
+  const rowOf = (i: number) => rows[hasNames ? i + 1 : i] || [];
+  const bare = posts.flatMap((p, i) => {
+    if (p.text || p.pictures.length || rowOf(i).some((c) => isWords(c) && !readWhen(c, monthFirst, today))) return [];
+    const says = rowOf(i).filter((c, at) => (fields[at] === 'text' && ERROR.test(c.trim())) || ((fields[at] === 'when' || fields[at] === 'date') && (readWhen(c, monthFirst, today)?.date || readWeekday(c))));
+    return says.length && !(p.date && posts[i + 1]?.text && posts[i + 1].date === p.date) ? [plainDates(says.join(', '))] : [];
+  });
+  const nameOf = (at: number) => {
+    const name = hasNames && rows[0][at]?.trim();
+    // "Post" twice, of two tables side by side
+    return !name ? letterOf(at) : rows[0].filter((n) => n.trim() === name).length > 1 ? `${name}, column ${letterOf(at)}` : name;
+  };
   const unused = Array.from({ length: width }, (_, at) => at)
     .filter((at) => !fields[at] && (at !== weekAt || (!days.length && !isWeekly)) && rows.some((r) => r[at]?.trim()));
   const list = {
@@ -551,6 +574,7 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
     ...(said.length && { said }),
     unused: unused.map(nameOf),
     crossed: gone.length,
+    empty: bare,
     isSheet: true,
   };
   const from = (what: string, ...which: Field[]) => {
@@ -1093,6 +1117,16 @@ export const mentionsDay = (text: string, date = '', monthFirst = false) =>
     if (/^\d+\p{L}+$/u.test(said)) return parseInt(said, 10) !== dayjs(date).date();
     return /\d/.test(said) ? readWhen(said, monthFirst, date)?.date !== date : !namesDay(said) || weekdayOf(said) !== dayjs(date).day();
   }) || '';
+// "Book by 6 January", in a post for the 9th. "Open since 5 January" and
+// "Thanks for coming on 5 January" are right on any later day
+const LAST_DAY = /\b(?:by|before|until|till?|end(?:s|ing)?|clos(?:es|ing)|deadline|expires?|last (?:day|orders?|chance))\b[^.!?\n]{0,15}$/i;
+export const daysBefore = (text: string, date: string, monthFirst: boolean) =>
+  daysIn(text).filter((said) => {
+    const at = text.indexOf(said);
+    if (!LAST_DAY.test(text.slice(Math.max(0, at - 40), at))) return false;
+    const day = /\d/.test(said) && !/^\d+\p{L}+$/u.test(said) && readWhen(said, monthFirst, date)?.date;
+    return !!day && day < date && dayjs(date).diff(day, 'day') < 32;
+  });
 // a cell of a sheet can say it in fewer words: "fri", "sat am", "the 9th please"
 const nearDay = (cell: string) =>
   !!mentionsDay(cell) || (cell.length < 25 && new RegExp(`\\b(?:${DAY_NAME}|today|tonight|weekend|\\d{1,2}(?:st|nd|rd|th))\\b`, 'i').test(cell));
@@ -1157,6 +1191,18 @@ const isOdd = (line: string, at: number) => {
 const NOT_READY = /\b(?:posted|published|scheduled|sent|gone|done|used|completed?|expired|duplicate|drafts?|(?:on )?hold|pending|to ?do|tb[ac]|(?:a)?wait(?:ing)?|parked|paused|skip(?:ped)?|cancel(?:led|ed)?|reject(?:ed)?|declined|archived?|unapproved|not|don(?:’|')?t|need(?:s|ed)?|in progress|wip|unfinished|review)\b|^\W*(?:old|live|ideas?|no?|x)\W*$/i;
 // "Skip this one", "need something about the raffle", "Soup is on. POSTED"
 const NOT_NOW = /^\W*(?:skip|(?:don(?:’|')?t|do not) (?:use|post|send|publish|share)|need:? (?:something|words|an? (?:photo|picture)))\b|(?<!\byou )\bposted\b|[[(](?:done|sent|out)\b|^\W*done\)|\balready (?:out|sent)\b/i;
+// "Jo - don't put this up until Mrs Hill has said yes", "[Photo: the van]",
+// "something about the raffle, Jo has the details"
+const NOTES = [
+  /\b(?:don(?:’|')?t|do not|not to) (?:put (?:(?:this|it|that|these|them) )?(?:up|out)\b|(?:post|publish|upload|schedule) (?:this|it|that|these|them|until|till|yet)\b|(?:use|send|share) (?:(?:this|it|that|these|them) )?(?:one|yet|post)\b)/i,
+  /\b(?:until|till|once|when|if|unless)\b[^.!?\n]{0,60}\b(?:has|have) (?:said (?:yes|ok(?:ay)?)|agreed|approved|confirmed)\b|\b(?:has|have)n(?:’|')?t (?:said (?:yes|ok(?:ay)?)|agreed|approved|confirmed)\b/i,
+  /\bhas (?:all )?the (?:details|info|photos?|pictures?|words|wording)\b|\bblur (?:her|his|the|their|out)\b|\brepeat the (?:one|post)\b/i,
+  /\bcheck (?:with (?!us\b|your\b|our\b|the\b)|(?:the )?(?:prices?|dates?|spelling|photos?)(?: with\b|\W*$))/i,
+  /^\W*(?:something|a post) (?:about|on)\b/i,
+  /^\W*(?!(?:how|what|when|where|time|ready|text|ring|call|reply|email|message|phone|dm|press|click|tap) )\p{L}+ to (?:write|confirm)\b/iu,
+  /^\s*[[(][^\])\n]*\b(?:photos?|pics?|pictures?|images?|videos?|graphic|logo|link|caption|notes?|check|draft|tb[ac]|to ?do)\b[^\])\n]*[\])]\s*$/i,
+  /\b[Aa]sk (?!(?:Us|The|For|About|Your|Our|Me)\b)\p{Lu}\p{Ll}+\b(?! (?:about|for)\b)/u,
+];
 const TICK = /^\s*(?:[✓✔☑✅]|\[x\])/iu;
 
 // "Teatime: Pie", "Week1 - Soup", "2027/01/04 Soup": what comes first may not be
@@ -1164,10 +1210,10 @@ const TICK = /^\s*(?:[✓✔☑✅]|\[x\])/iu;
 const LABEL = /^(?:(?=[^:\n]{0,70}\p{L})[^\p{L}\d]{0,4}[\p{L}\d][^\s:]{0,20}(?: [^\s:]{1,20}){0,2}:(?=\s*[^\s/])|[^\p{L}\d]{0,4}[\p{L}\d][^\s:]{0,20}(?: [^\s:]{1,20}){0,2} ?[–—-] (?=\S)|[^\p{L}\d]{0,4}\d[\d ./-]{1,12}\d(?![\d%]))/u;
 
 // in the cell for the words: "tbc", "Rest day", "???"
-const NO_POST = /^[^\p{L}\n]+$|^\W*(?:\p{L}+|(?:rest|no|day|not|nothing|leave|to be|bank|ask) .{0,20})\W*$/iu;
+const NO_POST = /^[^\p{L}\n]+$|^\W*(?:\p{L}+|(?:rest|no|day|not|nothing|leave|to be|bank|ask(?! (?:us|about|for|me)\b)) .{0,20})\W*$/iu;
 // Excel's own dates, as people write them
 const plainDates = (text: string) => text.replace(/\b\d{4}-\d{2}-\d{2}\b/g, (date) => (dayjs(date, 'YYYY-MM-DD', true).isValid() ? dayjs(date).format('D MMM YYYY') : date));
-const quoted = (said: string[], most = 4) => {
+export const quoted = (said: string[], most = 4) => {
   const some = [...new Set(said.map((s) => ([...s].length > 60 ? `${[...s].slice(0, 60).join('').trim()}…` : s)))];
   const shown = some.slice(0, some.length > most ? most - 1 : most).map((s) => `“${s}”`);
   if (some.length > shown.length) shown.push(`${some.length - shown.length} more`);
@@ -1181,17 +1227,35 @@ const hasOwnDay = (post: ReadPost) => {
   return !!post.date && !post.isWorkedOut && !daySigns(post.text.split('\n').filter((l, i) => i || isTop(l)).join('\n')).length;
 };
 
+// "Pie night." and "raffle prizes", among posts that all end as a sentence does
+const isEnded = (text: string) => /[.!?…)”"’]\s*$|\p{Extended_Pictographic}\uFE0F?\s*$|(?:#|@|https?:|www\.)\S*\s*$|\d\s*$/u.test(text);
+
 // What in the words that go out may not be meant to
 export const doubts = (texts: string[], isSheet = false) => {
   const labels = isSheet ? [] : texts.flatMap((t) => LABEL.exec(t)?.[0].trim() || []);
   const last = texts.length - 1;
   // "Hope that helps!" and "Anything else?"
   const isShort = (t: string, i: number) => last > 1 && (!i || i === last) && t.length < 80 && wordsIn(t).length < 5 && /[!?]\W*$/.test(t);
-  const odd = texts.flatMap((t, i) =>
-    isShort(t, i) || NOT_NOW.test(t) || (isSheet && (PRIVATE.test(t) || NO_POST.test(t) || (i > 0 && i === last && TALK_SIGNS.some((sign) => sign.test(t)))))
-      ? [t]
-      : t.split('\n').filter((l, at) => !isSheet && l.trim() && isOdd(l, at))
-  );
+  const open = texts.filter((t) => !isEnded(t));
+  const isFew = last > 1 && open.length <= Math.max(1, texts.length / 4);
+  // of a long line, only the sentence that is a note
+  const notes = texts.flatMap((t) => t.split('\n').flatMap((line) => {
+    const isNote = (words: string) => [NOT_NOW, ...NOTES].some((sign) => sign.test(words));
+    if (!isNote(line)) return [];
+    const sentences = line.length > 60 ? line.split(/(?<=[.!?])\s+/).filter(isNote) : [];
+    return sentences.length ? sentences : [line];
+  }));
+  const others = texts.flatMap((t, i) => {
+    const lines = t.split('\n').filter((l) => l.trim());
+    const end = lines.slice(-1);
+    if (isShort(t, i) || (isSheet && (PRIVATE.test(t) || NO_POST.test(t)))) return [t];
+    // of a sheet, only the end of a cell or of the list may be talk
+    const isTalk = (lines.length > 1 || (i > 0 && i === last)) && (PRIVATE.test(end[0]) || TALK_SIGNS.slice(0, 2).some((sign) => sign.test(end[0])));
+    const odd = isSheet ? (isTalk ? end : []) : t.split('\n').filter((l, at) => l.trim() && isOdd(l, at));
+    return isFew && open.includes(t) && !odd.includes(end[0]) ? [...odd, ...end] : odd;
+  });
+  // what is surely a note comes first, as only a few are shown
+  const odd = [...notes, ...others.filter((o) => !notes.some((n) => o.includes(n)))];
   return [
     labels.length > 1 && `Some posts start with ${quoted(labels)}. That goes out too.`,
     odd.length && `${quoted(odd.map(tidy))} may not be for posting.`,
@@ -1692,8 +1756,11 @@ const readWorkbook = async (files: Map<string, () => Promise<string>>) => {
   };
   const since1904 = /^(1|true)$/.test((book && all(book, 'workbookPr')[0]?.getAttribute('date1904')) || '');
   const tables: { name: string; table: string[][]; hidden: number; crossed: Map<string[], Map<number, string>> }[] = [];
+  const unseen: string[] = [];
   for (const sheet of book ? all(book, 'sheet') : []) {
-    if (/hidden/i.test(sheet.getAttribute('state') || '')) continue;
+    const state = sheet.getAttribute('state') || '';
+    if (/^hidden$/i.test(state)) unseen.push(sheet.getAttribute('name') || '');
+    if (/hidden/i.test(state)) continue;
     const id = Array.from(sheet.attributes).find((a) => a.localName === 'id')?.value;
     const target = links ? all(links, 'Relationship').find((r) => r.getAttribute('Id') === id)?.getAttribute('Target') : null;
     if (!target) continue;
@@ -1709,7 +1776,7 @@ const readWorkbook = async (files: Map<string, () => Promise<string>>) => {
         line[at] =
           type === 's' ? shared[Number(value)] || ''
           : type === 'inlineStr' ? words(cell)
-          : type === 'e' ? ''
+          : type === 'b' ? (value === '1' ? 'TRUE' : 'FALSE')
           : (!type || type === 'n') && value && isDate(Number(cell.getAttribute('s') || 0)) ? asDate(Number(value), since1904)
           : value;
         const struck = crossedOf(type === 's' ? strung[Number(value)] : cell, crosses[Number(cell.getAttribute('s') || 0)]);
@@ -1748,7 +1815,7 @@ const readWorkbook = async (files: Map<string, () => Promise<string>>) => {
     const hidden = isHidden.filter(Boolean).length;
     if (rows.length || hidden) tables.push({ name: sheet.getAttribute('name') || '', table: rows, hidden, crossed });
   }
-  return tables;
+  return { tables, unseen };
 };
 
 // The table in a file, or the words of a plain text one. Where several sheets
@@ -1764,14 +1831,14 @@ export const readFile = async (file: File, monthFirst: boolean, today: string, c
     if (holds('word/')) throw new ReadError('This is a Word document. Copy the words and paste them here instead.');
     if (holds('Index/') || holds('Index.zip')) throw new ReadError('This is a Numbers file. In Numbers, choose File, Export To, Excel, then add that file.');
     if (!files.has('xl/workbook.xml')) throw new ReadError('We can’t read posts from this file. Use a spreadsheet, or paste your posts here.');
-    let tables: Awaited<ReturnType<typeof readWorkbook>>;
+    let book: Awaited<ReturnType<typeof readWorkbook>>;
     try {
-      tables = await readWorkbook(files);
+      book = await readWorkbook(files);
     } catch (e) {
       throw e instanceof ReadError ? e : new ReadError(DAMAGED);
     }
-    const hiddenOnly = tables.filter((t) => !t.table.length);
-    tables = tables.filter((t) => t.table.length);
+    const hiddenOnly = book.tables.filter((t) => !t.table.length);
+    const tables = book.tables.filter((t) => t.table.length);
     if (!tables.length) {
       if (hiddenOnly.length) throw new ReadError('Every row of this spreadsheet is hidden. Clear its filter, save it, then add it again.');
       return { posts: [], unused: [] };
@@ -1794,8 +1861,9 @@ export const readFile = async (file: File, monthFirst: boolean, today: string, c
       said: each((l) => l.said),
       checks: each((l) => l.checks),
       crossed: lists.reduce((sum, l) => sum + (l.crossed || 0), 0),
+      empty: each((l) => l.empty),
       isSheet: true,
-      sheets: tables.filter((t) => !filled.includes(t) && !used.includes(t)).map((t) => t.name),
+      sheets: [...[...tables.filter((t) => !filled.includes(t) && !used.includes(t)), ...hiddenOnly].map((t) => t.name), ...book.unseen],
       hidden: used.reduce((sum, t) => sum + t.hidden, 0),
     };
   }

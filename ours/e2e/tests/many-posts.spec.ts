@@ -88,7 +88,7 @@ test.describe('switched on', () => {
     await expect(page.getByTestId('many-posts-schedule')).toHaveText('Schedule 3 posts');
     await schedule(page);
     await expect(page.getByTestId('many-posts-done')).toContainText('3 posts are scheduled');
-    await expect(page.getByTestId('many-posts-rest')).toContainText('3 posts aren’t scheduled yet.');
+    await expect(page.getByTestId('many-posts-rest')).toContainText('2 posts aren’t scheduled yet.');
 
     const posts = await saved(overview.organizationId);
     expect(posts.map((p) => p.state)).toEqual(['QUEUE', 'QUEUE', 'QUEUE']);
@@ -223,16 +223,13 @@ test.describe('switched on', () => {
     await page.getByTestId('many-posts-split').selectOption('one');
     await page.getByTestId('many-posts-look').click();
     await page.getByTestId('many-posts-schedule').click();
-    const whole = page.getByTestId('many-posts-whole');
-    await whole.click();
-    await expect(whole).toContainText('Show less');
-    await whole.click();
-    await expect(whole).toContainText('Read it in full');
+    await expect(page.getByTestId('many-posts-going')).toContainText('Our mug number 9');
     await page.getByTestId('many-posts-not-yet').click();
     await page.getByTestId('many-posts-back').click();
     await page.getByTestId('many-posts-paste').fill('New mugs are in.');
     await page.getByTestId('many-posts-look').click();
-    await page.getByTestId('many-posts-schedule').click();
+    // a second press of the same button is no yes
+    await page.getByTestId('many-posts-schedule').dblclick();
     await expect(page.getByTestId('many-posts-spread')).toContainText('1 post on ');
     await expect(page.getByTestId('many-posts-check')).toBeHidden();
     await page.getByTestId('many-posts-yes').click();

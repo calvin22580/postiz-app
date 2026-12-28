@@ -16,7 +16,7 @@ import {
   UNDO_AT_ONCE,
 } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
-import { alreadyThere } from '@gitroom/frontend/ours/many-posts/many.posts.look';
+import { alreadyThere, inTheWay } from '@gitroom/frontend/ours/many-posts/many.posts.look';
 import {
   changePicture,
   changeRow,
@@ -503,17 +503,20 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
   );
 
   // Just before its save: the calendar may have this post by now, from the same
-  // list in another tab or from someone else. Then it waits for the owner.
-  // Answers what went wrong, or whether it is there.
-  const isThere = useCallback(async ({ key, channels: goes }: Goes, choices: Record<string, string>): Promise<{ error: string } | { there: boolean }> => {
+  // list in another tab or from someone else, or a channel may need connecting
+  // again. Then it waits for the owner. Answers what went wrong, or whether it
+  // waits.
+  const isThere = useCallback(async ({ key, channels: goes }: Goes, choices: Record<string, string>): Promise<{ error: string } | { waits: boolean }> => {
     const look = async () => {
       const row = rowNow(key);
       // another business, or a new list
-      if (!row) return { data: { already: '', left: [] as string[] } };
+      if (!row) return { data: { already: '', left: [] as string[], problem: '' } };
       const left = goes.filter((id) => !savedOn(row).includes(id) && !row.doubt.includes(id));
-      if (row.again || !left.length) return { data: { already: '', left } };
+      if (!left.length) return { data: { already: '', left, problem: '' } };
       const answer = await ask<{ posts: Checked[] }>('/check', { posts: [asChecked(row, left)], choices });
-      return 'error' in answer ? answer : { data: { already: answer.data.posts[0].already || '', left } };
+      if ('error' in answer) return answer;
+      const [checked] = answer.data.posts;
+      return { data: { already: (!row.again && checked.already) || '', left, problem: inTheWay(checked, left, channels).join(' ') } };
     };
     let answer = await look();
     // an earlier try that ended after all is this very post
@@ -525,10 +528,11 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
       answer = await look();
     }
     if ('error' in answer) return { error: answer.error };
-    const { already } = answer.data;
+    const { already, problem } = answer.data;
     if (already) changeRow(key, (r) => ({ there: already, problem: alreadyThere(already, r.text) }));
-    return { there: !!already };
-  }, [ask, settle]);
+    else if (problem) changeRow(key, { problem });
+    return { waits: !!already || !!problem };
+  }, [ask, channels, settle]);
 
   const run = useCallback(async () => {
     const { orgId, going, kind, choices, busy } = useManyPostsStore.getState();
@@ -552,9 +556,10 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
         if (useManyPostsStore.getState().going !== going) return {};
         const found = await isThere(goes, choices);
         if ('error' in found) return { stop: found.error };
-        if (found.there || useManyPostsStore.getState().going !== going) return {};
+        if (found.waits || useManyPostsStore.getState().going !== going) return {};
         return save(rowNow(row.key)!, goes, kind, choices);
-      });
+        // whatever went wrong, the page says so and can carry on
+      }).catch(() => ({ stop: UNSAID, problem: undefined }));
       if (useManyPostsStore.getState().going !== going) return;
       if (stop) {
         setManyPosts({ stopped: stop });
