@@ -1,11 +1,23 @@
 // OURS: request bodies for the photo touch-up endpoints.
-import { Equals, IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateIf } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  Equals,
+  IsBoolean,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+  ValidateIf,
+  ValidateNested,
+} from 'class-validator';
 import {
   ASK_NOTE_MAX,
   MAX_PHOTO_BYTES,
   PHOTO_BACKGROUNDS,
   PHOTO_EDIT_KEYS,
   PHOTO_VERSIONS,
+  PHOTO_WORDS_LINE_MAX,
   PHOTO_WORDS_MAX,
   PHOTO_WORDS_PLACE_KEYS,
   PHOTO_WORDS_STYLE_KEYS,
@@ -13,6 +25,12 @@ import {
   PhotoWordsPlace,
   PhotoWordsStyle,
 } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
+import {
+  ADVERT_LOOK_KEYS,
+  ADVERT_SHAPE_KEYS,
+  AdvertLook,
+  AdvertShape,
+} from '@gitroom/nestjs-libraries/ours/photos/adverts/advert.config';
 
 const RELOAD_FIRST = 'Reload this page, then try again, so your photo is added to the right business.';
 
@@ -70,6 +88,12 @@ export class PhotoWordsDto {
   @MaxLength(PHOTO_WORDS_MAX * 2)
   text: string;
 
+  // a smaller line under the words
+  @IsOptional()
+  @IsString()
+  @MaxLength(PHOTO_WORDS_LINE_MAX * 2)
+  line?: string;
+
   @IsIn(PHOTO_WORDS_PLACE_KEYS)
   place: PhotoWordsPlace;
 
@@ -78,6 +102,22 @@ export class PhotoWordsDto {
 
   @IsBoolean()
   logo: boolean;
+}
+
+// "Turn this photo into an advert": from one of the owner's photos, or an
+// advert to make again. The words go on a new one only; after that they are
+// changed like any photo's.
+export class PhotoAdvertDto {
+  @IsIn(ADVERT_LOOK_KEYS)
+  look: AdvertLook;
+
+  @IsIn(ADVERT_SHAPE_KEYS)
+  shape: AdvertShape;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PhotoWordsDto)
+  words?: PhotoWordsDto;
 }
 
 // the photo a weekly post uses instead of its graphic; null puts the graphic back

@@ -16,6 +16,8 @@ export interface PhotoEditKind {
 // words and the business's logo, drawn over a photo by us (no AI)
 export interface PhotoWords {
   text: string;
+  // a smaller line under the words
+  line: string;
   place: 'top' | 'bottom';
   style: 'band' | 'shade';
   logo: boolean;
@@ -28,9 +30,16 @@ export interface Photo {
   height: number;
   // the owner's upload, cleaned (no location or camera details)
   originalPath: string;
+  // made from one of the owner's photos: the look and shape it was last made in
+  // (wordsBelow: its words always go under the product)
+  advert: { look: string; shape: string; label: string | null; wordsBelow: boolean } | null;
+  // false for an advert that has never been finished
+  canPost: boolean;
+  // AI had a part in the version posts get
+  madeWithAi: boolean;
   // the latest touch-up asked for, if any
   edit: {
-    kind: PhotoEditKind['key'];
+    kind: PhotoEditKind['key'] | 'advert';
     label: string | null;
     note: string | null;
     status: PhotoEditStatus | null;
@@ -70,13 +79,29 @@ export type PhotosOverview =
       // null while "Words on your photo" is off
       words: {
         max: number;
+        lineMax: number;
         places: { key: PhotoWords['place']; label: string }[];
         styles: { key: PhotoWords['style']; label: string }[];
         hasLogo: boolean;
       } | null;
+      // null while "Turn this photo into an advert" is off
+      adverts: {
+        // made by the demo, not AI, because no AI service is connected
+        demo: boolean;
+        // ground: the colour behind the product, null for the brand colour
+        looks: { key: string; label: string; hint: string; ground: string | null; credits: number }[];
+        shapes: { key: string; label: string }[];
+        // resetsOn: null in the free trial
+        credits: { used: number; limit: number; resetsOn: string | null };
+      } | null;
       // newest first
       photos: Photo[];
     };
+
+export type PhotosOn = Extract<PhotosOverview, { on: true }>;
+
+// changes a photo and answers with the new overview, or null when it couldn't
+export type SendPhoto = (path: string, init: RequestInit, fallback: string) => Promise<PhotosOverview | null>;
 
 export const PHOTOS_KEY = 'ours-photos';
 
@@ -84,6 +109,10 @@ export const PHOTOS_KEY = 'ours-photos';
 export const photoShown = (p: Photo) => (p.useEdited && p.edit?.path ? p.edit.path : p.originalPath);
 
 export const editedLabel = (demo: boolean) => (demo ? 'Demo touch-up, no AI' : 'Edited with AI');
+
+// how an advert was made
+export const madeLabel = (p: Photo) =>
+  p.madeWithAi ? 'Made with AI' : p.edit?.demo ? 'Demo advert, no AI' : 'Made without AI';
 
 // An answer for another business than the page is on (switched in another
 // tab or window) is never shown: the panel asks for a reload instead.

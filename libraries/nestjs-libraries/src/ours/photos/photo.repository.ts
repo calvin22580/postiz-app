@@ -21,14 +21,35 @@ const PHOTO_SELECT = {
   editCount: true,
   useEdited: true,
   wordsText: true,
+  wordsLine: true,
   wordsPlace: true,
   wordsStyle: true,
   wordsLogo: true,
+  advertLook: true,
+  advertShape: true,
+  originalAi: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.OursPhotoSelect;
 
 export type StoredPhoto = Prisma.OursPhotoGetPayload<{ select: typeof PHOTO_SELECT }>;
+
+// words and the logo as they are stored; no words and no logo is null
+export interface StoredWords {
+  text: string;
+  line: string;
+  place: string;
+  style: string;
+  logo: boolean;
+}
+
+const wordsData = (words: StoredWords | null) => ({
+  wordsText: words?.text || null,
+  wordsLine: words?.line || null,
+  wordsPlace: words?.place ?? null,
+  wordsStyle: words?.style ?? null,
+  wordsLogo: !!words?.logo,
+});
 
 // a photo that isn't being touched up right now
 const notEditing: Prisma.OursPhotoWhereInput = {
@@ -73,13 +94,57 @@ export class PhotoRepository {
     });
   }
 
+  // An advert: a photo of its own, already being made, from a copy of the
+  // photo it came from.
+  createAdvert(
+    orgId: string,
+    body: {
+      originalPath: string;
+      width: number;
+      height: number;
+      originalAi: boolean;
+      look: string;
+      shape: string;
+      kind: string;
+      holdId: string | null;
+      startedAt: Date;
+      words: StoredWords | null;
+    }
+  ) {
+    return this._photo.model.oursPhoto.create({
+      data: {
+        organizationId: orgId,
+        originalPath: body.originalPath,
+        width: body.width,
+        height: body.height,
+        originalAi: body.originalAi,
+        advertLook: body.look,
+        advertShape: body.shape,
+        editStatus: OursPhotoEditStatus.EDITING,
+        editKind: body.kind,
+        editStartedAt: body.startedAt,
+        editHoldId: body.holdId,
+        editCount: 1,
+        ...wordsData(body.words),
+      },
+      select: PHOTO_SELECT,
+    });
+  }
+
   // Starts a touch-up and counts it, unless one is already running or the
   // photo has had its share. Returns when it started, which names this
   // attempt; null when it didn't start (for example a double click).
   async startEdit(
     orgId: string,
     id: string,
-    body: { kind: string; note: string | null; maxEdits: number; period: string | null }
+    body: {
+      kind: string;
+      note: string | null;
+      maxEdits: number;
+      period: string | null;
+      // the credits, or only the expected cost, held for it (ours/credits)
+      holdId?: string | null;
+    }
   ) {
     const startedAt = new Date();
     const { count } = await this._photo.model.oursPhoto.updateMany({
@@ -91,6 +156,7 @@ export class PhotoRepository {
         editError: null,
         editStartedAt: startedAt,
         editPeriod: body.period,
+        editHoldId: body.holdId ?? null,
         editCount: { increment: 1 },
       },
     });
@@ -112,7 +178,14 @@ export class PhotoRepository {
     orgId: string,
     id: string,
     startedAt: Date,
-    body: { editedPath: string; kind: string; provider: string; model: string }
+    body: {
+      editedPath: string;
+      kind: string;
+      provider: string;
+      model: string;
+      // the look and shape an advert was made in
+      advert?: { look: string; shape: string };
+    }
   ) {
     const before = await this.getPhoto(orgId, id);
     const { count } = await this._photo.model.oursPhoto.updateMany({
@@ -125,7 +198,9 @@ export class PhotoRepository {
         editModel: body.model,
         editError: null,
         editPeriod: null,
+        editHoldId: null,
         useEdited: true,
+        ...(body.advert ? { advertLook: body.advert.look, advertShape: body.advert.shape } : {}),
       },
     });
     return count === 1 ? { replaced: before?.editedPath || null } : null;
@@ -141,6 +216,7 @@ export class PhotoRepository {
         editStatus: OursPhotoEditStatus.FAILED,
         editError: error,
         editPeriod: null,
+        editHoldId: null,
         editCount: { decrement: 1 },
       },
     });
@@ -151,7 +227,7 @@ export class PhotoRepository {
   staleEdits(orgId: string, startedBefore: Date) {
     return this._photo.model.oursPhoto.findMany({
       where: { organizationId: orgId, editStatus: OursPhotoEditStatus.EDITING, editStartedAt: { lt: startedBefore } },
-      select: { id: true, editStartedAt: true, editPeriod: true },
+      select: { id: true, editStartedAt: true, editPeriod: true, editHoldId: true, advertLook: true },
     });
   }
 
@@ -166,15 +242,10 @@ export class PhotoRepository {
   }
 
   // Words and the logo drawn over a photo in posts; null takes them off.
-  async setWords(orgId: string, id: string, words: { text: string; place: string; style: string; logo: boolean } | null) {
+  async setWords(orgId: string, id: string, words: StoredWords | null) {
     const { count } = await this._photo.model.oursPhoto.updateMany({
       where: { organizationId: orgId, id },
-      data: {
-        wordsText: words?.text || null,
-        wordsPlace: words?.place ?? null,
-        wordsStyle: words?.style ?? null,
-        wordsLogo: !!words?.logo,
-      },
+      data: wordsData(words),
     });
     return count === 1;
   }

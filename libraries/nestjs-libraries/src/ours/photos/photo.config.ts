@@ -138,6 +138,8 @@ export type PhotoVersion = (typeof PHOTO_VERSIONS)[number];
 
 // "Words on your photo": short, so they can be read on a phone
 export const PHOTO_WORDS_MAX = 80;
+// and a smaller line under them, for a price, a date or where to find them
+export const PHOTO_WORDS_LINE_MAX = 90;
 export const PHOTO_WORDS_PLACES = [
   { key: 'bottom', label: 'Bottom' },
   { key: 'top', label: 'Top' },
@@ -184,6 +186,10 @@ export const EDIT_TIMEOUT_MS = 120 * 1000;
 // Together they stay well inside EDIT_STALE_AFTER_MS.
 export const REQUEST_CHECK_TIMEOUT_MS = 45 * 1000;
 
+// what one touch-up should cost us at most, in US dollars, its check included:
+// held against the daily limit on paid AI tools while it runs (ours/credits)
+export const PHOTO_EDIT_ESTIMATE_USD = 0.09;
+
 // cost feature name in ours_ai_usage
 export const PHOTO_EDIT_FEATURE = 'photo-edit';
 // and for Claude's check of an "ask" request
@@ -191,6 +197,11 @@ export const PHOTO_REQUEST_CHECK_FEATURE = 'photo-request-check';
 
 // The post setting upstream's Facebook, Instagram and Threads providers read
 // to ask the platform for its "AI info" label (dtos/posts/providers-settings).
-// A post carrying a touched-up photo sets it; platforms without such a
+// A post carrying a photo AI had a part in sets it; platforms without such a
 // setting (the Sandbox, LinkedIn) ignore it.
 export const MADE_WITH_AI_SETTING = 'made_with_ai';
+
+// Who makes a version without AI: the demos, and us when all we do is crop.
+// Anything else counts as AI and carries the label.
+const WITHOUT_AI = ['demo', 'ours'];
+export const usesAi = (provider: string | null) => !WITHOUT_AI.includes(provider || '');

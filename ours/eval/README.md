@@ -17,7 +17,7 @@ Paid runs need an API key. Rather than putting one on a laptop, start the
 from the repo's Actions tab, or with
 `gh api -X POST repos/calvin22580/postiz-app/actions/workflows/ours-ai-tests.yml/dispatches -f ref=main -f 'inputs[suite]=blog-checker'`.
 It runs one suite (`blog-checker`, `caption-checker`, `memory`, `search`,
-`photos` or `photo-requests`) with the same repository secrets the app's deploy sends
+`photos`, `adverts` or `photo-requests`) with the same repository secrets the app's deploy sends
 (`ANTHROPIC_API_KEY`, `OURS_DATAFORSEO_LOGIN`/`OURS_DATAFORSEO_PASSWORD`,
 `OURS_GEMINI_API_KEY`), stops before spending anything if the suite's key is
 missing, and puts each `summary.md` in the job summary and the `runs/` folders
@@ -173,6 +173,23 @@ OURS_GEMINI_API_KEY=… ours/eval/photos/run.sh --set sample   # Nano Banana 3
 With the key set, the five touch-ups cost about $0.30 in all. The run fails
 if any touch-up errors, which is how a wrong request shape would show up. Run
 it once before `OURS_PHOTO_EDITS` goes on, and look at the photos it saved.
+
+## Photo adverts
+
+`ours/eval/adverts/run.sh` does the same for "Turn this photo into an advert":
+each look once per photo, in portrait, through the app's own maker, with the
+adverts saved next to `summary.md`. The `sample` set draws a made-up mug on a
+shelf; put real product photos in `ours/eval/adverts/sets/<name>/photos/` (not
+committed) for the test that matters.
+
+```
+ours/eval/adverts/run.sh --set sample                       # demo maker, free
+OURS_FAL_API_KEY=… ours/eval/adverts/run.sh --set sample    # fal.ai
+```
+
+With the key set, a photo's four looks cost about $0.20 in all (the crop is
+free). Run it on a few real products before `OURS_PHOTO_ADVERTS` goes on, and
+look at the product's edges and at what was painted around it.
 
 ## Photo requests ("Ask for a change")
 

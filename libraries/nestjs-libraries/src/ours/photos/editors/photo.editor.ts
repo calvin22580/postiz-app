@@ -36,9 +36,15 @@ export interface PhotoEditor {
 }
 
 // `message` is for logs; `ownerMessage` is safe to show the owner. A failed
-// call that was still billed carries its usage, so it is logged too.
+// call that was still billed carries its usage, so it is logged too. `free`:
+// the call is known to have cost nothing.
 export class PhotoEditorError extends Error {
-  constructor(message: string, public readonly ownerMessage: string, public readonly usages: AiCallUsage[] = []) {
+  constructor(
+    message: string,
+    public readonly ownerMessage: string,
+    public readonly usages: AiCallUsage[] = [],
+    public readonly free = false
+  ) {
     super(message);
   }
 }
