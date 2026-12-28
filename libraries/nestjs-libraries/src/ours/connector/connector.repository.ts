@@ -3,20 +3,20 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
-import { connectorAccess, type ConnectorCatalogue } from './connector.grant';
+import { connectorGrant, type ConnectorCatalogue, isLookup } from './connector.grant';
 import { bindMembership, enabledMember } from './connector.membership';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
 // OURS (2026-12-15): keep the stored value and membership inside the
 // repository. A receipt describes only a matching, current assistant choice.
-function receiptChoice(encrypted: string | null, member: string | undefined, catalogue?: ConnectorCatalogue) {
+function receiptGrant(encrypted: string | null, member: string | undefined, catalogue?: ConnectorCatalogue) {
   if (!catalogue || !encrypted || !member) return null;
   try {
     const value = AuthService.fixedDecryption(encrypted);
-    const choice = connectorAccess(value, catalogue);
-    if (!choice || AuthService.fixedEncryption(value) !== encrypted) return null;
+    const grant = connectorGrant(value, catalogue);
+    if (!grant || AuthService.fixedEncryption(value) !== encrypted) return null;
     const separator = value.indexOf('.');
-    return separator > 0 && bindMembership(value.slice(0, separator), member) === value ? choice : null;
+    return separator > 0 && bindMembership(value.slice(0, separator), member) === value ? grant : null;
   } catch {
     // An unreadable entry must still be listed and individually removable.
     return null;
@@ -116,8 +116,10 @@ export class ConnectorRepository {
   }
 
   // The calendar's general delete also cancels workflows. Here we can only
-  // soft-delete unchanged drafts, including replies on older groups. Check
-  // state again at the write and roll back if any part changed in between.
+  // delete unchanged drafts, including replies on older groups. Check state
+  // again at the write and roll back if any part changed in between.
+  // OURS (2026-12-27): we tell the owner this is permanent, so the words,
+  // links and settings go too. The empty row stays, as other rows point at it.
   async deleteDraft(orgId: string, group: string, expected?: { id: string; updatedAt: string }) {
     if (!orgId || !group) return null;
     const scope: Prisma.PostWhereInput = { organizationId: orgId, group, deletedAt: null };
@@ -143,11 +145,20 @@ export class ConnectorRepository {
             id, parentPostId, creationMethod, updatedAt,
           })),
         },
-        data: { deletedAt: new Date() },
+        data: {
+          deletedAt: new Date(), content: '', title: null, description: null, settings: null, image: null, note: null, error: null,
+        },
       });
       if (count !== rows.length) {
         throw new ConflictException('This draft changed. Check the calendar before deleting it.');
       }
+      // Comments can quote the draft. A draft that was once scheduled and
+      // failed also has a copy of its words in the error log.
+      const about = { organizationId: orgId, postId: { in: rows.map(({ id }) => id) } };
+      await tx.comments.updateMany({
+        where: about, data: { deletedAt: new Date(), content: '', displayName: null, anchorQuote: null },
+      });
+      await tx.errors.deleteMany({ where: about });
       return { id: roots[0].id };
     });
   }
@@ -175,12 +186,16 @@ export class ConnectorRepository {
         }),
       },
     });
-    return rows.map(row => ({
-      id: row.id,
-      createdAt: row.createdAt,
-      name: row.oauthApp?.name?.trim() || 'Unnamed app',
-      choice: receiptChoice(row.accessToken, row.organization?.users?.[0]?.id, catalogue),
-    }));
+    return rows.map(row => {
+      const grant = receiptGrant(row.accessToken, row.organization?.users?.[0]?.id, catalogue);
+      return {
+        id: row.id,
+        createdAt: row.createdAt,
+        name: row.oauthApp?.name?.trim() || 'Unnamed app',
+        choice: grant?.access ?? null,
+        destinationLookups: !!grant?.tools.some(isLookup),
+      };
+    });
   }
 
   // One of those connections, by id.

@@ -259,6 +259,7 @@ export const CustomVariables: FC<{
                       i
                     </span>
                   </div>
+                  <div className="hidden mobile:block text-[13px] text-textColor/80">{variable.hint}</div>{/* OURS (2026-12-27): phones have no hover, so the hint stands above its field */}
                   <Input
                     label=""
                     aria-label={variable.label} // OURS (2026-12-21): the label shown above, beside its hint

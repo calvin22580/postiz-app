@@ -7,6 +7,7 @@ import { Button } from '@gitroom/react/form/button';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useCustomProviderFunction } from '@gitroom/frontend/components/launches/helpers/use.custom.provider.function';
 import { keyboardChoice, keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-23): pages can be chosen from the keyboard
+import { NoPages } from '@gitroom/frontend/ours/channels/no.pages'; // OURS (2026-12-24): what to do when there is nothing to choose
 
 const SWR_OPTIONS = {
   refreshWhenHidden: false,
@@ -183,6 +184,7 @@ export function withContinueProvider<TItem, TSelection>(
 
     if (!isLoading && !resolvedData?.length) {
       return (
+        <NoPages failed={!initialData && !Array.isArray(data)} retry={!!channelQuota} onBack={onBack}>{/* OURS (2026-12-24) */}
         <div className="text-center flex flex-col justify-center items-center text-[18px] leading-[26px] h-[300px]">
           {emptyStateMessages.map((msg, index) => (
             <span key={msg.key}>
@@ -203,6 +205,7 @@ export function withContinueProvider<TItem, TSelection>(
             </div>
           )}
         </div>
+        </NoPages>
       );
     }
 
@@ -213,7 +216,7 @@ export function withContinueProvider<TItem, TSelection>(
             ? t(titleMultipleKey, titleMultipleDefault!)
             : t(titleKey, titleDefault)}
         </div>
-        {isMultiple && !!channelQuota && (
+        {isMultiple && !!channelQuota && channelQuota.total < 10000 && ( // OURS (2026-12-25): 10000 is upstream's figure for no limit, not the plan's
           <div className="flex justify-between text-[14px]">
             <span>
               {t(

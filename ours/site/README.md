@@ -49,6 +49,21 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   "Putting them on sale"). To look first, add `--plans all` to the command above.
   The plans live once, in `TIERS`; the words that differ sit between
   `<!-- one plan -->` and `<!-- all plans -->` comments in `home.html`.
+  Each plan card's button carries its plan (`&plan=team_month`), and the app opens
+  the plan page on it. `EVERY_PLAN` is the list on every card: only what a new
+  customer can use today. `LIVE_TRIAL_POSTS` stays `0` until the trial's
+  limit on scheduled posts is live in the app, then it is that number for each channel.
+- **Photos into posts (on).** `LIVE_PHOTOS` in `build-pages.mjs` is `on`, so the
+  website must never go live before the app has photos into posts and the
+  privacy policy says that photos go to Anthropic. The switch covers the homepage
+  (`pages/photo-story.mjs`, `public/photo-story.css`) and each line elsewhere that
+  says who writes the posts (search for `photos ?`, `PHOTOS ?`, `withPhotos` and
+  `<!-- photos -->`). `--photos off --out <folder>` builds the older version of
+  every page into a copy of `public`. To go back to it, revert the commit that
+  set `LIVE_PHOTOS`, which also changed `lastModified()`, `storyUpdate` and the checks.
+  It says every plan and trial has it, and names the channels it can post to
+  (`PHOTO_CHANNELS`, from `PLATFORM_LIST` in the app's `caption.plan.ts`, less
+  those that need a choice). `/app/` is for platform reviewers and stays as it is.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
@@ -61,8 +76,8 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   link for visitors with bookmarks.
   Disabled channels count towards the plan's limit. New accounts can connect only the
   platforms in `trial.channel.service.ts`.
-  Remove "a few trial places at a time" from the homepage once places aren't
-  limited.
+  Remove "a few trial places at a time" from the homepage and
+  `pages/adverts.mjs` once places aren't limited.
 - **Buttons** go to `https://app.kanosena.com/auth/trial`. The link says which
   page the button is on (`ours/docs/signup-source.md`) and nothing about the
   visitor. If sign-up closes for more than a short while, go back to the
@@ -142,17 +157,17 @@ The five-post review at `/sample-week/` is a separate roofing exercise.
 
 ## AI assistant guides
 
-Keep these optional guides in Help. Assistant access may be unavailable.
+Keep these optional guides in Help. The directory listings link to them, so
+a reviewer reads them beside the real permission screen.
 Edit `pages/assistants.mjs` for the public connection prompt at
 `/ai-assistants/` and the Claude, ChatGPT, Codex CLI, Claude Code and
 other MCP guides. Each page includes its full prompt plus a static
 `prompt.txt` alongside it. Each page offers a chat-only prompt
 and explains permissions before copying connection instructions.
-Match the consent screen the visitor actually sees. A single Allow access
-can bundle draft saves with public imports and permanent deletion. If
-separate choices appear, read-only can stand alone and a first save needs
-neither extra. Cancel if the grant is too broad. A new connection need
-not replace an old one. Each member manages their own entries in
+Match the consent screen: no ticks is read-only, saving drafts has its own
+tick, and importing and deleting are two optional extras. Leave out platforms
+customers can't connect yet. A new connection may leave an
+old one working. Each member manages their own entries in
 AI assistants → Connected apps for that business.
 Keep the owner in charge of sign-in, consent and a separate confirmation
 for one exact draft. The CLI prompts can offer one missing scoped setting
@@ -174,6 +189,29 @@ The homepage icons and current account cards lead to
 point to the privacy and permissions cards. Each guide has a fictional
 example, a short walkthrough and a link
 to the same example in the simulated calendar.
+
+Under the homepage's logos, `wall: true` in `pages/company.mjs` names the
+platforms still waiting for approval. They show as names, without a logo or a
+link, and join the logos once their status opens. Add only platforms we have
+applied to or are about to. Before adding a logo, read the platform's own rules.
+Checked 26/12/2026: LinkedIn allows its logo only on share and follow buttons for
+an app like ours, Twitch doesn't approve its logos in other companies' marketing,
+Google allows neither its logo nor its G there (its product icons have rules of
+their own), and TikTok wants written permission first. Name those four in words:
+before opening one, give it a tile that shows its name, as X has. Checked 27/12/2026:
+X's developer policy lets an app like ours show its name and logo only to mark posts
+from X as its own, so `platforms/large/x.png` is our own tile with the name in
+Instrument Sans, never X's logo.
+Telegram's bot developer terms (8.1) keep its logo out of a bot's branding and
+advertising, so `platforms/large/telegram.png` is a name tile too.
+Facebook's logo is the white f in a blue circle, never the f on a square.
+Pinterest's is its red circle, and needs a call to action beside it. Tumblr asks
+for the sentence about its API on `/connected-accounts/`.
+
+The names beside the trial buttons and in the comparison guides (“New accounts can’t
+connect …”) come from `LOOKED_FOR` in `company.mjs`, and each goes once new customers
+can connect it. The accounts new customers *can* connect are still typed by hand in
+`compare.mjs`, so change those too. `/start/chatgpt/` has its own words.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
 add its logo, 160 pixels square, to `public/platforms/large/`. The small ones in
@@ -266,6 +304,8 @@ no build step:
 - The researched sections are how customers choose, when to start posting in
   2027 and posts to fill in (rules at the top of `pages/industries.mjs`). Replace the 2027 dates each autumn, and update
   `INDUSTRIES_CHECKED` when the sources are read again.
+  The build also writes the posts to fill in to
+  `apps/frontend/src/ours/first-week/trade.posts.json`, for the app's First week.
 - The first six trades were picked from UK keyword data (OpenSEO / DataForSEO,
   27/11/2026). The next six were added on
   22/12/2026 from the industry research, and the professions in
@@ -300,6 +340,31 @@ months, then update `COMPARE_CHECKED`, the rates and `lastModified()`. Never
 compare us with Postiz here (FORK_RULES.md, branding).
 
 `/guides/` itself redirects to the hub (`public/_redirects`).
+
+## Pages for adverts
+
+`/start/facebook/`, `/start/google/` and `/start/chatgpt/` are the pages our
+adverts open (words in `pages/adverts.mjs`, rules at the top of that file). They
+are built only once sign-up is open. Search engines are asked to leave them out,
+they aren't in the sitemap and no page links to them. Each carries its own
+sign-up label, so release the app with that label before an advert runs
+(`ours/docs/signup-source.md`). An advert must say the same thing as its page,
+with the price and the card.
+
+The trial buttons on the ChatGPT page go through `/start/chatgpt/go`, a plain
+redirect in `public/_redirects` that carries the page's label, so visits to it can
+be counted without a script or a cookie. Give another advert's page the same line
+there and its buttons use it.
+
+The ChatGPT page opens on a box for one of the visitor's own posts
+(`public/start.js`). It takes one post at a time, as the app does: change that,
+its question and its test when the app takes a pasted week. Their words are never
+stored or sent. With scripts off the page is whole and only the box is left
+out. The box must not look like a ChatGPT chat (OpenAI's advert rules).
+The pictures in `public/app-screens/` are phone screens cut from the café advert's
+film, recorded in the real app on 27/12/2026 with a made-up business. Take them
+again when the app's post box changes. Don't use a film here: Workers static
+assets ignore range requests, and Safari needs those to play one.
 
 ## Company pages (About us, Connected accounts, Updates)
 

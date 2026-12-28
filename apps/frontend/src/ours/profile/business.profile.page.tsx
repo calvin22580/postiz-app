@@ -157,7 +157,7 @@ const StartForm: FC<{
           disabled={submitting || !url.trim() || stale}
           aria-busy={submitting}
           className={clsx(
-            'h-[48px] px-[22px] rounded-full bg-btnPrimary text-white text-[15px] font-[500] whitespace-nowrap',
+            'h-[48px] px-[22px] rounded-[10px] bg-btnPrimary text-white text-[15px] font-[500] whitespace-nowrap',
             (submitting || !url.trim() || stale) && 'opacity-60'
           )}
         >
@@ -304,7 +304,7 @@ const OwnerForm: FC<{
         disabled={submitting || !complete || stale}
         aria-busy={submitting}
         className={clsx(
-          'self-start h-[48px] px-[22px] rounded-full bg-btnPrimary text-white text-[15px] font-[500]',
+          'self-start h-[48px] px-[22px] rounded-[10px] bg-btnPrimary text-white text-[15px] font-[500]',
           (submitting || !complete || stale) && 'opacity-60'
         )}
       >
@@ -410,7 +410,7 @@ const KeepSaved: FC<{ opened?: string; writes: ProfileWrites }> = ({ opened, wri
         disabled={submitting || stale}
         aria-busy={submitting}
         className={clsx(
-          'self-start h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500]',
+          'self-start h-[44px] px-[20px] rounded-[10px] bg-btnPrimary text-white text-[15px] font-[500]',
           (submitting || stale) && 'opacity-60'
         )}
       >
@@ -832,7 +832,7 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
           <button
             type="button"
             onClick={() => profileNavigation.reload()}
-            className="self-start h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500]"
+            className="self-start h-[44px] px-[20px] rounded-[10px] bg-btnPrimary text-white text-[15px] font-[500]"
           >
             Reload this page
           </button>
@@ -852,7 +852,7 @@ const ProfileForBusiness: FC<{ orgId?: string }> = ({ orgId }) => {
             onClick={() => {
               void refresh(false);
             }}
-            className="self-start h-[38px] px-[18px] rounded-full bg-btnPrimary text-white text-[14px]"
+            className="self-start h-[38px] px-[18px] rounded-[10px] bg-btnPrimary text-white text-[14px]"
           >
             Try again
           </button>

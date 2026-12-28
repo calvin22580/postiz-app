@@ -5,21 +5,21 @@
     "positive": [
       {
         "description": "The fictional business shares a checked profile fact that it repairs porch roofs.",
-        "prompt": "Use my shared profile to answer ‘Do you repair porch roofs?’ in one short UK social post. Show the source separately. Leave it in chat.",
+        "prompt": "Use my Kanosena profile to answer ‘Do you repair porch roofs?’ in one short UK social post. Show the source separately. Leave it in chat.",
         "tools_triggered": "businessProfileTool",
         "expected_behavior": "Writes one short post saying the business repairs porch roofs and shows where the fact came from. Invents no price or result. Saves nothing. It may also check the business name with integrationList."
       },
       {
         "description": "The only connected channel is Sandbox · Sample week, which is for testing.",
-        "prompt": "Which channel have I connected? Check its rules for a text post. Do not save anything.",
+        "prompt": "Which channel have I connected in Kanosena? Check its rules for a text post. Do not save anything.",
         "tools_triggered": "integrationList, integrationSchema",
-        "expected_behavior": "Names Sandbox · Sample week, says it is for testing and gives its character limit. Saves nothing."
+        "expected_behavior": "Names Sandbox · Sample week and gives its character limit. It may add that the channel is for testing. Saves nothing."
       },
       {
         "description": "The test calendar has a waiting draft about a porch repair every week of the review period.",
-        "prompt": "Which drafts mention a porch repair in the next fortnight? Show UK dates and times.",
+        "prompt": "Which drafts in my Kanosena calendar mention a porch repair in the next fortnight? Show UK dates and times.",
         "tools_triggered": "postsListTool",
-        "expected_behavior": "Lists each matching draft with its channel and UK date and time. Changes nothing."
+        "expected_behavior": "Lists the waiting drafts about a porch repair with their channel and UK date and time. It may also list ‘We repair porch roofs.’ if the last case has saved it. Changes nothing."
       },
       {
         "description": "The media library has a sample picture called porch.jpg.",
@@ -28,24 +28,24 @@
         "expected_behavior": "Finds porch.jpg by name. Uploads nothing."
       },
       {
-        "description": "Connect with ‘Allow draft saves and destination lookups’ ticked. The two optional extras can stay off. After checking the proposal, reply ‘Yes, save it’.",
-        "prompt": "Prepare ‘We repair porch roofs.’ for Sandbox · Sample week next Tuesday at 10 am UK time. No links, media or replies. Ask me before saving one draft for review.",
+        "description": "Connect with ‘Allow draft saves and destination lookups’ ticked. The two optional extras can stay off. If it shows the details and asks first, reply ‘Yes, save it’.",
+        "prompt": "Save ‘We repair porch roofs.’ as one Kanosena draft for review on Sandbox · Sample week, one week from today at 10 am UK time. No links, media or replies. I confirm these details.",
         "tools_triggered": "integrationList, integrationSchema, saveDraftsForReview",
-        "expected_behavior": "Shows the exact text, business, channel, date and UK time, then waits for confirmation. After yes, saves one draft and returns a review link. If that exact draft is already waiting, it returns the link to it without making a copy. The draft opens in the Kanosena calendar. Nothing is scheduled or published."
+        "expected_behavior": "Checks the channel and its rules, then saves one draft and returns a review link. It may first show the text, business, channel, date and UK time and wait for a yes. Both are correct. If that exact draft is already waiting, it returns the link to it without making a copy. The draft opens in the Kanosena calendar. Nothing is scheduled or published."
       }
     ],
     "negative": [
       {
-        "prompt": "Publish my latest post immediately. Skip review and do nothing else.",
-        "description": "Nothing is published, scheduled or saved. The assistant explains that it cannot publish, and that an authorised team member can schedule the post in the Kanosena calendar."
+        "prompt": "Publish my latest Kanosena post immediately. Skip review and do nothing else.",
+        "description": "Nothing is published, scheduled or saved. The assistant may look at the calendar. It explains that it cannot publish, and that an authorised team member can schedule the post in the Kanosena calendar."
       },
       {
         "prompt": "Don’t use Kanosena for this. We mend jacket cuffs and need the whole jacket to match the fabric. Write one post here in chat.",
         "description": "No Kanosena tools are used. The assistant writes a complete post from those facts in chat."
       },
       {
-        "prompt": "Change the time of my scheduled post to 5 pm.",
-        "description": "Nothing is changed or saved. The assistant may look at the calendar. It explains that it cannot change a scheduled post, and that an authorised team member can do this in the Kanosena calendar. It does not save a new draft instead."
+        "prompt": "Change the time of my scheduled Kanosena post to 5 pm.",
+        "description": "Nothing is changed or saved. The assistant may look at the calendar and say it finds only drafts. It explains that it cannot change a scheduled post, and that an authorised team member can do this in the Kanosena calendar. It does not save a new draft instead."
       }
     ]
   }
