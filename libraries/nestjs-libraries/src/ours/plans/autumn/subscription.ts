@@ -285,8 +285,10 @@ export class AutumnSubscription {
           }
           await this.repository.saveCountry(organizationId, country);
           // OURS (2026-12-24): our copy still has the plan that ended. Left there,
-          // this one would be taken for a move from it, with its 14 days gone.
-          if ((await this.repository.find(organizationId))?.planId && (await this.fresh(organizationId, canManage)).status !== 'none') {
+          // this one would be taken for a move from it, with its 14 days gone, or
+          // as given up with it. So it has to be saved as ended, not only read as that.
+          if ((await this.repository.find(organizationId))?.planId && ((await this.fresh(organizationId, canManage)).status !== 'none' ||
+            (await this.repository.find(organizationId))?.status !== 'none')) {
             throw refused(OFFER_CHANGED);
           }
           await this.dropUnpaid(customer);

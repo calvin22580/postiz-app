@@ -434,6 +434,30 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
   });
 
+  // support ends the plan just as an earlier read is still looking at its invoice
+  it.each([['is still open', 'open', 'note cancelled-unpaid in_1', []], ['has been voided', 'void', undefined, ['Your Standard plan has ended']]])(
+    'takes a last look once another read has finished, when the payment %s', async (_what, status, note, subjects) => {
+      const { did, told, held, autumn, customers, subscription } = setup();
+      autumn.voids = false;
+      await subscription.cancel(org, true, true);
+      vi.setSystemTime(now + 5 * 60_000);
+      let last: Promise<unknown> | undefined;
+      autumn.beforeVoid = () => {
+        if (last) return;
+        autumn.sub.status = 'expired';
+        autumn.invoices[0].status = status;
+        vi.setSystemTime(now + 5 * 60_000 + 1000);
+        last = customers.sync(org);
+      };
+      const before = did.length;
+      const first = customers.sync(org);
+      await vi.waitFor(() => expect(last).toBeDefined());
+      await Promise.all([first, last]);
+      expect(held.row.status).toBe('none');
+      expect(did.slice(before).filter((d) => d.startsWith('note'))).toEqual(note ? [note] : []);
+      expect(told.map((t) => t.subject)).toEqual(subjects);
+    });
+
   it('asks support to void one that is still open when the plan has gone, once', async () => {
     const { did, told, held, autumn, customers, subscription } = setup();
     autumn.voids = false;

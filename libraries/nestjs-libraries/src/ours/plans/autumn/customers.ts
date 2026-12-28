@@ -148,7 +148,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
   // OURS (2026-12-28): whose unpaid payment is being settled right now (settle)
-  private readonly settling = new Set<string>();
+  private readonly settling = new Map<string, Promise<void>>();
 
   constructor(
     private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices, private plans: PlanService
@@ -471,9 +471,14 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private async settle(
     organizationId: string, plan: AutumnPlanState, row: { refundAskedAt: Date; planStartedAt: Date | null; paidFrom: Date | null }, customer?: AutumnBillingCustomer
   ) {
-    // another request is doing it
-    if (this.settling.has(organizationId)) return;
-    this.settling.add(organizationId);
+    // another request is doing it. One that finds the plan gone is the last to look, and
+    // may know more, so it waits and then looks itself
+    while (this.settling.has(organizationId)) {
+      if (plan.status !== 'none') return;
+      await this.settling.get(organizationId);
+    }
+    let done = () => undefined as void;
+    this.settling.set(organizationId, new Promise((resolve) => { done = resolve; }));
     try {
       const { invoices } = customer ?? (await autumn.billingCustomer(organizationId));
       const open = unpaid(invoices, plan);
@@ -511,6 +516,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       if (cancelledAt) await this.notices.endedUnpaid(organizationId, cancelledAt, offerOf(plan.planId));
     } finally {
       this.settling.delete(organizationId);
+      done();
     }
   }
 
