@@ -815,6 +815,13 @@ describe('from photos to scheduled posts', () => {
     Object.assign(unheard(t, batch.id), { state: 'SCHEDULING', finishedAt: null, runAt: new Date(Date.now() - 10 * 60 * 1000) });
     Object.assign(t.batches.get(batch.id).posts[0].channels[0], { scheduled: false, postId: null });
     t.w.channels.forEach((c) => (c.refreshNeeded = true));
+    // nor when the calendar can't be asked: the next sweep asks again
+    const lookup = vi.spyOn(t.repository, 'savedPosts').mockRejectedValueOnce(new Error('database busy'));
+    await t.service.sweep();
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(t.batches.get(batch.id).state).toBe('SCHEDULING');
+    t.batches.get(batch.id).runAt = new Date(Date.now() - 10 * 60 * 1000);
     await t.service.sweep();
     const now = await t.done(batch.id);
     expect(now.posts[0]).toMatchObject({ held: null, channels: [{ state: 'scheduled' }, { state: 'scheduled' }] });
@@ -971,7 +978,14 @@ describe('from photos to scheduled posts', () => {
 
   it('posts photos once when they are sent twice before the first are written', async () => {
     const t = await world();
-    // another id each, so neither knows of the other until they are scheduled
+    // another id each, so neither knows of the other until they are scheduled:
+    // neither is written before both have looked
+    let looked = 0;
+    ai.write = async (input: PhotoPostsInput) => {
+      looked++;
+      await vi.waitFor(() => expect(looked).toBe(2));
+      return onePerPhoto(input);
+    };
     const [a, b] = await Promise.all([t.make({ media: [{ id: 'm1' }] }), t.make({ media: [{ id: 'm1' }] })]);
     expect(t.calendar.size).toBe(2);
     const second = [a, b].find((x) => x.posts[0].held)!;
