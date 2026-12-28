@@ -11,7 +11,6 @@ import {
   factKey,
   FactStatus,
   FoundFact,
-  namesATime,
   namesLastDay,
   needsOwnYes,
   newlyPriced,
@@ -86,6 +85,8 @@ export class BusinessFactService {
       wholePrice: asksForVat(f) && !pricesBeforeVat(withoutNote(f.value)).length ? withoutNote(f.value) : null,
       // what they said yes to before is settled
       otherLeavesOutVat: !f.otherId && !!f.otherValue && leavesOutVat({ value: f.otherValue }),
+      // the other one's last day, when it isn't our own estimate
+      otherUntilGiven: !!f.otherValue && !!f.otherUntil && namesLastDay(f.otherValue, f.otherUntil),
       over: over(f, day),
     });
     const only = (status: FactStatus) => facts.filter((f) => f.status === status).map(shape);
@@ -161,13 +162,14 @@ export class BusinessFactService {
     const other = !!current.otherValue && normaliseForMatch(value) === normaliseForMatch(current.otherValue);
     // they keep what they said yes to before
     const keepsOld = !!current.otherId && other;
-    const asItWas = keepsOld || (same && trueFrom === undefined && !everyWeek);
+    const asItWas = (keepsOld || same) && trueFrom === undefined && !everyWeek;
+    // an offer without a last day only had none for good once they said yes
+    const lastDay = current.trueUntil || current.status === 'confirmed' ? current.trueUntil : undefined;
     const { from, until } = this.itsDays(
       {
         category: current.category,
-        value,
-        trueFrom: keepsOld ? null : asItWas ? current.trueFrom : trueFrom,
-        trueUntil: trueUntil === undefined ? current.trueUntil : trueUntil,
+        trueFrom: !asItWas ? trueFrom : keepsOld ? null : current.trueFrom,
+        trueUntil: trueUntil === undefined ? lastDay : trueUntil,
       },
       everyWeek,
       asItWas || (other && current.category !== 'closed')
@@ -185,7 +187,7 @@ export class BusinessFactService {
     }
     if (keepsOld) {
       await this._businessFactRepository.turnDown(orgId, id);
-      return this.change(orgId, current.otherId!, text, trueUntil, wholePrice);
+      return this.change(orgId, current.otherId!, text, trueUntil, wholePrice, trueFrom, everyWeek);
     }
     // they picked what their other page says
     const picked = !!current.otherUrl && other;
@@ -215,14 +217,15 @@ export class BusinessFactService {
     if (!count) throw new HttpException('That is no longer here.', 404);
   }
 
-  // The owner's own words: in use at once. trueFrom and everyWeek are for being
-  // shut: its first day, or that it is the same every week.
-  async add(orgId: string, category: FactCategory, text: string, trueUntil: string | null = null, trueFrom: string | null = null, everyWeek = false) {
+  // The owner's own words: in use at once. trueUntil: null, it doesn't end; left
+  // out, they haven't said. trueFrom and everyWeek are for being shut: its first
+  // day, or that it is the same every week.
+  async add(orgId: string, category: FactCategory, text: string, trueUntil?: string | null, trueFrom?: string | null, everyWeek = false) {
     this.assertOn();
-    this.assertNotOver(trueUntil, category);
+    this.assertNotOver(trueUntil || null, category);
     const value = this.clean(text);
     this.assertWholePrice(value, !leavesOutVat({ value }));
-    const { from, until } = this.itsDays({ category, value, trueUntil, trueFrom }, everyWeek);
+    const { from, until } = this.itsDays({ category, trueUntil, trueFrom }, everyWeek);
     const fact = { category, value, trueUntil: until };
     const others = await this.atOtherPrices(orgId, fact);
     const { id } = await this._businessFactRepository.saveOwnerFact(
@@ -235,16 +238,16 @@ export class BusinessFactService {
   }
 
   // When posts may say it. We never work that out from the owner's own words:
-  // "closed Thursday and Friday this week" would stay in posts for ever, and
-  // "closed week commencing 21 December" for a day. They choose the first and the
-  // last day of being shut, or say that it is every week, and the last day of an
-  // offer or an event that names a time.
+  // "closed Thursday and Friday this week" would stay in posts for ever, and so
+  // would "sale ends Sunday". They choose the first and the last day of being
+  // shut, or say that it is every week, and the last day of an offer or an event,
+  // or say that it doesn't end.
   // settled: words that stay as they were, or are their website's.
-  private itsDays(fact: { category: string; value: string; trueFrom?: string | null; trueUntil: string | null }, everyWeek: boolean, settled = false) {
-    const { category, value, trueFrom = null, trueUntil } = fact;
+  private itsDays(fact: { category: string; trueFrom?: string | null; trueUntil?: string | null }, everyWeek: boolean, settled = false) {
+    const { category, trueFrom = null, trueUntil = null } = fact;
     if (category !== 'closed') {
-      if (!trueUntil && !settled && ['offer', 'event'].includes(category) && namesATime(value)) {
-        throw new HttpException('Please choose its last day, so posts know when to stop saying it. You can change it later.', 400);
+      if (fact.trueUntil === undefined && !settled && ['offer', 'event'].includes(category)) {
+        throw new HttpException('Please choose its last day, so posts know when to stop saying it. You can change it later. Or tick that it doesn’t end.', 400);
       }
       return { from: null, until: trueUntil };
     }
