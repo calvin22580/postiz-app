@@ -431,6 +431,18 @@ describe('the batch', () => {
     expect(screen.getAllByTestId('photo-posts-post').map((p) => p.textContent!.slice(0, 10))).toEqual(['Mon 28 Dec', 'Tue 29 Dec', 'Wed 30 Dec']);
   });
 
+  it('says once why several posts wait, and why the calendar still won’t take one', async () => {
+    const reason = 'You’ve used all 150 scheduled posts in your free trial.';
+    const waiting = (key: string, why = reason) => post(key, { held: { reason: why, question: false } });
+    server.batches['b-1'] = batch({ posts: [waiting('p1', 'A date.'), waiting('p2'), waiting('p3'), waiting('p4')] });
+    server.post = () => ({ body: server.batches['b-1'] });
+    show();
+    await waitFor(() => expect(screen.getAllByTestId('photo-posts-held')).toHaveLength(4));
+    expect(screen.getAllByText(reason)).toHaveLength(1);
+    fireEvent.click(within(screen.getAllByTestId('photo-posts-held')[2]).getByTestId('photo-posts-schedule'));
+    expect((await screen.findByTestId('photo-posts-problem')).textContent).toContain(reason);
+  });
+
   it('schedules or leaves out one that only needs a yes, and keeps it when that fails', async () => {
     const face = post('p2', { held: { reason: 'Someone’s face can be seen.', question: false } });
     server.batches['b-1'] = batch({ posts: [face] });

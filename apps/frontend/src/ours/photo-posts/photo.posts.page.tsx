@@ -401,7 +401,11 @@ const Words: FC<{ post: PhotoBatchPost }> = ({ post }) => (
             {STATE[c.state] ? `. ${STATE[c.state]}` : ''}
           </span>
           {c.text && <p className="whitespace-pre-line [overflow-wrap:anywhere]">{c.text}</p>}
-          {c.problem && <p>{`Not scheduled here. ${c.problem}`}</p>}
+          {c.problem && (
+            <p>
+              <PlanMessage text={`Not scheduled here. ${c.problem}`} />
+            </p>
+          )}
         </div>
       </li>
     ))}
@@ -450,18 +454,22 @@ const Scheduled: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, pos
   );
 };
 
-const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post }) => {
+// said: the post above it waits for the same reason, so it isn't said again
+const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost; said?: boolean }> = ({ batch, post, said }) => {
   const { start, schedule, leave } = usePhotoPostsActions();
   const [words, setWords] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const question = post.held!.question;
   const act = async (call: () => Promise<{ batch: PhotoBatch } | { error: string }>) => {
     setBusy(true);
     setError(null);
     const answer = await call();
     setBusy(false);
     if ('error' in answer) setError(answer.error);
+    // the calendar still wouldn't take it
+    else setError(answer.batch.posts.find((p) => p.key === post.key && !question)?.held?.reason || null);
   };
   const answer = () =>
     start({
@@ -470,12 +478,15 @@ const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post
       note: words.trim(),
       replaces: { batch: batch.id, post: post.key },
     });
-  const question = post.held!.question;
   // left out only as we had it already, or nearly: nothing more has to be said
   const optional = !!post.held!.unused;
   return (
     <li className="flex flex-col gap-[12px] border-t border-newBorder p-[16px] first:border-t-0" data-testid="photo-posts-held">
-      <p className="text-[15px] font-[600] leading-[1.45]">{post.held!.reason}</p>
+      {!said && error !== post.held!.reason && (
+        <p className="text-[15px] font-[600] leading-[1.45]">
+          <PlanMessage text={post.held!.reason} />
+        </p>
+      )}
       <AllPhotos post={post} />
       {!question && post.channels[0]?.text && (
         <div>
@@ -634,8 +645,8 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
         <section className="flex flex-col gap-[10px] [&:not(:has(li))]:hidden" data-testid="photo-posts-needs-you">
           <h2 className="text-[18px] font-[600]">Needs you</h2>
           <ul className={panel}>
-            {held.map((p) => (
-              <NeedsYou key={p.key} batch={batch} post={p} />
+            {held.map((p, i) => (
+              <NeedsYou key={p.key} batch={batch} post={p} said={p.held!.reason === held[i - 1]?.held!.reason} />
             ))}
             {batch.again.map((id) => (
               <SentAgain key={id} id={id} held={true} />
