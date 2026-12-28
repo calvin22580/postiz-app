@@ -125,10 +125,13 @@ const signIn = () => {
 // reads it on the sign-in form after copying their text. Requests that follow
 // are answered as merely signed out, and mustn't send them elsewhere.
 let outside = false;
+let told: Promise<unknown> = Promise.resolve();
 export async function afterSignedOut(response: Response, open: Inform) {
   if (response.status !== 401) return undefined;
   // read even while they copy their text: it may be the only answer that says so
-  const told = response.clone().json().then(({ noBusiness }) => { outside ||= !!noBusiness; }).catch(() => undefined);
+  // (with those before it, so that a quicker answer without the reason waits)
+  const reason = response.clone().json().then(({ noBusiness }) => { outside ||= !!noBusiness; }).catch(() => undefined);
+  told = Promise.all([told, reason]);
   if (asking) return asking;
   const text = unsavedText(useLaunchStore.getState());
   if (!text || !canAsk()) {
