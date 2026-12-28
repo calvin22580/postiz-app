@@ -129,17 +129,19 @@ const Country: FC<{ data: AutumnPlan; plan: string; value: string; onChange: (co
 };
 
 type Action = 'start' | 'cancel' | 'refund' | 'resume' | 'billing' | 'move' | 'stay';
+// the plan they had then, and the one asked for (move)
+type Asked = { from: string | null; to?: string };
 // OURS (2026-12-28): whether the plan shows that an action went through, when its
 // answer was lost. Only what was asked for counts: the plan may have changed otherwise.
-const wentThrough = (action: Action, plan: AutumnPlan, to?: string) => {
-  const over = plan.over || plan.status === 'none';
+const wentThrough = (action: Action, plan: AutumnPlan, { from, to }: Asked) => {
+  const over = plan.over || !['trialing', 'active', 'past_due', 'canceling'].includes(plan.status);
   switch (action) {
     case 'start': return ['trialing', 'active', 'past_due'].includes(plan.status);
     case 'cancel': return plan.ending || over;
     case 'refund': return over;
     case 'resume': return !plan.ending && !over;
     case 'move': return !!to && (plan.planId === to || plan.next?.id === to);
-    case 'stay': return !plan.next && !plan.ending && !over;
+    case 'stay': return plan.planId === from && !plan.next && !plan.ending && !over;
     default: return false;
   }
 };
@@ -156,10 +158,10 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
   const [message, setMessage] = useState<string | null>(null);
   // which action the message is about
   const [about, setAbout] = useState<Action | null>(null);
-  // its answer was lost, and the plan it would have moved to
-  const [lost, setLost] = useState<{ to?: string } | null>(null);
+  // its answer was lost
+  const [lost, setLost] = useState<Asked | null>(null);
 
-  const done = (text: string | null, unanswered: { to?: string } | null = null) => {
+  const done = (text: string | null, unanswered: Asked | null = null) => {
     running.current = false;
     setMessage(text);
     setLost(unanswered);
@@ -187,7 +189,7 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
     // no answer: shows the plan as it now is, or leaves the page as it was when
     // that can't be read either
     const unanswered = async (text: string) => {
-      const to = (body as { plan?: string } | undefined)?.plan;
+      const asked = { from: data.planId, to: (body as { plan?: string } | undefined)?.plan };
       let through = false;
       if (action !== 'billing') {
         try {
@@ -195,14 +197,14 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
           const now = res.ok && current.current ? await readAutumnPlan(res, data.organizationId) : null;
           if (now && current.current) {
             onChanged(now);
-            through = wentThrough(action, now, to);
+            through = wentThrough(action, now, asked);
           }
         } catch (e) {
           if (current.current && e instanceof BusinessSwitchedError) onRefused();
         }
       }
       if (!current.current) return false;
-      done(through ? null : text, { to });
+      done(through ? null : text, asked);
       return through;
     };
     let answered = false;
@@ -257,7 +259,7 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
   }, []);
 
   // read later (back online, say): it went through after all
-  const stale = lost && about && wentThrough(about, data, lost.to);
+  const stale = lost && about && wentThrough(about, data, lost);
   return { busy, message: stale ? null : message, about, run, running };
 };
 
@@ -343,6 +345,7 @@ const CurrentPlan: FC<{
     if (ok) await run('cancel', false, endsNow ? { endsNow } : undefined);
   };
 
+  const canMove = can && data.salesOpen && data.offers.length > 0 && !over && !ending && !next && status === 'active';
   const noPlan = over || status === 'none' || status === 'unavailable' || status === 'setting-up';
 
   return (
@@ -510,13 +513,13 @@ const CurrentPlan: FC<{
           )}
         </div>
       )}
-      {message && about !== 'move' && (
+      {message && (about !== 'move' || !canMove) && (
         <div role="alert" className="text-[14px]" data-testid="plan-action-message">
           {message}
         </div>
       )}
     </Card>
-    {can && data.salesOpen && data.offers.length > 0 && !over && !ending && !next && status === 'active' && (
+    {canMove && (
       <ChangePlan
         data={data}
         pays={pays}

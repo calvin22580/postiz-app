@@ -575,6 +575,23 @@ describe('Autumn plan screen', () => {
     expect(screen.queryByTestId('plan-offers')).toBeNull();
   });
 
+  // OURS (2026-12-28)
+  it('says a move failed also when billing can’t be reached and the offers have gone', async () => {
+    for (const [now, through] of [[{ current: false }, false], [{ planId: 'pro_month', planName: 'Pro' }, true]] as const) {
+      request.mockReset().mockResolvedValueOnce(reply(plan(paying))).mockResolvedValueOnce(reply(quote()));
+      mount();
+      fireEvent.click(await screen.findByTestId('plan-change-open'));
+      fireEvent.click(screen.getByTestId('plan-offer-pro_month'));
+      request.mockResolvedValueOnce(reply({ message: 'Billing could not be reached. Please try again shortly.' }, 503))
+        .mockResolvedValueOnce(reply(plan({ ...paying, ...now })));
+      fireEvent.click(await screen.findByTestId('plan-move-confirm'));
+      if (through) await waitFor(() => expect(text(screen.getByTestId('plan-current-name'))).toBe('Pro'));
+      else expect(text(await screen.findByTestId('plan-action-message'))).toBe('Billing could not be reached. Please try again shortly.');
+      expect(!!screen.queryByTestId('plan-action-message')).toBe(!through);
+      cleanup();
+    }
+  });
+
   it('shows why a move is refused, and gives no button for it', async () => {
     request.mockResolvedValueOnce(reply(plan(paying)));
     mount();
