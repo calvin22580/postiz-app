@@ -376,6 +376,18 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1', 'end', `close cancelled-unpaid unpaid_${org}_in_1`]);
   });
 
+  it('tells them only once about such a plan when another read ends it in between', async () => {
+    const { told, customers } = setup({ plan: { canceled_at: now }, row: before });
+    const real = globalThis.fetch;
+    let reads = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, options: never) => {
+      if (++reads === 2) await customers.sync(org);
+      return real(url, options);
+    }));
+    await customers.sync(org);
+    expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
+  });
+
   it('still tells them about such a plan when it is left to support, and looks again within the hour', async () => {
     const { did, held, told, repository, customers } = setup({ plan: { canceled_at: now }, row: before });
     vi.mocked(repository.reversalHold).mockResolvedValue(true);

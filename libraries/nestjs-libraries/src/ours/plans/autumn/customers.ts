@@ -382,7 +382,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         const paid = (await this.voidUnpaid(organizationId, customer, plan)).filter((i) => i.status === 'paid');
         await this.askBack(organizationId, row.refundAskedAt, paid);
       } else if (unpaidStart(plan, row, customer.invoices) && !(await this.repository.reversalHold(organizationId, row.planStartedAt, true))) {
-        if (await this.endUnpaid(organizationId, plan, readAt, row, customer)) unseen = null;
+        // ended, now or by another read a moment ago: they are told that instead
+        if ((await this.endUnpaid(organizationId, plan, readAt, row, customer)) || (await this.repository.find(organizationId))?.refundAskedAt) unseen = null;
       }
       row = await this.repository.find(organizationId);
     }
