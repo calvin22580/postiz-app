@@ -261,6 +261,8 @@ class PhotoDesk(
         } catch (_: IOException) {
             trouble(batch.id, Problem.Full())
         }
+        // a channel may have stopped working since it was last asked
+        scope.launch { loadSetup() }
         return batch.id
     }
 

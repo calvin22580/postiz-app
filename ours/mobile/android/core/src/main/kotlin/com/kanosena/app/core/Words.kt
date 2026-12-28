@@ -155,6 +155,8 @@ object Words {
 
     /** The server's own words, without the sentences that lead to the website's page about plans. */
     fun shown(words: String) = if (PLAN_PAGE.containsMatchIn(words)) words.replace(PLAN_PAGE, "").trim().ifEmpty { NOT_IN_PLAN } else words
+    /** The server's reasons don't all end in a full stop. */
+    fun full(words: String) = if (words.isEmpty() || words.last() in ".!?") words else "$words."
     const val NOT_IN_PLAN = "This isn't included in your plan just now."
     const val TOO_MANY_TRIES = "Too many tries. Wait a few minutes, then try again."
     const val OFFLINE = "You're offline."
@@ -361,6 +363,7 @@ object Words {
     const val PHOTOS_TEXT_ASK = "We write them, and you say yes to each."
     const val CHOOSE_PHOTOS = "Choose photos"
     const val LAST_PHOTOS = "Your last photos"
+    fun lastPhotos(waiting: Int) = if (waiting == 0) LAST_PHOTOS else "$LAST_PHOTOS: ${needYou(waiting)}"
     fun photos(count: Int) = if (count == 1) "1 photo" else "$count photos"
     fun onlyFirst(most: Int) = "Only the first $most are used."
     fun forBusiness(name: String) = "For $name"
@@ -378,7 +381,7 @@ object Words {
     const val CHANGE_WHY = "The channels and how often"
     const val NO_PHOTO_CHANNEL = "None of your channels can be used for this yet."
     const val CHOOSE_WHERE = "Choose where these go"
-    fun wontGo(name: String, why: String) = "These posts won't go to $name. ${why.trimEnd('.')}."
+    fun wontGo(name: String, why: String) = "These posts won't go to $name. ${full(why)}"
     fun pace(days: Int) = when (days) {
         1 -> "A post a day"
         2 -> "A post every other day"

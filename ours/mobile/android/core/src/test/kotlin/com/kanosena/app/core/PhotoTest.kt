@@ -731,6 +731,9 @@ class PhotoTest {
         val desk = desk()
         desk.reload("one")
         assertEquals(listOf("4 posts, 2 need you"), desk.now.past.map { Words.outcome(it) })
+        assertEquals("Your last photos: 2 need you", Words.lastPhotos(desk.now.copy(news = emptyList()).waiting))
+        // not beside the card that says so
+        assertEquals(0, desk.now.copy(news = listOf("one")).waiting)
     }
 
     @Test fun `an answer that landed is found with its question`() {
@@ -756,7 +759,7 @@ class PhotoTest {
 
     @Test fun `where a post didn't get to, and why`() {
         val off = "It is switched off."
-        val one = post("a", place("a", "x", "scheduled", "2027-01-03T09:00:00.000Z"), place("b", "y", "failed", problem = off))
+        val one = post("a", place("a", "x", "scheduled", "2027-01-03T09:00:00.000Z"), place("b", "y", "failed", problem = "It is switched off"))
         val two = post("b", place("a", "x", "scheduled", "2027-01-04T09:00:00.000Z"), place("b", "y", "failed", problem = off, text = ""), place("c", "x", "failed", problem = "Too long."))
         val result = result("""{"id":"1","state":"done","posts":[$one,$two]}""")
         val names = names(*result.planned[1].post.channels.toTypedArray())

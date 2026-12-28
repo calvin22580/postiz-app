@@ -225,7 +225,7 @@ class Names(private val kinds: Map<String, String>, private val all: List<Spot>)
 
     /** The places a post never got to, by why: "on Facebook. It is switched off." */
     fun missed(post: PhotoPost) = if (post.held != null) emptyList() else post.channels.filter { it.isRefused }.groupBy { it.problem.orEmpty() }
-        .map { (why, spots) -> "on ${Words.listed(of(spots))}. ${Words.shown(why)}".trim() }
+        .map { (why, spots) -> "on ${Words.listed(of(spots))}. ${Words.full(Words.shown(why))}".trim() }
 
     /** Those that are so for several posts are said once, above all of them, with how many. */
     fun told(result: PhotoResult) = result.planned.flatMap { missed(it.post) }.groupingBy { it }.eachCount().filterValues { it > 1 }
@@ -477,6 +477,8 @@ data class PhotoState(
     }
 
     /** The last ones, with those that belong together as one. */
+    /** Posts and questions that wait for the owner, apart from those a card of its own tells about. */
+    val waiting get() = past.filter { it.id !in news && it.state == BatchState.DONE }.sumOf { it.needsYou }
     val past: List<PhotoRow> get() {
         val rows = setup?.batches.orEmpty()
         // the first of them may be too long ago to be among these
