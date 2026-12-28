@@ -362,14 +362,15 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     row: { refundAskedAt: Date | null; planStartedAt: Date | null; paidFrom: Date | null; trialEndsAt: Date | null } | null
   ) {
     // OURS (2026-12-28): cancelled on Stripe's page while its first payment, or
-    // one for a year, hadn't gone through, or one that still couldn't be voided
+    // one for a year, hadn't gone through, or one that still couldn't be voided.
+    // Not when a refund or dispute stopped the renewal (reversals.ts): support has that one
     if (plan.status === 'past_due' && row && samePlan(plan, row) && (plan.ending || row.refundAskedAt)) {
       const customer = await autumn.billingCustomer(organizationId);
       if (row.refundAskedAt) {
         // one paid at that very moment goes back too
         const paid = (await this.voidUnpaid(organizationId, customer, plan)).filter((i) => i.status === 'paid');
         await this.askBack(organizationId, row.refundAskedAt, paid);
-      } else if (unpaidStart(plan, row, customer.invoices)) await this.endUnpaid(organizationId, plan, readAt, row, customer);
+      } else if (unpaidStart(plan, row, customer.invoices) && !(await this.repository.reversalHold(organizationId, row.planStartedAt, true))) await this.endUnpaid(organizationId, plan, readAt, row, customer);
     }
     // OURS (2026-12-23): cancelled for a full refund while Autumn couldn't be
     // reached. A person ends the plan too, so a failure waits for the next read.
@@ -415,7 +416,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     if ((await this.repository.find(organizationId))?.refundAskedAt) return false;
     const offer = offerOf(plan.planId);
     const invoices = unpaid(customer.invoices, plan);
-    const reference = (invoice?: Invoice) => `unpaid_${organizationId}_${invoice?.stripe_id ?? +askedAt}`;
+    const reference = (invoice?: Invoice) => `unpaid_${organizationId}_${invoice?.stripe_id ?? +(plan.startedAt ?? askedAt)}`;
     for (const invoice of invoices.length ? invoices : [undefined]) {
       await this.plans.noteReview(AUTUMN_PROVIDER, {
         ...entryOf(organizationId, invoice), kind: 'cancelled-unpaid', reason: 'nothing-paid', advice: 'cancelled-unpaid', reference: reference(invoice),
