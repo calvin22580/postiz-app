@@ -178,9 +178,9 @@ ${advert.gets ? `
         <p>Check this first. It’s quicker than finding out after you’ve signed up.</p>
       </div>
       <ul class="helps">
-        <li><b>Yes, if you have a Facebook Page</b><span>Instagram works too, with a business or creator account linked to that Page. You can also connect Bluesky, Discord, Tumblr, and your own WordPress site or Listmonk server.</span></li>
+        <li><b>Yes, if you have a Facebook Page</b><span>Instagram works too, with a business or creator account linked to that Page. You can also connect Bluesky, X, Discord, Tumblr, and your own WordPress site or Listmonk server.</span></li>
         <li>${(([title, text]) => `<b>${esc(title)}</b><span>${esc(text)}</span>`)(advert.words ?? ['Yes, if you write your own posts', 'You bring the words and the photos. Kanosena gets them out on time.'])}</li>
-        <li><b>Not yet, if you need other accounts</b><span>New accounts can’t connect LinkedIn, TikTok, X or Google Business Profile. See <a href="${accountsPath}">every account you can connect</a>.</span></li>
+        <li><b>Not yet, if you need other accounts</b><span>New accounts can’t connect LinkedIn, TikTok or Google Business Profile. See <a href="${accountsPath}">every account you can connect</a>.</span></li>
         <li><b>No, if you only have a personal profile</b><span>Kanosena can’t post to a personal Facebook profile or a group. A Page is free to set up.</span></li>
       </ul>
     </div>
@@ -204,7 +204,7 @@ ${advert.gets ? `
         <p><b>For ${trialDays} days:</b> schedule your own posts to your own accounts. Every new business can start one free trial.</p>
         <p><b>After that:</b> ${esc(trialExpiry[0].toLowerCase() + trialExpiry.slice(1))}</p>
         <p><b>Not for you?</b> Cancel within 14 days of your first payment and we refund it in full. We email you a reminder before that payment${allPlans ? ', and an earlier one too if you pay by the year. Each yearly renewal gets the same 14 days' : ''}. It’s all in our <a href="/terms/#fees">terms</a>.</p>
-${advert.need ? `        <p><b>Before you start:</b> ${esc(advert.need[0].toLowerCase() + advert.need.slice(1))} New accounts can’t connect LinkedIn, TikTok, X or Google Business Profile.</p>
+${advert.need ? `        <p><b>Before you start:</b> ${esc(advert.need[0].toLowerCase() + advert.need.slice(1))} New accounts can’t connect LinkedIn, TikTok or Google Business Profile.</p>
 ` : ''}        <p class="guide-link"><a class="btn" href="${trialUrl}">${advert.paste ? `Start a ${trialDays}-day trial for £0` : 'Start free trial'}</a></p>
         <p class="fine">${esc(trialShort)}</p>
         <p class="fine">Disabled channels still count towards ${allPlans ? 'your plan’s limit' : 'the 5'}. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:${COMPANY.email}">email us</a>.</p>
