@@ -500,7 +500,11 @@ export class MonthService {
   }
 
   private posts(orgId: string, month: StoredMonth) {
-    return this._captionService.show(orgId, { ...month, weekStart: month.monthStart, preferences: null });
+    return this._captionService.show(
+      orgId,
+      { ...month, weekStart: month.monthStart, preferences: null },
+      dateOfDay(month.monthStart, MONTH_DAYS - 1)
+    );
   }
 
   // Ideas are numbered from i01 in every month, so a later month's posts are

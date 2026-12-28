@@ -506,6 +506,22 @@ describe('a website read the owner moved on from', () => {
   });
 });
 
+describe('what the owner types, held against what they told us before', () => {
+  it('passes on only the words they typed, with what stood there, once they are saved', async () => {
+    const { table, repo, usageRepo, crawler, plans } = setup();
+    const saved: unknown[] = [];
+    const facts = { typedInProfile: vi.fn(async (orgId: string) => void saved.push(stored(table, orgId).fields)) };
+    const service = new BusinessProfileService(repo, new AiUsageService(usageRepo as never), crawler as never, plans as never, facts as never);
+    await service.startFromOwner('org-1', 'Harbour Lane Bakery', 'Birthday cakes from £30', await contextFor(service));
+    expect(facts.typedInProfile).toHaveBeenLastCalledWith('org-1', ['Birthday cakes from £30']);
+    await service.updateField('org-1', 'services', ['Birthday cakes from £30', 'Sourdough classes, £45']);
+    expect(facts.typedInProfile).toHaveBeenLastCalledWith('org-1', ['Sourdough classes, £45'], ['Birthday cakes from £30']);
+    expect(JSON.stringify(saved[1])).toContain('£45');
+    await service.updateField('org-1', 'services', ['Sourdough classes, £45']);
+    expect(facts.typedInProfile).toHaveBeenLastCalledWith('org-1', [], ['Birthday cakes from £30', 'Sourdough classes, £45']);
+  });
+});
+
 describe('reading a website after starting from the owner’s details and concurrent reads', () => {
   it('keeps the owner’s details when reading a website on top of an existing manual profile', async () => {
     const { table, plans, service } = setup();
@@ -658,6 +674,30 @@ describe('reading a website after starting from the owner’s details and concur
     expect(plans.giveBack).toHaveBeenCalledTimes(1);
     expect(plans.giveBack).toHaveBeenCalledWith('org-1', TICKET);
     expect(run).not.toHaveBeenCalled();
+  });
+});
+
+// Business learning read the website already, so the profile uses its pages.
+describe('a profile from pages that were already read', () => {
+  const url = new URL(`${FIXTURE_ORIGIN}/`);
+  const readPages = async () =>
+    (await new WebsiteCrawler().crawl(url, { allowPrivate: true, fetchImpl: fixtureFetch })).pages;
+
+  it('fills in an empty profile, reading nothing and using no allowance', async () => {
+    const { table, crawler, plans, service } = setup();
+    await service.buildFromPages('org-1', url, await readPages());
+    expect(stored(table)).toMatchObject({ organizationId: 'org-1', status: 'READY', websiteUrl: url.toString() });
+    expect(values(stored(table).fields.services).length).toBeGreaterThan(0);
+    expect(crawler.crawl).not.toHaveBeenCalled();
+    expect(plans.claim).not.toHaveBeenCalled();
+  });
+
+  it('leaves a profile the owner already has alone', async () => {
+    const { table, service } = setup();
+    await service.startFromOwner('org-1', 'Example Workshop', 'Chair repairs', await contextFor(service));
+    const before = structuredClone(stored(table));
+    await service.buildFromPages('org-1', url, await readPages());
+    expect(stored(table)).toEqual(before);
   });
 });
 

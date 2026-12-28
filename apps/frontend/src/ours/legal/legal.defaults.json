@@ -9,6 +9,8 @@
   "effectiveDate": "19/11/2026",
   "inForce": true,
   "paidPlans": true,
+  "businessLearning": false,
+  "firecrawl": false,
   "biggerPlans": true,
   "signupSource": true,
   "firstWeek": true,

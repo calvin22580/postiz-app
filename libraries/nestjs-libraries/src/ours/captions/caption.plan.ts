@@ -255,10 +255,13 @@ export const scheduledFor = (
 // Milestone 6: a UK date from our sourced calendar is a fact too, with the
 // field "seasonal" and the page the date was checked against.
 export const SEASONAL_FIELD = 'seasonal';
+// Business learning: a fact from the owner's website or their own words, used
+// only once they have confirmed it.
+export const LEARNED_FIELD = 'learned';
 
 export interface CaptionFact {
   id: string;
-  field: ProfileFieldKey | typeof SEASONAL_FIELD;
+  field: ProfileFieldKey | typeof SEASONAL_FIELD | typeof LEARNED_FIELD;
   value: string;
   // seasonal facts only: the date's name, its day (YYYY-MM-DD) and where it
   // was checked
@@ -269,6 +272,9 @@ export interface CaptionFact {
 
 export const isSeasonalFact = (f: { field: string }) =>
   f.field === SEASONAL_FIELD;
+
+export const isLearnedFact = (f: Pick<CaptionFact, 'field'>) =>
+  f.field === LEARNED_FIELD;
 
 // Contact and link fields are handy in captions; tone of voice is guidance,
 // not a fact to state.
@@ -286,7 +292,8 @@ export const factsFromProfile = (fields: ProfileFields): CaptionFact[] =>
 export const toneFromProfile = (fields: ProfileFields) =>
   fields.toneOfVoice?.claims?.[0]?.value || DEFAULT_TONE;
 
-// Enough to write about: a name plus something the business does or offers.
+// Enough to write about: a name plus something the business does or offers,
+// from the profile or in the owner's own answers.
 export const hasEnoughToWrite = (facts: CaptionFact[]) =>
   facts.some((f) => f.field === 'businessName') &&
-  facts.some((f) => f.field === 'whatTheyDo' || f.field === 'services');
+  facts.some((f) => f.field === 'whatTheyDo' || f.field === 'services' || isLearnedFact(f));
