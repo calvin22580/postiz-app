@@ -101,6 +101,11 @@ export const TRIAL_COMPLETE_ERROR_MESSAGES: Record<
     'We couldn’t confirm whether your free trial was created. Your details are still here — please try again in a moment, or try signing in if your account was already created.',
 };
 
+// OURS (2026-12-28): one address can ask for a few codes in 24 hours, so this
+// one doesn't clear in minutes. It never says whether a code was sent.
+export const TRIAL_ADDRESS_LIMIT_MESSAGE =
+  'We can’t send another code to this address today. If you have a code from the last 10 minutes, you can still use it. If not, please try again this time tomorrow.';
+
 const LOCAL_PART_RE = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/;
 const DOMAIN_LABEL_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
 const TLD_RE = /^(?:[A-Za-z]{2,}|xn--[A-Za-z0-9-]{2,})$/i;
@@ -273,9 +278,10 @@ export async function classifyTrialStartResponse(
   }
 
   if (response.status === 429) {
+    const body = await readJsonObject(response);
     return {
       kind: 'throttled',
-      message: TRIAL_START_ERROR_MESSAGES.throttled,
+      message: body?.limit === 'address' ? TRIAL_ADDRESS_LIMIT_MESSAGE : TRIAL_START_ERROR_MESSAGES.throttled,
     };
   }
 

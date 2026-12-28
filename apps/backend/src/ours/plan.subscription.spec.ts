@@ -11,6 +11,7 @@ const member = { id: 'org-1', users: [{ role: 'USER' }] } as never;
 const setup = () => {
   const subscription = {
     overview: vi.fn().mockResolvedValue({ mode: 'autumn' }),
+    neverStarted: vi.fn().mockResolvedValue(true),
     start: vi.fn().mockResolvedValue({ redirect: 'https://checkout.stripe.com/c/1' }),
     cancel: vi.fn().mockResolvedValue({}),
     resume: vi.fn().mockResolvedValue({}),
@@ -48,6 +49,20 @@ describe('PlanController Autumn routes', () => {
     expect(subscription.resume).toHaveBeenCalledWith('org-1', true);
     await controller.refundSubscription(member);
     expect(subscription.refund).toHaveBeenCalledWith('org-1', false);
+  });
+
+  // OURS (2026-12-28)
+  it('says there is a first plan to start only to an admin, with Autumn billing', async () => {
+    const { controller, subscription } = setup();
+    vi.stubEnv('OURS_BILLING_MODE', 'test');
+    await expect(controller.subscriptionToStart(admin)).resolves.toEqual({ toStart: false });
+    vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+    await expect(controller.subscriptionToStart(member)).resolves.toEqual({ toStart: false });
+    expect(subscription.neverStarted).not.toHaveBeenCalled();
+    await expect(controller.subscriptionToStart(admin)).resolves.toEqual({ toStart: true });
+    expect(subscription.neverStarted).toHaveBeenCalledWith('org-1');
+    subscription.neverStarted.mockResolvedValue(false);
+    await expect(controller.subscriptionToStart(admin)).resolves.toEqual({ toStart: false });
   });
 
   // OURS (2026-12-22): a page opened before this change doesn't say which it showed

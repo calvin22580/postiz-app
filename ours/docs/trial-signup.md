@@ -54,7 +54,7 @@ A code lasts 10 minutes. Every wrong code for an address counts one wrong guess 
 | 403 | The cap is paused or full, or the wave's code allowance is used up. No email is sent | The cap is paused or full, or another request took the last place. No workspace is created |
 | 404 | Sign-up is off | Sign-up is off |
 | 409 | — | The code was right, but the address has an account (made since the code was sent) |
-| 429 | Too many attempts. Try again later | — |
+| 429 | Too many attempts. Try again later. With `"limit": "address"` when it is the address that has had its codes for the day: the page then says to try again tomorrow | — |
 | 503 | Mail, Redis, the database or the first workspace is unavailable, delivery failed outside the first-five wave, or the cap or code allowance settings are invalid | Redis or the database is unavailable, or the cap or code allowance settings are invalid. An accepted code stays spent. Check sign-in first if creation was uncertain |
 
 Validation errors keep Nest's usual 400 body, which names the field that failed. A wrong code gets a plain 400 without detail. Only someone holding a valid code for the address can see a 409.

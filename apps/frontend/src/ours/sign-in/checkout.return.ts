@@ -20,6 +20,22 @@ export function trialPlanPage(url: Pick<URL, 'pathname' | 'searchParams' | 'href
   return offer ? new URL(planPath(offer.id), url.href) : null;
 }
 
+// OURS (2026-12-28): someone signed in who opens the sign-in or trial page (or
+// has just signed in on it) goes to the plan page while their business has
+// never had a plan. Anyone else, and any doubt, goes where they always did.
+export async function planToStart(
+  url: Pick<URL, 'pathname' | 'href'>,
+  ask: (path: string, options: RequestInit) => Promise<Response>
+) {
+  if (url.pathname !== '/auth/login' && url.pathname !== '/auth/trial') return null;
+  try {
+    const response = await ask('/ours/plan/subscription/to-start', { signal: AbortSignal.timeout(3000) });
+    return response.ok && (await response.json()).toStart === true ? new URL(planPath(), url.href) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function checkoutLogin(url: Pick<URL, 'pathname' | 'searchParams' | 'href'>) {
   if (url.pathname === '/first-week') return new URL('/auth/login?returnUrl=%2Ffirst-week', url.href);
   if (url.pathname !== '/plan') return null;

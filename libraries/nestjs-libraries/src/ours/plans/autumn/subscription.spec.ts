@@ -897,3 +897,21 @@ describe('newOwnerLanding', () => {
     expect(newOwnerLanding(false, 'business-profile')).toBe('business-profile');
   });
 });
+
+// OURS (2026-12-28): signing in opens the plan page until the first plan starts
+describe('neverStarted', () => {
+  it('is true only for a business that has had no plan and no trial, without asking Autumn', async () => {
+    const { subscription, repository } = service();
+    const fresh = { state: 'ready', planId: null, planStartedAt: null, carriedTrialEndsAt: null };
+    const at = new Date(now);
+    for (const [row, never] of [
+      [fresh, true], [{ ...fresh, state: 'pending' }, true],
+      [{ ...fresh, planId: 'standard', planStartedAt: at }, false], [{ ...fresh, planStartedAt: at }, false],
+      [{ ...fresh, carriedTrialEndsAt: at }, false], [{ ...fresh, state: 'closed' }, false], [null, false],
+    ] as const) {
+      repository.find.mockResolvedValue(row);
+      expect(await subscription.neverStarted(org)).toBe(never);
+    }
+    expect(request).not.toHaveBeenCalled();
+  });
+});

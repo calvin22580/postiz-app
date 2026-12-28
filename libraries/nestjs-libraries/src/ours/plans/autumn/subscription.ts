@@ -233,6 +233,14 @@ export class AutumnSubscription {
     }
   }
 
+  // OURS (2026-12-28): whether they have still to start their first plan, from
+  // our own copy. A workspace with none yet (made before the move) or with a
+  // trial carried over has had one, or is left for a person.
+  async neverStarted(organizationId: string) {
+    const row = await this.repository.find(organizationId);
+    return !!row && row.state !== 'closed' && !row.planId && !row.planStartedAt && !row.carriedTrialEndsAt;
+  }
+
   // No plan: Stripe's page, which starts the free trial with a card (charged
   // when the trial ends) or, once the trial is used, takes the payment.
   // paysWith: the payment method the owner was shown (AutumnPlanView), so a

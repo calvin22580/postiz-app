@@ -506,6 +506,18 @@ describe('validation, emoji/bcrypt limits and response classification', () => {
     expect(TRIAL_START_ERROR_MESSAGES.throttled).not.toMatch(
       /connection|this email|ip/i
     );
+    // OURS (2026-12-28): the one limit that takes a day to clear says so
+    expect(
+      await classifyTrialStartResponse({
+        ok: false,
+        status: 429,
+        json: async () => ({ statusCode: 429, limit: 'address' }),
+      })
+    ).toEqual({
+      kind: 'throttled',
+      message:
+        'We can’t send another code to this address today. If you have a code from the last 10 minutes, you can still use it. If not, please try again this time tomorrow.',
+    });
 
     expect(
       await classifyTrialStartResponse({
