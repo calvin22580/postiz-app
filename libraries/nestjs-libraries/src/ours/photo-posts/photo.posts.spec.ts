@@ -1333,6 +1333,27 @@ describe('from photos to scheduled posts', () => {
     expect(ai.write).toHaveBeenCalledTimes(1);
   });
 
+  it('takes a post off the calendar that a restart kept us from noting, once its photo is left out in another pile', async () => {
+    const t = await world();
+    const second = await t.make({ media: [{ id: 'm1' }], channels: ['fb'] });
+    const b = t.batches.get(second.id);
+    const words = Object.fromEntries(post([]).texts.map((x) => [x.platform, x.text]));
+    Object.assign(b, { state: 'SCHEDULING', finishedAt: null, runAt: new Date(Date.now() - 10 * 60 * 1000) });
+    Object.assign(b.posts[0], { texts: words, held: null });
+    Object.assign(b.posts[0].channels[0], { scheduled: false, postId: null });
+    const inCalendar = () => [...t.calendar.values()].filter((p) => !p.deletedAt).length;
+    expect(inCalendar()).toBe(1);
+    ai.write = async () => ({ raw: { photos: [seen('1', { people: 'child' })], posts: [post(['1'])] }, usages: [] });
+    const asked = await t.make({ media: [{ id: 'm1' }], channels: ['fb'] });
+    await t.service.leave('org-a', asked.id, asked.posts[0].key);
+    await t.service.sweep();
+    expect((await t.done(second.id)).posts[0].held?.reason).toBe(WAITED_REASON);
+    expect(inCalendar()).toBe(0);
+    // and a yes later puts it back, once
+    await t.service.schedule('org-a', second.id, second.posts[0].key);
+    expect(inCalendar()).toBe(1);
+  });
+
   it('gives up on photos that keep stopping it, and says so', async () => {
     const t = await world();
     const { id } = t.body();

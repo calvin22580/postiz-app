@@ -125,7 +125,7 @@ const HELD_AGAIN = 'We couldn’t schedule this one. Please try again.';
 const FAILED = 'We couldn’t write your posts, so nothing was scheduled. Please try again.';
 const STILL_ON = 'We couldn’t take everything off your calendar. Please try again.';
 const OTHER_PHOTOS = 'You’ve changed the photos of this post in your calendar. Add it to this channel there.';
-const TOUCHED = 'You’ve changed the posts from your first try since, so we left them as they are.';
+const TOUCHED = 'Some posts from your first try have been changed or have gone out since, so we left them as they are.';
 const CHANGED = 'These posts changed a moment ago. Please check them and try again.';
 
 export const photoPostsMakerName = (): PhotoPostsMaker['name'] => (process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo');
@@ -928,7 +928,13 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       if (reasons.length && !post.channels.some((c) => c.scheduled)) {
         post.held = { reason: holdFor([], [], batch.askPeople, undefined, reasons)!, question: false };
       }
-      if (!post.channels.some((c) => c.scheduled) && (await this.isRepeat(batch, post))) post.held = { reason: USED_REASON, question: false, unused: true };
+      // why it waits comes first: a press says then that it was used
+      if (!post.held && !post.channels.some((c) => c.scheduled) && (await this.isRepeat(batch, post))) post.held = { reason: USED_REASON, question: false, unused: true };
+      if (!post.held) continue;
+      // a restart may have kept us from noting that the calendar has it: off it
+      // comes, and a yes later is a new save
+      await this.takeBack(batch, [post]);
+      post.channels.forEach((c) => (c.saveId = randomUUID()));
     }
   }
 

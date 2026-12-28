@@ -218,9 +218,12 @@ export const usePhotoPostsActions = () => {
       }
       now.unanswered = answer.unanswered;
       if (!instead || answer.unanswered) return answer;
-      // refused, so the one before still stands
+      // refused, so the one before still stands, unless it failed or was undone
       tried.set(about, before!);
-      return { error: `${answer.error} ${FIRST_STAYS}` };
+      const res = await fetch(`/ours/photo-posts/${instead}`).catch((): null => null);
+      const first: PhotoBatch | null = res?.ok ? await res.json().catch((): null => null) : null;
+      const stands = first?.state === 'writing' || first?.state === 'done';
+      return stands ? { error: `${answer.error} ${FIRST_STAYS}` } : answer;
     },
     [fetch, send]
   );

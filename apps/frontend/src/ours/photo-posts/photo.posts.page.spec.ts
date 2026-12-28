@@ -173,6 +173,26 @@ describe('choosing photos', () => {
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(`/photo-posts?batch=${third.id}`));
   });
 
+  it.each(['failed', 'undone'] as const)('doesn’t say the first try still stands when it %s', async (state) => {
+    let id = '';
+    server.post = (_, body) => {
+      id = body.id;
+      throw new Error('connection lost');
+    };
+    show();
+    await choose('a.jpg');
+    await ready(1);
+    create();
+    await screen.findByText(/couldn’t reach Kanosena/);
+    server.batches[id] = batch({ id, state, posts: [] });
+    await canPress();
+    fireEvent.change(screen.getByTestId('photo-posts-note'), { target: { value: 'Mrs Lee’s bathroom' } });
+    server.post = () => ({ status: 429, body: { message: 'Try again in a few minutes.' } });
+    create();
+    await screen.findByText(/Try again in a few minutes/);
+    expect(document.body.textContent).not.toContain('still stands');
+  });
+
   it.each([['a photo was taken out', 1], ['other photos were chosen', 2]])('after a lost answer, when %s, only what is chosen now counts', async (_, out) => {
     let id = '';
     server.post = (_url, body) => {
