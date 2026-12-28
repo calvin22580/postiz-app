@@ -283,18 +283,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <strong>X:</strong> your X user ID, name, username and profile
             picture, and whether your account is verified, which sets how long
             your posts can be. We use your permission to publish the posts you
-            approve, with any replies you wrote under them. When you type @ and
-            a name while writing a post, we look up matching public X accounts
-            so you can mention one. We do not read your timeline, your
-            followers, the posts you have liked or statistics about your
-            posts.
+            approve, with any replies you wrote under them. We do not read your
+            timeline, your followers, the posts you have liked or statistics
+            about your posts.
           </li>
           <li>
             <strong>Telegram:</strong> the name, ID, public username and
             picture of the Telegram channel or group you add our bot to. Our
             bot publishes the posts you approve there. While you connect, it
             looks for the code you post in the chat, and deletes that message
-            if it is allowed to. We do not keep other messages from your chat.
+            if it is allowed to. In a group, we keep the Telegram ID of whoever
+            posts the code for up to an hour, to check that they are an admin.
+            We do not keep other messages from your chat.
           </li>
           <li>
             <strong>Discord:</strong> your Discord user ID and username, the
@@ -418,14 +418,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           the &quot;AI assistants&quot; page. If you do, we keep the name and
           return address the app registered with us, which account and person
           allowed it, the permissions you allowed, and the access code
-          we gave it. With your permission the app can see your connected
-          channels and their posting rules, your calendar posts and media,
-          and your business profile where the &quot;AI assistants&quot; page
-          says it is shared. If you tick &quot;Allow draft saves&quot;, it can
-          save drafts that wait for your approval and look up your Discord
-          channels and Pinterest boards; only if you tick those choices too
-          can it delete drafts it saved or import media from a web address.
-          It can never publish or schedule a post. What the app
+          we gave it. With your permission the app, and the company behind it,
+          can see your connected channels and their posting rules, your calendar
+          posts, including ones not published yet, your media, and your
+          business profile where the &quot;AI assistants&quot; page says it is
+          shared. The profile can include contact details and your writing
+          preferences. If you tick &quot;Allow draft saves&quot;, it can save
+          drafts that wait for your approval and look up your Discord channels
+          and Pinterest boards. We may open the media links in a draft to check
+          them. Only if you tick those choices too can it permanently delete
+          waiting drafts saved by any AI assistant for your business, or import
+          media from a web address. Anyone with the link to an imported copy can
+          view it. It can never publish or schedule a post. What the app
           receives is handled by the company that provides it, under your own
           agreement with them and their privacy policy, not by us (see
           section 6). You can disconnect an app at any time on the &quot;AI
@@ -1162,8 +1166,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             [
               'Backups',
               <>
-                Database backups are overwritten on a rolling basis within 2
-                days
+                Database backups are overwritten on a rolling basis within one
+                month
               </>,
             ],
           ]}
@@ -1254,6 +1258,11 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'impersonate (cookie)',
               'Set only in our own staff member\'s browser while they view your account to help you',
               'Until they leave your account',
+            ],
+            [
+              'Browser session storage',
+              'Keeps a new post you were still writing, so you can carry on if the page reloads',
+              'Until you save, close or delete the post, or your browser forgets the tab',
             ],
             [
               'Browser local storage',

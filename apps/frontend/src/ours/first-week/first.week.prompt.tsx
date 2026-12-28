@@ -54,7 +54,7 @@ const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ questi
           <button
             key={c.key} type="button" aria-pressed={choice === c.key} onClick={() => setChoice(c.key)}
             className={clsx(
-              'min-h-[36px] rounded-full border-[2px] px-[14px] text-[14px]', focusRing,
+              'min-h-[36px] rounded-[10px] border-[2px] px-[14px] text-[14px]', focusRing,
               choice === c.key ? 'border-btnPrimary font-[600]' : 'border-newBorder hover:bg-newBgLineColor'
             )}
           >
@@ -73,7 +73,7 @@ const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ questi
           </label>
           <button
             type="button" disabled={busy} onClick={() => send(false)}
-            className={clsx('min-h-[40px] self-start rounded-full bg-btnPrimary px-[20px] text-[14px] font-[600] text-white disabled:opacity-60', focusRing)}
+            className={clsx('min-h-[40px] self-start rounded-[10px] bg-btnPrimary px-[20px] text-[14px] font-[600] text-white disabled:opacity-60', focusRing)}
           >
             Send
           </button>
@@ -93,7 +93,7 @@ export const FirstWeekPrompt: FC = () => {
       {data.active && path !== '/first-week' && (
         <Link
           href="/first-week" data-testid="first-week-prompt"
-          className={clsx('me-auto rounded-[4px] text-[13px] text-newTextColor underline underline-offset-4', focusRing)}
+          className={clsx('me-auto mobile:basis-full rounded-[4px] text-[13px] text-newTextColor underline underline-offset-4', focusRing)}
         >
           Continue your first week ({done} of {Object.keys(data.steps).length} done)
         </Link>

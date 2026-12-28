@@ -1,25 +1,41 @@
 // @vitest-environment jsdom
 // OURS (2026-12-22): the guided first week's screens: the starter posts, the
 // way back after connecting a channel, the footer line and the questions.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createElement } from 'react';
-import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { missingFields, starterContent, starterLines, STARTERS } from './first.week.content';
+import { FirstWeekPage } from './first.week.page';
 import { FirstWeekPrompt } from './first.week.prompt';
+import { Help, HELP_PAGES, HelpKey } from './help.pages';
 import { rememberConnect, useFirstWeekArrival } from './first.week.return';
 import { StopReminders } from './stop.reminders';
 import { checkoutLogin, isCheckoutReturn } from '../sign-in/checkout.return';
+import { REFUND_DAYS, trialReminders } from '@gitroom/nestjs-libraries/ours/plans/autumn/agreement';
+import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 
 const router = { push: vi.fn(), replace: vi.fn() };
 const request = vi.fn();
 const toast = vi.fn();
 const state = { role: 'SUPERADMIN', path: '/launches' };
-vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => state.path }));
+vi.mock('next/navigation', () => ({
+  useRouter: () => router, usePathname: () => state.path, useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: toast }) }));
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({
   useUser: () => ({ orgId: 'org-1', role: state.role }),
+}));
+// the page's editor, opened by the test itself
+const modal = { openModal: vi.fn(), closeAll: vi.fn() };
+vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({ useModals: () => modal }));
+vi.mock('@gitroom/frontend/components/new-launch/add.edit.modal', () => ({ AddEditModal: () => null }));
+vi.mock('@gitroom/frontend/components/launches/add.provider.component', () => ({ AddProviderComponent: () => null, CustomVariables: () => null }));
+vi.mock('@gitroom/frontend/components/launches/helpers/use.integration.list', () => ({
+  useIntegrationList: () => ({ data: [{ id: 'page-1' }], mutate: vi.fn() }),
 }));
 
 const overview = (over = {}) => ({
@@ -97,6 +113,50 @@ describe('coming back to the calendar', () => {
     state.role = 'ADMIN';
     expect(arrive('onboarding=true').result.current.get('onboarding')).toBe('true');
     expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe('after the editor', () => {
+  const server = { scheduled: false };
+  // the first post's editor, as the page opened it
+  const editor = async () => {
+    server.scheduled = false;
+    state.path = '/first-week';
+    request.mockImplementation(async (path: string) => Response.json(path === '/posts/find-slot'
+      ? { date: '2026-12-28T09:00:00' }
+      : overview({
+        steps: { trial: true, channel: true, post: server.scheduled, published: false, week: false },
+        channels: [{ id: 'page-1', name: 'Shop', identifier: 'facebook', state: 'ready' }],
+      })));
+    render(createElement(FirstWeekPage), { wrapper });
+    fireEvent.click(await screen.findByRole('button', { name: 'Start with an empty post' }));
+    await waitFor(() => expect(modal.openModal).toHaveBeenCalled());
+    return modal.openModal.mock.calls[0][0].children.props;
+  };
+  const done = () => screen.getByTestId('first-week-step-3').dataset.done;
+
+  it('moves on once the post is scheduled', async () => {
+    const { mutate, onClose } = await editor();
+    server.scheduled = true;
+    act(() => { mutate(); onClose(); });
+    await waitFor(() => expect(document.activeElement?.id).toBe('first-week-4'));
+    expect(done()).toBe('true');
+  });
+  it('stays on the first post when the save was never confirmed and isn’t there', async () => {
+    const { mutate, onClose } = await editor();
+    act(() => mutate());
+    act(() => onClose());
+    await waitFor(() => expect(document.activeElement?.id).toBe('first-week-3'));
+    expect(done()).toBe('false');
+  });
+  it('shows a post whose answer came after the editor closed', async () => {
+    const { mutate, onClose } = await editor();
+    act(() => mutate());
+    act(() => onClose());
+    await waitFor(() => expect(document.activeElement?.id).toBe('first-week-3'));
+    server.scheduled = true;
+    act(() => mutate());
+    await waitFor(() => expect(done()).toBe('true'));
   });
 });
 
@@ -183,5 +243,79 @@ describe('links from our emails', () => {
     stop.mockImplementation(async () => new Response('', { status: 400 }));
     fireEvent.click(screen.getByRole('button', { name: 'Stop reminders' }));
     await screen.findByTestId('reminders-not-stopped');
+  });
+});
+
+// OURS (2026-12-25)
+describe('help with the trial, refunds and deleting an account', () => {
+  const read = (page: HelpKey) => {
+    vi.stubEnv('OURS_BILLING_MODE', 'autumn');
+    vi.stubEnv('OURS_FIRST_WEEK_FROM', '2026-12-25');
+    return render(createElement(Help, { page })).container.textContent!.replace(/\s+/g, ' ');
+  };
+  const source = (path: string) => readFileSync(join(__dirname, path), 'utf8');
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('gives the same days as the plan screen and its emails', () => {
+    const trial = read('trial');
+    expect(trial).toContain(`The trial lasts ${STANDARD_TRIAL_DAYS} days`);
+    const { first, last } = trialReminders(STANDARD_TRIAL_DAYS).last;
+    expect(trial).toContain(`a reminder ${first} to ${last} days before the first payment`);
+    expect(trial).toContain(`${REFUND_DAYS} days after your first payment`);
+    const cancel = read('cancel');
+    expect(cancel).toContain(`In the ${REFUND_DAYS} days after your first payment`);
+    // every other number of days there is the later refund's, as in the terms
+    expect([...new Set(cancel.match(/\d+(?=[ -]days?)/g))].map(Number)).toEqual([REFUND_DAYS, 120]);
+    expect(source('../legal/terms.of.service.tsx')).toMatch(/ask within\s+120 days of your last payment/);
+  });
+  it('names buttons as the screens do', () => {
+    const cancel = read('cancel');
+    const plan = source('../plans/autumn.plan.tsx');
+    for (const label of ['Cancel plan', 'Cancel my plan', 'Cancel for a full refund', 'Cancel and refund me', 'Keep my plan']) {
+      expect(cancel).toContain(label);
+      expect(plan).toContain(label);
+    }
+    expect(read('trial')).toContain('Card and billing details');
+    expect(plan).toContain('Card and billing details');
+    const account = read('account');
+    for (const label of ['Delete Account', 'Yes, delete my account']) {
+      expect(account).toContain(label);
+      expect(source('../../components/settings/delete-account.component.tsx')).toContain(`'${label}'`);
+    }
+    expect(account).toContain('Check again');
+    expect(source('../account/deletion.billing.tsx')).toContain('Check again');
+  });
+  it('covers paying by the year and moving only once the terms do', () => {
+    vi.stubEnv('NEXT_PUBLIC_LEGAL_BIGGER_PLANS', 'false');
+    for (const page of ['trial', 'cancel'] as const) expect(read(page)).not.toMatch(/year|bigger plan|change plan/);
+    cleanup();
+    vi.stubEnv('NEXT_PUBLIC_LEGAL_BIGGER_PLANS', 'true');
+    const { first, last } = trialReminders(STANDARD_TRIAL_DAYS).early;
+    expect(read('trial')).toContain(`an earlier one, ${first} to ${last} days before it`);
+    expect(read('trial')).toContain('You can’t change plan during the trial');
+    const cancel = read('cancel');
+    for (const button of ['Stay on', 'Keep paying']) {
+      expect(cancel).toContain(button);
+      expect(source('../plans/autumn.offers.tsx')).toContain(button);
+    }
+    expect(cancel).toContain('We also refund what we took off the year');
+    expect(cancel).toContain('each time you pay for a year');
+    expect(cancel).toContain('If you pay by the month, you can also ask for a refund within 120 days');
+    expect(cancel).toContain('We’ll put you back on the plan you had and refund what you paid to move');
+  });
+  // the price and the dates are on Plan and usage, which knows them
+  it('says no price, and its links between pages work', () => {
+    const pages = Object.values(HELP_PAGES).map(({ path }) => path as string);
+    for (const page of Object.keys(HELP_PAGES) as HelpKey[]) {
+      expect(read(page)).not.toMatch(/[£€$]\d/);
+      for (const link of document.querySelectorAll('a[href^="/help-"]')) {
+        const [path, id] = link.getAttribute('href')!.split('#');
+        expect(pages).toContain(path);
+        if (!id) continue;
+        const { container } = render(createElement(Help, { page: Object.keys(HELP_PAGES)[pages.indexOf(path)] as HelpKey }));
+        expect(container.querySelector(`#${id}`)).not.toBeNull();
+      }
+      cleanup();
+    }
   });
 });

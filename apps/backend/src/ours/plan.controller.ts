@@ -7,7 +7,7 @@ import { Organization, User } from '@prisma/client';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
 import { GetUserFromRequest } from '@gitroom/nestjs-libraries/user/user.from.request';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
-import { ChangePlanDto, MovePlanDto, QuoteMoveDto, StartSubscriptionDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/plan.dto';
+import { CancelSubscriptionDto, ChangePlanDto, MovePlanDto, QuoteMoveDto, StartSubscriptionDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/plan.dto';
 import { autumnMode, autumnSandboxMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { AutumnSubscription } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
 import { ideasOn } from '@gitroom/nestjs-libraries/ours/ideas/idea.config';
@@ -45,6 +45,14 @@ export class PlanController {
     return this._subscription.overview(orgId, canManagePlan(org), visitorCountry(request));
   }
 
+  // OURS (2026-12-28): whether signing in opens the plan page: only for an
+  // admin of a business that has never had a plan (proxy.ts, planToStart)
+  @Get('/subscription/to-start')
+  async subscriptionToStart(@GetOrgFromRequest() org: Organization, @GetUserFromRequest() user: User) {
+    const orgId = signedInOrgId(org);
+    return { toStart: autumnMode() && canManagePlan(org) && (await this._subscription.neverStarted(orgId, user.id)) };
+  }
+
   @Post('/subscription/start')
   startSubscription(@GetOrgFromRequest() org: Organization, @Body() body: StartSubscriptionDto) {
     const orgId = signedInOrgId(org);
@@ -53,10 +61,10 @@ export class PlanController {
   }
 
   @Post('/subscription/cancel')
-  cancelSubscription(@GetOrgFromRequest() org: Organization) {
+  cancelSubscription(@GetOrgFromRequest() org: Organization, @Body() body?: CancelSubscriptionDto) {
     const orgId = signedInOrgId(org);
     if (!autumnMode()) throw new HttpException('Not found', 404);
-    return this._subscription.cancel(orgId, canManagePlan(org));
+    return this._subscription.cancel(orgId, canManagePlan(org), body?.endsNow);
   }
 
   // OURS (2026-12-24): moving to another plan: what it costs, doing it, and

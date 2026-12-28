@@ -28,10 +28,10 @@ import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { rememberConnect } from '@gitroom/frontend/ours/first-week/first.week.return';
 
 const primaryButton = clsx(
-  'inline-flex min-h-[44px] items-center justify-center rounded-full bg-btnPrimary px-[22px] text-[15px] font-[600] text-white disabled:opacity-60', focusRing
+  'inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-btnPrimary px-[22px] text-[15px] font-[600] text-white disabled:opacity-60', focusRing
 );
 const plainButton = clsx(
-  'inline-flex min-h-[44px] items-center justify-center rounded-full border-[2px] border-newBorder px-[20px] text-[15px] font-[600] hover:bg-newBgLineColor disabled:opacity-60', focusRing
+  'inline-flex min-h-[44px] items-center justify-center rounded-[10px] border-[2px] border-newBorder px-[20px] text-[15px] font-[600] hover:bg-newBgLineColor disabled:opacity-60', focusRing
 );
 const textLink = clsx('rounded-[4px] underline underline-offset-4', focusRing);
 
@@ -243,7 +243,7 @@ const ConnectStep: FC<{ week: FirstWeek }> = ({ week }) => {
 };
 
 // Starter posts, then the usual editor with the owner's words in it.
-const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ week, onSaved }) => {
+const WriteStep: FC<{ week: FirstWeek; onSaved: (step?: number) => void }> = ({ week, onSaved }) => {
   const fetch = useFetch();
   const modal = useModals();
   const toaster = useToaster();
@@ -294,7 +294,12 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
           selectedChannels={ready.slice(0, 1).map((c) => c.id)}
           {...(content ? { onlyValues: [{ content }] } : {})}
           reopenModal={() => open(content)}
-          mutate={() => { saved = true; }}
+          // the editor also calls this when it can't tell whether a save went
+          // through, and again if the answer comes after it has closed
+          mutate={() => {
+            saved = true;
+            onSaved();
+          }}
           onClose={() => {
             modal.closeAll();
             if (saved) onSaved(step);
@@ -459,7 +464,7 @@ const Reminders: FC<{ week: FirstWeek }> = ({ week }) => {
   );
 };
 
-const Steps: FC<{ week: FirstWeek; problem: boolean; onSaved: (step: number) => void }> = ({ week, problem, onSaved }) => {
+const Steps: FC<{ week: FirstWeek; problem: boolean; onSaved: (step?: number) => void }> = ({ week, problem, onSaved }) => {
   const { steps, plan } = week;
   const [another, setAnother] = useState(false);
   // open again after the first channel too, while one still needs something
@@ -558,16 +563,18 @@ export const FirstWeekPage: FC = () => {
   }, [off, router]);
 
   const week = data?.on ? data : null;
-  const saved = async (step: number) => {
-    await mutate();
-    goTo('first-week-' + step);
+  // Something may have been saved: ask the server, never the editor. Without a
+  // step they stay where they are.
+  const saved = async (step?: number) => {
+    const latest = await mutate();
+    if (step) goTo('first-week-' + (latest?.on && !latest.steps.post ? 3 : step));
   };
   const count = week ? Object.values(week.steps).filter(Boolean).length : 0;
   const total = 5;
   return (
     <Shell>
       <div className="flex flex-col gap-[6px]">
-        <h1 className="k-display text-[28px] leading-[1.15]" data-testid="first-week-heading">Your first week</h1>
+        <h1 className="k-display text-[28px] leading-[1.15] mobile:sr-only" data-testid="first-week-heading">Your first week</h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
           Five steps from a new account to your first week of posts. Nothing goes out until you schedule it.
         </p>
