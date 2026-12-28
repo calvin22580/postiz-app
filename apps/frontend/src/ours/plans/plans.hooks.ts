@@ -175,6 +175,8 @@ export interface AutumnPlan {
   offers: AutumnOffer[];
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
   channels: number | null;
+  // OURS (2026-12-28): photos can be turned into posts (OURS_PHOTO_POSTS)
+  photoPosts?: boolean;
   // the payment method Standard would be charged to, sent back with "start"
   paysWith: string | null;
   card: { brand: string; last4: string } | null;

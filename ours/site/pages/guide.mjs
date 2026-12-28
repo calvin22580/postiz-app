@@ -38,7 +38,12 @@ const tile = (photo) => photo ? `<img src="/photos/${photo}.webp" width="840" he
 const MONTH = /January|February|March|April|May|June|July|August|September|October|November|December/;
 export const figure = ([h, p, , said]) => said ?? h.match(MONTH)?.[0] ?? p.match(/\d+%/)?.[0];
 
-export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
+// Their photos are often of children, residents or clients, and our nursery guide
+// says to keep those out of AI tools, so these never suggest sending us photos.
+export const NO_PHOTOS = ['nurseries-and-childminders', 'childrens-classes', 'tutors', 'care-homes', 'therapists-and-counsellors'];
+
+export function guideMain(t, { crumbs, closing, more, checked, post, photos: live, esc }) {
+  const photos = live && !NO_PHOTOS.includes(t.slug);
   const page = industries[t.slug];
   const { posts } = exampleWeeks.find(({ slug }) => slug === t.slug);
   const example = ({ day, time, ...rest }, wait) => post({ business: t.example.label, when: `${DAYS[day]} ${time}`, ...rest }, wait);
@@ -58,7 +63,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
       <h1>Social media for <em>${plural}</em></h1>
       <p class="lede">${esc(t.lede)}</p>
       <p class="start"><a class="btn" href="/?example=${t.slug}#try">Try these posts in the calendar</a> <a href="#fill-in">Copy a post</a></p>
-      <p class="small">A free guide from Kanosena, the calendar that posts for you at the times you pick.</p>
+      <p class="small">A free guide from Kanosena, ${photos ? 'which can turn your photos into scheduled posts' : 'the calendar that posts for you at the times you pick'}.</p>
     </div>
     <div class="panel posts" id="example">
       ${posts.slice(0, 2).map(one => example(one)).join('\n      ')}
@@ -97,7 +102,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
         <button class="btn-line" id="every">Show all ${page.drafts.length} posts</button>
       </div>
     </section>
-    <p class="wrap more">Kanosena sends the posts you’ve written at the times you pick. <a href="/#pricing">${more}</a></p>
+    <p class="wrap more">${photos ? 'Kanosena can write posts from your photos and schedule them, or send the ones you’ve written.' : 'Kanosena sends the posts you’ve written at the times you pick.'} <a href="/#pricing">${more}</a></p>
 
     <section id="customers">
       <div class="wrap">
@@ -186,7 +191,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
 </main>`;
 }
 
-export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, esc }) {
+export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, photos, esc }) {
   const guide = ({ slug, name, short, also = [], photo = photoOf(slug) }) =>
     `<li data-find="${esc([name, short, ...also].join(' ').toLowerCase())}"><a href="${HUB_PATH}${slug}/">${tile(photo)}<h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
   const page = ({ path, name, short }) => `<li data-find="${esc(`${name} ${short}`.toLowerCase())}"><a href="${path}"><h3>${esc(name)}</h3><p>${esc(short)}</p></a></li>`;
@@ -253,7 +258,7 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
   <section class="group" id="not-listed">
     <div class="wrap split">
       <h2>Can’t find yours?</h2>
-      <div><p>You can still plan your own posts. In Calendar, choose Add Channel to connect a <a href="${accountsPath}">supported account</a>. Choose Create Post to add your text. Check the account and time, then select Schedule.</p>
+      <div><p>${photos ? 'You can still use Kanosena' : 'You can still plan your own posts'}. In Calendar, choose Add Channel to connect a <a href="${accountsPath}">supported account</a>. ${photos ? 'Then choose photos of your work and press Create and schedule, or choose Create Post to write your own' : 'Choose Create Post to add your text. Check the account and time, then select Schedule'}.</p>
         <p>Email <a href="mailto:${email}">${esc(email)}</a> and tell us what you do: it helps us choose the next guide.</p></div>
     </div>
   </section>

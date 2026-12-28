@@ -95,7 +95,7 @@ const COMPANIES_HOUSE = 'https://find-and-update.company-information.service.gov
 
 const OWN_SITE = 'We make Kanosena, one of the tools on this page, so weigh our view with that in mind.';
 
-function freePage(esc, { accountsPath, trialShort }) {
+function freePage(esc, { accountsPath, trialShort, photos }) {
   return {
     path: FREE_PATH,
     name: 'Free social media schedulers compared',
@@ -164,7 +164,7 @@ function freePage(esc, { accountsPath, trialShort }) {
       <h2>When it’s worth paying</h2>
       <div class="say">
       <p>Pay when a limit costs you time every week. That might be topping up a queue, swapping between tools or having no one else able to help. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> shows what the paid plans cost in pounds.</p>
-      <p>Kanosena is a paid calendar for posts you write yourself. New accounts can only connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, X, Telegram, Discord, Tumblr, and your own WordPress site or Listmonk server. ${list([...notYet, 'the rest'], 'conjunction')} aren’t open to new accounts yet, so choose another tool if you need one now. See <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>Kanosena is a paid calendar ${photos ? 'that writes posts from your photos, or sends the ones you write' : 'for posts you write yourself'}. New accounts can only connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, X, Telegram, Discord, Tumblr, and your own WordPress site or Listmonk server. ${list([...notYet, 'the rest'], 'conjunction')} aren’t open to new accounts yet, so choose another tool if you need one now. See <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p>Whichever you pick, the <a href="${CALENDAR_PATH}">UK social media calendar for 2027</a> is free to download and works alongside all of them.</p>
       </div>
     </div>
@@ -195,7 +195,7 @@ const bars = (esc, price) => {
       </figure>`;
 };
 
-function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
+function pricesPage(esc, { accountsPath, price, trialShort, allPlans, photos, tiers }) {
   return {
     path: PRICES_PATH,
     name: 'Hootsuite and Buffer alternatives',
@@ -247,7 +247,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
         <li><b>Metricool</b><span>You run more than one brand. Its Starter price covers up to five, and there’s a free plan for one.</span></li>
         <li><b>Later</b><span>You have one account on each network. Starter allows 30 posts a month on each.</span></li>
         <li><b>Hootsuite</b><span>You have a team and many accounts. Its larger plans charge per person, and accounts are unlimited from Professional up. That’s a lot to pay for if you work alone.</span></li>
-        <li><b>Kanosena</b><span>You write your own posts for Facebook and Instagram and want a simple calendar ${allPlans ? 'with prices' : 'at one price'} in pounds. New accounts can also connect Bluesky, X, Telegram, Discord, Tumblr and your own WordPress site.</span></li>
+        <li><b>Kanosena</b><span>${photos ? 'You have photos of your work and no time to write. It writes the Facebook and Instagram posts and schedules them, and you pay' : `You write your own posts for Facebook and Instagram and want a simple calendar ${allPlans ? 'with prices' : 'at one price'}`} in pounds. New accounts can also connect Bluesky, X, Telegram, Discord, Tumblr and your own WordPress site.</span></li>
       </ul>
     </div>
   </section>
@@ -284,7 +284,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
   };
 }
 
-function costPage(esc, { hubPath, price, allPlans }) {
+function costPage(esc, { hubPath, price, allPlans, photos }) {
   return {
     path: COST_PATH,
     name: 'Social media management costs',
@@ -293,14 +293,14 @@ function costPage(esc, { hubPath, price, allPlans }) {
     heroContent: hero(esc, {
       h1Html: 'What social media management <span class="hl">costs in the UK</span>',
       long: true,
-      lede: `Two UK companies we compared charge £350 to £1,500 a month, before any VAT, to write and post for you. The smallest plan of a scheduling tool costs from nothing to roughly £90 to £100 a month, and you do the writing.`,
+      lede: `Two UK companies we compared charge £350 to £1,500 a month, before any VAT, to write and post for you. The smallest plan of a scheduling tool costs from nothing to roughly £90 to £100 a month, and you do ${photos ? 'most of ' : ''}the writing.`,
       ctas: `<a class="btn btn-butter" href="#compare">Compare the options</a>
         <a class="btn btn-ghost" href="#questions-to-ask">Questions to ask first</a>`,
       small: `Published prices, checked on ${COMPARE_CHECKED}. We make a scheduling tool, so weigh our view with that in mind.`,
     }),
     panel: answers(esc, [
       ['Do it yourself', 'Free', 'Plus your own time'],
-      ['A scheduling tool', `Free to ${inPounds('$', 99)} a month`, 'For the smallest plan. You do the writing'],
+      ['A scheduling tool', `Free to ${inPounds('$', 99)} a month`, `For the smallest plan. You do ${photos ? 'most of ' : ''}the writing`],
       ['A freelancer', '£326 a day', 'On average'],
       ['A monthly package', '£350 to £1,500 a month', 'Some start at £99'],
       ['A full-time employee', '£25,000 a year or more', 'Plus National Insurance and pension'],
@@ -313,7 +313,7 @@ function costPage(esc, { hubPath, price, allPlans }) {
       </div>
       ${table(esc, 'Ways to manage social media and what they cost', ['Option', 'Cost', 'What you get', 'What you still do'], [
         ['Do it yourself', 'Free | Plus your time. Two hours a week is about £110 a month at the National Living Wage', 'Full control, with free tools such as Meta Business Suite', 'Everything'],
-        ['A scheduling tool', `Free, or up to about ${inPounds('$', 99)} a month | With VAT, for the smallest paid plans we compared`, 'A calendar that posts for you at the times you choose', 'Ideas, words, pictures and replies'],
+        ['A scheduling tool', `Free, or up to about ${inPounds('$', 99)} a month | With VAT, for the smallest paid plans we compared`, 'A calendar that posts for you at the times you choose', photos ? 'Pictures, replies and most of the words' : 'Ideas, words, pictures and replies'],
         ['A freelancer by the day', '£326 a day | On average', 'Someone experienced for a set piece of work, such as a month of posts', 'Brief them, check the work and usually reply to customers'],
         ['A monthly package', '£350 to £1,500 a month | Before any VAT, in the examples below. Some start at £99', 'Posts written and scheduled for you', 'Approve posts, send photos and answer enquiries unless it’s included'],
         ['A full-time employee', '£25,000 to £50,000 a year | Plus National Insurance and pension', 'Someone who knows your business and can react the same day', 'Manage them, and cover holidays'],
@@ -364,7 +364,7 @@ function costPage(esc, { hubPath, price, allPlans }) {
       <ul class="helps">
         <li><b>You forget, or you’re busy at posting time</b><span>A scheduling tool is enough. Write a week of posts in one sitting. Try a <a href="${FREE_PATH}">free one</a> first.</span></li>
         <li><b>You don’t know what to say</b><span>Try our <a href="${hubPath}">guides by trade</a> and the <a href="${CALENDAR_PATH}">UK calendar for 2027</a> before you pay anyone.</span></li>
-        <li><b>You have ideas but no time to write</b><span>A freelancer or a small package, or one of the <a href="${AI_TOOLS_PATH}">AI tools that write posts</a>. You’ll still need to send photos and facts, because nobody else is on the job with you.</span></li>
+        <li><b>You have ideas but no time to write</b><span>A freelancer, a small package or one of the <a href="${AI_TOOLS_PATH}">AI tools that write posts</a>${photos ? ', ours included' : ''}. You’ll still need to send photos and facts, because nobody else is on the job with you.</span></li>
         <li><b>Messages go unanswered all day</b><span>Ask for replies to be included, or give the job to someone on your team. More posts won’t fix it.</span></li>
       </ul>
     </div>
@@ -391,7 +391,7 @@ function costPage(esc, { hubPath, price, allPlans }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>Kanosena is a scheduling tool ${allPlans ? 'that costs from' : 'at'} ${esc(price)} a month. You write your own posts and we send them out when you’ve told us to. We don’t manage your accounts or reply to customers for you, so if that’s what you need, a person is the better choice.</p>
+      <p>Kanosena is a scheduling tool ${allPlans ? 'that costs from' : 'at'} ${esc(price)} a month. ${photos ? 'Choose photos of your work and it writes the posts and schedules them, or write your own.' : 'You write your own posts and we send them out when you’ve told us to.'} We don’t manage your accounts or reply to customers for you, so if that’s what you need, a person is the better choice.</p>
       <p>You can <a href="/#try">try the calendar demo</a> without signing up, or see <a href="/#pricing">what’s included and how the trial works</a>.</p>
       </div>
     </div>
@@ -405,7 +405,7 @@ function costPage(esc, { hubPath, price, allPlans }) {
   };
 }
 
-function aiToolsPage(esc, { hubPath, price, allPlans }) {
+function aiToolsPage(esc, { hubPath, price, allPlans, photos }) {
   return {
     path: AI_TOOLS_PATH,
     name: 'AI social media tools with UK prices',
@@ -413,7 +413,7 @@ function aiToolsPage(esc, { hubPath, price, allPlans }) {
     description: 'What AI tools that write your social posts cost in the UK, from free to about £95 a month, who runs each one and what to check before you pay.',
     heroContent: hero(esc, {
       h1Html: 'AI social media tools, with <span class="hl">UK prices</span>',
-      lede: 'Tools that plan and write posts for a UK business cost from £19 to about £95 a month on their smallest plans. You can also get help with the words for free. Kanosena isn’t one of these: with us, you write your own posts.',
+      lede: `Tools that plan and write posts for a UK business cost from £19 to about £95 a month on their smallest plans. You can also get help with the words for free. ${photos ? 'We make one too: Kanosena writes posts from your photos, and we say below who it suits.' : 'Kanosena isn’t one of these: with us, you write your own posts.'}`,
       ctas: `<a class="btn btn-butter" href="#prices">See the prices</a>
         <a class="btn btn-ghost" href="#before">Check before you pay</a>`,
       small: `Each company’s own pages, read on ${AI_TOOLS_CHECKED}. We haven’t tested these tools. We make Kanosena, a scheduling tool, so weigh our view with that in mind.`,
@@ -507,8 +507,10 @@ function aiToolsPage(esc, { hubPath, price, allPlans }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-        <p>Kanosena is a calendar for posts you write yourself, ${allPlans ? 'from' : 'at'} ${esc(price)} a month. It doesn’t write posts for new accounts. If you want a tool to come up with the words, one of the others here is a better choice.</p>
-        <p>It suits you if you already know what to say, or draft it with a chatbot, and want it to go out on time. You can <a href="/#try">try the calendar demo</a> without signing up, or see <a href="/#pricing">what’s included and how the trial works</a>.</p>
+        <p>${photos
+          ? `Kanosena is a scheduling tool ${allPlans ? 'that costs from' : 'at'} ${esc(price)} a month. Choose photos of your work and it writes the posts and schedules them, or write your own. One press schedules them all, and nothing goes out before the next day, so you can read each one in the calendar first. It starts from your photos, so if you want a tool to come up with posts without them, one of the others here is a better choice.`
+          : `Kanosena is a calendar for posts you write yourself, ${allPlans ? 'from' : 'at'} ${esc(price)} a month. It doesn’t write posts for new accounts. If you want a tool to come up with the words, one of the others here is a better choice.`}</p>
+        <p>${photos ? 'It suits you if you take photos as you work and have no time to write about them' : 'It suits you if you already know what to say, or draft it with a chatbot, and want it to go out on time'}. You can <a href="/#try">try the calendar demo</a> without signing up, or see <a href="/#pricing">what’s included and how the trial works</a>.</p>
       </div>
     </div>
   </section>
