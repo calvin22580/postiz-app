@@ -18,7 +18,9 @@
   // Days, written as 2027-03-26 all the way through.
   const date = (iso) => new Date(iso + 'T00:00:00Z');
   const move = (iso, days) => new Date(date(iso).getTime() + days * 864e5).toISOString().slice(0, 10);
-  const spell = (iso, options) => new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...options }).format(date(iso)).replace(',', '');
+  // Each way of writing a date is made once: drawing asks for thousands, and new ones fill the memory.
+  const formats = {};
+  const spell = (iso, options) => (formats[JSON.stringify(options)] ||= new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...options })).format(date(iso)).replace(',', '');
   const FULL = { weekday: 'long', day: 'numeric', month: 'long' };
   const now = new Date();
   const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
@@ -33,19 +35,33 @@
     .filter(({ days }) => days.length);
   const period = () => upcoming().find(({ id }) => id === get('holiday').value);
 
+  const nameOf = (iso) => upcoming().flatMap(({ days }) => days).find(([day]) => day === iso);
+
   // The days of the holiday picked: [day, what it's called, whether it starts as closed].
+  // Dates of their own all start as closed, but keep the name of any holiday among them.
+  const gone = () => get('last').value < today;
   const base = () => {
     const found = period();
     if (found) return found.days;
     const [first, last] = [get('first').value, get('last').value];
     const length = first && last ? (date(last) - date(first)) / 864e5 + 1 : 0;
-    return length >= 1 && length <= MOST_DAYS ? Array.from({ length }, (_, i) => [move(first, i), '', true]) : [];
+    return length >= 1 && length <= MOST_DAYS && !gone() ? Array.from({ length }, (_, i) => dayOf(move(first, i))) : [];
   };
-  const nameOf = (iso) => upcoming().flatMap(({ days }) => days).find(([day]) => day === iso);
+  const dayOf = (iso) => {
+    const [, name = '', shut = false] = nameOf(iso) || [];
+    return [iso, name, shut || get('holiday').value === OTHER];
+  };
+
+  const usual = (iso) => document.querySelector(`input[name=usual][value="${date(iso).getUTCDay()}"]`).checked;
+  // The first day after the notice that's part of the usual week, or just the next day if none is ticked.
+  const backOn = () => {
+    const week = Array.from({ length: 7 }, (_, i) => move(shown[shown.length - 1][0], i + 1));
+    return week.find(usual) || week[0];
+  };
 
   // The hours to start a day with: closed on a holiday, or else the usual week.
   const guess = ([iso, , shut]) => ({
-    status: shut || !document.querySelector(`input[name=usual][value="${date(iso).getUTCDay()}"]`).checked ? 'closed' : 'open',
+    status: shut || !usual(iso) ? 'closed' : 'open',
     from: get('opens').value, to: get('closes').value, again: false, from2: '14:00', to2: get('closes').value,
   });
 
@@ -62,12 +78,13 @@
 
   const problemWith = (row) => {
     if (row.status !== 'open') return '';
-    if (!row.from || !row.to) return 'Add an opening and a closing time.';
+    if (!row.from || (!row.to && !row.again)) return 'Add an opening and a closing time.';
     if (!row.again) return '';
-    if (row.to <= row.from) return 'These hours run past midnight, so remove the break.';
+    if (row.to <= row.from) return 'Type when the break starts in the first Close at box.';
     if (!row.from2 || !row.to2) return 'Add both times for after the break, or remove it.';
     if (row.from2 <= row.to) return 'The time you open again must be after you close for the break.';
-    return row.from2 === row.to2 ? 'Those times after the break are the same.' : '';
+    if (row.from2 === row.to2) return 'Those times after the break are the same.';
+    return row.to2 < row.from2 && row.to2 > row.from ? 'These hours run into the next day’s opening. Check the last closing time.' : '';
   };
 
   // Days in a row with the same hours share a line. Named days keep a line each
@@ -83,7 +100,10 @@
       return groups;
     }, []);
     const groups = join(false);
-    return (groups.length > 6 ? join(true) : groups).map((group) => ({ ...group, name: `${group.from !== group.to && group.names.length ? 'Including ' : ''}${names(group.names)}` }));
+    return (groups.length > 6 ? join(true) : groups).map((group) => {
+      const name = names(group.names);
+      return { ...group, name: name && group.from !== group.to ? `Including ${name === 'Bank holiday' ? 'the bank holiday' : name}` : name };
+    });
   };
   const names = (list) => {
     const special = list.filter((name) => name !== 'Bank holiday');
@@ -102,7 +122,7 @@
     business: get('business').value.trim(),
     heading: get('heading').value.trim() || get('heading').placeholder,
     groups: grouped(),
-    back: get('normal').checked ? spell(move(shown[shown.length - 1][0], 1), FULL) : '',
+    back: get('normal').checked ? spell(backOn(), FULL) : '',
     message: get('message').value.trim(),
     contact: get('contact').value.trim(),
   });
@@ -315,12 +335,19 @@
       const closed = shown.filter(([iso]) => rows.get(iso).status === 'closed').length;
       message = `Your ${KINDS[kind].button} is ready. It covers ${shown.length} day${shown.length > 1 ? 's' : ''}, ${closed === shown.length ? 'all closed' : closed ? `${closed} of them closed` : 'none of them closed'}.${size < 2.8 ? ' The words are small. Give more days the same hours, or remove some, to make them bigger.' : ''}`;
     } else for (const area of all('#copies textarea')) area.value = '';
-    // The rule for large shops, only when it's one of the days they're open.
+    // The rules for large shops, only when they're about one of the days that's open.
+    // Christmas Day goes by its date, as the names we hold stop after the last holiday we list.
     const nation = chosen('nation');
-    const open = (named) => shown.some(([iso, name]) => name === named && rows.get(iso).status !== 'closed');
-    const barred = [nation !== 'sc' && open('Easter Sunday') && 'Easter Sunday', open('Christmas Day') && 'Christmas Day'].filter(Boolean);
-    get('large').hidden = !barred.length;
-    get('large').textContent = barred.length ? `Is your shop over 280 square metres? Most that size must close on ${barred[0]}. See “Two things to check” below.` : '';
+    const open = shown.filter(([iso]) => rows.get(iso).status !== 'closed');
+    const easter = nation !== 'sc' && open.some(([, name]) => name === 'Easter Sunday');
+    const barred = easter ? 'Easter Sunday' : open.some(([iso]) => iso.endsWith('-12-25')) ? 'Christmas Day' : '';
+    const sunday = nation !== 'sc' && open.some(([iso, name]) => name !== 'Easter Sunday' && !iso.endsWith('-12-25') && !date(iso).getUTCDay());
+    const large = [
+      barred && `Most that size must close on ${barred}.`,
+      sunday && `On ${easter ? 'other ' : ''}Sundays, most that size can open only ${nation === 'ni' ? 'between 1pm and 6pm' : 'for 6 hours in a row between 10am and 6pm'}${easter ? '' : ', and not at all on Easter Sunday'}.`,
+    ].filter(Boolean);
+    get('large').hidden = !large.length;
+    get('large').textContent = large.length ? `Is your shop over 280 square metres? ${large.join(' ')} See “Two things to check” below.` : '';
     // Wait for a pause, so a screen reader isn't told about every key.
     clearTimeout(timer);
     timer = setTimeout(() => { get('result').textContent = message; }, 600);
@@ -336,9 +363,11 @@
     const first = make('div', { className: 'times' }, field('from', 'Open at'), field('to', 'Close at'));
     const second = make('div', { className: 'times' }, field('from2', 'Open again at'), field('to2', 'Close at'));
     const pause = make('button', { type: 'button', className: 'link', onclick() {
-      // Lunch from 1pm to 2pm to begin with, when the day is long enough. Taking it out leaves the closing time.
+      // Lunch from 1pm to 2pm to begin with, or a gap to fill in when the day doesn't cover it.
+      // Either way the closing time moves to the second pair, and taking the break out brings it back.
       if (state.again) state.to = state.to2 || state.to;
-      else if (state.from < '13:00' && state.to > '14:00') Object.assign(state, { to: '13:00', from2: '14:00', to2: state.to });
+      else if (state.from < '13:00' && (state.to > '14:00' || state.to <= state.from)) Object.assign(state, { to: '13:00', from2: '14:00', to2: state.to });
+      else Object.assign(state, { to: '', from2: '', to2: state.to });
       change('again', !state.again);
     } });
     const hint = make('p', { className: 'hint', id: 'hint-' + iso });
@@ -382,7 +411,7 @@
   const list = () => {
     const other = get('holiday').value === OTHER;
     const days = base();
-    shown = [...days.filter(([iso]) => !removed.has(iso)), ...Array.from(added, (iso) => nameOf(iso) || [iso, '', false])].sort(([a], [b]) => (a < b ? -1 : 1));
+    shown = [...days.filter(([iso]) => !removed.has(iso)), ...Array.from(added, dayOf)].sort(([a], [b]) => (a < b ? -1 : 1));
     for (const day of shown) if (!rows.get(day[0])?.edited) rows.set(day[0], guess(day));
     get('days').replaceChildren(...shown.map(row));
     get('restore').hidden = !removed.size;
@@ -390,9 +419,10 @@
     get('before').disabled ||= (shown[0] || days[0] || [today])[0] <= today;
     get('other').hidden = !other;
     get('council').hidden = chosen('nation') !== 'sc';
+    get('guess').textContent = other ? 'We’ve started every day as closed. Change any that are wrong.' : 'We’ve guessed these from your usual week, with bank holidays closed. Change any that are wrong.';
     get('heading').placeholder = other ? 'Changed opening hours' : period().heading;
     get('other-problem').textContent = !other || days.length ? '' : !get('first').value || !get('last').value ? 'Choose your first and last day.'
-      : get('last').value < get('first').value ? 'The last day is before the first.' : `Choose ${MOST_DAYS} days or fewer, so people can read the notice from the pavement.`;
+      : get('last').value < get('first').value ? 'The last day is before the first.' : gone() ? 'Those dates have gone. Choose today or later.' : `Choose ${MOST_DAYS} days or fewer, so people can read the notice from the pavement.`;
     show();
   };
 
@@ -466,6 +496,9 @@
   }
 
   holidays();
+  // Coming back to the page, the browser fills the form in again after this has run,
+  // so read it afresh. Leave the days alone if somebody is already typing in them.
+  window.addEventListener('pageshow', () => { if (!get('days').contains(document.activeElement)) holidays(); });
   // Draw again once our own lettering has arrived.
   const LETTERING = ['400 20px "Instrument Sans"', '700 20px "Instrument Sans"', '400 20px "Dela Gothic One"', '700 20px "Caveat"'];
   if (document.fonts) Promise.all(LETTERING.map((font) => document.fonts.load(font))).then(show, () => {});

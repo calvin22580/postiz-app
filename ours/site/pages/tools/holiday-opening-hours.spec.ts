@@ -80,6 +80,11 @@ it('gives each nation the bank holidays GOV.UK lists', () => {
   expect(closed('christmas-2026', 'sc')!.at(-1)).toBe('2027-01-04 Bank holiday');
   expect(closed('christmas-2027', 'ew')!.at(-1)).toBe('2028-01-03 Bank holiday');
   expect(closed('christmas-2027', 'sc')!.at(-1)).toBe('2028-01-04 Bank holiday');
+  // 2 January is a holiday of its own in Scotland, whichever day the bank holiday falls on.
+  const second = (id: string, nation: string) => figures().periods.find((period) => period.id === id)!.days[nation].find(([iso]: [string]) => iso.endsWith('-01-02'));
+  expect(second('christmas-2026', 'sc')).toEqual(['2027-01-02', '2nd January holiday', true]);
+  expect(second('christmas-2027', 'sc')).toEqual(['2028-01-02', '2nd January holiday', true]);
+  expect(second('christmas-2027', 'ew')).toEqual(['2028-01-02', '', false]);
   // Easter Monday isn't a bank holiday in Scotland, so it starts from the usual week.
   const monday = (nation: string) => figures().periods.find(({ id }) => id === 'easter')!.days[nation].at(-1)[2];
   expect([monday('ew'), monday('sc'), monday('ni')]).toEqual([true, false, true]);
@@ -223,7 +228,7 @@ it('names the day whose hours need putting right', () => {
   expect(saturday.hint()).toContain('must be after you close for the break');
   expect(page.get<HTMLButtonElement>('download').disabled).toBe(true);
   saturday.time(1, '02:00');
-  expect(saturday.hint()).toContain('run past midnight');
+  expect(saturday.hint()).toBe('Type when the break starts in the first Close at box.');
   saturday.time(1, '13:00');
   saturday.time(2, '');
   expect(saturday.hint()).toContain('Add both times');
@@ -234,6 +239,112 @@ it('names the day whose hours need putting right', () => {
   expect(page.texts()).toContain('5pm to 1am');
   saturday.button(/Remove the break/);
   expect(page.texts()).toContain('9am to 1am');
+});
+
+it('adds a break to places that open late', () => {
+  const page = open('2027-02-01');
+  const saturday = page.row('Saturday');
+  const times = () => Array.from(saturday.row.querySelectorAll('input'), ({ value }) => value);
+  const hours = (from: string, to: string) => { saturday.time(0, from); saturday.time(1, to); };
+  hours('12:00', '00:00');
+  saturday.button(/Add a break/);
+  expect(times()).toEqual(['12:00', '13:00', '14:00', '00:00']);
+  expect(page.texts()).toEqual(expect.arrayContaining(['midday to 1pm', '2pm to midnight']));
+  saturday.button(/Remove the break/);
+  // Lunch is no use to these, so the gap is theirs to fill in. The closing time is kept.
+  for (const [from, to] of [['18:00', '23:00'], ['17:00', '02:00'], ['08:00', '13:30']]) {
+    hours(from, to);
+    saturday.button(/Add a break/);
+    expect(times()).toEqual([from, '', '', to]);
+    expect(saturday.hint()).toBe('Type when the break starts in the first Close at box.');
+    saturday.button(/Remove the break/);
+    expect(times().slice(0, 2)).toEqual([from, to]);
+    expect(saturday.hint()).not.toContain('break');
+  }
+  hours('18:00', '23:00');
+  saturday.button(/Add a break/);
+  saturday.time(1, '20:00');
+  expect(saturday.hint()).toContain('Add both times');
+  saturday.time(2, '20:30');
+  expect(saturday.hint()).toBe('');
+  expect(page.texts()).toEqual(expect.arrayContaining(['6pm to 8pm', '8:30pm to 11pm']));
+});
+
+it('refuses split hours that run into the next opening', () => {
+  const page = open('2027-02-01');
+  const saturday = page.row('Saturday');
+  saturday.time(0, '12:00');
+  saturday.button(/Add a break/);
+  saturday.time(1, '15:00');
+  saturday.time(2, '18:00');
+  saturday.time(3, '13:00');
+  expect(saturday.hint()).toBe('These hours run into the next day’s opening. Check the last closing time.');
+  expect(page.get<HTMLButtonElement>('print').disabled).toBe(true);
+  // Closing just as the next day opens is allowed.
+  for (const last of ['12:00', '02:00', '23:00']) {
+    saturday.time(3, last);
+    expect(saturday.hint(), last).not.toContain('run into');
+    expect(page.get<HTMLButtonElement>('print').disabled, last).toBe(false);
+  }
+});
+
+it('says normal hours start on a day the business opens', () => {
+  const page = open('2026-12-28');
+  expect(page.texts()).toContain('Normal hours from Saturday 2 January');
+  page.tick('input[name=usual][value="6"]', false);
+  expect(page.texts()).toContain('Normal hours from Monday 4 January');
+  expect(page.words('voicemail')).toContain('Our normal hours start again on Monday 4 January.');
+  for (const day of [1, 2, 3, 4]) page.tick(`input[name=usual][value="${day}"]`, false);
+  expect(page.texts()).toContain('Normal hours from Friday 8 January');
+  page.tick('input[name=usual][value="5"]', false);
+  expect(page.texts()).toContain('Normal hours from Saturday 2 January');
+});
+
+it('keeps holiday names on dates of their own, and starts them all closed', () => {
+  const page = open('2027-02-01');
+  expect(page.get('guess').textContent).toContain('from your usual week');
+  page.type('holiday', 'other');
+  page.type('last', '2027-03-29');
+  page.type('first', '2027-03-26');
+  expect(page.get('guess').textContent).toBe('We’ve started every day as closed. Change any that are wrong.');
+  expect(Array.from(page.page.querySelectorAll('.day legend'), (legend) => legend.textContent)).toEqual(['Friday 26 MarchGood Friday', 'Saturday 27 March', 'Sunday 28 MarchEaster Sunday', 'Monday 29 MarchEaster Monday']);
+  page.click('after');
+  expect(page.days().map((day) => page.row(day!).state())).toEqual(Array(5).fill('closed'));
+  page.row('Sunday').status('open');
+  expect(page.words('post')).toContain('Sunday 28 March (Easter Sunday): 9am to 5pm');
+  expect(page.get('large').textContent).toContain('must close on Easter Sunday');
+  page.type('holiday', 'early-may');
+  expect(page.get('guess').textContent).toContain('from your usual week');
+});
+
+it('won’t make a notice for dates that have gone', () => {
+  const page = open('2027-06-10');
+  page.type('holiday', 'other');
+  page.type('first', '2027-06-01');
+  page.type('last', '2027-06-09');
+  expect(page.get('other-problem').textContent).toBe('Those dates have gone. Choose today or later.');
+  expect(page.days()).toEqual([]);
+  expect(page.get<HTMLButtonElement>('print').disabled).toBe(true);
+  page.type('last', '2027-06-10');
+  expect(page.get('other-problem').textContent).toBe('');
+  expect(page.days()).toHaveLength(10);
+});
+
+it('reads the form again after Back, but not while a day is being changed', () => {
+  const page = open('2026-12-28');
+  // What the browser does: the choices come back without telling the page.
+  page.get('holiday').value = 'easter';
+  page.page.querySelector<HTMLInputElement>('input[name=usual][value="6"]')!.checked = false;
+  expect(page.days()[0]).toBe('Monday 28 December');
+  page.listeners.pageshow();
+  expect(page.get('holiday').value).toBe('easter');
+  expect(page.days()[0]).toBe('Friday 26 March');
+  expect(page.row('Saturday').state()).toBe('closed');
+  expect(page.words('post')).toContain('Easter opening hours');
+  const { row } = page.row('Friday');
+  vi.spyOn(page.page, 'activeElement', 'get').mockReturnValue(row.querySelector('select'));
+  page.listeners.pageshow();
+  expect(page.row('Friday').row === row).toBe(true);
 });
 
 it('fills days from the usual week, but not over what was typed', () => {
@@ -285,6 +396,40 @@ it('mentions the rule for large shops only when it applies', () => {
   expect(says()).toContain('must close on Christmas Day');
   page.row('Saturday 25').status('closed');
   expect(says()).toBe('');
+  // By its date in later years, when the calendar here has no name for it.
+  page.type('holiday', 'other');
+  page.type('last', '2029-12-26');
+  page.type('first', '2029-12-24');
+  page.row('Tuesday 25').status('open');
+  expect(says()).toContain('must close on Christmas Day');
+});
+
+it('gives large shops their Sunday hours for the nation', () => {
+  const page = open('2027-05-02');
+  const says = () => (page.get('large').hidden ? '' : page.get('large').textContent);
+  page.click('before');
+  expect(says()).toBe('');
+  page.row('Sunday').status('open');
+  expect(says()).toBe('Is your shop over 280 square metres? On Sundays, most that size can open only for 6 hours in a row between 10am and 6pm, and not at all on Easter Sunday. See “Two things to check” below.');
+  page.pick('nation', 'ni');
+  page.type('holiday', 'early-may');
+  page.click('before');
+  expect(page.row('Sunday').state()).toBe('open');
+  expect(says()).toContain('can open only between 1pm and 6pm');
+  page.pick('nation', 'sc');
+  page.click('before');
+  expect(page.row('Sunday').state()).toBe('open');
+  expect(says()).toBe('');
+  // Easter Sunday and another Sunday in the same notice.
+  const easter = open('2027-02-01');
+  for (let i = 0; i < 6; i++) easter.click('after');
+  easter.tick('input[name=usual][value="0"]', true);
+  easter.row('Sunday 28').status('open');
+  expect(easter.get('large').textContent).toContain('must close on Easter Sunday. On other Sundays, most that size can open only for 6 hours');
+  expect(easter.get('large').textContent).not.toContain('not at all');
+  const card = new DOMParser().parseFromString(html, 'text/html').querySelector('#rules')!;
+  expect(card.textContent).toContain('On other Sundays, large shops in England and Wales can open for only 6 hours in a row between 10am and 6pm, and must show those hours inside and outside the shop. In Northern Ireland they can open only between 1pm and 6pm.');
+  expect(card.querySelector('a[href="https://www.nibusinessinfo.co.uk/content/when-can-shops-open-sundays-northern-ireland"]')).not.toBeNull();
 });
 
 it('puts a long run of days on fewer lines, with their names', () => {
@@ -292,6 +437,16 @@ it('puts a long run of days on fewer lines, with their names', () => {
   expect(page.days()).toHaveLength(11);
   expect(page.texts()).toEqual(expect.arrayContaining(['Sat 25 to Tue 28 December', 'Including Christmas Day and Boxing Day', 'Wed 29 to Fri 31 December', 'Sat 1 to Mon 3 January']));
   expect(page.words('voicemail')).toContain('From Saturday 25 to Tuesday 28 December, including Christmas Day and Boxing Day, we’re closed.');
+});
+
+it('reads well when the only name is a bank holiday', () => {
+  const page = open('2026-12-28');
+  page.pick('nation', 'sc');
+  expect(page.texts().join(' ')).toContain('Including New Year’s Day and 2nd January holiday');
+  page.row('Saturday 2').status('open');
+  expect(page.texts()).toContain('Including the bank holiday');
+  expect(page.words('post')).toContain('Sunday 3 and Monday 4 January (including the bank holiday): closed');
+  expect(page.words('voicemail')).toContain('On Sunday 3 and Monday 4 January, including the bank holiday, we’re closed.');
 });
 
 const LONG = {
