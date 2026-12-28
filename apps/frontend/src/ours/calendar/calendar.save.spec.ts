@@ -1249,8 +1249,11 @@ describe('a save the dashboard holds, or that gets no answer', () => {
     expect(writes()).toHaveLength(2);
     // The slow answer arrives after all: Calendar reloads again to show it.
     const reloads = ui.refresh.mock.calls.length;
+    const said = notice(ui).text;
     await act(async () => { respond(success('first')); });
     expect(ui.refresh).toHaveBeenCalledTimes(reloads + 1);
+    // What it said about an earlier save still stands.
+    if (said.includes('An earlier save went through')) expect(notice(ui).text).toBe(said);
     expect(writes()).toHaveLength(2);
   });
 
