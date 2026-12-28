@@ -6,7 +6,7 @@ import { MAX_POST_CHARACTERS } from '@gitroom/nestjs-libraries/ours/many-posts/m
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import type { Checked, ManyPostsChannel } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
 import { lastOf, mentionsDay, namesDay } from '@gitroom/frontend/ours/many-posts/many.posts.read';
-import { changeRow, Picture, Row, savedOn } from '@gitroom/frontend/ours/many-posts/many.posts.store';
+import { Goes, Picture, Row, savedOn } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 
 // 05/01 is 1 May only in American English in America. The clock people choose
 // (isUSCitizen) says nothing about it.
@@ -17,6 +17,18 @@ export const when = (date: string) => {
   const local = localOf(date);
   // a post a week runs into the year after next
   return local.format(local.diff(newDayjs(), 'day') > 300 ? 'ddd D MMM YYYY, HH:mm' : 'ddd D MMM, HH:mm');
+};
+
+// "8 posts, one a day, from Tue 29 Dec to Tue 5 Jan."
+const PACE: Record<number, string> = { 1: 'one a day', 2: 'one every other day', 7: 'one a week' };
+export const spread = (going: Goes[]) => {
+  const dates = going.map((g) => g.date).sort();
+  const days = [...new Set(dates.map((d) => localOf(d).format('YYYY-MM-DD')))];
+  const [first, last] = [dates[0], dates[dates.length - 1]].map((d) => when(d).split(',')[0]);
+  if (days.length === 1) return `${dates.length === 1 ? '1 post' : `${dates.length} posts, all`} on ${first}.`;
+  const gaps = new Set(days.slice(1).map((d, i) => dayjs(d).diff(days[i], 'day')));
+  const pace = days.length === dates.length && gaps.size === 1 ? PACE[[...gaps][0]] : '';
+  return `${dates.length} posts, ${pace || `on ${days.length} different days`}, from ${first} to ${last}.`;
 };
 
 const nameOf = (file: string) => file.split(/[\\/]/).pop()!.trim().toLowerCase();
@@ -85,15 +97,6 @@ export const skippedFor = (row: Row, main: string[], channels: ManyPostsChannel[
 };
 
 const sameWords = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
-// The owner has checked the list: each post keeps the day and time it is shown
-// with. One that shows none, such as a repeat, is checked once it does. One
-// that asks when it goes is answered on its card.
-export const isToCheck = ({ row, repeat, date }: Looked) => row.check && !repeat && (!!date || !!row.unread || row.ask === 'when');
-export const isRight = (looked: Looked[]) =>
-  looked.filter(isToCheck).forEach(({ row, date }) => {
-    const shown = !row.unread && row.ask !== 'when' && date ? { date: localOf(date).format('YYYY-MM-DD'), time: localOf(date).format('HH:mm') } : {};
-    changeRow(row.key, { check: false, ...shown, ...(shown.date && !row.date && { kept: { time: row.time } }) });
-  });
 // whether the calendar has these words from this very list
 export const isOwnTwin = (row: Row, rows: Row[]) => rows.some((r) => r.went.some((w) => (row.text.trim() ? sameWords(w.text) === sameWords(row.text) : w.pictures.join() === row.pictures.map((p) => p.media?.id).join())));
 
@@ -143,7 +146,7 @@ export const saysDay = (row: Row) => !!row.onDay && new RegExp(`\\b${dayjs(row.o
 
 // A day in the words of a post that takes a free one, where that is another
 const otherMention = (row: Row, date: string) => {
-  const mentions = !row.date || row.kept ? mentionsDay(row.text, localOf(date).format('YYYY-MM-DD'), isMonthFirst()) : '';
+  const mentions = !row.date ? mentionsDay(row.text, localOf(date).format('YYYY-MM-DD'), isMonthFirst()) : '';
   return mentions && `It mentions “${mentions}”, and goes out on ${localOf(date).format('dddd D MMMM')}.`;
 };
 
@@ -233,5 +236,5 @@ export const look = (
     ].filter(Boolean).join(' ');
     const waiting =
       !repeat && !!goes.length && (row.pictures.some((p) => p.state === 'sending') || (!checked && !long) || !timesSettled || date === undefined);
-    return { row, channels: goes, date, problems, note, repeat, waiting, ready: !waiting && !row.check && !problems.length && !repeat && !!goes.length && !!date };
+    return { row, channels: goes, date, problems, note, repeat, waiting, ready: !waiting && !problems.length && !repeat && !!goes.length && !!date };
   });

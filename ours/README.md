@@ -1701,16 +1701,16 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   unless the owner chooses every free time, every other day or a week. The card
   of such a post says so when its words mention another day ("We're back on
   Monday 4 January").
-- **One question for the whole list.** People write days and times in more
-  ways than we can learn, so we don't guess. A list goes out unasked only when
-  every post has a full date of its own, or nothing in it says a day, a date
-  or a time, and when it holds nothing but posts and every column was used
-  (one for tags or numbers doesn't count). In every other case the screen asks
-  once, "Is everything below right?", says why, and nothing is scheduled until
-  the owner presses "Yes, it's all right". That keeps each post at the day and
-  time shown. Another pace, or another free time, asks again. The rule is
-  `checked` in `many.posts.read.ts`: a new way to write a day belongs in
-  `DAY_SIGNS` there, so that it is asked about, before it is ever read.
+- **One last step, for every list.** People write days and times in more ways
+  than we can learn, so nothing goes out on our reading alone. "Schedule 8
+  posts" opens "Is this right?": how many posts, how often, the first and the
+  last day, whether they have days of their own, and every post by day. Above
+  them it says which columns the words and days came from, what was left out,
+  which days the list mentions, and which words may not be for posting. Only
+  "Yes, schedule them" there saves anything, at exactly the times shown. The
+  notes come from `checked` and `doubts` in `many.posts.read.ts`: a new way to
+  write a day belongs in `DAY_SIGNS` there, so that it is pointed out, before it
+  is ever read. Drafts skip this step, as nothing goes out.
 - **Where.** Every usable channel unless the owner or the list says otherwise. A
   channel that takes only pictures is skipped for a post without one. Channels
   with questions of their own for each post (TikTok, YouTube) stay with the
@@ -1728,7 +1728,11 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   (always asked where such a list ends in a paragraph of its own). A day in a
   column we don't know is asked about too.
   Dates such as 05/01 are day first, except in an American browser in America.
-  Rows hidden in a spreadsheet are left out, and the screen says how many.
+  Rows hidden or crossed out in a spreadsheet are left out, and the screen says
+  how many. Where several sheets of a file hold posts, the owner first ticks
+  those that should go out: one may be "Already posted". Of two columns with
+  different dates, the one named for posting is used ("Publish date", not
+  "Date").
   The same words on the same channel (in the list, coming up, or out in the last 90 days) are left out
   unless they say "Post it anyway".
 - **Saving.** One post after another through the calendar's own `POST /posts`,

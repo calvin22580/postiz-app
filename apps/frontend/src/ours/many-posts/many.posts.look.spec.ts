@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ManyPostsChannel } from './many.posts.hooks';
-import { isMonthFirst, isOwnTwin, isRight, isToCheck, look, photosFor, placesFor, placesOf, repeatsOf, when } from './many.posts.look';
-import { changePicture, goesAt, goesEvery, newPicture, Row, rowOf, setManyPosts, useManyPostsStore } from './many.posts.store';
+import { isMonthFirst, isOwnTwin, look, photosFor, placesFor, placesOf, repeatsOf, spread, when } from './many.posts.look';
+import { changePicture, goesAt, newPicture, Row, rowOf, setManyPosts, useManyPostsStore } from './many.posts.store';
 
 vi.mock('@gitroom/frontend/components/layout/set.timezone', async () => {
   const dayjs = (await import('dayjs')).default;
@@ -139,28 +139,14 @@ describe('what needs the owner', () => {
     const beside = { channels: ['fb'], ask: 'when' as const, says: '04/01/2027', isBeside: true };
     expect(looked(row('Soup', beside), at).problems).toEqual(['Your list says “04/01/2027”. Is that when it goes out?']);
   });
-  it('waits until its list is checked, and then keeps the day it was shown with', () => {
-    const at = { timeOf: (r: Row) => `${r.date || '2027-07-06'}T09:00:00` };
-    const rows = [row('Pie', { channels: ['fb'], check: true }), row('Soup', { channels: ['fb'], check: true, date: '2027-01-05' }), row('Cake', { channels: ['fb'], check: true, ask: 'when', says: 'Monday', isBeside: true })];
-    const seen = rows.map((r) => looked(r, at));
-    expect(seen.map((l) => l.ready)).toEqual([false, false, false]);
-    setManyPosts({ rows });
-    isRight(seen);
-    const now = () => useManyPostsStore.getState().rows.map((r) => [r.check, r.date, r.time]);
-    expect(now()).toEqual([[false, '2027-07-06', '10:00'], [false, '2027-01-05', '09:00'], [false, '', '']]);
-    expect(looked(useManyPostsStore.getState().rows[0], at).ready).toBe(true);
-    // another pace gives it another day, so that is checked again
-    setManyPosts({ checks: ['Your list mentions “Monday”.'] });
-    goesEvery(7);
-    expect(now()).toEqual([[true, '', ''], [false, '2027-01-05', '09:00'], [false, '', '']]);
-    // and so is a free time it takes after that
-    goesAt(rows[2].key, false);
-    expect(now()[2]).toEqual([true, '', '']);
-    // with no day shown yet there is nothing to say yes to
-    const unseen = useManyPostsStore.getState().rows.map((r) => looked(r, { timeOf: () => undefined }));
-    expect(unseen.map(isToCheck)).toEqual([false, false, false]);
-    isRight(unseen);
-    expect(now()[0][0]).toBe(true);
+  it('says how many posts, how often, and the first and last day', () => {
+    const of = (...days: string[]) => spread(days.map((d, i) => ({ key: `${i}`, date: `${d}T09:00:00`, channels: [] })));
+    const year = new Date().getUTCFullYear() + 3;
+    expect(of(`${year}-01-06`, `${year}-01-04`, `${year}-01-05`)).toMatch(/^3 posts, one a day, from \w+ 4 Jan \d+ to \w+ 6 Jan \d+\.$/);
+    expect(of(`${year}-01-04`, `${year}-01-06`, `${year}-01-08`)).toContain('3 posts, one every other day, from');
+    expect(of(`${year}-01-04`, `${year}-01-11`)).toContain('2 posts, one a week, from');
+    expect(of(`${year}-01-04`, `${year}-01-04`, `${year}-01-09`)).toContain('3 posts, on 2 different days, from');
+    expect([of(`${year}-01-04`), of(`${year}-01-04`, `${year}-01-04`)].map((s) => s.split(' on ')[0])).toEqual(['1 post', '2 posts, all']);
   });
   it('leaves out what was taken from the list, and what the calendar has', () => {
     const sent = { to: ['fb', 'ig'], text: 'Hello', pictures: [], date: soon, as: 'schedule' as const };

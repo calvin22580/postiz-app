@@ -1,8 +1,9 @@
 'use client';
 // OURS: many posts at once: paste a list or add a spreadsheet, look every
 // post through, then schedule them all into the next free times. That last
-// press is the owner's yes. A post that can't go as it is says why and waits,
-// and "Undo all" takes the others back.
+// press shows them all by day, and "Yes, schedule them" there is the owner's
+// yes. A post that can't go as it is says why and waits, and "Undo all" takes
+// the others back.
 import { ChangeEvent, DragEvent, FC, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
 import dayjs from 'dayjs';
@@ -16,8 +17,9 @@ import { Notice } from '@gitroom/frontend/ours/plans/plan.ui';
 import { BusinessSwitchedError, profileNavigation } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { isSandboxChannel, SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
 import { SandboxNotice } from '@gitroom/frontend/ours/sandbox/sandbox.notice';
-import { BoardChoice, ChannelIcon, PostCard } from '@gitroom/frontend/ours/many-posts/many.posts.card';
+import { BoardChoice, ChannelIcon, PostCard, Thumb } from '@gitroom/frontend/ours/many-posts/many.posts.card';
 import {
+  doubts,
   isCells,
   namesDay,
   ReadError,
@@ -38,12 +40,11 @@ import {
   useSaving,
 } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
 import { holdPage } from '@gitroom/frontend/ours/editor/signed.out';
-import { alreadyThere, channelName, isMonthFirst, isOwnTwin, isRight, isToCheck, isToCome, look, photosFor, placesFor, placesOf, repeatsOf, saysDay, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
+import { alreadyThere, channelName, isMonthFirst, isOwnTwin, isToCome, look, photosFor, placesFor, placesOf, repeatsOf, saysDay, spread, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
 import {
   changeRow,
   Goes,
   goesAt,
-  goesEvery,
   isOut,
   Kind,
   Row,
@@ -74,6 +75,7 @@ const primary = clsx(
   focusRing
 );
 const textLink = clsx('rounded-[4px] underline underline-offset-4 disabled:opacity-60', focusRing);
+const box = 'mt-[2px] h-[18px] w-[18px] shrink-0 accent-btnPrimary';
 const panel = 'rounded-[20px] border border-newBorder bg-newBgColorInner';
 
 const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
@@ -89,6 +91,8 @@ const today = () => newDayjs().format('YYYY-MM-DD');
 // bar at the end of the list. Here the window scrolls.
 const Shell: FC<{ children: ReactNode }> = ({ children }) => (
   <div className="min-w-0 flex-1 bg-newBgColorInner p-[40px] mobile:p-[16px]">
+    {/* the app's frame would otherwise hold the bar at the end of the list */}
+    <style>{`.blurMe {overflow: clip !important;}`}</style>
     <div className="mx-auto flex max-w-[820px] flex-col gap-[28px]">{children}</div>
   </div>
 );
@@ -187,6 +191,8 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
   const { pasted, rows } = useManyPostsStore();
   const [chosen, setChosen] = useState<Split | null>(null);
   const [error, setError] = useState('');
+  // a file with posts in several sheets, and those the owner wants
+  const [sheeted, setSheeted] = useState<{ file: File; names: string[]; chosen: string[] } | null>(null);
   const { collect, put } = usePictures();
   const cellsPasted = isCells(pasted);
   const splits = useMemo(() => (cellsPasted ? [] : splitsOf(pasted)), [pasted, cellsPasted]);
@@ -201,7 +207,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
   }, [pasted, cellsPasted, split]);
   const found = 'posts' in read ? read.posts.length : 0;
 
-  const lookThrough = ({ posts, unused, sheets = [], said = [], checks = [], hidden = 0 }: ReadList) => {
+  const lookThrough = ({ posts, unused, sheets = [], said = [], checks = [], isSheet = false, hidden = 0, crossed = 0 }: ReadList) => {
     if (!posts.length) {
       setError('There are no posts in this file.');
       return;
@@ -212,21 +218,24 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
     });
     // what the calendar has of the list before stays known, for "Undo all"
     const out = rows.filter(isOut).map((r) => ({ ...r, dropped: true }));
-    setManyPosts({ step: 'look', rows: [...out, ...next], unused, sheets, said, checks, hidden, left: posts.length - next.length, stopped: '' });
+    setManyPosts({ step: 'look', rows: [...out, ...next], unused, sheets, said, checks, isSheet, hidden, crossed, left: posts.length - next.length, stopped: '' });
     for (const row of next) {
       for (const picture of row.pictures) {
         if (/^https?:\/\//i.test(picture.name)) void put(picture.key, collect(picture.name));
       }
     }
   };
-  const open = async (files: File[]) => {
+  const open = async (files: File[], chosen?: string[]) => {
     setError('');
     if (files.every((f) => f.type.startsWith('image/'))) {
       setError('Start with your words. You can add the photos in the next step.');
       return;
     }
     try {
-      const answer = await readFile(files.find((f) => !f.type.startsWith('image/'))!, isMonthFirst(), today());
+      const file = files.find((f) => !f.type.startsWith('image/'))!;
+      const answer = await readFile(file, isMonthFirst(), today(), chosen);
+      if (!chosen) setSheeted('choose' in answer ? { file, names: answer.choose, chosen: [] } : null);
+      if ('choose' in answer) return;
       if ('text' in answer) setManyPosts({ pasted: answer.text });
       else lookThrough(answer);
     } catch (e) {
@@ -235,7 +244,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
   };
 
   return (
-    <DropFiles onChosen={open} testId="many-posts-start" className={clsx(panel, 'flex flex-col gap-[18px] p-[28px] mobile:p-[16px]')}>
+    <DropFiles onChosen={(files) => void open(files)} testId="many-posts-start" className={clsx(panel, 'flex flex-col gap-[18px] p-[28px] mobile:p-[16px]')}>
       <div className="flex flex-col gap-[8px]">
         <Heading>Add many posts at once</Heading>
         <p className="text-[16px] leading-[1.5]">Paste your posts, or add a spreadsheet. You see every post before anything is scheduled.</p>
@@ -251,6 +260,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
         value={pasted}
         onChange={(e) => {
           setError('');
+          setSheeted(null);
           setManyPosts({ pasted: e.target.value });
         }}
         data-testid="many-posts-paste"
@@ -272,6 +282,31 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
           </select>
         </label>
       )}
+      {sheeted && (
+        <fieldset className="flex flex-col gap-[10px] rounded-[14px] border border-newBorder p-[16px] text-[15px]" data-testid="many-posts-which-sheets">
+          <legend className="px-[6px] font-[600]">Which sheets should go out?</legend>
+          {sheeted.names.map((name) => (
+            <label key={name} className="flex items-start gap-[10px] [overflow-wrap:anywhere]">
+              <input
+                type="checkbox"
+                className={box}
+                checked={sheeted.chosen.includes(name)}
+                onChange={(e) => setSheeted({ ...sheeted, chosen: sheeted.names.filter((n) => (n === name ? e.target.checked : sheeted.chosen.includes(n))) })}
+              />
+              {name}
+            </label>
+          ))}
+          <button
+            type="button"
+            className={clsx(primary, 'mt-[6px] self-start mobile:w-full')}
+            disabled={!sheeted.chosen.length}
+            onClick={() => void open([sheeted.file], sheeted.chosen)}
+            data-testid="many-posts-use-sheets"
+          >
+            Look through these posts
+          </button>
+        </fieldset>
+      )}
       {(error || 'error' in read) && (
         <Notice tone="attention" testId="many-posts-problem">
           {error || ('error' in read ? read.error : '')}
@@ -289,7 +324,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
             {found ? `Look through ${count(found, 'post', 'posts')}` : 'Look through your posts'}
           </button>
         ) : (
-          <ChooseFiles accept=".csv,.tsv,.txt,.xlsx" onChosen={open} className={clsx(primary, 'mobile:w-full')} testId="many-posts-file">
+          <ChooseFiles accept=".csv,.tsv,.txt,.xlsx" onChosen={(files) => void open(files)} className={clsx(primary, 'mobile:w-full')} testId="many-posts-file">
             Choose a spreadsheet
           </ChooseFiles>
         )}
@@ -311,7 +346,6 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
 const Choices: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
   const every = useManyPostsStore((s) => s.every);
   const [open, setOpen] = useState(!main.length);
-  const box = 'mt-[2px] h-[18px] w-[18px] shrink-0 accent-btnPrimary';
   const chosen = data.channels.filter((c) => main.includes(c.id));
   return (
     <div className={clsx(panel, 'flex flex-col gap-[14px] p-[16px]')}>
@@ -355,7 +389,7 @@ const Choices: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) =
             <legend className="mb-[8px] font-[600]">How often</legend>
             {Object.entries(EVERY).map(([days, label]) => (
               <label key={days} className="flex items-start gap-[10px]">
-                <input type="radio" name="many-posts-every" className={box} checked={every === Number(days)} onChange={() => goesEvery(Number(days))} />
+                <input type="radio" name="many-posts-every" className={box} checked={every === Number(days)} onChange={() => setManyPosts({ every: Number(days) })} />
                 {label}
               </label>
             ))}
@@ -367,13 +401,138 @@ const Choices: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) =
   );
 };
 
+// What of the list isn't among the posts, for the owner to know
+const leftOut = ({ left, unused, said, hidden, crossed, sheets }: ReturnType<typeof useManyPostsStore.getState>, most: number) =>
+  Object.entries({
+    left: left > 0 && `You can add ${most} posts at a time. We left out the last ${left === 1 ? 'one' : left}.`,
+    unused: unused.length > 0 && `We didn’t use ${unused.length === 1 ? 'this column' : 'these columns'}: ${unused.join(', ')}.`,
+    said: said.length > 0 && `We left out ${said.map((s) => `“${s}”`).join(' and ')}, as ${said.length === 1 ? 'it doesn’t look like a post' : 'they don’t look like posts'}.`,
+    hidden: hidden > 0 && `We left out ${count(hidden, 'row that is', 'rows that are')} hidden in your spreadsheet.`,
+    crossed: crossed > 0 && `We left out ${count(crossed, 'row that is', 'rows that are')} crossed out in your spreadsheet.`,
+    sheets: sheets.length > 0 && `We didn’t read ${sheets.length === 1 ? 'this sheet' : 'these sheets'} of your file: ${sheets.join(', ')}.`,
+  }).flatMap(([about, text]) => (text ? [{ about, text }] : []));
+
+const Room: FC<{ data: ManyPostsReady; uses: number }> = ({ data, uses }) =>
+  data.stopped ? (
+    <Notice tone="attention">
+      <PlanMessage text={data.stopped} />
+    </Notice>
+  ) : data.room !== null && uses > data.room ? (
+    <Notice tone="attention" testId="many-posts-room">
+      <PlanMessage
+        text={`Your plan has room for ${count(data.room, 'more scheduled post', 'more scheduled posts')} now, and these need ${uses}: a post to three channels counts as three. We’ll schedule them in order until it’s full, and keep the rest here. See Plan and usage.`}
+      />
+    </Notice>
+  ) : null;
+
+// One post of a list by day, before and after it is scheduled
+const Line: FC<{ row: Row; date: string; text: string; channels: ManyPostsChannel[]; children?: ReactNode }> = ({ row, date, text, channels, children }) => (
+  <li className="flex items-start gap-[14px] border-t border-newBorder p-[16px] first:border-t-0">
+    {row.pictures[0]?.media && <Thumb picture={row.pictures[0]} className="h-[56px] w-[56px] shrink-0 rounded-[12px]" />}
+    <div className="min-w-0 flex-1">
+      <p className="text-[15px] font-[600]">{when(date)}</p>
+      <p className="line-clamp-2 text-[15px] leading-[1.45] [overflow-wrap:anywhere]">{text}</p>
+      {children}
+    </div>
+    <div className="flex shrink-0 gap-[6px]">
+      {channels.map((c) => (
+        <ChannelIcon key={c.id} {...c} />
+      ))}
+    </div>
+  </li>
+);
+
+// The last step, for every list: all of it by day, as it will be saved, with
+// what may have been read wrong above it
+const Sure: FC<{ data: ManyPostsReady; going: Goes[]; needing: number; repeats: number; onBack: () => void; onYes: () => void }> = ({
+  data,
+  going,
+  needing,
+  repeats,
+  onBack,
+  onYes,
+}) => {
+  const state = useManyPostsStore();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
+  const posts = going.flatMap((g) => state.rows.filter((r) => r.key === g.key).map((row) => ({ ...g, row, on: data.channels.filter((c) => g.channels.includes(c.id)) })));
+  const free = posts.filter((p) => !p.row.date).length;
+  // the same icon twice says nothing of which page it is
+  const used = data.channels.filter((c) => posts.some((p) => p.on.includes(c)));
+  const isNamed = new Set(used.map((c) => c.identifier)).size < used.length;
+  const isTest = (c: ManyPostsChannel) => isSandboxChannel(c.identifier);
+  const allTests = posts.every((p) => p.on.every(isTest));
+  const asides = posts.flatMap((p) => p.row.aside || []);
+  const notes = new Set([
+    ...state.checks,
+    ...doubts(posts.map((p) => p.row.text), state.isSheet),
+    ...(asides.length ? [`We left words out of ${count(asides.length, 'post', 'posts')}: “${asides[0]}”${asides.length > 1 ? ', for example' : ''}.`] : []),
+    // a column whose marks are named above isn't named again
+    ...leftOut({ ...state, unused: state.unused.filter((name) => !state.checks.some((c) => c.startsWith(`“${name}” says`))) }, data.most).map((l) => l.text),
+    ...(needing ? [`${count(needing, 'post still needs', 'posts still need')} you, and won’t be scheduled now.`] : []),
+    ...(repeats ? [`${count(repeats, 'repeat is', 'repeats are')} left out.`] : []),
+  ]);
+  return (
+    <section className="flex flex-col gap-[18px]" data-testid="many-posts-sure">
+      <div className="flex flex-col gap-[6px]">
+        <Heading focus>Is this right?</Heading>
+        <p className="text-[16px] font-[600] leading-[1.5]" data-testid="many-posts-spread">{spread(going)}</p>
+        {free > 0 && (
+          <p className="text-[16px] leading-[1.5]" data-testid="many-posts-free-days">
+            {posts.length === 1
+              ? 'It has no day of its own, so it goes out on the next free day.'
+              : free === posts.length
+              ? 'None of them has a day of its own, so they go out on the next free days.'
+              : count(free, 'has no day of its own, so it goes out on a free one.', 'have no day of their own, so they go out on free ones.')}
+          </p>
+        )}
+      </div>
+      {notes.size > 0 && (
+        <Notice tone="attention" testId="many-posts-check">
+          <ul className="flex flex-col gap-[8px]">
+            {[...notes].map((n) => (
+              <li key={n} className="[overflow-wrap:anywhere]">{n}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
+      {posts.some((p) => p.on.some(isTest)) && <SandboxNotice text="Posts to the Sandbox are tests. They’re recorded here and never published." />}
+      <ul className={panel} data-testid="many-posts-going">
+        {posts.map(({ row, date, on }) => (
+          <Line key={row.key} row={row} date={date} text={row.text} channels={on}>
+            {isNamed && <p className="mt-[4px] text-[14px] text-textItemBlur [overflow-wrap:anywhere]">{list(on.map(channelName))}</p>}
+            {row.pictures.length > 1 && <p className="mt-[4px] text-[14px] text-textItemBlur">{`${row.pictures.length} photos`}</p>}
+            {free < posts.length && !row.date && <p className="mt-[4px] text-[14px] text-textItemBlur">On a free day</p>}
+          </Line>
+        ))}
+      </ul>
+      <div className="sticky bottom-0 z-10 -mx-[16px] flex flex-col gap-[10px] border-t border-newBorder bg-newBgColorInner px-[16px] pb-[16px] pt-[14px]">
+        <Room data={data} uses={posts.reduce((sum, p) => sum + p.channels.length, 0)} />
+        <div className="flex items-center gap-[20px] mobile:flex-col mobile:gap-[12px]">
+          <button type="button" className={clsx(primary, 'mobile:w-full')} disabled={!!data.stopped} onClick={onYes} data-testid="many-posts-yes">
+            {`Yes, schedule ${posts.length === 1 ? 'it' : 'them'}`}
+          </button>
+          <button type="button" className={clsx(textLink, 'text-[15px]')} onClick={onBack} data-testid="many-posts-not-yet">
+            Go back and change something
+          </button>
+        </div>
+        {/* clear of the Help button on a phone */}
+        <p className="text-[14px] leading-[1.5] text-textItemBlur mobile:pe-[104px]">{allTests ? 'You can undo it all afterwards.' : `The first goes out ${when(posts[0].date)}. You can undo it all before then, while this page is open.`}</p>
+      </div>
+    </section>
+  );
+};
+
 const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
-  const { rows: all, every, choices, unused, sheets, said, checks: toCheck, hidden, left } = useManyPostsStore();
+  const { rows: all, every, choices } = useManyPostsStore();
   // those already saved stay out of the way, for "Undo all"
   const rows = useMemo(() => all.filter((r) => !r.dropped && (!r.went.length || placesFor(r, main, data.channels).length)), [all, main, data.channels]);
   const { send, put } = usePictures();
   const { start } = useSaving(data.channels);
   const [strays, setStrays] = useState<string[]>([]);
+  const [sure, setSure] = useState<Goes[] | null>(null);
+  const left = leftOut(useManyPostsStore(), data.most);
   const channelsOf = useCallback((row: Row) => placesFor(row, main, data.channels), [main, data.channels]);
   const checks = useChecks(rows, channelsOf, choices);
   const repeated = repeatsOf(rows, channelsOf, checks.of);
@@ -386,14 +545,11 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
   const repeats = looked.filter((l) => l.repeat);
   const waiting = looked.some((l) => l.waiting);
   const uses = ready.reduce((sum, l) => sum + l.channels.length, 0);
-  const first = ready.map((l) => l.date!).sort()[0];
   const boards = data.channels.filter((c) => c.choose && !c.why && looked.some((l) => l.channels.includes(c.id)));
   const isTest = (id: string) => isSandboxChannel(data.channels.find((c) => c.id === id)?.identifier);
   const tests = looked.some((l) => l.channels.some(isTest));
-  const allTests = ready.every((l) => l.channels.every(isTest));
   const unread = rows.filter((r) => r.unread && !r.meant);
   const asked = rows.filter((r) => r.ask === 'when');
-  const isChecked = !looked.some((l) => l.row.check && !l.repeat);
   const wrong = rows.filter((r) => r.unread && r.meant && namesDay(r.unread));
   const settles: [string, 'meant' | 'onDay', string][] = [['Use the dates', 'meant', 'many-posts-use-dates']];
   if (wrong.some((r) => r.onDay)) settles.push(['Use the weekdays', 'onDay', 'many-posts-use-weekdays']);
@@ -420,42 +576,27 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
       const already = checks.of(row)?.already;
       changeRow(row.key, { there: already && repeat === alreadyThere(already, row.text) && !isOwnTwin(row, all) ? already : '' });
     });
-    void start(kind, ready.map((l): Goes => ({ key: l.row.key, date: l.date!, channels: l.channels })));
+    // the first to go out is saved first, should the plan run out of room
+    const going = ready.map((l): Goes => ({ key: l.row.key, date: l.date!, channels: l.channels })).sort((a, b) => a.date.localeCompare(b.date));
+    if (kind === 'draft') void start(kind, going);
+    else setSure(going);
   };
+  if (sure) {
+    return <Sure data={data} going={sure} needing={needing.length} repeats={repeats.length} onBack={() => setSure(null)} onYes={() => void start('schedule', sure)} />;
+  }
 
   return (
     <DropFiles onChosen={addPhotos} className="flex flex-col gap-[18px]" testId="many-posts-look-through">
-      {/* the app's frame would otherwise hold the bar at the end of the list */}
-      <style>{`.blurMe {overflow: clip !important;}`}</style>
       <div className="flex flex-wrap items-baseline justify-between gap-x-[16px] gap-y-[6px]">
         <Heading focus>{`Look through ${count(rows.length, 'post', 'posts')}`}</Heading>
         <button type="button" className={clsx(textLink, 'text-[15px]')} onClick={() => setManyPosts({ step: 'start' })} data-testid="many-posts-back">
           Start again
         </button>
       </div>
-      {left > 0 && <Notice testId="many-posts-left">{`You can add ${data.most} posts at a time. We left out the last ${left === 1 ? 'one' : left}.`}</Notice>}
-      {unused.length > 0 && (
-        <Notice testId="many-posts-unused">{`We didn’t use ${unused.length === 1 ? 'this column' : 'these columns'}: ${unused.join(', ')}.`}</Notice>
-      )}
-      {said.length > 0 && <Notice testId="many-posts-said">{`We left out ${said.map((s) => `“${s}”`).join(' and ')}, as ${said.length === 1 ? 'it doesn’t look like a post' : 'they don’t look like posts'}.`}</Notice>}
-      {hidden > 0 && (
-        <Notice testId="many-posts-hidden">{`We left out ${count(hidden, 'row that is', 'rows that are')} hidden in your spreadsheet.`}</Notice>
-      )}
-      {sheets.length > 0 && (
-        <Notice testId="many-posts-sheets">{`We didn’t read ${sheets.length === 1 ? 'this sheet' : 'these sheets'} of your file: ${sheets.join(', ')}.`}</Notice>
-      )}
+      {left.map(({ about, text }) => (
+        <Notice key={about} testId={`many-posts-${about}`}>{text}</Notice>
+      ))}
       <Choices data={data} main={main} />
-      {!isChecked && (
-        <Notice tone="attention" testId="many-posts-check">
-          <span id="many-posts-check" className="flex scroll-mt-[90px] flex-col items-start gap-[8px]">
-            <span className="font-[600]">Is everything below right?</span>
-            {toCheck.map((c) => <span key={c} className="[overflow-wrap:anywhere]">{c}</span>)}
-            <button type="button" className={clsx(textLink, 'font-[600]')} disabled={waiting || !looked.some(isToCheck)} onClick={() => isRight(looked)} data-testid="many-posts-is-right">
-              Yes, it’s all right
-            </button>
-          </span>
-        </Notice>
-      )}
       {tests && <SandboxNotice text="Posts to the Sandbox are tests. They’re recorded here and never published." />}
       {wrong.length > 1 && (
         <Notice tone="attention" testId="many-posts-wrong-days">
@@ -542,17 +683,9 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
           <PostCard key={l.row.key} looked={l} number={i + 1} channels={data.channels} above={rows[i - 1]} />
         ))}
       </ul>
-      <div className="sticky bottom-0 z-10 -mx-[16px] flex flex-col gap-[10px] border-t border-newBorder bg-newBgColorInner px-[16px] pb-[16px] pt-[14px]" data-testid="many-posts-bar">
-        {(!isChecked || needing.length > 0 || repeats.length > 0) && !waiting && (
+      <div className="sticky bottom-0 z-10 -mx-[16px] flex flex-col gap-[10px] border-t border-newBorder bg-newBgColorInner px-[16px] pb-[16px] pt-[14px] mobile:pb-[32px]" data-testid="many-posts-bar">
+        {(needing.length > 0 || repeats.length > 0) && !waiting && (
           <p className="text-[15px] leading-[1.45]" role="status" data-testid="many-posts-needs-you">
-            {!isChecked && (
-              <>
-                <a href="#many-posts-check" className={textLink}>
-                  Check your list
-                </a>
-                {' first. '}
-              </>
-            )}
             {needing.length > 0 && (
               <>
                 {`${count(needing.length, 'post needs', 'posts need')} you. `}
@@ -565,19 +698,7 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
             {repeats.length > 0 && `${count(repeats.length, 'repeat is', 'repeats are')} left out.`}
           </p>
         )}
-        {data.stopped ? (
-          <Notice tone="attention">
-            <PlanMessage text={data.stopped} />
-          </Notice>
-        ) : (
-          data.room !== null && uses > data.room && (
-            <Notice tone="attention" testId="many-posts-room">
-              <PlanMessage
-                text={`Your plan has room for ${count(data.room, 'more scheduled post', 'more scheduled posts')} now, and these need ${uses}: a post to three channels counts as three. We’ll schedule them in order until it’s full, and keep the rest here. See Plan and usage.`}
-              />
-            </Notice>
-          )
-        )}
+        <Room data={data} uses={uses} />
         <div className="flex items-center gap-[20px] mobile:flex-col mobile:gap-[12px]">
           <button type="button" className={clsx(primary, 'mobile:w-full')} disabled={waiting || !ready.length || !!data.stopped} onClick={() => go('schedule')} data-testid="many-posts-schedule">
             {waiting ? 'Checking your posts' : ready.length ? `Schedule ${count(ready.length, 'post', 'posts')}` : 'Nothing to schedule yet'}
@@ -586,10 +707,6 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
             Save as drafts instead
           </button>
         </div>
-        {!waiting && first && !data.stopped && (
-          // clear of the Help button on a phone
-          <p className="text-[14px] leading-[1.5] text-textItemBlur mobile:pe-[104px]">{allTests ? 'You can undo it all afterwards.' : `The first goes out ${when(first)}. You can undo it all before then, while this page is open.`}</p>
-        )}
       </div>
     </DropFiles>
   );
@@ -688,7 +805,7 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
               type="button"
               className={clsx(textLink, 'font-[600]')}
               disabled={busy}
-              onClick={() => setManyPosts({ step: 'look', left: 0, unused: [], sheets: [], said: [], hidden: 0 })}
+              onClick={() => setManyPosts({ step: 'look', left: 0, unused: [], sheets: [], said: [], hidden: 0, crossed: 0 })}
               data-testid="many-posts-see-rest"
             >
               {rest.length === 1 ? 'Look at it' : 'Look at them'}
@@ -699,23 +816,13 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
       {saved.length > 0 && (
         <ul className={panel} data-testid="many-posts-scheduled">
           {saved.map(({ row, text, date, saved: on }) => (
-            <li key={`${row.key} ${date} ${text}`} className="flex items-start gap-[14px] border-t border-newBorder p-[16px] first:border-t-0">
-              {row.pictures[0]?.media && <img src={row.pictures[0].media.path} alt="" className="h-[56px] w-[56px] shrink-0 rounded-[12px] bg-newBgLineColor object-cover" />}
-              <div className="min-w-0 flex-1">
-                <p className="text-[15px] font-[600]">{when(date)}</p>
-                <p className="line-clamp-2 text-[15px] leading-[1.45] [overflow-wrap:anywhere]">{text}</p>
-                {text !== row.text && (
-                  <p className="mt-[4px] text-[14px] leading-[1.45] text-textItemBlur" data-testid="many-posts-earlier">
-                    This is the version from before you changed it. Change it in your calendar.
-                  </p>
-                )}
-              </div>
-              <div className="flex shrink-0 gap-[6px]">
-                {data.channels.filter((c) => on.includes(c.id)).map((c) => (
-                  <ChannelIcon key={c.id} {...c} />
-                ))}
-              </div>
-            </li>
+            <Line key={`${row.key} ${date} ${text}`} row={row} date={date} text={text} channels={data.channels.filter((c) => on.includes(c.id))}>
+              {text !== row.text && (
+                <p className="mt-[4px] text-[14px] leading-[1.45] text-textItemBlur" data-testid="many-posts-earlier">
+                  This is the version from before you changed it. Change it in your calendar.
+                </p>
+              )}
+            </Line>
           ))}
         </ul>
       )}

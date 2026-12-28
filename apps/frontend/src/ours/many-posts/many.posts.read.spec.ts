@@ -5,6 +5,7 @@ import { deflateRawSync } from 'node:zlib';
 import dayjs from 'dayjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  doubts,
   isCells,
   lastOf,
   mayEndOver,
@@ -118,11 +119,15 @@ describe('spreadsheets', () => {
       'Text,Image URL,Tags,Posting Time\n"Hello, ""world""\nand all",https://a.test/1.jpg,News,2027-01-05 09:00\nSecond,,,\n'
     );
     expect(posts).toEqual([
-      { text: 'Hello, "world"\nand all', pictures: ['https://a.test/1.jpg'], date: '2027-01-05', time: '09:00', channels: '', unread: '', check: true },
-      { text: 'Second', pictures: [], date: '', time: '', channels: '', unread: '', check: true },
+      { text: 'Hello, "world"\nand all', pictures: ['https://a.test/1.jpg'], date: '2027-01-05', time: '09:00', channels: '', unread: '' },
+      { text: 'Second', pictures: [], date: '', time: '', channels: '', unread: '' },
     ]);
     // one of them has no day
-    expect(checks![0]).toBe('Your list mentions “2027-01-05 09:00”. Check the day and time of each post.');
+    expect(checks).toEqual([
+      'We took the words from “Text” and the day from “Posting Time”.',
+      '“Tags” says “News”, and we didn’t use it.',
+      'Your list mentions “2027-01-05 09:00”. Check the days.',
+    ]);
     expect(unused).toEqual(['Tags']);
   });
   it('takes any names, order, semicolons, empty rows and separate dates and times', () => {
@@ -229,7 +234,7 @@ describe('a column we don’t know', () => {
     expect(read('fri')).toMatchObject({ date: '2027-01-01', ask: 'when', says: 'fri', isBeside: true, text: 'New van' });
     for (const cell of ['this fri', 'sat am', 'Sat please', 'the 9th please', 'tomorrow', 'this weekend']) expect(read(cell).unread).toBe(cell);
     const long = csv('Post,Notes\nNew van,to go out on Friday 8 January if you can please Dave');
-    expect([long.posts[0].check, long.checks![0]]).toEqual([true, 'Your list mentions “Friday 8 January”. Check the day and time of each post.']);
+    expect(long.checks).toEqual(['Your list mentions “Friday 8 January”. Check the days.']);
     for (const cell of ['Sam', 'asap', 'bold']) expect(read(cell)).toMatchObject({ date: '', unread: '' });
   });
   it('may be the week, on its own or beside a day', () => {
@@ -242,18 +247,18 @@ describe('a column we don’t know', () => {
 describe('a whole list', () => {
   const checks = (text: string) => {
     const read = isCells(text) ? readCells(text, false, TODAY) : readPieces(text, splitsOf(text)[0], false, TODAY);
-    expect(read.posts.every((p) => !!p.check === !!read.checks)).toBe(true);
-    return (read.checks || []).join(' ');
+    const going = read.posts.filter((p) => p.ask !== 'post' && p.ask !== 'ending').map((p) => p.text);
+    return [...(read.checks || []), ...doubts(going, read.isSheet)].join(' ');
   };
-  it('goes unchecked when each post has its own date, or none says a day or a time', () => {
+  it('has nothing to point out when each post has its own date, or none says a day or a time', () => {
     for (const text of [
       'Boiler playing up? Ring us.\n\nWe fit bathrooms all over Hove.\n\n5/5 from Jo, thank you! £4.50 off, 24/7 call-out.',
       'Mon 4 Jan\nWe’re back! Open 8 till 4 as usual.\n\nWed 6 Jan\nNew on the menu: soup. The fair is on 23 January.',
-      'Post\tDate\nNew van\t04/01/2027\nMeet Sam\t06/01/2027',
-      'Post\tDate\tTags\nNew van\t04/01/2027\tnews',
     ]) expect(checks(text)).toBe('');
+    // but where a sheet's days come from
+    expect(checks('Post\tDate\nNew van\t04/01/2027\nMeet Sam\t06/01/2027')).toBe('We took the words from “Post” and the day from “Date”.');
   });
-  it('is checked when it says a day, a time or a month anywhere else', () => {
+  it('names what to check when it says a day, a time or a month anywhere else', () => {
     for (const [text, said] of [
       ['February content plan\n\n**Monday**\nPie is on.\n\n**Tuesday**\nSoup is on.', '“February”, “Monday” and “Tuesday”'],
       ['One a week starting 11th January\n\nOur soup is on.\n\nMeet our Sam.', '“a week” and “11th January”'],
@@ -261,12 +266,13 @@ describe('a whole list', () => {
       ['Morning: our soup is on.\n\nEvening: our pie is on.', '“Morning”'],
       ['Post\tDate\tBest\nNew van\t04/01/2027\tround 5pm', '“5pm”'],
       ['Post\tDate\nNew van\t04/01/2027\nMeet Sam\t', '“04/01/2027”'],
+      ['Soup is on.\n\nOne every other day please.\n\nMeet our Sam.', '“every other day”'],
     ]) expect(checks(text)).toContain(`Your list mentions ${said}`);
     // two posts under one date
-    expect(checks('Monday 4 January\nMorning: Soup is on.\nEvening: Pie is on.\n\nTuesday 5 January\nMeet our Sam.')).toContain('Check the day and time');
-    expect(checks('Wk\tPost\n1\tNew van\n2\tMeet Sam')).toBe('We worked out some of the days. Check the day and time of each post.');
+    expect(checks('Monday 4 January\nMorning: Soup is on.\nEvening: Pie is on.\n\nTuesday 5 January\nMeet our Sam.')).toContain('Check the days.');
+    expect(checks('Wk\tPost\n1\tNew van\n2\tMeet Sam')).toContain('We worked out some of the days. Check them.');
   });
-  it('is checked when a day it can’t read stands between posts with dates', () => {
+  it('names what to check when a day it can’t read stands between posts with dates', () => {
     const between = (line: string, gap: string) =>
       ['4 January 2027\nOur boiler checks start today.', `${line}\nTwo engineers wanted. Tell your mates.`, '8 January 2027\nNew vans have arrived.'].join(gap);
     for (const gap of ['\n\n', '\n'])
@@ -278,23 +284,58 @@ describe('a whole list', () => {
     // a date in a sentence at the top is what the post is about
     expect(checks('Mon 4 Jan\nOur open day is on 14 January.\n\nWed 6 Jan\nNew vans have arrived.')).toBe('');
   });
-  it('is checked when a time in other words, or a label, starts its posts', () => {
+  it('names what to check when a time in other words, or a label, starts its posts', () => {
     for (const start of ['0900', 'half 6', 'Teatime', 'First thing', 'In two weeks'])
       expect(checks(`${start}: Our soup is on.\n\nWe fit bathrooms all over Hove.`)).toContain(`“${start}`);
-    expect(checks('Post one: Our soup is on.\n\nWinter offer: We fit bathrooms all over Hove.')).toContain('“Post one:” and “Winter offer:” may not be for posting.');
+    expect(checks('Post one: Our soup is on.\n\nWinter offer: We fit bathrooms all over Hove.')).toContain('Some posts start with “Post one:” and “Winter offer:”. That goes out too.');
+    for (const [a, b] of [['Week1:', 'Week2:'], ['Mondya -', 'Tuesdya -'], ['M -', 'W -'], ['2027/01/04', '2027/01/06'], ['04 01 2027', '06 01 2027'], ['040127', '060127'], ['Facebook:', 'Instagram:']])
+      expect(checks(`${a} Our soup is on.\n\n${b} We fit bathrooms all over Hove.`)).toContain(`${b.replace(/ -$/, '')}`);
     expect(checks('04/01/2027 09:00 Our soup is on.\n05/01/2027 09:00 Meet our Sam.')).not.toContain('09:');
   });
-  it('is checked when lines of it may not be for posting, or a column is left', () => {
+  it('names what to check when lines of it may not be for posting, or a column is left', () => {
     for (const line of ['Would you like a few more?', 'I left out a discount.', 'Speak soon,', 'Karen', '???', '| 1 | Pie |', 'Option 2: Short and Punchy', 'Posts for the café:'])
       expect(checks(`Our soup is on today, come and try it.\n\nMeet our Sam, who joined us.\n${line}\n\nWe fit bathrooms all over Hove.`)).toContain(`“${line}” may not be for posting.`);
-    expect(checks('Here’s a list for your café:\n\n**Post 1**\nOur soup is on.\n\n**Post 2**\nOur pie is on.')).toContain('Some of this list wasn’t for posting.');
-    expect(checks('Post\tDate\tStatus\nNew van\t04/01/2027\tDO NOT POST')).toBe('Check that no post needs what we didn’t use of your spreadsheet.');
+    for (const line of ['Hope that helps!', 'Anything else?', 'All three are short, as you asked.', 'Soup is back on (done)', 'Skip this one, Sam has left.', 'Need something about the raffle.', 'Meet Jo. POSTED'])
+      expect(checks(`Our soup is on today, come and try it.\n\nMeet our Sam, who joined us.\n\n${line}`)).toContain(`“${line}” may not be for posting.`);
+    expect(checks('Our soup is on today.\nMeet our Sam, who joined us.')).toBe('Each line is a post of its own.');
+    expect(checks('✅ 4 January: Our soup is on.\n\n6 January: Meet our Sam.')).toContain('“✅ 4 January: Our soup is on.” has a tick. Check that you want it to go out.');
+    expect(checks('✅ Our soup is on.\n\n✅ Meet our Sam, who joined us.')).toBe('');
+    expect(checks('We’ll keep you posted about the fair.\n\nMeet our Sam, who joined us.')).toBe('');
+    // the fourth and those after it are counted
+    expect(checks(['Karen', 'Jo to check', 'Option 2', 'Draft two', 'Speak soon,'].map((l) => `Our soup is on today.\n${l}`).join('\n\n'))).toContain('“Option 2” and 2 more may not be for posting.');
+    expect(checks('Post\tDate\tStatus\nNew van\t04/01/2027\tDO NOT POST')).toContain('“Status” says “DO NOT POST”, and we didn’t use it.');
+    expect(checks('Post\nNew van\nMeet Sam\nWould you like me to add photo ideas for each one?')).toContain('photo ideas for each one?” may not be');
     for (const cell of ['tbc', 'Rest day', 'Note to self: ring Dave']) expect(checks(`Post\tDate\nNew van\t04/01/2027\n${cell}\t05/01/2027`)).toContain(`“${cell}” may not be`);
   });
   it('takes the time from the one other column of times, and says so', () => {
     const read = readCells('Post\tDate\tBest time to post\nNew van\t04/01/2027\t5:30pm\nMeet Sam\t06/01/2027\t9am', false, TODAY);
     expect(read.posts.map((p) => p.time)).toEqual(['17:30', '09:00']);
-    expect(read.checks).toEqual(['We took the time of each post from “Best time to post”.']);
+    expect(read.checks).toEqual(['We took the words from “Post”, the day from “Date” and the time from “Best time to post”.']);
+  });
+  it('goes by the day to publish, not the day of the event', () => {
+    for (const [names, says] of [['Publish date\tDate', '“Publish date”'], ['Date\tPublish date', '“Publish date”'], ['Date\tDate (of event)', '“Date”'], ['Date (of event)\tDate', '“Date”'], ['Post date\tDate', '“Post date”']]) {
+      const isFirst = `“${names.split('\t')[0]}”` === says;
+      const row = (when: string, event: string) => (isFirst ? [when, event] : [event, when]).join('\t');
+      const read = readCells(`${names}\tPost\n${row('04/01/2027', '09/01/2027')}\tQuiz night\n${row('06/01/2027', '16/01/2027')}\tCraft fair`, false, TODAY);
+      expect([names, ...read.posts.map((p) => p.date)]).toEqual([names, '2027-01-04', '2027-01-06']);
+      expect(read.checks![0]).toBe(`We took the words from “Post” and the day from ${says}.`);
+      expect(read.unused).toHaveLength(1);
+    }
+    // the same day twice loses neither, nor the time with one of them
+    expect(readCells('Scheduled date\tDate and time\tPost\n04/01/2027\t04/01/2027 09:00\tPie', false, TODAY)).toMatchObject({ unused: [], posts: [{ date: '2027-01-04', time: '09:00' }] });
+    expect(readCells('When\tPost date\tPost\n09/01/2027\t04/01/2027\tQuiz night', false, TODAY).posts[0].date).toBe('2027-01-04');
+    // an empty column says nothing
+    expect(readCells('Date\tPost\tNotes\tNotes\n04/01/2027\tPie\t\t', false, TODAY).checks).toEqual(['We took the words from “Post” and the day from “Date”.']);
+    // a day beside its date is no second date
+    expect(readCells('Day\tDate\tPost\nMonday\t04/01/2027\tPie', false, TODAY)).toMatchObject({ unused: [], posts: [{ date: '2027-01-04' }] });
+    expect(readCells('Date\tPost 1\tPost 2\n04/01/2027\tPie\tSoup', false, TODAY).checks![0]).toContain('the words from “Post 1” and “Post 2”');
+  });
+  it('reads a sheet with thousands of empty cells beside its posts as fast as any', () => {
+    const at = performance.now();
+    const wide = (text: string) => [text, ...Array(3000).fill('')];
+    expect(readTable([wide('Post'), ...Array.from({ length: 100 }, (_, i) => wide(`Words of post ${i}`))], false, TODAY).posts).toHaveLength(100);
+    expect(readTable([['Post'], ['Pie'], ...Array.from({ length: 200000 }, () => ['', ''])], false, TODAY).posts).toHaveLength(1);
+    expect(performance.now() - at).toBeLessThan(1000);
   });
 });
 
@@ -914,15 +955,40 @@ describe('files', () => {
   });
   it('reads a sheet for each month, and names the sheets it leaves alone', async () => {
     const lines = (...words: string[]) => `<worksheet><sheetData>${words.map((w) => `<row><c t="inlineStr"><is><t>${w}</t></is></c></row>`).join('')}</sheetData></worksheet>`;
-    const answer = (await read(blob('year.xlsx', zip({
+    const file = blob('year.xlsx', zip({
       ...sheet,
       'xl/workbook.xml': sheet['xl/workbook.xml'].replace(' state="hidden"', ''),
       'xl/worksheets/sheet1.xml': lines('Post', 'January one'),
       'xl/worksheets/sheet2.xml': lines('post ', 'February one', 'February two'),
       'xl/worksheets/sheet3.xml': lines('Ideas', 'Not a post'),
+    }));
+    // one of them may be "Already posted", so the owner chooses
+    expect(await read(file)).toEqual({ choose: ['Notes', 'Old'] });
+    const answer = async (...chosen: string[]) => (await readFile(file, false, TODAY, chosen)) as ReadList;
+    expect((await answer('Notes', 'Old')).posts.map((p) => p.text)).toEqual(['January one', 'February one', 'February two']);
+    expect((await answer('Old')).posts.map((p) => p.text)).toEqual(['February one', 'February two']);
+    expect((await answer('Old')).sheets).toEqual(['Posts']);
+  });
+  it('leaves out rows whose words are crossed out, and counts them', async () => {
+    const cell = (words: string, style = 0) => `<c t="inlineStr" s="${style}"><is><t>${words}</t></is></c>`;
+    const row = (...cells: string[]) => `<row>${cells.join('')}</row>`;
+    const run = (words: string, look: string) => `<r>${look && `<rPr>${look}</rPr>`}<t>${words}</t></r>`;
+    const answer = (await read(blob('done.xlsx', zip({
+      ...sheet,
+      'xl/styles.xml': '<styleSheet><fonts><font/><font><strike/></font><font><strike val="0"/></font></fonts><cellXfs><xf fontId="0"/><xf fontId="1"/><xf fontId="2"/></cellXfs></styleSheet>',
+      'xl/sharedStrings.xml': `<sst><si>${run('Struck ', '<strike/>')}${run('by hand', '<strike/>')}</si><si>${run('Half', '<strike/>')}${run(' struck', '')}</si><si>${run('Old ', '')}${run('new words', '<b/>')}</si></sst>`,
+      'xl/worksheets/sheet3.xml': `<worksheet><sheetData>${[
+        row(cell('Post'), cell('Notes')),
+        // the words count, not the longest cell
+        row(cell('New van', 1), cell('a much longer note about this one')),
+        row(cell('Meet Sam', 2), cell('a longer note that is crossed out', 1)),
+        row('<c t="s"><v>0</v></c>'),
+        row('<c t="s"><v>1</v></c>'),
+        row('<c t="s" s="1"><v>2</v></c>'),
+      ].join('')}</sheetData></worksheet>`,
     })))) as ReadList;
-    expect(answer.posts.map((p) => p.text)).toEqual(['January one', 'February one', 'February two']);
-    expect(answer.sheets).toEqual(['Posts']);
+    expect(answer.posts.map((p) => p.text)).toEqual(['Meet Sam', 'Half struck', 'Old new words']);
+    expect(answer.crossed).toBe(2);
   });
   it('stops at a file that unpacks to far more than it says', async () => {
     const bomb = zip({ 'xl/workbook.xml': ' '.repeat(41 * 1024 * 1024) });

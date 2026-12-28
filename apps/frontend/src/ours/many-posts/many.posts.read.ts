@@ -39,8 +39,6 @@ export interface ReadPost {
   isBeside?: boolean;
   // its day was worked out from a "Monday" or a "Week 2"
   isWorkedOut?: boolean;
-  // the list it is from is to be checked as a whole first
-  check?: boolean;
 }
 
 export interface ReadList {
@@ -53,8 +51,11 @@ export interface ReadList {
   said?: string[];
   // how many rows are hidden in the spreadsheet, as a filter does
   hidden?: number;
-  // what the owner has to check before any of it goes out
+  // or crossed out in it
+  crossed?: number;
+  // what the owner should know of it before they schedule it
   checks?: string[];
+  isSheet?: boolean;
 }
 
 // for the owner, as it is
@@ -372,8 +373,13 @@ const letterOf = (at: number): string => (at > 25 ? letterOf(Math.floor(at / 26)
 // a few words, not a date or a name
 const isWords = (cell: string) => /\p{L}+\S*\s+\S*\p{L}+\S*\s+\S*\p{L}+/u.test(cell);
 
-export const readTable = (table: string[][], usualMonthFirst: boolean, today: string, above: string[] = [], around: string[] = []): ReadList => {
-  const whole = table.filter((r) => r.some((c) => c.trim()));
+// crossed: the cells of a row that are crossed out in the spreadsheet
+export const readTable = (table: string[][], usualMonthFirst: boolean, today: string, above: string[] = [], around: string[] = [], crossed = new Map<string[], Set<number>>()): ReadList => {
+  const filledRows = table.filter((r) => r.some((c) => c.trim()));
+  // colour in thousands of empty cells beside the posts makes them part of it
+  const width = filledRows.reduce((most, r) => Math.max(most, r.reduce((last, c, at) => (c.trim() ? at + 1 : last), 0)), 0);
+  const cut = new Map(filledRows.map((r) => [r.slice(0, width), crossed.get(r)]));
+  const whole = [...cut.keys()];
   if (!whole.length) return { posts: [], unused: [] };
   // a title over the sheet, before the names of its columns
   const isNames = (r: string[]) => new Set(r.map(fieldOf).filter(Boolean)).size > 1 && r.map(fieldOf).includes('text');
@@ -406,6 +412,22 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
     return filledIn.filter(readTime).length > filledIn.length / 2;
   });
   if (timed.length === 1) fields[timed[0]] = 'time';
+  // "Publish date" beside the "Date" of the event: one of them says when it goes
+  const dated = fields.flatMap((f, at) => {
+    const filledIn = f === 'when' || f === 'date' ? rows.slice(hasNames ? 1 : 0).map((r) => (r[at] || '').trim()).filter(Boolean) : [];
+    return filledIn.filter((c) => readWhen(c, monthFirst, today)?.date).length > filledIn.length / 2 ? [at] : [];
+  });
+  const isSameDay = rows.every((r) => new Set(dated.flatMap((at) => readWhen((r[at] || '').trim(), monthFirst, today)?.date || [])).size < 2);
+  const isLikely = (at: number) => (hasNames && /post|publish|schedul|go(?:es)? ?(?:live|out)/i.test(rows[0][at]) ? 0 : 2) + (fields[at] === 'when' ? 0 : 1) + (hasNames && rows[0][at].includes('(') ? 2 : 0);
+  if (!isSameDay) dated.sort((a, b) => isLikely(a) - isLikely(b)).slice(1).forEach((at) => (fields[at] = undefined));
+  // a row whose words are crossed out has gone, or isn't wanted
+  const isCrossed = (r: string[]) => {
+    const holds = (field: Field) => fields.flatMap((f, at) => (f === field && r[at]?.trim() ? [at] : []));
+    const at = holds('text').length ? holds('text') : holds('picture');
+    return at.length > 0 && at.every((a) => cut.get(r)?.has(a));
+  };
+  const gone = rows.filter((r, i) => (i || !hasNames) && isCrossed(r));
+  gone.forEach((r) => rows.splice(rows.indexOf(r), 1));
   // a sheet of only pictures is fine, unless a column we don't know holds words
   const wordy = (at: number) => !/\b(?:alt|notes?|status)\b/i.test(rows[0][at] || '') && rows.slice(1).some((r) => (r[at] || '').trim().length > 30);
   if (hasNames && !fields.includes('text') && (!fields.includes('picture') || fields.some((f, at) => !f && wordy(at)))) {
@@ -517,15 +539,33 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
   posts.forEach((p, i) => {
     if (!p.text && !p.pictures.length) said.push(...rows[hasNames ? i + 1 : i].filter((c) => isWords(c) && !readWhen(c, monthFirst, today)).map(tidy));
   });
+  const nameOf = (at: number) => (hasNames && rows[0][at]?.trim()) || letterOf(at);
+  const unused = Array.from({ length: width }, (_, at) => at)
+    .filter((at) => !fields[at] && (at !== weekAt || (!days.length && !isWeekly)) && rows.some((r) => r[at]?.trim()));
   const list = {
     posts: posts.filter((p) => p.text || p.pictures.length).map((p) => settle(p, monthFirst, today)),
     ...(said.length && { said }),
-    unused: Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, at) => at)
-      .filter((at) => !fields[at] && (at !== weekAt || (!days.length && !isWeekly)) && rows.some((r) => r[at]?.trim()))
-      .map((at) => (hasNames && rows[0][at]?.trim()) || letterOf(at)),
+    unused: unused.map(nameOf),
+    crossed: gone.length,
+    isSheet: true,
   };
+  const from = (what: string, ...which: Field[]) => {
+    const at = fields.flatMap((f, i) => (f && which.includes(f) ? [i] : []));
+    return at.length ? [`the ${what} from ${quoted(at.map(nameOf))}`] : [];
+  };
+  const took = [...from('words', 'text'), ...from('day', 'when', 'date'), ...from('time', 'time')];
   const besides = rows.flatMap((r) => r.filter((c, at) => !fields[at] && at !== weekAt));
-  return checked(list, [...around, ...whole.flat()].join('\n'), { beside: besides.join('\n'), isSheet: true, timed: timed.length === 1 ? rows[0][timed[0]].trim() : '' });
+  return checked(list, [...around, ...whole.filter((r) => !gone.includes(r)).flat()].join('\n'), {
+    beside: besides.join('\n'),
+    notes: [
+      ...(hasNames && (took.length > 1 || fields.filter((f) => f === 'text').length > 1) ? [`We took ${took.length > 1 ? `${took.slice(0, -1).join(', ')} and ${took[took.length - 1]}` : took[0]}.`] : []),
+      // "Posted" down a column of its own
+      ...unused.flatMap((at) => {
+        const marks = [...new Set(rows.slice(hasNames ? 1 : 0).map((r) => (r[at] || '').trim()).filter(Boolean))];
+        return marks.length > 0 && marks.length < 4 && marks.every((m) => m.length < 30 && !/^\d+$/.test(m) && !readWhen(m, monthFirst, today)) ? [`“${nameOf(at)}” says ${quoted(marks)}, and we didn’t use it.`] : [];
+      }),
+    ],
+  });
 };
 
 // ---------------------------------------------------------------- lists
@@ -1055,10 +1095,9 @@ const PRIVATE = new RegExp(`^\\W*(?:to ?do\\s*(?::|$)|(?:(?:hi|hey|hello)\\b[^\\
 // ------------------------------------------------------- the whole list
 
 // We can't know every way to say when, or every line that isn't for a post. So
-// a list goes out unasked only when each post has a date of its own, or nothing
-// in it says any day or time, and when it holds nothing but posts. Otherwise
-// the owner checks what we made of it, once for the whole list. These would
-// rather see too much than too little.
+// no list goes out before its owner has seen every post by day, with what in it
+// may have been read wrong named above them. These would rather see too much
+// than too little.
 const DAY_SIGNS = [
   new RegExp(`\\b(?:${FULL_DAY}s?|tues?|weds|thur?s?|fri|(?:on|by|this|next|from|until|till) (?:mon|wed|sat|sun)|jan(?:uary)?|feb(?:ruary)?|april|june|july|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b`, 'gi'),
   /\b(?:Mon|MON|Wed|WED|Sat|SAT|Sun|SUN|Mar(?:ch)?|MAR(?:CH)?|Apr|APR|May|MAY|Jun|JUN|Jul|JUL)\b/g,
@@ -1066,7 +1105,7 @@ const DAY_SIGNS = [
   /(?<![\d/.£$€])(?!24\/7\b)(?!(\d+)\/\1\b)(?!(?:1\/2|[1-3]\/[34]|\d\/5|(?:\d|10)\/10)\b)(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{1,2}\.\d{1,2}\.\d{2,4})(?![\d/%]|\s*(?:years?|yrs?|months?|mins?|minutes|hours|hrs|people|kg|g|ml|mm|cm|m|miles|percent)\b)/g,
   /(?<![\d.:£$€])\d{1,2}[:.][0-5]\d(?![\d%]|\s*(?:kg|g|ml|mm|cm|m|miles|stars?)\b)|\b\d{1,2}\s*(?:[ap]\.?m\b|o(?:’|')?clock)|\b(?:noon|midday|midnight)\b/gi,
   /(?:^|\n)\W{0,4}(?:(?:early |mid[ -]?|late )?(?:morning|lunch(?:time)?|afternoon|evening|night)|am|pm|today)\b(?=\s*(?:[:|–—-]|\n|$))/gi,
-  /\b(?:tomorrow|tonight|weekends?|fortnight(?:ly)?|weekly|daily|(?:next|last|first|second|third|\d+(?:st|nd|rd|th)|every|each|one|a|per|other) week|week (?:\d+|of|commencing|beginning|starting|ending|after|one|two|three|four)|weekly|w\/c|wk ?\d+|day \d+)\b/gi,
+  /\b(?:tomorrow|tonight|weekends?|fortnight(?:ly)?|weekly|daily|(?:next|last|first|second|third|\d+(?:st|nd|rd|th)|every|each|one|a|per|other) week|every (?:other|second|third) day|week (?:\d+|of|commencing|beginning|starting|ending|after|one|two|three|four)|weekly|w\/c|wk ?\d+|day \d+)\b/gi,
   new RegExp(`\\b(?:${OCCASION}|new year|christmas|xmas|black friday|ramadan|eid|diwali|hanukkah|lent|advent)\\b`, 'gi'),
   /\b[A-Z][\w’']+ Day\b/g,
   // "07 / 01 / 2027", "0900: Soup", "half 6: Soup", "in two weeks"
@@ -1092,7 +1131,7 @@ const daySigns = (text: string) => {
 // what an assistant, an email or a note to a colleague says, and what is left
 // of a list, on a line of a post
 const TALK_SIGNS = [
-  /\b(?:posts?|captions?|drafts?|versions?|options?|hashtags?|chat ?gpt|gemini|copilot|claude|tone|tweak|adapt(?:ed)?|wording|reworded?|characters|words?\)|copy|paste|schedule|approved?|(?:let|give|send|tell|want|ask) me|(?:would|do) you (?:like|want|need)|if you(?:(?:’|')?d| would) like|if you (?:want|need) (?:me|any|more)|feel free|happy to|i can|i could|i(?:’|')ve|i have|i left|i kept|(?:content|posting|social media) (?:plan|calendar|ideas)|shout|regards|speak soon|sent from|notes?|nb|to ?do|tb[ac]|reminder to|images?|visuals?|graphics?|carousel|reels?|photo (?:of|idea|from)|picture of|use the (?:photo|picture)|hook|cta|why (?:it|this) works|goal|theme|check important|any of these|these (?:will|should|would|work|are)|swap|don(?:’|')?t forget to add|your (?:own|business|audience|followers|page|brand|logo|booking link|café|cafe|shop|salon|pub|restaurant|team))\b|^\W*(?:ask (?!us|for|about)|only if|same time|(?:this|it) (?:one )?goes out)/iu,
+  /\b(?:posts?|captions?|drafts?|versions?|options?|hashtags?|chat ?gpt|gemini|copilot|claude|tone|tweak|adapt(?:ed)?|wording|reworded?|characters|words?\)|copy|paste|schedule|approved?|(?:let|give|send|tell|want|ask) me|(?:would|do) you (?:like|want|need)|if you(?:(?:’|')?d| would) like|if you (?:want|need) (?:me|any|more)|as (?:you )?(?:asked|requested)|feel free|happy to|i can|i could|i(?:’|')ve|i have|i left|i kept|(?:content|posting|social media) (?:plan|calendar|ideas)|shout|regards|speak soon|sent from|notes?|nb|to ?do|tb[ac]|reminder to|images?|visuals?|graphics?|carousel|reels?|photo (?:of|idea|from)|picture of|use the (?:photo|picture)|hook|cta|why (?:it|this) works|goal|theme|check important|any of these|these (?:will|should|would|work|are)|swap|don(?:’|')?t forget to add|your (?:own|business|audience|followers|page|brand|logo|booking link|café|cafe|shop|salon|pub|restaurant|team))\b|^\W*(?:ask (?!us|for|about)|only if|same time|(?:this|it) (?:one )?goes out|pic\b)|\bhope (?:that|this|these|it|they) helps?\b/iu,
   /^\W*(?:hi|hiya|hey|hello|dear|morning|good morning|afternoon|thanks|many thanks|cheers|best|tip|here (?:is|are)|here(?:’|')s|sure|of course|certainly|absolutely|great)\b[^.!?]{0,40}[,:.!]*$/i,
   /^\s*(?:\d\uFE0F?\u20E3|[-*•·▪◦–—]|\d{1,3}[.)]|#{1,6}|>)\s|\||\*\*|^\s*[[(].*[\])]\s*$|:\s*$/,
 ];
@@ -1103,14 +1142,20 @@ const isOdd = (line: string, at: number) => {
   return !words.length ? !/\p{Extended_Pictographic}/u.test(line) : (words.length < (at ? 5 : 3) && !/[.!?)…]\W*$/.test(line)) || TALK_SIGNS.some((sign) => sign.test(line));
 };
 
-// "half 6: Soup" and "Teatime: Pie": what is before the colon isn't the words
-const LABEL = /^(?=[^:\n]{0,70}\p{L})[^\p{L}\d]{0,4}[\p{L}\d][^\s:]{0,20}(?: [^\s:]{1,20}){0,2}:(?=\s*[^\s/])/u;
+// "Skip this one", "need something about the raffle", "Soup is on. POSTED"
+const NOT_NOW = /^\W*(?:skip|need:? (?:something|words|an? (?:photo|picture)))\b|(?<!\byou )\bposted\b|[[(](?:done|sent|out)\b|^\W*done\)|\balready (?:out|sent)\b/i;
+const TICK = /^\s*(?:[✓✔☑✅]|\[x\])/iu;
+
+// "Teatime: Pie", "Week1 - Soup", "2027/01/04 Soup": what comes first may not be
+// for the words
+const LABEL = /^(?:(?=[^:\n]{0,70}\p{L})[^\p{L}\d]{0,4}[\p{L}\d][^\s:]{0,20}(?: [^\s:]{1,20}){0,2}:(?=\s*[^\s/])|[^\p{L}\d]{0,4}[\p{L}\d][^\s:]{0,20}(?: [^\s:]{1,20}){0,2} ?[–—-] (?=\S)|[^\p{L}\d]{0,4}\d[\d ./-]{1,12}\d(?![\d%]))/u;
 
 // in the cell for the words: "tbc", "Rest day", "???"
 const NO_POST = /^[^\p{L}\n]+$|^\W*(?:\p{L}+|(?:rest|no|day|not|nothing|leave|to be|bank|ask) .{0,20})\W*$/iu;
 const quoted = (said: string[]) => {
   const some = [...new Set(said.map((s) => ([...s].length > 60 ? `${[...s].slice(0, 60).join('').trim()}…` : s)))];
-  const shown = some.slice(0, 3).map((s) => `“${s}”`);
+  const shown = some.slice(0, some.length > 4 ? 3 : 4).map((s) => `“${s}”`);
+  if (some.length > shown.length) shown.push(`${some.length - shown.length} more`);
   return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
 };
 // A post on a date of its own says when by itself, unless a line further on
@@ -1121,22 +1166,35 @@ const hasOwnDay = (post: ReadPost) => {
   return !!post.date && !post.isWorkedOut && !daySigns(post.text.split('\n').filter((l, i) => i || isTop(l)).join('\n')).length;
 };
 
-const checked = (list: ReadList, whole: string, { beside = '', timed = '', isTheirs = false, isSheet = false } = {}): ReadList => {
-  const days = daySigns(list.posts.every(hasOwnDay) ? beside : whole);
-  const labels = isSheet ? [] : list.posts.flatMap((p) => LABEL.exec(p.text)?.[0] || []);
-  const asked = (p: ReadPost) => p.ask === 'post' || p.ask === 'ending';
-  const odd = list.posts.filter((p) => !asked(p)).flatMap((p) =>
-    isSheet ? (PRIVATE.test(p.text) || NO_POST.test(p.text) ? [p.text] : []) : p.text.split('\n').filter((l, i) => l.trim() && isOdd(l, i))
-  ).concat(labels.length > 1 ? labels : []);
-  const checks = [
-    days.length && `Your list mentions ${quoted(days)}. Check the day and time of each post.`,
-    !days.length && list.posts.some((p) => p.isWorkedOut) && 'We worked out some of the days. Check the day and time of each post.',
-    timed && `We took the time of each post from “${timed}”.`,
-    odd.length && `${quoted(odd.map(tidy))} may not be for posting. Check the words of each post.`,
-    !odd.length && (isTheirs || !!list.said?.length) && 'Some of this list wasn’t for posting. Check the words of each post.',
-    list.unused.some((name) => !/^(?:tags?|labels?|id|no\.?|number|ref)$/i.test(name.trim())) && 'Check that no post needs what we didn’t use of your spreadsheet.',
+// What in the words that go out may not be meant to
+export const doubts = (texts: string[], isSheet = false) => {
+  const labels = isSheet ? [] : texts.flatMap((t) => LABEL.exec(t)?.[0].trim() || []);
+  const last = texts.length - 1;
+  // "Hope that helps!" and "Anything else?"
+  const isShort = (t: string, i: number) => last > 1 && (!i || i === last) && t.length < 80 && wordsIn(t).length < 5 && /[!?]\W*$/.test(t);
+  const odd = texts.flatMap((t, i) =>
+    isShort(t, i) || NOT_NOW.test(t) || (isSheet && (PRIVATE.test(t) || NO_POST.test(t) || (i > 0 && i === last && TALK_SIGNS.some((sign) => sign.test(t)))))
+      ? [t]
+      : t.split('\n').filter((l, at) => !isSheet && l.trim() && isOdd(l, at))
+  );
+  return [
+    labels.length > 1 && `Some posts start with ${quoted(labels)}. That goes out too.`,
+    odd.length && `${quoted(odd.map(tidy))} may not be for posting.`,
   ].flatMap((c) => c || []);
-  return checks.length && list.posts.length ? { ...list, posts: list.posts.map((p) => ({ ...p, check: true })), checks } : list;
+};
+
+const checked = (list: ReadList, whole: string, { beside = '', notes = [] as string[] } = {}): ReadList => {
+  const { posts } = list;
+  const days = daySigns(posts.every(hasOwnDay) ? beside : whole);
+  // on some of the posts and not on others
+  const ticked = (list.isSheet ? posts.map((p) => p.text) : whole.split('\n')).filter((l) => TICK.test(l));
+  const checks = [
+    ...notes,
+    ticked.length > 0 && ticked.length < posts.length && `${quoted(ticked)} ${new Set(ticked).size === 1 ? 'has a tick. Check that you want it' : 'have a tick. Check that you want them'} to go out.`,
+    days.length && `Your list mentions ${quoted(days)}. Check the days.`,
+    !days.length && posts.some((p) => p.isWorkedOut) && 'We worked out some of the days. Check them.',
+  ].flatMap((c) => c || []);
+  return checks.length && posts.length ? { ...list, checks } : list;
 };
 
 // Whether an assistant wrote this list. Only then does anything but the split
@@ -1468,7 +1526,7 @@ export const readPieces = (pasted: string, split: Split, usualMonthFirst: boolea
   // words over "1." that no list starts with, or an assistant's first ones
   const isTopped = (split === 'numbers' && numberedAt(text.split('\n'))[0] > 0) || (talk.spoke && !talk.opens && split === 'gaps');
   if (!whole) askAbout(answer, split, theirs || talk.opens, isTopped);
-  return checked({ posts: answer, unused: [], said: whole ? [] : talk.said }, pasted, { isTheirs: !whole && (theirs || talk.opens || talk.spoke) });
+  return checked({ posts: answer, unused: [], said: whole ? [] : talk.said }, pasted, { notes: split === 'lines' ? ['Each line is a post of its own.'] : [] });
 };
 
 // Cells copied from a spreadsheet arrive with tabs between them, a table from
@@ -1594,15 +1652,26 @@ const readWorkbook = async (files: Map<string, () => Promise<string>>) => {
   const [book, links, styles, strings] = [
     await open('xl/workbook.xml'), await open('xl/_rels/workbook.xml.rels'), await open('xl/styles.xml'), await open('xl/sharedStrings.xml'),
   ];
-  const shared = strings ? all(strings, 'si').map(words) : [];
+  const strung = strings ? all(strings, 'si') : [];
+  const shared = strung.map(words);
+  // <strike/>, unless it says it isn't
+  const isStruck = (from: Element) => all(from, 'strike').some((e) => !/^(0|false)$/.test(e.getAttribute('val') || ''));
+  const fonts = styles && all(styles, 'fonts')[0] ? all(all(styles, 'fonts')[0], 'font').map(isStruck) : [];
+  // each part of a cell's words can have a look of its own
+  const isAllStruck = (from: Element | undefined, isCellStruck: boolean) => {
+    const parts = from ? all(from, 'r').filter((r) => words(r).trim()) : [];
+    return parts.length ? parts.every((r) => (all(r, 'rPr').length ? isStruck(r) : isCellStruck)) : isCellStruck;
+  };
   const codes = new Map(styles ? all(styles, 'numFmt').map((f) => [Number(f.getAttribute('numFmtId')), f.getAttribute('formatCode') || '']) : []);
-  const looks = styles && all(styles, 'cellXfs')[0] ? all(all(styles, 'cellXfs')[0], 'xf').map((x) => Number(x.getAttribute('numFmtId'))) : [];
+  const formats = styles && all(styles, 'cellXfs')[0] ? all(all(styles, 'cellXfs')[0], 'xf') : [];
+  const looks = formats.map((x) => Number(x.getAttribute('numFmtId')));
+  const crosses = formats.map((x) => !!fonts[Number(x.getAttribute('fontId'))]);
   const isDate = (style: number) => {
     const code = codes.get(looks[style]);
     return code === undefined ? DATE_STYLES.includes(looks[style]) : /[ymdhs]/i.test(code.replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''));
   };
   const since1904 = /^(1|true)$/.test((book && all(book, 'workbookPr')[0]?.getAttribute('date1904')) || '');
-  const tables: { name: string; table: string[][]; hidden: number }[] = [];
+  const tables: { name: string; table: string[][]; hidden: number; crossed: Map<string[], Set<number>> }[] = [];
   for (const sheet of book ? all(book, 'sheet') : []) {
     if (/hidden/i.test(sheet.getAttribute('state') || '')) continue;
     const id = Array.from(sheet.attributes).find((a) => a.localName === 'id')?.value;
@@ -1610,7 +1679,8 @@ const readWorkbook = async (files: Map<string, () => Promise<string>>) => {
     if (!target) continue;
     const page = await open(target.startsWith('/') ? target.slice(1) : `xl/${target}`);
     const lines = page ? all(page, 'row') : [];
-    const table = lines.map((row) => {
+    const crossedAt = lines.map(() => new Set<number>());
+    const table = lines.map((row, i) => {
       const line: string[] = [];
       for (const cell of all(row, 'c')) {
         const at = cell.getAttribute('r') ? columnOf(cell.getAttribute('r')!) : line.length;
@@ -1622,6 +1692,7 @@ const readWorkbook = async (files: Map<string, () => Promise<string>>) => {
           : type === 'e' ? ''
           : (!type || type === 'n') && value && isDate(Number(cell.getAttribute('s') || 0)) ? asDate(Number(value), since1904)
           : value;
+        if (isAllStruck(type === 's' ? strung[Number(value)] : cell, crosses[Number(cell.getAttribute('s') || 0)])) crossedAt[i].add(at);
       }
       return Array.from(line, (c) => c || '');
     });
@@ -1636,15 +1707,23 @@ const readWorkbook = async (files: Map<string, () => Promise<string>>) => {
     const isFilled = (r: string[]) => r.some((c) => c?.trim());
     // a filter hides the rows its owner doesn't want
     const isHidden = lines.map((row, i) => isFilled(table[i]) && /^(1|true)$/.test(row.getAttribute('hidden') || ''));
-    const rows = table.filter((r, i) => isFilled(r) && !isHidden[i]).map((r) => Array.from(r, (c) => c || ''));
+    const crossed = new Map<string[], Set<number>>();
+    const rows = table.flatMap((r, i) => {
+      if (!isFilled(r) || isHidden[i]) return [];
+      const line = Array.from(r, (c) => c || '');
+      crossed.set(line, crossedAt[i]);
+      return [line];
+    });
     const hidden = isHidden.filter(Boolean).length;
-    if (rows.length || hidden) tables.push({ name: sheet.getAttribute('name') || '', table: rows, hidden });
+    if (rows.length || hidden) tables.push({ name: sheet.getAttribute('name') || '', table: rows, hidden, crossed });
   }
   return tables;
 };
 
-// The table in a file, or the words of a plain text one
-export const readFile = async (file: File, monthFirst: boolean, today: string): Promise<ReadList | { text: string }> => {
+// The table in a file, or the words of a plain text one. Where several sheets
+// hold posts, only the owner knows which are still to go out: "January" and
+// "February", or "To post" and "Already posted"
+export const readFile = async (file: File, monthFirst: boolean, today: string, chosen?: string[]): Promise<ReadList | { text: string } | { choose: string[] }> => {
   if (file.size > MOST_BYTES) throw new ReadError('This file is too large. Keep the posts in a file of their own, without pictures in it.');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const starts = (...codes: number[]) => codes.every((c, i) => bytes[i] === c);
@@ -1669,11 +1748,14 @@ export const readFile = async (file: File, monthFirst: boolean, today: string): 
     // a sheet for each month has the same names above its columns
     const [first, ...others] = tables;
     const names = (rows: string[][]) => JSON.stringify(rows[0].map((c) => c.trim().toLowerCase()));
-    const alike = others.filter((o) => names(o.table) === names(first.table));
+    const alike = [first, ...others.filter((o) => names(o.table) === names(first.table))];
+    const filled = alike.filter((t) => t.table.length > 1);
+    if (filled.length > 1 && !chosen) return { choose: filled.map((t) => t.name) };
+    const used = chosen ? filled.filter((t) => chosen.includes(t.name)) : alike;
     return {
-      ...readTable([...first.table, ...alike.flatMap((o) => o.table.slice(1))], monthFirst, today),
+      ...readTable([...used[0].table, ...used.slice(1).flatMap((o) => o.table.slice(1))], monthFirst, today, [], [], new Map(used.flatMap((t) => [...t.crossed]))),
       sheets: others.filter((o) => !alike.includes(o)).map((o) => o.name),
-      hidden: [first, ...alike].reduce((sum, t) => sum + t.hidden, 0),
+      hidden: used.reduce((sum, t) => sum + t.hidden, 0),
     };
   }
   if (starts(0xd0, 0xcf, 0x11, 0xe0)) throw new ReadError('This is an older Excel file. In Excel, save it as an Excel Workbook (.xlsx), then add that file.');
