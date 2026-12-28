@@ -4,7 +4,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { parse } from 'tldts';
 import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
 import { CleanOptions, MAX_ADDRESS_CHARS, SOCIAL_HOSTS, writtenDay } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
-import { PageCleaner } from '@gitroom/nestjs-libraries/ours/crawler/page.cleaner';
+import { PageCleaner, TOO_MUCH } from '@gitroom/nestjs-libraries/ours/crawler/page.cleaner';
 import { parseRobots, Robots } from '@gitroom/nestjs-libraries/ours/crawler/robots';
 import {
   canonical,
@@ -36,6 +36,7 @@ import { productPages, SHOP_PRODUCTS } from '@gitroom/nestjs-libraries/ours/craw
 import {
   assertPublicUrl,
   crawlerAllowsPrivate,
+  otherAddresses,
   UnknownSiteError,
   UnsafeUrlError,
 } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
@@ -66,6 +67,8 @@ const MIN_OWN_CHARS = 40;
 // split over two lines, for example). The code depends on Node's version. Any
 // other failure, such as a dropped connection, may be the site saying no.
 const UNREADABLE = /^(HPE_\w+|UND_ERR_RES_CONTENT_LENGTH_MISMATCH)$/;
+// After this many pages that take the reader too long, the site is left alone
+const MAX_TOO_MUCH = 3;
 // How many pages of a blog's own list are opened to find older posts
 const MAX_LIST_PAGES = 4;
 
@@ -106,6 +109,9 @@ class SlowDownError extends CrawlError {
   }
 }
 
+// The page takes more reading than we give one.
+class TooMuchError extends CrawlError {}
+
 const NOT_ALLOWED =
   'This website asks automated readers like ours not to read its homepage (robots.txt), so we have left it alone.';
 // why a page was skipped
@@ -114,6 +120,16 @@ const NOT_OPENED = 'We could not open your homepage. Please check the address an
 const NO_WORDS =
   'We opened your website but found hardly any words on it. Some websites only show them once a browser has run the page, and our reader can’t see those. You can tell us about your business yourself instead.';
 const NOT_READ = 'Your homepage opened, but we could not read it. You can tell us about your business yourself instead.';
+const TURNED_AWAY =
+  'Your website turned our reader away, which usually means it blocks automated visitors. You can tell us about your business yourself instead.';
+const SOCIAL = 'That’s a page on a social network. Give us the address of your own website, or tell us about your business yourself.';
+const movedTo = (url: URL) => `That address takes visitors to ${siteKey(url.hostname)}. If that’s your website too, give us that address instead.`;
+
+// What the owner is told when their homepage can't be read
+const homeProblem = (e: Error) => {
+  if (e instanceof UnsafeUrlError || e.message === NOT_READ) return e;
+  return new CrawlError(/^HTTP (401|403|429)$/.test(e.message) ? TURNED_AWAY : NOT_OPENED);
+};
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -183,28 +199,38 @@ const nameOf = (u: URL) => {
   const ending = parse(host, { allowPrivateDomains: true }).publicSuffix || '';
   return host.slice(0, host.length - ending.length);
 };
-// Some sites only answer with "www." in front, or without it, or not on https.
-const otherAddresses = (start: URL) => {
-  if (start.port) return [];
-  const host = start.hostname;
-  const other = host.startsWith('www.') ? host.slice(4) : parse(host).domain === host ? `www.${host}` : '';
-  return [...new Set([start.protocol, 'http:'])]
-    .flatMap((protocol) => [host, other].filter(Boolean).map((hostname) => Object.assign(new URL(start), { protocol, hostname })))
-    .slice(1);
-};
-// Older sites aren't in UTF-8. As in a browser, the server's word goes first and
-// then the page's own. When neither says, it is UTF-8 if it can be read as that.
+// Older sites aren't in UTF-8, and what the server or the page says about it is
+// often out of date. So it is UTF-8 when it can be read as that, and only then
+// what they say it is. A letter that was cut in half doesn't change it.
 const CHARSET = /charset\s*=\s*["']?\s*([\w-]+)/i;
 const CHARSET_IN_PAGE = /<meta\s[^>]{0,200}?charset\s*=\s*["']?\s*([\w-]+)/i;
+const COMMENTS = /<!--[\s\S]*?(?:-->|$)/g;
+const MARKS: [string, string][] = [
+  ['efbbbf', 'utf-8'],
+  ['fffe', 'utf-16le'],
+  ['feff', 'utf-16be'],
+];
 const decode = (body: Buffer, type: string) => {
   // a page that was cut off can end halfway a letter
   const as = (charset: string, fatal = false) => new TextDecoder(charset, { fatal }).decode(body, { stream: true });
-  const marked = body.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]));
-  const said = marked ? 'utf-8' : type.match(CHARSET)?.[1] || body.toString('latin1', 0, 4096).match(CHARSET_IN_PAGE)?.[1].replace(/^utf-16.*/i, 'utf-8');
+  const served = type.match(CHARSET)?.[1] || '';
+  const start = body.toString('hex', 0, 3);
+  const mark = MARKS.find(([bytes]) => start.startsWith(bytes))?.[1] || served.match(/^utf-16(le|be)?$/i)?.[0];
+  if (mark) return as(mark);
   try {
-    return said ? as(said) : as('utf-8', true);
+    return as('utf-8', true);
   } catch {
-    return as(said ? 'utf-8' : 'windows-1252');
+    // read on
+  }
+  const utf8 = as('utf-8');
+  const letters = utf8.replace(/[\x00-\x7f]+/g, '');
+  const wrong = letters.split('\ufffd').length - 1;
+  if (letters.length >= 2 * wrong) return utf8;
+  const said = served || body.toString('latin1').replace(COMMENTS, '').match(CHARSET_IN_PAGE)?.[1] || '';
+  try {
+    return as(/^utf-?(8|16)/i.test(said) ? 'windows-1252' : said);
+  } catch {
+    return as('windows-1252');
   }
 };
 // a browser shows a text file inside a page of its own
@@ -263,21 +289,37 @@ export class WebsiteCrawler {
       throw e;
     });
     if (answer && !(answer instanceof UnknownSiteError)) return answer;
-    // together, so that nobody waits for each of them
-    const others = await Promise.all(otherAddresses(given).map((address) => ask(address).catch(() => null)));
+    // together, so that nobody waits for each of them. It can also be only the
+    // robots.txt of the address they gave that doesn't answer.
+    const addresses = otherAddresses(given);
+    const [answers, ...others] = await Promise.all([
+      !answer && !!addresses.length && this.answers(given, fetchImpl, allowPrivate),
+      ...addresses.map((address) => ask(address).catch(() => null)),
+    ]);
     const other = others.find((o) => !!o);
-    if (other) return other;
+    if (other && !answers) return other;
     if (answer) throw answer;
     return { start: given, robots: await this.robotsFrom(source, given) };
   }
 
-  private async clean(html: string, url: string, options?: CleanOptions) {
+  // Whether anything answers there, also when it is a no.
+  private async answers(url: URL, fetchImpl: FetchLike, allowPrivate: boolean) {
     try {
-      return await this._cleaner.clean(html, url, options);
+      const res = await this.request(url, fetchImpl, allowPrivate, 'text/html');
+      await res.body?.cancel();
+      return true;
+    } catch (e) {
+      return e instanceof CrawlError || e instanceof UnsafeUrlError;
+    }
+  }
+
+  private async clean(html: string, url: string, options?: CleanOptions, waited?: (ms: number) => void) {
+    try {
+      return await this._cleaner.clean(html, url, options, waited);
     } catch (e) {
       const { host, pathname } = new URL(url);
       this._logger.warn(`Could not read ${host}${pathname} (${html.length} characters): ${(e as Error).message}`);
-      throw new CrawlError(NOT_READ);
+      throw (e as Error).message === TOO_MUCH ? new TooMuchError(NOT_READ) : new CrawlError(NOT_READ);
     }
   }
 
@@ -291,12 +333,15 @@ export class WebsiteCrawler {
 
     const home = await this.fetchPage(start, fetchImpl, allowPrivate).catch(
       (e) => {
-        throw e instanceof UnsafeUrlError || e instanceof CrawlError
-          ? e
-          : new CrawlError(NOT_OPENED);
+        throw homeProblem(e);
       }
     );
     const homeUrl = new URL(home.finalUrl);
+    // their website only takes visitors there
+    if (SOCIAL_HOSTS.test(homeUrl.hostname) && !SOCIAL_HOSTS.test(given.hostname)) throw new CrawlError(SOCIAL);
+    // the address they gave didn't answer, and another we tried is somebody
+    // else's: a seller of names, for example
+    if (start !== given && !sameSite(homeUrl, start) && nameOf(homeUrl) !== nameOf(start)) throw new CrawlError(movedTo(homeUrl));
     const homeClean = await this.clean(home.html, home.finalUrl);
     const pages: CrawledPage[] = [
       {
@@ -353,10 +398,10 @@ export class WebsiteCrawler {
   // pause between them. Reviews, comments and author details are left out, and
   // so are pages that only copy another one.
   async crawlSite(given: URL, options: SiteOptions = {}): Promise<{ pages: SitePage[]; skipped: CrawlResult['skipped'] }> {
-    const until = Date.now() + SITE_TIME_MS;
-    if (SOCIAL_HOSTS.test(given.hostname)) {
-      throw new CrawlError('That’s a page on a social network. Give us the address of your own website, or tell us about your business yourself.');
-    }
+    // later when we had to wait: that isn't time spent on this site
+    let until = Date.now() + SITE_TIME_MS;
+    let tooMuch = 0;
+    if (SOCIAL_HOSTS.test(given.hostname)) throw new CrawlError(SOCIAL);
     const { start, allowPrivate, fetchImpl, ...begun } = await this.begin(given, options);
     let { robots } = begun;
     let country = false;
@@ -371,7 +416,11 @@ export class WebsiteCrawler {
       const clean = async (page: { finalUrl: string; html: string }) => {
         const finalUrl = new URL(page.finalUrl);
         if (country) finalUrl.searchParams.delete('country');
-        return { ...(await this.clean(page.html, page.finalUrl, { ownWordsOnly: true })), finalUrl };
+        const cleaned = await this.clean(page.html, page.finalUrl, { ownWordsOnly: true }, (ms) => (until += ms)).catch((e) => {
+          if (e instanceof TooMuchError) tooMuch++;
+          throw e;
+        });
+        return { ...cleaned, finalUrl };
       };
       const product = products.get(address.pathname.toLowerCase());
       if (product) return clean({ finalUrl: url.toString(), html: product });
@@ -390,13 +439,7 @@ export class WebsiteCrawler {
     };
 
     let first = await open(start).catch((e) => {
-      if (e instanceof UnsafeUrlError || (e as Error).message === NOT_READ) throw e;
-      if ((e as Error).message === ROBOTS) throw new CrawlError(NOT_ALLOWED);
-      throw new CrawlError(
-        /^HTTP (401|403|429)$/.test((e as Error).message)
-          ? 'Your website turned our reader away, which usually means it blocks automated visitors. You can tell us about your business yourself instead.'
-          : NOT_OPENED
-      );
+      throw (e as Error).message === ROBOTS ? new CrawlError(NOT_ALLOWED) : homeProblem(e);
     });
     if (!first.title && !first.text) {
       // seen once on a site that was fine a moment later, and everything else
@@ -415,7 +458,7 @@ export class WebsiteCrawler {
       // The owner spoke for the address they gave. The same name with another
       // ending is still theirs; anything else they have to give us themselves.
       if (nameOf(homeUrl) !== nameOf(start) || SOCIAL_HOSTS.test(homeUrl.hostname)) {
-        throw new CrawlError(`That address takes visitors to ${siteKey(homeUrl.hostname)}. If that’s your website too, give us that address instead.`);
+        throw new CrawlError(movedTo(homeUrl));
       }
       robots = await this.robots(homeUrl, fetchImpl, allowPrivate, options.source);
       site = homeUrl;
@@ -470,7 +513,7 @@ export class WebsiteCrawler {
     let refused = 0;
     // a site that calls its contact page an article calls every page one
     let knowsArticles = !first.article;
-    while (pages.length < maxPages && refused < MAX_REFUSED && Date.now() < until) {
+    while (pages.length < maxPages && refused < MAX_REFUSED && tooMuch < MAX_TOO_MUCH && Date.now() < until) {
       const target = next();
       if (!target) {
         // everything left is in a part that asked us to wait
