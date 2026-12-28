@@ -34,7 +34,7 @@ import {
 } from '@gitroom/nestjs-libraries/integrations/social.abstract';
 
 import { timer } from '@gitroom/helpers/utils/timer';
-import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
+import { OursTelegramProvider as TelegramProvider } from '@gitroom/nestjs-libraries/ours/telegram/telegram.provider'; // OURS (2026-12-26): was upstream's TelegramProvider
 import { MoltbookProvider } from '@gitroom/nestjs-libraries/integrations/social/moltbook.provider';
 import {
   AuthorizationActions,
@@ -587,7 +587,7 @@ export class IntegrationsController {
   @Get('/telegram/updates')
   async getUpdates(@Query() query: { word: string; id?: number }, @GetOrgFromRequest() org: Organization) {
     await this._integrationService.trialChannels.assertAllowed(org.id, 'telegram'); // OURS (2026-12-14): channel setup
-    return new TelegramProvider().getBotId(query);
+    return new TelegramProvider().getBotId(query, org.id, this._integrationService); // OURS (2026-12-28): the code is this workspace's
   }
 
   @Post('/moltbook/register')

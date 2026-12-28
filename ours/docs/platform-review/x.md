@@ -10,7 +10,7 @@ Everything needed to switch on X posting for Kanosena. X has no app review: the 
 
 | Step | State |
 |---|---|
-| Channel code | Done upstream: provider `x` (OAuth 2.0 when `X_OAUTH_VERSION=2`, from upstream commit `fe070b0af`; text up to 280 characters, or 4,000 for verified accounts; up to 4 images or 1 video; replies under a post; @mention search) |
+| Channel code | Done upstream: provider `x` (OAuth 2.0 when `X_OAUTH_VERSION=2`, from upstream commit `fe070b0af`; text up to 280 characters, or 4,000 for verified accounts; up to 4 images or 1 video; replies under a post). Ours (`ours/x/x.provider.ts`) adds the monthly number and leaves out what "What a workspace gets" lists |
 | Hidden on the live site | No: `x` taken out of `HIDDEN_PROVIDERS` on 11/12/2026 with Calvin's go (PR 63) |
 | Deploy wiring | Done (11/12/2026): GitHub secrets `X_CLIENT_ID` / `X_CLIENT_SECRET` are sent with each deploy, and `X_OAUTH_VERSION=2` is set in `wrangler.jsonc` |
 | OAuth 2.0 code | Done 11/12/2026: X gives apps made from 01/12/2026 OAuth 2.0 only, so Calvin chose to take upstream commit `fe070b0af` (their main branch, 09/12/2026, not yet in a release; latest v2.26.4) ahead of a release. Cherry-picked unchanged, logged in `UPSTREAM_PATCHES.md`. It reads `X_OAUTH_VERSION`, `X_CLIENT_ID` and `X_CLIENT_SECRET`, keeps the callback `/integrations/social/x`, and stores a refresh token (X access tokens last 2 hours). Channels connected with OAuth 1.0a would keep working. One line of ours on top: `like.read` is asked for only when X statistics are on, because only the like-count plugs use it and `DISABLE_X_ANALYTICS` switches them off. Scopes we ask for: `tweet.read`, `tweet.write`, `users.read`, `media.write`, `offline.access` |
@@ -37,13 +37,26 @@ Prices from X's pricing page, 11/12/2026, in US dollars. Pence are approximate.
 |---|---|---|
 | Post: Create | Each post or reply we publish | US$0.015 (about 1p) |
 | Post: Create (with URL) | Each post or reply with a link in it | US$0.20 (about 15p) |
-| User: Read | When an owner connects, and each @mention lookup while writing | US$0.010 (about 1p) |
+| User: Read | When an owner connects, and each @mention lookup while writing (off since 26/12/2026, see below) | US$0.010 (about 1p) |
 | Media Metadata | Pictures and video we upload with a post | US$0.005 per request, if X counts uploads under it (the page lists no upload price) |
 
 - A busy customer posting five times a week, every post with a link, costs about £3 a month. Without links, about 25p.
 - `DISABLE_X_ANALYTICS=true` stops upstream reading statistics and likes (paid reads). Analytics is hidden for customers anyway.
 - Set a **spending limit** per billing cycle in the Developer Console, for example US$20, so a mistake can't run up a bill. X gave US$10 of free credits after our first purchase (the pricing page said US$20). Keep auto recharge off until customers post to X; then turn it on so their posts don't fail when credits run out.
-- Upstream also has `STRIP_LINKS_FROM_X_POSTS`, which removes links from posts to avoid the 15p price. Leave it off: owners expect their links to go out.
+- Upstream also has `STRIP_LINKS_FROM_X_POSTS`, which removes links from posts to avoid the 15p price. Leave it off: it changes the owner's words without telling them. A link is refused instead (see below).
+
+## What a workspace gets
+
+Agreed by Calvin on 26/12/2026: 100 posts and replies a month on every plan and in the trial (`X_POSTS_A_MONTH` in `ours/x/x.posts.ts`), and none with a link until links can be paid for with credits. That is US$1.50 a workspace a month at most, before what X may charge for pictures.
+
+- **As a post goes out** (`publishing/send.rules.ts`, `post.send.ts`): a request to X with a link in its text is refused, and each one that publishes takes a place in `OursUsageCounter` (metric `xPosts`, period `YYYY-MM`, UTC) in one write just before X is asked. That holds for repeats, retries, replies and two posts at once. The place goes back only when X surely didn't publish. Both rules are also looked at before any picture or video is uploaded, for a thread and its replies together.
+- **As a post is scheduled, moved or approved** (`plans/charged.posts.service.ts`): the same two rules, with what is already waiting for that month, so the owner hears about it straight away. The check before any save (`checkValidity` in `x/x.provider.ts`) refuses a link too. A post that repeats is also held to the next twelve months, and to any later one with posts waiting, because five refused dates in a row end a repeat.
+- What is a link is read with X's own `twitter-text`, so `kanosena.com` counts and an email address doesn't. Its list of endings misses `.spa`, `.kids`, `.music` and `.amazon`, so ours adds them, and anything that starts with `https://` or `www.` counts too. An ending opened later isn't noticed without either, and a missing space after a full stop can look like a link (`bread.It`): watch the first bills for posts charged as links.
+- Off, because X charges for them outside that number, or gives no price: looking accounts up while an @name is typed (the name can be typed in full), reposts from the owner's other X accounts, reposts and replies once a post has enough likes, and long articles.
+
+Another platform that charges us declares `monthly`, and `refuses` with `wording` if some words cost more, in its provider's `sending` rules.
+
+Before X opens on the live site: enough credits in X's console, a spending limit there that fits the number of workspaces, and a decision on auto recharge. When credits run out, posts fail.
 
 ## App settings
 
@@ -77,4 +90,4 @@ Prices from X's pricing page, 11/12/2026, in US dollars. Pence are approximate.
 
 - Weekly AI posts (`CAPTION_PLATFORMS` in `caption.plan.ts`) cover Facebook, Instagram and LinkedIn. X works from the calendar; adding it to the weekly posts needs a 280-character version of each caption, which is separate work.
 - Upstream's connect screen tip says the owner is "logged in into your current account". It is upstream's wording, shown only for X; fine to leave.
-- X long-form articles (upstream's `article` post type) need X Premium on the owner's account. The pricing page lists no article price; watch the first bill if a customer uses them.
+- X long-form articles (upstream's `article` post type) need X Premium on the owner's account. The pricing page lists no article price, so they are off in Kanosena.

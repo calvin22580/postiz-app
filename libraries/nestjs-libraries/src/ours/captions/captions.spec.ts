@@ -639,6 +639,19 @@ describe('CaptionService.approve', () => {
     expect(posts.createPost).not.toHaveBeenCalled();
   });
 
+  it('asks about the month and the words before anything is claimed', async () => {
+    const { service, repo, posts, plans } = makeService();
+    const scheduledFor = new Date('2030-01-07T12:30:00Z');
+    repo.getDraft.mockResolvedValue(draft({ scheduledFor }));
+    const check = vi.fn(async () => { throw new Error('month is full'); });
+    Object.assign(service, { _charged: { check } });
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toThrow('month is full');
+    expect(check).toHaveBeenCalledWith('org-1', [{ integrationId: 'sbx', date: scheduledFor, texts: ['Fresh bread & cakes\n<b>Harbour Lane</b>'] }]);
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
   it('refuses captions that are already approved, missing or past their time', async () => {
     const { service, repo, posts } = makeService();
     repo.getDraft.mockResolvedValueOnce(null);
