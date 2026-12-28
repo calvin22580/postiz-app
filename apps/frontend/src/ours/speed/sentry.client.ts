@@ -2,13 +2,15 @@
 // (NEXT_PUBLIC_SENTRY_DSN) is set. We don't use it, and it was about a third
 // of the code on the sign-up page. With an address, errors in the moment before
 // it arrives aren't reported.
+import { tryAgain } from '@gitroom/frontend/ours/speed/load.later';
+
 type Real = typeof import('../../../../../libraries/react-shared-libraries/src/sentry/initialize.sentry.client');
 
 let real: Promise<Real> | undefined;
 
 export const initializeSentryClient = (environment: string, dsn: string) => {
   if (!dsn) return;
-  real ??= import('../../../../../libraries/react-shared-libraries/src/sentry/initialize.sentry.client').then((sentry) => {
+  real ??= tryAgain(() => import('../../../../../libraries/react-shared-libraries/src/sentry/initialize.sentry.client')).then((sentry) => {
     sentry.initializeSentryClient(environment, dsn);
     return sentry;
   });
@@ -17,9 +19,10 @@ export const initializeSentryClient = (environment: string, dsn: string) => {
   });
 };
 
-// For sentry.feedback.tsx: upstream's button looks for Sentry once, when it is drawn.
+// For sentry.feedback.tsx: upstream's button looks for Sentry once, when it is
+// drawn, so it must not be drawn without it.
 export const sentryStarted = async () => {
-  await real;
+  if (!(await real)) throw new Error('Sentry has not started');
 };
 
 export const setSentryUser = (user?: { id: string; email?: string; orgId: string } | null) => {
