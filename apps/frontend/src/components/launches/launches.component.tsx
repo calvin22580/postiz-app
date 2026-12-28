@@ -50,6 +50,7 @@ import { Button } from '@gitroom/react/form/button';
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
 import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R08-003)
 import { useCalendarChannels } from '@gitroom/frontend/ours/calendar/calendar.channels'; // OURS (2026-12-21): channel list read again after a channel is added
+import { PhotoPostsBar } from '@gitroom/frontend/ours/photo-posts/photo.posts.picker'; // OURS (2026-12-27): photos into posts, above the calendar
 
 export const SVGLine = () => {
   return (
@@ -845,6 +846,7 @@ export const LaunchesComponent = () => {
             )}
           </div>
           <CalendarNotices channels={sortedIntegrations} reconnect={refreshChannel} />{/* OURS (2026-12-27): a failed payment, and channels to connect again */}
+          <PhotoPostsBar /> {/* OURS (2026-12-27): photos into posts, nothing while it is off */}
           <ReviewAskBanner />
           <Filters />
           <div className="flex-1 flex">
