@@ -72,3 +72,19 @@ it.each([
   await expect(save).rejects.toBeDefined();
   expect(transaction).toHaveBeenCalledTimes(attempts);
 });
+
+it('gives a save time when the database is busy, and never blames another change when it runs out', async () => {
+  const transaction = vi.fn().mockRejectedValue(
+    new Prisma.PrismaClientKnownRequestError('timeout', { code: 'P2028', clientVersion: 'test' })
+  );
+  const repo = new CalendarRepository(null, { model: { $transaction: transaction } } as never);
+  const context = {
+    post: edit('fresh', 'new'), existing: rows(), session,
+    attempt: { integrationId: root.integrationId, saveId: 'save' },
+  };
+  await expect(repo.save('business', undefined, vi.fn(), undefined, context))
+    .rejects.toMatchObject({ status: 503, message: 'We couldn’t save that. Please try again.' });
+  expect(transaction).toHaveBeenCalledExactlyOnceWith(
+    expect.any(Function), { isolationLevel: 'RepeatableRead', maxWait: 10_000, timeout: 20_000 }
+  );
+});

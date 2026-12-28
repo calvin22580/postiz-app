@@ -10,10 +10,14 @@ import { calendarConflict, checkCalendarEdits, type CalendarSession } from './ca
 import { calendarStale, checkEditorVersion, editorVersion } from './calendar.version';
 import type { StandardReservation } from './standard.period';
 import { lockStandard, requirePayment } from './standard.write';
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { type Post, Prisma } from '@prisma/client';
 import type { Post as Edit } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+
+// Prisma's own limits, 2 seconds to start and 5 to finish, refused saves
+// whenever the database was busy.
+const TIME = { maxWait: 10_000, timeout: 20_000 };
 
 export type CalendarWrite<P> = <T>(post: P, write: (tx: Prisma.TransactionClient) => Promise<T>) => Promise<T>;
 
@@ -183,7 +187,7 @@ export class CalendarRepository {
       if (billing) requirePayment(billing, reserved);
       if (edit) checkSubmissionExpiry(edit.post);
       return result;
-    }, { isolationLevel: 'RepeatableRead' });
+    }, { isolationLevel: 'RepeatableRead', ...TIME });
     // OURS (2026-12-17): Only replay a rolled-back membership-checked channel transaction. Reservations,
     // confirmations, provider work and workflow dispatch are outside it.
     for (const retry of [false, true]) {
@@ -198,7 +202,9 @@ export class CalendarRepository {
           if (error.code === 'P2002' || error.code === 'P2034') {
             await this.assertUnsaved(orgId, edit.requested ?? [edit.attempt], edit.attempt.integrationId);
           }
-          if (error.code === 'P2002' || error.code === 'P2028' || error.code === 'P2025') throw conflict();
+          if (error.code === 'P2002' || error.code === 'P2025') throw conflict();
+          // Out of time, not changed by someone else.
+          if (error.code === 'P2028') throw new ServiceUnavailableException('We couldn’t save that. Please try again.');
         }
         if ((error as Prisma.PrismaClientKnownRequestError)?.code !== 'P2034') throw error;
         // A competing write rolled this one back (after the check above found
