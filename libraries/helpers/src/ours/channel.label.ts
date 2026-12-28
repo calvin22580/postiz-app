@@ -124,14 +124,20 @@ export const labelText = (name: string, suffix?: string | null, note?: string) =
   return extra ? `${(name || '').trim()} (${extra})` : name;
 };
 
+// a label without what tells it apart: "Fog Blue (2)" is "fog blue"
+const bareName = (name = '') => name.replace(/\s*\([^()]*\)\s*$/, '').trim().toLowerCase();
+
 // For a sentence, which has no logo beside a name: a Page and an Instagram
-// account of the same name say which platform they are.
+// account of the same name say which platform they are, "Fog Blue (2,
+// Facebook)" too.
 export const nameApart = (
   among: { name?: string; identifier?: string | null }[],
   channel: { name?: string; identifier?: string | null }
 ) =>
-  channel.name && among.filter(({ name }) => name === channel.name).length > 1
-    ? labelText(channel.name, platformName(channel.identifier))
+  channel.name &&
+  (among.filter(({ name }) => name === channel.name).length > 1 ||
+    among.some((other) => bareName(other.name) === bareName(channel.name) && platformOf(other.identifier) !== platformOf(channel.identifier)))
+    ? labelText(channel.name, platformName(channel.identifier)).replace(/\) \(([^()]*)\)$/, ', $1)')
     : channel.name;
 
 export const channelLabels = (channels: readonly NamedChannel[] = []) => {
