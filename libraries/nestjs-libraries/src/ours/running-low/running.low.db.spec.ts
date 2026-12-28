@@ -9,7 +9,7 @@ import { PrismaClient } from '@prisma/client';
 
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
 
-import { countPosts, RunningLowRepository, stillRepeats, TOLD } from './running.low.repository';
+import { RunningLowRepository, stillRepeats, TOLD } from './running.low.repository';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
 const onThisMachine = (value?: string) => {
@@ -222,7 +222,7 @@ describe.skipIf(!onThisMachine(url))('running low on PostgreSQL', () => {
     });
   });
 
-  it('counts posts, not channels, and nothing from the Sandbox', async () => {
+  it('counts a post to two channels as two, and nothing from the Sandbox', async () => {
     const sandbox = await channel(org, 'sandbox');
     const gone = { state: 'PUBLISHED', publishDate: at(-48) };
     for (const integrationId of [facebook, instagram, sandbox]) await post({ ...gone, batchId: 'a', integrationId });
@@ -233,17 +233,17 @@ describe.skipIf(!onThisMachine(url))('running low on PostgreSQL', () => {
     await post({ ...gone, state: 'ERROR' });
     for (const integrationId of [facebook, instagram]) await post({ batchId: 'b', integrationId });
     await post({ integrationId: sandbox });
-    expect(countPosts(await repository.goneOut(org))).toBe(3);
-    expect(countPosts(await repository.goneOut(org, at(-24 * 30)))).toBe(2);
+    expect(await repository.goneOut(org)).toHaveLength(4);
+    expect(await repository.goneOut(org, at(-24 * 30))).toHaveLength(3);
     expect(new Set((await repository.goneOut(org)).map((p) => p.integrationId)).size).toBe(2);
-    expect(countPosts(await repository.scheduled(org, now))).toBe(1);
+    expect(await repository.scheduled(org, now)).toBe(2);
     await db.integration.updateMany({ where: { organizationId: org }, data: { refreshNeeded: true } });
-    expect(await repository.scheduled(org, now)).toEqual([]);
+    expect(await repository.scheduled(org, now)).toBe(0);
     await db.integration.updateMany({ where: { organizationId: org }, data: { refreshNeeded: false } });
     // deleted here since, as all of a channel's are when the owner removes it
     await db.post.updateMany({ where: { organizationId: org }, data: { deletedAt: at(-1) } });
-    expect(countPosts(await repository.goneOut(org))).toBe(3);
-    expect(await repository.scheduled(org, now)).toEqual([]);
+    expect(await repository.goneOut(org)).toHaveLength(4);
+    expect(await repository.scheduled(org, now)).toBe(0);
   });
 
   it('has a repeating post in none of the counts, and says it is there', async () => {
@@ -255,10 +255,14 @@ describe.skipIf(!onThisMachine(url))('running low on PostgreSQL', () => {
     await post({ state: 'PUBLISHED', publishDate: at(-48), intervalInDays: 0 });
     expect(await repository.goneOut(org)).toHaveLength(1);
     expect(await repository.goneOut(org, at(-24 * 30))).toHaveLength(1);
-    expect(await repository.scheduled(org, now)).toHaveLength(1);
+    expect(await repository.scheduled(org, now)).toBe(1);
     const repeats = await repository.repeats(org);
     expect(repeats.map((row) => row.publishedAt).sort()).toEqual([at(-24), null]);
     expect(repeats.every((row) => stillRepeats(row, now))).toBe(true);
+    // deleted here since: the one that went out is still known, and repeats no more
+    await db.post.updateMany({ where: { organizationId: org }, data: { deletedAt: at(-1) } });
+    expect((await repository.repeats(org)).map((row) => [row.publishedAt, stillRepeats(row, now)])).toEqual([[at(-24), false]]);
+    expect(await repository.repeating(org, now)).toBe(false);
   });
 
   it('finds what it said, and nothing else in the bell', async () => {

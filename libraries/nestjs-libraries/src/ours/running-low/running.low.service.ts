@@ -19,7 +19,7 @@ import { PlanService } from '../plans/plan.service';
 import { autumnMode } from '../plans/plans.config';
 import { platformName } from '../publishing/send.outcome';
 import { addPostsPage, AGAIN_AFTER, DAY, HOURS, LAST_POST, LAST_POST_LIMIT, LOOK_BACK_DAYS, runningLowOn, STILL_EMPTY } from './running.low.config';
-import { countMore, countPosts, RunningLowRepository, stillRepeats, TOLD } from './running.low.repository';
+import { RunningLowRepository, stillRepeats, TOLD } from './running.low.repository';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -63,7 +63,7 @@ export const lastPostNotice = (at: Date, channels: Channel[], sent: number, afte
     bell: `${subject} at ${when.format('HH:mm')} on ${on}. ${AFTER[after]} Add more posts: ${addPostsPage()}`,
     html:
       `<p>It goes out on ${when.format('dddd')} ${date} at ${when.format('HH:mm')} on ${escapeHtml(on)}. ${AFTER[after]}</p>` +
-      (sent ? `<p>${sent === 1 ? '1 post has' : `${sent} posts have`} gone out in the last ${LOOK_BACK_DAYS} days.</p>` : '') +
+      (sent ? `<p>${sent === 1 ? '1 post has' : `${sent} posts have`} gone out on your channels in the last ${LOOK_BACK_DAYS} days.</p>` : '') +
       button(),
   };
 };
@@ -98,7 +98,7 @@ export class RunningLowService implements OnApplicationBootstrap, OnModuleDestro
     const known = repeats || !repeating.some(wentOut);
     return {
       organizationId: orgId,
-      sent: known ? countPosts(out) : 0, repeats, channels: new Set(out.map((post) => post.integrationId)).size, scheduled: countMore(out, scheduled),
+      sent: known ? out.length : 0, repeats, channels: new Set(out.map((post) => post.integrationId)).size, scheduled,
     };
   }
 
@@ -168,7 +168,7 @@ export class RunningLowService implements OnApplicationBootstrap, OnModuleDestro
     if (!(await this.canPost(orgId, now, last.at)) || (await this._plans.closure(orgId))) return null;
     const known = !repeats.some((row) => row.publishedAt && row.publishedAt >= since);
     const after = repeating ? 'repeats' : (await this._repository.anyLater(orgId, last.at, now)) ? 'stuck' : 'nothing';
-    return lastPostNotice(last.at, last.channels, known ? countPosts(out) : 0, after);
+    return lastPostNotice(last.at, last.channels, known ? out.length : 0, after);
   }
 
   // Nothing went out for a week, or three, and nothing will.

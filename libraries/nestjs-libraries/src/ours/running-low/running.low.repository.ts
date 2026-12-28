@@ -5,7 +5,6 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, State } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
-import { captionTimezone } from '../captions/caption.plan';
 import { strictRedis } from '../owner-invite/owner.invite.repository';
 import { SANDBOX_IDENTIFIER } from '../sandbox/sandbox.config';
 import { DAY, JUST_ADDED, LAST_POST, STILL_EMPTY } from './running.low.config';
@@ -36,51 +35,9 @@ const once = { OR: [{ intervalInDays: null as number | null }, { intervalInDays:
 
 // One that failed carries on, until it has failed five times in a row
 // (post.workflow.v1.ts). Every try is stored, so a stopped one goes quiet.
-type Repeat = { state: State; intervalInDays: number | null; updatedAt: Date };
-export const stillRepeats = ({ state, intervalInDays, updatedAt }: Repeat, now: Date) =>
-  state !== 'DRAFT' && (state !== 'ERROR' || +updatedAt >= +now - ((intervalInDays ?? 0) + 1) * DAY);
-
-// Each channel has a row of its own. Those saved together, for the same time,
-// are one post to the owner. So is the same picture on the same day on another
-// channel: posts made from photos are saved one channel at a time, with words
-// and a time for each. The most any one channel had of it is what counts.
-type Saved = { batchId: string | null; group: string; publishDate: Date; integrationId: string; image: string | null };
-const pictureOf = (image: string | null): string | undefined => {
-  try {
-    return JSON.parse(image || '[]')[0]?.path;
-  } catch {
-    return undefined;
-  }
-};
-export const countPosts = (rows: Saved[]) => {
-  const day = new Intl.DateTimeFormat('en-GB', { timeZone: captionTimezone() });
-  const together = new Map<string, Saved[]>();
-  for (const row of rows) {
-    const key = `${row.batchId ?? row.group} ${+row.publishDate}`;
-    together.set(key, [...(together.get(key) || []), row]);
-  }
-  let count = 0;
-  // the channels each post with that picture that day is on so far
-  const pictures = new Map<string, Set<string>[]>();
-  for (const post of together.values()) {
-    const channels = post.map((row) => row.integrationId);
-    const keys = [...new Set(post.map((row) => pictureOf(row.image)).filter(Boolean))].map((path) => `${day.format(post[0].publishDate)} ${path}`);
-    const same = keys.flatMap((key) => pictures.get(key) || []).find((on) => !channels.some((id) => on.has(id)));
-    if (same) {
-      channels.forEach((id) => same.add(id));
-      continue;
-    }
-    count++;
-    const on = new Set(channels);
-    keys.forEach((key) => pictures.set(key, [...(pictures.get(key) || []), on]));
-  }
-  return count;
-};
-// How many more there are: one that is out on one channel and still to come on
-// another has been counted.
-export const countMore = (counted: Saved[], rows: Saved[]) => countPosts([...counted, ...rows]) - countPosts(counted);
-
-const saved = { batchId: true, group: true, publishDate: true, integrationId: true, image: true } as const;
+type Repeat = { state: State; intervalInDays: number | null; updatedAt: Date; deletedAt?: Date | null };
+export const stillRepeats = ({ state, intervalInDays, updatedAt, deletedAt }: Repeat, now: Date) =>
+  !deletedAt && state !== 'DRAFT' && (state !== 'ERROR' || +updatedAt >= +now - ((intervalInDays ?? 0) + 1) * DAY);
 
 @Injectable()
 export class RunningLowRepository {
@@ -194,14 +151,19 @@ export class RunningLowRepository {
     }));
   }
 
-  // Stopped ones and drafts too: they may have gone out before.
+  // Stopped ones and drafts too: they may have gone out before. So has one
+  // deleted here since, but only then does it matter any more.
   repeats(orgId: string, channel: Prisma.PostWhereInput = real) {
     return this._posts.model.post.findMany({
-      where: { organizationId: orgId, ...root, ...channel, intervalInDays: { gt: 0 } },
-      select: { state: true, intervalInDays: true, updatedAt: true, publishedAt: true, releaseId: true },
+      where: {
+        organizationId: orgId, parentPostId: root.parentPostId, ...channel, intervalInDays: { gt: 0 },
+        OR: [{ deletedAt: null }, { publishedAt: { not: null } }, { releaseId: { not: null } }],
+      },
+      select: { state: true, intervalInDays: true, updatedAt: true, deletedAt: true, publishedAt: true, releaseId: true },
     });
   }
 
+  // A row for each channel, as in the calendar's list and the trial's limit: a post to two channels is two.
   // One deleted here since went out all the same: removing a channel deletes all of its posts.
   goneOut(orgId: string, since?: Date) {
     return this._posts.model.post.findMany({
@@ -213,15 +175,14 @@ export class RunningLowRepository {
           ...(since ? [{ OR: [{ publishedAt: { gte: since } }, { publishedAt: null, publishDate: { gte: since } }] }] : []),
         ],
       },
-      select: saved,
+      select: { integrationId: true },
     });
   }
 
   // On a channel that works: the others won't go out as things are.
   scheduled(orgId: string, now: Date) {
-    return this._posts.model.post.findMany({
+    return this._posts.model.post.count({
       where: { organizationId: orgId, ...root, ...working, ...once, state: 'QUEUE', publishDate: { gt: now } },
-      select: saved,
     });
   }
 
