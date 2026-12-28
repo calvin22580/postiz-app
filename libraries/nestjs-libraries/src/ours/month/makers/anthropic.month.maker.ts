@@ -25,7 +25,7 @@ import {
   pieceKey,
   VIDEO_KEY,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
-import { doubtsLeft, MonthProblem, monthProblems, MonthRules, readMonth, undrawn, usableThen, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { cutTo, doubtsLeft, MonthProblem, monthProblems, MonthRules, readMonth, undrawn, usableThen, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { artPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import {
   monthCheckModel,
@@ -232,7 +232,7 @@ const newsMonth = (answer: News | null, input: MonthNewsInput): Month => {
 // its picture, or with a channel it doesn't go to, is every channel's version.
 const clashesIn = (month: Month, clashes: MonthClash[] = []) => {
   const pieces = new Set(month.ideas.flatMap((idea) => idea.posts.map((p) => pieceKey(idea, p.platform).toLowerCase())));
-  const named = clashes.map((c) => ({ key: String(c?.key || '').trim().toLowerCase(), why: String(c?.why || '').trim().slice(0, 300) }));
+  const named = clashes.map((c) => ({ key: String(c?.key || '').trim().toLowerCase(), why: cutTo(String(c?.why || '').trim(), 300) }));
   const about = (idea: MonthIdea, { key }: MonthClash) =>
     !pieces.has(key) && (key === idea.id.toLowerCase() || key.startsWith(`${idea.id.toLowerCase()}:`));
   const lost = named.filter((c) => !pieces.has(c.key) && !month.ideas.some((idea) => about(idea, c)));
@@ -429,7 +429,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
     const [idea] = withOutside(withoutPieces(own, new Set(broken(own).map((p) => p.key)), input), outside).ideas;
     return {
       idea: idea || null,
-      needs: idea ? '' : needs.trim().slice(0, 400),
+      needs: idea ? '' : cutTo(needs.trim(), 400),
       forUs: !idea && forUs,
       clashes: clashesIn(month, first?.clashes),
       doubts: idea ? doubts : [],

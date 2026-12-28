@@ -1551,6 +1551,12 @@ describe('the owner’s news', () => {
     expect(stream).toHaveBeenCalledOnce();
   });
 
+  it('never keeps half an emoji where it cuts what the model said', async () => {
+    const { client } = answers([{ clashes: [{ key: 'i05', why: `${'a'.repeat(299)}🍞` }], ideas: [], needs: `${'b'.repeat(399)}🍞` }]);
+    const out = await new AnthropicMonthMaker(client).addNews(told);
+    expect([out.needs, out.clashes[0].why]).toEqual(['b'.repeat(399), 'a'.repeat(299)]);
+  });
+
   it('says when a note was for us alone, never when it became a post', async () => {
     const { client } = answers([{ clashes: [], ideas: [], needs: '', forUs: true }, answer({}, { forUs: true }), { problems: [] }]);
     expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: null, needs: '', forUs: true });

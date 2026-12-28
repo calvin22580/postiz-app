@@ -7,6 +7,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { supportsFallback } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
 import { monthCheckModel } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
+import { cutTo } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { PHOTO_LEFT_OUT, PHOTO_READ_TIMEOUT_MS } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 import { PhotoReader, PhotoReaderError, PhotoReaderOutput } from '@gitroom/nestjs-libraries/ours/photos/readers/photo.reader';
 import { usagesFrom } from '@gitroom/nestjs-libraries/ours/profile/extractors/anthropic.profile.extractor';
@@ -102,6 +103,6 @@ export class AnthropicPhotoReader implements PhotoReader {
       throw new PhotoReaderError('Photo reading returned something we could not read.', usages);
     }
     const leftOut = PHOTO_LEFT_OUT.find((l) => l.key === read.leaveOut)?.key || null;
-    return { shows: leftOut ? '' : read.shows.replace(/\s+/g, ' ').trim().slice(0, SHOWS_MAX), leftOut, usages };
+    return { shows: leftOut ? '' : cutTo(read.shows.replace(/\s+/g, ' ').trim(), SHOWS_MAX), leftOut, usages };
   }
 }
