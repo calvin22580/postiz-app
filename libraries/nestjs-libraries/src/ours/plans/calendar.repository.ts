@@ -16,8 +16,9 @@ import type { Post as Edit } from '@gitroom/nestjs-libraries/dtos/posts/create.p
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
 // Prisma's own limits, 2 seconds to start and 5 to finish, refused saves
-// whenever the database was busy.
-const TIME = { maxWait: 10_000, timeout: 20_000 };
+// whenever the database was busy. Together these stay inside the 20 seconds
+// the editor waits for an answer (use.calendar.save.tsx).
+const TIME = { maxWait: 5000, timeout: 10_000 };
 
 export type CalendarWrite<P> = <T>(post: P, write: (tx: Prisma.TransactionClient) => Promise<T>) => Promise<T>;
 
@@ -203,8 +204,13 @@ export class CalendarRepository {
             await this.assertUnsaved(orgId, edit.requested ?? [edit.attempt], edit.attempt.integrationId);
           }
           if (error.code === 'P2002' || error.code === 'P2025') throw conflict();
-          // Out of time, not changed by someone else.
-          if (error.code === 'P2028') throw new ServiceUnavailableException('We couldn’t save that. Please try again.');
+        }
+        // Out of time, not changed by someone else. A move is a single write.
+        if ((error as Prisma.PrismaClientKnownRequestError)?.code === 'P2028') {
+          throw new ServiceUnavailableException({
+            statusCode: 503, message: 'We couldn’t save that. Please try again.',
+            ...(!edit || edit.refused ? { calendarRefused: true } : {}),
+          });
         }
         if ((error as Prisma.PrismaClientKnownRequestError)?.code !== 'P2034') throw error;
         // A competing write rolled this one back (after the check above found

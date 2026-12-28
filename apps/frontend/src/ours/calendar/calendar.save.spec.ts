@@ -429,6 +429,21 @@ describe('Calendar retry', () => {
     expect(writes().map(w => w.date)).toEqual(['2020-01-01T10:00:00', '2099-01-01T10:00:00']);
   });
 
+  it('lets the owner try again at once when the database was too busy to save anything', async () => {
+    const ui = editor({ integration: '', posts: [] });
+    const message = 'We couldn’t save that. Please try again.';
+    request.mockResolvedValueOnce(Response.json({ statusCode: 503, message, calendarRefused: true }, { status: 503 }))
+      .mockResolvedValueOnce(success('first', 'second'));
+    expect(await ui.save(input(), () => 'schedule')).toBe(false);
+    const notice = render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain(message);
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    notice.unmount();
+    expect(await ui.save(input(), () => 'schedule')).toBe(true);
+    // the same save, so it can't be stored twice
+    expect(writes()[1].posts).toEqual(writes()[0].posts);
+  });
+
   it('checks the original version after a pre-write 503, without replaying on check', async () => {
     const ui = editor();
     request.mockResolvedValueOnce(success('first')).mockResolvedValueOnce(failure(503))

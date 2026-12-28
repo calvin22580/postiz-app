@@ -82,9 +82,16 @@ it('gives a save time when the database is busy, and never blames another change
     post: edit('fresh', 'new'), existing: rows(), session,
     attempt: { integrationId: root.integrationId, saveId: 'save' },
   };
-  await expect(repo.save('business', undefined, vi.fn(), undefined, context))
-    .rejects.toMatchObject({ status: 503, message: 'We couldn’t save that. Please try again.' });
+  const busy = { statusCode: 503, message: 'We couldn’t save that. Please try again.' };
+  const answer = (...args: Parameters<typeof repo.save>) =>
+    repo.save(...args).catch((error) => [error.getStatus(), error.getResponse()]);
+  // another channel of this save may already be stored
+  expect(await answer('business', undefined, vi.fn(), undefined, context)).toEqual([503, busy]);
   expect(transaction).toHaveBeenCalledExactlyOnceWith(
-    expect.any(Function), { isolationLevel: 'RepeatableRead', maxWait: 10_000, timeout: 20_000 }
+    expect.any(Function), { isolationLevel: 'RepeatableRead', maxWait: 5000, timeout: 10_000 }
   );
+  // nothing was stored, so the calendar can say so
+  const refused = [503, { ...busy, calendarRefused: true }];
+  expect(await answer('business', undefined, vi.fn(), undefined, { ...context, refused: true })).toEqual(refused);
+  expect(await answer('business', undefined, vi.fn())).toEqual(refused);
 });

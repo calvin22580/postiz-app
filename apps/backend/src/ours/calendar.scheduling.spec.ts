@@ -171,7 +171,7 @@ function setup(used = 0, ...existing: ReturnType<typeof stored>[]) {
   const db = { model: { ...live, $transaction: async (run: (tx: typeof live) => Promise<unknown>) => run(live) } } as never;
   const transaction = { model: {
     $transaction: async (run: (tx: ReturnType<typeof database>) => Promise<unknown>, options: unknown) => {
-      expect(options).toEqual({ isolationLevel: 'RepeatableRead', maxWait: 10_000, timeout: 20_000 });
+      expect(options).toEqual({ isolationLevel: 'RepeatableRead', maxWait: 5000, timeout: 10_000 });
       beforeSave();
       const copy = new Map(rows);
       const result = await run(database(copy));
