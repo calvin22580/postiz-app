@@ -85,6 +85,14 @@ const sameWords = (a: string, b: string) => sameText(a.replace(/\W+/g, ' '), b.r
 const outline =
   'h-[36px] px-[14px] rounded-[8px] border border-newBorder text-[14px] whitespace-nowrap hover:border-btnPrimary';
 
+// The address of one page, rather than of a website or of its part for one
+// country (/en-gb/)
+const isOnePage = (url: string) => {
+  const [, ...path] = url.trim().toLowerCase().replace(/^https?:\/\//, '').split(/[?#]/)[0].split('/').filter(Boolean);
+  const page = path.join('/').replace(/^(?:[a-z]{2}(?:[-_][a-z]{2})?(?:\/|$))+/, '');
+  return !!page && !/^(?:index|home|homepage|default)(?:\.\w+)?$/.test(page);
+};
+
 // ---- reading the website ----
 
 const StartForm: FC<{ data: LearningOn; again?: boolean; onStarted?: () => void }> = ({ data, again, onStarted }) => {
@@ -116,7 +124,7 @@ const StartForm: FC<{ data: LearningOn; again?: boolean; onStarted?: () => void 
     if (starting || !url.trim() || !permitted) return;
     setStarting(true);
     setError(null);
-    const problem = await act('/start', 'POST', { url: url.trim(), permitted });
+    const { problem } = await act('/start', 'POST', { url: url.trim(), permitted });
     setStarting(false);
     if (problem) setError(problem);
     else onStarted?.();
@@ -137,6 +145,12 @@ const StartForm: FC<{ data: LearningOn; again?: boolean; onStarted?: () => void 
         autoComplete="url"
         className="h-[48px] rounded-[10px] border border-newBorder bg-newBgColor px-[16px] text-[16px] outline-none focus:border-btnPrimary"
       />
+      {isOnePage(url) && (
+        <p className="text-[13px] leading-[1.5] text-textItemBlur" data-testid="learning-one-page">
+          We’ll read this page and any under it. If the whole website is yours, give us its front page and we’ll read
+          everything.
+        </p>
+      )}
       <label className="flex items-start gap-[10px] text-[14px] leading-[1.5] cursor-pointer">
         <input
           type="checkbox"
@@ -285,19 +299,22 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
   const act = useLearningAction();
   const toaster = useToaster();
   const [editing, setEditing] = useState(false);
-  const [until, setUntil] = useState(fact.trueUntil || '');
+  // the last day, once they have touched it. Until then it stays as it is.
+  const [until, setUntil] = useState<string | null>(null);
   const [wholePrice, setWholePrice] = useState(false);
   const [busy, setBusy] = useState(false);
   const waiting = fact.status === 'suggested';
   // the website says two things, or not what they told us before, and the
   // owner knows which is right
   const other = waiting ? fact.otherValue : null;
+  const inProfile = !!other && !fact.otherUrl && !fact.otherId;
+  const used = 'We’ll use it in your posts';
 
   const run = async (path: string, done: string, body?: object, method: 'POST' | 'PUT' = 'POST') => {
     setBusy(true);
-    const problem = await act(path, method, body);
+    const { problem, insteadOf } = await act(path, method, body);
     setBusy(false);
-    toaster.show(problem || done, problem ? 'warning' : 'success');
+    toaster.show(problem || `${done}${insteadOf}`, problem ? 'warning' : 'success');
   };
 
   return (
@@ -311,20 +328,21 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
           testId="learning-edit"
           onCancel={() => {
             setEditing(false);
-            setUntil(fact.trueUntil || '');
+            setUntil(null);
             setWholePrice(false);
           }}
           onSave={async (value) => {
-            const problem = await act(`/facts/${fact.id}`, 'PUT', { value, trueUntil: until || null, wholePrice }, true);
+            const { problem, insteadOf } = await act(`/facts/${fact.id}`, 'PUT', { value, ...(until === null ? {} : { trueUntil: until || null }), wholePrice }, true);
             if (!problem) {
-              toaster.show('Saved in your words', 'success');
+              toaster.show(`Saved in your words${insteadOf}`, 'success');
               setEditing(false);
+              setUntil(null);
               setWholePrice(false);
             }
             return problem;
           }}
         >
-          {(fact.needsOwnYes || fact.trueUntil) && <LastDay value={until} onChange={setUntil} />}
+          {(fact.needsOwnYes || fact.trueUntil) && <LastDay value={until ?? fact.trueUntil ?? ''} onChange={setUntil} />}
           {fact.leavesOutVat && (
             <label className="flex items-start gap-[10px] text-[14px] leading-[1.5] cursor-pointer">
               <input
@@ -356,6 +374,14 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                     {pageLabel(fact.otherUrl, pages)}
                   </a>
                   , says
+                </>
+              ) : inProfile ? (
+                <>
+                  Your{' '}
+                  <Link href="/business-profile" className="underline">
+                    business profile
+                  </Link>{' '}
+                  says
                 </>
               ) : (
                 'You told us before'
@@ -392,8 +418,8 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                     onClick={() =>
                       run(
                         `/facts/${fact.id}`,
-                        'We’ll use it in your posts',
-                        { value: fact.wholePrice, trueUntil: fact.trueUntil, wholePrice: true },
+                        used,
+                        { value: fact.wholePrice, wholePrice: true },
                         'PUT'
                       )
                     }
@@ -403,11 +429,12 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                 )}
               </>
             ) : (
-              fact.status !== 'confirmed' && (
+              fact.status !== 'confirmed' &&
+              !fact.over && (
                 <button
                   type="button"
                   className={waiting ? outline : quiet}
-                  onClick={() => run('/facts/confirm', 'We’ll use it in your posts', { ids: [fact.id] })}
+                  onClick={() => run('/facts/confirm', used, { ids: [fact.id] })}
                 >
                   {other ? 'The first one' : waiting ? 'Yes, that’s right' : 'It is right, use it'}
                 </button>
@@ -418,12 +445,14 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                 type="button"
                 className={outline}
                 onClick={() =>
-                  run(
-                    `/facts/${fact.id}`,
-                    fact.otherUrl ? 'We’ll use it in your posts' : 'We’ll keep using what you told us',
-                    { value: other, trueUntil: fact.otherUntil, wholePrice: true },
-                    'PUT'
-                  )
+                  inProfile
+                    ? run(`/facts/${fact.id}/turn-down`, 'We’ll keep using what your business profile says', { profileIsRight: true })
+                    : run(
+                        `/facts/${fact.id}`,
+                        fact.otherUrl ? used : 'We’ll keep using what you told us',
+                        { value: other, trueUntil: fact.otherUntil, wholePrice: true },
+                        'PUT'
+                      )
                 }
               >
                 {fact.leavesOutVat ? 'The second one, that’s all a customer pays' : 'The second one'}
@@ -434,7 +463,7 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                 Change
               </button>
             )}
-            {fact.status !== 'turned-down' && !(other && !fact.otherUrl) && (waiting || !fact.over) && (
+            {fact.status !== 'turned-down' && !(other && fact.otherId) && (waiting || !fact.over) && (
               <button
                 type="button"
                 className={quiet}
@@ -462,7 +491,7 @@ const ToCheck: FC<{ facts: LearnedFact[]; pages: ReadPage[]; maxLength: number }
 
   const confirmAll = async (group: { title: string; facts: LearnedFact[] }) => {
     setBusy(true);
-    const problem = await act('/facts/confirm', 'POST', { ids: group.facts.map((f) => f.id) });
+    const { problem } = await act('/facts/confirm', 'POST', { ids: group.facts.map((f) => f.id) });
     setBusy(false);
     toaster.show(problem || 'We’ll use these in your posts', problem ? 'warning' : 'success');
   };
@@ -570,10 +599,10 @@ const AddFact: FC<{ title: string; maxLength: number }> = ({ title, maxLength })
         placeholder="For example: We do free home visits across Leeds"
         testId="learning-add-form"
         onSave={async (value) => {
-          const problem = await act('/facts', 'POST', { category, value, trueUntil: (ends && until) || null });
+          const { problem, insteadOf } = await act('/facts', 'POST', { category, value, trueUntil: (ends && until) || null });
           if (!problem) {
             setUntil('');
-            toaster.show('Added. We’ll use it in your posts', 'success');
+            toaster.show(`Added. We’ll use it in your posts${insteadOf}`, 'success');
           }
           return problem;
         }}
@@ -748,12 +777,31 @@ export const LearningFacts: FC = () => {
             text="You said yes to these, or told us yourself."
             testId="learning-confirmed"
           />
+          {!!data.leftOut.length && (
+            <Card testId="learning-left-out">
+              <div className="flex flex-col gap-[4px]">
+                <h3 className="text-[17px] font-[600]">In your business profile, but not in your posts</h3>
+                <p className="text-[14px] leading-[1.6] text-textItemBlur">
+                  These don’t match what’s on this page, so we leave them out. Please put them right in your{' '}
+                  <Link href="/business-profile" className="underline">
+                    business profile
+                  </Link>
+                  .
+                </p>
+              </div>
+              <ul className="flex flex-col gap-[8px] text-[15px] leading-[1.5]">
+                {data.leftOut.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </Card>
+          )}
           <AddFact title={reading ? 'Is something missing?' : 'Rather tell us yourself?'} maxLength={data.maxFactLength} />
           <Answered
             facts={data.facts.turnedDown}
             {...shared}
             title="Not right"
-            text="We don’t use these in your posts, and won’t ask you about them again. If your business profile says the same, please change it there too."
+            text="We don’t use these in your posts, and won’t ask you about them again."
             testId="learning-turned-down"
           />
         </>
@@ -789,7 +837,7 @@ export const LearningSamples: FC = () => {
                 type="button"
                 className={clsx(quiet, 'shrink-0')}
                 onClick={async () => {
-                  const problem = await act(`/samples/${s.id}`, 'DELETE');
+                  const { problem } = await act(`/samples/${s.id}`, 'DELETE');
                   toaster.show(problem || 'Post taken away', problem ? 'warning' : 'success');
                 }}
               >
@@ -809,7 +857,7 @@ export const LearningSamples: FC = () => {
           testId="learning-sample-form"
           onCancel={() => setAdding(false)}
           onSave={async (text) => {
-            const problem = await act('/samples', 'POST', { text });
+            const { problem } = await act('/samples', 'POST', { text });
             if (!problem) {
               setAdding(false);
               toaster.show('Post added', 'success');

@@ -297,7 +297,7 @@ export class CaptionService {
       drafts.flatMap((d) => (d.postId ? [d.postId] : []))
     );
     return {
-      week: this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts), profile?.fields ? await this.factsFor(orgId, profile.fields as ProfileFields) : []),
+      week: this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts), await this.factsToCheck(orgId, week, drafts, profile?.fields as ProfileFields | undefined)),
       nextWeekStart: nextWeek,
     };
   }
@@ -1279,6 +1279,23 @@ export class CaptionService {
     return (await this._businessFactService?.forPosts(orgId, facts, goodUntil, from)) ?? facts;
   }
 
+  // What each post the owner edited is checked against: the facts for its own
+  // day, and those its week was written from, which say how long a closure lasts.
+  private async factsToCheck(orgId: string, week: StoredCaptionWeek, drafts: StoredCaptionDraft[], fields?: ProfileFields) {
+    const facts = new Map<string, CaptionFact[]>();
+    const edited = drafts.filter((d) => d.editedAt);
+    if (!fields || !edited.length) return facts;
+    const dates = postingDates(week.weekStart);
+    const ofWeek = await this.factsFor(orgId, fields, dates[dates.length - 1], dates[0]);
+    const ofDay = new Map<string, CaptionFact[]>();
+    for (const d of edited) {
+      const day = dayjs(d.scheduledFor).tz(week.timezone || captionTimezone()).format('YYYY-MM-DD');
+      if (!ofDay.has(day)) ofDay.set(day, await this.factsFor(orgId, fields, day, day));
+      facts.set(d.id, [...ofWeek, ...ofDay.get(day)!]);
+    }
+    return facts;
+  }
+
   // Content engine E2: the Checker passes, fixes or drops each caption before
   // the hard rules. If the check itself fails, the captions go on to the hard
   // rules unchanged: those still run, and the owner still approves each post.
@@ -1333,7 +1350,7 @@ export class CaptionService {
     calendar: Map<string, CalendarPost> = new Map(),
     drawnFrom: GraphicSource | null = null,
     photos: Map<string, Awaited<ReturnType<PhotoService['summaries']>>[number]> = new Map(),
-    profileFacts: CaptionFact[] = []
+    factsToCheck: Map<string, CaptionFact[]> = new Map()
   ) {
     const fields = profile?.fields as ProfileFields | undefined;
     // OURS (2026-12-14): the supervised writing budget never permits rewrites.
@@ -1393,7 +1410,7 @@ export class CaptionService {
           d.editedAt && fields
             ? unsupportedDetails(
                 withoutCitedDates(d.text, ((d.facts || []) as unknown as CaptionFact[]).filter(isSeasonalFact)),
-                profileFacts
+                factsToCheck.get(d.id) || []
               )
             : [],
         graphic: {

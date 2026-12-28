@@ -17,6 +17,8 @@ import {
   MAX_SITE_PAGES,
   MAX_SITE_POSTS,
   neverPost,
+  isFrontPage,
+  onlyUnder,
   ownPart,
   pageAddress,
   parseSitemap,
@@ -370,9 +372,15 @@ export class WebsiteCrawler {
       site = homeUrl;
     }
     if (!robots.isAllowed(homeUrl.pathname + homeUrl.search)) throw new CrawlError(NOT_ALLOWED);
+    // they spoke for one page, and may not have the rest
+    if (isFrontPage(homeUrl.pathname) && !isFrontPage(start.pathname)) {
+      throw new CrawlError(`That address takes visitors to the front page of ${siteKey(homeUrl.hostname)}. If that whole website is yours, give us that address instead.`);
+    }
     let pause = Math.min(MAX_PAUSE_MS, Math.max(options.pauseMs ?? PAUSE_MS, robots.crawlDelay * 1000));
 
-    const addresses = new SiteAddresses(homeUrl, first.versions, ownPart(homeUrl, first.links));
+    // a front page can also be kept elsewhere: / takes visitors to /welcome
+    const under = isFrontPage(start.pathname) ? '' : onlyUnder(homeUrl);
+    const addresses = new SiteAddresses(homeUrl, first.versions, ownPart(homeUrl, first.links), under);
     first.links.forEach((l) => addresses.add(l, { onHome: true }));
     await this.sitemaps(homeUrl, robots, addresses, fetchImpl, allowPrivate, until);
     if (first.country && robots.isAllowed(SHOP_PRODUCTS)) {

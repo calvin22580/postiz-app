@@ -680,6 +680,35 @@ describe('reading a whole site', () => {
     }
   });
 
+  it('reads only what is under the address of one page, and the whole site from its front page', async () => {
+    const all = {
+      '/': `${text('front')}<a href="/biz/joes-cafe">Joe’s</a>`,
+      '/biz/joes-cafe': `${text('joe')}<a href="/biz/joes-cafe/menu">Menu</a><a href="/biz/joes-cafe-leeds">Another</a><a href="/">All</a>`,
+      '/biz/joes-cafe/menu': text('menu'),
+      '/biz/joes-cafe-leeds': text('leeds'),
+      '/biz/mill-lane-bakery': text('bakery'),
+      '/sitemap.xml': `<urlset>${['joes-cafe', 'mill-lane-bakery'].map((n) => `<url><loc>https://a.example/biz/${n}</loc></url>`).join('')}</urlset>`,
+    };
+    for (const address of ['/biz/joes-cafe', '/biz/joes-cafe/']) {
+      const { pages } = await start({ ...all, '/biz/joes-cafe/': all['/biz/joes-cafe'] }, `https://a.example${address}`);
+      expect(paths(pages).map((p) => p.replace(/\/$/, ''))).toEqual(['/biz/joes-cafe', '/biz/joes-cafe/menu']);
+    }
+    expect((await start(all)).pages).toHaveLength(5);
+    // its own front page there: /view/joes-cafe/home
+    const view = { '/view/joes-cafe/home': `${text('front')}<a href="/view/joes-cafe/menu">Menu</a><a href="/view/other/home">x</a>`, '/view/joes-cafe/menu': text('menu'), '/view/other/home': text('other') };
+    expect(paths((await start(view, 'https://a.example/view/joes-cafe/home')).pages)).toEqual(['/view/joes-cafe/home', '/view/joes-cafe/menu']);
+    // the business has left, and what is there now isn't theirs
+    await expect(start({ ...all, '/biz/gone': to('/') }, 'https://a.example/biz/gone')).rejects.toThrow(/front page of a\.example/);
+    // a front page has many addresses
+    const about = { '/about': text('about') };
+    const front = `${text('front')}<a href="/about">About</a>`;
+    for (const address of ['/en-gb/', '/index.html', '/home', '/en/home']) {
+      expect([address, (await start({ ...about, [address]: front }, `https://a.example${address}`)).pages.length]).toEqual([address, 2]);
+      expect([address, (await start({ ...about, '/': to(address), [address]: front })).pages.length]).toEqual([address, 2]);
+    }
+    expect((await start({ ...about, '/': to('/welcome'), '/welcome': front })).pages).toHaveLength(2);
+  });
+
   it("doesn't count a site without words as read", async () => {
     const empty = '<html><head><title>Our café</title></head><body><div id="root"></div></body></html>';
     await expect(start({ '/': empty })).rejects.toThrow(/hardly any words/);

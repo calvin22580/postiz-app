@@ -14,6 +14,7 @@ import {
   ChangeFactDto,
   ConfirmFactsDto,
   StartLearningDto,
+  TurnDownFactDto,
 } from '@gitroom/nestjs-libraries/ours/learning/dtos/business.learning.dto';
 
 @ApiTags('Business learning')
@@ -50,8 +51,8 @@ export class BusinessLearningController {
   }
 
   @Post('/facts/:id/turn-down')
-  turnDownFact(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
-    return this._businessFactService.turnDown(org.id, id);
+  turnDownFact(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: TurnDownFactDto) {
+    return this._businessFactService.turnDown(org.id, id, body.profileIsRight);
   }
 
   @Post('/samples')

@@ -287,7 +287,8 @@ export const factsFromProfile = (fields: ProfileFields): CaptionFact[] =>
 export const toneFromProfile = (fields: ProfileFields) =>
   fields.toneOfVoice?.claims?.[0]?.value || DEFAULT_TONE;
 
-// Enough to write about: a name plus something the business does or offers.
+// Enough to write about: a name plus something the business does or offers,
+// from the profile or in the owner's own answers.
 export const hasEnoughToWrite = (facts: CaptionFact[]) =>
   facts.some((f) => f.field === 'businessName') &&
-  facts.some((f) => f.field === 'whatTheyDo' || f.field === 'services');
+  facts.some((f) => f.field === 'whatTheyDo' || f.field === 'services' || isLearnedFact(f));
