@@ -25,38 +25,49 @@ export const waitingFor = (posts: Due[], now = Date.now()) =>
       .filter((late) => late >= 0 && late < 15 * MINUTE)
   );
 
-// `reload` settles once the calendar has loaded; `failed` leaves an outage to
-// SWR's own retries.
-export const useFreshCalendar = (posts: Due[], reload: () => PromiseLike<unknown>, failed: boolean) => {
-  const { mutate } = useSWRConfig();
-  const latest = useRef({ posts, reload, failed });
-  latest.current = { posts, reload, failed };
-  // a second request would throw away a slow first one's answer
-  const asking = useRef(false);
-  // Signed out, no answer ever comes (did.not.load.tsx). Posts read later, such
-  // as after the next save, mean the owner is back.
-  useEffect(() => { asking.current = false; }, [posts]);
+// `key` is the shown view's own in SWR, which knows whether it is being read
+// now (signed out, that read never ends: did.not.load.tsx) or has failed, and
+// then tries again by itself.
+export const useFreshCalendar = (posts: Due[], reload: () => void, key: string) => {
+  const { cache, mutate } = useSWRConfig();
+  const latest = useRef({ posts, reload, key });
+  latest.current = { posts, reload, key };
   useEffect(() => {
     let last = Date.now();
+    let watching = false;
+    // a second request would throw away a slow first one's answer
+    const reading = (name: string) => !!cache.get(name)?.isValidating;
+    const failed = (name: string) => !!cache.get(name)?.error;
     const refresh = () => {
       last = Date.now();
-      asking.current = true;
-      const done = () => { asking.current = false; };
-      latest.current.reload().then(done, done);
-      mutate('notifications-list');
+      latest.current.reload();
+    };
+    const bell = () => {
+      if (!reading('notifications-list') && !failed('notifications-list')) mutate('notifications-list');
     };
     const tick = setInterval(() => {
-      const late = waitingFor(latest.current.posts);
-      if (document.hidden || asking.current || latest.current.failed) return;
-      if (late < 2 * MINUTE || (late < Infinity && Date.now() - last >= MINUTE)) refresh();
+      const { posts: shown, key: view } = latest.current;
+      if (document.hidden || reading(view) || failed(view)) return;
+      const late = waitingFor(shown);
+      if (late < 2 * MINUTE || (late < Infinity && Date.now() - last >= MINUTE)) {
+        watching = true;
+        refresh();
+        bell();
+      } else if (watching && late === Infinity) {
+        // the notice is written just after the post is marked as failed
+        watching = false;
+        bell();
+      }
     }, 10 * SECOND);
+    // SWR asks for the bell itself then. After an outage its next try at the
+    // calendar can be many minutes away, so a failed one is asked for too.
     const back = () => {
-      if (!document.hidden && !asking.current && Date.now() - last >= 30 * SECOND) refresh();
+      if (!document.hidden && !reading(latest.current.key) && Date.now() - last >= 30 * SECOND) refresh();
     };
     document.addEventListener('visibilitychange', back);
     return () => {
       clearInterval(tick);
       document.removeEventListener('visibilitychange', back);
     };
-  }, [mutate]);
+  }, [cache, mutate]);
 };
