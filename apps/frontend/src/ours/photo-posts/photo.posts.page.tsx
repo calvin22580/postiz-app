@@ -268,7 +268,7 @@ const Picked: FC<{
   };
 
   return (
-    <DropPhotos onChosen={onAdd} testId="photo-posts-picked" className={clsx(panel, 'flex flex-col gap-[18px] p-[24px] mobile:p-[16px]')}>
+    <DropPhotos onChosen={(files) => !pressed && onAdd(files)} testId="photo-posts-picked" className={clsx(panel, 'flex flex-col gap-[18px] p-[24px] mobile:p-[16px]')}>
       <div className="flex items-baseline justify-between gap-[12px]">
         <Heading focus>{count(photos.length, 'photo', 'photos')}</Heading>
         {!pressed && photos.length < data.most && (
@@ -934,8 +934,12 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
     );
   };
   useEffect(() => {
+    if (!sending) return;
     // while posts are open this waits, as on any other page of the app
-    if (!sending || batch) return;
+    if (batch) {
+      setAway(true);
+      return;
+    }
     let here = true;
     sending.shown = true;
     void sending.outcome.then((now) => {
