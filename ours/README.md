@@ -1708,7 +1708,14 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
 - **What waits for the owner.** Anything the calendar would refuse, a day that
   has passed, that we can't read or that isn't the weekday given with it
   (one press takes the date), a missing photo, a channel they don't have,
-  a gap such as "[your phone number]". The same words on the same channel (in the list, coming up, or out in the last 90 days) are left out
+  a gap such as "[your phone number]". A day or a time we can't read is never
+  left to the next free time: that post waits. Some things only the owner can
+  say, so the card asks: whether a day and a time in the words ("Monday 9am:
+  Soup is on") is when it goes out, whether "Hi Sam" or "Kind regards" is one of
+  the posts, and whether an assistant's last words belong to the last post.
+  Dates such as 05/01 are day first, except in an American browser in America.
+  Rows hidden in a spreadsheet are left out, and the screen says how many.
+  The same words on the same channel (in the list, coming up, or out in the last 90 days) are left out
   unless they say "Post it anyway".
 - **Saving.** One post after another through the calendar's own `POST /posts`,
   with its saved-once keys, so plan and trial limits are the calendar's and a
@@ -1716,7 +1723,9 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   says why and keeps the rest. "Undo all" takes back what hasn't gone out. A
   save whose answer never came is looked up by its key first (`/find`), so the
   screen never says a post is off the calendar when it may be on it.
-- The list lives in the open page only. A reload starts afresh.
+- The list lives in the open page only. A reload starts afresh. Signed out while
+  the posts are going out, the page stays (`holdPage` in `signed.out.tsx`), and
+  the owner signs in on another tab and carries on.
 
 API: `GET /ours/many-posts`, `POST /ours/many-posts/{times,check,picture,find,undo}`.
 Browser tests: `cd ours/e2e && E2E_MANY_POSTS=on pnpm exec playwright test many-posts`

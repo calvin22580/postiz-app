@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ManyPostsChannel } from './many.posts.hooks';
-import { look, photosFor, placesFor, placesOf, repeatsOf, when } from './many.posts.look';
-import { changePicture, newPicture, Row, rowOf, setManyPosts, useManyPostsStore } from './many.posts.store';
+import { isMonthFirst, look, photosFor, placesFor, placesOf, repeatsOf, when } from './many.posts.look';
+import { changePicture, goesAt, newPicture, Row, rowOf, setManyPosts, useManyPostsStore } from './many.posts.store';
 
 vi.mock('@gitroom/frontend/components/layout/set.timezone', async () => {
   const dayjs = (await import('dayjs')).default;
   dayjs.extend((await import('dayjs/plugin/utc')).default);
   dayjs.extend((await import('dayjs/plugin/timezone')).default);
-  return { newDayjs: (d?: string) => dayjs(d).tz('Europe/London') };
+  return { newDayjs: (d?: string) => dayjs(d).tz('Europe/London'), getTimezone: () => zone.name };
 });
+const zone = vi.hoisted(() => ({ name: 'Europe/London' }));
 
 const channel = (id: string, identifier: string, name: string, more: Partial<ManyPostsChannel> = {}): ManyPostsChannel => ({
   id, identifier, name, suffix: null, picture: null, why: null, needsPicture: false, choose: null, settings: {}, ...more,
@@ -99,6 +100,25 @@ describe('what needs the owner', () => {
       problems: ['Too long: 10,001 characters. A post here can have up to 10,000.'], waiting: false, ready: false,
     });
   });
+  it('waits until the owner says whether words belong, and when they go', () => {
+    expect(looked(row('Hello', { ask: 'post' }))).toMatchObject({ problems: ['Is this one of your posts?'], ready: false });
+    expect(looked(row('Hello\n\nHope that helps!', { ask: 'ending' })).problems).toEqual(['Is “Hope that helps!” part of this post?']);
+    const quiz = row('Monday 7pm: Quiz', { ask: 'when', says: 'Monday 7pm', date: '2027-01-04', time: '19:00' });
+    expect(looked(quiz)).toMatchObject({ problems: ['It starts with “Monday 7pm”. Is that when it goes out?'], ready: false });
+    const answered = (isWhen: boolean) => {
+      setManyPosts({ rows: [quiz] });
+      goesAt(quiz.key, isWhen);
+      const { ask, text, date, time, aside } = useManyPostsStore.getState().rows[0];
+      return [ask, text, date, time, aside];
+    };
+    expect(answered(true)).toEqual(['', 'Quiz', '2027-01-04', '19:00', 'Monday 7pm']);
+    expect(answered(false)).toEqual(['', 'Monday 7pm: Quiz', '', '', '']);
+  });
+  it('points out words that start with another day than the post goes out', () => {
+    const note = (text: string) => looked(row(text, { channels: ['fb'] }), { timeOf: () => '2027-01-06T09:00:00' }).note;
+    expect(note('Tuesday 5pm: Buns are out')).toBe('It starts with “Tuesday”, and goes out on a Wednesday.');
+    for (const text of ['Wednesday: Pie', 'Monday to Friday we open at 8', 'Mondays are for cake', 'Every Monday: 2 for 1', 'Pie on Monday']) expect(note(text)).toBe('');
+  });
   it('leaves out what was taken from the list, and what the calendar has', () => {
     const sent = { to: ['fb', 'ig'], text: 'Hello', pictures: [], date: soon, as: 'schedule' as const };
     const partly = row('Hello', { sent, went: [{ ...sent, saved: ['fb'], posts: ['p'], lost: 0 }] });
@@ -139,5 +159,19 @@ describe('photos from the owner’s device', () => {
     setManyPosts({ rows: [{ ...b, pictures: a.pictures }] });
     changePicture(picture.key, { state: 'ready', media: { id: 'm', path: '/van.jpg' } });
     expect(useManyPostsStore.getState().rows.map((r) => r.pictures[0].state)).toEqual(['ready']);
+  });
+});
+
+describe('05/01', () => {
+  it('is 1 May only for an American in America', () => {
+    const language = vi.spyOn(navigator, 'language', 'get');
+    const read = (lang: string, name: string) => {
+      language.mockReturnValue(lang);
+      zone.name = name;
+      return isMonthFirst();
+    };
+    expect([read('en-US', 'Europe/London'), read('en-GB', 'America/New_York'), read('en-US', 'America/New_York')]).toEqual([false, false, true]);
+    language.mockRestore();
+    zone.name = 'Europe/London';
   });
 });

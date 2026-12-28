@@ -10,7 +10,8 @@ import { useChannelChoices } from '@gitroom/frontend/ours/captions/captions.hook
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { ManyPostsChannel, usePictures } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
 import { channelName, Looked, saysDay, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
-import { changeRow, isOut, newPicture, Picture, Row, savedOn, setManyPosts } from '@gitroom/frontend/ours/many-posts/many.posts.store';
+import { lastOf, mayEndOver, withoutLast } from '@gitroom/frontend/ours/many-posts/many.posts.read';
+import { changeRow, goesAt, isOut, newPicture, Picture, Row, savedOn, setManyPosts } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
 import { MAX_POST_CHARACTERS, MAX_POST_PICTURES } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
@@ -143,6 +144,8 @@ const Edit: FC<{ looked: Looked; channels: ManyPostsChannel[] }> = ({ looked, ch
   const { row, date } = looked;
   const local = date ? newDayjs(`${date}Z`) : null;
   const change = (to: Partial<Row>) => changeRow(row.key, { problem: '', ...to });
+  // choosing when it goes answers what was asked about that
+  const answered: Partial<Row> = { unread: '', ask: row.ask === 'when' ? '' : row.ask };
   const shown = { date: row.date || local?.format('YYYY-MM-DD') || '', time: row.time || local?.format('HH:mm') || '' };
   return (
     <div className="flex flex-col gap-[16px] border-t border-newBorder pt-[14px]" data-testid="many-posts-edit">
@@ -152,7 +155,7 @@ const Edit: FC<{ looked: Looked; channels: ManyPostsChannel[] }> = ({ looked, ch
         className={clsx(field, 'w-full resize-y py-[10px] leading-[1.5]')}
         maxLength={MAX_POST_CHARACTERS}
         value={row.text}
-        onChange={(e) => change({ text: e.target.value })}
+        onChange={(e) => change({ text: e.target.value, ask: '' })}
         data-testid="many-posts-words"
       />
       <Pictures row={row} />
@@ -164,7 +167,7 @@ const Edit: FC<{ looked: Looked; channels: ManyPostsChannel[] }> = ({ looked, ch
           className={clsx(field, 'min-h-[44px]')}
           min={newDayjs().format('YYYY-MM-DD')}
           value={shown.date}
-          onChange={(e) => change({ date: e.target.value, time: shown.time, unread: '' })}
+          onChange={(e) => change({ date: e.target.value, time: shown.time, ...answered })}
           data-testid="many-posts-date"
         />
         <input
@@ -172,11 +175,11 @@ const Edit: FC<{ looked: Looked; channels: ManyPostsChannel[] }> = ({ looked, ch
           aria-label="Time"
           className={clsx(field, 'min-h-[44px]')}
           value={shown.time}
-          onChange={(e) => change({ date: shown.date, time: e.target.value, unread: '' })}
+          onChange={(e) => change({ date: shown.date, time: e.target.value, ...answered })}
           data-testid="many-posts-time"
         />
         {(row.date || row.time || row.unread) && (
-          <button type="button" className={textLink} onClick={() => change({ date: '', time: '', unread: '' })}>
+          <button type="button" className={textLink} onClick={() => change({ date: '', time: '', ...answered })}>
             Use the next free time
           </button>
         )}
@@ -226,10 +229,14 @@ export const PostCard: FC<{ looked: Looked; number: number; channels: ManyPostsC
         .filter((r) => r.key !== row.key)
         .map((r) =>
           r.key === above!.key
-            ? { ...r, text: [r.text, row.text].filter(Boolean).join('\n\n'), pictures: [...r.pictures, ...row.pictures] }
+            ? { ...r, text: [r.text, row.text].filter(Boolean).join('\n\n'), pictures: [...r.pictures, ...row.pictures], ask: row.ask === 'ending' ? row.ask : '' }
             : r
         ),
     }));
+  const leaveOut = () => {
+    const text = withoutLast(row.text);
+    changeRow(row.key, { text, aside: [row.aside, lastOf(row.text)].filter(Boolean).join('. '), ask: mayEndOver(text) ? 'ending' : '' });
+  };
   const joins =
     !!above && !isOut(above) && !isOut(row) &&
     above.text.length + row.text.length + 2 <= MAX_POST_CHARACTERS &&
@@ -286,14 +293,34 @@ export const PostCard: FC<{ looked: Looked; number: number; channels: ManyPostsC
           {open ? 'Done' : 'Edit'}
           <span className="sr-only">{` post ${number}`}</span>
         </button>
-        {row.unread && !open && !waiting &&
+        {row.ask === 'when' && !open && !waiting && (
+          <>
+            <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => goesAt(row.key, true)} data-testid="many-posts-is-when">
+              Yes, send it then
+            </button>
+            <button type="button" className={textLink} onClick={() => goesAt(row.key, false)} data-testid="many-posts-not-when">
+              No, use the next free time
+            </button>
+          </>
+        )}
+        {(row.ask === 'ending' || row.ask === 'post') && !open && !waiting && (
+          <>
+            <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => changeRow(row.key, { ask: '' })} data-testid="many-posts-keep">
+              Yes, keep it
+            </button>
+            <button type="button" className={textLink} onClick={row.ask === 'post' ? remove : leaveOut} data-testid="many-posts-leave-out">
+              No, leave it out
+            </button>
+          </>
+        )}
+        {row.unread && !row.ask && !open && !waiting &&
           // the day its own words name comes first
           (saysDay(row) ? [row.onDay, row.meant] : [row.meant, row.onDay]).filter(Boolean).map((date, i) => (
             <button key={date} type="button" className={clsx(textLink, !i && 'font-[600]')} onClick={() => changeRow(row.key, { date, unread: '' })} data-testid={date === row.meant ? 'many-posts-meant' : 'many-posts-on-day'}>
               {`Use ${dayjs(date).format(dayjs(date).diff(dayjs(), 'day') > 300 ? 'dddd D MMMM YYYY' : 'dddd D MMMM')}`}
             </button>
           ))}
-        {row.unread && !open && !waiting && (
+        {row.unread && !row.ask && !open && !waiting && (
           <button type="button" className={textLink} onClick={() => changeRow(row.key, { unread: '' })} data-testid="many-posts-free">
             {row.date ? 'Use a free time that day' : 'Use the next free time'}
           </button>

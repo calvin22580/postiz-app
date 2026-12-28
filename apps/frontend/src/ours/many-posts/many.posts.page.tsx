@@ -9,7 +9,6 @@ import dayjs from 'dayjs';
 import Link from 'next/link';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils';
 import { PLATFORMS } from '@gitroom/frontend/ours/captions/caption.card';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
@@ -38,10 +37,12 @@ import {
   usePictures,
   useSaving,
 } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
-import { channelName, look, photosFor, placesFor, placesOf, repeatsOf, saysDay, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
+import { holdPage } from '@gitroom/frontend/ours/editor/signed.out';
+import { channelName, isMonthFirst, look, photosFor, placesFor, placesOf, repeatsOf, saysDay, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
 import {
   changeRow,
   Goes,
+  goesAt,
   isOut,
   Kind,
   Row,
@@ -164,7 +165,7 @@ const DropFiles: FC<{ onChosen: (files: File[]) => void; className?: string; chi
 // ------------------------------------------------------------------ start
 
 const downloadExample = (channels: ManyPostsChannel[]) => {
-  const date = newDayjs().add(14, 'day').format(isUSCitizen() ? 'MM/DD/YYYY' : 'DD/MM/YYYY');
+  const date = newDayjs().add(14, 'day').format(isMonthFirst() ? 'MM/DD/YYYY' : 'DD/MM/YYYY');
   const channel = (channels.find((c) => !c.why)?.name || '').replace(/"/g, '""');
   const lines = [
     'Post,Photo,Date,Time,Channels',
@@ -191,15 +192,15 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
   const split = chosen && splits.includes(chosen) ? chosen : splits[0];
   const read = useMemo((): ReadList | { error: string } => {
     try {
-      if (cellsPasted) return readCells(pasted, isUSCitizen(), today());
-      return split ? readPieces(pasted, split, isUSCitizen(), today()) : { posts: [], unused: [] };
+      if (cellsPasted) return readCells(pasted, isMonthFirst(), today());
+      return split ? readPieces(pasted, split, isMonthFirst(), today()) : { posts: [], unused: [] };
     } catch (e) {
       return { error: e instanceof ReadError ? e.message : 'We couldn’t read this. Paste it again, one post after another.' };
     }
   }, [pasted, cellsPasted, split]);
   const found = 'posts' in read ? read.posts.length : 0;
 
-  const lookThrough = ({ posts, unused, sheets = [], said = [] }: ReadList) => {
+  const lookThrough = ({ posts, unused, sheets = [], said = [], hidden = 0 }: ReadList) => {
     if (!posts.length) {
       setError('There are no posts in this file.');
       return;
@@ -210,7 +211,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
     });
     // what the calendar has of the list before stays known, for "Undo all"
     const out = rows.filter(isOut).map((r) => ({ ...r, dropped: true }));
-    setManyPosts({ step: 'look', rows: [...out, ...next], unused, sheets, said, left: posts.length - next.length, stopped: '' });
+    setManyPosts({ step: 'look', rows: [...out, ...next], unused, sheets, said, hidden, left: posts.length - next.length, stopped: '' });
     for (const row of next) {
       for (const picture of row.pictures) {
         if (/^https?:\/\//i.test(picture.name)) void put(picture.key, collect(picture.name));
@@ -224,7 +225,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
       return;
     }
     try {
-      const answer = await readFile(files.find((f) => !f.type.startsWith('image/'))!, isUSCitizen(), today());
+      const answer = await readFile(files.find((f) => !f.type.startsWith('image/'))!, isMonthFirst(), today());
       if ('text' in answer) setManyPosts({ pasted: answer.text });
       else lookThrough(answer);
     } catch (e) {
@@ -321,6 +322,8 @@ const Choices: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) =
         </div>
         <span className="min-w-0 flex-1 text-[15px] leading-[1.4]" data-testid="many-posts-summary">
           {chosen.length ? `${EVERY[every]}, from tomorrow` : 'Choose where your posts go'}
+          {/* the same icon twice says nothing of which page it is */}
+          {chosen.length > 1 && <span className="block text-[14px] text-textItemBlur [overflow-wrap:anywhere]" data-testid="many-posts-names">{list(chosen.map(channelName))}</span>}
         </span>
         <button type="button" aria-expanded={open} className={clsx(textLink, 'text-[15px] font-[600]')} data-testid="many-posts-change" onClick={() => setOpen(!open)}>
           {open ? 'Close' : 'Change'}
@@ -364,7 +367,7 @@ const Choices: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) =
 };
 
 const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
-  const { rows: all, every, choices, unused, sheets, said, left } = useManyPostsStore();
+  const { rows: all, every, choices, unused, sheets, said, hidden, left } = useManyPostsStore();
   // those already saved stay out of the way, for "Undo all"
   const rows = useMemo(() => all.filter((r) => !r.dropped && (!r.went.length || placesFor(r, main, data.channels).length)), [all, main, data.channels]);
   const { send, put } = usePictures();
@@ -388,6 +391,7 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
   const tests = looked.some((l) => l.channels.some(isTest));
   const allTests = ready.every((l) => l.channels.every(isTest));
   const unread = rows.filter((r) => r.unread && !r.meant);
+  const asked = rows.filter((r) => r.ask === 'when');
   const wrong = rows.filter((r) => r.unread && r.meant && namesDay(r.unread));
   const settles: [string, 'meant' | 'onDay', string][] = [['Use the dates', 'meant', 'many-posts-use-dates']];
   if (wrong.some((r) => r.onDay)) settles.push(['Use the weekdays', 'onDay', 'many-posts-use-weekdays']);
@@ -428,6 +432,9 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
         <Notice testId="many-posts-unused">{`We didn’t use ${unused.length === 1 ? 'this column' : 'these columns'}: ${unused.join(', ')}.`}</Notice>
       )}
       {said.length > 0 && <Notice testId="many-posts-said">{`We left out ${said.map((s) => `“${s}”`).join(' and ')}, as ${said.length === 1 ? 'it doesn’t look like a post' : 'they don’t look like posts'}.`}</Notice>}
+      {hidden > 0 && (
+        <Notice testId="many-posts-hidden">{`We left out ${count(hidden, 'row that is', 'rows that are')} hidden in your spreadsheet.`}</Notice>
+      )}
       {sheets.length > 0 && (
         <Notice testId="many-posts-sheets">{`We didn’t read ${sheets.length === 1 ? 'this sheet' : 'these sheets'} of your file: ${sheets.join(', ')}.`}</Notice>
       )}
@@ -447,13 +454,28 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
           </span>
         </Notice>
       )}
-      {sooner.length > 0 && waits && (
+      {sooner.length > 0 && !asked.length && waits && (
         <Notice testId="many-posts-sooner">
           <span className="flex flex-wrap items-center justify-between gap-[12px]">
             <span>{`We start with ${dayjs(starts).format('dddd')}’s post, on ${dayjs(starts).format('D MMMM')}. ${dayjs(inOrder).format('dddd')}’s goes out on ${dayjs(inOrder).format('D MMMM')}.`}</span>
             <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => sooner.forEach((r) => changeRow(r.key, { date: r.later }))} data-testid="many-posts-in-order">
               {`Start with ${dayjs(inOrder).format('dddd')}’s instead`}
             </button>
+          </span>
+        </Notice>
+      )}
+      {asked.length > 1 && (
+        <Notice tone="attention" testId="many-posts-starts">
+          <span className="flex flex-wrap items-center justify-between gap-[12px]">
+            <span>{`${asked.length} posts start with a day and a time. Is that when they go out?`}</span>
+            <span className="flex flex-wrap gap-x-[20px] gap-y-[8px]">
+              <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => asked.forEach((r) => goesAt(r.key, true))} data-testid="many-posts-all-when">
+                Yes, send them then
+              </button>
+              <button type="button" className={textLink} onClick={() => asked.forEach((r) => goesAt(r.key, false))} data-testid="many-posts-none-when">
+                No, use the next free times
+              </button>
+            </span>
           </span>
         </Notice>
       )}
@@ -540,7 +562,8 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
           </button>
         </div>
         {!waiting && first && !data.stopped && (
-          <p className="text-[14px] leading-[1.5] text-textItemBlur">{allTests ? 'You can undo it all afterwards.' : `The first goes out ${when(first)}. You can undo it all before then.`}</p>
+          // clear of the Help button on a phone
+          <p className="text-[14px] leading-[1.5] text-textItemBlur mobile:pe-[104px]">{allTests ? 'You can undo it all afterwards.' : `The first goes out ${when(first)}. You can undo it all before then, while this page is open.`}</p>
         )}
       </div>
     </DropFiles>
@@ -640,7 +663,7 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
               type="button"
               className={clsx(textLink, 'font-[600]')}
               disabled={busy}
-              onClick={() => setManyPosts({ step: 'look', left: 0, unused: [], sheets: [], said: [] })}
+              onClick={() => setManyPosts({ step: 'look', left: 0, unused: [], sheets: [], said: [], hidden: 0 })}
               data-testid="many-posts-see-rest"
             >
               {rest.length === 1 ? 'Look at it' : 'Look at them'}
@@ -769,7 +792,11 @@ const Flow: FC<{ data: ManyPostsReady; refresh: () => void }> = ({ data, refresh
     if (!busy) return;
     const ask = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener('beforeunload', ask);
-    return () => window.removeEventListener('beforeunload', ask);
+    holdPage(true);
+    return () => {
+      window.removeEventListener('beforeunload', ask);
+      holdPage(false);
+    };
   }, [busy]);
   // the plan has less room after a run
   useEffect(() => {

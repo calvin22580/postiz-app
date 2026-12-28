@@ -1,11 +1,16 @@
 // OURS: what the look-through says about each post: when and where it goes,
 // what stands in its way, and whether its words are a repeat.
 import dayjs from 'dayjs';
-import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import { getTimezone, newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { MAX_POST_CHARACTERS } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import type { Checked, ManyPostsChannel } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
+import { lastOf, namesDay } from '@gitroom/frontend/ours/many-posts/many.posts.read';
 import { Picture, Row, savedOn } from '@gitroom/frontend/ours/many-posts/many.posts.store';
+
+// 05/01 is 1 May only in American English in America. The clock people choose
+// (isUSCitizen) says nothing about it.
+export const isMonthFirst = () => /^en-us$/i.test(navigator.language || '') && /^(?:America|US)\/|^Pacific\/Honolulu$/.test(getTimezone());
 
 const localOf = (date: string) => newDayjs(date.endsWith('Z') ? date : `${date}Z`);
 export const when = (date: string) => {
@@ -81,6 +86,11 @@ export const skippedFor = (row: Row, main: string[], channels: ManyPostsChannel[
 
 const sameWords = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
+export const alreadyThere = (already: string) => {
+  const date = localOf(already);
+  return `These words ${date.isAfter(newDayjs()) ? 'are already in your calendar for' : 'already went out on'} ${date.format('DD/MM/YYYY')}.`;
+};
+
 // Posts whose words are in the list already, or on the calendar, on one of
 // the same channels. They are left out until the owner says otherwise.
 export const repeatsOf = (rows: Row[], channelsOf: (row: Row) => string[], checkOf: (row: Row) => Checked | undefined) => {
@@ -95,10 +105,7 @@ export const repeatsOf = (rows: Row[], channelsOf: (row: Row) => string[], check
     keys.forEach((k) => seen.has(k) || seen.set(k, i));
     if (row.again) return;
     if (twin !== undefined) repeats.set(row.key, `The same words as post ${twin + 1}.`);
-    else if (already) {
-      const date = localOf(already);
-      repeats.set(row.key, `These words ${date.isAfter(newDayjs()) ? 'are already in your calendar for' : 'already went out on'} ${date.format('DD/MM/YYYY')}.`);
-    }
+    else if (already) repeats.set(row.key, alreadyThere(already));
   });
   return repeats;
 };
@@ -120,6 +127,17 @@ const GAP = /\[(?:[^\]\n]{0,40}\b)?(?:your|insert|add|name|phone|address|link|we
 
 // "Monday" in the words of a post for Monday
 export const saysDay = (row: Row) => !!row.onDay && new RegExp(`\\b${dayjs(row.onDay).format('dddd')}\\b`, 'i').test(row.text);
+
+// "Tuesday 5pm: Buns are out" for a Wednesday. "Monday to Friday" and "Mondays"
+// are no day of theirs
+const STARTS_ON = /^[^\p{L}\d]*(?:(?:next|this|on)\s+)?((?:mon|tues|wednes|thurs|fri|satur|sun)day)\b(?!(?:\s*[,&–—-]\s*|\s+(?:to|and|or|till?|until)\s+)(?:mon|tue|wed|thu|fri|sat|sun))/iu;
+const otherDay = (row: Row, date: string) => {
+  const day = localOf(date).format('dddd');
+  const said = STARTS_ON.exec(row.text)?.[1];
+  return said && said.toLowerCase() !== day.toLowerCase() ? `It starts with “${said}”, and goes out on a ${day}.` : '';
+};
+
+const short = (text: string) => (text.length > 140 ? `${text.slice(0, 140).trim()}…` : text);
 
 export const look = (
   rows: Row[],
@@ -147,8 +165,16 @@ export const look = (
     const checked = checkOf(row);
     const repeat = repeats.get(row.key) || '';
     const problems: string[] = [];
+    if (row.ask === 'post') problems.push('Is this one of your posts?');
+    if (row.ask === 'ending') problems.push(`Is “${short(lastOf(row.text))}” part of this post?`);
+    if (row.ask === 'when') problems.push(`${row.text.startsWith(row.says) ? 'It starts with' : 'It says'} “${row.says}”. Is that when it goes out?`);
     if (row.unread) {
-      problems.push(row.meant ? `${dayjs(row.meant).format('D MMMM [is a] dddd')}. Choose when this goes.` : `We couldn’t read “${row.unread}”. Choose when this goes.`);
+      const isWrong = namesDay(row.unread) && !row.unread.toLowerCase().startsWith(dayjs(row.meant).format('ddd').toLowerCase());
+      problems.push(
+        !row.meant ? `We couldn’t read “${row.unread}”. Choose when this goes.`
+          : isWrong ? `${dayjs(row.meant).format('D MMMM [is a] dddd')}. Choose when this goes.`
+          : `Does this go out on ${dayjs(row.meant).format('dddd D MMMM')}?`
+      );
     }
     const gap = GAP.exec(row.text)?.[0];
     if (gap) problems.push(`Fill in “${gap}” first, or take it out.`);
@@ -183,6 +209,7 @@ export const look = (
       skipped.length
         ? `Not going to ${[...new Set(skipped.map((c) => platformForProvider(c.identifier)?.label || c.name))].join(' or ')} without a photo.`
         : '',
+      date && !row.ask && !row.unread ? otherDay(row, date) : '',
       row.problem,
     ].filter(Boolean).join(' ');
     const waiting =

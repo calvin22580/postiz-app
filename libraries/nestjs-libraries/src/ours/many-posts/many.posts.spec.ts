@@ -2,6 +2,7 @@
 import { BadRequestException, HttpException } from '@nestjs/common';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
+import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isManyPostsEnabled } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { ManyPostsCheckDto, ManyPostsTimesDto } from '@gitroom/nestjs-libraries/ours/many-posts/dtos/many.posts.dto';
@@ -18,7 +19,8 @@ const setUp = (over: { times?: Record<string, number[]>; used?: string[]; words?
     wordsSince: vi.fn(async () => over.words || []),
     isSaved: vi.fn(async () => true),
     savedAt: vi.fn(async (): Promise<object[]> => []),
-    roots: vi.fn(async (): Promise<object[]> => []),
+    root: vi.fn(async (_: string, id: string): Promise<object | null> => null),
+    keepSent: vi.fn(async (_: string, id: string) => false),
   };
   const integrations = {
     findFreeDateTime: vi.fn(async (_: string, id: string) => (over.times || { fb: [540, 1080] })[id] || []),
@@ -33,13 +35,15 @@ const setUp = (over: { times?: Record<string, number[]>; used?: string[]; words?
   const media = {
     uploadFromUrl: vi.fn(async () => ({ id: 'm1', path: 'https://files.test/a.jpg', name: 'a.jpg' })),
     deleteMedia: vi.fn(async () => ({ id: 'm1' })),
+    saveFile: vi.fn(async (_: string, name: string, path: string) => ({ id: 'copy', name, path })),
   };
+  const storage = { read: vi.fn(async () => Buffer.alloc(10)), store: vi.fn(async (_: Buffer) => 'https://files.test/smaller.jpg') };
   const plans = {
     assertActive: vi.fn(async () => undefined),
     allowance: vi.fn(async () => ({ used: 30, limit: 100, resetsOn: null as string | null })),
   };
-  const service = new ManyPostsService(repository as never, integrations as never, posts as never, media as never, plans as never);
-  return { service, repository, integrations, posts, media, plans };
+  const service = new ManyPostsService(repository as never, integrations as never, posts as never, media as never, plans as never, storage as never);
+  return { service, repository, integrations, posts, media, plans, storage };
 };
 
 const row = (over: object = {}) => ({ text: 'Hello', image: [] as never[], channels: ['fb'], ...over });
@@ -218,12 +222,25 @@ describe('linked pictures', () => {
     await expect(service.picture('org', 'https://example.com/a.avif')).rejects.toThrow('Save it as a JPEG');
     expect(media.deleteMedia).toHaveBeenCalledWith('org', 'm2');
   });
+
+  it('keeps a smaller copy of a photo that is too large for a channel, or the photo when it can’t', async () => {
+    const { service, media, storage } = setUp();
+    const noise = Buffer.from(Array.from({ length: 2400 * 2400 * 3 }, (_, i) => (i * 7919 * ((i >> 5) + 3)) % 256));
+    const large = await sharp(noise, { raw: { width: 2400, height: 2400, channels: 3 } }).jpeg({ quality: 100 }).toBuffer();
+    expect(large.length).toBeGreaterThan(4 * 1024 * 1024);
+    storage.read.mockResolvedValueOnce(large);
+    expect(await service.picture('org', 'https://example.com/a.jpg')).toEqual({ id: 'copy', path: 'https://files.test/smaller.jpg' });
+    expect(await sharp(storage.store.mock.calls[0][0]).metadata()).toMatchObject({ format: 'jpeg', width: 2048 });
+    expect(media.deleteMedia).toHaveBeenCalledWith('org', 'm1');
+    storage.read.mockResolvedValueOnce(Buffer.alloc(5 * 1024 * 1024));
+    expect(await service.picture('org', 'https://example.com/a.jpg')).toEqual({ id: 'm1', path: 'https://files.test/a.jpg' });
+  });
 });
 
 describe('undo', () => {
   it('takes back what hasn’t gone out, and says what has and what is still there', async () => {
     const { service, repository, posts } = setUp();
-    repository.roots.mockResolvedValueOnce([
+    const rows = [
       { id: 'a', group: 'ga', state: 'QUEUE', deletedAt: null },
       { id: 'b', group: 'gb', state: 'PUBLISHED', deletedAt: null },
       { id: 'c', group: 'gc', state: 'DRAFT', deletedAt: null },
@@ -231,18 +248,24 @@ describe('undo', () => {
       { id: 'e', group: 'ge', state: 'QUEUE', deletedAt: null },
       { id: 'f', group: 'gf', state: 'QUEUE', deletedAt: null },
       { id: 'h', group: 'gh', state: 'QUEUE', deletedAt: null },
-    ]);
+      { id: 'i', group: 'gi', state: 'QUEUE', deletedAt: null },
+    ];
+    repository.root.mockImplementation(async (_, id) => rows.find((r) => r.id === id) || null);
+    repository.keepSent.mockImplementation(async (_, id) => id === 'i');
     posts.deletePost.mockImplementation((async (_: string, group: string) => {
       // saved again meanwhile, in another group
       if (group === 'gh') return { error: true };
       if (group === 'ge') throw new BadRequestException({ message: 'busy', postSending: true });
       if (group === 'gf') throw new Error('database');
+      // c goes out while a is taken off
+      if (group === 'ga') rows[2].state = 'PUBLISHED';
       return { id: group };
     }) as never);
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'h', 'not-ours'];
-    expect(await service.undo('org', ids)).toEqual({ organizationId: 'org', gone: ['b', 'e'], left: ['f', 'h', 'not-ours'] });
-    expect(posts.deletePost.mock.calls).toEqual([['org', 'ga'], ['org', 'gc'], ['org', 'ge'], ['org', 'gf'], ['org', 'gh']]);
-    expect(repository.roots).toHaveBeenCalledWith('org', ids);
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'h', 'i', 'not-ours'];
+    expect(await service.undo('org', ids)).toEqual({ organizationId: 'org', gone: ['b', 'c', 'e', 'i'], left: ['f', 'h', 'not-ours'] });
+    expect(posts.deletePost.mock.calls).toEqual([['org', 'ga'], ['org', 'ge'], ['org', 'gf'], ['org', 'gh'], ['org', 'gi']]);
+    expect(repository.root).toHaveBeenCalledWith('org', 'not-ours');
+    expect(repository.keepSent).toHaveBeenCalledWith('org', 'i', 'gi');
   });
 
   it('says what became of a save whose answer was lost', async () => {

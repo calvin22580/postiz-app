@@ -59,10 +59,22 @@ export class ManyPostsRepository {
     });
   }
 
-  roots(organizationId: string, ids: string[]) {
-    return this._post.model.post.findMany({
-      where: { organizationId, id: { in: ids }, parentPostId: null },
+  root(organizationId: string, id: string) {
+    return this._post.model.post.findFirst({
+      where: { organizationId, id, parentPostId: null },
       select: { id: true, group: true, state: true, deletedAt: true },
     });
+  }
+
+  // Whether a post just taken off the calendar had gone out after all. If so,
+  // it is put back: it is the record of what is on the platform.
+  async keepSent(organizationId: string, id: string, group: string) {
+    const sent = await this._post.model.post.findFirst({
+      where: { organizationId, id, group, state: State.PUBLISHED },
+      select: { id: true },
+    });
+    if (!sent) return false;
+    await this._post.model.post.updateMany({ where: { organizationId, group, deletedAt: { not: null } }, data: { deletedAt: null } });
+    return true;
   }
 }

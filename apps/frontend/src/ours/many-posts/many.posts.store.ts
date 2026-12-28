@@ -3,7 +3,7 @@
 // that a look at the calendar doesn't lose it. Never stored: a reload, or
 // another business, starts afresh.
 import { create } from 'zustand';
-import type { ReadPost } from '@gitroom/frontend/ours/many-posts/many.posts.read';
+import { ReadPost, withoutWhen } from '@gitroom/frontend/ours/many-posts/many.posts.read';
 
 export interface Picture {
   key: string;
@@ -34,6 +34,9 @@ export interface Row {
   later: string;
   // an assistant's lines that aren't for the post
   aside: string;
+  // what only the owner can say of it (ReadPost), and the day it says
+  ask: '' | 'ending' | 'post' | 'when';
+  says: string;
   // the owner wants these words again
   again: boolean;
   // one key for each channel, sent with every try, so a post is saved once
@@ -86,6 +89,8 @@ interface State {
   sheets: string[];
   // what an assistant said around the posts, left out of them
   said: string[];
+  // how many rows its filter hides
+  hidden: number;
   left: number;
   channels: string[] | null;
   choices: Record<string, string>;
@@ -103,7 +108,7 @@ interface State {
 }
 
 const fresh: State = {
-  orgId: '', step: 'start', pasted: '', rows: [], unused: [], sheets: [], said: [], left: 0, channels: null, choices: {}, every: 1,
+  orgId: '', step: 'start', pasted: '', rows: [], unused: [], sheets: [], said: [], hidden: 0, left: 0, channels: null, choices: {}, every: 1,
   kind: 'schedule', going: [], finished: [], stopped: '', busy: false, gone: 0, lost: 0,
 };
 
@@ -115,6 +120,10 @@ export const changeRow = (key: string, to: Partial<Row> | ((row: Row) => Partial
   setManyPosts((s) => ({
     rows: s.rows.map((r) => (r.key === key ? { ...r, ...(typeof to === 'function' ? to(r) : to) } : r)),
   }));
+
+// "Monday 9am" is when it goes, so it leaves the words, or it isn't
+export const goesAt = (key: string, isWhen: boolean) =>
+  changeRow(key, ({ text, says, aside }) => ({ ask: '', ...(isWhen ? { text: withoutWhen(text, says), aside: [aside, says].filter(Boolean).join('. ') } : { date: '', time: '' }) }));
 
 // wherever it is by now: its post can be joined to another while it is sent
 export const changePicture = (key: string, to: Partial<Picture>) =>
@@ -140,6 +149,8 @@ export const rowOf = (post: ReadPost, channels: string[] | null, unknown: string
   onDay: post.onDay || '',
   later: post.later || '',
   aside: post.aside || '',
+  ask: post.ask || '',
+  says: post.says || '',
   again: false,
   saveIds: new Map(),
   sent: null,

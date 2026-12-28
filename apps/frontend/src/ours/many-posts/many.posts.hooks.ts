@@ -16,6 +16,7 @@ import {
   UNDO_AT_ONCE,
 } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
+import { alreadyThere } from '@gitroom/frontend/ours/many-posts/many.posts.look';
 import {
   changePicture,
   changeRow,
@@ -55,6 +56,8 @@ export type ManyPostsReady = Extract<ManyPostsOverview, { on: true }>;
 const NO_ANSWER = 'We couldn’t reach Kanosena. Check your connection and try again.';
 const SWITCHED = 'You’ve switched to another business. Reload this page.';
 const UNSAID = 'Something went wrong. Please try again.';
+const SIGNED_OUT = 'You’ve been signed out. Sign in again in another tab, then carry on here.';
+const TOO_MANY = 'That’s as many as we can take for now. Try again in an hour.';
 const NOT_ALL_GONE = 'We couldn’t take them all off your calendar. Try again.';
 
 export const useManyPosts = () => {
@@ -85,7 +88,9 @@ const useAsk = () => {
         fetch(`/ours/many-posts${path}`, init).then(resolve, () => resolve(null));
       });
       if (!res) return { error: NO_ANSWER };
-      if (!res.ok) return { error: (await readError(res)) || UNSAID, status: res.status };
+      if (res.status === 429) return { error: TOO_MANY, status: 429 };
+      if (res.status === 401) return { error: SIGNED_OUT, status: 401 };
+      if (!res.ok) return { error: (res.status < 500 && (await readError(res))) || UNSAID, status: res.status };
       const data = await res.json().catch((): null => null);
       if (!data) return { error: NO_ANSWER };
       // answered for a business this list isn't for
@@ -156,6 +161,14 @@ export interface Checked {
 // the server takes 100 kB in one go, and a letter can be three bytes of it
 const CHECK_BYTES = 60_000;
 const bytesOf = (text: string) => new TextEncoder().encode(text).length;
+// the next few that one request can hold, taken off the front
+const nextFew = <T,>(todo: T[], textOf: (one: T) => string, most = CHECK_AT_ONCE) => {
+  const few = [todo.shift()!];
+  let size = bytesOf(textOf(few[0]));
+  while (todo.length && few.length < most && (size += bytesOf(textOf(todo[0]))) < CHECK_BYTES) few.push(todo.shift()!);
+  return few;
+};
+const asChecked = (row: Row, channels: string[]) => ({ text: row.text, image: row.pictures.flatMap((p) => (p.media ? [p.media] : [])), channels });
 
 const checkOf = (row: Row, channels: string[], choices: Record<string, string>) =>
   JSON.stringify([
@@ -182,19 +195,8 @@ export const useChecks = (rows: Row[], channelsOf: (row: Row) => string[], choic
       // how many of the next ones to ask about one by one
       let alone = 0;
       while (todo.length) {
-        const batch = [todo.shift()!];
-        while (
-          !alone && todo.length && batch.length < CHECK_AT_ONCE &&
-          [...batch, todo[0]].reduce((sum, b) => sum + bytesOf(b.key), 0) < CHECK_BYTES
-        ) batch.push(todo.shift()!);
-        const answer = await ask<{ posts: Checked[] }>('/check', {
-          posts: batch.map(({ row }) => ({
-            text: row.text,
-            image: row.pictures.flatMap((p) => (p.media ? [p.media] : [])),
-            channels: channelsOf(row),
-          })),
-          choices,
-        });
+        const batch = nextFew(todo, (t) => t.key, alone ? 1 : CHECK_AT_ONCE);
+        const answer = await ask<{ posts: Checked[] }>('/check', { posts: batch.map(({ row }) => asChecked(row, channelsOf(row))), choices });
         if ('error' in answer && (answer.status === 400 || answer.status === 413)) {
           // one post the server won't look at mustn't hold up the others
           if (batch.length > 1) {
@@ -311,6 +313,8 @@ export const usePictures = () => {
 
 // ----------------------------------------------------------------- saving
 
+// nothing of it is in the calendar any more
+const asNew = (): Partial<Row> => ({ went: [], sent: null, again: false, saveIds: new Map() });
 const picturesOf = (row: Row) => row.pictures.flatMap((p) => (p.media ? [p.media.id] : []));
 
 const TRIES = 3;
@@ -463,7 +467,7 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
         } else {
           said = answer.message;
           if (answer.status === 'uncertain') changeRow(row.key, (r) => ({ doubt: [...new Set([...r.doubt, ...left])] }));
-          if (status === 401) return { stop: 'You’ve been signed out. Sign in again in another tab, then carry on here.' };
+          if (status === 401) return { stop: SIGNED_OUT };
           if (status === 402 || status === 403) return { stop: said || UNSAID };
           if (answer.status === 'refused') return { problem: said || UNSAID };
         }
@@ -474,13 +478,47 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
     [channels, fetch, settle, settled]
   );
 
+  // The calendar may have some of these by now: the same list, finished in
+  // another tab or by someone else. They wait for the owner. Answers what went
+  // wrong, or nothing.
+  const leaveOut = useCallback(async () => {
+    const error = await settleAll();
+    if (error) return error;
+    const { going, finished, rows, choices } = useManyPostsStore.getState();
+    const todo = going.flatMap((goes) => {
+      const row = rows.find((r) => r.key === goes.key);
+      if (!row || finished.includes(goes.key) || row.again || !row.text.trim()) return [];
+      const channels = goes.channels.filter((id) => !savedOn(row).includes(id) && !row.doubt.includes(id));
+      return channels.length ? [{ row, channels }] : [];
+    });
+    while (todo.length) {
+      const few = nextFew(todo, (t) => t.row.text);
+      const answer = await ask<{ posts: Checked[] }>('/check', { posts: few.map((t) => asChecked(t.row, t.channels)), choices });
+      if (useManyPostsStore.getState().going !== going) return '';
+      if ('error' in answer) return answer.error;
+      few.forEach(({ row }, i) => {
+        const { already } = answer.data.posts[i];
+        if (!already) return;
+        changeRow(row.key, { problem: alreadyThere(already) });
+        setManyPosts((s) => ({ finished: [...s.finished, row.key] }));
+      });
+    }
+    return '';
+  }, [ask, settleAll]);
+
   const run = useCallback(async () => {
-    const { orgId, going, finished, kind, choices, busy } = useManyPostsStore.getState();
+    const { orgId, going, kind, choices, busy } = useManyPostsStore.getState();
     if (busy) return;
     setManyPosts({ step: 'saving', stopped: '' });
+    const error = await leaveOut();
+    if (useManyPostsStore.getState().going !== going) return;
+    if (error) {
+      setManyPosts({ stopped: error });
+      return;
+    }
     for (const goes of going) {
-      if (finished.includes(goes.key)) continue;
       const now = useManyPostsStore.getState();
+      if (now.finished.includes(goes.key)) continue;
       const row = now.rows.find((r) => r.key === goes.key);
       // another business, or a new list
       if (now.orgId !== orgId || now.going !== going || !row) return;
@@ -497,7 +535,7 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
     // whatever can be found out now needn't be asked of the owner
     await settleAll();
     setManyPosts({ step: 'done' });
-  }, [save, settleAll]);
+  }, [leaveOut, save, settleAll]);
 
   const stopHere = useCallback(async () => {
     await alone(settleAll);
@@ -506,7 +544,7 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
 
   const start = useCallback(
     (kind: Kind, going: Goes[]) => {
-      setManyPosts({ kind, going, finished: [], stopped: '' });
+      setManyPosts({ kind, going, finished: [], stopped: '', gone: 0 });
       return run();
     },
     [run]
@@ -519,26 +557,44 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
     if (error) return error;
     const { orgId, rows } = useManyPostsStore.getState();
     if (rows.some((r) => r.doubt.length)) return NOT_ALL_GONE;
-    const posts = rows.flatMap((r) => r.went.flatMap((w) => w.posts));
-    const gone = new Set<string>();
-    for (let at = 0; at < posts.length; at += UNDO_AT_ONCE) {
-      const answer = await ask<{ gone: string[]; left: string[] }>('/undo', { posts: posts.slice(at, at + UNDO_AT_ONCE) });
-      if ('error' in answer) return answer.error;
-      if (answer.data.left.length) return NOT_ALL_GONE;
-      answer.data.gone.forEach((id) => gone.add(id));
+    // the posts of one row together, as far as one request can hold them
+    const batches: string[][] = [[]];
+    for (const posts of rows.map((r) => r.went.flatMap((w) => w.posts))) {
+      if (batches[0].length + posts.length > UNDO_AT_ONCE) batches.unshift([]);
+      for (let at = 0; at < posts.length; at += UNDO_AT_ONCE) {
+        if (at) batches.unshift([]);
+        batches[0].push(...posts.slice(at, at + UNDO_AT_ONCE));
+      }
     }
-    // another business by now
+    for (const asked of batches.reverse().filter((b) => b.length)) {
+      const answer = await ask<{ gone: string[]; left: string[] }>('/undo', { posts: asked });
+      if ('error' in answer) return answer.error;
+      // another business by now
+      if (useManyPostsStore.getState().orgId !== orgId) return '';
+      const { gone, left } = answer.data;
+      const isGone = (r: Row) => r.went.some((w) => w.posts.some((id) => gone.includes(id)));
+      // off the screen as soon as they are off the calendar: the next few may
+      // not be reached
+      setManyPosts((s) => ({
+        gone: s.gone + s.rows.filter(isGone).length,
+        rows: s.rows.map((r) => {
+          const went = r.went
+            .map((w) => ({ ...w, posts: w.posts.filter((id) => !asked.includes(id) || left.includes(id)) }))
+            .filter((w) => w.posts.length || w.lost);
+          // one that went out isn't for sending again
+          return { ...r, went, dropped: r.dropped || isGone(r), ...(r.went.length && !went.length && asNew()) };
+        }),
+      }));
+      if (left.length) return NOT_ALL_GONE;
+    }
     if (useManyPostsStore.getState().orgId !== orgId) return '';
     const isLost = (r: Row) => r.went.some((w) => w.lost);
-    setManyPosts({
+    setManyPosts((s) => ({
       step: 'undone',
-      gone: rows.filter((r) => r.went.some((w) => w.posts.some((id) => gone.has(id)))).length,
-      lost: rows.filter(isLost).length,
+      lost: s.rows.filter(isLost).length,
       // looked through again, they are new posts. One that is still out there isn't
-      rows: rows
-        .filter((r) => !r.dropped || isLost(r))
-        .map((r) => (isLost(r) ? { ...r, dropped: true } : { ...r, went: [], sent: null, again: false, saveIds: new Map() })),
-    });
+      rows: s.rows.filter((r) => !r.dropped || isLost(r)).map((r) => (isLost(r) ? { ...r, dropped: true } : { ...r, ...asNew() })),
+    }));
     return '';
   }, [ask, settleAll]);
 

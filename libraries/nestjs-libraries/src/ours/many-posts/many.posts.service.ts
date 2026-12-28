@@ -27,6 +27,8 @@ import type {
   ManyPostsTimesDto,
 } from '@gitroom/nestjs-libraries/ours/many-posts/dtos/many.posts.dto';
 import { ManyPostsRepository } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.repository';
+import { cleanUpload } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
+import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { isSandboxEnabled, SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
 
@@ -44,10 +46,16 @@ const LATER_THAT_DAY = { from: 9 * 60, to: 20 * 60, step: 30 };
 
 const NOT_A_KIND = 'Posts can’t carry this kind of picture. Save it as a JPEG or PNG, then add it here.';
 
+// what Facebook takes, the least of the channels
+const MOST_PHOTO_BYTES = 4 * 1024 * 1024;
+
 const STAMP = 'YYYY-MM-DDTHH:mm:00';
 
 const sameWords = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 const wordsOf = (html: string) => sameWords(stripHtmlValidation('normal', html || '', false, true));
+// its letters alone, far quicker to compare than reading a post's HTML
+const lettersOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+const htmlLetters = (html: string) => lettersOf((html || '').replace(/<[^>]*>|&#?\w+;/g, ''));
 // a post's pictures as the calendar keeps them, by their ids in the media library
 const picturesOf = (image: string | null): string[] => (JSON.parse(image || '[]') || []).map((p: { id: string }) => p.id);
 const number = (n: number) => new Intl.NumberFormat('en-GB').format(n);
@@ -75,7 +83,8 @@ export class ManyPostsService {
     private _integrationService: IntegrationService,
     private _postsService: PostsService,
     private _mediaService: MediaService,
-    private _planService: PlanService
+    private _planService: PlanService,
+    private _photoStorage: PhotoStorage
   ) {}
 
   private assertOn() {
@@ -240,7 +249,9 @@ export class ManyPostsService {
     // the last time each channel has these words
     const before = new Map<string, Date>();
     const asked = [...new Set(body.posts.flatMap((p) => p.channels))];
+    const letters = new Set(body.posts.map((p) => lettersOf(p.text)));
     for (const post of await this._repository.wordsSince(orgId, asked, dayjs(now).subtract(REPEAT_DAYS, 'day').toDate(), now)) {
+      if (!letters.has(htmlLetters(post.content))) continue;
       const words = wordsOf(post.content);
       const key = `${post.integrationId} ${words}`;
       if (words && !before.has(key)) before.set(key, post.publishDate);
@@ -301,7 +312,7 @@ export class ManyPostsService {
         await this._mediaService.deleteMedia(orgId, media.id);
         throw new HttpException(NOT_A_KIND, 400);
       }
-      return { id: media.id, path: media.path };
+      return await this.smaller(orgId, { id: media.id, name: media.name, path: media.path });
     } catch (e) {
       if (!(e instanceof HttpException) || e.getStatus() >= 500) {
         this._logger.warn(`A linked picture could not be kept: ${(e as Error)?.message}`);
@@ -314,6 +325,23 @@ export class ManyPostsService {
           : 'We couldn’t get a picture from this link. Check that anyone can open it, or add the picture here.',
         400
       );
+    }
+  }
+
+  // A photo larger than some channels take, as a smaller copy. One that can't
+  // be made smaller stays as it is.
+  private async smaller(orgId: string, { id, name, path }: { id: string; name: string; path: string }) {
+    if (!/\.(jpe?g|png|webp)$/i.test(path)) return { id, path };
+    try {
+      const photo = await this._photoStorage.read(path);
+      if (photo.length <= MOST_PHOTO_BYTES) return { id, path };
+      const { jpeg } = await cleanUpload(photo);
+      const copy = await this._mediaService.saveFile(orgId, name.replace(/\.[^.]*$/, '.jpg'), await this._photoStorage.store(jpeg));
+      await this._mediaService.deleteMedia(orgId, id);
+      return { id: copy.id, path: copy.path };
+    } catch (e) {
+      this._logger.warn(`A linked photo could not be made smaller: ${(e as Error)?.message}`);
+      return { id, path };
     }
   }
 
@@ -336,11 +364,11 @@ export class ManyPostsService {
   // are on their way, and which are still there because something went wrong.
   async undo(orgId: string, ids: string[]) {
     this.assertOn();
-    const posts = new Map((await this._repository.roots(orgId, ids)).map((p) => [p.id, p]));
     const gone: string[] = [];
     const left: string[] = [];
     for (const id of new Set(ids)) {
-      const post = posts.get(id);
+      // just before its turn: the ones before it take a while, and it may go out
+      const post = await this._repository.root(orgId, id);
       if (!post) left.push(id);
       else if (post.deletedAt) continue;
       else if (post.state === 'PUBLISHED') gone.push(id);
@@ -348,6 +376,8 @@ export class ManyPostsService {
         try {
           // nothing was removed: it was saved again meanwhile, in a group of its own
           if (!('id' in (await this._postsService.deletePost(orgId, post.group)))) left.push(id);
+          // it went out in that very moment: the calendar keeps it
+          else if (await this._repository.keepSent(orgId, id, post.group)) gone.push(id);
         } catch (e) {
           // refused while it is being sent (publishing/post.send.ts)
           if (e instanceof HttpException && (e.getResponse() as { postSending?: boolean })?.postSending) {

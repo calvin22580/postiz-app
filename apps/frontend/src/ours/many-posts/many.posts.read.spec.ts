@@ -2,9 +2,12 @@
 // OURS: an owner's list or spreadsheet, read into posts.
 import { File as NodeFile } from 'node:buffer';
 import { deflateRawSync } from 'node:zlib';
+import dayjs from 'dayjs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   isCells,
+  lastOf,
+  mayEndOver,
   ReadList,
   readCells,
   readFile,
@@ -13,6 +16,8 @@ import {
   readSeparated,
   readWhen,
   splitsOf,
+  withoutLast,
+  withoutWhen,
 } from '@gitroom/frontend/ours/many-posts/many.posts.read';
 
 vi.mock('@gitroom/frontend/components/layout/set.timezone', async () => {
@@ -156,6 +161,35 @@ describe('spreadsheets', () => {
   it('knows a heading over nothing but pictures', () => {
     expect(csv('Picture\nvan.jpg\nshop.png').posts.map((p) => [p.text, p.pictures])).toEqual([['', ['van.jpg']], ['', ['shop.png']]]);
   });
+  it('reads a list copied from Word as one, with every line', () => {
+    const word = '1.\tNew van this week.\n2.\tBoiler service £75.\nCall 01273 555123.\n3.\tMeet Sam.';
+    expect(isCells(word)).toBe(false);
+    expect(list(word).map((p) => p.text)).toEqual(['New van this week.', 'Boiler service £75.\nCall 01273 555123.', 'Meet Sam.']);
+    expect(isCells('•\tNew van\n•\tMeet Sam')).toBe(false);
+    expect(isCells('1\tNew van\n2\tMeet Sam')).toBe(true);
+  });
+  it('finds the names of the columns under a title, and says which words it left out', () => {
+    expect(csv('Hove Plumbing January posts,\nPost,Channel\nNew van,Facebook\nMeet Sam,Instagram')).toMatchObject({
+      posts: [{ text: 'New van', channels: 'Facebook' }, { text: 'Meet Sam', channels: 'Instagram' }], said: ['Hove Plumbing January posts'],
+    });
+    expect(csv('Plan for us\n\nPost;Date\nA, b;05/01/2027').posts).toMatchObject([{ text: 'A, b', date: '2027-01-05' }]);
+    expect(csv('Post,Notes\nA,\n,ask Sam for a photo')).toMatchObject({ posts: [{ text: 'A' }], said: ['ask Sam for a photo'] });
+    expect(csv('Post,Date\nA,\n,05/01/2027').said).toBeUndefined();
+  });
+  it('keeps the quotes a customer’s words have, and a day written with an empty time', () => {
+    const jo = '"Great service" - Jo';
+    expect(readCells(`Post\tDate\n${jo}\t05/01/2027\n"Open today\t06/01/2027\n\t07/01/2027\n"Two\nlines, ""quoted"""\t08/01/2027`, false, TODAY).posts.map((p) => [p.text, p.date])).toEqual([
+      [jo, '2027-01-05'], ['"Open today', '2027-01-06'], ['Two\nlines, "quoted"', '2027-01-08'],
+    ]);
+    expect(csv('Post,Time,Date\nA,09:00,2027-01-05 00:00:00\nB,,2027-01-06T00:00:00').posts.map((p) => [p.date, p.time])).toEqual([['2027-01-05', '09:00'], ['2027-01-06', '']]);
+  });
+  it('gives a later time under a date that day, and reads lines inside a cell, or commas', () => {
+    const cells = (text: string) => (expect(isCells(text)).toBe(true), readCells(text, false, TODAY).posts.map((p) => [p.date, p.time, p.unread, p.text]));
+    expect(cells('Date\tTime\tPost\n04/01/2027\t09:00\tA\n\t17:00\tB\n\t09:00\tC')).toEqual([['2027-01-04', '09:00', '', 'A'], ['2027-01-04', '17:00', '', 'B'], ['', '09:00', '09:00', 'C']]);
+    expect(cells('Date\tPost\n04/01/2027\t"Damp:\n\n1. Open a window\n2. Ring us\n3. Wait"\n06/01/2027\tFree survey.').map((p) => [p[0], p[3]])).toEqual([['2027-01-04', 'Damp:\n\n1. Open a window\n2. Ring us\n3. Wait'], ['2027-01-06', 'Free survey.']]);
+    expect(cells('date,time,post\n04/01/2027,09:00,"Hello, 2027"\n06/01/2027,17:00,Quiz')).toEqual([['2027-01-04', '09:00', '', 'Hello, 2027'], ['2027-01-06', '17:00', '', 'Quiz']]);
+    expect(isCells('Eggs, bacon, post\nToast, tea, jam')).toBe(false);
+  });
   it('names a column by its letter when nothing is above it', () => {
     expect(csv('Post,Date,\nHello,05/01/2027,van.jpg,x').unused).toEqual(['C', 'D']);
   });
@@ -276,7 +310,7 @@ describe('pasted lists', () => {
       ['2026-12-28', 'Monday', 'A'], ['2027-01-01', 'Friday', 'B'], ['2027-01-04', 'Monday', 'C\nAnd tea.'],
     ]);
     // opening hours, a day without words, a day inside a post, and one post of them all stay as typed
-    for (const text of ['Monday: closed\nTuesday: 9 to 5', 'Monday: 9am-5pm\nTuesday: open late', 'Monday: 9 till 5\nTuesday: 10am til 4pm', 'Monday: Lunch 12-2, dinner 5-9\nTuesday: Open until 8pm', 'Monday: Soup\nTuesday - pie', 'Monday: Soup\nTuesday 5pm: pie']) {
+    for (const text of ['Monday: closed\nTuesday: 9 to 5', 'Monday: 9am-5pm\nTuesday: open late', 'Monday: 9 till 5\nTuesday: 10am til 4pm', 'Monday: Lunch 12-2, dinner 5-9\nTuesday: Open until 8pm', 'Monday: Soup\nTuesday - pie']) {
       expect(read(text).map((p) => [p[1], p[2]])).toEqual(text.split('\n').map((l) => [undefined, l]));
     }
     for (const inside of ['Tuesday: Pie', 'Tuesday - Pie', 'Sat & Sun: Roast']) expect(read(`Monday: Soup\n${inside}\n\nWednesday: Cake`).map((p) => p[2])).toEqual([`Monday: Soup\n${inside}`, 'Wednesday: Cake']);
@@ -420,7 +454,7 @@ describe('pasted lists', () => {
     // some with a weekday or in bold
     expect(read('29 December: A\n\nWed 30 December: B\n\n**31 December:** C').map((p) => [p[0], p[2]])).toEqual([['2026-12-29', 'A'], ['2026-12-30', 'B'], ['2026-12-31', 'C']]);
     // a time may be all there is to say
-    expect(read('31 December: 5pm\n1 January: Closed.')).toEqual([['', '31 December: 5pm', '31 December: 5pm'], ['2027-01-01', '', 'Closed.']]);
+    expect(read('31 December: 5pm\n1 January: Closed.')).toEqual([['', '31 December: 5pm', '31 December: 5pm'], ['2027-01-01', '', '1 January: Closed.']]);
     expect(read('Week 1: 29 December: A\nWeek 2: 5 January: B').map((p) => [p[0], p[2]])).toEqual([['2026-12-29', 'A'], ['2027-01-05', 'B']]);
     expect(read('Week 1: 29 December\nA\n\nWeek 2: 5 January\nB')).toEqual([['', '29 December', 'A'], ['', '5 January', 'B']]);
   });
@@ -497,16 +531,143 @@ describe('pasted lists', () => {
     expect(list(wrong)[0]).toMatchObject({ date: '', unread: 'Monday, 5 January', text: 'A' });
   });
   it('tells an assistant’s last words from a post’s own', () => {
-    const said = (last: string) =>
-      readPieces(`Here are 2 posts for your salon:\n\n**1. New Year**\nNew hair.\n\n**2. Colour**\nCall 01273.\n\n${last}`, 'numbers', false, TODAY).said!.includes(last);
+    const read = (last: string) => readPieces(`Here are 2 posts for your salon:\n\n**1. New Year**\nNew hair.\n\n**2. Colour**\nCall 01273.\n\n${last}`, 'numbers', false, TODAY);
+    const said = (last: string) => read(last).said!.includes(last);
     for (const last of [
-      'Want me to turn these into a posting schedule?', 'If you tell me your opening hours, I can tailor these further.', 'Would you like some for Valentine’s Day too?',
-      'You can post these on Monday and Friday.', 'If you’d like, I can make these funnier.', 'Let me know if you want more like these.',
+      'Want me to turn these into a posting schedule?', 'If you tell me your opening hours, I can tailor these further.', 'You can post these on Monday and Friday.', 'If you’d like, I can make these funnier.',
     ]) expect(said(last), last).toBe(true);
+    // those that could be either are asked about, and stay until the owner says
+    for (const last of [
+      'Would you like some for Valentine’s Day too?', 'Let me know if you want more like these.', 'Want me to do February as well?', 'Need anything else?', 'Hope that helps! 😊', 'Remember to add your booking link.',
+      'Let me know in the comments what you’d do different!', 'Good luck to everyone running the Brighton Marathon!', 'If you want a new bathroom, I can send you some different ideas.',
+    ]) expect(read(last).posts.map((p) => [p.text, p.ask]), last).toEqual([['New hair.', undefined], [`Call 01273.\n\n${last}`, 'ending']]);
     for (const last of [
       'Would you like a free quote? Ring Sam.', 'If you need a plumber, I can be there in an hour.', 'Happy to help with any job.', 'Just tell me what you need and I’ll do the rest.',
       'Want me to take a look at your boiler? Ring now.', 'Feel free to share this post!', 'You can use the car park behind us.',
     ]) expect(said(last), last).toBe(false);
+  });
+  it('asks about nothing that ends as the other posts do, or that only the business would say', () => {
+    const asks = (text: string) => list(text).map((p) => p.ask);
+    expect(asks('**Post 1**\nNew van.\n\nCome and see it.\n\n**Post 2**\nMeet Sam.\n\nPop in and say hello.')).toEqual([undefined, undefined]);
+    for (const own of ['Call us on 01273 555123.', '#plumber #hove', 'From £40 a day.', 'Book at hoveplumbing.co.uk']) expect(asks(`**Post 1**\nNew van.\n\n**Post 2**\nMeet Sam.\n\n${own}`)).toEqual([undefined, undefined]);
+    expect(asks('1. New van.\n2. Meet Sam.\n\nPop in and say hello.')).toEqual([undefined, undefined]);
+    // the end of a post stays when a tip comes before it
+    const tip = 'Dripping tap?\n\nTip: replace the washer before you comment.\n\nCall us on 01273 555123.\n\n#plumber #hove';
+    expect(list(`**Post 1**\nNew van.\n\n**Post 2**\n${tip}`)[1]).toMatchObject({ text: tip });
+    expect([lastOf(`A\n\n${tip}`), withoutLast('A\n\nB\nC\n\nD'), mayEndOver('A'), mayEndOver('A\n\nB')]).toEqual(['#plumber #hove', 'A\n\nB\nC', false, true]);
+  });
+  it('asks whether an opening or closing line among plain posts is a post', () => {
+    const read = (text: string) => list(text).map((p) => [p.text, p.ask]);
+    for (const opens of ['Of course, here you go:', 'Certainly! Below are three short posts you can use this week.', 'Here’s your January plan:', '3 Facebook posts for a Hove plumber:']) {
+      expect(read(`${opens}\n\nNew van.\n\nMeet Sam.`)).toEqual([[opens, 'post'], ['New van.', undefined], ['Meet Sam.', undefined]]);
+      expect(read(`${opens}\n\n1. New van.\n\n2. Meet Sam.`)).toEqual([[opens, 'post'], ['New van.', undefined], ['Meet Sam.', undefined]]);
+    }
+    expect(read('New van.\n\nMeet Sam.\n\nWant me to do February as well?')[2]).toEqual(['Want me to do February as well?', 'post']);
+    expect(read('Of course we’re open on Boxing Day!\n\nMeet Sam.')).toEqual([['Of course we’re open on Boxing Day!', undefined], ['Meet Sam.', undefined]]);
+  });
+  it('reads a day without its year or month, and never puts a day it can’t read on another', () => {
+    const read = (text: string) => list(text).map((p) => [p.date, p.unread, p.aside || '', p.text]);
+    expect(read('**Monday 04/01 – Coffee**\nTwo for one.\n\n**Wednesday 06/01 – Soup**\nTomato.')).toEqual([['2027-01-04', '', 'Coffee', 'Two for one.'], ['2027-01-06', '', 'Soup', 'Tomato.']]);
+    expect(read('05/01: Scones are back.\n07/01: Soup today.')).toEqual([['2027-01-05', '', '05/01', 'Scones are back.'], ['2027-01-07', '', '07/01', 'Soup today.']]);
+    expect(read('Monday 4th\nScones\n\nWednesday 6th\nSoup\n\nMonday 1st\nPie')).toEqual([['2027-01-04', '', '', 'Scones'], ['2027-01-06', '', '', 'Soup'], ['2027-02-01', '', '', 'Pie']]);
+    // the 5th is a Tuesday, and there is no 32nd, 31 June or, in 2027, 29 February
+    for (const day of ['Monday 5th', 'Monday 32/01', '31 June', '29 February']) expect(read(`4 January\nScones\n\n${day}\nSoup\n\n6 January\nPie`)[1]).toEqual(['', day, '', 'Soup']);
+    // the day is clear, and the time is for the owner
+    expect(read('**Monday Morning**\nTwo for one.\n\n**Monday Evening**\nQuiz.\n\n**Thursday Morning**\nCake.')).toEqual([
+      ['2026-12-28', 'Monday Morning', '', 'Two for one.'], ['2026-12-28', 'Monday Evening', '', 'Quiz.'], ['2026-12-31', 'Thursday Morning', '', 'Cake.'],
+    ]);
+    expect(read('**Monday Motivation**\nA\n\n**Friday Feeling**\nB')).toEqual([['2026-12-28', '', 'Motivation', 'A'], ['2027-01-01', '', 'Feeling', 'B']]);
+    expect(read('Monday 4 January\n5:30pm\nScones.\n\nWednesday 6 January\n5:30pm\nSoup.').map((p) => p[3])).toEqual(['Scones.', 'Soup.']);
+    expect(list('Monday\n5:30pm\nScones.\n\nWednesday (9am)\nSoup.').map((p) => [p.date, p.time, p.text])).toEqual([['2026-12-28', '17:30', 'Scones.'], ['2026-12-30', '09:00', 'Soup.']]);
+    // American, as only one of them can be
+    expect(list('01/04: A\n01/25: B').map((p) => p.date)).toEqual(['2027-01-04', '2027-01-25']);
+  });
+  it('leaves alone what only looks like a date', () => {
+    for (const texts of [['24/7: call us any time', '24/7 emergency plumber'], ['5/5 – Great service. Jo', '5/5 – Lovely job. Al'], ['1/2 price pizza: tonight', '3/4 of you said yes'], ['5/5\nGreat service', '10/10\nLovely job']]) {
+      expect(list(texts.join('\n\n')).map((p) => [p.date, p.unread, p.text])).toEqual(texts.map((t) => ['', '', t]));
+    }
+    // among days, it may be one
+    expect(list('4/5: Scones\n6/5: Soup').map((p) => [p.date, p.unread, p.meant || '', p.text])).toEqual([['', '4/5', '2027-05-04', '4/5: Scones'], ['2027-05-06', '', '', 'Soup']]);
+  });
+  it('asks whether the day and time a post starts with is when it goes', () => {
+    expect(list('Monday 9am: Soup is on\nTuesday 5pm: Buns are out').map((p) => [p.date, p.time, p.ask, p.says, p.text])).toEqual([
+      ['2026-12-28', '09:00', 'when', 'Monday 9am', 'Monday 9am: Soup is on'], ['2026-12-29', '17:00', 'when', 'Tuesday 5pm', 'Tuesday 5pm: Buns are out'],
+    ]);
+    expect(list('Monday 9am: open\nTuesday 10am: closed').map((p) => p.ask)).toEqual([undefined, undefined]);
+    expect([withoutWhen('Monday 9am: Soup is on', 'Monday 9am'), withoutWhen('Monday (9am) - Soup', 'Monday (9am)')]).toEqual(['Soup is on', 'Soup']);
+  });
+  it('asks, or waits, where only some posts start with a day', () => {
+    const read = (text: string) => list(text).map((p) => [p.date, p.time, p.ask || p.unread, p.text]);
+    expect(read('Monday 9am - Soup is on\n\nWe love Hove\n\nNew mugs')).toEqual([['2026-12-28', '09:00', 'when', 'Monday 9am - Soup is on'], ['', '', '', 'We love Hove'], ['', '', '', 'New mugs']]);
+    expect(read('We love Hove\n\nNext Monday\nSoup').map((p) => [p[2], p[3]])).toEqual([['', 'We love Hove'], ['Next Monday', 'Soup']]);
+    expect(read('2027-01-04 09:00 Scones\n2027-01-06 17:00 Soup').map((p) => p[2])).toEqual(['when', 'when']);
+    expect(read('1 January: closed\n2 January: Soup is back')).toEqual([['2027-01-01', '', '', '1 January: closed'], ['2027-01-02', '', '', 'Soup is back']]);
+  });
+  it('makes a post wait for any day or time it can’t read, and gives it back whole', () => {
+    const between = (when: string) => {
+      const read = list(`04/01/2027 9am\nBikes serviced.\n\n${when}\nHelmets half price.\n\n09/01/2027 5pm\nLocks are in.`);
+      expect(read.map((p) => p.text), when).toEqual(['Bikes serviced.', 'Helmets half price.', 'Locks are in.']);
+      return [read[1].date, read[1].time, read[1].unread];
+    };
+    for (const when of [
+      '08/01/27, 9ish', 'Mon 11th Jan, first thing', 'Monday 4 January 9 o\'clock', 'Monday 4 January, 9am - 10am', 'Tuesday 5 January 9-10am', 'Monday 4 January midnight', 'Monday 4 January 2pm onwards',
+      'Tomorrow 9am', 'Next Monday 9am', '30/02/2027', 'Dydd Llun 4 Ionawr 2027, 9am', 'Janurary 6 2027 9am', 'Mon 4th Jan (am)', '4 January, evening', 'Monday 4 January: time TBC', 'Friday, 8 January – 6:00–7:00 PM',
+    ]) expect(between(when), when).toEqual(['', '', when]);
+    for (const when of ['Tuesday 5 January @ 9am', '9am Tuesday 5 January', '*Tuesday 5 January, 9am*', '1️⃣ Tuesday 5 January, 9am', '05/01/2027 0900', 'Tuesday 5 January 09.00hrs', '☐ Tuesday 5 January at 9am', 'Tuedsay 5 January 9am']) {
+      expect(between(when), when).toEqual(['2027-01-05', '09:00', '']);
+    }
+  });
+  it('asks about a day under or after the words, and takes it out when it is when the post goes', () => {
+    for (const [says, text] of [['Mon 4 Jan, 9am', 'New stock. (Mon 4 Jan, 9am)'], ['Mon 4 Jan, 9am', 'New stock.\nMon 4 Jan, 9am'], ['4/1 9am', '4/1 9am New stock.']]) {
+      expect(list(`${text}\n\nWe love Hove`)[0]).toMatchObject({ text, says, ask: 'when', date: '2027-01-04', time: '09:00' });
+      expect(withoutWhen(text, says)).toBe('New stock.');
+    }
+    // when something is on, or open, is the post's own
+    for (const own of ['Quiz night!\nFriday 8 January, 7pm\nThe Crown', 'New year hours:\n31 December: 10am-2pm\n1 January: closed', 'We’re back on Monday 4 January at 9am.', 'Tomorrow we open at 9am']) {
+      expect(list(`${own}\n\nWe love Hove`)[0]).toMatchObject({ text: own, date: '', unread: '' });
+    }
+  });
+  it('reads dots, "Weds" and weeks of one-line posts, and never joins one to another', () => {
+    const read = (text: string) => list(text).map((p) => [p.date, p.ask || p.unread, p.text]);
+    expect(readCells('Date\tPost\n04.01.27\tA\n12.01.27\tB', false, TODAY).posts.map((p) => [p.date, p.time])).toEqual([['2027-01-04', ''], ['2027-01-12', '']]);
+    expect(read('Mon 4 Jan: A\nWeds 6 Jan: B\n8 Jan - TBC')).toEqual([['2027-01-04', '', 'A'], ['2027-01-06', '', 'B'], ['', '8 Jan - TBC', '8 Jan - TBC']]);
+    const weeks = [['2027-01-04', '', 'A'], ['2027-01-06', '', 'B'], ['2027-01-11', '', 'C'], ['2027-01-13', '', 'D']];
+    for (const gap of ['\n', '\n\n']) expect(read(`W/C 4 January${gap}Monday: A\nWednesday: B\n\nW/C 11 January${gap}Monday: C\nWednesday: D`)).toEqual(weeks);
+    expect(read('Monday: A\nThursday: B\n\nMonday: C\nThursday: D').map((p) => p[0])).toEqual(['2027-01-04', '2027-01-07', '2027-01-11', '2027-01-14'].map((d) => dayjs(d).subtract(7, 'day').format('YYYY-MM-DD')));
+  });
+  it('asks where the days are there but not how a list has them', () => {
+    const read = (text: string) => list(text).map((p) => [p.date, p.time, p.ask || p.unread]);
+    expect(read('Monday 4 January\n9am: Open for new patients\n5pm: Late slots\n\nTuesday 5 January\nPie')).toEqual([['2027-01-04', '', '9am'], ['2027-01-05', '', '']]);
+    expect(read('4 Jan Open for new patients\n11 Jan Teeth whitening')).toEqual([['2027-01-04', '', 'when'], ['2027-01-11', '', 'when']]);
+    expect(list('Hi Sam\n\nMonday: Pie\n\nTuesday: Soup').map((p) => [p.date, p.ask || p.unread, p.meant])).toEqual([['', 'post', undefined], ['', 'Monday', '2026-12-28'], ['', 'Tuesday', '2026-12-29']]);
+    expect(read('Hi Sam\n\nMonday: closed\n\nTuesday: 9 to 5').map((p) => p[2]).slice(1)).toEqual(['', '']);
+    expect(read('1/2 Open again\n3/2 Winter sale').map((p) => p[0])).toEqual(['2027-02-01', '2027-02-03']);
+    expect(read('4 January, 9am, Back open\n\n6 January, 5pm, Late night')).toEqual([['2027-01-04', '09:00', 'when'], ['2027-01-06', '17:00', 'when']]);
+    expect(read('Hi Sam\n\nMon 4 Jan - One\nMon 11 Jan - Two\n\nKind regards\nPriya').map((p) => p[2])).toEqual(['post', 'post', 'post']);
+  });
+  it('asks about a message around the posts, or a note between them', () => {
+    const asks = (text: string) => list(text).map((p) => p.ask);
+    const [hello, sorry] = ['Hi Karen, here’s the posts for next week x', 'Sorry it’s late, been manic. Can you check the prices? Thanks hun x'];
+    const days = 'Monday 4th Jan 9am\nLessons start again.\n\nThursday 7th Jan 5pm\nThree spaces left.';
+    expect(asks(`${hello}\n\n${days}\n\n${sorry}`)).toEqual(['post', undefined, undefined, 'post']);
+    expect(asks(`${days}\n\n${sorry}`)).toEqual([undefined, 'ending']);
+    for (const note of ['January posts', 'From: Jo\nSubject: posts', 'Sent from my iPhone', 'NB don’t mention Leeds', '[28/12/2026, 08:16:10] Jo: not the first one']) expect(asks(`New mugs.\n\n${note}\n\nMeet Sam.`)[1], note).toBe('post');
+  });
+  it('keeps one post with its day on top whole, and finds the days in an assistant’s weeks', () => {
+    expect(list('Monday 4 January 2027 at 9am\n\nWe’re back.\n\nRing us.')).toMatchObject([{ date: '2027-01-04', time: '09:00', text: 'We’re back.\n\nRing us.' }]);
+    const weeks = '## Week 1: 4–10 January\n\n- **Mon 4 Jan, 9am** – Mugs\n- **Wed 6 Jan, 9am** – Sam\n\n## Week 2: 11–17 January\n\n- **Mon 11 Jan, 9am** – Cake';
+    expect(list(weeks).map((p) => [p.date, p.text])).toEqual([['2027-01-04', 'Mugs'], ['2027-01-06', 'Sam'], ['2027-01-11', 'Cake']]);
+    expect(list('Week 1\nMon: Soup\nThu: Pie\n\nWeek 2\nMon: Cake').map((p) => [p.date, p.text])).toEqual([['2026-12-28', 'Soup'], ['2026-12-31', 'Pie'], ['2027-01-04', 'Cake']]);
+    expect(list('Date: 04/01/2027\nTime: 09:00\nPost: Boilers.\n\nDate: 06/01/2027\nTime: 17:00\nPost: Taps.').map((p) => [p.date, p.time, p.text])).toEqual([['2027-01-04', '09:00', 'Boilers.'], ['2027-01-06', '17:00', 'Taps.']]);
+    expect(list('**1. The Clear-Out** (Monday 4 January, 9am)\nAll must go.\n\n**2. Frames** (Wednesday 6 January, 9am)\n📸 Photo of the shop\nCome in.\n**#️⃣ Hashtags:** #hove')).toMatchObject([
+      { date: '2027-01-04', time: '09:00', aside: 'The Clear-Out', text: 'All must go.' }, { date: '2027-01-06', time: '09:00', aside: 'Photo of the shop. Frames', text: 'Come in.\n#hove' },
+    ]);
+  });
+  it('sends one post a week where each has a week of its own', () => {
+    const weeks = ['2026-12-28', '2027-01-04', '2027-01-11'];
+    expect(list('Here are 3 weeks of posts for your café:\n\n**Week 1: New Year**\nA\n\n**Week 2: Coffee**\nB\n\n**Week 3: Cake**\nC').map((p) => p.date)).toEqual(weeks);
+    expect(csv('Week,Post\n1,A\n2,B\n3,C')).toMatchObject({ posts: weeks.map((date) => ({ date })), unused: [] });
+    expect(csv('Week,Post\n1,A\n1,B\n2,C').posts.map((p) => p.date)).toEqual(['', '', '']);
   });
   it('is quick with a very long paste', () => {
     const started = Date.now();
@@ -531,6 +692,11 @@ describe('pasted lists', () => {
       posts: [{ date: '2026-12-28', channels: 'Facebook', text: 'New van' }, { date: '2026-12-29', channels: 'Instagram', text: 'Soup\ntoday' }],
       unused: ['Image idea'],
     });
+  });
+  it('keeps a list inside “Post 2” in it, and a line of hashtags with its post', () => {
+    const signs = '3 signs your boiler needs a service:\n\n1. It bangs\n2. It smells\n3. It is cold\n\nCall us today.';
+    expect(list(`**Post 1**\nNew van.\n\n**Post 2**\n${signs}\n\n**Post 3**\nMeet Sam.`).map((p) => p.text)).toEqual(['New van.', signs, 'Meet Sam.']);
+    expect(list('New van.\n\n#plumber #hove\n\nMeet Sam.\n\n#team').map((p) => p.text)).toEqual(['New van.\n\n#plumber #hove', 'Meet Sam.\n\n#team']);
   });
   it('doesn’t take a list inside a post for the posts', () => {
     expect(list('Three tips:\n1. Bleed it\n2. Check it\n\nCall us today').map((p) => p.text)).toEqual(['Three tips:\n1. Bleed it\n2. Check it', 'Call us today']);

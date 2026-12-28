@@ -180,6 +180,52 @@ test.describe('switched on', () => {
     expect(posts.map((p) => p.content).join()).not.toMatch(/Monday|Meet the team|Image idea|Here’s/);
   });
 
+  test('what only the owner can say waits for them: a day and time, and an assistant’s last words', async ({ page }) => {
+    const { overview } = await signUpWithSandbox(page);
+    await page.goto('/many-posts');
+    await page.getByTestId('many-posts-paste').fill('Monday 7pm: Quiz night\n\nWednesday 9am: Soup is on');
+    await page.getByTestId('many-posts-look').click();
+    const list = page.getByTestId('many-posts-list').locator('> li');
+    await expect(list.nth(0)).toContainText('It starts with “Monday 7pm”. Is that when it goes out?');
+    await list.nth(0).getByTestId('many-posts-not-when').click();
+    await expect(list.nth(0)).toContainText('Quiz night');
+    await page.getByTestId('many-posts-back').click();
+    await page.getByTestId('many-posts-look').click();
+    await page.getByTestId('many-posts-all-when').click();
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('2 posts are scheduled');
+    const posts = await saved(overview.organizationId);
+    expect(posts.map((p) => p.content.replace(/<[^>]+>/g, '')).sort()).toEqual(['Quiz night', 'Soup is on']);
+    expect(posts.map((p) => new Date(`${p.date.slice(0, 10)}T12:00Z`).getUTCDay()).sort()).toEqual([1, 3]);
+
+    await page.goto('/many-posts');
+    await page.getByTestId('many-posts-paste').fill('Here are 2 posts for your café:\n\n**Post 1**\nNew mugs are in.\n\n**Post 2**\nMeet Sam.\n\nLet me know if you’d like more like these!');
+    await page.getByTestId('many-posts-look').click();
+    await expect(list.nth(1)).toContainText('Is “Let me know if you’d like more like these!” part of this post?');
+    await list.nth(1).getByTestId('many-posts-leave-out').click();
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('2 posts are scheduled');
+    expect((await saved(overview.organizationId)).map((p) => p.content).join()).not.toContain('Let me know');
+  });
+
+  test('signed out while the list goes out, the owner keeps it and carries on', async ({ page, context }) => {
+    const { overview } = await signUpWithSandbox(page);
+    await paste(page, ['Our new van is on the road.', 'Bleed the radiators first.', 'Meet Sam.']);
+    const cookies = await context.cookies();
+    let sent = 0;
+    await page.route(/\/posts$/, async (route) => {
+      if (route.request().method() === 'POST' && ++sent === 2) await context.clearCookies({ name: 'auth' });
+      return sent === 2 ? route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }) : route.continue();
+    });
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-stopped')).toContainText('You’ve been signed out.');
+    expect(await saved(overview.organizationId)).toHaveLength(1);
+    await context.addCookies(cookies);
+    await page.getByRole('button', { name: 'Carry on' }).click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('3 posts are scheduled');
+    expect(await saved(overview.organizationId)).toHaveLength(3);
+  });
+
   test('on a phone, a lost answer never makes a second post', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     const page = await context.newPage();
