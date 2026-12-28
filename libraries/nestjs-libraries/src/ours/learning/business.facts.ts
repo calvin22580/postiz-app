@@ -119,7 +119,7 @@ const NEWS_DAYS = 60;
 // year out, it is the one nearest to when the page was written or read. The
 // day something starts ("from 5 January") isn't its last.
 const YEAR = '(?:,?\\s+(\\d{4}))?\\b';
-const STARTS = /\b(?:from|since|starting)\s+(?:on\s+)?(?:the\s+)?(?:[a-z]+day,?\s+)?(?:the\s+)?$/i;
+const STARTS = /\b(?:from|since|starting|as of)\s+(?:on\s+)?(?:the\s+)?(?:[a-z]+day,?\s+)?(?:the\s+)?$/i;
 // Nor is the day a shop shuts: "we close at 5pm on 23 December"
 const SHUTS = /\b(?:clos(?:e|es|ing)|we shut|shuts|shutting|last (?:orders?|day))\b(?:(?!\b(?:back|(?:re-?)?open\w*|return\w*|until|till?|to)\b)(?:[^.]|\.(?=\d)))*$/i;
 const DAY_AND_MONTH = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}${YEAR}|\\b${MONTH}\\s+(\\d{1,2})(?:st|nd|rd|th)?${YEAR}`, 'gi');
@@ -264,34 +264,39 @@ const notInQuote = (value: string, quote: string) => [
   ...(inOtherMonth(value, quote) ? ['month'] : []),
 ];
 
-// Why someone is away is for them to tell, not for a post. That the business
-// is shut is said without it: "My husband is ill, so we are closed until May".
-// A vet's surgery or a baby class can be shut too.
+// Why someone is away is for them to tell, not for a post. The list can't be
+// complete, so the words from "because" on are left out as well. A vet's
+// surgery or a baby class can be shut too.
 const ABOUT_SOMEONE = new RegExp(
-  '\\b(?:he|she|him|(?:my|our|his|her|their) (?:husband|wife|mum|dad|mother|father|son|daughter)|my (?:partner|baby)|new baby' +
+  '\\b(?:he|she|him|her|his|(?:my|our|their) (?:husband|wife|mum|dad|mother|father|son|daughter|(?:grand)?parents?|gran[a-z]*|nan(?:a|ny)?)|my (?:partner|baby)|new baby' +
     '|(?:in|to|from) hospital|(?:has|had|have|having|for|after|needs) (?:an? )?(?:[a-z]+ )?(?:operation|surgery)|(?:a|the|family) funeral(?! (?:home|director))' +
+    '|(?:family|personal|health|medical) (?:reasons|matters?|emergency)|passed away|cancer|chemo[a-z]*|stroke|heart attack|broken (?:arm|ankle|foot|hand|hip|leg|wrist)' +
     '|ill|illness|unwell|sick|sickness|injured|bereave[a-z]+|died|death|pregnant|(?:mat|pat)ernity leave)\\b',
   'i'
 );
-const REASON = /[,;]\s*(?:so\s+)?|\s+(?:so|because|due to|owing to|as|while|since|following)\s+/i;
-const SAYS_SHUT = /\b(?:clos(?:ed?|ing)|shut|booked|not (?:open|taking))\b/i;
-const withoutReason = (sentence: string) =>
-  ABOUT_SOMEONE.test(sentence) ? sentence.split(REASON).filter((s) => SAYS_SHUT.test(s) && !ABOUT_SOMEONE.test(s)) : sentence;
+const WHY =
+  /[\s,;:(–-]+(?:(?<!\b(?:well|soon) )as(?! (?:of|from|usual|normal|well|soon)\b)|because|(?<!\ba )whil(?:e|st)|due to|owing to|(?:after|during|following|for) (?:an?|losing|my|our|his|her|their) (?!(?:[a-z']+ ){0,2}(?:break|days?|fortnight|holidays?|months?|time|weeks?|while)\b))\b.*$/i;
+const SAYS_SHUT = /\b(?:clos(?:ed?|es|ing)|shut|booked|last orders|not (?:open|taking|accepting)|no (?:[a-z]+ )?(?:orders|bookings|appointments))\b/i;
 
-// The sentences of a quote that fit in a fact, without who to ring or email
-const ownWords = (quote: string) =>
-  quote
-    .split(/(?<=[.!?])\s+/)
-    .flatMap(withoutReason)
-    .filter((s) => !hasContact(s))
-    .reduce((all, s) => (all.length + s.length < MAX_FACT_LENGTH ? `${all} ${s}`.trim() : all), '');
-
-// "Closed all January 2027", when the page doesn't say the year: that it is
-// shut is too much to lose over that. Without the year, or else in the page's
-// own words, it may still stand.
+// "Closed all January 2027" or "Closed from 20 December until 5 January", when
+// the page doesn't say the year or the first day: that it is shut is too much
+// to lose over that. Without those it may still stand. Otherwise only that it
+// is shut is said, never the page's own words, because they can say why. The
+// owner sees those next to it, and can put it better.
 const YEAR_AFTER_MONTH = new RegExp(`(\\b${MONTH}),?\\s20\\d\\d\\b`, 'gi');
-const closedWords = (said: string, quote: string) =>
-  [said, said.replace(YEAR_AFTER_MONTH, '$1')].find((words) => !notInQuote(words, quote).length) ?? ownWords(quote);
+const FIRST_DAY = new RegExp(`\\bfrom (?:\\d{1,2}(?:st|nd|rd|th)? ${MONTH}|${MONTH} \\d{1,2}(?:st|nd|rd|th)?),?(?: 20\\d\\d)? (?:until|till|to)\\b`, 'i');
+const SHUT_FOR_NOW = 'Closed or booked up for now';
+const closedWords = (said: string, quote: string) => {
+  if ([said, quote].some((words) => words.length > MAX_QUOTE)) return said;
+  const [words] = said.split(WHY);
+  if (words !== said && !SAYS_SHUT.test(words)) return SHUT_FOR_NOW;
+  const noYear = words.replace(YEAR_AFTER_MONTH, '$1');
+  return (
+    [words, noYear, noYear.replace(FIRST_DAY, 'until')].find(
+      (w) => w.length >= MIN_FACT_LENGTH && !ABOUT_SOMEONE.test(w) && !TITLED_NAME.test(w) && !hasContact(w) && !notInQuote(w, quote).length
+    ) ?? SHUT_FOR_NOW
+  );
+};
 
 // Why a fact can't be suggested, or nothing when it can.
 const problemWith = (raw: RawFact, page: SitePage | undefined, now: Date) => {
@@ -347,8 +352,14 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
     const page = byUrl.get(String(f?.url || ''));
     const told = lastDay(f?.until, now);
     const [said, quote] = [f?.value, f?.quote].map((words) => String(words || '').replace(/\s+/g, ' ').trim());
-    const value = f?.category === 'closed' ? closedWords(said, quote) : said;
-    const raw = { ...f, value, until: told || endsBy(f?.category, value, page, now) };
+    const closed = f?.category === 'closed';
+    const value = closed ? closedWords(said, quote) : said;
+    // those words name no day, but the page may
+    const onPage = value === SHUT_FOR_NOW ? endsBy('closed', quote, page, now) : undefined;
+    const until = told || (onPage && onPage >= today(now) ? onPage : endsBy(f?.category, value, page, now));
+    // whoever it is about, that the business is shut still counts
+    const aboutPerson = closed ? (f.aboutPerson || TITLED_NAME.test(said)) && !SAYS_SHUT.test(quote) : f?.aboutPerson;
+    const raw = { ...f, value, until, aboutPerson };
     const reason = problemWith(raw, page, now);
     const category = raw.category as FactCategory;
     if (reason) {
@@ -438,10 +449,19 @@ export const atOtherPrice = (a: ReturnType<typeof priced>, b: ReturnType<typeof 
   a.beforeVat === b.beforeVat &&
   (atAnotherPrice(a.whole, b.whole) || a.parts.some((p) => atAnotherPrice(p, b.whole)) || b.parts.some((p) => atAnotherPrice(p, a.whole)));
 
-// Whether a line has a price that these lines didn't have.
-export const hasNewPrice = (line: string, before: string[]) => {
-  const had = before.flatMap(prices);
-  return prices(line).some((p) => !had.includes(p));
+// What a line says a price of that these lines didn't, if anything. That
+// something else had the same price doesn't count.
+export const newlyPriced = (line: string, before: string[]) => {
+  const now = priced(profileLine(line));
+  const had = before.flatMap((b) => {
+    const then = priced(profileLine(b));
+    return then ? [then.whole, ...then.parts] : [];
+  });
+  const isNew = (p: PricedThing) => !had.some((h) => h.thing === p.thing && h.prices === p.prices);
+  const parts = now?.parts.filter((p) => p.prices) || [];
+  // "Cut and blow dry, £25" is no list
+  if (!now || (parts.length === 1 && !isNew(now.whole))) return null;
+  return parts.some(isNew) ? { ...now, parts: parts.filter(isNew) } : null;
 };
 
 export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: LookOver, settled: SettledFact[] = []) => {
