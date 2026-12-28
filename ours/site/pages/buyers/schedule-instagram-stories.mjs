@@ -20,7 +20,7 @@ const SOURCES = {
   metaOneUk: ['Meta One in the UK (Black Fire Marketing, October 2026)', 'https://blackfiremarketing.co.uk/blog/meta-one-business-uk'],
   developers: ['Story rules for scheduling tools (Meta)', 'https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media'],
   linkSticker: ['Links in stories (Instagram)', 'https://about.instagram.com/blog/announcements/expanding-sharing-links-in-stories-to-everyone'],
-  socialPilot: ['What survives scheduling (SocialPilot, December 2026)', 'https://www.socialpilot.co/strategy/schedule-instagram-stories'],
+  socialPilot: ['What survives scheduling (SocialPilot, August 2026)', 'https://www.socialpilot.co/strategy/schedule-instagram-stories'],
   sendible: ['Scheduling stories (Sendible, November 2026)', 'https://www.sendible.com/insights/how-to-schedule-instagram-stories'],
   posteady: ['Scheduling stories (Posteady, December 2026)', 'https://www.posteady.com/blog/can-you-schedule-instagram-stories'],
   buffer: ['Instagram in Buffer', 'https://support.buffer.com/articles/scheduling-instagram-posts-reels-stories-and-notifications-3XA98S9Q5p'],
@@ -37,7 +37,7 @@ export function page(esc, { accountsPath, trialShort }) {
     description: 'Schedule Instagram Stories for free in Meta Business Suite. The steps, how to add a link, and what gets left out: polls, quizzes and music.',
     heroContent: hero(esc, {
       h1Html: 'How to <span class="hl">schedule Instagram Stories</span>',
-      lede: 'Yes, you can schedule them for free, in Meta Business Suite. You can add text and a link there. Polls, quizzes and music have to be added by hand in the Instagram app when you post.',
+      lede: 'Yes, you can schedule them for free, in Meta Business Suite. You can add text there, and there’s a button for a link, though guides disagree on whether the link works once the story goes out. Polls, quizzes and music have to be added by hand in the Instagram app when you post.',
       ctas: `<a class="btn btn-butter" href="#business-suite">Show me the steps</a>
         <a class="btn btn-ghost" href="#link">Add a link</a>`,
       small: `Checked on ${CHECKED}. Meta moves its menus often. We make Kanosena, one of the tools on this page, so weigh our view with that in mind.`,
@@ -54,7 +54,7 @@ export function page(esc, { accountsPath, trialShort }) {
         <p>Start with Meta Business Suite. The Instagram app’s free scheduler covers posts and reels only. It does stories if you pay for one of the bigger Meta One plans, which came out in September 2026.</p>
       </div>
       ${table(esc, 'Ways to schedule an Instagram story', ['Where', 'Cost', 'Account', 'What to know'], [
-        ['Meta Business Suite', 'Free', 'A business or creator account you manage there', 'Works on a computer or in its own app. Takes text, mentions, some stickers and a link'],
+        ['Meta Business Suite', 'Free', 'A business or creator account you manage there', 'Works on a computer or in its own app. Takes text, mentions and some stickers. Test a link first'],
         ['Instagram app', 'From $49.99 a month | UK reports say £33.99 or £41.99', 'One with Meta One Advanced, Expert or Max', 'Up to 30 days ahead. Meta Business Suite schedules them for free'],
         ['A scheduling tool', 'Depends on the tool | Some have a free plan', 'A business or creator account, if you want it to post by itself', 'A picture or a video. Links, polls and music need you to finish the story on your phone'],
       ], ' stacked')}

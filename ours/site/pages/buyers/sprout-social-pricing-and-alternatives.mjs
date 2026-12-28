@@ -126,6 +126,7 @@ export function page(esc, { accountsPath, trialShort, allPlans, tiers }) {
         <li><b>The trial</b><span>Sprout Social’s own trial lasts 30 days and doesn’t ask for payment details to start. If you never add them, it just ends. If you do and then change your mind, deactivate the account on the billing page.</span></li>
         <li><b>VAT and dollars</b><span>The pricing page doesn’t mention VAT, but the terms say tax is on top. Its agreement for UK customers bills in US dollars unless your order says otherwise, so the cost in pounds can move.</span></li>
         <li><b>A sixth account</b><span>Essentials and Standard stop at 5. You can buy more, but we couldn’t find a published price.</span></li>
+        <li><b>Extra reports</b><span>Premium Analytics and Listening cost more on top of Standard and above. The prices aren’t published.</span></li>
       </ul>
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.pricing, SOURCES.trial, SOURCES.terms, SOURCES.ukAgreement, SOURCES.billing])}.</p>
     </div>
@@ -141,8 +142,9 @@ export function page(esc, { accountsPath, trialShort, allPlans, tiers }) {
         <li><b>Paying month by month</b><span>Cancel on the billing page before your next payment date. You keep access until then.</span></li>
         <li><b>Paying for a year at once</b><span>Cancel on the billing page before the renewal date. There’s no refund for the months left if you stop early.</span></li>
         <li><b>A yearly plan paid monthly</b><span>Email them at least 30 days before the year ends. If you leave early, you still owe the remaining months.</span></li>
+        <li><b>Paying by invoice, or on a signed order</b><span>Give written notice at least 30 days before your term ends. Only the account owner can cancel.</span></li>
       </ul>
-      <p class="fine">Scheduled posts won’t go out once the account closes. Sources: ${sourceList(esc, [SOURCES.terms, SOURCES.cancel])}.</p>
+      <p class="fine">Scheduled posts won’t go out once the account closes. Sources: ${sourceList(esc, [SOURCES.terms, SOURCES.ukAgreement, SOURCES.cancel])}.</p>
     </div>
   </section>
 
@@ -156,7 +158,7 @@ export function page(esc, { accountsPath, trialShort, allPlans, tiers }) {
         ['Only scheduling, one person', `Buffer Essentials, ${pounds(bufferSolo)} | For 5 accounts ($${bufferSolo} before VAT). You pay for each account, so fewer cost less`, `${metricool} | For up to 5 brands (${metricoolList}), with one account per network in each. X costs extra`],
         ['Scheduling for a small team', `Buffer Team, ${pounds(bufferTeam)} | For 5 accounts ($${bufferTeam} before VAT) and any number of people, with approvals`, `Sendible Core, ${pounds(sendible, '£')} | For 6 accounts (£${sendible} before VAT) and any number of people. Approvals need the next plan up`],
         ['An inbox for one person', `${metricool} | Comments, messages and reviews (${metricoolList}). Its free plan has the inbox too, without LinkedIn`, `Buffer Essentials, ${pounds(bufferSolo)} | Comments only, for 5 accounts ($${bufferSolo} before VAT)`],
-        ['An inbox for several people', `Sendible Core, ${pounds(sendible, '£')} | For 6 accounts (£${sendible} before VAT). Its pages disagree about Instagram messages, so check those in the trial`, `Agorapulse Standard, ${pounds(agorapulse)} per person | For 10 accounts ($${agorapulse} before VAT). Comments, messages and Google reviews`],
+        ['An inbox for several people', `Sendible Core, ${pounds(sendible, '£')} | For 6 accounts (£${sendible} before VAT). Its help page says the inbox leaves out Google Business Profile, TikTok and X. Its pages disagree about Instagram messages, so check those in the trial`, `Agorapulse Standard, ${pounds(agorapulse)} per person | For 10 accounts ($${agorapulse} before VAT). Comments, messages and Google reviews`],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.buffer, SOURCES.bufferPlans, SOURCES.metricool, SOURCES.metricoolVat, SOURCES.sendible, SOURCES.sendiblePounds, SOURCES.sendibleInbox, SOURCES.agorapulse, SOURCES.agorapulseVat, SOURCES.agorapulseEuros, SOURCES.hmrc])}. Sendible also sells in pounds and adds VAT for UK customers. We could only read its dollar prices, so the pound price is the one Schedchie, another tool, saw there. Agorapulse’s page is in dollars, but a UK reviewer’s account showed euros, so check before you pay. We converted the rest at $${RATES.$} and €${RATES['€']} to the pound. We haven’t tested these tools.</p>
       <p class="fine">If you have three accounts or fewer, start with our guide to <a href="${FREE_PATH}">free schedulers</a>. For Hootsuite and Later too, see <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a>.</p>
@@ -178,7 +180,7 @@ export function page(esc, { accountsPath, trialShort, allPlans, tiers }) {
       <h2>Where Kanosena fits</h2>
       <div class="say">
       <p>Only under scheduling. Kanosena is a paid calendar for posts you write yourself. It has no inbox for comments, messages or reviews, so it can’t replace that part of Sprout Social.</p>
-      <p>${allPlans ? `Our smallest plan covers ${tiers[0][1]} accounts. To add team members you need ${tiers[1][0]} or above, which starts at ${tiers[1][2]} a month for ${tiers[1][1]} accounts. We don’t add VAT.` : 'We don’t add VAT.'} ${esc(trialShort)} On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
+      <p>${allPlans ? `Our smallest plan covers ${tiers[0][1]} accounts. To add team members you need ${tiers[1][0]} or above, which starts at ${tiers[1][2]} a month for ${tiers[1][1]} accounts. We don’t add VAT.` : 'We don’t add VAT.'} ${esc(trialShort)} On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone.</p>
       <p>New accounts can’t connect LinkedIn, Google Business Profile, TikTok, YouTube, Pinterest or Threads, so choose another tool if you need one of those. You can send up to 100 posts a month to X, counting replies, without links for now. Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>
     </div>
@@ -188,7 +190,7 @@ export function page(esc, { accountsPath, trialShort, allPlans, tiers }) {
     ['How much is Sprout Social per month in the UK?', `From about ${pounds(essentials.monthly)} with VAT for one person paying monthly, or ${pounds(essentials.yearly)} a month if you pay for the year. The top published plan, Advanced, is about ${pounds(plans[3].monthly)} per person.`],
     ['Does Sprout Social have a free plan?', 'Its pricing page doesn’t list one. There’s a 30-day free trial.'],
     ['Does Sprout Social charge per user or per account?', 'Per user. The number of accounts depends on the plan: 5 on Essentials and Standard, unlimited on Professional and Advanced.'],
-    ['What is the cheapest alternative to Sprout Social with an inbox?', `Of the tools here, Metricool’s free plan has one for Facebook, Instagram, Google Business Profile, TikTok and YouTube, for one person. For several people, Sendible Core is about ${pounds(sendible, '£')} a month with VAT and doesn’t charge per person.`],
+    ['What is the cheapest alternative to Sprout Social with an inbox?', `Of the tools here, Metricool’s free plan has one for Facebook, Instagram, Google Business Profile, TikTok and YouTube, for one person. For several people, Sendible Core is about ${pounds(sendible, '£')} a month with VAT and doesn’t charge per person. Its inbox doesn’t cover Google Business Profile, TikTok or X.`],
   ])}`,
   };
 }

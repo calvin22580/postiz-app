@@ -112,9 +112,9 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       <ul class="helps">
         <li><b>The trial</b><span>It lasts 14 days, then you’re charged unless you cancel first. During it you can publish 10 to 20 posts a day, depending on the plan, and can’t schedule in bulk.</span></li>
         <li><b>Renewal</b><span>Plans renew on their own. Put the date in your diary, because a yearly plan takes the full year’s payment again.</span></li>
-        <li><b>Cancelling</b><span>Go to Account, Settings, Plan and billing, then Update subscription. Your plan carries on until the end of the time you’ve paid for.</span></li>
+        <li><b>Cancelling</b><span>Go to Account, Plan and billing, then Update subscription. Your plan carries on until the end of the time you’ve paid for.</span></li>
         <li><b>Cancel, don’t delete</b><span>Deleting your account closes it straight away and permanently removes your scheduled posts.</span></li>
-        <li><b>Refunds</b><span>The terms say you aren’t entitled to one if you cancel early. The help pages say Hootsuite will still review a request, so it’s worth asking.</span></li>
+        <li><b>Refunds</b><span>The terms say you aren’t entitled to one if you cancel early, and the help pages call a yearly payment non-refundable. Hootsuite says it will still review a request, but don’t count on it. If you paid in the phone app, ask Apple or Google.</span></li>
         <li><b>Charities</b><span>Registered charities can apply for up to 60% off, on a yearly plan.</span></li>
         <li><b>VAT</b><span>It’s added at the UK rate. If you’re VAT registered, enter your VAT number to have it left off future invoices.</span></li>
       </ul>
@@ -154,7 +154,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       </div>
       <ul class="helps">
         <li><b>Yes, if messages are the problem</b><span>Standard puts messages and comments from several platforms in one inbox. If customers write to you all day, that can earn its price.</span></li>
-        <li><b>Yes, if you track your name</b><span>Standard also watches what people say about your brand and your competitors.</span></li>
+        <li><b>Yes, if you track your name</b><span>Standard also watches what people say about your brand and your competitors. On Standard, a search looks back 7 days.</span></li>
         <li><b>Probably not, if you only schedule</b><span>Essentials has no inbox. Buffer does the scheduling for five accounts for about ${inPounds('$', 30)} a month, paying monthly. See <a href="${BASICS_PATH}buffer-vs-hootsuite/">Buffer or Hootsuite</a>.</span></li>
         <li><b>No, if it’s just Facebook and Instagram</b><span>Meta Business Suite schedules posts to both for free. Here’s <a href="${BASICS_PATH}schedule-facebook-and-instagram-posts/">how to do it</a>.</span></li>
       </ul>
@@ -168,7 +168,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       <div class="say">
       <p>Kanosena is a paid calendar for posts you write yourself. It has no inbox and doesn’t watch for mentions of your business, so choose Hootsuite if you need those. New accounts can’t connect LinkedIn, TikTok, YouTube, Pinterest, Threads or Google Business Profile either. You can send up to 100 posts a month to X, counting replies, without links for now.</p>
       <p>Prices start from ${esc(price)} a month for ${tiers[0][1]} accounts, with no VAT added.${allPlans ? ` Team, at ${esc(tiers[1][2])} a month, covers ${tiers[1][1]} accounts and lets you add team members.` : ''} ${esc(trialShort)}</p>
-      <p>On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> compares them. Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#pricing">see our prices</a>.</p>
+      <p>On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> compares them. Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#pricing">see our prices</a>.</p>
       </div>
     </div>
   </section>

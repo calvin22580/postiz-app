@@ -51,7 +51,7 @@ export function page(esc, { accountsPath, trialShort }) {
     panel: answers(esc, [
       ['Canva Pro', `£${PRO} a month`, `For one person, or £${PRO_YEAR} a year`],
       ['Canva Business', `£${BUSINESS} a month each`, `For one person or a team, or £${BUSINESS_YEAR} a year each`],
-      ['Social accounts', 'Up to 80', 'For each team'],
+      ['Social accounts', 'Up to 80', 'For each person in a team'],
       ['Change a post later', 'Yes', 'Move it, edit it or delete it'],
     ]),
     body: `<section id="price">
@@ -65,7 +65,7 @@ export function page(esc, { accountsPath, trialShort }) {
         ['Pro, for one person', `£${PRO}`, `£${PRO_YEAR}, about £${(PRO_YEAR / 12).toFixed(2)} a month`, 'Yes'],
         ['Business, for one person or a team', `£${BUSINESS} each | £${BUSINESS * 2} for two people, £${BUSINESS * 3} for three`, `£${BUSINESS_YEAR} each, £${BUSINESS_YEAR / 12} a month`, 'Yes'],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.pricing, SOURCES.yearly, SOURCES.planner, SOURCES.tax, SOURCES.business])}. Canva says UK plans are subject to VAT, but its price page doesn’t say whether these prices include it. Check the total before you pay. Canva Teams is closed to new customers. Canva’s nonprofit plan includes scheduling too.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.pricing, SOURCES.yearly, SOURCES.planner, SOURCES.tax, SOURCES.business])}. Canva says UK plans are subject to VAT, but its price page doesn’t say whether these prices include it. Check the total before you pay. Canva Teams is closed to new customers. Canva’s nonprofit plan includes scheduling too, though Canva may limit it to administrators and brand designers.</p>
     </div>
   </section>
 
@@ -73,7 +73,7 @@ export function page(esc, { accountsPath, trialShort }) {
     <div class="wrap">
       <div class="section-head">
         <h2>Where it <span class="hl">can post</span></h2>
-        <p>Canva lists seven networks. A team can connect up to 80 accounts, so you’re unlikely to run out.</p>
+        <p>Canva lists seven networks. Each person can connect up to 80 accounts in a team. Instagram and TikTok aren’t on Canva’s list of networks that take more than one account, so check first if you have two.</p>
       </div>
       ${table(esc, 'Networks Canva’s Content Planner lists', ['Network', 'What you need', 'Limits to know about'], [
         ['Facebook', 'A Page. Personal profiles won’t work', 'Pictures up to 4 MB and video up to 250 MB'],
@@ -82,7 +82,7 @@ export function page(esc, { accountsPath, trialShort }) {
         ['X', 'Your X login', 'Up to 280 characters. Canva says web links can cause errors'],
         ['Pinterest', 'Your Pinterest login', 'One picture for each pin'],
         ['TikTok', 'Your TikTok login', 'Canva says it may need an upright video, and limits the length'],
-        ['YouTube', 'Your YouTube channel', 'Canva’s pages disagree. One lists it for scheduling, and another says videos go out straight away'],
+        ['YouTube', 'Your YouTube channel', 'Canva lists it for scheduling, but also says some apps only publish straight away. Check that Schedule appears for yours'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.planner, SOURCES.facebook, SOURCES.instagram, SOURCES.limits, SOURCES.sharing])}. To see what your own account offers, open a design and choose Share.</p>
     </div>
