@@ -148,6 +148,11 @@ it('says why a drag was refused, in the words the server gives the editor', asyn
   expect(ui.reload).toHaveBeenCalledOnce();
   expect(ui.move).not.toHaveBeenCalled();
 
+  const busy = 'We couldn’t save that. Please try again.';
+  ui.request.mockResolvedValue(new Response(JSON.stringify({ statusCode: 503, message: busy, calendarRefused: true }), { status: 503 }));
+  await ui.drop({ id: 'post' });
+  expect(ui.toast).toHaveBeenLastCalledWith(busy, 'warning');
+
   // any other answer is left as upstream handles it
   ui.toast.mockClear();
   ui.request.mockResolvedValue(new Response(JSON.stringify({ statusCode: 400, message: 'Bad Request' }), { status: 400 }));
