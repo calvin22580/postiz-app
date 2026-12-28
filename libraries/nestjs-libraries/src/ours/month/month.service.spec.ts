@@ -27,7 +27,7 @@ import { ApproveCaptionDto } from '../captions/dtos/caption.dto';
 import { DemoMonthMaker } from './makers/demo.month.maker';
 import { MonthMakerError, MonthMakerInput } from './makers/month.maker';
 import { MonthMediaService, VideoNotReady } from './month.media.service';
-import { Month, MonthIdea, timesFor } from './month.plan';
+import { Month, MonthClash, MonthIdea, timesFor } from './month.plan';
 import { MonthRepository } from './month.repository';
 import { earliestSlot, MONTH_ATTEMPTS, MonthService, nextMonthStart } from './month.service';
 
@@ -83,6 +83,7 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
   const captions = {
     show: vi.fn(async (_org: string, week: any): Promise<any> => ({ captions: [], status: week.status, errorMessage: week.errorMessage, demo: false, minLeadMs: 1 })),
     takeOffCalendar: vi.fn(async (..._: any[]) => true),
+    finishCutOff: vi.fn(async () => undefined),
     getGraphic: vi.fn(async (_org: string, _id: string, _still: boolean) => ({ image: Buffer.from('mp4'), mime: 'video/mp4' })),
   };
   const usages = { logCall: vi.fn(async (..._: any[]) => null), logDataCall: vi.fn(async () => null), spentUsd: vi.fn(async (..._: any[]) => 0) };
@@ -92,7 +93,7 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
   const memory = { learn: vi.fn(async () => null), brief: vi.fn(async () => '') };
   const photos = { forMonth: vi.fn(async (..._: any[]): Promise<any[]> => []) };
   // Business learning: only the profile's facts unless a test adds some
-  const learned = { forPosts: vi.fn(async (_org: string, facts: any[], _goodUntil?: string | null): Promise<any[]> => facts), closuresSince: vi.fn(async (..._: any[]): Promise<{ key: string; text: string; saidAt: Date }[]> => []) };
+  const learned = { forPosts: vi.fn(async (_org: string, facts: any[], _goodUntil?: string | null): Promise<any[]> => facts), closuresSince: vi.fn(async (..._: any[]): Promise<{ key: string; text: string; saidAt: Date }[]> => []), overview: vi.fn(async (_org: string): Promise<{ confirmed: any[] }> => ({ confirmed: [] })) };
   const bell = { inAppNotification: vi.fn(async (..._: any[]) => undefined) };
   const service = new MonthService(
     repo as never, captions as never, { getProfile: async () => ({ profile }) } as never, usages as never, channels as never,
@@ -154,7 +155,29 @@ describe('starting a month', () => {
     vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
     await service.startWriting('org-1', 'org-1');
     expect(learned.forPosts).toHaveBeenCalledWith('org-1', expect.any(Array), '2027-02-07', '2027-01-11');
-    expect(vi.mocked(service.runWriting).mock.calls[0][2]).toBe(facts);
+    expect(vi.mocked(service.runWriting).mock.calls[0][2]).toEqual(facts);
+  });
+
+  it('writes about an event or offer that ends before the month does, up to its last day', async () => {
+    const { service, learned } = makeService();
+    const confirmed = [
+      { id: 'aaaaaaaa-1', trueUntil: '2027-01-20', untilGiven: true }, { id: 'bbbbbbbb-1', trueUntil: '2027-03-01', untilGiven: true },
+      // we only guessed when it ends, so no post may say so
+      { id: 'cccccccc-1', trueUntil: '2027-01-21', untilGiven: false },
+    ];
+    learned.overview.mockResolvedValue({ confirmed });
+    const fact = (id: string) => ({ id: `learned.${id}`, field: 'learned', value: id });
+    learned.forPosts.mockImplementation(async (_org, facts, goodUntil) =>
+      goodUntil === '2027-02-07' ? [...facts, fact('bbbbbbbb')] : [...facts, fact('aaaaaaaa'), fact('bbbbbbbb'), fact('cccccccc')]);
+    vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    await service.startWriting('org-1', 'org-1');
+    const written = () => vi.mocked(service.runWriting).mock.calls.slice(-1)[0][2].filter((f) => f.field === 'learned');
+    expect(written()).toEqual([fact('bbbbbbbb'), { ...fact('aaaaaaaa'), trueUntil: '2027-01-20' }]);
+    expect(learned.forPosts).toHaveBeenLastCalledWith('org-1', [], '2027-01-11', '2027-01-11');
+    // a month never waits for them
+    learned.overview.mockRejectedValue(new Error('database away'));
+    await service.startWriting('org-1', 'org-1');
+    expect(written()).toEqual([fact('bbbbbbbb')]);
   });
 
   it('is for the channels the owner picks, else the ones their last month was for', async () => {
@@ -942,6 +965,26 @@ describe('what the owner tells us since', () => {
     s.repo.cutOff.mockRejectedValueOnce(new Error('database down'));
     await expect(s.service.sweep()).resolves.toBeUndefined();
     expect(s.repo.finishNews).toHaveBeenCalledOnce();
+  });
+
+  it('never takes off again, after a restart, what the owner has put back or moved', async () => {
+    const all = ['i01', 'i02', 'i03'];
+    const cutOff = (clashes: MonthClash[]) => row({ plan: month({ ideas: all.map((id) => idea({ id })) }), newsStartedAt: new Date(NOW.getTime() - 11 * 60 * 1000), news: [news({ clashes })] });
+    const s = makeService([cutOff([clash('i01:facebook', { off: true, goesOut: DUE }), clash('i02:facebook', { off: false, goesOut: DUE }), clash('i03:facebook', { off: false, goesOut: DUE })])]);
+    showing(s.captions, approved(), approved({ id: 'd2', monthIdea: 'i02' }, queued({ publishDate: new Date('2027-01-13T12:15:00Z') })), approved({ id: 'd3', monthIdea: 'i03' }));
+    s.repo.cutOff.mockResolvedValueOnce([{ organizationId: 'org-1' }]);
+    await s.service.sweep();
+    expect(s.captions.takeOffCalendar.mock.calls).toEqual([['org-1', 'd3']]);
+    const looked = [clash('i01:facebook', { off: true, goesOut: DUE }), clash('i02:facebook', { off: false, goesOut: DUE, kept: true }), clash('i03:facebook', { off: true, goesOut: DUE })];
+    // noted as it came off, and once more at the end
+    expect(s.repo.saveNews).toHaveBeenCalledExactlyOnceWith('org-1', 'm1', expect.any(Date), { news: [news({ clashes: looked })], drafts: [], wrongIds: [] });
+    expect(s.repo.finishNews.mock.calls[0][3]).toEqual([news({ clashes: looked })]);
+  });
+
+  it('finishes approvals a restart cut off, on every sweep', async () => {
+    const s = makeService();
+    await s.service.sweep();
+    expect(s.captions.finishCutOff).toHaveBeenCalledExactlyOnceWith();
   });
 
   it('is known to the next month, as something already told', async () => {

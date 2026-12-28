@@ -938,6 +938,13 @@ describe('the demo month', () => {
     expect(made.ideas.filter((i) => i.format === 'video').length).toBe(6);
     expect(hard(made, full)).toEqual([]);
     expect(usages).toEqual([]);
+    // a fact that ends during the month is used in the weeks before that alone
+    const ending = { ...full, facts: full.facts.map((f) => ({ ...f, ...(f.field === 'services' && { trueUntil: '2027-01-12' }) })) };
+    const { month: early, dropped } = await new DemoMonthMaker().make(ending);
+    expect(dropped).toEqual([]);
+    const using = early.ideas.filter((i) => i.posts.some((p) => p.factIds.some((id) => id.startsWith('services')))).map((i) => i.day);
+    expect(using.length).toBeGreaterThan(0);
+    expect(Math.max(...using)).toBeLessThan(7);
     const { month: tall } = await new DemoMonthMaker().make({ ...full, platforms: ['tiktok'] });
     expect(tall.ideas.map((i) => i.posts.length + i.format)).toEqual(NAMES.map(() => '1video'));
   });

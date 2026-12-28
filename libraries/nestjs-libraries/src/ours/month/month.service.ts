@@ -15,10 +15,10 @@ import { AiCallUsage, AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/a
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import {
   CAPTION_PLATFORMS,
-  CaptionFact,
   captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
+  LEARNED_FIELD,
   longDate,
   nextWeekStart,
   platformForProvider,
@@ -272,6 +272,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     } catch (e) {
       this._logger.error(`Could not finish the months a restart cut off: ${(e as Error)?.message}`);
     }
+    await this._captionService.finishCutOff();
     await this.tellNewPayers();
     this._sweeping = false;
   }
@@ -309,11 +310,30 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // The profile's facts, and the learned ones the owner said yes to that hold
-  // for the whole month, or for what is left of it (business learning).
-  private async factsFor(orgId: string, fields: ProfileFields, monthStart: string): Promise<CaptionFact[]> {
+  // for the whole month, or for what is left of it (business learning). One
+  // that ends before that comes with its last day, so no later post uses it.
+  private async factsFor(orgId: string, fields: ProfileFields, monthStart: string): Promise<MonthFact[]> {
     const facts = factsFromProfile(fields);
     const from = [monthStart, today()].sort().pop();
-    return (await this._businessFactService?.forPosts(orgId, facts, dateOfDay(monthStart, MONTH_DAYS - 1), from)) ?? facts;
+    const lastDay = dateOfDay(monthStart, MONTH_DAYS - 1);
+    const whole = (await this._businessFactService?.forPosts(orgId, facts, lastDay, from)) ?? facts;
+    return [...whole, ...(await this.endingFacts(orgId, whole, from, lastDay))];
+  }
+
+  // Never one whose last day is only our estimate: a post would state it.
+  private async endingFacts(orgId: string, whole: MonthFact[], from: string, lastDay: string): Promise<MonthFact[]> {
+    try {
+      const ending = ((await this._businessFactService?.overview(orgId))?.confirmed || []).filter((f) => f.untilGiven && f.trueUntil && f.trueUntil < lastDay);
+      if (!ending.length) return [];
+      const now = (await this._businessFactService?.forPosts(orgId, [], from, from)) || [];
+      return now.flatMap((fact) => {
+        const until = ending.find((f) => fact.id === `${LEARNED_FIELD}.${f.id.slice(0, 8)}`)?.trueUntil;
+        return until && !whole.some((f) => f.id === fact.id) ? [{ ...fact, trueUntil: until }] : [];
+      });
+    } catch (e) {
+      this._logger.error(`Could not read facts that end during the month for org=${orgId}: ${(e as Error)?.message}`);
+      return [];
+    }
   }
 
   // The month screen: the latest month (or another whose posts are still going
@@ -680,7 +700,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     // Why each post is wrong is saved by now, so if this breaks off half-way
     // the screen says which are still going out.
-    const clashes = await this.takeOff(orgId, months, found.clashes);
+    const clashes = await this.takeOff(orgId, months, found.clashes, startedAt, (clashes) => newsWith({ ...found, clashes }));
     this._logger.log(`News for org=${orgId}: ${clashes.length} posts it makes wrong, ${clashes.filter((c) => c.off).length} taken off the calendar`);
     await finish({ ...found, clashes });
   }
@@ -746,22 +766,28 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
 
   // An approved post the news makes wrong comes off the calendar until the
   // owner has looked at it: they may not open this page before it is due. That
-  // goes for one approved while we were working it out too.
-  private async takeOff(orgId: string, months: StoredMonth[], clashes: MonthClash[]) {
+  // goes for one approved while we were working it out too, but not for one
+  // they have moved since. Each is noted as it comes off (newsWith): cut off
+  // here, we never take off again what they have put back.
+  private async takeOff(orgId: string, months: StoredMonth[], clashes: MonthClash[], startedAt: Date, newsWith: (clashes: MonthClash[]) => Prisma.InputJsonValue) {
     if (!clashes.length) return clashes;
+    const looked = [...clashes];
     try {
       const now = await this.postsIn(orgId, months);
-      const looked: MonthClash[] = [];
-      for (const clash of clashes) {
+      for (const [n, clash] of clashes.entries()) {
         const post = now.find((p) => isAbout(clash, months[0], p.month, p.post))?.post;
-        const going = !clash.gone && !clash.kept && post?.status === 'APPROVED' && stillToCome(post);
-        looked.push(going ? { ...clash, off: await this._captionService.takeOffCalendar(orgId, post.id) } : clash);
+        if (clash.gone || clash.kept || clash.off || post?.status !== 'APPROVED' || !stillToCome(post)) continue;
+        if (clash.goesOut && clash.goesOut !== goesOutAt(post).toISOString()) {
+          looked[n] = { ...clash, kept: true };
+          continue;
+        }
+        looked[n] = { ...clash, off: await this._captionService.takeOffCalendar(orgId, post.id) };
+        await this._monthRepository.saveNews(orgId, months[0].id, startedAt, { news: newsWith(looked), drafts: [], wrongIds: [] });
       }
-      return looked;
     } catch (e) {
       this._logger.error(`Could not take posts off the calendar for org=${orgId}: ${(e as Error)?.stack}`);
-      return clashes;
     }
+    return looked;
   }
 
   // The finished video of one of the month's posts, made when it is asked for.
@@ -800,7 +826,10 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       const last = news[news.length - 1];
       if (last?.clashes.some((c) => c.off === false)) {
         const later = months.filter((m) => m.status === OursMonthStatus.READY && m.monthStart > waiting.monthStart);
-        last.clashes = await this.takeOff(orgId, [waiting, ...later], last.clashes);
+        last.clashes = await this.takeOff(
+          orgId, [waiting, ...later], last.clashes, waiting.newsStartedAt!,
+          (clashes) => [...news.slice(0, -1), { ...last, clashes }] as unknown as Prisma.InputJsonValue
+        );
       }
       await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue);
     }
