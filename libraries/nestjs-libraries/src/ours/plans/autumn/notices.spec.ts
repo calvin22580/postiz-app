@@ -17,6 +17,7 @@ const before = (status: string, trialEndsAt: Date | null = null, periodEnd: Date
     status, ending, trialEndsAt, periodEnd, startedAt: status === 'none' ? null : start, paidFrom: trialEndsAt || status === 'none' ? null : later,
   }) as Parameters<typeof planNotice>[0];
 const none = before('none', null, null);
+const noPosts = { goneOut: async () => [], scheduled: async () => [], repeats: async () => [] };
 
 describe('planNotice', () => {
   it('says whether a trial or a plan ended', () => {
@@ -302,7 +303,7 @@ describe('AutumnNotices', () => {
     };
     const sender = { inAppNotification: vi.fn().mockResolvedValue(undefined), sendEmail: vi.fn().mockResolvedValue({ workflowId: 'w' }),
       sendEmailSync: vi.fn().mockResolvedValue(true), hasProvider: vi.fn(() => true) };
-    const notices = new AutumnNotices(repository as never, sender as never, sender as never);
+    const notices = new AutumnNotices(repository as never, sender as never, sender as never, noPosts as never);
     const warn = vi.spyOn(notices['logger'], 'warn').mockImplementation(() => undefined);
     return { repository, sender, notices, warn };
   };

@@ -181,6 +181,18 @@ days we state before they start (Digital Markets, Competition and Consumers Act
 2024, section 259). Mastercard's own rule (3 to 7 days before) [leaves out trials of
 7 days or less](https://support.stripe.com/questions/guidance-for-mastercard-recurring-billing-compliance-updates).
 
+28/12/2026: after all of that, in smaller type, the reminder says up to two more
+things (`reminder.extras.ts`). Before a first payment: that it can be refunded in
+full and until when, in the words of what they agreed to, unless a refund or a
+dispute is already on the plan. Then what they've had: "So far, 7 of your posts have
+gone out and 5 more are scheduled." That line is left out when there are none, and
+for a business with a repeating post, which isn't in the counts (`running-low.md`).
+Each has two seconds; if it fails or takes longer, the reminder goes without it.
+The Act lets a reminder say other things only when they are less prominent, and its
+own words must stay together (section 259). The email after the first payment says
+nothing about posts: the notice of the 14 days must be given "separately from the
+giving of any other information" (section 266).
+
 ## Autumn's webhooks
 
 Autumn sends `billing.updated`, `balances.limit_reached` and

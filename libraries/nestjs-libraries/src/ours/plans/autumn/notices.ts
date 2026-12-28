@@ -14,6 +14,8 @@ import { appPage, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgr
 import { EU_VAT } from './countries';
 import { biggerPlansOnSale, isMoveUp, offerOf, Offer, startsYear } from './offers';
 import { AutumnRepository, earlyReminder, firstPaid, firstPaidLate, inTrialPeriod, isNewPlan, movedPlan, paidSince, PlanMoment, reminderDays, reminderLead, reminderPayment, withTrialEnd } from './autumn.repository';
+import { reminderExtras } from './reminder.extras';
+import { RunningLowRepository } from '../../running-low/running.low.repository';
 
 dayjs.extend(utc);
 
@@ -250,7 +252,8 @@ export class AutumnNotices {
   private readonly logger = new Logger('AutumnNotices');
 
   constructor(
-    private repository: AutumnRepository, private notifications: NotificationService, private emails: EmailService
+    private repository: AutumnRepository, private notifications: NotificationService, private emails: EmailService,
+    private posts: RunningLowRepository
   ) {}
 
   // Never throws: the plan is already saved, and a webhook or the plan screen
@@ -308,7 +311,12 @@ export class AutumnNotices {
       offer: offerOf(row.nextPlanId ?? row.planId), ...(row.nextPlanId && { was: offerOf(row.planId) }),
       paid: offerOf(row.paidPlanId ?? row.planId),
     });
-    await this.deliver(owner.email, notice.subject, emailBody(notice));
+    // OURS (2026-12-28): last, and never in the way of the reminder itself
+    const extras = await reminderExtras({
+      plans: this.repository, posts: this.posts, organizationId, plan: row, payment,
+      offer: offerOf(row.nextPlanId ?? row.planId), currency: (row.currency || 'gbp').toUpperCase(),
+    });
+    await this.deliver(owner.email, notice.subject, emailBody(notice) + extras);
     // after, not before: one that goes twice is better than one that never goes
     if (early) await this.repository.markEarlyReminded(organizationId, payment, row.reminderFrom, reminderLead(row));
     else await this.repository.markReminded(organizationId, payment, row.reminderFrom);
