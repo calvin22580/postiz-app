@@ -928,8 +928,10 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
     router.replace(`/photo-posts?batch=${now.id}`);
   });
   const send = (said: Said) => {
+    // the press is for these: more can be chosen under earlier posts meanwhile
+    const pressed = photos.map((p) => p.key);
     const outcome = async (): Promise<Sent> => {
-      const all = await whenSent();
+      const all = await whenSent(pressed);
       const media = all.flatMap((p) => (p.media ? [p.media] : []));
       if (!media.length || all.some((p) => p.state === 'lost')) return { ...said, id: '', photos: all, error: '' };
       const answer = await start({
