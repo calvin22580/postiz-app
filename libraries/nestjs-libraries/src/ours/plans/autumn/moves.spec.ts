@@ -372,6 +372,10 @@ describe('reminders', () => {
     expect(moved).toContain('You’ve asked to move from Team, paid by the month, to Standard, paid by the month, on 20/06/2027.');
     expect(moved).toContain('You now pay £39 a month.');
     expect(moved).not.toContain('Your last payment was');
+    // a year that began in a shorter month than they first paid in: the months
+    // are counted from the day it ends (Autumn's test side, 27/12/2026)
+    const monthly = paymentReminder({ payment: new Date('2028-04-30T13:30:00Z'), first: false, currency: 'GBP', monthlyFrom: new Date('2027-01-31T12:00:00Z'), offer: offer('standard'), was: offer('standard_year') });
+    expect(monthly.lines.join(' ')).toContain('The next payment after this one is on 30/05/2028.');
     // it costs more: how much, from what they last paid in full
     const dearer = (paid?: string) => paymentReminder({ payment, first: false, currency: 'GBP', monthlyFrom: at(now), offer: offer('pro_year'), was: offer('team_month'), ...(paid && { paid: offer(paid) }) }).lines[2];
     expect(dearer('standard')).toBe('Your last full payment was £29, for Standard. This one is £441 more, because of that move.');
@@ -757,7 +761,8 @@ describe('moving', () => {
       ['Keep it first', [sub('standard', { canceled_at: now })], 'team_month', {}],
       ['didn’t go through', [sub('standard', { past_due: true })], 'team_month', {}],
       ['already asked to move to Standard', [sub('team_month'), booked('standard')], 'pro_month', {}],
-      ['already cancelled for a full refund', [sub('standard')], 'team_month', { row: { refundAskedAt: at(now) } }],
+      ['already cancelled for a full refund', [sub('standard')], 'team_month', { row: { refundAskedAt: at(now), paidFrom: at(now) } }],
+      ['already ended', [sub('standard')], 'team_month', { row: { refundAskedAt: at(now), paidFrom: null } }],
       ['a refund or a payment dispute', [sub('standard')], 'team_month', { hold: true }],
       ['once your free trial ends', [sub('standard', { trial_ends_at: now + 10 * day })], 'team_month', { row: { status: 'trialing', trialEndsAt: at(now + 10 * day), carriedTrialEndsAt: at(now + 10 * day) } }],
       ['Standard includes 5 connected channels and you have 7. Remove 2 first', [sub('team_month')], 'standard', { channels: 7 }],
@@ -769,6 +774,11 @@ describe('moving', () => {
       expect(await refused(subscription.move(org, true, to, 'card:visa:4242', { today: 0, on: ends }))).toContain(why);
       expect(writes()).toEqual([]);
     }
+    // OURS (2026-12-27): a refund of the plan they have now, or any dispute. The
+    // row still has the earlier plan
+    const held = setup([sub('standard', { started_at: now - 1000 })], { hold: true, row: { status: 'none' } });
+    await refused(held.subscription.quoteMove(org, true, 'team_month'));
+    expect(held.repository.reversalHold.mock.calls).toEqual([[org, at(now - 1000), true]]);
     const { subscription } = setup([sub('standard')]);
     expect(await refused(subscription.quoteMove(org, false, 'team_month'))).toContain('Only an admin');
     vi.stubEnv('OURS_BIGGER_PLANS', '');
@@ -981,10 +991,11 @@ describe('channels while a smaller plan is booked', () => {
       vi.spyOn(service, 'channelsUsed').mockResolvedValue(used);
       return service.assertCanAddChannel(org, undefined, pages).then(() => 'fits', (e) => e.message.split('using ')[1]);
     };
-    expect(await said(3, 2)).toBe('fits');
-    expect(await said(3, 3)).toBe('3. Pick up to 2 pages, or keep your current plan on Plan and usage.');
-    expect(await said(4, 3)).toBe('4. Pick one page, or keep your current plan on Plan and usage.');
-    expect(await said(5, 3)).toBe('5. Remove one to connect another, or keep your current plan on Plan and usage.');
+    // the login the pages came with is one of these, and the first page takes its place
+    expect(await said(4, 2)).toBe('fits');
+    expect(await said(4, 3)).toBe('3. Pick up to 2 pages, or keep your current plan on Plan and usage.');
+    expect(await said(5, 3)).toBe('4. Pick one page, or keep your current plan on Plan and usage.');
+    expect(await said(6, 3)).toBe('5. Remove one to connect another, or keep your current plan on Plan and usage.');
   });
 });
 

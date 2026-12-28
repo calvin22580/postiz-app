@@ -1,0 +1,79 @@
+// @vitest-environment jsdom
+// OURS: parts of the app that are downloaded when they are needed.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement as h } from 'react';
+import { cleanup, render, screen } from '@testing-library/react';
+
+vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
+  useT: () => (_key: string, fallback: string) => fallback,
+}));
+
+import { DidNotLoad, part, tryAgain, whenQuiet } from '@gitroom/frontend/ours/speed/load.later';
+
+const lost = () => Promise.reject(new Error('Failed to load chunk'));
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('tryAgain', () => {
+  it('fetches once when that works', async () => {
+    const load = vi.fn(async () => 'code');
+    await expect(tryAgain(load)).resolves.toBe('code');
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('carries on after a connection that drops for a moment', async () => {
+    const load = vi.fn(async () => 'code').mockImplementationOnce(lost).mockImplementationOnce(lost);
+    const got = tryAgain(load);
+    await vi.runAllTimersAsync();
+    await expect(got).resolves.toBe('code');
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives up after the third try', async () => {
+    const load = vi.fn(lost);
+    const got = expect(tryAgain(load)).rejects.toThrow('Failed to load chunk');
+    await vi.runAllTimersAsync();
+    await got;
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('part', () => {
+  it('is the named component', async () => {
+    const Editor = () => null;
+    await expect(part(async () => ({ Editor, Other: 1 }), 'Editor')).resolves.toBe(Editor);
+  });
+
+  it('is a message with a way out when it never arrives', async () => {
+    const got = part(lost as () => Promise<{ Editor: () => null }>, 'Editor');
+    await vi.runAllTimersAsync();
+    expect(await got).toBe(DidNotLoad);
+    render(h(DidNotLoad));
+    expect(screen.getByRole('alert').textContent).toContain('didn’t load');
+    expect(screen.getByRole('button').textContent).toBe('Refresh the page');
+  });
+});
+
+describe('whenQuiet', () => {
+  it('waits until after the page, and a failure is silent', async () => {
+    const load = vi.fn(lost);
+    whenQuiet(load);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(load).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(12000);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetches nothing for someone saving data', async () => {
+    vi.stubGlobal('navigator', { connection: { saveData: true } });
+    const load = vi.fn(async () => undefined);
+    whenQuiet(load);
+    await vi.runAllTimersAsync();
+    expect(load).not.toHaveBeenCalled();
+  });
+});
