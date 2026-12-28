@@ -190,4 +190,18 @@ class ApiTest {
         assertFailsWith<IllegalArgumentException> { Api("http://app.kanosena.com/api", session, "1") }
         Api("https://app.kanosena.com/api", session, "1")
     }
+
+    @Test fun `a post that was saved already can wait for the owner`() = runBlocking {
+        next(200, """{"organizationId":"shop","on":true,"owner":false,"waits":true,"included":false,"people":[],"marks":[{"postId":"1","status":"WAITING","batch":"b","mine":true},{"postId":"2","status":"CHANGES","batch":"c","mine":true}]}""")
+        val signOff = api.signOff()
+        assertEquals("/api/ours/sign-off", server.takeRequest().target)
+        assertTrue(signOff.holds(null) && signOff.holds("1"))
+        assertFalse(signOff.holds("2") || signOff.holds("3"))
+        // someone else's, one nobody waits for, or switched off
+        assertFalse(signOff.copy(marks = signOff.marks.map { it.copy(mine = false) }).holds(null))
+        assertFalse(signOff.copy(waits = false).holds(null))
+        assertFalse(signOff.copy(on = false).holds("1"))
+        next(404, "")
+        assertFalse(api.signOff().on)
+    }
 }

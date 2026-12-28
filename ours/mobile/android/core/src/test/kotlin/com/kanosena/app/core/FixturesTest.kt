@@ -44,7 +44,7 @@ class FixturesTest {
         assertEquals(listOf(post.integration), draft.channels)
         assertEquals(post.first.media.size, draft.media.size)
         assertEquals(post.first.updatedAt, draft.editing?.version)
-        assertEquals(emptyList(), draft.missing(SaveAs.UPDATE, channels, phone))
+        assertEquals(emptyList(), draft.missing(SaveAs.UPDATE, channels, phone, post.first.at.minusSeconds(60)))
     }
 
     @Test fun `reads the rest`() {

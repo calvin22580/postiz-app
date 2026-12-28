@@ -647,7 +647,7 @@ class PhotoTest {
         desk.press(id)
         until { desk.now.batch(id)?.landed == true }
         assertFalse("instead" in server.sent.single().body)
-        assertFalse(name in server.known)
+        assertFalse(server.known.containsKey(name))
     }
 
     @Test fun `the first try stands when the changed one is refused`() = trying {

@@ -201,8 +201,9 @@ class PhotoDesk(
     private fun keep(answer: PhotoAnswer, owner: Owner) {
         if (!isOpen(owner) || !isFor(owner, answer.organizationId)) return
         val before = here.answers[answer.id]?.state
-        val top = here.root(answer.id)
         shown.update { it.copy(answers = it.answers + (answer.id to answer)) }
+        // only now, as it says itself what it is an answer to
+        val top = here.root(answer.id)
         if (answer.state == BatchState.UNDONE) shown.update { state ->
             // those that answered it were undone with it
             state.copy(news = state.news - answer.id, answers = state.answers.filter { (id, other) ->
