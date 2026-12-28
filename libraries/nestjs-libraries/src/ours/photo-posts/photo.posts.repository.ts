@@ -81,10 +81,22 @@ export class PhotoPostsRepository {
     }) as unknown as Promise<StoredBatch[]>;
   }
 
-  // newest first
-  async latest(orgId: string, take: number) {
+  // The last pile the owner sent, which has their usual choices. An answer to a
+  // question has those of an earlier pile.
+  async lastPile(orgId: string) {
+    return stored(
+      await this._batch.model.oursPhotoBatch.findFirst({
+        where: { organizationId: orgId, replaces: null },
+        orderBy: { createdAt: 'desc' },
+        select: BATCH_SELECT,
+      })
+    );
+  }
+
+  // newest first. piles: without the answers to a question
+  async latest(orgId: string, take: number, piles = false) {
     const rows = await this._batch.model.oursPhotoBatch.findMany({
-      where: { organizationId: orgId },
+      where: { organizationId: orgId, ...(piles && { replaces: null }) },
       orderBy: { createdAt: 'desc' },
       take,
       select: BATCH_SELECT,
@@ -122,10 +134,12 @@ export class PhotoPostsRepository {
     });
   }
 
-  // Batches undone a moment ago, across businesses, for the same sweep.
+  // Batches undone a moment ago, across businesses, for the same sweep. The
+  // newest first, so that each gets its turn however many there are.
   undone(since: Date) {
     return this._batch.model.oursPhotoBatch.findMany({
       where: { state: OursPhotoBatchState.UNDONE, finishedAt: { gte: since } },
+      orderBy: { finishedAt: 'desc' },
       take: 50,
       select: BATCH_SELECT,
     }) as unknown as Promise<StoredBatch[]>;
@@ -167,8 +181,18 @@ export class PhotoPostsRepository {
     return count === 1;
   }
 
-  running(orgId: string) {
-    return this._batch.model.oursPhotoBatch.count({ where: { organizationId: orgId, state: { in: RUNNING } } });
+  // With those undone since then whose writing hasn't ended: the AI is still
+  // at work on them, and paid.
+  running(orgId: string, undoneSince: Date) {
+    return this._batch.model.oursPhotoBatch.count({
+      where: {
+        organizationId: orgId,
+        OR: [
+          { state: { in: RUNNING } },
+          { state: OursPhotoBatchState.UNDONE, writer: null, finishedAt: { gte: undoneSince } },
+        ],
+      },
+    });
   }
 
   async spentUsd(orgId: string, features: string[], since: Date) {
@@ -190,8 +214,14 @@ export class PhotoPostsRepository {
   calendarPosts(orgId: string, ids: string[]) {
     return this._upstream.model.post.findMany({
       where: { organizationId: orgId, id: { in: ids } },
-      select: { id: true, group: true, state: true, publishDate: true, content: true, deletedAt: true },
+      select: { id: true, group: true, state: true, publishDate: true, intervalInDays: true, content: true, deletedAt: true },
     });
+  }
+
+  // The copies of one post, one for each channel, as the calendar keeps those
+  // of a post made there, so changing one asks about the others.
+  joinCopies(orgId: string, ids: string[], batchId: string) {
+    return this._upstream.model.post.updateMany({ where: { organizationId: orgId, id: { in: ids } }, data: { batchId } });
   }
 
   // What a channel's calendar holds since then, oldest first and deleted ones
@@ -207,18 +237,21 @@ export class PhotoPostsRepository {
     });
   }
 
-  // When these channels already have something waiting to go out.
+  // When these channels already have something waiting to go out, with the
+  // posts that go out again every few days.
   queued(orgId: string, channelIds: string[], from: Date) {
     return this._upstream.model.post.findMany({
       where: {
         organizationId: orgId,
         integrationId: { in: channelIds },
-        state: 'QUEUE',
         deletedAt: null,
         parentPostId: null,
-        publishDate: { gte: from },
+        OR: [
+          { state: 'QUEUE', publishDate: { gte: from } },
+          { state: { in: ['QUEUE', 'PUBLISHED', 'ERROR'] }, intervalInDays: { gt: 0 } },
+        ],
       },
-      select: { publishDate: true },
+      select: { publishDate: true, intervalInDays: true },
     });
   }
 }
