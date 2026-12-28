@@ -39,9 +39,10 @@ const Kept: FC<{ kept: KeptPost; onGone: () => void }> = ({ kept, onGone }) => {
   const words = firstWords(kept);
   // one switched off or removed since can't be taken off in the editor
   const left = leftOut(kept, integrations);
-  const channels = kept.channels.filter((id) => !left.channels.includes(id));
   const named = (ids: string[]) =>
     integrations.filter(({ id }) => ids.includes(id)).map((channel) => label(channel)).join(', ');
+  // one removed since has no name any more
+  const removed = (ids: string[]) => ids.some((id) => !integrations.some((channel) => channel.id === id));
   const offered = useRef(false);
   useEffect(() => {
     offered.current = true;
@@ -88,7 +89,7 @@ const Kept: FC<{ kept: KeptPost; onGone: () => void }> = ({ kept, onGone }) => {
         <AddEditModal
           allIntegrations={integrations.map((p) => ({ ...p }))}
           integrations={integrations}
-          selectedChannels={channels}
+          selectedChannels={left.ticked}
           reopenModal={open}
           mutate={reloadCalendarView}
           date={fromUtc(date)}
@@ -106,15 +107,21 @@ const Kept: FC<{ kept: KeptPost; onGone: () => void }> = ({ kept, onGone }) => {
         (words ? `“${words.length > 80 ? words.slice(0, 80).trim() + '…' : words}” ` : '') +
         t('ours_kept_post_text', 'It hasn’t been saved or scheduled. If you’d changed a channel’s settings, set them again.') +
         (left.channels.length
-          ? ' ' + (named(left.channels)
+          ? ' ' + (!removed(left.channels)
               ? t('ours_kept_post_off', 'It can’t go to {{names}} now, so check where it goes.', { names: named(left.channels), ...plain })
               : t('ours_kept_post_channels', 'It can’t go to every channel you’d chosen any more, so check where it goes.'))
           : '') +
         (left.words.length
-          ? ' ' + (named(left.words)
-              ? t('ours_kept_post_words', 'The words you’d written only for {{names}} will be left out. To keep them, connect or turn on the channel again before you carry on.', { names: named(left.words), ...plain })
-              : t('ours_kept_post_words_gone', 'The words you’d written only for a channel you’ve removed will be left out.'))
-          : '')
+          ? ' ' + [
+              named(left.words) &&
+                t('ours_kept_post_words', 'The words you’d written only for {{names}} will be left out. To keep them, connect or turn on the channel again before you carry on.', { names: named(left.words), ...plain }),
+              removed(left.words) &&
+                t('ours_kept_post_words_gone', 'The words you’d written only for a channel you’ve removed will be left out.'),
+            ].filter(Boolean).join(' ')
+          : '') +
+        (fromUtc(kept.date).isAfter(newDayjs())
+          ? ''
+          : ' ' + t('ours_kept_post_time', 'The time you’d chosen has passed, so it opens at your next free time.'))
       }
     >
       <div className="flex gap-[8px]">

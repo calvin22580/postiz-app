@@ -244,3 +244,18 @@ it('keeps upstream’s message for a platform we have no words for', async () =>
   show(FacebookContinue);
   expect(await screen.findByText(/couldn't find any business/)).toBeTruthy();
 });
+
+// the Facebook app can open instead, or the browser goes back to this page
+it('can be pressed again when the page is still there after leaving for the sign-in', async () => {
+  show(FacebookContinue);
+  const button = await screen.findByRole('button', { name: 'Try again' });
+  answers({ url: 'https://www.facebook.com/dialog/oauth' });
+  vi.useFakeTimers();
+  try {
+    await act(async () => { fireEvent.click(button); });
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect((screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
+});

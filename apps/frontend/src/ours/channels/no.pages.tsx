@@ -62,7 +62,9 @@ export const useSignInAgain = (path: string | undefined, business: string | unde
     const url = response && (await connectionLink(response, business));
     if (signal.aborted) return;
     if (!url) return stop(refused?.planLimit === 'channels' && typeof refused.message === 'string' ? refused.message : problem);
-    clearTimeout(timer);
+    // The timer still brings the button back: this page can be here afterwards,
+    // when the platform's own app opened or the browser went back to it.
+
     // back to the guide afterwards, when they came from it
     if (window.location.pathname === '/first-week' || rememberedConnect()) rememberConnect(true);
     window.location.href = url;
