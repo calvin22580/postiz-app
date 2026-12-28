@@ -305,8 +305,8 @@ const MonthPosts: FC<{
       )}
       {month.approveTo && (
         <Notice tone="demo" testId="month-trial">
-          You can approve your whole month now. The first week, up to {shortDay(month.approveTo)}, goes out in your free trial. The rest goes on your
-          calendar once your paid plan has started. If you cancel before then, it doesn’t go out.
+          You can approve your whole month now. The first week, up to {shortDay(month.approveTo)}, goes on your calendar straight away. The rest goes
+          on your calendar once your paid plan has started. If you cancel before then, the rest doesn’t go out.
         </Notice>
       )}
       {askAgain > 0 && (

@@ -92,13 +92,19 @@ export class MonthRepository {
     return count === 1;
   }
 
-  // The posts the owner said yes to before the paid plan started, soonest
-  // first, and how many of them are on the calendar by now.
+  // The posts the owner said yes to before the paid plan started that aren't on
+  // the calendar yet, soonest first (approved: on its way there), and how many
+  // of them are by now.
   approvedAhead(orgId: string, monthId: string) {
     return this._draft.model.oursCaptionDraft.findMany({
-      where: { organizationId: orgId, weekId: monthId, status: OursCaptionStatus.PENDING_APPROVAL, approvedAhead: { not: Prisma.DbNull } },
+      where: {
+        organizationId: orgId,
+        weekId: monthId,
+        approvedAhead: { not: Prisma.DbNull },
+        OR: [{ status: OursCaptionStatus.PENDING_APPROVAL }, { status: OursCaptionStatus.APPROVED, postId: null }],
+      },
       orderBy: { scheduledFor: 'asc' },
-      select: { id: true },
+      select: { id: true, status: true },
     });
   }
 
@@ -142,7 +148,7 @@ export class MonthRepository {
     const posts = await this._draft.model.oursCaptionDraft.findMany({
       where: { organizationId: orgId, weekId: monthId },
       orderBy: { scheduledFor: 'asc' },
-      select: { platform: true, status: true, scheduledFor: true, updatedAt: true, approvedAhead: true },
+      select: { id: true, platform: true, status: true, scheduledFor: true, updatedAt: true, approvedAhead: true },
     });
     return month && { ...month, posts };
   }

@@ -37,6 +37,7 @@ import { NO_GRAPHIC } from '@gitroom/nestjs-libraries/ours/graphics/graphic.cont
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
 import { brandColour, escapeHtml } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
+import { AutumnCustomers } from '@gitroom/nestjs-libraries/ours/plans/autumn/customers';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import { today } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
@@ -63,6 +64,7 @@ import {
   MonthPlatform,
   PICTURE_KEY,
   pieceKey,
+  readBeforePayment,
   timeOfPost,
   timesFor,
   trialApprovesTo,
@@ -100,6 +102,9 @@ const SWEEP_MS = 5 * 60 * 1000;
 // how many sweeps try to schedule a post approved in a trial (an hour), before
 // its owner is asked again
 const AHEAD_TRIES = 12;
+// how long a plan has to have been over before the yeses given ahead of it are
+// let go: Autumn can list no plan for a moment
+const PLAN_OVER_MS = 24 * 60 * 60 * 1000;
 // a check that broke off is tried once more, then the owner is told
 const CLOSURE_TRIES = 2;
 // how long the owner has to say yes to a post about it before it is due
@@ -259,6 +264,9 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private _sweeping = false;
   // posts approved in a trial that couldn't be scheduled yet, and how often we tried
   private _aheadTries = new Map<string, number>();
+  // since when each month's plan has read as over. Starting again after a
+  // restart only keeps a yes for longer, and nothing is scheduled without a plan.
+  private _overSince = new Map<string, number>();
   private _telling = false;
 
   constructor(
@@ -275,7 +283,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     private _businessFactService?: BusinessFactService,
     private _notificationService?: NotificationService,
     private _autumnRepository?: AutumnRepository,
-    private _emailService?: EmailService
+    private _emailService?: EmailService,
+    private _autumnCustomers?: AutumnCustomers
   ) {}
 
   onApplicationBootstrap() {
@@ -328,11 +337,14 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private async tellNewPayer(orgId: string, monthId: string) {
     let told = false;
     try {
-      const plan = await this._planService.current(orgId);
+      const plan = await this.planNow(orgId);
+      // a card that was declined can still be put right
+      const over = plan.status !== 'active' && plan.status !== 'trial' && plan.row?.billedBy?.status !== 'past_due';
+      if (!over) this._overSince.delete(monthId);
       if (plan.status !== 'active' || firstWeekOnly(plan)) {
-        // a card that was declined can still be put right
-        const over = plan.status !== 'active' && plan.status !== 'trial' && plan.row?.billedBy?.status !== 'past_due';
-        if (over) await this._monthRepository.forgetAhead(orgId, monthId);
+        const since = this._overSince.get(monthId) ?? Date.now();
+        if (over) this._overSince.set(monthId, since);
+        if (over && Date.now() - since >= PLAN_OVER_MS) await this._monthRepository.forgetAhead(orgId, monthId);
         return;
       }
       if (!(await this.scheduleAhead(orgId, monthId))) return;
@@ -365,12 +377,25 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
+  // The plan, read from Autumn again when our copy is from before the first
+  // payment was due: if that one failed, nothing may go on the calendar. Throws
+  // when it can't be read, and the next sweep tries again.
+  private async planNow(orgId: string) {
+    const plan = await this._planService.current(orgId);
+    if (plan.status !== 'active' || firstWeekOnly(plan) || !plan.row?.billedBy) return plan;
+    if (!readBeforePayment(await this._autumnRepository?.find(orgId))) return plan;
+    await this._autumnCustomers?.sync(orgId);
+    return this._planService.current(orgId);
+  }
+
   // Every post they had already said yes to. One we couldn't make or schedule
   // is tried again on the next sweeps, and holds up none of the others. False
-  // while there is one of those.
+  // while there is one of those, or one that another container still has on its
+  // way to the calendar (cut off, it waits with its yes again: finishCutOff).
   private async scheduleAhead(orgId: string, monthId: string) {
     let done = true;
-    for (const { id } of await this._monthRepository.approvedAhead(orgId, monthId)) {
+    for (const { id, status } of await this._monthRepository.approvedAhead(orgId, monthId)) {
+      if (status === OursCaptionStatus.APPROVED) continue;
       const tries = (this._aheadTries.get(id) || 0) + 1;
       try {
         await this._captionService.scheduleAhead(orgId, id, tries >= AHEAD_TRIES);
@@ -381,7 +406,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         this._logger.error(`Could not schedule draft=${id} approved in a trial, org=${orgId}, try ${tries}: ${(e as Error)?.message}`);
       }
     }
-    return done;
+    return done && !(await this._monthRepository.approvedAhead(orgId, monthId)).some((p) => p.status === OursCaptionStatus.APPROVED);
   }
 
   // Once the paid plan has started: how many of a month's posts went on the
@@ -424,12 +449,13 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
 
       const tz = captionTimezone();
       const { channels } = await this._captionService.getChannels(orgId);
+      const again = month.posts.some((p) => p.approvedAhead) ? await this.askedAgain(orgId, monthId) : [];
       // only those with somewhere to go
       const waiting = month.posts.filter(
         (p) =>
           p.status === 'PENDING_APPROVAL' &&
-          // not one they said yes to in their trial
-          !p.approvedAhead &&
+          // not one they said yes to in their trial, while that still holds
+          (!p.approvedAhead || again.includes(p.id)) &&
           channels.some((channel) => channel.platform === p.platform) &&
           p.scheduledFor.getTime() > now.valueOf() + MIN_LEAD_MS
       );
@@ -454,6 +480,12 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     } catch (e) {
       this._logger.error(`Could not say that posts are waiting for a yes, org=${orgId}: ${(e as Error)?.message}`);
     }
+  }
+
+  // The posts that changed after the owner's yes, as the screen says.
+  private async askedAgain(orgId: string, monthId: string) {
+    const month = (await this._monthRepository.getMonths(orgId, MONTHS_SHOWN)).find((m) => m.id === monthId);
+    return month ? (await this.posts(orgId, month)).captions.filter((c) => c.askAgain).map((c) => c.id) : [];
   }
 
   // Null for a business that is closed or closing, too.

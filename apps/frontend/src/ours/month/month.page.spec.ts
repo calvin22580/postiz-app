@@ -436,7 +436,9 @@ describe('One approval', () => {
 
   it('approves the whole month in a free trial, and says what waits for the paid plan', () => {
     const { reread } = show(makeMonth({ approveTo: '2027-01-10' }));
-    expect(screen.getByTestId('month-trial').textContent).toContain('up to 10/01/2027');
+    // the week may be after the trial's last day, so it only says when it goes on the calendar
+    expect(screen.getByTestId('month-trial').textContent).toContain('The first week, up to 10/01/2027, goes on your calendar straight away.');
+    expect(screen.getByTestId('month-trial').textContent).toContain('If you cancel before then, the rest doesn’t go out.');
     expect(bar()).toContain('4 posts ready');
     fireEvent.click(screen.getByRole('button', { name: 'Approve the month' }));
     expect(screen.getByTestId('captions-approve-all-confirm').textContent).toContain('2 of them go on your calendar once your paid plan has started.');
