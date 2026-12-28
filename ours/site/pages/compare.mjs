@@ -52,7 +52,7 @@ const SOURCES = {
   bufferPricing: ['Buffer pricing', 'https://buffer.com/pricing'],
   bufferVat: ['Buffer on VAT and currency', 'https://support.buffer.com/articles/why-was-i-charged-that-your-bill-taxes-and-vat-explained-YMilE1mo8m'],
   hootsuite: ['Hootsuite plans', 'https://www.hootsuite.com/en-gb/plans'],
-  hootsuiteUk: ['Hootsuite’s UK price, seen on 22/12/2026 (Postra)', 'https://postra.co.uk/postra-vs-hootsuite/'],
+  hootsuiteUk: ['Hootsuite’s UK price, seen on 27/12/2026 (Postra)', 'https://postra.co.uk/postra-vs-hootsuite/'],
   later: ['Later pricing', 'https://later.com/pricing/'],
   laterFree: ['Later’s plans, including Free', 'https://help.later.com/en/articles/14691969'],
   metricool: ['Metricool pricing', 'https://metricool.com/pricing/'],
@@ -123,7 +123,7 @@ function freePage(esc, { accountsPath, trialShort }) {
         ['Metricool', '1 brand, with 1 account per network', '20 a month', 'No LinkedIn or X'],
         ['Publer', '3 accounts, not including X', '10 waiting to go out per account', 'Published posts disappear from Publer after 24 hours'],
         ['Adobe Express', '1 account per network', 'Up to 1,000 a month across all your accounts', 'It’s mainly a design tool, with scheduling built in'],
-        ['Later', '1 account per network', '12 a month per account, and drafts count. 1 a month on YouTube', 'No statistics, Instagram Stories, or Instagram and Facebook carousels. It’s in Later’s help pages but not on its pricing page, so check you can still sign up'],
+        ['Later', '1 account per network', '12 a month per account, and drafts count. 1 a month on YouTube', 'No statistics, Instagram Stories, or Instagram and Facebook carousels. It’s in Later’s help pages but not on its pricing page, so new customers may only be offered a 14-day trial. Check before you plan around it'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.meta, SOURCES.buffer, SOURCES.bufferPricing, SOURCES.metricoolFree, SOURCES.publer, SOURCES.publerNetworks, SOURCES.adobe, SOURCES.adobeLimits, SOURCES.laterFree])}. Meta’s limits are explained in <a href="${SCHEDULE_PATH}">our scheduling guide</a>. Free plans change often, so check the page before you move everything across.</p>
     </div>
@@ -218,7 +218,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
         ...prices.map((p) => [p.tool, p.covers, listed(p, p.monthly), listed({ currency: p.yearlyCurrency || p.currency }, p.yearly)]),
         ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, allPlans ? `£${Math.round(tiers[0][3].slice(1) / 12)} (${tiers[0][3]} once a year)` : 'No yearly plan'],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hootsuiteUk, SOURCES.hmrc])}. We used HMRC’s January 2027 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Hootsuite shows UK visitors its prices in pounds, but we could only open the dollar page. Its yearly price here is the one another UK tool, Postra, saw in December. Its monthly price is converted from dollars, so check it on Hootsuite’s site. Your bank’s rate will differ and it may add a fee.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hootsuiteUk, SOURCES.hmrc])}. We used HMRC’s January 2027 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Hootsuite shows UK visitors its prices in pounds, but we could only open the dollar page. Its yearly price here is the one another UK tool, Postra, saw in December. Its monthly price is converted from dollars, so check it on Hootsuite’s site. Metricool lists euros and dollars, and doesn’t say which a UK card is charged in. In dollars, Starter is $25, or about ${inPounds('$', 25)} with VAT. Your bank’s rate will differ and it may add a fee.</p>
       <p class="fine">Publer is worth a look too. Its Professional plan starts at $5 a month before VAT for one account. The price for more is set by a selector on its site that we couldn’t read, so it isn’t in the table. Source: ${sourceList(esc, [SOURCES.publerPricing, SOURCES.publerVat])}.</p>
     </div>
   </section>
@@ -277,7 +277,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
 
   ${faq(esc, [
     ['What is the cheapest alternative to Hootsuite?', 'Free, if Meta Business Suite or a free plan from Buffer or Metricool covers your accounts. Of the paid plans we priced, Buffer Essentials costs least for two accounts.'],
-    ['How much does Hootsuite cost in the UK?', `Its smallest plan, Essentials, was £59 a month before VAT for UK visitors on 22/12/2026, if you pay for a year. That’s about ${inPounds('£', 59)} with VAT. Paying month by month costs more: the list price is $99, or about ${inPounds('$', 99)} with VAT at January 2027 rates.`],
+    ['How much does Hootsuite cost in the UK?', `Its smallest plan, Essentials, was £59 a month before VAT for UK visitors on 27/12/2026, if you pay for a year. That’s about ${inPounds('£', 59)} with VAT. Paying month by month costs more: the list price is $99, or about ${inPounds('$', 99)} with VAT at January 2027 rates.`],
     ['Does Buffer charge VAT in the UK?', 'Yes, unless you enter a VAT number at checkout. It bills in US dollars, so the amount in pounds changes with the exchange rate.'],
   ])}`,
   };
@@ -292,7 +292,7 @@ function costPage(esc, { hubPath, price, allPlans }) {
     heroContent: hero(esc, {
       h1Html: 'What social media management <span class="hl">costs in the UK</span>',
       long: true,
-      lede: `Two UK companies we compared charge £350 to £1,500 a month, before any VAT, to write and post for you. The smallest plan of a scheduling tool costs from nothing to about ${inPounds('$', 99)}, and you do the writing.`,
+      lede: `Two UK companies we compared charge £350 to £1,500 a month, before any VAT, to write and post for you. The smallest plan of a scheduling tool costs from nothing to roughly £90 to £100 a month, and you do the writing.`,
       ctas: `<a class="btn btn-butter" href="#compare">Compare the options</a>
         <a class="btn btn-ghost" href="#questions-to-ask">Questions to ask first</a>`,
       small: `Published prices, checked on ${COMPARE_CHECKED}. We make a scheduling tool, so weigh our view with that in mind.`,
@@ -322,7 +322,7 @@ function costPage(esc, { hubPath, price, allPlans }) {
         ['National Living Wage from April 2027 (GOV.UK)', 'https://www.gov.uk/government/news/lpc-recommendations-take-the-national-living-wage-to-1321'],
         ['Social media manager day rates, 2026 (YunoJuno)', 'https://www.yunojuno.com/freelancer-rates-job-role/social-media-manager'],
         ['Social media manager salaries (National Careers Service)', 'https://nationalcareers.service.gov.uk/job-profiles/social-media-manager'],
-      ])}. YunoJuno’s average comes from bookings on its own site, which covers more than the UK. Tool prices are worked out in our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a>.</p>
+      ])}. YunoJuno’s average comes from bookings on its own site, which covers more than the UK. The top figure is Hootsuite’s US price of $99, converted with VAT. We couldn’t see its monthly price in pounds. Tool prices are worked out in our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a>.</p>
     </div>
   </section>
 
@@ -334,7 +334,7 @@ function costPage(esc, { hubPath, price, allPlans }) {
       </div>
       ${table(esc, 'Published UK social media packages', ['Company', 'Smallest package', 'Largest package', 'VAT'], [
         ['Made Simple Media', '£350 a month for 3 posts a week', '£550 a month for 7 posts a week', 'Added on top'],
-        ['Infoserve', 'From £550 a month for 4 posts a month on 2 platforms', 'From £1,500 a month for 12 posts a month on 4 platforms, with replies included', 'Not stated'],
+        ['Infoserve', 'From £550 a month for 4 posts a month on 2 platforms', 'From £1,500 a month for 12 posts a month on 4 platforms, with community management included. Ask whether that covers replies', 'Not stated'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [
         ['Made Simple Media', 'https://madesimplemedia.co.uk/social-media'],
@@ -429,11 +429,11 @@ function aiToolsPage(esc, { hubPath, price, allPlans }) {
         <p>The smallest paid plan on each price list. All of them plan or write posts for you, then send them out.</p>
       </div>
       ${table(esc, 'AI social media tools and their UK prices', ['Tool', 'Made for', 'Price a month', 'What you get', 'Free trial'], [
-        ['Postra', 'Any business', '£19. No VAT added', '4 accounts and 400 posts, with AI for words, pictures and video. Facebook, Instagram, TikTok, LinkedIn and Pinterest. Others need a bigger plan', '5 days, card not needed'],
+        ['Postra', 'Any business', '£19. No VAT added', '4 accounts and unlimited posts, with AI for words, pictures and video. Facebook, Instagram, TikTok, LinkedIn, Pinterest, Threads, Bluesky, Mastodon and Telegram. X, YouTube and Google Business Profile need a bigger plan', '5 days, card not needed'],
         ['Venuesmith', 'Pubs, bars, restaurants and cafés', '£49', '1 location and 60 posts on Instagram and Facebook', '14 days, card not needed'],
-        ['Meet Meg', 'Any business', '£50', 'Up to 8 posts on LinkedIn, Facebook and X. No Instagram. It reads your website first. There’s a small free plan after the trial', '14 days, card not needed'],
+        ['Meet Meg', 'Any business', '£50', 'Up to 8 posts on LinkedIn, Facebook and X. No Instagram. It reads your website first. There’s a small free plan after the trial', '14 days of the bigger Pro plan, card not needed'],
         ['Ready Pip', 'Hospitality', '£59', 'Up to 20 posts on Instagram and Facebook, with one picture each. It’s early access. The pricing page lists Google Business and review alerts too, but its terms don’t', '14 days, card not needed'],
-        ['Mitch', 'Trades', '£79', 'Facebook and Instagram posts from photos your team sends in, for 3 people. Its terms, dated August 2026, still describe a waiting list, so check it’s open', '14 days, card not needed'],
+        ['Mitch', 'Trades', '£79', 'Facebook and Instagram posts from photos your team sends in, for 3 people. Its terms, dated 06/08/2026, say there’s no paid product yet, only a waiting list, though the pricing page offers a trial. Check it’s open', '14 days, card not needed'],
         ['Pip Social', 'Pubs and restaurants', '£79 plus VAT, so about £95', '1 venue, paid three months at a time. Includes £20 a month of adverts on Facebook and Instagram', '45 days. Doesn’t say if you need a card'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [AI_SOURCES.postra, AI_SOURCES.postraPlans, AI_SOURCES.venuesmith, AI_SOURCES.meg, AI_SOURCES.megHow, AI_SOURCES.readyPip, AI_SOURCES.readyPipTerms, AI_SOURCES.mitch, AI_SOURCES.mitchTerms, AI_SOURCES.pip])}. Where we don’t mention VAT, the tool’s pricing page doesn’t either, so ask. We left out tools that don’t publish a price or don’t say they can post for you.</p>
@@ -496,7 +496,7 @@ function aiToolsPage(esc, { hubPath, price, allPlans }) {
       <h2>You’re still responsible</h2>
       <div class="say">
         <p>The UK’s advertising rules don’t change because a computer wrote the words. You need to be able to prove what your post claims, and reviews have to come from real customers.</p>
-        <p>You don’t usually have to say that you used AI. The test is whether people would be misled. In one case, the regulator ruled against a shoe seller whose adverts used AI pictures and claims about a handmade product that it couldn’t back up. A small note wouldn’t normally fix that.</p>
+        <p>You don’t usually have to say that you used AI. The test is whether people would be misled. In one case, the regulator ruled against a shoe seller whose adverts used AI pictures and claims about a handmade product that it gave no evidence for. A small note wouldn’t normally fix that.</p>
         <p class="fine">Source: ${sourceList(esc, [AI_SOURCES.asa])}, dated 07/12/2026. General information, not legal advice.</p>
       </div>
     </div>

@@ -334,6 +334,7 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 .kinds{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(56px,6.4vw,96px)}
 .kinds h3{margin-bottom:20px;font-size:clamp(28px,3vw,42px);line-height:1.1;letter-spacing:-.036em}
 .searches td{white-space:nowrap}
+.searches th small{display:block;margin-top:2px;font-size:14px;font-weight:400;color:var(--muted)}
 .spark path{stroke:var(--muted);stroke-width:1;fill:none}
 .spark rect{fill:#A79DC6}
 .spark .busy{fill:var(--k-violet)}

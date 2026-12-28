@@ -64,11 +64,12 @@ it('says in words what the figures say', () => {
   expect(['Landscapers', 'Boiler servicing', 'Gutter cleaning', 'Plumbers', 'Gardeners'].map(peak)).toEqual([3, 9, 9, 9, 4]);
   for (const trade of ['Gyms', 'Dentists', 'Loft conversions', 'Mortgage advisers', 'Wedding venues', 'Builders', 'Roofers', 'Electricians']) expect(busy(trade), trade).toContain(0);
   for (const trade of ['Butchers', 'Jewellers', 'Gift shops', 'Bookshops', 'Boiler repairs']) expect(busy(trade), trade).toContain(11);
-  const row = (trade: string) => Array.from(page.querySelectorAll('.searches tbody tr')).find((tr) => tr.querySelector('th')!.textContent === trade)!;
+  const row = (trade: string) => Array.from(page.querySelectorAll('.searches tbody tr')).find((tr) => tr.querySelector('th')!.firstChild!.textContent === trade)!;
   const cells = (trade: string) => Array.from(row(trade).querySelectorAll('td'), (td) => td.textContent).slice(1);
   expect(cells('Boiler repairs')).toEqual(['Nov to Jan', 'May to Aug', 'Oct']);
   expect(cells('Boiler servicing')).toEqual(['Jan, Sep to Nov', 'Apr to Jul', 'Dec, Aug']);
   expect(cells('Locksmiths')).toEqual(['No clear peak', 'None', 'Any time']);
+  for (const [trade, phrase] of rows) expect(row(trade).querySelector('th small')!.textContent, trade).toBe(`“${phrase}”`);
   expect(html('/social-media-for/builders/').querySelector(`#year a[href="${SEARCHES_PATH}"]`)).toBeTruthy();
 });
 

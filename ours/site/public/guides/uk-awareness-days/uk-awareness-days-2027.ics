@@ -47,8 +47,8 @@ DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270127
 DTEND;VALUE=DATE:20270128
 SUMMARY:Holocaust Memorial Day
-DESCRIPTION:If you post\, share a local event or the Trust’s own words. P
- ause anything else due that day.
+DESCRIPTION:No sales posts. If you post\, share a local event or the Trust
+ ’s own words. Pause anything else due that day.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -513,11 +513,12 @@ DESCRIPTION:If you give a forces discount\, say who can use it and what to
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:awareness-20270627-small-and-medium-sized-enterprises-day@kanosena.com
+UID:awareness-20270627-micro-small-and-medium-sized-enterprises-day@kanosen
+ a.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270627
 DTEND;VALUE=DATE:20270628
-SUMMARY:Small and Medium-sized Enterprises Day
+SUMMARY:Micro-\, Small and Medium-sized Enterprises Day
 DESCRIPTION:That’s you. Say how long you’ve been going and what you’r
  e proud of.
 TRANSP:TRANSPARENT
@@ -619,8 +620,8 @@ DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270910
 DTEND;VALUE=DATE:20270911
 SUMMARY:World Suicide Prevention Day
-DESCRIPTION:If you post\, keep it to where people can get help. Samaritans 
- are free to call on 116 123\, day or night.
+DESCRIPTION:No sales posts. If you post\, keep it to where people can get h
+ elp. Samaritans are free to call on 116 123\, day or night.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -823,8 +824,8 @@ DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271201
 DTEND;VALUE=DATE:20271202
 SUMMARY:World AIDS Day
-DESCRIPTION:Share a charity’s post\, or say where your team is wearing re
- d ribbons and why.
+DESCRIPTION:No sales posts. Share a charity’s post\, or say where your te
+ am is wearing red ribbons and why.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT

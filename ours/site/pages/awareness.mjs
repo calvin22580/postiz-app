@@ -1,7 +1,7 @@
 // OURS (2026-12-27): the free guide to UK awareness days in 2027 under
 // /guides/, with .ics and .csv downloads. The rules at the top of basics.mjs
 // apply here too, and these:
-// - A date goes in only when its organiser (or the United Nations) gives it for
+// - A date goes in only when its organiser (or the United Nations, or another official source) gives it for
 //   2027, or fixes it every year. The name links to the page that says so.
 //   Lists on other sites are often wrong, so never copy from one.
 // - Days the organiser hasn't dated yet stay in `waiting`. Move them up once
@@ -14,7 +14,7 @@ export const AWARENESS_FILE = 'uk-awareness-days-2027';
 
 // Card on the guides hub, after the ones in reviews.mjs.
 export const awarenessGuides = [
-  { path: AWARENESS_PATH, name: 'UK awareness days 2027', short: 'The days and weeks a small business can use, each checked with its organiser, with a post idea.' },
+  { path: AWARENESS_PATH, name: 'UK awareness days 2027', short: 'The days and weeks a small business can use, each checked against a named source, with a post idea.' },
 ];
 
 const UN = 'https://www.un.org/en/observances/list-days-weeks';
@@ -30,7 +30,7 @@ export const awareness = [
       { iso: '2027-01-04', name: 'World Braille Day', url: UN, idea: 'Got braille or large-print menus, labels or signs? Show people where to ask.' },
       { iso: '2027-01-18', end: '2027-01-24', name: 'Cervical Cancer Prevention Week', url: 'https://eveappeal.org.uk/campaigns/cervical-cancer-prevention-week/', idea: 'Share the charity’s own post, and tell your team they can take time out for a screening.' },
       { iso: '2027-01-27', name: 'Holocaust Memorial Day', url: 'https://hmd.org.uk/what-is-holocaust-memorial-day/', quiet: true, idea: 'If you post, share a local event or the Trust’s own words. Pause anything else due that day.' },
-      { iso: '2027-01-29', end: '2027-01-31', name: 'Big Garden Birdwatch', url: 'https://www.rspb.org.uk/whats-happening/big-garden-birdwatch', idea: 'Gardeners, garden centres and holiday lets: show the birds that visit you.' },
+      { iso: '2027-01-29', end: '2027-01-31', name: 'Big Garden Birdwatch', url: 'https://www.rspb.org.uk/whats-happening/big-garden-birdwatch/faqs', idea: 'Gardeners, garden centres and holiday lets: show the birds that visit you.' },
     ],
   },
   {
@@ -107,7 +107,7 @@ export const awareness = [
       { iso: '2027-06-21', name: 'International Day of Yoga', url: UN, idea: 'Studios: one short stretch for people who sit all day.' },
       { iso: '2027-06-22', name: 'Windrush Day', url: 'https://www.gov.uk/government/publications/windrush-day-grant-scheme-2027/windrush-day-grant-scheme-2027-guidance-for-applicants', idea: 'Share a local event, or a family story if it’s yours or you’ve been asked to tell it.' },
       { iso: '2027-06-26', name: 'Armed Forces Day', url: 'https://www.armedforcesday.org.uk/about/', idea: 'If you give a forces discount, say who can use it and what to bring.' },
-      { iso: '2027-06-27', name: 'Small and Medium-sized Enterprises Day', url: UN, idea: 'That’s you. Say how long you’ve been going and what you’re proud of.' },
+      { iso: '2027-06-27', name: 'Micro-, Small and Medium-sized Enterprises Day', url: UN, idea: 'That’s you. Say how long you’ve been going and what you’re proud of.' },
     ],
   },
   {
@@ -220,7 +220,8 @@ const charityRules = [
 
 const sentence = (text) => /^B&B/.test(text) ? text : text[0].toLowerCase() + text.slice(1);
 const id = (name) => name.toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, '-');
-export const awarenessDays = awareness.flatMap((m) => m.dates);
+// The page shows a label on the quiet days, so the files say it in words.
+export const awarenessDays = awareness.flatMap((m) => m.dates).map((d) => d.quiet ? { ...d, idea: 'No sales posts. ' + d.idea } : d);
 
 // "1 to 5 March". Every one of these starts and ends in the same month.
 const span = ({ iso, end }) => `${+iso.slice(8)} to ${+end.slice(8)} ${new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', month: 'long' }).format(new Date(iso))}`;
@@ -235,10 +236,10 @@ export const awarenessPages = (esc, { hubPath }) => [{
   path: AWARENESS_PATH,
   name: 'UK awareness days 2027',
   title: 'UK awareness days 2027: dates and post ideas | Kanosena',
-  description: 'UK awareness days, weeks and months in 2027 for small businesses, each checked with its organiser, with a post idea. Free calendar and spreadsheet.',
+  description: 'UK awareness days, weeks and months in 2027 for small businesses, each checked against a named source, with a post idea. Free calendar and spreadsheet.',
   heroContent: `${hero(esc, {
     h1Html: 'UK awareness days <span class="hl">2027</span>',
-    lede: `${awarenessDays.length} days, weeks and months a small business can use, with a post idea for each. We checked each one on the organiser’s own page or the United Nations list, because some lists online get them wrong.`,
+    lede: `${awarenessDays.length} days, weeks and months a small business can use, with a post idea for each. We checked each one against the organiser’s own page, the United Nations list or another official source, because some lists online get them wrong.`,
     ctas: `<a class="btn btn-butter" href="${AWARENESS_PATH}${AWARENESS_FILE}.ics" download>Add to your calendar</a>
         <a class="btn btn-ghost" href="${AWARENESS_PATH}${AWARENESS_FILE}.csv" download>Get the spreadsheet</a>`,
     small: `Free, with no email address needed. Dates checked on ${AWARENESS_CHECKED}.`,
@@ -291,7 +292,7 @@ export const awarenessPages = (esc, { hubPath }) => [{
       ${steps(esc, [
         ['Have a reason', 'You sell it, you do it or someone on your team cares about it. If you can’t say why in a sentence, leave that day out.'],
         ['Say something only you can', 'A photo from your own shop, a tip from your own trade or a story someone has agreed to share. Anyone can post the hashtag.'],
-        ['Know when to stay quiet', 'Holocaust Memorial Day, World Suicide Prevention Day and Remembrance Sunday aren’t for selling. Check what you’ve scheduled for those days, and move it.'],
+        ['Know when to stay quiet', 'Holocaust Memorial Day, World Suicide Prevention Day, Remembrance Sunday and World AIDS Day aren’t for selling. Check what you’ve scheduled for those days, and move it.'],
       ])}
     </div>
   </section>

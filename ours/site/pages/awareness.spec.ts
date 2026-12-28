@@ -48,6 +48,8 @@ it('gives the same days in the page, the calendar file and the spreadsheet', () 
   expect(ics).toContain('DTSTART;VALUE=DATE:20270510\r\nDTEND;VALUE=DATE:20270517\r\nSUMMARY:Mental Health Awareness Week');
   expect(ics).not.toContain('(expected)');
   expect(ics).toContain('SUMMARY:Sun Awareness Week (starts)');
+  expect(ics.match(/^DESCRIPTION:No sales posts\./gm)).toHaveLength(3);
+  expect(page.querySelector('#dates')!.textContent).not.toContain('No sales posts.');
   // Someone who adds both files keeps both ideas for a day that's in each.
   const uids = [...ics.match(/^UID:.+$/gm)!, ...read(CALENDAR_PATH + CALENDAR_FILE + '.ics').replace(/\r\n /g, '').match(/^UID:.+$/gm)!];
   expect(new Set(uids).size).toBe(uids.length);

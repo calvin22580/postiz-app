@@ -15,7 +15,7 @@ export const PAGE_PATH = BASICS_PATH + 'set-up-a-facebook-page/';
 
 // Cards on the guides hub, after the ones in basics.mjs.
 export const howtos = [
-  { path: SEARCHES_PATH, name: 'When UK customers search for each trade', short: `The busy and quiet months for ${searches.flatMap((group) => group.rows).length} kinds of business, from four years of Google searches.` },
+  { path: SEARCHES_PATH, name: 'When UK customers search for each trade', short: `The busy and quiet months for ${searches.flatMap((group) => group.rows).length} trades and services, from four years of Google searches.` },
   { path: FIND_PATH, name: 'How to see your scheduled posts', short: 'Find, change or cancel a post waiting on Instagram or Facebook, and what to do if it’s missing.' },
   { path: SIZES_PATH, name: 'Instagram and Facebook picture sizes', short: 'The sizes that work, and free templates that show what gets covered or cropped.' },
   { path: SAFE_PATH, name: 'Instagram safe zones for stories and reels', short: 'Which parts get covered, free templates, and a checker for your own picture.' },
@@ -57,10 +57,10 @@ function searchesPage(esc, { hubPath }) {
     path: SEARCHES_PATH,
     name: 'When UK customers search for each trade',
     title: 'When UK customers search for each trade, by month',
-    description: `The busy and quiet months for ${all.length} kinds of UK business, from four years of Google searches. See when to start posting for yours.`,
+    description: `The busy and quiet months for ${all.length} UK trades and services, from four years of Google searches. See when to start posting for yours.`,
     heroContent: `${hero(esc, {
       h1Html: 'When UK customers <span class="hl">search for each trade</span>',
-      lede: `We looked at four years of UK Google searches for ${all.length} kinds of business. ${count(0, 4)} of them are busy in January and ${count(11, 5)} are quiet in December. Find yours and start posting before the rush.`,
+      lede: `We looked at four years of UK Google searches for ${all.length} trades and services. ${count(0, 4)} of them are busy in January and ${count(11, 5)} are quiet in December. Find yours and start posting before the rush.`,
       ctas: `<a class="btn btn-butter" href="#trades">Find your trade</a>
         <a class="btn btn-ghost" href="#how">How we worked it out</a>`,
       small: `Searches from 2022 to 2025, checked on ${SEARCHES_CHECKED}.`,
@@ -68,7 +68,7 @@ function searchesPage(esc, { hubPath }) {
     panel: answers(esc, [
       ['Busy in January', `${count(0, 4)} of ${all.length}`, 'Gyms, dentists, builders and more'],
       ['Quiet in December', `${count(11, 5)} of ${all.length}`, 'A good month to write for January'],
-      ['No clear peak', `${flat.length} of ${all.length}`, 'Steady enough to post all year'],
+      ['No clear peak', `${flat.length} of ${all.length}`, 'No month stands out as busy, though many dip in December'],
     ]),
     body: `<nav class="jump" aria-label="Kinds of business"><div class="wrap">
     ${searches.map(({ name }) => `<a href="#${id(name)}">${esc(name)}</a>`).join('')}
@@ -83,7 +83,7 @@ function searchesPage(esc, { hubPath }) {
       <ul class="helps">
         <li><b>January is the month to be ready for</b><span>${count(0, 4)} of the ${all.length} are busy then, from gyms and dentists to loft conversions, mortgage advisers and wedding venues.</span></li>
         <li><b>December is the time to prepare</b><span>${count(11, 5)} of the ${all.length} are quiet. It’s a good month to write your January posts.</span></li>
-        <li><b>Outdoor work wakes up in March</b><span>Searches for gardeners go from 25 in December to 150 in April and 210 in May. Landscapers peak a month earlier.</span></li>
+        <li><b>Gardening wakes up in March</b><span>Searches for gardeners go from 25 in December to 150 in April and 210 in May. Landscapers peak a month earlier.</span></li>
         <li><b>Autumn is for chimneys, boilers and gutters</b><span>Chimney sweeps go from 40 in May to 225 in September. Boiler servicing and gutter cleaning both peak in October.</span></li>
       </ul>
     </div>
@@ -93,7 +93,7 @@ function searchesPage(esc, { hubPath }) {
     <div class="wrap">
       <div class="section-head">
         <h2>Month by month, <span class="hl">trade by trade</span></h2>
-        <p>Purple bars are the busy months. The line is an average month. “Start posting” is the month before a busy spell begins, which is our suggestion.</p>
+        <p>Purple bars are the busy months. The line is an average month. “Start posting” is the month before a busy spell begins, which is our suggestion. The small words in quotes are the search we looked at.</p>
       </div>
       <div class="kinds">
       ${searches.map(({ name, rows }) => `<div id="${id(name)}">
@@ -103,7 +103,7 @@ function searchesPage(esc, { hubPath }) {
           <caption>${esc(name)}: busy and quiet months</caption>
           <thead role="rowgroup"><tr role="row">${head.map((h) => `<th role="columnheader" scope="col">${h}</th>`).join('')}</tr></thead>
           <tbody role="rowgroup">
-            ${rows.map(([trade, , slug, values, busy, quiet]) => `<tr role="row"><th role="rowheader" scope="row">${slug ? `<a href="${hubPath}${slug}/">${esc(trade)}</a>` : esc(trade)}</th><td role="cell" data-label="Jan to Dec">${bars(esc(trade), values, busy)}</td><td role="cell" data-label="Busy">${spoken(busy, 'No clear peak')}</td><td role="cell" data-label="Quiet">${spoken(quiet, 'None')}</td><td role="cell" data-label="Start posting">${monthBefore(busy)}</td></tr>`).join('\n            ')}
+            ${rows.map(([trade, phrase, slug, values, busy, quiet]) => `<tr role="row"><th role="rowheader" scope="row">${slug ? `<a href="${hubPath}${slug}/">${esc(trade)}</a>` : esc(trade)}<small>“${esc(phrase)}”</small></th><td role="cell" data-label="Jan to Dec">${bars(esc(trade), values, busy)}</td><td role="cell" data-label="Busy">${spoken(busy, 'No clear peak')}</td><td role="cell" data-label="Quiet">${spoken(quiet, 'None')}</td><td role="cell" data-label="Start posting">${monthBefore(busy)}</td></tr>`).join('\n            ')}
           </tbody>
         </table>
         </div>
@@ -123,6 +123,7 @@ function searchesPage(esc, { hubPath }) {
         ['Say how far ahead you’re booked', 'In a busy spell, the most useful post is an honest one: your next free date, and what to do if they can’t wait.'],
         ['Use the quiet months', 'Take photos, ask happy customers if you can show their job, and write the next busy month’s posts while you have time.'],
       ])}
+      <p class="guide-link">Mothering Sunday and Easter move each year. In 2027 they’re early, on 7 and 28 March, so start sooner.</p>
       <p class="guide-link">Put the dates that matter around it from our <a href="${CALENDAR_PATH}">UK social media calendar for 2027</a>, then see the <a href="${TIMES_PATH}">best time of day to post</a>.</p>
     </div>
   </section>
@@ -133,7 +134,7 @@ function searchesPage(esc, { hubPath }) {
       <div class="say">
         <p>We used Google Ads’ estimates of how often people in the UK searched for each term every month from January 2022 to December 2025. Most are the words people type when they want someone local, such as “${esc(all.find(([trade]) => trade === 'Plumbers')[1])}”.</p>
         <p>Searches have grown over those years. To stop that looking like a season, we compared each month with the twelve months around it, which takes in six months either side of those years, then averaged the four years and rounded to the nearest 5.</p>
-        <p>We call a month busy when it’s at least 15% above average overall and was at least 10% above in three or more of the four years. Quiet works the same way in reverse. ${flat.length} of the ${all.length} have no busy month by that test, so we say they have no clear peak. We test the figures before rounding them, so a grey bar can look as tall as a purple one.</p>
+        <p>We call a month busy when it’s at least 15% above average overall and was at least 10% above in three or more of the four years. Quiet works the same way in reverse. ${flat.length} of the ${all.length} have no busy month by that test, so we say they have no clear peak. A tall grey bar is a month that was high on average, but not in at least three of the four years. We also test the figures before rounding them.</p>
         <p>There are limits. Google <a href="https://support.google.com/google-ads/answer/3022575?hl=en-GB">rounds its figures and counts close variations</a> of a search together. The figures cover the whole UK, so a seaside town will look different. And a search isn’t a booking. We left out some big ones, such as restaurants, hotels and hairdressers, because their figures jump suddenly in a way that customers don’t. We left out others, such as physiotherapists, because the figures have gaps.</p>
         <p>You’re welcome to quote these findings. Please link to this page so people can see how we got them.</p>
       </div>
@@ -142,7 +143,7 @@ function searchesPage(esc, { hubPath }) {
 
   ${faq(esc, [
     ['When is the busiest month for tradespeople in the UK?', 'It depends on the trade. By Google searches, builders and roofers are busiest in January, electricians in January, October and November, plumbers and gutter cleaners in October, and gardeners in May.'],
-    ['Which month is quietest for small businesses?', `December, for most of the ones we checked: ${count(11, 5)} of ${all.length} are quiet then. Some go the other way, such as butchers, jewellers, gift shops, bookshops and boiler repairs.`],
+    ['When do people search least for small businesses?', `December, for ${count(11, 5)} of the ${all.length} searches we checked. That doesn’t include restaurants, hotels or hairdressers. Some go the other way, such as butchers, jewellers, gift shops, bookshops and boiler repairs.`],
     ['How far ahead should I post?', 'We suggest starting about a month before your busy spell. Allow longer for things people plan well ahead, such as a wedding or a loft conversion.'],
   ])}`,
   };
@@ -180,7 +181,7 @@ function findPage(esc) {
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [
         ['Scheduled posts and reels (Instagram)', 'https://help.instagram.com/439971288310029'],
-        ['Manage posts in Meta Business Suite (Meta)', 'https://www.facebook.com/business/help/942827662903020'],
+        ['Manage posts in Meta Business Suite (Meta’s own page)', 'https://www.facebook.com/business/help/942827662903020'],
         ['Scheduling with Meta One (Meta)', 'https://www.meta.com/en-gb/help/subscriptions/1978812524283985/'],
         ['Scheduled Facebook posts (bundle.social)', 'https://bundle.social/blog/find-edit-scheduled-facebook-posts'],
         ['Finding scheduled Facebook posts (PostSyncer)', 'https://postsyncer.com/blog/how-to-find-scheduled-posts-on-facebook'],
@@ -230,6 +231,7 @@ function findPage(esc) {
         <li><b>It’s a draft</b><span>Drafts sit in their own list and never publish by themselves.</span></li>
         <li><b>You’re in the wrong tool</b><span>Ask whoever helps you which one they used. Check Instagram, Business Suite and any other calendar.</span></li>
         <li><b>You’re on the wrong account</b><span>Easy to do if you look after more than one Page or branch.</span></li>
+        <li><b>Your Instagram is private</b><span>The app’s own scheduler needs a public account.</span></li>
         <li><b>It failed</b><span>Business Suite shows an error beside the post. Open it to try again.</span></li>
         <li><b>Your access has changed</b><span>You need permission to create content on the Page. The person with full control can check yours.</span></li>
       </ul>
@@ -248,7 +250,7 @@ function findPage(esc) {
 
   ${faq(esc, [
     ['Can other people see my scheduled posts?', 'Your followers can’t. Anyone with access to create content on your Page can usually see them in Meta Business Suite.'],
-    ['Can I edit a scheduled post on Instagram?', 'Yes, before it goes out. Open Scheduled content, tap the options beside the post and choose Edit post. To change the time, choose Reschedule.'],
+    ['Can I edit a scheduled post on Instagram?', 'Yes, before it goes out. Open Scheduled content, tap the options beside the post and choose Edit post. To change the time, choose Reschedule. To change the photo or video, delete it and schedule a new one. Save your caption first, because you can’t undo a delete.'],
     ['How do I stop a scheduled post quickly?', 'Open the list where you scheduled it and delete it, or move it to drafts in Business Suite if you may want it later. Then check nothing is waiting in another tool.'],
   ])}`,
   };
@@ -299,7 +301,7 @@ function sizesPage(esc) {
       ], ' fit')}
       <p class="fine">Sources: ${sourceList(esc, [
         ['Photo sizes (Instagram)', 'https://help.instagram.com/1631821640426723'],
-        ['Page picture and cover sizes (Facebook)', 'https://www.facebook.com/help/125379114252045'],
+        ['Page picture and cover sizes (Meta’s own page)', 'https://www.facebook.com/help/125379114252045'],
         ['Instagram sizes (Buffer)', 'https://buffer.com/resources/instagram-image-size/'],
         ['Social media sizes (Buffer)', 'https://buffer.com/resources/social-media-image-sizes/'],
         ['Facebook cover photos (Buffer)', 'https://buffer.com/library/facebook-cover-photo/'],
@@ -330,7 +332,7 @@ function sizesPage(esc) {
       </div>
       <ul class="helps">
         <li><b>Words at the edge of a post</b><span>Your profile grid shows a narrower shape than the feed. Keep prices and dates away from the sides.</span></li>
-        <li><b>A cover photo that only works on a computer</b><span>Facebook shows it as a wider strip on a phone than on a computer, and your profile picture can cover part of the left side. Keep the important part in the middle and check both.</span></li>
+        <li><b>A cover photo that only works on a computer</b><span>The shape can differ between a phone and a computer. Facebook lines the picture up from the left, so the right side can be cut off, and your profile picture can cover part of the left. Keep the important part near the middle, away from both ends, and check both.</span></li>
         <li><b>A small picture made bigger</b><span>Instagram stretches anything under 320 wide, and it looks soft. Ask your web designer for the original logo file.</span></li>
         <li><b>A logo saved as a photo</b><span>Facebook suggests PNG for pictures with a logo or words. Use JPG for photos.</span></li>
       </ul>
@@ -344,8 +346,8 @@ function sizesPage(esc) {
         <p>If you use them too, these are the sizes worth knowing.</p>
       </div>
       ${table(esc, 'Picture sizes on other platforms', ['Platform', 'Profile picture', 'Cover or banner', 'Post or photo'], [
-        ['Google Business Profile', '720 × 720', 'No set size', '720 × 720, between 10 KB and 5 MB'],
-        ['LinkedIn company page', '400 × 400', '1128 × 191', '1200 × 627 for a link picture'],
+        ['Google Business Profile', 'No separate size. 720 × 720 works', 'No set size', 'Photo: 720 × 720, between 10 KB and 5 MB'],
+        ['LinkedIn company page', '400 × 400', '1512 × 256', '1200 × 627 for a link picture'],
         ['Bluesky', '400 × 400 or larger', '1500 × 500 or larger', 'Up to 4 pictures'],
         ['TikTok', '200 × 200 or larger', 'None', '1080 × 1920'],
         ['X', '400 × 400', '1500 × 500', '1600 × 900'],
@@ -353,6 +355,7 @@ function sizesPage(esc) {
       <p class="fine">Sources: ${sourceList(esc, [
         ['Business Profile photos (Google)', 'https://support.google.com/business/answer/6103862?hl=en-GB'],
         ['Social media sizes (Buffer)', 'https://buffer.com/resources/social-media-image-sizes/'],
+        ['LinkedIn banner (Sprout Social, 03/12/2026)', 'https://sproutsocial.com/insights/social-media-image-sizes-guide/'],
       ])}.</p>
     </div>
   </section>
@@ -412,7 +415,8 @@ function safePage(esc) {
         ['Safe zones in pixels (AdSap, November 2026)', 'https://adsap.ai/blog/instagram-reels-stories-safe-zones'],
         ['Meta’s pages compared (Primores, November 2026)', 'https://primores.org/blog/meta-ads-safe-zones/'],
         ['Instagram sizes (Buffer)', 'https://buffer.com/resources/instagram-image-size/'],
-      ])}. Meta only gives figures for adverts. For ordinary stories and reels the guides disagree: they leave from 250 to 672 pixels at the bottom. Our 340 sits between them.</p>
+        ['Social media sizes (Buffer, May 2026)', 'https://buffer.com/resources/social-media-image-sizes/'],
+      ])}. Meta only gives figures for adverts. For ordinary stories and reels the guides disagree. They leave from 250 to 310 pixels at the top, and from 250 to 672 at the bottom. We use 250 and 340. For more room, leave 310 at the top.</p>
     </div>
   </section>
 
@@ -468,7 +472,7 @@ function safePage(esc) {
   ${faq(esc, [
     ['What is the safe zone for an Instagram story?', 'On a 1080 × 1920 picture, we suggest keeping words and faces out of the top 250 pixels and the bottom 340. That leaves 1330 in the middle. Instagram doesn’t publish a figure for ordinary stories.'],
     ['Is the safe zone different for reels?', 'We use the same one for both. If your reel has a long caption, use the advert template instead, because it leaves more room at the bottom. Keep words away from the right side near the bottom too, where the buttons sit.'],
-    ['What is the safe zone for an Instagram advert?', 'Meta’s ads guide says to leave about 14% at the top, 35% at the bottom and 6% at each side. On 1080 × 1920 that’s 269, 672 and 65 pixels.'],
+    ['What is the safe zone for an Instagram advert?', 'Meta’s ads guide says to leave about 14% at the top, 35% at the bottom and 6% at each side. On 1080 × 1920 that’s 269, 672 and 65 pixels. If a reel advert carries a disclaimer, Meta says to leave 40% at the bottom, which is 768 pixels. Meta recommends 1440 × 2560 for adverts. It’s the same shape, so stretch the template to fit.'],
     ['Do these work for Facebook stories and reels?', 'They’re a reasonable guide. For an ordinary Facebook story or reel, use the story and reel template. For a paid advert, use the advert one, and check the preview in Ads Manager.'],
   ])}`,
   };
@@ -485,7 +489,7 @@ function pagePage(esc, { hubPath }) {
       lede: 'Sign in to your own Facebook account, open Pages, choose Create Page, then Public Page. Add your name, category, contact details and pictures. It’s free, and you can fill in the rest later.',
       ctas: `<a class="btn btn-butter" href="#steps">Show me the steps</a>
         <a class="btn btn-ghost" href="#details">UK details to add</a>`,
-      small: `Steps checked on ${HOWTOS_CHECKED}. Meta moves its menus often.`,
+      small: `Steps checked against recent guides on ${HOWTOS_CHECKED}. Meta moves its menus often.`,
     })}`,
     panel: answers(esc, [
       ['Cost', 'Free', 'You can ignore the adverts', 'facebook'],
@@ -515,7 +519,7 @@ function pagePage(esc, { hubPath }) {
       </div>
       ${steps(esc, [
         ['Start a new Page', 'On a computer, sign in, open Pages from the menu and choose Create Page, then Public Page.'],
-        ['Name and category', 'Use the name on your sign. Leave out slogans, capitals and place names on their own, which Facebook can refuse. Pick the category closest to what you do.'],
+        ['Name and category', 'Use the name on your sign. Leave out slogans, and don’t write it all in capitals. Facebook can also refuse a place name on its own. Pick the category closest to what you do.'],
         ['Contact details and hours', 'Add your phone number, email, website, address and hours. If you work from home, you can leave the street address out.'],
         ['Pictures', 'Your logo goes in the profile picture and a photo of your work in the cover. Check how both look on a phone.'],
         ['A button', 'Choose what you want people to do, such as call, message or book. Test it from your phone.'],
@@ -523,7 +527,7 @@ function pagePage(esc, { hubPath }) {
       ])}
       <p class="guide-link">For the pictures, see the <a href="${SIZES_PATH}">right sizes and free templates</a>.</p>
       <p class="fine">Sources: ${sourceList(esc, [
-        ['Create a Page (Facebook)', 'https://www.facebook.com/help/104002523024878'],
+        ['Create a Page (Meta’s own page)', 'https://www.facebook.com/help/104002523024878'],
         ['Create a Facebook business page (Hootsuite)', 'https://blog.hootsuite.com/steps-to-create-a-facebook-business-page/'],
         ['Set up a business page (nibusinessinfo.co.uk)', 'https://nibusinessinfo.co.uk/content/set-and-run-facebook-business-page'],
         ['Page name rules (Relevant Audience)', 'https://www.relevantaudience.com/facebook-ads/how-to-change-facebook-page-name/'],
