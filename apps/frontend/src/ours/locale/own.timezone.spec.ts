@@ -32,7 +32,7 @@ afterEach(() => {
 it('saves the time zone of a new owner outside the UK, once', async () => {
   browser('America/New_York');
   expect(await withOwnTimezone(owner, fetch)).toMatchObject({ timezoneName: 'America/New_York' });
-  expect(fetch).toHaveBeenCalledWith('/user/timezone', { method: 'POST', body: '{"timezoneName":"America/New_York"}' });
+  expect(fetch).toHaveBeenCalledWith('/user/timezone', expect.objectContaining({ method: 'POST', body: '{"timezoneName":"America/New_York"}' }));
   // "Automatic" chosen in Settings since
   expect(await withOwnTimezone(owner, fetch)).toMatchObject({ timezoneName: null });
   expect(fetch).toHaveBeenCalledTimes(1);
@@ -42,6 +42,7 @@ it.each([
   ['an owner who has been here longer', 'America/New_York', { createdAt: '2026-12-01T10:00:00.000Z' }],
   ['one who chose a time zone', 'America/New_York', { timezoneName: 'Asia/Dubai' }],
   ['someone in another owner’s team', 'Asia/Manila', { role: 'USER' }],
+  ['a customer’s account one of us is looking at', 'America/New_York', { impersonate: true }],
   ['London', 'Europe/London', {}],
   ['the same times all year', 'Europe/Jersey', {}],
   ['a browser that hides its place', 'UTC', {}],

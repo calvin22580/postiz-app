@@ -240,6 +240,8 @@ and in the chat's own messages, and change them together.
 
 Customers who have not chosen their own settings see UK dates: DD/MM/YYYY, a
 24-hour clock, weeks starting on Monday, and the calendar in Europe/London.
+An owner who signs up where the clocks differ from London's gets their own time
+zone saved once, when the app first opens (`ours/locale/own.timezone.tsx`).
 
 | Variable | Default | Empty string means |
 |----------|---------|--------------------|

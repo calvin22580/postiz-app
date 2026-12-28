@@ -12,7 +12,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { browserTimezone, getTimezone, isTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import { defaultTimezone } from '@gitroom/frontend/ours/locale/locale';
 
-const NEW_OWNER_MS = 24 * 60 * 60 * 1000;
+const NEW_OWNER_MS = 60 * 60 * 1000;
 
 const offsetAt = (timezone: string, date: Date) => {
   const wall = (timeZone: string) => new Date(date.toLocaleString('en-US', { timeZone })).getTime();
@@ -32,6 +32,8 @@ interface Owner {
   role?: string;
   createdAt?: string;
   timezoneName?: string | null;
+  // one of us looking at a customer's account
+  impersonate?: boolean;
 }
 
 // The signed-in user, with their own time zone when they have just signed up.
@@ -42,7 +44,7 @@ export const withOwnTimezone = async <T extends Owner>(
   const own = browserTimezone();
   const usual = defaultTimezone();
   const isNew = Date.now() - new Date(user?.createdAt || 0).getTime() < NEW_OWNER_MS;
-  if (!usual || !isNew || user.timezoneName || user.role !== 'SUPERADMIN') return user;
+  if (!usual || !isNew || user.timezoneName || user.role !== 'SUPERADMIN' || user.impersonate) return user;
   if (!isPlace(own) || sameTimes(own, usual, wholeYear())) return user;
   try {
     // once: "Automatic" in Settings stays what they chose
@@ -51,6 +53,8 @@ export const withOwnTimezone = async <T extends Owner>(
     const saved = await fetch('/user/timezone', {
       method: 'POST',
       body: JSON.stringify({ timezoneName: own }),
+      // the app opens after this
+      signal: AbortSignal.timeout?.(5000),
     });
     if (!saved.ok) return user;
     localStorage.setItem(key, own);
