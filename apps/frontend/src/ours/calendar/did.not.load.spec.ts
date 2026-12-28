@@ -25,6 +25,14 @@ it('takes an error page as a failure, not as an answer', async () => {
   expect(await answered(new Response('{"posts":[]}'))).toEqual({ posts: [] });
 });
 
+// "Stay on this page" was the answer, and trying again asked once more
+it('doesn’t try again for someone who is signed out', async () => {
+  const settled = vi.fn();
+  void answered(new Response('{"message":"Unauthorized"}', { status: 401 })).then(settled, settled);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(settled).not.toHaveBeenCalled();
+});
+
 // the read every page of the app starts with, on the same list
 const show = (failed: boolean, answer: () => Response) => {
   mock.fetch.mockImplementation(async () => answer());

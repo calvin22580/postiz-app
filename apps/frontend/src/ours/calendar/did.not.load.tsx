@@ -9,8 +9,11 @@ import { useCalendar } from '@gitroom/frontend/components/launches/calendar.cont
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
-// An error page is not an answer: SWR only tries again after a failure.
+// An error page is not an answer: SWR only tries again after a failure. Signed
+// out, trying again would only ask the owner once more to sign in
+// (editor/signed.out.tsx), so what is on the screen stays.
 export const answered = async (response: Response) => {
+  if (response.status === 401) return new Promise<never>(() => {});
   if (response.status >= 400) throw new Error(`${response.status}`);
   return response.json();
 };

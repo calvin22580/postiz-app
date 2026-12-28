@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 dayjs.extend(utc);
-const mock = vi.hoisted(() => ({ fetch: vi.fn(), open: vi.fn(), toast: vi.fn(), channels: [{ id: 'york' }] as { id: string; disabled?: boolean }[] }));
+const mock = vi.hoisted(() => ({ fetch: vi.fn(), open: vi.fn(), toast: vi.fn(), channels: [{ id: 'york' }] as { id: string; name?: string; disabled?: boolean }[] }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mock.fetch }));
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: mock.toast }) }));
 vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({ useModals: () => ({ openModal: mock.open }) }));
@@ -18,7 +18,7 @@ vi.mock('@gitroom/frontend/components/launches/calendar.context', () => ({
 }));
 vi.mock('@gitroom/frontend/components/new-launch/add.edit.modal', () => ({ AddEditModal: () => null }));
 vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
-  useT: () => (_key: string, text: string) => text,
+  useT: () => (_key: string, text: string, values: Record<string, string> = {}) => text.replace(/\{\{(\w+)\}\}/g, (_, name) => values[name]),
 }));
 
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
@@ -113,12 +113,30 @@ it('deletes the one asked for', async () => {
 });
 
 it('leaves out a channel switched off or removed since, and says so', async () => {
-  mock.channels = [{ id: 'york' }, { id: 'leeds', disabled: true }];
+  mock.channels = [{ id: 'york' }, { id: 'leeds', name: 'Leeds', disabled: true }];
   show({ ...kept(1, 'Half a post'), channels: ['york', 'leeds', 'gone'] });
-  expect(screen.getByRole('status').textContent).toContain('It can’t go to every channel you’d chosen any more');
+  expect(screen.getByRole('status').textContent).toContain('It can’t go to Leeds now');
   await press('Carry on writing');
   expect(mock.open.mock.calls[0][0].children.props.selectedChannels).toEqual(['york']);
   cleanup();
   show(kept(1, 'Half a post'));
-  expect(screen.getByRole('status').textContent).not.toContain('any more');
+  expect(screen.getByRole('status').textContent).not.toContain('can’t go');
+});
+
+it('says which words are left out before they are', async () => {
+  const own = (id: string) => ({ id, value: [{ id: 'b', delay: 0, content: '<p>Ask for Sam</p>', media: [] as never[] }] });
+  mock.channels = [{ id: 'york' }, { id: 'leeds', name: 'Leeds', disabled: true }];
+  show({ ...kept(1, 'Half a post'), channels: ['york', 'leeds'], internal: [own('leeds')] as never[] });
+  expect(screen.getByRole('status').textContent).toContain('written only for Leeds will be left out');
+  cleanup();
+  show({ ...kept(1, 'Half a post'), channels: ['york', 'gone'], internal: [own('gone')] as never[] });
+  expect(screen.getByRole('status').textContent).toMatch(/It can’t go to every channel.*a channel you’ve removed will be left out/);
+  cleanup();
+  // the only words it has become the post
+  show({ ...kept(1, ''), channels: ['leeds'], internal: [own('leeds')] as never[] });
+  expect(screen.getByRole('status').textContent).toContain('“Ask for Sam”');
+  expect(screen.getByRole('status').textContent).not.toContain('left out');
+  // Leeds's post never starts on York
+  await press('Carry on writing');
+  expect(mock.open.mock.calls[0][0].children.props.selectedChannels).toEqual([]);
 });
