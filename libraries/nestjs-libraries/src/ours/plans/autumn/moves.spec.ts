@@ -353,7 +353,7 @@ describe('reminders', () => {
       reminderFrom: at(now - 358 * day), earlyReminderFor: payment, currency: 'gbp', carriedTrialEndsAt: null, refundAskedAt: null };
     const repository = { find: vi.fn().mockResolvedValue(row), closure: vi.fn().mockResolvedValue(null), owner: vi.fn().mockResolvedValue({ email: 'jo@bakery.test' }), markReminded: vi.fn() };
     const emails = { sendEmailSync: vi.fn().mockResolvedValue(true), hasProvider: () => true };
-    const notices = new AutumnNotices(repository as never, {} as never, emails as never);
+    const notices = new AutumnNotices(repository as never, {} as never, emails as never, {} as never);
     await notices.remind(org);
     expect(emails.sendEmailSync.mock.calls[0][2]).toContain('Your last full payment was £278, for Standard. This one is £96 more, because you’ve moved to Team since.');
     for (const paidPlanId of ['team_year', null]) {
@@ -387,7 +387,7 @@ describe('reminders', () => {
     const repository = { find: vi.fn().mockResolvedValue(row), closure: vi.fn().mockResolvedValue(null),
       owner: vi.fn().mockResolvedValue({ email: 'jo@bakery.test' }), markReminded: vi.fn(), markEarlyReminded: vi.fn() };
     const emails = { sendEmailSync: vi.fn().mockResolvedValue(true), hasProvider: () => true };
-    const notices = new AutumnNotices(repository as never, {} as never, emails as never);
+    const notices = new AutumnNotices(repository as never, {} as never, emails as never, {} as never);
     await notices.remind(org);
     expect(emails.sendEmailSync.mock.calls[0][1]).toContain('£470');
     expect(repository.markEarlyReminded).toHaveBeenCalledWith(org, payment, row.reminderFrom, 7.5 * day);
