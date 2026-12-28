@@ -147,17 +147,29 @@ export class BusinessFactRepository {
   // Nothing goes against it any more: a new price is then a plain question.
   // keepsOther: what it was held against is right, and stays in use.
   async turnDown(orgId: string, id: string, keepsOther = false) {
-    const [turnedDown] = await this._transaction.model.$transaction([
-      this._facts.model.oursBusinessFact.updateMany({
+    return this._transaction.model.$transaction(async (tx) => {
+      // taking back a yes isn't saying that the other one was wrong too
+      const [takenBack] = await tx.oursBusinessFact.findMany({ where: { organizationId: orgId, id, status: 'confirmed' }, select: FACT_SELECT });
+      if (takenBack) {
+        await tx.oursBusinessFact.updateMany({ where: { organizationId: orgId, id }, data: { otherValue: null, otherUntil: null } });
+      }
+      // nor what they had said yes to before it. Words that they changed were.
+      if (takenBack && takenBack.sourceKind !== 'owner') {
+        await tx.oursBusinessFact.updateMany({
+          where: { organizationId: orgId, replacedById: id, status: 'replaced' },
+          data: { status: 'suggested', replacedById: null, otherId: null, otherValue: null, otherUntil: null, decidedAt: null },
+        });
+      }
+      const turnedDown = await tx.oursBusinessFact.updateMany({
         where: { organizationId: orgId, id, status: { in: ['suggested', 'confirmed'] } },
         data: { status: 'turned-down', typedSince: [], decidedAt: new Date(), ...(keepsOther ? { otherValue: null, otherUntil: null } : {}) },
-      }),
-      this._facts.model.oursBusinessFact.updateMany({
+      });
+      await tx.oursBusinessFact.updateMany({
         where: { organizationId: orgId, otherId: id },
         data: { otherId: null, otherValue: null, otherUntil: null },
-      }),
-    ]);
-    return turnedDown;
+      });
+      return turnedDown;
+    });
   }
 
   // The owner's own words, in use at once. Words that were here before, in

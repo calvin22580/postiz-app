@@ -13,6 +13,7 @@ import {
 
 export interface GroundingPage {
   url: string;
+  title?: string;
   text: string;
 }
 
@@ -78,9 +79,9 @@ export const groundExtraction = (
   raw: RawExtraction,
   pages: GroundingPage[]
 ): GroundingResult => {
-  const pageText = new Map<string, { url: string; text: string }>();
+  const pageText = new Map<string, { url: string; title: string; text: string }>();
   for (const p of pages) {
-    pageText.set(urlKey(p.url), { url: p.url, text: normaliseForMatch(p.text) });
+    pageText.set(urlKey(p.url), { url: p.url, title: normaliseForMatch(p.title || ''), text: normaliseForMatch(p.text) });
   }
 
   const fields = emptyFields();
@@ -104,7 +105,8 @@ export const groundExtraction = (
           page &&
           q.length >= MIN_QUOTE &&
           q.length <= MAX_QUOTE &&
-          page.text.includes(q) &&
+          // with a picture for a logo, only the title may have the name
+          (page.text.includes(q) || (def.key === 'businessName' && page.title.includes(q))) &&
           !sources.some((s) => s.url === page.url && normaliseForMatch(s.quote) === q)
         ) {
           sources.push({ url: page.url, quote });
