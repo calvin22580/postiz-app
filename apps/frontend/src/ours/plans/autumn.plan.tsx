@@ -317,6 +317,7 @@ const CurrentPlan: FC<{
 
   const starting = status === 'none' && canStart && data.trialOffer !== null && !closed && !unconfirmed;
   const noPlan = over || status === 'none' || status === 'unavailable' || status === 'setting-up';
+  const covers = data.photoPosts ? 'turn photos of your work into posts, or write your own' : 'schedule your own posts in Calendar';
 
   return (
     <>
@@ -335,7 +336,7 @@ const CurrentPlan: FC<{
               : status === 'trialing' ? `${name}, free trial` : name}
           </h2>
           <p className="text-[14px] text-textItemBlur">
-            {noPlan ? `${name} lets you schedule your own posts in Calendar` : 'Schedule your own posts in Calendar'}
+            {noPlan ? `${name} lets you ${covers}` : `${covers[0].toUpperCase()}${covers.slice(1)}`}
             {offer?.channels ?? data.channels ? `, with up to ${offer?.channels ?? data.channels} connected channels` : ''}.
           </p>
           <p className="text-[14px] text-textItemBlur" data-testid="plan-x-posts">

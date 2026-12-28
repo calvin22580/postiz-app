@@ -8,10 +8,12 @@ import type { OursFirstWeek, Prisma } from '@prisma/client';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
+import { channelLabels } from '@gitroom/helpers/ours/channel.label';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
+import { platformName } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 import { FirstWeekAnswerDto, RemindersDto } from './dtos/first.week.dto';
 import {
   DAY, firstWeekFrom, NOTE_LENGTH, QUESTIONS, questionsOn, QUIET_BEFORE_TRIAL_END, REMINDER_DAYS, REMINDER_HOURS, REMINDER_WORDING,
@@ -30,18 +32,44 @@ type Post = Awaited<ReturnType<FirstWeekRepository['posts']>>[number];
 // end; until then "active" doesn't mean anyone has paid.
 const PAID_AFTER = 2 * DAY;
 
+// Each channel's label, with its platform where another has the same name: a
+// business's Page and its Instagram usually do, and no icon says which here.
+const spokenLabels = (channels: Channel[]) => {
+  const own = channelLabels(channels.map((c) => ({ id: c.id, name: c.customName || c.name, identifier: c.providerIdentifier, display: c.profile })));
+  const names = [...own.values()];
+  return new Map(channels.map(({ id, providerIdentifier }) => {
+    const label = own.get(id)!;
+    return [id, names.indexOf(label) === names.lastIndexOf(label) ? label : `${label} (${platformName(providerIdentifier)})`];
+  }));
+};
+const andList = (names: string[]) => [names.slice(0, -1).join(', '), ...names.slice(-1)].filter(Boolean).join(' and ');
+
 // The post to show: one that is out, else the next one due, else one that
-// didn't go out. channelReady: whether its channel could take it now.
-const shownPost = (posts: Post[], ready: Set<string>) => {
-  const post = posts.find((p) => p.state === 'PUBLISHED') ??
-    posts.find((p) => p.state === 'QUEUE') ?? posts[posts.length - 1];
+// didn't go out.
+const pickPost = (posts: Post[]) =>
+  posts.find((p) => p.state === 'PUBLISHED') ?? posts.find((p) => p.state === 'QUEUE') ?? posts[posts.length - 1];
+
+// channel: every channel it is on, or will go to. channelReady: whether they
+// could all take it now; if not, channel names the ones that can't. refused:
+// the ones it didn't reach, when it is out on others.
+const shownPost = (
+  post: Post | undefined, copies: Awaited<ReturnType<FirstWeekRepository['sentTogether']>>, ready: Set<string>, labels: Map<string, string>
+) => {
   if (!post) return null;
+  const on = (state: string) => copies.filter((c) => c.state === state && labels.has(c.integrationId)).map((c) => c.integrationId);
+  const names = (ids: string[]) => andList(ids.map((id) => labels.get(id)!));
+  const together = on(post.state);
+  const refused = post.state === 'PUBLISHED' ? on('ERROR').filter((id) => !together.includes(id)) : [];
+  const stuck = together.filter((id) => !ready.has(id));
   return {
     state: post.state === 'PUBLISHED' ? 'published' as const : post.state === 'QUEUE' ? 'waiting' as const : 'failed' as const,
     at: (post.state === 'PUBLISHED' ? post.publishedAt ?? post.publishDate : post.publishDate).toISOString(),
     url: post.state === 'PUBLISHED' && /^https:\/\//.test(post.releaseURL ?? '') ? post.releaseURL : null,
-    channel: post.integration.customName || post.integration.name,
-    channelReady: ready.has(post.integration.id),
+    channel: names(post.state === 'QUEUE' && stuck.length ? stuck : together) || post.integration.customName || post.integration.name,
+    channelReady: together.length ? !stuck.length : ready.has(post.integration.id),
+    refused: refused.length
+      ? { channel: names(refused), at: copies.find((c) => c.state === 'ERROR' && c.integrationId === refused[0])!.publishDate.toISOString() }
+      : null,
   };
 };
 
@@ -87,8 +115,9 @@ export class FirstWeekService {
       this._repository.plan(orgId), this._repository.channels(orgId), this._repository.posts(orgId), this.daysPlanned(orgId),
     ]);
     if (!plan || plan.carriedTrialEndsAt) return null;
+    const labels = spokenLabels(found);
     const channels = found.map((channel) => ({
-      id: channel.id, name: channel.customName || channel.name, identifier: channel.providerIdentifier,
+      id: channel.id, name: channel.customName || channel.name, label: labels.get(channel.id)!, identifier: channel.providerIdentifier,
       state: this.channelState(channel),
     }));
     const ready = new Set(channels.filter((c) => c.state === 'ready').map((c) => c.id));
@@ -120,7 +149,8 @@ export class FirstWeekService {
     if (data.startedAt || (!row.checkAt && row.leftAt && !seen.leftAt)) data.checkAt = now;
     if (Object.keys(data).length) await this._repository.update(orgId, data);
 
-    const post = shownPost(posts, ready);
+    const picked = pickPost(posts);
+    const post = shownPost(picked, picked ? await this._repository.sentTogether(orgId, picked) : [], ready, labels);
     return {
       row: { ...row, ...seen } as OursFirstWeek, over, unpaid: plan.status === 'past_due', channels, post,
       // the plan's currency while its free trial runs and will charge at the end, for the welcome email

@@ -55,6 +55,17 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   the plan page on it. `EVERY_PLAN` is the list on every card: only what a new
   customer can use today. `LIVE_TRIAL_POSTS` stays `0` until the trial's
   limit on scheduled posts is live in the app, then it is that number for each channel.
+- **Photos into posts (on).** `LIVE_PHOTOS` in `build-pages.mjs` is `on`, so the
+  website must never go live before the app has photos into posts and the
+  privacy policy says that photos go to Anthropic. The switch covers the homepage
+  (`pages/photo-story.mjs`, `public/photo-story.css`) and each line elsewhere that
+  says who writes the posts (search for `photos ?`, `PHOTOS ?`, `withPhotos` and
+  `<!-- photos -->`). `--photos off --out <folder>` builds the older version of
+  every page into a copy of `public`. To go back to it, revert the commit that
+  set `LIVE_PHOTOS`, which also changed `lastModified()`, `storyUpdate` and the checks.
+  It says every plan and trial has it, and names the channels it can post to
+  (`PHOTO_CHANNELS`, from `PLATFORM_LIST` in the app's `caption.plan.ts`, less
+  those that need a choice). `/app/` is for platform reviewers and stays as it is.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
@@ -295,6 +306,8 @@ no build step:
 - The researched sections are how customers choose, when to start posting in
   2027 and posts to fill in (rules at the top of `pages/industries.mjs`). Replace the 2027 dates each autumn, and update
   `INDUSTRIES_CHECKED` when the sources are read again.
+  The build also writes the posts to fill in to
+  `apps/frontend/src/ours/first-week/trade.posts.json`, for the app's First week.
 - The first six trades were picked from UK keyword data (OpenSEO / DataForSEO,
   27/11/2026). The next six were added on
   22/12/2026 from the industry research, and the professions in

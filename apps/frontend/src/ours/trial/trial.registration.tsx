@@ -117,11 +117,13 @@ const serverSnapshot = () => false;
 // closedInEurope (2026-12-24): the plan can't be bought there, said before an
 // account is made rather than after.
 // plan (2026-12-27): the plan whose button they pressed, if any. The plan page opens on it.
-export function TrialRegistration({ takesCard = false, closedInEurope = false, source, plan }: {
+// photoPosts (2026-12-28): photos can be turned into posts, so say it here too.
+export function TrialRegistration({ takesCard = false, closedInEurope = false, source, plan, photoPosts = false }: {
   takesCard?: boolean;
   closedInEurope?: boolean;
   source?: string;
   plan?: { id: string; name: string; interval: 'month' | 'year' };
+  photoPosts?: boolean;
 }) {
   const fetch = useFetch();
   // OURS (2026-12-14): private refusals stay generic, even for the same 403.
@@ -890,7 +892,7 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
           Start your free trial
         </h1>
         <p className="text-[15px] leading-[1.55] text-white/80">
-          Plan your own posts in {brand.name} Calendar and schedule them on
+          {photoPosts ? 'Turn photos of your work into posts, or write your own,' : `Plan your own posts in ${brand.name} Calendar`} and schedule them on
           supported accounts you connect.{' '}
           Request an 8-digit code by email to get started.
         </p>

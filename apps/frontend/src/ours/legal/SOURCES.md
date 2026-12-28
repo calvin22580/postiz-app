@@ -36,6 +36,10 @@ merged before live sales open. Email campaign wording (EM5) is drafted in
 `ours/docs/legal-email-campaigns-draft.md`, not on the pages, because the
 feature is not in `main`.
 
+On 27/12/2026, for the release that switches Photos to posts on, the privacy
+policy says which photos and details go to Anthropic (s.4, s.6) and that
+pressing "Create and schedule" is the owner's approval (s.4).
+
 ## Who gets personal data, and where it is covered (checked 20/12/2026)
 
 | Service | In use on the live app? | Covered |
