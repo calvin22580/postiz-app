@@ -221,12 +221,13 @@ describe('the rules no model decides', () => {
       'no', 'No, sorry', 'not this one', 'skip it', 'bin', 'Delete it', 'wrong photo', 'sorry wrong one', 'ignore', 'private', 'nothing',
       'not for posting', 'please don’t post', 'Do not post', 'that’s not mine', 'no idea, leave it', 'take this one out', 'never mind',
       'ask Dave', 'wait until Friday', 'I don’t want this posted', 'dont include this', 'not happy to show it', 'customer said no', 'sent by mistake',
-      'keep it off facebook', 'We are not allowed to show this', 'can this be posted?', 'a customer’s house, she asked us not to post it',
+      'keep it off facebook', 'scrap it', 'take it down', 'hold off', 'wrong job', 'sent by accident', 'just for my records', 'save it for later', 'n/a', '👎',
+      'that’s my house number, keep private', 'We are not allowed to show this', 'can this be posted?', 'a customer’s house, she asked us not to post it',
     ]) expect(answered(note), note).toBe(UNSURE_REASON);
     for (const note of [
       'No-dig driveway in Lewes', 'Knocked down a wall, no mess', 'Removed the old boiler and fitted a new one', 'Covered decking in Hove', 'Skip hire for a garden clearance',
       'removing an old fireplace', 'Private garden in Hove, new patio', 'Delivery of slates', 'Wrong tiles removed and new ones laid',
-      'Bin store built for a school', 'New fence, no gaps', 'We cover all of Sussex', 'Leaking tap fixed', 'Private road resurfaced',
+      'Bin store built for a school', 'New fence, no gaps', 'We cover all of Sussex', 'Scrap metal cleared from a yard', 'Took down a wall', 'Leaking tap fixed', 'Private road resurfaced',
     ]) expect(answered(note), note).toBeNull();
   });
 

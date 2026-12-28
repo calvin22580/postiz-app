@@ -179,9 +179,9 @@ const saysNo = (note: string) => SAYS_NO.test(note.replace(NO_PROBLEM, ''));
 const LEAVE_IT = new RegExp(
   [
     /\b(?:no+|nope|nah|not|never|none|nothing|nevermind|cannot|until|unless|mistake|refus\w*|exclude)\b(?!-)|n[’']t\b|\b(?:do|does|did|ca|wo|is|are|was|has|have|should|would)nt\b|\?/,
-    /^(?:please |sorry |just |oh |ok |yes |lets? |actually )*(?:private|personal|bin|skip|delete|remove|ignore|leave|forget|cancel|stop|wait|later|wrong|pass|dunno|idk|unsure|maybe)(?: (?:it|this|that|these|them|the|one|ones|photo|picture|post|out|off|please|thanks|thank|you|sorry|for|now))*$/,
-    /\b(?:leave|take|keep|skip|bin|delete|remove|ignore|forget) (?:it|this|that)(?: (?:one|photo|picture))?(?: (?:out|off|private|back)\b.*)?$/,
-    /\bwrong (?:one|photo|picture)\b|[’']d rather\b|[’']s private\b|\b(?:blur|pixelate|crop|hide|cover) (?:it|out|him|her|them|his|the (?:face|plate|number))\b/,
+    /^(?:please |sorry |just |oh |ok |yes |lets? |actually )*(?:private|personal|bin|scrap|skip|delete|remove|ignore|leave|forget|cancel|stop|wait|later|wrong|pass|dunno|idk|unsure|maybe)(?: (?:it|this|that|these|them|the|one|ones|photo|picture|post|out|off|please|thanks|thank|you|sorry|for|now))*$/,
+    /\b(?:leave|take|keep|skip|bin|scrap|delete|remove|ignore|forget) (?:it|this|that)(?: (?:one|photo|picture))?(?: (?:out|off|down|private|back)\b.*)?$/,
+    /\bwrong (?:one|photo|picture|job)\b|\bby accident\b|\bhold off\b|\bkeep private\b|\bfor (?:later|my records)\b|^pocket (?:photo|picture)$|^n\/a$|👎|[’']d rather\b|[’']s private\b|\b(?:blur|pixelate|crop|hide|cover) (?:it|out|him|her|them|his|the (?:face|plate|number))\b/,
     /^ask [a-z’' ]+$|\b(?:ask|check with) (?:me|him|her|them|the|his|my|our)\b/,
   ].map((r) => r.source).join('|'),
   'i'
