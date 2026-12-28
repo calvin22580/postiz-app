@@ -115,9 +115,12 @@ it('deletes the one asked for', async () => {
 it('leaves out a channel switched off or removed since, and says so', async () => {
   mock.channels = [{ id: 'york' }, { id: 'leeds', name: 'Leeds', disabled: true }];
   show({ ...kept(1, 'Half a post'), channels: ['york', 'leeds', 'gone'] });
-  expect(screen.getByRole('status').textContent).toContain('It can’t go to Leeds now');
+  expect(screen.getByRole('status').textContent).toContain('It can’t go to every channel you’d chosen any more');
   await press('Carry on writing');
   expect(mock.open.mock.calls[0][0].children.props.selectedChannels).toEqual(['york']);
+  cleanup();
+  show({ ...kept(1, 'Half a post'), channels: ['york', 'leeds'] });
+  expect(screen.getByRole('status').textContent).toContain('It can’t go to Leeds now');
   cleanup();
   show(kept(1, 'Half a post'));
   expect(screen.getByRole('status').textContent).not.toContain('can’t go');
@@ -132,6 +135,9 @@ it('says which words are left out before they are', async () => {
   show({ ...kept(1, 'Half a post'), channels: ['york', 'gone'], internal: [own('gone')] as never[] });
   expect(screen.getByRole('status').textContent).toMatch(/It can’t go to every channel.*a channel you’ve removed will be left out/);
   cleanup();
+  show({ ...kept(1, 'Half a post'), channels: ['york', 'leeds', 'gone'], internal: [own('leeds'), own('gone')] as never[] });
+  expect(screen.getByRole('status').textContent).toMatch(/only for Leeds will be left out.*a channel you’ve removed will be left out/);
+  cleanup();
   // the only words it has become the post
   show({ ...kept(1, ''), channels: ['leeds'], internal: [own('leeds')] as never[] });
   expect(screen.getByRole('status').textContent).toContain('“Ask for Sam”');
@@ -139,4 +145,21 @@ it('says which words are left out before they are', async () => {
   // Leeds's post never starts on York
   await press('Carry on writing');
   expect(mock.open.mock.calls[0][0].children.props.selectedChannels).toEqual([]);
+});
+
+it('never starts words written for a channel it can’t go to on another one', async () => {
+  const own = (id: string, content: string) => ({ id, value: [{ id: 'b', delay: 0, content, media: [] as never[] }] });
+  mock.channels = [{ id: 'york' }, { id: 'hull' }, { id: 'leeds', name: 'Leeds', disabled: true }];
+  // York would use the shared post, and Hull has its own words
+  show({ ...kept(1, ''), channels: ['york', 'hull', 'leeds'], internal: [own('hull', '<p>Hull is open</p>'), own('leeds', '<p>Leeds is closed</p>')] as never[] });
+  await press('Carry on writing');
+  expect(mock.open.mock.calls[0][0].children.props.selectedChannels).toEqual(['hull']);
+});
+
+it('says beforehand when its time has passed', () => {
+  show(kept(1, 'Half a post', '2020-01-04T09:00:00'));
+  expect(screen.getByRole('status').textContent).toContain('it opens at your next free time');
+  cleanup();
+  show(kept(1, 'Half a post'));
+  expect(screen.getByRole('status').textContent).not.toContain('next free time');
 });

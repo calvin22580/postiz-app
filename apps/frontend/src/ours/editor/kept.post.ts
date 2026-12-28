@@ -90,18 +90,22 @@ export const keepWhenHidden = (user: Owner, written: () => string) => {
   };
 };
 
+// a picture among the words of a blog post is something too
 const isBlank = (values: Store['global']) =>
-  values.every(({ content, media }) => !content?.replace(/<[^>]*>/g, '').trim() && !media?.length);
+  values.every(({ content, media }) => !content?.replace(/<(?!img\b)[^>]*>/g, '').trim() && !media?.length);
 
 // The channels chosen for it that it can't go to now, and which of those had
-// words of their own that nothing else in the post holds.
+// words of their own that nothing else in the post holds. ticked: the others,
+// but none that would take over words written only for one of those.
 export const leftOut = (kept: KeptPost, channels: Integrations[]) => {
   const ready = readyChannels(channels).map(({ id }) => id);
   const own = kept.internal.filter(({ id, value }) => !ready.includes(id) && !isBlank(value));
+  const moved = isBlank(kept.global) && !!own.length;
   return {
     channels: kept.channels.filter((id) => !ready.includes(id)),
+    ticked: kept.channels.filter((id) => ready.includes(id) && (!moved || kept.internal.some((version) => version.id === id))),
     // the first of them takes the place of a shared post without words
-    words: (isBlank(kept.global) ? own.slice(1) : own).map(({ id }) => id).filter((id) => kept.channels.includes(id)),
+    words: (moved ? own.slice(1) : own).map(({ id }) => id).filter((id) => kept.channels.includes(id)),
   };
 };
 
