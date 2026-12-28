@@ -5,13 +5,18 @@ import { HttpException, Injectable, Logger } from '@nestjs/common';
 import dayjs from 'dayjs';
 import { BusinessFactRepository } from '@gitroom/nestjs-libraries/ours/learning/business.fact.repository';
 import {
+  atOtherPrice,
   FactCategory,
   factKey,
   FactStatus,
   FoundFact,
+  hasNewPrice,
   namesLastDay,
   needsOwnYes,
+  priced,
+  profileLine,
   repeatsFact,
+  SettledFact,
   similarFacts,
   today,
   withoutVat,
@@ -93,44 +98,54 @@ export class BusinessFactService {
     await this._businessFactRepository.suggest(orgId, facts);
   }
 
+  // insteadOf, here and below: what else they said yes to and we no longer use,
+  // because this is another price for the same thing.
   async confirm(orgId: string, ids: string[]) {
     this.assertOn();
     const facts = await this._businessFactRepository.byIds(orgId, ids);
     if (facts.length !== new Set(ids).size || facts.some((f) => f.status === 'replaced')) throw new HttpException('Some of these are no longer here. Please check them again.', 404);
+    // "all of these are right", from a page that doesn't know yet that one isn't
+    if (facts.length > 1 && facts.some((f) => f.status === 'turned-down')) throw new HttpException('You’ve told us since that one of these isn’t right. Please check them again.', 404);
     if (facts.length > 1 && facts.some(needsOwnYes)) {
       throw new HttpException('Prices, offers, dates and credentials each need their own yes.', 400);
     }
-    facts.forEach((f) => this.assertWholePrice(f.value, !asksForVat(f)));
-    await this._businessFactRepository.confirm(orgId, ids);
+    facts.forEach((f) => {
+      this.assertWholePrice(f.value, !asksForVat(f));
+      this.assertNotOver(f.trueUntil);
+    });
+    const others = facts.length === 1 ? await this.atOtherPrices(orgId, facts[0]) : [];
+    await this._businessFactRepository.confirm(orgId, ids, others.map((f) => f.id));
+    return { insteadOf: others.filter((f) => f.id !== facts[0].otherId).map((f) => f.value) };
   }
 
   // trueUntil: left out, it stays as it was; null, it doesn't end. wholePrice:
   // they told us that this is all a customer pays, which we ask when the website
   // leaves VAT out, or might.
-  async change(orgId: string, id: string, text: string, trueUntil?: string | null, wholePrice = false) {
+  async change(orgId: string, id: string, text: string, trueUntil?: string | null, wholePrice = false): Promise<{ insteadOf: string[] }> {
     this.assertOn();
     const [current] = await this._businessFactRepository.byIds(orgId, [id]);
     if (!current || current.status === 'replaced') throw new HttpException('That is no longer here.', 404);
     const value = this.clean(text);
     const until = trueUntil === undefined ? current.trueUntil : trueUntil;
-    if (until !== current.trueUntil) this.assertNotOver(until);
+    if (until !== current.trueUntil || current.status !== 'confirmed') this.assertNotOver(until);
     const same = factKey(value) === factKey(current.value);
     this.assertWholePrice(value, wholePrice || (!asksForVat(current) && (same || !leavesOutVat({ value }))), asksForVat(current));
     if (same) {
       if (value !== current.value) await this._businessFactRepository.setWords(orgId, id, value);
       if (until !== current.trueUntil) await this._businessFactRepository.setLastDay(orgId, id, until);
-      await this._businessFactRepository.confirm(orgId, [id]);
-      return;
+      const others = await this.atOtherPrices(orgId, { ...current, trueUntil: until });
+      await this._businessFactRepository.confirm(orgId, [id], others.map((f) => f.id));
+      return { insteadOf: others.filter((f) => f.id !== current.otherId).map((f) => f.value) };
     }
     if (current.otherId && normaliseForMatch(value) === normaliseForMatch(current.otherValue)) {
       // they keep what they said yes to before
       await this._businessFactRepository.turnDown(orgId, id);
-      await this.change(orgId, current.otherId, text, trueUntil, wholePrice);
-      return;
+      return this.change(orgId, current.otherId, text, trueUntil, wholePrice);
     }
     // they picked what their other page says
     const picked = !!current.otherUrl && normaliseForMatch(value) === normaliseForMatch(current.otherValue);
     const asFound = value === withoutNote(current.value) ? current.sourceUrl : null;
+    const others = await this.atOtherPrices(orgId, { category: current.category, value, trueUntil: until });
     await this._businessFactRepository.saveOwnerFact(
       orgId,
       {
@@ -140,13 +155,16 @@ export class BusinessFactService {
         untilGiven: picked ? until !== current.otherUntil || namesLastDay(value, until || '') : current.untilGiven || until !== current.trueUntil,
         sourceUrl: picked ? current.otherUrl : asFound,
       },
-      id
+      [id, ...others.map((f) => f.id)]
     );
+    return { insteadOf: others.filter((f) => ![id, current.otherId].includes(f.id)).map((f) => f.value) };
   }
 
-  async turnDown(orgId: string, id: string) {
+  // profileIsRight: asked whether this or a line of their profile is right,
+  // they picked the profile.
+  async turnDown(orgId: string, id: string, profileIsRight = false) {
     this.assertOn();
-    const { count } = await this._businessFactRepository.turnDown(orgId, id);
+    const { count } = await this._businessFactRepository.turnDown(orgId, id, profileIsRight);
     if (!count) throw new HttpException('That is no longer here.', 404);
   }
 
@@ -156,12 +174,51 @@ export class BusinessFactService {
     this.assertNotOver(trueUntil);
     const value = this.clean(text);
     this.assertWholePrice(value, !leavesOutVat({ value }));
-    const { id } = await this._businessFactRepository.saveOwnerFact(orgId, { category, value, trueUntil, untilGiven: true, sourceUrl: null });
-    return { id };
+    const fact = { category, value, trueUntil };
+    const others = await this.atOtherPrices(orgId, fact);
+    const { id } = await this._businessFactRepository.saveOwnerFact(
+      orgId,
+      { ...fact, untilGiven: true, sourceUrl: null },
+      others.map((f) => f.id)
+    );
+    return { id, insteadOf: others.filter((f) => f.id !== id).map((f) => f.value) };
+  }
+
+  // The last thing they said stands, so a price they gave us before for the
+  // same thing makes way.
+  private async atOtherPrices(orgId: string, fact: Omit<SettledFact, 'id'>) {
+    const confirmed = await this._businessFactRepository.list(orgId, ['confirmed']);
+    const now = priced(fact);
+    return now ? confirmed.filter((f) => atOtherPrice(priced(f), now)) : [];
+  }
+
+  // The same for what they have just typed in their profile. And what they told
+  // us before isn't right no longer holds back the words they put right, unless
+  // it is still right and only ends later. before: what stood there, whose
+  // prices aren't new. The profile is saved already, so this never fails it.
+  async typedInProfile(orgId: string, lines: string[], before: string[] = []) {
+    if (!businessLearningOn() || !lines.length) return;
+    try {
+      const day = today();
+      const answered = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
+      const ids = (which: (f: StoredFact) => boolean) => answered.filter(which).map((f) => f.id);
+      for (const line of lines) {
+        const now = hasNewPrice(line, before) ? priced(profileLine(line)) : null;
+        const old = now ? ids((f) => f.status === 'confirmed' && atOtherPrice(priced(f), now)) : [];
+        if (old.length) await this._businessFactRepository.makeWay(orgId, old, line);
+        const holding = ids(
+          (f) => ((f.status !== 'confirmed' || over(f, day)) && repeatsFact(line, f.value)) || (!!f.otherValue && repeatsFact(line, f.otherValue))
+        );
+        if (holding.length) await this._businessFactRepository.typedSince(orgId, holding, line);
+      }
+    } catch (e) {
+      this._logger.error(`Could not hold what was typed in the profile against the facts of org=${orgId}: ${(e as Error)?.message}`);
+    }
   }
 
   // What posts are written from: the profile's facts, without any the owner
-  // has since told us are wrong, and the learned ones they said yes to.
+  // has since told us are wrong or gave another price for, and the learned ones
+  // they said yes to.
   // goodUntil is the last day the post is for, so an offer that ends before
   // it isn't used. That the business is shut is, first of all and with its last
   // day when it gave one: posts for the days before it need to know, from the
@@ -184,14 +241,23 @@ export class BusinessFactService {
       // turned down, changed or ended, and what they didn't pick of two
       const answered = facts.filter((f) => f.status !== 'suggested');
       const wrong = [
-        ...waiting.map((f) => withoutVat(f.value)),
-        ...answered.filter((f) => f.status !== 'confirmed' || ended(f)).map((f) => f.value),
-        ...answered.flatMap((f) => (f.otherValue && !confirmed.some((c) => factKey(c.value) === factKey(f.otherValue!)) ? f.otherValue : [])),
+        ...waiting.map((f) => ({ words: withoutVat(f.value), typedSince: [] as string[] })),
+        ...answered.filter((f) => f.status !== 'confirmed' || ended(f)).map((f) => ({ words: f.value, typedSince: f.typedSince })),
+        ...answered.flatMap((f) =>
+          f.otherValue && !confirmed.some((c) => factKey(c.value) === factKey(f.otherValue!)) ? { words: f.otherValue, typedSince: f.typedSince } : []
+        ),
       ];
+      const inUse = confirmed.filter((f) => !ended(f));
+      const withPrices = inUse.map(priced);
+      // a price they typed in the profile after a learned one took its place
+      // then (typedInProfile), so of two that are left the learned one is newer
+      const stands = ({ value }: CaptionFact) => {
+        const line = priced(profileLine(value));
+        return !wrong.some((w) => repeatsFact(value, w.words) && !w.typedSince.includes(factKey(value))) && !withPrices.some((f) => atOtherPrice(f, line));
+      };
       return [
-        ...profileFacts.filter((p) => p.field === 'businessName' || !wrong.some((w) => repeatsFact(p.value, w))),
-        ...confirmed
-          .filter((f) => !ended(f))
+        ...profileFacts.filter((p) => p.field === 'businessName' || stands(p)),
+        ...inUse
           .sort((a, b) => Number(b.category === 'closed') - Number(a.category === 'closed'))
           .map((f) => ({ id: `${LEARNED_FIELD}.${f.id.slice(0, 8)}`, field: LEARNED_FIELD, value: said(f) }) as const),
       ];
@@ -233,6 +299,8 @@ export class BusinessFactService {
   }
 
   private assertNotOver(trueUntil: string | null) {
-    if (trueUntil && trueUntil < today()) throw new HttpException('That date has already passed.', 400);
+    if (trueUntil && trueUntil < today()) {
+      throw new HttpException(`Its last day, ${dayjs(trueUntil).format('D MMMM YYYY')}, has already passed. Please choose a later one, or leave it empty.`, 400);
+    }
   }
 }

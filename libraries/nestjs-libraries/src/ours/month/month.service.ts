@@ -20,6 +20,7 @@ import {
   captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
+  LEARNED_FIELD,
   longDate,
   nextWeekStart,
   platformForProvider,
@@ -37,6 +38,7 @@ import { NO_GRAPHIC } from '@gitroom/nestjs-libraries/ours/graphics/graphic.cont
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
 import { brandColour, escapeHtml } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
+import { AutumnCustomers } from '@gitroom/nestjs-libraries/ours/plans/autumn/customers';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import { today } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
@@ -63,6 +65,7 @@ import {
   MonthPlatform,
   PICTURE_KEY,
   pieceKey,
+  readBeforePayment,
   timeOfPost,
   timesFor,
   trialApprovesTo,
@@ -100,6 +103,9 @@ const SWEEP_MS = 5 * 60 * 1000;
 // how many sweeps try to schedule a post approved in a trial (an hour), before
 // its owner is asked again
 const AHEAD_TRIES = 12;
+// how long a plan has to have been over before the yeses given ahead of it are
+// let go: Autumn can list no plan for a moment
+const PLAN_OVER_MS = 24 * 60 * 60 * 1000;
 // a check that broke off is tried once more, then the owner is told
 const CLOSURE_TRIES = 2;
 // how long the owner has to say yes to a post about it before it is due
@@ -131,9 +137,10 @@ const PLAN_STARTED = 'Your paid plan has started, so';
 const inYourMonth = (monthStart: string) => `in your month from ${dayjs(monthStart).format('DD/MM/YYYY')}`;
 const runsUntil = (monthStart: string) =>
   `Your month from ${dayjs(monthStart).format('DD/MM/YYYY')} runs until ${dayjs(dateOfDay(monthStart, MONTH_DAYS - 1)).format('dddd DD/MM/YYYY')}.`;
-const monthPage = () => `${process.env.FRONTEND_URL}/month`;
-const openMonth = () =>
-  `<p style="margin:24px 0;"><a href="${escapeHtml(monthPage())}" style="display:inline-block;background:${brandColour()};color:#FFFFFF;` +
+// this month, as a later one may have been written by then
+const monthPage = (id: string) => `${process.env.FRONTEND_URL}/month?month=${id}`;
+const openMonth = (id: string) =>
+  `<p style="margin:24px 0;"><a href="${escapeHtml(monthPage(id))}" style="display:inline-block;background:${brandColour()};color:#FFFFFF;` +
   'padding:12px 22px;border-radius:10px;font-weight:600;text-decoration:none;">Open your month</a></p>';
 
 // a limit from the settings: 0 stops all spending, and only one that isn't
@@ -214,14 +221,14 @@ const isAbout = (clash: MonthClash, told: StoredMonth, month: StoredMonth, post:
 // Whether news still makes a post wrong. The owner deals with a waiting one by
 // changing or approving it, with one we took off the calendar by putting it
 // back, and with one we couldn't take off by changing it there.
-const isStillWrong = ({ off, goesOut, gone }: MonthClash, { at, checkedAt }: MonthNews, post: ShownPost) => {
+const isStillWrong = ({ off, goesOut, words, gone }: MonthClash, { at, checkedAt }: MonthNews, post: ShownPost) => {
   if (gone) return false;
   if (post.status !== 'APPROVED') {
     const known = new Date(checkedAt || at);
     return !(post.editedAt && post.editedAt >= known) && !(post.approvedAhead && new Date(post.approvedAhead) >= known);
   }
   if (post.calendar?.state === 'DRAFT' && !post.calendar.deleted) return off !== undefined;
-  return off === false && stillToCome(post) && !post.calendar?.edited && (!goesOut || goesOut === goesOutAt(post).toISOString());
+  return off === false && stillToCome(post) && wordsOf(post) === (words ?? post.text) && (!goesOut || goesOut === goesOutAt(post).toISOString());
 };
 // or the owner changed it without knowing, so they are asked to look again
 const needsLook = (clash: MonthClash, news: MonthNews, post: ShownPost) =>
@@ -266,6 +273,9 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private _sweeping = false;
   // posts approved in a trial that couldn't be scheduled yet, and how often we tried
   private _aheadTries = new Map<string, number>();
+  // since when each month's plan has read as over. Starting again after a
+  // restart only keeps a yes for longer, and nothing is scheduled without a plan.
+  private _overSince = new Map<string, number>();
   private _telling = false;
 
   constructor(
@@ -282,7 +292,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     private _businessFactService?: BusinessFactService,
     private _notificationService?: NotificationService,
     private _autumnRepository?: AutumnRepository,
-    private _emailService?: EmailService
+    private _emailService?: EmailService,
+    private _autumnCustomers?: AutumnCustomers
   ) {}
 
   onApplicationBootstrap() {
@@ -310,6 +321,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     } catch (e) {
       this._logger.error(`Could not finish the months a restart cut off: ${(e as Error)?.message}`);
     }
+    await this._captionService.finishCutOff();
     this._sweeping = false;
     // on its own: a slow email never keeps the next sweep from what was cut off
     if (this._telling) return;
@@ -335,11 +347,14 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private async tellNewPayer(orgId: string, monthId: string) {
     let told = false;
     try {
-      const plan = await this._planService.current(orgId);
+      const plan = await this.planNow(orgId);
+      // a card that was declined can still be put right
+      const over = plan.status !== 'active' && plan.status !== 'trial' && plan.row?.billedBy?.status !== 'past_due';
+      if (!over) this._overSince.delete(monthId);
       if (plan.status !== 'active' || firstWeekOnly(plan)) {
-        // a card that was declined can still be put right
-        const over = plan.status !== 'active' && plan.status !== 'trial' && plan.row?.billedBy?.status !== 'past_due';
-        if (over) await this._monthRepository.forgetAhead(orgId, monthId);
+        const since = this._overSince.get(monthId) ?? Date.now();
+        if (over) this._overSince.set(monthId, since);
+        if (over && Date.now() - since >= PLAN_OVER_MS) await this._monthRepository.forgetAhead(orgId, monthId);
         return;
       }
       if (!(await this.scheduleAhead(orgId, monthId))) return;
@@ -355,12 +370,13 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       await this._notificationService?.inAppNotification(
         orgId,
         scheduled ? 'The rest of your month is on your calendar' : 'The rest of your month is ready',
-        `${facts} ${waiting ? waits : 'See your month'}: ${monthPage()}`
+        `${facts} ${waiting ? waits : 'See your month'}: ${monthPage(monthId)}`
       );
       // nothing for them to do: the bell is enough
       if (!waiting) return;
       await this.email(
         orgId,
+        monthId,
         scheduled ? waits : 'The rest of your month is ready',
         `<p>${facts} ${waits}. ${scheduled ? `${waiting === 1 ? 'It doesn’t' : 'They don’t'} go out until you approve ${waiting === 1 ? 'it' : 'them'}` : 'Nothing goes out until you approve it'}.</p>`
       );
@@ -371,12 +387,26 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
+  // The plan, read from Autumn again when our copy is from before the first
+  // payment was due: if that one failed, nothing may go on the calendar. Throws
+  // when it can't be read, and the next sweep tries again.
+  private async planNow(orgId: string) {
+    const plan = await this._planService.current(orgId);
+    if (plan.status !== 'active' || firstWeekOnly(plan) || !plan.row?.billedBy) return plan;
+    if (!readBeforePayment(await this._autumnRepository?.find(orgId))) return plan;
+    await this._autumnCustomers?.sync(orgId);
+    return this._planService.current(orgId);
+  }
+
   // Every post they had already said yes to. One we couldn't make or schedule
   // is tried again on the next sweeps, and holds up none of the others. False
-  // while there is one of those.
+  // while any yes is still kept: one of those, or one that another container
+  // has on its way to the calendar or has just put back (cut off, it waits with
+  // its yes again: finishCutOff).
   private async scheduleAhead(orgId: string, monthId: string) {
     let done = true;
-    for (const { id } of await this._monthRepository.approvedAhead(orgId, monthId)) {
+    for (const { id, status } of await this._monthRepository.approvedAhead(orgId, monthId)) {
+      if (status === OursCaptionStatus.APPROVED) continue;
       const tries = (this._aheadTries.get(id) || 0) + 1;
       try {
         await this._captionService.scheduleAhead(orgId, id, tries >= AHEAD_TRIES);
@@ -387,7 +417,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         this._logger.error(`Could not schedule draft=${id} approved in a trial, org=${orgId}, try ${tries}: ${(e as Error)?.message}`);
       }
     }
-    return done;
+    return done && !(await this._monthRepository.approvedAhead(orgId, monthId)).length;
   }
 
   // Once the paid plan has started: how many of a month's posts went on the
@@ -429,20 +459,19 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       if (month.waitsForPlan && (!inTrial || (trialEndsAt && now.add(REMIND.apart, 'hour').isAfter(trialEndsAt)))) return;
 
       const tz = captionTimezone();
+      const { channels } = await this._captionService.getChannels(orgId);
+      const again = month.posts.some((p) => p.approvedAhead) ? await this.askedAgain(orgId, monthId) : [];
+      // only those with somewhere to go
       const waiting = month.posts.filter(
         (p) =>
           p.status === 'PENDING_APPROVAL' &&
-          // not one they said yes to in their trial
-          !p.approvedAhead &&
+          // not one they said yes to in their trial, while that still holds
+          (!p.approvedAhead || again.includes(p.id)) &&
+          channels.some((channel) => channel.platform === p.platform) &&
           p.scheduledFor.getTime() > now.valueOf() + MIN_LEAD_MS
       );
-      // the first with somewhere to go, and in a trial one that goes out in it
-      const { channels } = await this._captionService.getChannels(orgId);
-      const first = waiting.find(
-        (p) =>
-          channels.some((channel) => channel.platform === p.platform) &&
-          (!inTrial || dayjs(p.scheduledFor).tz(tz).format('YYYY-MM-DD') <= trialApprovesTo(month.monthStart))
-      );
+      // in a trial, the first that goes out in it
+      const first = waiting.find((p) => !inTrial || dayjs(p.scheduledFor).tz(tz).format('YYYY-MM-DD') <= trialApprovesTo(month.monthStart));
       const away = first ? dayjs(first.scheduledFor).diff(now, 'hour', true) : 0;
       if (!first || away < REMIND.from || away > REMIND.until || !(await this.ownerOf(orgId))) return;
       const told = async () =>
@@ -457,8 +486,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       const due = `${one ? 'It' : 'The first'} is due to go out on ${dayjs(first.scheduledFor).tz(tz).format('dddd DD/MM/YYYY [at] HH:mm')}. Nothing goes out until you approve it`;
       const isWaiting = `${one ? 'is' : 'are'} written and waiting for your yes`;
       const subject = `${count} ${isWaiting}`;
-      await this._notificationService?.inAppNotification(orgId, subject, `${count} ${inYourMonth(month.monthStart)} ${isWaiting}. ${due}: ${monthPage()}`);
-      await this.email(orgId, subject, `<p>${one ? 'It’s' : 'They’re'} ${inYourMonth(month.monthStart)}. ${due}.</p>`);
+      await this._notificationService?.inAppNotification(orgId, subject, `${count} ${inYourMonth(month.monthStart)} ${isWaiting}. ${due}: ${monthPage(monthId)}`);
+      await this.email(orgId, monthId, subject, `<p>${one ? 'It’s' : 'They’re'} ${inYourMonth(month.monthStart)}. ${due}.</p>`);
     } catch (e) {
       this._logger.error(`Could not say that posts are waiting for a yes, org=${orgId}: ${(e as Error)?.message}`);
     }
@@ -502,8 +531,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
 
       const subject = 'Your next month of posts can be written now';
       const next = 'We can write the next four weeks when you ask. Nothing goes out until you approve it';
-      await this._notificationService?.inAppNotification(orgId, subject, `${facts} ${next}: ${monthPage()}`);
-      await this.email(orgId, subject, `<p>${facts} ${next}.</p>`);
+      await this._notificationService?.inAppNotification(orgId, subject, `${facts} ${next}: ${monthPage(monthId)}`);
+      await this.email(orgId, monthId, subject, `<p>${facts} ${next}.</p>`);
     } catch (e) {
       this._logger.error(`Could not say that the next month can be written, org=${orgId}: ${(e as Error)?.message}`);
     }
@@ -524,22 +553,28 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
+  // The posts that changed after the owner's yes, as the screen says.
+  private async askedAgain(orgId: string, monthId: string) {
+    const month = (await this._monthRepository.getMonths(orgId, MONTHS_SHOWN)).find((m) => m.id === monthId);
+    return month ? (await this.posts(orgId, month)).captions.filter((c) => c.askAgain).map((c) => c.id) : [];
+  }
+
   // Null for a business that is closed or closing, too.
   private async ownerOf(orgId: string) {
     return (await this._autumnRepository?.closure(orgId)) ? null : this._autumnRepository?.owner(orgId);
   }
 
   // To the owner alone, after the note in the bell and never tried again, so a
-  // failed one is lost and nothing is said twice. Never throws, and nothing
-  // about them is logged.
-  private async email(orgId: string, subject: string, html: string) {
+  // failed one is lost and nothing is said twice. It names the business, as an
+  // owner can have two. Never throws, and nothing about them is logged.
+  private async email(orgId: string, monthId: string, subject: string, html: string) {
     let timer: NodeJS.Timeout | undefined;
     try {
       if (!this._emailService?.hasProvider()) return;
       const owner = await this.ownerOf(orgId);
       if (!owner || !(await this._monthRepository.wantsEmail(orgId, owner.id))) return;
       const accepted = await Promise.race([
-        this._emailService.sendEmailSync(owner.email, subject, html + openMonth(), undefined, true),
+        this._emailService.sendEmailSync(owner.email, `${owner.name.replace(/\s+/g, ' ').trim()}: ${subject}`, html + openMonth(monthId), undefined, true),
         new Promise<never>((_, reject) => { timer = setTimeout(reject, EMAIL_TIMEOUT_MS); }),
       ]);
       if (!accepted) throw new Error();
@@ -551,11 +586,31 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // The profile's facts, and the learned ones the owner said yes to that hold
-  // for the whole month, or for what is left of it (business learning).
-  private async factsFor(orgId: string, fields: ProfileFields, monthStart: string): Promise<CaptionFact[]> {
+  // for the whole month, or for what is left of it (business learning). One
+  // that ends before that comes with its last day, so no later post uses it. One
+  // thing has one price: a line of the profile that such a one goes against when
+  // the month starts isn't used in any of it.
+  private async factsFor(orgId: string, fields: ProfileFields, monthStart: string): Promise<MonthFact[]> {
     const facts = factsFromProfile(fields);
     const from = [monthStart, today()].sort().pop();
-    return (await this._businessFactService?.forPosts(orgId, facts, dateOfDay(monthStart, MONTH_DAYS - 1), from)) ?? facts;
+    const lastDay = dateOfDay(monthStart, MONTH_DAYS - 1);
+    const whole = (await this._businessFactService?.forPosts(orgId, facts, lastDay, from)) ?? facts;
+    const now = (await this._businessFactService?.forPosts(orgId, facts, from, from)) ?? facts;
+    return [...whole.filter((f) => !facts.includes(f) || now.includes(f)), ...(await this.endingFacts(orgId, whole, now, lastDay))];
+  }
+
+  // Never one whose last day is only our estimate: a post would state it.
+  private async endingFacts(orgId: string, whole: MonthFact[], now: MonthFact[], lastDay: string): Promise<MonthFact[]> {
+    try {
+      const ending = ((await this._businessFactService?.overview(orgId))?.confirmed || []).filter((f) => f.untilGiven && f.trueUntil && f.trueUntil < lastDay);
+      return now.flatMap((fact) => {
+        const until = ending.find((f) => fact.id === `${LEARNED_FIELD}.${f.id.slice(0, 8)}`)?.trueUntil;
+        return until && !whole.some((f) => f.id === fact.id) ? [{ ...fact, trueUntil: until }] : [];
+      });
+    } catch (e) {
+      this._logger.error(`Could not read facts that end during the month for org=${orgId}: ${(e as Error)?.message}`);
+      return [];
+    }
   }
 
   // The month screen: the latest month (or another whose posts are still going
@@ -610,10 +665,6 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     if (!profile || profile.status !== 'READY') {
       throw new HttpException('Set up your business profile first, so we know what to write about.', 400);
     }
-    const facts = factsFromProfile(profile.fields);
-    if (!hasEnoughToWrite(facts)) {
-      throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
-    }
     await this._planService.assertCanWriteMonth(orgId);
     const inTrial = firstWeekOnly(await this._planService.current(orgId));
     if (inTrial && !isMonthInTrial()) {
@@ -635,6 +686,10 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     if (from.format('YYYY-MM-DD') > dayjs().tz(tz).format('YYYY-MM-DD')) {
       throw new HttpException(`Your next month can be written from ${from.format('DD/MM/YYYY')}.`, 400);
     }
+    const facts = await this.factsFor(orgId, profile.fields as ProfileFields, start);
+    if (!hasEnoughToWrite(facts as CaptionFact[])) {
+      throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
+    }
     if (goesUsed(months)) {
       throw new HttpException('We’ve tried this month a few times and it isn’t working. Please get in touch and we’ll sort it out.', 400);
     }
@@ -649,7 +704,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       return this.getMonth(orgId);
     }
     // background: the request returns now, the screen polls for progress
-    this.runWriting(orgId, month, await this.factsFor(orgId, profile.fields as ProfileFields, start), toneFromProfile(profile.fields), platforms, months)
+    this.runWriting(orgId, month, facts, toneFromProfile(profile.fields), platforms, months)
       .then(() => this.checkClosures(orgId))
       .catch((e) => this._logger.error(`Month writing crashed for org=${orgId}: ${e?.message}`));
     return this.getMonth(orgId);
@@ -713,7 +768,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         doubts: output.doubts as unknown as Prisma.InputJsonValue,
         // posts, not problems: one can have several, and a picture that only
         // lost its words is still there
-        droppedCount: new Set(output.dropped.map((d) => d.key).filter((key) => key !== 'month' && !key.endsWith(`:${PICTURE_KEY}`))).size,
+        droppedCount: new Set(output.dropped.flatMap((d) => d.posts ?? d.key).filter((key) => key !== 'month' && !key.endsWith(`:${PICTURE_KEY}`))).size,
         drafts,
       });
       if (!saved) {
@@ -924,13 +979,17 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     // Why each post is wrong is saved by now, so if this breaks off half-way
     // the screen says which are still going out.
-    const clashes = await this.takeOff(orgId, months, found.clashes);
+    const clashes = await this.takeOff(orgId, months, found.clashes, startedAt, (clashes) => newsWith({ ...found, clashes }));
     this._logger.log(`News for org=${orgId}: ${clashes.length} posts it makes wrong, ${clashes.filter((c) => c.off).length} taken off the calendar`);
     await finish({ ...found, clashes });
   }
 
   private posts(orgId: string, month: StoredMonth) {
-    return this._captionService.show(orgId, { ...month, weekStart: month.monthStart, preferences: null });
+    return this._captionService.show(
+      orgId,
+      { ...month, weekStart: month.monthStart, preferences: null },
+      dateOfDay(month.monthStart, MONTH_DAYS - 1)
+    );
   }
 
   // Ideas are numbered from i01 in every month, so a later month's posts are
@@ -984,28 +1043,35 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       if (is.post.status !== 'APPROVED') return [{ ...is, clash }];
       const goesOut = goesOutAt(is.post).toISOString();
       const kept = wordsOf(is.post) !== wordsOf(was.post) || goesOut !== goesOutAt(was.post).toISOString();
-      return [{ ...is, clash: kept ? { ...clash, kept } : { ...clash, off: false, goesOut } }];
+      const words = is.post.calendar?.edited ? { words: wordsOf(is.post) } : {};
+      return [{ ...is, clash: kept ? { ...clash, kept } : { ...clash, off: false, goesOut, ...words } }];
     });
   }
 
   // An approved post the news makes wrong comes off the calendar until the
   // owner has looked at it: they may not open this page before it is due. That
-  // goes for one approved while we were working it out too.
-  private async takeOff(orgId: string, months: StoredMonth[], clashes: MonthClash[]) {
+  // goes for one approved while we were working it out too, but not for one
+  // they have moved since. Each is noted as it comes off (newsWith): cut off
+  // here, we never take off again what they have put back.
+  private async takeOff(orgId: string, months: StoredMonth[], clashes: MonthClash[], startedAt: Date, newsWith: (clashes: MonthClash[]) => Prisma.InputJsonValue) {
     if (!clashes.length) return clashes;
+    const looked = [...clashes];
     try {
       const now = await this.postsIn(orgId, months);
-      const looked: MonthClash[] = [];
-      for (const clash of clashes) {
+      for (const [n, clash] of clashes.entries()) {
         const post = now.find((p) => isAbout(clash, months[0], p.month, p.post))?.post;
-        const going = !clash.gone && !clash.kept && post?.status === 'APPROVED' && stillToCome(post);
-        looked.push(going ? { ...clash, off: await this._captionService.takeOffCalendar(orgId, post.id) } : clash);
+        if (clash.gone || clash.kept || clash.off || post?.status !== 'APPROVED' || !stillToCome(post)) continue;
+        if (clash.goesOut && clash.goesOut !== goesOutAt(post).toISOString()) {
+          looked[n] = { ...clash, kept: true };
+          continue;
+        }
+        looked[n] = { ...clash, off: await this._captionService.takeOffCalendar(orgId, post.id) };
+        await this._monthRepository.saveNews(orgId, months[0].id, startedAt, { news: newsWith(looked), drafts: [], wrongIds: [] });
       }
-      return looked;
     } catch (e) {
       this._logger.error(`Could not take posts off the calendar for org=${orgId}: ${(e as Error)?.stack}`);
-      return clashes;
     }
+    return looked;
   }
 
   // The finished video of one of the month's posts, made when it is asked for.
@@ -1044,7 +1110,10 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       const last = news[news.length - 1];
       if (last?.clashes.some((c) => c.off === false)) {
         const later = months.filter((m) => m.status === OursMonthStatus.READY && m.monthStart > waiting.monthStart);
-        last.clashes = await this.takeOff(orgId, [waiting, ...later], last.clashes);
+        last.clashes = await this.takeOff(
+          orgId, [waiting, ...later], last.clashes, waiting.newsStartedAt!,
+          (clashes) => [...news.slice(0, -1), { ...last, clashes }] as unknown as Prisma.InputJsonValue
+        );
       }
       await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue);
     }

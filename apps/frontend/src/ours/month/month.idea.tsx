@@ -25,8 +25,18 @@ import { usePhotos } from '@gitroom/frontend/ours/photos/photos.hooks';
 
 export const ideaAnchor = (idea: Pick<MonthIdea, 'id'>) => `month-${idea.id}`;
 export const waitingPosts = (idea: MonthIdea) => idea.posts.filter((p) => p.status === 'PENDING_APPROVAL');
-// approved, and back in the calendar's drafts since: it won't go out
-export const isOffCalendar = (post: MonthPost) => post.status === 'APPROVED' && approvedState(post).state === 'draft';
+// approved, and since then back in the calendar's drafts, deleted there (its
+// channel may have been removed) or failed: it won't go out
+const OFF = {
+  draft: { title: 'This is back in your drafts', detail: 'It won’t go out unless you schedule it again. ', link: 'Change it in your calendar' },
+  failed: { title: 'Didn’t go out', detail: 'Something went wrong when it was due. ', link: 'Open it in your calendar' },
+  deleted: { title: 'Deleted in your calendar', detail: 'It won’t go out.', link: '' },
+};
+const offAs = (post: MonthPost) =>
+  post.status === 'APPROVED' ? (Object.keys(OFF) as (keyof typeof OFF)[]).find((state) => approvedState(post).state === state) : undefined;
+export const isOffCalendar = (post: MonthPost) => !!offAs(post);
+// how a number of them is put
+export const offLabel = (posts: MonthPost[]) => (posts.every((p) => offAs(p) === 'failed') ? 'didn’t go out' : 'off your calendar');
 // one about a channel's own wording says which channel
 export const doubtsOf = (idea: MonthIdea) => [
   ...new Set([
@@ -254,11 +264,14 @@ export const IdeaCard: FC<{
   const inUse = changing || idea.posts.some((p) => review.activity[p.id]);
   const at = newDayjs(lead.status === 'APPROVED' ? approvedState(lead).at : lead.scheduledFor);
   const shown = idea.posts.filter((p) => p.status !== 'REJECTED');
-  const off = idea.posts.filter(isOffCalendar).length;
+  const offPosts = idea.posts.filter(isOffCalendar);
+  const off = offPosts.length;
   // approved ones that something they told us since makes wrong
   const approvedWrong = idea.posts.filter((p) => p.status === 'APPROVED' && p.madeWrong.length);
   const wrong = [...new Set(approvedWrong.flatMap((p) => p.madeWrong))];
   const goingOut = approvedWrong.filter((p) => !isOffCalendar(p));
+  // the one there is something to do about comes first
+  const offWords = OFF[(['draft', 'failed'] as const).find((state) => offPosts.some((p) => offAs(p) === state)) || 'deleted'];
 
   return (
     <article
@@ -276,7 +289,7 @@ export const IdeaCard: FC<{
         </h3>
         {off > 0 ? (
           <span className="k-sticker k-sticker-wait" data-testid="month-idea-status">
-            {off === going ? 'Off your calendar' : `${off} of ${going} off your calendar`}
+            {off !== going ? `${off} of ${going} ${offLabel(offPosts)}` : offLabel(offPosts) === 'didn’t go out' ? 'Didn’t go out' : 'Off your calendar'}
           </span>
         ) : approved > 0 ? (
           <span className="k-sticker k-sticker-ok" data-testid="month-idea-status">
@@ -313,12 +326,14 @@ export const IdeaCard: FC<{
               <span className="font-[600]">
                 {goingOut.length
                   ? `What you told us makes this wrong, and it’s still going out${off ? ` on ${listOf(goingOut.map((p) => PLATFORMS[p.platform].label))}` : ''}`
-                  : wrong.length ? 'We took this off your calendar' : 'This is back in your drafts'}
+                  : wrong.length ? 'We took this off your calendar' : offWords.title}
               </span>
               {wrong.map((why) => <p key={why}>{why}</p>)}
               <span>
-                {goingOut.length ? 'We couldn’t take it off for you. ' : 'It won’t go out unless you schedule it again. '}
-                <Link href="/launches" className="underline">{goingOut.length ? 'Change or remove it in your calendar' : 'Change it in your calendar'}</Link>
+                {goingOut.length ? 'We couldn’t take it off for you. ' : offWords.detail}
+                {(goingOut.length > 0 || offWords.link) && (
+                  <Link href="/launches" className="underline">{goingOut.length ? 'Change or remove it in your calendar' : offWords.link}</Link>
+                )}
               </span>
             </div>
           )}

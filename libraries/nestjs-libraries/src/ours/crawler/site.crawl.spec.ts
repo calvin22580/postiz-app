@@ -2,6 +2,7 @@
 // a sitemap, a blog, reviews and one page that needs JavaScript.
 import { describe, expect, it, vi } from 'vitest';
 import { cleanHtml, pageDate, writtenDay } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
+import { PageCleaner } from '@gitroom/nestjs-libraries/ours/crawler/page.cleaner';
 import { parseRobots } from '@gitroom/nestjs-libraries/ours/crawler/robots';
 import {
   dropRepeatedLines,
@@ -428,6 +429,9 @@ describe('reading a whole site', () => {
   it("leaves a site alone when its robots.txt says so, and says when the homepage won't open", async () => {
     await expect(read({ fetchImpl: blogFetch({ '/robots.txt': 'User-agent: *\nDisallow: /' }) })).rejects.toThrow(/robots\.txt/);
     await expect(read({ fetchImpl: blogFetch({ '/': null }) })).rejects.toThrow(/could not open your homepage/);
+    const unread = vi.spyOn(PageCleaner.prototype, 'clean').mockRejectedValue(new Error('too much to read'));
+    await expect(read()).rejects.toThrow(/opened, but we could not read it/);
+    unread.mockRestore();
     const refused = async (url: string) => (url.endsWith('.txt') ? blogFetch()(url) : new Response('no', { status: 403 }));
     await expect(read({ fetchImpl: refused })).rejects.toThrow(/turned our reader away/);
   });
@@ -674,6 +678,35 @@ describe('reading a whole site', () => {
     for (const [there, here] of [['book.ourcafe.co.uk', 'book.someone-else.com'], ['shop.ourcafe.com', 'shop.ourcafe-leeds.com'], ['ourcafe.wixsite.com', 'ourcafe.github.io.example']]) {
       await expect(from(there, here)).rejects.toThrow(`takes visitors to ${here}`);
     }
+  });
+
+  it('reads only what is under the address of one page, and the whole site from its front page', async () => {
+    const all = {
+      '/': `${text('front')}<a href="/biz/joes-cafe">Joe’s</a>`,
+      '/biz/joes-cafe': `${text('joe')}<a href="/biz/joes-cafe/menu">Menu</a><a href="/biz/joes-cafe-leeds">Another</a><a href="/">All</a>`,
+      '/biz/joes-cafe/menu': text('menu'),
+      '/biz/joes-cafe-leeds': text('leeds'),
+      '/biz/mill-lane-bakery': text('bakery'),
+      '/sitemap.xml': `<urlset>${['joes-cafe', 'mill-lane-bakery'].map((n) => `<url><loc>https://a.example/biz/${n}</loc></url>`).join('')}</urlset>`,
+    };
+    for (const address of ['/biz/joes-cafe', '/biz/joes-cafe/']) {
+      const { pages } = await start({ ...all, '/biz/joes-cafe/': all['/biz/joes-cafe'] }, `https://a.example${address}`);
+      expect(paths(pages).map((p) => p.replace(/\/$/, ''))).toEqual(['/biz/joes-cafe', '/biz/joes-cafe/menu']);
+    }
+    expect((await start(all)).pages).toHaveLength(5);
+    // its own front page there: /view/joes-cafe/home
+    const view = { '/view/joes-cafe/home': `${text('front')}<a href="/view/joes-cafe/menu">Menu</a><a href="/view/other/home">x</a>`, '/view/joes-cafe/menu': text('menu'), '/view/other/home': text('other') };
+    expect(paths((await start(view, 'https://a.example/view/joes-cafe/home')).pages)).toEqual(['/view/joes-cafe/home', '/view/joes-cafe/menu']);
+    // the business has left, and what is there now isn't theirs
+    await expect(start({ ...all, '/biz/gone': to('/') }, 'https://a.example/biz/gone')).rejects.toThrow(/front page of a\.example/);
+    // a front page has many addresses
+    const about = { '/about': text('about') };
+    const front = `${text('front')}<a href="/about">About</a>`;
+    for (const address of ['/en-gb/', '/index.html', '/home', '/en/home']) {
+      expect([address, (await start({ ...about, [address]: front }, `https://a.example${address}`)).pages.length]).toEqual([address, 2]);
+      expect([address, (await start({ ...about, '/': to(address), [address]: front })).pages.length]).toEqual([address, 2]);
+    }
+    expect((await start({ ...about, '/': to('/welcome'), '/welcome': front })).pages).toHaveLength(2);
   });
 
   it("doesn't count a site without words as read", async () => {
