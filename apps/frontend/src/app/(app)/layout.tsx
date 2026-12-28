@@ -39,7 +39,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     ? PlausibleProvider
     : Fragment;
   return (
-    <html>
+    <html lang={language}>{/* OURS (2026-12-27): screen readers and browsers were not told the language */}
       <head>
         <link rel="icon" href="/favicon.ico" sizes="any" />
         {/* OURS (2026-11-15): brand colour tokens; no text node beside it (hydration warning, fixed 2026-11-16) */}

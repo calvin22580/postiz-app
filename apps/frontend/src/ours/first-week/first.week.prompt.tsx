@@ -93,7 +93,7 @@ export const FirstWeekPrompt: FC = () => {
       {data.active && path !== '/first-week' && (
         <Link
           href="/first-week" data-testid="first-week-prompt"
-          className={clsx('me-auto rounded-[4px] text-[13px] text-newTextColor underline underline-offset-4', focusRing)}
+          className={clsx('me-auto mobile:basis-full rounded-[4px] text-[13px] text-newTextColor underline underline-offset-4', focusRing)}
         >
           Continue your first week ({done} of {Object.keys(data.steps).length} done)
         </Link>

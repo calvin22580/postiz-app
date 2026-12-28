@@ -20,5 +20,8 @@
 /photos/*
   Cache-Control: public, max-age=86400
 
+/app-screens/*
+  Cache-Control: public, max-age=86400
+
 /platforms/*
   Cache-Control: public, max-age=86400
