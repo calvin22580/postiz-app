@@ -19,8 +19,9 @@ DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270206
 DTEND;VALUE=DATE:20270207
 SUMMARY:Lunar New Year
-DESCRIPTION:Date from https://www.gateshead.gov.uk/article/30779/Multifaith
- -calendar-2027
+DESCRIPTION:Date from https://www.gov.wales/sites/default/files/publication
+ s/2026-08/school-attendance-and-religious-observance-guidance-2026-2027.pd
+ f
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -30,8 +31,9 @@ DTSTART;VALUE=DATE:20270208
 DTEND;VALUE=DATE:20270209
 SUMMARY:Ramadan begins (expected)
 DESCRIPTION:Expected date. It depends on the sighting of the moon and can m
- ove by a day or two. Date from https://www.gateshead.gov.uk/article/30779/
- Multifaith-calendar-2027
+ ove by a day or two. Date from https://www.gov.wales/sites/default/files/p
+ ublications/2026-08/school-attendance-and-religious-observance-guidance-20
+ 26-2027.pdf
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -50,8 +52,9 @@ DTSTART;VALUE=DATE:20270309
 DTEND;VALUE=DATE:20270310
 SUMMARY:Eid al-Fitr (expected)
 DESCRIPTION:Expected date. It depends on the sighting of the moon and can m
- ove by a day or two. Date from https://www.gateshead.gov.uk/article/30779/
- Multifaith-calendar-2027
+ ove by a day or two. Date from https://www.gov.wales/sites/default/files/p
+ ublications/2026-08/school-attendance-and-religious-observance-guidance-20
+ 26-2027.pdf
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -69,8 +72,9 @@ DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270322
 DTEND;VALUE=DATE:20270323
 SUMMARY:Holi
-DESCRIPTION:Date from https://www.gateshead.gov.uk/article/30779/Multifaith
- -calendar-2027
+DESCRIPTION:Date from https://www.gov.wales/sites/default/files/publication
+ s/2026-08/school-attendance-and-religious-observance-guidance-2026-2027.pd
+ f
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -88,7 +92,7 @@ DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270328
 DTEND;VALUE=DATE:20270329
 SUMMARY:Easter Sunday\, and the clocks go forward
-DESCRIPTION:Date from https://www.gov.uk/when-do-the-clocks-change
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -97,8 +101,9 @@ DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270414
 DTEND;VALUE=DATE:20270415
 SUMMARY:Vaisakhi
-DESCRIPTION:Date from https://www.gateshead.gov.uk/article/30779/Multifaith
- -calendar-2027
+DESCRIPTION:Date from https://www.gov.wales/sites/default/files/publication
+ s/2026-08/school-attendance-and-religious-observance-guidance-2026-2027.pd
+ f
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -107,8 +112,8 @@ DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270421
 DTEND;VALUE=DATE:20270422
 SUMMARY:Passover begins (evening)
-DESCRIPTION:Date from https://www.leedsbeckett.ac.uk/-/media/files/our-univ
- ersity/equality-and-inclusion/edi-calendar-print-version.pdf
+DESCRIPTION:Date from https://www.telford.gov.uk/media/xh4fc1g0/calendar_of
+ _jewish_festivals_and_fasts_2023_2028.pdf
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -127,8 +132,9 @@ DTSTART;VALUE=DATE:20270516
 DTEND;VALUE=DATE:20270517
 SUMMARY:Eid al-Adha (expected)
 DESCRIPTION:Expected date. It depends on the sighting of the moon and can m
- ove by a day or two. Date from https://www.gateshead.gov.uk/article/30779/
- Multifaith-calendar-2027
+ ove by a day or two. Date from https://www.gov.wales/sites/default/files/p
+ ublications/2026-08/school-attendance-and-religious-observance-guidance-20
+ 26-2027.pdf
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -157,8 +163,8 @@ DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20271001
 DTEND;VALUE=DATE:20271002
 SUMMARY:Rosh Hashanah begins (evening)
-DESCRIPTION:Date from https://www.leedsbeckett.ac.uk/-/media/files/our-univ
- ersity/equality-and-inclusion/edi-calendar-print-version.pdf
+DESCRIPTION:Date from https://www.telford.gov.uk/media/xh4fc1g0/calendar_of
+ _jewish_festivals_and_fasts_2023_2028.pdf
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -177,8 +183,8 @@ DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20271029
 DTEND;VALUE=DATE:20271030
 SUMMARY:Diwali
-DESCRIPTION:Date from https://www.gateshead.gov.uk/article/30779/Multifaith
- -calendar-2027
+DESCRIPTION:Date from https://www.newham.gov.uk/downloads/file/11253/school
+ -term-and-holiday-dates-2027-to-2028-
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -215,8 +221,8 @@ DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20271224
 DTEND;VALUE=DATE:20271225
 SUMMARY:Christmas Eve\, and Hanukkah begins (evening)
-DESCRIPTION:Date from https://www.leedsbeckett.ac.uk/-/media/files/our-univ
- ersity/equality-and-inclusion/edi-calendar-print-version.pdf
+DESCRIPTION:Date from https://www.telford.gov.uk/media/xh4fc1g0/calendar_of
+ _jewish_festivals_and_fasts_2023_2028.pdf
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
