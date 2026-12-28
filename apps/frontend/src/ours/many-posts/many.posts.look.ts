@@ -97,6 +97,9 @@ export interface Looked {
 // "[your phone number]": an assistant leaves these for the owner to fill in
 const GAP = /\[(?:[^\]\n]{0,40}\b)?(?:your|insert|add|name|phone|address|link|website|date|time|price|location|town|city|email|number|hours|amount|£?x+%?)\b[^\]\n]{0,40}\]|\[£?x+%?\]/i;
 
+// "Monday" in the words of a post for Monday
+export const saysDay = (row: Row) => !!row.onDay && new RegExp(`\\b${dayjs(row.onDay).format('dddd')}\\b`, 'i').test(row.text);
+
 export const look = (
   rows: Row[],
   {

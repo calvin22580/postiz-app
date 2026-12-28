@@ -21,8 +21,13 @@ export interface ReadPost {
   channels: string;
   // a date or time we couldn't make out, as written
   unread: string;
-  // "Monday 5 January" when the 5th is a Tuesday: the date, for the owner to choose
+  // "Monday 5 January" when the 5th is a Tuesday, or a date that may only be
+  // part of the words: the date, for the owner to choose
   meant?: string;
+  // and the nearest day to it that has the weekday it names
+  onDay?: string;
+  // its day in the list's own order, where the list starts with a sooner one
+  later?: string;
   // lines of an assistant's that aren't for the post, such as a photo idea
   aside?: string;
 }
@@ -125,6 +130,7 @@ export const readWhen = (text: string, monthFirst: boolean, today: string) => {
 };
 
 // "Monday", "Tues 9am": a day of the week, without its date
+export const namesDay = (text: string) => new RegExp(`^${DAY_NAME}\\b`, 'i').test(text);
 const DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const DAY_NAME = '(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?';
 const weekdayOf = (name: string) => DAYS.indexOf(name.slice(0, 3).toLowerCase());
@@ -143,11 +149,15 @@ interface OnDay {
   // which week of the plan it is in, and that week's first day where it says
   week?: number;
   from?: string;
+  // it came with a date of its own
+  dated?: boolean;
 }
 const setDates = (days: OnDay[], today: string) => {
   const last = new Map<string, { at: dayjs.Dayjs; week: number }>();
   let start = { at: dayjs(today).add(1, 'day'), week: days[0]?.week || 0 };
-  for (const { post, weekday, week = 0, from } of days) {
+  for (const day of days) {
+    const { post, weekday, week = 0, from } = day;
+    day.dated = !!post.date;
     const before = last.get(post.channels) || start;
     let first = from ? dayjs(from) : before.at;
     if (!from && last.size && week > before.week) {
@@ -159,7 +169,6 @@ const setDates = (days: OnDay[], today: string) => {
     post.date = at.format('YYYY-MM-DD');
   }
 };
-
 // "Week 2 (11–17 January)", "w/c 11 January", "04/01/2027": the day a week
 // starts on, which is the first date in it
 const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
@@ -167,7 +176,7 @@ const ORDINAL = '(?:st|nd|rd|th)?';
 // never the hour of "4 January 10am"
 const YEAR = '(?:,?\\s+(?:20)?\\d\\d(?![\\d:.]|\\s*[ap]\\.?m))?';
 const RANGED = new RegExp(`^(\\d{1,2})${ORDINAL}\\s*(?:[–—-]|to)\\s*\\d{1,2}${ORDINAL}\\s+(${MONTH})\\b`, 'i');
-const STARTS = new RegExp(`^(?:\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}|\\d{1,2}${ORDINAL}\\s+${MONTH}\\b${YEAR}|${MONTH}\\.?\\s+\\d{1,2}${ORDINAL}\\b${YEAR})`, 'i');
+const STARTS = new RegExp(`^(?:\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}|\\d{1,2}${ORDINAL}\\s+(?:of\\s+)?${MONTH}\\b${YEAR}|${MONTH}\\.?\\s+\\d{1,2}${ORDINAL}\\b${YEAR})`, 'i');
 const weekStart = (text: string, monthFirst: boolean, today: string) => {
   const bare = text.replace(/^\W*week\s+\d{1,2}\b/i, '').replace(/^\W*(?:week|w\/c)\s*(?:commencing|beginning|starting|of)?\b/i, '');
   for (const part of [bare, ...bare.split('(').slice(1)]) {
@@ -177,6 +186,26 @@ const weekStart = (text: string, monthFirst: boolean, today: string) => {
     if (date) return readDate(date, monthFirst, today) || undefined;
   }
   return undefined;
+};
+
+// "Monday" to "Sunday" on a Monday would leave a week with nothing in it, so
+// Tuesday's goes first and Monday's last. Only for one plain week, in order,
+// when nothing around the posts says which week it is.
+const WHICH = new RegExp(`\\b(?:next|coming|following) week\\b|\\bweek (?:of|commencing|beginning|starting)\\b|\\bw/c\\b|\\bstarting (?:on |from )?${DAY_NAME}\\b|\\b\\d{1,2}${ORDINAL}\\s+(?:of\\s+)?${MONTH}\\b|\\b${MONTH}\\s+\\d|\\b\\d{1,2}[/.-]\\d{1,2}[/.-]\\d`, 'i');
+const startSooner = (days: OnDay[], posts: ReadPost[], lines: string[], today: string) => {
+  const first = days[0];
+  if (!first?.post.date || dayjs(first.post.date).diff(today, 'day') <= 3) return;
+  if (days.some((d) => d.dated || d.from || (d.week || 0) !== (first.week || 0)) || posts.some((p) => (p.date || p.unread) && !days.some((d) => d.post === p))) return;
+  const each = Array.from(new Set(days.map((d) => d.post.channels)), (channels) => days.filter((d) => d.post.channels === channels));
+  const inOrder = (from: number) => each.every((list) => list.every((d, i) => !i || (d.weekday - from + 7) % 7 >= (list[i - 1].weekday - from + 7) % 7));
+  if (!inOrder(1) && !inOrder(0)) return;
+  const words = posts.find((p) => p.text)?.text.split('\n')[0] || '';
+  const starts = lines.findIndex((l) => words && tidy(l).endsWith(words));
+  if (WHICH.test(lines.slice(0, starts < 0 ? lines.length : starts + 1).join('\n').replace(words, ''))) return;
+  for (const { post } of days) {
+    const sooner = dayjs(post.date).subtract(7, 'day');
+    Object.assign(post, { later: post.date, ...(sooner.diff(today, 'day') > 0 && { date: sooner.format('YYYY-MM-DD') }) });
+  }
 };
 
 // What a day that isn't its date's can have meant
@@ -190,7 +219,12 @@ const settle = (post: ReadPost, monthFirst: boolean, today: string) => {
   const rest = words.slice(said.length).replace(BETWEEN, '').replace(/^at\s+/i, '');
   const time = rest && readTime(rest);
   // anything else it says is still for the owner to read
-  return date && time !== null ? { ...post, meant: date, time: post.time || time } : post;
+  if (!date || time === null) return post;
+  const passed = dayjs(date).diff(today, 'day') <= 0;
+  // "Monday 5 January" when the 5th is a Tuesday: the 4th, or a week later once that has passed
+  const near = dayjs(date).add(((weekdayOf(named![0]) - dayjs(date).day() + 10) % 7) - 3, 'day');
+  const onDay = near.diff(today, 'day') > 0 ? near : near.add(7, 'day');
+  return { ...post, meant: date, time: post.time || time, ...(!passed && !near.isSame(date) && { onDay: onDay.format('YYYY-MM-DD') }) };
 };
 
 // ---------------------------------------------------------------- tables
@@ -265,7 +299,7 @@ const guessColumns = (rows: string[][], monthFirst: boolean, today: string) => {
 // a column as a spreadsheet names it
 const letterOf = (at: number): string => (at > 25 ? letterOf(Math.floor(at / 26) - 1) : '') + String.fromCharCode(65 + (at % 26));
 
-export const readTable = (table: string[][], usualMonthFirst: boolean, today: string): ReadList => {
+export const readTable = (table: string[][], usualMonthFirst: boolean, today: string, above: string[] = []): ReadList => {
   const filled = table.filter((r) => r.some((c) => c.trim()));
   if (!filled.length) return { posts: [], unused: [] };
   const named = filled[0].map(fieldOf);
@@ -338,6 +372,7 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
     return post;
   });
   setDates(days, today);
+  startSooner(days, posts, [...above, ...table.flat()], today);
   return {
     posts: posts.filter((p) => p.text || p.pictures.length).map((p) => settle(p, monthFirst, today)),
     unused: Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, at) => at)
@@ -385,16 +420,18 @@ const ICONS = /^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u;
 const BETWEEN = /^(?:[\s:,|()–—-]|\p{Extended_Pictographic}|\uFE0F|\u200D)+/u;
 const DAY = new RegExp(`^(${DAY_NAME})\\b(.*)$`, 'i');
 const RANGE = new RegExp(`^\\s*(?:[-–—&/+,]|to\\b|and\\b)\\s*(?:\\d|${DAY_NAME}\\b)`, 'i');
+const DATES = new RegExp(`^\\s*(?:[-–—&/+,]|to\\b|and\\b|until\\b)\\s*(?:${DAY_NAME}\\b|\\d{1,2}${ORDINAL}\\s+${MONTH}\\b|${MONTH}\\s+\\d|\\d{1,2}[/.-]\\d{1,2}[/.-]\\d|\\d{1,2}\\s*(?:$|[),]))`, 'i');
 const headOf = (line: string, monthFirst: boolean, today: string) => {
   const bare = line.trim().replace(/^#{1,6}\s*/, '').replace(/^\d{1,3}[.)]\s+/, '').replace(/\*\*/g, '').replace(ICONS, '')
     .replace(/^(?:post|day|week)\s*\d{1,3}\s*[:.,(–—-]?\s*/i, '');
   const found = DAY.exec(bare);
-  if (!found) return null;
-  const rest = found[2];
-  const marked = /^\s*(?:#|(?:\d{1,3}[.)]\s+)?[^\w*]*\*\*)/.test(line);
+  // "29 December: Scones today."
+  if (!found && !STARTS.test(bare)) return null;
+  const rest = found ? found[2] : bare;
+  const marked = /^(?:#|(?:\d{1,3}[.)]\s+)?[^\w*]*\*\*)/.test(line.trim());
   const head = {
-    weekday: weekdayOf(found[1]), date: '', time: '', words: '', unread: '',
-    marked,
+    weekday: found ? weekdayOf(found[1]) : -1, date: '', time: '', words: '', unread: '',
+    marked, named: !!found,
     // a heading of its own, not the start of the words
     title: marked && (/^\s*#/.test(line) || (/\*\*:?\s*$/.test(line) && line.split('**').length === 3)),
   };
@@ -413,22 +450,44 @@ const headOf = (line: string, monthFirst: boolean, today: string) => {
   const later = when?.date && !when.time ? whenIn(when.words) : null;
   if (when && later && !later.date) when = { ...later, date: when.date };
   if (when) {
-    if (when.time && RANGE.test(when.words)) return null;
+    if ((when.time && RANGE.test(when.words)) || (when.date && DATES.test(when.words))) return null;
+    // "5 January sale" is somebody's words
+    if (!found && (!when.date || !(later && !later.date) && !/^\s*(?:$|[:|)–—]|-\s)/.test(when.words))) return null;
     const words = when.words.replace(BETWEEN, '');
     // "Monday 5 January" when the 5th is a Tuesday
-    const wrong = !!when.date && dayjs(when.date).day() !== head.weekday;
+    const wrong = !!found && !!when.date && dayjs(when.date).day() !== head.weekday;
+    if (!found) head.weekday = dayjs(when.date).day();
     return { ...head, ...when, words, ...(wrong && { weekday: -1, date: '', unread: bare.slice(0, bare.length - when.words.length).trim() }) };
   }
-  return /^\s*(?:$|[:|()–—]|-\s|\p{Extended_Pictographic})/u.test(rest) && !RANGE.test(rest) ? { ...head, words: rest.replace(BETWEEN, '') } : null;
+  return found && /^\s*(?:$|[:|()–—]|-\s|\p{Extended_Pictographic})/u.test(rest) && !RANGE.test(rest) ? { ...head, words: rest.replace(BETWEEN, '') } : null;
 };
 const anyHead = (line: string) => headOf(line, false, '2024-01-01');
 
 const WEEK = /^\s*(?:#{1,6}\s*)?(?:\*\*)?(?:[^\w*\s]{1,4}\s)?(?:week\s+\d{1,2}(?:\s*[:(–—-].{0,60})?|(?:week (?:commencing|beginning|starting|of)|w\/c)\s.{3,40}|\d{1,2}\s*[–—-]\s*\d{1,2}\s+[a-z]{3,9}(?:\s+20\d\d)?)(?:\*\*)?\s*$/i;
 // "Week 1 – Monday" is a day, "Week 1: Monday 4 – Sunday 10 January" a week
-const isWeek = (line: string) => WEEK.test(line) && (!anyHead(line) || new RegExp(`\\b${DAY_NAME}\\b.*\\b${DAY_NAME}\\b`, 'i').test(line));
+const isWeek = (line: string) => WEEK.test(line) && (!(anyHead(line)?.named || anyHead(line)?.words) || new RegExp(`\\b${DAY_NAME}\\b.*\\b${DAY_NAME}\\b`, 'i').test(line));
 const headLine = (piece: string) => piece.trim().split('\n').find((l) => l.trim() && !isWeek(l)) || '';
 const daysAt = (lines: string[]) => {
-  const at = lines.flatMap((l, i) => (anyHead(l) ? [i] : []));
+  const heads = lines.map((l) => (isWeek(l) ? null : anyHead(l)));
+  const first = heads.find((h) => h);
+  const at: number[] = [];
+  // nothing but dates: "31 December: 5pm" and "1 January: closed"
+  const only = lines.every((l, i) => heads[i] || !l.trim() || isWeek(l) || DASHES.test(l));
+  // right under "Opening hours:", or under another date there
+  let listing = false;
+  lines.forEach((line, i) => {
+    const h = heads[i];
+    const above = (lines[i - 1] || '').trim();
+    const tight = !!above && !isWeek(above) && !DASHES.test(above);
+    if (h && !(
+      // dates in the words of a post, such as "31 December: closed", start nothing
+      (h.words && !h.marked && listing) ||
+      (!h.named && (!(first!.date || first!.unread) || (h.words && tight && !first!.words && !only)))
+    )) {
+      at.push(i);
+      listing = h.words.endsWith(':');
+    } else if (!h) listing = !isWeek(line) && /:\W*$/.test(line.slice(-6));
+  });
   if (at.length < 2 || lines.slice(0, at[0]).some((l) => l.trim() && !isWeek(l) && !DASHES.test(l))) return [];
   // a week's own heading goes with its first day
   return at.map((from, i) => {
@@ -671,6 +730,14 @@ const readOwn = (piece: string, byDay: boolean, monthFirst: boolean, today: stri
   if (head?.unread && !head.words && rest.length) return { post: { ...post, time: head.time, unread: head.unread, text: rest.join('\n').trim() }, weekday: -1 };
   if (head?.date && !head.words && rest.length) return { post: { ...post, date: head.date, time: head.time, text: rest.join('\n').trim() }, weekday: byDay ? head.weekday : -1 };
   if (when) return { post: { ...post, ...when, text: rest.join('\n').trim() }, weekday: when.date && head && byDay ? head.weekday : -1 };
+  // "29 December: Scones today.", where every post starts with its date
+  if (byDay && head && (head.date || head.unread)) {
+    const said = first.slice(0, first.length - head.words.length).replace(/[\s:|)–—-]+$/, '');
+    const text = [head.words, ...rest].join('\n').trim();
+    // "31 December: 12:00" may be all of the words
+    if (!text) return { post: { ...post, unread: said, meant: head.date }, weekday: -1 };
+    return { post: { ...post, date: head.date, time: head.time, unread: head.unread, text, aside: said }, weekday: head.weekday };
+  }
   const day = rest.length && head && byDay ? readWeekday(alone) : null;
   if (day) return { post: { ...post, time: day.time, text: rest.join('\n').trim() }, weekday: day.weekday };
   return { post, weekday: head && byDay && !head.date && !head.time ? head.weekday : -1 };
@@ -686,14 +753,21 @@ export const splitsOf = (pasted: string): Split[] => {
   const days = partsOf(text, 'days');
   if (days.length) {
     // first when an assistant's, or when each day is a line of its own
-    const sure = theirs || days.every((d) => anyHead(headLine(d))?.words === '');
+    // or a date of its own, with nothing between them that starts without one
+    const heads = days.map((d) => anyHead(headLine(d)));
+    const sure =
+      theirs || heads.every((h) => h?.words === '') ||
+      (heads.every((h) => h?.date || h?.unread) && partsOf(text, 'gaps').every((p) => !headLine(p) || anyHead(headLine(p))));
     const more = (['dashes', 'numbers'] as Split[]).filter((way) => many(way) > days.length);
     ways.splice(sure ? more.length : ways.filter((w) => w !== 'lines').length, 0, 'days');
   }
   return text.trim() ? [...ways, 'one'] : [];
 };
 
-export const readPieces = (pasted: string, split: Split, monthFirst: boolean, today: string): ReadList => {
+export const readPieces = (pasted: string, split: Split, usualMonthFirst: boolean, today: string): ReadList => {
+  // one 01/25/2027 says how the whole list writes its dates
+  const pairs = [...pasted.matchAll(/^[^\w\n]{0,6}(\d{1,2})[-/.](\d{1,2})[-/.]\d{2,4}\b/gm)];
+  const monthFirst = !pairs.some((p) => Number(p[1]) > 12) && (usualMonthFirst || pairs.some((p) => Number(p[2]) > 12));
   // one post out of a list that could be more is all of it
   const whole = split === 'one' && splitsOf(pasted).length > 1;
   const talk = withoutTalk(pasted);
@@ -718,14 +792,32 @@ export const readPieces = (pasted: string, split: Split, monthFirst: boolean, to
     if (isWeek(top) && top !== heading) [heading, week] = [top, week + 1];
     const named = Number(/^\W*week\s+(\d{1,2})\b/i.exec(headLine(p))?.[1] || 0);
     const own = theirs || !heading || !isWeek(top) ? p : p.trim().split('\n').slice(1).join('\n');
-    return { ...(theirs ? readTheirs : readOwn)(own, byDay, monthFirst, today), week: named || week, from: heading ? weekStart(heading, monthFirst, today) : undefined };
+    const day = (theirs ? readTheirs : readOwn)(own, byDay, monthFirst, today);
+    const from = heading ? weekStart(heading, monthFirst, today) : undefined;
+    // "Week 2: 5 January" over a post with no day of its own
+    if (from && !byDay && isWeek(top) && !day.post.date && !day.post.unread && day.weekday < 0) Object.assign(day.post, { unread: dayjs(from).format('D MMMM'), meant: from });
+    return { ...day, week: named || week, from };
   });
   // "Saturday 9 January: Craft fair" says when the fair is, and then so may the others
   const dated = theirs || !parts.some((p, i) => byDay && !read[i].post.date && headOf(headLine(p), monthFirst, today)?.date);
   const onDays = read.filter((r) => r.weekday >= 0);
   // after a day that can't be right, nobody can say which Wednesday comes next
   if (byDay && parts.some((p) => headOf(headLine(p), monthFirst, today)?.unread)) onDays.filter((r) => !r.post.date).forEach((r) => (r.post.unread = dayjs(today).day(r.weekday).format('dddd')));
-  else if (dated) setDates(onDays, today);
+  else if (dated) {
+    setDates(onDays, today);
+    startSooner(onDays, read.map((r) => r.post), pasted.split('\n'), today);
+  }
+  // "2 January: back open", more than once among posts without a date: only the
+  // owner knows whether that is when it goes
+  const heads = byDay ? [] : parts.map((p) => headOf(headLine(p), monthFirst, today));
+  if (heads.filter((h) => h?.words && (h.date || h.unread)).length > 1) {
+    heads.forEach((h, i) => {
+      const { post } = read[i];
+      if (h?.words && (h.date || h.unread) && !post.date && !post.unread) {
+        Object.assign(post, { unread: h.unread || dayjs(h.date).format('D MMMM'), time: h.time, ...(h.date && { meant: h.date }) });
+      }
+    });
+  }
   // lines that came to nothing but what was left out go with the post above
   const posts = read.reduce<ReadPost[]>((all, { post }) => {
     if (post.text || !all.length) all.push(post);
@@ -751,7 +843,7 @@ export const readCells = (text: string, monthFirst: boolean, today: string): Rea
   const table = ruled(text);
   if (!table) return readTable(cells(text.replace(/\r\n?/g, '\n'), '\t'), monthFirst, today);
   const around = text.split(/\r?\n/).filter((l) => !/^\s*\|.*\|\s*$/.test(l) && !DASHES.test(l)).join('\n').split(/\n[ \t]*\n+/).map(tidy).filter(Boolean);
-  return { ...readTable(table, monthFirst, today), said: around };
+  return { ...readTable(table, monthFirst, today, text.slice(0, text.indexOf('|')).split('\n')), said: around };
 };
 
 export const readSeparated = (text: string, monthFirst: boolean, today: string) => {
