@@ -124,6 +124,8 @@ const digest = (purpose: string, ...values: string[]) => {
   return hmac.digest('hex');
 };
 
+const emailKey = (kind: TrialAttemptKind, email: string) => `${PREFIX}:${kind}:email:${digest(`${kind}-email`, email)}`;
+
 const codes = (email: string) => `${PREFIX}:codes:${digest('codes', email)}`;
 
 const codeDigest = (email: string, code: string) => digest('code', email, code);
@@ -159,13 +161,22 @@ export class TrialSignupRepository {
     const limits = trialAttemptLimits();
     const keys = [
       `${PREFIX}:${kind}:source:${digest(`${kind}-source`, trialSource(source))}`,
-      `${PREFIX}:${kind}:email:${digest(`${kind}-email`, email)}`,
+      emailKey(kind, email),
       `${PREFIX}:${kind}:all`,
     ];
     return (await strictRedis(() => ioRedis.eval(
       TRIAL_ATTEMPT, keys.length, ...keys,
       ...limits.map(l => l.limit), ...limits.map(l => l.seconds)
     ))) === 1;
+  }
+
+  // OURS (2026-12-28): whether the address itself has no room left, which takes
+  // a day to clear. Read after a refusal, so the form can say so; the same for
+  // every address, with or without an account.
+  async addressFull(kind: TrialAttemptKind, email: string) {
+    const { limit } = trialAttemptLimits().find(({ name }) => name === 'email')!;
+    const used = await strictRedis(() => ioRedis.get(emailKey(kind, email))).catch(() => null);
+    return Number(used) >= limit;
   }
 
   // A new random eight-digit code, stored only as a digest. Returned once,

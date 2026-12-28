@@ -9,7 +9,9 @@ import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { setSent } from '@gitroom/frontend/ours/editor/kept.post';
 import { NamedChannel, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
+import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { holdUntilReloaded } from './calendar.hold';
 import { watchAnswer } from './calendar.answer';
 import { Action, Loaded, Save, channelSaves, sameEdits, sameVersion, saveBatches, sendChannels, version } from './calendar.save';
@@ -64,6 +66,9 @@ export function useCalendarSave(
     // Writes sent from this editor, so a late answer knows if it is the latest,
     // and late answers concluded, so a check running meanwhile leaves them be.
     sent: 0, settled: 0,
+    // Whether an answer is being waited for, and how many writes could still
+    // go through: unanswered, given up on or not, or lost after that.
+    waiting: false, open: 0,
     saveIds: new Map<string, string>(),
     // A duplicate confirms an earlier commit, but not its action or content.
     // Keep it out of pending writes and never match it to the current edits.
@@ -179,7 +184,19 @@ export function useCalendarSave(
     }
   }
 
+  // The half-written copy goes while any of it may have been saved.
+  const mark = () => {
+    if (edit.active) setSent(!!(edit.saved.size || edit.uncertain.size || edit.changed.size || edit.open));
+  };
   const pending = (id: string) => !edit.saved.has(id) && !edit.changed.has(id);
+  // Once nothing is in doubt: what is saved, and what is left to save.
+  const settle = (choices: Map<string, Action>) => {
+    const remaining = [...choices.keys()].filter(pending);
+    if (!remaining.length) warn('No channels left to save here.');
+    else if (edit.changed.size || [...edit.saved.values()].includes(null)) {
+      warn('Still to save — ' + names(remaining) + '. Choose an action again, then confirm “Save remaining only”.');
+    } else warn('Review your edits, then choose how to save again.');
+  };
   async function check() {
     const last = previous.current;
     if (!last || !edit.uncertain.size) return;
@@ -196,6 +213,7 @@ export function useCalendarSave(
         approveLabel: 'I checked and none were saved', cancelLabel: 'Keep editing',
       }) || !current()) return;
       edit.uncertain.clear();
+      mark();
     } else {
       for (const id of edit.uncertain) {
         const original = loaded.find(p => p.integration === id);
@@ -209,12 +227,8 @@ export function useCalendarSave(
         edit.uncertain.delete(id);
       }
     }
-    const remaining = [...last.choices.keys()].filter(pending);
     if (edit.uncertain.size) warn('Could not verify every channel. Check again before retrying.');
-    else if (!remaining.length) warn('No channels left to save here.');
-    else if (edit.changed.size || [...edit.saved.values()].includes(null)) {
-      warn('Still to save — ' + names(remaining) + '. Choose an action again, then confirm “Save remaining only”.');
-    } else warn('Review your edits, then choose how to save again.');
+    else settle(last.choices);
   }
 
   async function save(data: Save, action: (id: string) => Action) {
@@ -246,17 +260,25 @@ export function useCalendarSave(
   function answered(send: (request: Parameters<typeof sendChannels>[0]) => Promise<Sent>, late: (result: Sent) => void) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let gaveUp = false;
+    edit.waiting = true;
+    edit.open++;
+    mark();
     const answer = send((url, options) => new Promise<Response>((resolve, reject) => {
       watchAnswer(options, resolve);
       fetch(url, options).then(resolve, reject);
     }));
-    answer.then(result => { if (gaveUp) late(result); }, () => undefined);
+    answer.then(result => {
+      // one whose answer was lost counts for good, also after "none were
+      // saved": offered back, it would go out under a new save ID
+      if (result.status !== 'uncertain') edit.open--;
+      if (gaveUp) late(result);
+    }, () => undefined);
     return Promise.race([answer, new Promise<Sent>(resolve => {
       timer = setTimeout(() => {
         gaveUp = true;
         resolve({ status: 'uncertain', message: '' });
       }, unanswered);
-    })]).finally(() => clearTimeout(timer));
+    })]).finally(() => { edit.waiting = false; clearTimeout(timer); });
   }
 
   // An answer that came after the editor stopped waiting for it. A refusal
@@ -265,16 +287,40 @@ export function useCalendarSave(
   // answer may have saved something, so Calendar reloads to show it.
   function late(result: Sent, batch: Batch, remaining: Batch, sent: number) {
     if (result.status !== 'refused') {
+      if (edit.active && result.status !== 'uncertain') {
+        arrived(result.status === 'saved'
+          ? batch.map(({ id, type, fingerprint }) => [id, { type, fingerprint }])
+          : result.ids.map(id => [id, null]));
+      }
       if (!temporary) {
         holdOpened();
         mutate();
       }
       return;
     }
+    mark();
     if (!edit.active || edit.sent !== sent || !batch.every(({ id }) => edit.uncertain.has(id))) return;
     for (const { id } of batch) edit.uncertain.delete(id);
     edit.settled++;
     conclude(result, batch, remaining);
+  }
+
+  // A late answer that the save went through. It is kept whatever came since,
+  // so no check or refusal takes these channels for unsaved again. A retry
+  // still waiting for its own answer says the rest, and one that has already
+  // said they were saved keeps its notice.
+  function arrived(saved: [string, { type: Action; fingerprint: string } | null][]) {
+    if (saved.every(([id]) => edit.saved.has(id))) return;
+    for (const [id, item] of saved) {
+      if (!edit.saved.has(id)) edit.saved.set(id, item);
+      edit.changed.delete(id);
+      edit.uncertain.delete(id);
+    }
+    edit.settled++;
+    mark();
+    if (edit.waiting || edit.finished || !previous.current) return;
+    if (edit.uncertain.size) warn('');
+    else settle(previous.current.choices);
   }
 
   // What an answer that saved nothing certain means for the editor.
@@ -292,6 +338,7 @@ export function useCalendarSave(
     if (result.status !== 'refused') {
       for (const { id } of batch) if (pending(id)) edit.uncertain.add(id);
     }
+    mark();
     const left = remaining.filter(c => pending(c.id) && !edit.uncertain.has(c.id));
     // Signed out, a refresh would only fail again and ask the owner again.
     const away = result.status === 'refused' && result.signedOut;
@@ -394,7 +441,7 @@ export function useCalendarSave(
       <div role="alert" className="px-4 py-2">The account or post has changed. {review}</div>
     ) : notice && (
       <div role="alert" className="max-h-[25vh] overflow-y-auto px-4 py-2 text-sm bg-newBgColorInner text-textColor border-b border-newBorder break-words">
-        {notice}{' '}
+        <PlanMessage text={notice} newTab />{' '}
         {edit.stale && !edit.uncertain.size && <div className="mt-1">
           <a className="underline" href="/launches" target="_blank" rel="noopener noreferrer">{t('ours_calendar_stale_open', 'Open the latest Calendar in a new tab')}</a>
         </div>}

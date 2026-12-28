@@ -2,6 +2,7 @@
 // reads from the workspace. Every query is scoped to one organisation, except
 // the sweep's two lookups of which workspaces to look at next.
 import { Injectable } from '@nestjs/common';
+import type { Post } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
@@ -85,7 +86,7 @@ export class FirstWeekRepository {
       where: { organizationId: orgId, deletedAt: null, type: 'social' },
       orderBy: { createdAt: 'asc' },
       select: {
-        id: true, name: true, customName: true, providerIdentifier: true, createdAt: true,
+        id: true, name: true, customName: true, profile: true, providerIdentifier: true, createdAt: true,
         disabled: true, refreshNeeded: true, inBetweenSteps: true, internalId: true, rootInternalId: true,
       },
     });
@@ -105,9 +106,24 @@ export class FirstWeekRepository {
       where: { organizationId: orgId, deletedAt: null, parentPostId: null, state },
       orderBy: { publishDate },
       select: {
-        id: true, state: true, publishDate: true, publishedAt: true, releaseURL: true, createdAt: true,
+        id: true, state: true, group: true, batchId: true, publishDate: true, publishedAt: true, releaseURL: true, createdAt: true,
         integration: { select: { id: true, name: true, customName: true } },
       },
+    });
+  }
+
+  // How one post stands on each channel it was written for. Every channel's
+  // copy has a group of its own; the batch is what they share, and a post from
+  // before batches has only its group. Once one is out, a copy tried again has
+  // a later date.
+  sentTogether(orgId: string, { batchId, group, publishDate, state }: Pick<Post, 'batchId' | 'group' | 'publishDate' | 'state'>) {
+    return this._posts.model.post.findMany({
+      where: {
+        organizationId: orgId, deletedAt: null, parentPostId: null,
+        ...(batchId ? { batchId } : { group }), ...(batchId && state === 'PUBLISHED' ? {} : { publishDate }),
+      },
+      orderBy: { integration: { createdAt: 'asc' } }, distinct: ['integrationId', 'state'],
+      select: { integrationId: true, state: true, publishDate: true },
     });
   }
 
