@@ -936,7 +936,14 @@ export class CaptionService {
       await this.approve(orgId, draftId, yes.channelId, yes.choice ?? undefined, yes.version, null, yes.photoVersion ?? undefined);
       return true;
     } catch (e) {
-      const ours = !(e instanceof HttpException) || e instanceof TryAgain || e.getStatus() >= 500;
+      // another container had it a moment ago and may have put it back since,
+      // just as the owner saw it
+      const raced = async () => {
+        if (![CHANGED_SINCE_SEEN, JUST_CHANGED].includes((e as Error).message)) return false;
+        const now = await this._captionRepository.getDraft(orgId, draftId);
+        return !!now && this.versionOf(now, await this.drawnFrom(orgId, now)) === yes.version;
+      };
+      const ours = !(e instanceof HttpException) || e instanceof TryAgain || e.getStatus() >= 500 || (await raced());
       if (ours && !lastTry) throw e;
       this._logger.warn(`Could not schedule draft=${draftId} approved ahead for org=${orgId}: ${(e as Error)?.message}`);
       await this._captionRepository.setApprovedAhead(orgId, draftId, null, draft.updatedAt);

@@ -72,7 +72,8 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
     claimMonth: vi.fn(async (_org: string, monthStart: string, timezone: string): Promise<any> => ({ ...row({ monthStart, timezone, status: 'WRITING' }) })),
     finishMonth: vi.fn(async (..._: any[]) => true),
     failMonth: vi.fn(async (..._: any[]) => ({ count: 1 })),
-    waitingForPlan: vi.fn(async (..._: any[]): Promise<{ id: string; organizationId: string }[]> => []),
+    waitingForPlan: vi.fn(async (..._: any[]): Promise<{ id: string; organizationId: string; planOverSince?: Date | null }[]> => []),
+    setPlanOver: vi.fn(async (..._: any[]) => ({ count: 1 })),
     setWaitsForPlan: vi.fn(async (..._: any[]) => true),
     waitingPosts: vi.fn(async (..._: any[]) => 9),
     approvedAhead: vi.fn(async (..._: any[]): Promise<{ id: string; status?: string }[]> => []),
@@ -324,11 +325,20 @@ describe('starting a month', () => {
     expect(bell.inAppNotification.mock.calls).toEqual([['org-1', expect.any(String), expect.stringContaining('9 posts are waiting for your yes: https://app.example/month?month=m1')]]);
     expect(mail.sendEmailSync.mock.calls).toEqual([['owner@example.test', 'Harbour Lane Bakery: The rest of your month is ready', expect.stringContaining('9 posts are waiting for your yes. Nothing goes out until you approve it.</p>'), undefined, true]]);
     expect(mail.sendEmailSync.mock.calls[0][2]).toContain('href="https://app.example/month?month=m1"');
-    // another server got there first, or nothing is waiting any more
-    repo.setWaitsForPlan.mockResolvedValueOnce(false);
+    // another server is telling them, or has since we looked
+    repo.setWaitsForPlan.mockClear();
+    repo.claimReminder.mockResolvedValueOnce(false);
     await service.sweep();
+    repo.told.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    await service.sweep();
+    expect(repo.setWaitsForPlan).not.toHaveBeenCalled();
+    // it was stopped right after the note, or nothing is waiting any more
+    repo.told.mockResolvedValueOnce(true);
+    await service.sweep();
+    expect(repo.told).toHaveBeenLastCalledWith('org-1', ['Your paid plan has started, so', 'https://app.example/month?month=m1']);
     repo.waitingPosts.mockResolvedValueOnce(0);
     await service.sweep();
+    expect(repo.setWaitsForPlan).toHaveBeenCalledTimes(2);
     expect(bell.inAppNotification).toHaveBeenCalledOnce();
     expect(mail.sendEmailSync).toHaveBeenCalledOnce();
   });
@@ -402,12 +412,18 @@ describe('starting a month', () => {
   });
 
   it('lets go of a yes when the plan has been over for a day, but not over a declined card or a moment without one', async () => {
-    const { service, repo, captions, plans } = makeService();
-    repo.waitingForPlan.mockResolvedValue([{ id: 'm1', organizationId: 'org-1' }]);
-    repo.approvedAhead.mockResolvedValue([{ id: 'd1' }]);
+    let planOverSince: Date | null = null;
+    // a new container each time, as after a deploy: the day is counted in the database
+    const all = { forgetAhead: vi.fn(async (..._: any[]) => ({ count: 0 })), scheduleAhead: vi.fn(async (..._: any[]) => true), setWaitsForPlan: vi.fn(async (..._: any[]) => true) };
     const none = { status: 'ended', row: { billedBy: { status: 'none' } } };
     const later = async (plan: unknown, hours: number) => {
       vi.setSystemTime(new Date(NOW.getTime() + hours * 60 * 60_000));
+      const { service, repo, captions, plans } = makeService();
+      repo.waitingForPlan.mockResolvedValue([{ id: 'm1', organizationId: 'org-1', planOverSince }]);
+      repo.approvedAhead.mockResolvedValue([{ id: 'd1' }]);
+      repo.setPlanOver.mockImplementation(async (_org, _month, since) => { planOverSince = since; return { count: 1 }; });
+      Object.assign(repo, { forgetAhead: all.forgetAhead, setWaitsForPlan: all.setWaitsForPlan });
+      Object.assign(captions, { scheduleAhead: all.scheduleAhead });
       plans.current.mockResolvedValueOnce(plan as never);
       await service.sweep();
     };
@@ -418,11 +434,17 @@ describe('starting a month', () => {
     await later({ status: 'trial' }, 24);
     await later(none, 25);
     await later(none, 48);
-    expect(repo.forgetAhead).not.toHaveBeenCalled();
+    expect(all.forgetAhead).not.toHaveBeenCalled();
     await later(none, 49);
-    expect(repo.forgetAhead.mock.calls).toEqual([['org-1', 'm1']]);
-    expect(captions.scheduleAhead).not.toHaveBeenCalled();
-    expect(repo.setWaitsForPlan).not.toHaveBeenCalled();
+    expect(all.forgetAhead.mock.calls).toEqual([['org-1', 'm1']]);
+    // at once when the owner ended it themselves, and never before it has ended
+    for (const [status, billedBy, times] of [['trial', { status: 'canceling' }, 1], ['ended', { status: 'canceling' }, 2], ['ended', { status: 'active', refunding: true }, 3]] as const) {
+      planOverSince = null;
+      await later({ status, row: { billedBy } }, 50);
+      expect(all.forgetAhead).toHaveBeenCalledTimes(times);
+    }
+    expect(all.scheduleAhead).not.toHaveBeenCalled();
+    expect(all.setWaitsForPlan).not.toHaveBeenCalled();
   });
 
   it('reads the plan again when it was last read before the first payment was due', async () => {
@@ -483,7 +505,8 @@ describe('starting a month', () => {
     plans.current.mockRejectedValueOnce(new Error('billing is away'));
     bell.inAppNotification.mockRejectedValueOnce(new Error('database down'));
     await expect(service.sweep()).resolves.toBeUndefined();
-    expect(repo.setWaitsForPlan.mock.calls).toEqual([['org-2', 'm2', false], ['org-2', 'm2', true], ['org-3', 'm3', false]]);
+    // the one whose note failed isn't marked as told
+    expect(repo.setWaitsForPlan.mock.calls).toEqual([['org-3', 'm3', false]]);
     expect(bell.inAppNotification.mock.calls.map(([org]) => org)).toEqual(['org-2', 'org-3']);
   });
 
@@ -744,9 +767,9 @@ describe('a reminder that posts wait for a yes', () => {
 
   it('says it once a month of posts, and not within a day of the paid plan’s note', async () => {
     const s = waits();
-    s.repo.told.mockImplementation(async (_org, words) => words === 'in your month from 04/01/2027');
+    s.repo.told.mockImplementation(async (_org, words) => words[0] === 'in your month from 04/01/2027');
     await s.service.sweep();
-    s.repo.told.mockImplementation(async (_org, words, since) => words.startsWith('Your paid plan has started') && +since === +hours(-24));
+    s.repo.told.mockImplementation(async (_org, words, since) => words[0].startsWith('Your paid plan has started') && +since === +hours(-24));
     await s.service.sweep();
     expect(s.repo.claimReminder).not.toHaveBeenCalled();
     quiet(s);
@@ -1521,12 +1544,12 @@ describe('MonthRepository', () => {
     db.oursMonth.findFirst.mockResolvedValueOnce(null);
     expect(await repo.forReminder('org-1', 'm1')).toBeNull();
 
-    expect(await repo.told('org-1', 'in your month')).toBe(false);
+    expect(await repo.told('org-1', ['in your month'])).toBe(false);
     db.notifications.findFirst.mockResolvedValueOnce({ id: 'n1' });
-    expect(await repo.told('org-1', 'Your paid plan', NOW)).toBe(true);
+    expect(await repo.told('org-1', ['Your paid plan', 'month=m1'], NOW)).toBe(true);
     expect(db.notifications.findFirst.mock.calls.map(([q]) => q.where)).toEqual([
-      { organizationId: 'org-1', content: { contains: 'in your month' } },
-      { organizationId: 'org-1', content: { contains: 'Your paid plan' }, createdAt: { gte: NOW } },
+      { organizationId: 'org-1', AND: [{ content: { contains: 'in your month' } }] },
+      { organizationId: 'org-1', AND: [{ content: { contains: 'Your paid plan' } }, { content: { contains: 'month=m1' } }], createdAt: { gte: NOW } },
     ]);
     expect(await repo.wantsEmail('org-1', 'u1')).toBe(true);
     expect(db.user.findFirst.mock.calls[0][0].where).toEqual({ id: 'u1', organizations: { some: { organizationId: 'org-1' } } });
