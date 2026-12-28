@@ -460,9 +460,11 @@ connectors, so customers do not see them:
   programme) is gone. The redirects are in `proxy.ts`, so a bookmark lands on our screen.
 
 Set `NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS=true` to show them again. Nothing is
-deleted, and the backend public API, MCP server and OAuth apps are unchanged
-(hiding the screens does not switch those off; our own assistant connector,
-below, switches upstream's MCP routes off while it is on).
+deleted, and the backend public API, MCP server and existing OAuth apps are
+unchanged (hiding the screens does not switch those off; our own assistant
+connector, below, switches upstream's MCP routes off while it is on). While they
+are hidden, the backend refuses to create a new OAuth app
+(`apps/backend/src/ours/developer.apps.guard.ts`). Assistants still connect.
 
 ## Assistant connector (Claude, ChatGPT), off by default
 
@@ -601,9 +603,11 @@ The connector lives in
 - **Delete an assistant draft.** The separately authorised
   `deleteWaitingAssistantDraft` and the signed-in screen can permanently
   remove a waiting draft saved by any assistant in this business, including
-  past connections and replies. Media and shortened links remain. The
-  transaction checks that each row is still an unchanged draft at the write.
-  It never cancels a workflow. Avoid deleting while someone has the editor
+  past connections and replies. The words, links to media, settings,
+  comments and any failed-send records are erased and an empty row stays.
+  Media files and shortened links remain, and backups keep older copies until
+  they expire. The transaction checks that each row is still an unchanged
+  draft at the write. It never cancels a workflow. Avoid deleting while someone has the editor
   open. A stale editor can still submit a save after a deletion.
 - **Disconnecting.** Cancel leaves existing access unchanged. To stop it,
   disconnect under **AI assistants → Connected apps** in the right business.

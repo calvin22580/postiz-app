@@ -79,6 +79,9 @@ export const withOurs = (config) => {
         headers: [{ key: 'Cache-Control', value: 'public, max-age=86400, stale-while-revalidate=86400' }],
       },
     ],
+    // app/global-not-found.tsx: the app has several root layouts, so one
+    // not-found page can't belong to any of them
+    experimental: { ...config.experimental, globalNotFound: true },
     turbopack: {
       ...turbopack,
       resolveAlias: { ...(turbopack.resolveAlias || {}), ...aliases, ...fetchedLater },
