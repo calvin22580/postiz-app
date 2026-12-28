@@ -101,6 +101,7 @@ the daily check or the plan screen), the business is told once:
 | A free trial became a paid plan (its first payment) | yes | yes, to the owner: only the notice of the 14 days for a full refund | receipt |
 | They moved to another plan, booked a move or took one back ("The bigger plans") | yes | yes, to the owner: what was paid, what is next and when | receipt, if paid |
 | A plan paid by the year renewed | yes | yes, to the owner: the notice of the new 14 days for a full refund | receipt |
+| The owner cancelled a plan whose first payment, or one for a year, hadn't gone through ("Cancelling a payment that didn't go through") | yes | yes, to the owner: when they cancelled, that the plan has ended and that nothing will be charged | not relied on |
 | The owner cancelled for a full refund (below) | yes | yes, to the owner: when they asked, and when the money comes back | not relied on |
 
 Nothing is sent about a business that is closing or closed. A note or email that
@@ -243,7 +244,8 @@ There is no automatic hold on access either: the plan stays usable (see
 "Limits and access") until Standard ends or a person ends it.
 
 While a `refund` entry or a `dispute` entry (open or lost) is open, "Keep my
-plan" is refused. A won dispute closes its entry, so the plan can be kept
+plan" and a change of plan are refused. Not for the refund of a payment they asked
+back on an earlier plan: they have bought this one since. A won dispute closes its entry, so the plan can be kept
 again: the customer presses "Keep my plan" before the period ends, or a
 person does it for them in Autumn's dashboard. Stripe's own billing page can
 still take a cancellation back, so the person reviewing checks the plan in
@@ -298,7 +300,8 @@ offers "Cancel for a full refund" in place of "Cancel plan" (`refund` in
 - sets the plan not to renew. If Autumn can't be reached the request still
   counts: every read of the plan tries again to stop the renewal (`keep` in
   `customers.ts`), after 5 minutes at first, then at most an hour apart;
-- answers the owner by email with the time and the day the money is due back.
+- answers the owner by email with the time and the day the money is due back;
+- voids a later payment that hasn't gone through, if there is one, because the plan is over.
 
 **Nothing is refunded by itself.** The person who gets the email, that day if
 they can and always within 14 days:
@@ -315,12 +318,35 @@ they can and always within 14 days:
    Two entries for one customer, one without an invoice id, can be the same payment:
    check in Stripe what has already been refunded before refunding again.
 2. Ends the plan there (next section), so they can start again if they want to.
-3. Closes the `refund-asked` entry, and the `refund` entry the refund makes.
+   Until this is done they can't buy again, and the plan screen goes on saying the
+   refund is coming.
+3. Closes the `refund-asked` entry, and the `refund` entry the refund makes. If they
+   start another plan first, the app closes both within a couple of minutes
+   (`closeRefunded`, resolution `refunded`). It leaves them to a person when the
+   request names no invoice or amount, when the refund names no invoice or is for
+   less than was asked, when part of that payment had already been refunded before
+   they asked, when the invoice was voided instead, and while a dispute is open.
+
+The app doesn't do step 2 by itself. Autumn's way to end a plan at once can send
+money back a second time, and our Stripe key may only read. A bank can also turn a refund down
+later: Stripe then shows it as failed on the payment, and the closed entry says which one it was.
 
 Someone who then buys again has the same 14 days on the new plan, from its first
 payment.
 
-It isn't offered while a `refund` entry from this plan is open, or while a
+Steps 1 and 2 can be done in one go when the entry asks for the whole of their last
+payment. In Stripe open the plan's subscription, then "…", "Cancel now", with Cancel set to
+"Immediately" and Refund to "Last payment". Check that the amount is the one in the entry.
+"No refund" is chosen when the window opens, and "Pro-rated amount" is never the right one
+here. Tried on Stripe's test side on 27/12/2026: the £29 went back, the plan ended, and the
+plan screen offered the plans again.
+
+If there is more than one entry, for example £29 for Standard and then £9.33 to move up to
+Team, "Last payment" is only the £9.33. Refund the earlier payment first, on its own page in
+Stripe ("Refund"), and then end the plan as above. In that order because the plan screen
+stops mentioning the refund as soon as the plan has ended, even when money is still owed.
+
+"Cancel for a full refund" isn't offered while a `refund` entry from this plan is open, or while a
 `dispute` entry noted since this plan started is open, whatever payment that was
 for. A refund they had asked for on an earlier plan isn't from this one, even
 when Stripe tells us about it after the new plan started. That needs the invoice
@@ -334,7 +360,8 @@ If a week goes by with no full refund recorded and the entry still open, support
 gets one more email (`refund-late`, `REFUND_CHASE_DAYS`), with a week left to pay.
 
 Someone who emails instead has the same right from the moment they sent it. An
-admin of ours can't press the button for them: do the same steps by hand, and
+admin of ours can't press the button for them: do the same steps by hand (there is
+no `refund-asked` entry then, so close the `refund` entry yourself), and
 reply with the date it ended and the date the money is due back, within 3 working
 days. During a free trial there is nothing to refund, so "Cancel plan" is enough.
 
@@ -352,12 +379,55 @@ a second payment, with a `refund-asked` entry of its own: refund both. So is the
 before a change to paying by the year. The year cost less by the credit for the rest of
 that month, so the entry for the month's invoice asks for that much of it back: a partial
 refund (`refundable`). Within 14 days of their very first payment too, it asks for all of
-it. Close that entry by hand; one that was sent isn't chased. An entry
+it. One that was sent isn't chased. An entry
 with no amount means Autumn couldn't be reached and they had moved up since paying (or it
 is a year with VAT, which our price leaves out):
 refund every invoice paid since the first payment or the renewal.
 The 14 days after the very first payment count from the day its invoice was made. If it first failed and
 was paid later, check whether they are still in them, and refund the whole month if so.
+
+### Cancelling a payment that didn't go through
+
+When a plan's first payment, or one that starts a year, is declined, cancelling ends
+the plan at once and nothing is owed: it is the payment a full refund would cover
+(`unpaidStart` in `customers.ts`). The plan screen says so before they confirm. The
+same happens for one cancelled on Stripe's page, when the plan is next read. The app
+(`endUnpaid`):
+
+- adds a `cancelled-unpaid` entry to `ours_billing_review`, emailed like the others;
+- records when (`refundAskedAt`), so new work stops at once. `paidFrom` keeps the day
+  they last did pay, if ever, which is how the screen knows no refund is due (`owesRefund`);
+- voids the unpaid invoice, so neither Stripe nor the customer can pay it. Stripe then
+  calls the subscription active again, but the app counts the plan as over;
+- sets the plan not to renew, and emails the owner that it has ended.
+
+`settle` then sees it through, at that moment and at every later read of the plan, also
+once the plan reads as paid again:
+
+- While the invoice can't be voided, it is tried again after five minutes and then at most
+  an hour apart. The owner is emailed when it is void, and nothing is promised before that.
+- If it was paid before it could be voided, it is treated as a full refund: a `refund-asked`
+  entry with that invoice, and the owner is told the money comes back. The same goes for a
+  later invoice that is still paid after they cancelled, also after an ordinary full refund. One
+  that is refunded already isn't asked for again.
+
+Only invoices since this plan started count, never one from a plan they had before. A plan
+whose renewal a refund or dispute stopped isn't ended this way, also if that is closed later: the
+owner may still want it. For one cancelled on Stripe's page the email gives the time they did.
+
+The person who gets the email, that day if they can:
+
+1. Checks the entry is still open. If it is closed (`not-cancelled`), the payment went through
+   first and the plan carries on: nothing to do.
+2. Opens the invoice in the entry in Stripe (the entry holds the organisation id; with no
+   invoice in it, look at the customer's newest one). It should be void. If it is still open, void
+   it. If it is paid, refund it in full first, as above.
+3. Ends the plan there: **Immediately**, **No refund**. Until then the customer can't choose a plan again.
+4. Closes the `cancelled-unpaid` entry, and the `refund-asked` and `refund` ones if there
+   are any. Left open, a `refund` one would stop them changing a plan they buy later.
+
+A later month that is declined is different. Cancelling then stops the renewal, and
+Stripe may still take that month, as the terms, the screen and the email say.
 
 ### Two plans on one customer
 
@@ -438,6 +508,7 @@ for a person: then it keeps the plan it had.
 | `trialing`, `active` | allowed; a carried trial stops at its end | "You don’t have a plan at the moment…" |
 | `canceling` | allowed until the period (or trial) ends | "You don’t have a plan at the moment…" |
 | `past_due` | paused (Autumn blocks unpaid renewals too) | "Your last payment didn’t go through…" |
+| cancelled when the first payment, or one for a year, hadn't gone through, until a person ends the plan in Stripe | paused | "You’ve cancelled, and your plan has ended, so new work is paused. Please get in touch…" |
 | `none` (trial not started, or the plan ended) | paused | "You don’t have a plan at the moment…" |
 
 A trial or paid period whose end has passed carries on until Autumn is read
@@ -511,7 +582,7 @@ or "Partly refunded" with how much. Only admins can change anything:
 | In a free trial from before the move | Nothing: it ends without charging | |
 | Paid | Cancel, billing page | `billing.update` with `cancel_end_of_cycle`; `billing.open_customer_portal` |
 | Set to end | Keep my plan, billing page | `billing.update` with `uncancel` |
-| Payment failed | Cancel, billing page. Once cancelled: Keep my plan, billing page | as for a paid plan. Cancelling stops the renewal, not the unpaid month: Stripe may still try that payment, and the screen and the email say so |
+| Payment failed | Cancel, billing page. Once cancelled: Keep my plan, billing page (neither for the first payment, or one for a year) | as for a paid plan. Cancelling stops the renewal, not the unpaid month: Stripe may still try that payment, and the screen and the email say so. The first payment, or one for a year: it ends now and the invoice is voided with `invoices.void` ("Cancelling a payment that didn't go through") |
 
 A saved payment method is charged only if it's the one the screen showed:
 the screen sends it back with "Choose Standard" (`paysWith`), and the server
@@ -537,8 +608,9 @@ sales-off switch (`OURS_TRIAL_ONLY=true`) the screen offers neither the free tri
 nor a payment, and `POST /ours/plan/subscription/start` is refused; cancelling,
 keeping a plan and the billing page still work.
 
-Cancelling never takes effect at once: Standard stays on until the period
-already paid for (or the trial) ends, and nothing is charged again. Stripe's
+Cancelling doesn't take effect at once: Standard stays on until the period
+already paid for (or the trial) ends, and nothing is charged again. Cancelling for a full
+refund, or when the first payment or one for a year hadn't gone through, does end it at once. Stripe's
 pages come back to `/plan?checkout=success` or `/plan?billing=updated`.
 `PUT /ours/plan` (the old checkout) is refused in `autumn` mode, and
 `GET /ours/plan/billing` opens Autumn's billing page instead of ours.

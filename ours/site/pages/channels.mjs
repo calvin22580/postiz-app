@@ -18,6 +18,7 @@ export const CHANNELS_CHECKED = '27/12/2026';
 export const examples = {
   facebook: {
     name: 'Facebook',
+    metaTools: true,
     title: 'Facebook post scheduler: connect your Page',
     guideHtml: `Our guide shows <a href="${SCHEDULE_PATH}">how to schedule with Meta’s free tools</a>.`,
     description: 'Connect your Facebook Page to Kanosena and plan its posts beside your other accounts. See what you need, and when Meta’s free tool is enough.',
@@ -46,13 +47,15 @@ export const examples = {
     post: 'Collecting a repaired bike on Saturday? We’re fitting a new shopfront. Bring your repair slip round to the blue door on the towpath.',
     guide: 'Help customers find the right door',
     steps: [
-      ['Pick the shop’s Page', 'Connect Facebook in Kanosena and choose the Page for this branch. If it’s missing, check which account you used and whether you can create Page content.'],
+      ['Pick the shop’s Page', 'Connect Facebook in Kanosena and choose your Page, or each branch’s Page if you have more than one. If one’s missing, check which account you used and whether you can create Page content.'],
       ['Lead with the change', 'Choose Create Post and select your Page. Say who’s affected and when. Give a landmark someone can spot from the street. A regular Page post can be text only.'],
       ['Time the notice', 'Check the collection day and entrance with the shop. Pick a local time before customers set off. Check the Page, then choose Schedule.'],
     ],
+    tip: ['Two branches, two Pages?', 'Write the post once and tick both. Then press one Page’s picture above the post, choose Edit content and change the words for that branch, such as its phone number.'],
   },
   instagram: {
     name: 'Instagram',
+    metaTools: true,
     title: 'Instagram scheduler: connect your account',
     guideHtml: `Our guide shows <a href="${SCHEDULE_PATH}">how to schedule with Meta’s free tools</a>. For Kanosena, <a href="${BASICS_PATH}link-instagram-to-a-facebook-page/">link Instagram to your Facebook Page</a> first.`,
     description: 'Connect Instagram to Kanosena and plan its posts beside your other accounts. See the account you need, and when Instagram’s own scheduler is enough.',
@@ -343,7 +346,7 @@ export function channelPage(platform, esc, accountsPath, more, available) {
   const { icon } = platform;
   const example = examples[icon];
   if (!example) throw new Error('Missing first post guide for ' + icon);
-  const { name, title, description, heading, intro, needs, choose, options, sources, questions, business, photo, alt, subject, post, tags, guide, guideHtml, steps, attached = true } = example;
+  const { name, title, description, heading, intro, needs, choose, options, sources, questions, business, photo, alt, subject, post, tags, guide, guideHtml, steps, tip, metaTools, attached = true } = example;
   const others = available.filter(other => other !== platform);
   const mark = (of, size) => `<img src="/platforms/large/${of}.png" width="${size}" height="${size}" loading="lazy" alt="">`;
   // One drawing of the app for each step, with this page's example in it.
@@ -393,7 +396,8 @@ export function channelPage(platform, esc, accountsPath, more, available) {
       </div>
       <ol class="ideas drawn" role="list">
         ${steps.map(([label, text], i) => `<li><h3>${esc(label)}</h3><p>${esc(text)}</p><div aria-hidden="true">${drawings[i]}</div></li>`).join('\n        ')}
-      </ol>
+      </ol>${tip ? `
+      <p class="guide-link"><b>${esc(tip[0])}</b> ${esc(tip[1])}</p>` : ''}
       <p class="fine">Simplified drawings of Kanosena, with a made-up business.</p>
     </div>
   </section>
@@ -403,7 +407,8 @@ export function channelPage(platform, esc, accountsPath, more, available) {
       <h2>Before you schedule</h2>
       <div class="say">
         <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
-        <p><a href="/?example=${icon}#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>
+        <p><a href="/?example=${icon}#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>${metaTools ? `
+        <p>With Kanosena you can plan months ahead, repeat a post every week and send one post to two Pages with different words on each.</p>` : ''}
       </div>
     </div>
   </section>

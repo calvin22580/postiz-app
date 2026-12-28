@@ -114,11 +114,11 @@ describe('registering', () => {
 });
 
 describe('reading a session', () => {
-  const session = (getUserById: () => Promise<unknown>) => {
+  const session = (getUserById: () => Promise<unknown>, orgs: unknown[] = []) => {
     vi.spyOn(AuthChecker, 'verifyJWT').mockReturnValue({ id: 'user' } as any);
     const res = answer();
     const next = vi.fn();
-    const run = new AuthMiddleware({} as any, { getUserById } as any).use(request({ cookies: { auth: 'session' } }), res, next);
+    const run = new AuthMiddleware({ getOrgsByUserId: async () => orgs } as any, { getUserById } as any).use(request({ cookies: { auth: 'session' } }), res, next);
     return { run, res, next };
   };
 
@@ -131,6 +131,21 @@ describe('reading a session', () => {
     expect(res.header).not.toHaveBeenCalled();
     expect(next).not.toHaveBeenCalled();
   });
+
+  it.each([['removed from', []], ['paused in', [{ users: [{ disabled: true }] }]]])(
+    'signs out someone %s their only business, and says so while invitations are on', async (_how, orgs) => {
+      const member = async () => ({ id: 'user', activated: true });
+      vi.stubEnv('OURS_TEAM_INVITES', '');
+      await expect(session(member, orgs).run).rejects.toThrow(HttpForbiddenException);
+      vi.stubEnv('OURS_TEAM_INVITES', 'true');
+      const { run, res, next } = session(member, orgs);
+      await run;
+      expect(res.status).toHaveBeenCalledWith(401);
+      expect(res.json).toHaveBeenCalledWith({ noBusiness: true });
+      expect(res.header).toHaveBeenCalledWith('logout', 'true');
+      expect(res.cookie).toHaveBeenCalledWith('auth', '', expect.anything());
+      expect(next).not.toHaveBeenCalled();
+    });
 
   it('still signs out someone whose account is gone, and anyone it cannot make sense of', async () => {
     for (const user of [async () => null, async () => { throw new TypeError('unexpected'); }]) {

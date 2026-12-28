@@ -164,7 +164,7 @@ export function guideMain(t, { crumbs, closing, more, checked, post, esc }) {
     <section id="questions">
       <div class="wrap split">
         <div><h2>Questions</h2>
-          <p>New to scheduling? See <a href="/#how">how Kanosena works</a>, or <a href="${SCHEDULE_PATH}">schedule with Meta’s free tools</a>.</p></div>
+          <p>New to scheduling? See <a href="/#how">how Kanosena works</a>, or read our <a href="${SCHEDULE_PATH}">free guide to scheduling</a>.</p></div>
         <div class="faq">
           ${t.faq.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('\n          ')}
         </div>

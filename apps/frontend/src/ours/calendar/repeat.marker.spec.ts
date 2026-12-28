@@ -67,9 +67,9 @@ describe('a List row', () => {
     });
   });
 
-  const row = (intervalInDays: number | null, showTime: boolean, state = 'QUEUE') => {
+  const row = (intervalInDays: number | null, showTime: boolean, state = 'QUEUE', publishDate = '2026-12-23T11:30:00.000Z') => {
     const post = {
-      id: 'p1', group: 'p1', content: '<p>Holiday counter</p>', publishDate: '2026-12-23T11:30:00.000Z',
+      id: 'p1', group: 'p1', content: '<p>Holiday counter</p>', publishDate,
       state, tags: [], creationMethod: 'UNKNOWN', intervalInDays, releaseURL: null, releaseId: null,
       integration: { id: 'a', name: 'Fog Blue', providerIdentifier: 'sandbox', picture: '' },
     } as any;
@@ -100,6 +100,21 @@ describe('a List row', () => {
   it('keeps a line for the text below the marker', () => {
     row(7, true);
     expect(screen.getByText('Holiday counter').parentElement!.className).toContain('min-h-[1lh]');
+  });
+
+  it('ticks the dates that have gone out, never one still to come', () => {
+    const day = 24 * 60 * 60_000;
+    const [before, after] = [new Date(Date.now() - day).toISOString(), new Date(Date.now() + day).toISOString()];
+    for (const [interval, state, date, ticked] of [
+      [7, 'PUBLISHED', before, true], [7, 'PUBLISHED', after, false], [7, 'QUEUE', after, false],
+      // a post that doesn't repeat is out whatever its date says
+      [null, 'PUBLISHED', after, true],
+    ] as const) {
+      row(interval, false, state, date);
+      expect(!!screen.queryByText('✓'), `${interval} ${state} ${date}`).toBe(ticked);
+      expect(!!document.querySelector('.ring-green-500'), `${interval} ${state} ${date}`).toBe(ticked);
+      cleanup();
+    }
   });
 
   it('leaves the text line of a post that does not repeat as it was', () => {
