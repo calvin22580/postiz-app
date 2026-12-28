@@ -952,6 +952,33 @@ describe('the facts bank', () => {
     expect((await service.forPosts('org', [{ id: 'highlights.0', field: 'highlights', value: refit }], '2027-01-10', '2027-01-04'))).toEqual([]);
   });
 
+  it('takes the last day of an offer or an event from what the owner types, or asks for it', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const { service, row } = bank([]);
+    const until = async (value: string, category: 'offer' | 'event' | 'news' = 'offer') => {
+      await service.add('org', category, value);
+      return row(value).trueUntil;
+    };
+    expect(await until('10% off until 31 January')).toBe('2027-01-31');
+    expect(await until('Book before 10 January for 10% off')).toBe('2027-01-09');
+    expect(await until('Open day on Saturday 13 February', 'event')).toBe('2027-02-13');
+    expect(await until('Quiz every Thursday until 25 March', 'event')).toBe('2027-03-25');
+    for (const value of ['Free delivery over £30', 'You may bring a friend for free', 'Quiz night on Thursdays', '10% off every January', 'Pottery classes from 5 January']) {
+      expect(await until(value, 'event'), value).toBeNull();
+    }
+    expect(await until('We moved to Hill Street in January', 'news')).toBeNull();
+    for (const value of ['10% off in January', 'Christmas hampers half price', 'Two for one this weekend', 'Free glaze this Friday', 'Kids eat free all summer', '10% off until 20 December']) {
+      await expect(service.add('org', 'offer', value), value).rejects.toThrow(/choose its last day/);
+    }
+    // the day they choose goes first, and words that stay the same aren't asked about
+    await service.add('org', 'offer', '10% off in January', '2027-01-20');
+    expect(row('10% off in January').trueUntil).toBe('2027-01-20');
+    const read = bank([stored({ category: 'offer', value: '10% off in January' })]);
+    await read.service.change('org', 'f1', '10% off in January');
+    expect(read.row('10% off in January').status).toBe('confirmed');
+    await expect(read.service.change('org', 'f1', '15% off in January')).rejects.toThrow(/choose its last day/);
+  });
+
   it('keeps the first day of being shut when the owner puts it better, unless they give another', async () => {
     vi.useFakeTimers({ now: NOW });
     const christmas = { status: 'suggested', category: 'closed', value: 'Closed until 5 January', trueFrom: '2026-12-24', trueUntil: '2027-01-04' };

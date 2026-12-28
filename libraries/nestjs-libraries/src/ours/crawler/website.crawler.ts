@@ -457,7 +457,8 @@ export class WebsiteCrawler {
     if (!sameSite(homeUrl, start)) {
       // The owner spoke for the address they gave. The same name with another
       // ending is still theirs; anything else they have to give us themselves.
-      if (nameOf(homeUrl) !== nameOf(start) || SOCIAL_HOSTS.test(homeUrl.hostname)) {
+      if (SOCIAL_HOSTS.test(homeUrl.hostname)) throw new CrawlError(SOCIAL);
+      if (nameOf(homeUrl) !== nameOf(start)) {
         throw new CrawlError(movedTo(homeUrl));
       }
       robots = await this.robots(homeUrl, fetchImpl, allowPrivate, options.source);

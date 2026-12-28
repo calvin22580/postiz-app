@@ -426,9 +426,18 @@ const closedFrom = (said: string, until: string, given: boolean, writtenOn: stri
   return !named.length && NOT_YET.test(rest) ? undefined : null;
 };
 
-// The same for the owner's own words, and the last day they name when they
-// didn't choose one: the day before it opens again. noEnd: they say that it has
-// none ("until further notice"), or that it is every week.
+// The last day that an owner's own words name, when it isn't over. Some name
+// the one after it: "back on 4 January", "book before 10 January".
+const lastNamed = (words: string, now: Date, dayAfter: RegExp, closed = false) => {
+  const day = namedDay(words, undefined, now, closed);
+  const after = !!day && (words.match(dayAfter) || []).some((m) => day === namedDay(m, undefined, now));
+  const last = after ? dayjs(day).subtract(1, 'day').format('YYYY-MM-DD') : day;
+  return last && last >= today(now) ? last : null;
+};
+
+// The first day of being shut by an owner's own words, and the last one when
+// they didn't choose it. noEnd: they say that it has none ("until further notice"),
+// or that it is every week.
 const OPENS_ON = new RegExp(`(?<!${NOT_OPEN} )\\b(?:back|(?:re-?)?open\\w*|return\\w*|resum\\w*)\\b[^.;]{0,30}?(?:${DAY_AND_MONTH.source})`, 'gi');
 const EVERY_WEEK = new RegExp(
   `\\b(?:${DAY_NAME}s|weekends|bank holidays|(?:every|each) [a-z]+|daily|lunch\\w*)\\b|(?<!\\b(?:this|next|coming|from|since|until|till?|by)\\s+)\\b${DAY_NAME}\\b(?!,?\\s+(?:the\\s+)?\\d)`,
@@ -437,13 +446,27 @@ const EVERY_WEEK = new RegExp(
 const NO_END = /\b(?:further notice|for now|at the moment|permanently|for good)\b/i;
 export const daysShut = (said: string, until: string | null, now = new Date()) => {
   const words = daysInWords(said);
-  const day = namedDay(words, undefined, now, true);
-  const opens = !!day && (words.match(OPENS_ON) || []).some((m) => day === namedDay(m, undefined, now));
-  const named = opens ? dayjs(day).subtract(1, 'day').format('YYYY-MM-DD') : day;
-  const last = until || (named && named >= today(now) ? named : null);
+  const last = until || lastNamed(words, now, OPENS_ON, true);
   const from = closedFrom(said, last || dayjs(today(now)).add(NEWS_DAYS, 'day').format('YYYY-MM-DD'), !!last, today(now), now);
   const weekly = EVERY_WEEK.test(said);
   return { from: from === undefined && weekly ? null : from, until: last, noEnd: weekly || NO_END.test(said) };
+};
+
+// The same for an offer or an event of theirs. asks: they name a time that we
+// can't put a last day to ("10% off in January"). What it starts from says
+// nothing about its end.
+const BEFORE_IT = new RegExp(`\\bbefore\\s+(?:[a-z]+\\s+){0,2}?(?:${DAY_AND_MONTH.source})`, 'gi');
+const STARTS_ON = new RegExp(`\\b(?:from|since|starting|as of)\\s+(?:(?:on|in|the|${DAY_NAME}),?\\s+)*(?:${DAY_AND_MONTH.source}|${MONTH})`, 'gi');
+const SOME_DAY = new RegExp(
+  `\\b(?:${MONTH}|${HOLIDAY}|easter|valentine[’']?s|today|tonight|tomorrow|(?:this|next|until|till?) ${DAY_NAME}|(?:in|during|throughout|over|for|this|next|all|until|till?|before) (?:the )?(?:${SEASON}|week|weekend|month|holidays))\\b`,
+  'gi'
+);
+export const lastDayOf = (said: string, now = new Date()) => {
+  const words = daysInWords(said);
+  const until = lastNamed(words, now, BEFORE_IT);
+  // "you may bring a friend"
+  const asks = !until && !EVERY_WEEK.test(said) && (words.replace(STARTS_ON, ' ').match(SOME_DAY) || []).some((m) => m !== 'may');
+  return { until, asks };
 };
 
 // Why someone is away is for them to tell, not for a post. The list can't be

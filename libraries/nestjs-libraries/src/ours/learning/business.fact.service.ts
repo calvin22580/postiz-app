@@ -8,6 +8,7 @@ import {
   atOtherPrice,
   daysShut,
   editedAway,
+  lastDayOf,
   FactCategory,
   factKey,
   FactStatus,
@@ -132,7 +133,7 @@ export class BusinessFactService {
     const value = this.clean(text);
     const same = factKey(value) === factKey(current.value);
     const other = !!current.otherValue && normaliseForMatch(value) === normaliseForMatch(current.otherValue);
-    const { from, until } = this.whenShut({ ...current, value, trueUntil: trueUntil === undefined ? current.trueUntil : trueUntil }, same, other);
+    const { from, until } = this.itsDays({ ...current, value, trueUntil: trueUntil === undefined ? current.trueUntil : trueUntil }, same, other);
     if (until !== current.trueUntil || current.status !== 'confirmed') this.assertNotOver(until);
     this.assertWholePrice(value, wholePrice || (!asksForVat(current) && (same || !leavesOutVat({ value }))), asksForVat(current));
     if (same) {
@@ -180,7 +181,7 @@ export class BusinessFactService {
     this.assertNotOver(trueUntil);
     const value = this.clean(text);
     this.assertWholePrice(value, !leavesOutVat({ value }));
-    const { from, until } = this.whenShut({ category, value, trueUntil, trueFrom: null });
+    const { from, until } = this.itsDays({ category, value, trueUntil, trueFrom: null });
     const fact = { category, value, trueUntil: until };
     const others = await this.atOtherPrices(orgId, fact);
     const { id } = await this._businessFactRepository.saveOwnerFact(
@@ -191,13 +192,19 @@ export class BusinessFactService {
     return { id, insteadOf: others.filter((f) => f.id !== id).map((f) => f.value) };
   }
 
-  // The days of being shut, by their own words. When those give no first day,
-  // it stays the one we had, unless they say that it is shut now. We ask for
-  // what is missing, so that posts don't say it too early, or for ever: only
-  // "every Monday" and "until further notice" need no last day.
+  // The last day of an offer or an event, and the days of being shut, by their
+  // own words. When those give no first day of being shut, it stays the one we
+  // had, unless they say that it is shut now. We ask for what is missing, so
+  // that posts don't say it too early, or for ever: only "every Monday" and
+  // "until further notice" need no last day.
   // picked: the words are their website's, so there is nothing to ask.
-  private whenShut(fact: Pick<StoredFact, 'category' | 'value' | 'trueUntil' | 'trueFrom'>, same = false, picked = false) {
-    if (fact.category !== 'closed') return { from: null, until: fact.trueUntil };
+  private itsDays(fact: Pick<StoredFact, 'category' | 'value' | 'trueUntil' | 'trueFrom'>, same = false, picked = false) {
+    if (fact.category !== 'closed') {
+      if (fact.trueUntil || same || picked || !['offer', 'event'].includes(fact.category)) return { from: null, until: fact.trueUntil };
+      const { until, asks } = lastDayOf(fact.value);
+      if (asks) throw new HttpException('Please choose its last day, so posts know when to stop saying it. You can change it later.', 400);
+      return { from: null, until };
+    }
     const now = /\b(?:now|currently|already|today)\b/i.test(fact.value);
     const words = daysShut(fact.value, fact.trueUntil);
     const says = same ? { ...words, from: fact.trueFrom, until: fact.trueUntil } : words;
