@@ -15,7 +15,7 @@ import { calendarGroup, checkedRoot, checkCalendarEdits, type CalendarSession } 
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { calendarStale, checkCardVersion, checkEditorVersion } from './calendar.version';
 import type { CalendarCardDto } from './dtos/calendar.card.dto';
-import { ChargedPostsService } from './charged.posts.service';
+import { ChargedPostsService, repliesFollow } from './charged.posts.service';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
 
 dayjs.extend(utc);
@@ -109,11 +109,15 @@ export class CalendarService {
       return body.type === 'update' && root && root.state !== 'QUEUE' ? root : undefined;
     };
     const again = (post: Post) => !!body.inter && !!kept(post)?.intervalInDays && kept(post).state !== 'DRAFT';
+    // Of any other that is out, only the replies still to come are sent.
+    const parts = (post: Post) => !kept(post) || again(post) ? post.value : post.value.filter(({ id }) =>
+      repliesFollow(kept(post)) && existing.get(id)?.state === 'QUEUE');
     await this._charged?.check(orgId, body.posts.filter((post) =>
-      body.type !== 'draft' && (!kept(post) || again(post))
+      body.type !== 'draft' && parts(post).length
     ).map((post) => ({
-      integrationId: post.integration.id, id: rootId(post), texts: post.value.map((part) => part.content),
+      integrationId: post.integration.id, id: rootId(post), texts: parts(post).map((part) => part.content),
       date: body.type === 'now' ? new Date() : post.date || body.date, every: body.inter ? +body.inter : null, again: again(post),
+      waiting: !!kept(post) && !again(post),
     }))).catch(async (error) => {
       // A retry may have waited for its own first copy, which is saved by now.
       if (requested.length) await this._calendar.assertUnsaved(orgId, requested);

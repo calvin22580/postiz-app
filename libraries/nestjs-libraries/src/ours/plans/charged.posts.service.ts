@@ -21,6 +21,9 @@ export type Wanted = {
   id?: string; moved?: boolean; every?: number | null;
   // it repeats and has gone out already, so only its later dates are left
   again?: boolean;
+  // only the replies still to come under a post that is out, which are counted
+  // already: `left`
+  waiting?: boolean;
 };
 type Stored = Awaited<ReturnType<ChargedPostsRepository['threads']>>;
 type Dated = { date: string | Date; every?: number | null; again?: boolean };
@@ -44,6 +47,7 @@ function times({ date, every, again }: Dated, month: string, now = dayjs.utc()) 
   return count;
 }
 
+const replaces = (thread: Stored, { id }: Wanted) => thread.some((row) => row.id === id);
 const rootOf = (thread?: Stored) => thread?.find((row) => !row.parentPostId);
 
 // A repeating post goes out again after one that failed, until it has failed
@@ -51,18 +55,22 @@ const rootOf = (thread?: Stored) => thread?.find((row) => !row.parentPostId);
 const stopped = (root: Stored[number]) => root.state === 'ERROR' &&
   dayjs.utc(root.updatedAt).add((root.intervalInDays || 0) + 1, 'day').isBefore(dayjs.utc());
 
+// Under a post that is out, the replies still waiting usually follow within
+// hours. Those of one that failed stay in the queue, and don't go out.
+export const repliesFollow = ({ state, publishDate }: { state: string; publishDate: Date }) =>
+  state === 'PUBLISHED' && dayjs.utc(publishDate).add(2, 'day').isAfter(dayjs.utc());
+
+const replies = (thread: Stored, month: string) => repliesFollow(rootOf(thread)!) && month === chargedMonth()
+  ? thread.filter((row) => row.state === 'QUEUE').length : 0;
+
 // What a stored thread still sends in this month.
 function left(thread: Stored, month: string) {
   const root = rootOf(thread);
   if (!root || !['QUEUE', 'PUBLISHED', 'ERROR'].includes(root.state)) return 0;
   const { publishDate: date, intervalInDays: every, state } = root;
-  if (state === 'QUEUE' || (every && !stopped(root))) {
-    return thread.length * times({ date, every, again: state !== 'QUEUE' }, month);
-  }
-  // Under a post that is out, the replies still waiting usually follow within
-  // hours. Those of one that failed stay in the queue, and don't go out.
-  const recent = state === 'PUBLISHED' && dayjs.utc(date).add(2, 'day').isAfter(dayjs.utc());
-  return recent && month === chargedMonth() ? thread.filter((row) => row.state === 'QUEUE').length : 0;
+  const again = state !== 'QUEUE';
+  const dates = again && (!every || stopped(root)) ? 0 : times({ date, every, again }, month);
+  return thread.length * dates + replies(thread, month);
 }
 
 @Injectable()
@@ -78,23 +86,29 @@ export class ChargedPostsService {
       if (!rules?.monthly) continue;
       const posts = wanted.filter(({ integrationId }) =>
         channels.some((channel) => channel.id === integrationId && channel.providerIdentifier === identifier));
-      for (const text of posts.flatMap((post) => post.texts)) {
+      const threads = await this.threads(orgId, identifier, posts);
+      // a drag names the post without its replies, which move along with it
+      const words = (post: Wanted) =>
+        (post.moved && threads.find((thread) => replaces(thread, post))?.map(({ content }) => content)) || post.texts;
+      for (const text of posts.flatMap(words)) {
         const reason = rules.refuses?.(stripHtmlValidation('normal', text || '', true));
         if (reason) throw this.refusal(reason);
       }
-      await this.checkMonths(orgId, identifier, rules.monthly, posts);
+      await this.checkMonths(orgId, identifier, rules.monthly, posts.filter(({ waiting }) => !waiting), threads);
     }
   }
 
-  private async checkMonths(orgId: string, identifier: string, monthly: number, posts: Wanted[]) {
+  private async threads(orgId: string, identifier: string, posts: Wanted[]) {
     const rows = await this._repository.threads(orgId, identifier, posts.flatMap(({ id }) => id ?? []));
     const stored = new Map<string, Stored>();
     for (const row of rows) {
       const key = `${row.group} ${row.integrationId}`;
       stored.set(key, [...(stored.get(key) ?? []), row]);
     }
-    const threads = [...stored.values()];
-    const replaces = (thread: Stored, { id }: Wanted) => thread.some((row) => row.id === id);
+    return [...stored.values()];
+  }
+
+  private async checkMonths(orgId: string, identifier: string, monthly: number, posts: Wanted[], threads: Stored[]) {
     const [replaced, others] = [true, false].map((mine) =>
       threads.filter((thread) => posts.some((post) => replaces(thread, post)) === mine));
     const now = new Date();
@@ -107,7 +121,8 @@ export class ChargedPostsService {
         const thread = threads.find((one) => replaces(one, post));
         const root = rootOf(thread);
         if (post.again && root && stopped(root)) return sum;
-        return sum + times(post, month) * ((post.moved && thread?.length) || post.texts.length);
+        const still = post.again && root ? replies(thread!, month) : 0;
+        return sum + times(post, month) * ((post.moved && thread?.length) || post.texts.length) + still;
       }, 0);
       // A change that asks for no more than it already had is always fine. One
       // that failed and is scheduled again asks anew.

@@ -43,6 +43,19 @@ describe('the words', () => {
     expect(await check(post('2027-01-20', { texts: ['Hello', '<p>See shop.com</p>'] }))).toBe(LINK);
     expect(await check(post('2027-01-20', { integrationId: 'facebook-1', texts: ['See shop.com'] }))).toBe('fine');
   });
+
+  it('are checked in the replies that move along with a dragged post', async () => {
+    waiting = [row('mine', '2027-01-20T09:00:00Z', { content: 'Hello' }), row('reply', '2027-01-20T09:00:00Z', { group: 'mine', parentPostId: 'mine', content: 'See shop.com' })];
+    expect(await check(post('2027-01-25T09:00:00', { id: 'mine', moved: true }))).toBe(LINK);
+    waiting[1].content = 'See you there';
+    expect(await check(post('2027-01-25T09:00:00', { id: 'mine', moved: true }))).toBe('fine');
+  });
+
+  it('are checked in replies still to come, which have their places already', async () => {
+    sent['2027-01'] = 5;
+    expect(await check(post('2027-01-15T09:00:00', { id: 'live', waiting: true, texts: ['See shop.com'] }))).toBe(LINK);
+    expect(await check(post('2027-01-15T09:00:00', { id: 'live', waiting: true, texts: ['A reply'] }))).toBe('fine');
+  });
 });
 
 describe('the month', () => {
@@ -150,6 +163,20 @@ describe('the month', () => {
     expect(await check(post('2027-02-02T09:00:00', { texts: ['Hello', 'A reply'] }))).toBe(full('February', 'March'));
   });
 
+  it('counts the replies still to come under a repeating post, and its later dates', async () => {
+    // 22 and 29 January are left, two posts each, and today's reply
+    waiting = [
+      row('weekly', '2027-01-15T09:00:00Z', { state: 'PUBLISHED', intervalInDays: 7 }),
+      row('reply', '2027-01-15T09:00:00Z', { group: 'weekly', parentPostId: 'weekly' }),
+    ];
+    expect(await check(post('2027-01-30T09:00:00'))).toBe(full('January', 'February'));
+    const change = { id: 'weekly', every: 7, again: true };
+    expect(await check(post('2027-01-15T09:00:00', { ...change, texts: ['Hello', 'A reply'] }))).toBe('fine');
+    expect(await check(post('2027-01-15T09:00:00', { ...change, texts: ['Hello', 'A reply', 'Another'] }))).toBe(full('January', 'February'));
+    waiting[1].state = 'PUBLISHED';
+    expect(await check(post('2027-01-30T09:00:00'))).toBe('fine');
+  });
+
   it('counts a repeating post on after a date that failed, until it has stopped', async () => {
     const failed = { state: 'ERROR', intervalInDays: 7 };
     // 22 and 29 January are left
@@ -203,7 +230,7 @@ describe('the calendar', () => {
     const one = calendar();
     await expect(one.service.createPost('org', body(type, { inter: 7 }))).rejects.toBe(refusal);
     expect(one.charged.check).toHaveBeenCalledWith('org', [{
-      integrationId: 'x-1', id: 'a', texts: ['Hello', 'A reply'], every: 7, again: false,
+      integrationId: 'x-1', id: 'a', texts: ['Hello', 'A reply'], every: 7, again: false, waiting: false,
       date: type === 'now' ? new Date('2027-01-15T10:00:00Z') : '2027-01-20T09:00:00',
     }]);
     expect(one.plans.claim).not.toHaveBeenCalled();
@@ -224,6 +251,19 @@ describe('the calendar', () => {
     const one = calendar([row('a', '2027-01-10T09:00:00Z', { state: 'PUBLISHED', intervalInDays: 7 })]);
     await expect(one.service.createPost('org', body('update', { inter: 7 }))).rejects.toBe(refusal);
     expect(one.charged.check).toHaveBeenLastCalledWith('org', [expect.objectContaining({ id: 'a', every: 7, again: true })]);
+  });
+
+  it('asks about the replies still to come under a post that is out', async () => {
+    const live = (date: string) => calendar([
+      row('a', date, { state: 'PUBLISHED' }), row('b', date, { group: 'a', parentPostId: 'a' }), row('c', date, { group: 'a', parentPostId: 'b', state: 'PUBLISHED' }),
+    ]);
+    const thread = body('update');
+    thread.posts[0].value.push({ id: 'c', content: 'Out already' }, { id: 'new', content: 'Never sent' });
+    const one = live('2027-01-15T09:00:00Z');
+    await expect(one.service.createPost('org', thread)).rejects.toBe(refusal);
+    expect(one.charged.check).toHaveBeenCalledWith('org', [expect.objectContaining({ id: 'a', texts: ['A reply'], again: false, waiting: true })]);
+    // days later they don't follow any more
+    expect(await live('2027-01-10T09:00:00Z').service.createPost('org', thread)).toBe('created');
   });
 
   it('tells a retry that its first copy was saved, not that the month is full', async () => {

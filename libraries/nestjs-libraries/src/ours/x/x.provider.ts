@@ -21,6 +21,9 @@ export const X_LINK_MESSAGE =
 export const X_ARTICLE_MESSAGE =
   'X articles aren’t available in Kanosena yet. Change this to an ordinary post to schedule it.';
 
+// The endings that twitter-text 3.1.0 doesn't know, out of all in the `tlds` list.
+const NEWER_ENDINGS = /(?<![\w@.-])(?:[\w-]+\.)+(?:amazon|kids|music|spa)(?![\w@-])/i;
+
 @Rules(
   [
     'X can have maximum 4 pictures, or maximum one video, it can also be without attachments.',
@@ -35,8 +38,10 @@ export class OursXProvider extends XProvider {
     monthly: X_POSTS_A_MONTH,
     // X's own reading of what is a link: "kanosena.com" is one, with or
     // without https://, and an email address isn't. Its list of endings is
-    // older than some (.spa), so a full address, or one with www., is always one.
-    refuses: (text) => (/(https?:\/\/|(?<![\w@])www\.)\S/i.test(text) || twitter.extractUrls(text).length ? X_LINK_MESSAGE : undefined),
+    // older than a few, and a full address, or one with www., is always one.
+    refuses: (text) =>
+      /(https?:\/\/|(?<![\w@])www\.)\S/i.test(text) || NEWER_ENDINGS.test(text) || twitter.extractUrls(text).length
+        ? X_LINK_MESSAGE : undefined,
     wording: ({ body }) => (body && JSON.parse(String(body)).text) || '',
   };
 
@@ -44,12 +49,30 @@ export class OursXProvider extends XProvider {
     return settings?.post_type === 'article' ? X_ARTICLE_MESSAGE : super.checkValidity(posts, settings);
   }
 
-  // One that was scheduled before articles were left out.
+  // One that was scheduled, or was being prepared, before articles were left out.
   override async postPending(...args: Parameters<XProvider['postPending']>) {
-    if ((args[2][0]?.settings as any)?.post_type === 'article') {
+    this.refuseArticle(args[2][0]?.settings);
+    return super.postPending(...args);
+  }
+
+  override async finalizePost(...args: Parameters<XProvider['finalizePost']>) {
+    this.refuseArticle(args[1]?.settings);
+    return super.finalizePost(...args);
+  }
+
+  private refuseArticle(settings: any) {
+    if (settings?.post_type === 'article') {
       throw new BadBody(this.identifier, '{}', '{}', X_ARTICLE_MESSAGE);
     }
-    return super.postPending(...args);
+  }
+
+  // For a post that went out before these were left out: nothing more to do.
+  override async autoRepostPost() {
+    return true;
+  }
+
+  override async autoPlugPost() {
+    return true;
   }
 
   override async mention(): Promise<[]> {

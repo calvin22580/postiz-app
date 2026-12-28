@@ -12,6 +12,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { timer } from '@gitroom/helpers/utils/timer';
 import { Prisma, type OursPostSendState, type Post, type PrismaClient } from '@prisma/client';
 import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { isOurWorkflow, partlyLive, platformName, publishedWithoutId, sendOutcome } from './send.outcome';
@@ -20,6 +21,7 @@ import { LostAnswer, neverSent, NotAllowed, PartlyLive, PlatformBusy, PostWithdr
 import type { SendRules } from './send.rules';
 
 export type SendStore = Pick<Prisma.TransactionClient, 'oursPostSend' | 'post' | 'oursUsageCounter'>;
+type RunStore = SendStore & Pick<PrismaClient, '$transaction'>;
 
 // Asked, and not settled yet.
 const OPEN: OursPostSendState[] = ['SENDING', 'PROCESSING', 'PARTLY'];
@@ -70,7 +72,7 @@ export class PostSend {
   private identifier: string;
 
   constructor(
-    private db: SendStore, private subject: Subject, private provider: Provider,
+    private db: RunStore, private subject: Subject, private provider: Provider,
     // the provider doesn't say which request publishes
     private atDispatch: boolean
   ) {
@@ -161,7 +163,7 @@ export class PostSend {
       }
     } catch (err) {
       // the platform wasn't asked, so this may be tried again
-      await this.release().catch(() => {});
+      await this.release();
       throw err;
     }
     await this.release();
@@ -205,15 +207,26 @@ export class PostSend {
     return wanted ? root : undefined;
   }
 
-  // The platform surely didn't publish it.
+  // The platform surely didn't publish it. The record and the month's place go
+  // back in one step, which finds nothing left to do if it is repeated. It
+  // doesn't throw, as the platform's own answer is what the owner needs. The
+  // claim is kept until it worked, so `failed` tries once more.
   async release() {
-    if (!this.claimed || this.landed) return;
-    await this.db.oursPostSend.updateMany({
-      where: { ...this.key, runId: this.subject.runId }, data: { state: this.from },
-    });
-    this.claimed = false;
-    if (this.place) await returnPlace(this.db, this.place);
-    this.place = undefined;
+    for (let tries = 0; this.claimed && !this.landed && tries < 3; tries++) {
+      try {
+        if (tries) await timer(1000);
+        await this.db.$transaction(async (tx) => {
+          const { count } = await tx.oursPostSend.updateMany({
+            where: { ...this.key, runId: this.subject.runId, state: 'SENDING' }, data: { state: this.from },
+          });
+          if (count && this.place) await returnPlace(tx, this.place);
+        });
+        this.claimed = false;
+        this.place = undefined;
+      } catch (err) {
+        console.error(`Could not take back the send of post ${this.subject.postId}: ${(err as Error)?.message}`);
+      }
+    }
   }
 
   // The post is out (or stopped) whatever the database says, so a failed write
@@ -256,7 +269,7 @@ export class PostSend {
     // our own trouble before the next part: the record still says where it was
     const untouched = !this.claimed && !this.landed && !outcome && !verdict;
     if (untouched || (!partly && (!this.claimed || outcome || verdict || neverSent(err)))) {
-      await this.release().catch(() => {});
+      await this.release();
       return err;
     }
     const reason = outcome === 'busy' ? `${platformName(this.identifier)} was too busy` : err?.message;
@@ -290,7 +303,7 @@ const noted = <R extends { status?: string; postId?: string; note?: string }>(id
 // A provider that declares its rules claims the send at the request that
 // publishes (send.rules.ts), any other when it is called (dispatching).
 export async function sendOnce<T extends Outcome>(
-  db: SendStore, provider: Provider, organizationId: string,
+  db: RunStore, provider: Provider, organizationId: string,
   step: 'post' | 'prepare' | 'comment' | 'finish', post: Pick<Post, 'id' | 'group'> | undefined, run: () => Promise<T>
 ): Promise<T> {
   const context = Context.current();

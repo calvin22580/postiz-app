@@ -10,6 +10,7 @@ vi.mock('@temporalio/activity', async (original) => ({
 vi.mock('@gitroom/helpers/utils/timer', () => ({ timer: async () => {} }));
 
 import { IntegrationManager, socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
+import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { XProvider } from '@gitroom/nestjs-libraries/integrations/social/x.provider';
 import { sendOnce } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 import { sendStore } from '@gitroom/nestjs-libraries/ours/publishing/send.test.store';
@@ -69,6 +70,8 @@ it('keeps upstream’s rule for which request publishes', () => {
 
 it.each([
   ['See https://kanosena.com/guides', true], ['See kanosena.com', true], ['Book at salon.london', true], ['bit.ly/abc', true], ['See https://glow.spa/book', true], ['See www.glow.spa', true],
+  ['Book at glow.spa', true], ['glow.spa/book, or call', true], ['Swim.kids.', true],
+  ['Email me@glow.spa', false], ['Email jo.music@shop.co.uk', false], ['A day at the spa. Music all night', false], ['See glow.spaces', false],
   ['Email hello@shop.co.uk', false], ['Email hello@www.shop.co.uk', false], ['Open 9.30am to 5pm, £4.50 each', false], ['With @bakery and #bread', false],
 ])('reads "%s" as X does', (text, link) => {
   expect(provider.sending.refuses!(text)).toBe(link ? X_LINK_MESSAGE : undefined);
@@ -121,6 +124,29 @@ describe('as it goes out', () => {
     expect(used()).toBe(99);
   });
 
+  it('stops an article that was already prepared, and not an ordinary post', async () => {
+    const pending = (post_type: string) => ({ message: 'Long', settings: { post_type, article_title: 'News' }, mediaIds: [], processingIds: [], attempting: true, confirmed: true }) as any;
+    const finish = (id: string, post_type: string) => {
+      start(id);
+      return failure(sendOnce(db as any, provider, 'org', 'finish', undefined, () => provider.finalizePost('oauth2:token', pending(post_type), integration)));
+    };
+    expect(await finish('a', 'article')).toBe(X_ARTICLE_MESSAGE);
+    expect(web).not.toHaveBeenCalled();
+    expect(await finish('b', 'post')).toBe('sent');
+  });
+
+  it('asks X nothing for a repost or reply that waited for likes', async () => {
+    const getPlug = async () => ({ plugFunction, data: '[{"name":"likesAmount","value":"1"},{"name":"post","value":"More"}]', integration: { ...integration, providerIdentifier: 'x', token: 'oauth2:token' } });
+    const service = new IntegrationService(
+      { getPlug } as any, null as never, new IntegrationManager(), null as never, null as never, null as never, null as never, null as never
+    );
+    let plugFunction = '';
+    for (plugFunction of ['autoRepostPost', 'autoPlugPost']) {
+      expect(await service.processPlugs({ plugId: 'plug', postId: '1', delay: 0, totalRuns: 3, currentRun: 1 })).toBe(true);
+    }
+    expect(web).not.toHaveBeenCalled();
+  });
+
   it('stops an article that was scheduled before', async () => {
     const article = [{ id: 'a', message: 'Long', settings: { post_type: 'article' }, media: [] }] as any;
     expect(await failure(provider.postPending('account', 'oauth2:token', article, integration))).toBe(X_ARTICLE_MESSAGE);
@@ -151,6 +177,34 @@ describe('as it goes out', () => {
     web.mockImplementation(async () => new Response('{"detail":"You are not permitted to perform this action"}', { status: 403 }));
     expect(await failure(send('b'))).not.toBe('sent');
     expect(used()).toBe(1);
+  });
+
+  it.each([
+    ['the record', 'oursPostSend'], ['the counter', 'oursUsageCounter'],
+  ] as const)('gives the place back once when a write to %s fails for a moment', async (_, table) => {
+    const refusal = async () => new Response('{"detail":"You are not permitted to perform this action"}', { status: 403 });
+    const write = db[table].updateMany;
+    // more failures than one release repeats
+    let down = 0;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    web.mockImplementation(async () => { down = 4; return refusal(); });
+    db[table].updateMany = async (args: any) => {
+      if (down && down--) throw new Error('database is away');
+      return write(args);
+    };
+    db.$transaction = async (run) => {
+      const before = structuredClone([db.sends, db.counters]);
+      try { return await run(db); } catch (err) {
+        db.sends.splice(0, Infinity, ...before[0]);
+        db.counters.splice(0, Infinity, ...before[1]);
+        throw err;
+      }
+    };
+    expect(await failure(send('a'))).not.toContain('may already be live');
+    expect(log).toHaveBeenCalledTimes(4);
+    expect(used()).toBe(0);
+    expect(db.sends[0].state).toBe('PREPARING');
+    log.mockRestore();
   });
 
   it('keeps the place when the answer is lost, because the post may be live', async () => {
