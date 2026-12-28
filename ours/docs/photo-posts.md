@@ -5,19 +5,19 @@ An owner chooses a pile of photos, presses "Create and schedule", and gets a pos
 ## What the owner sees
 
 1. **A bar above the calendar**, "Turn your photos into posts", and "Photo posts" in the menu (`/photo-posts`).
-2. **Their photos**, uploading while they look, and a box for a few words that can stay empty. One line says where the posts go and how often. "Change" opens the rest.
+2. **Their photos**, uploading while they look, and a box for a few words that can stay empty. One line says where the posts go and how often. "Change" opens the rest, with "Ask me before every post" for an owner who wants to read each one first (off to begin with, remembered after that).
 3. **"Create and schedule."** They can close the page. The bell says when it's done.
-4. **The list**: each post, its photos, its days, "Written by AI" (the privacy policy promises that label; not in a demo), and "Read it in full", or "Read the words for Facebook and Instagram" when each has its own. When the owner's note names a day, month or time that no post mentions, a line above the list says which. "Undo all" takes every one back.
+4. **The list**, in the order they go out: each post, its photos, its days, "Written by AI" (the privacy policy promises that label; not in a demo), and "Read it in full", or "Read the words for Facebook and Instagram" when each has its own. When the owner's note names a day, month, holiday or time that no post mentions, a line above the list says which. "Undo all" takes every one back.
 5. **"Needs you"**: anything we weren't sure of waits, with its whole photos, one question and one button.
-6. **"Not used"**: near copies, blurred photos, pictures that aren't of the work, and photos already in a post made here (the same file, in the last 50 piles; we can't tell for posts made by hand). They ask nothing of the owner, who can still press "Use it anyway", with or without a few words. Without any, their first note is used.
+6. **"Not used"**: near copies, blurred photos, pictures that aren't of the work, and photos already in a post made here (the same file, in the last 50 piles; we can't tell for posts made by hand). They ask nothing of the owner, who can still press "Use it anyway", with or without a few words. Without any, their first note is used. The writer reads what the earlier posts said about the photo, so it can say something new.
 
 A business we know nothing about is asked one question first: what it does.
 
 ## The rules no model decides
 
 - **Pressing the button is the owner's yes.** So nothing goes out before the next day in their time zone, and everything can be undone until it does. They read the whole list, not a sample.
-- **It waits for the owner** when either model sees a child, a number plate, a house number or address, a private document, or a date the camera printed in a photo; something unsafe, such as bare wires; a fault in the finished work that a customer would see at a glance, such as torn icing; a face that can be recognised, unless they switched that off; or a photo it can't make out. Everything they saw is named together, because one yes covers all of it. What the owner has answered isn't asked twice: anything we named the first time, a face when we asked whether it is them and they said yes, and everything but a child when they write that they're happy to show it. It also waits when either model said nothing about one of its photos. A photo we couldn't open, or too small to post, is never in a post.
-- **Days and times come only from the owner's note.** Both models are told when the posts go out. "Quiz every Tuesday 8pm" stays; a day or season from a photo or the business's facts doesn't.
+- **It waits for the owner** when either model sees a child, a number plate, a house number or address, a private document, or a date the camera printed in a photo; something unsafe, such as bare wires; a fault in the finished work that a customer would see at a glance, such as torn icing; a face that can be recognised, unless they switched that off; or a photo it can't make out. Everything they saw is named together, because one yes covers all of it. What the owner has answered isn't asked twice: anything we named the first time, a face when we asked whether it is them and they said yes, and everything but a child when they write that they're happy to show it. It also waits when either model said nothing about one of its photos, and every post waits when they ticked "Ask me before every post". A photo we couldn't open, or too small to post, is never in a post.
+- **Days and times come only from the owner's note.** Both models are told when the posts go out. "Quiz every Tuesday 8pm" stays; a single date ("New Year's Eve, music from 9pm") is left out, as a post that waited for the owner could go out after it, and the line above the list says so; a day or season from a photo or the business's facts doesn't.
 - **Words are checked twice.** A second model checks each text against the photo and what we know of the business. Our own check then removes a text with a price, a number or one of the claims it knows (`caption.grounding.ts`, and `WORDED_CLAIM` here for "half price", "lifetime warranty", "Gas Safe" and the like) that nobody gave us. A claim in other words is only caught by the second model. A post with no text left waits for the owner.
 - **Only the calendar schedules.** Posts go through the same checks, plan limits and save as any other post, and never on a day one of the chosen channels already has a post. With fewer than one a day, they start that long after the last photo post already in the calendar, answers to questions included.
 - **Copies are cleaned.** Unless the file has nothing to clean, posts carry a copy without the camera's details (which can hold the location), the right way up, in a shape every feed takes.
@@ -35,7 +35,7 @@ The website and the phone apps make the same ones. All need a signed-in person, 
 | Call | What it does |
 |---|---|
 | `GET /ours/photo-posts` | `{ on: false }`, or the channels (each with `why` when it can't be used, and `chosen`), the usual choices and the last batches in short. |
-| `POST /ours/photo-posts` | Starts a batch. The app makes `id` (UUID v4) first and sends the same one until it is answered: the same id with the same request is the same batch. `media` holds media library ids, up to 20. Optional: `note`, `about`, `channels`, `everyDays` (1, 2 or 7), `askPeople`, `replaces`. With `replaces`, the last three are those of the first batch unless sent; 404 or 409 when that post isn't waiting, and nothing is made. |
+| `POST /ours/photo-posts` | Starts a batch. The app makes `id` (UUID v4) first and sends the same one until it is answered: the same id with the same request is the same batch. `media` holds media library ids, up to 20. Optional: `note`, `about`, `channels`, `everyDays` (1, 2 or 7), `askPeople`, `askAll` (every post waits), `replaces`. With `replaces`, `channels`, `everyDays`, `askPeople` and `askAll` are those of the first batch unless sent; 404 or 409 when that post isn't waiting, and nothing is made. |
 | `GET /ours/photo-posts/:id` | The batch: `state` is `writing`, `done`, `failed` or `undone`. Dates and words are read from the calendar, so a change made there shows here. `again` lists the batches with which the owner answered one of its questions, by id, without any that were undone: show their posts with these. A waiting post's `held` has a `reason`, `question: true` when it needs words, and `unused: true` for a photo we left out that needs no answer. `replaces`, here and in the short list, is the first batch's id in such an answer, otherwise null. |
 | `POST /ours/photo-posts/:id/undo` | Takes back every post that hasn't gone out, those of the batches in `again` included. `gone` counts those that had. 503 when one wouldn't come off the calendar: ask the owner to press it again. Until then the batch is `undone` with `still` above 0. |
 | `POST /ours/photo-posts/:id/posts/:key/schedule` | Schedules a post that waited. |
@@ -56,17 +56,17 @@ Answers other than success: 400 (`message` says what to put right), 402 (the pla
 
 ## What it costs
 
-Measured on 27/12/2026 with 50 real photos of five made-up businesses (`ours/eval/photo-posts`): US$0.09 for 6 photos on one channel, US$0.25 for 16 on two, in 28 to 81 seconds a pile. Every call that answers is logged against the business (`photo-posts` and `photo-posts-check` in `ours/scripts/ai-cost-summary.mjs`). US$4 is about 11 full batches in 28 days.
+Measured on 28/12/2026, the third time, with 50 real photos of five made-up businesses (`ours/eval/photo-posts`): US$0.10 for 6 photos on one channel, US$0.30 for 16 on two, in 30 to 104 seconds a pile. Every call that answers is logged against the business (`photo-posts` and `photo-posts-check` in `ours/scripts/ai-cost-summary.mjs`). US$4 is about 11 full batches in 28 days. Read strictly, 20 of the 23 posts it scheduled without asking were good enough to go out unread (18 of 29 the first time, 13 of 15 the second), with nothing made up, and 17 of its 18 questions were worth asking. The instructions changed a little after that: look harder for faults, no town a job wasn't said to be in, more varied Google posts. That hasn't been tried on the real AI.
 
 ## Switching on
 
 Only with the owner's word on each of these:
 
 1. That one press counts as the customer's yes.
-2. Which plans get it, and whether free trials do. Today every active plan would, trials included.
+2. Which plans get it. **Decided by Calvin on 28/12/2026: all four plans, and free trials.** The code gives it to every active plan, trials included.
 3. The new words customers read, and a line in the privacy policy: photos chosen here are sent to Anthropic to write the posts.
 4. The free trial's post limit, once it is on: posts taken back by "Undo all" must not count as used (`PlanService.giveBackUndone`, from pull request 297, called in `takeBack` with the ids it removed). A post over a plan's limit waits under "Needs you" with the plan's own words.
-5. That the posts are good enough to go out unread. Two paid runs on the same 50 photos (27/12/2026), read strictly beside them: first 18 of the 29 ready posts were, then 13 of 15, with nothing made up but 26 questions for the owner instead of 16. The instructions were changed after each, the second time to ask less, to look for danger separately and to say who did the work. The last change hasn't been run on real photos yet.
+5. That the posts are good enough to go out unread. Three paid runs on the same 50 photos, read strictly: "What it costs" above.
 
 Then:
 

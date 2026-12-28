@@ -131,6 +131,7 @@ export const FACE_REASON = 'Someone’s face can be seen. Have they said yes to 
 export const GUESS_REASON = 'We couldn’t write this one without guessing. What was the job?';
 export const FILE_REASON = 'We couldn’t open this photo. Try sending it again.';
 export const SMALL_REASON = 'This photo is too small to post. Send the original if you have it.';
+export const ASKED_REASON = 'You asked to see each post first.';
 export const USED_REASON = 'This photo is already in another of your posts.';
 export const AGAIN_REASON = 'We couldn’t write this one. Please tell us again what it shows.';
 export const UNSEEN_REASON = 'We couldn’t check this one for faces or private details. Are you happy to show it?';
@@ -260,14 +261,14 @@ export const readPosts = (raw: RawPhotoPosts, count: number, platforms: CaptionP
 // The days, months and times in the owner's note that no post has, so that the
 // screen can say so: "Tuesday" when none of them mentions the Tuesday quiz.
 const TIME_WORDS =
-  /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|april|june|july|august|september|october|november|december|\d{1,2}(?:[:.]\d{2})? ?(?:am|pm)|\d{1,2}:\d{2})\b/gi;
-const squash = (s: string) => s.toLowerCase().replace(/\s+/g, '');
+  /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|april|june|july|august|september|october|november|december|christmas|boxing day|easter|halloween|bank holiday|new year['’]s(?: eve| day)?|(?:mother|father|valentine)['’]s day|\d{1,2}(?:[:.]\d{2})? ?(?:am|pm)|\d{1,2}:\d{2})\b/gi;
+const squash = (s: string) => s.toLowerCase().replace(/[\s'’]+/g, '');
 // "Tuesdays" is Tuesday too
 export const unsaid = (note: string | null, texts: string[]) => {
   const found = (note || '').replace(/(day)s\b/gi, '$1').match(TIME_WORDS) || [];
   const said = squash(texts.join(' '));
   const missing = found.filter((word, i) => !said.includes(squash(word)) && found.findIndex((w) => squash(w) === squash(word)) === i);
-  return missing.map((word) => (/^\d/.test(word) ? word : word[0].toUpperCase() + word.slice(1).toLowerCase()));
+  return missing.map((word) => (/^\d/.test(word) ? word : word.toLowerCase().replace(/(^| )[a-z]/g, (letter) => letter.toUpperCase())));
 };
 
 // The next free days for posts, a post a day at most and never before

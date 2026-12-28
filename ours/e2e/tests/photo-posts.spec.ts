@@ -120,6 +120,26 @@ test('a photo we can’t make out is asked about, and used once the owner has sa
   expect(await owner.queued()).toHaveLength(0);
 });
 
+test('an owner who wants to see every post first says yes to each', async ({ page }) => {
+  const owner = await ownerWithChannels(page);
+  await page.getByTestId('photo-posts-choose-input').setInputFiles(PHOTOS.slice(0, 2));
+  await page.getByTestId('photo-posts-change').click();
+  await page.getByTestId('photo-posts-ask-all').check();
+  await page.getByTestId('photo-posts-create').click();
+  await expect(page.getByRole('heading', { name: 'Nothing is scheduled yet' })).toBeVisible();
+  const held = page.getByTestId('photo-posts-held');
+  await expect(held).toHaveCount(2);
+  expect(await owner.queued()).toHaveLength(0);
+  await held.first().getByTestId('photo-posts-schedule').click();
+  await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
+  await expect(held).toHaveCount(1);
+  expect(await owner.queued()).toHaveLength(2);
+  // and next time it is still ticked
+  await page.goto('/photo-posts');
+  await page.getByTestId('photo-posts-choose-input').setInputFiles([PHOTOS[2]]);
+  await expect(page.getByTestId('photo-posts-create')).toHaveText('Create my posts');
+});
+
 test('the calendar opens on them, and the same photo isn’t posted twice', async ({ page }) => {
   const owner = await ownerWithChannels(page);
   await create(page, [PHOTOS[1]]);
