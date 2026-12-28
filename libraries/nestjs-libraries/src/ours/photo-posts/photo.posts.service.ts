@@ -69,6 +69,7 @@ import {
   USED_REASON,
   SPEND_DAYS,
   textProblem,
+  unsaid,
 } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
 
 export const PHOTO_POSTS_FEATURE = 'photo-posts';
@@ -299,7 +300,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       approvedBy: userId,
       request,
       timezone: body.timezone,
-      note: (body.note || '').trim() || null,
+      // a photo used after all, with nothing more to say about it
+      note: (body.note || '').trim() || first?.note || null,
       about: known,
       everyDays: body.everyDays ?? first?.everyDays ?? 1,
       askPeople: body.askPeople ?? first?.askPeople ?? true,
@@ -523,6 +525,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const used = batch.replaces ? new Set<string>() : await this.usedBefore(batch);
     const isUsed = (i: number) => used.has(batch.media[i].sum!);
     const photos = looked.map((l, i) => (isUsed(i) ? null : l.jpeg));
+    const days = await this.days(batch, photos.length);
     const going = channels.filter((c) => batch.channels.includes(c.id) && c.platform);
     const input: PhotoPostsInput = {
       photos,
@@ -533,9 +536,11 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       ],
       tone,
       platforms: [...new Set(going.map((c) => c.platform!.key))],
+      goOut: { first: longDate(days[0]), last: longDate(days[days.length - 1]) },
       ...(brief ? { brief } : {}),
       ...(batch.replaces ? { again: true, asked: await this.asked(batch) } : {}),
     };
+    const answered = batch.replaces ? { asked: input.asked || '', note: batch.note || '' } : undefined;
     const maker = createPhotoPostsMaker();
     // with no photo it could open there is nothing to ask, or pay, for
     const { raw, usages } = photos.some(Boolean)
@@ -572,7 +577,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const idOf = (photo: string) => batch.media[Number(photo) - 1].id;
     const posts: BatchPost[] = written.map((post) => {
       const enough = Object.keys(post.texts).length > 0;
-      const reason = enough ? holdFor(post.photos, looks, batch.askPeople) : GUESS_REASON;
+      const reason = enough ? holdFor(post.photos, looks, batch.askPeople, answered) : GUESS_REASON;
       return {
         key: post.key,
         photos: post.photos.map(idOf),
@@ -622,6 +627,19 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return first?.posts.find((p) => p.held && p.photos.length === media.length && media.every((m) => p.photos.includes(m.id)))?.held?.reason;
   }
 
+  // The next free days for this many posts, after the photo posts already in
+  // the calendar when the owner wants fewer than one a day.
+  private async days({ organizationId, channels, timezone, everyDays }: StoredBatch, count: number) {
+    const queued = await this._repository.queued(organizationId, channels, new Date());
+    const busy = new Set(queued.map((p) => dayIn(p.publishDate, timezone)));
+    const before = everyDays > 1 ? await this._repository.latest(organizationId, LOOK_BACK) : [];
+    const taken = (await this._repository.calendarPosts(organizationId, idsOf(before.flatMap((b) => b.posts))))
+      .filter((p) => !p.deletedAt)
+      .map((p) => dayIn(p.publishDate, timezone))
+      .sort();
+    return freeDays(count, everyDays, busy, timezone, new Date(), taken.at(-1));
+  }
+
   // Puts posts in the calendar, a day each, on the next days their channels
   // have free. Marks each channel as it goes and never throws for one the
   // calendar refuses.
@@ -630,15 +648,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const waiting = posts.filter((p) => p.channels.some((c) => !c.scheduled));
     if (!waiting.length) return batch.media;
     const channels = await this.channels(orgId);
-    const queued = await this._repository.queued(orgId, batch.channels, new Date());
-    const busy = new Set(queued.map((p) => dayIn(p.publishDate, batch.timezone)));
-    // the days these photos already have, answers to questions among them
-    const together = await this._repository.together(orgId, [batch.id, ...(batch.replaces ? [batch.replaces] : [])]);
-    const taken = (await this._repository.calendarPosts(orgId, idsOf([batch, ...together].flatMap((b) => b.posts))))
-      .filter((p) => !p.deletedAt)
-      .map((p) => dayIn(p.publishDate, batch.timezone))
-      .sort();
-    const days = freeDays(waiting.length, batch.everyDays, busy, batch.timezone, new Date(), taken.at(-1));
+    const days = await this.days(batch, waiting.length);
     for (const [i, post] of waiting.entries()) {
       for (const channel of post.channels) {
         if (channel.scheduled) continue;
@@ -962,6 +972,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       finishedAt: batch.finishedAt,
       first: dates[0] || null,
       posts,
+      // days and times in the owner's note that no post mentions
+      unsaid: finished && !undone && all.some((c) => c.text) ? unsaid(batch.note, all.map((c) => c.text)) : [],
       replaces: batch.replaces,
       again: answers.filter((b) => b.state !== OursPhotoBatchState.UNDONE).map((b) => b.id),
       // once undone: what had already gone out or was going out just then, and

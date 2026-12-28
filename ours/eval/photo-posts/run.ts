@@ -67,7 +67,7 @@ const make = (pile: Pile) => {
   const storage = { read: async (file: string) => readFileSync(path.join(root, pile.name, file)) };
   const service = new PhotoPostsService(
     // no photo here has been posted before
-    { latest: async (): Promise<never[]> => [], calendarPosts: async (): Promise<never[]> => [] } as never, integrations as never, profiles as never, memory as never, {} as never, usage as never,
+    { latest: async (): Promise<never[]> => [], queued: async (): Promise<never[]> => [], calendarPosts: async (): Promise<never[]> => [] } as never, integrations as never, profiles as never, memory as never, {} as never, usage as never,
     storage as never, {} as never, {} as never, {} as never, {} as never
   );
   const batch = {
