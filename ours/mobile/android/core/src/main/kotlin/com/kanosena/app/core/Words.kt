@@ -728,9 +728,10 @@ object Words {
     const val NOTICES = "Notifications"
     const val NO_NOTICES = "No news"
     const val NO_NOTICES_TEXT = "We'll tell you here when a post goes out, or doesn't."
-    /** Without the web addresses in it, as the server does for a lock screen. */
+    /** Without the web addresses in it, or the colon before them. */
     fun notice(content: String) =
-        shown(readable(content).replace(Regex("(?i)\\s*(?:\\bat\\s+)?https?://[^\\s<\"]+"), "").replace(Regex("\\s+"), " ").trim())
+        shown(readable(content).replace(Regex("(?i)\\s*(?:\\bat\\s+)?https?://[^\\s<\"]+"), "").replace(Regex("\\s+"), " ").trim().replace(Regex(":$"), "."))
+    const val SEE_PHOTOS = "Look at them"
     const val NEWS = "Tell me when"
     const val NEWS_FAILED = "A post didn't go out"
     const val NEWS_SENT = "A post went out"

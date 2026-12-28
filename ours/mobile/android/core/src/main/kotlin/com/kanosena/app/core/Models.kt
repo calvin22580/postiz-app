@@ -175,6 +175,9 @@ data class Notices(val lastReadNotifications: String? = null, val notifications:
 @Serializable
 data class Notice(val createdAt: String, val content: String) {
     val at: Instant get() = instant(createdAt)
+
+    /** The photos that this is about, which the app can show itself. */
+    val photos get() = Regex("""/photo-posts\?batch=([\w-]+)""").find(content)?.groupValues?.get(1)
 }
 
 /** Drafts an AI assistant left for the owner. */

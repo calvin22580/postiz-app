@@ -476,9 +476,10 @@ data class PhotoState(
         return PhotoResult(all)
     }
 
-    /** The last ones, with those that belong together as one. */
     /** Posts and questions that wait for the owner, apart from those a card of its own tells about. */
     val waiting get() = past.filter { it.id !in news && it.state == BatchState.DONE }.sumOf { it.needsYou }
+
+    /** The last ones, with those that belong together as one. */
     val past: List<PhotoRow> get() {
         val rows = setup?.batches.orEmpty()
         // the first of them may be too long ago to be among these

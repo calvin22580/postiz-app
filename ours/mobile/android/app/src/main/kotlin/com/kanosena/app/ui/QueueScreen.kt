@@ -68,7 +68,7 @@ private fun <T> QueueList(model: AppModel, board: Board<T>, inside: PaddingValue
         item("top") {
             Text(Words.QUEUE, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Queue.entries.forEach { FilterChip(model.queue == it, { model.queue = it }, { Text(Words.queue(it.ordinal)) }) }
+                Queue.entries.forEach { FilterChip(model.queue == it, { model.queue = it }, { Text(Words.queue(it.ordinal)) }, Modifier.shownWhen(model.queue == it)) }
             }
         }
         val value = board.value

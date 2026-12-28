@@ -105,12 +105,15 @@ fun BatchScreen(model: AppModel, page: Page.Batch) {
 
 /** What the server made of the photos. */
 @Composable
-fun PhotosScreen(model: AppModel, id: String) {
+fun PhotosScreen(model: AppModel, from: String) {
     val state by model.photos.state.collectAsStateWithLifecycle()
+    // a notification can be about an answer: it is shown with its question
+    val id = state.root(from)
     val scope = rememberCoroutineScope()
     var looked by remember { mutableStateOf(false) }
     val result = state.result(id)
     LaunchedEffect(id) {
+        looked = false
         if (result == null) model.photos.reload(id)
         looked = true
     }

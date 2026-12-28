@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kanosena.app.AppModel
+import com.kanosena.app.Page
 import com.kanosena.app.BuildConfig
 import com.kanosena.app.Push
 import com.kanosena.app.core.Words
@@ -165,9 +166,11 @@ fun NoticesScreen(model: AppModel) {
             if (value == null) item("wait") { board.problem?.let { Trouble(it) { scope.launch { model.refresh(board) } } } ?: Loading() }
             else if (value.notifications.isEmpty()) item("none") { Empty(Words.NO_NOTICES, Words.NO_NOTICES_TEXT, Icons.Bell) }
             else items(value.notifications) { notice ->
-                Card {
+                val photos = notice.photos
+                Card(onClick = photos?.let { { model.go(Page.Photos(it)) } }) {
                     Text(Words.notice(notice.content), style = MaterialTheme.typography.bodyMedium)
                     Text(Words.stamp(notice.at, now, model.zone), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = colours.muted)
+                    if (photos != null) Text(Words.SEE_PHOTOS, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge, color = colours.violetText)
                 }
             }
         }

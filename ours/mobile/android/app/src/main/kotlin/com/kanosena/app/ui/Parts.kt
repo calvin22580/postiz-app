@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -115,6 +117,14 @@ fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, colour: C
 @Composable
 fun Heading(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier.padding(top = 12.dp, bottom = 2.dp).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+}
+
+/** In a row that scrolls: a notification can choose what is past the edge. */
+@Composable
+fun Modifier.shownWhen(chosen: Boolean): Modifier {
+    val asker = remember { BringIntoViewRequester() }
+    LaunchedEffect(chosen) { if (chosen) asker.bringIntoView() }
+    return bringIntoViewRequester(asker)
 }
 
 @Composable

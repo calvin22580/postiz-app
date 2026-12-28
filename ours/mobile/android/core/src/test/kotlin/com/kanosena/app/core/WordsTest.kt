@@ -110,8 +110,11 @@ class WordsTest {
     @Test fun `a notification is read without its web address`() {
         assertEquals("Your post has been published on Sandbox", Words.notice("Your post has been published on Sandbox at http://localhost:4200/p/cmy5r9"))
         assertEquals("Bread & cakes: see it here", Words.notice("<b>Bread &amp; cakes</b>: <a href=\"https://example.com/a\">see it here</a>"))
-        assertEquals("Out on two:", Words.notice("Out on two: https://example.com/1 https://example.com/2"))
+        assertEquals("Out on two.", Words.notice("Out on two: https://example.com/1 https://example.com/2"))
         assertEquals("Meet us at noon", Words.notice("Meet us at noon"))
+        val photos = Notice("2026-12-28T23:06:36.327Z", "1 post needs a quick look from you first: https://app.example.com/photo-posts?batch=740c1b06-31cc")
+        assertEquals("1 post needs a quick look from you first." to "740c1b06-31cc", Words.notice(photos.content) to photos.photos)
+        assertNull(photos.copy(content = "Out at https://example.com/p/1").photos)
     }
 
     @Test fun `the server's checks become sentences`() {
