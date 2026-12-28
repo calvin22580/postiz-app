@@ -72,6 +72,13 @@ export const OursRegistrationClosed = () => {
   );
 };
 
+const WHAT_YOU_GET = [
+  'One calendar for every post',
+  'Post to several channels at once',
+  'Check a preview before it goes out',
+  'Help by email',
+];
+
 export const OursAuthPanel = () => (
   // the parent column has 88px of top padding
   // (upstream's auth/layout.tsx); the panel fills the column, in the brand colour
@@ -89,11 +96,17 @@ export const OursAuthPanel = () => (
           Your schedule.
         </span>
       </h2>
-      <p className="text-[18px] leading-[1.5]">
-        In {brand.name} Calendar, choose Add Channel to connect a supported
-        account you manage. Choose Create Post to write your post. Check the
-        account, date and time before you choose Schedule.
-      </p>
+      {/* OURS (2026-12-27): what they get, in the words of our website's plan cards. How to do it is for the app to say. */}
+      <ul className="flex flex-col gap-[12px] text-start text-[18px] leading-[1.4]">
+        {WHAT_YOU_GET.map((line) => (
+          <li key={line} className="flex items-start gap-[12px]">
+            <svg className="mt-[2px] shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M5 12.5l4.5 4.5L19 7.5" stroke="#FFE15A" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            {line}
+          </li>
+        ))}
+      </ul>
       <span className="k-hand -rotate-2 text-[26px] leading-none text-[#FFE15A]" aria-hidden="true">
         you’re always in charge
       </span>

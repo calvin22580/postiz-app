@@ -13,8 +13,8 @@ import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, autumnK
 import { closedCountries, COUNTRIES } from './countries';
 import { agreedDates, daysAfter, moveAgreement, PlanAgreement, planAgreement, planDate, REFUND_DAYS, refundEnds } from './agreement';
 import { biggerPlansOnSale, findOffer, isMoveUp, isOurPlan, Offer, offerOf, offersOnSale, STANDARD_OFFER, startsYear } from './offers';
-import { carriedTrialOver, savedEnding, settledPlan } from './access';
-import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from './customers';
+import { carriedTrialOver, owesRefund, savedEnding, settledPlan } from './access';
+import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint, unpaidStart, yearStart } from './customers';
 import { AutumnRepository, inTrialPeriod, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { PlanService } from '../plan.service';
@@ -64,6 +64,11 @@ export type AutumnPlanView = {
   refundMinor: number | null;
   // they did, and it's paid back by this day
   refundBy: string | null;
+  // OURS (2026-12-28): cancelled, and over already: for a refund, or with
+  // nothing to give back because the payment never went through
+  over: boolean;
+  // that payment hasn't gone through, so cancelling ends the plan now and nothing is charged
+  endsNow: boolean;
   // of the plan they have, or of Standard: what one payment is
   price: { minor: number; currency: string };
   // OURS (2026-12-24): the plan they have (offers.ts), or null
@@ -91,6 +96,8 @@ export type AutumnPlanView = {
   }[];
 };
 
+type RefundDays = Pick<AutumnPlanView, 'refundUntil' | 'refundMinor' | 'refundBy' | 'over'>;
+
 // OURS (2026-12-24): what moving to another plan means, before they confirm.
 export type AutumnMove = {
   plan: string;
@@ -107,6 +114,8 @@ const appUrl = (path: string) => `${(process.env.FRONTEND_URL || '').replace(/\/
 const day = (date: Date | null) => (date ? dayjs(date).tz(captionTimezone()).format('YYYY-MM-DD') : null);
 const refused = (message: string) => new HttpException(message, 409);
 const REFUND_ASKED = 'You’ve already cancelled for a full refund.';
+const CHANGED_PLAN = 'Your plan has changed. Refresh this page to see it.';
+const ENDED = 'Your plan has already ended. Refresh this page to see it.';
 const REFUNDED = 'There’s already a refund or a payment dispute on your plan. Please get in touch and we’ll sort it out.';
 
 // OURS (2026-12-25): what has been given back on a paid invoice. Null for
@@ -149,16 +158,12 @@ const refundable = (
   const { interval } = offerOf(row.planId);
   const minorOf = (i: Invoice) => Math.round(i.total * 100);
   const boughtIn = (i: Invoice) => i.plan_ids.map(findOffer).find((o) => o?.interval === interval);
-  const yearFrom = interval === 'year' && row.periodEnd ? dayjs.utc(row.periodEnd).subtract(1, 'year').subtract(1, 'hour') : null;
   const since = +(row.planStartedAt ?? row.paidFrom ?? 0) - 5 * 60_000;
   const all = invoices
     .filter((i) => i.plan_ids.some(isOurPlan) && i.status === 'paid' && i.total > 0 && i.created_at >= since)
     .sort((a, b) => a.created_at - b.created_at);
-  // the invoice that began paying by the year. One whose card was declined is only
-  // paid later, on Stripe's page, and the year starts then, after the invoice.
-  const began = yearFrom && all.filter((i, n) => boughtIn(i) && (!n || !boughtIn(all[n - 1]))).pop()?.created_at;
-  const from = began && began >= +yearFrom.subtract(1, 'month') ? Math.min(began, +yearFrom) : +(yearFrom ?? 0);
-  const paid = yearFrom ? all.filter((i) => i.created_at >= from && boughtIn(i)) : all;
+  const yearFrom = interval === 'year' && row.periodEnd ? yearStart(row.periodEnd, all) : null;
+  const paid = yearFrom ? all.filter((i) => i.created_at >= yearFrom && boughtIn(i)) : all;
   const covered = paid.filter((i) => +dayjs.utc(paid[0].created_at).add(1, interval).subtract(1, 'hour') > i.created_at);
   const payments = covered.map((i) => ({ ...i, minor: minorOf(i) }));
   const monthly = yearFrom && covered.length ? all.filter((i) => !boughtIn(i) && i.created_at < covered[0].created_at &&
@@ -233,6 +238,16 @@ export class AutumnSubscription {
       if (!(e instanceof AutumnUnavailable)) throw e;
       return this.saved(organizationId, canManage);
     }
+  }
+
+  // OURS (2026-12-28): whether they have still to start their first plan, from
+  // our own copy. One without a copy (made before the move) or with a trial
+  // carried over isn't counted. Nor is someone in another business too: a new
+  // device may not have opened the one they mean to pay for.
+  async neverStarted(organizationId: string, userId: string) {
+    const row = await this.repository.find(organizationId);
+    return !!row && row.state !== 'closed' && !row.planId && !row.planStartedAt && !row.carriedTrialEndsAt &&
+      !(await this.repository.inOtherBusiness(userId, organizationId));
   }
 
   // No plan: Stripe's page, which starts the free trial with a card (charged
@@ -311,10 +326,17 @@ export class AutumnSubscription {
   }
 
   // Ends the plan when its period (or the trial) ends, also when the last
-  // payment failed.
-  async cancel(organizationId: string, canManage: boolean) {
-    return this.change(organizationId, canManage, async (_customer, plan) => {
+  // payment failed. OURS (2026-12-28): or now, when that payment is one a full
+  // refund would cover (customers.ts, endUnpaid).
+  // endsNow: whether they were told so.
+  async cancel(organizationId: string, canManage: boolean, endsNow = false) {
+    return this.change(organizationId, canManage, async (customer, plan, _stillListed, row) => {
       if (plan.status === 'none') throw refused('There’s no plan to cancel.');
+      if (row && samePlan(plan, row) && unpaidStart(plan, row, customer.invoices)) {
+        if (!(await this.customers.endUnpaid(organizationId, plan, new Date(), row, customer))) throw await this.notEnded(organizationId);
+        return undefined;
+      }
+      if (endsNow) throw refused(CHANGED_PLAN);
       if (plan.ending) throw refused('Your plan is already set to end.');
       await autumn.stop(organizationId, plan).catch(async (e) => {
         // the move they had booked may be gone although the plan isn't stopped
@@ -338,11 +360,11 @@ export class AutumnSubscription {
     try {
       const row = await this.repository.find(organizationId);
       const askedAt = new Date();
+      if (row?.state === 'ready' && row.status !== 'none' && row.refundAskedAt) throw refused(owesRefund(row) ? REFUND_ASKED : ENDED);
       if (row?.state !== 'ready' || row.status === 'none' || !row.paidFrom || refundEnds(row.paidFrom) < askedAt) {
         throw refused(`A full refund is only for the 14 days after ${offerOf(row?.planId).interval === 'year' ? 'you pay for a year' : 'your first payment'}.`);
       }
-      const { paidFrom, refundAskedAt } = row;
-      if (refundAskedAt) throw refused(REFUND_ASKED);
+      const { paidFrom } = row;
       if (await this.repository.reversalHold(organizationId, row.planStartedAt)) {
         throw refused(REFUNDED);
       }
@@ -354,11 +376,16 @@ export class AutumnSubscription {
       } catch {
         // it still counts: the next read stops the renewal (customers.ts)
       }
-      if (plan?.status === 'none') throw refused('Your plan has already ended. Refresh this page to see it.');
+      if (plan?.status === 'none') throw refused(ENDED);
       // another plan than the one we saved, whose payment is another one too
       if (customer && plan && !samePlan(plan, row)) {
         await this.fresh(organizationId, canManage, { customer, readAt: askedAt });
-        throw refused('Your plan has changed. Refresh this page to see it.');
+        throw refused(CHANGED_PLAN);
+      }
+      // OURS (2026-12-28): it was read as paid before it failed
+      if (customer && plan && unpaidStart(plan, row, customer.invoices)) {
+        if (!(await this.customers.endUnpaid(organizationId, plan, askedAt, row, customer))) throw await this.notEnded(organizationId);
+        return await this.latest(organizationId, canManage);
       }
       const offer = offerOf(plan?.planId ?? row.planId);
       const { payments, settled } = refundable(
@@ -380,15 +407,18 @@ export class AutumnSubscription {
         await autumn.stop(organizationId, plan).catch(() => undefined);
       }
       await this.notices.refundAsked(organizationId, askedAt, currency, offer, amount);
-      try {
-        return await this.fresh(organizationId, canManage);
-      } catch (e) {
-        if (!(e instanceof AutumnUnavailable)) throw e;
-        return this.saved(organizationId, canManage);
-      }
+      // a later payment that hasn't gone through is voided as it is read (customers.ts, keep)
+      return await this.latest(organizationId, canManage);
     } finally {
       this.busy.delete(organizationId);
     }
+  }
+
+  // OURS (2026-12-28): why a plan whose payment hadn't gone through wasn't ended
+  // now: it was already, or that payment has just gone through.
+  private async notEnded(organizationId: string) {
+    const row = await this.repository.find(organizationId);
+    return refused(!row?.refundAskedAt ? CHANGED_PLAN : owesRefund(row) ? REFUND_ASKED : ENDED);
   }
 
   // OURS (2026-12-24): what moving to another plan would cost, and when.
@@ -502,8 +532,9 @@ export class AutumnSubscription {
     const booked = offerOf(plan.nextPlanId);
     if (plan.nextPlanId) throw refused(`You’ve already asked to move to ${booked.plan.name}, paid by the ${booked.interval}. Take that back first.`);
     const row = await this.repository.find(organizationId);
-    if (samePlan(plan, row)?.refundAskedAt) throw refused(REFUND_ASKED);
-    if (await this.repository.reversalHold(organizationId)) {
+    const asked = samePlan(plan, row);
+    if (asked?.refundAskedAt) throw refused(owesRefund(asked) ? REFUND_ASKED : ENDED);
+    if (await this.repository.reversalHold(organizationId, plan.startedAt ?? row?.planStartedAt, true)) {
       throw refused('After a refund or a payment dispute your plan can’t be changed this way. Please get in touch and we’ll sort it out.');
     }
     const { channels } = to.plan.limits;
@@ -538,10 +569,12 @@ export class AutumnSubscription {
     return this.change(organizationId, canManage, async (_customer, plan) => {
       if (!plan.ending) throw refused('Your plan isn’t set to end.');
       return this.fenced(organizationId, async () => {
-        if (samePlan(plan, await this.repository.find(organizationId))?.refundAskedAt) throw refused(REFUND_ASKED);
+        const row = await this.repository.find(organizationId);
+        if (row?.refundAskedAt && samePlan(plan, row)) throw refused(owesRefund(row) ? REFUND_ASKED : ENDED);
         // set to end after a refund or a dispute (autumn/reversals.ts), also a
-        // dispute on an earlier plan's payment, which ends this one too
-        if (await this.repository.reversalHold(organizationId)) {
+        // dispute on an earlier plan's payment, which ends this one too. Not a
+        // refund they asked for on an earlier plan: they have bought this one since
+        if (await this.repository.reversalHold(organizationId, plan.startedAt ?? row?.planStartedAt, true)) {
           throw refused('After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.');
         }
         await autumn.cancel(organizationId, plan.planId ?? STANDARD_OFFER.id, 'uncancel');
@@ -592,7 +625,7 @@ export class AutumnSubscription {
     const row = await this.repository.find(organizationId);
     if (row?.state !== 'ready') throw refused('Billing is still being set up. Please try again in a minute.');
     // its "renew plan" would start the payments again
-    if (row.refundAskedAt && row.status !== 'none') throw refused(REFUND_ASKED);
+    if (row.refundAskedAt && row.status !== 'none') throw refused(owesRefund(row) ? REFUND_ASKED : ENDED);
     // cards and "keep my plan" are on Stripe's page too
     await this.notClosing(organizationId);
     return { url: await autumn.portal(organizationId, appUrl('/plan?billing=updated')) };
@@ -601,7 +634,10 @@ export class AutumnSubscription {
   private async change(
     organizationId: string,
     canManage: boolean,
-    work: (customer: AutumnBillingCustomer, plan: AutumnPlanState, stillListed: boolean) => Promise<string | undefined>
+    // row: as it was before Autumn was read, so a payment saved since then is noticed
+    work: (
+      customer: AutumnBillingCustomer, plan: AutumnPlanState, stillListed: boolean, row: Awaited<ReturnType<AutumnRepository['find']>>
+    ) => Promise<string | undefined>
   ): Promise<AutumnPlanView & { redirect?: string }> {
     if (!canManage) throw new HttpException('Only an admin of your team can change the plan.', 403);
     if (this.busy.has(organizationId)) throw refused('We’re already changing your plan. Please wait a moment.');
@@ -612,18 +648,22 @@ export class AutumnSubscription {
       const readAt = new Date();
       const customer = await autumn.billingCustomer(organizationId);
       const plan = withTrialEnd(planState(customer, +readAt), row, readAt);
-      const redirect = await work(customer, settledPlan(row, plan, readAt), carriedTrialOver(row, plan, readAt));
+      const redirect = await work(customer, settledPlan(row, plan, readAt), carriedTrialOver(row, plan, readAt), row);
       // Off to Stripe: nothing has changed yet, so no second read.
       if (redirect) return { ...(await this.fresh(organizationId, canManage, { customer, readAt })), redirect };
-      try {
-        return await this.fresh(organizationId, canManage);
-      } catch (e) {
-        // The change went through; only reading it back failed.
-        if (!(e instanceof AutumnUnavailable)) throw e;
-        return this.saved(organizationId, canManage);
-      }
+      return await this.latest(organizationId, canManage);
     } finally {
       this.busy.delete(organizationId);
+    }
+  }
+
+  // After a change that went through: only reading it back can fail.
+  private async latest(organizationId: string, canManage: boolean) {
+    try {
+      return await this.fresh(organizationId, canManage);
+    } catch (e) {
+      if (!(e instanceof AutumnUnavailable)) throw e;
+      return this.saved(organizationId, canManage);
     }
   }
 
@@ -633,7 +673,7 @@ export class AutumnSubscription {
     organizationId: string, canManage: boolean, read?: { customer: AutumnBillingCustomer; readAt: Date }
   ): Promise<AutumnPlanView> {
     const readAt = read?.readAt ?? new Date();
-    const customer: AutumnCustomer | AutumnBillingCustomer =
+    let customer: AutumnCustomer | AutumnBillingCustomer =
       read?.customer ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
     const row = await this.repository.find(organizationId);
     const plan = await this.customers.keep(organizationId, settledPlan(row, withTrialEnd(planState(customer, +readAt), row, readAt), readAt), readAt, row);
@@ -646,7 +686,9 @@ export class AutumnSubscription {
     if (plan.status === 'none' && (await this.offeredTrial(organizationId, customer))) view.trialOffer = STANDARD_TRIAL_DAYS;
     view.trialCharges = !row?.carriedTrialEndsAt;
     // read again: keep() has just saved a first payment
-    Object.assign(view, await this.refundDays(organizationId));
+    Object.assign(view, await this.refundDays(organizationId, canManage));
+    // what was just voided isn't due any more
+    if (canManage && view.over && plan.status === 'past_due') customer = await autumn.billingCustomer(organizationId).catch(() => customer);
     view.country = canManage ? row?.country ?? null : null;
     if (plan.status === 'none' && canManage && view.salesOpen) {
       const agreement = (offer?: Offer) => planAgreement({
@@ -660,6 +702,8 @@ export class AutumnSubscription {
       const method = savedMethod(customer);
       view.paysWith = method?.key ?? null;
       view.card = method?.card ?? null;
+      view.endsNow = !view.over && unpaidStart(plan, row, customer.invoices);
+      if (view.endsNow) Object.assign(view, { refundUntil: null, refundMinor: null });
       const now = view.refundUntil && (await this.repository.find(organizationId));
       if (now) {
         const { payments, settled } = refundable(customer.invoices, now, await this.repository.refundedInvoices(organizationId));
@@ -698,19 +742,22 @@ export class AutumnSubscription {
     return {
       ...this.view(organizationId, canManage, plan.status, plan), current: false,
       trialUsed: !!row.trialFingerprint, trialCharges: !row.carriedTrialEndsAt, country: canManage ? row.country : null,
-      ...(await this.refundDays(organizationId)),
+      ...(await this.refundDays(organizationId, canManage)),
     };
   }
 
   // The two dates about a full refund, and how much it is, from the saved row. Not offered on a
   // payment that has been refunded or disputed already.
-  private async refundDays(organizationId: string): Promise<Pick<AutumnPlanView, 'refundUntil' | 'refundMinor' | 'refundBy'>> {
+  private async refundDays(organizationId: string, canManage: boolean): Promise<RefundDays> {
     const row = await this.repository.find(organizationId);
-    if (!row?.paidFrom || row.status === 'none') return { refundUntil: null, refundMinor: null, refundBy: null };
-    if (row.refundAskedAt) return { refundUntil: null, refundMinor: null, refundBy: day(daysAfter(row.refundAskedAt, REFUND_DAYS)) };
+    const none: RefundDays = { refundUntil: null, refundMinor: null, refundBy: null, over: false };
+    if (!row || row.status === 'none') return none;
+    if (row.refundAskedAt) return { ...none, over: true, refundBy: owesRefund(row) ? day(daysAfter(row.refundAskedAt, REFUND_DAYS)) : null };
+    // whether it covers an unpaid one takes the invoices, which only an admin's page reads
+    if (!row.paidFrom || (!canManage && row.status === 'past_due')) return none;
     const until = refundEnds(row.paidFrom);
     const offered = until >= new Date() && !(await this.repository.reversalHold(organizationId, row.planStartedAt));
-    return { refundUntil: offered ? day(until) : null, refundMinor: offered ? paidMinor(row) : null, refundBy: null };
+    return { ...none, refundUntil: offered ? day(until) : null, refundMinor: offered ? paidMinor(row) : null };
   }
 
   private view(
@@ -750,6 +797,8 @@ export class AutumnSubscription {
       refundUntil: null,
       refundMinor: null,
       refundBy: null,
+      over: false,
+      endsNow: false,
       price: { minor: offer.minor, currency: (plan?.currency || DEFAULT_CURRENCY).toUpperCase() },
       planId: plan?.planId ?? null,
       planName: plan?.planId ? offer.plan.name : null,

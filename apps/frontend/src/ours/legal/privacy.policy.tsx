@@ -292,7 +292,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             picture of the Telegram channel or group you add our bot to. Our
             bot publishes the posts you approve there. While you connect, it
             looks for the code you post in the chat, and deletes that message
-            if it is allowed to. We do not keep other messages from your chat.
+            if it is allowed to. In a group, we keep the Telegram ID of whoever
+            posts the code for up to an hour, to check that they are an admin.
+            We do not keep other messages from your chat.
           </li>
           <li>
             <strong>Discord:</strong> your Discord user ID and username, the

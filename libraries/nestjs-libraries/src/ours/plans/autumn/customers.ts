@@ -8,16 +8,20 @@
 // screen, once the owner has given a card (subscription.ts, 22/12/2026).
 import { createHmac } from 'node:crypto';
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
-import { settledPlan } from './access';
-import { autumnMode, trialDays } from '../plans.config';
-import { autumn, AUTUMN_PROVIDER, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID } from './client';
-import { isOurPlan } from './offers';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import { owesRefund, settledPlan } from './access';
+import { autumnMode } from '../plans.config';
+import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, AutumnUnavailable, STANDARD_PLAN_ID } from './client';
+import { findOffer, isOurPlan, offerOf } from './offers';
 import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { AutumnOutbox } from './outbox';
 import { AdResultsService } from '../../ad-results/ad.results.service';
-import { REFUND_CHASE_DAYS } from './agreement';
+import { REFUND_CHASE_DAYS, refundEnds } from './agreement';
 import { PlanService } from '../plan.service';
+
+dayjs.extend(utc);
 
 export type AutumnPlanState = {
   planId: string | null;
@@ -25,6 +29,8 @@ export type AutumnPlanState = {
   // cancelled, so it ends with its period: always when "canceling", and when
   // an unpaid plan was cancelled too, which "past_due" alone doesn't say
   ending: boolean;
+  // OURS (2026-12-28): when that was asked for, as Stripe has it
+  cancelledAt?: Date | null;
   startedAt: Date | null;
   // OURS (2026-12-24): when Autumn started the plan they have since moved to.
   // startedAt then stays the day they first started (autumn.repository.ts, carriedOn)
@@ -37,6 +43,10 @@ export type AutumnPlanState = {
   currency: string | null;
   balances: Record<string, { granted: number; remaining: number; resetsAt: number | null }>;
 };
+
+// OURS (2026-12-27): how long the free trials from before the move to Autumn
+// were. It never changes, whatever a new one's length is.
+const CARRIED_TRIAL_DAYS = 14;
 
 const date = (ms: number | null | undefined) => (ms == null ? null : new Date(ms));
 
@@ -52,6 +62,45 @@ export function trialFingerprint(email: string, secret = process.env.JWT_SECRET?
   if (host === 'gmail.com') name = name.replace(/\./g, '');
   return 'kt1_' + createHmac('sha256', secret).update('autumn-trial:' + name + '@' + host).digest('hex');
 }
+
+type Invoice = AutumnBillingCustomer['invoices'][number];
+// Our invoices since this plan started, oldest first. Not one from a plan they had before.
+const ofPlan = (invoices: Invoice[], startedAt: Date | null | undefined, statuses: string[]) => invoices
+  .filter((i) => i.plan_ids.some(isOurPlan) && statuses.includes(i.status) && i.total > 0 && i.created_at >= +(startedAt ?? 0) - 5 * MINUTE)
+  .sort((a, b) => a.created_at - b.created_at);
+// Those Stripe could still take, or that could still be paid.
+const unpaid = (invoices: Invoice[], plan: Pick<AutumnPlanState, 'startedAt'>) => ofPlan(invoices, plan.startedAt, ['open', 'uncollectible']);
+
+// From when an invoice is for the year that ends at periodEnd. The one that began
+// paying by the year can be older: if the card was declined it is only paid later, on
+// Stripe's page, and the year starts then. paid: oldest first.
+export const yearStart = (periodEnd: Date, paid: Invoice[]) => {
+  const from = dayjs.utc(periodEnd).subtract(1, 'year').subtract(1, 'hour');
+  const byYear = (i?: Invoice) => !!i?.plan_ids.some((id) => isOurPlan(id) && findOffer(id)?.interval === 'year');
+  const began = paid.filter((i, n) => byYear(i) && !byYear(paid[n - 1])).pop()?.created_at;
+  return began && began >= +from.subtract(1, 'month') ? Math.min(began, +from) : +from;
+};
+
+// What has been paid of what a full refund would cover: a plan's first payment and
+// any after it, or for a plan paid by the year, only the year it is in.
+const startPaid = (
+  plan: Pick<AutumnPlanState, 'planId' | 'startedAt' | 'periodEnd'>, row: { planStartedAt: Date | null } | null, invoices: Invoice[]
+) => {
+  const yearly = offerOf(plan.planId).interval === 'year';
+  const { periodEnd } = plan;
+  const paid = ofPlan(invoices, plan.startedAt ?? row?.planStartedAt, ['paid']);
+  if (!yearly || !periodEnd) return paid;
+  // an unpaid plan can still list the period before the one it is in
+  const from = yearStart(periodEnd > new Date() ? periodEnd : dayjs.utc(periodEnd).add(1, 'year').toDate(), paid);
+  return paid.filter((i) => i.created_at >= from && i.plan_ids.some((id) => isOurPlan(id) && findOffer(id)?.interval === 'year'));
+};
+
+// OURS (2026-12-28): the payment that didn't go through is one a full refund would
+// cover: a plan's first, or one that starts a year. So cancelling ends the plan
+// at once and nothing is owed. Not a later month's: that one can still be taken.
+export const unpaidStart = (
+  plan: Pick<AutumnPlanState, 'planId' | 'status' | 'startedAt' | 'periodEnd'>, row: { planStartedAt: Date | null } | null, invoices: Invoice[]
+) => plan.status === 'past_due' && !startPaid(plan, row, invoices).length;
 
 // What the workspace's Autumn customer says about its plan. scheduled: a move
 // to another of our plans that hasn't happened yet.
@@ -81,7 +130,7 @@ export function planState(customer: AutumnCustomer, now = Date.now()): AutumnPla
     : sub.trial_ends_at != null && sub.trial_ends_at > now ? 'trialing'
     : 'active';
   return {
-    planId: sub?.plan_id ?? null, status, ending, startedAt: date(sub?.started_at), trialEndsAt: date(sub?.trial_ends_at),
+    planId: sub?.plan_id ?? null, status, ending, cancelledAt: ending ? date(sub?.canceled_at) : null, startedAt: date(sub?.started_at), trialEndsAt: date(sub?.trial_ends_at),
     periodEnd: date(sub?.current_period_end), nextPlanId: next?.plan_id ?? null, nextStartsAt: date(next?.started_at), currency: customer.currency ?? null, balances,
   };
 }
@@ -89,11 +138,22 @@ export function planState(customer: AutumnCustomer, now = Date.now()): AutumnPla
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
+const entryOf = (organizationId: string, invoice?: Invoice) => ({
+  orgId: organizationId, externalId: organizationId, invoiceId: invoice?.stripe_id,
+  amount: invoice && Math.round(invoice.total * 100), currency: invoice?.currency.toLowerCase(),
+});
+
 @Injectable()
 export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly logger = new Logger('AutumnCustomers');
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
+  // OURS (2026-12-28): whose unpaid payment is being settled right now (settle)
+  private readonly settling = new Set<string>();
+  // the invoices that were still unpaid once they had cancelled
+  private readonly owing = new Set<string>();
+  // and who was told their plan has ended (true), or is still to be, with when they cancelled
+  private readonly told = new Map<string, Date | true>();
 
   constructor(
     private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices, private plans: PlanService,
@@ -152,6 +212,11 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       await this.plans.remindLateRefunds(AUTUMN_PROVIDER, new Date(Date.now() - REFUND_CHASE_DAYS * 24 * 60 * 60_000));
     } catch {
       this.logger.warn('Autumn customers: late refunds could not be checked; it is tried again in a minute.');
+    }
+    try {
+      await this.plans.closeRefunded(AUTUMN_PROVIDER);
+    } catch {
+      this.logger.warn('Autumn customers: finished refunds could not be closed; it is tried again in a minute.');
     }
   }
 
@@ -234,7 +299,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         (t) => isOurPlan(t.plan_id) && t.customer_id === organizationId);
       // OURS (2026-12-25): it keeps the length it was given, not Standard's 7 days
       const daysLeft = claim.carriedTrialEndsAt
-        ? Math.min(Math.ceil((+claim.carriedTrialEndsAt - Date.now()) / DAY), trialDays()) : undefined;
+        ? Math.min(Math.ceil((+claim.carriedTrialEndsAt - Date.now()) / DAY), CARRIED_TRIAL_DAYS) : undefined;
       // A trial carried over was already given before the move, so it is
       // kept even when the same address had another; the address is still
       // recorded where it can be, so no new workspace gets a fresh one.
@@ -308,8 +373,24 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // changes its status, tells the business (notices.ts).
   // Returns the plan as it now is. row: as read just before.
   async keep(
-    organizationId: string, plan: AutumnPlanState, readAt: Date, row: { refundAskedAt: Date | null; planStartedAt: Date | null } | null
+    organizationId: string, plan: AutumnPlanState, readAt: Date,
+    row: { status: string; planId: string | null; periodEnd: Date | null; refundAskedAt: Date | null; planStartedAt: Date | null; paidFrom: Date | null; trialEndsAt: Date | null } | null
   ) {
+    // OURS (2026-12-28): bought and cancelled on Stripe's page before we had seen it.
+    // Saved first, so it is the plan the row is about, and then ended below
+    // (unless a newer read has been saved: null). Otherwise it is told as any other
+    let unseen = plan.status === 'past_due' && plan.ending && row && !samePlan(plan, row) ? await this.repository.save(organizationId, plan, readAt) : null;
+    if (unseen) row = await this.repository.find(organizationId);
+    // OURS (2026-12-28): cancelled on Stripe's page while its first payment, or
+    // one for a year, hadn't gone through. Not when a refund or dispute stopped
+    // the renewal, also one closed since then (reversals.ts)
+    if (plan.status === 'past_due' && plan.ending && row && !row.refundAskedAt && samePlan(plan, row)) {
+      const customer = await autumn.billingCustomer(organizationId);
+      if (unpaidStart(plan, row, customer.invoices) && !(await this.repository.reversalHold(organizationId, plan.startedAt ?? row.planStartedAt, plan.cancelledAt ?? true))) {
+        // ended, now or by another read a moment ago: they are told that instead
+        if ((await this.endUnpaid(organizationId, plan, readAt, row, customer, plan.cancelledAt)) || (await this.repository.find(organizationId))?.refundAskedAt) unseen = null;
+      }
+    }
     // OURS (2026-12-23): cancelled for a full refund while Autumn couldn't be
     // reached. A person ends the plan too, so a failure waits for the next read.
     if (row?.refundAskedAt && samePlan(plan, row) && plan.status !== 'none' && !plan.ending) {
@@ -320,10 +401,138 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         this.logger.warn(`Autumn customers: ${organizationId} cancelled for a refund, but its plan still renews; it will be tried again.`);
       }
     }
-    const before = await this.repository.save(organizationId, plan, readAt);
+    // OURS (2026-12-28): their plan is over, so what is still unpaid is voided, and
+    // what was paid since goes back, also once the plan reads as paid again, and a
+    // last time when a person has ended it
+    let unsettled = false;
+    const gone = plan.status === 'none';
+    if (row?.refundAskedAt && (gone ? row.status !== 'none' : samePlan(plan, row))) {
+      await this.settle(organizationId, gone ? { ...plan, planId: row.planId, startedAt: row.planStartedAt, periodEnd: row.periodEnd } : plan, { ...row, refundAskedAt: row.refundAskedAt })
+        .catch((e) => {
+          // the plan is still saved, and this is tried again soon. A plan that has gone is read as new again
+          if (gone || !(e instanceof AutumnUnavailable)) throw e;
+          unsettled = true;
+        });
+    }
+    const before = (await (unsettled ? this.repository.save(organizationId, plan, readAt, true) : this.repository.save(organizationId, plan, readAt))) ?? unseen;
     if (before) await this.notices.changed(organizationId, before, plan, readAt);
     // OURS (2026-12-28): an advert led to it (ours/ad-results). Never throws.
     if (before) await this.adResults.planChanged(organizationId, before, plan, readAt);
     return plan;
+  }
+
+  // OURS (2026-12-28): ends a plan whose payment didn't go through (unpaidStart).
+  // The unpaid invoices are voided, so nothing can be taken any more, and it
+  // counts as over from now. A person then ends it in Stripe, because Autumn
+  // would work out a refund if it ended it. Support is told first, as for a refund.
+  // One that was paid at that moment is refunded in full like any other (settle).
+  // cancelledAt: when they did, if not just now. True for the one request that counts.
+  async endUnpaid(
+    organizationId: string, plan: AutumnPlanState, askedAt: Date,
+    row: { planStartedAt: Date | null; paidFrom: Date | null; trialEndsAt: Date | null }, customer: AutumnBillingCustomer,
+    cancelledAt?: Date | null
+  ) {
+    // another request, or Autumn's notice, may have just done it
+    if ((await this.repository.find(organizationId))?.refundAskedAt) return false;
+    const offer = offerOf(plan.planId);
+    const invoices = unpaid(customer.invoices, plan);
+    // the same for two requests at once, but not for a later one after a payment was seen: that one is new to support
+    const reference = (invoice?: Invoice) =>
+      `unpaid_${organizationId}_${invoice?.stripe_id ?? +(plan.startedAt ?? askedAt)}${row.paidFrom ? `_${+row.paidFrom}` : ''}`;
+    for (const invoice of invoices.length ? invoices : [undefined]) {
+      await this.plans.noteReview(AUTUMN_PROVIDER, {
+        ...entryOf(organizationId, invoice), kind: 'cancelled-unpaid', reason: 'nothing-paid', advice: 'cancelled-unpaid', reference: reference(invoice),
+      });
+    }
+    // read as paid before it failed: back to the payment before that, if any
+    const first = plan.trialEndsAt ?? row.trialEndsAt ?? plan.startedAt ?? row.planStartedAt;
+    const lastPaid = !row.paidFrom || refundEnds(row.paidFrom) < askedAt ? row.paidFrom
+      : offer.interval === 'year' && first && +row.paidFrom - +first > DAY ? dayjs.utc(row.paidFrom).subtract(1, 'year').toDate() : null;
+    if (!(await this.repository.askRefund(organizationId, row.paidFrom, askedAt, lastPaid, plan.startedAt))) {
+      // it was paid a moment ago, so the plan carries on: nothing for a person to end
+      if (!(await this.repository.find(organizationId))?.refundAskedAt) {
+        for (const invoice of invoices.length ? invoices : [undefined]) {
+          await this.plans.resolveReview(AUTUMN_PROVIDER, organizationId, 'cancelled-unpaid', reference(invoice), 'nothing-paid', 'not-cancelled');
+        }
+      }
+      return false;
+    }
+    this.told.set(organizationId, cancelledAt ?? askedAt);
+    await this.settle(organizationId, plan, { ...row, refundAskedAt: askedAt, paidFrom: lastPaid }, customer);
+    // a failure waits for the next read (keep)
+    if (!plan.ending) await autumn.stop(organizationId, plan).catch(() => undefined);
+    return true;
+  }
+
+  // OURS (2026-12-28): what is left of a plan they have cancelled for good. Voids what
+  // is still unpaid, and asks support to refund what was paid after they cancelled.
+  // When nothing was owed, they are told once how it ended: that it goes back, or
+  // that nothing was taken. Not before that is known: one that can't be voided or
+  // looked up just now is tried again at the next read (keep).
+  // customer: as read before they cancelled, by the request that did.
+  private async settle(
+    organizationId: string, plan: AutumnPlanState, row: { refundAskedAt: Date; planStartedAt: Date | null; paidFrom: Date | null }, customer?: AutumnBillingCustomer
+  ) {
+    // another request is doing it
+    if (this.settling.has(organizationId)) return;
+    this.settling.add(organizationId);
+    try {
+      const { invoices } = customer ?? (await autumn.billingCustomer(organizationId));
+      const open = unpaid(invoices, plan);
+      for (const i of ofPlan(invoices, plan.startedAt ?? row.planStartedAt, ['draft', 'open', 'uncollectible'])) this.owing.add(i.stripe_id);
+      const left = await this.voidUnpaid(organizationId, { invoices }, plan);
+      const now = invoices.map((i) => left.find((l) => l.stripe_id === i.stripe_id) ?? i);
+      if (owesRefund(row)) {
+        // only what was paid after that: subscription.ts asked for the rest, and one
+        // it left out wasn't in those 14 days
+        const since = ofPlan(now, plan.startedAt ?? row.planStartedAt, ['paid'])
+          .filter((i) => i.created_at >= +row.refundAskedAt || this.owing.has(i.stripe_id));
+        await this.askBack(organizationId, row.refundAskedAt, since);
+        return;
+      }
+      const paid = startPaid(plan, row, now);
+      if (paid.length) {
+        await this.askBack(organizationId, row.refundAskedAt, paid);
+        if (!(await this.repository.paidAfterAll(organizationId, row.refundAskedAt, row.paidFrom))) return;
+        this.told.set(organizationId, true);
+        await this.notices.refundAsked(organizationId, row.refundAskedAt, (paid[0].currency || plan.currency || 'gbp').toUpperCase(), offerOf(plan.planId),
+          paid.reduce((sum, i) => sum + Math.round(i.total * 100), 0));
+        return;
+      }
+      const told = this.told.get(organizationId);
+      // an unpaid plan with no unpaid invoice may have been paid a moment ago, so it is read again first.
+      // told isn't known after a restart: then the one that voids it tells them
+      if (left.length || told === true || (!open.length && (!told || customer))) return;
+      this.told.set(organizationId, true);
+      await this.notices.endedUnpaid(organizationId, told ?? row.refundAskedAt, offerOf(plan.planId));
+    } finally {
+      this.settling.delete(organizationId);
+    }
+  }
+
+  // Asks support to refund these in full, once for each, unless that is done.
+  private async askBack(organizationId: string, askedAt: Date, invoices: Invoice[]) {
+    if (!invoices.length) return;
+    const known = [...(await this.repository.askedBack(organizationId, askedAt)), ...(await this.repository.refundedInvoices(organizationId))];
+    for (const invoice of invoices.filter((i) => !known.includes(i.stripe_id))) {
+      await this.plans.noteReview(AUTUMN_PROVIDER, {
+        ...entryOf(organizationId, invoice), kind: 'refund-asked', reason: 'within-14-days', advice: 'refund-in-full',
+        reference: `asked_${organizationId}_${+askedAt}_${invoice.stripe_id}`,
+      });
+    }
+  }
+
+  // Voids what is unpaid. Returns the invoices that aren't void after that, as
+  // they are now: paid a moment ago, or Autumn couldn't say. Never throws.
+  private async voidUnpaid(organizationId: string, { invoices }: Pick<AutumnBillingCustomer, 'invoices'>, plan: AutumnPlanState) {
+    const left: Invoice[] = [];
+    for (const invoice of unpaid(invoices, plan)) {
+      await (invoice.id ? autumn.voidInvoice(invoice.id) : Promise.reject(new AutumnUnavailable())).catch(() => left.push(invoice));
+    }
+    if (!left.length) return left;
+    const now = await autumn.billingCustomer(organizationId).catch(() => null);
+    const still = left.map((l) => now?.invoices.find((i: Invoice) => i.stripe_id === l.stripe_id) ?? l).filter((i) => i.status !== 'void');
+    if (still.length) this.logger.warn(`Autumn customers: ${still.length} unpaid invoice(s) of ${organizationId} couldn't be voided; a person should check.`);
+    return still;
   }
 }
