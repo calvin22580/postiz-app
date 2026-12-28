@@ -38,7 +38,7 @@ import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
 import { isMonthResponse, type Month, MONTH_POLL_MS, type MonthChannels, type MonthIdea, monthKey, type MonthPost, type MonthResponse, useMonth } from '@gitroom/frontend/ours/month/month.hooks';
-import { doubtsOf, IdeaCard, ideaAnchor, isOffCalendar, MonthThumb, TurnedDownIdea, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
+import { doubtsOf, IdeaCard, ideaAnchor, isOffCalendar, MonthThumb, offLabel, TurnedDownIdea, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
 import { NewsPanel } from '@gitroom/frontend/ours/month/month.news';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -342,7 +342,7 @@ const MonthPosts: FC<{
           {offCalendar.length > 0 && (
             <>
               {waiting.length ? ' · ' : ' '}
-              <a href={`#${ideaAnchor(offCalendar[0])}`} className="underline">{offCalendar.length} off your calendar</a>
+              <a href={`#${ideaAnchor(offCalendar[0])}`} className="underline">{offCalendar.length} {offLabel(offCalendar.flatMap((idea) => idea.posts.filter(isOffCalendar)))}</a>
             </>
           )}
         </span>
@@ -455,11 +455,6 @@ export const MonthPage: FC = () => {
   // it is, with whatever they are typing.
   const writingNext = !!data?.others.some((other) => other.writing);
   const readAgain = month?.status === 'READY' && (writingNext || month.news[0]?.status === 'WRITING');
-  useEffect(() => {
-    if (!readAgain) return;
-    const timer = setInterval(() => void loadLatest().catch(() => undefined), MONTH_POLL_MS);
-    return () => clearInterval(timer);
-  }, [readAgain, loadLatest]);
   const availability = useCaptionChannels(!profileSwitched && !error && month?.status === 'READY');
   const channelSwitched = availability.error instanceof BusinessSwitchedError;
   const switched = profileSwitched || error instanceof BusinessSwitchedError || channelSwitched;
@@ -483,6 +478,13 @@ export const MonthPage: FC = () => {
   }, [mutateAll, loadLatest]);
   const canReload = !switched && (isValidating || !error);
   const batch = useBatch(org, switched ? undefined : month?.id, isValidating, canReload ? reload : undefined, loaded, nextRead);
+  // not while the month is being approved: posts leaving the list would stop it
+  const polls = readAgain && !batch.busy;
+  useEffect(() => {
+    if (!polls) return;
+    const timer = setInterval(() => void loadLatest().catch(() => undefined), MONTH_POLL_MS);
+    return () => clearInterval(timer);
+  }, [polls, loadLatest]);
 
   const [barHeight, setBarHeight] = useState(0);
   // the month is written with the photos that are there when it starts

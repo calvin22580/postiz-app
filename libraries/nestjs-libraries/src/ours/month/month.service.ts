@@ -158,11 +158,11 @@ const isAbout = (clash: MonthClash, told: StoredMonth, month: StoredMonth, post:
 // Whether news still makes a post wrong. The owner deals with a waiting one by
 // changing or approving it, with one we took off the calendar by putting it
 // back, and with one we couldn't take off by changing it there.
-const isStillWrong = ({ off, goesOut, gone }: MonthClash, { at, checkedAt }: MonthNews, post: ShownPost) => {
+const isStillWrong = ({ off, goesOut, words, gone }: MonthClash, { at, checkedAt }: MonthNews, post: ShownPost) => {
   if (gone) return false;
   if (post.status !== 'APPROVED') return !post.editedAt || post.editedAt < new Date(checkedAt || at);
   if (post.calendar?.state === 'DRAFT' && !post.calendar.deleted) return off !== undefined;
-  return off === false && stillToCome(post) && !post.calendar?.edited && (!goesOut || goesOut === goesOutAt(post).toISOString());
+  return off === false && stillToCome(post) && wordsOf(post) === (words ?? post.text) && (!goesOut || goesOut === goesOutAt(post).toISOString());
 };
 const madeWrong = (months: StoredMonth[], month: StoredMonth, post: ShownPost) =>
   months.flatMap((told) =>
@@ -553,7 +553,8 @@ export class MonthService {
       if (is.post.status !== 'APPROVED') return [{ ...is, clash }];
       const goesOut = goesOutAt(is.post).toISOString();
       const kept = wordsOf(is.post) !== wordsOf(was.post) || goesOut !== goesOutAt(was.post).toISOString();
-      return [{ ...is, clash: kept ? { ...clash, kept } : { ...clash, off: false, goesOut } }];
+      const words = is.post.calendar?.edited ? { words: wordsOf(is.post) } : {};
+      return [{ ...is, clash: kept ? { ...clash, kept } : { ...clash, off: false, goesOut, ...words } }];
     });
   }
 

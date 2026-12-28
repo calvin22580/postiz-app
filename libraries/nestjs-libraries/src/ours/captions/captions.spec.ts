@@ -3105,11 +3105,19 @@ describe('CaptionRepository keeps the version the owner saw', () => {
   };
 
   it('puts a claimed post back with its updatedAt', async () => {
-    const { repository, updateMany } = setup();
+    const { repository, updateMany } = setup([1, 0, 1]);
     await repository.releaseApproval('org-1', 'd1', SAW);
+    expect(updateMany).toHaveBeenCalledTimes(1);
     expect(updateMany).toHaveBeenCalledWith({
-      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null },
+      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null, updatedAt: SAW },
       data: { status: 'PENDING_APPROVAL', integrationId: null, approvedAt: null, updatedAt: SAW },
+    });
+    // a month's news made it wrong meanwhile: that version is a new one, so
+    // the yes to the old one no longer counts
+    await repository.releaseApproval('org-1', 'd1', SAW);
+    expect(updateMany).toHaveBeenLastCalledWith({
+      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null },
+      data: { status: 'PENDING_APPROVAL', integrationId: null, approvedAt: null },
     });
   });
 
