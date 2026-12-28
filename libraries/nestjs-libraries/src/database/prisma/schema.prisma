@@ -2221,7 +2221,8 @@ model OursUsageCounter {
   id             String   @id @default(uuid())
   organizationId String
   // the allowance period: "trial", or the first day of a billing month
-  // (YYYY-MM-DD; rows before 21/11/2026 used the calendar month, YYYY-MM)
+  // (YYYY-MM-DD). The calendar month (YYYY-MM) for posts a platform charges us
+  // for (publishing/charged.posts.ts), and in rows before 21/11/2026
   period         String
   metric         String
   used           Int      @default(0)

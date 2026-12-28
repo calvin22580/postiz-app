@@ -8,7 +8,7 @@ import { TopTitle } from '@gitroom/frontend/components/launches/helpers/top.titl
 import { array, boolean, object, string } from 'yup';
 import { FormProvider, useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
-import { CopilotTextarea } from '@copilotkit/react-textarea';
+import { CopilotTextarea } from '@gitroom/frontend/ours/ai/copilot'; // OURS (2026-12-27): the chat assistant's code is fetched only with OPENAI_API_KEY
 import { Select } from '@gitroom/react/form/select';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';

@@ -11,7 +11,7 @@
 import { ApplicationFailure } from '@temporalio/activity';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { currentSend } from './post.send';
-import { LostAnswer, neverSent, PlatformBusy } from './send.errors';
+import { LostAnswer, neverSent, NotAllowed, PlatformBusy } from './send.errors';
 import { sendOutcome } from './send.outcome';
 
 export interface SendRules {
@@ -29,6 +29,12 @@ export interface SendRules {
   unsure?(body: string): boolean;
   // The answer that proves it was published. Any JSON, unless said otherwise.
   confirms?(response: Response): boolean;
+  // The platform charges us for each one, so a workspace has this many a month
+  // (charged.posts.ts).
+  monthly?: number;
+  // Why these words can't be sent, if they can't, and where they are in the request.
+  refuses?(text: string): string | undefined;
+  wording?(options: RequestInit): string;
   // What else to tell the owner when the answer to this request was lost.
   hint?(options: RequestInit): string;
 }
@@ -69,6 +75,8 @@ export function sendingFetch(sender: Sender): typeof fetch {
   if (!send || !rules) return fetch;
   return async (input, init = {}) => {
     const publishing = rules.publishes(String(input), init);
+    const reason = publishing && rules.wording && rules.refuses?.(rules.wording(init));
+    if (reason) throw new NotAllowed(sender.identifier, reason);
     for (let attempt = 1; ; attempt++) {
       if (attempt > 1) await timer(PAUSE);
       if (publishing) await send.claim();

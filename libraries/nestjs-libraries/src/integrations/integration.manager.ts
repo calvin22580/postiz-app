@@ -49,9 +49,11 @@ import { OursWordpressProvider } from '@gitroom/nestjs-libraries/ours/wordpress/
 import { OursDevToProvider } from '@gitroom/nestjs-libraries/ours/devto/dev.to.provider'; // OURS (2026-12-21): DEV connect form says where to get the key
 import { OursFacebookProvider } from '@gitroom/nestjs-libraries/ours/facebook/facebook.provider'; // OURS (2026-12-27): Facebook with views, comments and shares per post
 import { OursListmonkProvider } from '@gitroom/nestjs-libraries/ours/listmonk/listmonk.provider'; // OURS (2026-12-21): Listmonk connects with a limited API user
+import { OursTelegramProvider } from '@gitroom/nestjs-libraries/ours/telegram/telegram.provider'; // OURS (2026-12-26): Telegram connect for a bot that customers share
+import { OursXProvider } from '@gitroom/nestjs-libraries/ours/x/x.provider'; // OURS (2026-12-26): X with a monthly number of posts and no links
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
-  new XProvider(),
+  new OursXProvider(), // OURS (2026-12-26): was new XProvider(); X charges us for each post, so a workspace has a number a month and none with a link
   new LinkedinProvider(),
   new OursLinkedinPageProvider(), // OURS (2026-11-19): was new LinkedinPageProvider(); our app has only the Community Management API, so no openid/profile scopes
   new RedditProvider(),
@@ -73,7 +75,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new OursBlueskyProvider(), // OURS (2026-12-09): was new BlueskyProvider(); connect form asks for an app password, not the main password
   new LemmyProvider(),
   new FarcasterProvider(),
-  new TelegramProvider(),
+  new OursTelegramProvider(), // OURS (2026-12-26): was new TelegramProvider(); our own connect step for a bot that customers share
   new NostrProvider(),
   new VkProvider(),
   new MediumProvider(),
