@@ -38,11 +38,12 @@ const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ questi
   };
 
   return (
+    // a page with a bar of its own along the bottom says how tall it is: the question sits above it
     <section
       aria-labelledby="first-week-question"
       data-testid="first-week-question"
       className={clsx(
-        'fixed bottom-[76px] end-[20px] z-[100] flex max-h-[calc(100dvh-96px)] w-[360px] max-w-[calc(100vw-24px)] flex-col gap-[14px] overflow-y-auto rounded-[18px] border border-newBorder bg-newBgColorInner p-[20px] text-newTextColor shadow-menu mobile:bottom-[68px] mobile:end-[12px]',
+        'fixed bottom-[max(76px,var(--ours-bottom-bar,0px))] end-[20px] z-[100] flex max-h-[calc(100dvh-max(76px,var(--ours-bottom-bar,0px))-20px)] w-[360px] max-w-[calc(100vw-24px)] flex-col gap-[14px] overflow-y-auto rounded-[18px] border border-newBorder bg-newBgColorInner p-[20px] text-newTextColor shadow-menu mobile:bottom-[max(68px,var(--ours-bottom-bar,0px))] mobile:end-[12px]',
         !open && 'mobile:w-auto mobile:py-[8px] mobile:pe-[8px] mobile:ps-[14px]'
       )}
     >
