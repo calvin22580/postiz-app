@@ -9,7 +9,7 @@ import clsx from 'clsx';
 import { usePathname } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import {
-  clickInAddress, keepClick, parseChoice, savedChoice, savedClick, saveChoice, subscribeChoice, toAsk, toChange,
+  clickInAddress, keepClick, parseChoice, savedChoice, savedClick, saveChoice, subscribeChoice, mustAsk, toChange,
   withdrawalTold, type Purpose,
 } from '@gitroom/helpers/ours/cookie.choice';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
@@ -68,17 +68,20 @@ export const CookieSettings: FC<{ className?: string }> = ({ className }) => {
   );
 };
 
-const button = clsx(
-  'min-h-[44px] rounded-[10px] border-[2px] border-newBorder px-[18px] text-[14px] font-[600] hover:bg-newBgLineColor',
-  focusRing
-);
+const button = clsx('min-h-[46px] rounded-[10px] px-[14px] text-[15px] font-[600]', focusRing);
+const filled = clsx(button, 'bg-btnPrimary text-white');
+
+// Over everything, with the page behind it out of reach, until they answer.
+const open = (dialog: HTMLDialogElement | null) => {
+  if (dialog && !dialog.open) dialog.showModal();
+};
 
 export const CookieChoice: FC<{ posthogKey: string; adverts: boolean }> = ({ posthogKey, adverts }) => {
   const fetch = useFetch();
   const pathname = usePathname();
   const { owner, settingsOpen } = useVisitor();
   const choice = parseChoice(useSyncExternalStore(subscribeChoice, savedChoice, () => ''));
-  const [ticked, setTicked] = useState<Purpose[] | null>(null);
+  const [changed, setChanged] = useState<Purpose[] | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   useEffect(() => update({ on: { analytics: !!posthogKey, adverts } }), [posthogKey, adverts]);
@@ -106,82 +109,88 @@ export const CookieChoice: FC<{ posthogKey: string; adverts: boolean }> = ({ pos
   }, [tell, fetch]);
 
   const on = { analytics: !!posthogKey, adverts };
-  const shown = settingsOpen ? toChange(on) : toAsk(choice, on, click);
+  const shown = toChange(on);
   const answer = (yes: Purpose[]) => {
     if (!yes.includes('analytics')) stopAnalytics();
     saveChoice(Object.fromEntries(shown.map((purpose) => [purpose, yes.includes(purpose) ? 'yes' : 'no'])));
-    setTicked(null);
+    setChanged(null);
     update({ settingsOpen: false });
   };
 
-  if (!here || !shown.length) return null;
-  const choosing = ticked ?? (settingsOpen ? shown.filter((purpose) => choice[purpose] === 'yes') : null);
+  if (!here || !(settingsOpen ? shown.length : mustAsk(choice, on))) return null;
+  const ticked = changed ?? shown.filter((purpose) => choice[purpose] === 'yes');
   return (
     // ph-no-capture: PostHog never records clicks on the question itself
-    <section
+    <dialog
+      ref={open}
+      // Escape, or Back on Android, isn't an answer
+      onCancel={(event) => event.preventDefault()}
+      onClose={(event) => open(event.currentTarget)}
       aria-labelledby="ours-cookies-title"
       data-testid="cookie-choice"
-      className={clsx(
-        'ph-no-capture fixed bottom-[20px] z-[250] flex max-h-[calc(100dvh-40px)] w-[400px] max-w-[calc(100vw-24px)] flex-col gap-[12px] overflow-y-auto rounded-[18px] border border-newBorder bg-newBgColorInner p-[20px] text-start text-[14px] leading-[1.5] text-newTextColor shadow-menu mobile:bottom-[12px] mobile:end-[12px] mobile:start-[12px] mobile:w-auto mobile:p-[16px]',
-        // clear of the sign-up form, which is on the other side
-        owner ? 'start-[20px]' : 'end-[20px]'
-      )}
+      className="ph-no-capture m-auto max-h-[calc(100dvh-40px)] w-[480px] max-w-[calc(100vw-24px)] overflow-y-auto rounded-[18px] border border-newBorder bg-newBgColorInner p-[24px] text-start text-[14px] leading-[1.5] text-newTextColor shadow-menu backdrop:bg-black/55 mobile:mb-[12px] mobile:p-[16px]"
     >
-      <h2 id="ours-cookies-title" className="text-[16px] font-[600]">
-        {settingsOpen ? words.settings : words.title}
-      </h2>
-      {shown.map((purpose) => (
-        <p key={purpose}>{words.intro[purpose]}</p>
-      ))}
-      {choosing && (
-        <div className="flex flex-col">
-          {shown.map((purpose) => (
-            <label key={purpose} className="flex min-h-[44px] cursor-pointer items-center gap-[10px]">
-              <input
-                type="checkbox"
-                className="h-[20px] w-[20px] shrink-0 accent-btnPrimary"
-                checked={choosing.includes(purpose)}
-                onChange={({ target }) =>
-                  setTicked(target.checked ? [...choosing, purpose] : choosing.filter((other) => other !== purpose))
-                }
-              />
-              {words.options[purpose]}
-            </label>
-          ))}
-        </div>
-      )}
-      <p className="text-[13px] text-textItemBlur">
-        {words.change}{' '}
-        <a
-          href={`${legalPaths.privacy}#cookies`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={clsx('text-newTextColor underline underline-offset-2', focusRing)}
-        >
-          {words.privacy}
-        </a>
-      </p>
-      <div className="flex flex-wrap items-center gap-[10px]">
-        {choosing ? (
-          <button type="button" className={button} onClick={() => answer(choosing)}>
+      <div className="flex flex-col gap-[14px]">
+        <h2 id="ours-cookies-title" tabIndex={-1} className="text-[18px] font-[600] outline-none">
+          {settingsOpen ? words.settings : words.title}
+        </h2>
+        {settingsOpen ? (
+          <div>
+            {shown.map((purpose) => (
+              <label key={purpose} className="flex min-h-[44px] cursor-pointer items-center gap-[12px]">
+                <input
+                  type="checkbox"
+                  className="h-[20px] w-[20px] shrink-0 accent-btnPrimary"
+                  checked={ticked.includes(purpose)}
+                  onChange={({ target }) =>
+                    setChanged(target.checked ? [...ticked, purpose] : ticked.filter((other) => other !== purpose))
+                  }
+                />
+                {words.options[purpose]}
+              </label>
+            ))}
+          </div>
+        ) : (
+          <>
+            <p>{words.intro}</p>
+            <ul className="flex list-disc flex-col gap-[8px] ps-[20px]">
+              <li>
+                <strong className="font-[600]">{words.necessary.name}:</strong> {words.necessary.about}
+              </li>
+              <li>
+                <strong className="font-[600]">{words.optional.name}:</strong>{' '}
+                {shown.map((purpose) => words.optional.about[purpose]).join(' ')}
+              </li>
+            </ul>
+          </>
+        )}
+        <p className="text-[13px] text-textItemBlur">
+          {!settingsOpen && words.change}{' '}
+          <a
+            href={`${legalPaths.privacy}#cookies`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={clsx('text-newTextColor underline underline-offset-2', focusRing)}
+          >
+            {words.privacy}
+          </a>
+        </p>
+        {settingsOpen ? (
+          <button type="button" className={filled} onClick={() => answer(ticked)}>
             {words.save}
           </button>
         ) : (
-          <>
-            <button type="button" className={button} onClick={() => answer(shown)}>
-              {words.allow}
-            </button>
-            <button type="button" className={button} onClick={() => answer([])}>
+          // side by side and the same size; only the colour differs
+          <div className="grid grid-cols-2 gap-[10px]">
+            <button type="button" className={clsx(button, 'border border-textItemBlur')} onClick={() => answer([])}>
               {words.refuse}
             </button>
-            {shown.length > 1 && (
-              <button type="button" className={button} onClick={() => setTicked([])}>
-                {words.choose}
-              </button>
-            )}
-          </>
+            <button type="button" className={filled} onClick={() => answer(shown)}>
+              {words.accept}
+            </button>
+          </div>
         )}
       </div>
-    </section>
+    </dialog>
   );
 };

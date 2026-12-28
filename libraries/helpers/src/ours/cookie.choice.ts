@@ -100,9 +100,5 @@ export const forgetClick = () => {
 // given in another browser can be taken back in this one.
 export const toChange = (on: Record<Purpose, boolean>) => (['analytics', 'adverts'] as const).filter((purpose) => on[purpose]);
 
-// Which questions to ask: only for what is switched on, and about adverts only
-// someone who came from one.
-export const toAsk = (choice: Choice, on: Record<Purpose, boolean>, click: string): Purpose[] => [
-  ...(on.analytics && !choice.analytics ? (['analytics'] as const) : []),
-  ...(on.adverts && click && !choice.adverts ? (['adverts'] as const) : []),
-];
+// The pop-up asks about everything that is on, until each has an answer.
+export const mustAsk = (choice: Choice, on: Record<Purpose, boolean>) => toChange(on).some((purpose) => !choice[purpose]);

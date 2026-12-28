@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLICK_MAX, clickInAddress, forgetClick, keepClick, parseChoice, readChoice, savedClick, saveChoice, siteOf,
-  subscribeChoice, toAsk, toChange, withdrawalTold,
+  subscribeChoice, mustAsk, toChange, withdrawalTold,
 } from './cookie.choice';
 
 beforeEach(() => {
@@ -107,11 +107,11 @@ it('lets them change everything that is on, and nothing else', () => {
   expect(toChange({ analytics: false, adverts: true })).toEqual(['adverts']);
 });
 
-it('asks only about what is on, and about adverts only someone who came from one', () => {
-  const none = { analytics: null, adverts: null };
-  expect(toAsk(none, { analytics: true, adverts: true }, 'click')).toEqual(['analytics', 'adverts']);
-  expect(toAsk(none, { analytics: true, adverts: true }, '')).toEqual(['analytics']);
-  expect(toAsk(none, { analytics: false, adverts: false }, 'click')).toEqual([]);
-  expect(toAsk({ analytics: 'no', adverts: null }, { analytics: true, adverts: true }, 'click')).toEqual(['adverts']);
-  expect(toAsk({ analytics: 'yes', adverts: 'withdrawn' }, { analytics: true, adverts: true }, 'click')).toEqual([]);
+it('asks until everything that is on has an answer', () => {
+  const both = { analytics: true, adverts: true };
+  expect(mustAsk({ analytics: null, adverts: null }, both)).toBe(true);
+  expect(mustAsk({ analytics: 'no', adverts: null }, both)).toBe(true);
+  expect(mustAsk({ analytics: 'no', adverts: null }, { analytics: true, adverts: false })).toBe(false);
+  expect(mustAsk({ analytics: 'yes', adverts: 'withdrawn' }, both)).toBe(false);
+  expect(mustAsk({ analytics: null, adverts: null }, { analytics: false, adverts: false })).toBe(false);
 });

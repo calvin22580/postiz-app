@@ -4,17 +4,16 @@
 // to the pages only while something in it is switched on. The question, its
 // answer and what PostHog may see are the app's own, imported from there.
 import {
-  CLICK_PARAM, clickInAddress, keepClick, readChoice, saveChoice, subscribeChoice, toAsk, toChange,
+  clickInAddress, keepClick, mustAsk, readChoice, saveChoice, subscribeChoice, toChange,
   type Purpose,
 } from '@gitroom/helpers/ours/cookie.choice';
 import { choiceWords as words } from '@gitroom/frontend/ours/analytics/choice.words';
 import { startAnalytics, stopAnalytics } from '@gitroom/frontend/ours/analytics/posthog';
 
-// Filled in by build-pages.mjs: PostHog's project key ('' for off), whether
-// adverts are measured, and where each /go address leads.
+// Filled in by build-pages.mjs: PostHog's project key ('' for off), and whether
+// adverts are measured.
 declare const POSTHOG_KEY: string;
 declare const ADVERTS: boolean;
-declare const GO: Record<string, string>;
 
 const SETTINGS = '#cookie-settings';
 const FORGET = 'https://app.kanosena.com/api/ours/ad-results/forget';
@@ -23,18 +22,25 @@ const on = { analytics: !!POSTHOG_KEY, adverts: ADVERTS };
 
 const style = document.createElement('style');
 style.textContent = `
-.cookies{position:fixed;left:20px;bottom:20px;z-index:6;display:grid;gap:12px;width:400px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 40px);overflow-y:auto;padding:20px;border-radius:18px;background:#fff;color:var(--k-ink);font-size:15px;line-height:1.5;box-shadow:0 0 0 1px rgba(18,18,18,.1),0 12px 30px -10px rgba(0,0,0,.6)}
-.cookies h2{font-size:18px;line-height:1.35;letter-spacing:-.01em}
+.cookies{width:480px;max-width:calc(100vw - 24px);max-height:calc(100dvh - 40px);margin:auto;padding:24px;border:0;border-radius:20px;background:#fff;color:var(--k-ink);--muted:#5B5868;font-size:15px;line-height:1.5;overscroll-behavior:contain;box-shadow:0 40px 90px -30px rgba(18,18,18,.6)}
+.cookies::backdrop{background:rgba(18,18,18,.55)}
+.cookies>*+*{margin-top:14px}
+.cookies h2{font-size:20px;line-height:1.35;letter-spacing:-.01em;outline:0}
 .cookies .cap{font-size:14px}
-.cookies label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.cookies ul{display:grid;gap:8px;padding-left:20px;list-style:disc}
+.cookies b{font-weight:600}
+.cookies label{display:flex;align-items:center;gap:12px;min-height:44px;cursor:pointer}
+.cookies label+label{margin-top:0}
 .cookies input{width:20px;height:20px;flex:none;accent-color:var(--k-violet)}
-.cookies div{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
-.cookies button{min-height:44px;padding:0 18px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--edge);font-weight:600}
+.cookies div{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px}
+.cookies button{min-height:46px;padding:0 14px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--muted);font-weight:600}
 .cookies button:hover{box-shadow:inset 0 0 0 1px var(--k-ink)}
+.cookies button:last-child{background:var(--k-violet);color:#fff;box-shadow:none}
+.cookies button:last-child:hover{background:var(--k-violet-deep)}
 .cookies a{color:var(--k-ink)}
 footer .cookie-settings{text-align:left}
 footer .cookie-settings:hover{text-decoration:underline;text-underline-offset:4px}
-@media (max-width:640px){.cookies{left:12px;right:12px;bottom:12px;width:auto;padding:16px}}
+@media (max-width:640px){.cookies{margin-bottom:12px;padding:16px}}
 @media (forced-colors:active){.cookies,.cookies button{border:1px solid}}
 @media print{.cookies{display:none}}`;
 
@@ -45,13 +51,14 @@ const make = <Tag extends keyof HTMLElementTagNameMap>(tag: Tag, text = '', clas
   return element;
 };
 
-let box: HTMLElement | null = null;
+let box: HTMLDialogElement | null = null;
 let settings = false;
 
 const close = () => {
-  box?.remove();
+  const old = box;
   box = null;
   settings = false;
+  old?.remove();
 };
 
 const answer = (shown: Purpose[], yes: Purpose[]) => {
@@ -66,25 +73,40 @@ const answer = (shown: Purpose[], yes: Purpose[]) => {
   keepClick(click);
 };
 
-const draw = (shown: Purpose[], ticked: Purpose[] | null) => {
-  const next = make('section', '', 'cookies ph-no-capture');
+// Over everything, with the page behind it out of reach, until they answer.
+const draw = () => {
+  const choice = readChoice();
+  const shown = toChange(on);
+  const next = make('dialog', '', 'cookies ph-no-capture');
   next.setAttribute('aria-labelledby', 'cookies-title');
+  // Escape, or Back on Android, isn't an answer
+  next.oncancel = (event) => event.preventDefault();
+  next.onclose = () => box === next && next.showModal();
   const title = make('h2', settings ? words.settings : words.title);
   title.id = 'cookies-title';
-  title.tabIndex = -1;
-  next.append(title, ...shown.map((purpose) => make('p', words.intro[purpose])));
+  title.tabIndex = -1; // where a keyboard or screen reader starts
+  next.append(title);
 
   const boxes = new Map<Purpose, HTMLInputElement>();
-  if (ticked) {
+  if (settings) {
     for (const purpose of shown) {
       const label = make('label');
       const input = make('input');
       input.type = 'checkbox';
-      input.checked = ticked.includes(purpose);
+      input.checked = choice[purpose] === 'yes';
       boxes.set(purpose, input);
       label.append(input, words.options[purpose]);
       next.append(label);
     }
+  } else {
+    const list = make('ul');
+    const optional = shown.map((purpose) => words.optional.about[purpose]).join(' ');
+    for (const { name, about } of [words.necessary, { ...words.optional, about: optional }]) {
+      const item = make('li');
+      item.append(make('b', name + ':'), ' ' + about);
+      list.append(item);
+    }
+    next.append(make('p', words.intro), list);
   }
 
   const row = make('div');
@@ -94,30 +116,29 @@ const draw = (shown: Purpose[], ticked: Purpose[] | null) => {
     button.onclick = act;
     row.append(button);
   };
-  if (ticked) {
+  if (settings) {
     press(words.save, () => answer(shown, shown.filter((purpose) => boxes.get(purpose)!.checked)));
   } else {
-    press(words.allow, () => answer(shown, shown));
+    // side by side and the same size; only the colour differs
     press(words.refuse, () => answer(shown, []));
-    if (shown.length > 1) press(words.choose, () => { draw(shown, []); box!.querySelector('input')!.focus(); });
+    press(words.accept, () => answer(shown, shown));
   }
   const privacy = make('a', words.privacy);
   privacy.href = '/privacy/#cookies';
-  const change = make('p', words.change + ' ', 'cap');
+  const change = make('p', settings ? '' : words.change + ' ', 'cap');
   change.append(privacy);
   next.append(change, row);
 
-  if (box) box.replaceWith(next);
-  else document.body.append(next);
+  const old = box;
   box = next;
+  old?.remove();
+  document.body.append(next);
+  next.showModal();
 };
 
 const openSettings = () => {
-  const choice = readChoice();
-  const shown = toChange(on);
   settings = true;
-  draw(shown, shown.filter((purpose) => choice[purpose] === 'yes'));
-  box!.querySelector('h2')!.focus();
+  draw();
 };
 
 // Whatever they said, here or in the app, takes effect at once.
@@ -126,9 +147,8 @@ const follow = () => {
   if (on.analytics && choice.analytics === 'yes') startAnalytics(POSTHOG_KEY, null);
   else stopAnalytics();
   if (settings) return;
-  const asked = toAsk(choice, on, click);
-  if (!asked.length) close();
-  else if (!box) draw(asked, null);
+  if (!mustAsk(choice, on)) close();
+  else if (!box) draw();
 };
 
 document.head.append(style);
@@ -136,17 +156,6 @@ const link = make('button', words.settings, 'cookie-settings ph-no-capture');
 link.type = 'button';
 link.onclick = openSettings;
 document.querySelector('footer nav:last-of-type')?.append(link);
-
-// They went to sign up without answering. The app asks them there, so the
-// reference goes along in the address, and is still stored nowhere.
-document.addEventListener('click', (event) => {
-  const target = (event.target as Element | null)?.closest?.('a');
-  if (!target || !on.adverts || !click || readChoice().adverts) return;
-  const url = new URL(GO[new URL(target.href).pathname] ?? target.href);
-  if (url.pathname !== '/auth/trial') return;
-  url.searchParams.set(CLICK_PARAM, click);
-  target.href = url.href;
-}, true);
 
 // The adverts' pages promise that what someone pastes there stays on the page,
 // so PostHog doesn't even see what they press in that box.

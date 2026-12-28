@@ -1,7 +1,6 @@
 // OURS (2026-12-28): bundles visitors.ts, with PostHog in a file of its own
 // that is fetched only after a yes. Vite does it, as for the legal pages.
 import { build } from 'vite';
-import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,10 +9,7 @@ const ROOT = resolve(HERE, '../../..');
 
 export const VISITORS_SCRIPT = '<script type="module" src="/visitors/visitors.js"></script>';
 
-export async function buildVisitors({ out, posthogKey, adverts, publicDir }) {
-  // The short addresses beside our adverts, and where public/_redirects sends them.
-  const go = Object.fromEntries(readFileSync(join(publicDir, '_redirects'), 'utf8').split('\n')
-    .map((line) => line.split(' ')).filter(([from]) => from.endsWith('/go')));
+export async function buildVisitors({ out, posthogKey, adverts }) {
   await build({
     configFile: false, envDir: false, root: ROOT, logLevel: 'error', publicDir: false,
     resolve: {
@@ -23,7 +19,7 @@ export async function buildVisitors({ out, posthogKey, adverts, publicDir }) {
       ],
     },
     define: {
-      POSTHOG_KEY: JSON.stringify(posthogKey), ADVERTS: String(adverts), GO: JSON.stringify(go), 'process.env': '{}',
+      POSTHOG_KEY: JSON.stringify(posthogKey), ADVERTS: String(adverts), 'process.env': '{}',
     },
     build: {
       outDir: join(out, 'visitors'), emptyOutDir: true, modulePreload: false, target: 'es2020',

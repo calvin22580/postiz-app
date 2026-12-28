@@ -1198,7 +1198,7 @@ function template(file, path) {
 }
 
 rmSync(join(options.out, 'visitors'), { recursive: true, force: true });
-if (VISITORS) await buildVisitors({ out: options.out, posthogKey: options['posthog-key'], adverts: options['advert-results'], publicDir: PUBLIC });
+if (VISITORS) await buildVisitors({ out: options.out, posthogKey: options['posthog-key'], adverts: options['advert-results'] });
 write('index.html', template('home.html', '/'));
 write('examples.json', JSON.stringify(otherMonths(available)) + '\n');
 write('sample-week/index.html', template('sample-week.html', '/sample-week/'));

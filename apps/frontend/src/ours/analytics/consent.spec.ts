@@ -22,6 +22,9 @@ const KEY = 'phc_key';
 const show = (posthogKey = KEY, adverts = true) =>
   render(h('div', null, h(CookieChoice, { posthogKey, adverts }), h(CookieSettings), h(AnalyticsOwner)));
 const box = () => screen.queryByTestId('cookie-choice');
+// jsdom has no showModal; it is opened by hand, and must not be opened twice
+const showModal = vi.fn(function (this: HTMLDialogElement) { this.open = true; });
+HTMLDialogElement.prototype.showModal = showModal;
 const press = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); });
 const owner = { id: 'user-1', orgId: 'org-1', role: 'SUPERADMIN' };
 
@@ -36,8 +39,9 @@ afterEach(cleanup);
 
 it('asks before it records or keeps anything', () => {
   show();
-  expect(box()?.textContent).toContain('Can we use cookies?');
-  expect(box()?.textContent).toContain('OpenAI');
+  expect(box()?.textContent).toMatch(/Allow cookies on.*PostHog.*OpenAI/);
+  expect(screen.getAllByRole('button', { hidden: true }).map(({ textContent }) => textContent))
+    .toEqual(['Decline optional', 'Allow all', 'Cookie settings']);
   expect(screen.queryByRole('checkbox')).toBeNull();
   expect(mock.start).not.toHaveBeenCalled();
   expect(document.cookie).toBe('');
@@ -51,31 +55,42 @@ it('draws nothing while both are off', () => {
   expect(document.cookie).toBe('');
 });
 
-it('starts both after Allow', async () => {
+it('stays until they answer: Escape doesn’t close it, and a close opens it again', () => {
   show();
-  await press('Allow');
+  expect(showModal).toHaveBeenCalledTimes(1);
+  expect(fireEvent(box()!, new Event('cancel', { cancelable: true }))).toBe(false);
+  (box() as HTMLDialogElement).open = false;
+  fireEvent(box()!, new Event('close'));
+  expect(showModal).toHaveBeenCalledTimes(2);
+  expect(document.cookie).toBe('');
+});
+
+it('starts both after Allow all', async () => {
+  show();
+  await press('Allow all');
   expect(box()).toBeNull();
   expect(readChoice()).toEqual({ analytics: 'yes', adverts: 'yes' });
   expect(mock.start.mock.calls).toEqual([[KEY, null]]);
   expect(agreedClick()).toBe('click-1');
 });
 
-it('keeps only the answer after No thanks', async () => {
+it('keeps only the answer after Decline optional', async () => {
   show();
-  await press('No thanks');
+  await press('Decline optional');
   expect(box()).toBeNull();
   expect(document.cookie).toBe('ours_cookie_choice=1.nw');
   expect(mock.start).not.toHaveBeenCalled();
   expect(agreedClick()).toBeUndefined();
 });
 
-it('lets them allow one without the other, with nothing ticked beforehand', async () => {
+it('lets them allow one without the other in Cookie settings', async () => {
+  saveChoice({ analytics: 'no', adverts: 'no' });
   show();
-  await press('Choose');
+  await press('Cookie settings');
   const [analytics, adverts] = screen.getAllByRole<HTMLInputElement>('checkbox');
   expect([analytics.checked, adverts.checked]).toEqual([false, false]);
   fireEvent.click(adverts);
-  await press('Save my choice');
+  await press('Save my choices');
   expect(readChoice()).toEqual({ analytics: 'no', adverts: 'yes' });
   expect(mock.start).not.toHaveBeenCalled();
   expect(agreedClick()).toBe('click-1');
@@ -90,7 +105,7 @@ it('changes a yes to a no from Cookie settings, and stops at once', async () => 
   expect(analytics.checked).toBe(true);
   fireEvent.click(analytics);
   mock.stop.mockClear();
-  await press('Save my choice');
+  await press('Save my choices');
   expect(readChoice().analytics).toBe('no');
   expect(mock.stop).toHaveBeenCalled();
 });
@@ -103,7 +118,7 @@ it('lets an owner take back in this browser a yes they gave in another', async (
   show('');
   await press('Cookie settings');
   expect(screen.getAllByRole<HTMLInputElement>('checkbox').map(({ checked }) => checked)).toEqual([false]);
-  await press('Save my choice');
+  await press('Save my choices');
   expect(mock.fetch.mock.calls).toEqual([['/ours/ad-results/forget', { method: 'POST' }]]);
   expect(readChoice().adverts).toBe('no');
 });

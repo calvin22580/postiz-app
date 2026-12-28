@@ -343,9 +343,7 @@ with the price and the card.
 The trial buttons on the ChatGPT page go through `/start/chatgpt/go`, a plain
 redirect in `public/_redirects` that carries the page's label, so visits to it can
 be counted without a script or a cookie. Give another advert's page the same line
-there and its buttons use it. Once `LIVE_ADVERT_RESULTS` is on, someone from a
-ChatGPT advert who hasn't answered the cookie question goes straight to the app
-instead, so that count misses them.
+there and its buttons use it.
 
 The ChatGPT page opens on a box for one of the visitor's own posts
 (`public/start.js`). It takes one post at a time, as the app does: change that,

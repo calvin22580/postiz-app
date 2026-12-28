@@ -11,28 +11,19 @@ import { site } from './site';
 const mock = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn(), fetch: vi.fn() }));
 vi.mock('@gitroom/frontend/ours/analytics/posthog', () => ({ startAnalytics: mock.start, stopAnalytics: mock.stop }));
 
-const TRIAL = 'https://app.kanosena.com/auth/trial?from=ad-chatgpt-a';
 const open = async (address: string, { key = 'phc_key', adverts = true } = {}) => {
   vi.resetModules();
   window.history.replaceState({}, '', address);
-  document.body.innerHTML = `<a id="trial" href="${TRIAL}">Start</a><a id="go" href="/start/chatgpt/go">Go</a><a id="about" href="/about/">About</a><footer><nav></nav></footer>`;
+  document.body.innerHTML = `<footer><nav></nav></footer>`;
   vi.stubGlobal('POSTHOG_KEY', key);
   vi.stubGlobal('ADVERTS', adverts);
   vi.stubGlobal('fetch', mock.fetch);
-  vi.stubGlobal('GO', { '/start/chatgpt/go': TRIAL });
   await import('./visitors');
 };
+HTMLDialogElement.prototype.showModal = function () { this.open = true; };
 const box = () => document.querySelector('.cookies');
 const press = (text: string) =>
   Array.from(document.querySelectorAll('button')).find(({ textContent }) => textContent === text)!.click();
-// where a link leads once it has been pressed
-const follow = (id: string) => {
-  const link = document.getElementById(id) as HTMLAnchorElement;
-  link.addEventListener('click', (event) => event.preventDefault());
-  link.click();
-  return link.href;
-};
-
 beforeEach(() => {
   vi.clearAllMocks();
   mock.fetch.mockResolvedValue({ type: 'opaque' });
@@ -40,33 +31,40 @@ beforeEach(() => {
 });
 
 describe('the question', () => {
-  it('comes first, and mentions OpenAI only to someone from our ChatGPT advert', async () => {
-    await open('/');
-    expect(box()?.textContent).toContain('Can we use cookies?');
-    expect(box()?.textContent).not.toContain('OpenAI');
-    await open('/start/chatgpt/?oppref=click-1');
-    expect(box()?.textContent).toContain('OpenAI');
+  it('comes first, the same for everyone, over the page until it is answered', async () => {
+    const modal = vi.spyOn(HTMLDialogElement.prototype, 'showModal');
+    for (const address of ['/', '/start/chatgpt/?oppref=click-1']) {
+      await open(address);
+      expect(box()!.textContent).toMatch(/PostHog.*OpenAI/); // who gets what, before they answer
+      expect(Array.from(box()!.querySelectorAll('button'), ({ textContent }) => textContent)).toEqual(['Decline optional', 'Allow all']);
+    }
+    modal.mockClear();
+    const escape = new Event('cancel', { cancelable: true });
+    box()!.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    box()!.dispatchEvent(new Event('close'));
+    expect(modal).toHaveBeenCalledTimes(1);
     expect(mock.start).not.toHaveBeenCalled();
     expect(document.cookie).toBe('');
+    modal.mockRestore();
   });
 
-  it('starts PostHog and keeps the click only after Allow', async () => {
+  it('starts PostHog and keeps the click only after Allow all', async () => {
     await open('/start/chatgpt/?oppref=click-1');
-    press('Allow');
+    press('Allow all');
     expect(box()).toBeNull();
     expect(mock.start).toHaveBeenCalledWith('phc_key', null);
     expect(document.cookie).toBe('ours_cookie_choice=1.yy; ours_ad_click=click-1');
   });
 
-  it('keeps only the answer after No thanks, and doesn’t ask again', async () => {
+  it('keeps only the answer after Decline optional, and doesn’t ask again', async () => {
     await open('/start/chatgpt/?oppref=click-1');
-    press('No thanks');
+    press('Decline optional');
     expect(document.cookie).toBe('ours_cookie_choice=1.nw');
     expect(mock.fetch).not.toHaveBeenCalled();
     await open('/start/chatgpt/?oppref=click-2');
     expect(box()).toBeNull();
     expect(mock.start).not.toHaveBeenCalled();
-    expect(follow('trial')).toBe(TRIAL);
   });
 
   it('can be answered again from the footer, or from the privacy policy’s link', async () => {
@@ -77,7 +75,7 @@ describe('the question', () => {
     const [analytics] = Array.from(document.querySelectorAll('input'));
     expect(analytics.checked).toBe(true);
     analytics.click();
-    press('Save my choice');
+    press('Save my choices');
     expect(document.cookie).toBe('ours_cookie_choice=1.n-');
     expect(mock.stop).toHaveBeenCalled();
     await open('/#cookie-settings');
@@ -89,7 +87,7 @@ it('has our server forget too when they take back their yes to adverts, whatever
   document.cookie = 'ours_cookie_choice=1.-y; Path=/';
   await open('/#cookie-settings', { key: '' });
   document.querySelector('input')!.click();
-  press('Save my choice');
+  press('Save my choices');
   expect(document.cookie).toBe('ours_cookie_choice=1.-w');
   expect(mock.fetch.mock.calls).toEqual([
     ['https://app.kanosena.com/api/ours/ad-results/forget', { method: 'POST', mode: 'no-cors', credentials: 'include', keepalive: true }],
@@ -103,14 +101,6 @@ it('keeps the click once, not again when they come back to the page after signin
   document.cookie = 'ours_ad_click=; Max-Age=0; Path=/';
   window.dispatchEvent(new Event('focus'));
   expect(document.cookie).not.toContain('ours_ad_click');
-});
-
-it('takes an unanswered click along to sign-up in the address, and nowhere else', async () => {
-  await open('/start/chatgpt/?oppref=a%2Bb');
-  expect(follow('trial')).toBe(`${TRIAL}&oppref=a%2Bb`);
-  expect(follow('go')).toBe(`${TRIAL}&oppref=a%2Bb`);
-  expect(new URL(follow('about')).search).toBe('');
-  expect(document.cookie).toBe('');
 });
 
 it('leaves the box people paste into on an advert’s page out of PostHog', async () => {

@@ -9,7 +9,7 @@ UK rules (PECR, and the ICO's guidance on storage and access) ask for a yes befo
 
 ## The question
 
-One question for the website and the app, in the same words (`apps/frontend/src/ours/analytics/choice.words.ts`). Allow and No thanks look the same. Someone from a ChatGPT advert is asked about both and can choose one of them; everyone else is asked only about PostHog.
+One pop-up for the website and the app, in the same words (`apps/frontend/src/ours/analytics/choice.words.ts`). It covers the page until someone presses **Decline optional** or **Allow all**, which sit side by side and are the same size (the owner chose this on 28/12/2026, after Facebook's). Escape and clicking outside do nothing. The privacy policy it links to never asks, so it can be read first. It names PostHog and OpenAI, because a yes only counts from someone who knows who gets what. **Cookie settings** has one tick box for each. Only what is switched on is named.
 
 - The answer is one cookie, `ours_cookie_choice`, shared by kanosena.com and app.kanosena.com for 6 months. `libraries/helpers/src/ours/cookie.choice.ts` holds the rules. Change its `VERSION` when what we ask changes, so that everyone is asked again. Safari is known to shorten cookies that a page's script sets to 7 days, so people there may be asked again sooner, and an advert click may be lost sooner.
 - "Cookie settings" at the bottom of the website, the sign-in screens and the app changes it, and shows everything that is on, so that a yes given in another browser can be taken back in this one. `https://kanosena.com/#cookie-settings` opens it too, which is where the privacy policy links.
@@ -27,7 +27,7 @@ A no stops it at once and removes what it stored in that browser. What was alrea
 
 ## Advert results
 
-OpenAI adds a reference (`oppref`) to the address when someone clicks our advert. After a yes it is kept in the cookie `ours_ad_click` for 30 days, or until they sign up. The website passes it on in the link when they go to sign up without having answered, so the app can ask there. Nothing of OpenAI's runs in the browser: we don't install its script.
+OpenAI adds a reference (`oppref`) to the address when someone clicks our advert. After a yes it is kept in the cookie `ours_ad_click` for 30 days, or until they sign up. Nothing of OpenAI's runs in the browser: we don't install its script.
 
 The sign-up form sends the reference once, as `adClick`. The server (`libraries/nestjs-libraries/src/ours/ad-results`) keeps it in `ours_ad_click` and queues what happens in `ours_ad_result`, each at most once for an organisation:
 
@@ -46,7 +46,7 @@ If the owner says no, the server deletes the reference and everything still wait
 
 The owner approves the exact privacy lines first. If they change, ask again. Tests fail if a setting comes before its words.
 
-1. PostHog: the project is ours alone, in the **EU**, its data processing agreement is signed, and events are kept for 1 year, as the policy says. In its settings leave session replay, surveys and heatmaps off.
+1. PostHog: the project is ours alone, in the **EU**, its data processing agreement is signed, and events are kept for 1 year, as the policy says. In its settings leave session replay, surveys and heatmaps off. **Discard client IP data** can be on: PostHog still works out the country and town first.
 2. Adverts: OpenAI's conversion terms are accepted and the pixel has its events. Make a Conversions API key only when it is about to be stored.
 3. In one pull request:
    - `visitorAnalytics` and `advertResults` to `true` in `apps/frontend/src/ours/legal/legal.defaults.json`, with the new `lastUpdated`;
@@ -54,7 +54,7 @@ The owner approves the exact privacy lines first. If they change, ask again. Tes
    - `LIVE_POSTHOG_KEY` and `LIVE_ADVERT_RESULTS` in `ours/site/build-pages.mjs`, then `node ours/site/build-pages.mjs`.
 4. The first release with this adds two tables, so it needs a finished backup.
 5. Release the app, then kanosena.com. The website keeps an advert click that only the new app can use.
-6. With no post due, store the secret from `ours/deploy/cloudflare`: `pnpm exec wrangler secret put OURS_OPENAI_ADS_API_KEY`. The app restarts, which takes a few minutes. Until then the advert question isn't asked in the app and nothing is sent.
+6. With no post due, store the secret from `ours/deploy/cloudflare`: `pnpm exec wrangler secret put OURS_OPENAI_ADS_API_KEY`. The app restarts, which takes a few minutes. Until then the app doesn't ask about adverts and nothing is sent.
 
 For PostHog alone, leave out `advertResults`, the pixel, `LIVE_ADVERT_RESULTS` and step 6.
 
@@ -63,7 +63,7 @@ To switch either off, empty its settings and build the website again. Leave the 
 ## Checking it
 
 1. Open kanosena.com in a private window. Before answering there are no cookies and no requests to `eu.i.posthog.com`.
-2. Press **Allow**, open two pages and go to sign up. PostHog's **Activity** shows one visitor across both sites.
+2. Press **Allow all**, open two pages and go to sign up. PostHog's **Activity** shows one visitor across both sites.
 3. Before any advert runs, do one real sign-up through the advert's page with its click reference, start the trial, and see the events in OpenAI's Ads Manager. `data.type` for `registration_completed` and `checkout_started` comes from OpenAI's documentation and hasn't been tried against its service: send one of each with `validate_only: true` first.
 
 People who say no still count towards the label each account is saved with (`signup-source.md`), which needs no cookie.
