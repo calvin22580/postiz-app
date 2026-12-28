@@ -5,7 +5,7 @@
 // Never in the notice of the 14 days for a refund (refundNotice), which has to
 // be given apart from any other information (section 266).
 import { AutumnRepository, inTrialPeriod, PlanMoment } from './autumn.repository';
-import { countMore, countPosts, RunningLowRepository } from '../../running-low/running.low.repository';
+import { RunningLowRepository } from '../../running-low/running.low.repository';
 import { planDate, priceOf, refundEnds } from './agreement';
 import { Offer } from './offers';
 
@@ -18,7 +18,7 @@ export const refundPromise = (payment: Date, offer: Offer, currency: string) =>
 
 // Nothing for fewer than two out, or three in all: nobody would want to know.
 export const soFarLine = (sent: number, scheduled: number) =>
-  sent < 2 || sent + scheduled < 3 ? null : `So far, ${sent} of your posts have gone out${scheduled ? ` and ${scheduled} more ${scheduled === 1 ? 'is' : 'are'} scheduled` : ''}.`;
+  sent < 2 || sent + scheduled < 3 ? null : `So far, ${sent} posts have gone out on your channels${scheduled ? ` and ${scheduled} more ${scheduled === 1 ? 'is' : 'are'} scheduled` : ''}.`;
 
 // Nothing for a business with a repeating post: those are in neither count, so
 // the numbers would be too low without a word about it (ours/docs/running-low.md).
@@ -26,7 +26,7 @@ async function postsSoFar(posts: RunningLowRepository, organizationId: string) {
   const [sent, scheduled, repeating] = await Promise.all([
     posts.goneOut(organizationId), posts.scheduled(organizationId, new Date()), posts.repeats(organizationId),
   ]);
-  return repeating.length ? null : soFarLine(countPosts(sent), countMore(sent, scheduled));
+  return repeating.length ? null : soFarLine(sent.length, scheduled);
 }
 
 // Never throws and never takes long.

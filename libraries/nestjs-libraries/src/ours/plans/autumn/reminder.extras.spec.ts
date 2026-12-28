@@ -15,7 +15,7 @@ const start = new Date(+payment - 7 * day);
 const rows = (count: number, batch = 'out') =>
   Array.from({ length: count }, (_, i) => ({ batchId: `${batch}${i}`, group: `${batch}${i}`, publishDate: start, integrationId: 'fb', image: '[]' }));
 const refund = 'If your first payment is taken on 05/01/2027, you can cancel for any reason until the end of 19/01/2027 and we’ll refund your £29 in full.';
-const soFar = 'So far, 7 of your posts have gone out and 5 more are scheduled.';
+const soFar = 'So far, 7 posts have gone out on your channels and 5 more are scheduled.';
 
 const setup = (over: object = {}) => {
   const row = {
@@ -27,7 +27,7 @@ const setup = (over: object = {}) => {
     markReminded: vi.fn(), reversalHold: vi.fn().mockResolvedValue(null),
   };
   const mail = { inAppNotification: vi.fn(), sendEmail: vi.fn().mockResolvedValue({}), sendEmailSync: vi.fn().mockResolvedValue(true), hasProvider: () => true };
-  const posts = { goneOut: vi.fn().mockResolvedValue(rows(7)), scheduled: vi.fn().mockResolvedValue(rows(5, 'waiting')), repeats: vi.fn().mockResolvedValue([]) };
+  const posts = { goneOut: vi.fn().mockResolvedValue(rows(7)), scheduled: vi.fn().mockResolvedValue(5), repeats: vi.fn().mockResolvedValue([]) };
   const notices = new AutumnNotices(plans as never, mail as never, mail as never, posts as never);
   const remind = async () => {
     await notices.remind('org-1');
@@ -48,7 +48,7 @@ describe('what a payment reminder says last', () => {
 
   it('counts in plain words, and says nothing at none', () => {
     expect([[7, 5], [7, 0], [2, 1], [2, 0], [1, 5], [0, 5], [0, 0]].map(([sent, scheduled]) => soFarLine(sent, scheduled))).toEqual([
-      soFar, 'So far, 7 of your posts have gone out.', 'So far, 2 of your posts have gone out and 1 more is scheduled.',
+      soFar, 'So far, 7 posts have gone out on your channels.', 'So far, 2 posts have gone out on your channels and 1 more is scheduled.',
       null, null, null, null]);
   });
 
