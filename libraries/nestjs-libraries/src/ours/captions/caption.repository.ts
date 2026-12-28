@@ -1,7 +1,6 @@
 // OURS: weeks of captions and the drafts in them. Every query is scoped by
 // organizationId (our tables have no Prisma relation to upstream models).
 import { Injectable } from '@nestjs/common';
-import dayjs from 'dayjs';
 import {
   OursCaptionStatus,
   OursCaptionWeekStatus,
@@ -347,8 +346,7 @@ export class CaptionRepository {
     });
   }
 
-  // Posts approved before then that have no calendar post. Not ones whose time
-  // is long past: nothing can be done about those.
+  // Posts approved before then that have no calendar post.
   cutOffApprovals(approvedBefore: Date, orgId?: string) {
     return this._draft.model.oursCaptionDraft.findMany({
       where: {
@@ -356,7 +354,6 @@ export class CaptionRepository {
         status: OursCaptionStatus.APPROVED,
         postId: null,
         approvedAt: { lt: approvedBefore },
-        scheduledFor: { gt: dayjs().subtract(1, 'day').toDate() },
       },
       select: { id: true, organizationId: true, integrationId: true, approvedAt: true, scheduledFor: true, text: true, updatedAt: true },
     });
