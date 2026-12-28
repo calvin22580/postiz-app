@@ -126,9 +126,10 @@ const EMAIL_TIMEOUT_MS = 10_000;
 // month. They are also how an earlier one is found in the bell.
 const PLAN_STARTED = 'Your paid plan has started, so';
 const inYourMonth = (monthStart: string) => `in your month from ${dayjs(monthStart).format('DD/MM/YYYY')}`;
-const monthPage = () => `${process.env.FRONTEND_URL}/month`;
-const openMonth = () =>
-  `<p style="margin:24px 0;"><a href="${escapeHtml(monthPage())}" style="display:inline-block;background:${brandColour()};color:#FFFFFF;` +
+// this month, as a later one may have been written by then
+const monthPage = (id: string) => `${process.env.FRONTEND_URL}/month?month=${id}`;
+const openMonth = (id: string) =>
+  `<p style="margin:24px 0;"><a href="${escapeHtml(monthPage(id))}" style="display:inline-block;background:${brandColour()};color:#FFFFFF;` +
   'padding:12px 22px;border-radius:10px;font-weight:600;text-decoration:none;">Open your month</a></p>';
 
 // a limit from the settings: 0 stops all spending, and only one that isn't
@@ -347,12 +348,13 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       await this._notificationService?.inAppNotification(
         orgId,
         scheduled ? 'The rest of your month is on your calendar' : 'The rest of your month is ready',
-        `${facts} ${waiting ? waits : 'See your month'}: ${monthPage()}`
+        `${facts} ${waiting ? waits : 'See your month'}: ${monthPage(monthId)}`
       );
       // nothing for them to do: the bell is enough
       if (!waiting) return;
       await this.email(
         orgId,
+        monthId,
         scheduled ? waits : 'The rest of your month is ready',
         `<p>${facts} ${waits}. ${scheduled ? `${waiting === 1 ? 'It doesn’t' : 'They don’t'} go out until you approve ${waiting === 1 ? 'it' : 'them'}` : 'Nothing goes out until you approve it'}.</p>`
       );
@@ -421,20 +423,18 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       if (month.waitsForPlan && (!inTrial || (trialEndsAt && now.add(REMIND.apart, 'hour').isAfter(trialEndsAt)))) return;
 
       const tz = captionTimezone();
+      const { channels } = await this._captionService.getChannels(orgId);
+      // only those with somewhere to go
       const waiting = month.posts.filter(
         (p) =>
           p.status === 'PENDING_APPROVAL' &&
           // not one they said yes to in their trial
           !p.approvedAhead &&
+          channels.some((channel) => channel.platform === p.platform) &&
           p.scheduledFor.getTime() > now.valueOf() + MIN_LEAD_MS
       );
-      // the first with somewhere to go, and in a trial one that goes out in it
-      const { channels } = await this._captionService.getChannels(orgId);
-      const first = waiting.find(
-        (p) =>
-          channels.some((channel) => channel.platform === p.platform) &&
-          (!inTrial || dayjs(p.scheduledFor).tz(tz).format('YYYY-MM-DD') <= trialApprovesTo(month.monthStart))
-      );
+      // in a trial, the first that goes out in it
+      const first = waiting.find((p) => !inTrial || dayjs(p.scheduledFor).tz(tz).format('YYYY-MM-DD') <= trialApprovesTo(month.monthStart));
       const away = first ? dayjs(first.scheduledFor).diff(now, 'hour', true) : 0;
       if (!first || away < REMIND.from || away > REMIND.until || !(await this.ownerOf(orgId))) return;
       const told = async () =>
@@ -449,8 +449,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       const due = `${one ? 'It' : 'The first'} is due to go out on ${dayjs(first.scheduledFor).tz(tz).format('dddd DD/MM/YYYY [at] HH:mm')}. Nothing goes out until you approve it`;
       const isWaiting = `${one ? 'is' : 'are'} written and waiting for your yes`;
       const subject = `${count} ${isWaiting}`;
-      await this._notificationService?.inAppNotification(orgId, subject, `${count} ${inYourMonth(month.monthStart)} ${isWaiting}. ${due}: ${monthPage()}`);
-      await this.email(orgId, subject, `<p>${one ? 'It’s' : 'They’re'} ${inYourMonth(month.monthStart)}. ${due}.</p>`);
+      await this._notificationService?.inAppNotification(orgId, subject, `${count} ${inYourMonth(month.monthStart)} ${isWaiting}. ${due}: ${monthPage(monthId)}`);
+      await this.email(orgId, monthId, subject, `<p>${one ? 'It’s' : 'They’re'} ${inYourMonth(month.monthStart)}. ${due}.</p>`);
     } catch (e) {
       this._logger.error(`Could not say that posts are waiting for a yes, org=${orgId}: ${(e as Error)?.message}`);
     }
@@ -462,16 +462,16 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // To the owner alone, after the note in the bell and never tried again, so a
-  // failed one is lost and nothing is said twice. Never throws, and nothing
-  // about them is logged.
-  private async email(orgId: string, subject: string, html: string) {
+  // failed one is lost and nothing is said twice. It names the business, as an
+  // owner can have two. Never throws, and nothing about them is logged.
+  private async email(orgId: string, monthId: string, subject: string, html: string) {
     let timer: NodeJS.Timeout | undefined;
     try {
       if (!this._emailService?.hasProvider()) return;
       const owner = await this.ownerOf(orgId);
       if (!owner || !(await this._monthRepository.wantsEmail(orgId, owner.id))) return;
       const accepted = await Promise.race([
-        this._emailService.sendEmailSync(owner.email, subject, html + openMonth(), undefined, true),
+        this._emailService.sendEmailSync(owner.email, `${owner.name.replace(/\s+/g, ' ').trim()}: ${subject}`, html + openMonth(monthId), undefined, true),
         new Promise<never>((_, reject) => { timer = setTimeout(reject, EMAIL_TIMEOUT_MS); }),
       ]);
       if (!accepted) throw new Error();
