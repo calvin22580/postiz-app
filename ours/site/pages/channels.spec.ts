@@ -11,7 +11,7 @@ import { site } from './site';
 // Once sign-up opens. access.spec.ts checks the site before that.
 const root = site('open', 'one');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
-// The pages for X and Telegram are written, and are built once new accounts can connect them.
+// Only accounts that new customers can connect have a page.
 const isOpen = ([slug]: string[]) => platforms.some((p) => p.icon === slug && !p.limitedAccess);
 const channels = [
   ['facebook', 'publish on your business Page', 'text only'],

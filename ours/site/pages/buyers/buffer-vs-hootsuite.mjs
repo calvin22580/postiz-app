@@ -122,7 +122,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       <div class="say">
       <p>If you only use Facebook and Instagram, start with Meta Business Suite. It schedules posts to both and it’s free. Our guide shows <a href="${BASICS_PATH}schedule-facebook-and-instagram-posts/">how to schedule posts with it</a>.</p>
       <p>Kanosena is a paid calendar for posts you write yourself, from ${esc(price)} a month with no VAT added.${allPlans ? ` Team, at ${esc(tiers[1][2])} a month, covers ${tiers[1][1]} accounts and lets you add team members.` : ''} ${esc(trialShort)}</p>
-      <p>Kanosena has no inbox, and new accounts can’t connect LinkedIn, TikTok, YouTube, Pinterest, Threads or Google Business Profile. You can send up to 100 posts a month to X, counting replies, without links for now. If you need any of those, or more from X, Buffer or Hootsuite is the better choice.</p>
+      <p>Kanosena has no inbox, and new accounts can’t connect LinkedIn, TikTok, YouTube, Pinterest, Threads or Google Business Profile. You can send up to 100 posts a month to X, counting replies, without links for now. If you need any of those, or more from X, Buffer or Hootsuite is the better choice. For Google Business Profile, choose Buffer.</p>
       <p>On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone. See <a href="${PRICES_PATH}">all of them side by side</a>, check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p class="fine">Source: ${sourceList(esc, [SOURCES.meta])}.</p>
       </div>

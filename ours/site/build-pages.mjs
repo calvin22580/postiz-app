@@ -58,7 +58,7 @@ const ACCESS_URL = 'mailto:support@kanosena.com?subject=Early%20access%20to%20Ka
 const lastModified = (path) => ({
   '/': '2026-12-29',
   '/sample-week/': '2026-12-27',
-  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-27'])),
+  ...Object.fromEntries(channelPaths.map(url => [url, '2026-12-29'])),
   '/channels/x/': '2026-12-29',
   '/channels/telegram/': '2026-12-29',
   ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-29'])),
@@ -73,7 +73,7 @@ const lastModified = (path) => ({
   [`${HUB_PATH}dental-practices/`]: '2026-12-29',
   [AI_PATH]: '2026-12-28',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-28'])),
-  [HUB_PATH]: '2026-12-27',
+  [HUB_PATH]: '2026-12-29',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-27'])),
   ...Object.fromEntries([...howtos, ...facebookGuides, ...reviewGuides, ...awarenessGuides].map(h => [h.path, '2026-12-29'])),
   [CALENDAR_PATH]: '2026-12-29',
