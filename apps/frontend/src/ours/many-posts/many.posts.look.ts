@@ -5,7 +5,7 @@ import { getTimezone, newDayjs } from '@gitroom/frontend/components/layout/set.t
 import { MAX_POST_CHARACTERS } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import type { Checked, ManyPostsChannel } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
-import { daysBefore, lastOf, mentionsDay, namesDay } from '@gitroom/frontend/ours/many-posts/many.posts.read';
+import { lastOf, mentionsDay, namesDay } from '@gitroom/frontend/ours/many-posts/many.posts.read';
 import { Goes, Picture, Row, savedOn } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 
 // 05/01 is 1 May only in American English in America. The clock people choose
@@ -149,9 +149,6 @@ const otherMention = (row: Row, date: string) => {
   const mentions = !row.date ? mentionsDay(row.text, localOf(date).format('YYYY-MM-DD'), isMonthFirst()) : '';
   return mentions && `It mentions “${mentions}”, and goes out on ${localOf(date).format('dddd D MMMM')}.`;
 };
-
-// The days in its words that are over by the time it goes out
-export const overBy = (text: string, date: string) => daysBefore(text, localOf(date).format('YYYY-MM-DD'), isMonthFirst());
 
 // "Tuesday 5pm: Buns are out" for a Wednesday. "Monday to Friday" and "Mondays"
 // are no day of theirs

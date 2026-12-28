@@ -8,7 +8,6 @@ import {
   doubts,
   isCells,
   lastOf,
-  daysBefore,
   mayEndOver,
   mentionsDay,
   ReadList,
@@ -314,7 +313,7 @@ describe('a whole list', () => {
     for (const cell of ['tbc', 'Rest day', 'Note to self: ring Dave']) expect(checks(`Post\tDate\nNew van\t04/01/2027\n${cell}\t05/01/2027`)).toContain(`“${cell}” may not be`);
   });
   it('names a note to somebody at the end of a post, in a sheet too', () => {
-    for (const note of ['Jo - don’t put this up until Mrs Hill has said yes', '[Photo: the van outside]', 'NB check the price with Dad first', 'Ask Karen which one', 'Would you like a few more?']) {
+    for (const note of ['Jo - don’t put this up until Mrs Hill has said yes', '[Photo: the van outside]', 'NB check the price with Dad first', 'Ask Karen which one', 'Skip this one']) {
       expect(checks(`Post\tDate\n"Our soup is on today, come and try it.\n${note}"\t04/01/2027\nMeet our Sam, who joined us.\t05/01/2027`)).toContain(`“${note}” may not be for posting.`);
       // one that is asked about on its card already isn't named again
       const pasted = `Our soup is on today, come and try it.\n${note}\n\nMeet our Sam, who joined us.`;
@@ -332,8 +331,20 @@ describe('a whole list', () => {
     expect(checks(`Post\tDate\n${hello.join('\n')}\n"We are fitting a new kitchen in Hove this week, come and see it. Jo - don’t put this up until Mrs Hill has said yes."\t09/01/2027`)).toContain(' “Jo - don’t put this up until Mrs Hill has said yes.” may not be for posting.');
   });
   it('leaves the ordinary words of a plumber, a café and a salon alone', () => {
-    for (const line of ['Don’t put it off, book your boiler service today.', 'Do not put these down the toilet: wipes, nappies and floss.', 'Smell gas? Turn it off and do not use it until an engineer has been.', 'Something for the weekend? Our cheese scones are back.', 'The council has approved our new terrace!', 'Text to confirm your slot.', 'Check with us before you book a holiday.', 'Ask Kelly about balayage at your next visit.', 'Two pies for £10.\n(While stocks last)', 'Soup is on.\n(Closed Sundays)'])
+    for (const line of ['Don’t put it off, book your boiler service today.', 'Do not put these down the toilet: wipes, nappies and floss.', 'Smell gas? Turn it off and do not use it until an engineer has been.', 'Something for the weekend? Our cheese scones are back.', 'The council has approved our new terrace!', 'Text to confirm your slot.', 'Check with us before you book a holiday.', 'Ask Kelly about balayage at your next visit.', 'Two pies for £10.\n(While stocks last)', 'Skip the gym and join our litter pick instead.', 'Need something to do this weekend? Come and plant a tree.', 'Don’t use hot water on fresh colour.', 'Something about a cinnamon bun just makes January better.', 'Gift vouchers available all year round', 'Soup is on.\n(Closed Sundays)'])
       expect([line, doubts(['Our soup is on today.', line, 'Meet our Sam.'], true)]).toEqual([line, []]);
+  });
+  it('never takes tick boxes for words', () => {
+    const list = readCells('Date\tPost?\tCaption\n04/01/2027\tTRUE\tSoup is on.\n05/01/2027\tFALSE\tMeet Sam.\n\tFALSE\t', false, TODAY);
+    expect(list.posts.map((p) => p.text)).toEqual(['Soup is on.', 'Meet Sam.']);
+    expect(list.checks).toContain('“Post?” says “TRUE” and “FALSE”, and we didn’t use it.');
+    expect(readTable([['Pie.', 'TRUE'], ['Meet Sam.', 'FALSE'], ...Array.from({ length: 40 }, () => ['', 'FALSE'])], false, TODAY).posts.map((p) => p.text)).toEqual(['Pie.', 'Meet Sam.']);
+  });
+  it('always names each note to somebody, and leaves an invitation alone', () => {
+    const posts = ['Boilers fixed today. Give us a shout on 01273 555010.', 'New soup is on.\nTell me below!', 'We are hiring.\nLink in bio', 'Pie night.\nEmail hall@example.com to book', 'Quiz night.\nTreat yourself'];
+    expect(doubts([...posts, 'Meet Sam.'], true)).toEqual([]);
+    const notes = ['Ask Karen which one', 'Ask Dave which one', 'Skip this one', 'Check with Sue', 'Jo - don’t put this up until Mrs Hill has said yes'];
+    for (const isSheet of [true, false]) for (const note of notes) expect(doubts([...posts, ...notes], isSheet).join()).toContain(`“${note}”`);
   });
   it('names the rows with a day and no post, and what an error stood for', () => {
     const list = (table: string) => readCells(table, false, TODAY);
@@ -343,10 +354,6 @@ describe('a whole list', () => {
     expect(list('Post\tLink\tChannels\tPicture\nBook here:\t#REF!\t#N/A\t#VALUE!').posts).toMatchObject([{ text: 'Book here:', aside: '#REF!', channels: '#N/A', pictures: ['#VALUE!'] }]);
     // two tables side by side
     expect(list('Date\tPost\tDate\tPost\n04/01/2027\tSoup is on.\t05/01/2027\tMeet Sam.').unused).toContain('Date, column C');
-  });
-  it('knows a last day that is over from a day that has been', () => {
-    for (const text of ['Book your table by 6 January.', 'Tickets on sale until 6 January.', 'Last orders 6 January!']) expect(daysBefore(text, '2027-01-09', false)).toEqual(['6 January']);
-    for (const text of ['Our sale runs from 5 January until 20 January.', 'Open since 5 January.', 'Thanks for coming on 5 January.', 'Book by 12 January.']) expect(daysBefore(text, '2027-01-09', false)).toEqual([]);
   });
   it('takes the time from the one other column of times, and says so', () => {
     const read = readCells('Post\tDate\tBest time to post\nNew van\t04/01/2027\t5:30pm\nMeet Sam\t06/01/2027\t9am', false, TODAY);

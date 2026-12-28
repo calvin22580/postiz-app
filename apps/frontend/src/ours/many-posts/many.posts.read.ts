@@ -348,6 +348,9 @@ const isUtc = (name: string) => /\b(utc|gmt)\b/i.test(name);
 const isLink = (text: string) => /^https?:\/\/\S+$/i.test(text.trim());
 const isPicture = (text: string) => /\.(jpe?g|png|webp|gif|mp4)(\?\S*)?$/i.test(text.trim());
 
+// a tick box, as a spreadsheet keeps it
+const isTickBox = (cell: string) => /^(?:true|false)$/i.test(cell.trim());
+
 // No names above the columns: what is in them says what they are
 const guessColumns = (rows: string[][], monthFirst: boolean, today: string) => {
   const width = Math.max(...rows.map((r) => r.length));
@@ -357,6 +360,7 @@ const guessColumns = (rows: string[][], monthFirst: boolean, today: string) => {
     const filled = rows.map((r) => (r[at] || '').trim()).filter(Boolean);
     if (!filled.length) continue;
     const most = (test: (cell: string) => unknown) => filled.filter(test).length > filled.length / 2;
+    if (most(isTickBox)) continue;
     if (most((c) => readWhen(c, monthFirst, today) || readWeekday(c))) fields[at] = 'when';
     else if (most((c) => c.split(/[\s,]+/).every(isPicture))) fields[at] = 'picture';
     else if (most(isLink)) fields[at] = 'link';
@@ -403,6 +407,11 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
   // "Picture" over nothing but pictures
   const onlyPictures = named.length === 1 && named[0] === 'picture' && filled.length > 1 && filled.slice(1).every((r) => isPicture(r[0]) || isLink(r[0]));
   const hasNames = named.includes('text') || new Set(named.filter(Boolean)).size > 1 || onlyPictures;
+  // "Post?" over tick boxes holds no posts
+  named.forEach((f, at) => {
+    const cells = rows.slice(1).map((r) => (r[at] || '').trim()).filter(Boolean);
+    if (f && cells.length && cells.every(isTickBox)) named[at] = undefined;
+  });
   // a post's own words don't say how the sheet writes its dates: they aren't in
   // a column of dates, or as short as one
   const monthFirst = isMonthFirst(
@@ -1117,16 +1126,6 @@ export const mentionsDay = (text: string, date = '', monthFirst = false) =>
     if (/^\d+\p{L}+$/u.test(said)) return parseInt(said, 10) !== dayjs(date).date();
     return /\d/.test(said) ? readWhen(said, monthFirst, date)?.date !== date : !namesDay(said) || weekdayOf(said) !== dayjs(date).day();
   }) || '';
-// "Book by 6 January", in a post for the 9th. "Open since 5 January" and
-// "Thanks for coming on 5 January" are right on any later day
-const LAST_DAY = /\b(?:by|before|until|till?|end(?:s|ing)?|clos(?:es|ing)|deadline|expires?|last (?:day|orders?|chance))\b[^.!?\n]{0,15}$/i;
-export const daysBefore = (text: string, date: string, monthFirst: boolean) =>
-  daysIn(text).filter((said) => {
-    const at = text.indexOf(said);
-    if (!LAST_DAY.test(text.slice(Math.max(0, at - 40), at))) return false;
-    const day = /\d/.test(said) && !/^\d+\p{L}+$/u.test(said) && readWhen(said, monthFirst, date)?.date;
-    return !!day && day < date && dayjs(date).diff(day, 'day') < 32;
-  });
 // a cell of a sheet can say it in fewer words: "fri", "sat am", "the 9th please"
 const nearDay = (cell: string) =>
   !!mentionsDay(cell) || (cell.length < 25 && new RegExp(`\\b(?:${DAY_NAME}|today|tonight|weekend|\\d{1,2}(?:st|nd|rd|th))\\b`, 'i').test(cell));
@@ -1190,15 +1189,15 @@ const isOdd = (line: string, at: number) => {
 // what a column says of a post that has gone out, or isn't to go yet
 const NOT_READY = /\b(?:posted|published|scheduled|sent|gone|done|used|completed?|expired|duplicate|drafts?|(?:on )?hold|pending|to ?do|tb[ac]|(?:a)?wait(?:ing)?|parked|paused|skip(?:ped)?|cancel(?:led|ed)?|reject(?:ed)?|declined|archived?|unapproved|not|don(?:’|')?t|need(?:s|ed)?|in progress|wip|unfinished|review)\b|^\W*(?:old|live|ideas?|no?|x)\W*$/i;
 // "Skip this one", "need something about the raffle", "Soup is on. POSTED"
-const NOT_NOW = /^\W*(?:skip|(?:don(?:’|')?t|do not) (?:use|post|send|publish|share)|need:? (?:something|words|an? (?:photo|picture)))\b|(?<!\byou )\bposted\b|[[(](?:done|sent|out)\b|^\W*done\)|\balready (?:out|sent)\b/i;
+const NOT_NOW = /^\W*(?:skip(?: (?:this|it|that|one|week))?(?=\W*$|[,.;:–—-]|\s+(?:one|week|post|for|until|till)\b)|(?:don(?:’|')?t|do not) (?:use|post|send|publish|share)(?=\W*$|\s*[,.;:–—-]|\s+(?:this|it|that|these|them|yet|until|till)\b)|need:? (?:something (?:about|for|on|from)\b|words\b|an? (?:photo|picture)\b))|(?<!\byou )\bposted\b|[[(](?:done|sent|out)\b|^\W*done\)|\balready (?:out|sent)\b/i;
 // "Jo - don't put this up until Mrs Hill has said yes", "[Photo: the van]",
 // "something about the raffle, Jo has the details"
 const NOTES = [
-  /\b(?:don(?:’|')?t|do not|not to) (?:put (?:(?:this|it|that|these|them) )?(?:up|out)\b|(?:post|publish|upload|schedule) (?:this|it|that|these|them|until|till|yet)\b|(?:use|send|share) (?:(?:this|it|that|these|them) )?(?:one|yet|post)\b)/i,
-  /\b(?:until|till|once|when|if|unless)\b[^.!?\n]{0,60}\b(?:has|have) (?:said (?:yes|ok(?:ay)?)|agreed|approved|confirmed)\b|\b(?:has|have)n(?:’|')?t (?:said (?:yes|ok(?:ay)?)|agreed|approved|confirmed)\b/i,
-  /\bhas (?:all )?the (?:details|info|photos?|pictures?|words|wording)\b|\bblur (?:her|his|the|their|out)\b|\brepeat the (?:one|post)\b/i,
+  /\b(?:don(?:’|')?t|do not|not to) (?:put (?:(?:this|it|that|these|them) (?:up|out)\b|(?:up|out) (?:yet|until|till)\b)|(?:post|publish|upload|schedule) (?:this|it|that|these|them|until|till|yet)\b|(?:use|send|share) (?:(?:this|it|that|these|them) )?(?:one|yet|post)\b)/i,
+  /\b(?:until|till|once)\b[^.!?\n]{0,60}\b(?:has|have) (?:said (?:yes|ok(?:ay)?)|agreed|approved|confirmed)\b|\bhasn(?:’|')?t (?:said (?:yes|ok(?:ay)?)|agreed|approved|confirmed)\b/i,
+  /\bhas the (?:details|info|photos?|pictures?|words|wording)\b|\bblur (?:her|his|the|their|out)\b|\brepeat the (?:one|post)\b/i,
   /\bcheck (?:with (?!us\b|your\b|our\b|the\b)|(?:the )?(?:prices?|dates?|spelling|photos?)(?: with\b|\W*$))/i,
-  /^\W*(?:something|a post) (?:about|on)\b/i,
+  /^\W*(?:something|a post) (?:about|on)\b(?![^\n]{30,}[.!?]\W*$)/i,
   /^\W*(?!(?:how|what|when|where|time|ready|text|ring|call|reply|email|message|phone|dm|press|click|tap) )\p{L}+ to (?:write|confirm)\b/iu,
   /^\s*[[(][^\])\n]*\b(?:photos?|pics?|pictures?|images?|videos?|graphic|logo|link|caption|notes?|check|draft|tb[ac]|to ?do)\b[^\])\n]*[\])]\s*$/i,
   /\b[Aa]sk (?!(?:Us|The|For|About|Your|Our|Me)\b)\p{Lu}\p{Ll}+\b(?! (?:about|for)\b)/u,
@@ -1247,18 +1246,17 @@ export const doubts = (texts: string[], isSheet = false) => {
   }));
   const others = texts.flatMap((t, i) => {
     const lines = t.split('\n').filter((l) => l.trim());
-    const end = lines.slice(-1);
-    if (isShort(t, i) || (isSheet && (PRIVATE.test(t) || NO_POST.test(t)))) return [t];
-    // of a sheet, only the end of a cell or of the list may be talk
-    const isTalk = (lines.length > 1 || (i > 0 && i === last)) && (PRIVATE.test(end[0]) || TALK_SIGNS.slice(0, 2).some((sign) => sign.test(end[0])));
-    const odd = isSheet ? (isTalk ? end : []) : t.split('\n').filter((l, at) => l.trim() && isOdd(l, at));
-    return isFew && open.includes(t) && !odd.includes(end[0]) ? [...odd, ...end] : odd;
+    if (isShort(t, i) || (isSheet && (PRIVATE.test(t) || NO_POST.test(t) || (i > 0 && i === last && TALK_SIGNS.some((sign) => sign.test(t)))))) return [t];
+    const odd = isSheet ? [] : t.split('\n').filter((l, at) => l.trim() && isOdd(l, at));
+    // an invitation at the end of a post often has no full stop
+    const isOpen = lines.length === 1 && isFew && open.includes(t) && !odd.length && (/^\W*\p{Ll}/u.test(t) || wordsIn(t).length < 5);
+    return isOpen ? lines : odd;
   });
-  // what is surely a note comes first, as only a few are shown
+  // what is surely a note comes first, and is always shown
   const odd = [...notes, ...others.filter((o) => !notes.some((n) => o.includes(n)))];
   return [
     labels.length > 1 && `Some posts start with ${quoted(labels)}. That goes out too.`,
-    odd.length && `${quoted(odd.map(tidy))} may not be for posting.`,
+    odd.length && `${quoted(odd.map(tidy), Math.max(4, new Set(notes).size + 1))} may not be for posting.`,
   ].flatMap((c) => c || []);
 };
 

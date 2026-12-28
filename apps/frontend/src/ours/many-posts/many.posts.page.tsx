@@ -41,7 +41,7 @@ import {
   useSaving,
 } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
 import { holdPage } from '@gitroom/frontend/ours/editor/signed.out';
-import { alreadyThere, channelName, isMonthFirst, isOwnTwin, isToCome, look, overBy, photosFor, placesFor, placesOf, repeatsOf, saysDay, spread, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
+import { alreadyThere, channelName, isMonthFirst, isOwnTwin, isToCome, look, photosFor, placesFor, placesOf, repeatsOf, saysDay, spread, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
 import {
   changeRow,
   Goes,
@@ -429,14 +429,15 @@ const Room: FC<{ data: ManyPostsReady; uses: number }> = ({ data, uses }) =>
 
 // One post of a list by day, before and after it is scheduled
 const Line: FC<{ row: Row; date: string; text: string; channels: ManyPostsChannel[]; whole?: boolean; children?: ReactNode }> = ({ row, date, text, channels, whole, children }) => (
-  <li className="flex items-start gap-[14px] border-t border-newBorder p-[16px] first:border-t-0">
+  <li className="flex items-start gap-[14px] border-t border-newBorder p-[16px] first:border-t-0 mobile:flex-wrap mobile:gap-y-[10px]">
     {row.pictures[0]?.media && <Thumb picture={row.pictures[0]} className="h-[56px] w-[56px] shrink-0 rounded-[12px]" />}
     <div className="min-w-0 flex-1">
       <p className="text-[15px] font-[600]">{when(date)}</p>
       <p className={clsx('text-[15px] leading-[1.45] [overflow-wrap:anywhere]', whole ? 'whitespace-pre-line' : 'line-clamp-2')}>{text}</p>
       {children}
     </div>
-    <div className="flex shrink-0 gap-[6px]">
+    {/* a row of their own on a phone, so that many leave room for the words */}
+    <div className="flex shrink-0 gap-[6px] mobile:w-full mobile:flex-wrap">
       {channels.map((c) => (
         <ChannelIcon key={c.id} {...c} />
       ))}
@@ -470,11 +471,9 @@ const Sure: FC<{ data: ManyPostsReady; going: Goes[]; needing: Row[]; repeats: n
   const isTest = (c: ManyPostsChannel) => isSandboxChannel(c.identifier);
   const allTests = posts.every((p) => p.on.every(isTest));
   const asides = posts.flatMap((p) => p.row.aside || []);
-  const over = [...new Set(posts.flatMap((p) => overBy(p.row.text, p.date)))];
   const notes = new Set([
     ...state.checks,
     ...doubts(posts.map((p) => p.row.text), state.isSheet),
-    ...(over.length ? [`${quoted(over)} ${over.length === 1 ? 'is over when its post goes' : 'are over when their posts go'} out.`] : []),
     ...(asides.length ? [`We left words out of ${count(asides.length, 'post', 'posts')}: “${asides[0]}”${asides.length > 1 ? ', for example' : ''}.`] : []),
     // a column whose marks are named above isn't named again
     ...leftOut({ ...state, unused: state.unused.filter((name) => !state.checks.some((c) => c.startsWith(`“${name}” says`))) }, data.most).map((l) => l.text),
@@ -538,6 +537,13 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
   const { start } = useSaving(data.channels);
   const [strays, setStrays] = useState<string[]>([]);
   const [sure, setSure] = useState<Goes[] | null>(null);
+  // a second press of "Go back" saves no drafts
+  const [isBack, setBack] = useState(false);
+  useEffect(() => {
+    if (!isBack) return;
+    const timer = setTimeout(() => setBack(false), 1000);
+    return () => clearTimeout(timer);
+  }, [isBack]);
   const left = leftOut(useManyPostsStore(), data.most);
   const channelsOf = useCallback((row: Row) => placesFor(row, main, data.channels), [main, data.channels]);
   const checks = useChecks(rows, channelsOf, choices);
@@ -587,8 +593,12 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
     if (kind === 'draft') void start(kind, going);
     else setSure(going);
   };
+  const goBack = () => {
+    setBack(true);
+    setSure(null);
+  };
   if (sure) {
-    return <Sure data={data} going={sure} needing={needing.map((l) => l.row)} repeats={repeats.length} onBack={() => setSure(null)} onYes={() => void start('schedule', sure)} />;
+    return <Sure data={data} going={sure} needing={needing.map((l) => l.row)} repeats={repeats.length} onBack={goBack} onYes={() => void start('schedule', sure)} />;
   }
 
   return (
@@ -706,10 +716,10 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
         )}
         <Room data={data} uses={uses} />
         <div className="flex items-center gap-[20px] mobile:flex-col mobile:gap-[12px]">
-          <button type="button" className={clsx(primary, 'mobile:w-full')} disabled={waiting || !ready.length || !!data.stopped} onClick={() => go('schedule')} data-testid="many-posts-schedule">
+          <button type="button" className={clsx(primary, 'mobile:w-full')} disabled={isBack || waiting || !ready.length || !!data.stopped} onClick={() => go('schedule')} data-testid="many-posts-schedule">
             {waiting ? 'Checking your posts' : ready.length ? `Schedule ${count(ready.length, 'post', 'posts')}` : 'Nothing to schedule yet'}
           </button>
-          <button type="button" className={clsx(textLink, 'text-[15px]')} disabled={waiting || !ready.length} onClick={() => go('draft')} data-testid="many-posts-draft">
+          <button type="button" className={clsx(textLink, 'text-[15px]')} disabled={isBack || waiting || !ready.length} onClick={() => go('draft')} data-testid="many-posts-draft">
             Save as drafts instead
           </button>
         </div>

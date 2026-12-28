@@ -224,7 +224,10 @@ test.describe('switched on', () => {
     await page.getByTestId('many-posts-look').click();
     await page.getByTestId('many-posts-schedule').click();
     await expect(page.getByTestId('many-posts-going')).toContainText('Our mug number 9');
-    await page.getByTestId('many-posts-not-yet').click();
+    // nor is a second press of "Go back" one of "Save as drafts instead"
+    await page.getByTestId('many-posts-not-yet').dblclick();
+    await expect(page.getByTestId('many-posts-list')).toBeVisible();
+    await expect(page.getByTestId('many-posts-draft')).toBeEnabled();
     await page.getByTestId('many-posts-back').click();
     await page.getByTestId('many-posts-paste').fill('New mugs are in.');
     await page.getByTestId('many-posts-look').click();

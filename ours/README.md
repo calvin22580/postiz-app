@@ -1706,9 +1706,8 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   posts" opens "Is this right?": how many posts, how often, the first and the
   last day, whether they have days of their own, and every word of every post,
   by day. Its buttons wait a second, so a double-click on the one before is no
-  yes. Above them it says which columns the words and days came from, what was left out,
-  which days the list mentions, which are over by the time a post goes out, and
-  which words may not be for posting, such as a note to a colleague. Only
+  yes, and so do those behind it after "Go back". Above them it says which columns the words and days came from, what was left out,
+  which days the list mentions, and which words may not be for posting, such as a note to a colleague. Only
   "Yes, schedule them" there saves anything, at exactly the times shown. The
   notes come from `checked` and `doubts` in `many.posts.read.ts`: a new way to
   write a day belongs in `DAY_SIGNS` there, so that it is pointed out, before it
@@ -1753,6 +1752,11 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
 - The list lives in the open page only. A reload starts afresh. Signed out while
   the posts are going out, the page stays (`holdPage` in `signed.out.tsx`), and
   the owner signs in on another tab and carries on.
+- **Known limits.** A sheet with a column of words for each channel is read as
+  one column for all of them, so the last step has to be read. A channel that is
+  connected again while the page is open is only used after a reload. A look at
+  the calendar that never gets an answer leaves "0 of 3 done" until the browser
+  gives up.
 
 API: `GET /ours/many-posts`, `POST /ours/many-posts/{times,check,picture,find,undo}`.
 Browser tests: `cd ours/e2e && E2E_MANY_POSTS=on pnpm exec playwright test many-posts`
