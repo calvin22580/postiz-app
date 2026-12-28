@@ -5,16 +5,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="application-name" content="Kanosena">
-<title>Giveaway rules maker | Kanosena</title>
-<meta name="description" content="Answer a few questions and get terms, a post and a winner’s record for a free prize draw. Answer a few questions and get terms, a post and a winner’s record for a free prize draw.">
+<title>Giveaway rules maker: free UK terms template | Kanosena</title>
+<meta name="description" content="Running a free prize draw on social media? Answer a few questions to get UK terms, the post, a message to the winner and a record sheet to print.">
 <link rel="canonical" href="https://kanosena.com/guides/giveaway-rules/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Kanosena">
 <meta property="og:locale" content="en_GB">
-<meta property="og:title" content="Giveaway rules maker">
-<meta property="og:description" content="Answer a few questions and get terms, a post and a winner’s record for a free prize draw. Answer a few questions and get terms, a post and a winner’s record for a free prize draw.">
+<meta property="og:title" content="Giveaway rules maker: free UK terms template">
+<meta property="og:description" content="Running a free prize draw on social media? Answer a few questions to get UK terms, the post, a message to the winner and a record sheet to print.">
 <meta property="og:url" content="https://kanosena.com/guides/giveaway-rules/">
 <meta property="og:image" content="https://kanosena.com/share/guides.jpg">
 <meta property="og:image:type" content="image/jpeg">
@@ -39,8 +39,8 @@
    "@type": "WebPage",
    "@id": "https://kanosena.com/guides/giveaway-rules/#webpage",
    "url": "https://kanosena.com/guides/giveaway-rules/",
-   "name": "Giveaway rules maker",
-   "description": "Answer a few questions and get terms, a post and a winner’s record for a free prize draw. Answer a few questions and get terms, a post and a winner’s record for a free prize draw.",
+   "name": "Giveaway rules maker: free UK terms template",
+   "description": "Running a free prize draw on social media? Answer a few questions to get UK terms, the post, a message to the winner and a record sheet to print.",
    "inLanguage": "en-GB",
    "isPartOf": {
     "@id": "https://kanosena.com/#website"
@@ -109,19 +109,235 @@
 </header>
 
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero side">
+    <div class="top">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/social-media-for/">Social media guides</a></li><li><span aria-current="page">Giveaway rules maker</span></li></ol></nav>
-      <h1>Giveaway rules maker</h1>
-      <p class="lede">Answer a few questions and get terms, a post and a winner’s record for a free prize draw.</p>
+      <h1>Giveaway <span class="hl">rules maker</span></h1>
+      <p class="lede">For UK small businesses running a free prize draw on social media. Answer a few questions and get full terms, the post, a story, a message to the winner and a record sheet to print.</p>
       <div class="ctas">
-        
+        <a class="btn btn-butter" href="#make">Write my rules</a>
+        <a class="btn btn-ghost" href="#made">See the template</a>
       </div>
-      <p class="small">Checked on 28/12/2026. We make Kanosena, a tool for scheduling posts.</p>
+      <p class="small">Rules checked on 28/12/2026. This helps you follow the UK advertising rules. It’s a starting point, not legal advice.</p>
     </div>
+    <div class="panel"><dl class="answers">
+        <div><dt>Free to enter, picked at random</dt><dd><b>A free prize draw</b><span>This page writes the terms</span></dd></div>
+        <div><dt>People pay, donate or buy</dt><dd><b>It could be a lottery</b><span>Read the Gambling Commission’s page first</span></dd></div>
+        <div><dt>The best entry wins</dt><dd><b>A competition</b><span>It needs judging rules, so it isn’t covered here</span></dd></div>
+      </dl></div>
   </div>
 
-  
+  <section id="make" class="band butter">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>About your giveaway</h2>
+        <p>Nothing you type is sent to us or saved. It stays on this page until you close it.</p>
+      </div>
+      <noscript><p class="say">The questions need JavaScript. The template below works without it. Swap the words in [brackets] for your own.</p></noscript>
+      <div class="maker checker working" hidden>
+        <form class="controls" id="questions-to-answer" autocomplete="off">
+          <fieldset class="kinds-of"><legend>What sort of giveaway is it?</legend>
+            <label><input type="radio" name="kind" value="free" checked> It’s free to enter and we pick at random</label>
+            <label><input type="radio" name="kind" value="paid"> People pay, donate or buy something to enter</label>
+            <label><input type="radio" name="kind" value="raffle"> People buy a ticket, like a raffle</label>
+            <label><input type="radio" name="kind" value="skill"> The best entry or the right answer wins</label>
+          </fieldset>
+          <fieldset><legend>Who’s running it?</legend>
+            <p class="long"><label for="name">Business name</label><input id="name" name="name" type="text" maxlength="120" value="" autocomplete="organization"></p>
+            <p class="long"><label for="address">Postal address</label><input id="address" name="address" type="text" maxlength="200" value="" autocomplete="street-address" aria-describedby="address-hint"><small id="address-hint">People must be able to write to you.</small></p>
+            <p class="long"><label for="contact">Email or phone for questions</label><input id="contact" name="contact" type="text" maxlength="120" value="" autocomplete="off"></p>
+          </fieldset>
+          <fieldset><legend>What can people win?</legend>
+            <p class="long"><label for="prize">The prize</label><input id="prize" name="prize" type="text" maxlength="120" value="" autocomplete="off" aria-describedby="prize-hint"><small id="prize-hint">For example: a £50 voucher for our café</small></p>
+            <p><label for="value">What’s it worth, in pounds?</label><input id="value" name="value" type="text" maxlength="14" value="" autocomplete="off" inputmode="decimal" aria-describedby="value-hint value-wrong"><small id="value-hint">You can leave this out.</small><small class="wrong" id="value-wrong"></small></p>
+            <p><label for="winners">How many winners?</label><input id="winners" name="winners" type="text" maxlength="3" value="1" autocomplete="off" inputmode="numeric" aria-describedby="winners-hint winners-wrong"><small id="winners-hint">Each one gets a prize.</small><small class="wrong" id="winners-wrong"></small></p>
+            <p class="long"><label for="details">Anything they should know first?</label><input id="details" name="details" type="text" maxlength="240" value="" autocomplete="off" aria-describedby="details-hint"><small id="details-hint">An expiry date, days it can’t be used, sizes, or what isn’t included. You can leave this out.</small></p>
+            <p><label for="limit">Is there an age limit on the prize?</label><select id="limit" name="limit"><option value="none" selected>No</option><option value="alcohol">Yes, it includes alcohol</option><option value="other">Yes, it’s something else for over-18s</option></select></p>
+            <p><label for="delivery">How will the winner get it?</label><select id="delivery" name="delivery"><option value="post" selected>We’ll post it</option><option value="collect">They’ll collect it</option><option value="email">We’ll email it</option></select></p>
+            <p><label for="arrives">They’ll have it within</label><select id="arrives" name="arrives" aria-describedby="arrives-hint"><option value="7">7 days</option><option value="14">14 days</option><option value="21">21 days</option><option value="28" selected>28 days</option><option value="30">30 days</option><option value="45">45 days</option><option value="60">60 days</option><option value="90">90 days</option></select><small id="arrives-hint">Counted from the closing date. 30 days is normally the longest.</small></p>
+          </fieldset>
+          <fieldset><legend>When does it run?</legend>
+            <div class="moment" role="group" aria-label="Opens">
+              <p><label for="opens">Opens on</label><input id="opens" name="opens" type="date" aria-describedby="opens-wrong"></p>
+              <p><label for="opensAt">at</label><input id="opensAt" name="opensAt" type="time" value="09:00"></p>
+              <small class="wrong" id="opens-wrong"></small>
+            </div>
+            <div class="moment" role="group" aria-label="Closes">
+              <p><label for="closes">Closes on</label><input id="closes" name="closes" type="date" aria-describedby="closes-wrong"></p>
+              <p><label for="closesAt">at</label><input id="closesAt" name="closesAt" type="time" value="23:59"></p>
+              <small class="wrong" id="closes-wrong"></small>
+            </div>
+          </fieldset>
+          <fieldset><legend>Who can enter?</legend>
+            <p class="long"><label for="age">Age</label><select id="age" name="age"><option value="18" selected>18 or over</option><option value="16">16 or over</option><option value="any">Any age, with permission if under 18</option></select></p>
+            <p class="long"><label for="place">Where they live</label><select id="place" name="place"><option value="gb" selected>Great Britain, not Northern Ireland</option><option value="uk">The whole UK, with Northern Ireland</option><option value="england">England</option><option value="scotland">Scotland</option><option value="wales">Wales</option><option value="ni">Northern Ireland</option><option value="local">Only near us</option><option value="other">Outside the UK too</option></select></p>
+            <p class="long" data-when="place=local other" hidden><label for="area">Which places?</label><input id="area" name="area" type="text" maxlength="120" value="" autocomplete="off" aria-describedby="area-hint"><small id="area-hint">For example: Leeds and Bradford</small></p>
+          </fieldset>
+          <fieldset><legend>How do people enter?</legend>
+            <p><label for="platform">Where’s the post?</label><select id="platform" name="platform"><option value="instagram" selected>Instagram</option><option value="facebook">Facebook</option><option value="meta">Instagram and Facebook</option><option value="tiktok">TikTok</option><option value="other">Somewhere else</option></select></p>
+            <p class="long" data-when="platform=other" hidden><label for="app">Which app or site?</label><input id="app" name="app" type="text" maxlength="40" value="" autocomplete="off"></p>
+            <div role="group" aria-label="What they have to do">
+              <label><input type="checkbox" id="like" name="like" checked> Like the post</label>
+              <label><input type="checkbox" id="comment" name="comment" checked> Comment on the post</label>
+              <label><input type="checkbox" id="follow" name="follow"> Follow your account</label>
+              <label><input type="checkbox" id="tag" name="tag"> Tag a friend</label>
+              <label><input type="checkbox" id="share" name="share"> Share it to their story</label>
+            </div>
+            <p class="long" data-when="comment" hidden><label for="says">What should they comment?</label><input id="says" name="says" type="text" maxlength="120" value="" autocomplete="off" aria-describedby="says-hint"><small id="says-hint">For example: tell us your favourite cake. You can leave this out.</small></p>
+            <p class="long"><label for="step">Anything else they have to do?</label><input id="step" name="step" type="text" maxlength="120" value="" autocomplete="off" aria-describedby="step-hint"><small id="step-hint">You can leave this out.</small></p>
+            <p><label for="entries">How many times can each person enter?</label><select id="entries" name="entries"><option value="one" selected>Once</option><option value="many">As often as they like</option></select></p>
+            <label><input type="checkbox" id="bonus" name="bonus"> Give extra entries for doing more</label>
+            <p class="long" data-when="bonus" hidden><label for="bonusFor">What earns an extra entry?</label><input id="bonusFor" name="bonusFor" type="text" maxlength="120" value="" autocomplete="off"></p>
+          </fieldset>
+          <fieldset><legend>How do you pick and tell the winner?</legend>
+            <p><label for="pick">Who picks?</label><select id="pick" name="pick" aria-describedby="pick-hint"><option value="computer" selected>A computer, at random</option><option value="person">An independent person picks or watches</option></select><small id="pick-hint">Someone on your team scrolling through the comments isn’t enough.</small></p>
+            <p class="long"><label for="tells">How will you tell them?</label><select id="tells" name="tells"><option value="both" selected>Direct message and a reply to their comment</option><option value="message">Direct message</option><option value="email">Email</option><option value="phone">Phone</option></select></p>
+            <p><label for="told">You’ll tell them within</label><select id="told" name="told" aria-describedby="told-hint"><option value="1">1 day</option><option value="2">2 days</option><option value="3" selected>3 days</option><option value="7">7 days</option><option value="14">14 days</option></select><small id="told-hint">Counted from the closing date.</small></p>
+            <p><label for="reply">They have this long to reply</label><select id="reply" name="reply"><option value="2">2 days</option><option value="3">3 days</option><option value="7">7 days</option><option value="14" selected>14 days</option><option value="21">21 days</option><option value="28">28 days</option></select></p>
+            <p><label for="who">Who’ll see the winner’s surname and county?</label><select id="who" name="who" aria-describedby="who-hint"><option value="ask" selected>Anyone who asks us</option><option value="publish">Everyone, we’ll post it</option></select><small id="who-hint">You have to do one of these, unless the winner says no.</small></p>
+          </fieldset>
+          <fieldset><legend>Where are your terms and privacy notice?</legend>
+            <p class="long"><label for="full">Where people can read the full terms</label><input id="full" name="full" type="text" maxlength="120" value="" autocomplete="off" aria-describedby="full-hint"><small id="full-hint">For example: yourwebsite.co.uk/draw, or the link in our bio</small></p>
+            <p class="long"><label for="privacy">Where your privacy notice is</label><input id="privacy" name="privacy" type="text" maxlength="120" value="" autocomplete="off"></p>
+            <p><label for="keep">When will you delete people’s details?</label><select id="keep" name="keep" aria-describedby="keep-hint"><option value="1">1 month after closing</option><option value="3" selected>3 months after closing</option><option value="6">6 months after closing</option><option value="12">12 months after closing</option></select><small id="keep-hint">Keep them long enough to show the draw was fair, and no longer.</small></p>
+          </fieldset>
+        </form>
+        <div class="verdict">
+          <p id="summary" role="status"></p>
+          <div id="stop" hidden></div>
+          <div class="made" id="to-fill"><h3>Still to fill in</h3><ul id="blanks"></ul></div>
+          <div class="made" id="to-think"><h3>Think about these</h3><ul id="checks"></ul></div>
+          <p class="made"><a class="btn" href="#made">See what we’ve written</a></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="made" class="made">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Your <span class="hl">giveaway</span></h2>
+        <p>Words in <mark>[brackets]</mark> are still to fill in. Read it all through, and change anything that isn’t true for you before you post.</p>
+      </div>
+      <article class="sheet">
+        <h3>Terms for our free prize draw</h3>
+        <div class="act working" hidden><button class="btn btn-sm" type="button" data-copy="terms">Copy the terms</button><button class="btn-line btn-sm" type="button" data-print="terms">Print the terms</button><span role="status"></span></div>
+        <ol class="terms" id="terms" tabindex="-1">
+          <li><div><h4>Who runs it</h4><p>This free prize draw is run by <mark>[your business name]</mark>, <mark>[your postal address]</mark>. If you have a question, contact us: <mark>[your email or phone number]</mark>.</p></div><p class="rule"><b>Why it’s here</b><a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.17.9</a>. Checked 28/12/2026.</p></li>
+          <li><div><h4>How to enter</h4><p>Entry is free. You don’t have to buy anything.</p><p>To enter, do all of these before the draw closes:</p><ul><li>Like our Instagram post</li><li>Comment on our Instagram post</li></ul></div><p class="rule"><b>Why it’s here</b><a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.17.1</a>, <a href="https://www.gamblingcommission.gov.uk/public-and-players/guide/page/free-draws-and-prize-competitions">Free draws and prize competitions (Gambling Commission)</a>. Checked 28/12/2026.</p></li>
+          <li><div><h4>How many times you can enter</h4><p>One entry for each person. More comments or more accounts won’t give you a better chance.</p></div><p class="rule"><b>Why it’s here</b><a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.28.1</a>. Checked 28/12/2026.</p></li>
+          <li><div><h4>Opening and closing dates</h4><p>The draw opens at 9am on <mark>[opening date]</mark> and closes at 11:59pm on <mark>[closing date]</mark>, UK time. We won’t count entries made after that.</p><p>We won’t change the closing date unless something outside our control means we have to, and only if it’s fair to everyone who has already entered.</p></div><p class="rule"><b>Why it’s here</b><a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.17.3</a>, <a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.17.4</a>. Checked 28/12/2026.</p></li>
+          <li><div><h4>Who can enter</h4><p>You must be 18 or over. Entry is open to people who live in Great Britain: England, Scotland or Wales.</p><p>People who work for us, and their close family, can’t enter.</p></div><p class="rule"><b>Why it’s here</b><a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.17.7</a>. Checked 28/12/2026.</p></li>
+          <li><div><h4>The prize</h4><p>There’s one prize: <mark>[the prize]</mark>.</p><p>You can’t swap the prize for cash. If something outside our control means we can’t give this prize, we’ll give one of the same value or more.</p></div><p class="rule"><b>Why it’s here</b><a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.17.6</a>, <a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.28.2</a>, <a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.15.1</a>. Checked 28/12/2026.</p></li>
+          <li><div><h4>How we pick the winner</h4><p>After the draw closes, we’ll list every valid entry. The winner will be picked at random by a computer program. We’ll keep a record of the draw.</p></div><p class="rule"><b>Why it’s here</b><a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.24</a>. Checked 28/12/2026.</p></li>
+          <li><div><h4>How we tell the winner</h4><p>We’ll contact the winner by direct message and by replying to their comment within 3 days of the closing date, and try more than once. They’ll have 14 days from our first message to reply.</p><p>If they don’t reply in time, or they haven’t followed these terms, we’ll pick someone else in the same way. We’ll never ask you to pay to claim a prize.</p></div><p class="rule"><b>Why it’s here</b><a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.28.4</a>, <a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.27</a>, <a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.21.1</a>. Checked 28/12/2026.</p></li>
+          <li><div><h4>When the prize arrives</h4><p>We’ll post the prize to the winner so that it arrives within 28 days of the closing date. There’s nothing to pay for delivery. If we have to pick someone else, we’ll give them a new date when we tell them.</p></div><p class="rule"><b>Why it’s here</b><a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.15.1</a>, <a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.28.3</a>. Checked 28/12/2026.</p></li>
+          <li><div><h4>The winner’s name</h4><p>After the draw, we’ll give the surname and county of the winner to anyone who asks us.</p><p>If you don’t want us to share yours, or want us to share less, tell us when you enter or at any time before we do. If the Advertising Standards Authority asks, we still have to tell it who won. We won’t use your name or picture in any other advert unless you agree.</p></div><p class="rule"><b>Why it’s here</b><a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.28.5</a>, <a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.28.9</a>. Checked 28/12/2026.</p></li>
+          <li><div><h4>Your details</h4><p>We’ll use your details only to run this draw and show that it was fair. We won’t add you to a mailing list. We’ll delete them within 3 months of the closing date. Our privacy notice tells you more, including your rights and how to complain: <mark>[where your privacy notice is]</mark>.</p></div><p class="rule"><b>Why it’s here</b><a href="https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/what-privacy-information-should-we-provide/">What to tell people about their details (ICO)</a>. Checked 28/12/2026.</p></li>
+          <li><div><h4>About Instagram</h4><p>This draw isn’t sponsored, endorsed or run by Instagram, or associated with Instagram in any way. By entering, you release Instagram from any responsibility for it.</p></div><p class="rule"><b>Why it’s here</b><a href="https://help.instagram.com/179379842258600">Promotion guidelines (Instagram)</a>. Checked 28/12/2026.</p></li>
+          <li><div><h4>These terms</h4><p>You can read or save these terms until the draw is over and every prize has been given out. They’re here: <mark>[where people can read these terms]</mark>.</p></div><p class="rule"><b>Why it’s here</b><a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code 8.28</a>. Checked 28/12/2026.</p></li>
+        </ol>
+      </article>
+      <div class="words">
+        <article><h3>The post</h3>
+          <p class="cap">The main conditions have to be in the post itself, so please don’t cut them.</p>
+          <div class="example-post" id="post" tabindex="-1">
+          <p>Win <mark>[the prize]</mark>. It’s free to enter.</p>
+          <p>To enter:
+1. Like this post
+2. Comment on this post</p>
+          <p>Opens at 9am on <mark>[opening date]</mark>. Closes at 11:59pm on <mark>[closing date]</mark>, UK time.</p>
+          <p>18 or over, Great Britain only. One entry for each person.</p>
+          <p>One winner, picked at random by a computer. We’ll contact the winner by direct message and by replying to their comment within 3 days of the closing date.</p>
+          <p>Run by <mark>[your business name]</mark>, <mark>[your postal address]</mark>. Full terms: <mark>[where people can read these terms]</mark>. Not linked to Instagram.</p>
+          </div>
+          <div class="act working" hidden><button class="btn btn-sm" type="button" data-copy="post">Copy the post</button><span role="status"></span></div>
+        </article>
+        <article><h3>The story</h3>
+          <p class="cap">Three short ones. Add a link to the post, where the rest of the conditions are.</p>
+          <ol class="example-post" id="story" tabindex="-1">
+          <li><b>Story 1</b><p>Win <mark>[the prize]</mark>. Free to enter. Closes at 11:59pm on <mark>[closing date]</mark>.</p></li>
+          <li><b>Story 2</b><p>How to enter: go to our Instagram post and follow the steps there. 18 or over, Great Britain only.</p></li>
+          <li><b>Story 3</b><p>One winner, picked at random. Run by <mark>[your business name]</mark>. Full terms: <mark>[where people can read these terms]</mark>. Not linked to Instagram.</p></li>
+          </ol>
+          <div class="act working" hidden><button class="btn btn-sm" type="button" data-copy="story">Copy the story</button><span role="status"></span></div>
+        </article>
+        <article><h3>The winner’s message</h3>
+          <p class="cap">Send it from your own account, and keep a copy.</p>
+          <div class="example-post" id="message" tabindex="-1">
+          <p>Hello <mark>[winner’s name]</mark>,</p>
+          <p>Congratulations, you’ve won our free prize draw, which closed on <mark>[closing date]</mark>. Your prize is <mark>[the prize]</mark>.</p>
+          <p>To claim it, please reply within 14 days of this message with your full name and the address to post it to. We’ll post it to arrive within 28 days of the closing date. If we don’t hear from you in time, we’ll pick someone else.</p>
+          <p>As our terms say, we’ll give your surname and county to anyone who asks who won. If you’d rather we didn’t, tell us when you reply.</p>
+          <p>You don’t have to pay anything, and we’ll never ask for your card or bank details.</p>
+          <p><mark>[your business name]</mark>
+<mark>[your email or phone number]</mark></p>
+          </div>
+          <div class="act working" hidden><button class="btn btn-sm" type="button" data-copy="message">Copy the message</button><span role="status"></span></div>
+        </article>
+      </div>
+      <article class="record sheet">
+        <h3>Record of our prize draw</h3>
+        <p class="cap">Fill this in on the day and keep it with your list of entries. If anyone asks, it helps you show the draw was fair and the prize was given.</p>
+        <div class="act working" hidden><button class="btn btn-sm" type="button" data-print="record">Print the record sheet</button></div>
+        <div id="record">
+          <table class="facts"><caption>The draw</caption><tbody><tr><th scope="row">Run by</th><td><mark>[your business name]</mark>, <mark>[your postal address]</mark></td></tr><tr><th scope="row">Prize</th><td><mark>[the prize]</mark></td></tr><tr><th scope="row">Open</th><td>9am on <mark>[opening date]</mark> to 11:59pm on <mark>[closing date]</mark></td></tr><tr><th scope="row">How people entered</th><td>Like our Instagram post. Comment on our Instagram post</td></tr><tr><th scope="row">Entries listed by, and when</th><td></td></tr><tr><th scope="row">Number of valid entries</th><td></td></tr><tr><th scope="row">Entries left out, and why</th><td></td></tr><tr><th scope="row">Date and time of the draw</th><td></td></tr><tr><th scope="row">Who ran the draw</th><td></td></tr><tr><th scope="row">Method</th><td>Random computer pick</td></tr><tr><th scope="row">Program used, and where its proof is saved</th><td></td></tr><tr><th scope="row">Winner’s name published or given to</th><td></td></tr><tr><th scope="row">Entrants’ details to delete within 3 months of the closing date</th><td>Done on:</td></tr></tbody></table>
+          <table class="won"><caption>The winners, with a spare row in case someone doesn’t reply</caption><thead><tr><th scope="col">Name and county</th><th scope="col">Username</th><th scope="col">First message</th><th scope="col">Second try</th><th scope="col">Replied</th><th scope="col">Prize sent</th></tr></thead><tbody><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section id="run">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Once it’s <span class="hl">live</span></h2>
+        <p>The advertising rules cover the whole draw, right up to the prize arriving.</p>
+      </div>
+      <ol class="ideas numbered" role="list">
+        <li><h3>Leave the closing date alone</h3><p>You can only change it if something outside your control forces you to, and it’s fair to people who’ve entered. Hoping for more entries isn’t enough.</p></li>
+        <li><h3>Save every entry</h3><p>List them all as soon as it closes. If you can’t see an entry, you can’t show that it had a fair chance.</p></li>
+        <li><h3>Pick at random and keep proof</h3><p>Save a screenshot of the random pick, or have someone independent there and write down who.</p></li>
+        <li><h3>Tell the winner more than once</h3><p>One call or one public comment isn’t enough. Try again before the time to reply runs out.</p></li>
+        <li><h3>Give the prize you promised</h3><p>Send what you advertised, or something of the same value, normally within 30 days of closing.</p></li>
+        <li><h3>Say who won</h3><p>Post the surname and county or give them to people who ask, unless the winner has said no.</p></li>
+      </ol>
+      <p class="fine">Sources: <a href="https://www.asa.org.uk/type/non_broadcast/code_section/08.html">CAP Code section 8, rules 8.14 to 8.28</a>, <a href="https://www.asa.org.uk/advice-online/promotional-marketing-prize-draws-in-social-media.html">Prize draws in social media (ASA)</a>, <a href="https://www.asa.org.uk/advice-online/promotional-marketing-prize-draws.html">Prize draws (ASA)</a>, <a href="https://www.asa.org.uk/advice-online/promotional-marketing-terms-and-conditions-tcs.html">Terms and significant conditions (ASA)</a>. All opened on 28/12/2026. The CAP Code is the UK’s rulebook for adverts and promotions, including social media posts. The Advertising Standards Authority (ASA) enforces it.</p>
+    </div>
+  </section>
+
+  <section id="solicitor" class="band">
+    <div class="wrap split">
+      <h2>When to ask a solicitor</h2>
+      <div class="say">
+        <p>This page is a starting point, not legal advice. Ask a solicitor before you start if the prize is worth a lot, if anyone has to pay or buy something, if people outside the UK can enter, or if you or they are in Northern Ireland, which has its own gambling law.</p>
+        <p>You don’t need a licence for a free draw that keeps to the Gambling Act 2005, which covers Great Britain. The Gambling Commission doesn’t approve draws, so don’t say that it has.</p>
+        <p class="fine">Sources: <a href="https://www.gamblingcommission.gov.uk/public-and-players/guide/page/free-draws-and-prize-competitions">Free draws and prize competitions (Gambling Commission)</a>, <a href="https://www.gamblingcommission.gov.uk/public-and-players/guide/fundraising-prize-draws-raffles-and-lotteries">Raffles and lotteries (Gambling Commission)</a>, <a href="https://www.communities-ni.gov.uk/publications/leaflet-prize-competitions-northern-ireland">Prize competitions in Northern Ireland (Department for Communities)</a>. Opened on 28/12/2026.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="use">
+    <div class="wrap split">
+      <h2>Use it and share it</h2>
+      <div class="say">
+        <p>It’s free for any business, and what you make is yours. Councils, charities and business advisers are welcome to link to this page or share what it makes.</p>
+        <p>When your post is ready, you can put it up yourself for free. We make Kanosena, a paid calendar that can schedule it to a Facebook Page or Instagram. It doesn’t run draws or pick winners.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="questions">
+    <div class="wrap split">
+      <h2>Questions</h2>
+      <div class="faq">
+        <details><summary>Do I need terms for a small giveaway?</summary><p>Yes. The advertising rules cover a free draw of any size. People need the main conditions in the post, and the full terms before or when they enter.</p></details>
+        <details><summary>Is it legal to ask people to like and comment to win?</summary><p>It can be. Entry must be free, you must be able to see and list everyone who entered, and the pick must be random.</p></details>
+        <details><summary>Can I just pick a comment I like?</summary><p>Not for a prize draw. If you choose the best one, it’s a competition, so you need to say how you’ll judge it.</p></details>
+        <details><summary>Do I have to publish the winner’s name?</summary><p>You have to publish it or give it to people who ask, usually as surname and county. Tell people before they enter, and let them say no.</p></details>
+      </div>
+    </div>
+  </section>
 
   <section class="closing">
     <div class="wrap">
