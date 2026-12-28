@@ -469,14 +469,17 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       if (today.hour() < REMIND.opens || today.hour() >= REMIND.closes) return;
       const started = (day: number) => today.subtract(day, 'day').format('YYYY-MM-DD');
       const months = await this._monthRepository.startedBetween(started(OFFER_NEXT.untilDay), started(OFFER_NEXT.fromDay));
-      for (const { id, organizationId } of months) await this.offerNextMonth(organizationId, id);
+      for (const { id, organizationId, monthStart } of months) await this.offerNextMonth(organizationId, id, monthStart);
     } catch (e) {
       this._logger.error(`Could not look for months that are nearly over: ${(e as Error)?.message}`);
     }
   }
 
-  private async offerNextMonth(orgId: string, monthId: string) {
+  private async offerNextMonth(orgId: string, monthId: string, monthStart: string) {
     try {
+      const facts = runsUntil(monthStart);
+      const told = () => this._monthRepository.told(orgId, facts);
+      if (await told()) return;
       const month = await this._monthRepository.forReminder(orgId, monthId);
       const now = dayjs();
       // one they never said yes to a post of isn't missed
@@ -487,11 +490,11 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       if (latest?.id !== monthId) return;
       const plan = await this._planService.current(orgId);
       if (plan.status !== 'active' || plan.row?.billedBy?.status === 'canceling') return;
-      const facts = runsUntil(month.monthStart);
-      const told = () => this._monthRepository.told(orgId, facts);
-      if (await told()) return;
-      const { connected } = await this.channels(orgId);
-      if (!connected.length || !(await this.ownerOf(orgId))) return;
+      const { channels } = await this._captionService.getChannels(orgId);
+      if (!channels.length || !(await this.ownerOf(orgId)) || !(await this.hasRoomToWrite(orgId))) return;
+      // another message about their posts comes first, and this one another day
+      const earlier = now.subtract(REMIND.apart, 'hour').toDate();
+      if ((await this._monthRepository.told(orgId, inYourMonth(monthStart), earlier)) || (await this._monthRepository.told(orgId, PLAN_STARTED, earlier))) return;
       if (!(await this._monthRepository.claimReminder(monthId)) || (await told())) return;
 
       const subject = 'Your next month of posts can be written now';
@@ -500,6 +503,21 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       await this.email(orgId, subject, `<p>${facts} ${next}.</p>`);
     } catch (e) {
       this._logger.error(`Could not say that the next month can be written, org=${orgId}: ${(e as Error)?.message}`);
+    }
+  }
+
+  // Whether startWriting would take it: a profile to write from, and room
+  // within the plan's limits and what may be spent on this customer.
+  private async hasRoomToWrite(orgId: string) {
+    const { profile } = await this._businessProfileService.getProfile(orgId);
+    if (profile?.status !== 'READY' || !hasEnoughToWrite(factsFromProfile(profile.fields))) return false;
+    try {
+      await this._planService.assertCanWriteMonth(orgId);
+      await this.assertRoomFor(orgId, monthBudgetUsd());
+      return true;
+    } catch (e) {
+      if (e instanceof HttpException) return false;
+      throw e;
     }
   }
 

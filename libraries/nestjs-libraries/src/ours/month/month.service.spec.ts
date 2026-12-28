@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
@@ -71,13 +72,13 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
     claimMonth: vi.fn(async (_org: string, monthStart: string, timezone: string): Promise<any> => ({ ...row({ monthStart, timezone, status: 'WRITING' }) })),
     finishMonth: vi.fn(async (..._: any[]) => true),
     failMonth: vi.fn(async (..._: any[]) => ({ count: 1 })),
-    waitingForPlan: vi.fn(async (..._: any[]): Promise<{ id: string; organizationId: string }[]> => []),
+    waitingForPlan: vi.fn(async (..._: any[]): Promise<{ id: string; organizationId: string; monthStart: string }[]> => []),
     setWaitsForPlan: vi.fn(async (..._: any[]) => true),
     waitingPosts: vi.fn(async (..._: any[]) => 9),
     approvedAhead: vi.fn(async (..._: any[]): Promise<{ id: string }[]> => []),
     scheduledAhead: vi.fn(async (..._: any[]) => 0),
     forgetAhead: vi.fn(async (..._: any[]) => ({ count: 0 })),
-    startedBetween: vi.fn(async (..._: any[]): Promise<{ id: string; organizationId: string }[]> => []),
+    startedBetween: vi.fn(async (..._: any[]): Promise<{ id: string; organizationId: string; monthStart: string }[]> => []),
     waitingSoon: vi.fn(async (..._: any[]): Promise<{ weekId: string; organizationId: string }[]> => []),
     forReminder: vi.fn(async (..._: any[]): Promise<any> => null),
     told: vi.fn(async (..._: any[]) => false),
@@ -663,7 +664,7 @@ describe('saying that the next month can be written', () => {
     vi.setSystemTime(day);
     vi.stubEnv('FRONTEND_URL', 'https://app.example');
     const made = makeService(months);
-    made.repo.startedBetween.mockResolvedValue([{ id: 'm1', organizationId: 'org-1' }]);
+    made.repo.startedBetween.mockResolvedValue([{ id: 'm1', organizationId: 'org-1', monthStart: '2027-01-04' }]);
     made.repo.forReminder.mockResolvedValue({ monthStart: '2027-01-04', newsStartedAt: null, updatedAt: ago(90), posts: [{ status: 'APPROVED', updatedAt: ago(90) }, { status: 'REJECTED', updatedAt: ago(90) }], ...over });
     made.channels.getIntegrationsList.mockResolvedValue([{ providerIdentifier: 'facebook' }]);
     return made;
@@ -712,7 +713,7 @@ describe('saying that the next month can be written', () => {
     const trial = ending();
     trial.plans.current.mockResolvedValue({ status: 'trial' });
     const unconnected = ending();
-    unconnected.channels.getIntegrationsList.mockResolvedValue([]);
+    unconnected.captions.getChannels.mockResolvedValue({ channels: [] });
     const closing = ending();
     closing.autumn.closure.mockResolvedValue('closing');
     const other = ending();
@@ -720,6 +721,20 @@ describe('saying that the next month can be written', () => {
     for (const s of [written, cancelled, trial, unconnected, closing, other]) {
       await s.service.sweep();
       quiet(s);
+    }
+  });
+
+  it('says nothing while asking for it would be refused, or a day after another message about their posts', async () => {
+    const spent = ending();
+    spent.usages.spentUsd.mockResolvedValue(5.01);
+    const limit = ending();
+    limit.plans.assertCanWriteMonth.mockRejectedValue(new HttpException('That’s all for now', 403));
+    const reminded = ending();
+    reminded.repo.told.mockImplementation(async (_org: string, words: string) => words.startsWith('in your month'));
+    for (const s of [spent, limit, reminded]) {
+      await s.service.sweep();
+      quiet(s);
+      expect(s.repo.claimReminder).not.toHaveBeenCalled();
     }
   });
 });

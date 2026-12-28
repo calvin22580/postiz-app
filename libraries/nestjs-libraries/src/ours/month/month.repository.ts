@@ -136,7 +136,7 @@ export class MonthRepository {
   startedBetween(from: string, until: string) {
     return this._month.model.oursMonth.findMany({
       where: { status: OursMonthStatus.READY, monthStart: { gte: from, lte: until } },
-      select: { id: true, organizationId: true },
+      select: { id: true, organizationId: true, monthStart: true },
     });
   }
 
