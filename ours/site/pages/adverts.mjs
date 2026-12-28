@@ -232,7 +232,7 @@ ${advert.need ? `        <p><b>Before you start:</b> ${esc(advert.need[0].toLowe
   ${faq(esc, [
     ...(advert.questions ?? []).map(([q, a]) => [q, (photos && advert.photoAnswers?.[q]) || a]),
     ['Can’t I do this for free?', advert.free ?? (photos ? PHOTOS_FREE : FREE)],
-    ['Will anything go out without me?', photos ? 'Only after you’ve pressed the button. Nothing is scheduled until then, and posts made from your photos never go out before the next day. After that they go out by themselves, so read them first. You can change or cancel each one until it goes out.' : 'No. Only the posts you schedule go out, at the times you picked. You can change or cancel each one until then.'],
+    ['Will anything go out without me?', photos ? 'Only after you’ve pressed the button. Nothing is scheduled until then, and posts made from your photos never go out before the next day. After that they go out by themselves, so read them first, or tick “Ask me before every post” and each one waits for you. You can change or cancel a post until it goes out.' : 'No. Only the posts you schedule go out, at the times you picked. You can change or cancel each one until then.'],
     ...(photos ? [['How many photos can I send?', PHOTO_LIMIT]] : []),
     ['What if a post doesn’t go out?', 'If a post fails, or we can’t confirm it went out, we normally email you and leave a note in Kanosena.'],
     ...(advert.paste ? [['What happens when my trial ends?', `${trialExpiry} After a cancelled trial ends, you can’t schedule new posts. Queued posts may still go out unless you cancel them.`]] : []),
