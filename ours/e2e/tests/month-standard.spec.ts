@@ -99,12 +99,16 @@ for (const size of ['computer', 'phone']) {
     expect(queued.map((q) => q.provider)).toEqual(approved.map(() => 'facebook'));
 
     // closed on the day of one of them, told on another screen
-    const day = new Date(approved[1].calendar.publishDate).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Europe/London' });
+    const out = new Date(approved[1].calendar.publishDate);
+    const day = out.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Europe/London' });
+    const date = out.toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
     await page.goto('/learned');
     await expect(page.getByTestId('learning-intro')).toContainText('1 website read left');
     const add = page.getByTestId('learning-add');
     await add.getByLabel('What it’s about').selectOption('closed');
     await add.getByLabel('Something about your business').fill(`Closed on ${day} for a kiln repair`);
+    await add.getByLabel('First day').fill(date);
+    await add.getByLabel('Last day').fill(date);
     await add.getByRole('button', { name: 'Add' }).click();
     const notice = page.getByTestId('learning-month');
     await expect(notice).toContainText('go out until you’ve had a look', { timeout: 60_000 });
