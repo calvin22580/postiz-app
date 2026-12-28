@@ -758,7 +758,7 @@ const readTheirs = (piece: string, byDay: boolean, monthFirst: boolean, today: s
 };
 
 // One of an owner's own: only a first line that is nothing but a day or a time
-// goes. A day that starts every post is when it goes out, and stays.
+// goes. Whether "Monday:" can go from every post is for the whole list to say.
 const readOwn = (piece: string, byDay: boolean, monthFirst: boolean, today: string): OnDay => {
   const post = { ...empty(), text: tidy(piece) };
   const [first, ...rest] = post.text.split('\n');
@@ -780,6 +780,13 @@ const readOwn = (piece: string, byDay: boolean, monthFirst: boolean, today: stri
   if (day) return { post: { ...post, time: day.time, text: rest.join('\n').trim() }, weekday: day.weekday };
   return { post, weekday: head && byDay && !head.date && !head.time ? head.weekday : -1 };
 };
+
+// "Monday: New week, hot coffee", where every post starts with its day and no
+// line inside one does. "Monday: closed" and "Tuesday: 9 to 5" are a post's own
+const ON_DAY = new RegExp(`^\\s*(?:[-*•]\\s+)?(${DAY_NAME})\\s*:\\s*(?=\\S)`, 'i');
+const HOURS = /^(?:we(?:(?:’|')re| are) )?closed\b|^(?:open )?(?:from )?\d{1,2}(?:[:.]\d\d)?\s*(?:am|pm|noon)?\s*(?:[-–—]|to\b|un?till?\b)\s*(?:\d|noon|late|midnight)/i;
+const isOnDays = (posts: ReadPost[]) =>
+  posts.length > 1 && posts.every((p) => ON_DAY.test(p.text) && !HOURS.test(p.text.replace(ON_DAY, '')) && !p.text.split('\n').slice(1).some((l) => ON_DAY.test(l)));
 
 // The ways this text can be split into more than one post, likeliest first
 export const splitsOf = (pasted: string): Split[] => {
@@ -854,6 +861,10 @@ export const readPieces = (pasted: string, split: Split, usualMonthFirst: boolea
   else if (dated) {
     setDates(onDays, today);
     startSooner(onDays, read.map((r) => r.post), pasted.split('\n'), today);
+  }
+  // the day is when it goes out, as a date is
+  if (!theirs && byDay && isOnDays(read.map((r) => r.post)) && read.every((r) => r.post.date)) {
+    read.forEach(({ post }) => Object.assign(post, { aside: ON_DAY.exec(post.text)![1], text: post.text.replace(ON_DAY, '') }));
   }
   // "2 January: back open", more than once among posts without a date: only the
   // owner knows whether that is when it goes

@@ -267,6 +267,21 @@ describe('pasted lists', () => {
     // the day it names is when it goes out, though the words stay
     expect(list('Monday: closed for training\n\nTuesday: open late').map((p) => p.date)).toEqual(['2026-12-28', '2026-12-29']);
   });
+  it('takes the day off a plain week, where every post starts with one, and names it', () => {
+    const read = (text: string) => list(text).map((p) => [p.date, p.aside, p.text]);
+    const week = [['2026-12-28', 'Monday', 'New week, hot coffee'], ['2026-12-29', 'Tues', 'Pie night tonight']];
+    for (const between of ['\n', '\n\n']) expect(read(`Monday: New week, hot coffee${between}Tues: Pie night tonight`)).toEqual(week);
+    expect(read('- Monday: New week, hot coffee\n- Tues: Pie night tonight')).toEqual(week);
+    expect(readPieces('Week 1\nMonday: A\nFriday: B\n\nWeek 2\nMonday: C\nAnd tea.', 'days', false, TODAY).posts.map((p) => [p.date, p.aside, p.text])).toEqual([
+      ['2026-12-28', 'Monday', 'A'], ['2027-01-01', 'Friday', 'B'], ['2027-01-04', 'Monday', 'C\nAnd tea.'],
+    ]);
+    // opening hours, a day without words, a day inside a post, and one post of them all stay as typed
+    for (const text of ['Monday: closed\nTuesday: 9 to 5', 'Monday: 9am-5pm\nTuesday: open late', 'Monday: Soup\nTuesday - pie', 'Monday: Soup\nTuesday 5pm: pie']) {
+      expect(read(text).map((p) => [p[1], p[2]])).toEqual(text.split('\n').map((l) => [undefined, l]));
+    }
+    expect(read('Monday: Soup\nTuesday: Pie\n\nWednesday: Cake').map((p) => p[2])).toEqual(['Monday: Soup\nTuesday: Pie', 'Wednesday: Cake']);
+    expect(readPieces('Monday: Soup\nTuesday: Pie', 'one', false, TODAY).posts.map((p) => p.text)).toEqual(['Monday: Soup\nTuesday: Pie']);
+  });
   it('takes a list’s days from its first full date', () => {
     expect(list('Monday 11 January\nBack open\n\nWednesday\nHalf price\n\nFriday\nLate night').map((p) => [p.date, p.text])).toEqual([
       ['2027-01-11', 'Back open'], ['2027-01-13', 'Half price'], ['2027-01-15', 'Late night'],

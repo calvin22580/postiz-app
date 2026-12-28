@@ -1690,8 +1690,9 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   from tomorrow, or in the week its heading names), "Date:" and "Platform:"
   lines are followed, headings, photo ideas and its talk are left out, and the
   screen names each line it left out. A list the owner typed keeps every word,
-  except a date that every post starts with ("29 December: Scones today."): that
-  is when it goes out, and the card says it was left out. One plain week whose
+  except a date or a day that every post starts with ("29 December: Scones
+  today.", "Monday: Scones today."): that is when it goes out, and the card says
+  it was left out. Days stay in a list with opening hours. One plain week whose
   first day is more than three days off starts with the next day it names, and
   one press puts it back in its own order. Where a weekday isn't its date's,
   the owner chooses between the two.
