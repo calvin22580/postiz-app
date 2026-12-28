@@ -1,1 +1,104 @@
 /* OURS (2026-12-28): Giveaway rules maker, on /guides/giveaway-rules/. */
+mark{padding:0 3px;border-radius:4px;background:var(--k-butter);color:inherit;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+
+/* the questions, with what's left to do beside them */
+.maker{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px}
+.maker .controls{gap:14px}
+.maker fieldset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 14px;align-items:start;min-width:0;padding:clamp(20px,2.2vw,30px);border-radius:20px;background:#fff}
+.maker legend{float:left;margin:0 0 -2px;font-size:22px;line-height:1.25;letter-spacing:-.022em}
+.maker fieldset>:is(legend,.long,div,label),.kinds-of>*{grid-column:1/-1}
+.maker .kinds-of{gap:4px}
+.maker .kinds-of legend{margin-bottom:8px}
+.maker :is(p>label,[role=group] p>label){margin-bottom:6px}
+.maker :is(input[type=text],input[type=date],input[type=time],select){width:100%;min-height:50px;padding-left:14px;border:1px solid var(--k-ink);border-radius:10px;background-color:#fff;font:inherit;font-size:16px;color:var(--k-ink)}
+.maker input[aria-invalid=true]{border-width:2px;border-color:#B3261E}
+.maker small{display:block;margin-top:6px;font-size:14px;line-height:1.45;color:var(--muted)}
+.maker .wrong{color:#B3261E;font-weight:600}
+.maker .wrong:empty{display:none}
+.maker input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(--k-ink)}
+.maker input[type=radio]{flex:none}
+.moment{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:0 12px}
+.moment small{grid-column:1/-1}
+/* Nothing else to ask until it's a free draw. */
+.stopped fieldset:not(.kinds-of){display:none}
+
+.verdict{position:sticky;top:92px;display:grid;gap:22px;max-height:calc(100vh - 112px);overflow:auto;padding:clamp(20px,2.2vw,30px);border-radius:20px;background:var(--k-ink);color:#fff}
+.verdict #summary{font-size:20px;font-weight:600;line-height:1.3;letter-spacing:-.018em}
+.verdict h3{margin-bottom:8px;font-size:16px;color:var(--on-dark)}
+.verdict #stop h3{display:none}
+.verdict #stop ul{display:grid;gap:4px;margin-top:16px;font-weight:600}
+.verdict a:not(.btn):hover{color:var(--k-butter)}
+.verdict :focus-visible{outline-color:var(--k-butter)}
+#blanks a{display:inline-block;padding:5px 0}
+#checks{display:grid;gap:14px;font-size:15px;line-height:1.5}
+#checks b{display:block;font-size:16px;font-weight:600}
+#checks a{color:var(--on-dark)}
+.verdict .btn.btn,.verdict .btn.btn:hover{width:100%;background:var(--k-butter);color:var(--k-ink)}
+
+/* what it makes */
+.act{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-top:18px}
+.act button{border:0;font:inherit;font-size:16px;font-weight:600;cursor:pointer}
+.act [role=status]{font-size:14px;font-weight:600;color:var(--k-violet-deep)}
+#made h3{font-size:clamp(26px,2.6vw,36px);line-height:1.15;letter-spacing:-.032em}
+.sheet+.words,.words+.sheet{margin-top:clamp(48px,6vw,84px)}
+.terms{counter-reset:term;margin-top:26px;overflow-wrap:anywhere}
+.terms>li{counter-increment:term;display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:6px clamp(24px,5vw,76px);padding:22px 0;border-top:1px solid var(--line)}
+.terms h4{font-size:18px;font-weight:600;letter-spacing:-.014em}
+.terms h4::before{content:counter(term) ". "}
+.terms div>:is(p,ul){margin-top:6px}
+.terms ul{padding-left:20px;list-style:disc}
+.rule{font-size:14px;line-height:1.5;color:var(--muted);user-select:none}
+.rule b{display:block;font-weight:600;color:var(--k-ink)}
+.words{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px clamp(20px,2.6vw,36px);align-items:start}
+.words .cap{margin:8px 0 18px}
+.words .example-post{white-space:pre-line;overflow-wrap:anywhere}
+.words .example-post>*+*{margin-top:14px}
+.words .example-post b{font-weight:600}
+.record>.cap{max-width:44em;margin-top:8px}
+.record table{width:100%;margin-top:26px;border-collapse:collapse;text-align:left;font-size:16px;overflow-wrap:anywhere}
+.record caption{padding-bottom:8px;text-align:left;font-weight:600}
+.record :is(th,td){height:48px;padding:10px 12px;border:1px solid var(--edge);vertical-align:top;font-weight:500}
+.record .facts th{width:34%;background:var(--tint)}
+.record .won{table-layout:fixed}
+.record .won th{height:auto;font-size:14px;background:var(--tint)}
+.record #record>p{margin-top:12px;font-size:14px}
+
+@media (max-width:1100px){
+  .words{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:920px){
+  .maker{grid-template-columns:minmax(0,1fr)}
+  .verdict{position:static;max-height:none}
+}
+@media (max-width:640px){
+  .words,.terms>li{grid-template-columns:minmax(0,1fr)}
+  .band .maker{margin-inline:-8px}
+  .maker fieldset{grid-template-columns:minmax(0,1fr)}
+  .rule b{display:inline}
+  .rule b::after{content:": "}
+  .record :is(th,td){padding:8px}
+  .words{gap:44px}
+  /* Six columns are for paper, so a phone slides along them. */
+  .record .won{display:block;overflow-x:auto}
+  .record .won :is(th,td){min-width:104px}
+}
+
+/* On paper: the whole guide, or only the terms or the record sheet. */
+@media print{
+  .act,.verdict,#make,#use,.maker{display:none!important}
+  mark{background:none}
+  .terms>li,.record tr,.words article{break-inside:avoid}
+  .terms>li{padding:10px 0}
+  .words{grid-template-columns:minmax(0,1fr)}
+  .words .example-post{box-shadow:none;padding:0}
+  .record.sheet{break-before:page}
+  .record table{font-size:13px}
+  .record :is(th,td){height:11mm;border-color:#777}
+  .record .won th{font-size:11px}
+  body[data-printing] :is(.hero,main>:not(#made),#made .section-head,#made .words,.rule,.record>.cap){display:none!important}
+  body[data-printing] #made{padding-top:0}
+  body[data-printing=terms] .record,body[data-printing=record] .sheet:not(.record){display:none!important}
+  body[data-printing] .record.sheet{margin-top:0;break-before:auto}
+  body[data-printing] .terms{margin-top:12px;font-size:13.5px;line-height:1.45}
+  body[data-printing] .terms>li{display:block}
+}
