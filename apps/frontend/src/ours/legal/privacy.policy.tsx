@@ -1309,9 +1309,25 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
       <Section id="cookies" title="11. Cookies and similar storage">
         <p>
-          {facts.visitorAnalytics || facts.advertResults
-            ? 'We use the cookies and browser storage the service needs to work, and to remember your choices. We only use any others if you say yes. Until then nothing is stored or sent for them. Your choice covers our website and app together, and you can change it at any time with "Cookie settings" at the bottom of the page.'
-            : 'We use only the cookies and browser storage the service needs to work, and to remember your choices. We do not use advertising cookies or third-party analytics. If that changes, we will ask for your consent first.'}
+          {facts.visitorAnalytics || facts.advertResults ? (
+            <>
+              We use the cookies and browser storage the service needs to work,
+              and to remember your choices. We only use any others if you say
+              yes. Until then nothing is stored or sent for them. Your choice
+              covers our website and app together, and you can change it at any
+              time with &quot;
+              {/* this page has no script, so the homepage opens them */}
+              <a
+                href="https://kanosena.com/#cookie-settings"
+                className="text-btnPrimary underline underline-offset-2"
+              >
+                Cookie settings
+              </a>
+              &quot; at the bottom of the page.
+            </>
+          ) : (
+            'We use only the cookies and browser storage the service needs to work, and to remember your choices. We do not use advertising cookies or third-party analytics. If that changes, we will ask for your consent first.'
+          )}
         </p>
         <Table
           head={['Name', 'What it is for', 'How long']}

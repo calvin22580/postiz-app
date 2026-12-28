@@ -673,6 +673,7 @@ describe('visitor analytics and advert wording', () => {
     expect(found(one, adverts)).not.toContain(true);
     expect(one).toContain('Until then nothing is stored or sent for them.');
     expect(one).not.toContain('We do not use advertising cookies');
+    expect(one).toContain('href="https://kanosena.com/#cookie-settings"');
 
     const other = policy('false', 'true');
     expect(found(other, [...adverts, 'ours_cookie_choice', 'Cookie settings'])).not.toContain(false);

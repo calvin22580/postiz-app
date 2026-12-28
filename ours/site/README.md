@@ -6,8 +6,10 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 
 - **What it is:** plain static files in `public/`, served by a Cloudflare
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
-  build step, no Worker code, no cookies, no analytics, no third-party
-  requests.
+  build step, no Worker code and no third-party requests. No cookies or
+  analytics either, until `LIVE_POSTHOG_KEY` or `LIVE_ADVERT_RESULTS` is on in
+  `build-pages.mjs`, and then only after a visitor says yes
+  (`ours/docs/visitors.md`).
 - **Design:** every page opens on near-black, with a big heading in Instrument
   Sans, one part of it in yellow, and a yellow button. A purple panel beside it
   carries the product: the calendar on the homepage, a post on each guide. The
@@ -341,7 +343,9 @@ with the price and the card.
 The trial buttons on the ChatGPT page go through `/start/chatgpt/go`, a plain
 redirect in `public/_redirects` that carries the page's label, so visits to it can
 be counted without a script or a cookie. Give another advert's page the same line
-there and its buttons use it.
+there and its buttons use it. Once `LIVE_ADVERT_RESULTS` is on, someone from a
+ChatGPT advert who hasn't answered the cookie question goes straight to the app
+instead, so that count misses them.
 
 The ChatGPT page opens on a box for one of the visitor's own posts
 (`public/start.js`). It takes one post at a time, as the app does: change that,

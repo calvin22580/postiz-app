@@ -48,7 +48,8 @@ feature is not in `main`.
 | Stripe | Yes (sandbox; live after Calvin's go) | Privacy s.2 "Payments", s.6 |
 | Google Gemini API (photo touch-ups) | No: PR 54 unmerged, no key | Privacy s.2, s.4, s.6 (live since 11/12/2026, ahead of the feature) |
 | DataForSEO ("Searches that matter") | No: `OURS_SEARCH_REPORT` off, no account | Privacy s.2, s.6 |
-| PostHog (EU) | No: PR 141 unmerged, no key | PR 141 carries its own wording (s.2, s.3, s.6, s.8, s.11). When it merges, update this row and the analytics row below (141 rewrites s.11) |
+| PostHog (EU) | No: off without `OURS_POSTHOG_KEY` (app) and `LIVE_POSTHOG_KEY` (kanosena.com), only after a yes | Behind `visitorAnalytics`: s.2, s.3, s.6, s.8, s.11 (`ours/docs/visitors.md`) |
+| OpenAI, for our ChatGPT adverts (as a separate controller) | No: off without `OURS_OPENAI_ADS_PIXEL_ID` and `OURS_OPENAI_ADS_API_KEY`, only after a yes | Behind `advertResults`: s.2, s.3, s.6, s.8, s.11 (`ours/docs/visitors.md`) |
 | Autumn (plans, trials, usage, checkout) | Not yet: comes with the move of billing to Autumn (plan of 20/12/2026); today's code accepts only a test key on a local backend | Privacy s.2 "Payments", s.6, s.8 (added 20/12/2026) |
 | Amazon SES (guided first week reminders) | No: `OURS_FIRST_WEEK_REMINDERS` unset, no key on the Worker | Written in privacy s.2, s.3, s.6, s.8 and the deletion page, shown only when `firstWeek` is true (`ours/docs/guided-first-week.md`) |
 | Amazon SES (email campaigns) | No: PR 39 closed | Draft in `ours/docs/legal-email-campaigns-draft.md` |
@@ -118,7 +119,7 @@ shows while a required fact is empty or `NEXT_PUBLIC_LEGAL_IN_FORCE` is not
 2. Deletion must really happen. Today an emailed request has to be carried out by hand in the database, because upstream soft-deletes. A proper hard-delete job (account, profile, media, tokens) would make the promises in these pages easy to keep.
 3. Done (16/11/2026, widened 11/12/2026): disconnecting a channel erases its tokens, handle, name, platform account id, stored picture and its posts' platform links and results straight after the disconnect. Only an md5 hash of the login id stays, for upstream's free-trial check. One leftover: picture files of channels erased before 11/12/2026, or of deleted accounts, stay in storage unlinked (see `ours/README.md` "Deleting data").
 4. LinkedIn's Data Storage Requirements limit how long member profile data (24 hours) and social activity (48 hours) may be cached. Check what upstream stores for LinkedIn channels before the LinkedIn review.
-5. Done (Stripe is in the policy; analytics consent is PR 141). Keep `STRIPE_PUBLISHABLE_KEY` unset, because it turns on Plausible and Dub.
+5. Done (Stripe is in the policy; analytics consent is `ours/docs/visitors.md`). Keep `STRIPE_PUBLISHABLE_KEY` unset, because it turns on Plausible and Dub.
 6. Sign LinkedIn's Data Processing Agreement (API Terms s.4.6) and check the AI provider's terms meet LinkedIn's AI policy s.V.
 7. Consider an online complaint form as well as email (DUAA 2025 asks controllers to make complaining easy).
 8. The privacy policy names the Gemini API provider as "Google" because the Gemini API terms leave the contracting entity to Google Cloud's terms. Once the paid Gemini key's Cloud billing account exists, name the entity on its invoices (for a UK billing account, normally Google Cloud EMEA Limited).
