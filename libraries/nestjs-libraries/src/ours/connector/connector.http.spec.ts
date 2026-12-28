@@ -39,6 +39,8 @@ import { MediaStatusTool } from '@gitroom/nestjs-libraries/chat/tools/media.stat
 import { UploadFromUrlTool } from '@gitroom/nestjs-libraries/chat/tools/upload.from.url.tool';
 import { socialIntegrationList } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import { ConnectorService } from './connector.service';
+import { ConnectorScheduleService } from './connector.schedule.service';
+import { getCaller } from './connector.caller';
 import { ConnectorRepository } from './connector.repository';
 import { bindMembership } from './connector.membership';
 import { startConnector } from './start.connector';
@@ -153,7 +155,7 @@ function localOAuth(model?: PrismaClient) {
   };
   const storage = new OAuthRepository(null, { model: { oAuthAuthorization: { update }, userOrganization } } as never, null);
   const identity = {
-    userId: owner.id, organizationId: business.id, createdAt: new Date(),
+    id: 'grant', userId: owner.id, organizationId: business.id, createdAt: new Date(),
     user: { organizations: [{ organizationId: business.id, role: 'SUPERADMIN' }] },
   };
   const repo = {
@@ -281,7 +283,7 @@ function localTools({ oauth, connections }: ReturnType<typeof localOAuth>, conne
 afterEach(() => vi.unstubAllEnvs());
 
 type Mode = 'auto' | 'legacy';
-const noExtras = { allowImport: false, allowDelete: false };
+const noExtras: { allowImport: boolean; allowDelete: boolean; allowSchedule?: boolean } = { allowImport: false, allowDelete: false };
 type SignedIn = { user: typeof owner; org: typeof business; auth: string };
 
 // Keep the same public URL and local encryption across a simulated restart.
@@ -303,16 +305,17 @@ async function loopback() {
   return { origin, mount: (backend: express.Express) => { current = backend; } };
 }
 
-async function launch({ connected = true, mode = 'auto', platform = 'sandbox', profileShared = true, mediaImport = true, discord = true, host, model, user = owner, org = business }: {
+async function launch({ connected = true, mode = 'auto', platform = 'sandbox', profileShared = true, mediaImport = true, discord = true, host, model, user = owner, org = business, scheduler }: {
   connected?: boolean; mode?: Mode; platform?: string; profileShared?: boolean; model?: PrismaClient;
   host?: Awaited<ReturnType<typeof loopback>>; mediaImport?: boolean; discord?: boolean;
-  user?: typeof owner; org?: typeof business;
+  user?: typeof owner; org?: typeof business; scheduler?: object;
 } = {}) {
   host ??= await loopback();
   const { origin } = host;
   vi.stubEnv('OURS_MCP_CONNECTOR', 'true');
   vi.stubEnv('OURS_UPSTREAM_MCP', 'false');
   vi.stubEnv('OURS_MCP_CONNECTOR_PROFILE', String(profileShared));
+  if (scheduler) vi.stubEnv('OURS_MCP_CONNECTOR_SCHEDULE', org.id);
   vi.stubEnv('NEXT_PUBLIC_BRAND_NAME', 'Kanosena');
   vi.stubEnv('NEXT_PUBLIC_BACKEND_URL', origin + '/api');
   vi.stubEnv('FRONTEND_URL', origin);
@@ -340,6 +343,7 @@ async function launch({ connected = true, mode = 'auto', platform = 'sandbox', p
       { provide: LoadToolsService, useValue: tools.loader },
       { provide: PostsService, useValue: tools.posts },
       { provide: ConnectorService, useValue: tools.connector },
+      { provide: ConnectorScheduleService, useValue: scheduler ?? {} },
     ],
   })
   class LocalModule {}
@@ -357,14 +361,17 @@ async function launch({ connected = true, mode = 'auto', platform = 'sandbox', p
   await app.init();
   // Model the public /api prefix and the Worker's root discovery routes.
   host.mount(backend);
-  const settings = { profileShared, mediaImport, lookups: { discord, pinterest: platform === 'pinterest' } };
+  const settings = {
+    profileShared, mediaImport, lookups: { discord, pinterest: platform === 'pinterest' },
+    ...(scheduler ? { scheduling: { leastNoticeMinutes: 15, postsADay: 30 } } : {}),
+  };
   const anotherClient = (version: Mode) => assistant(origin, version, createAuthorization, settings, signedIn, model);
   return { ...tools, oauth, signedIn, unscoped: auth.unscoped, anotherClient, ...anotherClient(mode) };
 }
 
 function assistant(
   origin: string, mode: Mode, createAuthorization: ReturnType<typeof localOAuth>['createAuthorization'],
-  settings: { profileShared: boolean; mediaImport: boolean; lookups: { discord: boolean; pinterest: boolean } },
+  settings: { profileShared: boolean; mediaImport: boolean; lookups: { discord: boolean; pinterest: boolean }; scheduling?: object },
   signedIn: SignedIn, model?: PrismaClient
 ) {
   const { user, org: business } = signedIn;
@@ -678,6 +685,67 @@ it('connects after consent and reports no channels without writing a post', asyn
   } });
   expect(fixture.integrations.getIntegrationsList).toHaveBeenCalledWith(business.id);
   expect(fixture.post.upsert).not.toHaveBeenCalled();
+});
+
+// OURS (2026-12-23): scheduling is mounted beside the ordinary levels, never on them.
+it('adds the two scheduling tools only to a connection approved for them, and names that connection to them', async () => {
+  const code = '1'.repeat(13) + '.' + 'a'.repeat(64);
+  const scheduler = {
+    saved: vi.fn(async () => undefined),
+    show: vi.fn(async (_org: string, _caller: unknown, id: string) => ({
+      id, channel: 'Sample week (Sandbox)', publishesAt: 'Tuesday 15/12/2027 at 10:00 (Europe/London)', publishesAtUtc: '2027-12-15T10:00:00.000Z',
+      openingWords: 'Hello', text: 'Hello', attachments: [] as never[], replies: [] as never[], settings: {}, approvalCode: code,
+    })),
+    schedule: vi.fn(async () => { throw new Error('connect ECONNREFUSED'); }),
+  };
+  const fixture = await launch({ scheduler });
+  await fixture.authorise('approve', 'draft', undefined, { ...noExtras, allowSchedule: true });
+  const { client, transport } = fixture.session();
+  await client.connect(transport);
+  const { tools } = await client.listTools();
+  const named = (name: string) => tools.find(t => t.name === name);
+  expect(tools.map(t => t.name)).toEqual(expect.arrayContaining(['saveDraftsForReview', 'showDraftForApproval', 'scheduleApprovedDraft']));
+  expect(named('showDraftForApproval')?.annotations).toMatchObject({ readOnlyHint: true });
+  expect(named('scheduleApprovedDraft')?.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true, openWorldHint: true });
+  expect([...named('scheduleApprovedDraft')!.inputSchema.required!].sort()).toEqual(['approvalCode', 'channel', 'id', 'openingWords', 'publishesAt']);
+  const instructions = client.getInstructions();
+  expect(instructions.slice(0, 247)).toContain('Never schedule a post the owner has not said yes to in this chat.');
+  expect(instructions).toContain('Never show and schedule in the same turn');
+  expect(instructions).not.toMatch(/no scheduling tool|cannot approve, schedule or publish/);
+
+  const caller = { connectionId: 'grant', userId: owner.id, token: expect.stringMatching(/^kct1_draft-schedule_/) };
+  const shown = await client.callTool({ name: 'showDraftForApproval', arguments: { id: 'first-draft' } });
+  expect(shown.structuredContent).toMatchObject({ output: { business, approvalCode: code } });
+  expect(scheduler.show).toHaveBeenCalledExactlyOnceWith(business.id, caller, 'first-draft');
+  const input = { id: 'first-draft', channel: 'a', publishesAt: 'b', openingWords: 'c', approvalCode: code };
+  const failed = await client.callTool({ name: 'scheduleApprovedDraft', arguments: input });
+  expect(scheduler.schedule).toHaveBeenCalledExactlyOnceWith(business.id, caller, input);
+  expect(JSON.stringify(failed)).toContain('Check the calendar before trying again');
+  expect(JSON.stringify(failed)).not.toContain('ECONNREFUSED');
+  const saved = await client.callTool({ name: 'saveDraftsForReview', arguments: { socialPost: [{
+    integrationId: channel.id, isPremium: false, date: '2027-12-15T10:00:00Z', shortLink: false, settings: [],
+    postsAndComments: [{ content: 'Hello', attachments: [] }],
+  }] } });
+  expect(JSON.stringify(saved)).toContain('first-draft');
+  expect(scheduler.saved).toHaveBeenCalledExactlyOnceWith(business.id, caller, ['first-draft']);
+  expect(getCaller()).toBeUndefined();
+  expect(await fixture.connector.overview(business.id, owner.id)).toMatchObject({
+    scheduling: true, connections: [{ choice: 'draft', schedule: true }],
+  });
+  // Switched off by naming no business: still connected, and each call is refused by the service.
+  vi.stubEnv('OURS_MCP_CONNECTOR_SCHEDULE', 'none');
+  expect(await fixture.probe()).toBe(200);
+});
+
+it('leaves an ordinary draft connection as it was while another business may schedule', async () => {
+  const scheduler = { saved: vi.fn(), show: vi.fn(), schedule: vi.fn() };
+  const fixture = await launch({ scheduler });
+  await fixture.authorise('approve', 'draft');
+  const { client, transport } = fixture.session();
+  await client.connect(transport);
+  await checkCatalogue(client, 'auto', 'draft');
+  expect(JSON.stringify(await client.callTool({ name: 'scheduleApprovedDraft', arguments: {} }).catch(String))).toMatch(/not found|unknown/i);
+  expect(scheduler.schedule).not.toHaveBeenCalled();
 });
 
 // Assert the negotiated client's own catalogue every time, including after

@@ -32,6 +32,8 @@ export interface AssistantConnection {
   // OURS (2026-12-15): older responses and unverified apps have no receipt.
   choice?: 'read' | 'draft' | 'import' | 'remove' | 'both' | null;
   destinationLookups?: boolean;
+  // OURS (2026-12-23): approved to schedule the drafts it saves.
+  schedule?: boolean;
 }
 
 export type ConnectorOverview =
@@ -43,6 +45,8 @@ export type ConnectorOverview =
       url: string;
       installLink: string;
       profileShared: boolean;
+      // OURS (2026-12-23): this business may let an assistant schedule.
+      scheduling?: boolean;
       connections: AssistantConnection[];
       waiting: WaitingPost[];
       waitingTotal: number;
@@ -54,6 +58,8 @@ export interface ConnectorStatus {
   draftSave?: boolean;
   draftDelete?: boolean;
   mediaImport?: boolean;
+  // OURS (2026-12-23): offered only to the businesses named for it.
+  scheduling?: { leastNoticeMinutes: number; postsADay: number };
   // Enabled destination reads are part of optional draft access only.
   lookups?: { discord: boolean; pinterest: boolean };
   // our OAuth issuer, added to every answer the consent screen sends back

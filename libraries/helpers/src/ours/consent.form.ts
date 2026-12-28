@@ -7,7 +7,7 @@ export interface Consent {
 // OURS (2026-12-15): only the approval body carries the displayed session check.
 export const consentChoice = (
   consent: Consent, save: boolean, login?: { check: string; revision: string },
-  extras = { allowDelete: false, allowImport: false }
+  extras: { allowDelete: boolean; allowImport: boolean; allowSchedule?: boolean } = { allowDelete: false, allowImport: false }
 ) => {
   const allowWrite = !!login && save && consent.scope === 'mcp:read mcp:write';
   return {
@@ -15,6 +15,8 @@ export const consentChoice = (
     resource: consent.resource, scope: consent.scope, allowWrite,
     allowDelete: allowWrite && extras.allowDelete,
     allowImport: allowWrite && extras.allowImport,
+    // OURS (2026-12-23): sent only when chosen, on the screens that offer it.
+    ...(allowWrite && extras.allowSchedule ? { allowSchedule: true } : {}),
   };
 };
 
