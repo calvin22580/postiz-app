@@ -118,6 +118,18 @@ describe('Calendar retry', () => {
     expect(await ui.save(input(), () => 'schedule')).toBe(false);
     expect(setSent).toHaveBeenLastCalledWith(may);
   });
+  it('never offers back a post whose answer was lost, also once the owner has checked', async () => {
+    const ui = editor({ integration: '', posts: [] });
+    request.mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValueOnce(failure(402));
+    decide.mockResolvedValue(true);
+    expect(await ui.save(input(), () => 'schedule')).toBe(false);
+    await ui.check();
+    expect(setSent).toHaveBeenLastCalledWith(true);
+    // the open editor can still try again, and a refusal then changes nothing
+    expect(await ui.save(input(), () => 'schedule')).toBe(false);
+    expect(writes()).toHaveLength(2);
+    expect(setSent).toHaveBeenLastCalledWith(true);
+  });
 
   it.each(['new', 'duplicate', 'chat', 'stored'])('keeps one ID through lost and late %s saves, without accepting amended content', async source => {
     const ui = editor(source === 'stored' ? first : source === 'chat'

@@ -268,7 +268,9 @@ export function useCalendarSave(
       fetch(url, options).then(resolve, reject);
     }));
     answer.then(result => {
-      if (!gaveUp || result.status !== 'uncertain') edit.open--;
+      // one whose answer was lost counts for good, also after "none were
+      // saved": offered back, it would go out under a new save ID
+      if (result.status !== 'uncertain') edit.open--;
       if (gaveUp) late(result);
     }, () => undefined);
     return Promise.race([answer, new Promise<Sent>(resolve => {
