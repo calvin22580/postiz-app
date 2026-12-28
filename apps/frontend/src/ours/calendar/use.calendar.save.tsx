@@ -182,6 +182,14 @@ export function useCalendarSave(
   }
 
   const pending = (id: string) => !edit.saved.has(id) && !edit.changed.has(id);
+  // Once nothing is in doubt: what is saved, and what is left to save.
+  const settle = (choices: Map<string, Action>) => {
+    const remaining = [...choices.keys()].filter(pending);
+    if (!remaining.length) warn('No channels left to save here.');
+    else if (edit.changed.size || [...edit.saved.values()].includes(null)) {
+      warn('Still to save — ' + names(remaining) + '. Choose an action again, then confirm “Save remaining only”.');
+    } else warn('Review your edits, then choose how to save again.');
+  };
   async function check() {
     const last = previous.current;
     if (!last || !edit.uncertain.size) return;
@@ -212,12 +220,8 @@ export function useCalendarSave(
         edit.uncertain.delete(id);
       }
     }
-    const remaining = [...last.choices.keys()].filter(pending);
     if (edit.uncertain.size) warn('Could not verify every channel. Check again before retrying.');
-    else if (!remaining.length) warn('No channels left to save here.');
-    else if (edit.changed.size || [...edit.saved.values()].includes(null)) {
-      warn('Still to save — ' + names(remaining) + '. Choose an action again, then confirm “Save remaining only”.');
-    } else warn('Review your edits, then choose how to save again.');
+    else settle(last.choices);
   }
 
   async function save(data: Save, action: (id: string) => Action) {
@@ -268,7 +272,10 @@ export function useCalendarSave(
   // answer may have saved something, so Calendar reloads to show it.
   function late(result: Sent, batch: Batch, remaining: Batch, sent: number) {
     if (result.status !== 'refused') {
-      if (edit.active) setSent(true);
+      if (edit.active) {
+        setSent(true);
+        if (result.status === 'saved') arrived(batch, sent);
+      }
       if (!temporary) {
         holdOpened();
         mutate();
@@ -279,6 +286,20 @@ export function useCalendarSave(
     for (const { id } of batch) edit.uncertain.delete(id);
     edit.settled++;
     conclude(result, batch, remaining);
+  }
+
+  // A late answer that the save went through. It is kept whatever came since,
+  // so no check or refusal takes these channels for unsaved again. The doubt
+  // ends with it unless a newer save is out.
+  function arrived(batch: Batch, sent: number) {
+    for (const { id, type, fingerprint } of batch) {
+      if (!edit.saved.has(id)) edit.saved.set(id, { type, fingerprint });
+      edit.changed.delete(id);
+    }
+    if (edit.sent !== sent) return;
+    for (const { id } of batch) edit.uncertain.delete(id);
+    edit.settled++;
+    if (!edit.uncertain.size && previous.current) settle(previous.current.choices);
   }
 
   // What an answer that saved nothing certain means for the editor.

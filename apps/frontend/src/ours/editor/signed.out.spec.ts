@@ -166,4 +166,27 @@ describe('afterSignedOut', () => {
     expect(await fresh.afterSignedOut(unauthorised, open)).toBe(false);
     expect(location.href).toBe('/no-business.html');
   });
+
+  it('waits for an earlier answer that may say so', async () => {
+    vi.resetModules();
+    const fresh = await import('./signed.out');
+    let tell!: () => void;
+    const slow = new Response(
+      new ReadableStream({
+        start: (body) => {
+          tell = () => {
+            body.enqueue(new TextEncoder().encode('{"noBusiness":true}'));
+            body.close();
+          };
+        },
+      }),
+      { status: 401 }
+    );
+    const open = vi.fn(() => Promise.resolve(false));
+    const answers = [fresh.afterSignedOut(slow, open), fresh.afterSignedOut(unauthorised, open)];
+    await new Promise((resolve) => setTimeout(resolve));
+    tell();
+    expect(await Promise.all(answers)).toEqual([false, false]);
+    expect(location.href).toBe('/no-business.html');
+  });
 });

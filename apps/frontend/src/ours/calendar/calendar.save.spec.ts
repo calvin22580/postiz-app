@@ -1253,4 +1253,53 @@ describe('a save the dashboard holds, or that gets no answer', () => {
     expect(ui.refresh).toHaveBeenCalledTimes(reloads + 1);
     expect(writes()).toHaveLength(2);
   });
+
+  // The late answer settles it, whatever the owner says next: a saved post
+  // taken for unsaved would be offered back and could go out twice.
+  it.each(['before the check', 'during the check', 'after the check'])('knows a new post is saved when the answer lands %s', async when => {
+    const ui = editor({ integration: '', posts: [] });
+    let respond!: (response: Response) => void;
+    let decided!: (none: boolean) => void;
+    request.mockReturnValueOnce(new Promise<Response>(resolve => { respond = resolve; }));
+    const running = update(ui, single(), () => 'schedule');
+    await wait(unanswered, running);
+    const land = () => act(async () => { respond(success('first')); });
+    if (when === 'before the check') await land();
+    else {
+      decide.mockReturnValueOnce(new Promise<boolean>(resolve => { decided = resolve; }));
+      const view = render(ui.result.current.notice);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check before retrying' })); });
+      view.unmount();
+      if (when === 'during the check') await land();
+      await act(async () => { decided(true); });
+      if (when === 'after the check') {
+        expect(setSent).toHaveBeenLastCalledWith(false);
+        await land();
+      }
+    }
+    expect(setSent).toHaveBeenLastCalledWith(true);
+    expect(notice(ui)).toEqual({ text: 'Confirmed saves — Shop (schedule). No channels left to save here.', check: false });
+    expect(ui.result.current.pending('first')).toBe(false);
+    await ui.save(single(), () => 'schedule');
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('still knows it once a retry is refused', async () => {
+    const ui = editor({ integration: '', posts: [] });
+    const answers: ((response: Response) => void)[] = [];
+    const slow = () => new Promise<Response>(resolve => { answers.push(resolve); });
+    request.mockReturnValueOnce(slow());
+    await wait(unanswered, update(ui, single(), () => 'schedule'));
+    decide.mockResolvedValueOnce(true);
+    await ui.check();
+    request.mockReturnValueOnce(slow());
+    const retry = update(ui, single(), () => 'schedule');
+    await wait(0);
+    expect(writes()).toHaveLength(2);
+    await act(async () => { answers[0](success('first')); });
+    await act(async () => { answers[1](failure(402)); });
+    await wait(0, retry);
+    expect(setSent).toHaveBeenLastCalledWith(true);
+    expect(ui.result.current.pending('first')).toBe(false);
+  });
 });
