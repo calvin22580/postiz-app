@@ -77,9 +77,10 @@ export const KINDS = [
   ]],
 ];
 
-// Two calendars others publish, which we opened to check the faith dates.
-const FAITH = ['Multifaith calendar 2027 (Gateshead Council)', 'https://www.gateshead.gov.uk/article/30779/Multifaith-calendar-2027'];
-const JEWISH = ['Equality, diversity and inclusion calendar 2027 (Leeds Beckett University)', 'https://www.leedsbeckett.ac.uk/-/media/files/our-university/equality-and-inclusion/edi-calendar-print-version.pdf'];
+// Calendars others publish, which we opened to check the faith dates.
+const FESTIVALS = ['School attendance and religious festivals guidance 2026 and 2027 (Welsh Government)', 'https://www.gov.wales/sites/default/files/publications/2026-08/school-attendance-and-religious-observance-guidance-2026-2027.pdf'];
+const DIWALI = ['School term and holiday dates 2027 to 2028 (Newham Council)', 'https://www.newham.gov.uk/downloads/file/11253/school-term-and-holiday-dates-2027-to-2028-'];
+const JEWISH = ['Calendar of Jewish festivals and fasts 2023 to 2028 (Board of Deputies of British Jews)', 'https://www.telford.gov.uk/media/xh4fc1g0/calendar_of_jewish_festivals_and_fasts_2023_2028.pdf'];
 const source = (label) => calendarSources.find(([name]) => name.startsWith(label))[1];
 
 // Where a day in basics.mjs comes from: a page, or the rule that sets it.
@@ -92,10 +93,13 @@ const FROM = {
   'Remembrance Sunday': 'Second Sunday in November',
   'Black Friday': 'Day after the fourth Thursday in November',
   'Cyber Monday': 'Monday after Black Friday',
-  ...Object.fromEntries(['Lunar New Year', 'Ramadan begins', 'Eid al-Fitr', 'Holi', 'Vaisakhi', 'Eid al-Adha', 'Diwali'].map((name) => [name, FAITH[1]])),
+  ...Object.fromEntries(['Lunar New Year', 'Ramadan begins', 'Eid al-Fitr', 'Holi', 'Vaisakhi', 'Eid al-Adha'].map((name) => [name, FESTIVALS[1]])),
+  Diwali: DIWALI[1],
   ...Object.fromEntries(['Passover begins (evening)', 'Rosh Hashanah begins (evening)', 'Christmas Eve, and Hanukkah begins (evening)'].map((name) => [name, JEWISH[1]])),
   ...Object.fromEntries(['Self Assessment deadline', 'Second Self Assessment payment', 'Register for Self Assessment'].map((name) => [name, source('Self Assessment')])),
-  ...Object.fromEntries(['Easter Sunday, and the clocks go forward', 'Halloween, and the clocks go back'].map((name) => [name, source('When the clocks')])),
+  // Good Friday and Easter Monday are on it. The page about the clocks doesn't mention Easter.
+  'Easter Sunday, and the clocks go forward': source('UK bank holidays'),
+  'Halloween, and the clocks go back': source('When the clocks'),
   ...Object.fromEntries(['A level results day', 'GCSE results day'].map((name) => [name, source('Results days')])),
   'Men’s Six Nations': source('Six Nations'),
   'Women’s World Cup': source('Women’s World Cup'),
@@ -126,9 +130,10 @@ const idOf = (day, list) => {
   return `${day.iso.slice(0, 4)}-${slug(alone ? day.name : `${day.name} ${day.where}`)}`;
 };
 
-// Every day once. One that's in both lists keeps its organiser's page.
-const awarenessNames = awarenessDays.map(({ name }) => name);
-const both = [...awarenessDays, ...months.flatMap(({ dates }) => dates).filter(({ name }) => !awarenessNames.includes(name))]
+// Every day once a year. One that's in both lists keeps its organiser's page.
+const inYear = ({ name, iso }) => `${iso.slice(0, 4)} ${name}`;
+export const onceEach = (organisers, others) => [...organisers, ...others.filter((day) => !organisers.some((found) => inYear(found) === inYear(day)))];
+const both = onceEach(awarenessDays, months.flatMap(({ dates }) => dates))
   .sort((a, b) => a.iso.localeCompare(b.iso) || (b.end ?? b.iso).localeCompare(a.end ?? a.iso));
 export const days = both.map((day) => {
   const from = day.url ?? FROM[day.name] ?? (isBankHoliday(day) ? source('UK bank holidays') : undefined);
@@ -216,7 +221,7 @@ const byMonth = days.reduce((found, day) => {
 const row = (esc, day) => `<li ${data(day)} data-short="${esc(short(day))}"><label><input type="checkbox" checked hidden><span class="day">${esc(when(day))}</span> <b>${esc(day.name)}</b></label><span class="more-on">${tags(esc, day)} ${day.url ? `<a href="${day.url}" aria-label="${esc(`Source for ${day.name}: ${host(day.url)}`)}">${esc(host(day.url))}</a>` : `<span>${esc(day.from)}</span>`}</span></li>`;
 
 // Room for five dates. The script works out the same for another number.
-const EMBED_HEIGHT = 90 + 5 * 74;
+const EMBED_HEIGHT = 90 + 5 * 88;
 const ORIGIN = 'https://kanosena.com';
 const address = (file) => ORIGIN + guide.path + file;
 
@@ -239,12 +244,12 @@ export function page(esc) {
     panel: answers(esc, [
       [`Dates in ${YEARS}`, String(days.length), 'Bank holidays, awareness days, festivals, sport and tax'],
       ['With a source to check', String(checked), 'The rest follow a simple rule, such as the second Sunday in November'],
-      ['Calendars to subscribe to', String(feeds.length), 'Their addresses stay the same from year to year'],
+      ['Calendars to subscribe to', String(feeds.length), 'One for each nation and each kind of day'],
     ]),
     body: `<section id="pick" class="band butter">
     <div class="wrap split">
       <div><h2>What should be in it?</h2>
-        <p>Start with everything, or untick what you don’t need. What you pick stays in your browser: it isn’t sent to us or saved.</p>
+        <p>Start with everything, or untick what you don’t need. What you pick here stays in your browser: it isn’t sent to us or saved.</p>
         <noscript><p>Picking needs JavaScript. Without it you can still <a href="#subscribe">subscribe to a ready-made calendar</a>, read or print <a href="#dates">the full list</a> and download everything for <a href="${guide.path}uk-dates.ics" download>your calendar</a>.</p></noscript></div>
       <div class="checker picker">
         <div class="controls" id="choices" hidden>
@@ -288,8 +293,8 @@ export function page(esc) {
   <section id="subscribe" class="band">
     <div class="wrap">
       <div class="section-head">
-        <h2>Subscribe, and <span class="hl">new dates arrive</span></h2>
-        <p>A download is a copy that never changes. A subscription checks our file again, so you get dates we add or correct. The address stays the same every year.</p>
+        <h2>Subscribe, and <span class="hl">get our changes</span></h2>
+        <p>A download is a copy that never changes. A subscription checks our file again, so you get any dates we add or correct. Its address stays the same.</p>
       </div>
       <div class="checker feed" id="feed" hidden>
         <p><label for="which">Which calendar</label><select id="which">${feeds.map(({ file, name, list }) => `<option value="${file}">${esc(name)} (${list.length})</option>`).join('')}</select></p>
@@ -304,7 +309,7 @@ export function page(esc) {
       </ul>
       <details class="all-feeds"><summary>All ${feeds.length} addresses</summary>
         <ul>${feeds.map(({ file, name }) => `<li><b>${esc(name)}</b> <a href="${guide.path}${file}">${address(file).replace('https://', '')}</a></li>`).join('')}</ul></details>
-      <p class="fine">Your calendar app decides how often it looks for changes. Microsoft says Outlook should check about every 3 hours, but it can take more than 24. On a Mac you can set it under Auto-refresh. Google’s help page doesn’t say how often it checks, so don’t rely on a same-day change. We add a date when its organiser announces it, and past dates stay in. Bank holidays come by nation. The other kinds cover the whole UK, with the nation in the name where a day belongs to one. Steps from: ${sourceList(esc, [
+      <p class="fine">Your calendar app decides how often it looks for changes. Microsoft says Outlook should check about every 3 hours, but it can take more than 24. On a Mac you can set it under Auto-refresh. Google’s help page doesn’t say how often it checks, so don’t rely on a same-day change. We add a date when its organiser announces it. Bank holidays come by nation. The other kinds cover the whole UK, with the nation in the name where a day belongs to one. Steps from: ${sourceList(esc, [
         ['Apple', 'https://support.apple.com/en-us/102301'],
         ['Apple, on refreshing', 'https://support.apple.com/guide/calendar/refresh-calendars-icl1024/mac'],
         ['Google', 'https://support.google.com/calendar/answer/37100'],
@@ -316,7 +321,8 @@ export function page(esc) {
   <section id="embed">
     <div class="wrap split">
       <div><h2>Show the next few on your website</h2>
-        <p>Paste this where you want the list to appear. It moves on by itself as days pass, and it has no adverts, tracking or cookies.</p></div>
+        <p>Paste this where you want the list to appear. It moves on by itself as days pass, and it has no adverts or tracking. We don’t set any cookies.</p>
+        <p>Your visitors’ browsers load it from our website, so our hosting company, Cloudflare, receives their IP address.</p></div>
       <div class="embed">
         <div class="checker" id="embed-choices" hidden>
           <p><label for="show">How many dates</label><select id="show">${[3, 5, 8, 12].map((n) => `<option${n === 5 ? ' selected' : ''}>${n}</option>`).join('')}</select>
@@ -338,12 +344,12 @@ export function page(esc) {
         <p>We don’t copy dates from other lists of awareness days, because some of them are wrong.</p>
       </div>
       <ul class="helps">
-        <li><b>Awareness days</b><span>From the organiser’s own page or the United Nations list, opened on ${AWARENESS_CHECKED}. A day with no date for ${YEARS} yet isn’t in the calendar.</span></li>
+        <li><b>Awareness days</b><span>From the organiser’s own page, the United Nations list or another named source, opened on ${AWARENESS_CHECKED}. A day with no date for ${YEARS} yet isn’t in the calendar.</span></li>
         <li><b>Bank holidays, tax and results days</b><span>Bank holidays, clock changes and tax dates are from GOV.UK. Results days are from the exam board AQA. We checked the bank holidays again on ${CHECKED}.</span></li>
-        <li><b>Faith and culture</b><span>Compared on ${CHECKED} with calendars from Gateshead Council and Leeds Beckett University. Ramadan and both Eids depend on the sighting of the moon, so they’re marked as expected. Jewish festivals are shown on the evening they begin.</span></li>
+        <li><b>Faith and culture</b><span>Compared on ${CHECKED} with calendars from the Welsh Government, councils and universities, which don’t always agree. Each date links to the one we used. Ramadan and both Eids depend on the sighting of the moon, so they’re marked as expected. Passover, Rosh Hashanah and Hanukkah are shown on the evening they begin, and Yom Kippur on both its days. Some temples may keep Diwali on 28 October, so check locally.</span></li>
         <li><b>Found a mistake?</b><span>Email <a href="mailto:support@kanosena.com">support@kanosena.com</a> with the day and a link to the organiser’s page. Organisers can use the same address to tell us about a new date.</span></li>
       </ul>
-      <p class="fine">Still waiting for ${waiting.length} organisers to announce a date we can use: ${sourceList(esc, waiting.map(([name, , , url]) => [name, url]))}. Also used: ${sourceList(esc, [FAITH, JEWISH, ...calendarSources.filter(([, url]) => days.some((day) => day.url === url))])}.</p>
+      <p class="fine">Still waiting for ${waiting.length} organisers to announce a date we can use: ${sourceList(esc, waiting.map(([name, , , url]) => [name, url]))}. Also used: ${sourceList(esc, [FESTIVALS, DIWALI, JEWISH, ...calendarSources.filter(([, url]) => days.some((day) => day.url === url))])}.</p>
     </div>
   </section>
 
@@ -351,7 +357,7 @@ export function page(esc) {
     <div class="wrap split">
       <h2>Share it, or go further</h2>
       <div class="say">
-      <p>Councils, health services, universities, charities and advisers are welcome to link to this page, print from it or pass on the files. Our name doesn’t show on anything you download or print.</p>
+      <p>Councils, health services, universities, charities and advisers are welcome to link to this page, print from it or pass on the files. Our name doesn’t show on the dates you download, and we leave it off printouts. Your browser may add this page’s title and address to a printout: turn off headers and footers to remove them.</p>
       <p>Want a post idea for each day? See our <a href="${AWARENESS_PATH}">UK awareness days</a> and <a href="${CALENDAR_PATH}">UK social media calendar</a>. If you’d like to write posts ahead of time, Kanosena is our paid tool for scheduling them to Facebook Pages, Instagram and other connected accounts.</p>
       </div>
     </div>
@@ -359,7 +365,7 @@ export function page(esc) {
 
   ${faq(esc, [
     ['Will a subscription fill my own calendar?', 'No. It shows as a separate calendar that you can hide, recolour or remove. The days are marked as free, so they don’t make you look busy.'],
-    ['Do I need to come back next year?', 'Not if you subscribe. We add next year’s dates to the same address as organisers announce them, so some will arrive before others.'],
+    ['Do I need to come back next year?', 'Not if you subscribe. We plan to add next year’s dates to the same address as organisers announce them. Check here if none have arrived by December.'],
     ['What if I only want two or three kinds of day?', 'For a download or the website list, tick just those. To subscribe, add one calendar for each kind. You can then give each its own colour.'],
     ['Why isn’t a day I know about here?', 'Either its organiser hasn’t given a date yet, or we haven’t come across it. Email us a link to the organiser’s page and we’ll look at it.'],
   ])}`,
@@ -397,7 +403,7 @@ b{font-weight:600}
 <ul>
 ${days.map((day) => `<li ${data(day)}><time datetime="${day.iso}">${esc(when(day))}</time>${day.url ? `<a href="${day.url}" target="_blank" rel="noopener">${esc(day.name)}</a>` : `<b>${esc(day.name)}</b>`}${day.where || day.day ? `<small>${esc([day.where, day.day && 'Expected, set by the moon'].filter(Boolean).join('. '))}</small>` : ''}</li>`).join('\n')}
 </ul>
-<p hidden>No more dates to show yet. New ones appear here as organisers announce them.</p>
+<p hidden>No more dates to show at the moment.</p>
 </body>
 </html>
 `;

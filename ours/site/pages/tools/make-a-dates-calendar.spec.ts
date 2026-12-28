@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { awarenessDays, waiting } from '../awareness.mjs';
 import { calendarSources, months } from '../basics.mjs';
 import { site } from '../site';
-import { EMBED_PATH, KINDS, NATIONS, days, feeds, guide, nationsOf } from './make-a-dates-calendar.mjs';
+import { EMBED_PATH, KINDS, NATIONS, days, feeds, guide, nationsOf, onceEach } from './make-a-dates-calendar.mjs';
 
 const root = site('open', 'all');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
@@ -60,6 +60,30 @@ it('has every day from both lists once, with a kind, a nation and where its date
   for (const { name, url } of awarenessDays) expect(day(name).url, name).toBe(url);
   expect(day('Good Friday').url).toBe('https://www.gov.uk/bank-holidays');
   expect(day('Remembrance Sunday')).toMatchObject({ quiet: true, from: 'Second Sunday in November' });
+});
+
+it('keeps a day in both lists once a year, with its organiser’s page', () => {
+  const [organiser, repeat, later] = [{ iso: '2027-03-04', url: 'https://worldbookday.com/' }, { iso: '2027-03-04' }, { iso: '2028-03-02' }].map((found) => ({ ...found, name: 'World Book Day' }));
+  expect(onceEach([organiser], [repeat, later])).toEqual([organiser, later]);
+});
+
+it('links each festival to a calendar that gives the same date', () => {
+  // As printed in each one when we opened it on 28/12/2026.
+  const printed = {
+    'gov.wales': { 'Lunar New Year': '2027-02-06', 'Ramadan begins': '2027-02-08', 'Eid al-Fitr': '2027-03-09', Holi: '2027-03-22', Vaisakhi: '2027-04-14', 'Eid al-Adha': '2027-05-16' },
+    'newham.gov.uk': { Diwali: '2027-10-29' },
+    'telford.gov.uk': { 'Passover begins (evening)': '2027-04-21', 'Rosh Hashanah begins (evening)': '2027-10-01', 'Yom Kippur': '2027-10-10', 'Christmas Eve, and Hanukkah begins (evening)': '2027-12-24' },
+  };
+  for (const [host, dates] of Object.entries(printed)) {
+    for (const [name, iso] of Object.entries(dates)) {
+      expect(day(name).iso, name).toBe(iso);
+      expect(new URL(day(name).url!).hostname, name).toBe('www.' + host);
+    }
+  }
+  expect(day('Yom Kippur').end).toBe('2027-10-11');
+  // GOV.UK's page about the clocks doesn't give Easter, and its bank holidays do.
+  expect(day('Easter Sunday, and the clocks go forward').url).toBe('https://www.gov.uk/bank-holidays');
+  expect(Date.parse(day('Easter Sunday, and the clocks go forward').iso) - Date.parse(day('Good Friday').iso)).toBe(2 * 86400000);
 });
 
 it('reads the nations from the words the lists use', () => {
@@ -148,6 +172,8 @@ it('shows and saves the days that match the nation and kinds, less the ones unti
   expect(csv.trimEnd().split('\r\n')).toHaveLength(9);
   expect(csv).toContain('"02/08/2027","","Summer bank holiday","Bank holiday in Scotland"');
   expect(ics + csv).not.toContain('undefined');
+  // Only in the parts of the file that calendar apps don't show.
+  expect(unfold(ics).replace(/^(UID|PRODID):.+$/gm, '') + csv).not.toMatch(/kanosena/i);
 
   page.kinds();
   expect(get('picked').textContent).toBe('Tick at least one kind of day.');
@@ -206,18 +232,18 @@ it('gives the address of the calendar picked, for the app and to copy', () => {
 it('writes embed code with the choices after the #, a plain credit and nothing else', () => {
   const page = open();
   const code = () => get<HTMLTextAreaElement>('snippet').value;
-  const plain = `<iframe src="https://kanosena.com${EMBED_PATH}" title="Upcoming UK dates" width="100%" height="460" style="border:0" loading="lazy"></iframe>\n<p>Dates from <a href="https://kanosena.com${guide.path}" rel="nofollow">Kanosena</a></p>`;
+  const plain = `<iframe src="https://kanosena.com${EMBED_PATH}" title="Upcoming UK dates" width="100%" height="530" style="border:0" loading="lazy"></iframe>\n<p>Dates from <a href="https://kanosena.com${guide.path}" rel="nofollow">Kanosena</a></p>`;
   expect(code()).toBe(plain);
   page.nation('wales');
   page.kinds('environment', 'food-and-drink');
   get<HTMLSelectElement>('show').value = '3';
   get('show').dispatchEvent(new Event('change'));
-  expect(code()).toBe(plain.replace('embed"', 'embed#nation=wales&amp;kinds=environment,food-and-drink&amp;show=3"').replace('460', '312'));
+  expect(code()).toBe(plain.replace('embed"', 'embed#nation=wales&amp;kinds=environment,food-and-drink&amp;show=3"').replace('530', '354'));
   // What was picked would reach our server in a query, so there mustn't be one.
   expect(get('preview').getAttribute('src')).toBe(`${EMBED_PATH}#nation=wales&kinds=environment,food-and-drink&show=3`);
   page.nation('');
   get('all').click();
-  expect(code()).toBe(plain.replace('embed"', 'embed#show=3"').replace('460', '312'));
+  expect(code()).toBe(plain.replace('embed"', 'embed#show=3"').replace('530', '354'));
 });
 
 it('shows other websites the next few days, whatever the address says', () => {
@@ -237,6 +263,7 @@ it('shows other websites the next few days, whatever the address says', () => {
   expect(document.querySelector('p')!.hidden).toBe(true);
   expect(show('', '2028-01-02T12:00:00Z')).toEqual([]);
   expect(document.querySelector('p')!.hidden).toBe(false);
+  expect(document.querySelector('p')!.textContent).toBe('No more dates to show at the moment.');
 });
 
 it('lets other sites frame the embed page only, and keeps it plain and out of search', () => {
@@ -268,4 +295,14 @@ it('still helps without its script, and says how to put a date right', () => {
   expect(checked.querySelector('a[href^="mailto:support@kanosena.com"]')).toBeTruthy();
   for (const [name, , , url] of waiting) expect(checked.querySelector(`a[href="${url}"]`)?.textContent).toBe(name);
   for (const [, url] of calendarSources.slice(0, 3)) expect(checked.querySelector(`a[href="${url}"]`)).toBeTruthy();
+});
+
+it('promises only what we do about next year, printing and visitors’ privacy', () => {
+  const text = new DOMParser().parseFromString(html, 'text/html').querySelector('main')!.textContent!;
+  expect(text).toContain('We plan to add next year’s dates');
+  expect(text).not.toMatch(/past dates stay in|We add next year’s|new dates arrive/);
+  expect(text).toContain('turn off headers and footers');
+  expect(text).toContain('What you pick here stays in your browser');
+  expect(text).toContain('We don’t set any cookies.');
+  expect(text).toContain('our hosting company, Cloudflare, receives their IP address');
 });

@@ -36,7 +36,7 @@
     ].filter(Boolean).join('&');
     const preview = get('preview');
     const src = preview.getAttribute('src').split('#')[0] + (choices && '#' + choices);
-    const height = 90 + get('show').value * 74;
+    const height = 90 + get('show').value * 88;
     if (preview.getAttribute('src') !== src) preview.src = src;
     preview.height = height;
     get('snippet').value = get('snippet').defaultValue
