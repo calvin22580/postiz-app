@@ -1,7 +1,9 @@
 // OURS (2026-12-27): a hands-off month on the £29 plan, onto the business's
 // own Facebook Page, on a computer and a phone. A closure the owner adds under
 // "What we've learned" takes the post it makes wrong off the calendar, and
-// taking it back says so. In a free trial the screen says what a month is.
+// taking it back says so. In a free trial the screen says what a month is, or,
+// with OURS_MONTH_IN_TRIAL=true, the whole month is approved and its later
+// weeks go on the calendar by themselves once the trial has been paid for.
 // The subscription and the Page are rows added to the local database, because
 // Autumn and Facebook can't be reached from a test: nothing is published.
 // Run against a stack started with OURS_MONTH=true, OURS_BILLING_MODE=autumn,
@@ -108,7 +110,7 @@ for (const size of ['computer', 'phone']) {
     const off = (await posts()).filter((p: any) => p.calendar?.state === 'DRAFT').length;
     expect(off).toBeGreaterThan(0);
     await notice.getByRole('link', { name: 'Look at your month' }).click();
-    await expect(page.getByTestId('month-bar')).toContainText(`${off} off your calendar`);
+    await expect(page.getByTestId('month-bar')).toContainText(new RegExp(`${off} ideas? off your calendar`));
     await shoot(page, '4-off-the-calendar');
 
     // not closed after all: the post stays off, and the screen says so
@@ -121,10 +123,63 @@ for (const size of ['computer', 'phone']) {
   });
 }
 
+// Whether a free trial gets a month is a setting of the stack.
+const trialsGetOne = async (page: Page) => {
+  const headers = { auth: (await page.context().cookies()).find((c) => c.name === 'auth')!.value };
+  return !(await (await page.request.get(`${BACKEND}/ours/month`, { headers })).json()).afterTrial;
+};
+
+for (const size of ['computer', 'phone']) {
+  test(`a month approved in a free trial goes on the calendar once it is paid for, on a ${size}`, async ({ page }) => {
+    test.setTimeout(12 * 60_000);
+    if (size === 'phone') await page.setViewportSize(PHONE);
+    const orgId = await standardCustomer(page, 'trialing');
+    test.skip(!(await trialsGetOne(page)), 'trials get no month (OURS_MONTH_IN_TRIAL)');
+    const queued = async () => (await query<{ day: string }>(
+      `select to_char("publishDate", 'YYYY-MM-DD') as day from "Post" where "organizationId" = $1 and state = 'QUEUE' order by 1`, [orgId]
+    )).map((p) => p.day);
+
+    await page.goto('/business-profile');
+    await page.getByLabel('Business name').fill('Kiln Lane Mugs');
+    await page.getByLabel('One thing you do or sell').fill('Handmade mugs');
+    await page.getByRole('button', { name: 'Save my details' }).click();
+    await expect(page.getByTestId('profile-summary')).toBeVisible();
+    await page.goto('/month');
+    await page.getByRole('button', { name: 'Write my month' }).click();
+    await expect(page.getByTestId('month-trial')).toBeVisible({ timeout: 90_000 });
+    await shoot(page, '7-trial-written');
+    const bar = page.getByTestId('month-bar');
+    await bar.getByRole('button', { name: /^Approve/ }).click();
+    await shoot(page, '8-trial-confirm');
+    await page.getByTestId('captions-approve-all-yes').click();
+    await expect(page.getByTestId('captions-approve-all-result')).toBeVisible({ timeout: 180_000 });
+    await expect(bar).toContainText('That’s your month');
+    await shoot(page, '9-trial-approved');
+    const inTrial = await queued();
+    const ahead = await page.getByTestId('month-idea-ahead').count();
+    expect(inTrial.length).toBeGreaterThan(0);
+    expect(ahead).toBeGreaterThan(1);
+
+    // the first payment went through, long enough ago to be sure of it
+    await query(
+      `update ours_autumn_customer set status = 'active', "trialEndsAt" = now() at time zone 'utc' - interval '3 hours' where "organizationId" = $1`, [orgId]
+    );
+    await expect.poll(async () => (await queued()).length, { timeout: 7 * 60_000, intervals: [5_000] }).toBe(inTrial.length + ahead);
+    await expect.poll(async () => (await query<{ content: string }>(
+      `select content from "Notifications" where "organizationId" = $1 order by "createdAt" desc`, [orgId]
+    )).map((n) => n.content).join(' '), { timeout: 30_000 }).toContain(`the ${ahead} posts you’d already approved are on your calendar`);
+    await page.reload();
+    await expect(bar).toContainText('That’s your month');
+    await expect(page.getByTestId('month-idea-ahead')).toHaveCount(0);
+    await expect(page.getByTestId('month-trial')).toHaveCount(0);
+    await shoot(page, '10-paid');
+  });
+}
+
 test('a free trial says what a month is, and doesn’t write one', async ({ page }) => {
   await standardCustomer(page, 'trialing');
+  test.skip(await trialsGetOne(page), 'trials get a month too (OURS_MONTH_IN_TRIAL)');
   await page.goto('/month');
-  // with OURS_MONTH_IN_TRIAL=true a trial has one too, and month.spec.ts covers it
   await expect(page.getByTestId('month-after-trial')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Write my month' })).toHaveCount(0);
   await shoot(page, '6-trial');

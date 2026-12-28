@@ -5,7 +5,7 @@
 // approves them through CaptionService, and nothing is scheduled before that.
 // Off unless OURS_MONTH=true.
 import { HttpException, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
-import { OursMonthStatus, Prisma } from '@prisma/client';
+import { OursCaptionStatus, OursMonthStatus, Prisma } from '@prisma/client';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
@@ -186,7 +186,10 @@ const isAbout = (clash: MonthClash, told: StoredMonth, month: StoredMonth, post:
 // back, and with one we couldn't take off by changing it there.
 const isStillWrong = ({ off, goesOut, gone }: MonthClash, { at, checkedAt }: MonthNews, post: ShownPost) => {
   if (gone) return false;
-  if (post.status !== 'APPROVED') return !post.editedAt || post.editedAt < new Date(checkedAt || at);
+  if (post.status !== 'APPROVED') {
+    const known = new Date(checkedAt || at);
+    return !(post.editedAt && post.editedAt >= known) && !(post.approvedAhead && new Date(post.approvedAhead) >= known);
+  }
   if (post.calendar?.state === 'DRAFT' && !post.calendar.deleted) return off !== undefined;
   return off === false && stillToCome(post) && !post.calendar?.edited && (!goesOut || goesOut === goesOutAt(post).toISOString());
 };
@@ -276,9 +279,9 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     this._sweeping = false;
   }
 
-  // In a free trial only a month's first week can be approved. Once the paid
-  // plan has started, the bell says, once, that the rest is waiting. No email.
-  // Never throws.
+  // In a free trial only a month's first week is scheduled. Once the paid plan
+  // has started, the rest the owner said yes to is too, and the bell says so,
+  // once, and what still waits for a yes. No email. Never throws.
   private async tellNewPayers() {
     try {
       const months = await this._monthRepository.waitingForPlan(dayjs().subtract(MONTH_DAYS, 'day').format('YYYY-MM-DD'));
@@ -292,20 +295,41 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     let told = false;
     try {
       const plan = await this._planService.current(orgId);
-      if (plan.status !== 'active' || firstWeekOnly(plan)) return;
-      const waiting = await this._monthRepository.waitingPosts(orgId, monthId, new Date());
+      if (plan.status !== 'active' || firstWeekOnly(plan)) {
+        // a card that was declined can still be put right
+        const over = plan.status !== 'active' && plan.status !== 'trial' && plan.row?.billedBy?.status !== 'past_due';
+        if (over) await this._monthRepository.forgetAhead(orgId, monthId);
+        return;
+      }
+      for (const { id } of await this._monthRepository.approvedAhead(orgId, monthId)) await this._captionService.scheduleAhead(orgId, id);
+      const { scheduled, waiting } = await this.atPlanStart(orgId, monthId);
       told = await this._monthRepository.setWaitsForPlan(orgId, monthId, false);
-      if (!told || !waiting) return;
+      if (!told || (!scheduled && !waiting)) return;
+      const waits = `${waiting === 1 ? '1 post is' : `${waiting} posts are`} ${scheduled ? 'still ' : ''}waiting for your yes`;
+      const link = `${process.env.FRONTEND_URL}/month`;
       await this._notificationService?.inAppNotification(
         orgId,
-        'The rest of your month is ready',
-        `Your paid plan has started, so you can approve the rest of your month. ${waiting === 1 ? '1 post is' : `${waiting} posts are`} waiting for your yes: ${process.env.FRONTEND_URL}/month`
+        scheduled ? 'The rest of your month is on your calendar' : 'The rest of your month is ready',
+        scheduled
+          ? `Your paid plan has started, so ${scheduled === 1 ? 'the post you’d already approved is' : `the ${scheduled} posts you’d already approved are`} on your calendar. ${waiting ? `${waits}: ` : 'See your month: '}${link}`
+          : `Your paid plan has started, so you can approve the rest of your month. ${waits}: ${link}`
       );
     } catch (e) {
       this._logger.error(`Could not say that a month is waiting, org=${orgId}: ${(e as Error)?.message}`);
       // tried again on the next sweep
       if (told) await this._monthRepository.setWaitsForPlan(orgId, monthId, true).catch(() => undefined);
     }
+  }
+
+  // Once the paid plan has started: how many of a month's posts went on the
+  // calendar because the owner had said yes to them in their trial, and how
+  // many still wait for a yes.
+  async atPlanStart(orgId: string, monthId: string) {
+    const [scheduled, waiting] = await Promise.all([
+      this._monthRepository.scheduledAhead(orgId, monthId),
+      this._monthRepository.waitingPosts(orgId, monthId, new Date()),
+    ]);
+    return { scheduled, waiting };
   }
 
   // The profile's facts, and the learned ones the owner said yes to that hold
@@ -447,6 +471,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
           tone,
           voice: brief ? brief.split('\n\n') : [],
           refused: await this.refused(orgId),
+          edits: await this._brandMemoryService.recentEdits(orgId),
           recentTitles: earlier.flatMap((m) => planOf(m)?.ideas.map((i) => i.title) || []),
           colour: kit.colour,
           platforms,
@@ -639,6 +664,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
           tone,
           voice: brief ? brief.split('\n\n') : [],
           refused: await this.refused(orgId),
+          edits: await this._brandMemoryService.recentEdits(orgId),
           // what has gone out or been turned down isn't written again
           recentTitles: plan.ideas.filter((i) => !coming.ideas.some((x) => x.id === i.id)).map((i) => i.title),
           photos: await this._photoService.forMonth(orgId, months.flatMap((m) => planOf(m)!.ideas).flatMap(cardsOf).map((c) => c.photoId)),
@@ -934,7 +960,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       demo,
       droppedCount: month.droppedCount,
       minLeadMs,
-      // the last day that can be approved in a free trial, or null
+      // the last day that is scheduled in a free trial, or null: what they
+      // approve after it goes on the calendar once they pay
       approveTo: inTrial ? trialApprovesTo(month.monthStart) : null,
       // what we couldn't use yet, and the one thing each is waiting for
       held: plan?.held || [],
@@ -953,7 +980,9 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         const posts = captions
           .filter((c) => c.monthIdea === idea.id)
           // the owner's own words need no second opinion from us
-          .map((c) => ({ ...c, doubts: c.editedAt ? [] : about(pieceKey(idea, c.platform)), madeWrong: madeWrong(months, month, c) }));
+          .map((c) => ({ ...c, doubts: c.editedAt ? [] : about(pieceKey(idea, c.platform)), madeWrong: madeWrong(months, month, c) }))
+          // approved as far as the owner is concerned: it only waits for the plan
+          .map((c) => (c.approvedAhead ? { ...c, status: OursCaptionStatus.APPROVED } : c));
         const texts = [...posts.map((p) => p.text), ...cardsOf(idea).map((c) => [c.words, ...c.points].join('\n'))];
         return {
           id: idea.id,

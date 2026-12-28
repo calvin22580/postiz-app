@@ -2082,6 +2082,10 @@ model OursCaptionDraft {
   // Hands-off month (23/12/2026): the idea this post belongs to ("i03") in
   // OursMonth.plan; weekId is then the month's id. null = a weekly post
   monthIdea        String?
+  // A yes given in a free trial to a month's post for after its first week
+  // (ApprovedAhead in caption.service.ts): still waiting until the paid plan
+  // has started, then scheduled as the owner saw it
+  approvedAhead    Json?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 

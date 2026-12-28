@@ -88,6 +88,16 @@ export class BrandMemoryRepository {
     });
   }
 
+  // The owner's own changes to the text of a post, latest first.
+  recentEdits(orgId: string, take: number) {
+    return this._ours.model.oursBrandSignal.findMany({
+      where: { organizationId: orgId, kind: 'edited', before: { not: null }, after: { not: null } },
+      orderBy: { createdAt: 'desc' },
+      take,
+      select: { id: true, draftId: true, before: true, after: true },
+    });
+  }
+
   // Saves what a keeper run changed: lessons it wrote, and lessons it removed
   // (kept as retired rows, so the history stays).
   async saveChanges(orgId: string, saved: Lesson[], removed: string[]) {

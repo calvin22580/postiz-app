@@ -237,7 +237,7 @@ export class ManagedMonthMaker implements MonthMaker {
         await mount('brief.md', `${businessBlock(input)}${channelsBlock(input)}\n\n${planBrief(input)}\n`),
         await mount(
           'rules.json',
-          JSON.stringify({ facts: input.facts, photos: input.photos, pastPosts: input.pastPosts, refused: input.refused, liked: input.liked, platforms: input.platforms, from: input.from, colour: input.colour })
+          JSON.stringify({ facts: input.facts, photos: input.photos, pastPosts: input.pastPosts, refused: input.refused, edits: input.edits, liked: input.liked, platforms: input.platforms, from: input.from, colour: input.colour })
         ),
         await mount('check.cjs', checkScript),
       ];

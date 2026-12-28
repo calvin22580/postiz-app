@@ -72,6 +72,9 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
     waitingForPlan: vi.fn(async (..._: any[]): Promise<{ id: string; organizationId: string }[]> => []),
     setWaitsForPlan: vi.fn(async (..._: any[]) => true),
     waitingPosts: vi.fn(async (..._: any[]) => 9),
+    approvedAhead: vi.fn(async (..._: any[]): Promise<{ id: string }[]> => []),
+    scheduledAhead: vi.fn(async (..._: any[]) => 0),
+    forgetAhead: vi.fn(async (..._: any[]) => ({ count: 0 })),
     cutOff: vi.fn(async (..._: any[]): Promise<{ organizationId: string }[]> => []),
     getMonth: vi.fn(async (..._: any[]): Promise<any> => months[0] || null),
     startNews: vi.fn(async (_org: string, _id: string, startedAt: Date, text: string): Promise<any> => ({
@@ -83,13 +86,14 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
   const captions = {
     show: vi.fn(async (_org: string, week: any): Promise<any> => ({ captions: [], status: week.status, errorMessage: week.errorMessage, demo: false, minLeadMs: 1 })),
     takeOffCalendar: vi.fn(async (..._: any[]) => true),
+    scheduleAhead: vi.fn(async (..._: any[]) => true),
     getGraphic: vi.fn(async (_org: string, _id: string, _still: boolean) => ({ image: Buffer.from('mp4'), mime: 'video/mp4' })),
   };
   const usages = { logCall: vi.fn(async (..._: any[]) => null), logDataCall: vi.fn(async () => null), spentUsd: vi.fn(async (..._: any[]) => 0) };
   const channels = { getIntegrationsList: vi.fn(async (): Promise<any[]> => []) };
   const seasonal = { factsForMonth: vi.fn(async (..._: any[]): Promise<any[]> => []) };
   const plans = { assertCanWriteMonth: vi.fn(async () => undefined), current: vi.fn(async () => ({ status: 'active' })) };
-  const memory = { learn: vi.fn(async () => null), brief: vi.fn(async () => '') };
+  const memory = { learn: vi.fn(async () => null), brief: vi.fn(async () => ''), recentEdits: vi.fn(async (): Promise<{ before: string; after: string }[]> => []) };
   const photos = { forMonth: vi.fn(async (..._: any[]): Promise<any[]> => []) };
   // Business learning: only the profile's facts unless a test adds some
   const learned = { forPosts: vi.fn(async (_org: string, facts: any[], _goodUntil?: string | null): Promise<any[]> => facts), closuresSince: vi.fn(async (..._: any[]): Promise<{ key: string; text: string; saidAt: Date }[]> => []) };
@@ -253,6 +257,52 @@ describe('starting a month', () => {
     expect(bell.inAppNotification).toHaveBeenCalledOnce();
   });
 
+  it('schedules what a new payer already said yes to, and says what still waits', async () => {
+    vi.stubEnv('FRONTEND_URL', 'https://app.example');
+    const { service, repo, captions, plans, bell } = makeService();
+    repo.waitingForPlan.mockResolvedValue([{ id: 'm1', organizationId: 'org-1' }]);
+    repo.approvedAhead.mockResolvedValue([{ id: 'd1' }, { id: 'd2' }]);
+    plans.current.mockResolvedValueOnce({ status: 'trial' });
+    await service.sweep();
+    expect(captions.scheduleAhead).not.toHaveBeenCalled();
+    expect(repo.forgetAhead).not.toHaveBeenCalled();
+    const said = async (scheduled: number, waiting: number) => {
+      repo.scheduledAhead.mockResolvedValueOnce(scheduled);
+      repo.waitingPosts.mockResolvedValueOnce(waiting);
+      await service.sweep();
+      return bell.inAppNotification.mock.lastCall!.slice(1);
+    };
+    expect(await said(2, 0)).toEqual([
+      'The rest of your month is on your calendar',
+      'Your paid plan has started, so the 2 posts you’d already approved are on your calendar. See your month: https://app.example/month',
+    ]);
+    expect(captions.scheduleAhead.mock.calls).toEqual([['org-1', 'd1'], ['org-1', 'd2']]);
+    expect((await said(1, 1))[1]).toBe(
+      'Your paid plan has started, so the post you’d already approved is on your calendar. 1 post is still waiting for your yes: https://app.example/month'
+    );
+    // our own trouble half-way: not marked as done, so the next sweep goes on
+    repo.setWaitsForPlan.mockClear();
+    bell.inAppNotification.mockClear();
+    captions.scheduleAhead.mockRejectedValueOnce(new Error('database down'));
+    await service.sweep();
+    expect(repo.setWaitsForPlan).not.toHaveBeenCalled();
+    expect(bell.inAppNotification).not.toHaveBeenCalled();
+  });
+
+  it('lets go of a yes when the trial ends without a payment, but not over a declined card', async () => {
+    const { service, repo, captions, plans } = makeService();
+    repo.waitingForPlan.mockResolvedValue([{ id: 'm1', organizationId: 'org-1' }]);
+    repo.approvedAhead.mockResolvedValue([{ id: 'd1' }]);
+    plans.current.mockResolvedValueOnce({ status: 'ended', row: { billedBy: { status: 'past_due' } } } as never);
+    await service.sweep();
+    expect(repo.forgetAhead).not.toHaveBeenCalled();
+    plans.current.mockResolvedValueOnce({ status: 'ended', row: { billedBy: { status: 'none' } } } as never);
+    await service.sweep();
+    expect(repo.forgetAhead.mock.calls).toEqual([['org-1', 'm1']]);
+    expect(captions.scheduleAhead).not.toHaveBeenCalled();
+    expect(repo.setWaitsForPlan).not.toHaveBeenCalled();
+  });
+
   it('tells a new payer on the next sweep when it couldn’t, and the others now', async () => {
     const { service, repo, plans, bell } = makeService();
     repo.waitingForPlan.mockResolvedValue(['1', '2', '3'].map((n) => ({ id: `m${n}`, organizationId: `org-${n}` })));
@@ -372,6 +422,8 @@ describe('writing a month', () => {
   it('gives the maker what we know, and keeps the facts, day and idea of each post', async () => {
     const { service, repo, memory, usages, seasonal } = makeService();
     memory.brief.mockResolvedValue('Keep it short.\n\nNo exclamation marks.');
+    const edits = [{ before: 'Our artisan loaves', after: 'Our loaves' }];
+    memory.recentEdits.mockResolvedValue(edits);
     seasonal.factsForMonth.mockResolvedValue([{ id: 'seasonal.pancake-day', field: 'seasonal', label: 'Pancake Day', value: 'Pancake Day' }]);
     repo.rejectedPosts.mockResolvedValue([
       { weekId: 'm0', monthIdea: 'i04', text: 'Freeze it twice', rejectReason: null },
@@ -382,7 +434,7 @@ describe('writing a month', () => {
     const make = vi.fn(async (_: MonthMakerInput) => made({ ideas: [idea(), idea({ id: 'i02', day: 27, format: 'text', time: 'evening' })] }));
     await service.runWriting('org-1', claimed, FACTS, 'warm', ['facebook', 'instagram'], [row({ plan: month({ ideas: [idea({ title: 'Last month’s loaf' })] }) }) as never], { name: 'anthropic', make });
     const input = make.mock.calls[0][0];
-    expect(input).toMatchObject({ tone: 'warm', from: '2027-01-11', colour: '#8F3B2E', voice: ['Keep it short.', 'No exclamation marks.'], recentTitles: ['Last month’s loaf'], platforms: ['facebook', 'instagram'] });
+    expect(input).toMatchObject({ tone: 'warm', from: '2027-01-11', colour: '#8F3B2E', voice: ['Keep it short.', 'No exclamation marks.'], edits, recentTitles: ['Last month’s loaf'], platforms: ['facebook', 'instagram'] });
     expect(input.facts.map((f) => f.id)).toEqual(['services.0', 'seasonal.pancake-day']);
     expect(seasonal.factsForMonth).toHaveBeenCalledWith('org-1', '2027-01-11', '2027-02-07', expect.arrayContaining([expect.objectContaining({ value: expect.any(String) })]));
     // one entry for each idea, however many channels it went to

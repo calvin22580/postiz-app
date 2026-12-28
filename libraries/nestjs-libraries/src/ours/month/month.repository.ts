@@ -84,6 +84,30 @@ export class MonthRepository {
     return count === 1;
   }
 
+  // The posts the owner said yes to before the paid plan started, soonest
+  // first, and how many of them are on the calendar by now.
+  approvedAhead(orgId: string, monthId: string) {
+    return this._draft.model.oursCaptionDraft.findMany({
+      where: { organizationId: orgId, weekId: monthId, status: OursCaptionStatus.PENDING_APPROVAL, approvedAhead: { not: Prisma.DbNull } },
+      orderBy: { scheduledFor: 'asc' },
+      select: { id: true },
+    });
+  }
+
+  // the trial ended without a payment, so nothing starts by itself later
+  forgetAhead(orgId: string, monthId: string) {
+    return this._draft.model.oursCaptionDraft.updateMany({
+      where: { organizationId: orgId, weekId: monthId, status: OursCaptionStatus.PENDING_APPROVAL, approvedAhead: { not: Prisma.DbNull } },
+      data: { approvedAhead: Prisma.DbNull },
+    });
+  }
+
+  scheduledAhead(orgId: string, monthId: string) {
+    return this._draft.model.oursCaptionDraft.count({
+      where: { organizationId: orgId, weekId: monthId, status: OursCaptionStatus.APPROVED, approvedAhead: { not: Prisma.DbNull } },
+    });
+  }
+
   // The month's posts that can still be approved.
   waitingPosts(orgId: string, monthId: string, after: Date) {
     return this._draft.model.oursCaptionDraft.count({

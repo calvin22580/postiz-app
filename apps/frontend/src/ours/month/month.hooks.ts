@@ -73,8 +73,8 @@ export interface Month {
   droppedCount: number;
   // posts closer than this to their time can't be approved any more
   minLeadMs: number;
-  // in a free trial, the last day whose posts can be approved: the rest waits
-  // for the paid plan
+  // in a free trial, the last day whose posts go out in it: the rest goes on
+  // the calendar once the paid plan has started
   approveTo: string | null;
   // what didn't go in, and the one thing each is waiting for
   held: { what: string; needs: string }[];

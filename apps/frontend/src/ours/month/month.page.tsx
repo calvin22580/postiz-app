@@ -100,7 +100,7 @@ const CHECKS: { title: string; of: (idea: MonthIdea) => string[]; named?: boolea
   { title: 'Advice in your name', of: (idea) => (idea.advice ? [idea.advice] : []) },
 ];
 
-const QuickCheck: FC<{ ideas: MonthIdea[]; firstWeekOnly: boolean }> = ({ ideas, firstWeekOnly }) => {
+const QuickCheck: FC<{ ideas: MonthIdea[] }> = ({ ideas }) => {
   const lists = CHECKS.map(({ title, of, named }) => ({
     title,
     named,
@@ -111,7 +111,7 @@ const QuickCheck: FC<{ ideas: MonthIdea[]; firstWeekOnly: boolean }> = ({ ideas,
     <Card title="Run your eye over these" testId="month-quick-check">
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
         These are the likeliest to be out of date, or they didn’t come from you.{' '}
-        {firstWeekOnly ? 'One yes at the end covers your first week. The rest waits for your paid plan.' : 'One yes at the end covers them and everything else.'}
+        One yes at the end covers them and everything else.
       </p>
       {lists.map(({ title, named, lines }) => (
         <div key={title} className="flex flex-col gap-[6px]">
@@ -222,12 +222,14 @@ const MonthPosts: FC<{
   const shown = month.ideas.filter((idea) => idea.posts.length);
   const kept = shown.filter((idea) => idea.posts.some((p) => p.status !== 'REJECTED'));
   const turnedDown = shown.filter((idea) => !kept.includes(idea));
-  const allWaiting = kept.filter((idea) => waitingIn(idea).length);
-  // in a free trial, the ideas after the first week wait for the paid plan
-  const waiting = allWaiting.filter((idea) => !month.approveTo || idea.date <= month.approveTo);
-  const forPaidPlan = allWaiting.length - waiting.length;
+  const waiting = kept.filter((idea) => waitingIn(idea).length);
+  // in a free trial, what is after the first week waits for the paid plan
+  const afterTrial = (idea: MonthIdea) => !!month.approveTo && idea.date > month.approveTo;
   const unsure = waiting.filter((idea) => doubtsOf(idea).length && !saidRight(idea));
-  const ready = waiting.filter((idea) => !unsure.includes(idea)).flatMap(waitingIn);
+  const sure = waiting.filter((idea) => !unsure.includes(idea));
+  const ready = sure.flatMap(waitingIn);
+  const forPaidPlan = sure.filter(afterTrial).flatMap(waitingIn).length;
+  const askAgain = waiting.flatMap(waitingIn).filter((p) => p.askAgain).length;
   const offCalendar = kept.filter((idea) => idea.posts.some(isOffCalendar));
   const approved = posts.filter((p) => p.status === 'APPROVED' && !isOffCalendar(p)).length;
   const late = posts.filter((p) => p.status === 'PENDING_APPROVAL' && !inTime(p)).length;
@@ -268,10 +270,9 @@ const MonthPosts: FC<{
       approveLater={
         checkingNews
           ? 'We’re checking this against what you told us. You can approve it in a minute or two.'
-          : month.approveTo && idea.date > month.approveTo
-            ? 'You can approve this one once your paid plan has started.'
-            : undefined
+          : undefined
       }
+      afterTrial={afterTrial(idea)}
       onChanged={onChanged}
     />
   );
@@ -292,10 +293,16 @@ const MonthPosts: FC<{
           {month.doubts.map((doubt) => <p key={doubt}>{doubt}</p>)}
         </Notice>
       )}
-      {month.approveTo && forPaidPlan > 0 && (
+      {month.approveTo && (
         <Notice tone="demo" testId="month-trial">
-          Your whole month is written. In your free trial you can approve the first week, up to {shortDay(month.approveTo)}. The rest waits here, and you
-          can approve it once your paid plan has started.
+          You can approve your whole month now. The first week, up to {shortDay(month.approveTo)}, goes out in your free trial. The rest goes on your
+          calendar once your paid plan has started. If you cancel before then, it doesn’t go out.
+        </Notice>
+      )}
+      {askAgain > 0 && (
+        <Notice tone="demo" testId="month-ask-again">
+          {count(askAgain, 'post')} {askAgain === 1 ? 'needs' : 'need'} your yes again, because something changed after you approved {askAgain === 1 ? 'it' : 'them'}: the
+          words, a photo, your colours or your business profile.
         </Notice>
       )}
       <MonthAtAGlance month={month} brandVersion={review.brandVersion} />
@@ -309,7 +316,7 @@ const MonthPosts: FC<{
         </Notice>
       )}
       {channelsFirst && where}
-      <QuickCheck ideas={allWaiting} firstWeekOnly={forPaidPlan > 0} />
+      <QuickCheck ideas={waiting} />
       {askedAbout.length > 0 && (
         <section className="flex flex-col gap-[12px]" data-testid="month-unsure">
           <h2 className="text-[18px] font-[600]">
@@ -346,20 +353,20 @@ const MonthPosts: FC<{
       <Bar onHeight={onBarHeight}>
         <span className="text-[15px] font-[600]">
           {waiting.length
-            ? [approved > 0 && `${approved} approved`, ready.length > 0 && `${ready.length} ready`].filter(Boolean).join(' · ')
+            ? [approved > 0 && `${count(approved, 'post')} approved`, ready.length > 0 && (approved ? `${ready.length} ready` : `${count(ready.length, 'post')} ready`)].filter(Boolean).join(' · ')
             : approved
-              ? `${forPaidPlan ? 'That’s your first week' : 'That’s your month'}. ${count(approved, 'post')} approved.`
+              ? `That’s your month. ${count(approved, 'post')} approved.`
               : 'Nothing is waiting for you.'}
           {unsure.length > 0 && (
             <>
               {(approved > 0 || ready.length > 0) && ' · '}
-              <a href={`#${ideaAnchor(unsure[0])}`} className="underline">{unsure.length} {unsure.length === 1 ? 'needs' : 'need'} a yes from you</a>
+              <a href={`#${ideaAnchor(unsure[0])}`} className="underline">{count(unsure.length, 'idea')} {unsure.length === 1 ? 'needs' : 'need'} a yes from you</a>
             </>
           )}
           {offCalendar.length > 0 && (
             <>
               {waiting.length ? ' · ' : ' '}
-              <a href={`#${ideaAnchor(offCalendar[0])}`} className="underline">{offCalendar.length} off your calendar</a>
+              <a href={`#${ideaAnchor(offCalendar[0])}`} className="underline">{count(offCalendar.length, 'idea')} off your calendar</a>
             </>
           )}
         </span>
@@ -383,6 +390,7 @@ const MonthPosts: FC<{
             saving={review.saving}
             label={(n) => (n === posts.length ? 'Approve the month' : `Approve ${count(n, 'post')}`)}
             dayFormat="ddd DD/MM"
+            note={forPaidPlan > 0 ? `${forPaidPlan === ready.length ? (forPaidPlan === 1 ? 'It goes' : 'They go') : `${forPaidPlan} of them ${forPaidPlan === 1 ? 'goes' : 'go'}`} on your calendar once your paid plan has started.` : undefined}
           />
         )}
         {!waiting.length && approved > 0 && (

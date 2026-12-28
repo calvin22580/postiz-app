@@ -64,26 +64,37 @@ test('writes a month of posts and schedules what the owner approves together', a
     await card.getByRole('button', { name: /^Play/ }).click();
     await expect(card.locator('video')).toBeVisible({ timeout: 90_000 });
 
-    // one approval for the first week, which is what a free trial can approve
+    // one approval for the month: in a free trial its first week is scheduled,
+    // and the rest waits for the paid plan
     const { approveTo } = (await read()).month;
-    await expect(page.getByTestId('month-trial')).toContainText('you can approve the first week');
-    const inTrial = (await posts()).filter((p: any) => p.status === 'PENDING_APPROVAL' && p.scheduledFor.slice(0, 10) <= approveTo).length;
+    await expect(page.getByTestId('month-trial')).toContainText('once your paid plan has started');
+    const waiting = (await posts()).filter((p: any) => p.status === 'PENDING_APPROVAL');
+    const inTrial = waiting.filter((p: any) => p.scheduledFor.slice(0, 10) <= approveTo).length;
     expect(inTrial).toBeGreaterThan(1);
+    expect(waiting.length).toBeGreaterThan(inTrial);
     const bar = page.getByTestId('month-bar');
     await bar.getByRole('button', { name: /^Approve/ }).click();
     await expect(page.getByTestId('captions-approve-all-confirm')).toContainText('Month Bakery');
     await page.getByTestId('captions-approve-all-yes').click();
-    await expect(page.getByTestId('captions-approve-all-result')).toContainText(`Approved and scheduled ${inTrial} posts`, { timeout: 180_000 });
-    await expect(page.getByTestId('month-bar')).toContainText('That’s your first week');
+    await expect(page.getByTestId('captions-approve-all-result')).toContainText(`${waiting.length - inTrial} of them`, { timeout: 180_000 });
+    await expect(page.getByTestId('month-bar')).toContainText(`That’s your month. ${waiting.length} posts approved`);
 
-    const approved = (await posts()).filter((p: any) => p.status === 'APPROVED');
+    const yes = (await posts()).filter((p: any) => p.status === 'APPROVED');
+    expect(yes).toHaveLength(waiting.length);
+    const approved = yes.filter((p: any) => !p.approvedAhead);
     expect(approved).toHaveLength(inTrial);
     expect(approved.every((p: any) => p.scheduledFor.slice(0, 10) <= approveTo)).toBe(true);
     for (const post of approved) {
       expect(post.calendar).toMatchObject({ state: 'QUEUE' });
       expect(new Date(post.calendar.publishDate)).toEqual(new Date(post.scheduledFor));
     }
-    expect((await posts()).filter((p: any) => p.status !== 'APPROVED').every((p: any) => p.postId === null)).toBe(true);
+    // nothing of the rest is on the calendar, and a yes can be taken back
+    const ahead = yes.filter((p: any) => p.approvedAhead);
+    expect(ahead.every((p: any) => p.postId === null && p.scheduledFor.slice(0, 10) > approveTo)).toBe(true);
+    const later = page.locator(`[data-idea="${ahead[0].monthIdea}"]`);
+    await later.getByRole('button', { name: 'Take back your yes to change it' }).click();
+    await expect(page.getByTestId('month-bar')).toContainText('ready');
+    expect((await posts()).find((p: any) => p.id === ahead[0].id)).toMatchObject({ status: 'PENDING_APPROVAL', approvedAhead: null });
 
     // something happens: the approved posts it makes wrong come off the
     // calendar, and a post about it waits for a yes

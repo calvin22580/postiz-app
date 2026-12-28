@@ -149,6 +149,16 @@ export interface SeenCaption {
   // photo touch-ups: the version of the post's photo the owner saw (none: no photo)
   photoVersion?: number | null;
 }
+// What the owner said yes to before their paid plan started: where the post
+// goes, and the post as they saw it. Kept with the post (approvedAhead).
+export interface ApprovedAhead {
+  channelId: string;
+  choice: string | null;
+  version: string;
+  photoVersion: number | null;
+  // when they said it (an ISO time)
+  at: string;
+}
 // what tells apart channels of the same name, as the calendar works it out
 const namedChannel = (i: { id: string; name: string; customName?: string | null; providerIdentifier: string; profile?: string | null }) => ({
   id: i.id,
@@ -595,13 +605,12 @@ export class CaptionService {
     return labelText(channel.customName || channel.name, channelSuffixes(list.map(namedChannel)).get(id));
   }
 
-  // In a free trial only the first week of a month can be approved.
-  private async assertInTrialWeek(orgId: string, draft: { weekId: string; scheduledFor: Date }) {
-    if (!firstWeekOnly(await this._planService.current(orgId))) return;
+  // In a free trial only the first week of a month is scheduled. A yes to any
+  // of the rest is kept until the paid plan has started.
+  private async isForPaidPlan(orgId: string, draft: { weekId: string; scheduledFor: Date }) {
+    if (!firstWeekOnly(await this._planService.current(orgId))) return false;
     const to = await this._monthMedia?.trialApprovesTo(orgId, draft.weekId);
-    if (to && dayjs(draft.scheduledFor).tz(captionTimezone()).format('YYYY-MM-DD') > to) {
-      throw new HttpException('This post is for after your month’s first week. You can approve it once your paid plan has started.', 403);
-    }
+    return !!to && dayjs(draft.scheduledFor).tz(captionTimezone()).format('YYYY-MM-DD') > to;
   }
 
   // choice: what the owner picked from the channel's own list, for platforms
@@ -663,7 +672,7 @@ export class CaptionService {
     if (draft.scheduledFor.getTime() < Date.now() + MIN_LEAD_MS) {
       throw new HttpException('The planned time for this caption has passed.', 400);
     }
-    if (draft.monthIdea) await this.assertInTrialWeek(orgId, draft);
+    const ahead = !!draft.monthIdea && (await this.isForPaidPlan(orgId, draft));
     const { sandboxEnabled, realEnabled, channels } = await this.getChannels(orgId);
     const channel = channels.find((c) => c.id === integrationId);
     // chosen before it was disabled (in Calendar, perhaps in another tab):
@@ -718,6 +727,19 @@ export class CaptionService {
         this._logger.error(`Media for org=${orgId} draft=${draftId} failed: ${(e as Error)?.message}`);
         throw new HttpException('We couldn’t make this post’s picture or video. Please try again.', 400);
       }
+    }
+    if (ahead) {
+      const yes: ApprovedAhead = {
+        channelId: channel.id,
+        choice: (choice || '').trim() || null,
+        version,
+        photoVersion: photoVersion ?? null,
+        at: new Date().toISOString(),
+      };
+      if (!(await this._captionRepository.setApprovedAhead(orgId, draftId, { ...yes }, draft.updatedAt))) {
+        throw changedSinceSeen('This post was approved or changed a moment ago. Please check it and try again.');
+      }
+      return this.getWeek(orgId);
     }
     // Milestone 7: one scheduled post from the plan's monthly allowance
     const ticket = await this._planService.claim(orgId, 'postsScheduled');
@@ -861,6 +883,37 @@ export class CaptionService {
       after: draft.text,
       edited: !!draft.editedAt,
     });
+    return this.getWeek(orgId);
+  }
+
+  // Schedules a post the owner said yes to before their paid plan started,
+  // through approve(), so only as they saw it. False when it can't be (it has
+  // changed since, its channel is gone, its time has passed): the yes is let go
+  // of, and the post waits for them again.
+  async scheduleAhead(orgId: string, draftId: string) {
+    const draft = await this._captionRepository.getDraft(orgId, draftId);
+    const yes = draft?.approvedAhead as unknown as ApprovedAhead | null;
+    if (!yes || draft?.status !== OursCaptionStatus.PENDING_APPROVAL) {
+      return false;
+    }
+    try {
+      await this.approve(orgId, draftId, yes.channelId, yes.choice ?? undefined, yes.version, null, yes.photoVersion ?? undefined);
+      return true;
+    } catch (e) {
+      // ours to try again: the owner could do nothing about it
+      if (!(e instanceof HttpException) || e.getStatus() >= 500) throw e;
+      this._logger.warn(`Could not schedule draft=${draftId} approved ahead for org=${orgId}: ${e.message}`);
+      await this._captionRepository.setApprovedAhead(orgId, draftId, null, draft.updatedAt);
+      return false;
+    }
+  }
+
+  // The owner takes back a yes given ahead of their paid plan.
+  async takeBackYes(orgId: string, draftId: string) {
+    const draft = await this.waitingDraft(orgId, draftId);
+    if (!(await this._captionRepository.setApprovedAhead(orgId, draftId, null, draft.updatedAt))) {
+      throw new HttpException('This post changed a moment ago. Please check it and try again.', 409);
+    }
     return this.getWeek(orgId);
   }
 
@@ -1425,6 +1478,12 @@ export class CaptionService {
       const p = photoOf(d);
       return p ? { id: p.id, edited: p.useEdited, demo: !!(p.useEdited && p.edit?.demo), version: p.version } : null;
     };
+    // a yes given ahead counts for the post as it was then, and no other
+    const aheadOf = (d: StoredCaptionDraft) => {
+      const yes = d.status === OursCaptionStatus.PENDING_APPROVAL ? (d.approvedAhead as unknown as ApprovedAhead | null) : null;
+      const holds = !!yes && yes.version === this.versionOf(d, drawnFrom) && yes.photoVersion === (photoChoice(d)?.version ?? null);
+      return { approvedAhead: holds ? yes.at : null, askAgain: !!yes && !holds };
+    };
     const drawnLayout = (d: StoredCaptionDraft) => {
       if (photoOf(d) || d.monthIdea) return null;
       const wanted = this.graphicLayoutFor(d);
@@ -1463,6 +1522,9 @@ export class CaptionService {
         // and whether its wording was changed there after approval
         calendar: d.postId && calendar.has(d.postId) ? calendarWording(d.text, calendar.get(d.postId)!) : null,
         approvedAt: d.approvedAt,
+        // a month's post the owner said yes to in their free trial: when, and
+        // whether it has changed since, so they are asked again
+        ...aheadOf(d),
         editedAt: d.editedAt,
         rejectedAt: d.rejectedAt,
         rejectReason: d.rejectReason,
