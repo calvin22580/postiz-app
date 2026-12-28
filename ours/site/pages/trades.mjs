@@ -189,12 +189,12 @@ export const trades = [
       ['January and February', 'Cold snaps bring frozen pipes and boiler breakdowns. Practical tips earn trust.'],
       ['March to May', 'Spring is when people plan extensions, gardens, decorating and outdoor work.'],
       ['June to August', 'Good weather for roofing and exterior work, and for getting quotes in before autumn.'],
-      ['13 to 19 September', 'Gas Safety Week: a good moment for safety reminders if you are Gas Safe registered.'],
+      ['Mid September', 'Gas Safety Week was 14 to 20 September in 2026. Check the new dates, then post safety reminders if you are Gas Safe registered.'],
       ['October and November', 'Boiler services before winter, gutter checks, and bleeding radiators when the heating goes on.'],
       ['December', 'Christmas hours, emergency cover, and when you are back after the holidays.'],
     ],
     yearSrc: [
-      ['Gas Safety Week (Gas Safe Register)', 'https://www.gassaferegister.co.uk/gassafetyweek/'],
+      ['Gas Safety Week 2026 (Registered Gas Engineer)', 'https://registeredgasengineer.co.uk/?p=15621'],
     ],
     rules: [
       {
@@ -430,12 +430,12 @@ export const trades = [
       },
       {
         h: 'Don’t promise results',
-        p: 'The GDC says advertising must not mislead or create an unjustified expectation about results. When you promote a treatment on social media, make clear it may not suit every patient.',
+        p: 'The GDC says advertising must not mislead or create an unjustified expectation about results. When you promote a treatment on social media, say that it may not suit every patient and depends on a satisfactory assessment.',
         src: ['Guidance on advertising (General Dental Council)', 'https://www.gdc-uk.org/standards-guidance/standards-and-guidance/gdc-guidance-for-dental-professionals/guidance-on-advertising'],
       },
       {
         h: 'Show GDC numbers',
-        p: 'The GDC expects advertising to include the dental professional’s GDC registration number, including on websites where they are named.',
+        p: 'If an advert names a dental professional, it must include their GDC registration number. On a website that names them, also show their qualification and the country it’s from.',
         src: ['Guidance on advertising (General Dental Council)', 'https://www.gdc-uk.org/standards-guidance/standards-and-guidance/gdc-guidance-for-dental-professionals/guidance-on-advertising'],
       },
       {
@@ -848,10 +848,11 @@ export const trades = [
         src: ['Short-term lets licensing: guidance for hosts (Scottish Government)', 'https://www.gov.scot/publications/short-term-lets-licensing-scheme-part-1-guidance-hosts-operators/pages/5/'],
       },
       {
-        h: 'Wales and England are bringing in registers',
-        p: 'In Wales, you must register with the Welsh Revenue Authority by 31/03/2027 if you take bookings for 31 nights or less, and that includes B&Bs and holiday lets. England’s scheme for short-term lets is expected to start in March 2027. The government hasn’t published all the details yet, so check whether it covers you.',
+        h: 'Check whether you have to register',
+        p: 'In Wales, you must register with the Welsh Revenue Authority by 31/03/2027 if you take bookings for 31 nights or less, and that includes B&Bs and holiday lets. England’s register for short-term lets opens on 23/03/2027. The government has said it won’t affect hotels, hostels or B&Bs. It hasn’t said when registering becomes compulsory, so check GOV.UK if you run a holiday let. In Northern Ireland, you need a Tourism NI certificate before you take guests.',
         src: ['Register your visitor accommodation in Wales (Welsh Government)', 'https://www.gov.wales/register-visitor-accommodation-wales'],
-        src2: ['England’s short-let registration scheme, October 2026 (Clyde & Co)', 'https://www.clydeco.com/en/insights/2026/10/england-s-short-let-registration-scheme-what-the-m'],
+        src2: ['Short-term lets, 17/12/2026 (Hansard)', 'https://hansard.parliament.uk/commons/2026-12-17/debates/74BF4DE5-B5C2-418D-8FBC-592F8F35848B/Short-TermLetsRegulation'],
+        src3: ['Tourist accommodation in Northern Ireland (GOV.UK)', 'https://www.gov.uk/tourist-accommodation-certification-northern-ireland'],
       },
       {
         h: 'Got an energy certificate? Show the rating',

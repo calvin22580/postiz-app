@@ -334,7 +334,7 @@ export const industries = {
   'bnbs-and-holiday-lets': {
     lead: 'Friends, family and searching online are the top sources of holiday ideas. Give past guests something to pass on, and post your gaps early enough to fill them.',
     facts: [
-      ['Friends and family come first', 'ABTA asked 2,082 UK adults where they get holiday ideas. 42% said family and friends, 37% said searching online and 24% said social media. That covers all holidays, not only UK stays.', ['Holiday Habits 2026 to 2027 (ABTA)', 'https://www.abta.com/news/ai-catches-social-media-source-holiday-inspiration-traditional-sources-still-have-biggest-say']],
+      ['Friends and family come first', 'ABTA asked 2,082 UK adults where they get holiday ideas. 42% said family and friends, 37% said searching online, and social media was level with AI tools at 24%. That covers all holidays, not only UK stays.', ['Holiday Habits 2026 to 2027 (ABTA)', 'https://www.abta.com/news/ai-catches-social-media-source-holiday-inspiration-traditional-sources-still-have-biggest-say']],
       ['People plan with dogs in January', 'If you take dogs, say so in your winter posts. January is the top month for “dog friendly cottages”.', ownSearches, 'January'],
       ['Late searches come in summer', 'Searches for “last minute cottages” peak in July and August. Post your gaps as soon as you know them.', ownSearches, 'July'],
     ],

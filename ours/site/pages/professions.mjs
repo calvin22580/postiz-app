@@ -262,6 +262,7 @@ export const professions = [
         h: 'You can charge less for an MOT, never more',
         p: 'The published MOT fees are maximums. Test stations in England, Scotland and Wales can charge less. A card fee can’t take the total over the maximum. In Northern Ireland, MOTs are done at government test centres.',
         src: ['MOT testing guide: accounts and fees (DVSA)', 'https://www.gov.uk/guidance/mot-testing-guide/l-accounts-and-fees'],
+        src2: ['MOT test centres (nidirect)', 'https://nidirect.gov.uk/node/2274'],
       },
       {
         h: 'Get the “month minus a day” rule right',
@@ -1224,6 +1225,7 @@ export const professions = [
         h: 'You can now get an enhanced DBS check yourself',
         p: 'Since 21 January 2026, self-employed tutors in England and Wales have been able to apply for one through an umbrella body. If you mention it, say which check it is and when it was done. In Northern Ireland, apply to AccessNI the same way.',
         src: ['DBS checks for self-employed people (GOV.UK)', 'https://www.gov.uk/guidance/dbs-checks-for-self-employed-people-and-personal-employees'],
+        src2: ['AccessNI checks for self-employed people (nidirect)', 'https://www.nidirect.gov.uk/articles/accessni-checks-self-employed-or-personal-employees'],
       },
       {
         h: 'In Scotland, you must join the PVG scheme',
@@ -1570,8 +1572,9 @@ export const professions = [
       },
       {
         h: 'A monthly payment needs the full example',
-        p: 'Mention a weekly or monthly figure and you need a representative example that’s just as prominent. If you’re not the lender, say clearly that you’re a credit broker.',
+        p: 'Mention a weekly or monthly figure and you need a representative example that’s just as prominent, plus your business name and postal address. Words such as “instant decision” need a representative APR that’s just as prominent. If you’re not the lender, say clearly that you’re a credit broker, not a lender.',
         src: ['Car finance advert case study (FCA)', 'https://www.fca.org.uk/publication/documents/transcript-case-study-1-car-finance-video.pdf'],
+        src2: ['What changed in November 2026, PS26/24 (FCA)', 'https://www.fca.org.uk/publications/policy-statements/ps26-24-simplifying-financial-promotions-rules-consumer-credit'],
       },
       {
         h: '“Up to” has to be typical enough',
@@ -1804,7 +1807,7 @@ export const professions = [
       },
       {
         h: 'Don’t promise more than it can do',
-        p: 'You need evidence for what you say a hearing aid does. It makes sounds louder and clearer, but it doesn’t bring hearing back. Don’t let people confuse a cheap amplifier with a hearing aid.',
+        p: 'You need evidence for what you say a hearing aid does. Don’t let people confuse a cheap amplifier with a hearing aid.',
         src: hearingAdvice,
       },
       {
@@ -1934,7 +1937,7 @@ export const professions = [
     year: [
       ['January and February', 'People compare quotes. Explain what’s in one.'],
       ['March', 'The highest month for solar searches.'],
-      ['31 March', 'The last day of 0% VAT on home energy-saving installations, as the law stands. It’s 5% from 1 April. It’s also the last day to apply for the extra £1,500 heat pump grant in England and Wales, for homes on oil or LPG with no mains gas.'],
+      ['31 March', 'The last day of 0% VAT on home energy-saving installations, as the law stands. It’s 5% from 1 April. It’s also the last day for a complete application for the extra £1,500 heat pump grant in England and Wales, for homes on oil or LPG with no mains gas.'],
       ['June', 'Long days. Show what a real system made this week.'],
       ['September', 'Heating is on people’s minds again.'],
       ['November', 'What panels do in winter, told honestly.'],
@@ -1943,6 +1946,7 @@ export const professions = [
       ['VAT on solar panels and other energy-saving materials (House of Commons Library)', 'https://commonslibrary.parliament.uk/research-briefings/cbp-8602/'],
       ['VAT on energy-saving materials, notice 708/6 (HMRC)', 'https://www.gov.uk/guidance/vat-on-energy-saving-materials-and-heating-equipment-notice-7086'],
       ['Boiler Upgrade Scheme: what you can get (GOV.UK)', 'https://www.gov.uk/apply-boiler-upgrade-scheme/what-you-can-get'],
+      ['Boiler Upgrade Scheme: guidance for property owners (Ofgem)', 'https://www.ofgem.gov.uk/sites/default/files/2026-11/Boiler-Upgrade-Scheme-Guidance-for-Property-Owners-V5.2.pdf'],
     ],
     rules: [
       {
@@ -2497,7 +2501,7 @@ export const professions = [
       },
       {
         h: 'Taking orders by message? Cover allergens twice',
-        p: 'If you sell online or by phone in England, Wales or Northern Ireland, people must get allergen information before they buy and again when it arrives. Scotland has its own guidance, from Food Standards Scotland.',
+        p: 'If you sell online or by phone, people must be able to get allergen information before they buy and again when it arrives. That’s so across the UK, but Scotland has its own guidance.',
         src: ['Allergen guidance for food businesses (Food Standards Agency)', 'https://www.gov.uk/government/publications/allergen-guidance-for-food-businesses/allergen-guidance-for-food-businesses'],
         src2: ['Food allergen labelling and information (Food Standards Scotland)', 'https://www.foodstandards.gov.scot/downloads/Food_Allergen_Labelling_and_Information_Technical_Guidance_-_04_May_2023.pdf'],
       },
@@ -2567,10 +2571,10 @@ export const professions = [
       },
       {
         h: 'Check drink offers against your nation’s law',
-        p: 'In Scotland, a change to a drink’s price has to last at least 72 hours, which rules out a happy hour, and a drink can’t be a prize unless it’s sealed and taken home. Unlimited drinks for a set price are banned in Scotland and Northern Ireland. England and Wales ban irresponsible promotions. That covers drinking games, and can cover unlimited drinks for a set price.',
+        p: 'In Scotland, a change to a drink’s price has to last at least 72 hours, which rules out a happy hour, and a drink can’t be a prize unless it’s sealed and taken home. Unlimited drinks for a set price are banned in Scotland and Northern Ireland. England and Wales ban irresponsible promotions. That covers drinking games, and can cover unlimited drinks for a set price, if it risks disorder or harm.',
         src: ['Licensing (Scotland) Act 2005, schedule 3', 'https://www.legislation.gov.uk/asp/2005/16/schedule/3'],
         src2: ['Irresponsible Drinks Promotions Regulations (Northern Ireland) 2012', 'https://www.legislation.gov.uk/nisr/2012/435/contents/made'],
-        src3: ['Alcohol licensing in England and Wales (GOV.UK)', 'https://www.gov.uk/guidance/alcohol-licensing'],
+        src3: ['Licensing Act mandatory conditions, 2014 order', 'https://www.legislation.gov.uk/uksi/2014/2440/schedule/made'],
       },
     ],
     example: {
@@ -2623,7 +2627,7 @@ export const professions = [
     rules: [
       {
         h: 'Mention ATOL when a trip is ATOL protected',
-        p: 'Since 1 April 2026, ATOL holders have had to refer to ATOL protection in adverts to UK customers for the trips it covers. We suggest putting it in the post itself. The holder’s name, ATOL number and logo belong on your publicity too. Don’t add any of it to trips that aren’t covered.',
+        p: 'Since 1 April 2026, ATOL holders have had to refer to ATOL protection in adverts to UK customers for the trips it covers. We suggest putting it in the post itself. If you hold the ATOL, your publicity also needs your ATOL name, number and logo, and the Civil Aviation Authority’s set wording about protection. Don’t add any of it to trips that aren’t covered.',
         src: atolTerms,
       },
       {
@@ -3634,7 +3638,7 @@ export const professionResearch = {
       ['Cold weather', 'November', 'Mid October', 'Boilers, damp and who to ring'],
     ],
     drafts: [
-      ['The deadline', 'If you let out a home in [region], you need to register it by [date]. It costs [fee] a year for each property. Have [documents] ready. You have to start and finish it yourself, but we can add [part].', 'A calendar and some keys', 'Three months before', 'Check the official page that day.'],
+      ['The deadline', 'If you let out a home in [region], you need to register it by [date]. It costs [fee] a year for each property. Have [documents] ready. You have to start it and pay the fee yourself, but we can add [part].', 'A calendar and some keys', 'Three months before', 'Check the official page that day.'],
       ['To let', '[Number]-bed [type of home] in [area]. [One rent] a month, deposit [amount], EPC rating [letter], council tax band [band], free from [date]. Worth knowing: [drawback]. To view, [how]. Our fees: [link].', 'The best room, in daylight', 'The day it’s listed', 'No “offers over”. Copy the rating from the EPC. In Scotland, add the registration numbers. England will need them later.'],
       ['We fixed it', 'A tenant told us about [problem] on [day]. [Trade] came on [day]. It took [length of time] because [reason]. If yours does this, [what to do].', 'The part, not the home', 'Any week', 'No address and no names.'],
       ['How we choose', 'When several people want a home, we [step], then [step]. We’ll always tell you [what]. We don’t take offers over the rent.', 'A set of keys', 'Before a busy month', 'Make sure your team does this.'],
