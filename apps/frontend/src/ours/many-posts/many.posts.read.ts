@@ -384,13 +384,14 @@ const ERROR = /^#(?:NAME\?|N\/A|DIV\/0!|GETTING_DATA|(?:REF|VALUE|NUM|NULL|SPILL
 const isWords = (cell: string) => /\p{L}+\S*\s+\S*\p{L}+\S*\s+\S*\p{L}+/u.test(cell);
 
 // crossed: the cells of a row with words crossed out in the spreadsheet, and
-// those words where others stand beside them
-export const readTable = (table: string[][], usualMonthFirst: boolean, today: string, above: string[] = [], around: string[] = [], crossed = new Map<string[], Map<number, string>>()): ReadList => {
+// those words where others stand beside them. sheetOf: which sheet a row is on
+export const readTable = (table: string[][], usualMonthFirst: boolean, today: string, above: string[] = [], around: string[] = [], crossed = new Map<string[], Map<number, string>>(), sheetOf = new Map<string[], number>()): ReadList => {
   const filledRows = table.filter((r) => r.some((c) => c.trim()));
   // colour in thousands of empty cells beside the posts makes them part of it
   const width = filledRows.reduce((most, r) => Math.max(most, r.reduce((last, c, at) => (c.trim() ? at + 1 : last), 0)), 0);
   const cut = new Map(filledRows.map((r) => [r.slice(0, width), crossed.get(r)]));
   const whole = [...cut.keys()];
+  const sheets = new Map(whole.map((r, i) => [r, sheetOf.get(filledRows[i])]));
   if (!whole.length) return { posts: [], unused: [] };
   // a title over the sheet, before the names of its columns
   const isNames = (r: string[]) => new Set(r.map(fieldOf).filter(Boolean)).size > 1 && r.map(fieldOf).includes('text');
@@ -456,7 +457,9 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
   const weekAt = hasNames ? rows[0].findIndex((name) => /^\s*(?:(?:week|wk)(?:\s*(?:no\.?|number|#|commencing|beginning|starting|of))?|w\/c)\s*$/i.test(name)) : -1;
   let week = '';
   let before: ReadPost | null = null;
-  const posts = (hasNames ? rows.slice(1) : rows).map((row) => {
+  const posts = (hasNames ? rows.slice(1) : rows).map((row, i, all) => {
+    // a sheet doesn't go on with the day of the one before it
+    if (i && sheets.get(row) !== sheets.get(all[i - 1])) before = null;
     const post = empty();
     const lines: string[] = [];
     const after: string[] = [];
@@ -520,9 +523,10 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
     // a day written once for its posts: a later time under it is on that day
     const over = isSameWeek && days.find((d) => d.post === before);
     if (before && (before.date || over) && post.time && !post.date && !post.unread && weekday < 0) {
-      if (over && post.time > before.time) days.push({ ...over, post, under: before });
-      else if (post.time > before.time) Object.assign(post, { date: before.date, ...(before.ask && { ask: before.ask, says: before.says, isBeside: true }) });
-      else post.unread = post.time;
+      if (post.time > before.time) {
+        if (over) days.push({ ...over, post, under: before });
+        Object.assign(post, { date: before.date, ...(before.ask && { ask: before.ask, says: before.says, isBeside: true }) });
+      } else post.unread = post.time;
     }
     before = post;
     const words = lines.join('\n\n');
@@ -1857,7 +1861,7 @@ export const readFile = async (file: File, monthFirst: boolean, today: string, c
       const [first, ...others] = used.filter((t) => names(t.table) === name);
       // the names once. In a sheet without any, the first row is a post
       const from = first.table.slice(0, 6).some((r) => r.some(fieldOf)) ? 1 : 0;
-      return readTable([...first.table, ...others.flatMap((o) => o.table.slice(from))], monthFirst, today, [], [], new Map([first, ...others].flatMap((t) => [...t.crossed])));
+      return readTable([...first.table, ...others.flatMap((o) => o.table.slice(from))], monthFirst, today, [], [], new Map([first, ...others].flatMap((t) => [...t.crossed])), new Map([first, ...others].flatMap((t, i) => t.table.map((r) => [r, i] as const))));
     });
     const each = <T>(of: (list: ReadList) => T[] | undefined) => [...new Set(lists.flatMap((l) => of(l) || []))];
     return {

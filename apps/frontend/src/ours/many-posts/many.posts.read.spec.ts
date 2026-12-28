@@ -1042,6 +1042,21 @@ describe('files', () => {
     // a title over both, and then the names
     expect(await posts([row('Our plan'), row('Day', 'Post'), row('Monday', 'Pie')], [row('Our plan'), row('Day', 'Post'), row('Tuesday', 'Soup')])).toEqual(['Pie', 'Soup']);
   });
+  it('asks about each post under a crossed-out weekday, and starts every sheet without the day before it', async () => {
+    const cell = (words: string, style = 0) => `<c t="inlineStr" s="${style}"><is><t>${words}</t></is></c>`;
+    const page = (...rows: string[][]) => `<worksheet><sheetData>${rows.map((r) => `<row>${r.join('')}</row>`).join('')}</sheetData></worksheet>`;
+    const names = ['Day', 'Time', 'Post'].map((n) => cell(n));
+    const file = blob('both.xlsx', zip({
+      ...sheet,
+      'xl/workbook.xml': sheet['xl/workbook.xml'].replace(' state="hidden"', ''),
+      'xl/styles.xml': '<styleSheet><fonts><font/><font><strike/></font></fonts><cellXfs><xf fontId="0"/><xf fontId="1"/></cellXfs></styleSheet>',
+      'xl/worksheets/sheet1.xml': page(names, [cell('Friday', 1), cell('09:00'), cell('Pie')], [cell(''), cell('17:00'), cell('Soup')]),
+      'xl/worksheets/sheet2.xml': page(names, [cell(''), cell('18:00'), cell('Cake')]),
+    }));
+    const { choose } = (await read(file)) as { choose: string[] };
+    const { posts } = (await readFile(file, false, TODAY, choose.slice(0, 2))) as ReadList;
+    expect(posts.map((p) => [p.text, p.ask || '', p.date, p.unread])).toEqual([['Pie', 'when', '2027-01-01', ''], ['Soup', 'when', '2027-01-01', ''], ['Cake', '', '', '']]);
+  });
   it('asks about a sheet of notes before the one with a column of posts, and reads each its own way', async () => {
     const row = (...cells: string[]) => `<row>${cells.map((c) => `<c t="inlineStr"><is><t>${c}</t></is></c>`).join('')}</row>`;
     const page = (...rows: string[]) => `<worksheet><sheetData>${rows.join('')}</sheetData></worksheet>`;
