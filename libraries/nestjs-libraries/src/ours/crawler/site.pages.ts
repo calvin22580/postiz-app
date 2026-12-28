@@ -69,6 +69,8 @@ export const MAX_SITE_POSTS = 40;
 const MAX_PER_FOLDER = 6;
 // Addresses taken from sitemaps and links at most.
 const MAX_KNOWN = 5000;
+// No page of a small business is this many folders deep
+const MAX_PARTS = 20;
 // After this many pages that don't exist, or that copy each other, the others
 // like them are left alone.
 const MAX_MISSING = 3;
@@ -281,7 +283,7 @@ export class SiteAddresses {
     const u = link.length > MAX_ADDRESS_CHARS ? null : pageAddress(link, this._home);
     const path = u?.pathname.toLowerCase() || '';
     const parts = partsOf(path);
-    if (!u || parts.some((p) => NOT_READ.some((r) => r.test(p))) || LATER_PAGE.test(path) || this.notOurs(path)) return;
+    if (!u || parts.length > MAX_PARTS || parts.some((p) => NOT_READ.some((r) => r.test(p))) || LATER_PAGE.test(path) || this.notOurs(path)) return;
     const url = siteAddress(u, this._home);
     const listing = parts.some((p) => LISTING.test(p)) || isBlogFront(path);
     if (this._known.has(url)) {
@@ -401,7 +403,7 @@ export class SiteAddresses {
     const x = partsOf(new URL(a).pathname);
     const y = partsOf(new URL(b).pathname);
     const at = x.findIndex((p, i) => p !== y[i]);
-    if (at === -1 || x.length !== y.length || x.some((p, i) => i !== at && p !== y[i])) return;
+    if (at === -1 || x.length > MAX_PARTS || x.length !== y.length || x.some((p, i) => i !== at && p !== y[i])) return;
     const [one, other] = [x[at].split('-'), y[at].split('-')];
     const most = Math.min(one.length, other.length) - 1;
     let from = 0;
