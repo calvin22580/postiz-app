@@ -20,8 +20,6 @@ export type KeptPost = Pick<Store, 'global' | 'repeater' | 'tags'> & {
 type Owner = { id: string; orgId: string } | undefined;
 const ownerKey = (user: Owner) => (user?.id && user.orgId ? `${user.id}:${user.orgId}` : '');
 
-// Storage can be full or switched off: then nothing is kept, and the browser's
-// own "Leave site?" question (leave.guard.ts) is all there is.
 // Anything that isn't a whole post, such as one from an older version, is
 // left out: it could stop the calendar opening.
 const whole = (kept: KeptPost) =>
@@ -29,6 +27,9 @@ const whole = (kept: KeptPost) =>
   typeof kept.date === 'string' &&
   [kept.channels, kept.tags, kept.internal].every(Array.isArray) &&
   [kept.global, ...kept.internal.map((own) => own?.value)].every((value) => Array.isArray(value) && value.every(Boolean));
+
+// Storage can be full or switched off: then nothing is kept, and the browser's
+// own "Leave site?" question (leave.guard.ts) is all there is.
 const read = (): KeptPost[] => {
   try {
     const posts = JSON.parse(sessionStorage.getItem(KEY) || '[]');
