@@ -72,7 +72,11 @@ it('sends page views, clicks and the ids only, and only to the EU host', async (
     loaded: (ph) => identifyOwner(ph, { userId: 'user-1', orgId: 'org-1' }),
   });
   button.click();
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  // each of the three on its way, however busy this machine is
+  await vi.waitFor(() => {
+    expect(sent.length).toBeGreaterThanOrEqual(3);
+    expect(requests.length).toBeGreaterThanOrEqual(sent.length);
+  }, 4000);
 
   const events = sent.map((e) => e.event);
   expect(events).toEqual(expect.arrayContaining(['$identify', '$pageview', '$autocapture']));
