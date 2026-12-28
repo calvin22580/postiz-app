@@ -5,6 +5,8 @@
 const MAX_PRODUCTS = 100;
 // as many as Shopify lets a product have
 const MAX_VARIANTS = 2048;
+// the end of a product's address, and as long as Shopify lets it be
+const HANDLE = /^[\p{L}\p{N}_-]{1,255}$/u;
 export const SHOP_PRODUCTS = `/products.json?limit=${MAX_PRODUCTS}`;
 
 interface ListedProduct {
@@ -31,7 +33,7 @@ export const productPages = (json: string, currency?: string) => {
   const money = (amount: number) =>
     new Intl.NumberFormat(process.env.NEXT_PUBLIC_DEFAULT_LOCALE || 'en-GB', { style: 'currency', currency }).format(amount);
   for (const p of products) {
-    if (typeof p?.title !== 'string' || typeof p.handle !== 'string' || !/^[\p{L}\p{N}_-]+$/u.test(p.handle)) continue;
+    if (typeof p?.title !== 'string' || typeof p.handle !== 'string' || !HANDLE.test(p.handle)) continue;
     const prices = (Array.isArray(p.variants) ? p.variants.slice(0, MAX_VARIANTS) : []).map((v) => Number(v?.price)).filter((n) => n > 0);
     const [least, most] = [Math.min(...prices), Math.max(...prices)];
     const price = !currency || !prices.length ? '' : least === most ? money(least) : `${money(least)} to ${money(most)}`;

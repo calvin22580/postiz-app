@@ -20,11 +20,13 @@ const FACT_SELECT = {
   statedOn: true,
   trueUntil: true,
   untilGiven: true,
+  trueFrom: true,
   otherValue: true,
   otherUrl: true,
   otherUntil: true,
   otherId: true,
   replacedById: true,
+  wasInUse: true,
   typedSince: true,
   status: true,
 } as const;
@@ -36,6 +38,8 @@ export interface OwnerFact {
   trueUntil: string | null;
   // that day is the website's or the owner's, not our estimate
   untilGiven: boolean;
+  // being shut: the first day of that, when it is still to come
+  trueFrom: string | null;
   // the page it is on, when they picked it from their own website
   sourceUrl: string | null;
 }
@@ -63,8 +67,9 @@ export class BusinessFactRepository {
   }
 
   // What a read found, in place of the suggestions of an earlier one the
-  // owner never answered. Anything they did answer stays as it is, and the
-  // same words are never suggested twice, unless they had ended since.
+  // owner never answered. Anything they did answer stays as it is, their own
+  // words too, and the same words are never suggested twice, unless they had
+  // ended since.
   async suggest(orgId: string, facts: FoundFact[]) {
     const now = Date.now();
     const ended = { status: { in: ['confirmed', 'replaced'] }, trueUntil: { lt: today() }, matchKey: { in: facts.map((f) => f.matchKey) } };
@@ -84,7 +89,7 @@ export class BusinessFactRepository {
         const other = f.otherId ? nowSays(f.otherId) : null;
         return f.otherId ? { ...f, otherId: other?.id ?? null, otherValue: other?.value ?? null, otherUntil: other?.trueUntil ?? null } : f;
       };
-      await tx.oursBusinessFact.deleteMany({ where: { organizationId: orgId, OR: [{ status: 'suggested' }, ended] } });
+      await tx.oursBusinessFact.deleteMany({ where: { organizationId: orgId, OR: [{ status: 'suggested', sourceKind: { not: 'owner' } }, ended] } });
       await tx.oursBusinessFact.createMany({
         // a moment apart, so that they are shown in the order they came in
         data: facts.map((f, i) => ({ organizationId: orgId, status: 'suggested', ...upToDate(f), createdAt: new Date(now + i) })),
@@ -131,24 +136,22 @@ export class BusinessFactRepository {
   }
 
   // Nothing goes against it any more: a new price is then a plain question.
-  // keepsOther: what it was held against is right, and stays in use.
+  // keepsOther: what it was held against is right, and stays in use. Taking
+  // back a yes isn't saying that the other one was wrong too (wasInUse).
   async turnDown(orgId: string, id: string, keepsOther = false) {
     return this._transaction.model.$transaction(async (tx) => {
-      // taking back a yes isn't saying that the other one was wrong too
       const [takenBack] = await tx.oursBusinessFact.findMany({ where: { organizationId: orgId, id, status: 'confirmed' }, select: FACT_SELECT });
-      if (takenBack) {
-        await tx.oursBusinessFact.updateMany({ where: { organizationId: orgId, id }, data: { otherValue: null, otherUntil: null } });
-      }
-      // nor what they had said yes to before it. Words that they changed were.
+      // what they had said yes to before it is a question again. Words that they
+      // changed were wrong, and so was the one they didn't pick of two.
       if (takenBack && takenBack.sourceKind !== 'owner') {
         await tx.oursBusinessFact.updateMany({
-          where: { organizationId: orgId, replacedById: id, status: 'replaced' },
+          where: { organizationId: orgId, replacedById: id, status: 'replaced', wasInUse: true },
           data: { status: 'suggested', replacedById: null, otherId: null, otherValue: null, otherUntil: null, decidedAt: null },
         });
       }
       const turnedDown = await tx.oursBusinessFact.updateMany({
         where: { organizationId: orgId, id, status: { in: ['suggested', 'confirmed'] } },
-        data: { status: 'turned-down', typedSince: [], decidedAt: new Date(), ...(keepsOther ? { otherValue: null, otherUntil: null } : {}) },
+        data: { status: 'turned-down', wasInUse: !!takenBack, typedSince: [], decidedAt: new Date(), ...(keepsOther ? { otherValue: null, otherUntil: null } : {}) },
       });
       await tx.oursBusinessFact.updateMany({
         where: { organizationId: orgId, otherId: id },
@@ -174,6 +177,7 @@ export class BusinessFactRepository {
         sourceUrl: fact.sourceUrl,
         trueUntil: fact.trueUntil,
         untilGiven: fact.untilGiven,
+        trueFrom: fact.trueFrom,
         typedSince: [] as string[],
         status: 'confirmed',
         decidedAt: new Date(),
@@ -225,9 +229,14 @@ export class BusinessFactRepository {
     by: { id: string; value: string; trueUntil: string | null }
   ) {
     const old = ids.filter((id) => id !== by.id);
+    const replaced = { status: 'replaced', replacedById: by.id, typedSince: [] as string[], decidedAt: new Date() };
     await tx.oursBusinessFact.updateMany({
-      where: { organizationId: orgId, id: { in: old } },
-      data: { status: 'replaced', replacedById: by.id, typedSince: [], decidedAt: new Date() },
+      where: { organizationId: orgId, id: { in: old }, status: { in: ['suggested', 'turned-down'] } },
+      data: { ...replaced, wasInUse: false },
+    });
+    await tx.oursBusinessFact.updateMany({
+      where: { organizationId: orgId, id: { in: old }, status: 'confirmed' },
+      data: { ...replaced, wasInUse: true },
     });
     await tx.oursBusinessFact.updateMany({
       where: { organizationId: orgId, otherId: { in: [...old, by.id] }, id: { not: by.id } },
