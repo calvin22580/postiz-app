@@ -322,6 +322,20 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(told).toHaveLength(1);
   });
 
+  it('looks again soon when another read was still at it', async () => {
+    const { held, autumn, customers, subscription } = setup();
+    autumn.voids = false;
+    await subscription.cancel(org, true, true);
+    autumn.invoices[0].status = 'uncollectible';
+    autumn.sub.past_due = false;
+    const row = { ...held.row } as never;
+    const plan = { ...planGone, planId: 'standard', status: 'canceling' as const, ending: true, startedAt: at(autumn.sub.started_at), periodEnd: at(month) };
+    vi.setSystemTime(now + 5 * 60_000);
+    // the older one finishes last, so what it found isn't saved
+    await Promise.all([customers.keep(org, plan, at(now + 5 * 60_000), row), customers.keep(org, plan, at(now + 5 * 60_000 + 1), row)]);
+    expect(+held.row.nextAttemptAt).toBeLessThanOrEqual(now + 11 * 60_000);
+  });
+
   it('looks at a plan that has gone as it is saved now, not as it was before the read', async () => {
     const { did, held, told, autumn, customers, subscription } = setup();
     await subscription.cancel(org, true, true);

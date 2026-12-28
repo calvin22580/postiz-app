@@ -424,10 +424,10 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         return this.repository.save(organizationId, plan, readAt);
       });
     } else {
-      // another request may be doing it
-      if (row && asked && samePlan(plan, row) && !this.settling.has(organizationId)) {
+      if (row && asked && samePlan(plan, row)) {
         const saved = { ...row, refundAskedAt: asked };
-        unsettled = await this.alone(organizationId, () => this.settle(organizationId, plan, saved)).catch((e) => {
+        // another request may be doing it: how that went is looked at again soon
+        unsettled = this.settling.has(organizationId) || await this.alone(organizationId, () => this.settle(organizationId, plan, saved)).catch((e) => {
           // the plan is still saved, and this is tried again soon
           if (!(e instanceof AutumnUnavailable)) throw e;
           return true;
