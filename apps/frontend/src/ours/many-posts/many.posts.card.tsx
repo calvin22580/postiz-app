@@ -87,7 +87,7 @@ const Pictures: FC<{ row: Row }> = ({ row }) => {
     for (const file of files) {
       const picture = newPicture(file.name, 'sending');
       change((r) => ({ pictures: [...r.pictures, picture] }));
-      void put(row.key, picture.key, send(file));
+      void put(picture.key, send(file));
     }
   };
   return (
@@ -108,7 +108,7 @@ const Pictures: FC<{ row: Row }> = ({ row }) => {
                 </button>
               </span>
               {p.state === 'lost' && /^https?:/i.test(p.name) && (
-                <button type="button" className={clsx(textLink, 'text-[13px]')} onClick={() => void put(row.key, p.key, collect(p.name))}>
+                <button type="button" className={clsx(textLink, 'text-[13px]')} onClick={() => void put(p.key, collect(p.name))}>
                   Try again
                 </button>
               )}

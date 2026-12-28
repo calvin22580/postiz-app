@@ -59,7 +59,7 @@ describe('switched off', () => {
     await expect(service.times('org', times())).rejects.toMatchObject({ status: 404 });
     await expect(service.check('org', { posts: [row()] })).rejects.toMatchObject({ status: 404 });
     await expect(service.picture('org', 'https://a.test/a.jpg')).rejects.toMatchObject({ status: 404 });
-    await expect(service.find('org', { channel: 'fb', saveId: 's', date: '2027-01-05T09:00:00', text: 'a' })).rejects.toMatchObject({ status: 404 });
+    await expect(service.find('org', { channel: 'fb', saveId: 's', date: '2027-01-05T09:00:00', text: 'a', pictures: [] })).rejects.toMatchObject({ status: 404 });
     await expect(service.undo('org', ['a'])).rejects.toMatchObject({ status: 404 });
     expect(posts.deletePost).not.toHaveBeenCalled();
   });
@@ -230,24 +230,35 @@ describe('undo', () => {
       { id: 'd', group: 'gd', state: 'QUEUE', deletedAt: new Date() },
       { id: 'e', group: 'ge', state: 'QUEUE', deletedAt: null },
       { id: 'f', group: 'gf', state: 'QUEUE', deletedAt: null },
+      { id: 'h', group: 'gh', state: 'QUEUE', deletedAt: null },
     ]);
     posts.deletePost.mockImplementation((async (_: string, group: string) => {
+      // saved again meanwhile, in another group
+      if (group === 'gh') return { error: true };
       if (group === 'ge') throw new BadRequestException({ message: 'busy', postSending: true });
       if (group === 'gf') throw new Error('database');
       return { id: group };
     }) as never);
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'not-ours'];
-    expect(await service.undo('org', ids)).toEqual({ organizationId: 'org', gone: ['b', 'e'], left: ['f', 'not-ours'] });
-    expect(posts.deletePost.mock.calls).toEqual([['org', 'ga'], ['org', 'gc'], ['org', 'ge'], ['org', 'gf']]);
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'h', 'not-ours'];
+    expect(await service.undo('org', ids)).toEqual({ organizationId: 'org', gone: ['b', 'e'], left: ['f', 'h', 'not-ours'] });
+    expect(posts.deletePost.mock.calls).toEqual([['org', 'ga'], ['org', 'gc'], ['org', 'ge'], ['org', 'gf'], ['org', 'gh']]);
     expect(repository.roots).toHaveBeenCalledWith('org', ids);
   });
 
   it('says what became of a save whose answer was lost', async () => {
     const { service, repository } = setUp();
-    repository.savedAt.mockResolvedValue([{ id: 'other', content: '<p>Else</p>' }, { id: 'mine', content: '<p>Hello</p><p>you</p>' }]);
-    const asked = { channel: 'fb', saveId: 'key', date: '2027-01-05T09:00:00', text: 'Hello\nyou' };
+    repository.savedAt.mockResolvedValue([
+      { id: 'other', content: '<p>Else</p>', image: '[]' },
+      { id: 'mine', content: '<p>Hello</p><p>you</p>', image: '[{"id":"van","path":"/van.jpg"}]' },
+      { id: 'plain', content: '<p>Hello</p><p>you</p>', image: '[]' },
+    ]);
+    const asked = { channel: 'fb', saveId: 'key', date: '2027-01-05T09:00:00', text: 'Hello\nyou', pictures: ['van'] };
     expect(await service.find('org', asked)).toEqual({ organizationId: 'org', saved: true, id: 'mine' });
     expect(await service.find('org', { ...asked, text: 'Gone' })).toEqual({ organizationId: 'org', saved: true, id: null });
+    // two it could be, or the same words with another picture
+    expect(await service.find('org', { ...asked, pictures: ['shop'] })).toMatchObject({ saved: true, id: null });
+    repository.savedAt.mockResolvedValueOnce(['a', 'b'].map((id) => ({ id, content: '<p>Hello you</p>', image: '[]' })));
+    expect(await service.find('org', { ...asked, pictures: [] })).toMatchObject({ saved: true, id: null });
     expect(repository.isSaved).toHaveBeenCalledWith('org', 'fb', 'key');
     repository.isSaved.mockResolvedValueOnce(false);
     expect(await service.find('org', asked)).toEqual({ organizationId: 'org', saved: false, id: null });
