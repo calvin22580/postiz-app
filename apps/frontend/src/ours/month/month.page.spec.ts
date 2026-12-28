@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   profile: vi.fn(),
   month: vi.fn(),
   channels: vi.fn(),
+  asked: '',
   adding: (_adding: boolean): void => undefined,
   features: vi.fn(() => ({ data: { websiteReads: true } })),
   film: vi.fn((_id: string, _version: string | null): { data?: string | null; error?: Error; mutate?: () => void } => ({})),
@@ -56,6 +57,7 @@ vi.mock('@gitroom/frontend/ours/photos/photos.panel', async () => {
     },
   };
 });
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mocks.asked ? { month: mocks.asked } : {}) }));
 vi.mock('next/link', async () => {
   const { createElement: h } = await import('react');
   return {
@@ -162,6 +164,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-23T12:00:00.000Z'));
   setUserTimezone('Europe/London');
   mocks.serverFetch.mockReset().mockResolvedValue(ok());
+  mocks.asked = '';
   mocks.film.mockReset().mockReturnValue({});
   mocks.profile.mockReturnValue({ data: { profile: { status: 'READY' } }, isLoading: false, mutate: vi.fn() });
   mocks.channels.mockReturnValue({ data: { sandboxEnabled: false, realEnabled: true, channels: CHANNELS } });
@@ -687,6 +690,12 @@ describe('What the owner tells us since', () => {
     show(makeMonth({ canAddNews: false, newsFull: true, news: Array.from({ length: 12 }, (_, i) => news({ id: `n${i}` })) }), later);
     expect(screen.getByTestId('month-news').textContent).toContain('all the news one month can take');
     expect(screen.queryByTestId('month-news-send')).toBeNull();
+  });
+
+  it('opens the month an email is about', () => {
+    mocks.asked = 'month-0';
+    show(makeMonth(), later);
+    expect(mocks.month).toHaveBeenLastCalledWith('month-0');
   });
 
   it('goes between this month and the next while both are there', () => {

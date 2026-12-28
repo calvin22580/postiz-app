@@ -7,6 +7,7 @@
 // own endpoint, one at a time, exactly as the owner saw it.
 import { FC, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSWRConfig } from 'swr';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -474,8 +475,10 @@ const StartMonth: FC<{ start: string; usesTemplates: boolean }> = ({ start, uses
 export const MonthPage: FC = () => {
   const profile = useBusinessProfile();
   const profileSwitched = profile.error instanceof BusinessSwitchedError;
-  // another month than the latest, when the owner opened it
-  const [opened, setOpened] = useState<string | undefined>();
+  // another month than the latest, when the owner opened it, here or from an
+  // email about it
+  const asked = useSearchParams()?.get('month') || undefined;
+  const [opened, setOpened] = useState(asked);
   const { data, error, isLoading, isValidating, mutate, markSwitched, loadLatest, loaded, nextRead } = useMonth(!profileSwitched, opened);
   const month = data?.month;
   // Read again while their news is being worked on, or the next month is being

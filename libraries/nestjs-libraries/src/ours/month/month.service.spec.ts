@@ -256,9 +256,9 @@ describe('starting a month', () => {
     // only posts that can still be approved
     expect(repo.waitingPosts).toHaveBeenLastCalledWith('org-1', 'm1', new Date(+NOW + 5 * 60_000));
     // no fourth argument, so the bell alone: the email is ours
-    expect(bell.inAppNotification.mock.calls).toEqual([['org-1', expect.any(String), expect.stringContaining('9 posts are waiting for your yes: https://app.example/month')]]);
-    expect(mail.sendEmailSync.mock.calls).toEqual([['owner@example.test', 'The rest of your month is ready', expect.stringContaining('9 posts are waiting for your yes. Nothing goes out until you approve it.</p>'), undefined, true]]);
-    expect(mail.sendEmailSync.mock.calls[0][2]).toContain('href="https://app.example/month"');
+    expect(bell.inAppNotification.mock.calls).toEqual([['org-1', expect.any(String), expect.stringContaining('9 posts are waiting for your yes: https://app.example/month?month=m1')]]);
+    expect(mail.sendEmailSync.mock.calls).toEqual([['owner@example.test', 'Harbour Lane Bakery: The rest of your month is ready', expect.stringContaining('9 posts are waiting for your yes. Nothing goes out until you approve it.</p>'), undefined, true]]);
+    expect(mail.sendEmailSync.mock.calls[0][2]).toContain('href="https://app.example/month?month=m1"');
     // another server got there first, or nothing is waiting any more
     repo.setWaitsForPlan.mockResolvedValueOnce(false);
     await service.sweep();
@@ -399,18 +399,25 @@ describe('a reminder that posts wait for a yes', () => {
   it('says how many and when the first is due, in the bell and then by email', async () => {
     // each channel's post counts, as on the screen; one with minutes left can't be approved
     const s = waits([post(0.05), post(26), post(26, { platform: 'instagram' }), post(27, { status: 'APPROVED' }), post(28, { status: 'REJECTED' }), post(200)]);
+    s.captions.getChannels.mockResolvedValue({ channels: [{ platform: 'facebook' }, { platform: 'instagram' }] });
     await s.service.sweep();
     expect(s.repo.waitingSoon).toHaveBeenCalledWith(hours(12), hours(48));
     const due = 'The first is due to go out on Thursday 07/01/2027 at 12:00. Nothing goes out until you approve it';
     expect(s.bell.inAppNotification.mock.calls).toEqual([[
       'org-1', '3 posts are written and waiting for your yes',
-      `3 posts in your month from 04/01/2027 are written and waiting for your yes. ${due}: https://app.example/month`,
+      `3 posts in your month from 04/01/2027 are written and waiting for your yes. ${due}: https://app.example/month?month=m1`,
     ]]);
     const [to, subject, html, , privately] = s.mail.sendEmailSync.mock.calls[0];
-    expect([to, subject, privately]).toEqual(['owner@example.test', '3 posts are written and waiting for your yes', true]);
+    expect([to, subject, privately]).toEqual(['owner@example.test', 'Harbour Lane Bakery: 3 posts are written and waiting for your yes', true]);
     expect(html).toContain(`<p>They’re in your month from 04/01/2027. ${due}.</p>`);
-    expect(html).toContain('href="https://app.example/month"');
+    expect(html).toContain('href="https://app.example/month?month=m1"');
     expect(s.bell.inAppNotification.mock.invocationCallOrder[0]).toBeLessThan(s.mail.sendEmailSync.mock.invocationCallOrder[0]);
+  });
+
+  it('counts only those with somewhere to go', async () => {
+    const s = waits([post(26), post(30, { platform: 'linkedin' }), post(200, { platform: 'linkedin' })]);
+    await s.service.sweep();
+    expect(s.bell.inAppNotification.mock.calls[0][1]).toBe('1 post is written and waiting for your yes');
   });
 
   it('says it of one post, and escapes the address of the button', async () => {
@@ -418,9 +425,9 @@ describe('a reminder that posts wait for a yes', () => {
     vi.stubEnv('FRONTEND_URL', 'https://app.example/?a=1&b="2"');
     await s.service.sweep();
     expect(s.bell.inAppNotification.mock.calls[0][2]).toContain('1 post in your month from 04/01/2027 is written and waiting for your yes. It is due to go out on Thursday');
-    expect(s.mail.sendEmailSync.mock.calls[0][1]).toBe('1 post is written and waiting for your yes');
+    expect(s.mail.sendEmailSync.mock.calls[0][1]).toBe('Harbour Lane Bakery: 1 post is written and waiting for your yes');
     expect(s.mail.sendEmailSync.mock.calls[0][2]).toContain('<p>It’s in your month from');
-    expect(s.mail.sendEmailSync.mock.calls[0][2]).toContain('href="https://app.example/?a=1&amp;b=&quot;2&quot;/month"');
+    expect(s.mail.sendEmailSync.mock.calls[0][2]).toContain('href="https://app.example/?a=1&amp;b=&quot;2&quot;/month?month=m1"');
   });
 
   it('counts only the first week in a free trial, and says nothing when only later weeks wait', async () => {
