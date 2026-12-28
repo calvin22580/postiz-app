@@ -138,6 +138,52 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(told[0].lines[1]).toContain('We’ll refund your £29 payment in full to the card you paid with, by 11/01/2027.');
   });
 
+  it('leaves one to support whose renewal was stopped by a dispute, not by them', async () => {
+    const { did, told, held, repository, customers } = setup({ plan: { canceled_at: now } });
+    vi.mocked(repository.reversalHold).mockResolvedValue(true);
+    await customers.sync(org);
+    expect([did, held.row.refundAskedAt]).toEqual([[], null]);
+    // the email there already was: it won’t renew, and that month may still be taken
+    expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has been cancelled']);
+  });
+
+  it('soon ends a new plan that was cancelled on Stripe’s page before we had seen it', async () => {
+    const { did, told, held, customers } = setup({ plan: { canceled_at: now },
+      row: { status: 'none', planStartedAt: at(trialEnd - 60 * day), trialEndsAt: null, refundAskedAt: at(trialEnd - 50 * day), paidFrom: at(trialEnd - 55 * day) } });
+    await customers.sync(org);
+    expect(held.row).toMatchObject({ status: 'past_due', refundAskedAt: null, nextAttemptAt: at(now + 5 * 60_000) });
+    vi.setSystemTime(now + 5 * 60_000);
+    await customers.sync(org);
+    expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1']);
+    expect(told.at(-1)!.subject).toBe('Your Standard plan has ended');
+  });
+
+  it('doesn’t show the voided payment as due, also when they cancelled on Stripe’s page', async () => {
+    const { subscription } = setup({ plan: { canceled_at: now } });
+    expect(await subscription.overview(org, true)).toMatchObject({ over: true, invoices: [{ id: 'in_1', status: 'void' }] });
+  });
+
+  it('offers a team member who can’t see invoices no refund of a payment that failed', async () => {
+    const { subscription } = setup({ row: { paidFrom: at(trialEnd) } });
+    expect(await subscription.overview(org, false)).toMatchObject({ status: 'past_due', refundUntil: null });
+  });
+
+  it('notices a payment that was saved while they cancelled', async () => {
+    const { did, held, autumn, subscription } = setup();
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, options: { body: string }) => {
+      const reply = await real(url, options as never);
+      // read as unpaid, then paid and saved by Autumn's notice
+      if (held.row.status === 'past_due') held.row = { ...held.row, status: 'active', paidFrom: at(now) };
+      autumn.invoices = autumn.invoices.map((i) => ({ ...i, status: 'paid' }));
+      autumn.sub.past_due = false;
+      return reply;
+    }));
+    await expect(subscription.cancel(org, true, true)).rejects.toMatchObject({ status: 409, response: 'Your plan has changed. Refresh this page to see it.' });
+    expect(did).toEqual(['note cancelled-unpaid in_1', `close cancelled-unpaid unpaid_${org}_in_1`]);
+    expect(held.row.refundAskedAt).toBeNull();
+  });
+
   it('changes nothing when it has gone through since they were told it hadn’t', async () => {
     const { did, held, told, autumn, subscription } = setup();
     autumn.invoices[0].status = 'paid';
