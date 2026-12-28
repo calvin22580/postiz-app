@@ -128,6 +128,36 @@ describe('assistant connector tool guidance', () => {
     expect(await read('short')).not.toHaveProperty('notShown');
   });
 
+  // OURS (2026-12-23): narrowing the window can't split posts at one time.
+  it('reads on through posts at the same time without missing or repeating one', async () => {
+    const readAll = async (count: number, content: string) => {
+      const posts = Array.from({ length: count }, (_, i) => ({
+        id: `p${i}`, group: `g${i}`, content, state: 'DRAFT', settings: '{}', publishDate: new Date(Date.UTC(2027, 5, 8)),
+        integration: { id: 'c', providerIdentifier: 'sandbox', name: 'Sample week' },
+      }));
+      // the database gives posts at one time in any order
+      const getPosts = vi.fn(async () => [...posts.reverse()]);
+      const list = connectorTools({
+        upstream: { postsListTool: new PostsListTool({ getPosts } as never).run() },
+        connectorService: { postDetails: vi.fn(async () => ({})) } as never,
+        postsService: {} as never, profileOn: false, access: 'read',
+      }).postsListTool;
+      const ids: string[] = [];
+      for (let left = 1; left;) {
+        const { output } = await runWithContext({ requestId: 'test', auth: { id: 'workspace' } }, () =>
+          list.execute!({ startDate: '2027-06-08', endDate: '2027-06-09', skip: ids.length }, { requestContext: new Map() } as never)) as any;
+        expect(output.posts.length).toBeGreaterThan(0);
+        ids.push(...output.posts.map((p: any) => p.id));
+        left = output.notShown || 0;
+        expect(ids.length + left).toBe(count);
+      }
+      expect(new Set(ids).size).toBe(count);
+      return getPosts.mock.calls.length;
+    };
+    expect(await readAll(POSTS_SHOWN * 2 + 3, '')).toBe(3);
+    expect(await readAll(4, 'x'.repeat(17_000))).toBe(2);
+  });
+
   it('explains when to avoid saving, how to supply plain text and which drafts can be deleted', () => {
     const { tools, schema } = setup();
     // OURS (2026-12-22): the instructions say how to save, the description

@@ -122,7 +122,8 @@ test('disconnecting a channel and deleting the account erase the data', async ({
     await page.goto('/settings');
     await page.getByRole('button', { name: 'Delete Account' }).click();
     await page.getByRole('button', { name: 'Yes, delete my account' }).click();
-    await page.waitForURL(/\/auth/, { timeout: 60_000 });
+    await page.waitForURL(/\/account-deleted\.html$/, { timeout: 60_000 });
+    await expect(page.getByRole('heading', { name: 'Your account has been deleted' })).toBeVisible();
 
     await expect
       .poll(async () => (await query(`select 1 from ours_erasure where "targetId" = $1 and kind = 'organisation'`, [orgId])).length, {

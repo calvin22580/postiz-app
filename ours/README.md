@@ -128,6 +128,11 @@ How it works, without editing upstream screens one by one:
 - **Logo.** Upstream's logo components are swapped for ours by module alias
   (`resolveAlias` in `with-ours.mjs`).
 - **Colour.** `brand.style.tsx` overrides upstream's CSS colour variables.
+- **Shape and spacing.** `app.look.ts` dresses the calendar's post cards, the
+  left menu, Settings and Media through the classes upstream already gives
+  them, so no upstream component changes for it (the post card alone carries
+  our `k-card`). `app.look.spec.ts` fails when an upstream release renames one
+  of those classes.
 - **Static assets.** `favicon.ico`, `favicon.png` and `postiz.svg` in
   `apps/frontend/public` are replaced with the brand mark, and
   `apple-touch-icon.png` is added beside them (asset swaps, listed in
@@ -139,6 +144,37 @@ How it works, without editing upstream screens one by one:
 - **Legal links.** Upstream's sign-up page links to upstream's own terms and
   privacy pages. The loader points them at `NEXT_PUBLIC_TERMS_URL` and
   `NEXT_PUBLIC_PRIVACY_URL`, or at our own pages (below).
+
+### Code fetched later (`apps/frontend/src/ours/speed`)
+
+Upstream put the post editor, charts, media library, chat assistant and staff
+tools in the first download of every page. They are now fetched when they are
+needed (the editor soon after the page has opened), so the page opens first.
+
+- `fetchedLater` in `ours/next/with-ours.mjs` lists the upstream modules swapped
+  for a stand-in in `ours/speed`. Turbopack only: a Webpack build still works, with
+  the larger downloads.
+- `ours/ai/copilot.tsx` holds CopilotKit's names, and fetches it only with
+  `OPENAI_API_KEY`. Upstream files that import it do so from there.
+- At an upstream sync, compare `continue.provider.tsx` and `language.tsx` with
+  their originals: they repeat upstream's conditions for drawing anything. The
+  build fails if an upstream file starts to import a name a stand-in lacks.
+- `load.later.tsx` tries a lost download twice more, then says so on screen.
+- `opening.tsx` is the app's outline, shown while the owner's details load. When
+  upstream changes the menu's or top bar's size, change it here too.
+- `small.picture.ts` draws the media library from small copies made by Cloudflare.
+  Off until both are done: Transformations switched on for the zone in Cloudflare
+  (Images, Transformations), then `NEXT_PUBLIC_OURS_SMALL_PICTURES` set to the
+  uploads' address when the frontend is built. For the live site that is the
+  build line in `ours/deploy/cloudflare/Dockerfile`, beside
+  `NEXT_PUBLIC_SOURCE_COMMIT`: a `wrangler.jsonc` variable arrives too late. The
+  free plan makes 5,000 copies a month and never charges; after that, and for
+  pictures at any other address, the full pictures are shown.
+- Uploads (`ours/media`): `photo.size.ts` is how photos are shrunk before upload
+  (never over 3.5 MB, since Facebook refuses more than 4),
+  `file.hash.ts` the fingerprint of an uploaded file.
+- `/icons` is kept by the browser for a day (`headers` in `with-ours.mjs`), so a
+  changed icon can take up to two days to reach everyone. Give ours a new name.
 
 ## Legal pages
 
@@ -173,7 +209,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_EFFECTIVE_DATE` | `19/11/2026` (DD/MM/YYYY) |
 | `NEXT_PUBLIC_LEGAL_IN_FORCE` | `true`; `false` brings back the "Draft" notice |
 | `NEXT_PUBLIC_LEGAL_PAID_PLANS` | `false`; `true` shows the terms' paid-plan section (renewal, cancelling, refunds, price changes). Turn it on with live sales, never before, by changing `paidPlans` in `legal.defaults.json` (not only the variable: the kanosena.com copies are built from the defaults) and rebuilding the site (`ours/docs/stripe-rollout.md`) |
-| `NEXT_PUBLIC_LEGAL_BIGGER_PLANS` | `false`; `true` adds paying by the year and changing plan to the terms. Change `biggerPlans` in `legal.defaults.json`, before `OURS_BIGGER_PLANS` (`ours/docs/autumn-billing.md`, "The bigger plans") |
+| `NEXT_PUBLIC_LEGAL_BIGGER_PLANS` | `false`; `true` adds paying by the year and changing plan to the terms and the help pages. Change `biggerPlans` in `legal.defaults.json`, before `OURS_BIGGER_PLANS` (`ours/docs/autumn-billing.md`, "The bigger plans") |
 | `NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE` | `false`; `true` describes the sign-up source label in the privacy policy. Change `signupSource` in `legal.defaults.json`, not only the variable, and rebuild the site (`ours/docs/signup-source.md`) |
 | `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
 | `NEXT_PUBLIC_LEGAL_TEAM_INVITES` | `false`; `true` shows the privacy wording for team invitations. Change `teamInvites` in `legal.defaults.json`, before `OURS_TEAM_INVITES` is on ("Team invitations") |
@@ -184,6 +220,54 @@ location, backups) are text in `privacy.policy.tsx`, not settings.
 
 Changing `NEXT_PUBLIC_BRAND_*` needs a frontend restart (it is applied at build
 time).
+
+## Customer support
+
+A Help button sits in the bottom corner of the signed-in screens that have our
+footer, so not while connecting a channel or approving an assistant
+(`apps/frontend/src/ours/support/`, rendered by our footer, so no upstream file
+changes; upstream's own Discord button stays off while
+`NEXT_PUBLIC_DISCORD_SUPPORT` is empty). It opens the ways to reach a person:
+live chat once it is set up, email always, and the help pages for an owner who
+has the guided first week. On a phone or tablet it waits at the end of the plan
+screen until it's opened, so it doesn't lie over the button that starts the free
+trial.
+
+The chat is Crisp's own page in a frame. It loads only when the customer presses
+"Chat with us", so there is no script or cookie from Crisp before that, and its
+script never runs in our pages. The button says it saves a cookie. Nothing about
+the customer is passed to it: they type their own email address, and that doesn't
+prove whose account it is, so refunds, cancelling and deleting still need an
+email from the account's address. The chat isn't tied to the sign-in either:
+signing out doesn't clear it, so on a shared computer the next person may see it.
+Safari may not remember a chat between visits.
+
+| Variable | Default |
+|----------|---------|
+| `NEXT_PUBLIC_SUPPORT_CHAT` | empty; the Website ID from Crisp (Settings, Workspace, Setup & Integrations). Public, not a secret. Anything else counts as not set. Read when the frontend is built, so changing it needs a new build |
+
+To switch live chat on, only with the owner's yes to the privacy wording:
+
+1. In Crisp, turn on "Force visitors to identify themselves" by email, and sign the
+   data processing agreement.
+2. Try the chat with `NEXT_PUBLIC_SUPPORT_CHAT` set on a local copy: a message
+   reaches the phone app, a reply shows in the chat, and check what a visitor who
+   has left gets, and what they see when they come back (in Safari too). Check the cookie's name and life against section 11 of the
+   privacy policy.
+3. Put the ID in `support.defaults.json`, not only the variable (the kanosena.com
+   privacy page is built from the defaults), and set `lastUpdated` in
+   `legal.defaults.json` to the day of release, with the privacy page's date in
+   `lastModified()` (`ours/site/build-pages.mjs`). The privacy policy's live chat
+   wording appears by itself.
+4. Rebuild the site (`node ours/site/build-pages.mjs`), then release the app and
+   the site together. A chat on kanosena.com itself also needs
+   `frame-src https://go.crisp.chat` in `ours/site/public/_headers`.
+
+Crisp keeps chats until someone deletes them, and the privacy policy says support
+messages go two years after the last contact, so delete old ones there too.
+
+The reply time in `support.ts` is a promise. Give the same one on kanosena.com
+and in the chat's own messages, and change them together.
 
 ## Dates and time zone
 
@@ -243,6 +327,36 @@ database restart of a second signs out everyone who is using the app.
   not available right now. Please try again in a few minutes." when a
   database or network error stops them. Refusals written in words, such as a
   wrong password, read as before.
+- A backend started while the database is away ends itself, and PM2 starts it
+  again until the database answers.
+
+## When email is down
+
+`ours/email/mail.ready.ts` (`libraries/nestjs-libraries/src`) asks the SMTP
+server whether it is there, at most every 15 to 30 seconds however many ask:
+
+- Sign-up codes, "Forgot password" and the activation email answer 503 "We
+  can't send emails right now. Please try again in a few minutes." instead of
+  "sent". It is the same for every address, and nothing is counted.
+  Nobody is refused until the check has worked once since the app started, so
+  a check that never works can't close sign-up. The log then says "The email
+  provider check worked for the first time since the app started".
+- With a code allowance (`OURS_TRIAL_CODE_CAP`, or the first-five wave), a
+  sign-up code that fails after that is sent again after 5, 20 and 60 seconds,
+  unless it may have arrived.
+- The scheduler keeps every other email and tries again for 24 hours, after 1
+  minute at first and then up to every 15 (`email.delivery.ts` in
+  `apps/orchestrator/src/ours`). That is only when the email was certainly
+  not taken. After the three quick tries it gives up, as before, if any of them
+  was refused for good (SMTP 550 to 559) or lost its connection halfway, and
+  with Resend and SES, whose errors don't say.
+
+A mail server that lets us sign in but refuses every email (such as over a
+daily limit) counts as there, so those screens still say "sent".
+
+Nobody is emailed about an email outage, of course: look for "The email
+provider can't be reached" in the backend's log, or "check has not worked
+since the app started", such as with a wrong password from the start.
 
 ## Team invitations (off by default)
 
@@ -291,6 +405,12 @@ What a member may do, on top of upstream's own rules, while the setting is on:
   (`TeamRolesGuard`, `apps/backend/src/ours/team.roles.guard.ts`). A user can
   still connect one, and connecting an account again turns its channel back on,
   even one the owner turned off: that takes signing in to the account itself.
+  A user may also remove a channel nobody finished connecting
+  (`DELETE /ours/unfinished-channels/:id`, `ours/channels/`): the login was done,
+  no Page or account was ever chosen, and it has never had a post. We don't
+  store who started it, so it can be a colleague's, who then signs in again.
+  A Google or LinkedIn login left until its token was renewed stays for the
+  owner or an admin to delete.
 - Only the owner sees the business's API key. A business that had admins before
   the setting was on should renew its key (`POST /user/api-key/rotate`).
 
@@ -372,9 +492,11 @@ connectors, so customers do not see them:
   programme) is gone. The redirects are in `proxy.ts`, so a bookmark lands on our screen.
 
 Set `NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS=true` to show them again. Nothing is
-deleted, and the backend public API, MCP server and OAuth apps are unchanged
-(hiding the screens does not switch those off; our own assistant connector,
-below, switches upstream's MCP routes off while it is on).
+deleted, and the backend public API, MCP server and existing OAuth apps are
+unchanged (hiding the screens does not switch those off; our own assistant
+connector, below, switches upstream's MCP routes off while it is on). While they
+are hidden, the backend refuses to create a new OAuth app
+(`apps/backend/src/ours/developer.apps.guard.ts`). Assistants still connect.
 
 ## Assistant connector (Claude, ChatGPT), off by default
 
@@ -442,7 +564,14 @@ The connector lives in
   Old permissions are never remapped. Sign-in precedes tool discovery.
   Existing tool-bound read access stays valid for the same resource, membership
   and read tools. The one-use code and bearer bind the exact approved tools.
-  A change to those tools requires reconnection while the set differs.
+  A change to those tools requires reconnection while the set differs, with
+  one exception (22/12/2026): the look-ups in `connector.grant.ts` (`LOOKUPS`,
+  Discord channels and Pinterest boards). Switching one on or off leaves
+  existing connections working. Each keeps only the look-ups its owner
+  approved that are still on, and connecting again adds a new one. Connections
+  that an earlier look-up change cut off work again on the same terms, unless
+  they were disconnected. Never list a tool there that shares business facts,
+  saves, changes or deletes. Release this before switching on a look-up.
   Reload any open consent page after the upgrade or a competing approval.
   The consent screen shows the checked return address of a self-registered
   app or the address saved on any other app.
@@ -479,6 +608,7 @@ The connector lives in
   so existing connections keep working without reconnecting.
 - **Complete calendar previews.** `postsListTool` adds each post's
   `attachments` (path and alt text) and its `replies` in order.
+  `notShown` counts posts left out of a long answer, and `skip` reads on.
 - **Save drafts for calendar review.** `saveDraftsForReview` accepts
   several independent `socialPost` items. Each `postsAndComments` array must
   contain exactly one post. A reply anywhere rejects the entire request before
@@ -505,9 +635,11 @@ The connector lives in
 - **Delete an assistant draft.** The separately authorised
   `deleteWaitingAssistantDraft` and the signed-in screen can permanently
   remove a waiting draft saved by any assistant in this business, including
-  past connections and replies. Media and shortened links remain. The
-  transaction checks that each row is still an unchanged draft at the write.
-  It never cancels a workflow. Avoid deleting while someone has the editor
+  past connections and replies. The words, links to media, settings,
+  comments and any failed-send records are erased and an empty row stays.
+  Media files and shortened links remain, and backups keep older copies until
+  they expire. The transaction checks that each row is still an unchanged
+  draft at the write. It never cancels a workflow. Avoid deleting while someone has the editor
   open. A stale editor can still submit a save after a deletion.
 - **Disconnecting.** Cancel leaves existing access unchanged. To stop it,
   disconnect under **AI assistants → Connected apps** in the right business.
@@ -534,6 +666,9 @@ The connector lives in
   `focusRingCss` (`ours/brand/brand.style.tsx`) gives one back to buttons,
   links, tick boxes and lists, only when they are reached from the keyboard;
   the clickable `div`s get theirs from `ours/a11y/keyboard.choice.ts`.
+- **No zooming on iPhones.** An iPhone zooms the page when a field under 16px is
+  tapped. `phoneFieldsCss` (same file) makes fields and the post editor 16px on
+  iPhones and iPads only.
 - **Back doesn't lose a post.** While the post editor is open, the browser's or
   phone's Back closes what is on top (a sheet, a picker), and for the editor
   itself asks first, as its own close button does. Reloading or closing the tab
