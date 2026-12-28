@@ -74,6 +74,7 @@ it('works out each tool’s price for the accounts, people, payment and VAT chos
   expect(page.querySelector('script[src="/tool-prices.js"]')).toBeTruthy();
   expect(prices()).toEqual({ 'Buffer Essentials': '£11', 'Metricool Starter': '£17', 'Later Starter': '£24', 'Kanosena Standard': '£29', 'Hootsuite Essentials': '£93', 'Sprout Social Essentials': '£93' });
   expect(said()).toContain('Meta Business Suite would do this for free.');
+  expect(said()).toContain('Metricool’s free plan covers this too, with up to 20 posts a month.');
   choose('vat', 'leave');
   expect(prices()).toMatchObject({ 'Buffer Essentials': '£9', 'Metricool Starter': '£17', 'Kanosena Standard': '£29' });
   choose('vat', 'add');
@@ -83,9 +84,11 @@ it('works out each tool’s price for the accounts, people, payment and VAT chos
   // Two Pages need two of Later's sets, which its smallest plan doesn't have.
   accounts({ 'Facebook Pages': 2 });
   expect(prices()).toHaveProperty('Later Growth');
+  expect(said()).not.toContain('Metricool’s free plan');
   accounts({ 'Facebook Pages': 1, X: 1 });
   expect(prices()).toEqual({ 'Buffer Essentials': '£11', 'Metricool Starter': '£25', 'Sprout Social Essentials': '£93', 'Kanosena Standard': '£29', 'Hootsuite Essentials': '£93' });
   expect(said()).toContain('Later doesn’t post to X.');
+  expect(said()).not.toContain('Metricool’s free plan');
   expect(said()).toContain('Kanosena sends up to 100 posts a month to X, counting replies, without links for now.');
   accounts({ 'Facebook Pages': 3, Instagram: 3 });
   people(2);

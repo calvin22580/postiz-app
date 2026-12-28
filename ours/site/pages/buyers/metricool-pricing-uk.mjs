@@ -128,7 +128,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
       </div>
       <ul class="helps">
         <li><b>${FREE_POSTS} posts a month</b><span>A post counts once for each network it goes to. If the café sends everything to all three accounts, that’s ${Math.floor(FREE_POSTS / 3)} posts a month. Paid plans have no monthly limit, within a fair use policy.</span></li>
-        <li><b>No LinkedIn or X</b><span>LinkedIn comes with any paid plan. X needs a paid plan and an extra payment.</span></li>
+        <li><b>No LinkedIn or X</b><span>LinkedIn comes with any paid plan. X needs a paid plan and, if you buy on the website, an extra payment.</span></li>
         <li><b>30 days of statistics</b><span>You can’t look back further or download a report. You can do both on Starter.</span></li>
       </ul>
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.free, SOURCES.pricing])}. See how it compares with <a href="${FREE_PATH}">five other free plans</a>.</p>
@@ -146,7 +146,8 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
         ['Advanced Analytics', 'More detailed reports, for all your brands', `From ${listed(10)} on Starter, or ${listed(30)} on Advanced`],
         ['Flows', 'Automatic replies and messages, up to 2,500 runs a month', listed(10)],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.extras, SOURCES.pricing])}. X isn’t cheaper if you pay for a year.</p>
+      <p>The monthly plan sold in Metricool’s phone app includes X, but you can’t add other extras to it. Metricool’s help page doesn’t give its price, so compare it in the app.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.extras, SOURCES.app, SOURCES.pricing])}. X isn’t cheaper if you pay for a year.</p>
     </div>
   </section>
 
@@ -170,7 +171,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
       </div>
       <ul class="helps">
         <li><b>In the first 15 days</b><span>You can get your first payment back in full. Cancel the plan, then contact Metricool and say you want to withdraw.</span></li>
-        <li><b>After that</b><span>Cancel under Plan and Billing on the website. You keep the plan until the end of the month or year you’ve paid for, then move to Free. Renewals are automatic and aren’t refunded.</span></li>
+        <li><b>After that</b><span>Cancel under Plan and Billing on the website. You keep the plan until the end of the month or year you’ve paid for, then move to Free. Free keeps only your oldest brand. To keep a different one, delete the others before you finish cancelling. Renewals are automatic and aren’t refunded.</span></li>
         <li><b>Before you delete your account</b><span>Cancel the plan first. Metricool warns that deleting the account doesn’t stop the payments.</span></li>
       </ul>
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.terms, SOURCES.refunds, SOURCES.manage, SOURCES.app])}. If you bought the plan in the phone app, you cancel and ask for refunds through Apple or Google.</p>
@@ -209,7 +210,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>Kanosena is a paid calendar for posts you write yourself. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts. Our plans start ${allPlans ? 'from' : 'at'} ${esc(price)} a month, with no VAT added.</p>
+      <p>Kanosena is a paid calendar for posts you write yourself. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone. Our plans start ${allPlans ? 'from' : 'at'} ${esc(price)} a month, with no VAT added.</p>
       <p>New accounts can’t connect Google Business Profile, LinkedIn or TikTok, so the café on this page would be better off with Metricool or Buffer. You can send up to 100 posts a month to X, counting replies, without links for now. We don’t have a free plan or an inbox for replies either.</p>
       <p>We could suit you if you post to Facebook and Instagram and want prices in pounds. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>

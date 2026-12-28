@@ -143,7 +143,7 @@ export function page(esc, { accountsPath, price, trialShort }) {
   </section>
 
   ${faq(esc, [
-    ['Why can’t I share my Instagram post to my Facebook Page?', 'The usual reasons are that your Instagram is still a personal account, it isn’t linked to that Page, or you don’t have full control of the Page.'],
+    ['Why can’t I share my Instagram post to my Facebook Page?', 'The usual reasons are that your Instagram is still a personal account, it isn’t linked to that Page, the two aren’t in the same Accounts Center, or you don’t have full control of the Page.'],
     ['Can I post a story to both at once?', 'Yes. In the Instagram app, make the story, tap Next, then Sharing options under Your story, and choose to share it to Facebook too. Meta Business Suite can do it as well.'],
     ['Can I send a Facebook post to Instagram after it’s published?', 'No, according to SocialBee’s guide to Meta’s tools. Choose both before you publish, or make the post again on Instagram.'],
   ])}`,

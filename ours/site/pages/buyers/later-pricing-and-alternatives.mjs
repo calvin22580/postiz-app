@@ -92,7 +92,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
   return {
     ...guide,
     title: 'Later pricing in the UK and 6 alternatives | Kanosena',
-    description: `Later costs from ${planPrice('Starter')} a month with VAT. See each plan in pounds, the post limits, refunds, and six alternatives with a reason to pick each.`,
+    description: `Later costs from about ${planPrice('Starter')} a month with VAT, or ${inPounds('$', plans.Starter.yearly)} a month if you pay for a year. See every plan, the post limits, refunds and six alternatives.`,
     heroContent: hero(esc, {
       h1Html: 'Later pricing in pounds, and six <span class="hl">alternatives</span>',
       long: true,

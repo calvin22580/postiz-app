@@ -90,7 +90,7 @@ HOW_TO = [
         'Some festivals depend on the moon and can move by a day or two. Check nearer the time.',
     ]),
     ('Printing', [
-        'It prints on A4, landscape, with one month of the plan on each page.',
+        'It prints on A4, landscape. Each month starts on a new page, and longer posts can take it to two.',
     ]),
 ]
 

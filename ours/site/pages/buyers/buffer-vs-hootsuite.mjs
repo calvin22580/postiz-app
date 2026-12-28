@@ -18,6 +18,7 @@ const BUFFER_GUIDE = BASICS_PATH + 'buffer-pricing-uk/';
 const SOURCES = {
   buffer: ['Buffer’s price list', 'https://buffer.com/pricing.md'],
   bufferVat: ['Buffer on VAT and currency', 'https://support.buffer.com/articles/why-was-i-charged-that-your-bill-taxes-and-vat-explained-YMilE1mo8m'],
+  bufferNetworks: ['What Buffer does on each network', 'https://support.buffer.com/articles/connecting-your-channels-to-buffer-HvWLgAJvL9'],
   bufferVs: ['Buffer’s comparison with Hootsuite, December 2026', 'https://buffer.com/resources/buffer-vs-hootsuite/'],
   networks: ['Accounts Hootsuite supports', 'https://help.hootsuite.com/s/article/connect-social'],
   google: ['Hootsuite’s Google app', 'https://help.hootsuite.com/s/article/gmb-app'],
@@ -79,13 +80,13 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
         ['Free plan', 'Yes. 3 accounts, with 10 posts waiting on each', 'No'],
         ['Free trial', '14 days. If you don’t add payment details, you move to the free plan', '14 days. You’re charged at the end unless you cancel'],
         ['People', '1 on Free and Essentials. Unlimited on Team', '1 on Essentials. On other plans you pay for each one'],
-        ['Posts to', 'Facebook, Instagram, LinkedIn, TikTok, X, YouTube Shorts, Pinterest, Threads, Bluesky, Mastodon and Google Business Profile', 'Facebook, Instagram, LinkedIn, TikTok, X, YouTube, Pinterest, Threads and Bluesky. Google Business Profile needs a separate free app, which can’t schedule'],
-        ['Inbox', 'Comments, on every plan including Free', 'Comments and private messages, from Standard up. None on Essentials'],
-        ['Statistics', '30 days on Free. Two years, with reports to download, on paid plans', 'Ready-made reports and comparisons with competitors on every plan. Build your own reports from Professional'],
+        ['Posts to', 'Facebook, Instagram, LinkedIn, TikTok, X, YouTube Shorts, Pinterest, Threads, Bluesky, Mastodon, Substack Notes and Google Business Profile', 'Facebook, Instagram, LinkedIn, TikTok, X, YouTube, Pinterest, Threads and Bluesky. Google Business Profile needs a separate free app, which can’t schedule'],
+        ['Inbox', 'Comments, on every plan including Free, but not for every network', 'Comments and private messages, from Standard up. None on Essentials'],
+        ['Statistics', '30 days on Free. Two years, with reports to download, on paid plans. Not every network has statistics, so check yours first', 'Ready-made reports and comparisons with competitors on every plan. Download reports or build your own from Professional'],
         ['Checking posts before they go out', 'On Team', 'On Advanced'],
-        ['Adverts, and searching for mentions of you', 'Neither', 'Adverts on every plan. Searching from Standard'],
+        ['Adverts, and searching for mentions of you', 'Neither', 'Adverts on every plan. Searching from Standard, where a search looks back 7 days'],
       ], ' stacked')}
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.buffer, SOURCES.bufferVs, HOOTSUITE.plans, SOURCES.networks, SOURCES.google])}.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.buffer, SOURCES.bufferNetworks, SOURCES.bufferVs, HOOTSUITE.plans, SOURCES.networks, SOURCES.google])}.</p>
     </div>
   </section>
 
@@ -122,7 +123,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       <p>If you only use Facebook and Instagram, start with Meta Business Suite. It schedules posts to both and it’s free. Our guide shows <a href="${BASICS_PATH}schedule-facebook-and-instagram-posts/">how to schedule posts with it</a>.</p>
       <p>Kanosena is a paid calendar for posts you write yourself, from ${esc(price)} a month with no VAT added.${allPlans ? ` Team, at ${esc(tiers[1][2])} a month, covers ${tiers[1][1]} accounts and lets you add team members.` : ''} ${esc(trialShort)}</p>
       <p>Kanosena has no inbox, and new accounts can’t connect LinkedIn, TikTok, YouTube, Pinterest, Threads or Google Business Profile. You can send up to 100 posts a month to X, counting replies, without links for now. If you need any of those, or more from X, Buffer or Hootsuite is the better choice.</p>
-      <p>On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts. See <a href="${PRICES_PATH}">all of them side by side</a>, check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone. See <a href="${PRICES_PATH}">all of them side by side</a>, check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p class="fine">Source: ${sourceList(esc, [SOURCES.meta])}.</p>
       </div>
     </div>
@@ -131,7 +132,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
   ${faq(esc, [
     ['Is Buffer cheaper than Hootsuite?', `Yes, for every size of business in our table. The gap is widest for teams: three people with five accounts pay about ${buffer(5, 3).yearly} a month on Buffer and ${hootsuite(5, 3).yearly} on Hootsuite, with VAT, paying for a year.`],
     ['Is Hootsuite better than Buffer?', 'It does more: private messages, adverts and watching for mentions. If you wouldn’t use those, you’d be paying for them anyway.'],
-    ['Do Buffer and Hootsuite charge VAT in the UK?', 'Yes, both add it to the listed price. Both leave it off if you give them a UK VAT number.'],
+    ['Do Buffer and Hootsuite charge VAT in the UK?', 'Yes, both add it to the listed price. Both should leave it off if you give them a UK VAT number.'],
     ['Can I move my scheduled posts from Hootsuite to Buffer?', 'We didn’t find a way to on the pages we read. Copy out the words, pictures and times first, then take each post out of the old tool as you add it to the new one, so nothing goes out twice.'],
   ])}`,
   };

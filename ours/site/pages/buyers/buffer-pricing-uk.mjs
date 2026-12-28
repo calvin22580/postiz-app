@@ -152,7 +152,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       <div class="say">
         <p>Buffer bills everyone in US dollars, and you can’t choose pounds. What you pay will move a little with the exchange rate, and your bank may add a fee.</p>
         <p><b>Not registered for VAT?</b> Buffer adds 20% to the price on its site, and you can’t claim it back.</p>
-        <p><b>Registered?</b> Enter your VAT number when you pay and Buffer leaves VAT off the bill. Five accounts on Essentials come to about £${Math.round(byMonth('Essentials', 5) / RATES.$)} a month instead of ${pounds(byMonth('Essentials', 5))}. You then account for it on your own VAT Return, which is called the reverse charge. It usually cancels out, unless some of what you sell is exempt from VAT.</p>
+        <p><b>Registered?</b> Enter your VAT number when you pay and Buffer should leave VAT off the bill. Five accounts on Essentials come to about £${Math.round(byMonth('Essentials', 5) / RATES.$)} a month instead of ${pounds(byMonth('Essentials', 5))}. You then account for it on your own VAT Return, which is called the reverse charge. It usually cancels out, unless some of what you sell is exempt from VAT.</p>
         <p class="fine">Sources: ${sourceList(esc, [SOURCES.bill, SOURCES.reverse])}. General information, not tax advice.</p>
       </div>
     </div>
@@ -178,7 +178,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
     <div class="wrap split">
       <h2>Buffer or Kanosena?</h2>
       <div class="say">
-        <p><b>Choose Buffer</b> if you want a free plan, work alone with a few accounts, or need LinkedIn, TikTok, Google Business Profile, YouTube, Pinterest or Threads. It also lets you reply to comments, which Kanosena doesn’t. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
+        <p><b>Choose Buffer</b> if you want a free plan, work alone with a few accounts, or need LinkedIn, TikTok, Google Business Profile, YouTube, Pinterest or Threads. It also lets you reply to comments, which Kanosena doesn’t. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone.</p>
         <p>Kanosena is a paid calendar for posts you write yourself, from ${esc(price)} a month with no VAT added. New accounts can connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, X,${TELEGRAM} Discord, Tumblr, and your own WordPress site or Listmonk server. You can send up to 100 posts a month to X, counting replies, without links for now.</p>
         ${allPlans ? `<p>With more people and accounts, we can cost less. For two people sharing ${ourTeam[1]} accounts, Buffer Team is ${pounds(byMonth('Team', ourTeam[1]))} a month with VAT and Kanosena Team is ${esc(ourTeam[2])}.</p>` : ''}
         <p>${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
