@@ -5,16 +5,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="application-name" content="Kanosena">
-<title>Holiday opening hours maker | Kanosena</title>
-<meta name="description" content="Say when you’re open over a bank holiday, and get a notice for the door and pictures and words to post. Say when you’re open over a bank holiday, and get a notice for the door and pictures and words to post.">
+<title>Holiday opening hours template: free UK maker | Kanosena</title>
+<meta name="description" content="Make a Christmas or bank holiday opening hours notice for your door, with pictures and words to post. Free, no sign-up, and right for your part of the UK.">
 <link rel="canonical" href="https://kanosena.com/guides/holiday-opening-hours/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Kanosena">
 <meta property="og:locale" content="en_GB">
-<meta property="og:title" content="Holiday opening hours maker">
-<meta property="og:description" content="Say when you’re open over a bank holiday, and get a notice for the door and pictures and words to post. Say when you’re open over a bank holiday, and get a notice for the door and pictures and words to post.">
+<meta property="og:title" content="Holiday opening hours template: free UK maker">
+<meta property="og:description" content="Make a Christmas or bank holiday opening hours notice for your door, with pictures and words to post. Free, no sign-up, and right for your part of the UK.">
 <meta property="og:url" content="https://kanosena.com/guides/holiday-opening-hours/">
 <meta property="og:image" content="https://kanosena.com/share/guides.jpg">
 <meta property="og:image:type" content="image/jpeg">
@@ -39,8 +39,8 @@
    "@type": "WebPage",
    "@id": "https://kanosena.com/guides/holiday-opening-hours/#webpage",
    "url": "https://kanosena.com/guides/holiday-opening-hours/",
-   "name": "Holiday opening hours maker",
-   "description": "Say when you’re open over a bank holiday, and get a notice for the door and pictures and words to post. Say when you’re open over a bank holiday, and get a notice for the door and pictures and words to post.",
+   "name": "Holiday opening hours template: free UK maker",
+   "description": "Make a Christmas or bank holiday opening hours notice for your door, with pictures and words to post. Free, no sign-up, and right for your part of the UK.",
    "inLanguage": "en-GB",
    "isPartOf": {
     "@id": "https://kanosena.com/#website"
@@ -109,19 +109,198 @@
 </header>
 
 <main id="main">
-  <div class="hero">
-    <div class="wrap">
+  <div class="hero side">
+    <div class="top">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/social-media-for/">Social media guides</a></li><li><span aria-current="page">Holiday opening hours maker</span></li></ol></nav>
-      <h1>Holiday opening hours maker</h1>
-      <p class="lede">Say when you’re open over a bank holiday, and get a notice for the door and pictures and words to post.</p>
+      <h1>Holiday <span class="hl">opening hours</span> template</h1>
+      <p class="lede">Choose the holiday and say when you’re open. You’ll get a notice to print for the door, pictures for your posts, and words for your website and voicemail.</p>
       <div class="ctas">
-        
+        <a class="btn btn-butter" href="#make">Make my notice</a>
+        <a class="btn btn-ghost" href="#christmas">Copy a template</a>
       </div>
-      <p class="small">Checked on 28/12/2026. We make Kanosena, a tool for scheduling posts.</p>
+      <p class="small">Free for any business, with no email address needed. Dates checked on 28/12/2026.</p>
     </div>
+    <div class="panel"><figure class="paper">
+        <figcaption>An example for a made-up café</figcaption>
+        <p class="who">Harbour Lane Café</p>
+        <p class="what">Easter opening hours</p>
+        <dl><div><dt>Friday 26 March<small>Good Friday</small></dt><dd>Closed</dd></div><div><dt>Saturday 27 March</dt><dd>9am to 5pm</dd></div><div><dt>Sunday 28 March<small>Easter Sunday</small></dt><dd>Closed</dd></div><div><dt>Monday 29 March<small>Easter Monday</small></dt><dd>10am to 3pm</dd></div></dl>
+        <p class="back">Normal hours from Tuesday 30 March</p>
+      </figure></div>
   </div>
 
-  
+  <section id="make" class="band">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Make your notice</h2>
+        <div>
+          <p>The dates fill in for your part of the UK. Nothing you type is sent to us or saved, so download what you make before you close the page.</p>
+          <noscript><p>The maker needs JavaScript. The <a href="#christmas">templates</a> and <a href="#dates">bank holiday dates</a> below work without it.</p></noscript>
+        </div>
+      </div>
+      <div class="checker hours" id="maker" hidden>
+        <div class="controls">
+          <p><label for="business">Business name</label><input id="business" type="text" maxlength="70" autocomplete="off" placeholder="Harbour Lane Café"></p>
+          <fieldset class="across"><legend>Where you are</legend><label><input type="radio" name="nation" value="ew" checked> England and Wales</label><label><input type="radio" name="nation" value="sc"> Scotland</label><label><input type="radio" name="nation" value="ni"> Northern Ireland</label></fieldset>
+          <p><label for="holiday">Holiday</label><select id="holiday"></select></p>
+          <div class="pair" id="other" hidden>
+            <p><label for="first">First day</label><input id="first" type="date" aria-describedby="other-problem"></p>
+            <p><label for="last">Last day</label><input id="last" type="date" aria-describedby="other-problem"></p>
+            <p class="wrong" id="other-problem" role="status"></p>
+          </div>
+          <p class="tip" id="council" hidden>Scottish councils set their own local public holidays as well. <a href="https://www.mygov.scot/scotland-bank-holidays">Check your council’s dates</a>, then add a day here if you need it.</p>
+          <fieldset><legend>Your usual week</legend>
+            <div class="week"><label><input type="checkbox" name="usual" value="1" aria-label="Open on Mondays" checked> Mon</label><label><input type="checkbox" name="usual" value="2" aria-label="Open on Tuesdays" checked> Tue</label><label><input type="checkbox" name="usual" value="3" aria-label="Open on Wednesdays" checked> Wed</label><label><input type="checkbox" name="usual" value="4" aria-label="Open on Thursdays" checked> Thu</label><label><input type="checkbox" name="usual" value="5" aria-label="Open on Fridays" checked> Fri</label><label><input type="checkbox" name="usual" value="6" aria-label="Open on Saturdays" checked> Sat</label><label><input type="checkbox" name="usual" value="0" aria-label="Open on Sundays"> Sun</label></div>
+            <div class="pair">
+              <p><label for="opens">Usually open at</label><input id="opens" type="time" value="09:00"></p>
+              <p><label for="closes">Usually close at</label><input id="closes" type="time" value="17:00"></p>
+            </div>
+          </fieldset>
+          <div>
+            <h3 id="days-title">Your holiday hours</h3>
+            <p>We’ve guessed these from your usual week, with bank holidays closed. Change any that are wrong.</p>
+            <div id="days" role="group" aria-labelledby="days-title"></div>
+            <p class="more-days"><button class="btn-line" type="button" id="before">Add the day before</button> <button class="btn-line" type="button" id="after">Add the day after</button> <button class="btn-line" type="button" id="restore" hidden>Put back the days I removed</button></p>
+            <p class="tip" id="large" hidden></p>
+          </div>
+          <fieldset class="across"><legend>Show times as</legend><label><input type="radio" name="clock" value="12" checked> 9am to 5:30pm</label><label><input type="radio" name="clock" value="24"> 09:00 to 17:30</label></fieldset>
+          <p><label for="heading">Heading</label><input id="heading" type="text" maxlength="60" autocomplete="off"></p>
+          <p><label for="message">A short message, if you want one</label><input id="message" type="text" maxlength="100" autocomplete="off" placeholder="Thank you for your custom this year."></p>
+          <p><label for="contact">Who to contact if it can’t wait</label><input id="contact" type="text" maxlength="100" autocomplete="off" placeholder="Burst pipe? Call 01632 960123." aria-describedby="contact-hint"><small id="contact-hint">Leave it empty if there’s nobody to call.</small></p>
+          <p class="single-tick"><label><input id="normal" type="checkbox" checked> Say when normal hours start again</label></p>
+        </div>
+        <div class="made">
+          <fieldset class="across"><legend>Show me</legend><label><input type="radio" name="kind" value="notice" checked> Door notice</label><label><input type="radio" name="kind" value="post"> Post</label><label><input type="radio" name="kind" value="story"> Story</label></fieldset>
+          <canvas id="picture" role="img" aria-label="Your notice"></canvas>
+          <fieldset class="across"><legend>Style</legend><label><input type="radio" name="style" value="plain" checked> Plain</label><label><input type="radio" name="style" value="bold"> Bold</label><label><input type="radio" name="style" value="friendly"> Friendly</label></fieldset>
+          <fieldset class="across colours"><legend>Colour of the post and story</legend><label><input type="radio" name="colour" value="navy" checked> Navy</label><label><input type="radio" name="colour" value="green"> Green</label><label><input type="radio" name="colour" value="plum"> Plum</label><label><input type="radio" name="colour" value="white"> White</label></fieldset>
+          <p id="result" role="status"></p>
+          <p class="ctas"><button class="btn" type="button" id="print">Print the door notice</button> <button class="btn-line" type="button" id="download">Download the door notice</button></p>
+        </div>
+      </div>
+    </div>
+    <script type="application/json" id="figures">{"periods":[{"id":"christmas-2026","name":"Christmas and New Year","heading":"Christmas and New Year opening hours","days":{"ew":[["2026-12-24","Christmas Eve",false],["2026-12-25","Christmas Day",true],["2026-12-26","Boxing Day",true],["2026-12-27","",false],["2026-12-28","Bank holiday",true],["2026-12-29","",false],["2026-12-30","",false],["2026-12-31","New Year’s Eve",false],["2027-01-01","New Year’s Day",true]],"sc":[["2026-12-24","Christmas Eve",false],["2026-12-25","Christmas Day",true],["2026-12-26","Boxing Day",true],["2026-12-27","",false],["2026-12-28","Bank holiday",true],["2026-12-29","",false],["2026-12-30","",false],["2026-12-31","New Year’s Eve",false],["2027-01-01","New Year’s Day",true],["2027-01-02","",false],["2027-01-03","",false],["2027-01-04","Bank holiday",true]],"ni":[["2026-12-24","Christmas Eve",false],["2026-12-25","Christmas Day",true],["2026-12-26","Boxing Day",true],["2026-12-27","",false],["2026-12-28","Bank holiday",true],["2026-12-29","",false],["2026-12-30","",false],["2026-12-31","New Year’s Eve",false],["2027-01-01","New Year’s Day",true]]}},{"id":"st-patricks-day","name":"St Patrick’s Day","heading":"St Patrick’s Day opening hours","days":{"ni":[["2027-03-17","St Patrick’s Day",true]]}},{"id":"easter","name":"Easter","heading":"Easter opening hours","days":{"ew":[["2027-03-26","Good Friday",true],["2027-03-27","",false],["2027-03-28","Easter Sunday",false],["2027-03-29","Easter Monday",true]],"sc":[["2027-03-26","Good Friday",true],["2027-03-27","",false],["2027-03-28","Easter Sunday",false],["2027-03-29","Easter Monday",false]],"ni":[["2027-03-26","Good Friday",true],["2027-03-27","",false],["2027-03-28","Easter Sunday",false],["2027-03-29","Easter Monday",true]]}},{"id":"early-may","name":"Early May bank holiday","heading":"Early May bank holiday opening hours","days":{"ew":[["2027-05-03","Bank holiday",true]],"sc":[["2027-05-03","Bank holiday",true]],"ni":[["2027-05-03","Bank holiday",true]]}},{"id":"spring","name":"Spring bank holiday","heading":"Spring bank holiday opening hours","days":{"ew":[["2027-05-31","Bank holiday",true]],"sc":[["2027-05-31","Bank holiday",true]],"ni":[["2027-05-31","Bank holiday",true]]}},{"id":"july","name":"Battle of the Boyne","heading":"12 July opening hours","days":{"ni":[["2027-07-12","Bank holiday",true]]}},{"id":"summer-scotland","name":"Summer bank holiday","heading":"Summer bank holiday opening hours","days":{"sc":[["2027-08-02","Bank holiday",true]]}},{"id":"summer","name":"Summer bank holiday","heading":"Summer bank holiday opening hours","days":{"ew":[["2027-08-30","Bank holiday",true]],"ni":[["2027-08-30","Bank holiday",true]]}},{"id":"st-andrews-day","name":"St Andrew’s Day","heading":"St Andrew’s Day opening hours","days":{"sc":[["2027-11-30","St Andrew’s Day",true]]}},{"id":"christmas-2027","name":"Christmas and New Year","heading":"Christmas and New Year opening hours","days":{"ew":[["2027-12-24","Christmas Eve",false],["2027-12-25","Christmas Day",true],["2027-12-26","Boxing Day",true],["2027-12-27","Bank holiday",true],["2027-12-28","Bank holiday",true],["2027-12-29","",false],["2027-12-30","",false],["2027-12-31","New Year’s Eve",false],["2028-01-01","New Year’s Day",true],["2028-01-02","",false],["2028-01-03","Bank holiday",true]],"sc":[["2027-12-24","Christmas Eve",false],["2027-12-25","Christmas Day",true],["2027-12-26","Boxing Day",true],["2027-12-27","Bank holiday",true],["2027-12-28","Bank holiday",true],["2027-12-29","",false],["2027-12-30","",false],["2027-12-31","New Year’s Eve",false],["2028-01-01","New Year’s Day",true],["2028-01-02","",false],["2028-01-03","Bank holiday",true],["2028-01-04","Bank holiday",true]],"ni":[["2027-12-24","Christmas Eve",false],["2027-12-25","Christmas Day",true],["2027-12-26","Boxing Day",true],["2027-12-27","Bank holiday",true],["2027-12-28","Bank holiday",true],["2027-12-29","",false],["2027-12-30","",false],["2027-12-31","New Year’s Eve",false],["2028-01-01","New Year’s Day",true],["2028-01-02","",false],["2028-01-03","Bank holiday",true]]}}]}</script>
+  </section>
+
+  <section id="words" hidden>
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Words <span class="hl">to copy</span></h2>
+        <p>They say the same as your notice. Read them once before you use them.</p>
+      </div>
+      <div class="words" id="copies">
+        <div><p><label for="post-words">For a post</label><textarea id="post-words" rows="9" readonly></textarea></p><p class="copy-row"><button class="btn-line btn-sm" type="button" data-words="post-words" aria-label="Copy the words for a post">Copy</button><span role="status"></span></p></div>
+        <div><p><label for="website-words">For your website</label><textarea id="website-words" rows="5" readonly></textarea></p><p class="copy-row"><button class="btn-line btn-sm" type="button" data-words="website-words" aria-label="Copy the words for your website">Copy</button><span role="status"></span></p></div>
+        <div><p><label for="voicemail-words">For your voicemail</label><textarea id="voicemail-words" rows="9" readonly></textarea></p><p class="copy-row"><button class="btn-line btn-sm" type="button" data-words="voicemail-words" aria-label="Copy the words for your voicemail">Copy</button><span role="status"></span></p></div>
+        <div><p><label for="alt-words">Picture description</label><textarea id="alt-words" rows="5" readonly></textarea></p><p class="copy-row"><button class="btn-line btn-sm" type="button" data-words="alt-words" aria-label="Copy the words for the picture description">Copy</button><span role="status"></span></p></div>
+      </div>
+      <p class="fine">Paste the picture description where the app asks for alt text. It lets people who use a screen reader get your hours from the picture. The pictures are 1080 × 1350 for a post and 1080 × 1920 for a story, from our guide to <a href="/guides/instagram-and-facebook-image-sizes/">picture sizes</a>. The story keeps its words inside the <a href="/guides/instagram-safe-zones/">safe zone</a>.</p>
+    </div>
+  </section>
+
+  <section id="places">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Where to <span class="hl">change your hours</span></h2>
+        <p>People check in different places, so change them all on the same day. Tick them off as you go.</p>
+      </div>
+      <ul class="places">
+        <li><input type="checkbox" id="place-0" aria-describedby="how-0"><div><label for="place-0">The door</label><p id="how-0">Put the notice at eye level, where it can be read from outside when you’re shut. Take it down when you’re back.</p></div></li>
+        <li><input type="checkbox" id="place-1" aria-describedby="how-1"><div><label for="place-1">Your website</label><p id="how-1">Change every page that shows your hours, not only the contact page. You can paste the website line from this page.</p></div></li>
+        <li><input type="checkbox" id="place-2" aria-describedby="how-2"><div><label for="place-2">Google Business Profile</label><p id="how-2">Open Edit profile, then Hours, then Special hours. Google suggests confirming your hours for official holidays even if they haven’t changed. Open past midnight? Add one set of hours up to midnight and another from midnight the next day. <a href="https://support.google.com/business/answer/6303076?hl=en-GB">Google’s steps for special hours</a>.</p></div></li>
+        <li><input type="checkbox" id="place-3" aria-describedby="how-3"><div><label for="place-3">Apple Maps</label><p id="how-3">Apple Business has holiday hours for a named holiday, and temporary hours for any other dates. <a href="https://support.apple.com/en-ie/guide/business/abcbdc543423/web">Apple’s guide to hours</a>.</p></div></li>
+        <li><input type="checkbox" id="place-4" aria-describedby="how-4"><div><label for="place-4">Your Facebook Page</label><p id="how-4">Change the hours in your Page’s details. Post the picture too, and pin it to the top until you’re back to normal.</p></div></li>
+        <li><input type="checkbox" id="place-5" aria-describedby="how-5"><div><label for="place-5">Voicemail</label><p id="how-5">Record the script from this page, then ring your own number to check it. Set a reminder to change it back.</p></div></li>
+        <li><input type="checkbox" id="place-6" aria-describedby="how-6"><div><label for="place-6">Your booking system</label><p id="how-6">Block the days you’re closed, so nobody can book them. Check any reminders that are due to go out.</p></div></li>
+        <li><input type="checkbox" id="place-7" aria-describedby="how-7"><div><label for="place-7">Email and messages</label><p id="how-7">Set an automatic reply with your hours and who to contact if it can’t wait.</p></div></li>
+      </ul>
+      <p class="fine">Sources: <a href="https://support.google.com/business/answer/6303076?hl=en-GB">How to set special hours (Google)</a>, <a href="https://support.apple.com/en-ie/guide/business/abcbdc543423/web">Hours in Apple Business (Apple)</a>. Checked on 28/12/2026. Facebook’s help pages wouldn’t open for us, so we haven’t linked to steps for your Page.</p>
+    </div>
+  </section>
+
+  <section id="christmas">
+    <div class="wrap split">
+      <div><h2>Christmas opening hours template</h2>
+        <p>For Christmas 2027 in England, Wales and Northern Ireland. Scotland has one more bank holiday, on Tuesday 4 January 2028.</p></div>
+      <p class="example-post words-only">[Business name]: Christmas and New Year opening hours<br><br>Friday 24 December (Christmas Eve): [opening time] to [closing time]<br>Saturday 25 December (Christmas Day): [closed]<br>Sunday 26 December (Boxing Day): [closed]<br>Monday 27 December (bank holiday): [closed]<br>Tuesday 28 December (bank holiday): [closed]<br>Wednesday 29 December: [opening time] to [closing time]<br>Thursday 30 December: [opening time] to [closing time]<br>Friday 31 December (New Year’s Eve): [opening time] to [closing time]<br>Saturday 1 January (New Year’s Day): [closed]<br>Sunday 2 January: [opening time] to [closing time]<br>Monday 3 January (bank holiday): [closed]<br><br>Normal hours from Tuesday 4 January.<br>Urgent? Call [number].</p>
+    </div>
+  </section>
+
+  <section id="bank-holiday">
+    <div class="wrap split">
+      <div><h2>Bank holiday opening hours template</h2>
+        <p>For any single bank holiday. The wording works on a door, a website or a post.</p></div>
+      <p class="example-post words-only">[Business name]: [holiday] opening hours<br><br>Saturday [date]: [opening time] to [closing time]<br>Sunday [date]: [closed]<br>Monday [date] (bank holiday): [closed]<br><br>Normal hours from Tuesday [date].<br>Urgent? Call [number].</p>
+    </div>
+  </section>
+
+  <section id="dates">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Bank holidays <span class="hl">in 2027</span></h2>
+        <p>They differ across the UK. When one falls at a weekend, a weekday takes its place, called a substitute day.</p>
+      </div>
+      <div class="table-wrap stacked" tabindex="0" role="region" aria-label="Bank holidays in 2027 by nation">
+        <table role="table">
+          <caption>Bank holidays in 2027 by nation</caption>
+          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Holiday</th><th role="columnheader" scope="col">England and Wales</th><th role="columnheader" scope="col">Scotland</th><th role="columnheader" scope="col">Northern Ireland</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row"><th role="rowheader" scope="row">New Year’s Day</th><td role="cell" data-label="England and Wales">Fri 1 January</td><td role="cell" data-label="Scotland">Fri 1 January</td><td role="cell" data-label="Northern Ireland">Fri 1 January</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">2nd January (substitute day)</th><td role="cell" data-label="England and Wales">Not a bank holiday</td><td role="cell" data-label="Scotland">Mon 4 January</td><td role="cell" data-label="Northern Ireland">Not a bank holiday</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">St Patrick’s Day</th><td role="cell" data-label="England and Wales">Not a bank holiday</td><td role="cell" data-label="Scotland">Not a bank holiday</td><td role="cell" data-label="Northern Ireland">Wed 17 March</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Good Friday</th><td role="cell" data-label="England and Wales">Fri 26 March</td><td role="cell" data-label="Scotland">Fri 26 March</td><td role="cell" data-label="Northern Ireland">Fri 26 March</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Easter Monday</th><td role="cell" data-label="England and Wales">Mon 29 March</td><td role="cell" data-label="Scotland">Not a bank holiday</td><td role="cell" data-label="Northern Ireland">Mon 29 March</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Early May bank holiday</th><td role="cell" data-label="England and Wales">Mon 3 May</td><td role="cell" data-label="Scotland">Mon 3 May</td><td role="cell" data-label="Northern Ireland">Mon 3 May</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Spring bank holiday</th><td role="cell" data-label="England and Wales">Mon 31 May</td><td role="cell" data-label="Scotland">Mon 31 May</td><td role="cell" data-label="Northern Ireland">Mon 31 May</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Battle of the Boyne</th><td role="cell" data-label="England and Wales">Not a bank holiday</td><td role="cell" data-label="Scotland">Not a bank holiday</td><td role="cell" data-label="Northern Ireland">Mon 12 July</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Summer bank holiday</th><td role="cell" data-label="England and Wales">Mon 30 August</td><td role="cell" data-label="Scotland">Mon 2 August</td><td role="cell" data-label="Northern Ireland">Mon 30 August</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">St Andrew’s Day</th><td role="cell" data-label="England and Wales">Not a bank holiday</td><td role="cell" data-label="Scotland">Tue 30 November</td><td role="cell" data-label="Northern Ireland">Not a bank holiday</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Christmas Day (substitute day)</th><td role="cell" data-label="England and Wales">Mon 27 December</td><td role="cell" data-label="Scotland">Mon 27 December</td><td role="cell" data-label="Northern Ireland">Mon 27 December</td></tr>
+            <tr role="row"><th role="rowheader" scope="row">Boxing Day (substitute day)</th><td role="cell" data-label="England and Wales">Tue 28 December</td><td role="cell" data-label="Scotland">Tue 28 December</td><td role="cell" data-label="Northern Ireland">Tue 28 December</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="fine">Sources: <a href="https://www.gov.uk/bank-holidays">UK bank holidays (GOV.UK)</a>, <a href="https://www.mygov.scot/scotland-bank-holidays">Public and bank holidays (mygov.scot)</a>. Checked on 28/12/2026. For post ideas and other dates, see our <a href="/guides/uk-social-media-calendar/">UK social media calendar</a>.</p>
+    </div>
+  </section>
+
+  <section id="rules">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Two things <span class="hl">to check</span></h2>
+        <p>Read these before you settle your hours.</p>
+      </div>
+      <ul class="helps">
+        <li><b>Shops over 280 square metres</b><span>In England, Wales and Northern Ireland they must close on Easter Sunday and Christmas Day. In Scotland they must close on Christmas Day. Some kinds of shop are exempt, so read the page for your nation.</span></li>
+        <li><b>Local holidays in Scotland</b><span>Bank holidays are the same across Scotland, but each council can add local public holidays. Neighbouring towns may close on different days, so say your hours either way.</span></li>
+      </ul>
+      <p class="fine">Sources: <a href="https://www.gov.uk/trading-hours-for-retailers-the-law">Trading hours for retailers (GOV.UK)</a>, <a href="https://nibusinessinfo.co.uk/content/when-can-shops-open-easter-sunday-and-christmas-day-northern-ireland">Easter Sunday and Christmas Day in Northern Ireland (nibusinessinfo.co.uk)</a>, <a href="https://www.legislation.gov.uk/asp/2007/13">Christmas Day and New Year’s Day Trading (Scotland) Act 2007</a>, <a href="https://www.mygov.scot/scotland-bank-holidays">Public and bank holidays (mygov.scot)</a>. Checked on 28/12/2026. This is general information about the rules, so ask your council if you’re unsure. GOV.UK says there are no trading hours restrictions in Scotland, but the 2007 Act covers large shops on Christmas Day.</p>
+    </div>
+  </section>
+
+  <section id="next" class="band butter">
+    <div class="wrap split">
+      <h2>Then tell people early</h2>
+      <div class="say">
+        <p>Post your hours about a week before, and again the day before you close. You can <a href="/guides/schedule-facebook-and-instagram-posts/">schedule both on Facebook and Instagram</a> for free with Meta’s own tools.</p>
+        <p>We make Kanosena, a paid calendar that can schedule a post to Facebook Pages, Instagram and other connected accounts. It can’t change your hours on Google.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="questions">
+    <div class="wrap split">
+      <h2>Questions</h2>
+      <div class="faq">
+        <details><summary>Is it free, and can I share it?</summary><p>Yes. Any business can use it, and what you make carries no mark from us. Councils, charities and business advisers are welcome to link to this page or share what they make with it.</p></details>
+        <details><summary>How do I show two sets of hours in one day?</summary><p>Choose Add a break on that day. The notice then shows both, such as 9am to 1pm and 2pm to 5pm.</p></details>
+        <details><summary>What if we close after midnight?</summary><p>Type the real closing time, such as 1am. If it’s earlier than your opening time, we take it as the next morning.</p></details>
+        <details><summary>Do I have to give staff the bank holiday off?</summary><p>GOV.UK says workers have no automatic right to public holidays off, including Christmas Day and Easter Sunday, unless it’s in their contract. Check what your contracts say before you set your hours.</p></details>
+        <details><summary>Can I make the notice in Welsh?</summary><p>Not fully. You can type your own heading and message in Welsh, but the days and hours are in English.</p></details>
+        <details><summary>How do I save the notice as a PDF?</summary><p>Choose Print the door notice, then pick Save as PDF in place of a printer. The notice is drawn to fit A4.</p></details>
+      </div>
+    </div>
+  </section>
 
   <section class="closing">
     <div class="wrap">
