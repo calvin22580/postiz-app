@@ -126,6 +126,22 @@ export function refundAnswer(
   };
 }
 
+// OURS (2026-12-28): the same answer when the payment those 14 days are for never
+// went through, so there is nothing to give back.
+export function endedAnswer({ askedAt, offer }: { askedAt: Date; offer: Offer }) {
+  const time = new Intl.DateTimeFormat(pricingDisplay().locale, { timeZone: captionTimezone(), hour: '2-digit', minute: '2-digit' }).format(askedAt);
+  const { name } = offer.plan;
+  return {
+    subject: `Your ${name} plan has ended`,
+    lines: [
+      `You cancelled your ${name} plan on ${planDate(askedAt)} at ${time}. It ended then.`,
+      'Your last payment didn’t go through, and you won’t be charged.',
+      'New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
+    ],
+    action: 'See your plan on Plan and usage:',
+  };
+}
+
 // The monthly payment after this one, in UTC, as Stripe counts it: one first
 // taken on the 31st goes back to the 31st after a shorter month. first is no
 // guide once they have paid by the year, because that moves the day.
@@ -150,7 +166,9 @@ export function paymentReminder(
   const price = priceOf(offer.minor, currency);
   const { name } = offer.plan;
   const on = planDate(payment);
-  const next = planDate(offer.interval === 'year' ? dayjs.utc(payment).add(1, 'year').toDate() : monthAfter(payment, monthlyFrom));
+  const next = planDate(offer.interval === 'year' ? dayjs.utc(payment).add(1, 'year').toDate()
+    // OURS (2026-12-27): after a year, Stripe counts the months from the day it ends
+    : monthAfter(payment, was?.interval === 'year' ? payment : monthlyFrom));
   return {
     subject: `Reminder: ${price} will be taken on ${on} for ${brandName()} ${name}`,
     lines: [

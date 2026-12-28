@@ -2,7 +2,7 @@
 // only in OURS_BILLING_MODE=autumn, for the signed-in business.
 import 'reflect-metadata';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { StartSubscriptionDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/plan.dto';
+import { CancelSubscriptionDto, StartSubscriptionDto } from '@gitroom/nestjs-libraries/ours/plans/dtos/plan.dto';
 import { PlanController } from './plan.controller';
 
 const admin = { id: 'org-1', users: [{ role: 'ADMIN' }] } as never;
@@ -45,7 +45,9 @@ describe('PlanController Autumn routes', () => {
     expect(subscription.start).toHaveBeenCalledWith('org-1', true, 'card:visa:4242', true, 'GB', '20/12/2026', undefined);
     await controller.cancelSubscription(admin);
     await controller.resumeSubscription(admin);
-    expect(subscription.cancel).toHaveBeenCalledWith('org-1', true);
+    expect(subscription.cancel).toHaveBeenLastCalledWith('org-1', true, undefined);
+    await controller.cancelSubscription(admin, { endsNow: true });
+    expect(subscription.cancel).toHaveBeenLastCalledWith('org-1', true, true);
     expect(subscription.resume).toHaveBeenCalledWith('org-1', true);
     await controller.refundSubscription(member);
     expect(subscription.refund).toHaveBeenCalledWith('org-1', false);
@@ -76,6 +78,15 @@ describe('PlanController Autumn routes', () => {
       { paysWith: null, trial: true, country: 'XX', dates: '20/12/2026' }, { paysWith: null, trial: true, country: 'GB' }]) {
       await expect(read(body)).rejects.toMatchObject({ status: 400 });
     }
+  });
+
+  // OURS (2026-12-28): a page opened before this change sends no body
+  it('takes a cancellation that says whether the plan was to end now, or nothing', async () => {
+    const { ValidationPipe } = await import('@nestjs/common');
+    const pipe = new ValidationPipe({ transform: true });
+    const read = (body?: object) => pipe.transform(body, { type: 'body', metatype: CancelSubscriptionDto });
+    for (const body of [undefined, {}, { endsNow: true }, { endsNow: false }]) await expect(read(body)).resolves.toEqual(body ?? {});
+    for (const endsNow of ['yes', null, 1]) await expect(read({ endsNow })).rejects.toMatchObject({ status: 400 });
   });
 
   it('opens Autumn’s billing page and refuses the old checkout', async () => {

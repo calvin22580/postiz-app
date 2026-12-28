@@ -753,9 +753,11 @@ describe('AutumnSubscription changes', () => {
     expect(await subscription.overview(org, true)).toMatchObject({ current: true, agreement: null });
   });
 
+  // a later month's: the first payment, or one for a year, is in unpaid.spec.ts
   it('cancels and keeps a plan whose last payment failed', async () => {
     const { subscription } = service();
-    const unpaid = (extra = {}) => reply(customer([standard({ trial_ends_at: null, past_due: true, ...extra })]));
+    const unpaid = (extra = {}) => reply(customer([standard({ trial_ends_at: null, past_due: true, started_at: now - 40 * day, ...extra })],
+      { invoices: [invoice({ created_at: now - 31 * day }), invoice({ stripe_id: 'in_2', status: 'open' })] }));
     request
       .mockResolvedValueOnce(unpaid())
       .mockResolvedValueOnce(reply({ customer_id: org }))
@@ -785,14 +787,15 @@ describe('AutumnSubscription changes', () => {
   });
 
   it('won’t keep a plan that was set to end after a refund or a dispute', async () => {
-    const { subscription, repository } = service();
+    // the row still has their earlier plan
+    const { subscription, repository } = service({ state: 'ready', planStartedAt: new Date(now - 40 * 86_400_000), status: 'none', ending: false });
     repository.reversalHold.mockResolvedValue(true);
-    request.mockResolvedValue(reply(customer([standard({ trial_ends_at: null, canceled_at: now })])));
+    request.mockResolvedValue(reply(customer([standard({ started_at: now - 1000, trial_ends_at: null, canceled_at: now })])));
     await expect(subscription.resume(org, true)).rejects.toMatchObject({
       status: 409, response: 'After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.',
     });
-    // whichever plan it was about: a lost dispute ends the one they have now
-    expect(repository.reversalHold).toHaveBeenCalledWith(org);
+    // whichever plan a dispute was about: a lost one ends the one they have now
+    expect(repository.reversalHold).toHaveBeenCalledWith(org, new Date(now - 1000), true);
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
   });
 
