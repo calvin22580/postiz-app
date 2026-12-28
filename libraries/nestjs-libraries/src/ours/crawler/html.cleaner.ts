@@ -204,6 +204,15 @@ export const decodeCfEmail = (hex: string) => {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(out) ? out : '';
 };
 
+// Links aren't always encoded as they should be: "mailto:50%off@bakery.example"
+const decoded = (link: string) => {
+  try {
+    return decodeURIComponent(link);
+  } catch {
+    return link;
+  }
+};
+
 // Shopify shops say which country's prices they are showing.
 const SHOP_COUNTRY = /\bShopify\.country\s*=\s*"([A-Z]{2})"/;
 const SHOP_CURRENCY = /\bShopify\.currency\s*=\s*\{"active":"([A-Z]{3})","rate":"1(?:\.0+)?"\}/;
@@ -393,9 +402,9 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
     const text = tidy(a.textContent || '');
     let extra = '';
     if (/^mailto:/i.test(href)) {
-      extra = decodeURIComponent(href.replace(/^mailto:/i, '').split('?')[0]);
+      extra = decoded(href.replace(/^mailto:/i, '').split('?')[0]);
     } else if (/^tel:/i.test(href)) {
-      extra = decodeURIComponent(href.replace(/^tel:/i, ''));
+      extra = decoded(href.replace(/^tel:/i, ''));
     } else {
       try {
         const u = new URL(href, pageUrl);

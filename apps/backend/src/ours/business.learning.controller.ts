@@ -15,6 +15,7 @@ import {
   ChangeFactDto,
   ConfirmFactsDto,
   StartLearningDto,
+  TurnDownFactDto,
 } from '@gitroom/nestjs-libraries/ours/learning/dtos/business.learning.dto';
 
 @ApiTags('Business learning')
@@ -39,8 +40,9 @@ export class BusinessLearningController {
 
   @Post('/facts/confirm')
   async confirm(@GetOrgFromRequest() org: Organization, @Body() body: ConfirmFactsDto) {
-    await this._businessFactService.confirm(org.id, body.ids);
+    const confirmed = await this._businessFactService.confirm(org.id, body.ids);
     await this._monthService.checkClosures(org.id);
+    return confirmed;
   }
 
   @Post('/facts')
@@ -52,13 +54,14 @@ export class BusinessLearningController {
 
   @Put('/facts/:id')
   async changeFact(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: ChangeFactDto) {
-    await this._businessFactService.change(org.id, id, body.value, body.trueUntil, body.wholePrice);
+    const changed = await this._businessFactService.change(org.id, id, body.value, body.trueUntil, body.wholePrice);
     await this._monthService.checkClosures(org.id);
+    return changed;
   }
 
   @Post('/facts/:id/turn-down')
-  turnDownFact(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
-    return this._businessFactService.turnDown(org.id, id);
+  turnDownFact(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: TurnDownFactDto) {
+    return this._businessFactService.turnDown(org.id, id, body.profileIsRight);
   }
 
   @Post('/samples')

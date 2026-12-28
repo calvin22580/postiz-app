@@ -1,5 +1,6 @@
 // OURS: captions use only facts from the business profile, wait for the
 // owner's approval, and can only be scheduled on a Sandbox channel.
+import { Prisma } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   emptyFields,
@@ -105,6 +106,10 @@ describe('caption plan', () => {
     expect(toneFromProfile(emptyFields())).toBe('friendly, clear and professional');
     expect(hasEnoughToWrite(FACTS)).toBe(true);
     expect(hasEnoughToWrite(FACTS.filter((f) => f.field !== 'businessName'))).toBe(false);
+    // or what they do is among their own answers
+    const name = { id: 'businessName.0', field: 'businessName' as const, value: 'Paws' };
+    expect(hasEnoughToWrite([name])).toBe(false);
+    expect(hasEnoughToWrite([name, { id: 'learned.a', field: 'learned', value: 'Dog grooming in Leeds' }])).toBe(true);
   });
 });
 
@@ -796,11 +801,10 @@ describe('CaptionService.approve', () => {
       repo.getDraft.mockResolvedValue(draft());
       graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details', drawnFrom: used });
       await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toMatchObject(changed);
-      expect(repo.claimForApproval).toHaveBeenCalledTimes(1);
       expect(graphics.saveToMediaLibrary).not.toHaveBeenCalled();
       expect(posts.createPost).not.toHaveBeenCalled();
-      // back as it was, at the version the owner saw, with the allowance returned
-      expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
+      // still waiting as it was, with the allowance returned
+      expect(repo.claimForApproval).not.toHaveBeenCalled();
       expect(plans.giveBack).toHaveBeenCalledTimes(1);
       // drawn from what was shown, it is approved
       graphics.render.mockResolvedValueOnce({ png: Buffer.from('png'), layout: 'details', drawnFrom: DRAWN });
@@ -816,7 +820,7 @@ describe('CaptionService.approve', () => {
         .mockResolvedValueOnce({ profile: { status: 'READY', fields: profileFields(), updatedAt: LATER } });
       await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toMatchObject(changed);
       expect(posts.createPost).not.toHaveBeenCalled();
-      expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
+      expect(repo.claimForApproval).not.toHaveBeenCalled();
       expect(plans.giveBack).toHaveBeenCalledTimes(1);
     });
 
@@ -856,7 +860,7 @@ describe('CaptionService.approve', () => {
     // the owner is told what the channel's rules said
     await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toThrow('Sandbox · Cafe can’t take this post: too many hashtags');
     expect(posts.createPost).not.toHaveBeenCalled();
-    expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
   });
 
   it('keeps the caption approved once its post exists, even if linking fails', async () => {
@@ -945,6 +949,177 @@ describe('CaptionService.approve', () => {
       channels: [{ id: 'sbx', name: 'Sandbox · Cafe', suffix: null, identifier: 'sandbox', platform: null, choose: null }],
     });
   });
+
+  // A restart while a post is being approved, or an answer that never came back,
+  // never loses the post, shows it as scheduled when it isn't, or sends it twice.
+  describe('cut off by a restart', () => {
+    const setup = () => {
+      const made = makeService();
+      const tx = { tx: true };
+      const calendar = { save: vi.fn(async (_org: string, _before: unknown, write: (tx: unknown) => Promise<unknown>) => write(tx)) };
+      Object.assign(made.service, { _calendar: calendar });
+      made.repo.getDraft.mockResolvedValue(draft());
+      made.graphics.render.mockResolvedValue({ png: Buffer.from('png'), layout: 'details', drawnFrom: DRAWN });
+      // upstream saves through the callback, then starts the sending
+      const createPost = () =>
+        made.posts.createPost.mockImplementationOnce(async (...args: any[]) => {
+          await args[4](args[1].posts[0], async () => ({ posts: [{ id: 'post-1' }] }));
+          return [{ postId: 'post-1' }];
+        });
+      return { ...made, tx, calendar, createPost };
+    };
+
+    it('claims the post only once everything slow is done', async () => {
+      const { service, repo, posts, graphics, createPost } = setup();
+      createPost();
+      await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+      const claimed = repo.claimForApproval.mock.invocationCallOrder[0];
+      expect(graphics.saveToMediaLibrary.mock.invocationCallOrder[0]).toBeLessThan(claimed);
+      expect(posts.validatePosts.mock.invocationCallOrder[0]).toBeLessThan(claimed);
+      expect(posts.createPost.mock.invocationCallOrder[0]).toBeGreaterThan(claimed);
+    });
+
+    it('notes which calendar post it became in the step that saves it', async () => {
+      const { service, repo, tx, createPost } = setup();
+      createPost();
+      await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+      expect(repo.setPostId).toHaveBeenCalledTimes(1);
+      expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', expect.any(String), false, false, tx);
+    });
+
+    it('saves no calendar post for an approval that was put back meanwhile', async () => {
+      const { service, repo, plans, createPost } = setup();
+      repo.setPostId.mockResolvedValueOnce({ count: 0 });
+      createPost();
+      await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toThrow('couldn’t schedule');
+      expect(plans.giveBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('knows a post that was saved though the answer was lost, so it is never saved twice', async () => {
+      const { service, repo, plans, calendar, graphics, createPost } = setup();
+      calendar.save.mockImplementationOnce(async (_org, _before, write) => {
+        await write({});
+        throw new Error('connection closed');
+      });
+      createPost();
+      // it has its calendar post, so it can't be put back to waiting
+      repo.releaseApproval.mockResolvedValueOnce({ count: 0 });
+      repo.getDraft.mockResolvedValueOnce(draft()).mockResolvedValueOnce(draft({ status: 'APPROVED', postId: 'post-1' }));
+      await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+      expect(graphics.removeFromMediaLibrary).not.toHaveBeenCalled();
+      expect(plans.giveBack).not.toHaveBeenCalled();
+    });
+
+    // P2028: the step's five seconds ran out. Seen on a real Postgres: a slow
+    // commit goes through all the same, and Prisma says that it didn't.
+    it.each([[true, 1], [false, 2]])('makes one calendar post when the time runs out in the commit (it went through: %s)', async (saved, tries) => {
+      const { service, repo, plans, calendar, createPost } = setup();
+      let row = draft() as Record<string, unknown>;
+      let calendarPosts = 0;
+      const updateMany = vi.fn(async ({ where, data }: any) => {
+        const { organizationId, ...asked } = where;
+        if (Object.entries(asked).some(([key, value]) => JSON.stringify(row[key] ?? null) !== JSON.stringify(value))) return { count: 0 };
+        row = { ...row, ...data };
+        return { count: 1 };
+      });
+      const db = { oursCaptionDraft: { updateMany } };
+      const real = new CaptionRepository({} as never, { model: db } as never, {} as never);
+      repo.getDraft.mockImplementation(async () => row as never);
+      repo.claimForApproval.mockImplementation(real.claimForApproval.bind(real) as never);
+      repo.setPostId.mockImplementation(real.setPostId.bind(real) as never);
+      repo.releaseApproval.mockImplementation(real.releaseApproval.bind(real) as never);
+      calendar.save.mockImplementation(async (_org, _before, write) => {
+        const result = await write(db);
+        calendarPosts++;
+        return result;
+      });
+      calendar.save.mockImplementationOnce(async (_org, _before, write) => {
+        const before = row;
+        await write(db);
+        if (saved) calendarPosts++;
+        else row = before;
+        throw new Prisma.PrismaClientKnownRequestError('Transaction already closed', { code: 'P2028', clientVersion: '6.5.0' });
+      });
+      createPost();
+      createPost();
+      const first = service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+      if (saved) await first;
+      else await expect(first).rejects.toThrow('couldn’t schedule');
+      expect(row).toMatchObject(saved ? { status: 'APPROVED', postId: 'post-1' } : { status: 'PENDING_APPROVAL', updatedAt: SAVED_AT });
+      // approving it again never makes a second one
+      const again = service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+      if (saved) await expect(again).rejects.toThrow('already approved');
+      else await again;
+      expect(row).toMatchObject({ status: 'APPROVED', postId: 'post-1' });
+      expect(calendarPosts).toBe(1);
+      expect(calendar.save).toHaveBeenCalledTimes(tries);
+      expect(plans.giveBack).toHaveBeenCalledTimes(tries - 1);
+    });
+
+    it('never approves a post that is being approved already', async () => {
+      const { service, repo, posts, plans } = setup();
+      repo.getDraft.mockResolvedValue(draft({ status: 'APPROVED', postId: null }));
+      await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toMatchObject({ status: 409 });
+      expect(plans.claim).not.toHaveBeenCalled();
+      expect(posts.createPost).not.toHaveBeenCalled();
+    });
+
+    const cutOff = (id: string) => ({
+      ...draft({ id }), organizationId: 'org-1', integrationId: 'sbx', approvedAt: new Date('2030-01-01T09:00:00.000Z'),
+    });
+
+    it('puts a cut-off post back to waiting, or gives it the calendar post it has', async () => {
+      const { service, repo } = setup();
+      const savedFor = vi.fn(async (_org: string, { id }: any) => (id === 'd2' ? 'post-2' : null));
+      Object.assign((service as any)._performanceService, { savedFor });
+      Object.assign(repo, { cutOffApprovals: vi.fn(async () => [cutOff('d1'), cutOff('d2')]) });
+      await service.finishCutOff();
+      expect(repo.releaseApproval.mock.calls).toEqual([['org-1', 'd1', SAVED_AT]]);
+      expect(repo.setPostId.mock.calls).toEqual([['org-1', 'd2', 'post-2', null, false, true]]);
+    });
+
+    it('puts back one whose time passed days ago too, and it can’t be approved any more', async () => {
+      const { service, repo, posts } = setup();
+      Object.assign((service as any)._performanceService, { savedFor: vi.fn(async () => null) });
+      const late = { ...cutOff('d1'), scheduledFor: new Date(Date.now() - 3 * 86_400_000) };
+      const findMany = vi.fn(async (_: any) => [late]);
+      const real = new CaptionRepository({} as never, { model: { oursCaptionDraft: { findMany } } } as never, {} as never);
+      Object.assign(repo, { cutOffApprovals: real.cutOffApprovals.bind(real) });
+      await service.finishCutOff('org-1');
+      expect(findMany.mock.calls[0][0].where).toEqual({
+        organizationId: 'org-1', status: 'APPROVED', postId: null, approvedAt: { lt: expect.any(Date) },
+      });
+      expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
+      repo.getDraft.mockResolvedValue({ ...late, status: 'PENDING_APPROVAL' });
+      await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toThrow('planned time for this caption has passed');
+      expect(posts.createPost).not.toHaveBeenCalled();
+    });
+
+    it('lets no post’s trouble stop the others', async () => {
+      const { service, repo } = setup();
+      Object.assign((service as any)._performanceService, { savedFor: vi.fn(async () => null) });
+      Object.assign(repo, { cutOffApprovals: vi.fn(async () => [cutOff('d1'), cutOff('d2')]) });
+      repo.releaseApproval.mockRejectedValueOnce(new Error('db blip'));
+      await service.finishCutOff();
+      expect(repo.releaseApproval).toHaveBeenCalledTimes(2);
+      Object.assign(repo, { cutOffApprovals: vi.fn(async () => { throw new Error('db down'); }) });
+      await service.finishCutOff();
+    });
+
+    it('never shows one as scheduled: the screen finishes it first', async () => {
+      const { service, repo } = setup();
+      const finish = vi.spyOn(service, 'finishCutOff').mockResolvedValue();
+      const week = { id: 'w1', status: 'READY' } as never;
+      const approved = (minutesAgo: number) => draft({ status: 'APPROVED', postId: null, approvedAt: new Date(Date.now() - minutesAgo * 60_000) });
+      repo.getDrafts.mockResolvedValueOnce([approved(11)] as never).mockResolvedValueOnce([draft()] as never);
+      expect((await service.show('org-1', week)).captions[0].status).toBe('PENDING_APPROVAL');
+      expect(finish).toHaveBeenCalledWith('org-1');
+      // one that was approved a moment ago is left alone
+      repo.getDrafts.mockResolvedValueOnce([approved(1)] as never);
+      await service.show('org-1', week);
+      expect(finish).toHaveBeenCalledTimes(1);
+    });
+  });
 });
 
 describe('CaptionService graphics', () => {
@@ -1016,7 +1191,7 @@ describe('CaptionService graphics', () => {
     graphics.saveToMediaLibrary.mockRejectedValueOnce(new Error('storage down'));
     await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toThrow('couldn’t schedule');
     expect(posts.createPost).not.toHaveBeenCalled();
-    expect(repo.releaseApproval).toHaveBeenCalledTimes(2);
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
   });
 
   it('takes the graphic out of the media library again if the post can’t be scheduled', async () => {
@@ -1124,8 +1299,9 @@ describe('CaptionService with a hands-off month', () => {
     repo.getDraft.mockResolvedValue(draft({ approvedAhead: yes }));
     expect(await service.scheduleAhead('org-1', 'd1')).toBe(true);
     expect(posts.createPost).toHaveBeenCalledOnce();
-    // changed since, or its channel gone: not scheduled, and the yes is let go
-    for (const over of [{ approvedAhead: { ...yes, version: 'older' } }, { approvedAhead: { ...yes, channelId: 'gone' } }]) {
+    // changed since, its channel gone or its time passed: not scheduled, and the
+    // yes is let go, so no sweep asks for it again
+    for (const over of [{ approvedAhead: { ...yes, version: 'older' } }, { approvedAhead: { ...yes, channelId: 'gone' } }, { approvedAhead: yes, scheduledFor: new Date(Date.now() - 60_000) }]) {
       repo.setApprovedAhead.mockClear();
       repo.getDraft.mockResolvedValue(draft(over));
       expect(await service.scheduleAhead('org-1', 'd1')).toBe(false);
@@ -1141,7 +1317,7 @@ describe('CaptionService with a hands-off month', () => {
     repo.setApprovedAhead.mockClear();
     repo.getDraft.mockResolvedValue(draft({ approvedAhead: yes }));
     repo.claimForApproval.mockRejectedValueOnce(new Error('database down'));
-    await expect(service.scheduleAhead('org-1', 'd1')).rejects.toThrow('database down');
+    await expect(service.scheduleAhead('org-1', 'd1')).rejects.toThrow('We couldn’t schedule this caption');
     monthMedia.render.mockRejectedValueOnce(new VideoNotReady());
     await expect(service.scheduleAhead('org-1', 'd1')).rejects.toThrow('still making this post’s video');
     posts.createPost.mockRejectedValueOnce(new Error('Temporal is down'));
@@ -1312,7 +1488,7 @@ describe('CaptionService photos (photo touch-ups)', () => {
     photos.summary.mockResolvedValue({ id: 'p1', version: 3 });
     await expect(service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, undefined, 3)).rejects.toThrow('was deleted');
     expect(posts.createPost).not.toHaveBeenCalled();
-    expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
     expect(plans.giveBack).toHaveBeenCalled();
     expect(repo.swapPhoto).toHaveBeenCalledWith('org-1', 'd1', 'p1', null);
   });
@@ -1330,12 +1506,12 @@ describe('CaptionService photos (photo touch-ups)', () => {
     expect(plans.claim).not.toHaveBeenCalled();
     expect(posts.createPost).not.toHaveBeenCalled();
 
-    // a touch-up that finishes between that check and the attaching is refused too, and undone
+    // a touch-up that finishes between that check and the attaching is refused too
     photos.summary.mockResolvedValueOnce({ id: 'p1', version: 1 });
     photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 2 });
     await expect(service.approve('org-1', 'd1', 'sbx', undefined, PLAIN, undefined, 1)).rejects.toThrow('The photo on this post changed');
     expect(posts.createPost).not.toHaveBeenCalled();
-    expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
     expect(plans.giveBack).toHaveBeenCalled();
 
     photos.photoForPost.mockResolvedValueOnce({ jpeg: Buffer.from('jpeg'), width: 900, height: 1125, madeWithAi: true, version: 2 });
@@ -1608,6 +1784,34 @@ describe('CaptionService review', () => {
     // only owner edits are checked here; AI text was checked when written
     expect(ai.notInProfile).toEqual([]);
     expect(edited.rewritesLeft).toBe(MAX_REWRITES);
+  });
+
+  it('checks the owner’s wording against the facts for that day and that week', async () => {
+    const { service, repo } = makeService();
+    const forPosts = vi.fn(async (_org: string, facts: object[], goodUntil?: string | null, from?: string) => [
+      ...facts,
+      { id: 'learned.a', field: 'learned', value: from === '2030-01-07' ? 'Closed (only until 9 January 2030)' : `Two for one on ${goodUntil}` },
+    ]);
+    Object.assign(service, { _businessFactService: { forPosts } });
+    repo.latestWeek.mockResolvedValue({ id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'READY', startedAt: new Date() } as never);
+    repo.getDrafts.mockResolvedValue([
+      draft({ id: 'a', text: 'We are closed until 9 January 2030.', editedAt: new Date() }),
+      draft({ id: 'b', text: 'Closed until 12 January.', editedAt: new Date(), scheduledFor: new Date('2030-01-08T23:30:00Z') }),
+      draft({ id: 'c' }),
+    ] as never);
+    const { week } = await service.getWeek('org-1');
+    expect(week!.captions.map((c) => c.notInProfile)).toEqual([[], ['12'], []]);
+    // the week once, and each day once
+    expect(forPosts.mock.calls.map(([, , goodUntil, from]) => [from, goodUntil])).toEqual([['2030-01-07', '2030-01-11'], ['2030-01-08', '2030-01-08']]);
+    // a month's posts were written from the facts of the whole month
+    forPosts.mockClear();
+    repo.getDrafts.mockResolvedValue([draft({ editedAt: new Date(), scheduledFor: new Date('2030-01-23T09:00:00Z') })] as never);
+    await service.show('org-1', { id: 'm1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'READY' } as never, '2030-02-03');
+    expect(forPosts.mock.calls.map(([, , goodUntil, from]) => [from, goodUntil])).toEqual([['2030-01-07', '2030-02-03'], ['2030-01-23', '2030-01-23']]);
+    repo.getDrafts.mockResolvedValue([draft()] as never);
+    forPosts.mockClear();
+    await service.getWeek('org-1');
+    expect(forPosts).not.toHaveBeenCalled();
   });
 
   it('shows no rewrites whenever a supervised budget blocks the action', async () => {
@@ -3112,7 +3316,7 @@ describe('approving onto real channels (OURS_REAL_CHANNEL_POSTS)', () => {
     posts.validatePosts.mockResolvedValueOnce([{ valid: true, errors: true, tooLong: true, emptyContent: false }] as never);
     await expect(service.approve('org-1', 'd1', 'fb', undefined, PLAIN)).rejects.toThrow('it is too long for this channel');
     expect(posts.createPost).not.toHaveBeenCalled();
-    expect(repo.releaseApproval).toHaveBeenCalledTimes(2);
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
     expect(plans.giveBack).toHaveBeenCalledTimes(2);
   });
 });
@@ -3128,12 +3332,36 @@ describe('CaptionRepository keeps the version the owner saw', () => {
   };
 
   it('puts a claimed post back with its updatedAt', async () => {
-    const { repository, updateMany } = setup();
+    const { repository, updateMany } = setup([1, 0, 1]);
     await repository.releaseApproval('org-1', 'd1', SAW);
+    expect(updateMany).toHaveBeenCalledTimes(1);
     expect(updateMany).toHaveBeenCalledWith({
-      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null },
+      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null, updatedAt: SAW },
       data: { status: 'PENDING_APPROVAL', integrationId: null, approvedAt: null, updatedAt: SAW },
     });
+    // a month's news made it wrong meanwhile: that version is a new one, so
+    // the yes to the old one no longer counts
+    await repository.releaseApproval('org-1', 'd1', SAW);
+    expect(updateMany).toHaveBeenLastCalledWith({
+      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null },
+      data: { status: 'PENDING_APPROVAL', integrationId: null, approvedAt: null },
+    });
+  });
+
+  it('claims a post at the version the owner saw, and names its calendar post only while it is being approved', async () => {
+    const { repository, updateMany } = setup();
+    await repository.claimForApproval('org-1', 'd1', 'fb', 'Words', SAW);
+    expect(updateMany).toHaveBeenLastCalledWith({
+      where: { organizationId: 'org-1', id: 'd1', status: 'PENDING_APPROVAL', text: 'Words', updatedAt: SAW },
+      data: { status: 'APPROVED', integrationId: 'fb', approvedAt: expect.any(Date), updatedAt: SAW },
+    });
+    const inStep = vi.fn(async () => ({ count: 1 }));
+    await repository.setPostId('org-1', 'd1', 'post-1', null, false, true, { oursCaptionDraft: { updateMany: inStep } } as never);
+    expect(inStep).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null },
+      data: { postId: 'post-1', graphicPath: null, imageMadeWithAi: false },
+    });
+    expect(updateMany).toHaveBeenCalledTimes(1);
   });
 
   it('takes and gives back a rewrite without changing the version, unless the post changed meanwhile', async () => {

@@ -268,6 +268,9 @@ export interface MonthClash {
   off?: boolean;
   // and when it was going out then: moved since, the owner has dealt with it
   goesOut?: string;
+  // its words then, when they were already the owner's own from the calendar:
+  // only other words since are about this
+  words?: string;
   // the owner changed it while we were checking, without knowing this, so it
   // is still on the calendar
   kept?: boolean;
@@ -295,6 +298,10 @@ const FIRST_PAYMENT_HOURS = 2;
 export const firstWeekOnly = ({ status, row }: { status: string; row?: { trialEndsAt?: Date | null } }, now: Date = new Date()) =>
   status === 'trial' ||
   (status === 'active' && !!row?.trialEndsAt && row.trialEndsAt <= now && dayjs(now).diff(row.trialEndsAt, 'hour', true) < FIRST_PAYMENT_HOURS);
+// Whether the plan was last read before that payment, so it can't say that one
+// failed.
+export const readBeforePayment = (row?: { trialEndsAt: Date | null; syncedAt: Date | null } | null) =>
+  !!row?.trialEndsAt && !!row.syncedAt && dayjs(row.syncedAt).diff(row.trialEndsAt, 'hour', true) < FIRST_PAYMENT_HOURS;
 
 // A number for one business and one choice, the same every time it is asked.
 // Pages written by the same hand give themselves away side by side, so what

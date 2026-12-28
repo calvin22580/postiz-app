@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   profile: vi.fn(),
   month: vi.fn(),
   channels: vi.fn(),
+  asked: '',
   adding: (_adding: boolean): void => undefined,
   features: vi.fn(() => ({ data: { websiteReads: true } })),
   film: vi.fn((_id: string, _version: string | null): { data?: string | null; error?: Error; mutate?: () => void } => ({})),
@@ -56,6 +57,7 @@ vi.mock('@gitroom/frontend/ours/photos/photos.panel', async () => {
     },
   };
 });
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mocks.asked ? { month: mocks.asked } : {}) }));
 vi.mock('next/link', async () => {
   const { createElement: h } = await import('react');
   return {
@@ -162,6 +164,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-12-23T12:00:00.000Z'));
   setUserTimezone('Europe/London');
   mocks.serverFetch.mockReset().mockResolvedValue(ok());
+  mocks.asked = '';
   mocks.film.mockReset().mockReturnValue({});
   mocks.profile.mockReturnValue({ data: { profile: { status: 'READY' } }, isLoading: false, mutate: vi.fn() });
   mocks.channels.mockReturnValue({ data: { sandboxEnabled: false, realEnabled: true, channels: CHANNELS } });
@@ -433,7 +436,9 @@ describe('One approval', () => {
 
   it('approves the whole month in a free trial, and says what waits for the paid plan', () => {
     const { reread } = show(makeMonth({ approveTo: '2027-01-10' }));
-    expect(screen.getByTestId('month-trial').textContent).toContain('up to 10/01/2027');
+    // the week may be after the trial's last day, so it only says when it goes on the calendar
+    expect(screen.getByTestId('month-trial').textContent).toContain('The first week, up to 10/01/2027, goes on your calendar straight away.');
+    expect(screen.getByTestId('month-trial').textContent).toContain('If you cancel before then, the rest doesn’t go out.');
     expect(bar()).toContain('4 posts ready');
     fireEvent.click(screen.getByRole('button', { name: 'Approve the month' }));
     expect(screen.getByTestId('captions-approve-all-confirm').textContent).toContain('2 of them go on your calendar once your paid plan has started.');
@@ -695,6 +700,39 @@ describe('What the owner tells us since', () => {
     expect(idea('i02').textContent).toContain('We couldn’t take it off for you.');
   });
 
+  it('counts no post as approved that was deleted in the calendar or didn’t go out', () => {
+    const inCalendar = (over: Record<string, unknown>) => (p: MonthPost): MonthPost => ({
+      ...p, status: 'APPROVED', postId: `c-${p.id}`,
+      calendar: { publishDate: p.scheduledFor, state: 'QUEUE', deleted: false, sandbox: false, ...(p.platform === 'instagram' ? over : {}) },
+    });
+    const ideasWith = (over: Record<string, unknown>) =>
+      makeMonth({ ideas: makeMonth().ideas.map((x) => ({ ...x, posts: x.posts.map(inCalendar(over)) })) });
+    const { reread } = show(ideasWith({ deleted: true }), later);
+    expect(bar()).toContain('2 posts approved');
+    expect(bar()).toContain('2 ideas off your calendar');
+    expect(idea('i01').textContent).toContain('1 of 2 off your calendar');
+    expect(idea('i01').textContent).toContain('Deleted in your calendarIt won’t go out.');
+    reread(ideasWith({ state: 'ERROR' }));
+    expect(bar()).toContain('2 posts approved');
+    expect(bar()).toContain('2 ideas didn’t go out');
+    expect(idea('i01').textContent).toContain('1 of 2 didn’t go out');
+    expect(idea('i01').textContent).toContain('Something went wrong when it was due. Open it in your calendar');
+  });
+
+  it('doesn’t read the month again while it is being approved, which would stop that', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    let answer = (): void => undefined;
+    mocks.serverFetch.mockImplementation(() => new Promise((resolve) => { answer = () => resolve(ok()); }));
+    const { loadLatest } = show(makeMonth(), { others: [{ id: 'month-2', monthStart: '2027-02-01', lastDay: '2027-02-28', writing: true }] });
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    expect(loadLatest).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    expect(loadLatest).toHaveBeenCalledTimes(1);
+    await act(async () => { answer(); });
+  });
+
   it('asks for a yes to a waiting post it makes wrong, again when there is more of it', () => {
     const waiting = (...why: string[]) => makeMonth({ news: [news()], ideas: [makeIdea('i01', '2027-01-05'), makeIdea('i02', '2027-01-14')].map((x) =>
       x.id === 'i02' ? { ...x, posts: x.posts.map((p) => ({ ...p, madeWrong: why })) } : x) });
@@ -716,6 +754,12 @@ describe('What the owner tells us since', () => {
     show(makeMonth({ canAddNews: false, newsFull: true, news: Array.from({ length: 12 }, (_, i) => news({ id: `n${i}` })) }), later);
     expect(screen.getByTestId('month-news').textContent).toContain('all the news one month can take');
     expect(screen.queryByTestId('month-news-send')).toBeNull();
+  });
+
+  it('opens the month an email is about', () => {
+    mocks.asked = 'month-0';
+    show(makeMonth(), later);
+    expect(mocks.month).toHaveBeenLastCalledWith('month-0');
   });
 
   it('goes between this month and the next while both are there', () => {

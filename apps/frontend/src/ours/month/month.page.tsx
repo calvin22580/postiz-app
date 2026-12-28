@@ -7,6 +7,7 @@
 // own endpoint, one at a time, exactly as the owner saw it.
 import { FC, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSWRConfig } from 'swr';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -39,7 +40,7 @@ import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
 import { isMonthResponse, type Month, MONTH_POLL_MS, type MonthChannels, type MonthIdea, monthKey, type MonthPost, type MonthResponse, useMonth } from '@gitroom/frontend/ours/month/month.hooks';
-import { doubtsOf, IdeaCard, ideaAnchor, isOffCalendar, MonthThumb, TurnedDownIdea, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
+import { doubtsOf, IdeaCard, ideaAnchor, isOffCalendar, MonthThumb, offLabel, TurnedDownIdea, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
 import { NewsPanel } from '@gitroom/frontend/ours/month/month.news';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -304,8 +305,8 @@ const MonthPosts: FC<{
       )}
       {month.approveTo && (
         <Notice tone="demo" testId="month-trial">
-          You can approve your whole month now. The first week, up to {shortDay(month.approveTo)}, goes out in your free trial. The rest goes on your
-          calendar once your paid plan has started. If you cancel before then, it doesn’t go out.
+          You can approve your whole month now. The first week, up to {shortDay(month.approveTo)}, goes on your calendar straight away. The rest goes
+          on your calendar once your paid plan has started. If you cancel before then, the rest doesn’t go out.
         </Notice>
       )}
       {askAgain > 0 && (
@@ -375,7 +376,7 @@ const MonthPosts: FC<{
           {offCalendar.length > 0 && (
             <>
               {waiting.length ? ' · ' : ' '}
-              <a href={`#${ideaAnchor(offCalendar[0])}`} className="underline">{count(offCalendar.length, 'idea')} off your calendar</a>
+              <a href={`#${ideaAnchor(offCalendar[0])}`} className="underline">{count(offCalendar.length, 'idea')} {offLabel(offCalendar.flatMap((idea) => idea.posts.filter(isOffCalendar)))}</a>
             </>
           )}
         </span>
@@ -486,8 +487,10 @@ const StartMonth: FC<{ start: string; usesTemplates: boolean }> = ({ start, uses
 export const MonthPage: FC = () => {
   const profile = useBusinessProfile();
   const profileSwitched = profile.error instanceof BusinessSwitchedError;
-  // another month than the latest, when the owner opened it
-  const [opened, setOpened] = useState<string | undefined>();
+  // another month than the latest, when the owner opened it, here or from an
+  // email about it
+  const asked = useSearchParams()?.get('month') || undefined;
+  const [opened, setOpened] = useState(asked);
   const { data, error, isLoading, isValidating, mutate, markSwitched, loadLatest, loaded, nextRead } = useMonth(!profileSwitched, opened);
   const month = data?.month;
   // Read again while their news is being worked on, or the next month is being
@@ -495,11 +498,6 @@ export const MonthPage: FC = () => {
   // it is, with whatever they are typing.
   const writingNext = !!data?.others.some((other) => other.writing);
   const readAgain = month?.status === 'READY' && (writingNext || month.news[0]?.status === 'WRITING');
-  useEffect(() => {
-    if (!readAgain) return;
-    const timer = setInterval(() => void loadLatest().catch(() => undefined), MONTH_POLL_MS);
-    return () => clearInterval(timer);
-  }, [readAgain, loadLatest]);
   const availability = useCaptionChannels(!profileSwitched && !error && month?.status === 'READY');
   const channelSwitched = availability.error instanceof BusinessSwitchedError;
   const switched = profileSwitched || error instanceof BusinessSwitchedError || channelSwitched;
@@ -524,6 +522,13 @@ export const MonthPage: FC = () => {
   }, [mutateAll, loadLatest]);
   const canReload = !switched && (isValidating || !error);
   const batch = useBatch(org, switched ? undefined : month?.id, isValidating, canReload ? reload : undefined, loaded, nextRead);
+  // not while the month is being approved: posts leaving the list would stop it
+  const polls = readAgain && !batch.busy;
+  useEffect(() => {
+    if (!polls) return;
+    const timer = setInterval(() => void loadLatest().catch(() => undefined), MONTH_POLL_MS);
+    return () => clearInterval(timer);
+  }, [polls, loadLatest]);
 
   const [barHeight, setBarHeight] = useState(0);
   // the month is written with the photos that are there when it starts
