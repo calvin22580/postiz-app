@@ -272,7 +272,7 @@ describe('the saved plan after a move', () => {
   });
 
   it('never lets a refund already asked for be asked again after a move', async () => {
-    const { held, repository } = table({ ...row, refundAskedAt: at(now - day) });
+    const { held, repository } = table({ ...row, paidFrom: at(now - 2 * day), refundAskedAt: at(now - day) });
     await repository.save(org, planState(customer([sub('team_month', { started_at: now })]) as never, now), at(now));
     expect(held.row.refundAskedAt).toEqual(at(now - day));
   });

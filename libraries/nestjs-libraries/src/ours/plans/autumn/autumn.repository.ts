@@ -11,7 +11,7 @@ import dayjs from 'dayjs';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import type { AutumnPlanState } from './customers';
 import { TRIAL_PLAN_KEY } from '../plans.config';
-import { savedEnding } from './access';
+import { owesRefund, savedEnding } from './access';
 import { EARLY_REMINDER_DAYS, monthAfter, onCalendar, REMINDER_DAYS, trialLength, trialReminders } from './agreement';
 import { offerOf } from './offers';
 import { selected } from './scheduler.api';
@@ -156,8 +156,10 @@ const cameAsBooked = (planId: string | null | undefined, startedAt: Date, row: P
 const carriedOn = <Plan extends PlanMoment>(plan: Plan, row: Partial<PlanRow> | null): Plan => {
   if (!plan.startedAt || !row?.planStartedAt || +plan.startedAt === +row.planStartedAt) return plan;
   const known = !!row.movedAt && +row.movedAt === +plan.startedAt;
-  const moves = !!plan.planId && !!row.planId && plan.planId !== row.planId && row.status !== 'none' && !savedEnding(row as PlanRow & { ending: boolean });
-  return known || moves || cameAsBooked(plan.planId, plan.startedAt, row) ? { ...plan, startedAt: row.planStartedAt, movedAt: plan.startedAt } : plan;
+  // OURS (2026-12-28): nor one started since they ended a plan that was never paid for
+  const over = !!row.refundAskedAt && !owesRefund(row as PlanRow) && plan.startedAt > row.refundAskedAt;
+  const moves = !!plan.planId && !!row.planId && plan.planId !== row.planId && row.status !== 'none' && !over && !savedEnding(row as PlanRow & { ending: boolean });
+  return known || moves || (!over && cameAsBooked(plan.planId, plan.startedAt, row)) ? { ...plan, startedAt: row.planStartedAt, movedAt: plan.startedAt } : plan;
 };
 // While Autumn lists no plan for a moment, the row keeps the move that was
 // booked, to know it by when it comes.
@@ -324,6 +326,14 @@ export class AutumnRepository {
       },
     });
     return count > 0;
+  }
+
+  // OURS (2026-12-28): the payments support was told of when they cancelled a plan
+  // that wasn't paid for (customers.ts, endUnpaid), and hasn't closed.
+  cancelledUnpaid(organizationId: string, since: Date) {
+    return this.reviews.model.oursBillingReview.findMany({
+      where: { organizationId, paymentProvider: 'autumn', kind: 'cancelled-unpaid', resolvedAt: null, createdAt: { gte: since } }, select: { reference: true, invoiceId: true },
+    });
   }
 
   // OURS (2026-12-28): the invoices support was asked to refund when they cancelled.
@@ -550,8 +560,8 @@ export class AutumnRepository {
           ...(plan.status === 'past_due' && plan.ending && {
             nextAttemptAt: new Date(Math.min(+nextCheck(plan, readAt), +readAt + (samePlan(plan, row) ? 60 * MINUTE : REFUND_RETRY))),
           }),
-          // a renewal still to be stopped, or a payment still to be voided (customers.ts, keep): tried again soon, then less often, at most an hour apart
-          ...(days.refundAskedAt && plan.status !== 'none' && (!plan.ending || plan.status === 'past_due' || unsettled) && {
+          // a renewal still to be stopped, a payment to be voided or an unpaid plan to be ended (customers.ts, keep): tried again soon, then less often, at most an hour apart
+          ...(days.refundAskedAt && plan.status !== 'none' && (!plan.ending || plan.status === 'past_due' || !owesRefund(days) || unsettled) && {
             nextAttemptAt: new Date(+readAt + Math.min(Math.max(+readAt - +days.refundAskedAt, REFUND_RETRY), 60 * MINUTE)),
           }),
         },

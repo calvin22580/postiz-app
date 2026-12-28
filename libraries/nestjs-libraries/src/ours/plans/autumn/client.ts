@@ -40,6 +40,8 @@ export function autumnKey(env: NodeJS.ProcessEnv = process.env) {
 
 const timestamp = z.number().int().nonnegative();
 const subscription = z.object({
+  // OURS (2026-12-28): Autumn's own id for this one, also after the same plan is bought again
+  id: z.string().nullish(),
   plan_id: z.string(),
   status: z.string(),
   add_on: z.boolean(),
@@ -118,6 +120,11 @@ const started = (customerId: string) => z.object({
 const quoted = (customerId: string) => z.object({
   customer_id: z.literal(customerId), currency: z.string().regex(/^[a-z]{3}$/i), total: z.number().finite(),
   next_cycle: z.object({ starts_at: z.number().int(), total: z.number().finite() }).nullish(),
+});
+// OURS (2026-12-28): a change that charges, credits and invoices nothing.
+const nothingMoves = (customerId: string) => z.object({
+  customer_id: z.literal(customerId), total: z.literal(0), line_items: z.array(z.unknown()).length(0),
+  immediate_invoice: z.object({ type: z.literal('none') }),
 });
 type MoveWhen = 'now' | 'year' | 'later';
 // now: the rest of the period is paid for at the new price today, less what
@@ -259,6 +266,20 @@ export const autumn = {
     await call('invoices.void', { invoice_id: invoiceId }, z.object({ invoice: z.object({ id: z.literal(invoiceId), status: z.literal('void') }) }));
   },
 
+  // OURS (2026-12-28): ends this one subscription now, in Stripe too, and gives
+  // nothing back. Only for a plan whose payment never went through and has been
+  // voided (customers.ts, endVoided). Without proration_behavior "none" Autumn
+  // would credit the rest of a period nobody paid for. So it is asked first what
+  // would happen, and anything but nothing is left to a person.
+  async endNow(customerId: string, planId: string, subscriptionId: string) {
+    const change = {
+      customer_id: customerId, plan_id: planId, subscription_id: subscriptionId,
+      cancel_action: 'cancel_immediately', proration_behavior: 'none',
+    };
+    await call('billing.preview_update', change, nothingMoves(customerId));
+    await call('billing.update', change, z.object({ customer_id: z.literal(customerId) }));
+  },
+
   // Stripe's billing page: cards, invoices, cancelling.
   async portal(customerId: string, returnUrl: string) {
     const reply = await call('billing.open_customer_portal', {
@@ -268,7 +289,7 @@ export const autumn = {
   },
 
   // Cancels at the end of the period already paid for (or the trial), or
-  // takes that back. Never cancels at once. "uncancel" also takes back a move
+  // takes that back. Never cancels at once (endNow does). "uncancel" also takes back a move
   // that hasn't happened yet.
   async cancel(customerId: string, planId: string, action: 'cancel_end_of_cycle' | 'uncancel') {
     await call('billing.update', { customer_id: customerId, plan_id: planId, cancel_action: action },

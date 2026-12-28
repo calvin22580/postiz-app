@@ -662,7 +662,8 @@ export class AutumnSubscription {
     let customer: AutumnCustomer | AutumnBillingCustomer =
       read?.customer ?? (canManage ? await autumn.billingCustomer(organizationId) : await autumn.getCustomer(organizationId));
     const row = await this.repository.find(organizationId);
-    const plan = await this.customers.keep(organizationId, settledPlan(row, withTrialEnd(planState(customer, +readAt), row, readAt), readAt), readAt, row);
+    const found = settledPlan(row, withTrialEnd(planState(customer, +readAt), row, readAt), readAt);
+    const plan = await this.customers.keep(organizationId, found, readAt, row);
     const view = this.view(organizationId, canManage, plan.status, plan);
     // this workspace's own trial: the list has others with the same sign-up address
     view.trialUsed = customer.trials_used.some(
@@ -674,7 +675,7 @@ export class AutumnSubscription {
     // read again: keep() has just saved a first payment
     Object.assign(view, await this.refundDays(organizationId, canManage));
     // what was just voided isn't due any more
-    if (canManage && view.over && plan.status === 'past_due') customer = await autumn.billingCustomer(organizationId).catch(() => customer);
+    if (canManage && (view.over ? plan.status === 'past_due' : plan.status !== found.status && plan.status === 'none')) customer = await autumn.billingCustomer(organizationId).catch(() => customer);
     view.country = canManage ? row?.country ?? null : null;
     if (plan.status === 'none' && canManage && view.salesOpen) {
       const agreement = (offer?: Offer) => planAgreement({

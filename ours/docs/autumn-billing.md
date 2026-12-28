@@ -399,9 +399,18 @@ same happens for one cancelled on Stripe's page, when the plan is next read. The
   they last did pay, if ever, which is how the screen knows no refund is due (`owesRefund`);
 - voids the unpaid invoice, so neither Stripe nor the customer can pay it. Stripe then
   calls the subscription active again, but the app counts the plan as over;
-- sets the plan not to renew, and emails the owner that it has ended.
+- sets the plan not to renew, and emails the owner that it has ended;
+- ends the plan in Autumn and Stripe (`endVoided`) and closes the entry, so they can choose
+  a plan again straight away.
 
-`settle` then sees it through, at that moment and at every later read of the plan, also
+That last step is the only place where our code uses Autumn's `cancel_immediately`. It always goes
+with `proration_behavior: none`: without it Autumn gives back the rest of a period nobody
+paid for (£35.12 on a £39 plan, tried on the test side on 28/12/2026). The app reads the
+customer again first, names that one subscription, and asks Autumn for a preview. Unless every invoice
+in the open entry is void, nothing has been paid and the preview moves no money, it leaves the plan
+to a person. It tries again at each read of the plan, at most an hour apart.
+
+`settle` sees the invoice through, at that moment and at every later read of the plan, also
 once the plan reads as paid again:
 
 - While the invoice can't be voided, it is tried again after five minutes and then at most
@@ -415,15 +424,15 @@ Only invoices since this plan started count, never one from a plan they had befo
 whose renewal a refund or dispute stopped isn't ended this way, also if that is closed later: the
 owner may still want it. For one cancelled on Stripe's page the email gives the time they did.
 
-The person who gets the email, that day if they can:
+The person who gets the email looks at the entry an hour later. If it is closed, there is nothing
+to do: the app has ended the plan (`plan-ended`), or the payment went through first and it
+carries on (`not-cancelled`). If it is still open:
 
-1. Checks the entry is still open. If it is closed (`not-cancelled`), the payment went through
-   first and the plan carries on: nothing to do.
-2. Opens the invoice in the entry in Stripe (the entry holds the organisation id; with no
+1. Opens the invoice in the entry in Stripe (the entry holds the organisation id; with no
    invoice in it, look at the customer's newest one). It should be void. If it is still open, void
    it. If it is paid, refund it in full first, as above.
-3. Ends the plan there: **Immediately**, **No refund**. Until then the customer can't choose a plan again.
-4. Closes the `cancelled-unpaid` entry, and the `refund-asked` and `refund` ones if there
+2. Ends the plan there: **Immediately**, **No refund**. Until then the customer can't choose a plan again.
+3. Closes the `cancelled-unpaid` entry, and the `refund-asked` and `refund` ones if there
    are any. Left open, a `refund` one would stop them changing a plan they buy later.
 
 A later month that is declined is different. Cancelling then stops the renewal, and
@@ -468,7 +477,7 @@ Don't use Autumn's "Cancel immediately" for this. Its dashboard starts on
 "Invoice credits", whose preview for another paid test customer credited the
 unused time, on top of any refund or chargeback. It does have a "No refund"
 choice (the preview then showed a total of 0), but one missed click there
-moves money. Our code never calls `cancel_immediately`.
+moves money. Our code calls `cancel_immediately` only for a plan whose first payment, or one for a year, was never paid, without a credit ("Cancelling a payment that didn't go through").
 
 1. In Stripe's dashboard (the same side, test or live, as the event), open
    Customers, find the customer by the `cus_…` id in the review entry, and
@@ -508,7 +517,7 @@ for a person: then it keeps the plan it had.
 | `trialing`, `active` | allowed; a carried trial stops at its end | "You don’t have a plan at the moment…" |
 | `canceling` | allowed until the period (or trial) ends | "You don’t have a plan at the moment…" |
 | `past_due` | paused (Autumn blocks unpaid renewals too) | "Your last payment didn’t go through…" |
-| cancelled when the first payment, or one for a year, hadn't gone through, until a person ends the plan in Stripe | paused | "You’ve cancelled, and your plan has ended, so new work is paused. Please get in touch…" |
+| cancelled when the first payment, or one for a year, hadn't gone through, until the plan has ended in Stripe | paused | "You’ve cancelled, and your plan has ended, so new work is paused. Please get in touch…" |
 | `none` (trial not started, or the plan ended) | paused | "You don’t have a plan at the moment…" |
 
 A trial or paid period whose end has passed carries on until Autumn is read
@@ -582,7 +591,7 @@ or "Partly refunded" with how much. Only admins can change anything:
 | In a free trial from before the move | Nothing: it ends without charging | |
 | Paid | Cancel, billing page | `billing.update` with `cancel_end_of_cycle`; `billing.open_customer_portal` |
 | Set to end | Keep my plan, billing page | `billing.update` with `uncancel` |
-| Payment failed | Cancel, billing page. Once cancelled: Keep my plan, billing page (neither for the first payment, or one for a year) | as for a paid plan. Cancelling stops the renewal, not the unpaid month: Stripe may still try that payment, and the screen and the email say so. The first payment, or one for a year: it ends now and the invoice is voided with `invoices.void` ("Cancelling a payment that didn't go through") |
+| Payment failed | Cancel, billing page. Once cancelled: Keep my plan, billing page (neither for the first payment, or one for a year) | as for a paid plan. Cancelling stops the renewal, not the unpaid month: Stripe may still try that payment, and the screen and the email say so. The first payment, or one for a year: it ends now and the invoice is voided with `invoices.void`, then `billing.preview_update` and `billing.update` with `cancel_immediately` and `proration_behavior: none` ("Cancelling a payment that didn't go through") |
 
 A saved payment method is charged only if it's the one the screen showed:
 the screen sends it back with "Choose Standard" (`paysWith`), and the server

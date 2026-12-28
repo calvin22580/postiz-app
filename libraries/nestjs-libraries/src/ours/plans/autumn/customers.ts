@@ -147,7 +147,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private readonly logger = new Logger('AutumnCustomers');
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
-  // OURS (2026-12-28): whose unpaid payment is being settled right now (settle)
+  // OURS (2026-12-28): whose unpaid payment is being settled right now (settle), so
+  // another read waits until it's known whether that payment was void or paid
   private readonly settling = new Set<string>();
   // the invoices that were still unpaid once they had cancelled
   private readonly owing = new Set<string>();
@@ -388,6 +389,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         // ended, now or by another read a moment ago: they are told that instead
         if ((await this.endUnpaid(organizationId, plan, readAt, row, customer, plan.cancelledAt)) || (await this.repository.find(organizationId))?.refundAskedAt) unseen = null;
       }
+      row = await this.repository.find(organizationId);
     }
     // OURS (2026-12-23): cancelled for a full refund while Autumn couldn't be
     // reached. A person ends the plan too, so a failure waits for the next read.
@@ -406,11 +408,18 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     const gone = plan.status === 'none';
     if (row?.refundAskedAt && (gone ? row.status !== 'none' : samePlan(plan, row))) {
       await this.settle(organizationId, gone ? { ...plan, planId: row.planId, startedAt: row.planStartedAt, periodEnd: row.periodEnd } : plan, { ...row, refundAskedAt: row.refundAskedAt })
+        // the plan waits for that too: once it has gone, they can't be told how it ended
+        .then((unknown) => { unsettled = !!unknown && !gone; })
         .catch((e) => {
           // the plan is still saved, and this is tried again soon. A plan that has gone is read as new again
           if (gone || !(e instanceof AutumnUnavailable)) throw e;
           unsettled = true;
         });
+    }
+    // OURS (2026-12-28): the payment is void, so the plan can go too
+    if (!unsettled && row?.refundAskedAt && !owesRefund(row) && samePlan(plan, row) && plan.status !== 'none') {
+      const ended = await this.endVoided(organizationId, row);
+      if (ended) ({ plan, readAt } = ended);
     }
     const before = (await (unsettled ? this.repository.save(organizationId, plan, readAt, true) : this.repository.save(organizationId, plan, readAt))) ?? unseen;
     if (before) await this.notices.changed(organizationId, before, plan, readAt);
@@ -419,8 +428,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
 
   // OURS (2026-12-28): ends a plan whose payment didn't go through (unpaidStart).
   // The unpaid invoices are voided, so nothing can be taken any more, and it
-  // counts as over from now. A person then ends it in Stripe, because Autumn
-  // would work out a refund if it ended it. Support is told first, as for a refund.
+  // counts as over from now. Then it is ended in Stripe (endVoided), or by a
+  // person if that can't be done. Support is told first, as for a refund.
   // One that was paid at that moment is refunded in full like any other (settle).
   // cancelledAt: when they did, if not just now. True for the one request that counts.
   async endUnpaid(
@@ -466,6 +475,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // that nothing was taken. Not before that is known: one that can't be voided or
   // looked up just now is tried again at the next read (keep).
   // customer: as read before they cancelled, by the request that did.
+  // True when that isn't known yet.
   private async settle(
     organizationId: string, plan: AutumnPlanState, row: { refundAskedAt: Date; planStartedAt: Date | null; paidFrom: Date | null }, customer?: AutumnBillingCustomer
   ) {
@@ -498,11 +508,54 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       const told = this.told.get(organizationId);
       // an unpaid plan with no unpaid invoice may have been paid a moment ago, so it is read again first.
       // told isn't known after a restart: then the one that voids it tells them
-      if (left.length || told === true || (!open.length && (!told || customer))) return;
+      if (left.length) return true;
+      if (told === true || (!open.length && (!told || customer))) return;
       this.told.set(organizationId, true);
       await this.notices.endedUnpaid(organizationId, told ?? row.refundAskedAt, offerOf(plan.planId));
     } finally {
       this.settling.delete(organizationId);
+    }
+  }
+
+  // Ends a plan in Autumn and Stripe once its unpaid payment is void, so they can
+  // choose a plan again. Read afresh: it has to be the plan they cancelled, with every
+  // payment support was told of void, and nothing paid or left to pay. Anything else
+  // is left for a person, and tried again at the next read (keep). Never throws.
+  // Returns the plan once it has ended, and when that was read, or null.
+  private async endVoided(organizationId: string, row: { refundAskedAt: Date | null } & NonNullable<Parameters<typeof withTrialEnd>[1]>) {
+    // another request is still finding out whether the payment went through
+    if (this.settling.has(organizationId)) return null;
+    try {
+      const saved = await this.repository.find(organizationId);
+      if (!saved?.refundAskedAt || owesRefund(saved)) return null;
+      const askedAt = saved.refundAskedAt;
+      const read = async () => {
+        const readAt = new Date();
+        const customer = await autumn.billingCustomer(organizationId);
+        return { customer, readAt, plan: withTrialEnd(planState(customer, +readAt), row, readAt) };
+      };
+      // none: closed by a person, or by another request that has just ended it
+      const asked = await this.repository.cancelledUnpaid(organizationId, new Date(+(row.planStartedAt ?? askedAt) - 5 * MINUTE));
+      const { customer, readAt, plan } = await read();
+      // not ended by this request, so it closes nothing: Autumn can list no plan for a moment
+      if (plan.status === 'none') return { plan, readAt };
+      const [sub] = ourPlans(customer);
+      const voided = asked.length > 0 && asked.every(({ invoiceId }) =>
+        !!invoiceId && customer.invoices.some((i) => i.stripe_id === invoiceId && i.status === 'void'));
+      if (!voided || !sub?.id || sub.started_at > +askedAt || !samePlan(plan, row) || plan.nextPlanId ||
+        // nor one Stripe is still drawing up
+        ofPlan(customer.invoices, plan.startedAt, ['draft', 'open', 'uncollectible']).length || startPaid(plan, null, customer.invoices).length) return null;
+      // it says no to one that another request has just ended, so it is read either way
+      const ended = await autumn.endNow(organizationId, sub.plan_id, sub.id).then(() => true, () => false);
+      const now = await read();
+      if (now.plan.status !== 'none') throw new AutumnUnavailable();
+      for (const { reference } of ended ? asked : []) {
+        await this.plans.resolveReview(AUTUMN_PROVIDER, organizationId, 'cancelled-unpaid', reference, 'nothing-paid', 'plan-ended').catch(() => undefined);
+      }
+      return { plan: now.plan, readAt: now.readAt };
+    } catch {
+      this.logger.warn(`Autumn customers: the unpaid plan of ${organizationId} couldn't be ended yet; it will be tried again.`);
+      return null;
     }
   }
 
