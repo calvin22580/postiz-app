@@ -1087,6 +1087,12 @@ export class PlanService {
     }
   }
 
+  // OURS (2026-12-27): see closeRefunded in plan.repository.ts
+  async closeRefunded(providerName: string) {
+    const closed = await this._planRepository.closeRefunded(providerName);
+    if (closed) this._logger.log(`${closed} ${providerName} billing review entries closed: refunded, and the plan has ended.`);
+  }
+
   // Never throws: it runs inside payment webhooks, after the entry is saved.
   // The email goes through upstream's queued sender (EmailService.sendEmail),
   // like other notifications. A sender that doesn't answer in time, or isn't

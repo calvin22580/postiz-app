@@ -622,11 +622,17 @@ describe('Autumn plan screen', () => {
     // the button is gone, so the focus is in the choices
     expect(document.activeElement).toBe(screen.getByTestId('plan-pay-month'));
     fireEvent.click(screen.getByTestId('plan-pay-year'));
+    // against the plan they have, which isn't in the list
+    expect(text(screen.getByTestId('plan-offer-standard_year'))).toBe('Standard£278 a yearUp to 5 connected channels. £70 less than 12 monthly payments');
     // the credit goes down as they read, so the most it can be
     request.mockResolvedValueOnce(reply(quote({ plan: 'standard_year', today: 26838, on: '2027-12-24' })));
     fireEvent.click(screen.getByTestId('plan-offer-standard_year'));
     expect(text(await screen.findByTestId('plan-move-confirm'))).toBe('Change to paying yearly and pay up to £268.38 today with your Visa ending 4242');
     expect(text(screen.getByTestId('plan-move'))).toContain('Before you change to paying yearly');
+    // by the month is the plan they have, so nothing is chosen
+    fireEvent.click(screen.getByTestId('plan-pay-month'));
+    expect(screen.queryByTestId('plan-move')).toBeNull();
+    fireEvent.click(screen.getByTestId('plan-pay-year'));
     request.mockResolvedValueOnce(reply(quote({ plan: 'pro_year', today: 46038, on: '2027-12-24' })));
     fireEvent.click(screen.getByTestId('plan-offer-pro_year'));
     await waitFor(() => expect(text(screen.getByTestId('plan-move-confirm'))).toBe('Move to Pro and pay up to £460.38 today with your Visa ending 4242'));
