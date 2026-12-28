@@ -47,8 +47,8 @@ DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270127
 DTEND;VALUE=DATE:20270128
 SUMMARY:Holocaust Memorial Day
-DESCRIPTION:If you post\, share a local event or the Trust’s own words. P
- ause anything else due that day.
+DESCRIPTION:No sales posts. If you post\, share a local event or the Trust
+ ’s own words. Pause anything else due that day.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -118,6 +118,16 @@ DTSTART;VALUE=DATE:20270220
 DTEND;VALUE=DATE:20270301
 SUMMARY:Real Bread Week
 DESCRIPTION:Bakers and cafés: film a loaf from dough to slice.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:awareness-20270222-eating-disorders-awareness-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270222
+DTEND;VALUE=DATE:20270301
+SUMMARY:Eating Disorders Awareness Week
+DESCRIPTION:No sales posts. Share the charity Beat’s own post and where t
+ o get help. Leave out numbers\, diets and before and after pictures.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -316,6 +326,16 @@ DESCRIPTION:Post one real change\, with its limits. “We’ve stopped usin
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:awareness-20270422-stephen-lawrence-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270422
+DTEND;VALUE=DATE:20270423
+SUMMARY:Stephen Lawrence Day
+DESCRIPTION:No sales posts. Share the foundation’s own words\, or what yo
+ ur business does to open doors for young people.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:awareness-20270428-world-day-for-safety-and-health-at-work@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270428
@@ -365,6 +385,26 @@ DESCRIPTION:Salons\, gardeners and nurseries: how you look after skin when
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:awareness-20270510-foster-care-fortnight@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270510
+DTEND;VALUE=DATE:20270524
+SUMMARY:Foster Care Fortnight
+DESCRIPTION:Ask your local fostering service what they need people to know\
+ , and share their next information event.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:awareness-20270512-international-nurses-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270512
+DTEND;VALUE=DATE:20270513
+SUMMARY:International Nurses Day
+DESCRIPTION:Thank a nurse you know by name\, with their permission\, or off
+ er nurses something small on the day.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:awareness-20270517-learning-at-work-week@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270517
@@ -382,6 +422,26 @@ DTEND;VALUE=DATE:20270521
 SUMMARY:World Bee Day
 DESCRIPTION:Florists and gardeners: five plants that bees like and when to 
  put them in.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:awareness-20270520-global-accessibility-awareness-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270520
+DTEND;VALUE=DATE:20270521
+SUMMARY:Global Accessibility Awareness Day
+DESCRIPTION:Add a description to the pictures in your last few posts\, then
+  ask what else would help.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:awareness-20270520-wesak@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270520
+DTEND;VALUE=DATE:20270521
+SUMMARY:Wesak
+DESCRIPTION:Wish Buddhist customers a happy Wesak. Some communities mark it
+  on another day.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -475,6 +535,16 @@ DESCRIPTION:Not a bookshop? Tag the one near you and say what you bought th
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:awareness-20270614-learning-disability-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270614
+DTEND;VALUE=DATE:20270621
+SUMMARY:Learning Disability Week
+DESCRIPTION:Make one thing easier to read\, such as your menu or prices\, a
+ nd ask people with a learning disability what would help.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:awareness-20270614-world-blood-donor-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270614
@@ -513,11 +583,12 @@ DESCRIPTION:If you give a forces discount\, say who can use it and what to
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:awareness-20270627-small-and-medium-sized-enterprises-day@kanosena.com
+UID:awareness-20270627-micro-small-and-medium-sized-enterprises-day@kanosen
+ a.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270627
 DTEND;VALUE=DATE:20270628
-SUMMARY:Small and Medium-sized Enterprises Day
+SUMMARY:Micro-\, Small and Medium-sized Enterprises Day
 DESCRIPTION:That’s you. Say how long you’ve been going and what you’r
  e proud of.
 TRANSP:TRANSPARENT
@@ -540,16 +611,6 @@ DTEND;VALUE=DATE:20270801
 SUMMARY:South Asian Heritage Month
 DESCRIPTION:If it’s your heritage\, share a recipe\, a photo or a family 
  story. If not\, point to someone who is.
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:awareness-20270701-cycle-to-work-day@kanosena.com
-DTSTAMP:20261227T000000Z
-DTSTART;VALUE=DATE:20270701
-DTEND;VALUE=DATE:20270702
-SUMMARY:Cycle to Work Day
-DESCRIPTION:Get a photo of whoever rode in. Cafés: a reason for cyclists t
- o stop on the way.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -619,8 +680,8 @@ DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270910
 DTEND;VALUE=DATE:20270911
 SUMMARY:World Suicide Prevention Day
-DESCRIPTION:If you post\, keep it to where people can get help. Samaritans 
- are free to call on 116 123\, day or night.
+DESCRIPTION:No sales posts. If you post\, keep it to where people can get h
+ elp. Samaritans are free to call on 116 123\, day or night.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -631,16 +692,6 @@ DTEND;VALUE=DATE:20270920
 SUMMARY:Heritage Open Days (England)
 DESCRIPTION:Old building? Open a door that’s normally shut\, or post how 
  it looked years ago.
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:awareness-20270913-gas-safety-week@kanosena.com
-DTSTAMP:20261227T000000Z
-DTSTART;VALUE=DATE:20270913
-DTEND;VALUE=DATE:20270920
-SUMMARY:Gas Safety Week
-DESCRIPTION:Gas engineers: show your Gas Safe card and how to check anyone
- ’s number.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -660,16 +711,6 @@ DTEND;VALUE=DATE:20270924
 SUMMARY:International Day of Sign Languages
 DESCRIPTION:Learn to sign hello and thank you from a deaf person or a deaf-
  led charity\, and film it.
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:awareness-20270924-macmillan-coffee-morning@kanosena.com
-DTSTAMP:20261227T000000Z
-DTSTART;VALUE=DATE:20270924
-DTEND;VALUE=DATE:20270925
-SUMMARY:Macmillan Coffee Morning
-DESCRIPTION:Post the time and place a week before\, the cakes on the day an
- d the total afterwards.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -731,6 +772,16 @@ DESCRIPTION:Restaurants and pubs: one dish\, how it’s made and when to bo
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:awareness-20271004-world-animal-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271004
+DTEND;VALUE=DATE:20271005
+SUMMARY:World Animal Day
+DESCRIPTION:Share a photo of the shop pet\, or a customer’s with their pe
+ rmission\, and name a local rescue you support.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:awareness-20271005-world-teachers-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271005
@@ -746,6 +797,17 @@ DTSTART;VALUE=DATE:20271010
 DTEND;VALUE=DATE:20271011
 SUMMARY:World Mental Health Day
 DESCRIPTION:Say what you do for your team. Skip the discount code.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:awareness-20271010-yom-kippur@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271010
+DTEND;VALUE=DATE:20271012
+SUMMARY:Yom Kippur
+DESCRIPTION:No sales posts. The holiest day of the Jewish year begins at su
+ nset on the 10th. Avoid big events and deadlines for Jewish staff and cust
+ omers.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -778,6 +840,16 @@ DESCRIPTION:Barbers: free moustache tidy-ups for people taking part. Post t
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:awareness-20271101-world-vegan-day@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271101
+DTEND;VALUE=DATE:20271102
+SUMMARY:World Vegan Day
+DESCRIPTION:Show the vegan things you already sell\, and check the ingredie
+ nts before you call anything vegan.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:awareness-20271113-world-kindness-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271113
@@ -798,6 +870,26 @@ DESCRIPTION:It’s the same day as Remembrance Sunday\, so opticians and ph
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:awareness-20271114-guru-nanak-s-birthday@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271114
+DTEND;VALUE=DATE:20271115
+SUMMARY:Guru Nanak’s birthday
+DESCRIPTION:Wish Sikh customers a happy Gurpurab\, and share your local gur
+ dwara’s public events if it has any.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:awareness-20271114-inter-faith-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271114
+DTEND;VALUE=DATE:20271122
+SUMMARY:Inter Faith Week
+DESCRIPTION:Say hello to the faith groups near you and share an open day th
+ ey’re holding.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:awareness-20271119-international-men-s-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271119
@@ -805,6 +897,16 @@ DTEND;VALUE=DATE:20271120
 SUMMARY:International Men’s Day
 DESCRIPTION:Barbers\, gyms and trades: a chat about looking after yourself\
  , with a link to a men’s health charity.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:awareness-20271120-trans-day-of-remembrance@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20271120
+DTEND;VALUE=DATE:20271121
+SUMMARY:Trans Day of Remembrance
+DESCRIPTION:No sales posts. If you post\, share a local vigil or a charity
+ ’s own words.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -823,8 +925,8 @@ DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20271201
 DTEND;VALUE=DATE:20271202
 SUMMARY:World AIDS Day
-DESCRIPTION:Share a charity’s post\, or say where your team is wearing re
- d ribbons and why.
+DESCRIPTION:No sales posts. Share a charity’s post\, or say where your te
+ am is wearing red ribbons and why.
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT

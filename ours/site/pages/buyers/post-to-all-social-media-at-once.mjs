@@ -150,7 +150,7 @@ export function page(esc, { accountsPath, price, trialShort }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>Kanosena covers fewer networks than the other paid tools here. New accounts can connect four of the ten: Facebook Pages, Instagram, Bluesky and X, with up to 100 X posts a month and no links in them for now. If you need Google Business Profile, LinkedIn, TikTok, Threads, Pinterest or YouTube, choose another tool. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
+      <p>Kanosena covers fewer networks than the other paid tools here. New accounts can connect four of the ten: Facebook Pages, Instagram, Bluesky and X, with up to 100 X posts a month and no links in them for now. If you need Google Business Profile, LinkedIn, TikTok, Threads, Pinterest or YouTube, choose another tool. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone.</p>
       <p>Kanosena is a paid calendar for posts you write yourself. It suits you if Facebook and Instagram are where your customers are and you want to see the month in one place. ${esc(trialShort)}</p>
       <p>Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up. For Meta’s free tool, see <a href="${SCHEDULE_PATH}">how to schedule Facebook and Instagram posts</a>.</p>
       </div>

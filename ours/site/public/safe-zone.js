@@ -25,8 +25,8 @@
     yours.alt = 'Your picture';
     const { naturalWidth: width, naturalHeight: height } = yours;
     // A picture of any other shape is cropped to fill the screen, as the preview does.
-    const right = Math.abs(width / height - 9 / 16) < 0.01;
-    say(`${width} × ${height} pixels. ${right ? 'That’s the right shape.' : 'It isn’t 9:16, so we’ve cropped it to fill the screen.'}`);
+    const right = Math.abs(width / height - 9 / 16) < 0.002;
+    say(`${width} × ${height} pixels. ${right ? 'That’s the right shape.' : 'It isn’t 9:16. We’ve cropped it to fill the screen here, but Instagram may show it differently.'}`);
   };
   yours.onerror = () => {
     yours.hidden = true;

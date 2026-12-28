@@ -42,6 +42,8 @@ const SOURCES = {
   sprout: ['Sprout Social pricing', 'https://sproutsocial.com/pricing/'],
   sproutMonthly: ['Sprout Social’s month-by-month prices, seen on 02/12/2026 (ContentStudio)', 'https://contentstudio.io/blog/sprout-social-pricing'],
   sendible: ['Sendible’s price in pounds, seen on 19/12/2026 (Schedchie)', 'https://www.schedchie.com/prices/sendible'],
+  publer: ['Publer’s prices, 30/10/2026 (Blotato)', 'https://www.blotato.com/blog/publer-pricing'],
+  bufferCharity: ['Buffer’s charity discount', 'https://support.buffer.com/articles/buffers-nonprofit-discount-5DWYhyusYn'],
   bufferNetworks: ['Networks Buffer supports', 'https://support.buffer.com/articles/connecting-your-channels-to-buffer-HvWLgAJvL9'],
   metricoolNetworks: ['Networks Metricool supports', 'https://help.metricool.com/whats-a-brand-in-metricool-and-how-does-it-work-5l78b'],
   laterLimits: ['What each Later plan includes', 'https://help.later.com/en/articles/14691969'],
@@ -108,7 +110,7 @@ export function page(esc, { accountsPath, price, trialShort, tiers }) {
     description: 'Work out what Buffer, Hootsuite, Later, Metricool, Sprout Social and Kanosena cost in pounds for your accounts and your team, with or without VAT.',
     heroContent: hero(esc, {
       h1Html: 'Social media tool <span class="hl">price calculator</span>',
-      lede: 'Say how many accounts you have on each network and how many people post. You’ll see the cheapest plan that fits from six tools, in pounds, and which tools leave out a network you need.',
+      lede: 'Say how many accounts you have on each network and how many people post. You’ll see the cheapest paid plan that fits from six tools, in pounds, and which tools leave out a network you need.',
       ctas: `<a class="btn btn-butter" href="#calculator">Work out my price</a>
         <a class="btn btn-ghost" href="#how">How we work it out</a>`,
       small: `Prices checked on ${CHECKED}. We make Kanosena, one of the tools on this page, so weigh our view with that in mind.`,
@@ -150,7 +152,7 @@ export function page(esc, { accountsPath, price, trialShort, tiers }) {
         <h2>The most <span class="hl">common sizes</span></h2>
         <p>What you’d pay each month if you pay month by month and aren’t registered for VAT. Each has one account on each network.</p>
       </div>
-      ${table(esc, 'Cheapest plan that fits, a month', ['Tool', ...EXAMPLES.map(([name]) => name)], data.tools.map(({ tool }) => [
+      ${table(esc, 'Cheapest paid plan that fits, a month', ['Tool', ...EXAMPLES.map(([name]) => name)], data.tools.map(({ tool }) => [
         tool, ...EXAMPLES.map(([, accounts, people]) => {
           const { plan, pounds } = cost(tool, accounts, people);
           return `${pounds} | ${plan}`;
@@ -167,12 +169,12 @@ export function page(esc, { accountsPath, price, trialShort, tiers }) {
         <p>We start from each tool’s list price, then do the same sum for all of them.</p>
       </div>
       <ul class="helps">
-        <li><b>The cheapest plan that fits</b><span>It’s the lowest price with room for your accounts and people. A dearer plan may add things you want, such as an inbox or approvals. Check post limits too: Later Starter allows 30 posts a month on each account.</span></li>
+        <li><b>The cheapest paid plan that fits</b><span>It’s the lowest paid price with room for your accounts and people. A dearer plan may add things you want, such as an inbox or approvals. Check post limits too: Later Starter allows 30 posts a month on each account.</span></li>
         <li><b>Dollars and euros into pounds</b><span>We use HMRC’s rates for January 2027: $${RATES.$} and €${RATES['€']} to the pound. Your bank’s rate will differ, and it may add a fee.</span></li>
         <li><b>VAT where it’s added</b><span>Buffer, Later, Hootsuite and Sprout Social all have VAT on top. Metricool says it doesn’t charge it outside the EU. Steady Lamp Ltd, which runs Kanosena, isn’t registered for VAT.</span></li>
         <li><b>One of each, or several</b><span>Metricool and Later sell sets with one account on each network. Two Facebook Pages means two sets, so the price can jump.</span></li>
       </ul>
-      <p class="fine">Which networks each tool posts to: ${sourceList(esc, [SOURCES.bufferNetworks, SOURCES.metricoolNetworks, SOURCES.laterNetworks, SOURCES.hootsuiteNetworks, SOURCES.sproutNetworks, SOURCES.laterLimits])}. On Buffer and Later, YouTube means Shorts. Hootsuite’s yearly prices are the ones another UK tool saw from the UK, except Standard’s, which is from a UK review in August. Its monthly ones are converted from dollars. Sprout Social’s month-by-month prices come from ContentStudio, apart from Essentials. It doesn’t say how many people can share Essentials, so ask before you sign up. Later’s monthly prices are worked out from the 25% it takes off for paying yearly. We left out Publer because we couldn’t read its price for more than one account.</p>
+      <p class="fine">Which networks each tool posts to: ${sourceList(esc, [SOURCES.bufferNetworks, SOURCES.metricoolNetworks, SOURCES.laterNetworks, SOURCES.hootsuiteNetworks, SOURCES.sproutNetworks, SOURCES.laterLimits])}. On Buffer and Later, YouTube means Shorts. Hootsuite’s yearly prices are the ones another UK tool saw from the UK, except Standard’s, which is from a UK review in August. Its monthly ones are converted from dollars. Sprout Social’s month-by-month prices come from ContentStudio, apart from Essentials. It doesn’t say how many people can share Essentials, so ask before you sign up. Later’s monthly prices are worked out from the 25% it takes off for paying yearly. We left out Publer because its price page didn’t show us its prices. Another tool’s review in October put its Professional plan at about $4 an account and $2 for each extra person, before VAT. That would cost less than our Team plan for two people. Source: ${sourceList(esc, [SOURCES.publer])}.</p>
       <p class="guide-link">More on each one: ${TOOLS.map(({ module }) => `<a href="${module.guide.path}">${esc(module.quotes[0].tool)}</a>`).join(', ')}. Want to pay nothing? See <a href="${FREE_PATH}">free schedulers compared</a>.</p>
     </div>
   </section>
@@ -181,15 +183,17 @@ export function page(esc, { accountsPath, price, trialShort, tiers }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>Kanosena is a paid calendar for posts you write yourself, from ${price} a month. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts. For two people sharing four to ten accounts on Facebook, Instagram, Bluesky and X, our Team plan costs least of the six here at ${tiers[1][2]} a month, if you pay monthly and aren’t VAT registered. Sendible isn’t in the calculator and costs less for up to six accounts, at about ${inPounds('£', 27)} with VAT. We have no inbox, and new accounts can’t connect Google Business Profile, LinkedIn, TikTok, Threads, Pinterest or YouTube.</p>
+      <p>Kanosena is a paid calendar for posts you write yourself, from ${price} a month. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone.</p>
+      <p>For two people sharing four to ten accounts on Facebook, Instagram, Bluesky and X, our Team plan costs least of the six here at ${tiers[1][2]} a month, if you pay monthly and aren’t VAT registered. Sendible isn’t in the calculator. For two or more people it costs less than our Team plan for up to six accounts, at about ${inPounds('£', 27)} a month with VAT. Publer isn’t in the calculator either, and probably costs less. Charities can get 50% off Buffer, which makes it cheaper than our Team plan for up to six accounts.</p>
+      <p>We have no inbox, and new accounts can’t connect Google Business Profile, LinkedIn, TikTok, Threads, Pinterest or YouTube.</p>
       <p>Kanosena can also post to${TELEGRAM} Discord, Tumblr, and your own WordPress site or Listmonk server. You can send up to 100 posts a month to X, counting replies, without links for now. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
-      <p class="fine">Source: ${sourceList(esc, [SOURCES.sendible])}. Sendible adds VAT for UK customers.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.sendible, SOURCES.publer, SOURCES.bufferCharity])}. Sendible adds VAT for UK customers.</p>
       </div>
     </div>
   </section>
 
   ${faq(esc, [
-    ['What is the cheapest social media scheduling tool?', `Meta Business Suite is free if you only post to Facebook and Instagram. Buffer has a free plan for three accounts. Of the paid plans here, Buffer costs least for one or two accounts, and Metricool usually does for five.`],
+    ['What is the cheapest social media scheduling tool?', `Meta Business Suite is free if you only post to Facebook and Instagram. Buffer has a free plan for three accounts. Metricool has one for one account on each network, without LinkedIn or X. Of the paid plans here, Buffer costs least for one or two accounts, and Metricool usually does for five.`],
     ['Why do some tools cost so much more with a second person?', `Hootsuite and Sprout Social charge for each person. Hootsuite’s smallest plan is also for one person only, so a second one means a bigger plan as well as a second charge.`],
     ['Do these prices include VAT?', 'Yes, where the tool adds it, unless you choose the price before VAT. If you’re VAT registered you can usually claim it back or account for it yourself.'],
   ])}`,

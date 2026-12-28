@@ -26,7 +26,7 @@ export const examples = {
     needs: 'Use a Facebook account that can publish on your business Page. You can’t post to a personal profile or group here.',
     choose: 'Start with Meta’s free tools if Facebook and Instagram are all you use. A separate calendar is for seeing your Page beside Bluesky, Tumblr, Discord or your website, with one place to change or cancel a post.',
     options: [
-      ['Meta Business Suite', 'Yes, to Facebook Pages and Instagram', 'From 20 minutes ahead. Guides give the furthest date as 29 or 75 days', 'A Page, with or without Instagram'],
+      ['Meta Business Suite', 'Yes, to Facebook Pages and Instagram', 'From 20 minutes to 29 days ahead, most guides say. One says 75 days', 'A Page, with or without Instagram'],
       ['Kanosena', 'Yes, to Pages you manage', 'Words alone, with photos or with one video. Not photos and a video together', 'A Page and other kinds of account'],
     ],
     sources: [
@@ -61,14 +61,14 @@ export const examples = {
     needs: 'You’ll need an Instagram business or creator account linked to a Facebook Page you manage. Bring a picture for your feed post.',
     choose: 'The Instagram app is enough if Instagram is all you use, and Meta Business Suite adds your Facebook Page. A separate calendar is for planning Instagram beside Bluesky, Tumblr, Discord or your website.',
     options: [
-      ['Instagram app', 'Yes, posts, reels and carousels', 'Public accounts. Up to 25 posts a day and 30 days ahead, though some guides say 75 days', 'Instagram by itself'],
+      ['Instagram app', 'Yes, posts, reels and carousels', 'Public accounts. Up to 25 posts a day and 30 days ahead. Some guides still give the older limit of 75 days', 'Instagram by itself'],
       ['Meta Business Suite', 'Yes, to Instagram and Facebook', 'A business or creator account connected to your Page', 'Instagram and a Facebook Page'],
       ['Kanosena', 'Yes, to business and creator accounts', 'A picture or video every time. Captions up to 2,200 characters', 'Instagram and other kinds of account'],
     ],
     sources: [
       ['Scheduled posts and reels (Instagram)', 'https://help.instagram.com/439971288310029'],
       ['30 days, and Business Suite (Hootsuite, 08/12/2026)', 'https://blog.hootsuite.com/how-to-schedule-instagram-posts/'],
-      ['75 days (Sprout Social, 11/12/2026)', 'https://sproutsocial.com/insights/how-to-schedule-instagram-posts/'],
+      ['30 days, not the older 75 (Mostly, 26/12/2026)', 'https://mostly.so/blog/how-to-schedule-instagram-posts'],
     ],
     questions: [
       ['Do I need Kanosena to schedule Instagram posts?', 'No. The Instagram app and Meta Business Suite both do it for free. Kanosena is paid, and helps when you post to other kinds of account too.'],
@@ -192,7 +192,7 @@ export const examples = {
     post: 'This week’s boxes: rainbow chard, beetroot, two kinds of carrot and a bunch of radishes. Collect yours from the barn on Friday between three and six. If you still have last week’s box, bring it back with you.',
     guide: 'Give regulars the news first',
     steps: [
-      ['Add the bot', 'Connect Telegram in Kanosena and choose Channel or Group. Add @KanosenaBot as an admin. In a channel, let it post messages. Check the name letter by letter, as another bot could be a copy. Then copy the whole line Kanosena shows you, starting with /connect, and post it there.'],
+      ['Add the bot', 'Connect Telegram in Kanosena and choose Channel or Group. Add @KanosenaBot as an admin. In a channel, let it post messages. Check the name letter by letter, as another bot could be a copy. Then press “I added the bot, continue”, copy the whole line Kanosena shows you, starting with /connect, and post it there.'],
       ['Put the news first', 'Choose Create Post and select your channel or group. A post can hold up to 4,096 characters, or 1,024 with a picture or video. Keep a video under 20 MB. People may only see the first line in a notification, so start with what’s new.'],
       ['Pick a time to buzz', 'A Telegram post can make every follower’s phone buzz. Pick a local time when they’d want to hear from you. Check the channel or group, then choose Schedule.'],
     ],
@@ -202,22 +202,22 @@ export const examples = {
     title: 'How to schedule Discord messages on your server',
     description: 'Discord’s plus button can now schedule messages, for accounts that have it. See its limits, and when a Discord message scheduler with a calendar helps.',
     heading: 'How to <span class="hl">schedule Discord messages</span>',
-    intro: 'Yes, if your account has the new feature. Since November 2026 the plus button beside the message box can do it, but Discord still calls it a beta. Kanosena is a paid calendar that posts to your server through a bot, next to your other accounts.',
+    intro: 'Yes, if your account has the new feature. Since November 2026 the plus button beside the message box can do it, though a guide from that month says it was a beta that only some accounts had. Kanosena is a paid calendar that posts to your server through a bot, next to your other accounts.',
     needs: 'You need permission to manage the server. The Kanosena bot needs to see the text channel and send messages there.',
     choose: 'Use Discord’s own button for the odd message from you. A separate calendar is for planning server news beside your Facebook, Instagram or website posts, so you can see the whole month at once.',
     options: [
-      ['Discord', 'Yes, in direct messages and channels', 'A beta, so not every account has it. One guide reports a single waiting message on a free account, or 25 with Nitro', 'A message from you'],
+      ['Discord', 'Yes, in direct messages and channels', 'Reported as a beta in November 2026, so your account may not have it. The same guide reports a single waiting message on a free account, or 25 with Nitro', 'A message from you'],
       ['Kanosena', 'Yes, in text channels the bot can post in', 'Up to 1,980 characters. The bot’s name shows, not yours', 'Server news and other kinds of account'],
     ],
     sources: [
       ['Patch notes, 09/11/2026 (Discord)', 'https://discord.com/blog/discord-patch-notes-november-9-2026'],
       ['Update, 19/11/2026 (Discord)', 'https://discord.com/blog/discord-update-november-19-2026'],
       ['Beta features (Discord)', 'https://support.discord.com/hc/en-us/articles/42536197426071-Discord-s-Beta-Programs-FAQ'],
-      ['How many messages can wait (Portl, 09/11/2026)', 'https://note.com/nito_dev/n/ne69d0b534124?hl=en'],
+      ['The beta, and its limits (Portl, 09/11/2026)', 'https://note.com/nito_dev/n/ne69d0b534124?hl=en'],
     ],
     questions: [
       ['Does Discord have its own message scheduler?', 'Yes, announced in November 2026. Press the plus button you use for attachments and look for the option to schedule. Discord picks who gets its beta features at random, and you can’t ask to be added.'],
-      ['How far ahead can I schedule a Discord message?', 'Discord’s own pages don’t give a limit. Check the latest date it offers you before you rely on it for an event.'],
+      ['How far ahead can I schedule a Discord message?', 'Discord’s own posts about it don’t give a limit. One guide from November 2026 reports about 8 days. Check the latest date it offers you before you rely on it for an event.'],
       ['Do I need a bot to schedule Discord messages?', 'Not for a message you send yourself. Kanosena posts through a bot, so someone who manages the server has to add it and let it send messages in the channel.'],
       ['Can Kanosena schedule a Discord poll or direct message?', 'No. It posts words and pictures to a channel on your server.'],
     ],

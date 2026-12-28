@@ -34,7 +34,9 @@ const SOURCES = {
   marketing: ['Marketing by email and text (ICO)', 'https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/electronic-and-telephone-marketing/electronic-mail-marketing/'],
   cases: ['Cases about reviews (CMA, March 2026)', 'https://www.gov.uk/government/news/fake-and-misleading-reviews-5-businesses-under-cma-investigation'],
   apaya: ['Facebook’s own QR codes (Apaya, July 2026)', 'https://apaya.com/blog/facebook-page-qr-code'],
-  bullock: ['Facebook’s own QR codes (Lilach Bullock, December 2026)', 'https://www.lilachbullock.com/does-a-facebook-page-come-with-a-qr-code/'],
+  bullock: ['Facebook’s own QR codes (Lilach Bullock, undated, read December 2026)', 'https://www.lilachbullock.com/does-a-facebook-page-come-with-a-qr-code/'],
+  wiremo: ['Getting the link on a phone (Wiremo, 30/11/2026)', 'https://wiremo.co/blog/how-to-get-your-google-review-link'],
+  missing: ['Missing reviews (Google)', HELP + 'business/answer/10313341'],
   socialChamp: ['Instagram’s QR code (Social Champ, November 2026)', 'https://www.socialchamp.com/blog/qr-code-for-instagram/'],
 };
 
@@ -101,10 +103,10 @@ function linkPage(esc) {
         ['Offer money off, a gift or a free coffee', 'Google bans any reward for a review, or for changing or removing one', 'Ask, and say thank you'],
         ['Ask only the customers you know are happy', 'Google bans it. The UK regulator calls it cherry-picking', 'Send the same message to everyone'],
         ['Put people off leaving a bad review', 'Google bans it. UK law also bans misleading people by hiding bad reviews', 'Give an easy way to complain as well'],
-        ['Write your own, or ask staff to', 'It’s a fake review. The UK guidance gives asking staff as an example', 'Leave it to customers'],
+        ['Write your own, or ask staff to', 'Google bans both. Writing your own is a fake review, and UK guidance says a review you ask staff for can break the law if it doesn’t say so', 'Leave it to customers'],
         ['Stand over someone while they do it', 'Google says not to require or press for reviews on the premises', 'Let them take the link away'],
       ], ' stacked')}
-      <p class="guide-link">The Competition and Markets Authority can fine a business up to £300,000 for breaking consumer law, or 10% of its worldwide turnover if that’s more. In March 2026 it opened cases about reviews against five businesses.</p>
+      <p class="guide-link">The Competition and Markets Authority can fine a business up to £300,000 for breaking consumer law, or 10% of its worldwide turnover if that’s more. In March 2026 it started investigating five businesses over reviews. We found no decisions when we checked in December 2026.</p>
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.link, SOURCES.policy, SOURCES.cma, SOURCES.fines, SOURCES.cases])}. This is a summary, not legal advice.</p>
     </div>
   </section>
@@ -120,11 +122,12 @@ function linkPage(esc) {
   </section>
 
   ${faq(esc, [
-    ['Can I get my Google review link on my phone?', 'Google’s steps are for a computer, and it says the QR code can only be made there. Open the link once on a computer and send it to yourself, so it’s ready on your phone.'],
+    ['Can I get my Google review link on my phone?', 'Usually, yes. In the Google Maps app, tap your profile picture, open your Business Profile, then tap Get more reviews or Ask for reviews. Google’s help page doesn’t cover this, and the names can change, so use a computer if you can’t find it. The QR code can only be made on a computer.'],
     ['Can I give customers a discount for a Google review?', 'No. Google bans rewards for reviews. UK law allows some rewarded reviews if the reward is made clear, but that doesn’t change Google’s rule.'],
     ['Can I ask customers for a five-star review?', 'Ask for an honest one instead. You can invite reviews, but you shouldn’t tell people what to say.'],
     ['Do my customers need Gmail?', 'They need a Google account, but it can use any email address.'],
-  ])}`,
+  ])}
+  <div class="wrap"><p class="fine">Finding the link on a phone: ${sourceList(esc, [SOURCES.wiremo])}.</p></div>`,
   };
 }
 
@@ -206,7 +209,7 @@ function replyPage(esc) {
       </div>
       ${steps(esc, [
         ['Report it', 'In Read reviews, select Report beside the review. Choose the closest reason and send it. Checking usually takes several days.'],
-        ['Check what happened', 'Open Google’s Reviews Management Tool. It shows whether a decision is pending, no rule was broken, or it’s been passed on.'],
+        ['Check what happened', 'Open Google’s Reviews Management Tool. It shows whether a decision is pending or no rule was broken. After an appeal, it can say Escalated, which means Google will email you its final decision.'],
         ['Appeal once', 'If Google leaves it up, choose Appeal eligible reviews in the same tool. You can pick up to 10 at a time, and you get one appeal for each.'],
       ])}
       <p class="guide-link">While you wait, post a calm reply. If the review stays up, your side is there beside it.</p>
@@ -239,9 +242,9 @@ function replyPage(esc) {
     ['Can a business delete a Google review?', 'No. Only Google or the person who wrote it can take it down. You can report a review that breaks Google’s rules.'],
     ['How do I delete a Google review I wrote myself?', 'Open Google Maps, select the menu, then Your contributions, then Reviews. Select More beside the review and choose Delete review.'],
     ['Does the customer see my reply?', 'Yes. Google lets them know, and anyone who opens your profile can read it.'],
-    ['Why has a good review disappeared?', 'Google’s spam checks can remove real reviews by mistake. If you think that’s happened, contact Google’s support for Business Profiles.'],
+    ['Why has a good review disappeared?', 'Google may have removed it for breaking its rules, and it says it won’t restore those. New reviews can also take a few days to show. If you think it’s a mistake, contact Google’s support for Business Profiles.'],
   ])}
-  <div class="wrap"><p class="fine">Deleting your own review: ${sourceList(esc, [SOURCES.own])}.</p></div>`,
+  <div class="wrap"><p class="fine">Deleting your own review: ${sourceList(esc, [SOURCES.own])}. When a review disappears: ${sourceList(esc, [SOURCES.missing])}.</p></div>`,
   };
 }
 
@@ -311,7 +314,7 @@ function qrPage(esc) {
       </div>
       ${table(esc, 'Where to find a QR code in each app', ['Where', 'What to open', 'Good to know'], [
         ['Instagram app', 'Your profile, then Share profile', 'You can change the colour, then save it to your photos'],
-        ['Instagram on a computer', 'Your profile, the gear, then QR code', 'It isn’t there for every account'],
+        ['Instagram on a computer', 'Your profile, the gear, then QR code', 'The button moves. If you can’t find it, use the Chrome way below'],
         ['Facebook Page', 'The share or three-dot menu on your Page, or its settings in Meta Business Suite', 'One guide says every Page has it. Another says only some do, and that it moves'],
         ['Any page in Chrome', 'The three-dot menu, Cast, save and share, then Create QR code', 'Works on a computer for any web page'],
       ], ' stacked')}

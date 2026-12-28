@@ -53,6 +53,7 @@
     const free = [
       metaOnly && 'Meta Business Suite would do this for free.',
       accounts && accounts <= 3 && people === 1 && 'Buffer’s free plan covers up to three accounts.',
+      accounts && people === 1 && picked.every(([name, count]) => count === 1 && name !== 'LinkedIn' && name !== 'X') && 'Metricool’s free plan covers this too, with up to 20 posts a month.',
       ...tools.filter(({ tool, note }) => note && chosen('vat') === 'add' && fits.some((fit) => fit.tool === tool)).map(({ note }) => note),
       ...tools.filter(({ tool, xNote }) => xNote && onX && fits.some((fit) => fit.tool === tool)).map(({ xNote }) => xNote),
     ];
