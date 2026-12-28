@@ -1,0 +1,1212 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Kanosena//UK social media calendar 2027//EN
+REFRESH-INTERVAL;VALUE=DURATION:P1D
+X-PUBLISHED-TTL:P1D
+X-WR-CALNAME:UK dates (Northern Ireland)
+BEGIN:VEVENT
+UID:uk-dates-2027-dry-january@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270201
+SUMMARY:Dry January
+DESCRIPTION:Date from https://alcoholchange.org.uk/help-and-support/managin
+ g-your-drinking/dry-january
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-veganuary@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270201
+SUMMARY:Veganuary
+DESCRIPTION:Date from https://veganuary.com/what-is-veganuary/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-new-years-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270102
+SUMMARY:New Year’s Day (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-braille-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270104
+DTEND;VALUE=DATE:20270105
+SUMMARY:World Braille Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-cervical-cancer-prevention-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270118
+DTEND;VALUE=DATE:20270125
+SUMMARY:Cervical Cancer Prevention Week
+DESCRIPTION:Date from https://eveappeal.org.uk/campaigns/cervical-cancer-pr
+ evention-week/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-burns-night@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270125
+DTEND;VALUE=DATE:20270126
+SUMMARY:Burns Night
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-holocaust-memorial-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270127
+DTEND;VALUE=DATE:20270128
+SUMMARY:Holocaust Memorial Day
+DESCRIPTION:Not a day for sales posts. Date from https://hmd.org.uk/what-is
+ -holocaust-memorial-day/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-big-garden-birdwatch@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270129
+DTEND;VALUE=DATE:20270201
+SUMMARY:Big Garden Birdwatch
+DESCRIPTION:Date from https://www.rspb.org.uk/whats-happening/big-garden-bi
+ rdwatch
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-self-assessment-deadline@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270131
+DTEND;VALUE=DATE:20270201
+SUMMARY:Self Assessment deadline
+DESCRIPTION:Date from https://www.gov.uk/self-assessment-tax-returns/deadli
+ nes
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-lgbt-history-month@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270201
+DTEND;VALUE=DATE:20270301
+SUMMARY:LGBT+ History Month
+DESCRIPTION:Date from https://lgbtplushistorymonth.co.uk/lgbt-history-month
+ -2026/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-childrens-mental-health-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270201
+DTEND;VALUE=DATE:20270208
+SUMMARY:Children’s Mental Health Week
+DESCRIPTION:Date from https://www.childrensmentalhealthweek.org.uk/about/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-cancer-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270204
+DTEND;VALUE=DATE:20270205
+SUMMARY:World Cancer Day
+DESCRIPTION:Date from https://www.worldcancerday.org/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-mens-six-nations@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270205
+DTEND;VALUE=DATE:20270314
+SUMMARY:Men’s Six Nations
+DESCRIPTION:Date from https://www.irishrugby.ie/2026/03/09/guinness-mens-si
+ x-nations-fixtures-confirmed-for-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-lunar-new-year@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270206
+DTEND;VALUE=DATE:20270207
+SUMMARY:Lunar New Year
+DESCRIPTION:Date from https://www.gateshead.gov.uk/article/30779/Multifaith
+ -calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-ramadan-begins@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270208
+DTEND;VALUE=DATE:20270209
+SUMMARY:Ramadan begins (expected)
+DESCRIPTION:Expected date. It depends on the sighting of the moon and can m
+ ove by a day or two. Date from https://www.gateshead.gov.uk/article/30779/
+ Multifaith-calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-safer-internet-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270209
+DTEND;VALUE=DATE:20270210
+SUMMARY:Safer Internet Day
+DESCRIPTION:Date from https://saferinternet.org.uk/safer-internet-day/safer
+ -internet-day-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-pancake-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270209
+DTEND;VALUE=DATE:20270210
+SUMMARY:Pancake Day
+DESCRIPTION:How it’s set: 47 days before Easter Sunday
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-valentines-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270214
+DTEND;VALUE=DATE:20270215
+SUMMARY:Valentine’s Day
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-real-bread-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270220
+DTEND;VALUE=DATE:20270301
+SUMMARY:Real Bread Week
+DESCRIPTION:Date from https://www.sustainweb.org/realbread/national_real_br
+ eadmaker_week/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-time-to-talk-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270225
+DTEND;VALUE=DATE:20270226
+SUMMARY:Time to Talk Day
+DESCRIPTION:Date from https://www.mind.org.uk/get-involved/time-to-talk-day
+ /
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-british-pie-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270301
+DTEND;VALUE=DATE:20270308
+SUMMARY:British Pie Week
+DESCRIPTION:Date from https://www.british-pie-week.co.uk/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-national-careers-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270301
+DTEND;VALUE=DATE:20270307
+SUMMARY:National Careers Week
+DESCRIPTION:Date from https://nationalcareersweek.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-book-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270304
+DTEND;VALUE=DATE:20270305
+SUMMARY:World Book Day
+DESCRIPTION:Date from https://worldbookday.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-british-science-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270305
+DTEND;VALUE=DATE:20270315
+SUMMARY:British Science Week
+DESCRIPTION:Date from https://www.britishscienceweek.org/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-mothering-sunday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270307
+DTEND;VALUE=DATE:20270308
+SUMMARY:Mothering Sunday
+DESCRIPTION:How it’s set: Three weeks before Easter Sunday
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-womens-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270308
+DTEND;VALUE=DATE:20270309
+SUMMARY:International Women’s Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-eid-al-fitr@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270309
+DTEND;VALUE=DATE:20270310
+SUMMARY:Eid al-Fitr (expected)
+DESCRIPTION:Expected date. It depends on the sighting of the moon and can m
+ ove by a day or two. Date from https://www.gateshead.gov.uk/article/30779/
+ Multifaith-calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-no-smoking-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270310
+DTEND;VALUE=DATE:20270311
+SUMMARY:No Smoking Day
+DESCRIPTION:Date from https://ash.wales/campaign/no-smoking-day/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-great-british-spring-clean@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270312
+DTEND;VALUE=DATE:20270329
+SUMMARY:Great British Spring Clean
+DESCRIPTION:Date from https://www.keepbritaintidy.org/our-work/eliminating-
+ litter/great-british-spring-clean
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-neurodiversity-celebration-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270315
+DTEND;VALUE=DATE:20270320
+SUMMARY:Neurodiversity Celebration Week
+DESCRIPTION:Date from https://www.neurodiversityweek.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-st-patricks-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270317
+DTEND;VALUE=DATE:20270318
+SUMMARY:St Patrick’s Day (Bank holiday in Northern Ireland)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-red-nose-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270319
+DTEND;VALUE=DATE:20270320
+SUMMARY:Red Nose Day
+DESCRIPTION:Date from https://www.comicrelief.com/rednoseday/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-earth-hour@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270320
+DTEND;VALUE=DATE:20270321
+SUMMARY:Earth Hour
+DESCRIPTION:Date from https://www.wwf.org.uk/earth-hour
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-day-of-happiness@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270320
+DTEND;VALUE=DATE:20270321
+SUMMARY:International Day of Happiness
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-down-syndrome-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270321
+DTEND;VALUE=DATE:20270322
+SUMMARY:World Down Syndrome Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-water-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270322
+DTEND;VALUE=DATE:20270323
+SUMMARY:World Water Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-holi@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270322
+DTEND;VALUE=DATE:20270323
+SUMMARY:Holi
+DESCRIPTION:Date from https://www.gateshead.gov.uk/article/30779/Multifaith
+ -calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-good-friday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270326
+DTEND;VALUE=DATE:20270327
+SUMMARY:Good Friday (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-easter-sunday-and-the-clocks-go-forward@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270328
+DTEND;VALUE=DATE:20270329
+SUMMARY:Easter Sunday\, and the clocks go forward
+DESCRIPTION:Date from https://www.gov.uk/when-do-the-clocks-change
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-easter-monday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270329
+DTEND;VALUE=DATE:20270330
+SUMMARY:Easter Monday (Bank holiday except in Scotland)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-stress-awareness-month@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270401
+DTEND;VALUE=DATE:20270501
+SUMMARY:Stress Awareness Month
+DESCRIPTION:Date from https://www.stress.org.uk/stress-awareness-month-2026
+ /
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-autism-awareness-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270402
+DTEND;VALUE=DATE:20270403
+SUMMARY:World Autism Awareness Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-new-tax-year@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270406
+DTEND;VALUE=DATE:20270407
+SUMMARY:New tax year
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-health-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270407
+DTEND;VALUE=DATE:20270408
+SUMMARY:World Health Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-vaisakhi@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270414
+DTEND;VALUE=DATE:20270415
+SUMMARY:Vaisakhi
+DESCRIPTION:Date from https://www.gateshead.gov.uk/article/30779/Multifaith
+ -calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-passover-begins-evening@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270421
+DTEND;VALUE=DATE:20270422
+SUMMARY:Passover begins (evening)
+DESCRIPTION:Date from https://www.leedsbeckett.ac.uk/-/media/files/our-univ
+ ersity/equality-and-inclusion/edi-calendar-print-version.pdf
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-earth-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270422
+DTEND;VALUE=DATE:20270423
+SUMMARY:Earth Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-day-for-safety-and-health-at-work@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270428
+DTEND;VALUE=DATE:20270429
+SUMMARY:World Day for Safety and Health at Work
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-national-walking-month@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270501
+DTEND;VALUE=DATE:20270601
+SUMMARY:National Walking Month
+DESCRIPTION:Date from https://www.livingstreets.org.uk/get-involved/nationa
+ l-walking-month/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-deaf-awareness-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270503
+DTEND;VALUE=DATE:20270510
+SUMMARY:Deaf Awareness Week
+DESCRIPTION:Date from https://ukcod.org/deaf-awareness-week-2027/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-early-may-bank-holiday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270503
+DTEND;VALUE=DATE:20270504
+SUMMARY:Early May bank holiday (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-mental-health-awareness-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270510
+DTEND;VALUE=DATE:20270517
+SUMMARY:Mental Health Awareness Week
+DESCRIPTION:Date from https://www.mentalhealth.org.uk/our-work/public-engag
+ ement/mental-health-awareness-week
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-sun-awareness-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270510
+DTEND;VALUE=DATE:20270511
+SUMMARY:Sun Awareness Week (starts)
+DESCRIPTION:The organiser has only given the first day. Date from https://w
+ ww.skinhealthinfo.org.uk/sun-awareness/sun-awareness-week/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-eid-al-adha@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270516
+DTEND;VALUE=DATE:20270517
+SUMMARY:Eid al-Adha (expected)
+DESCRIPTION:Expected date. It depends on the sighting of the moon and can m
+ ove by a day or two. Date from https://www.gateshead.gov.uk/article/30779/
+ Multifaith-calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-learning-at-work-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270517
+DTEND;VALUE=DATE:20270524
+SUMMARY:Learning at Work Week
+DESCRIPTION:Date from https://www.learningatworkweek.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-bee-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270520
+DTEND;VALUE=DATE:20270521
+SUMMARY:World Bee Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-tea-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270521
+DTEND;VALUE=DATE:20270522
+SUMMARY:International Tea Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-spring-bank-holiday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270531
+DTEND;VALUE=DATE:20270601
+SUMMARY:Spring bank holiday (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-pride-month@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270601
+DTEND;VALUE=DATE:20270701
+SUMMARY:Pride Month
+DESCRIPTION:Date from https://commonslibrary.parliament.uk/research-briefin
+ gs/cdp-2025-0131/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-bicycle-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270603
+DTEND;VALUE=DATE:20270604
+SUMMARY:World Bicycle Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-the-big-lunch@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270604
+DTEND;VALUE=DATE:20270608
+SUMMARY:The Big Lunch
+DESCRIPTION:Date from https://www.edenprojectcommunities.com/the-big-lunch
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-environment-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270605
+DTEND;VALUE=DATE:20270606
+SUMMARY:World Environment Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-volunteers-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270607
+DTEND;VALUE=DATE:20270614
+SUMMARY:Volunteers’ Week
+DESCRIPTION:Date from https://volunteersweek.org/news-stories/volunteers-we
+ ek-2027-date-confirmation
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-carers-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270607
+DTEND;VALUE=DATE:20270614
+SUMMARY:Carers Week
+DESCRIPTION:Date from https://www.carersweek.org/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-bike-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270607
+DTEND;VALUE=DATE:20270614
+SUMMARY:Bike Week
+DESCRIPTION:Date from https://www.cyclinguk.org/bikeweek
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-independent-bookshop-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270612
+DTEND;VALUE=DATE:20270620
+SUMMARY:Independent Bookshop Week
+DESCRIPTION:Date from https://www.booksellers.org.uk/Campaigns/independentb
+ ookshopweek
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-blood-donor-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270614
+DTEND;VALUE=DATE:20270615
+SUMMARY:World Blood Donor Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-fathers-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270620
+DTEND;VALUE=DATE:20270621
+SUMMARY:Father’s Day
+DESCRIPTION:How it’s set: Third Sunday in June
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-day-of-yoga@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270621
+DTEND;VALUE=DATE:20270622
+SUMMARY:International Day of Yoga
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-windrush-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270622
+DTEND;VALUE=DATE:20270623
+SUMMARY:Windrush Day
+DESCRIPTION:Date from https://www.gov.uk/government/publications/windrush-d
+ ay-grant-scheme-2027/windrush-day-grant-scheme-2027-guidance-for-applicant
+ s
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-womens-world-cup@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270624
+DTEND;VALUE=DATE:20270726
+SUMMARY:Women’s World Cup
+DESCRIPTION:Date from https://inside.fifa.com/news/fifa-womens-world-cup-br
+ azil-2027-dates-confirmed
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-armed-forces-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270626
+DTEND;VALUE=DATE:20270627
+SUMMARY:Armed Forces Day
+DESCRIPTION:Date from https://www.armedforcesday.org.uk/about/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-small-and-medium-sized-enterprises-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270627
+DTEND;VALUE=DATE:20270628
+SUMMARY:Small and Medium-sized Enterprises Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-wimbledon@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270628
+DTEND;VALUE=DATE:20270712
+SUMMARY:Wimbledon (provisional)
+DESCRIPTION:The organiser may still change these dates. Date from https://w
+ ww.lta.org.uk/fan-zone/wimbledon-championships/news/what-is-the-schedule-f
+ or-wimbledon-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-plastic-free-july@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270701
+DTEND;VALUE=DATE:20270801
+SUMMARY:Plastic Free July
+DESCRIPTION:Date from https://www.plasticfreejuly.org/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-south-asian-heritage-month@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270701
+DTEND;VALUE=DATE:20270801
+SUMMARY:South Asian Heritage Month
+DESCRIPTION:Date from https://southasianheritage.org.uk/south-asian-heritag
+ e-month/about-sahm/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-cycle-to-work-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270701
+DTEND;VALUE=DATE:20270702
+SUMMARY:Cycle to Work Day
+DESCRIPTION:Date from https://www.cyclescheme.co.uk/cycletoworkday
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-tour-de-france-in-britain@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270702
+DTEND;VALUE=DATE:20270705
+SUMMARY:Tour de France in Britain
+DESCRIPTION:Date from https://www.bikeradar.com/racing/2027-tour-de-france-
+ great-britain-grand-depart
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-battle-of-the-boyne@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270712
+DTEND;VALUE=DATE:20270713
+SUMMARY:Battle of the Boyne (Bank holiday in Northern Ireland)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-tour-de-france-femmes-in-britain@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270730
+DTEND;VALUE=DATE:20270802
+SUMMARY:Tour de France Femmes in Britain
+DESCRIPTION:Date from https://www.bikeradar.com/racing/2027-tour-de-france-
+ great-britain-grand-depart
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-day-of-friendship@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270730
+DTEND;VALUE=DATE:20270731
+SUMMARY:International Day of Friendship
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-second-self-assessment-payment@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270731
+DTEND;VALUE=DATE:20270801
+SUMMARY:Second Self Assessment payment
+DESCRIPTION:Date from https://www.gov.uk/self-assessment-tax-returns/deadli
+ nes
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-youth-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270812
+DTEND;VALUE=DATE:20270813
+SUMMARY:International Youth Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-a-level-results-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270812
+DTEND;VALUE=DATE:20270813
+SUMMARY:A level results day (England\, Wales and Northern Ireland)
+DESCRIPTION:Date from https://www.aqa.org.uk/exams-administration/results-d
+ ays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-photography-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270819
+DTEND;VALUE=DATE:20270820
+SUMMARY:World Photography Day
+DESCRIPTION:Date from https://www.worldphotographyday.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-gcse-results-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270819
+DTEND;VALUE=DATE:20270820
+SUMMARY:GCSE results day (England\, Wales and Northern Ireland)
+DESCRIPTION:Date from https://www.aqa.org.uk/exams-administration/results-d
+ ays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-national-dog-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270826
+DTEND;VALUE=DATE:20270827
+SUMMARY:National Dog Day
+DESCRIPTION:Date from https://www.nationaldogday.com/about1
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-summer-bank-holiday-bank-holiday-except-in-scotland@kanos
+ ena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270830
+DTEND;VALUE=DATE:20270831
+SUMMARY:Summer bank holiday (Bank holiday except in Scotland)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-organic-september@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270901
+DTEND;VALUE=DATE:20271001
+SUMMARY:Organic September
+DESCRIPTION:Date from https://www.soilassociation.org/support-us/take-actio
+ n/organic-september/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-day-of-charity@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270905
+DTEND;VALUE=DATE:20270906
+SUMMARY:International Day of Charity
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-suicide-prevention-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270910
+DTEND;VALUE=DATE:20270911
+SUMMARY:World Suicide Prevention Day
+DESCRIPTION:Not a day for sales posts. Date from https://www.iasp.info/wspd
+ /
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-gas-safety-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270913
+DTEND;VALUE=DATE:20270920
+SUMMARY:Gas Safety Week
+DESCRIPTION:Date from https://www.gassaferegister.co.uk/gassafetyweek/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-cleanup-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270920
+DTEND;VALUE=DATE:20270921
+SUMMARY:World Cleanup Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-day-of-sign-languages@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270923
+DTEND;VALUE=DATE:20270924
+SUMMARY:International Day of Sign Languages
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-macmillan-coffee-morning@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270924
+DTEND;VALUE=DATE:20270925
+SUMMARY:Macmillan Coffee Morning
+DESCRIPTION:Date from https://coffeeregister.macmillan.org.uk/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-tourism-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270927
+DTEND;VALUE=DATE:20270928
+SUMMARY:World Tourism Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-mens-rugby-world-cup@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271114
+SUMMARY:Men’s Rugby World Cup
+DESCRIPTION:Date from https://www.world.rugby/news/1020949/mens-rugby-world
+ -cup-2027-schedule-revealed-with-first-tickets-available-from-18-february
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-black-history-month@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271101
+SUMMARY:Black History Month
+DESCRIPTION:Date from https://www.blackhistorymonth.org.uk/black-history-mo
+ nth-2027/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-breast-cancer-awareness-month@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271101
+SUMMARY:Breast Cancer Awareness Month
+DESCRIPTION:Date from https://breastcancernow.org/get-involved/breast-cance
+ r-awareness-month
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-coffee-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271002
+SUMMARY:International Coffee Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-day-of-older-persons@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271002
+SUMMARY:International Day of Older Persons
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-rosh-hashanah-begins-evening@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271002
+SUMMARY:Rosh Hashanah begins (evening)
+DESCRIPTION:Date from https://www.leedsbeckett.ac.uk/-/media/files/our-univ
+ ersity/equality-and-inclusion/edi-calendar-print-version.pdf
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-national-curry-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271004
+DTEND;VALUE=DATE:20271011
+SUMMARY:National Curry Week
+DESCRIPTION:Date from https://nationalcurryweek.co.uk/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-teachers-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271005
+DTEND;VALUE=DATE:20271006
+SUMMARY:World Teachers’ Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-register-for-self-assessment@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271005
+DTEND;VALUE=DATE:20271006
+SUMMARY:Register for Self Assessment
+DESCRIPTION:Date from https://www.gov.uk/self-assessment-tax-returns/deadli
+ nes
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-mental-health-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271010
+DTEND;VALUE=DATE:20271011
+SUMMARY:World Mental Health Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-food-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271016
+DTEND;VALUE=DATE:20271017
+SUMMARY:World Food Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-menopause-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271018
+DTEND;VALUE=DATE:20271019
+SUMMARY:World Menopause Day
+DESCRIPTION:Date from https://www.imsociety.org/education/world-menopause-d
+ ay-2026/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-diwali@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271029
+DTEND;VALUE=DATE:20271030
+SUMMARY:Diwali
+DESCRIPTION:Date from https://www.gateshead.gov.uk/article/30779/Multifaith
+ -calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-halloween-and-the-clocks-go-back@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271031
+DTEND;VALUE=DATE:20271101
+SUMMARY:Halloween\, and the clocks go back
+DESCRIPTION:Date from https://www.gov.uk/when-do-the-clocks-change
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-movember@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271101
+DTEND;VALUE=DATE:20271201
+SUMMARY:Movember
+DESCRIPTION:Date from https://us.movember.com/faq
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-bonfire-night@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271105
+DTEND;VALUE=DATE:20271106
+SUMMARY:Bonfire Night
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-kindness-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271113
+DTEND;VALUE=DATE:20271114
+SUMMARY:World Kindness Day
+DESCRIPTION:Date from https://www.kindnessuk.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-diabetes-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271114
+DTEND;VALUE=DATE:20271115
+SUMMARY:World Diabetes Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-remembrance-sunday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271114
+DTEND;VALUE=DATE:20271115
+SUMMARY:Remembrance Sunday
+DESCRIPTION:Not a day for sales posts. How it’s set: Second Sunday in Nov
+ ember
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-mens-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271119
+DTEND;VALUE=DATE:20271120
+SUMMARY:International Men’s Day
+DESCRIPTION:Date from https://ukmensday.org.uk/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-black-friday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271126
+DTEND;VALUE=DATE:20271127
+SUMMARY:Black Friday
+DESCRIPTION:How it’s set: Day after the fourth Thursday in November
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-cyber-monday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271129
+DTEND;VALUE=DATE:20271130
+SUMMARY:Cyber Monday
+DESCRIPTION:How it’s set: Monday after Black Friday
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-givingtuesday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271130
+DTEND;VALUE=DATE:20271201
+SUMMARY:GivingTuesday
+DESCRIPTION:Date from https://www.givingtuesday.org/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-aids-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271201
+DTEND;VALUE=DATE:20271202
+SUMMARY:World AIDS Day
+DESCRIPTION:Not a day for sales posts. Date from https://www.un.org/en/obse
+ rvances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-day-of-persons-with-disabilities@kanosena.c
+ om
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271203
+DTEND;VALUE=DATE:20271204
+SUMMARY:International Day of Persons with Disabilities
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-small-business-saturday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271204
+DTEND;VALUE=DATE:20271205
+SUMMARY:Small Business Saturday
+DESCRIPTION:Date from https://smallbusinesssaturdayuk.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-volunteer-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271205
+DTEND;VALUE=DATE:20271206
+SUMMARY:International Volunteer Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-christmas-eve-and-hanukkah-begins-evening@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271224
+DTEND;VALUE=DATE:20271225
+SUMMARY:Christmas Eve\, and Hanukkah begins (evening)
+DESCRIPTION:Date from https://www.leedsbeckett.ac.uk/-/media/files/our-univ
+ ersity/equality-and-inclusion/edi-calendar-print-version.pdf
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-christmas-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271225
+DTEND;VALUE=DATE:20271226
+SUMMARY:Christmas Day
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-christmas-day-bank-holiday-substitute-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271227
+DTEND;VALUE=DATE:20271228
+SUMMARY:Christmas Day bank holiday (substitute day) (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-boxing-day-bank-holiday-substitute-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271228
+DTEND;VALUE=DATE:20271229
+SUMMARY:Boxing Day bank holiday (substitute day) (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-new-years-eve@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271231
+DTEND;VALUE=DATE:20280101
+SUMMARY:New Year’s Eve
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR

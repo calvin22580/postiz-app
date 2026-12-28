@@ -1,0 +1,192 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Kanosena//UK social media calendar 2027//EN
+REFRESH-INTERVAL;VALUE=DURATION:P1D
+X-PUBLISHED-TTL:P1D
+X-WR-CALNAME:Faith and culture (UK dates)
+BEGIN:VEVENT
+UID:uk-dates-2027-burns-night@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270125
+DTEND;VALUE=DATE:20270126
+SUMMARY:Burns Night
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-lunar-new-year@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270206
+DTEND;VALUE=DATE:20270207
+SUMMARY:Lunar New Year
+DESCRIPTION:Date from https://www.gateshead.gov.uk/article/30779/Multifaith
+ -calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-ramadan-begins@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270208
+DTEND;VALUE=DATE:20270209
+SUMMARY:Ramadan begins (expected)
+DESCRIPTION:Expected date. It depends on the sighting of the moon and can m
+ ove by a day or two. Date from https://www.gateshead.gov.uk/article/30779/
+ Multifaith-calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-st-davids-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270301
+DTEND;VALUE=DATE:20270302
+SUMMARY:St David’s Day (Wales)
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-eid-al-fitr@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270309
+DTEND;VALUE=DATE:20270310
+SUMMARY:Eid al-Fitr (expected)
+DESCRIPTION:Expected date. It depends on the sighting of the moon and can m
+ ove by a day or two. Date from https://www.gateshead.gov.uk/article/30779/
+ Multifaith-calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-st-patricks-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270317
+DTEND;VALUE=DATE:20270318
+SUMMARY:St Patrick’s Day (Bank holiday in Northern Ireland)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-holi@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270322
+DTEND;VALUE=DATE:20270323
+SUMMARY:Holi
+DESCRIPTION:Date from https://www.gateshead.gov.uk/article/30779/Multifaith
+ -calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-good-friday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270326
+DTEND;VALUE=DATE:20270327
+SUMMARY:Good Friday (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-easter-sunday-and-the-clocks-go-forward@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270328
+DTEND;VALUE=DATE:20270329
+SUMMARY:Easter Sunday\, and the clocks go forward
+DESCRIPTION:Date from https://www.gov.uk/when-do-the-clocks-change
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-vaisakhi@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270414
+DTEND;VALUE=DATE:20270415
+SUMMARY:Vaisakhi
+DESCRIPTION:Date from https://www.gateshead.gov.uk/article/30779/Multifaith
+ -calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-passover-begins-evening@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270421
+DTEND;VALUE=DATE:20270422
+SUMMARY:Passover begins (evening)
+DESCRIPTION:Date from https://www.leedsbeckett.ac.uk/-/media/files/our-univ
+ ersity/equality-and-inclusion/edi-calendar-print-version.pdf
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-st-georges-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270423
+DTEND;VALUE=DATE:20270424
+SUMMARY:St George’s Day (England)
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-eid-al-adha@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270516
+DTEND;VALUE=DATE:20270517
+SUMMARY:Eid al-Adha (expected)
+DESCRIPTION:Expected date. It depends on the sighting of the moon and can m
+ ove by a day or two. Date from https://www.gateshead.gov.uk/article/30779/
+ Multifaith-calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-south-asian-heritage-month@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270701
+DTEND;VALUE=DATE:20270801
+SUMMARY:South Asian Heritage Month
+DESCRIPTION:Date from https://southasianheritage.org.uk/south-asian-heritag
+ e-month/about-sahm/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-rosh-hashanah-begins-evening@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271002
+SUMMARY:Rosh Hashanah begins (evening)
+DESCRIPTION:Date from https://www.leedsbeckett.ac.uk/-/media/files/our-univ
+ ersity/equality-and-inclusion/edi-calendar-print-version.pdf
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-diwali@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271029
+DTEND;VALUE=DATE:20271030
+SUMMARY:Diwali
+DESCRIPTION:Date from https://www.gateshead.gov.uk/article/30779/Multifaith
+ -calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-st-andrews-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271130
+DTEND;VALUE=DATE:20271201
+SUMMARY:St Andrew’s Day (Bank holiday in Scotland)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-christmas-eve-and-hanukkah-begins-evening@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271224
+DTEND;VALUE=DATE:20271225
+SUMMARY:Christmas Eve\, and Hanukkah begins (evening)
+DESCRIPTION:Date from https://www.leedsbeckett.ac.uk/-/media/files/our-univ
+ ersity/equality-and-inclusion/edi-calendar-print-version.pdf
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-christmas-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271225
+DTEND;VALUE=DATE:20271226
+SUMMARY:Christmas Day
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR

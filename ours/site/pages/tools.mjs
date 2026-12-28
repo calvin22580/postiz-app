@@ -12,3 +12,5 @@ export const freeTools = all.map(({ guide }) => guide);
 // The scripts and styles in public/ that a tool's page loads after pages.css.
 export const toolFiles = (path) => all.find(({ guide }) => guide.path === path)?.files;
 export const toolPages = (esc, paths) => all.map(({ page }) => page(esc, paths));
+// Anything else a tool publishes beside its page, as [file, content].
+export const toolExtras = (esc) => all.flatMap(({ extras }) => extras?.(esc) ?? []);

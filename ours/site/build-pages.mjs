@@ -35,7 +35,7 @@ import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
 import { INDUSTRIES_CHECKED } from './pages/industries.mjs';
 import { comparePages, comparisons } from './pages/compare.mjs';
 import { CALCULATOR_PATH, buyerGuides, buyerPages } from './pages/buyers.mjs';
-import { freeTools, toolFiles, toolPages } from './pages/tools.mjs';
+import { freeTools, toolExtras, toolFiles, toolPages } from './pages/tools.mjs';
 import { START_PATH, advertPages, adverts } from './pages/adverts.mjs';
 import { cards } from './share-cards.mjs';
 import { roofers } from './pages/roofers.mjs';
@@ -1178,6 +1178,7 @@ write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.ics', calendarIcs());
 write(CALENDAR_PATH.slice(1) + CALENDAR_FILE + '.csv', calendarCsv());
 write(AWARENESS_PATH.slice(1) + AWARENESS_FILE + '.ics', calendarIcs(awarenessDays, { name: 'UK awareness days 2027', stamp: '20261227', prefix: 'awareness-' }));
 write(AWARENESS_PATH.slice(1) + AWARENESS_FILE + '.csv', calendarCsv(awarenessDays, 'Nation'));
+for (const [file, content] of toolExtras(esc)) write(file, content);
 write('about/index.html', aboutPage());
 write('connected-accounts/index.html', accountsPage());
 for (const platform of available) {
