@@ -116,8 +116,10 @@ export class ConnectorRepository {
   }
 
   // The calendar's general delete also cancels workflows. Here we can only
-  // soft-delete unchanged drafts, including replies on older groups. Check
-  // state again at the write and roll back if any part changed in between.
+  // delete unchanged drafts, including replies on older groups. Check state
+  // again at the write and roll back if any part changed in between.
+  // OURS (2026-12-27): we tell the owner this is permanent, so the words,
+  // links and settings go too. The empty row stays, as other rows point at it.
   async deleteDraft(orgId: string, group: string, expected?: { id: string; updatedAt: string }) {
     if (!orgId || !group) return null;
     const scope: Prisma.PostWhereInput = { organizationId: orgId, group, deletedAt: null };
@@ -143,11 +145,20 @@ export class ConnectorRepository {
             id, parentPostId, creationMethod, updatedAt,
           })),
         },
-        data: { deletedAt: new Date() },
+        data: {
+          deletedAt: new Date(), content: '', title: null, description: null, settings: null, image: null, note: null, error: null,
+        },
       });
       if (count !== rows.length) {
         throw new ConflictException('This draft changed. Check the calendar before deleting it.');
       }
+      // Comments can quote the draft. A draft that was once scheduled and
+      // failed also has a copy of its words in the error log.
+      const about = { organizationId: orgId, postId: { in: rows.map(({ id }) => id) } };
+      await tx.comments.updateMany({
+        where: about, data: { deletedAt: new Date(), content: '', displayName: null, anchorQuote: null },
+      });
+      await tx.errors.deleteMany({ where: about });
       return { id: roots[0].id };
     });
   }
