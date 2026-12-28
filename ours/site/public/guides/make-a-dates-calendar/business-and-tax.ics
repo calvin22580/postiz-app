@@ -81,11 +81,11 @@ DESCRIPTION:Date from https://www.booksellers.org.uk/Campaigns/independentb
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:uk-dates-2027-small-and-medium-sized-enterprises-day@kanosena.com
+UID:uk-dates-2027-micro-small-and-medium-sized-enterprises-day@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270627
 DTEND;VALUE=DATE:20270628
-SUMMARY:Small and Medium-sized Enterprises Day
+SUMMARY:Micro-\, Small and Medium-sized Enterprises Day
 DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
 TRANSP:TRANSPARENT
 END:VEVENT

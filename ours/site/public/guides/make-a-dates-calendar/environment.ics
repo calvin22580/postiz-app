@@ -11,7 +11,7 @@ DTSTART;VALUE=DATE:20270129
 DTEND;VALUE=DATE:20270201
 SUMMARY:Big Garden Birdwatch
 DESCRIPTION:Date from https://www.rspb.org.uk/whats-happening/big-garden-bi
- rdwatch
+ rdwatch/faqs
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -97,15 +97,6 @@ DESCRIPTION:Date from https://www.plasticfreejuly.org/
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:uk-dates-2027-cycle-to-work-day@kanosena.com
-DTSTAMP:20261228T000000Z
-DTSTART;VALUE=DATE:20270701
-DTEND;VALUE=DATE:20270702
-SUMMARY:Cycle to Work Day
-DESCRIPTION:Date from https://www.cyclescheme.co.uk/cycletoworkday
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:uk-dates-2027-organic-september@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270901
@@ -122,6 +113,16 @@ DTSTART;VALUE=DATE:20270920
 DTEND;VALUE=DATE:20270921
 SUMMARY:World Cleanup Day
 DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-animal-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271004
+DTEND;VALUE=DATE:20271005
+SUMMARY:World Animal Day
+DESCRIPTION:Date from https://naturewatch.org/campaigns/world-animal-day/wh
+ at-is-world-animal-day/
 TRANSP:TRANSPARENT
 END:VEVENT
 END:VCALENDAR

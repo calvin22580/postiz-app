@@ -77,7 +77,7 @@ DTSTART;VALUE=DATE:20270129
 DTEND;VALUE=DATE:20270201
 SUMMARY:Big Garden Birdwatch
 DESCRIPTION:Date from https://www.rspb.org.uk/whats-happening/big-garden-bi
- rdwatch
+ rdwatch/faqs
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -185,6 +185,16 @@ DTEND;VALUE=DATE:20270301
 SUMMARY:Real Bread Week
 DESCRIPTION:Date from https://www.sustainweb.org/realbread/national_real_br
  eadmaker_week/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-eating-disorders-awareness-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270222
+DTEND;VALUE=DATE:20270301
+SUMMARY:Eating Disorders Awareness Week
+DESCRIPTION:Not a day for sales posts. Date from https://edaw.beateatingdis
+ orders.org.uk/
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -448,6 +458,16 @@ DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:uk-dates-2027-stephen-lawrence-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270422
+DTEND;VALUE=DATE:20270423
+SUMMARY:Stephen Lawrence Day
+DESCRIPTION:Not a day for sales posts. Date from https://stephenlawrenceday
+ .org
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:uk-dates-2027-world-day-for-safety-and-health-at-work@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270428
@@ -485,6 +505,16 @@ DESCRIPTION:Date from https://www.gov.uk/bank-holidays
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:uk-dates-2027-foster-care-fortnight@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270510
+DTEND;VALUE=DATE:20270524
+SUMMARY:Foster Care Fortnight
+DESCRIPTION:Date from https://www.thefosteringnetwork.org.uk/get-involved/f
+ oster-care-fortnight/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:uk-dates-2027-mental-health-awareness-week@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270510
@@ -502,6 +532,16 @@ DTEND;VALUE=DATE:20270511
 SUMMARY:Sun Awareness Week (starts)
 DESCRIPTION:The organiser has only given the first day. Date from https://w
  ww.skinhealthinfo.org.uk/sun-awareness/sun-awareness-week/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-nurses-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270512
+DTEND;VALUE=DATE:20270513
+SUMMARY:International Nurses Day
+DESCRIPTION:Date from https://www.icn.ch/how-we-do-it/campaigns/internation
+ al-nurses-day
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -531,6 +571,25 @@ DTSTART;VALUE=DATE:20270520
 DTEND;VALUE=DATE:20270521
 SUMMARY:World Bee Day
 DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-global-accessibility-awareness-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270520
+DTEND;VALUE=DATE:20270521
+SUMMARY:Global Accessibility Awareness Day
+DESCRIPTION:Date from https://accessibility.day/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-wesak@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270520
+DTEND;VALUE=DATE:20270521
+SUMMARY:Wesak
+DESCRIPTION:Date from https://www.essex.ac.uk/-/media/documents/directories
+ /equality-and-diversity/edi-calendar-2026-2027.pdf
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -627,6 +686,15 @@ DESCRIPTION:Date from https://www.booksellers.org.uk/Campaigns/independentb
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:uk-dates-2027-learning-disability-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270614
+DTEND;VALUE=DATE:20270621
+SUMMARY:Learning Disability Week
+DESCRIPTION:Date from https://www.mencap.org.uk/learningdisabilityweek
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:uk-dates-2027-world-blood-donor-day@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270614
@@ -684,11 +752,11 @@ DESCRIPTION:Date from https://www.armedforcesday.org.uk/about/
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:uk-dates-2027-small-and-medium-sized-enterprises-day@kanosena.com
+UID:uk-dates-2027-micro-small-and-medium-sized-enterprises-day@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270627
 DTEND;VALUE=DATE:20270628
-SUMMARY:Small and Medium-sized Enterprises Day
+SUMMARY:Micro-\, Small and Medium-sized Enterprises Day
 DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
 TRANSP:TRANSPARENT
 END:VEVENT
@@ -720,15 +788,6 @@ DTEND;VALUE=DATE:20270801
 SUMMARY:South Asian Heritage Month
 DESCRIPTION:Date from https://southasianheritage.org.uk/south-asian-heritag
  e-month/about-sahm/
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:uk-dates-2027-cycle-to-work-day@kanosena.com
-DTSTAMP:20261228T000000Z
-DTSTART;VALUE=DATE:20270701
-DTEND;VALUE=DATE:20270702
-SUMMARY:Cycle to Work Day
-DESCRIPTION:Date from https://www.cyclescheme.co.uk/cycletoworkday
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -866,15 +925,6 @@ DESCRIPTION:Not a day for sales posts. Date from https://www.iasp.info/wspd
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:uk-dates-2027-gas-safety-week@kanosena.com
-DTSTAMP:20261228T000000Z
-DTSTART;VALUE=DATE:20270913
-DTEND;VALUE=DATE:20270920
-SUMMARY:Gas Safety Week
-DESCRIPTION:Date from https://www.gassaferegister.co.uk/gassafetyweek/
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:uk-dates-2027-world-cleanup-day@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270920
@@ -890,15 +940,6 @@ DTSTART;VALUE=DATE:20270923
 DTEND;VALUE=DATE:20270924
 SUMMARY:International Day of Sign Languages
 DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:uk-dates-2027-macmillan-coffee-morning@kanosena.com
-DTSTAMP:20261228T000000Z
-DTSTART;VALUE=DATE:20270924
-DTEND;VALUE=DATE:20270925
-SUMMARY:Macmillan Coffee Morning
-DESCRIPTION:Date from https://coffeeregister.macmillan.org.uk/
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -946,7 +987,7 @@ DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20271001
 DTEND;VALUE=DATE:20271002
 SUMMARY:International Coffee Day
-DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+DESCRIPTION:Date from https://www.un.org/en/node/246274
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -978,6 +1019,16 @@ DESCRIPTION:Date from https://nationalcurryweek.co.uk/
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:uk-dates-2027-world-animal-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271004
+DTEND;VALUE=DATE:20271005
+SUMMARY:World Animal Day
+DESCRIPTION:Date from https://naturewatch.org/campaigns/world-animal-day/wh
+ at-is-world-animal-day/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:uk-dates-2027-world-teachers-day@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20271005
@@ -994,6 +1045,16 @@ DTEND;VALUE=DATE:20271006
 SUMMARY:Register for Self Assessment
 DESCRIPTION:Date from https://www.gov.uk/self-assessment-tax-returns/deadli
  nes
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-yom-kippur@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271010
+DTEND;VALUE=DATE:20271012
+SUMMARY:Yom Kippur
+DESCRIPTION:Not a day for sales posts. Date from https://www.telford.gov.uk
+ /media/xh4fc1g0/calendar_of_jewish_festivals_and_fasts_2023_2028.pdf
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -1020,8 +1081,7 @@ DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20271018
 DTEND;VALUE=DATE:20271019
 SUMMARY:World Menopause Day
-DESCRIPTION:Date from https://www.imsociety.org/education/world-menopause-d
- ay-2026/
+DESCRIPTION:Date from https://imsociety.org/?p=13139
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -1053,6 +1113,15 @@ DESCRIPTION:Date from https://us.movember.com/faq
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:uk-dates-2027-world-vegan-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271101
+DTEND;VALUE=DATE:20271102
+SUMMARY:World Vegan Day
+DESCRIPTION:Date from https://www.vegansociety.com/node/131235
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:uk-dates-2027-bonfire-night@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20271105
@@ -1071,12 +1140,31 @@ DESCRIPTION:Date from https://www.kindnessuk.com/
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:uk-dates-2027-inter-faith-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271114
+DTEND;VALUE=DATE:20271122
+SUMMARY:Inter Faith Week
+DESCRIPTION:Date from https://www.interfaithweek.org/about
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:uk-dates-2027-world-diabetes-day@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20271114
 DTEND;VALUE=DATE:20271115
 SUMMARY:World Diabetes Day
 DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-guru-nanaks-birthday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271114
+DTEND;VALUE=DATE:20271115
+SUMMARY:Guru Nanak’s birthday
+DESCRIPTION:Date from https://www.uvm.edu/d10-files/documents/2026-08/UVM-I
+ NTERFAITH-CALENDAR-Multiyear-2026-30.pdf
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -1096,6 +1184,16 @@ DTSTART;VALUE=DATE:20271119
 DTEND;VALUE=DATE:20271120
 SUMMARY:International Men’s Day
 DESCRIPTION:Date from https://ukmensday.org.uk/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-trans-day-of-remembrance@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271120
+DTEND;VALUE=DATE:20271121
+SUMMARY:Trans Day of Remembrance
+DESCRIPTION:Not a day for sales posts. Date from https://www.stonewall.org.
+ uk/news/trans-day-remembrance-what-it-and-why-it-needed
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT

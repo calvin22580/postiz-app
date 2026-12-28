@@ -132,6 +132,16 @@ DESCRIPTION:Expected date. It depends on the sighting of the moon and can m
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:uk-dates-2027-wesak@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270520
+DTEND;VALUE=DATE:20270521
+SUMMARY:Wesak
+DESCRIPTION:Date from https://www.essex.ac.uk/-/media/documents/directories
+ /equality-and-diversity/edi-calendar-2026-2027.pdf
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:uk-dates-2027-south-asian-heritage-month@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270701
@@ -152,6 +162,16 @@ DESCRIPTION:Date from https://www.leedsbeckett.ac.uk/-/media/files/our-univ
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:uk-dates-2027-yom-kippur@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271010
+DTEND;VALUE=DATE:20271012
+SUMMARY:Yom Kippur
+DESCRIPTION:Not a day for sales posts. Date from https://www.telford.gov.uk
+ /media/xh4fc1g0/calendar_of_jewish_festivals_and_fasts_2023_2028.pdf
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:uk-dates-2027-diwali@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20271029
@@ -159,6 +179,25 @@ DTEND;VALUE=DATE:20271030
 SUMMARY:Diwali
 DESCRIPTION:Date from https://www.gateshead.gov.uk/article/30779/Multifaith
  -calendar-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-inter-faith-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271114
+DTEND;VALUE=DATE:20271122
+SUMMARY:Inter Faith Week
+DESCRIPTION:Date from https://www.interfaithweek.org/about
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-guru-nanaks-birthday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271114
+DTEND;VALUE=DATE:20271115
+SUMMARY:Guru Nanak’s birthday
+DESCRIPTION:Date from https://www.uvm.edu/d10-files/documents/2026-08/UVM-I
+ NTERFAITH-CALENDAR-Multiyear-2026-30.pdf
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT

@@ -70,12 +70,31 @@ DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:uk-dates-2027-stephen-lawrence-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270422
+DTEND;VALUE=DATE:20270423
+SUMMARY:Stephen Lawrence Day
+DESCRIPTION:Not a day for sales posts. Date from https://stephenlawrenceday
+ .org
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:uk-dates-2027-deaf-awareness-week@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270503
 DTEND;VALUE=DATE:20270510
 SUMMARY:Deaf Awareness Week
 DESCRIPTION:Date from https://ukcod.org/deaf-awareness-week-2027/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-global-accessibility-awareness-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270520
+DTEND;VALUE=DATE:20270521
+SUMMARY:Global Accessibility Awareness Day
+DESCRIPTION:Date from https://accessibility.day/
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -86,6 +105,15 @@ DTEND;VALUE=DATE:20270701
 SUMMARY:Pride Month
 DESCRIPTION:Date from https://commonslibrary.parliament.uk/research-briefin
  gs/cdp-2025-0131/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-learning-disability-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270614
+DTEND;VALUE=DATE:20270621
+SUMMARY:Learning Disability Week
+DESCRIPTION:Date from https://www.mencap.org.uk/learningdisabilityweek
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -124,7 +152,8 @@ DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270910
 DTEND;VALUE=DATE:20270920
 SUMMARY:Heritage Open Days (England)
-DESCRIPTION:Date from https://www.heritageopendays.org.uk/
+DESCRIPTION:Date from https://www.heritageopendays.org.uk/get-involved/get-
+ started.html
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -172,6 +201,16 @@ DTSTART;VALUE=DATE:20271119
 DTEND;VALUE=DATE:20271120
 SUMMARY:International Men’s Day
 DESCRIPTION:Date from https://ukmensday.org.uk/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-trans-day-of-remembrance@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271120
+DTEND;VALUE=DATE:20271121
+SUMMARY:Trans Day of Remembrance
+DESCRIPTION:Not a day for sales posts. Date from https://www.stonewall.org.
+ uk/news/trans-day-remembrance-what-it-and-why-it-needed
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT

@@ -43,6 +43,16 @@ DESCRIPTION:Date from https://www.worldcancerday.org/
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:uk-dates-2027-eating-disorders-awareness-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270222
+DTEND;VALUE=DATE:20270301
+SUMMARY:Eating Disorders Awareness Week
+DESCRIPTION:Not a day for sales posts. Date from https://edaw.beateatingdis
+ orders.org.uk/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:uk-dates-2027-time-to-talk-day@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270225
@@ -156,6 +166,16 @@ DESCRIPTION:The organiser has only given the first day. Date from https://w
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:uk-dates-2027-international-nurses-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270512
+DTEND;VALUE=DATE:20270513
+SUMMARY:International Nurses Day
+DESCRIPTION:Date from https://www.icn.ch/how-we-do-it/campaigns/internation
+ al-nurses-day
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:uk-dates-2027-world-bicycle-day@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270603
@@ -201,15 +221,6 @@ DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
-UID:uk-dates-2027-cycle-to-work-day@kanosena.com
-DTSTAMP:20261228T000000Z
-DTSTART;VALUE=DATE:20270701
-DTEND;VALUE=DATE:20270702
-SUMMARY:Cycle to Work Day
-DESCRIPTION:Date from https://www.cyclescheme.co.uk/cycletoworkday
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
 UID:uk-dates-2027-world-suicide-prevention-day@kanosena.com
 DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20270910
@@ -217,15 +228,6 @@ DTEND;VALUE=DATE:20270911
 SUMMARY:World Suicide Prevention Day
 DESCRIPTION:Not a day for sales posts. Date from https://www.iasp.info/wspd
  /
-TRANSP:TRANSPARENT
-END:VEVENT
-BEGIN:VEVENT
-UID:uk-dates-2027-gas-safety-week@kanosena.com
-DTSTAMP:20261228T000000Z
-DTSTART;VALUE=DATE:20270913
-DTEND;VALUE=DATE:20270920
-SUMMARY:Gas Safety Week
-DESCRIPTION:Date from https://www.gassaferegister.co.uk/gassafetyweek/
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
@@ -253,8 +255,7 @@ DTSTAMP:20261228T000000Z
 DTSTART;VALUE=DATE:20271018
 DTEND;VALUE=DATE:20271019
 SUMMARY:World Menopause Day
-DESCRIPTION:Date from https://www.imsociety.org/education/world-menopause-d
- ay-2026/
+DESCRIPTION:Date from https://imsociety.org/?p=13139
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT

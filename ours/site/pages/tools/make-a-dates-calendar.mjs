@@ -29,8 +29,8 @@ export const KINDS = [
     'Dry January', 'Cervical Cancer Prevention Week', 'Children’s Mental Health Week', 'World Cancer Day', 'Time to Talk Day', 'No Smoking Day',
     'International Day of Happiness', 'World Down Syndrome Day', 'Stress Awareness Month', 'World Autism Awareness Day', 'World Health Day',
     'World Day for Safety and Health at Work', 'National Walking Month', 'Deaf Awareness Week', 'Mental Health Awareness Week', 'Sun Awareness Week',
-    'World Bicycle Day', 'Carers Week', 'Bike Week', 'World Blood Donor Day', 'International Day of Yoga', 'Cycle to Work Day',
-    'World Suicide Prevention Day', 'Gas Safety Week', 'Breast Cancer Awareness Month', 'World Mental Health Day', 'World Menopause Day', 'Movember',
+    'World Bicycle Day', 'Carers Week', 'Bike Week', 'World Blood Donor Day', 'International Day of Yoga', 'Eating Disorders Awareness Week', 'International Nurses Day',
+    'World Suicide Prevention Day', 'Breast Cancer Awareness Month', 'World Mental Health Day', 'World Menopause Day', 'Movember',
     'World Diabetes Day', 'International Men’s Day', 'World AIDS Day',
   ]],
   ['equality-and-history', 'Equality and history', [
@@ -38,14 +38,15 @@ export const KINDS = [
     'World Down Syndrome Day', 'World Autism Awareness Day', 'Deaf Awareness Week', 'Pride Month', 'Windrush Day', 'Armed Forces Day',
     'South Asian Heritage Month', 'Heritage Open Days', 'International Day of Sign Languages', 'Black History Month',
     'International Day of Older Persons', 'Remembrance Sunday', 'International Men’s Day', 'International Day of Persons with Disabilities',
+    'Stephen Lawrence Day', 'Global Accessibility Awareness Day', 'Learning Disability Week', 'Trans Day of Remembrance',
   ]],
   ['environment', 'Environment and nature', [
     'Big Garden Birdwatch', 'Great British Spring Clean', 'Earth Hour', 'World Water Day', 'Earth Day', 'World Bee Day', 'World Bicycle Day',
-    'World Environment Day', 'Bike Week', 'Plastic Free July', 'Cycle to Work Day', 'Organic September', 'World Cleanup Day',
+    'World Environment Day', 'Bike Week', 'Plastic Free July', 'World Animal Day', 'Organic September', 'World Cleanup Day',
   ]],
   ['food-and-drink', 'Food and drink', [
     'Dry January', 'Veganuary', 'Pancake Day', 'Real Bread Week', 'British Pie Week', 'International Tea Day', 'Organic September',
-    'International Coffee Day', 'National Curry Week', 'World Food Day',
+    'International Coffee Day', 'National Curry Week', 'World Food Day', 'World Vegan Day',
   ]],
   ['children-and-learning', 'Children and learning', [
     'Children’s Mental Health Week', 'National Apprenticeship Week', 'Safer Internet Day', 'Scottish Apprenticeship Week', 'National Careers Week',
@@ -54,18 +55,19 @@ export const KINDS = [
   ]],
   ['charity-and-community', 'Charity and community', [
     'Red Nose Day', 'The Big Lunch', 'Volunteers’ Week', 'Carers Week', 'World Blood Donor Day', 'Armed Forces Day', 'International Day of Friendship',
-    'International Day of Charity', 'Heritage Open Days', 'World Cleanup Day', 'Macmillan Coffee Morning', 'World Kindness Day', 'GivingTuesday',
+    'International Day of Charity', 'Heritage Open Days', 'World Cleanup Day', 'Foster Care Fortnight', 'International Nurses Day', 'Learning Disability Week', 'Inter Faith Week', 'World Kindness Day', 'GivingTuesday',
     'International Volunteer Day',
   ]],
   ['business-and-tax', 'Business and tax', [
     'Self Assessment deadline', 'National Apprenticeship Week', 'Scottish Apprenticeship Week', 'English Tourism Week', 'New tax year',
-    'World Day for Safety and Health at Work', 'Learning at Work Week', 'Independent Bookshop Week', 'Small and Medium-sized Enterprises Day',
+    'World Day for Safety and Health at Work', 'Learning at Work Week', 'Independent Bookshop Week', 'Micro-, Small and Medium-sized Enterprises Day',
     'Second Self Assessment payment', 'World Tourism Day', 'Register for Self Assessment', 'Black Friday', 'Cyber Monday', 'Small Business Saturday',
   ]],
   ['faith-and-culture', 'Faith and culture', [
     'Burns Night', 'Lunar New Year', 'Ramadan begins', 'St David’s Day', 'Eid al-Fitr', 'St Patrick’s Day', 'Holi', 'Good Friday',
     'Easter Sunday, and the clocks go forward', 'Vaisakhi', 'Passover begins (evening)', 'St George’s Day', 'Eid al-Adha', 'South Asian Heritage Month',
     'Rosh Hashanah begins (evening)', 'Diwali', 'St Andrew’s Day', 'Christmas Eve, and Hanukkah begins (evening)', 'Christmas Day',
+    'Wesak', 'Yom Kippur', 'Guru Nanak’s birthday', 'Inter Faith Week',
   ]],
   ['seasonal-and-sport', 'Seasonal and sport', [
     'New Year’s Day', 'Burns Night', 'Men’s Six Nations', 'Pancake Day', 'Valentine’s Day', 'Mothering Sunday', 'Easter Sunday, and the clocks go forward',
