@@ -106,9 +106,9 @@ the daily check or the plan screen), the business is told once:
 | The owner cancelled for a full refund (below) | yes | yes, to the owner: when they asked, and when the money comes back | not relied on |
 
 The refund email goes when Stripe tells us the money has gone back (`reversals.ts`), whoever
-refunded it, and again, with how much more, if more of the same payment follows while its entry in
-`ours_billing_review` is open. The email about a failed payment isn't sent for a plan already
-cancelled, or when the payment has gone through by then. The notice of the 14 days says nothing about the payment
+refunded it, and again, with how much more, when more of the same payment follows. A further part
+refund isn't emailed once the first one's entry in `ours_billing_review` is closed. The email about a
+failed payment isn't sent for a plan already cancelled, or when the payment has gone through by then. The notice of the 14 days says nothing about the payment
 beyond what comes back: the law wants it kept apart from other information, so Stripe's
 receipt is what says a payment was taken.
 

@@ -43,6 +43,8 @@ describe('planNotice', () => {
     expect(failed({ minor: 2900, endsNow: false })?.mail?.lines[3])
       .toBe('If you’d rather stop, you can cancel on Plan and usage. This payment is for the current month, so we may still try to take it.');
     // Autumn couldn't be read again
+    // paid or cancelled by the time it was read again: not in the app either
+    expect(failed({ minor: null, endsNow: false, settled: true })).toBeNull();
     expect(failed(null)?.mail).toMatchObject({ subject: 'Your payment for Standard didn’t go through',
       lines: ['We tried to take your payment for your Standard plan, but it didn’t go through.', paused, card] });
     // once: not at each read while it is unpaid

@@ -1043,10 +1043,10 @@ export class PlanRepository {
     return this._transaction.model.$transaction(async (tx) => {
       if (!(await tx.organization.count({ where: { id: orgId } }))) return { added: false, moved: false, more: 0 };
       const about = { organizationId: orgId, paymentProvider, externalId };
-      // OURS (2026-12-28): what we knew of. A part refund after the whole one is a refund that failed
+      // OURS (2026-12-28): what we knew of, whole or part. A part refund after the whole one is a refund that failed
       const refund = kind === 'refund' || kind === 'partial-refund';
       const known = refund && await tx.oursBillingReview.findFirst({
-        where: { ...about, reference, kind: { in: [kind, ...(kind === 'partial-refund' ? ['refund'] : [])] } }, orderBy: { amount: 'desc' }, select: { amount: true },
+        where: { ...about, reference, kind: { in: ['refund', 'partial-refund'] } }, orderBy: { amount: 'desc' }, select: { amount: true },
       });
       const { count: created } = await tx.oursBillingReview.createMany({
         data: [{ ...about, kind, reference, reason, invoiceId, amount, currency, eventId }],

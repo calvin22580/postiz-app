@@ -319,17 +319,21 @@ describe('the email about a payment that didn’t go through', () => {
     expect(told[0]).toMatchObject({ mail: { subject: expect.stringMatching(/^Your (US)?\$29 payment for Standard/) } });
   });
 
-  it('isn’t sent when it has gone through by then', async () => {
-    const { told, autumn, repository, customers } = setup({ row: { status: 'active' } });
+  it.each(['it has gone through', 'they have cancelled', 'they have ended the plan'])('isn’t sent when %s by then, nor said in the app', async (since) => {
+    const { told, held, autumn, repository, customers } = setup({ row: { status: 'active' } });
     const save = repository.save.bind(repository);
     vi.spyOn(repository, 'save').mockImplementation(async (...args) => {
       const before = await save(...args);
-      autumn.invoices[0].status = 'paid';
-      autumn.sub.past_due = false;
+      if (since === 'they have cancelled') autumn.sub.canceled_at = now;
+      else if (since === 'they have ended the plan') held.row.refundAskedAt = at(now);
+      else {
+        autumn.invoices[0].status = 'paid';
+        autumn.sub.past_due = false;
+      }
       return before;
     });
     await customers.sync(org);
-    expect(told.filter((t) => (t as { mail?: unknown }).mail)).toEqual([]);
+    expect(told).toEqual([]);
   });
 
   it('says a later month may still be taken', async () => {

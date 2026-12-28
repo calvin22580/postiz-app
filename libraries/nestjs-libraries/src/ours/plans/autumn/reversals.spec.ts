@@ -138,7 +138,7 @@ describe('AutumnReversals', () => {
   it('tells the owner each time more money goes back, and never about a dispute', async () => {
     const { deliver, plans, notices } = setup();
     request.mockImplementation(async () => reply(billingCustomer({ canceled_at: now })));
-    plans.noteAutumnReversal.mockResolvedValueOnce(1000).mockResolvedValueOnce(500).mockResolvedValueOnce(2900).mockResolvedValueOnce(0).mockResolvedValueOnce(2900);
+    plans.noteAutumnReversal.mockResolvedValueOnce(1000).mockResolvedValueOnce(500).mockResolvedValueOnce(1400).mockResolvedValueOnce(0).mockResolvedValueOnce(2900);
     stripe.charges.retrieve.mockResolvedValueOnce(charge({ amount_refunded: 1000, refunded: false }))
       .mockResolvedValueOnce(charge({ amount_refunded: 1500, refunded: false }));
     await deliver('charge.refunded', charge());
@@ -146,13 +146,30 @@ describe('AutumnReversals', () => {
     // how much more, not the total so far
     await deliver('charge.refunded', charge());
     expect(notices.refunded).toHaveBeenLastCalledWith(org, { minor: 500, of: 2900, currency: 'GBP' });
+    // the rest of it
     await deliver('charge.refunded', charge());
-    expect(notices.refunded).toHaveBeenLastCalledWith(org, { minor: 2900, of: 2900, currency: 'GBP' });
+    expect(notices.refunded).toHaveBeenLastCalledWith(org, { minor: 1400, of: 2900, currency: 'GBP' });
     // sent again by Stripe, then a dispute
     await deliver('charge.refunded', charge());
     stripe.disputes.retrieve.mockResolvedValueOnce(lostDispute());
     await deliver('charge.dispute.closed', { object: 'dispute', id: 'dp_1', charge: 'ch_1' });
     expect(notices.refunded).toHaveBeenCalledTimes(3);
+  });
+
+  // OURS (2026-12-28)
+  it('notes two refunds of one payment in turn, so neither counts the other’s money', async () => {
+    const { deliver, plans } = setup();
+    stripe.charges.retrieve.mockResolvedValue(charge({ amount_refunded: 1000, refunded: false }));
+    let noting = 0;
+    let most = 0;
+    plans.noteAutumnReversal.mockImplementation(async () => {
+      most = Math.max(most, ++noting);
+      await new Promise((resolve) => setImmediate(resolve));
+      noting--;
+      return 0;
+    });
+    await Promise.all([deliver('charge.refunded', charge()), deliver('charge.refunded', charge())]);
+    expect([plans.noteAutumnReversal.mock.calls.length, most]).toEqual([2, 1]);
   });
 
   it('only records a partial refund, an inquiry (with advice to head it off) and a won dispute', async () => {
@@ -377,8 +394,14 @@ describe('PlanRepository.recordAutumnReversal', () => {
       reviews.updateMany.mockReset().mockResolvedValueOnce({ count: changed }).mockResolvedValue({ count: 0 });
       expect(await repository.recordAutumnReversal('autumn', { ...note, kind: 'partial-refund', reference: 'ch_1', reason: 'partial-refund', amount })).toMatchObject({ more });
       // a whole refund of the same payment counts too: then less now means one has failed
-      expect(reviews.findFirst.mock.lastCall?.[0].where).toMatchObject({ reference: 'ch_1', kind: { in: ['partial-refund', 'refund'] } });
+      expect(reviews.findFirst.mock.lastCall?.[0].where).toMatchObject({ reference: 'ch_1', kind: { in: ['refund', 'partial-refund'] } });
     });
+
+  it('says how much more a whole refund is than the part that had gone back', async () => {
+    const { repository, reviews } = setupRepository(1);
+    reviews.findFirst.mockResolvedValue({ amount: 1000 });
+    expect(await repository.recordAutumnReversal('autumn', { ...note, kind: 'refund', reference: 'ch_1', reason: 'full-refund' })).toMatchObject({ more: 1900 });
+  });
 
   it('opens a closed dispute entry again when the dispute is lost', async () => {
     const { repository, reviews } = setupRepository(0);

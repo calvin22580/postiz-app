@@ -31,7 +31,7 @@ export type PlanNotice = {
 type PlanNow = PlanMoment & { currency?: string | null };
 // OURS (2026-12-28): the payment that didn't go through, in minor units, and whether
 // cancelling ends the plan with nothing to pay (customers.ts, unpaidStart). settled: it
-// has gone through since. null: not known.
+// has gone through since, or they have cancelled, so there's nothing to tell. null: not known.
 export type FailedPayment = { minor: number | null; currency?: string; endsNow: boolean; settled?: boolean } | null;
 
 const pricedAt = (offer: Offer, plan: PlanNow) => priceOf(offer.minor, (plan.currency || 'gbp').toUpperCase());
@@ -129,8 +129,9 @@ export function planNotice(before: PlanMoment, plan: PlanNow, now = new Date(), 
     };
   }
   if (failedNow(before, plan)) {
+    if (failed?.settled) return null;
     // the email is about carrying on or cancelling: not for one already cancelled
-    const email = !plan.ending && !failed?.settled;
+    const email = !plan.ending;
     return {
       subject: 'Your payment didn’t go through',
       lines: [`Your last payment for ${name} didn’t go through, so new scheduling and channel connections are paused.`],
