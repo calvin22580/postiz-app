@@ -492,6 +492,62 @@ describe('choosing photos', () => {
       expect((screen.getByTestId('photo-posts-note') as HTMLTextAreaElement).value).toBe('Mrs Lee’s bathroom');
     });
 
+    it('asks them to stay while a photo they added since hasn’t been sent', async () => {
+      server.batches['b-9'] = batch({ id: 'b-9' });
+      const go = app();
+      await choose('a.jpg');
+      create();
+      mocks.search = 'batch=b-9';
+      go(PhotoPostsPage);
+      await screen.findByText('1 post is scheduled');
+      mocks.search = '';
+      go(PhotoPostsPage);
+      expect((await screen.findByTestId('photo-posts-sending')).textContent).toContain('You can use the rest of the app meanwhile');
+      mocks.search = 'batch=b-9';
+      go(PhotoPostsPage);
+      fireEvent.change(await screen.findByTestId('photo-posts-new-input'), { target: { files: files('b.jpg') } });
+      mocks.search = '';
+      go(PhotoPostsPage);
+      const text = (await screen.findByTestId('photo-posts-sending')).textContent;
+      expect(text).toContain('Stay on this page. 1 photo you added since hasn’t been sent yet.');
+      expect(text).not.toContain('rest of the app');
+      arrive(true);
+      await waitFor(() => expect(sent('/ours/photo-posts/')).toMatchObject([{ media: [{ id: 'm-1' }] }]));
+    });
+
+    it('doesn’t give a failed pile back over photos that are being sent', async () => {
+      server.post = (_, body) => ({ body: batch({ id: body.id, state: 'writing', posts: [] }) });
+      const go = app();
+      await choose('a.jpg');
+      arrive(true);
+      await waitFor(() => expect(tiles('ready')).toHaveLength(1));
+      create();
+      await waitFor(() => expect(mocks.replace).toHaveBeenCalled());
+      const { id } = sent('/ours/photo-posts/')[0];
+      server.batches[id] = batch({ id, state: 'failed', reason: 'We couldn’t write your posts.', posts: [] });
+      mocks.search = `batch=${id}`;
+      go(PhotoPostsPage);
+      await screen.findByTestId('photo-posts-again');
+      mocks.search = '';
+      go(PhotoPostsPage);
+      const others = mocks.fetch.getMockImplementation()!;
+      let last: () => void = () => undefined;
+      const slow = new Promise<void>((resolve) => (last = resolve));
+      mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+        if (url === '/media/upload-simple') await slow;
+        return others(url, init);
+      });
+      await choose('b.jpg');
+      create();
+      mocks.search = `batch=${id}`;
+      go(PhotoPostsPage);
+      await screen.findByText('We couldn’t write your posts.');
+      expect(screen.queryByTestId('photo-posts-again')).toBeNull();
+      last();
+      await waitFor(() => expect(sent('/ours/photo-posts/')).toHaveLength(2));
+      expect(sent('/ours/photo-posts/')[1].media).toMatchObject([{ id: 'm-2' }]);
+    });
+
     it('takes no more photos once they are on their way', async () => {
       app();
       await choose('a.jpg');

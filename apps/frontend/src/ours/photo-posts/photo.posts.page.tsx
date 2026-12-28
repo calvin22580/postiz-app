@@ -916,6 +916,7 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
   // sent before the owner went to another page, and came back
   const [away, setAway] = useState(!!sending);
   const [problem, setProblem] = useState<string | null>(null);
+  const pressedFor = useRef<string[]>([]);
   // chosen on the calendar
   useEffect(() => {
     const files = takePhotos();
@@ -930,6 +931,7 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
   const send = (said: Said) => {
     // the press is for these: more can be chosen under earlier posts meanwhile
     const pressed = photos.map((p) => p.key);
+    pressedFor.current = pressed;
     const outcome = async (): Promise<Sent> => {
       const all = await whenSent(pressed);
       const media = all.flatMap((p) => (p.media ? [p.media] : []));
@@ -1003,7 +1005,8 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
         )}
         <Batch
           id={batch}
-          picked={sent?.id === batch ? sent.photos : []}
+          // given back while others are being sent, they could push those out
+          picked={sent?.id === batch && !sending ? sent.photos : []}
           onAgain={() => {
             setTooMany(putBack(sent!.photos));
             // no longer a batch, only what was typed
@@ -1036,10 +1039,16 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
     );
   }
   if (away) {
+    // chosen since the press, and only on this page
+    const rest = photos.filter((p) => !pressedFor.current.includes(p.key)).length;
     return (
       <div className="flex flex-col items-center gap-[14px] py-[48px] text-center" data-testid="photo-posts-sending" role="status">
         <Heading focus>Sending your photos</Heading>
-        <p className="max-w-[420px] text-[16px] leading-[1.5]">You can use the rest of the app meanwhile. Keep this tab open.</p>
+        <p className="max-w-[420px] text-[16px] leading-[1.5]">
+          {rest
+            ? `Stay on this page. ${count(rest, 'photo you added since hasn’t', 'photos you added since haven’t')} been sent yet.`
+            : 'You can use the rest of the app meanwhile. Keep this tab open.'}
+        </p>
       </div>
     );
   }
