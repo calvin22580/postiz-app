@@ -22,11 +22,13 @@ export interface LearnedFact {
   trueUntil: string | null;
   // false when that last day is our estimate
   untilGiven: boolean;
-  // what another page says instead, when the two can't both be right. Without
-  // an address, it is what the owner said yes to before.
+  // what another page says instead, when the two can't both be right. With an
+  // id, it is what the owner said yes to before. With neither, it is in their
+  // business profile.
   otherValue: string | null;
   otherUrl: string | null;
   otherUntil: string | null;
+  otherId: string | null;
   status: FactStatus;
   // prices, offers, dates, credentials and pages that disagree are confirmed
   // one by one
@@ -69,6 +71,9 @@ export type BusinessLearning =
       on: true;
       reading: BusinessReading | null;
       facts: { suggested: LearnedFact[]; confirmed: LearnedFact[]; turnedDown: LearnedFact[] };
+      // what their business profile says and posts leave out, over an answer
+      // given here
+      leftOut: string[];
       samples: WritingSample[];
       maxSamples: number;
       maxFactLength: number;
@@ -104,7 +109,8 @@ export const useBusinessLearning = () => {
   );
 };
 
-// Sends a change and reloads what we know. Returns the error to show, if any.
+// Sends a change and reloads what we know. Returns the error to show, if any,
+// and which of their answers this one takes the place of.
 export const useLearningAction = () => {
   const fetch = useFetch();
   const { mutate } = useBusinessLearning();
@@ -116,6 +122,8 @@ export const useLearningAction = () => {
     // what is no longer here goes from the screen too, unless the owner typed
     // something: that stays, with the reason
     if (res.ok || (res.status === 404 && !typed)) await mutate();
-    return res.ok ? null : (await readError(res)) || 'We couldn’t save that. Please try again.';
+    if (!res.ok) return { problem: (await readError(res)) || 'We couldn’t save that. Please try again.', insteadOf: '' };
+    const { insteadOf = [] }: { insteadOf?: string[] } = await res.json().catch(() => ({}));
+    return { problem: null, insteadOf: insteadOf.length ? `, instead of “${insteadOf.join('” and “')}”` : '' };
   };
 };

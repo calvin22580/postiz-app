@@ -257,6 +257,8 @@ export class CaptionRepository {
   // the text the post is built from (an edit or rewrite in between makes the
   // claim fail rather than schedule the old wording), at the version the
   // owner saw (QA R11-003: any change since, in another tab, fails it too).
+  // That version stays until its calendar post is saved, so an approval that
+  // comes to nothing leaves the post as they saw it.
   async claimForApproval(orgId: string, id: string, integrationId: string, text: string, updatedAt: Date) {
     const { count } = await this._draft.model.oursCaptionDraft.updateMany({
       where: {
@@ -270,6 +272,7 @@ export class CaptionRepository {
         status: OursCaptionStatus.APPROVED,
         integrationId,
         approvedAt: new Date(),
+        updatedAt,
       },
     });
     return count === 1;
@@ -280,16 +283,19 @@ export class CaptionRepository {
   // it was the owner's photo. A photo chosen but not attached (photo
   // touch-ups switched off since) is let go of, so Results never counts the
   // post as one with the owner's photo.
+  // tx: in the step that saves the calendar post, and only while the draft is
+  // still being approved.
   setPostId(
     orgId: string,
     id: string,
     postId: string,
     graphicPath: string | null = null,
     imageMadeWithAi = false,
-    photoAttached = false
+    photoAttached = false,
+    tx?: Prisma.TransactionClient
   ) {
-    return this._draft.model.oursCaptionDraft.updateMany({
-      where: { organizationId: orgId, id },
+    return (tx ?? this._draft.model).oursCaptionDraft.updateMany({
+      where: { organizationId: orgId, id, ...(tx && { status: OursCaptionStatus.APPROVED, postId: null }) },
       data: { postId, graphicPath, imageMadeWithAi, ...(photoAttached ? {} : { photoId: null }) },
     });
   }
@@ -326,17 +332,26 @@ export class CaptionRepository {
 
   // Back to waiting, exactly as it was. QA R11-003: with the version the
   // owner saw (updatedAt, as read before the claim), so their retry isn't
-  // refused as a change. Nothing can change a claimed post in between: every
-  // other write needs it waiting or rejected.
-  releaseApproval(orgId: string, id: string, updatedAt: Date) {
-    return this._draft.model.oursCaptionDraft.updateMany({
-      where: { organizationId: orgId, id, status: OursCaptionStatus.APPROVED, postId: null },
-      data: {
-        status: OursCaptionStatus.PENDING_APPROVAL,
-        integrationId: null,
-        approvedAt: null,
-        updatedAt,
+  // refused as a change. Only a month's news gives a claimed post a new version
+  // meanwhile (month.repository.ts), and it keeps that one.
+  async releaseApproval(orgId: string, id: string, updatedAt: Date) {
+    const where: Prisma.OursCaptionDraftWhereInput = { organizationId: orgId, id, status: OursCaptionStatus.APPROVED, postId: null };
+    const data: Prisma.OursCaptionDraftUpdateManyMutationInput = { status: OursCaptionStatus.PENDING_APPROVAL, integrationId: null, approvedAt: null };
+    const kept = await this._draft.model.oursCaptionDraft.updateMany({ where: { ...where, updatedAt }, data: { ...data, updatedAt } });
+    if (kept.count) return kept;
+    return this._draft.model.oursCaptionDraft.updateMany({ where, data });
+  }
+
+  // Posts approved before then that have no calendar post.
+  cutOffApprovals(approvedBefore: Date, orgId?: string) {
+    return this._draft.model.oursCaptionDraft.findMany({
+      where: {
+        ...(orgId && { organizationId: orgId }),
+        status: OursCaptionStatus.APPROVED,
+        postId: null,
+        approvedAt: { lt: approvedBefore },
       },
+      select: { id: true, organizationId: true, integrationId: true, approvedAt: true, scheduledFor: true, text: true, updatedAt: true },
     });
   }
 

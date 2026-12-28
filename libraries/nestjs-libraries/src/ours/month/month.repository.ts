@@ -274,6 +274,7 @@ export class MonthRepository {
   // What came of a piece of news, while it is still the one being worked on:
   // its post, and why others are wrong. Those waiting for a yes (wrongIds) get
   // a new version, so a screen that hasn't shown the reason can't approve them.
+  // So do those being approved now, in case that comes to nothing.
   saveNews(
     orgId: string,
     monthId: string,
@@ -290,7 +291,11 @@ export class MonthRepository {
         return false;
       }
       await tx.oursCaptionDraft.updateMany({
-        where: { organizationId: orgId, id: { in: wrongIds }, status: OursCaptionStatus.PENDING_APPROVAL },
+        where: {
+          organizationId: orgId,
+          id: { in: wrongIds },
+          OR: [{ status: OursCaptionStatus.PENDING_APPROVAL }, { status: OursCaptionStatus.APPROVED, postId: null }],
+        },
         data: { updatedAt: new Date() },
       });
       await tx.oursCaptionDraft.createMany({

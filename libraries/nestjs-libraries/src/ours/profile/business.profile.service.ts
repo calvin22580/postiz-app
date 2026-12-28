@@ -12,6 +12,7 @@ import {
   StoredBusinessProfile,
 } from '@gitroom/nestjs-libraries/ours/profile/business.profile.repository';
 import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
+import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import {
   CrawledPage,
@@ -117,7 +118,8 @@ export class BusinessProfileService {
     private _businessProfileRepository: BusinessProfileRepository,
     private _aiUsageService: AiUsageService,
     private _websiteCrawler: WebsiteCrawler,
-    private _planService: PlanService
+    private _planService: PlanService,
+    private _businessFactService?: BusinessFactService
   ) {}
 
   async getProfile(orgId: string) {
@@ -456,6 +458,7 @@ export class BusinessProfileService {
     if (!saved) {
       throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
     }
+    await this._businessFactService?.typedInProfile(orgId, [offer]);
     return this.answer(orgId, saved);
   }
 
@@ -500,7 +503,8 @@ export class BusinessProfileService {
       throw new HttpException('There is no finished profile to edit yet.', 400);
     }
     const fields = this.asFields(current.fields);
-    fields[key] = this.ownerField(key, fields[key].claims, values);
+    const before = fields[key].claims;
+    fields[key] = this.ownerField(key, before, values);
 
     // only onto the version just read: anything saved in between stays
     const saved = await this._businessProfileRepository.saveFields(
@@ -511,6 +515,12 @@ export class BusinessProfileService {
     if (!saved) {
       throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
     }
+    const typed = fields[key].claims.filter((c) => !before.includes(c));
+    await this._businessFactService?.typedInProfile(
+      orgId,
+      typed.map((c) => c.value),
+      before.map((c) => c.value)
+    );
     return this.answer(orgId, saved);
   }
 

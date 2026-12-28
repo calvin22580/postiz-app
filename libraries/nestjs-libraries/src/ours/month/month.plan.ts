@@ -268,6 +268,9 @@ export interface MonthClash {
   off?: boolean;
   // and when it was going out then: moved since, the owner has dealt with it
   goesOut?: string;
+  // its words then, when they were already the owner's own from the calendar:
+  // only other words since are about this
+  words?: string;
   // the owner changed it while we were checking, without knowing this, so it
   // is still on the calendar
   kept?: boolean;

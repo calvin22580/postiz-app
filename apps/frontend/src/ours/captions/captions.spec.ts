@@ -15,6 +15,11 @@ const calendar = (over: Record<string, unknown> = {}) => ({
 });
 
 describe('approvedState', () => {
+  it('never says scheduled while there is no calendar post', () => {
+    expect(approvedState({ scheduledFor: planned, calendar: null, postId: null }).state).toBe('approved');
+    expect(approvedState({ scheduledFor: planned, calendar: null, postId: 'post-1' }).state).toBe('scheduled');
+  });
+
   it('falls back to the planned time when the calendar post is unknown', () => {
     expect(approvedState({ scheduledFor: planned, calendar: null })).toEqual({ state: 'scheduled', at: planned });
   });

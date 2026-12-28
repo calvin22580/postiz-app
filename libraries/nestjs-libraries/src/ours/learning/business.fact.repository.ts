@@ -25,6 +25,7 @@ const FACT_SELECT = {
   otherUntil: true,
   otherId: true,
   replacedById: true,
+  typedSince: true,
   status: true,
 } as const;
 
@@ -81,29 +82,49 @@ export class BusinessFactRepository {
   async suggest(orgId: string, facts: FoundFact[]) {
     const now = Date.now();
     const ended = { status: { in: ['confirmed', 'replaced'] }, trueUntil: { lt: today() }, matchKey: { in: facts.map((f) => f.matchKey) } };
-    await this._transaction.model.$transaction([
-      this._facts.model.oursBusinessFact.deleteMany({ where: { organizationId: orgId, OR: [{ status: 'suggested' }, ended] } }),
-      this._facts.model.oursBusinessFact.createMany({
+    await this._transaction.model.$transaction(async (tx) => {
+      const against = await tx.oursBusinessFact.findMany({
+        where: { organizationId: orgId, status: { in: ['confirmed', 'replaced', 'turned-down'] } },
+        select: FACT_SELECT,
+      });
+      // they can have changed or turned down what it is held against while the
+      // website was still being read
+      const nowSays = (id: string | null, seen: string[] = []): (typeof against)[number] | undefined => {
+        const fact = against.find((f) => f.id === id);
+        if (fact?.status !== 'replaced' || seen.includes(fact.id)) return fact?.status === 'confirmed' ? fact : undefined;
+        return nowSays(fact.replacedById, [...seen, fact.id]);
+      };
+      const upToDate = (f: FoundFact) => {
+        const other = f.otherId ? nowSays(f.otherId) : null;
+        return f.otherId ? { ...f, otherId: other?.id ?? null, otherValue: other?.value ?? null, otherUntil: other?.trueUntil ?? null } : f;
+      };
+      await tx.oursBusinessFact.deleteMany({ where: { organizationId: orgId, OR: [{ status: 'suggested' }, ended] } });
+      await tx.oursBusinessFact.createMany({
         // a moment apart, so that they are shown in the order they came in
-        data: facts.map((f, i) => ({ organizationId: orgId, status: 'suggested', ...f, createdAt: new Date(now + i) })),
+        data: facts.map((f, i) => ({ organizationId: orgId, status: 'suggested', ...upToDate(f), createdAt: new Date(now + i) })),
         skipDuplicates: true,
-      }),
-    ]);
+      });
+    });
   }
 
   // Only facts still waiting for an answer, or turned down before. One that
-  // goes against what they said yes to earlier takes its place.
-  confirm(orgId: string, ids: string[]) {
+  // goes against what they said yes to earlier takes its place, and that of
+  // `replaces`.
+  confirm(orgId: string, ids: string[], replaces: string[] = []) {
     return this._transaction.model.$transaction(async (tx) => {
-      const against = await tx.oursBusinessFact.findMany({
-        where: { organizationId: orgId, id: { in: ids }, otherId: { not: null } },
+      // not one that something else took the place of a moment ago
+      const facts = await tx.oursBusinessFact.findMany({
+        where: { organizationId: orgId, id: { in: ids }, status: { in: ['suggested', 'confirmed', 'turned-down'] } },
         select: FACT_SELECT,
       });
       await tx.oursBusinessFact.updateMany({
         where: { organizationId: orgId, id: { in: ids }, status: { in: ['suggested', 'turned-down'] } },
-        data: { status: 'confirmed', otherId: null, decidedAt: new Date() },
+        data: { status: 'confirmed', otherId: null, typedSince: [], decidedAt: new Date() },
       });
-      for (const fact of against) await this.replace(tx, orgId, [fact.otherId!], fact);
+      for (const fact of facts) {
+        const old = [...(fact.otherId ? [fact.otherId] : []), ...replaces];
+        if (old.length) await this.replace(tx, orgId, old, fact);
+      }
     });
   }
 
@@ -124,11 +145,12 @@ export class BusinessFactRepository {
   }
 
   // Nothing goes against it any more: a new price is then a plain question.
-  async turnDown(orgId: string, id: string) {
+  // keepsOther: what it was held against is right, and stays in use.
+  async turnDown(orgId: string, id: string, keepsOther = false) {
     const [turnedDown] = await this._transaction.model.$transaction([
       this._facts.model.oursBusinessFact.updateMany({
         where: { organizationId: orgId, id, status: { in: ['suggested', 'confirmed'] } },
-        data: { status: 'turned-down', decidedAt: new Date() },
+        data: { status: 'turned-down', typedSince: [], decidedAt: new Date(), ...(keepsOther ? { otherValue: null, otherUntil: null } : {}) },
       }),
       this._facts.model.oursBusinessFact.updateMany({
         where: { organizationId: orgId, otherId: id },
@@ -139,10 +161,10 @@ export class BusinessFactRepository {
   }
 
   // The owner's own words, in use at once. Words that were here before, in
-  // any state, get their old id back. `replaces` is the fact they changed.
-  async saveOwnerFact(orgId: string, fact: OwnerFact, replaces?: string) {
+  // any state, get their old id back. `changed` is the fact they changed, and
+  // any other that these words go against.
+  async saveOwnerFact(orgId: string, fact: OwnerFact, changed: string[] = []) {
     const matchKey = factKey(fact.value);
-    const changed = replaces ? [replaces] : [];
     return this._transaction.model.$transaction(async (tx) => {
       const before = await tx.oursBusinessFact.findMany({
         where: { organizationId: orgId, OR: [{ id: { in: changed } }, { matchKey }] },
@@ -154,6 +176,7 @@ export class BusinessFactRepository {
         sourceUrl: fact.sourceUrl,
         trueUntil: fact.trueUntil,
         untilGiven: fact.untilGiven,
+        typedSince: [] as string[],
         status: 'confirmed',
         decidedAt: new Date(),
       };
@@ -168,6 +191,34 @@ export class BusinessFactRepository {
     });
   }
 
+  // A price they typed in their profile takes the place of what they said yes
+  // to before. What still waits and was held against that is held against the
+  // profile now.
+  async makeWay(orgId: string, ids: string[], line: string) {
+    await this._transaction.model.$transaction([
+      this._facts.model.oursBusinessFact.updateMany({
+        where: { organizationId: orgId, id: { in: ids } },
+        data: { status: 'replaced', replacedById: null, typedSince: [], decidedAt: new Date() },
+      }),
+      this._facts.model.oursBusinessFact.updateMany({
+        where: { organizationId: orgId, otherId: { in: ids }, status: 'suggested' },
+        data: { otherId: null, otherValue: line, otherUntil: null },
+      }),
+      this._facts.model.oursBusinessFact.updateMany({
+        where: { organizationId: orgId, otherId: { in: ids } },
+        data: { otherId: null, otherValue: null, otherUntil: null },
+      }),
+    ]);
+  }
+
+  // These answers no longer count against a line of the profile.
+  async typedSince(orgId: string, ids: string[], line: string) {
+    await this._facts.model.oursBusinessFact.updateMany({
+      where: { organizationId: orgId, id: { in: ids } },
+      data: { typedSince: { push: factKey(line) } },
+    });
+  }
+
   // What went against the old one goes against the new one now.
   private async replace(
     tx: Prisma.TransactionClient,
@@ -178,7 +229,7 @@ export class BusinessFactRepository {
     const old = ids.filter((id) => id !== by.id);
     await tx.oursBusinessFact.updateMany({
       where: { organizationId: orgId, id: { in: old } },
-      data: { status: 'replaced', replacedById: by.id, decidedAt: new Date() },
+      data: { status: 'replaced', replacedById: by.id, typedSince: [], decidedAt: new Date() },
     });
     await tx.oursBusinessFact.updateMany({
       where: { organizationId: orgId, otherId: { in: [...old, by.id] }, id: { not: by.id } },

@@ -20,6 +20,7 @@ import {
   captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
+  LEARNED_FIELD,
   longDate,
   nextWeekStart,
   platformForProvider,
@@ -204,11 +205,11 @@ const isAbout = (clash: MonthClash, told: StoredMonth, month: StoredMonth, post:
 // Whether news still makes a post wrong. The owner deals with a waiting one by
 // changing or approving it, with one we took off the calendar by putting it
 // back, and with one we couldn't take off by changing it there.
-const isStillWrong = ({ off, goesOut, gone }: MonthClash, { at, checkedAt }: MonthNews, post: ShownPost) => {
+const isStillWrong = ({ off, goesOut, words, gone }: MonthClash, { at, checkedAt }: MonthNews, post: ShownPost) => {
   if (gone) return false;
   if (post.status !== 'APPROVED') return !post.editedAt || post.editedAt < new Date(checkedAt || at);
   if (post.calendar?.state === 'DRAFT' && !post.calendar.deleted) return off !== undefined;
-  return off === false && stillToCome(post) && !post.calendar?.edited && (!goesOut || goesOut === goesOutAt(post).toISOString());
+  return off === false && stillToCome(post) && wordsOf(post) === (words ?? post.text) && (!goesOut || goesOut === goesOutAt(post).toISOString());
 };
 // or the owner changed it without knowing, so they are asked to look again
 const needsLook = (clash: MonthClash, news: MonthNews, post: ShownPost) =>
@@ -295,6 +296,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     } catch (e) {
       this._logger.error(`Could not finish the months a restart cut off: ${(e as Error)?.message}`);
     }
+    await this._captionService.finishCutOff();
     this._sweeping = false;
     // on its own: a slow email never keeps the next sweep from what was cut off
     if (this._telling) return;
@@ -421,11 +423,31 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // The profile's facts, and the learned ones the owner said yes to that hold
-  // for the whole month, or for what is left of it (business learning).
-  private async factsFor(orgId: string, fields: ProfileFields, monthStart: string): Promise<CaptionFact[]> {
+  // for the whole month, or for what is left of it (business learning). One
+  // that ends before that comes with its last day, so no later post uses it. One
+  // thing has one price: a line of the profile that such a one goes against when
+  // the month starts isn't used in any of it.
+  private async factsFor(orgId: string, fields: ProfileFields, monthStart: string): Promise<MonthFact[]> {
     const facts = factsFromProfile(fields);
     const from = [monthStart, today()].sort().pop();
-    return (await this._businessFactService?.forPosts(orgId, facts, dateOfDay(monthStart, MONTH_DAYS - 1), from)) ?? facts;
+    const lastDay = dateOfDay(monthStart, MONTH_DAYS - 1);
+    const whole = (await this._businessFactService?.forPosts(orgId, facts, lastDay, from)) ?? facts;
+    const now = (await this._businessFactService?.forPosts(orgId, facts, from, from)) ?? facts;
+    return [...whole.filter((f) => !facts.includes(f) || now.includes(f)), ...(await this.endingFacts(orgId, whole, now, lastDay))];
+  }
+
+  // Never one whose last day is only our estimate: a post would state it.
+  private async endingFacts(orgId: string, whole: MonthFact[], now: MonthFact[], lastDay: string): Promise<MonthFact[]> {
+    try {
+      const ending = ((await this._businessFactService?.overview(orgId))?.confirmed || []).filter((f) => f.untilGiven && f.trueUntil && f.trueUntil < lastDay);
+      return now.flatMap((fact) => {
+        const until = ending.find((f) => fact.id === `${LEARNED_FIELD}.${f.id.slice(0, 8)}`)?.trueUntil;
+        return until && !whole.some((f) => f.id === fact.id) ? [{ ...fact, trueUntil: until }] : [];
+      });
+    } catch (e) {
+      this._logger.error(`Could not read facts that end during the month for org=${orgId}: ${(e as Error)?.message}`);
+      return [];
+    }
   }
 
   // The month screen: the latest month (or another whose posts are still going
@@ -480,10 +502,6 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     if (!profile || profile.status !== 'READY') {
       throw new HttpException('Set up your business profile first, so we know what to write about.', 400);
     }
-    const facts = factsFromProfile(profile.fields);
-    if (!hasEnoughToWrite(facts)) {
-      throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
-    }
     await this._planService.assertCanWriteMonth(orgId);
     const inTrial = firstWeekOnly(await this._planService.current(orgId));
     if (inTrial && !isMonthInTrial()) {
@@ -505,6 +523,10 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     if (from.format('YYYY-MM-DD') > dayjs().tz(tz).format('YYYY-MM-DD')) {
       throw new HttpException(`Your next month can be written from ${from.format('DD/MM/YYYY')}.`, 400);
     }
+    const facts = await this.factsFor(orgId, profile.fields as ProfileFields, start);
+    if (!hasEnoughToWrite(facts as CaptionFact[])) {
+      throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
+    }
     if (goesUsed(months)) {
       throw new HttpException('We’ve tried this month a few times and it isn’t working. Please get in touch and we’ll sort it out.', 400);
     }
@@ -519,7 +541,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       return this.getMonth(orgId);
     }
     // background: the request returns now, the screen polls for progress
-    this.runWriting(orgId, month, await this.factsFor(orgId, profile.fields as ProfileFields, start), toneFromProfile(profile.fields), platforms, months)
+    this.runWriting(orgId, month, facts, toneFromProfile(profile.fields), platforms, months)
       .then(() => this.checkClosures(orgId))
       .catch((e) => this._logger.error(`Month writing crashed for org=${orgId}: ${e?.message}`));
     return this.getMonth(orgId);
@@ -582,7 +604,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         doubts: output.doubts as unknown as Prisma.InputJsonValue,
         // posts, not problems: one can have several, and a picture that only
         // lost its words is still there
-        droppedCount: new Set(output.dropped.map((d) => d.key).filter((key) => key !== 'month' && !key.endsWith(`:${PICTURE_KEY}`))).size,
+        droppedCount: new Set(output.dropped.flatMap((d) => d.posts ?? d.key).filter((key) => key !== 'month' && !key.endsWith(`:${PICTURE_KEY}`))).size,
         drafts,
       });
       if (!saved) {
@@ -792,13 +814,17 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     // Why each post is wrong is saved by now, so if this breaks off half-way
     // the screen says which are still going out.
-    const clashes = await this.takeOff(orgId, months, found.clashes);
+    const clashes = await this.takeOff(orgId, months, found.clashes, startedAt, (clashes) => newsWith({ ...found, clashes }));
     this._logger.log(`News for org=${orgId}: ${clashes.length} posts it makes wrong, ${clashes.filter((c) => c.off).length} taken off the calendar`);
     await finish({ ...found, clashes });
   }
 
   private posts(orgId: string, month: StoredMonth) {
-    return this._captionService.show(orgId, { ...month, weekStart: month.monthStart, preferences: null });
+    return this._captionService.show(
+      orgId,
+      { ...month, weekStart: month.monthStart, preferences: null },
+      dateOfDay(month.monthStart, MONTH_DAYS - 1)
+    );
   }
 
   // Ideas are numbered from i01 in every month, so a later month's posts are
@@ -851,28 +877,35 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       if (is.post.status !== 'APPROVED') return [{ ...is, clash }];
       const goesOut = goesOutAt(is.post).toISOString();
       const kept = wordsOf(is.post) !== wordsOf(was.post) || goesOut !== goesOutAt(was.post).toISOString();
-      return [{ ...is, clash: kept ? { ...clash, kept } : { ...clash, off: false, goesOut } }];
+      const words = is.post.calendar?.edited ? { words: wordsOf(is.post) } : {};
+      return [{ ...is, clash: kept ? { ...clash, kept } : { ...clash, off: false, goesOut, ...words } }];
     });
   }
 
   // An approved post the news makes wrong comes off the calendar until the
   // owner has looked at it: they may not open this page before it is due. That
-  // goes for one approved while we were working it out too.
-  private async takeOff(orgId: string, months: StoredMonth[], clashes: MonthClash[]) {
+  // goes for one approved while we were working it out too, but not for one
+  // they have moved since. Each is noted as it comes off (newsWith): cut off
+  // here, we never take off again what they have put back.
+  private async takeOff(orgId: string, months: StoredMonth[], clashes: MonthClash[], startedAt: Date, newsWith: (clashes: MonthClash[]) => Prisma.InputJsonValue) {
     if (!clashes.length) return clashes;
+    const looked = [...clashes];
     try {
       const now = await this.postsIn(orgId, months);
-      const looked: MonthClash[] = [];
-      for (const clash of clashes) {
+      for (const [n, clash] of clashes.entries()) {
         const post = now.find((p) => isAbout(clash, months[0], p.month, p.post))?.post;
-        const going = !clash.gone && !clash.kept && post?.status === 'APPROVED' && stillToCome(post);
-        looked.push(going ? { ...clash, off: await this._captionService.takeOffCalendar(orgId, post.id) } : clash);
+        if (clash.gone || clash.kept || clash.off || post?.status !== 'APPROVED' || !stillToCome(post)) continue;
+        if (clash.goesOut && clash.goesOut !== goesOutAt(post).toISOString()) {
+          looked[n] = { ...clash, kept: true };
+          continue;
+        }
+        looked[n] = { ...clash, off: await this._captionService.takeOffCalendar(orgId, post.id) };
+        await this._monthRepository.saveNews(orgId, months[0].id, startedAt, { news: newsWith(looked), drafts: [], wrongIds: [] });
       }
-      return looked;
     } catch (e) {
       this._logger.error(`Could not take posts off the calendar for org=${orgId}: ${(e as Error)?.stack}`);
-      return clashes;
     }
+    return looked;
   }
 
   // The finished video of one of the month's posts, made when it is asked for.
@@ -911,7 +944,10 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       const last = news[news.length - 1];
       if (last?.clashes.some((c) => c.off === false)) {
         const later = months.filter((m) => m.status === OursMonthStatus.READY && m.monthStart > waiting.monthStart);
-        last.clashes = await this.takeOff(orgId, [waiting, ...later], last.clashes);
+        last.clashes = await this.takeOff(
+          orgId, [waiting, ...later], last.clashes, waiting.newsStartedAt!,
+          (clashes) => [...news.slice(0, -1), { ...last, clashes }] as unknown as Prisma.InputJsonValue
+        );
       }
       await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue);
     }

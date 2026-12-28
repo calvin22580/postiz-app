@@ -168,6 +168,50 @@ test('reads a whole website, then the owner says what is right', async ({ page }
   }
 });
 
+test('of two prices for one thing, the last one they gave us is used', async ({ page }) => {
+  await signUp(page);
+  const headers = { auth: (await page.context().cookies()).find((c) => c.name === 'auth')!.value };
+  const profile = `${BACKEND}/ours/business-profile`;
+  test.skip(!(await (await page.request.get(`${BACKEND}/ours/learning`, { headers })).json()).on, 'OURS_BUSINESS_LEARNING is off');
+  const context = async () => (await (await page.request.get(profile, { headers })).json()).context;
+  const manual = { businessName: 'Curl Corner', service: 'Cut and blow dry £25', context: await context() };
+  expect((await page.request.post(`${profile}/manual`, { headers, data: manual })).ok()).toBe(true);
+
+  // the address of one page is read as one page, and they are told
+  await page.goto('/learned');
+  const address = page.getByTestId('learning-start').getByLabel('Your website address');
+  await address.fill('https://directory.example/biz/curl-corner');
+  await expect(page.getByTestId('learning-one-page')).toContainText('give us its front page');
+  await address.fill('https://curl-corner.example/en-gb/');
+  await expect(page.getByTestId('learning-one-page')).toHaveCount(0);
+
+  // over the one in their profile
+  const add = page.getByTestId('learning-add');
+  const tell = async (words: string) => {
+    await add.getByLabel('What it’s about').selectOption('price');
+    await add.getByLabel('Something about your business').fill(words);
+    await add.getByRole('button', { name: 'Add' }).click();
+  };
+  const leftOut = page.getByTestId('learning-left-out');
+  await expect(leftOut).toHaveCount(0);
+  await tell('Our cut and blow dry costs £30');
+  await expect(leftOut).toContainText('Cut and blow dry £25');
+
+  // over the one they gave us here before
+  await tell('A cut and blow dry is £32');
+  await expect(page.getByText('instead of “Our cut and blow dry costs £30”')).toBeVisible();
+  const confirmed = page.getByTestId('learning-confirmed');
+  await expect(confirmed).toContainText('We can use 1 fact in your posts');
+
+  // and the profile again, once they put it right there
+  const changed = { values: ['Cut and blow dry £35'], context: await context() };
+  expect((await page.request.put(`${profile}/fields/services`, { headers, data: changed })).ok()).toBe(true);
+  await page.reload();
+  await expect(add).toBeVisible();
+  await expect(confirmed).toHaveCount(0);
+  await expect(leftOut).toHaveCount(0);
+});
+
 test('a post the owner pasted is kept until they take it away', async ({ page }) => {
   await signUp(page);
   const auth = (await page.context().cookies()).find((c) => c.name === 'auth')!.value;
