@@ -422,7 +422,9 @@ The person who gets the email, that day if they can:
 2. Opens the invoice in the entry in Stripe (the entry holds the organisation id; with no
    invoice in it, look at the customer's newest one). It should be void. If it is still open, void
    it. If it is paid, refund it in full first, as above.
-3. Ends the plan there: **Immediately**, **No refund**. Until then the customer can't choose a plan again.
+3. Takes back a move to another plan if one is still booked (the app does this too, but may not have
+   managed it yet), as in "Ending access by hand". Then ends the plan there: **Immediately**,
+   **No refund**. Until then the customer can't choose a plan again.
 4. Closes the `cancelled-unpaid` entry, and the `refund-asked` and `refund` ones if there
    are any. Left open, a `refund` one would stop them changing a plan they buy later.
 
