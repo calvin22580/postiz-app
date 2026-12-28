@@ -47,14 +47,14 @@ export class BusinessLearningController {
 
   @Post('/facts')
   async addFact(@GetOrgFromRequest() org: Organization, @Body() body: AddFactDto) {
-    const added = await this._businessFactService.add(org.id, body.category, body.value, body.trueUntil);
+    const added = await this._businessFactService.add(org.id, body.category, body.value, body.trueUntil, body.trueFrom, body.everyWeek);
     await this._monthService.checkClosures(org.id);
     return added;
   }
 
   @Put('/facts/:id')
   async changeFact(@GetOrgFromRequest() org: Organization, @Param('id') id: string, @Body() body: ChangeFactDto) {
-    const changed = await this._businessFactService.change(org.id, id, body.value, body.trueUntil, body.wholePrice);
+    const changed = await this._businessFactService.change(org.id, id, body.value, body.trueUntil, body.wholePrice, body.trueFrom, body.everyWeek);
     await this._monthService.checkClosures(org.id);
     return changed;
   }
