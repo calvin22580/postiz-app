@@ -23,8 +23,13 @@ export const deletionBlockedMessage = (reason: Block) => HELP[reason] || HELP.un
 const REFUSALS: Block[] = ['subscription', 'pending', 'owner'];
 
 export type DeleteAccountInfo =
-  | { hasSubscription: boolean; hasAdditionalMembers: boolean }
+  | { hasSubscription: boolean; hasAdditionalMembers: boolean; closesBusiness?: boolean }
   | { deletionBlocked: Block };
+
+// OURS (2026-12-28): someone whose businesses all go on, such as a team member, loses
+// only their login.
+// Upstream's words said the business's posts and channels go too.
+export const onlyLoginGoes = (info?: DeleteAccountInfo) => !!info && 'closesBusiness' in info && info.closesBusiness === false;
 
 // A failed refresh must replace any earlier "safe to delete" result in SWR.
 export const readDeletionInfo = async (request: Response | Promise<Response>): Promise<DeleteAccountInfo> => {
@@ -43,7 +48,10 @@ export const readDeletionInfo = async (request: Response | Promise<Response>): P
       typeof info.hasSubscription === 'boolean' &&
       typeof info.hasAdditionalMembers === 'boolean'
     ) {
-      return { hasSubscription: info.hasSubscription, hasAdditionalMembers: info.hasAdditionalMembers };
+      return {
+        hasSubscription: info.hasSubscription, hasAdditionalMembers: info.hasAdditionalMembers,
+        ...(info.closesBusiness === false && { closesBusiness: false }),
+      };
     }
   } catch {
     // Network errors and unreadable replies need the same safe way out.
