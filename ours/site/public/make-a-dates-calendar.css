@@ -1,1 +1,104 @@
 /* OURS (2026-12-28): Make your own UK dates calendar, on /guides/make-a-dates-calendar/. */
+/* the choices, and what comes out of them */
+.checker.picker{grid-template-columns:minmax(0,1fr)}
+.checker .hint{display:block;margin-top:8px;font-size:15px;line-height:1.5}
+.kinds-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 24px}
+.kinds-list small{margin-left:4px;font-size:14px}
+:is(.checker,.list,.past) input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(--k-ink)}
+.both{display:flex;gap:20px;margin-top:8px!important}
+.checker .both button{min-height:44px;text-decoration:underline;text-underline-offset:4px}
+.result{padding-top:22px;border-top:1px solid var(--k-ink)}
+.split .checker .result #picked{font-size:22px;font-weight:600;letter-spacing:-.02em}
+.split .checker .ctas{margin:16px 0 20px}
+.butter .checker .btn:disabled{background:var(--k-ink)}
+
+/* the dates, month by month */
+.list{display:grid;gap:44px}
+.in-month h3{font-size:34px;line-height:1.1;letter-spacing:-.034em}
+.in-month h3 span{font-size:18px;font-weight:500;letter-spacing:0;color:var(--muted)}
+.in-month ul{margin-top:14px;border-bottom:1px solid var(--line)}
+.in-month li{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:2px 28px;align-items:center;border-top:1px solid var(--line)}
+.in-month label{display:grid;grid-template-columns:20px 200px minmax(0,1fr);gap:2px 16px;align-items:center;min-height:52px;padding:8px 0;cursor:pointer}
+/* Without its tick, a date starts at the edge. */
+.in-month label:has([hidden]){grid-template-columns:200px minmax(0,1fr);cursor:auto}
+.in-month .day{font-weight:500}
+.in-month b{font-size:18px;font-weight:600;line-height:1.3;letter-spacing:-.014em}
+.in-month li.off b{font-weight:400;color:var(--muted);text-decoration:line-through}
+.more-on{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:8px 0;font-size:15px}
+.more-on>:last-child{margin-left:auto;color:var(--muted);text-align:right;overflow-wrap:anywhere}
+.more-on a{padding:8px 0}
+.where.quiet{background:none;box-shadow:inset 0 0 0 1px var(--rule)}
+.past{margin-bottom:28px}
+.past label{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:600;cursor:pointer}
+.empty{padding:32px;border-radius:20px;background:var(--tint);font-size:18px}
+.paper-head,#year-page{display:none}
+
+/* subscribing */
+.checker.feed{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:18px 24px;margin-bottom:clamp(36px,4vw,56px);padding:clamp(20px,2.4vw,34px);border-radius:20px;background:#fff;box-shadow:var(--card)}
+.feed select{width:100%;min-height:50px;text-overflow:ellipsis}
+.feed .ctas{margin:0}
+.feed>:nth-child(n+3){grid-column:1/-1}
+.feed [role=status]:empty{display:none}
+.all-feeds{margin-top:28px;border-block:1px solid var(--line)}
+.all-feeds li{display:grid;grid-template-columns:minmax(0,.7fr) minmax(0,1.6fr);gap:0 24px;padding:10px 0;border-top:1px solid var(--line);font-size:16px;overflow-wrap:anywhere}
+.all-feeds b{font-weight:600}
+
+/* the list for other websites */
+.embed{display:grid;grid-template-columns:minmax(0,1fr);gap:22px}
+.embed .checker{display:block}
+.split .embed p{margin:0;color:var(--k-ink)}
+.embed iframe{width:100%;padding:14px;border:1px solid var(--edge);border-radius:14px;background:#fff}
+.embed label{display:block;margin-bottom:8px;font-weight:600}
+.embed textarea{display:block;width:100%;padding:14px;border:1px solid var(--k-ink);border-radius:10px;background:#fff;color:var(--k-ink);font:14px/1.5 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.split .embed .fine{color:var(--muted)}
+
+@media (max-width:920px){
+  .in-month li{grid-template-columns:minmax(0,1fr);padding-bottom:8px}
+  .in-month label{min-height:0;padding:12px 0 0}
+  .more-on{padding:0 0 0 36px}
+  li:has(label>[hidden]) .more-on{padding-left:0}
+  .more-on>:last-child{margin-left:0;text-align:left}
+}
+@media (max-width:640px){
+  .in-month label{grid-template-columns:20px minmax(0,1fr)}
+  .in-month label b{grid-column:2}
+  .in-month label:has([hidden]){grid-template-columns:minmax(0,1fr)}
+  .in-month label:has([hidden]) b{grid-column:1}
+  .checker.feed,.all-feeds li{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:520px){.kinds-list{grid-template-columns:minmax(0,1fr)}}
+
+/* On paper: the dates alone, as a list, or on one sheet across. */
+@page{margin:14mm}
+@page across{size:A4 landscape;margin:10mm}
+@media print{
+  main>:not(#dates),.skip,#dates .section-head,.past,#dates input,li.off,.in-month.off{display:none!important}
+  #dates,#dates .wrap{padding:0;max-width:none}
+  .paper-head{display:block;margin-bottom:5mm}
+  #paper-title{font-size:20pt;font-weight:700;letter-spacing:-.03em}
+  #paper-kinds:empty{display:none}
+  .list{display:block}
+  .in-month{margin-bottom:6mm}
+  .in-month h3{font-size:14pt;break-after:avoid}
+  .in-month ul{margin-top:2mm}
+  .in-month li{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);gap:0 5mm;padding:0;break-inside:avoid}
+  .in-month label,.in-month label:has([hidden]){grid-template-columns:41mm minmax(0,1fr);gap:0 3mm;min-height:0;padding:1.2mm 0;font-size:9.5pt}
+  .in-month label b,.in-month label:has([hidden]) b{grid-column:auto;font-size:10.5pt}
+  .more-on{padding:1mm 0!important;font-size:8pt}
+  .more-on>:last-child{margin-left:auto;text-align:right}
+  .more-on a{padding:0;text-decoration:none}
+  .where{font-size:8pt}
+  #dates .fine{margin-top:4mm;font-size:8pt}
+  body.one-page{page:across}
+  .one-page .list{display:none}
+  .one-page .paper-head{margin-bottom:3mm}
+  .one-page #paper-title{font-size:16pt}
+  .one-page #paper-kinds{font-size:9pt}
+  .one-page #year-page{display:block;columns:4;column-gap:6mm;font-size:11pt;line-height:1.4}
+  .one-page #year-page.medium-print{font-size:9pt;line-height:1.35}
+  .one-page #year-page.small-print{font-size:7.5pt;line-height:1.28}
+  #year-page h3{margin:2.5mm 0 .8mm;font-size:1.25em;break-after:avoid}
+  #year-page h3:first-child{margin-top:0}
+  #year-page p{padding-left:5.4em;text-indent:-5.4em;break-inside:avoid;text-wrap:wrap}
+  #year-page span{display:inline-block;width:5.4em;font-weight:600;text-indent:0;white-space:nowrap}
+}

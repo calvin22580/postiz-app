@@ -1,0 +1,127 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Kanosena//UK social media calendar 2027//EN
+REFRESH-INTERVAL;VALUE=DURATION:P1D
+X-PUBLISHED-TTL:P1D
+X-WR-CALNAME:Environment and nature (UK dates)
+BEGIN:VEVENT
+UID:uk-dates-2027-big-garden-birdwatch@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270129
+DTEND;VALUE=DATE:20270201
+SUMMARY:Big Garden Birdwatch
+DESCRIPTION:Date from https://www.rspb.org.uk/whats-happening/big-garden-bi
+ rdwatch
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-great-british-spring-clean@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270312
+DTEND;VALUE=DATE:20270329
+SUMMARY:Great British Spring Clean
+DESCRIPTION:Date from https://www.keepbritaintidy.org/our-work/eliminating-
+ litter/great-british-spring-clean
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-earth-hour@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270320
+DTEND;VALUE=DATE:20270321
+SUMMARY:Earth Hour
+DESCRIPTION:Date from https://www.wwf.org.uk/earth-hour
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-water-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270322
+DTEND;VALUE=DATE:20270323
+SUMMARY:World Water Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-earth-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270422
+DTEND;VALUE=DATE:20270423
+SUMMARY:Earth Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-bee-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270520
+DTEND;VALUE=DATE:20270521
+SUMMARY:World Bee Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-bicycle-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270603
+DTEND;VALUE=DATE:20270604
+SUMMARY:World Bicycle Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-environment-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270605
+DTEND;VALUE=DATE:20270606
+SUMMARY:World Environment Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-bike-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270607
+DTEND;VALUE=DATE:20270614
+SUMMARY:Bike Week
+DESCRIPTION:Date from https://www.cyclinguk.org/bikeweek
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-plastic-free-july@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270701
+DTEND;VALUE=DATE:20270801
+SUMMARY:Plastic Free July
+DESCRIPTION:Date from https://www.plasticfreejuly.org/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-cycle-to-work-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270701
+DTEND;VALUE=DATE:20270702
+SUMMARY:Cycle to Work Day
+DESCRIPTION:Date from https://www.cyclescheme.co.uk/cycletoworkday
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-organic-september@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270901
+DTEND;VALUE=DATE:20271001
+SUMMARY:Organic September
+DESCRIPTION:Date from https://www.soilassociation.org/support-us/take-actio
+ n/organic-september/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-cleanup-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270920
+DTEND;VALUE=DATE:20270921
+SUMMARY:World Cleanup Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR

@@ -1,0 +1,297 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Kanosena//UK social media calendar 2027//EN
+REFRESH-INTERVAL;VALUE=DURATION:P1D
+X-PUBLISHED-TTL:P1D
+X-WR-CALNAME:Health and wellbeing (UK dates)
+BEGIN:VEVENT
+UID:uk-dates-2027-dry-january@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270201
+SUMMARY:Dry January
+DESCRIPTION:Date from https://alcoholchange.org.uk/help-and-support/managin
+ g-your-drinking/dry-january
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-cervical-cancer-prevention-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270118
+DTEND;VALUE=DATE:20270125
+SUMMARY:Cervical Cancer Prevention Week
+DESCRIPTION:Date from https://eveappeal.org.uk/campaigns/cervical-cancer-pr
+ evention-week/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-childrens-mental-health-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270201
+DTEND;VALUE=DATE:20270208
+SUMMARY:Children’s Mental Health Week
+DESCRIPTION:Date from https://www.childrensmentalhealthweek.org.uk/about/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-cancer-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270204
+DTEND;VALUE=DATE:20270205
+SUMMARY:World Cancer Day
+DESCRIPTION:Date from https://www.worldcancerday.org/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-time-to-talk-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270225
+DTEND;VALUE=DATE:20270226
+SUMMARY:Time to Talk Day
+DESCRIPTION:Date from https://www.mind.org.uk/get-involved/time-to-talk-day
+ /
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-no-smoking-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270310
+DTEND;VALUE=DATE:20270311
+SUMMARY:No Smoking Day
+DESCRIPTION:Date from https://ash.wales/campaign/no-smoking-day/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-day-of-happiness@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270320
+DTEND;VALUE=DATE:20270321
+SUMMARY:International Day of Happiness
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-down-syndrome-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270321
+DTEND;VALUE=DATE:20270322
+SUMMARY:World Down Syndrome Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-stress-awareness-month@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270401
+DTEND;VALUE=DATE:20270501
+SUMMARY:Stress Awareness Month
+DESCRIPTION:Date from https://www.stress.org.uk/stress-awareness-month-2026
+ /
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-autism-awareness-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270402
+DTEND;VALUE=DATE:20270403
+SUMMARY:World Autism Awareness Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-health-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270407
+DTEND;VALUE=DATE:20270408
+SUMMARY:World Health Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-day-for-safety-and-health-at-work@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270428
+DTEND;VALUE=DATE:20270429
+SUMMARY:World Day for Safety and Health at Work
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-national-walking-month@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270501
+DTEND;VALUE=DATE:20270601
+SUMMARY:National Walking Month
+DESCRIPTION:Date from https://www.livingstreets.org.uk/get-involved/nationa
+ l-walking-month/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-deaf-awareness-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270503
+DTEND;VALUE=DATE:20270510
+SUMMARY:Deaf Awareness Week
+DESCRIPTION:Date from https://ukcod.org/deaf-awareness-week-2027/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-mental-health-awareness-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270510
+DTEND;VALUE=DATE:20270517
+SUMMARY:Mental Health Awareness Week
+DESCRIPTION:Date from https://www.mentalhealth.org.uk/our-work/public-engag
+ ement/mental-health-awareness-week
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-sun-awareness-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270510
+DTEND;VALUE=DATE:20270511
+SUMMARY:Sun Awareness Week (starts)
+DESCRIPTION:The organiser has only given the first day. Date from https://w
+ ww.skinhealthinfo.org.uk/sun-awareness/sun-awareness-week/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-bicycle-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270603
+DTEND;VALUE=DATE:20270604
+SUMMARY:World Bicycle Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-carers-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270607
+DTEND;VALUE=DATE:20270614
+SUMMARY:Carers Week
+DESCRIPTION:Date from https://www.carersweek.org/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-bike-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270607
+DTEND;VALUE=DATE:20270614
+SUMMARY:Bike Week
+DESCRIPTION:Date from https://www.cyclinguk.org/bikeweek
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-blood-donor-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270614
+DTEND;VALUE=DATE:20270615
+SUMMARY:World Blood Donor Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-day-of-yoga@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270621
+DTEND;VALUE=DATE:20270622
+SUMMARY:International Day of Yoga
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-cycle-to-work-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270701
+DTEND;VALUE=DATE:20270702
+SUMMARY:Cycle to Work Day
+DESCRIPTION:Date from https://www.cyclescheme.co.uk/cycletoworkday
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-suicide-prevention-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270910
+DTEND;VALUE=DATE:20270911
+SUMMARY:World Suicide Prevention Day
+DESCRIPTION:Not a day for sales posts. Date from https://www.iasp.info/wspd
+ /
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-gas-safety-week@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270913
+DTEND;VALUE=DATE:20270920
+SUMMARY:Gas Safety Week
+DESCRIPTION:Date from https://www.gassaferegister.co.uk/gassafetyweek/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-breast-cancer-awareness-month@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271101
+SUMMARY:Breast Cancer Awareness Month
+DESCRIPTION:Date from https://breastcancernow.org/get-involved/breast-cance
+ r-awareness-month
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-mental-health-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271010
+DTEND;VALUE=DATE:20271011
+SUMMARY:World Mental Health Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-menopause-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271018
+DTEND;VALUE=DATE:20271019
+SUMMARY:World Menopause Day
+DESCRIPTION:Date from https://www.imsociety.org/education/world-menopause-d
+ ay-2026/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-movember@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271101
+DTEND;VALUE=DATE:20271201
+SUMMARY:Movember
+DESCRIPTION:Date from https://us.movember.com/faq
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-diabetes-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271114
+DTEND;VALUE=DATE:20271115
+SUMMARY:World Diabetes Day
+DESCRIPTION:Date from https://www.un.org/en/observances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-international-mens-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271119
+DTEND;VALUE=DATE:20271120
+SUMMARY:International Men’s Day
+DESCRIPTION:Date from https://ukmensday.org.uk/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-aids-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271201
+DTEND;VALUE=DATE:20271202
+SUMMARY:World AIDS Day
+DESCRIPTION:Not a day for sales posts. Date from https://www.un.org/en/obse
+ rvances/list-days-weeks
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR

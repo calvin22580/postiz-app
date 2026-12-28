@@ -1,0 +1,195 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Kanosena//UK social media calendar 2027//EN
+REFRESH-INTERVAL;VALUE=DURATION:P1D
+X-PUBLISHED-TTL:P1D
+X-WR-CALNAME:Seasonal and sport (UK dates)
+BEGIN:VEVENT
+UID:uk-dates-2027-new-years-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270102
+SUMMARY:New Year’s Day (Bank holiday)
+DESCRIPTION:Date from https://www.gov.uk/bank-holidays
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-burns-night@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270125
+DTEND;VALUE=DATE:20270126
+SUMMARY:Burns Night
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-mens-six-nations@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270205
+DTEND;VALUE=DATE:20270314
+SUMMARY:Men’s Six Nations
+DESCRIPTION:Date from https://www.irishrugby.ie/2026/03/09/guinness-mens-si
+ x-nations-fixtures-confirmed-for-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-pancake-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270209
+DTEND;VALUE=DATE:20270210
+SUMMARY:Pancake Day
+DESCRIPTION:How it’s set: 47 days before Easter Sunday
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-valentines-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270214
+DTEND;VALUE=DATE:20270215
+SUMMARY:Valentine’s Day
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-mothering-sunday@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270307
+DTEND;VALUE=DATE:20270308
+SUMMARY:Mothering Sunday
+DESCRIPTION:How it’s set: Three weeks before Easter Sunday
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-easter-sunday-and-the-clocks-go-forward@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270328
+DTEND;VALUE=DATE:20270329
+SUMMARY:Easter Sunday\, and the clocks go forward
+DESCRIPTION:Date from https://www.gov.uk/when-do-the-clocks-change
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-fathers-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270620
+DTEND;VALUE=DATE:20270621
+SUMMARY:Father’s Day
+DESCRIPTION:How it’s set: Third Sunday in June
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-womens-world-cup@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270624
+DTEND;VALUE=DATE:20270726
+SUMMARY:Women’s World Cup
+DESCRIPTION:Date from https://inside.fifa.com/news/fifa-womens-world-cup-br
+ azil-2027-dates-confirmed
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-wimbledon@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270628
+DTEND;VALUE=DATE:20270712
+SUMMARY:Wimbledon (provisional)
+DESCRIPTION:The organiser may still change these dates. Date from https://w
+ ww.lta.org.uk/fan-zone/wimbledon-championships/news/what-is-the-schedule-f
+ or-wimbledon-2027
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-tour-de-france-in-britain@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270702
+DTEND;VALUE=DATE:20270705
+SUMMARY:Tour de France in Britain
+DESCRIPTION:Date from https://www.bikeradar.com/racing/2027-tour-de-france-
+ great-britain-grand-depart
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-tour-de-france-femmes-in-britain@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270730
+DTEND;VALUE=DATE:20270802
+SUMMARY:Tour de France Femmes in Britain
+DESCRIPTION:Date from https://www.bikeradar.com/racing/2027-tour-de-france-
+ great-britain-grand-depart
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-world-photography-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270819
+DTEND;VALUE=DATE:20270820
+SUMMARY:World Photography Day
+DESCRIPTION:Date from https://www.worldphotographyday.com/
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-national-dog-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20270826
+DTEND;VALUE=DATE:20270827
+SUMMARY:National Dog Day
+DESCRIPTION:Date from https://www.nationaldogday.com/about1
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-mens-rugby-world-cup@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271001
+DTEND;VALUE=DATE:20271114
+SUMMARY:Men’s Rugby World Cup
+DESCRIPTION:Date from https://www.world.rugby/news/1020949/mens-rugby-world
+ -cup-2027-schedule-revealed-with-first-tickets-available-from-18-february
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-halloween-and-the-clocks-go-back@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271031
+DTEND;VALUE=DATE:20271101
+SUMMARY:Halloween\, and the clocks go back
+DESCRIPTION:Date from https://www.gov.uk/when-do-the-clocks-change
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-bonfire-night@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271105
+DTEND;VALUE=DATE:20271106
+SUMMARY:Bonfire Night
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-christmas-eve-and-hanukkah-begins-evening@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271224
+DTEND;VALUE=DATE:20271225
+SUMMARY:Christmas Eve\, and Hanukkah begins (evening)
+DESCRIPTION:Date from https://www.leedsbeckett.ac.uk/-/media/files/our-univ
+ ersity/equality-and-inclusion/edi-calendar-print-version.pdf
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-christmas-day@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271225
+DTEND;VALUE=DATE:20271226
+SUMMARY:Christmas Day
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
+UID:uk-dates-2027-new-years-eve@kanosena.com
+DTSTAMP:20261228T000000Z
+DTSTART;VALUE=DATE:20271231
+DTEND;VALUE=DATE:20280101
+SUMMARY:New Year’s Eve
+DESCRIPTION:How it’s set: Same date every year
+TRANSP:TRANSPARENT
+END:VEVENT
+END:VCALENDAR
