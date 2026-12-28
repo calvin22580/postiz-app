@@ -208,7 +208,8 @@ export const TimeTable: FC<{
                 </div>
                 <button
                   type="button"
-                  onClick={removeSlot(index)}
+                  // OURS (2026-12-28): its place among the times as they were added, not in this sorted list
+                  onClick={removeSlot(currentTimes.findIndex(({ time }) => time === timeSlot.value))}
                   // OURS (2026-12-21): named, and shown when it has keyboard focus (QA R03-007)
                   aria-label={`${t('delete', 'Delete')} ${timeSlot.formatted}`}
                   className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity p-[8px] hover:bg-red-500/10 rounded-[6px] text-red-400 hover:text-red-500"
