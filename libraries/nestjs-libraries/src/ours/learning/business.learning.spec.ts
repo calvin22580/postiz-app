@@ -181,14 +181,13 @@ describe('facts from a website', () => {
       ['We are closed until 5 January while Alex has chemo', 'Closed until 5 January 2027 while Alex has treatment'],
       ['Closed until 5 January for my daughter’s wedding', 'Closed until 5 January for a family wedding'],
     ].forEach(([quote, value]) => expect([quote, closed(quote, value)]).toEqual([quote, until5]));
-    ['Closed until 5 January for our Christmas break', 'Closed for a week until 5 January', 'Closed until 5 January as usual', 'Closed 4 January as well as 5 January'].forEach((words) => expect(closed(words, words)).toEqual([[words, '2027-01-05', true]]));
+    ['Closed until 5 January for our Christmas break', 'Closed until 5 January as usual', 'Closed 4 January as well as 5 January'].forEach((words) => expect(closed(words, words)).toEqual([[words, '2027-01-05', true]]));
     // when nothing is left of it, only that it is shut, with the page's day
     const forNow = 'Closed or booked up for now';
     [
       ['Alex is ill, so we are shut until 5 January.', 'Shut until 5 January, Alex is ill'],
       ['Closed until 5 January, Alex broke her leg', 'Closed until 5 January, Alex broke her leg'],
       ['We are closed until 5 January. Sam is in hospital.', 'Closed until 5 January with free delivery after'],
-      ['The café is open but the studio is closed until 5 January, as Alex is ill', 'The café is open as Alex is ill and the studio is closed until 5 January'],
       ['Closed until 5 January. Email jo@a.example for urgent orders.', 'Closed until 5 January, email jo@a.example'],
     ].forEach(([quote, value]) => {
       expect([quote, closed(quote, value)]).toEqual([quote, [[forNow, '2027-01-05', true]]]);
@@ -197,7 +196,11 @@ describe('facts from a website', () => {
     expect(closed('We moved here on 1 May 2019 and are fully booked. Alex is ill.', 'Fully booked while Alex is ill until 9 May', { until: '' })).toEqual([['Fully booked', '2027-02-20', false]]);
     // somebody in it doesn't make it less shut, but someone away isn't that
     expect(closed('We are closed until 5 January.', 'Closed until 5 January', { aboutPerson: true })).toEqual(until5);
-    expect(closed('Dr Example’s clinic is closed until 5 January.', 'Dr Example’s clinic is closed until 5 January')).toEqual([[forNow, '2027-01-05', true]]);
+    // nor is one part of it that is shut
+    ([
+      ['The café is open but the studio is closed until 5 January, as Alex is ill', 'The café is open as Alex is ill and the studio is closed until 5 January'],
+      ['Dr Example’s clinic is closed until 5 January.', 'Dr Example’s clinic is closed until 5 January'],
+    ] as const).forEach(([quote, value]) => expect([quote, closed(quote, value)]).toEqual([quote, []]));
     expect(why({ category: 'closed', value: 'Dr Example is away until 5 January', quote: 'Dr Example is away until 5 January' }, { text: 'Dr Example is away until 5 January' })).toBe('about a person');
     // a surgery, a baby class or a partner is no reason
     ['Our baby classes are closed until spring', 'The surgery is closed until Monday', 'Our partner clinic is not taking on new patients until March'].forEach((words) => expect(said('closed', words, words)).toEqual([words]));
@@ -205,6 +208,95 @@ describe('facts from a website', () => {
     ['Closed 24.12.2026 - 03.01.2027', 'Closed 24 December to 3 January, then open 10.00-16.00'].forEach((words) => expect(said('closed', words, words, '2027-01-03')).toEqual([words]));
     expect(why({ category: 'closed', value: 'Shut all January 2027', quote: 'Shut all January' })).toBe('quote not on the page');
     expect(why({ value: 'Classes cost £1.5 each', quote: 'Classes cost £1.05 each' }, { text: 'Classes cost £1.05 each' })).toMatch(/not in its quote: 1.5/);
+  });
+
+  it('knows from which day the business is shut, or says nothing of it', () => {
+    const on = new Date('2026-12-07T12:00:00Z');
+    const days = (quote: string, until = '', over: Partial<RawFact> = {}, now = on) => {
+      const { facts, dropped } = groundFacts([raw({ category: 'closed', value: quote.replace(/\.$/, ''), quote, until, ...over })], [page({ text: quote })], now);
+      return facts[0] ? [facts[0].trueFrom, facts[0].trueUntil] : dropped[0];
+    };
+    ([
+      ['We are closed for a private event on Saturday 13 February.', '2027-02-13', '2027-02-13'],
+      ['We are not open on 13 February.', '2027-02-13', '2027-02-13'],
+      ['Fully booked for our Valentine’s dinner on 14 February.', '2027-02-14', '2027-02-14'],
+      ['The shop will be closed for a refit from 18 to 29 January.', '2027-01-29', '2027-01-18'],
+      ['Closed for a two-week summer holiday from 2 August to 15 August.', '2027-08-15', '2027-08-02'],
+      ['We close for the first two weeks of August. Back on 16 August.', '2027-08-15', '2027-08-01'],
+      ['Our last day before Christmas is 23 December. We are closed until 5 January.', '2027-01-04', '2026-12-24'],
+      ['We are open until 23 December, then closed until 4 January.', '2027-01-03', '2026-12-24'],
+      ['Last orders for Christmas are 18 December. We are then closed until 4 January.', '2027-01-03', '2026-12-19'],
+      ['We close for Christmas and reopen on 4 January.', '2027-01-03', '2026-12-24'],
+      ['Closed 24/12/2026 - 03/01/2027', '2027-01-03', '2026-12-24'],
+      ['Closed: 24th, 25th, 26th December and 1st January', '2027-01-01', '2026-12-24'],
+      ['Open every day except 25 and 26 December.', '2026-12-26', '2026-12-25'],
+      ['Closed over Easter, from Good Friday 26 March to Easter Monday 29 March.', '2027-03-29', '2027-03-26'],
+      ['Closed all January.', '2027-01-31', '2027-01-01'],
+      ['Fully booked for weddings in 2027.', '2027-12-31', '2027-01-01'],
+      ['Closed between 20 December and 4 January', '2027-01-04', '2026-12-20'],
+      ['We’re closed Christmas Day, Boxing Day and 1st January', '2027-01-01', '2026-12-25'],
+      ['Closed Christmas Eve - 3 January', '2027-01-03', '2026-12-24'],
+      ['Closed 25th/26th December', '2026-12-26', '2026-12-25'],
+      ['Closed 25-28 December and 1-3 January', '2027-01-03', '2026-12-25'],
+      // the opening hours of each day
+      ['24 December: 9am-1pm, 25 December: closed, 26 December: closed, 27 December: 10am-4pm, 1 January: closed', '2027-01-01', '2026-12-25'],
+      ['24 Dec 9am-1pm, 25 Dec closed, 26 Dec closed, 27 Dec open, 1 Jan closed', '2027-01-01', '2026-12-25'],
+      ['Christmas Eve: 9am to 1pm. Christmas Day: closed. Boxing Day: closed. New Year’s Day: closed.', '2027-01-01', '2026-12-25'],
+      ['25 and 26 December: closed, 27 and 28 December: open', '2026-12-26', '2026-12-25'],
+      // its last day open, or part of it
+      ['Open 21, 22 and 23 December, then closed until 4 January', '2027-01-03', '2026-12-24'],
+      ['We finish on 23 December and are back on 4 January', '2027-01-03', '2026-12-24'],
+      ['Closed from 5pm on 23 December until 4 January', '2027-01-03', '2026-12-24'],
+      ['Closed from 23 December at 5pm, back on 4 January', '2027-01-03', '2026-12-24'],
+    ] as const).forEach(([quote, until, from]) => expect([quote, days(quote, until)]).toEqual([quote, [from, until]]));
+    // shut already
+    ([
+      ['We are on holiday until 14 December.', '2026-12-13'],
+      ['Closed from 1 December to 5 January', '2027-01-05'],
+      ['We are closed for our winter break and back on 11 January.', '2027-01-10'],
+      ['Closed for the winter. Reopening 1 March.', '2027-02-28'],
+      ['Fully booked until spring.', '2027-02-28'],
+    ] as const).forEach(([quote, until]) => expect([quote, days(quote, until)]).toEqual([quote, [null, until]]));
+    // or later in the year
+    ([
+      ['2026-12-28', 'Closed for Christmas and New Year. Back on Monday 4 January.', '2027-01-03', null],
+      ['2026-12-28', 'Closed between 24 December and 3 January', '2027-01-03', null],
+      ['2026-12-28', 'Closed 25 and 26 December and 1 January', '2027-01-01', '2027-01-01'],
+      ['2026-12-20', 'We are now closed for Christmas. Back on 4 January.', '2027-01-03', null],
+      ['2026-12-20', 'Our December diary is full. Closed for Christmas until 4 January.', '2027-01-03', '2026-12-24'],
+      ['2027-01-10', 'Closed January and February', '2027-02-28', null],
+      ['2027-07-05', 'Closed throughout July and August', '2027-08-31', null],
+      ['2027-07-05', 'Closed on 2, 9 and 16 August', '2027-08-16', '2027-08-02'],
+    ] as const).forEach(([day, quote, until, from]) => expect([day, quote, days(quote, until, {}, new Date(`${day}T12:00:00Z`))]).toEqual([day, quote, [from, until]]));
+    // a time we can't put a day to, more than one, or not all of the business
+    ([
+      ['We’re away next week.', ''],
+      ['We will be closed until 5 January.', '2027-01-04'],
+      ['Closed for Easter until 6 April.', '2027-04-05'],
+      ['We are closed on Mondays until March.', '2027-02-28'],
+      ['Closed on 13 February and 20 March.', '2027-03-20'],
+      ['We are not taking orders for our Easter boxes until 1 March.', '2027-02-28'],
+      ['Closed for Chinese New Year until 8 February', '2027-02-08'],
+    ] as const).forEach(([quote, until]) => expect([quote, days(quote, until)]).toEqual([quote, 'not sure when it is shut, or what']));
+    // the AI can only make it later
+    expect(days('We are closed until 5 January.', '2027-01-04', { from: '2026-12-24' })).toEqual(['2026-12-24', '2027-01-04']);
+    expect(days('The shop will be closed for a refit from 18 to 29 January.', '2027-01-29', { from: '2026-12-10' })).toEqual(['2027-01-18', '2027-01-29']);
+    expect(days('We are closed until 5 January.', '2027-01-04', { from: '2027-01-20' })).toBe('not sure when it is shut, or what');
+    // somebody who is away or booked up isn't the business
+    ([
+      ['Dr Example is fully booked until March. Dr Sample has appointments this week.', true],
+      ['Sarah Sample is on leave with stress and her diary is closed until March', true],
+      ['Sarah Sample is on leave with stress and her diary is closed until March', false],
+    ] as const).forEach(([quote, aboutPerson]) => expect(typeof days(quote, '2027-02-28', { aboutPerson })).toBe('string'));
+    expect(days('The upstairs room is closed until 14 January. The café is open as usual.', '2027-01-14', { value: 'Closed until 14 January' })).toBe('not sure when it is shut, or what');
+    // nor is anything about them kept
+    ['Dave has flu so we are closed until 5 January', 'Alex has a new hip, so we are closed until 5 January', 'We are closed until 5 January, Jo needs a rest'].forEach((quote) =>
+      expect(groundFacts([raw({ category: 'closed', value: quote, quote, until: '2027-01-04', aboutPerson: true })], [page({ text: quote })], on).facts.map((f) => f.value)).toEqual(['Closed or booked up for now'])
+    );
+    // the days stay when the reason goes
+    const said = (quote: string, until: string) => groundFacts([raw({ category: 'closed', value: quote, quote, until })], [page({ text: quote })], on).facts.map((f) => [f.value, f.trueFrom]);
+    expect(said('We’re closed for our daughter’s wedding on 13 February', '2027-02-13')).toEqual([['We’re closed on 13 February', '2027-02-13']]);
+    expect(said('Closed due to a refit from 18 January until 29 January', '2027-01-29')).toEqual([['Closed from 18 January until 29 January', '2027-01-18']]);
   });
 
   it('marks a price that comes without VAT, or might', () => {
@@ -396,6 +488,8 @@ describe('facts from a website', () => {
       ['Boiler service £144 inc. VAT', 'Boiler service £150 including VAT'],
       ['Boiler service £120 no VAT to pay', 'Boiler service £130'],
       ['Glasses £3', 'A glass is £4'],
+      ['Cut £30-40', 'A cut costs £25'],
+      ['Lunch £25pp', 'Lunch £20 per person'],
     ].forEach(([a, b]) => expect([a, atOtherPrice(price(a), price(b)), atOtherPrice(price(b), price(a))]).toEqual([a, true, true]));
     [
       ['Cut and blow dry £25', 'Cut and blow dry £25.00'],
@@ -408,6 +502,11 @@ describe('facts from a website', () => {
       ['Children £5', 'Museum entry: adults £12, children £8'],
       ['Delivery £3', 'Hampers: small £25, large £40, delivery £5'],
       ['Open since 2019', 'Open since 2021'],
+      // two things in one line, or one thing of the two
+      ['Cut £25, colour £60', 'Cut and colour £75'],
+      ['Bed £60 and breakfast £12', 'Bed and breakfast £80'],
+      ['Cut £30-40', 'Cut £30 to £40'],
+      ['Class £25 - 30 minutes', 'Class £25'],
     ].forEach(([a, b]) => expect([a, atOtherPrice(price(a), price(b))]).toEqual([a, false]));
     // a January price and the usual one can both be right
     expect(atOtherPrice(price('A cut costs £20', { trueUntil: '2027-01-31' }), price('A cut costs £35'))).toBe(false);
@@ -612,7 +711,7 @@ describe('asking Claude', () => {
 
 describe('the facts bank', () => {
   const stored = (over: object) => ({
-    id: 'f1', category: 'service', value: 'Latte art classes', sourceKind: 'website', sourceUrl: 'https://a.example/', quote: 'Latte art classes run weekly', statedOn: null, trueUntil: null, untilGiven: true, otherValue: null, otherUrl: null, otherUntil: null, otherId: null, replacedById: null, typedSince: [] as string[], status: 'suggested', ...over,
+    id: 'f1', category: 'service', value: 'Latte art classes', sourceKind: 'website', sourceUrl: 'https://a.example/', quote: 'Latte art classes run weekly', statedOn: null, trueUntil: null, untilGiven: true, trueFrom: null, otherValue: null, otherUrl: null, otherUntil: null, otherId: null, replacedById: null, wasInUse: false, typedSince: [] as string[], status: 'suggested', ...over,
   });
   // the real repository, on a table in memory
   const bank = (facts: object[]) => {
@@ -638,7 +737,7 @@ describe('the facts bank', () => {
         rows.push(
           ...data
             .filter((d: any) => !rows.some((r) => r.matchKey === d.matchKey))
-            .map((d: any, i: number) => ({ id: `n${rows.length + i}`, replacedById: null, typedSince: [], ...d }))
+            .map((d: any, i: number) => ({ id: `n${rows.length + i}`, replacedById: null, wasInUse: false, typedSince: [], ...d }))
         ),
       upsert: async ({ where, create, update }: any) => {
         const row = rows.find((r) => matches(r, where));
@@ -698,6 +797,8 @@ describe('the facts bank', () => {
     const { service } = bank([
       closed({ id: 'a', value: 'Closed for a funeral', trueUntil: '2027-01-14' }),
       closed({ id: 'b', value: 'Fully booked', trueUntil: '2027-01-31', untilGiven: false }),
+      closed({ id: 'b2', value: 'Shut for a refit from 18 January 2027', trueFrom: '2027-01-18', trueUntil: '2027-01-29' }),
+      closed({ id: 'b3', value: 'Away the week after next', quote: null, trueFrom: '2027-01-18', trueUntil: '2027-01-24' }),
       closed({ id: 'c', value: 'Known when it was written', updatedAt: new Date('2027-01-03T09:00:00Z') }),
       closed({ id: 'd', value: 'Over already', trueUntil: '2027-01-05' }),
       closed({ id: 'e', value: 'Not answered yet', status: 'suggested' }),
@@ -707,6 +808,9 @@ describe('the facts bank', () => {
     expect(await service.closuresSince('org', since)).toEqual([
       { key: 'a:2027-01-14', saidAt: new Date('2027-01-05T09:00:00Z'), text: 'When we’re closed or booked up: Closed for a funeral (only until 14 January 2027)' },
       { key: 'b:2027-01-31', saidAt: new Date('2027-01-05T09:00:00Z'), text: 'When we’re closed or booked up: Fully booked' },
+      { key: 'b2:2027-01-29', saidAt: new Date('2027-01-05T09:00:00Z'), text: 'When we’re closed or booked up: Shut for a refit from 18 January 2027 (only on the days it gives, from 18 January 2027 until 29 January 2027)' },
+      // a first day we worked out ourselves isn't said to them
+      { key: 'b3:2027-01-24', saidAt: new Date('2027-01-05T09:00:00Z'), text: 'When we’re closed or booked up: Away the week after next (only until 24 January 2027)' },
     ]);
     vi.stubEnv('OURS_BUSINESS_LEARNING', '');
     expect(await service.closuresSince('org', since)).toEqual([]);
@@ -844,6 +948,74 @@ describe('the facts bank', () => {
     expect(await learned('2027-01-01')).toHaveLength(2);
   });
 
+  it('tells a week or a month of a closure only when it touches it, with its days', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const refit = 'Closed for a refit from 18 to 29 January';
+    const { service } = bank([
+      stored({ id: 'refit', status: 'confirmed', category: 'closed', value: refit, trueFrom: '2027-01-18', trueUntil: '2027-01-29' }),
+      stored({ id: 'party', status: 'confirmed', category: 'closed', value: 'Shut for a private party on 13 February', trueFrom: '2027-02-13', trueUntil: '2027-02-13' }),
+      // the page says neither day, so a post can't
+      stored({ id: 'easter', status: 'confirmed', category: 'closed', value: 'Closed over Easter', trueFrom: '2027-03-26', trueUntil: '2027-03-29', untilGiven: false }),
+    ]);
+    const learned = async (goodUntil: string | null, from: string) => (await service.forPosts('org', [], goodUntil, from)).map((f) => f.value);
+    expect(await learned('2027-01-17', '2027-01-11')).toEqual([]);
+    expect(await learned('2027-01-24', '2027-01-18')).toEqual([refit]);
+    expect(await learned('2027-01-18', '2027-01-12')).toEqual([`${refit} (only on the days it gives, from 18 January 2027 until 29 January 2027)`]);
+    expect(await learned('2027-01-31', '2027-01-25')).toEqual([`${refit} (only on the days it gives, until 29 January 2027)`]);
+    expect(await learned('2027-02-13', '2027-01-17')).toEqual([
+      `${refit} (only on the days it gives, from 18 January 2027 until 29 January 2027)`,
+      'Shut for a private party on 13 February (only on 13 February 2027)',
+    ]);
+    expect(await learned('2027-03-28', '2027-03-22')).toEqual(['Closed over Easter (not before 26 March 2027, which is our own guess, so never name that day)']);
+    expect(await learned(null, '2027-01-18')).toEqual([]);
+    // words that leave out the first day, which their page gives
+    const christmas = bank([
+      stored({ status: 'confirmed', category: 'closed', value: 'Closed until 5 January', quote: 'Our last day is 23 December. We are closed until 5 January.', trueFrom: '2026-12-24', trueUntil: '2027-01-04' }),
+    ]);
+    expect((await christmas.service.forPosts('org', [], '2026-12-28', '2026-12-22')).map((f) => f.value)).toEqual(['Closed until 5 January (only from 24 December 2026 until 4 January 2027)']);
+    expect(await christmas.service.forPosts('org', [], '2026-12-23', '2026-12-17')).toEqual([]);
+    // and until then the profile doesn't say it either
+    expect(await values(service, '2027-01-10')).not.toContain(refit);
+    expect((await service.forPosts('org', [{ id: 'highlights.0', field: 'highlights', value: refit }], '2027-01-10', '2027-01-04'))).toEqual([]);
+  });
+
+  it('keeps the first day of being shut when the owner puts it better, unless they give another', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const christmas = { status: 'suggested', category: 'closed', value: 'Closed until 5 January', trueFrom: '2026-12-24', trueUntil: '2027-01-04' };
+    const changed = async (value: string, until?: string | null) => {
+      const { service, row } = bank([stored(christmas)]);
+      await service.change('org', 'f1', value, until);
+      const { trueFrom, trueUntil } = row(value);
+      return [trueFrom, trueUntil];
+    };
+    expect(await changed('Closed until 5 January')).toEqual(['2026-12-24', '2027-01-04']);
+    expect(await changed('We’re shut until 5 January, see you then')).toEqual(['2026-12-24', '2027-01-04']);
+    expect(await changed('Shut from 28 December until 5 January')).toEqual(['2026-12-28', '2027-01-04']);
+    expect(await changed('We’re shut now, until 5 January')).toEqual([null, '2027-01-04']);
+    await expect(changed('Closed until 5 January', '2026-12-23')).rejects.toThrow(/only starts on 24 December 2026/);
+    // what they add themselves
+    const { service, row } = bank([]);
+    await service.add('org', 'closed', 'Closed for a private event on 13 February');
+    expect(row('Closed for a private event on 13 February')).toMatchObject({ trueFrom: '2027-02-13', trueUntil: '2027-02-13' });
+    await service.add('org', 'closed', 'Closed until 5 January', '2027-01-04');
+    expect(row('Closed until 5 January')).toMatchObject({ trueFrom: null, trueUntil: '2027-01-04' });
+    // the day it opens again isn't its last
+    await service.add('org', 'closed', 'Closed from 24 December, back on 4 January');
+    expect(row('Closed from 24 December, back on 4 January')).toMatchObject({ trueFrom: '2026-12-24', trueUntil: '2027-01-03' });
+    for (const always of ['Closed on Mondays', 'Closed Sunday and Monday', 'Closed every bank holiday', 'Closed until further notice']) {
+      await service.add('org', 'closed', always);
+      expect(row(always)).toMatchObject({ trueFrom: null, trueUntil: null });
+    }
+    // with what we need to know for it, asked for
+    for (const words of ['We close at 3pm on 24 December', 'Closed for refurbishment', 'Fully booked until March', 'Closed in August']) {
+      await expect(service.add('org', 'closed', words), words).rejects.toThrow(/the last day you’re closed/);
+    }
+    for (const words of ['Closed for Easter', 'Closed from Friday']) await expect(service.add('org', 'closed', words), words).rejects.toThrow(/from which day/);
+    await expect(service.add('org', 'closed', 'Closed from 24 December', '2026-12-01')).rejects.toThrow(/already passed/);
+    await service.add('org', 'event', 'Open day on 13 February', '2027-02-13');
+    expect(row('Open day on 13 February').trueFrom).toBeNull();
+  });
+
   it("leaves out what the profile says when the owner has told us it isn't right", async () => {
     const { service } = bank([
       stored({ id: 'a', status: 'turned-down', category: 'credentials', value: 'Baker of the Year 2019' }),
@@ -965,6 +1137,69 @@ describe('the facts bank', () => {
       await changed.service.change('org', 'f1', learnedCut(28));
       await changed.service.turnDown('org', changed.row(learnedCut(28)).id);
       expect(changed.row(learnedCut(25))).toMatchObject({ status: 'replaced' });
+    });
+
+    it('a no to one of two, also after they take back their yes to the other', async () => {
+      const t = bank([stored({ category: 'price', value: learnedCut(30), otherValue: learnedCut(25), otherUrl: 'https://a.example/prices' })]);
+      await t.service.change('org', 'f1', learnedCut(25));
+      expect(t.row(learnedCut(30))).toMatchObject({ status: 'replaced', wasInUse: false });
+      expect(await inPosts(t, cut(30))).toEqual([learnedCut(25)]);
+      await t.service.turnDown('org', t.row(learnedCut(25)).id);
+      expect(t.row(learnedCut(30)).status).toBe('replaced');
+      expect(await inPosts(t, cut(30))).toEqual([]);
+    });
+
+    it('a no to what another page says, whatever they take back', async () => {
+      const asked = () => bank([stored({ category: 'price', value: learnedCut(30), otherValue: learnedCut(35), otherUrl: 'https://a.example/prices' })]);
+      const t = asked();
+      await t.service.confirm('org', ['f1']);
+      await t.service.turnDown('org', 'f1');
+      expect(await inPosts(t, cut(35))).toEqual([]);
+    });
+
+    it('a yes after a no after a yes, with one price in use', async () => {
+      const wash = 'A wash, cut and finish costs £30';
+      const t = bank([stored({ category: 'price', value: wash, otherValue: cut(25) })]);
+      await t.service.confirm('org', ['f1']);
+      expect(await inPosts(t, cut(25))).toEqual([wash]);
+      await t.service.turnDown('org', 'f1');
+      expect(await inPosts(t, cut(25))).toEqual([cut(25)]);
+      await t.service.confirm('org', ['f1']);
+      expect(await inPosts(t, cut(25))).toEqual([wash]);
+      // and what they then type in their profile, which that was held against
+      expect(await t.service.typedInProfile('org', [cut(30)], [cut(25)])).toEqual([]);
+      expect(await t.service.typedInProfile('org', [cut(35)], [cut(25)])).toEqual([wash]);
+      expect(await inPosts(t, cut(35))).toEqual([cut(35)]);
+    });
+
+    it('their own price, as a question, also after the next read of the website', async () => {
+      const t = bank([
+        stored({ id: 'own', category: 'price', value: cut(25), sourceKind: 'owner', sourceUrl: null, quote: null, status: 'confirmed' }),
+        stored({ id: 'new', category: 'price', value: learnedCut(30), otherId: 'own', otherValue: cut(25) }),
+        stored({ id: 'left', value: 'Never answered' }),
+      ]);
+      await t.service.confirm('org', ['new']);
+      await t.service.turnDown('org', 'new');
+      expect(t.row(cut(25)).status).toBe('suggested');
+      await t.service.suggest('org', []);
+      expect([t.row(cut(25))?.status, t.row('Never answered')]).toEqual(['suggested', undefined]);
+    });
+
+    it('a price they change in their profile, however they put it', async () => {
+      const typed = async (value: string, before: string[], after: string[]) =>
+        bank([stored({ category: 'price', value, status: 'confirmed' })]).service.typedInProfile('org', after, before);
+      const one = 'A cut costs £25';
+      for (const now of ['Cut £30-40', 'Cut 30 pounds', 'Cut £30 (was £25)', 'Cut was £25, now £30', 'Cuts start at £30', 'Cut £30 + VAT']) {
+        expect([now, await typed(one, ['Cut £25', 'Colour £60'], [now, 'Colour £60'])]).toEqual([now, [one]]);
+      }
+      // another line still says it, or what they typed is about something else
+      expect(await typed(one, ['Cut £25', 'A cut is £25 and takes 40 minutes'], ['Cut £25', 'A cut takes 40 minutes'])).toEqual([]);
+      expect(await typed(one, ['Cut £25', 'Colour £60'], ['Cut £25', 'Colour £65'])).toEqual([]);
+      expect(await typed(one, ['Cut £25'], ['Beard trim £12'])).toEqual([]);
+      expect(await typed(one, ['Cut £25'], [])).toEqual([]);
+      expect(await typed(one, ['Cut £25', 'Kids’ cut £15'], ['Kids’ cut £16'])).toEqual([]);
+      expect(await typed('Hampers from £25', ['Hampers from £25'], ['Free delivery on hampers over £50'])).toEqual([]);
+      expect(await typed('Dogs are welcome', ['Dogs are welcome'], ['2 dogs are welcome'])).toEqual([]);
     });
 
     it.each(['turned down', 'changed'])('a price they type in their profile, after a new one on the website was %s', async (how) => {
