@@ -8,7 +8,8 @@ vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, fallback: string) => fallback,
 }));
 
-import { ASKED, DidNotLoad, part, siteAnswers, tryAgain, whenQuiet } from '@gitroom/frontend/ours/speed/load.later';
+import { ASKED, DidNotLoad, part, siteAnswers, whenQuiet } from '@gitroom/frontend/ours/speed/load.later';
+import { tryAgain } from '@gitroom/frontend/ours/speed/try.again';
 import { isHiddenPath } from '../../../../../ours/deploy/cloudflare/src/hidden.paths';
 
 const lost = () => Promise.reject(new Error('Failed to load chunk'));

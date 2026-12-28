@@ -2,7 +2,7 @@
 // (NEXT_PUBLIC_SENTRY_DSN) is set. We don't use it, and it was about a third
 // of the code on the sign-up page. With an address, errors in the moment before
 // it arrives aren't reported.
-import { tryAgain } from '@gitroom/frontend/ours/speed/load.later';
+import { tryAgain } from '@gitroom/frontend/ours/speed/try.again';
 
 type Real = typeof import('../../../../../libraries/react-shared-libraries/src/sentry/initialize.sentry.client');
 

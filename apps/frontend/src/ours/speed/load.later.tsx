@@ -9,20 +9,7 @@
 import { FC, useEffect, useState } from 'react';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-// A phone that drops its connection for a moment gets two more tries.
-export const tryAgain = async <T,>(load: () => Promise<T>, pauses = [500, 2000]): Promise<T> => {
-  for (const pause of pauses) {
-    try {
-      return await load();
-    } catch {
-      await wait(pause);
-    }
-  }
-  return load();
-};
+import { tryAgain } from '@gitroom/frontend/ours/speed/try.again';
 
 // Whether the owner's connection works: any answer from our own address will do,
 // "not found" too. This one comes from the Worker in front of the app
