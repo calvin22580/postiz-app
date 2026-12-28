@@ -34,14 +34,16 @@ the draft first. So this is a standing permission, and no message of ours says
 - only drafts that connection saved itself, one go at each
 - at least 15 minutes ahead, up to 30 posts a day for the business
 - only the platforms named, never a repeating post, one with an automation or
-  a follow-up comment, or one that links to another post by its id
-- words that would be posted exactly as shown: a draft whose formatting codes
-  would show on the platform is refused
+  a follow-up comment (its own, or one set on the channel for all its posts), or
+  one that links to another post by its id
+- words that would be posted exactly as shown: a draft is refused if it would
+  be posted with formatting codes showing, HTML or markdown (`**bold**`)
 - pictures and videos only from the media library, once finished processing,
   because a file elsewhere could change after it was shown
 - the email and the note each time, and a row in `ours_connector_post`: which
   connection, who allowed it, the app's name, when it was shown and scheduled,
-  and a hash of what was shown (the tool's answer, without the code)
+  and a hash of what was shown (the draft's part of the tool's answer, without
+  the business and the code)
 
 An app's name is whatever it called itself when it registered.
 

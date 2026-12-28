@@ -84,11 +84,13 @@ function setup() {
       })),
     })),
   };
+  const provider = { name: 'Facebook Page', editor: 'normal' };
+  const plugs: object[] = [];
   const notifications = { inAppNotification: vi.fn(async () => undefined), sendEmail: vi.fn(async () => undefined) };
   const service = new ConnectorScheduleService(
     repository as never, connector as never, calendar as never, { pages: async () => held } as never, posts as never,
-    { getIntegrationById: async () => integration } as never,
-    { getSocialIntegration: () => ({ name: 'Facebook Page', editor: 'normal' }) } as never, notifications as never
+    { getIntegrationById: async () => integration, getPlugs: async () => plugs } as never,
+    { getSocialIntegration: () => provider } as never, notifications as never
   );
   const show = async () => {
     const { approvalCode, ...shown } = await service.show(org, caller, post.id) as
@@ -97,7 +99,7 @@ function setup() {
   };
   const approve = ({ id, approvalCode, channel, publishesAt, openingWords }: Awaited<ReturnType<typeof show>>, from = caller) =>
     service.schedule(org, from, { id, approvalCode, channel, publishesAt, openingWords });
-  return { service, post, settings, record, connection, repository, channel, plan, calendar, held, integration, posts, notifications, show, approve };
+  return { service, post, settings, record, connection, repository, channel, plan, calendar, held, integration, provider, plugs, posts, notifications, show, approve };
 }
 
 describe('showing a draft for approval', () => {
@@ -182,9 +184,15 @@ describe('showing a draft for approval', () => {
     ['has a picture inside its words', s => { s.post.content = '<p>Hi <img src="https://x.test/a.png"></p>'; }, /not in the media library/],
     ['would show its formatting codes', s => { s.post.content = 'Fish & chips<br>Open late'; }, /formatting codes showing/],
     ['would show its tags', s => { s.post.content = '<strong>Sale</strong> on roofs'; }, /formatting codes showing/],
+    ['would show a code for ²', s => { s.post.content = '25 m&sup2; of roof'; }, /formatting codes showing/],
+    ['would show asterisks', s => { s.post.content = '<p>🎉**Free quotes** this week</p>'; }, /formatting codes showing/],
+    ['would show underscores', s => { s.post.content = 'Open _late_, every Friday'; }, /formatting codes showing/],
+    ['would show a link’s brackets', s => { s.post.content = '[Book now](https://example.test)'; }, /formatting codes showing/],
+    ['would show a heading’s mark', s => { s.post.content = 'Hello\n# Big sale'; }, /formatting codes showing/],
     ['links to another post by its id', s => { s.post.content = 'Read more: (post:cm0abc)'; }, /links to another post/],
     ['links to another post in its settings', s => { s.settings.url = '(post:cm0abc)'; }, /links to another post/],
     ['makes another channel comment', s => { s.settings['plug--example-comment--active'] = true; }, /automation/],
+    ['is on a channel that comments or reposts by itself', s => { s.plugs.push({ activated: true }); }, /automation/],
     ['has settings the channel refuses', s => { s.posts.validatePosts.mockResolvedValue([{ valid: false, name: 'Page', settingsError: 'Pick a type' }]); }, /Pick a type/],
     ['has nothing in it', s => { s.post.content = ''; s.post.image = []; }, /no words and no picture/],
     ['belongs to a business without a plan', s => { s.plan.allowed = false; s.plan.reason = 'The trial has ended.'; }, /trial has ended/],
@@ -196,6 +204,20 @@ describe('showing a draft for approval', () => {
     expect(shown.approvalCode).toBeUndefined();
     await expect(s.approve({ ...shown, approvalCode: '1'.repeat(13) + '.' + 'a'.repeat(64) })).rejects.toThrow(/Nothing was scheduled/);
     expect(s.calendar.createPost).not.toHaveBeenCalled();
+  });
+
+  it('leaves ordinary marks alone, and markdown where the platform reads it too', async () => {
+    const s = setup();
+    for (const content of [
+      'Rated ***** by 5 * 3 * 2 people*', '* Gutters\n* Slates\n#1 in Ely [really] (yes)', 'Name: _____ @_ely_roofs_ snake_case_word',
+      '*T&Cs apply. *Ends Friday', 'https://example.test/_a_/b_c_ & (more)',
+    ]) {
+      s.post.content = content;
+      expect(await s.show()).toMatchObject({ text: content, approvalCode: expect.any(String) });
+    }
+    s.provider.editor = 'markdown';
+    s.post.content = '**Free quotes**';
+    expect((await s.show()).problems).toBeUndefined();
   });
 
   it.each<[string, (s: ReturnType<typeof setup>) => unknown, string | RegExp]>([
@@ -237,7 +259,9 @@ describe('scheduling an approved draft', () => {
       publishDate: s.post.publishDate, shownHash: createHash('sha256').update(JSON.stringify(answer)).digest('hex'),
     }));
     expect(s.notifications.inAppNotification).toHaveBeenCalledExactlyOnceWith(org,
-      expect.stringContaining('Claude scheduled a post'), expect.stringContaining('using the access given by owner@example.invalid'));
+      expect.stringContaining('Claude scheduled a post'), expect.stringContaining('using the access given by the person who connected it'));
+    // everyone in the business reads the note, so it names nobody's address
+    expect(JSON.stringify(s.notifications.inAppNotification.mock.calls)).not.toContain('@');
     expect(s.notifications.sendEmail.mock.calls.map((call: unknown[]) => call[0])).toEqual(['owner@example.invalid', 'partner@example.invalid']);
     const [[, , html]] = s.notifications.sendEmail.mock.calls as unknown as string[][];
     expect(html).toContain('Porch roofs &amp; gutters');

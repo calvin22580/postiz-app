@@ -70,7 +70,11 @@ const wordsSent = (provider: SocialProvider, content: string, settings: unknown)
 
 // What a chat would show differently from what is posted. HTML outside a <p> is
 // sent with its codes showing, and a chat may tidy them away again.
-const showsCodes = (text: string) => /&(?:[a-z]+|#\d+|#x[\da-f]+);|<\/?[a-z][^>]*>/i.test(text);
+const showsCodes = (text: string) => /&(?:[a-z][a-z\d]*|#\d+|#x[\da-f]+);|<\/?[a-z][^>]*>/i.test(text);
+// The same for **bold**, _italics_, [a link](address) and # a heading, except
+// where the platform turns them into the real thing too.
+const showsMarkdown = (text: string) =>
+  /(?<![\w*/@#])(\*{1,3}|_{1,3}|~~|`)(?!\s|\1).{0,500}?\S\1(?!\w)|\[[^\]\n]{1,500}\]\([^)\s]{1,500}\)|^#{1,6} /m.test(text);
 // Swapped for another post's live link as this one is sent (updateTags).
 const linksToPost = (part: unknown) => JSON.stringify(part).includes('(post:');
 
@@ -203,8 +207,11 @@ export class ConnectorScheduleService {
     }));
     const problems = await this.problems(orgId, {
       when: main.publishDate, platform: channel.providerIdentifier, channelId: channel.id,
-      // a "plug" makes another channel comment or repost once this one is out
-      special: !!main.intervalInDays || !!automationId || Object.keys(settings).some((key) => key.includes('plug-')), settings, value, session,
+      // a "plug" comments or reposts once this one is out: set on the post, or
+      // on the channel for all its posts
+      special: !!main.intervalInDays || !!automationId || Object.keys(settings).some((key) => key.includes('plug-')) ||
+        (await this._integrations.getPlugs(orgId, channel.id)).length > 0,
+      settings, value, session,
     });
 
     let body: CreatePostDto | undefined;
@@ -242,7 +249,7 @@ export class ConnectorScheduleService {
     if ([first, ...replies].some((part) => !part.text.trim() && !part.attachments.length)) {
       problems.push('It has no words and no picture.');
     }
-    if ([first, ...replies].some((part) => showsCodes(part.text))) {
+    if ([first, ...replies].some((part) => showsCodes(part.text) || (provider.editor !== 'markdown' && showsMarkdown(part.text)))) {
       problems.push(`Its words would be posted with formatting codes showing. Save it again as plain text, or in <p> paragraphs. ${IN_CALENDAR}`);
     }
     if (linksToPost([parts.map((part) => part.content), sent])) {
@@ -305,21 +312,21 @@ export class ConnectorScheduleService {
   // Never throws: the post is already scheduled. Everyone in the business sees
   // the note in the app. Whoever connected the assistant, and the owner, also
   // get an email, whatever their email settings say, because it is their chance
-  // to stop the post.
+  // to stop the post. Only the email names the member's address.
   private async tell(orgId: string, caller: ConnectorCaller, { app, givenBy, shown }: {
     app: string; givenBy: string; shown: { channel: string; publishesAt: string; publishesAtUtc: string; openingWords: string };
   }) {
     const subject = `${app} scheduled a post on ${shown.channel}`;
     const day = this.day(shown.publishesAtUtc);
-    const lines = [
-      `${app} scheduled a post using the access given by ${givenBy}.`,
+    const lines = (member: string) => [
+      `${app} scheduled a post using the access given by ${member}.`,
       `It goes out on ${shown.channel} on ${shown.publishesAt}.`,
       `It starts: “${shown.openingWords}”.`,
     ];
-    const actions = [
+    const actions = (member: string) => [
       ['To stop it, open the post in the calendar and delete it or save it as a draft:', day],
       // each member sees and disconnects only their own apps
-      [`To stop ${app} scheduling, ${givenBy} can disconnect it under AI assistants in ${connectorName()}:`, reviewUrl()],
+      [`To stop ${app} scheduling, ${member} can disconnect it under AI assistants in ${connectorName()}:`, reviewUrl()],
     ];
     const attempt = async (what: string, run: () => Promise<unknown>) => {
       let timer: NodeJS.Timeout | undefined;
@@ -334,11 +341,12 @@ export class ConnectorScheduleService {
       }
     };
     const html = [
-      ...lines.map((line) => `<p>${escapeHtml(line)}</p>`),
-      ...actions.map(([text, link]) => `<p>${escapeHtml(text)} <a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`),
+      ...lines(givenBy).map((line) => `<p>${escapeHtml(line)}</p>`),
+      ...actions(givenBy).map(([text, link]) => `<p>${escapeHtml(text)} <a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`),
     ].join('');
+    const member = 'the person who connected it';
     await Promise.all([
-      attempt('a note', () => this._notifications.inAppNotification(orgId, subject, [...lines, ...actions.flat()].join(' '))),
+      attempt('a note', () => this._notifications.inAppNotification(orgId, subject, [...lines(member), ...actions(member).flat()].join(' '))),
       attempt('an email', async () => {
         const emails = await this._repository.emails(orgId, caller.userId);
         await Promise.all(emails.map((email) => this._notifications.sendEmail(email, subject, html)));
