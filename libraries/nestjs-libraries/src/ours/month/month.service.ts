@@ -254,7 +254,7 @@ export class MonthService {
         doubts: output.doubts as unknown as Prisma.InputJsonValue,
         // posts, not problems: one can have several, and a picture that only
         // lost its words is still there
-        droppedCount: new Set(output.dropped.map((d) => d.key).filter((key) => key !== 'month' && !key.endsWith(`:${PICTURE_KEY}`))).size,
+        droppedCount: new Set(output.dropped.flatMap((d) => d.posts ?? d.key).filter((key) => key !== 'month' && !key.endsWith(`:${PICTURE_KEY}`))).size,
         drafts,
       });
       if (!saved) {

@@ -1,6 +1,7 @@
 // OURS: weeks of captions and the drafts in them. Every query is scoped by
 // organizationId (our tables have no Prisma relation to upstream models).
 import { Injectable } from '@nestjs/common';
+import dayjs from 'dayjs';
 import {
   OursCaptionStatus,
   OursCaptionWeekStatus,
@@ -257,6 +258,8 @@ export class CaptionRepository {
   // the text the post is built from (an edit or rewrite in between makes the
   // claim fail rather than schedule the old wording), at the version the
   // owner saw (QA R11-003: any change since, in another tab, fails it too).
+  // That version stays until its calendar post is saved, so an approval that
+  // comes to nothing leaves the post as they saw it.
   async claimForApproval(orgId: string, id: string, integrationId: string, text: string, updatedAt: Date) {
     const { count } = await this._draft.model.oursCaptionDraft.updateMany({
       where: {
@@ -270,6 +273,7 @@ export class CaptionRepository {
         status: OursCaptionStatus.APPROVED,
         integrationId,
         approvedAt: new Date(),
+        updatedAt,
       },
     });
     return count === 1;
@@ -280,16 +284,19 @@ export class CaptionRepository {
   // it was the owner's photo. A photo chosen but not attached (photo
   // touch-ups switched off since) is let go of, so Results never counts the
   // post as one with the owner's photo.
+  // tx: in the step that saves the calendar post, and only while the draft is
+  // still being approved.
   setPostId(
     orgId: string,
     id: string,
     postId: string,
     graphicPath: string | null = null,
     imageMadeWithAi = false,
-    photoAttached = false
+    photoAttached = false,
+    tx?: Prisma.TransactionClient
   ) {
-    return this._draft.model.oursCaptionDraft.updateMany({
-      where: { organizationId: orgId, id },
+    return (tx ?? this._draft.model).oursCaptionDraft.updateMany({
+      where: { organizationId: orgId, id, ...(tx && { status: OursCaptionStatus.APPROVED, postId: null }) },
       data: { postId, graphicPath, imageMadeWithAi, ...(photoAttached ? {} : { photoId: null }) },
     });
   }
@@ -337,6 +344,21 @@ export class CaptionRepository {
         approvedAt: null,
         updatedAt,
       },
+    });
+  }
+
+  // Posts approved before then that have no calendar post. Not ones whose time
+  // is long past: nothing can be done about those.
+  cutOffApprovals(approvedBefore: Date, orgId?: string) {
+    return this._draft.model.oursCaptionDraft.findMany({
+      where: {
+        ...(orgId && { organizationId: orgId }),
+        status: OursCaptionStatus.APPROVED,
+        postId: null,
+        approvedAt: { lt: approvedBefore },
+        scheduledFor: { gt: dayjs().subtract(1, 'day').toDate() },
+      },
+      select: { id: true, organizationId: true, integrationId: true, approvedAt: true, scheduledFor: true, text: true, updatedAt: true },
     });
   }
 

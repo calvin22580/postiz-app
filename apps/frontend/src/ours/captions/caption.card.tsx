@@ -30,6 +30,7 @@ import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.sign
 
 // The sticker on an approved post's card, by where it stands.
 const APPROVED_STICKER: Record<ApprovedState, string> = {
+  approved: 'Approved',
   scheduled: 'Approved and scheduled',
   edited: 'Edited in your calendar',
   sent: 'Gone out',
@@ -943,6 +944,7 @@ const CopyNote: FC<{
 // made in the calendar.
 const ApprovedLine: FC<{ state: ApprovedState; when: string; sandbox: boolean }> = ({ state, when, sandbox }) => {
   const line = {
+    approved: 'Not on your calendar yet',
     scheduled: `Goes out ${when}`,
     edited: `Goes out ${when}`,
     sent: `Went out ${when}`,
@@ -954,6 +956,7 @@ const ApprovedLine: FC<{ state: ApprovedState; when: string; sandbox: boolean }>
     ? 'Scheduled on a Sandbox channel (test only). It will not be published to any real account.'
     : 'You can still change or cancel it in your calendar before then.';
   const detail = {
+    approved: 'It’s on its way there. Reload this page in a few minutes to check.',
     scheduled,
     edited: scheduled,
     sent: sandbox
