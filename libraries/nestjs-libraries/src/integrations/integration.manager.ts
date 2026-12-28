@@ -48,6 +48,7 @@ import { OursDiscordProvider } from '@gitroom/nestjs-libraries/ours/discord/disc
 import { OursWordpressProvider } from '@gitroom/nestjs-libraries/ours/wordpress/wordpress.provider'; // OURS (2026-12-21): WordPress connect form asks for an application password
 import { OursDevToProvider } from '@gitroom/nestjs-libraries/ours/devto/dev.to.provider'; // OURS (2026-12-21): DEV connect form says where to get the key
 import { OursListmonkProvider } from '@gitroom/nestjs-libraries/ours/listmonk/listmonk.provider'; // OURS (2026-12-21): Listmonk connects with a limited API user
+import { OursTelegramProvider } from '@gitroom/nestjs-libraries/ours/telegram/telegram.provider'; // OURS (2026-12-26): Telegram connect for a bot that customers share
 
 export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new XProvider(),
@@ -72,7 +73,7 @@ export const socialIntegrationList: Array<SocialAbstract & SocialProvider> = [
   new OursBlueskyProvider(), // OURS (2026-12-09): was new BlueskyProvider(); connect form asks for an app password, not the main password
   new LemmyProvider(),
   new FarcasterProvider(),
-  new TelegramProvider(),
+  new OursTelegramProvider(), // OURS (2026-12-26): was new TelegramProvider(); our own connect step for a bot that customers share
   new NostrProvider(),
   new VkProvider(),
   new MediumProvider(),

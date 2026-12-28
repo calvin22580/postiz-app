@@ -18,7 +18,12 @@ const verifyJWT = vi.hoisted(() => vi.fn());
 vi.mock('@gitroom/helpers/auth/auth.service', () => ({ AuthService: { verifyJWT } }));
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: redis }));
 vi.mock('@gitroom/nestjs-libraries/integrations/integration.manager', () => ({ IntegrationManager: class {} }));
-vi.mock('@gitroom/nestjs-libraries/integrations/social/telegram.provider', () => ({ TelegramProvider: class {} }));
+vi.mock('@gitroom/nestjs-libraries/ours/telegram/telegram.provider', () => ({
+  OursTelegramProvider: class {
+    getBotLinks = () => ({ bot: 'test' });
+    getBotId = async () => ({});
+  },
+}));
 vi.mock('@gitroom/nestjs-libraries/integrations/social/moltbook.provider', () => ({ MoltbookProvider: class {} }));
 vi.mock('@gitroom/nestjs-libraries/integrations/refresh.integration.service', () => ({ RefreshIntegrationService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/upload/upload.factory', () => ({ UploadFactory: { createStorage: () => ({}) } }));
@@ -35,8 +40,8 @@ vi.mock('sharp', () => ({ default: vi.fn() }));
 
 const trial = { id: 'trial' } as Organization;
 const existing = { id: 'review' } as Organization;
-const approved = ['facebook', 'instagram', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk'];
-const blocked = ['x', 'sandbox', 'instagram-standalone', 'linkedin-page', 'threads', 'tiktok', 'youtube', 'telegram', 'devto', 'new-provider'];
+const approved = ['facebook', 'instagram', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk', 'telegram'];
+const blocked = ['x', 'sandbox', 'instagram-standalone', 'linkedin-page', 'threads', 'tiktok', 'youtube', 'devto', 'new-provider'];
 
 function setup(identifier = 'x') {
   const findUnique = vi.fn(async ({ where }) => {
@@ -193,6 +198,7 @@ describe('public trial channel access', () => {
 
   it('blocks setup helpers, extension refresh and manual reactivation', async () => {
     const f = setup();
+    f.hidden.add('telegram');
     await expect(f.web.getTelegramLinks(trial)).rejects.toThrow(ForbiddenException);
     await expect(f.web.getUpdates({ word: 'test' }, trial)).rejects.toThrow(ForbiddenException);
     await expect(f.web.moltbookRegister({ name: 'test', description: 'test' }, trial)).rejects.toThrow(ForbiddenException);
@@ -202,6 +208,12 @@ describe('public trial channel access', () => {
     await expect(f.web.enableChannel(trial, 'saved')).rejects.toThrow(ForbiddenException);
     expect(f.authenticate).not.toHaveBeenCalled();
     expect(f.store.enableChannel).not.toHaveBeenCalled();
+  });
+
+  it('opens the Telegram setup helpers to a trial workspace', async () => {
+    const f = setup();
+    await expect(f.web.getTelegramLinks(trial)).resolves.toEqual({ bot: 'test' });
+    await expect(f.web.getUpdates({ word: 'test' }, trial)).resolves.toEqual({});
   });
 
   it('does not fall back to unrestricted access if the origin query fails', async () => {
@@ -241,7 +253,7 @@ describe('platforms limited until review', () => {
     vi.stubEnv('OURS_RESTRICTED_PROVIDERS', 'threads,tiktok,facebook');
     expect((await f.web.availableChannels(trial)).social.map(p => [p.identifier, p.name])).toEqual([
       ['facebook', 'facebook (limited until review)'], ['instagram', 'instagram'], ['tumblr', 'tumblr'], ['discord', 'discord'],
-      ['bluesky', 'bluesky'], ['wordpress', 'wordpress'], ['listmonk', 'listmonk'],
+      ['bluesky', 'bluesky'], ['wordpress', 'wordpress'], ['listmonk', 'listmonk'], ['telegram', 'telegram'],
     ]);
   });
 
