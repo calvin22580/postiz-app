@@ -79,11 +79,15 @@ export class MonthRepository {
   waitingForPlan(startsAfter: string) {
     return this._month.model.oursMonth.findMany({
       where: { waitsForPlan: true, status: OursMonthStatus.READY, monthStart: { gt: startsAfter } },
-      select: { id: true, organizationId: true },
+      select: { id: true, organizationId: true, planOverSince: true },
     });
   }
 
-  // True for the one caller that changed it, so an owner is told once.
+  setPlanOver(orgId: string, monthId: string, planOverSince: Date | null) {
+    return this._month.model.oursMonth.updateMany({ where: { organizationId: orgId, id: monthId }, data: { planOverSince } });
+  }
+
+  // True for the one caller that changed it.
   async setWaitsForPlan(orgId: string, monthId: string, waitsForPlan: boolean) {
     const { count } = await this._month.model.oursMonth.updateMany({
       where: { organizationId: orgId, id: monthId, waitsForPlan: !waitsForPlan },
@@ -161,11 +165,11 @@ export class MonthRepository {
     return month && { ...month, posts };
   }
 
-  // The bell is the record of what the owner has been told: a note with these
-  // words, since then when that is given.
-  async told(orgId: string, words: string, since?: Date) {
+  // The bell is the record of what the owner has been told: a note with all
+  // of these words, since then when that is given.
+  async told(orgId: string, words: string[], since?: Date) {
     return !!(await this._notifications.model.notifications.findFirst({
-      where: { organizationId: orgId, content: { contains: words }, ...(since && { createdAt: { gte: since } }) },
+      where: { organizationId: orgId, AND: words.map((contains) => ({ content: { contains } })), ...(since && { createdAt: { gte: since } }) },
       select: { id: true },
     }));
   }

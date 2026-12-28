@@ -120,6 +120,11 @@ const BEING_APPROVED_S = 20;
 // An approval takes seconds. One that has had no calendar post for this long
 // was cut off by a restart.
 const CUT_OFF_AFTER_MS = 10 * 60 * 1000;
+// Approved before this, a post can be on the calendar without its draft saying
+// so. Since the January 2027 release the two are saved together, so a draft
+// without one has none, and a post the owner made for the same minute is never
+// taken for it. Later than that release on purpose: sooner could post twice.
+const SAVED_APART_UNTIL = new Date('2027-02-01T00:00:00Z');
 // QA R11-003: what a post's graphic is drawn from when it is approved: when
 // the business profile and the brand kit last changed (null: there is none).
 // A month's posts also use the owner's photos: which versions, by idea.
@@ -931,7 +936,14 @@ export class CaptionService {
       await this.approve(orgId, draftId, yes.channelId, yes.choice ?? undefined, yes.version, null, yes.photoVersion ?? undefined);
       return true;
     } catch (e) {
-      const ours = !(e instanceof HttpException) || e instanceof TryAgain || e.getStatus() >= 500;
+      // another container had it a moment ago and may have put it back since,
+      // just as the owner saw it
+      const raced = async () => {
+        if (![CHANGED_SINCE_SEEN, JUST_CHANGED].includes((e as Error).message)) return false;
+        const now = await this._captionRepository.getDraft(orgId, draftId);
+        return !!now && this.versionOf(now, await this.drawnFrom(orgId, now)) === yes.version;
+      };
+      const ours = !(e instanceof HttpException) || e instanceof TryAgain || e.getStatus() >= 500 || (await raced());
       if (ours && !lastTry) throw e;
       this._logger.warn(`Could not schedule draft=${draftId} approved ahead for org=${orgId}: ${(e as Error)?.message}`);
       await this._captionRepository.setApprovedAhead(orgId, draftId, null, draft.updatedAt);
@@ -992,7 +1004,9 @@ export class CaptionService {
 
   private async finishApproval(draft: Awaited<ReturnType<CaptionRepository['cutOffApprovals']>>[number]) {
     const { organizationId, id } = draft;
-    const postId = await this._performanceService.savedFor(organizationId, draft, captionToHtml(draft.text));
+    const postId = draft.approvedAt! < SAVED_APART_UNTIL
+      ? await this._performanceService.savedFor(organizationId, draft, captionToHtml(draft.text))
+      : null;
     this._logger.warn(`The approval of draft=${id} for org=${organizationId} was cut off: ${postId ? `it is post=${postId}` : 'it waits again'}`);
     if (postId) await this._captionRepository.setPostId(organizationId, id, postId, null, false, true);
     else await this._captionRepository.releaseApproval(organizationId, id, draft.updatedAt);

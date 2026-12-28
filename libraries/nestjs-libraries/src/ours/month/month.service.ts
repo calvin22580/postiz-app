@@ -273,9 +273,6 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private _sweeping = false;
   // posts approved in a trial that couldn't be scheduled yet, and how often we tried
   private _aheadTries = new Map<string, number>();
-  // since when each month's plan has read as over. Starting again after a
-  // restart only keeps a yes for longer, and nothing is scheduled without a plan.
-  private _overSince = new Map<string, number>();
   private _telling = false;
 
   constructor(
@@ -338,31 +335,37 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private async tellNewPayers() {
     try {
       const months = await this._monthRepository.waitingForPlan(dayjs().subtract(MONTH_DAYS, 'day').format('YYYY-MM-DD'));
-      for (const { id, organizationId } of months) await this.tellNewPayer(organizationId, id);
+      for (const { id, organizationId, planOverSince } of months) await this.tellNewPayer(organizationId, id, planOverSince);
     } catch (e) {
       this._logger.error(`Could not look for months waiting for a paid plan: ${(e as Error)?.message}`);
     }
   }
 
-  private async tellNewPayer(orgId: string, monthId: string) {
-    let told = false;
+  private async tellNewPayer(orgId: string, monthId: string, overSince: Date | null) {
     try {
       const plan = await this.planNow(orgId);
       // a card that was declined can still be put right
       const over = plan.status !== 'active' && plan.status !== 'trial' && plan.row?.billedBy?.status !== 'past_due';
-      if (!over) this._overSince.delete(monthId);
+      if (over !== !!overSince) await this._monthRepository.setPlanOver(orgId, monthId, over ? new Date() : null);
       if (plan.status !== 'active' || firstWeekOnly(plan)) {
-        const since = this._overSince.get(monthId) ?? Date.now();
-        if (over) this._overSince.set(monthId, since);
-        if (over && Date.now() - since >= PLAN_OVER_MS) await this._monthRepository.forgetAhead(orgId, monthId);
+        // the owner ended it themselves, so there is nothing to wait for
+        const left = plan.row?.billedBy?.status === 'canceling' || plan.row?.billedBy?.refunding;
+        if (over && (left || (overSince && Date.now() - overSince.getTime() >= PLAN_OVER_MS))) await this._monthRepository.forgetAhead(orgId, monthId);
         return;
       }
       if (!(await this.scheduleAhead(orgId, monthId))) return;
       const { scheduled, waiting } = await this.atPlanStart(orgId, monthId);
       // they are leaving, but what they approved and paid for still goes out
       if (!scheduled && plan.row?.billedBy?.status === 'canceling') return;
-      told = await this._monthRepository.setWaitsForPlan(orgId, monthId, false);
-      if (!told || (!scheduled && !waiting)) return;
+      // The month is marked after the note in the bell, so a stop in between
+      // loses nothing: the next sweep finds the note and only marks the month.
+      const told = () => this._monthRepository.told(orgId, [PLAN_STARTED, monthPage(monthId)]);
+      if ((!scheduled && !waiting) || (await told())) {
+        await this._monthRepository.setWaitsForPlan(orgId, monthId, false);
+        return;
+      }
+      // looked for again once claimed: another container may just have told them
+      if (!(await this._monthRepository.claimReminder(monthId)) || (await told())) return;
       const waits = `${waiting === 1 ? '1 post is' : `${waiting} posts are`} ${scheduled ? 'still ' : ''}waiting for your yes`;
       const facts = `${PLAN_STARTED} ${
         scheduled ? `${scheduled === 1 ? 'the post you’d already approved is' : `the ${scheduled} posts you’d already approved are`} on your calendar.` : 'you can approve the rest of your month.'
@@ -372,6 +375,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         scheduled ? 'The rest of your month is on your calendar' : 'The rest of your month is ready',
         `${facts} ${waiting ? waits : 'See your month'}: ${monthPage(monthId)}`
       );
+      await this._monthRepository.setWaitsForPlan(orgId, monthId, false);
       // nothing for them to do: the bell is enough
       if (!waiting) return;
       await this.email(
@@ -381,9 +385,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         `<p>${facts} ${waits}. ${scheduled ? `${waiting === 1 ? 'It doesn’t' : 'They don’t'} go out until you approve ${waiting === 1 ? 'it' : 'them'}` : 'Nothing goes out until you approve it'}.</p>`
       );
     } catch (e) {
+      // tried again on a later sweep
       this._logger.error(`Could not say that a month is waiting, org=${orgId}: ${(e as Error)?.message}`);
-      // tried again on the next sweep
-      if (told) await this._monthRepository.setWaitsForPlan(orgId, monthId, true).catch(() => undefined);
     }
   }
 
@@ -475,8 +478,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       const away = first ? dayjs(first.scheduledFor).diff(now, 'hour', true) : 0;
       if (!first || away < REMIND.from || away > REMIND.until || !(await this.ownerOf(orgId))) return;
       const told = async () =>
-        (await this._monthRepository.told(orgId, inYourMonth(month.monthStart))) ||
-        (await this._monthRepository.told(orgId, PLAN_STARTED, now.subtract(REMIND.apart, 'hour').toDate()));
+        (await this._monthRepository.told(orgId, [inYourMonth(month.monthStart)])) ||
+        (await this._monthRepository.told(orgId, [PLAN_STARTED], now.subtract(REMIND.apart, 'hour').toDate()));
       if (await told()) return;
       // looked for again once claimed: another container may just have told them
       if (!(await this._monthRepository.claimReminder(monthId)) || (await told())) return;
@@ -510,7 +513,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private async offerNextMonth(orgId: string, monthId: string, monthStart: string) {
     try {
       const facts = runsUntil(monthStart);
-      const told = () => this._monthRepository.told(orgId, facts);
+      const told = () => this._monthRepository.told(orgId, [facts]);
       if (await told()) return;
       const month = await this._monthRepository.forReminder(orgId, monthId);
       const now = dayjs();
@@ -526,7 +529,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       if (!channels.length || !(await this.ownerOf(orgId)) || !(await this.hasRoomToWrite(orgId))) return;
       // another message about their posts comes first, and this one another day
       const earlier = now.subtract(REMIND.apart, 'hour').toDate();
-      if ((await this._monthRepository.told(orgId, inYourMonth(monthStart), earlier)) || (await this._monthRepository.told(orgId, PLAN_STARTED, earlier))) return;
+      if ((await this._monthRepository.told(orgId, [inYourMonth(monthStart)], earlier)) || (await this._monthRepository.told(orgId, [PLAN_STARTED], earlier))) return;
       if (!(await this._monthRepository.claimReminder(monthId)) || (await told())) return;
 
       const subject = 'Your next month of posts can be written now';
