@@ -30,7 +30,7 @@
     if (copy.length > 2200) return refuse('That’s over 2,200 characters, the most Instagram takes. Try a shorter one.');
     if (several(copy) && copy !== asked) {
       asked = copy;
-      return refuse('That looks like more than one post. Try the first one here. In Kanosena you can paste the whole list. If it is one post, press the button again.');
+      return refuse('That looks like more than one post. You add them one at a time, so try the first. If it is one post, press the button again.');
     }
     words.oninput();
     if (!get('time').reportValidity()) return;

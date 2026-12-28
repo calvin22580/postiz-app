@@ -13,7 +13,7 @@
 //   page here does.
 // - The pages are not for search engines and nothing links to them.
 // - `paste` puts a box for the visitor's own words at the top (public/start.js).
-//   It stays on their device, and takes one post. The app takes a whole list too.
+//   It stays on their device, and one post goes in at a time, as in the app.
 
 import { faq, hero, onePost, steps } from './basics.mjs';
 import { COMPANY, promises } from './company.mjs';
@@ -52,7 +52,7 @@ export const adverts = [
     lede: 'Paste in the posts you’ve worked out, add your own photos and choose the days. Kanosena puts them on your Facebook Page and Instagram at the times you pick.',
     steps: [
       ['Check the words', 'Read each post as a customer would. Put right any price, date or claim before you use it.'],
-      ['Paste and add photos', 'Connect your accounts under Add Channel. Then choose Create Post, paste your words and add a photo. Got a whole list? Choose Add them all at once.'],
+      ['Paste and add photos', 'Connect your accounts under Add Channel. Then choose Create Post, tick where it’s going, paste your words and add a photo.'],
       TIME,
     ],
     paste: true,
@@ -71,7 +71,7 @@ export const adverts = [
     words: ['Yes, if you’ve got the words', 'From ChatGPT, a notebook or your own head. You add the photos, and Kanosena gets each post out on time.'],
     questions: [
       ['Does Kanosena write the posts?', 'No. You bring the words and check them. Kanosena puts them on your accounts at the times you pick.'],
-      ['Can I paste the whole week in one go?', 'Yes. Paste the list, look through every post and add your photos, then schedule them all with one press. Kanosena suggests the times, and you can change them.'],
+      ['Can I paste the whole week in one go?', 'No, you add one post at a time. Each has its own words, photo, day and time.'],
     ],
     note: 'Kanosena is a separate service, run by Steady Lamp Ltd. It isn’t part of ChatGPT or connected with OpenAI.',
   },
@@ -178,7 +178,7 @@ ${advert.gets ? `
         <p>Check this first. It’s quicker than finding out after you’ve signed up.</p>
       </div>
       <ul class="helps">
-        <li><b>Yes, if you have a Facebook Page</b><span>Instagram works too, with a business or creator account linked to that Page. You can also connect Bluesky, X, Discord, Tumblr, and your own WordPress site or Listmonk server.</span></li>
+        <li><b>Yes, if you have a Facebook Page</b><span>Instagram works too, with a business or creator account linked to that Page. You can also connect Bluesky, X, Telegram, Discord, Tumblr, and your own WordPress site or Listmonk server.</span></li>
         <li>${(([title, text]) => `<b>${esc(title)}</b><span>${esc(text)}</span>`)(advert.words ?? ['Yes, if you write your own posts', 'You bring the words and the photos. Kanosena gets them out on time.'])}</li>
         <li><b>Not yet, if you need other accounts</b><span>New accounts can’t connect LinkedIn, TikTok or Google Business Profile. See <a href="${accountsPath}">every account you can connect</a>.</span></li>
         <li><b>No, if you only have a personal profile</b><span>Kanosena can’t post to a personal Facebook profile or a group. A Page is free to set up.</span></li>
