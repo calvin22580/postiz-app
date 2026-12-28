@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { STANDARD_CHANNELS, TIERS } from '../../autumn/catalogue';
+import { LOOKED_FOR, notYet, platforms } from './company.mjs';
 import { months } from './months.mjs';
 import { businesses, exampleWeeks } from './showcase.mjs';
 import { trades } from './trades.mjs';
@@ -43,14 +44,18 @@ it('has a complete static sample and limits new connections to supported account
   }
   expect(names).toEqual(Array.from(accounts.querySelectorAll('#now h3'), (el) => el.textContent));
   expect(names.sort()).toEqual([
-    'Bluesky', 'Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Listmonk', 'Tumblr', 'WordPress',
+    'Bluesky', 'Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Listmonk', 'Telegram channels and groups', 'Tumblr', 'WordPress', 'X',
   ]);
+  // Platforms still waiting for approval are named under the logos, never shown as open.
+  const coming = Array.from(home.querySelectorAll('.coming li'), (el) => el.textContent);
+  expect(coming).toEqual(['LinkedIn Pages', 'Google Business Profile', 'YouTube', 'TikTok', 'Pinterest', 'Threads']);
+  expect(home.querySelector('.coming :is(a, img)')).toBeNull();
   // OURS (2026-12-20): every platform the app shows outside the public list,
   // with those a review still limits last and labelled.
   expect(Array.from(accounts.querySelectorAll('#earlier summary span'), (el) => el.textContent))
-    .toEqual(['X', 'Telegram channels and groups', 'TikTok', 'Threads']);
+    .toEqual(['TikTok', 'Threads']);
   expect(Array.from(accounts.querySelectorAll('#earlier summary small'), (el) => el.textContent))
-    .toEqual(['Older accounts only', 'Older accounts only', 'Limited until review', 'Limited until review']);
+    .toEqual(['Limited until review', 'Limited until review']);
   for (const name of ['TikTok', 'Threads', 'Bluesky', 'Telegram channels and groups', 'X', 'WordPress', 'Listmonk']) {
     expect(Array.from(accounts.querySelectorAll('#next summary span'), (el) => el.textContent)).not.toContain(name);
   }
@@ -61,11 +66,37 @@ it('has a complete static sample and limits new connections to supported account
   expect(accounts.querySelector('#now')?.textContent).not.toMatch(/Available now|Check workspace/);
 });
 
+it('says beside each trial button which accounts can’t be connected yet', () => {
+  for (const name of LOOKED_FOR) expect(platforms.map((p) => p.name), name).toContain(name);
+  const line = `New accounts can’t connect ${notYet.slice(0, -1).join(', ')} or ${notYet.at(-1)}. See every account you can connect.`;
+  for (const [dir, near] of [['', '#pricing .plans'], ['start/facebook/', '#pricing .say'], ['start/google/', '#pricing .say']]) {
+    const block = page(dir).querySelector(near)!;
+    expect(block.querySelector('a[href^="https://app.kanosena.com/auth/trial"]'), dir).toBeTruthy();
+    expect(block.textContent, dir).toContain(line);
+    expect(block.querySelector('a[href="/connected-accounts/"]'), dir).toBeTruthy();
+  }
+  for (const guide of ['free-social-media-schedulers', 'hootsuite-and-buffer-alternatives']) {
+    for (const name of notYet) expect(page(`guides/${guide}/`).querySelector('.band')!.textContent, guide).toContain(name);
+  }
+  // no name new customers can connect
+  const open = Array.from(page().querySelectorAll('.networks li'), (el) => el.textContent!);
+  for (const name of notYet) expect(open.some((account) => account.startsWith(name)), name).toBe(false);
+});
+
+it('answers the free question in under 60 words, and links the free guide', () => {
+  const answer = (dir: string) => Array.from(page(dir).querySelectorAll('.faq details')).find((item) => item.textContent!.includes('do this for free'))!.querySelector('p')!;
+  for (const dir of ['', 'start/facebook/', 'start/google/']) {
+    expect(answer(dir).textContent, dir).toMatch(/^Yes\. Meta’s own Business Suite is free, and may be all you need for one Page and one Instagram account/);
+    expect(answer(dir).textContent!.split(/\s+/).length, dir).toBeLessThan(60);
+  }
+  expect(answer('').querySelector('a')!.getAttribute('href')).toBe('/guides/schedule-facebook-and-instagram-posts/');
+});
+
 it('offers optional guidance without implying access or scheduling from chat', () => {
   expect(page().querySelector('.faq a[href="/ai-assistants/"]')?.textContent).toContain('optional');
   const main = page('ai-assistants/').querySelector('main')!;
   expect(main.querySelector('a[href="https://app.kanosena.com/connect-claude"]')).toBeTruthy();
-  expect(main.textContent).toContain('Assistant access may be unavailable');
+  expect(main.textContent).toContain('Any Kanosena account can connect');
   expect(main.textContent).toContain('Saving a draft from chat won’t publish it');
   const first = main.querySelector('#first-request')!;
   expect(first.textContent).toContain('https://app.kanosena.com/api/connector');

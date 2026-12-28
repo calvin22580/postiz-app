@@ -1,6 +1,6 @@
 // OURS: the made-up business that the Claude and ChatGPT directory reviewers
-// sign in to. Sign-up stays closed: this makes exactly one local account and
-// its own workspace. Never use it for a customer or for Meta's review login.
+// sign in to. It makes exactly one local account and its own workspace, with
+// no card, payment or trial. Never use it for a customer or for Meta's review login.
 // Steps and checks: ours/docs/assistant-directories.md, "Reviewer account".
 //
 // Run from the repo root, with the values already in the environment from a

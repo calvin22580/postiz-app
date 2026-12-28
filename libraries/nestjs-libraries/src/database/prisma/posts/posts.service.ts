@@ -1196,7 +1196,8 @@ export class PostsService {
           errors = await provider.checkValidity(
             media,
             settings,
-            additionalSettings
+            additionalSettings,
+            post.value // OURS (2026-12-27): some platforms take fewer words with a picture
           );
         } catch (err: any) {
           errors = err?.message || 'Invalid media';
