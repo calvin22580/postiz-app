@@ -1,5 +1,6 @@
 // OURS: captions use only facts from the business profile, wait for the
 // owner's approval, and can only be scheduled on a Sandbox channel.
+import { Prisma } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   emptyFields,
@@ -1005,6 +1006,52 @@ describe('CaptionService.approve', () => {
       expect(plans.giveBack).not.toHaveBeenCalled();
     });
 
+    // P2028: the step's five seconds ran out. Seen on a real Postgres: a slow
+    // commit goes through all the same, and Prisma says that it didn't.
+    it.each([[true, 1], [false, 2]])('makes one calendar post when the time runs out in the commit (it went through: %s)', async (saved, tries) => {
+      const { service, repo, plans, calendar, createPost } = setup();
+      let row = draft() as Record<string, unknown>;
+      let calendarPosts = 0;
+      const updateMany = vi.fn(async ({ where, data }: any) => {
+        const { organizationId, ...asked } = where;
+        if (Object.entries(asked).some(([key, value]) => JSON.stringify(row[key] ?? null) !== JSON.stringify(value))) return { count: 0 };
+        row = { ...row, ...data };
+        return { count: 1 };
+      });
+      const db = { oursCaptionDraft: { updateMany } };
+      const real = new CaptionRepository({} as never, { model: db } as never, {} as never);
+      repo.getDraft.mockImplementation(async () => row as never);
+      repo.claimForApproval.mockImplementation(real.claimForApproval.bind(real) as never);
+      repo.setPostId.mockImplementation(real.setPostId.bind(real) as never);
+      repo.releaseApproval.mockImplementation(real.releaseApproval.bind(real) as never);
+      calendar.save.mockImplementation(async (_org, _before, write) => {
+        const result = await write(db);
+        calendarPosts++;
+        return result;
+      });
+      calendar.save.mockImplementationOnce(async (_org, _before, write) => {
+        const before = row;
+        await write(db);
+        if (saved) calendarPosts++;
+        else row = before;
+        throw new Prisma.PrismaClientKnownRequestError('Transaction already closed', { code: 'P2028', clientVersion: '6.5.0' });
+      });
+      createPost();
+      createPost();
+      const first = service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+      if (saved) await first;
+      else await expect(first).rejects.toThrow('couldn’t schedule');
+      expect(row).toMatchObject(saved ? { status: 'APPROVED', postId: 'post-1' } : { status: 'PENDING_APPROVAL', updatedAt: SAVED_AT });
+      // approving it again never makes a second one
+      const again = service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+      if (saved) await expect(again).rejects.toThrow('already approved');
+      else await again;
+      expect(row).toMatchObject({ status: 'APPROVED', postId: 'post-1' });
+      expect(calendarPosts).toBe(1);
+      expect(calendar.save).toHaveBeenCalledTimes(tries);
+      expect(plans.giveBack).toHaveBeenCalledTimes(tries - 1);
+    });
+
     it('never approves a post that is being approved already', async () => {
       const { service, repo, posts, plans } = setup();
       repo.getDraft.mockResolvedValue(draft({ status: 'APPROVED', postId: null }));
@@ -1025,6 +1072,23 @@ describe('CaptionService.approve', () => {
       await service.finishCutOff();
       expect(repo.releaseApproval.mock.calls).toEqual([['org-1', 'd1', SAVED_AT]]);
       expect(repo.setPostId.mock.calls).toEqual([['org-1', 'd2', 'post-2', null, false, true]]);
+    });
+
+    it('puts back one whose time passed days ago too, and it can’t be approved any more', async () => {
+      const { service, repo, posts } = setup();
+      Object.assign((service as any)._performanceService, { savedFor: vi.fn(async () => null) });
+      const late = { ...cutOff('d1'), scheduledFor: new Date(Date.now() - 3 * 86_400_000) };
+      const findMany = vi.fn(async (_: any) => [late]);
+      const real = new CaptionRepository({} as never, { model: { oursCaptionDraft: { findMany } } } as never, {} as never);
+      Object.assign(repo, { cutOffApprovals: real.cutOffApprovals.bind(real) });
+      await service.finishCutOff('org-1');
+      expect(findMany.mock.calls[0][0].where).toEqual({
+        organizationId: 'org-1', status: 'APPROVED', postId: null, approvedAt: { lt: expect.any(Date) },
+      });
+      expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
+      repo.getDraft.mockResolvedValue({ ...late, status: 'PENDING_APPROVAL' });
+      await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toThrow('planned time for this caption has passed');
+      expect(posts.createPost).not.toHaveBeenCalled();
     });
 
     it('lets no post’s trouble stop the others', async () => {
