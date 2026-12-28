@@ -8,7 +8,7 @@ import { TrialChannelRepository } from './trial.channel.repository';
 // X stays out: each post costs us money. The rest wait for a platform's review
 // or a first checked post (ours/docs/platform-review/more-platforms.md).
 const publicChannels = new Set([
-  'facebook', 'instagram', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk',
+  'facebook', 'instagram', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk', 'telegram',
 ]);
 
 @Injectable()
