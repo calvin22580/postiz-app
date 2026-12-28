@@ -132,7 +132,7 @@ export const months = [
       { iso: '2027-10-01', end: '2027-11-13', name: 'Men’s Rugby World Cup', idea: 'Played in Australia, so many matches will be in the UK morning. A breakfast opening could suit.' },
       { iso: '2027-10-01', name: 'Rosh Hashanah begins (evening)', idea: 'Jewish New Year. Post any change to your hours and wish customers well.' },
       { iso: '2027-10-05', name: 'Register for Self Assessment', idea: 'The deadline for people who need to send a return for the first time. Useful for anyone who started a business last tax year.' },
-      { iso: '2027-10-29', name: 'Diwali', idea: 'Share sweets, lights or your own family’s traditions. Take orders at least two weeks before.' },
+      { iso: '2027-10-29', name: 'Diwali', idea: 'Share sweets, lights or your own family’s traditions. Take orders at least two weeks before. Some temples may keep it on the 28th.' },
       { iso: '2027-10-31', name: 'Halloween, and the clocks go back', idea: 'Both on a Sunday. Post costume, pumpkin and party plans from the middle of the month.' },
     ],
   },
