@@ -1,5 +1,6 @@
 // OURS: captions use only facts from the business profile, wait for the
 // owner's approval, and can only be scheduled on a Sandbox channel.
+import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -54,7 +55,7 @@ import {
 import { calendarText } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
 import { approvalChannelDisabledMessage } from '@gitroom/nestjs-libraries/ours/publishing/channel.availability';
 import { CaptionRepository } from '@gitroom/nestjs-libraries/ours/captions/caption.repository';
-import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { PLAN_LIMIT_STATUS, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 
 // A made-up business, as it would come out of a finished profile.
 const profileFields = (): ProfileFields => {
@@ -1065,7 +1066,7 @@ describe('CaptionService.approve', () => {
     });
 
     const cutOff = (id: string) => ({
-      ...draft({ id }), organizationId: 'org-1', integrationId: 'sbx', approvedAt: new Date('2030-01-01T09:00:00.000Z'),
+      ...draft({ id }), organizationId: 'org-1', integrationId: 'sbx', approvedAt: new Date('2027-01-01T09:00:00.000Z'),
     });
 
     it('puts a cut-off post back to waiting, or gives it the calendar post it has', async () => {
@@ -1076,6 +1077,17 @@ describe('CaptionService.approve', () => {
       await service.finishCutOff();
       expect(repo.releaseApproval.mock.calls).toEqual([['org-1', 'd1', SAVED_AT]]);
       expect(repo.setPostId.mock.calls).toEqual([['org-1', 'd2', 'post-2', null, false, true]]);
+    });
+
+    it('never takes the owner’s own post for one whose draft would have been saved with it', async () => {
+      const { service, repo } = setup();
+      const savedFor = vi.fn(async () => 'their-own');
+      Object.assign((service as any)._performanceService, { savedFor });
+      Object.assign(repo, { cutOffApprovals: vi.fn(async () => [{ ...cutOff('d1'), approvedAt: new Date('2027-02-01T00:00:00Z') }]) });
+      await service.finishCutOff();
+      expect(savedFor).not.toHaveBeenCalled();
+      expect(repo.setPostId).not.toHaveBeenCalled();
+      expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
     });
 
     it('puts back one whose time passed days ago too, and it can’t be approved any more', async () => {
@@ -1294,7 +1306,7 @@ describe('CaptionService with a hands-off month', () => {
   });
 
   it('schedules what they said yes to in their trial once it is paid for, only as they saw it', async () => {
-    const { service, repo, posts, monthMedia } = makeService();
+    const { service, repo, posts, monthMedia, plans } = makeService();
     const yes = { channelId: 'sbx', choice: null, version: SEEN, photoVersion: null, at: '2030-01-02T10:00:00.000Z' };
     repo.getDraft.mockResolvedValue(draft({ approvedAhead: yes }));
     expect(await service.scheduleAhead('org-1', 'd1')).toBe(true);
@@ -1322,11 +1334,30 @@ describe('CaptionService with a hands-off month', () => {
     await expect(service.scheduleAhead('org-1', 'd1')).rejects.toThrow('still making this post’s video');
     posts.createPost.mockRejectedValueOnce(new Error('Temporal is down'));
     await expect(service.scheduleAhead('org-1', 'd1')).rejects.toThrow('We couldn’t schedule this caption');
+    plans.claim.mockRejectedValueOnce(new HttpException('Your plan has ended.', PLAN_LIMIT_STATUS));
+    await expect(service.scheduleAhead('org-1', 'd1')).rejects.toThrow('Your plan has ended.');
     expect(repo.setApprovedAhead).not.toHaveBeenCalled();
     // until the last try
     posts.createPost.mockRejectedValueOnce(new Error('Temporal is down'));
     expect(await service.scheduleAhead('org-1', 'd1', true)).toBe(false);
     expect(repo.setApprovedAhead.mock.calls).toEqual([['org-1', 'd1', null, SAVED_AT]]);
+  });
+
+  it('keeps a yes that another container was scheduling at that moment and put back', async () => {
+    const { service, repo, posts } = makeService();
+    const yes = { channelId: 'sbx', choice: null, version: SEEN, photoVersion: null, at: '2030-01-02T10:00:00.000Z' };
+    const waiting = draft({ approvedAhead: yes });
+    // taken before we looked again, or just before our own claim
+    repo.getDraft.mockResolvedValue(waiting).mockResolvedValueOnce(waiting).mockResolvedValueOnce(draft({ approvedAhead: yes, status: 'APPROVED', postId: null }));
+    await expect(service.scheduleAhead('org-1', 'd1')).rejects.toMatchObject({ status: 409 });
+    repo.claimForApproval.mockResolvedValueOnce(false as never);
+    await expect(service.scheduleAhead('org-1', 'd1')).rejects.toMatchObject({ status: 409 });
+    expect(repo.setApprovedAhead).not.toHaveBeenCalled();
+    // changed by the owner in that moment instead
+    repo.claimForApproval.mockResolvedValueOnce(false as never);
+    repo.getDraft.mockResolvedValue(draft({ approvedAhead: yes, updatedAt: new Date(+SAVED_AT + 1000) })).mockResolvedValueOnce(waiting).mockResolvedValueOnce(waiting);
+    expect(await service.scheduleAhead('org-1', 'd1')).toBe(false);
+    expect(posts.createPost).not.toHaveBeenCalled();
   });
 
   it('keeps no yes for later when the paid plan starts while the video is made', async () => {
