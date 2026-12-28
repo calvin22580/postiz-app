@@ -2,7 +2,9 @@
 // OURS (2026-12-14): exercise both forms' shared hook and the post-login reader.
 import { cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { takeLoginReturn, useAuthReturnLink } from './auth.return';
+import { OFFERS } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
+import { keepTrialReturn, takeLoginReturn, takeTrialReturn, useAuthReturnLink } from './auth.return';
+import { planPath } from './checkout.return';
 
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(window.location.search),
@@ -93,6 +95,18 @@ it('takes a new sign-up on to the plan page after signing in', () => {
   expect(takeLoginReturn()).toBe(window.location.origin + '/plan');
 });
 
+// OURS (2026-12-27): a plan card on our website, all the way to that plan
+it('takes a new sign-up on to the plan they pressed, and only to one we sell', () => {
+  for (const { id } of OFFERS) {
+    visit(login(planPath(id)));
+    expect(takeLoginReturn()).toBe(window.location.origin + '/plan?choose=' + id);
+  }
+  for (const other of ['/plan?choose=gold', '/plan?choose=', '/plan?choose=team_month&checkout=success']) {
+    visit(login(other));
+    expect(takeLoginReturn(), other).toBeNull();
+  }
+});
+
 // OURS (2026-12-24): QA R30-001, the settings link in our emails
 it('takes an owner signing in from a settings link on to Settings', () => {
   visit(login('/settings'));
@@ -153,4 +167,17 @@ it('keeps the forms usable without storage', () => {
   vi.stubGlobal('localStorage', undefined);
   expect(visit(login(target))).toBe('/auth');
   expect(takeLoginReturn()).toBeNull();
+});
+
+// OURS (2026-12-27): the account is signed in on the trial page itself.
+it('takes a new account back to an unfinished return first, else to its plan, once and in this tab only', () => {
+  visit(visit(login(target)));
+  keepTrialReturn('/plan?choose=team_year');
+  expect(takeTrialReturn()).toBe(target);
+  expect(takeTrialReturn()).toBeNull();
+
+  visit('/auth/trial?plan=team_year');
+  keepTrialReturn('/plan?choose=team_year');
+  expect(localStorage.getItem('returnUrl')).toBeNull();
+  expect(takeTrialReturn()).toBe(window.location.origin + '/plan?choose=team_year');
 });

@@ -43,6 +43,7 @@ import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; //
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone Channels sheet takes focus and closes on Escape
 import { HubspotInstalled } from '@gitroom/frontend/components/launches/hubspot.installed';
 import { ReviewAskBanner } from '@gitroom/frontend/components/launches/review.ask.banner';
+import { CalendarNotices } from '@gitroom/frontend/ours/calendar/calendar.notices'; // OURS (2026-12-27)
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
@@ -843,6 +844,7 @@ export const LaunchesComponent = () => {
               </div>
             )}
           </div>
+          <CalendarNotices channels={sortedIntegrations} reconnect={refreshChannel} />{/* OURS (2026-12-27): a failed payment, and channels to connect again */}
           <ReviewAskBanner />
           <Filters />
           <div className="flex-1 flex">
