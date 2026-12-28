@@ -159,7 +159,7 @@ const DeleteAccountComponent: FC<{ isLink?: boolean }> = ({ isLink }) => {
           </div>
         </div>
         <Button
-          className="!bg-red-800"
+          className="!bg-red-800 mobile:!h-auto mobile:min-h-[40px]" // OURS (2026-12-27): on phones the label takes two lines
           loading={loading}
           onClick={deleteAccount}
         >

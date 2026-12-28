@@ -12,7 +12,11 @@
     ["Click this button to exit global editing and customize the post for this channel", "This channel gets the same post as the others. Press Edit content to change it for this channel only."],
     ["Please ask an admin of your organization.", "Please ask an admin of your organisation."],
     ["\"label_select_organization\": \"Select organization\"", "\"label_select_organization\": \"Select organisation\""],
-    ["\"organization\": \"Organization\"", "\"organization\": \"Organisation\""]
+    ["\"organization\": \"Organization\"", "\"organization\": \"Organisation\""],
+    ["\"add_provider_title\": \"Add Provider\"", "\"add_provider_title\": \"Connect your account\""]
+  ],
+  "apps/frontend/src/components/launches/add.provider.component.tsx": [
+    ["'Add Provider'", "'Connect your account'"]
   ],
   "apps/frontend/src/components/new-launch/editor.tsx": [
     ["Click this button to exit global editing and customize the post for this channel", "This channel gets the same post as the others. Press Edit content to change it for this channel only."]

@@ -8,6 +8,7 @@ export const HtmlComponent: FC = () => {
 
   useEffect(() => {
     settings.on('languageChanged', (lng) => {
+      document.documentElement.lang = lng; // OURS (2026-12-28): the page's language changes without a reload
       setDir(settings.dir());
     });
   }, []);
