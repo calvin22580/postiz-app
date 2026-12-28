@@ -18,7 +18,7 @@ import { AutumnRepository } from '../plans/autumn/autumn.repository';
 import { PlanService } from '../plans/plan.service';
 import { autumnMode } from '../plans/plans.config';
 import { platformName } from '../publishing/send.outcome';
-import { addPostsPage, AGAIN_AFTER, DAY, HOURS, LAST_POST, LOOK_BACK_DAYS, runningLowOn, STILL_EMPTY } from './running.low.config';
+import { addPostsPage, AGAIN_AFTER, DAY, HOURS, LAST_POST, LAST_POST_LIMIT, LOOK_BACK_DAYS, runningLowOn, STILL_EMPTY } from './running.low.config';
 import { countMore, countPosts, RunningLowRepository, stillRepeats, TOLD } from './running.low.repository';
 
 dayjs.extend(utc);
@@ -156,6 +156,7 @@ export class RunningLowService implements OnApplicationBootstrap, OnModuleDestro
     const last = await this._repository.last(orgId);
     if (!last || +last.at < +now + LAST_POST.from || +last.at > +now + LAST_POST.until) return null;
     if (await this._repository.justAdded(orgId, now)) return null;
+    if ((await this._repository.toldOfLast(orgId, new Date(+now - LAST_POST_LIMIT.within))) >= LAST_POST_LIMIT.times) return null;
     const since = new Date(+now - LOOK_BACK_DAYS * DAY);
     const [repeating, repeats, out] = await Promise.all([
       this._repository.repeating(orgId, now), this._repository.repeats(orgId), this._repository.goneOut(orgId, since),

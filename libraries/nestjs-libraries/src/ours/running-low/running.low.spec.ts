@@ -38,6 +38,7 @@ const setup = ({ last = { at: at(24), channels: [channel()] }, sent = [out('a'),
     anyLater: vi.fn().mockResolvedValue(later),
     scheduled: vi.fn().mockResolvedValue([]),
     told: vi.fn(async (_org: string, since: Date) => bell.some((row) => row.at >= since && Object.values(TOLD).some((start) => row.content.startsWith(start)))),
+    toldOfLast: vi.fn(async (_org: string, since: Date) => bell.filter((row) => row.at >= since && [TOLD.last, TOLD.lastNew].some((start) => row.content.startsWith(start))).length),
     claim: vi.fn(async (orgId: string) => !claims.has(orgId) && !!claims.add(orgId)),
     wantsEmail: vi.fn().mockResolvedValue(wantsEmail),
   };
@@ -294,6 +295,16 @@ describe('saying it once', () => {
     expect(await look(6 * 24 - 1)).toBe(1);
     expect(await look(6 * 24 + 1)).toBe(2);
     expect(mail.sendEmailSync).toHaveBeenCalledTimes(2);
+  });
+  it('tells someone who schedules one post a week twice in four weeks, not every week', async () => {
+    const { service, repository, claims, bell } = setup();
+    for (let week = 0; week < 8; week++) {
+      vi.setSystemTime(at(week * 7 * 24));
+      claims.clear();
+      repository.last.mockResolvedValue({ at: at(week * 7 * 24 + 24), channels: [channel()] });
+      await service.sweep();
+    }
+    expect(bell.map((row) => (+row.at - +now) / HOUR / 24 / 7)).toEqual([0, 1, 5, 6]);
   });
   it('lets one of two containers say it, in the bell before the email', async () => {
     const { service, container, notifications, mail } = setup();

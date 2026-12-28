@@ -201,8 +201,11 @@ describe.skipIf(!onThisMachine(url))('running low on PostgreSQL', () => {
     });
     it('sees whatever was scheduled since, and one that may be on its way', async () => {
       await gone(8);
-      // was waiting already, and failed after it
-      await gone(7, { publishedAt: null, state: 'ERROR' });
+      expect(await repository.scheduledSince(org, days(8), now)).toBe(false);
+      // was waiting already, and failed after it: they did schedule that one
+      const failed = await gone(7, { publishedAt: null, state: 'ERROR' });
+      expect(await repository.scheduledSince(org, days(8), now)).toBe(true);
+      await db.post.update({ where: { id: failed.id }, data: { publishDate: days(9) } });
       expect(await repository.scheduledSince(org, days(8), now)).toBe(false);
       const { id } = await post({ publishDate: at(-1), createdAt: days(60) });
       expect(await repository.scheduledSince(org, days(8), now)).toBe(true);
@@ -234,6 +237,13 @@ describe.skipIf(!onThisMachine(url))('running low on PostgreSQL', () => {
     expect(countPosts(await repository.goneOut(org, at(-24 * 30)))).toBe(2);
     expect(new Set((await repository.goneOut(org)).map((p) => p.integrationId)).size).toBe(2);
     expect(countPosts(await repository.scheduled(org, now))).toBe(1);
+    await db.integration.updateMany({ where: { organizationId: org }, data: { refreshNeeded: true } });
+    expect(await repository.scheduled(org, now)).toEqual([]);
+    await db.integration.updateMany({ where: { organizationId: org }, data: { refreshNeeded: false } });
+    // deleted here since, as all of a channel's are when the owner removes it
+    await db.post.updateMany({ where: { organizationId: org }, data: { deletedAt: at(-1) } });
+    expect(countPosts(await repository.goneOut(org))).toBe(3);
+    expect(await repository.scheduled(org, now)).toEqual([]);
   });
 
   it('has a repeating post in none of the counts, and says it is there', async () => {
@@ -266,6 +276,10 @@ describe.skipIf(!onThisMachine(url))('running low on PostgreSQL', () => {
       expect(await repository.told(org, at(-1))).toBe(true);
       await db.notifications.delete({ where: { id } });
     }
+    expect(await repository.toldOfLast(org, at(-24 * 6))).toBe(0);
+    await note(`${TOLD.lastNew}15/01/2027 at 09:00`);
+    await note(`${TOLD.empty}. And so on`);
+    expect(await repository.toldOfLast(org, at(-24 * 28))).toBe(2);
   });
 
   it('asks the person’s own setting, in their own business', async () => {

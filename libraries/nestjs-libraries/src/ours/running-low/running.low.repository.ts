@@ -133,7 +133,8 @@ export class RunningLowRepository {
   }
 
   // Something is waiting, on any channel, or has been scheduled since then,
-  // whatever became of it. One that was due in the last day may be on its way.
+  // whatever became of it, or was due since then and failed: they did schedule
+  // that one. One that was due in the last day may be on its way.
   async scheduledSince(orgId: string, since: Date, now: Date) {
     return !!(await this._posts.model.post.findFirst({
       where: {
@@ -141,6 +142,7 @@ export class RunningLowRepository {
         OR: [
           { state: { not: 'DRAFT' }, createdAt: { gt: since } },
           { state: 'QUEUE', deletedAt: null, publishDate: { gt: new Date(+now - DAY) } },
+          { state: 'ERROR', deletedAt: null, publishDate: { gt: since } },
         ],
       },
       select: { id: true },
@@ -200,10 +202,11 @@ export class RunningLowRepository {
     });
   }
 
+  // One deleted here since went out all the same: removing a channel deletes all of its posts.
   goneOut(orgId: string, since?: Date) {
     return this._posts.model.post.findMany({
       where: {
-        organizationId: orgId, ...root, ...real, state: 'PUBLISHED',
+        organizationId: orgId, parentPostId: root.parentPostId, ...real, state: 'PUBLISHED',
         AND: [
           once,
           // rows from before we kept when a post went out have only its date
@@ -214,9 +217,10 @@ export class RunningLowRepository {
     });
   }
 
+  // On a channel that works: the others won't go out as things are.
   scheduled(orgId: string, now: Date) {
     return this._posts.model.post.findMany({
-      where: { organizationId: orgId, ...root, ...real, ...once, state: 'QUEUE', publishDate: { gt: now } },
+      where: { organizationId: orgId, ...root, ...working, ...once, state: 'QUEUE', publishDate: { gt: now } },
       select: saved,
     });
   }
@@ -226,6 +230,12 @@ export class RunningLowRepository {
     return !!(await this._notifications.model.notifications.findFirst({
       where: { organizationId: orgId, createdAt: { gte: since }, OR: Object.values(TOLD).map((start) => ({ content: { startsWith: start } })) }, select: { id: true },
     }));
+  }
+
+  toldOfLast(orgId: string, since: Date) {
+    return this._notifications.model.notifications.count({
+      where: { organizationId: orgId, createdAt: { gte: since }, OR: [TOLD.last, TOLD.lastNew].map((start) => ({ content: { startsWith: start } })) },
+    });
   }
 
   // One container at a time. Throws without Redis, so then nobody is told.
