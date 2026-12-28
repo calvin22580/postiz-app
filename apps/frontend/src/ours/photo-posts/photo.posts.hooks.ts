@@ -186,11 +186,16 @@ export const usePhotoPostsActions = () => {
         // it may have arrived, and been changed here since: never send it twice
         const res = await fetch(`/ours/photo-posts/${before.id}`).catch((): null => null);
         const batch: PhotoBatch | null = res?.ok ? await res.json().catch((): null => null) : null;
-        if (batch) {
+        const choices = ({ note, channels, everyDays, askPeople, askAll }: Partial<PhotoPostsBody>) =>
+          JSON.stringify([note, channels, everyDays, askPeople, askAll]);
+        if (batch && !body.replaces && choices(JSON.parse(before.what)) !== choices(body)) {
+          // made with choices the owner has changed since: only the new ones count
+          const undone = await send(`/${batch.id}/undo`);
+          if ('error' in undone) return undone;
+        } else if (batch) {
           tried.delete(about);
           return { batch, sent: before.sent };
-        }
-        if (res?.status !== 404) return { error: NO_ANSWER };
+        } else if (res?.status !== 404) return { error: NO_ANSWER };
       }
       const what = JSON.stringify(body);
       const now: NonNullable<typeof before> = { id: before?.what === what ? before.id : crypto.randomUUID(), what, sent: body.media.map((m) => m.id) };

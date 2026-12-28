@@ -565,7 +565,7 @@ const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost; said?: boolean }> 
           onClick={() => act(() => (question ? answer() : schedule(batch.id, post.key)))}
           data-testid="photo-posts-schedule"
         >
-          {busy ? 'One moment' : 'Schedule'}
+          {busy ? 'One moment' : question ? 'Write my post' : 'Schedule'}
         </button>
         <button type="button" className={clsx(textLink, 'text-[15px]')} disabled={busy} onClick={() => act(() => leave(batch.id, post.key))} data-testid="photo-posts-leave">
           Leave it out
