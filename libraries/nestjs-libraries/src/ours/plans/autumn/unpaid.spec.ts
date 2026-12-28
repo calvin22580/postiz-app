@@ -147,15 +147,14 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has been cancelled']);
   });
 
-  it('soon ends a new plan that was cancelled on Stripe’s page before we had seen it', async () => {
+  it('ends a new plan that was cancelled on Stripe’s page before we had seen it, also when two reads see it together', async () => {
     const { did, told, held, customers } = setup({ plan: { canceled_at: now },
       row: { status: 'none', planStartedAt: at(trialEnd - 60 * day), trialEndsAt: null, refundAskedAt: at(trialEnd - 50 * day), paidFrom: at(trialEnd - 55 * day) } });
-    await customers.sync(org);
-    expect(held.row).toMatchObject({ status: 'past_due', refundAskedAt: null, nextAttemptAt: at(now + 5 * 60_000) });
-    vi.setSystemTime(now + 5 * 60_000);
-    await customers.sync(org);
-    expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1']);
-    expect(told.at(-1)!.subject).toBe('Your Standard plan has ended');
+    await Promise.all([customers.sync(org), customers.sync(org)]);
+    expect(did.filter((d) => d.startsWith('void'))).toEqual(['void in_1']);
+    expect(held.row).toMatchObject({ planStartedAt: at(trialEnd - 7 * day), refundAskedAt: at(now), paidFrom: null });
+    // one email, and it doesn’t say we may still take it
+    expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
   });
 
   it('doesn’t show the voided payment as due, also when they cancelled on Stripe’s page', async () => {
@@ -166,6 +165,8 @@ describe('cancelling when the first payment didn’t go through', () => {
   it('offers a team member who can’t see invoices no refund of a payment that failed', async () => {
     const { subscription } = setup({ row: { paidFrom: at(trialEnd) } });
     expect(await subscription.overview(org, false)).toMatchObject({ status: 'past_due', refundUntil: null });
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')));
+    expect(await subscription.overview(org, false)).toMatchObject({ current: false, refundUntil: null });
   });
 
   it('notices a payment that was saved while they cancelled', async () => {
@@ -182,6 +183,18 @@ describe('cancelling when the first payment didn’t go through', () => {
     await expect(subscription.cancel(org, true, true)).rejects.toMatchObject({ status: 409, response: 'Your plan has changed. Refresh this page to see it.' });
     expect(did).toEqual(['note cancelled-unpaid in_1', `close cancelled-unpaid unpaid_${org}_in_1`]);
     expect(held.row.refundAskedAt).toBeNull();
+  });
+
+  it('tells support again when the first try lost to a check that had just read it as paid', async () => {
+    const { did, held, plans, subscription } = setup();
+    plans.noteReview.mockImplementationOnce(async () => {
+      held.row = { ...held.row, paidFrom: at(trialEnd) };
+    });
+    await expect(subscription.cancel(org, true, true)).rejects.toMatchObject({ status: 409 });
+    expect(did).toEqual([`close cancelled-unpaid unpaid_${org}_in_1`]);
+    // that entry is closed, so this one needs its own
+    expect(await subscription.cancel(org, true, true)).toMatchObject({ over: true, refundBy: null });
+    expect(plans.noteReview.mock.lastCall![1]).toMatchObject({ kind: 'cancelled-unpaid', reference: `unpaid_${org}_in_1_${trialEnd}` });
   });
 
   it('changes nothing when it has gone through since they were told it hadn’t', async () => {

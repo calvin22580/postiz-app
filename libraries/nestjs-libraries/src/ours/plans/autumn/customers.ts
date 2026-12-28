@@ -361,6 +361,12 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     organizationId: string, plan: AutumnPlanState, readAt: Date,
     row: { refundAskedAt: Date | null; planStartedAt: Date | null; paidFrom: Date | null; trialEndsAt: Date | null } | null
   ) {
+    // OURS (2026-12-28): bought and cancelled on Stripe's page before we had seen it.
+    // Saved first, so it is the plan the row is about, and then ended below
+    if (plan.status === 'past_due' && plan.ending && row && !samePlan(plan, row)) {
+      await this.repository.save(organizationId, plan, readAt);
+      row = await this.repository.find(organizationId);
+    }
     // OURS (2026-12-28): cancelled on Stripe's page while its first payment, or
     // one for a year, hadn't gone through, or one that still couldn't be voided.
     // Not when a refund or dispute stopped the renewal (reversals.ts): support has that one
@@ -401,7 +407,9 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     if ((await this.repository.find(organizationId))?.refundAskedAt) return false;
     const offer = offerOf(plan.planId);
     const invoices = unpaid(customer.invoices, plan);
-    const reference = (invoice?: Invoice) => `unpaid_${organizationId}_${invoice?.stripe_id ?? +(plan.startedAt ?? askedAt)}`;
+    // the same for two requests at once, but not for a later one after a payment was seen: that one is new to support
+    const reference = (invoice?: Invoice) =>
+      `unpaid_${organizationId}_${invoice?.stripe_id ?? +(plan.startedAt ?? askedAt)}${row.paidFrom ? `_${+row.paidFrom}` : ''}`;
     for (const invoice of invoices.length ? invoices : [undefined]) {
       await this.plans.noteReview(AUTUMN_PROVIDER, {
         ...entryOf(organizationId, invoice), kind: 'cancelled-unpaid', reason: 'nothing-paid', advice: 'cancelled-unpaid', reference: reference(invoice),
