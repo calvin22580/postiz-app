@@ -183,8 +183,8 @@ export class PhotoPostsRepository {
 
   // With those undone since then whose writing hasn't ended: the AI is still
   // at work on them, and paid.
-  running(orgId: string, undoneSince: Date) {
-    return this._batch.model.oursPhotoBatch.count({
+  async running(orgId: string, undoneSince: Date) {
+    const running = await this._batch.model.oursPhotoBatch.findMany({
       where: {
         organizationId: orgId,
         OR: [
@@ -192,7 +192,10 @@ export class PhotoPostsRepository {
           { state: OursPhotoBatchState.UNDONE, writer: null, finishedAt: { gte: undoneSince } },
         ],
       },
+      select: { replaces: true },
     });
+    const answers = running.filter((b) => b.replaces).length;
+    return { piles: running.length - answers, answers };
   }
 
   async spentUsd(orgId: string, features: string[], since: Date) {
@@ -214,7 +217,8 @@ export class PhotoPostsRepository {
   calendarPosts(orgId: string, ids: string[]) {
     return this._upstream.model.post.findMany({
       where: { organizationId: orgId, id: { in: ids } },
-      select: { id: true, group: true, state: true, publishDate: true, intervalInDays: true, content: true, deletedAt: true },
+      select: { id: true, group: true, state: true, publishDate: true, intervalInDays: true, content: true, deletedAt: true, createdAt: true, updatedAt: true },
+      orderBy: { publishDate: 'asc' },
     });
   }
 
