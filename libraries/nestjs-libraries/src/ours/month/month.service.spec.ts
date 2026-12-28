@@ -490,6 +490,28 @@ describe('a reminder that posts wait for a yes', () => {
     }
   });
 
+  it('gives the day of the first one with a channel to go to', async () => {
+    const gone = waits([post(20, { platform: 'instagram' }), post(26), post(30)]);
+    await gone.service.sweep();
+    expect(gone.bell.inAppNotification.mock.calls[0][2]).toContain(`${dayjs(hours(26)).tz('Europe/London').format('DD/MM/YYYY [at] HH:mm')}`);
+    const later = waits([post(20, { platform: 'instagram' }), post(300)]);
+    await later.service.sweep();
+    quiet(later);
+  });
+
+  it('goes on finishing what was cut off while an email is slow', async () => {
+    const s = waits();
+    let sent = (_: boolean) => undefined as void;
+    s.mail.sendEmailSync.mockReturnValue(new Promise<boolean>((resolve) => { sent = resolve as never; }) as never);
+    const slow = s.service.sweep();
+    await vi.waitFor(() => expect(s.mail.sendEmailSync).toHaveBeenCalled());
+    await s.service.sweep();
+    expect(s.repo.cutOff).toHaveBeenCalledTimes(2);
+    expect(s.repo.waitingSoon).toHaveBeenCalledTimes(1);
+    sent(true);
+    await slow;
+  });
+
   it.each([['2027-01-06T07:59:00Z', false], ['2027-01-06T08:00:00Z', true], ['2027-01-06T18:59:00Z', true], ['2027-01-06T19:00:00Z', false], ['2027-07-06T18:30:00Z', false]])(
     'looks only in normal hours, UK time (%s: %s)', async (at, looks) => {
       vi.setSystemTime(new Date(at));

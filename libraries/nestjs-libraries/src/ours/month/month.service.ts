@@ -250,6 +250,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private _logger = new Logger(MonthService.name);
   private _timer?: NodeJS.Timeout;
   private _sweeping = false;
+  private _telling = false;
 
   constructor(
     private _monthRepository: MonthRepository,
@@ -293,9 +294,13 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     } catch (e) {
       this._logger.error(`Could not finish the months a restart cut off: ${(e as Error)?.message}`);
     }
+    this._sweeping = false;
+    // on its own: a slow email never keeps the next sweep from what was cut off
+    if (this._telling) return;
+    this._telling = true;
     await this.tellNewPayers();
     await this.remindOwners();
-    this._sweeping = false;
+    this._telling = false;
   }
 
   // In a free trial only a month's first week can be approved. Once the paid
@@ -314,7 +319,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     let told = false;
     try {
       const plan = await this._planService.current(orgId);
-      if (plan.status !== 'active' || firstWeekOnly(plan)) return;
+      if (plan.status !== 'active' || plan.row?.billedBy?.status === 'canceling' || firstWeekOnly(plan)) return;
       const waiting = await this._monthRepository.waitingPosts(orgId, monthId, new Date(Date.now() + MIN_LEAD_MS));
       told = await this._monthRepository.setWaitsForPlan(orgId, monthId, false);
       if (!told || !waiting) return;
@@ -363,20 +368,21 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
           p.scheduledFor.getTime() > now.valueOf() + MIN_LEAD_MS &&
           (!inTrial || dayjs(p.scheduledFor).tz(tz).format('YYYY-MM-DD') <= trialApprovesTo(month.monthStart))
       );
-      const away = waiting.length ? dayjs(waiting[0].scheduledFor).diff(now, 'hour', true) : 0;
-      if (away < REMIND.from || away > REMIND.until) return;
+      // the first with somewhere to go
+      const { channels } = await this._captionService.getChannels(orgId);
+      const first = waiting.find((p) => channels.some((channel) => channel.platform === p.platform));
+      const away = first ? dayjs(first.scheduledFor).diff(now, 'hour', true) : 0;
+      if (!first || away < REMIND.from || away > REMIND.until || !(await this.ownerOf(orgId))) return;
       const told = async () =>
         (await this._monthRepository.told(orgId, inYourMonth(month.monthStart))) ||
         (await this._monthRepository.told(orgId, PLAN_STARTED, now.subtract(REMIND.apart, 'hour').toDate()));
       if (await told()) return;
-      const { channels } = await this._captionService.getChannels(orgId);
-      if (!channels.some((c) => waiting.some((p) => p.platform === c.platform)) || !(await this.ownerOf(orgId))) return;
       // looked for again once claimed: another container may just have told them
       if (!(await this._monthRepository.claimReminder(monthId)) || (await told())) return;
 
       const one = waiting.length === 1;
       const count = one ? '1 post' : `${waiting.length} posts`;
-      const due = `${one ? 'It' : 'The first'} is due to go out on ${dayjs(waiting[0].scheduledFor).tz(tz).format('dddd DD/MM/YYYY [at] HH:mm')}. Nothing goes out until you approve it`;
+      const due = `${one ? 'It' : 'The first'} is due to go out on ${dayjs(first.scheduledFor).tz(tz).format('dddd DD/MM/YYYY [at] HH:mm')}. Nothing goes out until you approve it`;
       const isWaiting = `${one ? 'is' : 'are'} written and waiting for your yes`;
       const subject = `${count} ${isWaiting}`;
       await this._notificationService?.inAppNotification(orgId, subject, `${count} ${inYourMonth(month.monthStart)} ${isWaiting}. ${due}: ${monthPage()}`);
