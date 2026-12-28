@@ -550,9 +550,9 @@ Standard"). What the app does:
 - With a sales switch on, `OURS_TRIAL_ONLY` is `false`; sign-up stays open
   then because the hosted app can only sell Standard, and only to pilots.
   `OURS_TRIAL_ONLY=true` still closes sales at once and leaves sign-up on.
-- Pilot workspaces can connect Instagram (through a Page), Tumblr, Discord,
+- Pilot workspaces can connect Instagram (through a Page), X, Tumblr, Discord,
   Bluesky, WordPress and Listmonk, subject to `HIDDEN_PROVIDERS`. Facebook Page posting stays fenced for every
-  pilot workspace (`ours/facebook-pilot.md`). X and Sandbox are unavailable.
+  pilot workspace (`ours/facebook-pilot.md`). Sandbox is unavailable.
 
 Before either sequence below:
 

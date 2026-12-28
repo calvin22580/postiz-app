@@ -481,6 +481,31 @@ describe('Autumn plan screen', () => {
     expect(JSON.parse(request.mock.lastCall![1].body)).toEqual({ paysWith: null, trial: true, country: 'GB', dates: '20/12/2026', plan: 'pro_year' });
   });
 
+  // OURS (2026-12-27): from a plan card on our website
+  it('opens on the plan they pressed on our website, and on Standard when it isn’t one we sell', async () => {
+    for (const [search, start] of [['choose=pro_year', '£470 a year'], ['choose=pro_month', '£49 a month'], ['choose=gold', '£29 a month']]) {
+      session.search = search;
+      request.mockResolvedValueOnce(reply(plan({ ...none, trialUsed: false, trialOffer: 7, offers })));
+      mount();
+      expect(text(await screen.findByTestId('plan-start')), search).toBe(`Start free trial, then pay ${start}`);
+      cleanup();
+    }
+    // their price from the start, while the account is still being set up
+    session.search = 'choose=pro_year';
+    request.mockResolvedValueOnce(reply(plan({ ...none, status: 'setting-up', offers })));
+    mount();
+    expect(text(await screen.findByTestId('plan-current'))).toContain('Pro lets you schedule your own posts in Calendar, with up to 30 connected channels.£470 a year');
+    cleanup();
+    // and they can still pick another
+    request.mockResolvedValueOnce(reply(plan({ ...none, trialUsed: false, trialOffer: 7, offers })));
+    mount();
+    fireEvent.click(await screen.findByTestId('plan-offer-standard_year'));
+    expect(text(screen.getByTestId('plan-start'))).toBe('Start free trial, then pay £278 a year');
+    // and a reload keeps the one they picked
+    expect(new URL(document.URL).search).toBe('?choose=standard_year');
+    window.history.replaceState(null, '', '/');
+  });
+
   it('offers no other plan while Standard is the only one on sale, or while the plan is ending or unpaid', async () => {
     for (const other of [{ offers: [] }, { status: 'canceling' }, { status: 'past_due' }, { salesOpen: false }, { canManage: false }, { current: false }, { refundBy: '2027-01-03' }] as const) {
       request.mockResolvedValueOnce(reply(plan({ ...paying, ...other, ending: 'status' in other && other.status === 'canceling' })));
