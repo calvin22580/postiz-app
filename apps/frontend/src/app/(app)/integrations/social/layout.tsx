@@ -6,8 +6,8 @@ export default async function IntegrationLayout({
   children: ReactNode;
 }) {
   return (
-    /* OURS (2026-12-09): "dark" keeps this dark-only screen dark now that the app defaults to light */
-    <div className="dark bg-[#0B0A0A] flex flex-1 min-h-screen w-screen">
+    /* OURS (2026-12-27): "k-connect" (ours/brand/app.look.ts) dresses this dark-only screen in the colours of the app */
+    <div className="k-connect flex flex-1 min-h-screen w-screen">
       {children}
     </div>
   );

@@ -324,7 +324,7 @@ export class DiscordProvider extends SocialAbstract implements SocialProvider {
 
     const list = await (
       await this.fetch(
-        `https://discord.com/api/guilds/${id}/members/search?query=${data.query}`,
+        `https://discord.com/api/guilds/${id}/members/search?limit=25&query=${encodeURIComponent(data.query)}`, // OURS (2026-12-27): Discord returns one person unless told otherwise
         {
           headers: {
             Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN_ID}`,
