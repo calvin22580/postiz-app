@@ -541,6 +541,8 @@ export const PlanPage: FC = () => {
   const [arrival] = useState(() => ({
     scope,
     returned: params?.get('checkout') || (params?.get('billing') === 'updated' ? 'updated' : null),
+    // OURS (2026-12-27): the plan they pressed on our website, picked for them
+    choose: params?.get('choose') ?? null,
   }));
   const returned = arrival.scope === scope ? arrival.returned : null;
   // OURS (2026-12-20): billing through Autumn has its own screen. The server
@@ -549,7 +551,7 @@ export const PlanPage: FC = () => {
   // back to the other billing's buttons.
   const autumn = useAutumnPlan(orgId, user?.id);
   if (orgId && (autumn.data || autumn.error)) {
-    return <AutumnPlanScreen key={scope} orgId={orgId} viewerId={user?.id} returned={returned} />;
+    return <AutumnPlanScreen key={scope} orgId={orgId} viewerId={user?.id} returned={returned} choose={arrival.scope === scope ? arrival.choose : null} />;
   }
   if (orgId && autumn.data === undefined && !autumn.error) {
     return (

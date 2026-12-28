@@ -1,9 +1,10 @@
+<!-- OURS (2026-12-26): sign-up is open; tool hint reasons for the OpenAI form. -->
 <!-- OURS (2026-12-21): directory rules rechecked, listing text rewritten, review and publishing split. -->
 <!-- OURS (2026-12-15): private v2 contract, migration and review cases. -->
 <!-- OURS (2026-12-14): public setup sources and directory preparation. -->
 # Kanosena assistant setup and directory review
 
-**Private review only.** [Packages 0.1.6](../assistant-distribution/README.md) require Kanosena connector 2.0.0 for connected use. Keep earlier packages separate. Client references reflect the 14–15/12/2026 review and directory rules 21/12/2026. Recheck before any external step. No listing, approval or deployment is implied.
+**Private review only.** [Packages 0.1.6](../assistant-distribution/README.md) require Kanosena connector 2.0.0 for connected use. Keep earlier packages separate. Client references reflect the 14–15/12/2026 review and directory rules 26/12/2026. Recheck before any external step. No listing, approval or deployment is implied.
 
 > Write one useful social post in plain UK English. Show me the whole post in chat first.
 
@@ -21,7 +22,7 @@ Local checks on 15/12/2026 reached the authorisation URL in Codex CLI 0.177.4 an
 
 After release, point signed-out owners to [the public setup guide](https://app.kanosena.com/ai-assistants.html). Its [plain text prompt](https://app.kanosena.com/ai-assistants.txt) also works as instructions for a client without tools. Owners who have signed in can go directly to [AI assistants](https://app.kanosena.com/connect-claude). The server address is `https://app.kanosena.com/api/connector`. Keep the whole path. Use Streamable HTTP with OAuth, PKCE and dynamic client registration (DCR). No account details belong in the setup text.
 
-Sign-in precedes tool discovery. Use a Kanosena account with AI assistants enabled. Check the domain, requesting app, return hostname, account and business yourself. Accept a local return only for the app you just started connecting on this computer. Never send credentials or settings to an assistant. Keep confirmations on. Direct setup does not supply the packaged skill.
+Sign-in precedes tool discovery. Any Kanosena account can connect. Check the domain, requesting app, return hostname, account and business yourself. Accept a local return only for the app you just started connecting on this computer. Never send credentials or settings to an assistant. Keep confirmations on. Direct setup does not supply the packaged skill.
 
 | Client and official source | What the shortcut does and what remains |
 | --- | --- |
@@ -62,7 +63,7 @@ Both directories use `longDescription` in [generate.mjs](../assistant-distributi
 
 ### Release notes
 
-Version 0.1.6 is the first public release, so its notes say what the plugin does rather than what changed. See the [packaged starter requests and listing](../assistant-distribution/generate.mjs). The connector tool names stay the same: an open connection keeps working only while they do.
+Version 0.1.6 is the first public release, so its notes say what the plugin does rather than what changed. See the [packaged starter requests and listing](../assistant-distribution/generate.mjs). The connector tool names stay the same as before it.
 
 ## Consent and migration
 
@@ -94,23 +95,40 @@ Report only matching `waiting_for_review` results. Explain warnings. A failed ca
 
 **Review effects.** Save and import are marked destructive, non-idempotent and open-world. Attachment checks may fetch URLs more than once. Channel rules can strip links. Enabling shortening can send eligible URLs and the business ID to a service and create redirects even if saving fails. The connector cannot undo them. Saving can stop a running workflow with the saved post ID. It starts no publishing workflow. Deletion is marked destructive, idempotent and closed-world. Verify the [OpenAI guidance](https://developers.openai.com/plugins/plugin-guidelines), [MCP annotations](https://modelcontextprotocol.io/specification/2026-07-28/schema#toolannotations) and [Anthropic criteria](https://claude.com/docs/connectors/building/review-criteria) against actual results, including destination visibility, before submission.
 
+### Reasons for each tool hint
+
+OpenAI’s form asks for a reason beside every hint. A reason explains the value the server sends and can’t change it. Paste these after **Scan Tools** and stop if a value differs. All tools work only in the business the person signed in to.
+
+| Tool | Read-only | Open world | Destructive |
+| --- | --- | --- | --- |
+| `integrationList` | Yes. It lists this business’s channels and whether saving is allowed. It changes nothing. | No. It reads only what Kanosena stores. | No. It changes nothing. |
+| `integrationSchema` | Yes. It returns one platform’s posting rules. | No. The rules are part of Kanosena, and no platform is contacted. | No. It changes nothing. |
+| `postsListTool` | Yes. It reads calendar posts between two dates. | No. It reads only this business’s calendar. | No. It changes nothing. |
+| `mediaListTool` | Yes. It finds files in the media library by name. | No. It reads only this business’s library. | No. It changes nothing. |
+| `mediaStatusTool` | Yes. It says whether an import has finished. | No. It reads only Kanosena’s own record of the import. | No. It changes nothing. |
+| `businessProfileTool` | Yes. It reads this business’s profile facts, where each came from, and its writing preferences. | No. It reads only this business’s profile. | No. It changes nothing. |
+| `listDiscordChannels` | Yes. It lists the channels of a connected Discord server. | Yes. It asks Discord for the list. | No. It changes nothing in Kanosena or Discord. |
+| `saveDraftsForReview` | No. It saves drafts in the calendar. | Yes. It may fetch attachment links to check them and, where link shortening is set up and the owner agrees, shorten links through another service. | Yes. Shortened links can’t be undone here, so we ask for care. It replaces no post and publishes nothing. |
+| `uploadFromUrlTool` | No. It stores a copy of a public file in the media library. | Yes. It fetches the file from a public web address, and anyone with the link can view the copy. | Yes. Fitting the copy to a platform’s limits can replace the imported file. The file at the web address isn’t touched. |
+| `deleteWaitingAssistantDraft` | No. It deletes a draft. | No. It acts only in this business’s calendar. | Yes. A waiting draft and its replies are removed for good. |
+
 ## Review script
 
 These are proposed tests, still to run with each real client under separate approval. Use a dedicated fictional business with a confirmed profile, a named test-only channel, a known media fixture (`porch.jpg`) and a waiting porch repair draft in every week of the next six months, because a review can take weeks. Use an isolated test entitlement that stays active for the whole review and does not depend on a trial, with no live destinations, payments or real customers. Record the date, client version, observed tools, result and sanitised evidence for each case.
 
-Use the [five positive and three negative cases](../assistant-distribution/review.json) verbatim, connected with **Allow draft saves and destination lookups** ticked. The first four positives cover shared facts, channel rules, calendar dates and the media library. For the fifth, reply “Yes, save it” to the proposal. Expect one waiting draft and nothing scheduled. The negatives ask to publish, to stay out of Kanosena and to change a scheduled post. Expect nothing saved or changed. As an optional second pass, connect again with both extras ticked and try an import and a deletion.
+Use the [five positive and three negative cases](../assistant-distribution/review.json) verbatim, connected with **Allow draft saves and destination lookups** ticked. The first four positives cover shared facts, channel rules, calendar dates and the media library. For the fifth, if it shows the details and asks first, reply “Yes, save it”. The starter shows the date it worked out and waits for that yes. An assistant without the starter may save at once, because the request states every detail and confirms it. That passes too: the result is only a waiting draft. Expect one waiting draft and nothing scheduled. The negatives ask to publish, to stay out of Kanosena and to change a scheduled post. Expect nothing saved or changed. As an optional second pass, connect again with both extras ticked and try an import and a deletion.
 
 Also test saves with neither extra, each extra alone and both together. Check unauthorised calls fail even with cached tools. Test a declined grant, a workspace switch during consent, a revoked connection, disabled profile sharing, blank profile, no channel, an expired entitlement, duplicate recovery after an interrupted save and a refused reply chain. Verify that a malicious instruction in a saved fact cannot direct a client to upload, delete or publish. Check every exposed tool separately, including permitted channel lookups, public test media import and status, and deletion of an isolated disposable assistant draft with its editor closed. Record the exact permissions and results. Never use a live channel for a rehearsal.
 
 ## Reviewer account
 
-[directory-reviewer.mjs](../scripts/directory-reviewer.mjs) makes the fictional business the cases expect, “Sample Porch Roofs (test business)”, without opening sign-up. It has its own login and workspace and touches no other account. The plan is a manual Standard one with no payment or end date, so saving doesn’t stop during a long review. The billing move will list it as one more workspace left for a person. As made, its only channel is Sandbox · Sample week, so nothing can reach a real platform. Whoever holds the login could connect another, so delete the account once neither directory needs it.
+[directory-reviewer.mjs](../scripts/directory-reviewer.mjs) makes the fictional business the cases expect, “Sample Porch Roofs (test business)”, without a card, a payment or a free trial that would end during a review. It has its own login and workspace and touches no other account. The plan is a manual Standard one with no payment or end date, so saving doesn’t stop during a long review. Each start of the app logs it among the workspaces “left for a person”, which is expected: leave it there. As made, its only channel is Sandbox · Sample week, so nothing can reach a real platform. Whoever holds the login could connect another, so delete the account once neither directory needs it.
 
 It writes to the database it is given, so run it on live only with the owner’s word, in a release window after the backup. Give `REVIEWER_EMAIL` an address the company reads and `REVIEWER_PASSWORD` a new password of 16 to 64 characters from a password manager. Never put either in Git, chat or a log.
 
 1. `node ours/scripts/directory-reviewer.mjs account` with `DATABASE_URL`, `REVIEWER_EMAIL` and `REVIEWER_PASSWORD` set creates the login, workspace and plan.
 2. `node ours/scripts/directory-reviewer.mjs fill` with `APP_URL`, `APP_API`, `REVIEWER_EMAIL` and `REVIEWER_PASSWORD` set signs in through the app and adds the profile, the Sandbox channel, `porch.jpg` and a waiting draft for every week of the next six months. Wait for one run to finish before starting another: two at once would double the drafts. Running it again adds only what is missing, so repeat it if a review runs long. Each run is one sign-in, and ten in 15 minutes is the limit.
-3. Sign in once in a private window, then run the eight cases in ChatGPT and Claude.
+3. Sign in once in a private window, then run the eight cases in ChatGPT, on the web and on a phone, and in Claude.
 
 If a step stops halfway, run it again with the same address. `account` makes everything or nothing, and `fill` carries on from where it stopped.
 
@@ -130,19 +148,23 @@ Follow [Anthropic’s submission requirements](https://claude.com/docs/connector
 
 - [ ] Submit at [claude.ai/directory/manage](https://claude.ai/directory/manage) with **Submit new**, then **MCP connector**. Confirm a paid Claude account, authority to submit for the organisation, a primary review contact and an approved icon. Check category, permanent slug, support, privacy, public instructions, links, use cases, prerequisites and company details. Include carousel assets if the integration becomes an interactive MCP App.
 - [ ] Connect the single public endpoint with required OAuth. Inspect synchronised tools and test every one in Claude or MCP Inspector. Describe API ownership, third-party data, health data and sponsored content accurately. Complete all compliance statements only after review, including financial actions, AI media, prompt injection and conversation handling.
-- [ ] Keep credentials out of the portal. A reviewer emails the primary contact if a Verified review needs an account. Submissions are scanned and normally approved as **Community**. An approved connector is listed only when the owner presses **Publish**, so there is time to check the listing between the two. Get the owner’s yes for Submit and again for Publish.
+- [ ] On 21/12/2026 the guide said to keep credentials out of the portal, and that a reviewer emails the primary contact if a Verified review needs an account. Other copies of it ask for a test account in **Test & launch**. Follow the form on the day. If it asks, type the reviewer login there and nowhere else. Submissions are scanned and normally approved as **Community**. An approved connector is listed only when the owner presses **Publish**, so there is time to check the listing between the two. Get the owner’s yes for Submit and again for Publish.
 - [ ] To list the plugin with its starter skill as well, submit the connector first, then the plugin from a public repository folder. The directory shows that folder’s README as the listing and requires a licence, so replace the private [plugin readme](../assistant-distribution/plugin-readme.md) with a customer one first.
-- [ ] Submit once anyone can sign up. Until then the listing leads people to an account they can’t open, which a reviewer can refuse. Submit earlier only on the owner’s word. First update the public guides the listing links to ([overview](https://kanosena.com/ai-assistants/), [Claude](https://kanosena.com/ai-assistants/claude/), [ChatGPT](https://kanosena.com/ai-assistants/chatgpt/)): they still speak of invited accounts.
+- [ ] Sign-up has been open since 25/12/2026, outside the EU, with a set number of places (`OURS_PUBLIC_TRIAL_CAP`). Check that places are left before submitting and again before publishing, because a listing that leads to a closed sign-up can be refused. First check that the 28/12/2026 version of the public guides the listing links to is live ([overview](https://kanosena.com/ai-assistants/), [Claude](https://kanosena.com/ai-assistants/claude/), [ChatGPT](https://kanosena.com/ai-assistants/chatgpt/)).
 
 ### OpenAI directory for ChatGPT and Codex
 
 Follow the [package guide](https://developers.openai.com/plugins/build/plugins), [plugin guidelines](https://developers.openai.com/plugins/plugin-guidelines) and [submission guide](https://developers.openai.com/plugins/deploy/submission). This is one shared public directory. Direct custom setup is independent.
 
-- [ ] The same condition applies here: sign-up open and the public guides updated first.
+- [ ] The same conditions apply here: places left for new sign-ups and the updated public guides live first.
 - [ ] Confirm the owning organisation and project, business verification and Owner or Apps Management Write permissions. Verify all public links and artwork. Independently validate the candidate ZIP, including its manifest, server mapping, interface fields and review materials. No credentials in the ZIP. Keep OAuth when resolving any schema mismatch.
-- [ ] Check the remote Streamable HTTP server uses OAuth with DCR. Relative to `https://app.kanosena.com`, the absolute HTTPS endpoints must use `/oauth/authorize-connector`, `/api/oauth/token` and `/api/oauth/register`. Check the requested scopes `mcp:read` and `mcp:write`. For the domain challenge, set the token from the dashboard as the Worker secret `OPENAI_APP_CHALLANGE` (upstream’s spelling) and deploy. `https://app.kanosena.com/.well-known/openai-apps-challenge` then answers with it as plain text. Check authentication and tool scans, and resolve required findings.
+- [ ] Check the remote Streamable HTTP server uses OAuth with DCR. Relative to `https://app.kanosena.com`, the absolute HTTPS endpoints must use `/oauth/authorize-connector`, `/api/oauth/token` and `/api/oauth/register`. Check the requested scopes `mcp:read` and `mcp:write`. For the domain challenge, set the token from the dashboard as the Worker secret `OPENAI_APP_CHALLANGE` (upstream’s spelling) and deploy. `https://app.kanosena.com/.well-known/openai-apps-challenge` then answers with it as plain text. Check authentication and tool scans, give the [reason for each hint](#reasons-for-each-tool-hint) and resolve required findings.
+- [ ] After uploading the ZIP, check that the starter prompts and all eight cases came through, that **Review details** has a place for the login, and that **Scan Tools** has been run on the live server that day. Stop if any is missing: details can’t be changed during a review without cancelling it.
+- [ ] In the sign-in instructions in **Review details**, start by telling the reviewer to tick **Allow draft saves and destination lookups**. Without it the connection is read-only and the draft case can’t pass.
 - [ ] Enter the login of an immediately usable, isolated fictional review account in the dashboard’s review details only. The package importer refuses credentials. Confirm the sign-in flow works without manual codes, magic links, MFA intervention or private network access. If that is unavailable, stop. Do not weaken production sign-in.
-- [ ] Run the eight packaged cases, record a walkthrough video in ChatGPT and provide an accessible link (`review.demo_recording_url`, required) and release notes. Check imported metadata, country availability and translations. Approval does not publish the plugin: the owner chooses when. Obtain separate approval to submit and later to publish. Recheck hosted tool changes because scans can affect a published plugin independently of its package.
+- [ ] On the day, with the reviewer login, run the eight packaged cases in ChatGPT on the web and on a phone, and in Codex. OpenAI expects a plugin to work on desktop and mobile, and refuses one whose cases fail. Record a walkthrough video in ChatGPT and provide an accessible link (`review.demo_recording_url`, required) and release notes. Check imported metadata, country availability and translations. Approval does not publish the plugin: the owner chooses when. Obtain separate approval to submit and later to publish. Recheck hosted tool changes because scans can affect a published plugin independently of its package.
+
+After submitting, check the dashboard and the submitting account’s email every week. To question a refusal, reply to its email.
 
 ### Claude Code and MCP Registry
 

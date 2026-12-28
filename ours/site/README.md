@@ -49,6 +49,10 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   "Putting them on sale"). To look first, add `--plans all` to the command above.
   The plans live once, in `TIERS`; the words that differ sit between
   `<!-- one plan -->` and `<!-- all plans -->` comments in `home.html`.
+  Each plan card's button carries its plan (`&plan=team_month`), and the app opens
+  the plan page on it. `EVERY_PLAN` is the list on every card: only what a new
+  customer can use today. `LIVE_TRIAL_POSTS` stays `0` until the trial's
+  limit on scheduled posts is live in the app, then it is that number for each channel.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
@@ -142,17 +146,17 @@ The five-post review at `/sample-week/` is a separate roofing exercise.
 
 ## AI assistant guides
 
-Keep these optional guides in Help. Assistant access may be unavailable.
+Keep these optional guides in Help. The directory listings link to them, so
+a reviewer reads them beside the real permission screen.
 Edit `pages/assistants.mjs` for the public connection prompt at
 `/ai-assistants/` and the Claude, ChatGPT, Codex CLI, Claude Code and
 other MCP guides. Each page includes its full prompt plus a static
 `prompt.txt` alongside it. Each page offers a chat-only prompt
 and explains permissions before copying connection instructions.
-Match the consent screen the visitor actually sees. A single Allow access
-can bundle draft saves with public imports and permanent deletion. If
-separate choices appear, read-only can stand alone and a first save needs
-neither extra. Cancel if the grant is too broad. A new connection need
-not replace an old one. Each member manages their own entries in
+Match the consent screen: no ticks is read-only, saving drafts has its own
+tick, and importing and deleting are two optional extras. Leave out platforms
+customers can't connect yet. A new connection may leave an
+old one working. Each member manages their own entries in
 AI assistants → Connected apps for that business.
 Keep the owner in charge of sign-in, consent and a separate confirmation
 for one exact draft. The CLI prompts can offer one missing scoped setting
@@ -174,6 +178,19 @@ The homepage icons and current account cards lead to
 point to the privacy and permissions cards. Each guide has a fictional
 example, a short walkthrough and a link
 to the same example in the simulated calendar.
+
+Under the homepage's logos, `wall: true` in `pages/company.mjs` names the
+platforms still waiting for approval. They show as names, without a logo or a
+link, and join the logos once their status opens. Add only platforms we have
+applied to or are about to. Before adding a logo, read the platform's own rules.
+Checked 26/12/2026: LinkedIn allows its logo only on share and follow buttons for
+an app like ours, Twitch doesn't approve its logos in other companies' marketing,
+Google allows neither its logo nor its G there (its product icons have rules of
+their own), and TikTok wants written permission first. Name those four in words:
+before opening one, give the wall a tile that shows a name, as it only has logos now.
+Facebook's logo is the white f in a blue circle, never the f on a square.
+Pinterest's is its red circle, and needs a call to action beside it. Tumblr asks
+for the sentence about its API on `/connected-accounts/`.
 
 For newly available channels, set the `icon` in `pages/company.mjs` and
 add its logo, 160 pixels square, to `public/platforms/large/`. The small ones in
