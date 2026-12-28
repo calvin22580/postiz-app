@@ -339,6 +339,7 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
       const maker = client
         ? new AnthropicPhotoPostsMaker(client, THREE_POSTS_PHOTO_MODEL, THREE_POSTS_MODEL)
         : new DemoPhotoPostsMaker();
+      const days = freeDays(files.length, 1, new Set(), captionTimezone());
       const made = await postsFromPhotos(
         {
           write: (...asked) => maker.write(...asked),
@@ -352,6 +353,7 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
           facts: [{ id: 'about', field: 'whatTheyDo', value: about }],
           tone: toneFromProfile({} as ProfileFields),
           platforms: ['facebook'],
+          goOut: { first: longDate(days[0]), last: longDate(days[days.length - 1]) },
         },
         { askPeople: true, problems: looked.map(({ problem }) => problem) }
       );
@@ -362,7 +364,6 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
       ].map(({ photo, reason }) => ({ photo: Number(photo), reason }));
       this._logger.log(`Preview ${id}: ${posts.length} posts from ${files.length} photos`);
       if (!posts.length) throw new PreviewProblem('photos', notUsed);
-      const days = freeDays(posts.length, 1, new Set(), captionTimezone());
       await this._repository.ready(
         id, null,
         posts.map(({ texts, photos, reason }, i) => ({

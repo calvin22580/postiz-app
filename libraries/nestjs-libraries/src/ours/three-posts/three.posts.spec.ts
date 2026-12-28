@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { HttpException } from '@nestjs/common';
 import sharp from 'sharp';
+import { longDate } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { THREE_POSTS_ABOUT_MAX, THREE_POSTS_TOKEN, threePostsCaps, threePostsMode } from '@gitroom/helpers/ours/three.posts';
 
 const makeClient = vi.hoisted(() => vi.fn<(options?: unknown) => object>());
@@ -144,6 +145,7 @@ describe('what one preview can cost', () => {
     const input = {
       photos: [1, 2, 3].map(() => Buffer.alloc(200_000)), tone: 'friendly and plain', platforms: ['facebook' as const],
       facts: [{ id: 'about', field: 'whatTheyDo' as const, value: '€'.repeat(THREE_POSTS_ABOUT_MAX) }],
+      goOut: { first: 'Wednesday 30 September 2026', last: 'Wednesday 30 September 2026' },
     };
     const posts = ['1', '2', '3'].map((photo) => ({ key: `p${photo}`, photos: [photo], texts: { facebook: 'x'.repeat(1500) } }));
     await maker.write(input);
@@ -406,6 +408,7 @@ describe('a preview from photos', () => {
     expect(result.posts[1].date > result.posts[0].date).toBe(true);
     expect(bodies.map((body) => body.model)).toEqual([THREE_POSTS_PHOTO_MODEL, THREE_POSTS_MODEL]);
     expect(JSON.stringify(bodies[0])).toContain('Plumber in Leeds');
+    expect(JSON.stringify(bodies[0])).toContain(`the first on ${longDate(result.posts[0].date)} at the earliest`);
     expect(f.aiUsage.logCall.mock.calls.map((c: any[]) => c.slice(0, 2))).toEqual(
       THREE_POSTS_PHOTO_STEPS.map((step) => [THREE_POSTS_ORG, step.feature])
     );

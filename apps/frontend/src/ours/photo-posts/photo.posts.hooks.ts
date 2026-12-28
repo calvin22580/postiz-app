@@ -77,6 +77,8 @@ export interface PhotoBatch {
   // its own, by id
   replaces: string | null;
   again: string[];
+  // days and times in the owner's note that no post mentions
+  unsaid: string[];
   // after "Undo all": posts that had already gone out, and any that wouldn't
   // come off the calendar
   gone?: number;

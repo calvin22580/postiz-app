@@ -149,25 +149,49 @@ const mostCautious = <T extends string>(order: readonly T[], values: (T | undefi
 // "1", however the maker wrote it ("Photo 1")
 const photoNumber = (photo: unknown) => String(photo ?? '').match(/\d+/)?.[0] || '';
 
+// What the owner was asked about these photos before, and what they said.
+export interface Answered {
+  asked: string;
+  note: string;
+}
+const SAYS_NO = /\b(?:no|not|never|nobody|don[’']?t|isn[’']?t|haven[’']?t|hasn[’']?t)\b/i;
+const SAYS_YES = /^\W*(?:yes|yeah|yep|(?:it|that)[’']?s me|me\b)/i;
+const SAYS_HAPPY = /\b(?:happy|fine|ok|okay) (?:to|for you to) (?:show|post|use|share)\b/i;
+
+const withoutQuestions = (reason: string) =>
+  reason.split(/(?<=[.?]) /).filter((sentence) => !sentence.endsWith('?')).join(' ');
+
+// Has the owner already said yes to this? To what they were told about, to a
+// face when they were asked whether it is them, and to all but a child when
+// they say they are happy to show it.
+const saidYes = (reason: string, { asked, note }: Answered) => {
+  const person = reason === CHILD_REASON || reason === FACE_REASON;
+  if (SAYS_NO.test(note) && person) return false;
+  if (asked.includes(withoutQuestions(reason) || reason)) return true;
+  if (SAYS_NO.test(note) || reason === CHILD_REASON) return false;
+  return SAYS_HAPPY.test(note) || (reason === FACE_REASON && /\bis (?:this|that|it) you\b/i.test(asked) && SAYS_YES.test(note));
+};
+
 // Why a post waits for the owner, from what the writer and then the checker
 // saw in its photos: the most cautious reading wins, everything they saw is
 // named, and a photo that either of them said nothing about, or nothing we
 // know, waits too.
-export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boolean) => {
+export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boolean, answered?: Answered) => {
   const read = looks.map((seen) =>
     seen.filter((s) => photos.includes(photoNumber(s?.photo)) && PEOPLE.includes(s.people) && PRIVATE.includes(s.private))
   );
   const about = read.flat();
-  const reasons: string[] = [];
+  const found: string[] = [];
   const people = mostCautious(PEOPLE, about.map((s) => s.people));
-  if (people === 'child') reasons.push(CHILD_REASON);
-  if (people === 'face' && askPeople) reasons.push(FACE_REASON);
-  const found = mostCautious(PRIVATE, about.map((s) => s.private));
-  if (found !== 'none') reasons.push(PRIVATE_REASONS[found]);
+  if (people === 'child') found.push(CHILD_REASON);
+  if (people === 'face' && askPeople) found.push(FACE_REASON);
+  const secret = mostCautious(PRIVATE, about.map((s) => s.private));
+  if (secret !== 'none') found.push(PRIVATE_REASONS[secret]);
   // what is unsafe comes before a torn finish
   const unsafe = about.filter((s) => s.unsafe === true);
   const doubt = [...unsafe, ...about].map((s) => asQuestion(s.question)).find(Boolean);
-  if (doubt || unsafe.length) reasons.push(doubt || UNSAFE_REASON);
+  if (doubt || unsafe.length) found.push(doubt || UNSAFE_REASON);
+  const reasons = answered ? found.filter((r) => !saidYes(r, answered)) : found;
   // One yes covers all of it, so the owner reads all of it, and is asked once
   // whether they are happy to show it.
   if (reasons.length) return reasons.map((r, n) => (n < reasons.length - 1 ? r.replace(HAPPY, '') : r)).join(' ');
@@ -180,8 +204,7 @@ export const alsoSeen = (photo: string, looks: SeenPhoto[][], askPeople: boolean
   const noQuestions = looks.map((seen) => seen.map((s) => ({ ...s, question: '' })));
   const reason = holdFor([photo], noQuestions, askPeople);
   if (!reason || reason === UNSEEN_REASON) return '';
-  // without its questions
-  return reason.split(/(?<=[.?]) /).filter((sentence) => !sentence.endsWith('?')).join(' ');
+  return withoutQuestions(reason);
 };
 
 // The channels a post could go to. The Sandbox takes any platform's post.
@@ -243,8 +266,10 @@ export const readPosts = (raw: RawPhotoPosts, count: number, platforms: CaptionP
 export const postsFromPhotos = async (
   maker: Pick<PhotoPostsMaker, 'write' | 'check'>,
   input: PhotoPostsInput,
-  { askPeople, problems = [], leftOut }: {
+  { askPeople, answered, problems = [], leftOut }: {
     askPeople: boolean;
+    // photos sent again: what the owner was asked about them, and said
+    answered?: Answered;
     problems?: (string | undefined)[];
     // a post our own rules took out, for the log
     leftOut?: (key: string, platform: CaptionPlatform, problem: string) => void;
@@ -283,7 +308,7 @@ export const postsFromPhotos = async (
     // reason: why it waits for the owner. guess: there are no words to show
     posts: written.map((post) => {
       const guess = !Object.keys(post.texts).length;
-      return { ...post, guess, reason: guess ? GUESS_REASON : holdFor(post.photos, looks, askPeople) };
+      return { ...post, guess, reason: guess ? GUESS_REASON : holdFor(post.photos, looks, askPeople, answered) };
     }),
     left: left.map(({ photo, reason, unused }) => {
       const problem = problems[Number(photo) - 1];
@@ -295,10 +320,23 @@ export const postsFromPhotos = async (
   };
 };
 
+// The days, months and times in the owner's note that no post has, so that the
+// screen can say so: "Tuesday" when none of them mentions the Tuesday quiz.
+const TIME_WORDS =
+  /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|april|june|july|august|september|october|november|december|\d{1,2}(?:[:.]\d{2})? ?(?:am|pm)|\d{1,2}:\d{2})\b/gi;
+const squash = (s: string) => s.toLowerCase().replace(/\s+/g, '');
+// "Tuesdays" is Tuesday too
+export const unsaid = (note: string | null, texts: string[]) => {
+  const found = (note || '').replace(/(day)s\b/gi, '$1').match(TIME_WORDS) || [];
+  const said = squash(texts.join(' '));
+  const missing = found.filter((word, i) => !said.includes(squash(word)) && found.findIndex((w) => squash(w) === squash(word)) === i);
+  return missing.map((word) => (/^\d/.test(word) ? word : word[0].toUpperCase() + word.slice(1).toLowerCase()));
+};
+
 // The next free days for posts, a post a day at most and never before
 // tomorrow, a day being one no chosen channel has anything waiting on yet.
-// after: the last day these photos already have a post on, so that one the
-// owner says yes to later keeps the pace they chose.
+// after: the last day a post from here is already on, so that these keep the
+// pace the owner chose.
 export const freeDays = (
   count: number, everyDays: number, busy: Set<string>, tz: string, now: Date = new Date(), after?: string
 ) => {

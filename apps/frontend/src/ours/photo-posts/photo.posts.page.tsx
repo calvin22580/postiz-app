@@ -43,6 +43,7 @@ const field = clsx(
 const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 const list = (names: string[]) =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+const either = (words: string[]) => list(words).replace(/ and (?=[^ ]+$)/, ' or ');
 const platformName = (identifier: string) => {
   const platform = platformForProvider(identifier);
   return platform ? PLATFORMS[platform.key].label : isSandboxChannel(identifier) ? 'the Sandbox' : '';
@@ -394,6 +395,13 @@ const Words: FC<{ post: PhotoBatchPost }> = ({ post }) => (
   </ul>
 );
 
+// says so when a platform has words of its own, which only the full post shows
+const readMore = (post: PhotoBatchPost) => {
+  const places = [...new Set(post.channels.filter((c) => c.text).map((c) => platformName(c.identifier) || c.name))];
+  const same = new Set(post.channels.map((c) => c.text).filter(Boolean)).size < 2;
+  return same || places.length < 2 ? 'Read it in full' : `Read the words for ${list(places)}`;
+};
+
 const Scheduled: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post }) => {
   const [open, setOpen] = useState(false);
   const shown = [...post.channels].filter((c) => c.date).sort((a, b) => a.date!.localeCompare(b.date!))[0] || post.channels[0];
@@ -415,7 +423,7 @@ const Scheduled: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, pos
             <p className="mt-[4px] text-[14px]">{`Not scheduled on ${list(missed.map((c) => platformName(c.identifier) || c.name))}.`}</p>
           )}
           <button type="button" aria-expanded={open} className={clsx(textLink, 'mt-[4px] text-[14px]')} onClick={() => setOpen(!open)}>
-            {open ? 'Show less' : 'Read it in full'}
+            {open ? 'Show less' : readMore(post)}
           </button>
         </div>
       </div>
@@ -450,6 +458,8 @@ const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post
       replaces: { batch: batch.id, post: post.key },
     });
   const question = post.held!.question;
+  // left out only as we had it already, or nearly: nothing more has to be said
+  const optional = !!post.held!.unused;
   return (
     <li className="flex flex-col gap-[12px] border-t border-newBorder p-[16px] first:border-t-0" data-testid="photo-posts-held">
       <p className="text-[15px] font-[600] leading-[1.45]">{post.held!.reason}</p>
@@ -463,7 +473,7 @@ const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post
             <p className="line-clamp-3 text-[15px] leading-[1.45] [overflow-wrap:anywhere]">{post.channels[0].text}</p>
           )}
           <button type="button" aria-expanded={open} className={clsx(textLink, 'mt-[4px] text-[14px]')} onClick={() => setOpen(!open)}>
-            {open ? 'Show less' : 'Read it in full'}
+            {open ? 'Show less' : readMore(post)}
           </button>
         </div>
       )}
@@ -488,7 +498,7 @@ const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post
         <button
           type="button"
           className={clsx(primary, '!min-h-[42px] !text-[15px]')}
-          disabled={busy || (question && !words.trim())}
+          disabled={busy || (question && !optional && !words.trim())}
           onClick={() => act(() => (question ? answer() : schedule(batch.id, post.key)))}
           data-testid="photo-posts-schedule"
         >
@@ -571,10 +581,19 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
     <>
       <div className="flex flex-col gap-[6px]" role="status">
         <Heading focus>
-          {everyone.length ? count(everyone.length, 'post is scheduled', 'posts are scheduled') : 'Nothing is scheduled yet'}
+          {everyone.length
+            ? count(everyone.length, 'post is scheduled', 'posts are scheduled')
+            : batch.replaces
+              ? 'This one isn’t scheduled yet'
+              : 'Nothing is scheduled yet'}
         </Heading>
         {places.length > 0 && <p className="text-[16px] text-textItemBlur">{`On ${list(places)}`}</p>}
       </div>
+      {batch.unsaid.length > 0 && (
+        <Notice testId="photo-posts-unsaid">
+          {`None of these posts mentions ${either(batch.unsaid.map((word) => `“${word}”`))}, which was in your note. If one should, change it in your calendar.`}
+        </Notice>
+      )}
       {batch.demo && <SandboxNotice text="Example posts. No AI looked at these photos, and nothing is published." />}
       {(scheduled.length > 0 || batch.again.length > 0) && (
         <ul className={panel} data-testid="photo-posts-scheduled">

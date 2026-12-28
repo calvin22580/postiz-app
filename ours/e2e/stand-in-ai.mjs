@@ -51,7 +51,7 @@ const write = (text) => {
   const numbers = (text.match(/^Photo (\d+):$/gm) || []).map((t) => Number(t.match(/\d+/)[0]));
   const platforms = [...text.matchAll(/^- [^("]+ \("([\w-]+)",/gm)].map((m) => m[1]);
   const note = (text.match(/note about these photos: ([^<]*)/) || [])[1]?.toLowerCase() || '';
-  const again = text.includes('Their note answers it');
+  const again = text.includes('The owner was asked about these photos');
   const business = Object.entries(BUSINESSES).find(([name]) => text.includes(`>${name}<`))?.[1];
   const known = !again && business && count >= Math.max(...business.posts.flatMap((p) => p.photos)) && business;
   const asks = known?.asks || {};
