@@ -52,6 +52,11 @@ export class AiUsageService {
     }
   }
 
+  // What one feature or more has cost for an organisation since then.
+  spentUsd(orgId: string, features: string[], from: Date) {
+    return this._aiUsageRepository.spentUsd(orgId, features, from);
+  }
+
   // A paid data call priced by the provider per request, not per token.
   async logDataCall(
     orgId: string,

@@ -92,6 +92,14 @@ export const SaveProblemNotice: FC<{
   );
 };
 
+export const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+};
+
 export const pageLabel = (
   url: string,
   pages: { url: string; title: string }[]
@@ -107,7 +115,7 @@ export const pageLabel = (
 };
 
 // no need to repeat the quote when it says exactly what the value says
-const sameText = (a: string, b: string) =>
+export const sameText = (a: string, b: string) =>
   a.replace(/\s+/g, ' ').trim().toLowerCase() ===
   b.replace(/\s+/g, ' ').trim().toLowerCase();
 

@@ -345,11 +345,11 @@ export class MonthService {
   }
 
   private async present(orgId: string, month: StoredMonth) {
-    const { captions, status, errorMessage, demo, minLeadMs } = await this._captionService.show(orgId, {
-      ...month,
-      weekStart: month.monthStart,
-      preferences: null,
-    });
+    const { captions, status, errorMessage, demo, minLeadMs } = await this._captionService.show(
+      orgId,
+      { ...month, weekStart: month.monthStart, preferences: null },
+      dateOfDay(month.monthStart, MONTH_DAYS - 1)
+    );
     const plan = planOf(month);
     const doubts = (month.doubts || []) as unknown as MonthProblem[];
     const about = (...keys: string[]) => doubts.filter((d) => keys.includes(d.key)).map((d) => doubtForOwner(d.problem));

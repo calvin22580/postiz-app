@@ -16,6 +16,7 @@ import { TermsOfService } from '@gitroom/frontend/ours/legal/terms.of.service';
 import { DataDeletion } from '@gitroom/frontend/ours/legal/data.deletion';
 import { About } from '@gitroom/frontend/ours/legal/about';
 import defaults from '@gitroom/frontend/ours/legal/legal.defaults.json';
+import { MAX_SITE_PAGES, MAX_SITE_POSTS } from '@gitroom/nestjs-libraries/ours/crawler/site.pages';
 import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { INVITE_DAYS, LEFT_DAYS } from '@gitroom/nestjs-libraries/ours/team/team.invites';
 
@@ -578,6 +579,46 @@ describe('launch wording', () => {
     expect(html).toContain('Ask which country you are in, suggest one from your internet connection');
     expect(html).toContain('The country you chose before starting a plan');
     expect(html).toContain('the one made from your email address when you start a free trial');
+  });
+});
+
+// Business learning (22/12/2026): reading a new owner's whole website, with
+// their say-so. The words show only once switched on.
+describe('business learning wording', () => {
+  const words = (env: Record<string, string>) => {
+    const facts = legalFacts(env);
+    const html = render(PrivacyPolicy, facts) + render(DataDeletion, facts) + render(TermsOfService, facts);
+    return (text: string) => html.includes(text);
+  };
+
+  it('shows on the pages only once it is switched on', () => {
+    for (const on of [false, true]) {
+      const has = words({ NEXT_PUBLIC_LEGAL_BUSINESS_LEARNING: String(on) });
+      for (const text of [
+        'up to 60 of its public pages, of which up to 40 can be blog posts',
+        'You can also paste in posts you have written',
+        'Read more of your website and its blog',
+        'Getting to know your business.',
+        'your business profile and the facts you have confirmed only: things your',
+        'your business profile and the facts you confirm: what',
+        'the list of pages we read, and posts you pasted in',
+        'the facts we learned about your business',
+      ]) {
+        expect([text, has(text)]).toEqual([text, on]);
+      }
+      expect(has('Firecrawl')).toBe(false);
+    }
+    expect(words({ NEXT_PUBLIC_LEGAL_FIRECRAWL: 'true' })('SideGuide Technologies, Inc. (Firecrawl)')).toBe(true);
+  });
+
+  it('is published before the live site uses it, and names the limits it keeps to', () => {
+    const wrangler = readFileSync(
+      new URL('../../../../../ours/deploy/cloudflare/wrangler.jsonc', import.meta.url),
+      'utf8'
+    );
+    if (!defaults.businessLearning) expect(wrangler).not.toMatch(/^\s*"OURS_BUSINESS_LEARNING"/m);
+    if (!defaults.firecrawl) expect(wrangler).not.toMatch(/^\s*"OURS_FIRECRAWL/m);
+    expect([MAX_SITE_PAGES, MAX_SITE_POSTS]).toEqual([60, 40]);
   });
 });
 
