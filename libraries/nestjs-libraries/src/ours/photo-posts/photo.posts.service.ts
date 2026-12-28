@@ -963,10 +963,11 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       for (const channel of this.toGo(post)) {
         delete channel.problem;
         const info = channels.find((c) => c.id === channel.id);
+        // a restart, or a save of ours that failed, may have kept us from
+        // noting that the calendar has it, whatever became of the channel since.
+        // Not sure is no answer: it stops here, for the sweep or another press
+        const before = await this.savedPost(batch, post, channel);
         try {
-          // a restart, or a save of ours that failed, may have kept us from
-          // noting that the calendar has it, whatever became of the channel since
-          const before = await this.savedPost(batch, post, channel).catch((): null => null);
           if (before) Object.assign(channel, { postId: before.id, scheduled: true });
           else if (!info || info.why) {
             throw new HttpException(info ? `${ITS_NAME}: ${info.why}` : 'This channel was removed.', 400);
