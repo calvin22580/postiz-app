@@ -70,6 +70,13 @@ export class AddFactDto extends ChangeFactDto {
   category: FactCategory;
 }
 
+export class TurnDownFactDto {
+  // asked which of the two is right, they picked what their profile says
+  @IsOptional()
+  @IsBoolean()
+  profileIsRight?: boolean;
+}
+
 export class AddSampleDto {
   @Transform(trimmed)
   @IsString()

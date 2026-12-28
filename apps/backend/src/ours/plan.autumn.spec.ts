@@ -299,7 +299,7 @@ function features() {
     latestWeek: vi.fn().mockResolvedValue(null), claimWeek: vi.fn().mockResolvedValue(week),
     finishWeek: vi.fn().mockResolvedValue(true), failWeek: vi.fn().mockResolvedValue({ count: 1 }),
     getDraft: async () => draft, getWeek: vi.fn(), claimForApproval: vi.fn().mockResolvedValue(true),
-    releaseApproval: vi.fn(), setPostId: vi.fn(), getPost: async () => draft, latest: vi.fn().mockResolvedValue([]),
+    releaseApproval: vi.fn().mockResolvedValue({ count: 1 }), setPostId: vi.fn(), getPost: async () => draft, latest: vi.fn().mockResolvedValue([]),
     finish: vi.fn().mockResolvedValue(true), fail: vi.fn(), claimRewrite: vi.fn().mockResolvedValue(true),
     saveRewrite: vi.fn().mockResolvedValue(true), giveBackRewrite: vi.fn().mockResolvedValue(true),
   };

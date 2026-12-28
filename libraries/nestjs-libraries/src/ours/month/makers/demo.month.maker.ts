@@ -85,8 +85,9 @@ export class DemoMonthMaker implements MonthMaker, MonthNewsWriter {
     const name = input.facts.find((f) => f.field === 'businessName')?.value || 'this business';
     for (const [week, days] of WEEKS.entries()) {
       const { raw } = await this._writer.write({
-        // a UK date that this week's posts would go out after is left alone
-        facts: input.facts.filter((f) => !f.date || f.date >= dateOfDay(input.from, week * 7 + POSTING_DAYS.length - 1)) as CaptionFact[],
+        // a UK date, or a fact that ends, that this week's posts would go out
+        // after is left alone
+        facts: input.facts.filter((f) => [f.date, f.trueUntil].every((day) => !day || day >= dateOfDay(input.from, week * 7 + POSTING_DAYS.length - 1))) as CaptionFact[],
         tone: input.tone,
         days: [...POSTING_DAYS],
         dates: POSTING_DAYS.map((_, d) => dateOfDay(input.from, week * 7 + d)),

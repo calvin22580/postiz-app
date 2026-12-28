@@ -911,6 +911,15 @@ describe('reading what a maker returns', () => {
     expect(readMonth({ held: Array.from({ length: 12 }, (_, i) => ({ what: `Number ${i}`, needs: 'A date' })) }, rules).held).toHaveLength(MONTH_HELD);
   });
 
+  it('never keeps half an emoji where a long text is cut, which the database would refuse a whole month for', () => {
+    const long = (length: number) => `${'a'.repeat(length - 1)}🥐 and more`;
+    const [read] = readMonth({ ideas: [{ day: 1, angle: long(600), format: 'picture', picture: { words: long(200), points: ['Baked at 5 👩‍🍳'] }, posts: [post(long(5000))] }] }, rules).ideas;
+    expect([read.angle.length, read.picture!.words.length, read.posts[0].text.length]).toEqual([599, 199, 4999]);
+    expect(JSON.stringify(read)).not.toMatch(/\\ud[89a-f]/i);
+    expect(read.picture!.points).toEqual(['Baked at 5 👩‍🍳']);
+    expect(readMonth({ questions: [long(399)] }, rules).questions).toEqual([`${'a'.repeat(398)}🥐`]);
+  });
+
   it('takes out a post, a picture’s words or a whole video', () => {
     const video = idea({ id: 'i02', format: 'video' });
     const two = idea({ posts: [post('One'), post('Two', 'instagram')] });
@@ -960,6 +969,13 @@ describe('the demo month', () => {
     expect(made.ideas.filter((i) => i.format === 'video').length).toBe(6);
     expect(hard(made, full)).toEqual([]);
     expect(usages).toEqual([]);
+    // a fact that ends during the month is used in the weeks before that alone
+    const ending = { ...full, facts: full.facts.map((f) => ({ ...f, ...(f.field === 'services' && { trueUntil: '2027-01-12' }) })) };
+    const { month: early, dropped } = await new DemoMonthMaker().make(ending);
+    expect(dropped).toEqual([]);
+    const using = early.ideas.filter((i) => i.posts.some((p) => p.factIds.some((id) => id.startsWith('services')))).map((i) => i.day);
+    expect(using.length).toBeGreaterThan(0);
+    expect(Math.max(...using)).toBeLessThan(7);
     const { month: tall } = await new DemoMonthMaker().make({ ...full, platforms: ['tiktok'] });
     expect(tall.ideas.map((i) => i.posts.length + i.format)).toEqual(NAMES.map(() => '1video'));
   });

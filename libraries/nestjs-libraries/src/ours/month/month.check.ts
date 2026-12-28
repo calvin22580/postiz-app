@@ -49,6 +49,8 @@ export interface MonthProblem {
   problem: string;
   // true when the piece can't go out like this
   hard: boolean;
+  // the posts that go with it when it is left out: a video takes all of its own
+  posts?: string[];
 }
 
 // Something a piece says that came from neither the business nor its plan: a
@@ -503,7 +505,10 @@ const vatProblems = (text: string, rules: MonthRules): string[] => {
 const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<string>; problem: string; never: boolean }[]): MonthProblem[] => {
   const problems: MonthProblem[] = [];
   const add = (part: string, problem: string, hard: boolean) =>
-    problems.push({ key: pieceKey(idea, part), problem, hard });
+    problems.push({
+      key: pieceKey(idea, part), problem, hard,
+      ...(part === VIDEO_KEY && { posts: idea.posts.map((p) => pieceKey(idea, p.platform)) }),
+    });
 
   // half the words of an earlier post is a second try at it, and nearly all of
   // them is the same post, which can't go out when it was turned down
@@ -985,7 +990,11 @@ export const undrawn = (month: Month) =>
 
 // characters nobody can see, which the image library can't draw
 const UNSEEN = /[\u0000-\u0009\u000B-\u001F\u007F\u200B\u2060\uFEFF]/g;
-const text = (value: unknown, max = 5000) => (typeof value === 'object' ? '' : String(value ?? '')).replace(/\r\n?/g, '\n').replace(UNSEEN, '').trim().slice(0, max);
+// A cut in the middle of an emoji leaves half of it, and the database refuses
+// a whole month for that.
+export const cutTo = (value: string, max: number) => value.slice(0, max).replace(/\p{Cs}/gu, '');
+const text = (value: unknown, max = 5000) =>
+  cutTo((typeof value === 'object' ? '' : String(value ?? '')).replace(/\r\n?/g, '\n').replace(UNSEEN, '').trim(), max);
 const line = (value: unknown) => text(value, 200).replace(/\s+/g, ' ');
 const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
 

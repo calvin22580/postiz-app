@@ -183,7 +183,7 @@ const PRICE = /[£$€]\s?\d+(?:[.,]\d+)*/g;
 const prices = (s: string) => numbers((s.match(PRICE) || []).join(' '));
 
 // "£120 + VAT" without a word about VAT
-export const withoutVat = (value: string) => value.replace(/\(?(?:\+|\w+)\s*VAT\)?/gi, ' ');
+export const withoutVat = (value: string) => value.replace(/\(?(?:\+|\w+\.?)\s*VAT(?:\s+to\s+pay)?\)?/gi, ' ');
 
 // The same price, once without VAT and once with nothing said about it. Only
 // the first is safe to ask about.
@@ -223,6 +223,22 @@ export const repeatsFact = (line: string, wrong: string) => {
   return !!few.length && few.every((n) => many.includes(n)) && inBoth(said, have) / Math.min(said.size, have.size) >= 0.75;
 };
 
+// What the prices in a line are for, by the words around them: in all of it,
+// and in each part of a list, with what the list is of ("Hampers: small £25,
+// large £40").
+const SAYS_NOTHING = /^(?:an?|and|the|our|we|is|are|cost|costing|priced?|charge|from|only|just|now|at|for|of|per|each)$/;
+const oneOfMany = (word: string) => word.replace(/'/g, '').replace(/(?<=ss|x|ch|sh)es$|(?<=.[^s])s$/, '');
+const pricedThing = (words: string) => ({
+  prices: prices(words).join(' '),
+  thing: [...new Set(normaliseForMatch(withoutVat(words)).replace(PRICE, (p) => ` ${p[0]} `).match(/[\p{L}\p{N}']+|[£$€]/gu)?.map(oneOfMany) || [])]
+    .filter((w) => !SAYS_NOTHING.test(w))
+    .sort()
+    .join(' '),
+});
+type PricedThing = ReturnType<typeof pricedThing>;
+const atAnotherPrice = (a: PricedThing, b: PricedThing) =>
+  /\p{L}/u.test(a.thing) && a.thing === b.thing && !!a.prices && !!b.prices && a.prices !== b.prices;
+
 // A day that the quote only has in another month. In "1 to 5 May and 1 June"
 // the first 1 has no month beside it, so "1 May" may be right.
 const WHOLE_DATE = /\b(\d{1,2})[/.-](\d{1,2})[/.-]\d{2,4}\b/g;
@@ -248,12 +264,34 @@ const notInQuote = (value: string, quote: string) => [
   ...(inOtherMonth(value, quote) ? ['month'] : []),
 ];
 
+// Why someone is away is for them to tell, not for a post. That the business
+// is shut is said without it: "My husband is ill, so we are closed until May".
+// A vet's surgery or a baby class can be shut too.
+const ABOUT_SOMEONE = new RegExp(
+  '\\b(?:he|she|him|(?:my|our|his|her|their) (?:husband|wife|mum|dad|mother|father|son|daughter)|my (?:partner|baby)|new baby' +
+    '|(?:in|to|from) hospital|(?:has|had|have|having|for|after|needs) (?:an? )?(?:[a-z]+ )?(?:operation|surgery)|(?:a|the|family) funeral(?! (?:home|director))' +
+    '|ill|illness|unwell|sick|sickness|injured|bereave[a-z]+|died|death|pregnant|(?:mat|pat)ernity leave)\\b',
+  'i'
+);
+const REASON = /[,;]\s*(?:so\s+)?|\s+(?:so|because|due to|owing to|as|while|since|following)\s+/i;
+const SAYS_SHUT = /\b(?:clos(?:ed?|ing)|shut|booked|not (?:open|taking))\b/i;
+const withoutReason = (sentence: string) =>
+  ABOUT_SOMEONE.test(sentence) ? sentence.split(REASON).filter((s) => SAYS_SHUT.test(s) && !ABOUT_SOMEONE.test(s)) : sentence;
+
 // The sentences of a quote that fit in a fact, without who to ring or email
 const ownWords = (quote: string) =>
   quote
     .split(/(?<=[.!?])\s+/)
+    .flatMap(withoutReason)
     .filter((s) => !hasContact(s))
     .reduce((all, s) => (all.length + s.length < MAX_FACT_LENGTH ? `${all} ${s}`.trim() : all), '');
+
+// "Closed all January 2027", when the page doesn't say the year: that it is
+// shut is too much to lose over that. Without the year, or else in the page's
+// own words, it may still stand.
+const YEAR_AFTER_MONTH = new RegExp(`(\\b${MONTH}),?\\s20\\d\\d\\b`, 'gi');
+const closedWords = (said: string, quote: string) =>
+  [said, said.replace(YEAR_AFTER_MONTH, '$1')].find((words) => !notInQuote(words, quote).length) ?? ownWords(quote);
 
 // Why a fact can't be suggested, or nothing when it can.
 const problemWith = (raw: RawFact, page: SitePage | undefined, now: Date) => {
@@ -308,10 +346,8 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
     // a day it can't be right about is treated as none given
     const page = byUrl.get(String(f?.url || ''));
     const told = lastDay(f?.until, now);
-    // "closed all January 2027", when the page doesn't say the year: that it is
-    // shut is too much to lose over that, so the page's own words stand
     const [said, quote] = [f?.value, f?.quote].map((words) => String(words || '').replace(/\s+/g, ' ').trim());
-    const value = f?.category === 'closed' && notInQuote(said, quote).length ? ownWords(quote) : said;
+    const value = f?.category === 'closed' ? closedWords(said, quote) : said;
     const raw = { ...f, value, until: told || endsBy(f?.category, value, page, now) };
     const reason = problemWith(raw, page, now);
     const category = raw.category as FactCategory;
@@ -370,21 +406,59 @@ export interface LookOver {
 }
 
 // What the owner has said yes to, and is still true. It is numbered after the
-// new facts, and always stays.
-export type SettledFact = { id: string; category: string; value: string; trueUntil: string | null };
+// new facts, and always stays. Without an id, it is a line of their profile.
+export type SettledFact = { id: string | null; category: string; value: string; trueUntil: string | null };
+export const profileLine = (value: string): SettledFact => ({ id: null, category: 'profile', value, trueUntil: null });
 
 // The second look can only leave facts out. When two can't both be right, the
 // one that stays carries what the other says, so that the owner is asked. It
 // asks about one other at most: a third stays a fact of its own. What holds for
 // a while, such as a January price, doesn't go against what always does. News
 // does: only we gave it a last day.
-const forAWhile = (f: { category: string; trueUntil: string | null }) => !!f.trueUntil && f.category !== 'news';
+const forAWhile = (f: Omit<SettledFact, 'id'>) => !!f.trueUntil && f.category !== 'news';
+
+// One thing at two prices, so only one of the two can be used: "Cut and blow
+// dry £25" and "A cut and blow dry costs £30". Of two lists only the whole is
+// compared, because "extras £5" can be extras of something else. What there is
+// to compare is worked out once for each line, as there can be many.
+export const priced = (f: Omit<SettledFact, 'id'>) => {
+  if (!prices(f.value).length) return null;
+  const [, of = '', list = f.value] = f.value.match(/^([^:£$€]+):([\s\S]*)$/) || [];
+  return {
+    forAWhile: forAWhile(f),
+    beforeVat: leavesOutVat(f),
+    whole: pricedThing(f.value),
+    parts: list.split(/[;|•\n]|,(?!\d)/).map((part) => pricedThing(`${of} ${part}`)),
+  };
+};
+export const atOtherPrice = (a: ReturnType<typeof priced>, b: ReturnType<typeof priced>) =>
+  !!a &&
+  !!b &&
+  a.forAWhile === b.forAWhile &&
+  a.beforeVat === b.beforeVat &&
+  (atAnotherPrice(a.whole, b.whole) || a.parts.some((p) => atAnotherPrice(p, b.whole)) || b.parts.some((p) => atAnotherPrice(p, a.whole)));
+
+// Whether a line has a price that these lines didn't have.
+export const hasNewPrice = (line: string, before: string[]) => {
+  const had = before.flatMap(prices);
+  return prices(line).some((p) => !had.includes(p));
+};
+
 export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: LookOver, settled: SettledFact[] = []) => {
   const all = [...facts, ...settled];
   const isNew = (n: number) => n <= facts.length;
   const stands = (n?: number): n is number => !!n && !!all[n - 1] && !(isNew(n) && unproven.includes(n));
-  // of a new one and a settled one, the settled one is kept. Those go first.
-  const pairs = repeats
+  const inProfile = (n: number) => !isNew(n) && !(all[n - 1] as SettledFact).id;
+  // also what the look missed, or when there was none
+  const told = all.map(priced);
+  const byWords = facts.flatMap((_, i) =>
+    told.flatMap((o, k) => (k > i && atOtherPrice(told[i], o) ? { fact: k + 1, keep: i + 1, disagree: true } : []))
+  );
+  // Of a new one and a settled one, the settled one is kept. What the owner
+  // said yes to goes first, and then what two pages say: the profile can have
+  // been filled in from one of those.
+  const order = (n: number) => (isNew(n) ? 1 : inProfile(n) ? 2 : 0);
+  const pairs = [...repeats, ...byWords]
     .flatMap(({ fact, keep, disagree }) =>
       stands(fact) && stands(keep) ? [isNew(fact) ? { fact, keep, disagree } : { fact: keep, keep: fact, disagree }] : []
     )
@@ -396,7 +470,9 @@ export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: 
       if (!vatUnsaid(keep, fact)) return p;
       return isNew(p.keep) ? { fact: p.keep, keep: p.fact, disagree: false } : { ...p, disagree: true };
     })
-    .sort((a, b) => Number(isNew(a.keep)) - Number(isNew(b.keep)));
+    // the profile says it too, but nobody has said yes to that
+    .filter((p) => p.disagree || !inProfile(p.keep) || vatUnsaid(all[p.fact - 1], all[p.keep - 1]))
+    .sort((a, b) => order(a.keep) - order(b.keep));
 
   const instead = new Map<number, number>();
   const kept = (n: number): number => (instead.has(n) ? kept(instead.get(n)!) : n);

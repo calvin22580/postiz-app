@@ -3183,6 +3183,9 @@ model OursBusinessFact {
   status         String    @default("suggested")
   decidedAt      DateTime?
   replacedById   String?
+  // lines the owner typed in their profile after this answer (as matchKey),
+  // which it no longer counts against
+  typedSince     String[]  @default([])
   // the same words, however they are typed: keeps a fact the owner turned
   // down or changed from being suggested again
   matchKey       String

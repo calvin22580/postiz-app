@@ -162,9 +162,9 @@ for (const size of ['computer', 'phone']) {
     expect(inTrial.length).toBeGreaterThan(0);
     expect(ahead).toBeGreaterThan(1);
 
-    // the first payment went through, long enough ago to be sure of it
+    // the first payment went through, long enough ago to be sure of it, and the plan was read since
     await query(
-      `update ours_autumn_customer set status = 'active', "trialEndsAt" = now() at time zone 'utc' - interval '3 hours' where "organizationId" = $1`, [orgId]
+      `update ours_autumn_customer set status = 'active', "trialEndsAt" = now() at time zone 'utc' - interval '3 hours', "syncedAt" = now() at time zone 'utc' where "organizationId" = $1`, [orgId]
     );
     await expect.poll(async () => (await queued()).length, { timeout: 7 * 60_000, intervals: [5_000] }).toBe(inTrial.length + ahead);
     await expect.poll(async () => (await query<{ content: string }>(
