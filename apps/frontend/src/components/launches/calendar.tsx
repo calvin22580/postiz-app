@@ -85,7 +85,6 @@ import { RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repea
 import { WeekMorning } from '@gitroom/frontend/ours/calendar/week.morning'; // OURS (2026-12-24): Week opens on the morning
 import { useLabelledChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 import { CalendarDidNotLoad } from '@gitroom/frontend/ours/calendar/did.not.load'; // OURS (2026-12-28)
-import { useEveryChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-28)
 import { CardChannel, useCardChannel } from '@gitroom/frontend/ours/calendar/card.channel'; // OURS (2026-12-27): List and Day name the channel
 
 // Extend dayjs with necessary plugins
@@ -200,8 +199,7 @@ export const usePostActions = (
   const fetch = useFetch();
   const modal = useModals();
   const toaster = useToaster();
-  const { integrations: shown, reloadCalendarView } = useCalendar();
-  const integrations = useEveryChannel(shown); // OURS (2026-12-28): a Day view slot has only its own channels, and the editor needs all of the post's
+  const { allIntegrations: integrations, reloadCalendarView } = useCalendar(); // OURS (2026-12-28): was integrations, which in a Day view slot has only the slot's own channels, and the editor needs all of the post's
 
   const mutate = useCallback(() => {
     reloadCalendarView();

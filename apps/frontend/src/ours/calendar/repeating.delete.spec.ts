@@ -82,7 +82,7 @@ describe("a calendar card's Delete Post (R11-002)", () => {
     };
     await act(async () => {
       render(h(CalendarContext.Provider, {
-        value: { integrations, reloadCalendarView: vi.fn() } as any,
+        value: { integrations: [], allIntegrations: integrations, reloadCalendarView: vi.fn() } as any,
         children: h(Card),
       }));
     });

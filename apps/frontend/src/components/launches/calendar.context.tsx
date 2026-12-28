@@ -50,6 +50,7 @@ export const CalendarContext = createContext({
   integrations: [] as (Integrations & {
     refreshNeeded?: boolean;
   })[],
+  allIntegrations: [] as (Integrations & { refreshNeeded?: boolean })[], // OURS (2026-12-28): every channel, also in a Day view slot
   trendings: [] as string[],
   posts: [] as Array<
     Post & {
@@ -425,6 +426,7 @@ export const CalendarWeekProvider: FC<{
         loading,
         failed: filters.display === 'list' ? !!listError && !listData : !!calendarError && !calendarData, // OURS (2026-12-28): nothing to show because it didn't load
         integrations,
+        allIntegrations: integrations, // OURS (2026-12-28): a Day view slot narrows integrations, not this
         setFilters: setFiltersWrapper,
         changeDate,
         comments,
