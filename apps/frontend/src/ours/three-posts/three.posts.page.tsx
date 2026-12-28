@@ -112,11 +112,14 @@ const Why: FC<{ notUsed: NotUsed[]; photos: KeptPhoto[] }> = ({ notUsed, photos 
           {photos[photo - 1] && (
             <img src={photos[photo - 1].url} alt={`Photo ${photo}`} className="h-[56px] w-[56px] shrink-0 rounded-[8px] object-cover" />
           )}
-          <span>{!photos[photo - 1] && <span className="font-semibold">Photo {photo}: </span>}{reason}</span>
+          <span>
+            {!photos[photo - 1] && <span className="font-semibold">Photo {photo}: </span>}
+            {/^[^.]+\?$/.test(reason) ? `We weren’t sure, so we didn’t guess. In the app we’d ask you: “${reason}”` : reason}
+          </span>
         </li>
       ))}
     </ul>
-    {notUsed.some(({ reason }) => reason.endsWith('?')) && <p>In the app you can answer, and we write the post from what you say.</p>}
+    {notUsed.some(({ reason }) => reason.endsWith('?')) && <p>You answer in the app, and we write the post from what you say.</p>}
   </>
 );
 
@@ -242,12 +245,13 @@ const FromPhotos: FC<StartProps & { kept: KeptPhoto[] }> = ({ siteKey, before, g
           <Highlight>Your photos</Highlight> as posts, free
         </Heading>
         <p className="max-w-[520px] text-[18px] leading-[1.55] text-white/85">
-          Add one to three photos of your work. We’ll write the Facebook posts for them, the way the app does, so you can judge them
-          before you sign up.
+          Add one to three photos of your work. We’ll write the Facebook posts for them, the way the app does for Facebook and
+          Instagram, so you can judge them before you sign up.
         </p>
         <Lines
           lines={[
             'No account or card needed',
+            'We never store your photos. The AI service that reads them deletes them within 30 days, or later if the law or its usage policy needs it',
             'We tell you if we spot a face, a child, a number plate or something unsafe',
             'Nothing is posted anywhere. You decide what to do with them',
           ]}
@@ -260,8 +264,8 @@ const FromPhotos: FC<StartProps & { kept: KeptPhoto[] }> = ({ siteKey, before, g
           path="/ours/three-posts/photos" refused="file" button="Write my posts"
           small={
             <p>
-              AI from Anthropic looks at your photos and writes from them. We don’t keep your photos: a copy stays in this browser, so you
-              can see them with your posts.
+              Claude, an AI service from Anthropic, looks at your photos and writes from them. A copy stays in your own browser, so you can
+              see them with your posts.
             </p>
           }
           ask={(form, check) => {
@@ -542,24 +546,38 @@ const Ready: FC<{
       )}
       <section aria-labelledby="three-posts-trial" className={clsx(panel, 'grid items-center gap-[24px] lg:grid-cols-[1.4fr_1fr]')}>
         <div className="flex flex-col gap-[10px]">
-          <h2 id="three-posts-trial" className="k-display text-[24px] leading-[1.25]">Put them on your calendar</h2>
+          <h2 id="three-posts-trial" className="k-display text-[24px] leading-[1.25]">
+            {photosOn ? 'Do the same with your next photos' : 'Put them on your calendar'}
+          </h2>
+          {photosOn && (
+            <p className="text-[16px] leading-[1.6]">
+              Choose up to 20 photos from your phone. With one press, {brand.name} writes the posts and schedules them for Facebook and
+              Instagram, a post a day from the next day. You see the whole list, can change or undo any of
+              it, and can ask to approve every post first.
+            </p>
+          )}
           <p className="text-[16px] leading-[1.6] text-white/85">
-            Start a free trial and {one ? 'this post is' : 'these posts are'} waiting in your account. Connect your Facebook
-            Page, change any words you like and choose when each one goes out. Nothing is posted until you schedule it.
-            {!website && !!photos.length && ' Sign up in this browser and your photos come too.'}
+            Start a free trial and {one ? 'this post is' : 'these posts are'} waiting in your account. Change any words you like and choose
+            when each one goes out.
+            {!website && !!photos.length && ' Sign up from this page and your photos come too.'}
           </p>
-          <p className="text-[14px] leading-[1.6] text-white/70">
-            {photosOn
-              ? `After that, choose the photos from your next job. ${brand.name} writes the posts and puts them on your calendar.`
-              : `${one ? 'This is a free sample' : 'These are a free sample'}. After ${one ? 'it' : 'them'}, you write your own posts and ${brand.name} puts them out on time.`}
-          </p>
+          {!photosOn && (
+            <p className="text-[14px] leading-[1.6] text-white/70">
+              {one ? 'This is a free sample' : 'These are a free sample'}. After {one ? 'it' : 'them'}, you write your own posts and{' '}
+              {brand.name} puts them out on time.
+            </p>
+          )}
         </div>
         <div className="flex flex-col gap-[12px]">
+          <p className="text-[16px] font-semibold leading-[1.5]">
+            £0 today. We email you a reminder before the first payment, and refund it in full if you cancel within 14 days of it.
+          </p>
           <a href={trialHref} className={button} style={{ backgroundColor: brand.colour }} data-testid="three-posts-trial">
             Start my free trial
           </a>
-          <p className="text-[14px] leading-[1.55]">
-            7-day free trial, then from £29 a month, charged automatically unless you cancel. You need to add a card.
+          <p className="text-[15px] leading-[1.55]">
+            7-day free trial, then from £29 a month, charged automatically unless you cancel on the Plan and usage page. You need to add a
+            card.
           </p>
           <p className="text-[13px] leading-[1.55] text-white/70">
             Cancel within 14 days of your first payment and we refund it in full. We email you a reminder before that payment, and an earlier
@@ -570,11 +588,11 @@ const Ready: FC<{
       </section>
       <div className="flex flex-col gap-[8px] text-[14px] leading-[1.6] text-white/75">
         <p>
-          Keep this page’s address if you want to come back. We delete the posts after {THREE_POSTS_DAYS} days unless you start a trial
+          Save this page’s link if you want to come back. We delete the posts after {THREE_POSTS_DAYS} days unless you start a trial
           with them.
         </p>
         <p className="flex flex-wrap gap-x-[20px] gap-y-[4px]">
-          <Copy text={() => window.location.href} label="Copy the address" />
+          <Copy text={() => window.location.href} label="Copy the link" />
           <button type="button" className={quiet} onClick={onAgain}>{website ? 'Try another website' : 'Try other photos'}</button>
         </p>
       </div>

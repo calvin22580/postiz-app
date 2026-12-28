@@ -87,7 +87,7 @@ const walkPhotos = async (page: Page) => {
 
   // the link in the address brings back the words, and this browser the photos
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.getByRole('button', { name: 'Copy the address' }).click();
+  await page.getByRole('button', { name: 'Copy the link' }).click();
   await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(page.url());
   const [, token] = page.url().split('#');
