@@ -19,7 +19,7 @@ import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/au
 import { offerOf } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
 import { DEFAULT_CURRENCY } from '@gitroom/nestjs-libraries/ours/plans/autumn/subscription';
 import { pricingDisplay } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
-import { DAY, firstWeekFrom, QUIET_BEFORE_TRIAL_END, REMINDER_DAYS, REMINDER_HOURS, reminderProvider, REMINDERS_END, welcomeEmailOn } from './first.week.config';
+import { DAY, firstWeekFrom, QUIET_BEFORE_TRIAL_END, REMINDER_DAYS, REMINDER_HOURS, reminderProvider, REMINDERS_END, VISIT_EVERY, welcomeEmailOn } from './first.week.config';
 import { FirstWeekRepository } from './first.week.repository';
 import { FirstWeekService, stopToken } from './first.week.service';
 
@@ -176,7 +176,7 @@ export class FirstWeekEmails implements OnApplicationBootstrap, OnModuleDestroy 
   private nextCheck({ row, over }: Week, now: Date) {
     if (row.leftAt && over) return null;
     if (row.paidAt) return +now < +row.paidAt + 60 * DAY ? new Date(+now + DAY) : null;
-    if (row.startedAt) return new Date(+now + 30 * MINUTE);
+    if (row.startedAt) return new Date(+now + VISIT_EVERY);
     const age = +now - +row.createdAt;
     return age > 60 * DAY ? null : new Date(+now + (age < 2 * DAY ? 2 : 360) * MINUTE);
   }

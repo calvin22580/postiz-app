@@ -19,7 +19,7 @@ export const CreationMethodBadge: FC<Props> = ({
   className,
   ringColor,
 }) => {
-  if (!creationMethod || creationMethod === 'UNKNOWN') return null;
+  if (!creationMethod || creationMethod === 'UNKNOWN' || creationMethod === 'WEB') return null; // OURS (2026-12-27): "WEB" on a post written here told the owner nothing
 
   const sizeClasses =
     size === 'xs'
