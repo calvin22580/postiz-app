@@ -123,7 +123,7 @@ export const changeRow = (key: string, to: Partial<Row> | ((row: Row) => Partial
 
 // "Monday 9am" is when it goes, so it leaves the words, or it isn't
 export const goesAt = (key: string, isWhen: boolean) =>
-  changeRow(key, ({ text, says, aside }) => ({ ask: '', ...(isWhen ? { text: withoutWhen(text, says), aside: [aside, says].filter(Boolean).join('. ') } : { date: '', time: '' }) }));
+  changeRow(key, ({ text, says, aside }) => ({ ask: '', ...(isWhen ? { text: withoutWhen(text, says), ...(withoutWhen(text, says) !== text && { aside: [aside, says].filter(Boolean).join('. ') }) } : { date: '', time: '' }) }));
 
 // wherever it is by now: its post can be joined to another while it is sent
 export const changePicture = (key: string, to: Partial<Picture>) =>

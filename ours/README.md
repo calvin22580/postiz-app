@@ -1710,8 +1710,8 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   (one press takes the date), a missing photo, a channel they don't have,
   a gap such as "[your phone number]". A day or a time we can't read is never
   left to the next free time: that post waits. Some things only the owner can
-  say, so the card asks: whether a day and a time in the words ("Monday 9am:
-  Soup is on") is when it goes out, whether "Hi Sam" or "Kind regards" is one of
+  say, so the card asks: whether a day in the words ("Monday 9am: Soup is
+  on", "Friday night is curry night") is when it goes out, whether "Hi Sam" or "Kind regards" is one of
   the posts, and whether an assistant's last words belong to the last post.
   Dates such as 05/01 are day first, except in an American browser in America.
   Rows hidden in a spreadsheet are left out, and the screen says how many.

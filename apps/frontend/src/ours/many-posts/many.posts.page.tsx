@@ -467,7 +467,7 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
       {asked.length > 1 && (
         <Notice tone="attention" testId="many-posts-starts">
           <span className="flex flex-wrap items-center justify-between gap-[12px]">
-            <span>{`${asked.length} posts start with a day and a time. Is that when they go out?`}</span>
+            <span>{`${asked.length} posts ${asked.every((r) => r.time) ? 'start with a day and a time' : 'say a day'}. Is that when they go out?`}</span>
             <span className="flex flex-wrap gap-x-[20px] gap-y-[8px]">
               <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => asked.forEach((r) => goesAt(r.key, true))} data-testid="many-posts-all-when">
                 Yes, send them then
