@@ -21,6 +21,7 @@ it.each([
   [{ sent: 12, channels: 2, scheduled: 3 }, '12 posts have gone out on 2 channels. 3 more are scheduled. Open your calendar'],
   [{ sent: 1, channels: 1, scheduled: 1 }, '1 post has gone out on 1 channel. 1 more is scheduled. Open your calendar'],
   [{ sent: 2, channels: 1, scheduled: 0 }, '2 posts have gone out on 1 channel. Open your calendar'],
+  [{ sent: 2, channels: 1, scheduled: 3, repeats: true }, '2 posts have gone out on 1 channel. 3 more are scheduled. Repeating posts aren’t counted. Open your calendar'],
 ])('says %j', async (counts, words) => {
   request.mockResolvedValueOnce(reply({ organizationId: 'a', ...counts }));
   mount();
@@ -31,6 +32,7 @@ it.each([
 
 it.each([
   ['nothing has gone out yet', () => Promise.resolve(reply({ organizationId: 'a', sent: 0, channels: 0, scheduled: 4 }))],
+  ['only repeating posts have gone out', () => Promise.resolve(reply({ organizationId: 'a', sent: 0, channels: 0, scheduled: 0, repeats: true }))],
   ['it is loading', () => new Promise(() => undefined)],
   ['it couldn’t be read', () => Promise.resolve(reply({}, 500))],
   ['the session has moved to another business', () => Promise.resolve(reply({ organizationId: 'b', sent: 9, channels: 1, scheduled: 0 }))],

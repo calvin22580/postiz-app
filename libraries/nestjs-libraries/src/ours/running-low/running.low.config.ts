@@ -9,7 +9,7 @@ export const runningLowOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS_R
 // How far off the last post is when we say so: time enough to add more, and
 // near enough to matter.
 export const LAST_POST = { from: 12 * HOUR, until: 48 * HOUR };
-// Someone who added a post this lately is looking after it themselves.
+// Someone who scheduled or changed a post this lately is looking after it themselves.
 export const JUST_ADDED = DAY;
 // The least time between two of these for one business.
 export const AGAIN_AFTER = 6 * DAY;

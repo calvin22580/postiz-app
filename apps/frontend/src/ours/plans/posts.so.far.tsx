@@ -15,6 +15,8 @@ interface SoFar {
   sent: number;
   channels: number;
   scheduled: number;
+  // some posts repeat, and are in neither number
+  repeats: boolean;
 }
 
 const usePostsSoFar = (orgId: string) => {
@@ -35,13 +37,14 @@ const usePostsSoFar = (orgId: string) => {
 export const PostsSoFar: FC<{ orgId: string }> = ({ orgId }) => {
   const { data, error } = usePostsSoFar(orgId);
   if (error || !data?.sent) return null;
-  const { sent, channels, scheduled } = data;
+  const { sent, channels, scheduled, repeats } = data;
   return (
     <Card testId="plan-posts-so-far" className="gap-[8px]">
       <h2 className="text-[17px] font-[600]">Your posts so far</h2>
       <p className="text-[14px]">
         {sent === 1 ? '1 post has' : `${sent} posts have`} gone out on {channels} {channels === 1 ? 'channel' : 'channels'}.
-        {scheduled > 0 && ` ${scheduled} more ${scheduled === 1 ? 'is' : 'are'} scheduled.`}{' '}
+        {scheduled > 0 && ` ${scheduled} more ${scheduled === 1 ? 'is' : 'are'} scheduled.`}
+        {repeats && ' Repeating posts aren’t counted.'}{' '}
         <Link href="/launches" className="underline">Open your calendar</Link>
       </p>
     </Card>

@@ -2,7 +2,7 @@
 // about to go out, what it says, and that it is said once.
 import { HttpException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { countPosts, TOLD } from './running.low.repository';
+import { countPosts, stillRepeats, TOLD } from './running.low.repository';
 import { lastPostNotice, RunningLowService, sendingTime } from './running.low.service';
 
 const org = 'org-1';
@@ -12,12 +12,14 @@ const now = new Date('2027-01-13T12:00:00Z');
 const at = (hours: number) => new Date(+now + hours * HOUR);
 
 const channel = (over = {}) => ({
-  name: 'Towpath Cycles', customName: null, providerIdentifier: 'facebook',
-  disabled: false, refreshNeeded: false, inBetweenSteps: false, deletedAt: null, ...over,
+  name: 'Towpath Cycles', customName: null, providerIdentifier: 'facebook', ...over,
 });
 const out = (batchId: string | null, over = {}) => ({ batchId, group: `group-${batchId}`, publishDate: at(-72), integrationId: 'c1', ...over });
 
-const setup = ({ last = { at: at(24), channels: [channel()] }, sent = [out('a'), out('b')], busy = false, closure = null, wantsEmail = true }: Record<string, any> = {}) => {
+// weekly, out twice so far
+const weekly = (over = {}) => ({ state: 'PUBLISHED', intervalInDays: 7, updatedAt: at(-72), publishedAt: at(-72), releaseId: 'r1', ...over });
+
+const setup = ({ last = { at: at(24), channels: [channel()] }, sent = [out('a'), out('b')], busy = false, repeats = [], later = false, closure = null, wantsEmail = true }: Record<string, any> = {}) => {
   // one Redis and one bell for every container
   const claims = new Set<string>();
   const bell: { at: Date; content: string }[] = [];
@@ -26,6 +28,8 @@ const setup = ({ last = { at: at(24), channels: [channel()] }, sent = [out('a'),
     last: vi.fn().mockResolvedValue(last),
     looksAfterItself: vi.fn().mockResolvedValue(busy),
     goneOut: vi.fn().mockResolvedValue(sent),
+    repeats: vi.fn().mockResolvedValue(repeats),
+    anyLater: vi.fn().mockResolvedValue(later),
     scheduled: vi.fn().mockResolvedValue([]),
     told: vi.fn(async (_org: string, since: Date) => bell.some((row) => row.at >= since && row.content.startsWith(TOLD))),
     claim: vi.fn(async (orgId: string) => !claims.has(orgId) && !!claims.add(orgId)),
@@ -65,6 +69,13 @@ describe('what it says', () => {
     expect(html).toMatch(/<a href="https:\/\/app\.example\.test\/launches"[^>]*>Add more posts<\/a>/);
     expect(subject + bell + html).not.toMatch(/£|offer|discount|upgrade|Postiz/i);
   });
+  it('doesn’t say nothing is scheduled when something is, on a channel that doesn’t work', () => {
+    const { bell, html } = lastPostNotice(at(24), [channel()], 0, true);
+    for (const words of [bell, html]) {
+      expect(words).toContain('(Towpath Cycles). Nothing after that is on a channel that works.');
+      expect(words).not.toContain('Nothing is scheduled');
+    }
+  });
   it('leaves out the count at nought, and counts one', () => {
     expect(lastPostNotice(at(24), [channel()], 0).html).not.toContain('gone out');
     expect(lastPostNotice(at(24), [channel()], 1).html).toContain('1 post has gone out in the last 30 days.');
@@ -101,9 +112,6 @@ describe('when it is said', () => {
     ['another post repeats, or was added in the last day', { busy: true }],
     ['nothing has gone out before', { sent: [] }],
     ['the business is closing', { closure: 'closing' }],
-    ['the channel needs signing in again, so it won’t go out', { last: { at: at(24), channels: [channel({ refreshNeeded: true })] } }],
-    ['the channel is off', { last: { at: at(24), channels: [channel({ disabled: true })] } }],
-    ['it only goes to the Sandbox', { last: { at: at(24), channels: [channel({ providerIdentifier: 'sandbox' })] } }],
   ])('says nothing when %s', async (_name, given) => {
     const { service, repository, notifications, mail } = setup(given);
     await service.sweep();
@@ -111,10 +119,40 @@ describe('when it is said', () => {
     expect(notifications.inAppNotification).not.toHaveBeenCalled();
     expect(mail.sendEmailSync).not.toHaveBeenCalled();
   });
-  it('names only the channels that can take it', async () => {
-    const { service, bell } = setup({ last: { at: at(24), channels: [channel({ name: 'Old', disabled: true }), channel()] } });
+  it('looks for anything later on another channel before it says there is nothing', async () => {
+    const { service, repository, bell } = setup({ later: true });
     await service.sweep();
-    expect(bell[0].content).toContain(' on Facebook (Towpath Cycles). ');
+    expect(repository.anyLater).toHaveBeenCalledWith(org, at(24), now);
+    expect(bell[0].content).toContain('Nothing after that is on a channel that works.');
+  });
+  it('gives no count when a repeating post went out in that time', async () => {
+    const counts = async (repeats: object[]) => {
+      const { service, mail } = setup({ repeats });
+      await service.sweep();
+      return mail.sendEmailSync.mock.calls[0][2].includes('2 posts have gone out');
+    };
+    expect(await counts([weekly({ state: 'ERROR' })])).toBe(false);
+    expect(await counts([weekly({ state: 'ERROR', publishedAt: at(-24 * 31) })])).toBe(true);
+  });
+  it('tells a business whose only posts so far were repeating ones', async () => {
+    const { service, notifications } = setup({ sent: [], repeats: [weekly({ state: 'ERROR' })] });
+    await service.sweep();
+    expect(notifications.inAppNotification).toHaveBeenCalledTimes(1);
+  });
+  it('takes a repeating post as stopped once a day more than its interval has gone by since it failed', () => {
+    const failed = (hours: number, intervalInDays = 7) => stillRepeats(weekly({ state: 'ERROR', updatedAt: at(-hours), intervalInDays }) as never, now);
+    expect([failed(8 * 24), failed(8 * 24 + 1), failed(47, 1), failed(49, 1)]).toEqual([true, false, true, false]);
+    expect(stillRepeats(weekly({ updatedAt: at(-24 * 90) }) as never, now)).toBe(true);
+    expect(stillRepeats(weekly({ state: 'QUEUE', updatedAt: at(-24 * 90) }) as never, now)).toBe(true);
+    expect(stillRepeats(weekly({ state: 'DRAFT' }) as never, now)).toBe(false);
+  });
+  it('looks every half an hour', () => {
+    const { service } = setup();
+    const timer = vi.spyOn(global, 'setInterval');
+    service.onApplicationBootstrap();
+    expect(timer).toHaveBeenCalledWith(expect.any(Function), 30 * 60_000);
+    service.onModuleDestroy();
+    timer.mockRestore();
   });
   it('asks about the plan now and when the last post goes out', async () => {
     const ended = (from: Date) => async (_org: string, when: Date) => {
@@ -234,6 +272,15 @@ describe('counting posts', () => {
     vi.stubEnv('OURS_RUNNING_LOW', '');
     const { service, repository } = setup({ sent: [out('a'), out('a', { integrationId: 'c2' }), out('b')] });
     repository.scheduled.mockResolvedValue([out('c'), out('c', { integrationId: 'c2' })]);
-    expect(await service.soFar(org)).toEqual({ organizationId: org, sent: 2, channels: 2, scheduled: 1 });
+    expect(await service.soFar(org)).toEqual({ organizationId: org, sent: 2, repeats: false, channels: 2, scheduled: 1 });
+  });
+  it.each([
+    ['one repeats: it says so', [weekly()], 2, true],
+    ['one is still to go out for the first time', [weekly({ state: 'QUEUE', publishedAt: null, releaseId: null })], 2, true],
+    ['one went out and has stopped: no total', [weekly({ state: 'ERROR', updatedAt: at(-24 * 9) })], 0, false],
+    ['one went out and is a draft now: no total', [weekly({ state: 'DRAFT' })], 0, false],
+    ['one stopped without ever going out', [weekly({ state: 'ERROR', updatedAt: at(-24 * 9), publishedAt: null, releaseId: null })], 2, false],
+  ])('never leaves a repeating post out without a word: %s', async (_name, repeats, sent, said) => {
+    expect(await setup({ repeats }).service.soFar(org)).toMatchObject({ sent, repeats: said });
   });
 });

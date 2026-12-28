@@ -2,7 +2,7 @@
 // go out (ours/docs/running-low.md): a note in the bell, and an email to the
 // owner. Also counts its posts so far for Plan and usage.
 //
-// A sweep every ten minutes, in any container, beside the first week's. The
+// A sweep every half an hour, in any container, beside the first week's. The
 // note goes in the bell before the email goes, and is what stops a second one:
 // a failed or half-done send can lose the email but never repeat it.
 import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
@@ -17,24 +17,20 @@ import { AutumnRepository } from '../plans/autumn/autumn.repository';
 import { PlanService } from '../plans/plan.service';
 import { autumnMode } from '../plans/plans.config';
 import { platformName } from '../publishing/send.outcome';
-import { SANDBOX_IDENTIFIER } from '../sandbox/sandbox.config';
 import { addPostsPage, AGAIN_AFTER, DAY, HOURS, LAST_POST, LOOK_BACK_DAYS, runningLowOn } from './running.low.config';
-import { countPosts, RunningLowRepository, TOLD } from './running.low.repository';
+import { countPosts, RunningLowRepository, stillRepeats, TOLD } from './running.low.repository';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
-const SWEEP = 10 * 60_000;
+const SWEEP = 30 * 60_000;
 const SEND_TIMEOUT = 10_000;
 const BATCH = 50;
 
 type Channel = NonNullable<Awaited<ReturnType<RunningLowRepository['last']>>>['channels'][number];
 
-// The same ones upstream's own check for missed posts leaves out: a post
-// waiting on them won't go out until the owner sorts the channel out.
-const canTakeIt = (channel: Channel) =>
-  !channel.disabled && !channel.refreshNeeded && !channel.inBetweenSteps && !channel.deletedAt &&
-  channel.providerIdentifier !== SANDBOX_IDENTIFIER;
+// How often a repeating post went out isn't known, so it is never in a count.
+const wentOut = (row: Awaited<ReturnType<RunningLowRepository['repeats']>>[number]) => !!(row.publishedAt || row.releaseId);
 
 export const sendingTime = (now: Date) => {
   const hour = dayjs(now).tz(captionTimezone()).hour();
@@ -43,12 +39,12 @@ export const sendingTime = (now: Date) => {
 
 // Facts about their own posts only, no offer and nothing to buy: that is what
 // keeps it a service message.
-export const lastPostNotice = (at: Date, channels: Pick<Channel, 'name' | 'customName' | 'providerIdentifier'>[], sent: number) => {
+export const lastPostNotice = (at: Date, channels: Channel[], sent: number, later = false) => {
   const when = dayjs(at).tz(captionTimezone());
   const date = when.format('DD/MM/YYYY');
   const names = [...new Set(channels.map((c) => `${platformName(c.providerIdentifier)} (${c.customName || c.name})`))];
   const on = names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0];
-  const last = 'Nothing is scheduled after that.';
+  const last = later ? 'Nothing after that is on a channel that works.' : 'Nothing is scheduled after that.';
   return {
     subject: `${TOLD}${date}`,
     bell: `${TOLD}${date} at ${when.format('HH:mm')} on ${on}. ${last} Add more posts: ${addPostsPage()}`,
@@ -74,12 +70,18 @@ export class RunningLowService implements OnApplicationBootstrap, OnModuleDestro
     private _mail: EmailService
   ) {}
 
-  // For Plan and usage, whatever the setting says.
+  // For Plan and usage, whatever the setting says. `repeats`: say that they
+  // aren't counted. One that went out and no longer repeats would make the
+  // total too low without a word about it, so then there is no total.
   async soFar(orgId: string, now = new Date()) {
-    const [out, scheduled] = await Promise.all([this._repository.goneOut(orgId), this._repository.scheduled(orgId, now)]);
+    const [out, scheduled, repeating] = await Promise.all([
+      this._repository.goneOut(orgId), this._repository.scheduled(orgId, now), this._repository.repeats(orgId),
+    ]);
+    const repeats = repeating.some((row) => stillRepeats(row, now));
+    const known = repeats || !repeating.some(wentOut);
     return {
       organizationId: orgId,
-      sent: countPosts(out), channels: new Set(out.map((post) => post.integrationId)).size, scheduled: countPosts(scheduled),
+      sent: known ? countPosts(out) : 0, repeats, channels: new Set(out.map((post) => post.integrationId)).size, scheduled: countPosts(scheduled),
     };
   }
 
@@ -112,7 +114,7 @@ export class RunningLowService implements OnApplicationBootstrap, OnModuleDestro
         more = orgIds.length === BATCH;
       }
     } catch {
-      this._logger.warn('Running low: the sweep stopped early; it runs again in ten minutes.');
+      this._logger.warn('Running low: the sweep stopped early; it runs again in half an hour.');
     }
   }
 
@@ -122,12 +124,15 @@ export class RunningLowService implements OnApplicationBootstrap, OnModuleDestro
       const last = await this.due(orgId, now);
       // looked for again once claimed: another container may just have told them
       if (!last || !(await this._repository.claim(orgId)) || (await this.told(orgId, now))) return;
-      const sent = countPosts(await this._repository.goneOut(orgId, new Date(+now - LOOK_BACK_DAYS * DAY)));
-      const notice = lastPostNotice(last.at, last.channels, sent);
+      const since = new Date(+now - LOOK_BACK_DAYS * DAY);
+      const sent = countPosts(await this._repository.goneOut(orgId, since));
+      const known = !(await this._repository.repeats(orgId)).some((row) => row.publishedAt && row.publishedAt >= since);
+      const later = await this._repository.anyLater(orgId, last.at, now);
+      const notice = lastPostNotice(last.at, last.channels, known ? sent : 0, later);
       await this._notifications.inAppNotification(orgId, notice.subject, notice.bell);
       await this.email(orgId, notice);
     } catch {
-      this._logger.warn(`Running low: ${orgId} could not be told; it is looked at again in ten minutes.`);
+      this._logger.warn(`Running low: ${orgId} could not be told; it is looked at again in half an hour.`);
     }
   }
 
@@ -136,11 +141,10 @@ export class RunningLowService implements OnApplicationBootstrap, OnModuleDestro
     if (!sendingTime(now) || (await this.told(orgId, now))) return null;
     const last = await this._repository.last(orgId);
     if (!last || +last.at < +now + LAST_POST.from || +last.at > +now + LAST_POST.until) return null;
-    const channels = last.channels.filter(canTakeIt);
-    if (!channels.length || (await this._repository.looksAfterItself(orgId, now))) return null;
-    if (!(await this._repository.goneOut(orgId)).length) return null;
+    if (await this._repository.looksAfterItself(orgId, now)) return null;
+    if (!(await this._repository.goneOut(orgId)).length && !(await this._repository.repeats(orgId)).some(wentOut)) return null;
     if (!(await this.canPost(orgId, now, last.at)) || (await this._plans.closure(orgId))) return null;
-    return { at: last.at, channels };
+    return last;
   }
 
   private told(orgId: string, now: Date) {

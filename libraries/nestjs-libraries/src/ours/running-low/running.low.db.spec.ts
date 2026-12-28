@@ -9,7 +9,7 @@ import { PrismaClient } from '@prisma/client';
 
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: {} }));
 
-import { countPosts, RunningLowRepository, TOLD } from './running.low.repository';
+import { countPosts, RunningLowRepository, stillRepeats, TOLD } from './running.low.repository';
 
 const url = process.env.OURS_PLAN_TEST_DATABASE_URL;
 const onThisMachine = (value?: string) => {
@@ -43,7 +43,7 @@ describe.skipIf(!onThisMachine(url))('running low on PostgreSQL', () => {
     select: { id: true },
   })).id;
   const post = (fields: object = {}) => db.post.create({
-    data: { organizationId: org, integrationId: facebook, publishDate: at(24), content: '', group: randomUUID(), createdAt: at(-72), ...fields },
+    data: { organizationId: org, integrationId: facebook, publishDate: at(24), content: '', group: randomUUID(), createdAt: at(-72), updatedAt: at(-72), ...fields },
   });
 
   beforeAll(async () => {
@@ -103,6 +103,26 @@ describe.skipIf(!onThisMachine(url))('running low on PostgreSQL', () => {
     expect(last?.channels.map((c) => c.providerIdentifier).sort()).toEqual(['facebook', 'instagram']);
     expect(last?.channels[0]).not.toHaveProperty('token');
   });
+  it.each([
+    ['is off', { disabled: true }], ['needs signing in again', { refreshNeeded: true }],
+    ['isn’t finished', { inBetweenSteps: true }], ['is gone', { deletedAt: new Date() }], ['is the Sandbox', { providerIdentifier: 'sandbox' }],
+  ])('looks past a later post on a channel that %s', async (_name, data) => {
+    await db.integration.update({ where: { id: instagram }, data });
+    await post({ integrationId: instagram });
+    expect(await repository.last(org)).toBeNull();
+    expect(await repository.dueSoon(now, '', 500)).not.toContain(org);
+    await post();
+    await post({ integrationId: instagram });
+    expect((await repository.last(org))?.channels).toEqual([{ name: 'Towpath Cycles', customName: null, providerIdentifier: 'facebook' }]);
+    expect(await repository.anyLater(org, at(24), now)).toBe(false);
+    const { id } = await post({ integrationId: instagram, publishDate: at(90) });
+    expect((await repository.last(org))?.at).toEqual(at(24));
+    expect(await repository.anyLater(org, at(24), now)).toBe(true);
+    // or one that repeats there, with its first date long gone
+    await db.post.update({ where: { id }, data: { state: 'PUBLISHED', publishDate: at(-90), intervalInDays: 7 } });
+    expect(await repository.anyLater(org, at(24), now)).toBe(true);
+    expect(await repository.looksAfterItself(org, now)).toBe(false);
+  });
 
   it('stays out of the way of a repeating post and of someone who added one in the last day', async () => {
     await post();
@@ -113,11 +133,24 @@ describe.skipIf(!onThisMachine(url))('running low on PostgreSQL', () => {
     expect(await repository.looksAfterItself(org, now)).toBe(false);
     const { id } = await post({ createdAt: at(-23.9) });
     expect(await repository.looksAfterItself(org, now)).toBe(true);
-    await db.post.update({ where: { id }, data: { createdAt: at(-72) } });
+    await db.post.update({ where: { id }, data: { createdAt: at(-72), updatedAt: at(-72) } });
+    expect(await repository.looksAfterItself(org, now)).toBe(false);
+    // written as a draft days ago, scheduled just now
+    await db.post.update({ where: { id }, data: { state: 'DRAFT', updatedAt: at(-1) } });
+    expect(await repository.looksAfterItself(org, now)).toBe(false);
+    await db.post.update({ where: { id }, data: { state: 'QUEUE' } });
+    expect(await repository.looksAfterItself(org, now)).toBe(true);
+    // going out isn't adding one
+    await db.post.update({ where: { id }, data: { state: 'PUBLISHED', updatedAt: at(-1) } });
     expect(await repository.looksAfterItself(org, now)).toBe(false);
     // it went out last week and goes out again next week
-    await db.post.update({ where: { id }, data: { state: 'PUBLISHED', publishDate: at(-168), intervalInDays: 14 } });
+    await db.post.update({ where: { id }, data: { state: 'PUBLISHED', publishDate: at(-168), updatedAt: at(-168), intervalInDays: 14 } });
     expect(await repository.looksAfterItself(org, now)).toBe(true);
+    // failed, and tried again on its next date, until we stop it
+    await db.post.update({ where: { id }, data: { state: 'ERROR', updatedAt: at(-24 * 14.9) } });
+    expect(await repository.looksAfterItself(org, now)).toBe(true);
+    await db.post.update({ where: { id }, data: { updatedAt: at(-24 * 15.1) } });
+    expect(await repository.looksAfterItself(org, now)).toBe(false);
   });
 
   it('counts posts, not channels, and nothing from the Sandbox', async () => {
@@ -135,6 +168,21 @@ describe.skipIf(!onThisMachine(url))('running low on PostgreSQL', () => {
     expect(countPosts(await repository.goneOut(org, at(-24 * 30)))).toBe(2);
     expect(new Set((await repository.goneOut(org)).map((p) => p.integrationId)).size).toBe(2);
     expect(countPosts(await repository.scheduled(org, now))).toBe(1);
+  });
+
+  it('has a repeating post in none of the counts, and says it is there', async () => {
+    expect(await repository.repeats(org)).toEqual([]);
+    await post({ state: 'PUBLISHED', publishDate: at(-24 * 40), publishedAt: at(-24), releaseId: 'r', intervalInDays: 7 });
+    await post({ intervalInDays: 7 });
+    await post({ intervalInDays: 7, integrationId: await channel(org, 'sandbox') });
+    await post({ intervalInDays: 0 });
+    await post({ state: 'PUBLISHED', publishDate: at(-48), intervalInDays: 0 });
+    expect(await repository.goneOut(org)).toHaveLength(1);
+    expect(await repository.goneOut(org, at(-24 * 30))).toHaveLength(1);
+    expect(await repository.scheduled(org, now)).toHaveLength(1);
+    const repeats = await repository.repeats(org);
+    expect(repeats.map((row) => row.publishedAt).sort()).toEqual([at(-24), null]);
+    expect(repeats.every((row) => stillRepeats(row, now))).toBe(true);
   });
 
   it('finds what it said, and nothing else in the bell', async () => {
