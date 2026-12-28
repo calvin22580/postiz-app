@@ -565,7 +565,7 @@ export const MediaBox: FC<{
                 'flex justify-center items-center gap-[20px] flex-col'
             )}
           >
-            {!isLoading && !data && !!error && <DidNotLoad what="media" />}{/* OURS (2026-12-28) */}
+            {!data && !!error && <DidNotLoad what="media" />}{/* OURS (2026-12-28) */}
             {!isLoading && !data?.results?.length && !(error && !data) && ( // OURS (2026-12-28): "!(error" was not here
               <>
                 <NoMediaIcon />

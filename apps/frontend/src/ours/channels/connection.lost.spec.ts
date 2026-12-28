@@ -52,7 +52,15 @@ it.each([
     { ...page, internalId: '72', identifier: 'instagram' }
   );
   expect(await connection.savedBefore(chosen)).toBe(expected);
-  expect(connection.refused('Invalid request')).toContain('may already be connected');
+  // it could look, so what the server said is the real reason
+  expect(connection.refused('This page could not be loaded')).toBe('This page could not be loaded');
+});
+
+it('doesn’t take a channel that still needs connecting again for a save that worked', async () => {
+  open();
+  act(() => connection.saveLost());
+  channels({ ...page, refreshNeeded: true });
+  expect(await connection.savedBefore({ page: '71' })).toBe(false);
 });
 
 it('doesn’t claim it was saved when it can’t look', async () => {
@@ -60,6 +68,7 @@ it('doesn’t claim it was saved when it can’t look', async () => {
   act(() => connection.saveLost());
   mock.fetch.mockRejectedValue(new TypeError('Failed to fetch'));
   expect(await connection.savedBefore({ page: '71' })).toBe(false);
+  expect(connection.refused('Invalid request')).toContain('may already be connected');
   cleanup();
   open(false);
   act(() => connection.saveLost());

@@ -9,12 +9,13 @@ import { useRef, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
-type Channel = { identifier: string; internalId: string; inBetweenSteps?: boolean };
+type Channel = { identifier: string; internalId: string; inBetweenSteps?: boolean; refreshNeeded?: boolean };
 
 export const useConnectionLost = (logged: boolean, provider: string) => {
   const t = useT();
   const fetch = useFetch();
   const unanswered = useRef(false);
+  const looked = useRef(false);
   // shown on the page itself, which has no place for the app's messages
   const [note, setNote] = useState('');
 
@@ -37,20 +38,24 @@ export const useConnectionLost = (logged: boolean, provider: string) => {
     // business already. Matched by the account on its platform, as a Page that
     // was a channel before keeps that channel.
     savedBefore: async (data: any) => {
+      looked.current = false;
       if (!unanswered.current || !logged) return false;
       const list = await fetch('/integrations/list')
         .then((response) => response.json())
         .catch((): undefined => undefined);
-      const connected = (list?.integrations || [])
-        .filter((channel: Channel) => channel.identifier === provider && !channel.inBetweenSteps)
+      looked.current = Array.isArray(list?.integrations);
+      if (!looked.current) return false;
+      const connected = list.integrations
+        .filter((channel: Channel) => channel.identifier === provider && !channel.inBetweenSteps && !channel.refreshNeeded)
         .map((channel: Channel) => channel.internalId);
       return (data?.pages || [data]).every((page: object) =>
         Object.values(page || {}).some((id) => connected.includes(String(id)))
       );
     },
-    // a refusal that may only mean the save before it got through
+    // a refusal that may only mean the save before it got through, when there
+    // was no way to look: signed out, or the list didn't load either
     refused: (message: string) =>
-      unanswered.current
+      unanswered.current && !looked.current
         ? t('ours_connect_maybe_saved', 'This may already be connected, as the connection dropped the first time. Look in the calendar before you try again.')
         : message,
   };

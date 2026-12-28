@@ -5,6 +5,7 @@
 // says it couldn't be loaded, and that nothing is lost. SWR keeps trying by
 // itself, and the notice goes when an answer arrives.
 import { FC } from 'react';
+import { useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
@@ -25,7 +26,8 @@ export const DidNotLoad: FC<{ what: 'posts' | 'media' }> = ({ what }) => {
   );
 };
 
-export const CalendarDidNotLoad: FC<{ failed: boolean }> = ({ failed }) => {
+export const CalendarDidNotLoad: FC = () => {
+  const { failed } = useCalendar();
   const { data: channels, error } = useIntegrationList();
   return failed || (error && !channels?.length) ? <DidNotLoad what="posts" /> : null;
 };

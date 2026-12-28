@@ -271,6 +271,9 @@ it('asks about a repeating post that has gone out once, but never moves it', () 
   expect(others(alone)).toEqual(['hull']);
   matchOthers(alone!, day);
   expect(posts[1]).toEqual({ ...written('hull'), value: [{ ...posts[0].value[0], id: 'hull-1' }] });
+  // one that failed has stopped repeating
+  const failed = { ...weekly('hull'), posts: weekly('hull').posts.map((post) => ({ ...post, state: 'ERROR' })) } as Opened;
+  expect(changedAlone([weekly('york'), failed], [posts[0], written('hull')], day, platform, update)).toBeUndefined();
 });
 
 it('says which platform when a Page and an Instagram account share a name', async () => {

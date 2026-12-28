@@ -15,6 +15,7 @@ vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: vi
 vi.mock('@gitroom/frontend/components/new-launch/providers/continue-provider/list', () => ({ continueProviderList: {} }));
 
 import { ContinueProvider } from '@gitroom/frontend/components/layout/continue.provider';
+import { CalendarContext } from '@gitroom/frontend/components/launches/calendar.context';
 import { answered, CalendarDidNotLoad } from './did.not.load';
 
 afterEach(cleanup);
@@ -28,7 +29,7 @@ it('takes an error page as a failure, not as an answer', async () => {
 const show = (failed: boolean, answer: () => Response) => {
   mock.fetch.mockImplementation(async () => answer());
   render(
-    h(SWRConfig, { value: { provider: () => new Map() } }, h(ContinueProvider), h(CalendarDidNotLoad, { failed }))
+    h(SWRConfig, { value: { provider: () => new Map() } }, h(ContinueProvider), h(CalendarContext.Provider, { value: { failed } as any }, h(CalendarDidNotLoad)))
   );
 };
 
