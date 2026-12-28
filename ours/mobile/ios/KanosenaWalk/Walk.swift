@@ -201,6 +201,49 @@ final class Walk: XCTestCase {
         picture("photos-sheet", look)
     }
 
+    /// Every post read before it is scheduled, and one of them scheduled.
+    func testPhotosAskAll() throws {
+        try choosePhotos("askall", ["-appearance", "light"])
+        XCTAssert(find(app.buttons["Change"]))
+        app.buttons["Change"].tap()
+        let yes = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Ask me before every post'")).firstMatch
+        XCTAssert(find(yes))
+        yes.switches.firstMatch.exists ? yes.switches.firstMatch.tap() : yes.tap()
+        picture("photos-change", "askall")
+        app.navigationBars["Change"].buttons["Done"].tap()
+        XCTAssert(find(app.buttons["Create my posts"]))
+        picture("photos-sheet-yes", "askall")
+        app.buttons["Create my posts"].tap()
+        XCTAssert(app.staticTexts["Nothing is scheduled yet"].waitForExistence(timeout: 90))
+        picture("photos-result", "askall")
+        let schedule = app.buttons["Schedule"].firstMatch
+        XCTAssert(find(schedule))
+        for _ in 0..<4 where !schedule.isEnabled { app.swipeUp(velocity: .slow) }
+        XCTAssert(schedule.isEnabled)
+        schedule.tap()
+        for _ in 0..<8 { app.swipeDown() }
+        XCTAssert(app.staticTexts["1 post is scheduled"].waitForExistence(timeout: 30))
+        picture("photos-one", "askall")
+    }
+
+    func testPhotosCase() throws { try prepared("case", ["-appearance", "light"]) }
+    func testPhotosCaseDark() throws { try prepared("case-dark", ["-appearance", "dark"]) }
+    func testPhotosCaseLargestText() throws { try prepared("case-large", ["-appearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]) }
+
+    /// The newest of the last photos from top to bottom, whatever the server
+    /// has there (made-up long reasons, two Pages of one kind and so on).
+    private func prepared(_ look: String, _ arguments: [String]) throws {
+        open(arguments)
+        be("Harbour Plumbing (example)", "plumber@example.test")
+        XCTAssert(find(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Your last photos'")).firstMatch))
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Your last photos'")).firstMatch.tap()
+        let line = app.buttons.matching(NSPredicate(format: "label MATCHES '[0-9]+ photos?,.*'")).firstMatch
+        XCTAssert(line.waitForExistence(timeout: 10))
+        line.tap()
+        sleep(3)
+        for page in 1...(look == "case-large" ? 16 : 6) { picture("photos-\(page)", look); app.swipeUp(velocity: .slow); sleep(1) }
+    }
+
     /// The calendar won't let go of one of them (the server has to be told to
     /// refuse that before this is walked).
     func testPhotosKept() throws {
