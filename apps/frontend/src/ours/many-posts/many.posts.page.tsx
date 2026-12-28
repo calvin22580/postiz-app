@@ -425,13 +425,38 @@ const Room: FC<{ data: ManyPostsReady; uses: number }> = ({ data, uses }) =>
     </Notice>
   ) : null;
 
+// Most of a post at a glance, and the rest of it when asked
+const Words: FC<{ text: string; number: number }> = ({ text, number }) => {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+  const [isCut, setCut] = useState(false);
+  useEffect(() => {
+    if (open) return;
+    const measure = () => setCut(!!ref.current && ref.current.scrollHeight > ref.current.clientHeight + 1);
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [open, text]);
+  return (
+    <>
+      <p ref={ref} className={clsx('whitespace-pre-line text-[15px] leading-[1.45] [overflow-wrap:anywhere]', !open && 'line-clamp-6')}>{text}</p>
+      {isCut && (
+        <button type="button" aria-expanded={open} className={clsx(textLink, 'mt-[4px] text-[15px]')} onClick={() => setOpen(!open)} data-testid="many-posts-whole">
+          {open ? 'Show less' : 'Read it in full'}
+          <span className="sr-only">{`, post ${number}`}</span>
+        </button>
+      )}
+    </>
+  );
+};
+
 // One post of a list by day, before and after it is scheduled
-const Line: FC<{ row: Row; date: string; text: string; channels: ManyPostsChannel[]; children?: ReactNode }> = ({ row, date, text, channels, children }) => (
+const Line: FC<{ row: Row; date: string; text: string; channels: ManyPostsChannel[]; number?: number; children?: ReactNode }> = ({ row, date, text, channels, number, children }) => (
   <li className="flex items-start gap-[14px] border-t border-newBorder p-[16px] first:border-t-0">
     {row.pictures[0]?.media && <Thumb picture={row.pictures[0]} className="h-[56px] w-[56px] shrink-0 rounded-[12px]" />}
     <div className="min-w-0 flex-1">
       <p className="text-[15px] font-[600]">{when(date)}</p>
-      <p className="line-clamp-2 text-[15px] leading-[1.45] [overflow-wrap:anywhere]">{text}</p>
+      {number ? <Words text={text} number={number} /> : <p className="line-clamp-2 text-[15px] leading-[1.45] [overflow-wrap:anywhere]">{text}</p>}
       {children}
     </div>
     <div className="flex shrink-0 gap-[6px]">
@@ -497,28 +522,26 @@ const Sure: FC<{ data: ManyPostsReady; going: Goes[]; needing: number; repeats: 
           </ul>
         </Notice>
       )}
+      <Room data={data} uses={posts.reduce((sum, p) => sum + p.channels.length, 0)} />
       {posts.some((p) => p.on.some(isTest)) && <SandboxNotice text="Posts to the Sandbox are tests. They’re recorded here and never published." />}
       <ul className={panel} data-testid="many-posts-going">
-        {posts.map(({ row, date, on }) => (
-          <Line key={row.key} row={row} date={date} text={row.text} channels={on}>
+        {posts.map(({ row, date, on }, i) => (
+          <Line key={row.key} row={row} date={date} text={row.text} channels={on} number={i + 1}>
             {isNamed && <p className="mt-[4px] text-[14px] text-textItemBlur [overflow-wrap:anywhere]">{list(on.map(channelName))}</p>}
             {row.pictures.length > 1 && <p className="mt-[4px] text-[14px] text-textItemBlur">{`${row.pictures.length} photos`}</p>}
             {free < posts.length && !row.date && <p className="mt-[4px] text-[14px] text-textItemBlur">On a free day</p>}
           </Line>
         ))}
       </ul>
-      <div className="sticky bottom-0 z-10 -mx-[16px] flex flex-col gap-[10px] border-t border-newBorder bg-newBgColorInner px-[16px] pb-[16px] pt-[14px]">
-        <Room data={data} uses={posts.reduce((sum, p) => sum + p.channels.length, 0)} />
-        <div className="flex items-center gap-[20px] mobile:flex-col mobile:gap-[12px]">
-          <button type="button" className={clsx(primary, 'mobile:w-full')} disabled={!!data.stopped} onClick={onYes} data-testid="many-posts-yes">
-            {`Yes, schedule ${posts.length === 1 ? 'it' : 'them'}`}
-          </button>
-          <button type="button" className={clsx(textLink, 'text-[15px]')} onClick={onBack} data-testid="many-posts-not-yet">
-            Go back and change something
-          </button>
-        </div>
-        {/* clear of the Help button on a phone */}
-        <p className="text-[14px] leading-[1.5] text-textItemBlur mobile:pe-[104px]">{allTests ? 'You can undo it all afterwards.' : `The first goes out ${when(posts[0].date)}. You can undo it all before then, while this page is open.`}</p>
+      <p className="text-[15px] leading-[1.5] text-textItemBlur">{allTests ? 'You can undo it all afterwards.' : `The first goes out ${when(posts[0].date)}. You can undo it all before then, while this page is open.`}</p>
+      {/* clear of the Help button on a phone */}
+      <div className="sticky bottom-0 z-10 -mx-[16px] flex items-center gap-[20px] border-t border-newBorder bg-newBgColorInner px-[16px] py-[14px] mobile:flex-col mobile:items-start mobile:gap-[10px] mobile:pb-[24px]">
+        <button type="button" className={clsx(primary, 'mobile:w-full')} disabled={!!data.stopped} onClick={onYes} data-testid="many-posts-yes">
+          {`Yes, schedule ${posts.length === 1 ? 'it' : 'them'}`}
+        </button>
+        <button type="button" className={clsx(textLink, 'text-[15px]')} onClick={onBack} data-testid="many-posts-not-yet">
+          Go back and change something
+        </button>
       </div>
     </section>
   );

@@ -126,7 +126,6 @@ describe('spreadsheets', () => {
     expect(checks).toEqual([
       'We took the words from “Text” and the day from “Posting Time”.',
       '“Tags” says “News”, and we didn’t use it.',
-      'Your list mentions “2027-01-05 09:00”. Check the days.',
     ]);
     expect(unused).toEqual(['Tags']);
   });
@@ -265,7 +264,7 @@ describe('a whole list', () => {
       ['4.1 New soup is on\n5.1 Meet our Sam', '“4.1”'],
       ['Morning: our soup is on.\n\nEvening: our pie is on.', '“Morning”'],
       ['Post\tDate\tBest\nNew van\t04/01/2027\tround 5pm', '“5pm”'],
-      ['Post\tDate\nNew van\t04/01/2027\nMeet Sam\t', '“04/01/2027”'],
+      ['Post\tOffer ends\nNew van\t2027-01-31', '“31 Jan 2027”'],
       ['Soup is on.\n\nOne every other day please.\n\nMeet our Sam.', '“every other day”'],
     ]) expect(checks(text)).toContain(`Your list mentions ${said}`);
     // two posts under one date
@@ -295,7 +294,7 @@ describe('a whole list', () => {
   it('names what to check when lines of it may not be for posting, or a column is left', () => {
     for (const line of ['Would you like a few more?', 'I left out a discount.', 'Speak soon,', 'Karen', '???', '| 1 | Pie |', 'Option 2: Short and Punchy', 'Posts for the café:'])
       expect(checks(`Our soup is on today, come and try it.\n\nMeet our Sam, who joined us.\n${line}\n\nWe fit bathrooms all over Hove.`)).toContain(`“${line}” may not be for posting.`);
-    for (const line of ['Hope that helps!', 'Anything else?', 'All three are short, as you asked.', 'Soup is back on (done)', 'Skip this one, Sam has left.', 'Need something about the raffle.', 'Meet Jo. POSTED'])
+    for (const line of ['Hope that helps!', 'Anything else?', 'All three are short, as you asked.', 'Soup is back on (done)', 'Skip this one, Sam has left.', 'Don’t use, Dave hates it', 'blank)', 'Need something about the raffle.', 'Meet Jo. POSTED'])
       expect(checks(`Our soup is on today, come and try it.\n\nMeet our Sam, who joined us.\n\n${line}`)).toContain(`“${line}” may not be for posting.`);
     expect(checks('Our soup is on today.\nMeet our Sam, who joined us.')).toBe('Each line is a post of its own.');
     expect(checks('✅ 4 January: Our soup is on.\n\n6 January: Meet our Sam.')).toContain('“✅ 4 January: Our soup is on.” has a tick. Check that you want it to go out.');
@@ -304,6 +303,12 @@ describe('a whole list', () => {
     // the fourth and those after it are counted
     expect(checks(['Karen', 'Jo to check', 'Option 2', 'Draft two', 'Speak soon,'].map((l) => `Our soup is on today.\n${l}`).join('\n\n'))).toContain('“Option 2” and 2 more may not be for posting.');
     expect(checks('Post\tDate\tStatus\nNew van\t04/01/2027\tDO NOT POST')).toContain('“Status” says “DO NOT POST”, and we didn’t use it.');
+    // however many marks a column has
+    expect(checks(['Post\tDate\tStatus', ...['Posted', 'Approved', 'Draft', 'Ready', 'On hold', 'Idea'].map((mark, i) => `Pie week ${i}\t0${i + 1}/01/2027\t${mark}`)].join('\n'))).toContain('“Status” says “Posted”, “Draft”, “On hold” and “Idea”, and we didn’t use it.');
+    expect(checks(['Post\tTopic', ...['Old town walk', 'Live music night', 'Gift ideas', 'No fuss lunches'].map((topic, i) => `Pie week ${i}\t${topic}`)].join('\n'))).not.toContain('Topic');
+    // another post under a date of its own, in the same cell
+    expect(checks('Post\tDate\n"Soup is on.\n\nTuesday 5 January\nPie is on."\t04/01/2027')).toContain('Your list mentions “Tuesday 5 January”');
+    expect(checks('Our soup is on today, come and try it.\nSee you there :)\n\nMeet our Sam, who joined us.')).toBe('');
     expect(checks('Post\nNew van\nMeet Sam\nWould you like me to add photo ideas for each one?')).toContain('photo ideas for each one?” may not be');
     for (const cell of ['tbc', 'Rest day', 'Note to self: ring Dave']) expect(checks(`Post\tDate\nNew van\t04/01/2027\n${cell}\t05/01/2027`)).toContain(`“${cell}” may not be`);
   });
@@ -969,6 +974,23 @@ describe('files', () => {
     expect((await answer('Old')).posts.map((p) => p.text)).toEqual(['February one', 'February two']);
     expect((await answer('Old')).sheets).toEqual(['Posts']);
   });
+  it('asks about a sheet of notes before the one with a column of posts, and reads each its own way', async () => {
+    const row = (...cells: string[]) => `<row>${cells.map((c) => `<c t="inlineStr"><is><t>${c}</t></is></c>`).join('')}</row>`;
+    const page = (...rows: string[]) => `<worksheet><sheetData>${rows.join('')}</sheetData></worksheet>`;
+    const file = blob('plan.xlsx', zip({
+      ...sheet,
+      'xl/worksheets/sheet3.xml': page(row('Remember to ask Dave'), row('Buy more tape')),
+      'xl/worksheets/sheet4.xml': page(row('Date', 'Post'), row('05/01/2027', 'New van')),
+      'xl/workbook.xml': '<workbook><sheets><sheet name="Notes" r:id="rId9" xmlns:r="r"/><sheet name="Posts" r:id="rId8" xmlns:r="r"/></sheets></workbook>',
+      'xl/_rels/workbook.xml.rels': '<Relationships><Relationship Id="rId9" Target="worksheets/sheet3.xml"/><Relationship Id="rId8" Target="worksheets/sheet4.xml"/></Relationships>',
+    }));
+    const answer = await read(file);
+    // the first may be posts too, without a name above them
+    expect(answer).toEqual({ choose: ['Notes', 'Posts'] });
+    const [posts, both] = (await Promise.all([['Posts'], ['Notes', 'Posts']].map((c) => readFile(file, false, TODAY, c)))) as ReadList[];
+    expect(posts.posts.map((p) => p.text)).toEqual(['New van']);
+    expect(both.posts.map((p) => p.text)).toEqual(['Remember to ask Dave', 'Buy more tape', 'New van']);
+  });
   it('leaves out rows whose words are crossed out, and counts them', async () => {
     const cell = (words: string, style = 0) => `<c t="inlineStr" s="${style}"><is><t>${words}</t></is></c>`;
     const row = (...cells: string[]) => `<row>${cells.join('')}</row>`;
@@ -987,8 +1009,22 @@ describe('files', () => {
         row('<c t="s" s="1"><v>2</v></c>'),
       ].join('')}</sheetData></worksheet>`,
     })))) as ReadList;
-    expect(answer.posts.map((p) => p.text)).toEqual(['Meet Sam', 'Half struck', 'Old new words']);
+    expect(answer.posts.map((p) => p.text)).toEqual(['Meet Sam', 'struck', 'new words']);
+    // the words that others took the place of, named for the owner
+    expect(answer.posts.map((p) => p.aside)).toEqual([undefined, 'Half', 'Old']);
     expect(answer.crossed).toBe(2);
+    // in any column, and beside other words of the same post
+    const more = (await read(blob('more.xlsx', zip({
+      ...sheet,
+      'xl/styles.xml': '<styleSheet><fonts><font/><font><strike/></font></fonts><cellXfs><xf fontId="0"/><xf fontId="1"/></cellXfs></styleSheet>',
+      'xl/sharedStrings.xml': `<sst><si>${run('#old', '<strike/>')}${run(' #new', '')}</si><si>${run('Monday', '<strike/>')}${run(' We open ', '')}${run('Tuesday', '<strike/>')}${run(' at 9', '')}</si></sst>`,
+      'xl/worksheets/sheet3.xml': `<worksheet><sheetData>${[
+        row(cell('Text'), cell('Caption'), cell('Hashtags')),
+        row(cell('Old words', 1), cell('New words'), '<c t="s"><v>0</v></c>'),
+        row(cell(''), '<c t="s"><v>1</v></c>', cell('#gone', 1)),
+      ].join('')}</sheetData></worksheet>`,
+    })))) as ReadList;
+    expect(more.posts.map((p) => [p.text, p.aside])).toEqual([['New words\n\n#new', 'Old words. #old'], ['We open at 9', 'Monday, Tuesday. #gone']]);
   });
   it('stops at a file that unpacks to far more than it says', async () => {
     const bomb = zip({ 'xl/workbook.xml': ' '.repeat(41 * 1024 * 1024) });

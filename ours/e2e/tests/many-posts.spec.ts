@@ -218,6 +218,18 @@ test.describe('switched on', () => {
   test('the last step shows every post by day, and “Undo all” says what was there before', async ({ page }) => {
     const { overview } = await signUpWithSandbox(page);
     await page.goto('/many-posts');
+    // a long post is all there to read, on this step too
+    await page.getByTestId('many-posts-paste').fill(Array.from({ length: 9 }, (_, i) => `Our mug number ${i + 1} is on the shelf and ready to go.`).join('\n'));
+    await page.getByTestId('many-posts-split').selectOption('one');
+    await page.getByTestId('many-posts-look').click();
+    await page.getByTestId('many-posts-schedule').click();
+    const whole = page.getByTestId('many-posts-whole');
+    await whole.click();
+    await expect(whole).toContainText('Show less');
+    await whole.click();
+    await expect(whole).toContainText('Read it in full');
+    await page.getByTestId('many-posts-not-yet').click();
+    await page.getByTestId('many-posts-back').click();
     await page.getByTestId('many-posts-paste').fill('New mugs are in.');
     await page.getByTestId('many-posts-look').click();
     await page.getByTestId('many-posts-schedule').click();

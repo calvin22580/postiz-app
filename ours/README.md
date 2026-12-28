@@ -1704,7 +1704,8 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
 - **One last step, for every list.** People write days and times in more ways
   than we can learn, so nothing goes out on our reading alone. "Schedule 8
   posts" opens "Is this right?": how many posts, how often, the first and the
-  last day, whether they have days of their own, and every post by day. Above
+  last day, whether they have days of their own, and every post by day, with
+  "Read it in full" under a long one. Above
   them it says which columns the words and days came from, what was left out,
   which days the list mentions, and which words may not be for posting. Only
   "Yes, schedule them" there saves anything, at exactly the times shown. The
@@ -1729,7 +1730,8 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   column we don't know is asked about too.
   Dates such as 05/01 are day first, except in an American browser in America.
   Rows hidden or crossed out in a spreadsheet are left out, and the screen says
-  how many. Where several sheets of a file hold posts, the owner first ticks
+  how many. Of a cell only partly crossed out, the rest is kept and the card
+  names what was left out. Where several sheets of a file hold posts, the owner first ticks
   those that should go out: one may be "Already posted". Of two columns with
   different dates, the one named for posting is used ("Publish date", not
   "Date").
