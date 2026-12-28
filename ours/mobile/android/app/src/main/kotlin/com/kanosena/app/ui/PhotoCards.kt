@@ -31,7 +31,7 @@ fun LazyListScope.photoCards(model: AppModel, state: PhotoState, now: Instant, o
     if (state.setup?.on == true) item("photos") {
         Card(colour = colours.butter) {
             Text(Words.PHOTOS_TITLE, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = colours.onButter)
-            Text(Words.PHOTOS_TEXT, Modifier.padding(top = 4.dp, bottom = 14.dp), style = MaterialTheme.typography.bodyMedium, color = colours.onButter)
+            Text(if (state.setup?.askAll == true) Words.PHOTOS_TEXT_ASK else Words.PHOTOS_TEXT, Modifier.padding(top = 4.dp, bottom = 14.dp), style = MaterialTheme.typography.bodyMedium, color = colours.onButter)
             MainButton(Words.CHOOSE_PHOTOS, Modifier.fillMaxWidth(), Icons.Photo, onClick = onChoose)
             if (state.setup?.batches?.isNotEmpty() == true) TextButton({ model.go(Page.LastPhotos) }, Modifier.fillMaxWidth().padding(top = 4.dp).heightIn(min = 48.dp)) {
                 Text(Words.LAST_PHOTOS, color = colours.onButter)

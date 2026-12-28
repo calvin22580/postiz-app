@@ -493,7 +493,7 @@ class PhotoTest {
     // As the website does since 28/12/2026
 
     private fun result(vararg answers: String) = PhotoResult(answers.map { json.decodeFromString(PhotoAnswer.serializer(), it) })
-    private val names = Names(mapOf("x" to "Facebook", "y" to "Instagram"))
+    private fun names(vararg all: Spot) = Names(mapOf("x" to "Facebook", "y" to "Instagram"), all.toList())
     private val today = LocalDate.of(2026, 12, 28)
 
     @Test fun `what was left out is no question`() = trying {
@@ -759,20 +759,21 @@ class PhotoTest {
         val one = post("a", place("a", "x", "scheduled", "2027-01-03T09:00:00.000Z"), place("b", "y", "failed", problem = off))
         val two = post("b", place("a", "x", "scheduled", "2027-01-04T09:00:00.000Z"), place("b", "y", "failed", problem = off, text = ""), place("c", "x", "failed", problem = "Too long."))
         val result = result("""{"id":"1","state":"done","posts":[$one,$two]}""")
-        assertEquals(listOf("on Instagram. $off"), names.missed(result.planned[0].post))
+        val names = names(*result.planned[1].post.channels.toTypedArray())
+        assertEquals(listOf("on Instagram. $off"), names(*result.planned[0].post.channels.toTypedArray()).missed(result.planned[0].post))
         // two on one platform go by their own names
         assertEquals(listOf("on Instagram. $off", "on Page c. Too long."), names.missed(result.planned[1].post))
         assertEquals(mapOf("on Instagram. $off" to 2), names.told(result))
         assertEquals("2 posts aren't scheduled on Instagram. $off", Words.missedBy(2, "on Instagram. $off"))
         // one without words can't be tried again
         assertEquals(listOf("b") to listOf("c"), result.planned[0].post.toRetry.map { it.id } to result.planned[1].post.toRetry.map { it.id })
-        assertEquals("Try Page c again", Words.tryThere(names.of(result.planned[1].post.toRetry, result.planned[1].post.channels)))
+        assertEquals("Try Page c again", Words.tryThere(names.of(result.planned[1].post.toRetry)))
         assertEquals("Read it in full" to "Read it in full", names.more(result.planned[0].post) to names.more(result.planned[1].post))
         val own = json.decodeFromString(PhotoPost.serializer(), post("a", place("a", "x", "scheduled", text = "One"), place("b", "y", "scheduled", text = "Two")))
-        assertEquals("Read the words for Facebook and Instagram", names.more(own))
+        assertEquals("Read the words for Facebook and Instagram", names().more(own))
         val many = (1..4).map { PhotoPlace("$it", "Page $it", "x") }
-        assertEquals("4 channels" to "Page 1 and Page 2", names.all(many, many) to names.all(many.take(2), many))
-        assertEquals("Facebook", names.all(many.take(1), many.take(1)))
+        assertEquals("4 channels" to "Page 1 and Page 2", names(*many.toTypedArray()).run { listed(many) to listed(many.take(2)) })
+        assertEquals("Facebook", names(many[0]).listed(many.take(1)))
     }
 
     @Test fun `the server's reasons are shown for one post too`() {

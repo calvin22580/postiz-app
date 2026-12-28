@@ -57,7 +57,6 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.kanosena.app.AppModel
 import com.kanosena.app.core.PhotoBatch
-import com.kanosena.app.core.PhotoPlace
 import com.kanosena.app.core.PhotoState
 import com.kanosena.app.core.Problem
 import com.kanosena.app.core.Words
@@ -78,8 +77,11 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
         desk.throwAway(batch.id)
         model.back()
     }
-    fun close() = if (batch.isTyped) leaving = true else leave()
+    fun close() = if (batch.isTyped || batch.before != null) leaving = true else leave()
     BackHandler(onBack = ::close)
+    // nothing chosen works, and only they can say where to instead
+    val nowhere = state.missing(batch) == PhotoState.Missing.CHANNELS && setup?.channels.orEmpty().any { it.why == null }
+    LaunchedEffect(nowhere) { if (nowhere) changing = true }
     // the last photo was taken out
     LaunchedEffect(batch.photos.isEmpty()) { if (batch.photos.isEmpty() && batch.id !in state.leftOut) leave() }
 
@@ -103,11 +105,11 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
                 if (setup?.demo == true) ExampleLabel()
                 setup?.about?.let { ask -> Question(batch.id, ask.question, Words.ABOUT_LIKE, batch.about.orEmpty(), ask.max) { words -> desk.change(batch.id) { it.copy(about = words) } } }
                 Question(
-                    batch.id, if (batch.question == null) Words.PHOTO_NOTE else Words.PHOTO_WORDS, Words.PHOTO_NOTE_LIKE, batch.note, setup?.noteMax ?: 500,
+                    batch.id, if (batch.question == null) Words.PHOTO_NOTE else if (batch.isOptional) Words.PHOTO_WORDS_OPTIONAL else Words.PHOTO_WORDS, Words.PHOTO_NOTE_LIKE, batch.note, setup?.noteMax ?: 500,
                 ) { words -> desk.change(batch.id) { it.copy(note = words) } }
                 if (setup != null) Going(model, state, batch) { changing = true }
                 else state.setupProblem?.let { Trouble(it) { scope.launch { desk.loadSetup() } } } ?: Loading(1)
-                if (large) Undoable()
+                if (large) Afterwards(state, batch)
             }
         }
         if (!WindowInsets.isImeVisible) {
@@ -115,20 +117,20 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
             HorizontalDivider(color = colours.line)
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                 MainButton(
-                    if (missing == PhotoState.Missing.PHOTOS) Words.gettingReady(batch.readied, batch.photos.size) else Words.CREATE,
+                    if (missing == PhotoState.Missing.PHOTOS) Words.gettingReady(batch.readied, batch.photos.size) else Words.create(batch.replaces != null, state.askAll(batch) == true),
                     Modifier.fillMaxWidth(), enabled = missing == null,
                 ) { desk.press(batch.id) }
                 // the largest text leaves no room for it here
-                if (!large) Undoable()
+                if (!large) Afterwards(state, batch)
             }
         }
     }
     if (changing) Choices(model, state, batch) { changing = false }
-    if (leaving) Ask(Words.THROW_AWAY_TITLE, if (batch.question == null) Words.PHOTOS_STAY else Words.POST_WAITS, Words.THROW_AWAY, danger = true, no = Words.KEEP_WRITING, onClose = { leaving = false }, onYes = ::leave)
+    if (leaving) Ask(Words.THROW_AWAY_TITLE, if (batch.before != null) Words.MAY_STAND else if (batch.question == null) Words.PHOTOS_STAY else Words.POST_WAITS, Words.THROW_AWAY, danger = true, no = Words.KEEP_WRITING, onClose = { leaving = false }, onYes = ::leave)
 }
 
 @Composable
-private fun Undoable() = Text(Words.UNDOABLE, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = colours.muted, textAlign = TextAlign.Center)
+private fun Afterwards(state: PhotoState, batch: PhotoBatch) = Text(Words.afterwards(batch.replaces != null, state.askAll(batch) == true), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = colours.muted, textAlign = TextAlign.Center)
 
 /** A server without AI writes examples, and says so. */
 @Composable
@@ -168,26 +170,28 @@ private fun Question(id: String, title: String, example: String, from: String, m
 /** Where to and how often, in one line each. */
 @Composable
 private fun Going(model: AppModel, state: PhotoState, batch: PhotoBatch, onChange: () -> Unit) {
-    val chosen = state.channels(batch)
+    // an answer goes where the first ones went
+    if (batch.replaces != null) return Text(Words.AS_BEFORE, style = MaterialTheme.typography.bodyMedium)
     val all = state.setup?.channels.orEmpty()
-    val channels = all.filter { it.id in chosen }
+    val (off, channels) = state.places(batch).partition { it.why != null }
+    val names = model.names(state)
+    val now = rememberNow()
     Card {
-        // an answer goes where the first ones went
-        if (batch.replaces != null && !batch.isChanged) {
-            Text(Words.AS_BEFORE, style = MaterialTheme.typography.bodyMedium)
-        } else {
-            if (channels.isEmpty()) Text(if (all.any { it.why == null }) Words.ONE_CHANNEL else Words.NO_PHOTO_CHANNEL, style = MaterialTheme.typography.titleSmall)
-            else Row(Modifier.clearAndSetSemantics { contentDescription = Words.listed(channels.map(model::kindOf).distinct()) }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (channels.isEmpty()) Text(if (all.any { it.why == null }) Words.CHOOSE_WHERE else Words.NO_PHOTO_CHANNEL, style = MaterialTheme.typography.titleSmall)
+        else {
+            Row(Modifier.clearAndSetSemantics { contentDescription = names.listed(channels) }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 channels.take(6).forEach { ChannelMark(null, it.identifier, 28.dp) }
             }
-            Text(Words.often(state.everyDays(batch)), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
-            if (channels.any { model.isTest(it.identifier) }) TestLabel(Modifier.padding(top = 8.dp))
+            // two Pages have the same logo
+            if (channels.any(names::hasTwin)) Text(Words.on(names.listed(channels)), Modifier.padding(top = 10.dp).clearAndSetSemantics { }, style = MaterialTheme.typography.titleSmall)
         }
+        val today = now.atZone(model.zone).toLocalDate()
+        Text(Words.often(state.everyDays(batch), state.from(batch, today), state.askAll(batch) == true, today), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
+        if (channels.any { model.isTest(it.identifier) }) TestLabel(Modifier.padding(top = 8.dp))
+        off.forEach { Note(Words.wontGo(it.name, it.why.orEmpty()), modifier = Modifier.padding(top = 10.dp)) }
         SoftButton(Words.CHANGE, Modifier.padding(top = 10.dp).semantics { contentDescription = "${Words.CHANGE}. ${Words.CHANGE_WHY}" }, onClick = onChange)
     }
 }
-
-private fun AppModel.kindOf(channel: PhotoPlace) = opened?.phone?.names?.get(channel.identifier) ?: channel.name
 
 /** Where to, how often, and what to do with photos of people. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -202,8 +206,10 @@ private fun Choices(model: AppModel, state: PhotoState, batch: PhotoBatch, onClo
             Card {
                 setup.channels.forEach { channel ->
                     val on = channel.id in chosen
+                    // one that stopped working can still be taken off
+                    val isOpen = channel.why == null || on
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, channel.why == null, Role.Switch) { yes ->
+                        Modifier.fillMaxWidth().heightIn(min = 56.dp).toggleable(on, isOpen, Role.Switch) { yes ->
                             change { it.copy(channels = if (yes) chosen + channel.id else chosen - channel.id) }
                         },
                         verticalAlignment = Alignment.CenterVertically,
@@ -214,18 +220,25 @@ private fun Choices(model: AppModel, state: PhotoState, batch: PhotoBatch, onClo
                             channel.why?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colours.muted) }
                             if (model.isTest(channel.identifier)) TestLabel(Modifier.padding(top = 4.dp))
                         }
-                        Switch(on, null, enabled = channel.why == null)
+                        Switch(on, null, enabled = isOpen)
                     }
                 }
             }
             Heading(Words.HOW_OFTEN)
             Card {
                 Column(Modifier.selectableGroup()) {
-                    for (days in listOf(1, 2, 7)) Pick(Words.often(days), state.everyDays(batch) == days) { change { it.copy(everyDays = days) } }
+                    for (days in listOf(1, 2, 7)) Pick(Words.pace(days), state.everyDays(batch) == days) { change { it.copy(everyDays = days) } }
                 }
             }
-            Heading(Words.PEOPLE)
-            Card {
+            state.askAll(batch)?.let { all ->
+                Heading(Words.YOUR_YES)
+                Card {
+                    Turn(Words.ASK_ALL, all) { yes -> change { it.copy(askAll = yes) } }
+                    Text(Words.ASK_ALL_WHY, style = MaterialTheme.typography.bodySmall, color = colours.muted)
+                }
+            }
+            if (state.askAll(batch) != true) Heading(Words.PEOPLE)
+            if (state.askAll(batch) != true) Card {
                 Turn(Words.ASK_PEOPLE, state.askPeople(batch)) { yes -> change { it.copy(askPeople = yes) } }
                 Text(Words.ASK_CHILDREN, style = MaterialTheme.typography.bodySmall, color = colours.muted)
             }

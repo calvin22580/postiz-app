@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -73,7 +74,9 @@ import com.kanosena.app.AppModel
 import com.kanosena.app.Page
 import com.kanosena.app.Push
 import com.kanosena.app.core.BatchState
+import com.kanosena.app.core.Fate
 import com.kanosena.app.core.Media
+import com.kanosena.app.core.Names
 import com.kanosena.app.core.PhotoBatch
 import com.kanosena.app.core.PhotoChannel
 import com.kanosena.app.core.PhotoPost
@@ -120,7 +123,7 @@ fun PhotosScreen(model: AppModel, id: String) {
             }
         }
         result.state == BatchState.WRITING -> Waiting(model, null, null, state.remarks[id]) { model.act(id, "undo", it) }
-        else -> Outcome(model, result, state.remarks[id])
+        else -> Outcome(model, result, model.names(state, result.answers.flatMap { it.posts }.flatMap { it.channels }), state.remarks[id])
     }
 }
 
@@ -155,6 +158,7 @@ private fun Waiting(model: AppModel, batch: PhotoBatch?, trouble: Problem?, rema
                 Text(count, style = MaterialTheme.typography.titleSmall)
                 Text(Words.waitingToSend(trouble), color = colours.muted, textAlign = TextAlign.Center)
                 if (trouble != null && trouble !is Problem.Offline) SoftButton(Words.AGAIN) { model.photos.tryAgain(batch.id) }
+                if (trouble != null) TextButton({ model.photos.takeBack(batch.id) }, Modifier.heightIn(min = 48.dp)) { Text(Words.CHANGE_SOMETHING) }
             } else {
                 val hears = model.canNotify && allowed && model.choices.other
                 Text(if (hears) Words.WILL_HEAR else Words.WILL_FIND, color = colours.muted, textAlign = TextAlign.Center)
@@ -173,13 +177,16 @@ private fun Waiting(model: AppModel, batch: PhotoBatch?, trouble: Problem?, rema
 /** What became of the photos, and what still needs the owner. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Outcome(model: AppModel, result: PhotoResult, remark: String?) {
+private fun Outcome(model: AppModel, result: PhotoResult, names: Names, remark: String?) {
     val now = rememberNow()
     val scope = rememberCoroutineScope()
     var pulled by remember { mutableStateOf(false) }
     var undoing by remember { mutableStateOf(false) }
     // the ones being read in full
     var reading by rememberSaveable { mutableStateOf(emptySet<String>()) }
+    // tried once more, and what was left out and is wanted after all
+    var retried by remember { mutableStateOf(emptySet<String>()) }
+    var wanted by rememberSaveable { mutableStateOf(emptySet<String>()) }
     var busy by remember { mutableStateOf<String?>(null) }
     var looking by remember { mutableStateOf<Media?>(null) }
     LaunchedEffect(result.id, result.answers.map { it.state }) { model.photos.look(result.id) }
@@ -191,6 +198,16 @@ private fun Outcome(model: AppModel, result: PhotoResult, remark: String?) {
         model.act(batch, what) { busy = null }
     }
     fun read(id: String) { reading = if (id in reading) reading - id else reading + id }
+    val held: @Composable (PhotoResult.Piece, Boolean) -> Unit = { piece, says ->
+        // each keeps its own photos that were seen
+        key(piece.id) {
+            Held(piece.post, names, says, isByAi(result, piece.post), busy, "${piece.batch}/posts/${piece.post.key}/schedule", { looking = it }, {
+                model.photos.beginAgain(
+                    piece.post.photos, replaces = PhotoBatch.Place(piece.batch, piece.post.key), question = piece.post.held?.reason, isOptional = piece.post.held?.unused == true,
+                )?.let { model.go(Page.Batch(it)) }
+            }) { what -> act(piece.batch, "posts/${piece.post.key}/$what") }
+        }
+    }
 
     Column {
         BackBar("", model::back, close = true)
@@ -207,12 +224,24 @@ private fun Outcome(model: AppModel, result: PhotoResult, remark: String?) {
                     BatchState.UNDONE -> Undone(result, busy != null) { act(result.id, "undo") }
                     BatchState.FAILED -> Failed(model, result)
                     else -> {
-                        Top(model, result)
+                        Top(result, names)
+                        if (result.unsaid.isNotEmpty()) Note(Words.unsaid(result.unsaid, result.count(Fate.SCHEDULED) > 0))
                         if (result.first.demo) ExampleLabel()
+                        val told = names.told(result)
+                        told.forEach { (why, count) -> Note(Words.missedBy(count, why)) }
                         result.planned.forEach { piece ->
+                            val missed = names.missed(piece.post)
+                            val why = if (piece.id in retried) missed.map(Words::stillNotScheduled) else (missed - told.keys).map(Words::notScheduled)
                             Planned(
-                                model, piece.post, isByAi(result, piece.post), now, piece.id in reading, busy != null, { looking = it }, { read(piece.id) },
-                            ) { act(piece.batch, "posts/${piece.post.key}/schedule") }
+                                model, piece.post, names, why, isByAi(result, piece.post), now, piece.id in reading, busy != null, { looking = it }, { read(piece.id) },
+                            ) {
+                                retried -= piece.id
+                                busy = piece.id
+                                model.act(piece.batch, "posts/${piece.post.key}/schedule") {
+                                    busy = null
+                                    retried += piece.id
+                                }
+                            }
                         }
                         repeat(result.writing) {
                             Card(Modifier.semantics(mergeDescendants = true) { }) {
@@ -224,12 +253,10 @@ private fun Outcome(model: AppModel, result: PhotoResult, remark: String?) {
                         }
                         result.failures.forEach { Note(it.reason?.let(Words::shown) ?: Words.OUR_SIDE, danger = true) }
                         if (result.needsYou.isNotEmpty()) Heading("${Words.NEEDS_YOU} (${result.needsYou.size})")
-                        result.needsYou.forEach { piece ->
-                            Held(model, piece.post, isByAi(result, piece.post), busy, "${piece.batch}/posts/${piece.post.key}/schedule", { looking = it }, {
-                                val photos = piece.post.photos
-                                model.photos.beginAgain(photos, replaces = PhotoBatch.Place(piece.batch, piece.post.key), question = piece.post.held?.reason)?.let { model.go(Page.Batch(it)) }
-                            }) { what -> act(piece.batch, "posts/${piece.post.key}/$what") }
-                        }
+                        // the reason several of them share is said once
+                        result.needsYou.forEachIndexed { i, piece -> held(piece, piece.post.held?.reason != result.needsYou.getOrNull(i - 1)?.post?.held?.reason) }
+                        if (result.unused.isNotEmpty()) Heading(Words.NOT_USED)
+                        result.unused.forEach { piece -> if (piece.id in wanted) held(piece, true) else NotUsed(piece.post) { wanted += piece.id } }
                         if (result.canUndo) SoftButton(Words.UNDO_ALL, Modifier.fillMaxWidth().padding(top = 8.dp), danger = true, enabled = busy == null) { undoing = true }
                     }
                 }
@@ -250,62 +277,79 @@ private fun isByAi(result: PhotoResult, post: PhotoPost) = !result.first.demo &&
 @Composable
 private fun WrittenByAi(modifier: Modifier = Modifier) = Text(Words.BY_AI, modifier, style = MaterialTheme.typography.bodySmall, color = colours.muted)
 
-private fun AppModel.kindOf(channel: PhotoChannel) = opened?.phone?.names?.get(channel.identifier) ?: channel.name
-
 @Composable
-private fun Top(model: AppModel, result: PhotoResult) {
+private fun Top(result: PhotoResult, names: Names) {
     val planned = result.planned
-    val kinds = planned.flatMap { it.post.channels }.filter { it.date != null }.map(model::kindOf).distinct()
+    val places = names.listed(planned.flatMap { it.post.channels }.filter { it.date != null && it.state != PlacedState.REMOVED })
     Column {
         Text(Words.title(result), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
         Words.others(result)?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleSmall) }
-        if (kinds.isNotEmpty()) Text(Words.on(kinds), Modifier.padding(top = 4.dp), color = colours.muted, style = MaterialTheme.typography.bodyMedium)
+        if (places.isNotEmpty()) Text(Words.on(places), Modifier.padding(top = 4.dp), color = colours.muted, style = MaterialTheme.typography.bodyMedium)
         if (planned.isNotEmpty() && result.needsYou.isNotEmpty()) Text(Words.atTheEnd(result.needsYou.size), color = colours.muted, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
 @Composable
 private fun Planned(
-    model: AppModel, post: PhotoPost, byAi: Boolean, now: Instant, open: Boolean, busy: Boolean,
+    model: AppModel, post: PhotoPost, names: Names, missed: List<String>, byAi: Boolean, now: Instant, open: Boolean, busy: Boolean,
     onLook: (Media) -> Unit, onRead: () -> Unit, onAgain: () -> Unit,
 ) = Card {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (open) WholePhotos(post.photos, onLook) else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            post.photos.firstOrNull()?.let { photo ->
-                Box(Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)).background(colours.line).semantics(mergeDescendants = true) { contentDescription = Words.photos(post.photos.size) }) {
-                    AsyncImage(photo.path, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    if (post.photos.size > 1) TextAtMost(1.2f) {
-                        Text(
-                            "+${post.photos.size - 1}", Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(CircleShape).background(Color(0xCC121212)).padding(horizontal = 6.dp, vertical = 2.dp).clearAndSetSemantics { },
-                            color = Color.White, style = MaterialTheme.typography.labelSmall,
-                        )
-                    }
-                }
-            }
+            SmallPhoto(post)
             Text(readable(post.channels.firstOrNull()?.text.orEmpty()).trim(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         if (byAi) WrittenByAi()
         post.channels.forEach { channel ->
-            Placed(model, channel, now)
+            Placed(model, channel, names, now)
             if (open) channel.text?.takeIf { it.isNotBlank() }?.let { FullText(it) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Read(open, onRead)
-            if (post.isRefused) TextButton(onAgain, enabled = !busy) { Text(Words.AGAIN) }
+        missed.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        // under each other where the text is large
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Read(open, names.more(post), onRead)
+            if (post.toRetry.isNotEmpty()) TextButton(onAgain, Modifier.offset(x = (-12).dp), enabled = !busy) { Text(Words.tryThere(names.of(post.toRetry))) }
+        }
+    }
+}
+
+/** The first of its photos, and how many more there are. */
+@Composable
+private fun SmallPhoto(post: PhotoPost) {
+    val photo = post.photos.firstOrNull() ?: return
+    Box(Modifier.size(76.dp).clip(RoundedCornerShape(12.dp)).background(colours.line).semantics(mergeDescendants = true) { contentDescription = Words.photos(post.photos.size) }) {
+        AsyncImage(photo.path, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (post.photos.size > 1) TextAtMost(1.2f) {
+            Text(
+                "+${post.photos.size - 1}", Modifier.align(Alignment.BottomEnd).padding(4.dp).clip(CircleShape).background(Color(0xCC121212)).padding(horizontal = 6.dp, vertical = 2.dp).clearAndSetSemantics { },
+                color = Color.White, style = MaterialTheme.typography.labelSmall,
+            )
+        }
+    }
+}
+
+/** Left out for a reason that needs no answer. */
+@Composable
+private fun NotUsed(post: PhotoPost, onUse: () -> Unit) = Card {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        SmallPhoto(post)
+        Column(Modifier.weight(1f)) {
+            Text(Words.shown(post.held?.reason.orEmpty()), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onUse, Modifier.offset(x = (-12).dp).heightIn(min = 48.dp)) { Text(Words.USE_ANYWAY) }
         }
     }
 }
 
 /** Its words begin where the text above them does. */
 @Composable
-private fun Read(open: Boolean, onClick: () -> Unit) = TextButton(onClick, Modifier.offset(x = (-12).dp)) { Text(if (open) Words.SHOW_LESS else Words.READ_IN_FULL) }
+private fun Read(open: Boolean, more: String, onClick: () -> Unit) = TextButton(onClick, Modifier.offset(x = (-12).dp)) { Text(if (open) Words.SHOW_LESS else more) }
 
 @Composable
 private fun FullText(words: String) = SelectionContainer { Text(readable(words).trim(), style = MaterialTheme.typography.bodyMedium) }
 
 /** Where one of them goes, and when. */
 @Composable
-private fun Placed(model: AppModel, channel: PhotoChannel, now: Instant) {
+private fun Placed(model: AppModel, channel: PhotoChannel, names: Names, now: Instant) {
     val group = channel.group?.takeIf { channel.state != PlacedState.REMOVED && channel.state != PlacedState.UNKNOWN }
     Column(
         Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
@@ -316,7 +360,7 @@ private fun Placed(model: AppModel, channel: PhotoChannel, now: Instant) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ChannelMark(channel.picture, channel.identifier, 32.dp)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(model.kindOf(channel), style = MaterialTheme.typography.titleSmall)
+                Text(names.of(channel), style = MaterialTheme.typography.titleSmall)
                 Text(Words.placed(channel, now, model.zone), style = MaterialTheme.typography.bodySmall, color = if (channel.state == PlacedState.FAILED) colours.problem else colours.muted)
             }
             if (group != null) Icon(Icons.Next, null, Modifier.size(20.dp), tint = colours.muted)
@@ -328,18 +372,18 @@ private fun Placed(model: AppModel, channel: PhotoChannel, now: Instant) {
 /** Whole, photos and words: what they say yes to is what goes out. */
 @Composable
 private fun Held(
-    model: AppModel, post: PhotoPost, byAi: Boolean, busy: String?, scheduling: String,
+    post: PhotoPost, names: Names, says: Boolean, byAi: Boolean, busy: String?, scheduling: String,
     onLook: (Media) -> Unit, onWords: () -> Unit, onAct: (String) -> Unit,
 ) = Card {
     // photos that were on the screen: only then can they be said yes to
     var seen by remember { mutableStateOf(emptySet<String>()) }
     val isSeen = post.photos.all { it.path in seen }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        post.held?.reason?.let { Text(Words.shown(it), style = MaterialTheme.typography.titleSmall) }
+        post.held?.reason?.takeIf { says }?.let { Text(Words.shown(it), style = MaterialTheme.typography.titleSmall) }
         WholePhotos(post.photos, onLook) { seen = seen + it.path }
         post.wordings.forEach { (channels, words) ->
             Column {
-                Text(Words.listed(channels.map(model::kindOf).distinct()), style = MaterialTheme.typography.labelMedium, color = colours.muted)
+                Text(Words.listed(names.of(channels)), style = MaterialTheme.typography.labelMedium, color = colours.muted)
                 FullText(words)
             }
         }
@@ -359,7 +403,7 @@ private fun Failed(model: AppModel, result: PhotoResult) = Card {
     Text(result.first.reason?.let(Words::shown) ?: Words.OUR_SIDE, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
     val batch = model.photos.state.value.batchOf(result.id) ?: return@Card
     MainButton(Words.AGAIN, Modifier.fillMaxWidth().padding(top = 14.dp)) {
-        model.photos.beginAgain(batch.photos.mapNotNull { it.uploaded }, batch.note, batch.press, batch.replaces, batch.question)?.let { model.go(Page.Batch(it)) }
+        model.photos.beginAgain(batch.photos.mapNotNull { it.uploaded }, batch.note, batch.press, batch.replaces, batch.question, batch.isOptional)?.let { model.go(Page.Batch(it)) }
     }
 }
 

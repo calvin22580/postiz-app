@@ -16,11 +16,13 @@ import com.kanosena.app.core.Channel
 import com.kanosena.app.core.Draft
 import com.kanosena.app.core.DraftMedia
 import com.kanosena.app.core.Media
+import com.kanosena.app.core.Names
 import com.kanosena.app.core.Notices
 import com.kanosena.app.core.Owner
 import com.kanosena.app.core.Performance
 import com.kanosena.app.core.PhoneInfo
 import com.kanosena.app.core.PhotoSetup
+import com.kanosena.app.core.PhotoState
 import com.kanosena.app.core.PostGroup
 import com.kanosena.app.core.PostPage
 import com.kanosena.app.core.PostRow
@@ -31,6 +33,7 @@ import com.kanosena.app.core.SaveAs
 import com.kanosena.app.core.Saved
 import com.kanosena.app.core.Saver
 import com.kanosena.app.core.SignedIn
+import com.kanosena.app.core.Spot
 import com.kanosena.app.core.Ticket
 import com.kanosena.app.core.Waiting
 import com.kanosena.app.core.Words
@@ -102,6 +105,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** The server under the business on the screen, whatever is being opened meanwhile. */
     val api get() = boards?.api ?: app.api
     val choices get() = app.choices
+
+    /** What the channels are called where photos become posts. `also` has some that may be gone from the business. */
+    fun names(state: PhotoState, also: List<Spot> = emptyList()) = Names(opened?.phone?.names.orEmpty(), state.setup?.channels.orEmpty() + also)
     val photos get() = app.photos
     val zone: ZoneId get() = ZoneId.systemDefault()
 
@@ -808,9 +814,15 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                     withContext(disk) { app.drafts.remove(draft) }
                     if (draft.editing == null) choices.usedChannels(draft.business, draft.channels)
                     val sent = draft.unsure?.kind ?: kind
-                    said = Words.saved(sent, result.waiting, draft.time, Instant.now(), zone)
+                    // saved by an earlier press, and that answer doesn't say whether it waits for the owner
+                    val waiting = result.waiting ?: if (sent == SaveAs.DRAFT) null else try {
+                        api.signOff().holds(draft.editing?.parts?.first()?.id).takeIf { it }
+                    } catch (_: Problem) {
+                        null
+                    }
+                    said = Words.saved(sent, waiting, draft.time, Instant.now(), zone)
                     // the first scheduled post is when news about it means something
-                    if (sent == SaveAs.SCHEDULE && result.waiting != true && !choices.asked && canNotify && !Push.allowed(app)) offerNews = true
+                    if (sent == SaveAs.SCHEDULE && waiting != true && !choices.asked && canNotify && !Push.allowed(app)) offerNews = true
                     sentNow++
                 }
                 is Saved.No -> {

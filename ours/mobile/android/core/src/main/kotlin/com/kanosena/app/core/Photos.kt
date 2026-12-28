@@ -213,27 +213,26 @@ data class PhotoResult(val answers: List<PhotoAnswer>) {
     }
 }
 
-/** What a channel is called: "Facebook", or the Page's own name when there is another one beside it. */
-class Names(private val kinds: Map<String, String> = emptyMap()) {
-    private fun hasTwin(spot: Spot, among: List<Spot>) = among.any { it.id != spot.id && kind(it) == kind(spot) }
+/** What each of a business's channels is called: "Facebook", or the Page's own name when there is another one. */
+class Names(private val kinds: Map<String, String>, private val all: List<Spot>) {
     private fun kind(spot: Spot) = kinds[spot.identifier] ?: spot.identifier
-    fun of(spot: Spot, among: List<Spot>) = kinds[spot.identifier]?.takeUnless { hasTwin(spot, among) } ?: spot.name
-    fun of(spots: List<Spot>, among: List<Spot>) = spots.map { of(it, among) }.distinct()
+    fun hasTwin(spot: Spot) = all.any { it.id != spot.id && kind(it) == kind(spot) }
+    fun of(spot: Spot) = kinds[spot.identifier]?.takeUnless { hasTwin(spot) } ?: spot.name
+    fun of(spots: List<Spot>) = spots.map(::of).distinct()
 
     /** Too many to name are counted. */
-    fun all(spots: List<Spot>, among: List<Spot>) =
-        if (spots.filter { hasTwin(it, among) }.distinctBy { it.id }.size > 3) Words.channels(spots.distinctBy { it.id }.size) else Words.listed(of(spots, among))
+    fun listed(spots: List<Spot>) = if (spots.filter(::hasTwin).distinctBy { it.id }.size > 3) Words.channels(spots.distinctBy { it.id }.size) else Words.listed(of(spots))
 
     /** The places a post never got to, by why: "on Facebook. It is switched off." */
     fun missed(post: PhotoPost) = if (post.held != null) emptyList() else post.channels.filter { it.isRefused }.groupBy { it.problem.orEmpty() }
-        .map { (why, spots) -> "on ${Words.listed(of(spots, post.channels))}. ${Words.shown(why)}".trim() }
+        .map { (why, spots) -> "on ${Words.listed(of(spots))}. ${Words.shown(why)}".trim() }
 
     /** Those that are so for several posts are said once, above all of them, with how many. */
     fun told(result: PhotoResult) = result.planned.flatMap { missed(it.post) }.groupingBy { it }.eachCount().filterValues { it > 1 }
 
     /** Says so when a platform has words of its own, which only the full post shows. */
     fun more(post: PhotoPost): String {
-        val places = of(post.channels.filter { !it.text.isNullOrBlank() }, post.channels)
+        val places = of(post.channels.filter { !it.text.isNullOrBlank() })
         return if (post.wordings.size < 2 || places.size < 2) Words.READ_IN_FULL else Words.readFor(places)
     }
 }
