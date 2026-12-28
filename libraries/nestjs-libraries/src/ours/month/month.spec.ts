@@ -151,6 +151,32 @@ describe('hard rules', () => {
     expect(love({ ...rules, facts: [...facts, { ...facts[1], id: 'news.0', value: 'Open on Valentine’s Day' }] })).toEqual([]);
   });
 
+  it('lets a cited UK date go by any of its names, however the apostrophe is typed', () => {
+    const dates = [
+      ['shrove', 'Shrove Tuesday (Pancake Day)', '2027-02-09'], ['mothering', 'Mothering Sunday (Mother’s Day)', '2027-03-07'], ['valentines', 'Valentine’s Day', '2027-02-14'],
+    ].map(([id, label, date]) => ({ id: `seasonal.${id}`, field: 'seasonal', label, value: `${label}: the day itself.`, date }) as MonthFact);
+    const at = { ...rules, facts: [...facts, ...dates], from: '2027-02-08' };
+    const said = (name: string, over: Partial<MonthIdea>, factIds: string[] = []) =>
+      hard(month(idea({ day: 0, posts: [{ ...post(`Clean windows in time for ${name}.`), factIds }], ...over })), at);
+    for (const [id, ...names] of [
+      ['shrove', 'Shrove Tuesday', 'Pancake Day', 'Shrove Tuesday (Pancake Day)', 'pancake day'],
+      ['mothering', 'Mothering Sunday', 'Mother’s Day', "Mother's Day", 'Mothers Day'],
+      ['valentines', 'Valentine’s Day', "Valentine's Day", 'Valentines Day'],
+    ]) {
+      for (const name of names) {
+        // cited by the idea, for its card too, or by the post alone
+        expect(said(name, { factIds: [`seasonal.${id}`], picture: card(`Ready for ${name}`) }), name).toEqual([]);
+        expect(said(name, {}, [`seasonal.${id}`]), name).toEqual([]);
+        // and nowhere else: not uncited, nor with another date's id, nor afterwards
+        const never = expect.arrayContaining([expect.stringContaining('i01:facebook: not in the facts: ')]);
+        const other = dates.find((d) => d.id !== `seasonal.${id}`)!.id;
+        expect(said(name, {}), name).toEqual(never);
+        expect(said(name, {}, [other]), name).toEqual(never);
+        if (id !== 'mothering') expect(said(name, { day: 27 }, [`seasonal.${id}`]), name).toEqual(never);
+      }
+    }
+  });
+
   it('knows a fact said the way people say it', () => {
     const more = [
       'Any amount, by gift vouchers', 'Three courses for £35.00', 'In the 2025-2026 trade guide', 'Opened in 2012, and again in 2015',

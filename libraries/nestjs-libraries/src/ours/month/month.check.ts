@@ -307,7 +307,9 @@ const withoutListNumbers = (s: string) => {
   return s.replace(LIST_NUMBER, (marker) => (i++, places[i] > 1 || (places[i] && places[i + 1] > 1) ? ' ' : marker));
 };
 const localPhone = (n: string) => n.replace(/\D/g, '').replace(/^(?:44|0044)0?/, '0');
-const occasionNames = UK_OCCASIONS.flatMap((o) => o.name.split(/\s*[()]\s*/).filter(Boolean));
+// "Shrove Tuesday (Pancake Day)" goes by either name
+const namesOf = (occasion: string) => occasion.split(/\s*[()]\s*/).filter(Boolean);
+const occasionNames = UK_OCCASIONS.flatMap((o) => namesOf(o.name));
 
 // The text without the phone numbers the facts give, however they are spaced.
 const withoutPhones = (text: string, facts: MonthFact[]) =>
@@ -410,7 +412,10 @@ const detailProblems = (text: string, idea: MonthIdea, ids: string[], rules: Mon
   const goesOut = dateOfDay(rules.from, idea.day);
   const used = factsOf([...idea.factIds, ...ids], rules);
   const cited = [
-    ...used.filter((f) => f.date && f.date >= goesOut),
+    // under each of its names, however the apostrophe is typed
+    ...used
+      .filter((f) => f.date && f.date >= goesOut)
+      .flatMap((f) => namesOf(f.label).flatMap((name) => ['’', "'", ''].map((mark) => ({ label: name.replace(/[’']/g, mark), date: f.date })))),
     ...used.filter((f) => f.trueFrom).flatMap(datesNamed),
   ];
   // "before the 25th" is a cited date too, once the post has named the day
