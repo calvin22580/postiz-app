@@ -94,6 +94,9 @@ function setup({ plan = {}, invoices = [invoice()], row = {} }: { plan?: Record<
   return { restarted, notes, autumn, did, held, plans, told, customers, repository, subscription: new AutumnSubscription(repository, customers, plans as never, notices) };
 }
 
+const planGone = { planId: null, status: 'none' as const, ending: false, cancelledAt: null, startedAt: null, trialEndsAt: null, periodEnd: null,
+  nextPlanId: null, nextStartsAt: null, currency: null, balances: {} };
+
 const over = 'New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already scheduled unless you cancel them.';
 
 beforeEach(() => {
@@ -299,6 +302,41 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(told.map((t) => t.lines.slice(0, 2))).toEqual([['You cancelled your Standard plan on 28/12/2026 at 12:00. It ended then.', 'Your last payment didn’t go through, and you won’t be charged.']]);
     expect(held.row.paidFrom).toBeNull();
     expect(did).not.toContain('note refund-asked in_1');
+  });
+
+  it('keeps trying within the hour while it can still be paid, also once the plan reads as paid for', async () => {
+    const { held, told, autumn, customers, subscription } = setup();
+    autumn.voids = false;
+    await subscription.cancel(org, true, true);
+    // given up on in Stripe: the plan is active again, but this one can still be paid
+    autumn.invoices[0].status = 'uncollectible';
+    autumn.sub.past_due = false;
+    vi.setSystemTime(now + 5 * 60_000);
+    await customers.sync(org);
+    expect(held.row).toMatchObject({ status: 'canceling', nextAttemptAt: at(now + 10 * 60_000) });
+    expect(told).toEqual([]);
+    autumn.invoices[0].status = 'void';
+    vi.setSystemTime(now + 10 * 60_000);
+    await customers.sync(org);
+    expect(+held.row.nextAttemptAt).toBeGreaterThan(now + 60 * 60_000);
+    expect(told).toHaveLength(1);
+  });
+
+  it('looks at a plan that has gone as it is saved now, not as it was before the read', async () => {
+    const { did, held, told, autumn, customers, subscription } = setup();
+    await subscription.cancel(org, true, true);
+    const before = { ...held.row } as never;
+    Object.assign(autumn.sub, { status: 'expired', past_due: false });
+    vi.setSystemTime(now + 5 * 60_000);
+    await customers.sync(org);
+    expect(held.row.status).toBe('none');
+    // paid for another since, which hasn't gone through yet
+    autumn.invoices.push(invoice({ id: 'inv_2', stripe_id: 'in_2', created_at: now + 6 * 60_000 }));
+    const done = did.length;
+    await customers.keep(org, { ...planGone, currency: 'gbp' }, at(now + 5 * 60_000 + 1), before);
+    expect(did.slice(done)).toEqual([]);
+    expect(autumn.invoices[1].status).toBe('open');
+    expect(told).toHaveLength(1);
   });
 
   it('gives it back when it is paid before it could be voided, and tells them once', async () => {

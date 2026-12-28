@@ -408,29 +408,29 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     const gone = plan.status === 'none';
     // the read that finds the plan gone is the last to look, and may know more than one
     // that is still at it. So it waits, and then looks itself if that is still to do
-    while (gone && this.settling.has(organizationId)) {
-      await this.settling.get(organizationId);
-      row = await this.repository.find(organizationId);
-    }
+    while (gone && this.settling.has(organizationId)) await this.settling.get(organizationId);
     const asked = row?.refundAskedAt;
     let before: Awaited<ReturnType<AutumnRepository['save']>>;
-    if (row && asked && gone && row.status !== 'none') {
-      const over = { ...plan, planId: row.planId, startedAt: row.planStartedAt, periodEnd: row.periodEnd };
-      const saved = { ...row, refundAskedAt: asked };
+    if (gone && row) {
       // saved as gone before anybody else looks, so nobody looks again once they can buy
       // another. After a failure it isn't saved, and is read as new again
       before = await this.alone(organizationId, async () => {
-        await this.settle(organizationId, over, saved);
+        // as it is now: another read may have seen to it since row was read
+        const held = await this.repository.find(organizationId);
+        if (held?.refundAskedAt && held.status !== 'none') {
+          const over = { ...plan, planId: held.planId, startedAt: held.planStartedAt, periodEnd: held.periodEnd };
+          await this.settle(organizationId, over, { ...held, refundAskedAt: held.refundAskedAt });
+        }
         return this.repository.save(organizationId, plan, readAt);
       });
     } else {
       // another request may be doing it
-      if (row && asked && !gone && samePlan(plan, row) && !this.settling.has(organizationId)) {
+      if (row && asked && samePlan(plan, row) && !this.settling.has(organizationId)) {
         const saved = { ...row, refundAskedAt: asked };
-        await this.alone(organizationId, () => this.settle(organizationId, plan, saved)).catch((e) => {
+        unsettled = await this.alone(organizationId, () => this.settle(organizationId, plan, saved)).catch((e) => {
           // the plan is still saved, and this is tried again soon
           if (!(e instanceof AutumnUnavailable)) throw e;
-          unsettled = true;
+          return true;
         });
       }
       before = await (unsettled ? this.repository.save(organizationId, plan, readAt, true) : this.repository.save(organizationId, plan, readAt));
@@ -502,9 +502,10 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // that nothing was taken. Not before that is known: one that can't be voided or
   // looked up just now is tried again at the next read (keep).
   // customer: as read before they cancelled, by the request that did.
+  // True while one of them can still be paid.
   private async settle(
     organizationId: string, plan: AutumnPlanState, row: { refundAskedAt: Date; planStartedAt: Date | null; paidFrom: Date | null }, customer?: AutumnBillingCustomer
-  ) {
+  ): Promise<boolean> {
     const read = customer ?? (await autumn.billingCustomer(organizationId));
     // Autumn didn't list the plan for a moment, or lists another: it is read as new again
     if (plan.status === 'none' && ourPlans(read).length) throw new AutumnUnavailable();
@@ -513,8 +514,9 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     await this.noteUnpaid(organizationId, { startedAt: plan.startedAt ?? row.planStartedAt }, invoices);
     const left = await this.voidUnpaid(organizationId, { invoices }, plan);
     const now = invoices.map((i) => left.find((l) => l.stripe_id === i.stripe_id) ?? i);
+    const payable = left.filter((i) => i.status !== 'paid');
     // the plan has gone, so it isn't read again: a person sees to one that can still be paid
-    for (const invoice of plan.status === 'none' ? left.filter((i) => i.status !== 'paid') : []) {
+    for (const invoice of plan.status === 'none' ? payable : []) {
       await this.plans.noteReview(AUTUMN_PROVIDER, {
         ...entryOf(organizationId, invoice), kind: 'cancelled-unpaid', reason: 'still-unpaid', advice: 'cancelled-unpaid',
         reference: `open_${organizationId}_${invoice.stripe_id}`,
@@ -527,21 +529,22 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       const since = ofPlan(now, plan.startedAt ?? row.planStartedAt, ['paid'])
         .filter((i) => i.created_at >= +row.refundAskedAt || noted.includes(i.stripe_id));
       await this.askBack(organizationId, row.refundAskedAt, since);
-      return;
+      return !!payable.length;
     }
     const paid = startPaid(plan, row, now);
     if (paid.length) {
       await this.askBack(organizationId, row.refundAskedAt, paid);
-      if (!(await this.repository.paidAfterAll(organizationId, row.refundAskedAt, row.paidFrom))) return;
+      if (!(await this.repository.paidAfterAll(organizationId, row.refundAskedAt, row.paidFrom))) return !!payable.length;
       const cancelledAt = (await this.repository.claimToTell(organizationId, row.refundAskedAt)) ?? row.refundAskedAt;
       await this.notices.refundAsked(organizationId, cancelledAt, (paid[0].currency || plan.currency || 'gbp').toUpperCase(), offerOf(plan.planId),
         paid.reduce((sum, i) => sum + Math.round(i.total * 100), 0));
-      return;
+      return !!payable.length;
     }
     // an unpaid plan with no unpaid invoice may have been paid a moment ago, so it is read again first
-    if (left.length || (!open.length && customer)) return;
+    if (left.length || (!open.length && customer)) return !!payable.length;
     const cancelledAt = await this.repository.claimToTell(organizationId, row.refundAskedAt);
     if (cancelledAt) await this.notices.endedUnpaid(organizationId, cancelledAt, offerOf(plan.planId));
+    return false;
   }
 
   // Keeps which invoices of this plan were still unpaid once they had cancelled
