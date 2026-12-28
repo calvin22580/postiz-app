@@ -2,6 +2,7 @@
 // OURS: the sign-in screens keep their About and legal links on phones, and
 // say how to get in while sign-up is closed (QA pass 10/12/2026).
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
@@ -36,10 +37,14 @@ describe('OursRegistrationClosed', () => {
 });
 
 describe('OursAuthPanel', () => {
-  it('explains that the business chooses what to share and when', () => {
+  it('says what they get, in the words of our plan cards, and that they stay in charge', () => {
     const html = renderToStaticMarkup(createElement(OursAuthPanel));
     expect(html).toContain('Your schedule.');
-    expect(html).toMatch(/Calendar.*Add Channel.*supported account you manage.*Create Post.*Schedule/);
+    const cards = readFileSync('ours/site/build-pages.mjs', 'utf8');
+    const lines = [...html.matchAll(/<\/svg>([^<]+)<\/li>/g)].map(([, line]) => line);
+    expect(lines).toHaveLength(4);
+    for (const line of lines) expect(cards).toContain(`  '${line}',`);
+    expect(html).toContain('always in charge');
     expect(html).not.toMatch(/we handle the rest|we post it for you/i);
   });
 });

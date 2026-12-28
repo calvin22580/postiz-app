@@ -204,7 +204,7 @@ export const BrandKitPanel: FC<{
               value={colour}
               maxLength={7}
               onChange={(e) => setColour(e.target.value.trim())}
-              className="h-[34px] w-[96px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[10px] text-[14px] uppercase"
+              className="h-[34px] w-[108px] rounded-[8px] border border-newBorder bg-newBgColorInner px-[10px] text-[14px] uppercase"
             />
             {colour.toUpperCase() !== kit.colour.toUpperCase() && (
               <SmallButton primary onClick={saveColour} disabled={!!busy || locked}>

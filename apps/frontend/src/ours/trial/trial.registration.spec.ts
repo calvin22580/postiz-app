@@ -21,7 +21,9 @@ import TrialPage, { generateMetadata } from '@gitroom/frontend/app/(app)/auth/tr
 import TrialNotFound from '@gitroom/frontend/app/(app)/auth/trial/not-found';
 import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { TrialRegistration } from './trial.registration';
-import { trialClosedInEurope, trialSource, trialTakesCard } from './trial.sign.up';
+import { brand } from '@gitroom/frontend/ours/brand/brand';
+import { takeTrialReturn } from '../sign-in/auth.return';
+import { TrialRegistration as SignUp, trialClosedInEurope, trialPlan, trialSource, trialTakesCard } from './trial.sign.up';
 import {
   classifyTrialCompleteResponse,
   classifyTrialStartResponse,
@@ -505,6 +507,18 @@ describe('validation, emoji/bcrypt limits and response classification', () => {
     expect(TRIAL_START_ERROR_MESSAGES.throttled).not.toMatch(
       /connection|this email|ip/i
     );
+    // OURS (2026-12-28): the one limit that takes a day to clear says so
+    expect(
+      await classifyTrialStartResponse({
+        ok: false,
+        status: 429,
+        json: async () => ({ statusCode: 429, limit: 'address' }),
+      })
+    ).toEqual({
+      kind: 'throttled',
+      message:
+        'We can’t send another code to this address today. If you have a code from the last 10 minutes, it may still work. If not, please try again this time tomorrow.',
+    });
 
     expect(
       await classifyTrialStartResponse({
@@ -692,6 +706,75 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(screen.queryByRole('button', { name: /resend/i })).toBeNull();
   });
 
+  // OURS (2026-12-27): from a plan card on our website
+  it('says which plan they chose and opens the plan page on it', async () => {
+    render(createElement(TrialRegistration, { takesCard: true, plan: { id: 'team_year', name: 'Team', interval: 'year' } }));
+    expect(screen.getByTestId('trial-plan').textContent).toBe('You chose Team, paid yearly. You can change this before your trial starts.');
+    // someone who already has an account keeps it too
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login?returnUrl=%2Fplan%3Fchoose%3Dteam_year');
+    mock.fetch
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sent: true }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) })
+      // the sign-in that follows is refused, so the last screen offers it
+      .mockResolvedValueOnce({ ok: false, status: 400 });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'owner@example.invalid' } });
+    await act(async () => {
+      screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
+    });
+    fillCompleteForm({ code: '00123456', company: 'North Street Bakery', password: 'a-long-test-password' });
+    await act(async () => {
+      screen.getByTestId('trial-complete').querySelector('form')!.requestSubmit();
+    });
+    // the choice is not sent with the account
+    expect(mock.fetch.mock.calls.map(([, init]) => init.body).join()).not.toContain('team');
+    expect(within(screen.getByTestId('trial-created')).getByRole('link', { name: 'Sign in' }).getAttribute('href'))
+      .toBe('/auth/login?returnUrl=%2Fplan%3Fchoose%3Dteam_year');
+  });
+
+  // OURS (2026-12-27): no second sign-in with the password they have just typed
+  it('signs a new account in and leaves for the plan they chose, without the last screen', async () => {
+    const local = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: local, removeItem: vi.fn() });
+    let next: string | null = null;
+    render(createElement(TrialRegistration, { takesCard: true, plan: { id: 'team_year', name: 'Team', interval: 'year' } }));
+    mock.fetch
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sent: true }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) })
+      .mockImplementationOnce(async () => {
+        // the layout reads this as the answer arrives
+        next = takeTrialReturn();
+        return { ok: true, status: 200, json: async () => ({ login: true }) };
+      });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'Owner@Example.Invalid' } });
+    await act(async () => {
+      screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
+    });
+    fillCompleteForm({ code: '00123456', company: 'North Street Bakery', password: 'a-long-test-password' });
+    await act(async () => {
+      screen.getByTestId('trial-complete').querySelector('form')!.requestSubmit();
+    });
+    const [path, init] = mock.fetch.mock.calls[2];
+    expect(path).toBe('/auth/login');
+    // the account's address is kept in lower case
+    expect(JSON.parse(init.body)).toEqual({
+      email: 'owner@example.invalid', password: 'a-long-test-password', provider: 'LOCAL', providerToken: '',
+    });
+    expect(next).toBe(window.location.origin + '/plan?choose=team_year');
+    expect(local).not.toHaveBeenCalled();
+    expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
+    // still on the form, busy, until the page has gone
+    expect(screen.queryByTestId('trial-created')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Creating your account…' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('knows only the plans on sale, and none while Autumn isn’t billing', () => {
+    const env = { OURS_BILLING_MODE: 'autumn', OURS_BIGGER_PLANS: 'true' } as unknown as NodeJS.ProcessEnv;
+    expect(trialPlan('team_month', env)).toEqual({ id: 'team_month', name: 'Team', interval: 'month' });
+    for (const other of ['gold', '', undefined, ['team_month', 'pro_month']]) expect(trialPlan(other, env)).toBeUndefined();
+    expect(trialPlan('team_month', { ...env, OURS_BIGGER_PLANS: 'false' })).toBeUndefined();
+    expect(trialPlan('team_month', { ...env, OURS_BILLING_MODE: 'stripe' })).toBeUndefined();
+  });
+
   // OURS (2026-12-22): with Autumn the free trial starts on the plan page, with a card
   it('says a card comes next, promises no charge only before the trial ends, and sends a new account to its plan', async () => {
     render(createElement(TrialRegistration, { takesCard: true }));
@@ -744,6 +827,20 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     render(createElement(TrialRegistration));
     expect(screen.queryByTestId('trial-closed-in-europe')).toBeNull();
     expect(screen.getByTestId('trial-signup').textContent).not.toContain('need a card');
+  });
+
+  // OURS (2026-12-28)
+  it('says photos can be turned into posts only while they can', () => {
+    for (const [setting, words] of [
+      ['true', 'Turn photos of your work into posts, or write your own, and schedule them on supported accounts you connect. Request an 8-digit code'],
+      ['', `Plan your own posts in ${brand.name} Calendar and schedule them on supported accounts you connect. Request an 8-digit code`],
+    ]) {
+      vi.stubEnv('OURS_PHOTO_POSTS', setting);
+      render(SignUp({}));
+      expect(screen.getByTestId('trial-signup').textContent).toContain(words);
+      cleanup();
+    }
+    vi.unstubAllEnvs();
   });
 
   // OURS (2026-12-22): the label in the link they followed.
@@ -819,6 +916,13 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(removeItem).toHaveBeenCalledWith('landingUrl');
     expect(removeItem).toHaveBeenCalledWith('referrer');
     expect(setItem).not.toHaveBeenCalled();
+  });
+
+  // OURS (2026-12-27): a phone may reload the form while they fetch the code
+  it.each([['team_year', '?plan=team_year'], ['gold', ''], ['', '']])('keeps only a plan we sell in the address (%s)', (id, left) => {
+    window.history.replaceState(null, '', '/auth/trial?from=home&utm_source=meta&plan=' + id);
+    render(createElement(TrialRegistration, { takesCard: true }));
+    expect(window.location.search).toBe(left);
   });
 
   it('retains the sign-in destination on /auth without saving ad details', () => {

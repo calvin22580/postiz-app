@@ -17,6 +17,7 @@ export const VideoOrImage: FC<{
         className={clsx('w-full h-full', videoClassName)}
         muted={true}
         loop={true}
+        playsInline={true} // OURS (2026-12-27): iPhones don't start a video in the page without it
       />
     );
   }

@@ -128,5 +128,40 @@ const media = `
 .truncate.absolute.bg-black\\/60 { inset-inline: 0; bottom: 0; padding: 5px 10px; border-radius: 0 0 6px 6px; font-size: 12px; text-align: start; }
 .truncate.absolute.bg-black\\/60:empty { display: none; }`;
 
+// The post editor (27/12/2026): the app's own font while writing, as on phones.
+// The general preview draws a "verified" tick beside every name, whether the
+// account has one or not, so it is left out.
+const editor = `
+html:root .ProseMirror { font-family: inherit; }
+[data-testid="icon-verified"] { display: none; }`;
+
+// Sign In, Forgot Password and the like: headings as on our own sign-up screens.
+const signIn = `
+h1.-tracking-\\[0\\.8px\\] { font-weight: 700; letter-spacing: -0.035em; }`;
+
+// Upstream's second button (Add comment, Post now): white on a pale tint could
+// not be read and looked switched off.
+const second = `
+html:root .bg-\\[\\#D82D7E\\] { background-color: ${PANEL} !important; box-shadow: inset 0 0 0 1px ${LINE}; }
+html:root .bg-\\[\\#D82D7E\\], html:root .bg-\\[\\#D82D7E\\] .\\!text-white { color: var(--new-btn-text) !important; }
+.bg-\\[\\#D82D7E\\] [stroke="white"] { stroke: currentColor; }
+.bg-\\[\\#D82D7E\\] [fill="white"] { fill: currentColor; }`;
+
+// Choosing a Page after connecting (integrations/social/layout.tsx): upstream
+// draws it dark whatever the app's mode, over two coloured glows.
+const connect = `
+.k-connect { background: var(--new-bgColor); }
+.k-connect > .text-white { color: var(--new-btn-text); }
+.k-connect .bg-\\[\\#1A1919\\] { background: ${PANEL}; border: 1px solid ${LINE}; }
+.k-connect .bg-seventh, .k-connect .hover\\:bg-seventh:hover { background: ${LINE}; }
+.k-connect .bg-seventh { box-shadow: 0 0 0 2px var(--new-btn-primary); }
+.k-connect button { border-radius: 10px; }
+.k-connect .text-gray-400 { color: ${MUTED}; }
+.k-connect .blur-\\[120px\\] { display: none; }`;
+
+// No channels yet: upstream's picture shows a platform we don't offer.
+const empty = `
+img[src^="/no-channels"] { display: none; }`;
+
 export const appLookCss = () =>
-  [menu, controls, calendar, card, settings, media].join('\n');
+  [menu, controls, calendar, card, settings, media, editor, signIn, second, connect, empty].join('\n');
