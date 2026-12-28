@@ -34,11 +34,12 @@ export async function takePlace(db: CounterStore, place: Place, monthly: number)
   return count === 1;
 }
 
-export async function monthIsFull(db: CounterStore, place: Place, monthly: number) {
+// `parts`: the post and its replies, which go out together or not at all
+export async function monthIsFull(db: CounterStore, place: Place, monthly: number, parts = 1) {
   const row = await db.oursUsageCounter.findUnique({
     where: { organizationId_period_metric: place }, select: { used: true },
   });
-  return (row?.used ?? 0) >= monthly;
+  return (row?.used ?? 0) + parts > monthly;
 }
 
 export const returnPlace = (db: CounterStore, place: Place) => db.oursUsageCounter.updateMany({

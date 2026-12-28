@@ -128,18 +128,28 @@ export class PostSend {
 
   // A post that can't go out isn't worth uploading its pictures or video for.
   // Both rules hold again at the request that publishes: `charge`, sendingFetch.
+  // A thread is looked at as a whole, so it isn't cut off after its first post.
   async allowed() {
     const { monthly, refuses } = this.provider.sending ?? {};
     if (!monthly && !refuses) return;
-    const { organizationId, postId } = this.subject;
-    const row = await this.db.post.findFirst({ where: { organizationId, id: postId, deletedAt: null }, select: { content: true } });
+    const { organizationId, rootId, postId } = this.subject;
+    const row = await this.db.post.findFirst({
+      where: { organizationId, id: postId, deletedAt: null }, select: { content: true, group: true, integrationId: true },
+    });
     // taken out by the owner: the claim says so
     if (!row) return;
-    const reason = refuses?.(stripHtmlValidation('normal', row.content || '', true));
-    if (reason) throw new NotAllowed(this.identifier, reason);
+    const replies = postId !== rootId ? [] : await this.db.post.findMany({
+      where: { organizationId, group: row.group, integrationId: row.integrationId, parentPostId: { not: null }, deletedAt: null },
+      select: { content: true },
+    });
+    const parts = [row, ...replies];
+    for (const { content } of parts) {
+      const reason = refuses?.(stripHtmlValidation('normal', content || '', true));
+      if (reason) throw new NotAllowed(this.identifier, reason);
+    }
     if (!monthly) return;
     const place = chargedPlace(organizationId, this.identifier);
-    if (await monthIsFull(this.db, place, monthly)) {
+    if (await monthIsFull(this.db, place, monthly, parts.length)) {
       throw new NotAllowed(this.identifier, monthFull(this.identifier, monthly, place.period));
     }
   }

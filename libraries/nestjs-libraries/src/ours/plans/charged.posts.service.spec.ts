@@ -163,6 +163,35 @@ describe('the month', () => {
     expect(await check(post('2027-02-02T09:00:00', { texts: ['Hello', 'A reply'] }))).toBe(full('February', 'March'));
   });
 
+  // The editor offers whole days, but the server once took any number.
+  it.each([0.4, -1, 1e300])('counts a post that repeats every %s days once, asked for or stored', async (every) => {
+    sent['2027-01'] = 4;
+    expect(await check(post('2027-01-20T09:00:00', { every }))).toBe('fine');
+    waiting = [row('odd', '2027-01-20T09:00:00Z', { intervalInDays: every }), row('sent', '2027-01-02T09:00:00Z', { state: 'PUBLISHED', intervalInDays: every })];
+    sent['2027-01'] = 3;
+    expect(await check(post('2027-01-21T09:00:00'))).toBe('fine');
+    sent['2027-01'] = 4;
+    expect(await check(post('2027-01-21T09:00:00'))).toBe(full('January', 'February'));
+  });
+
+  it('counts a repeating post that began years ago', async () => {
+    waiting = [row('daily', '2020-01-01T09:00:00Z', { state: 'PUBLISHED', updatedAt: new Date('2027-01-15T09:00:00Z'), intervalInDays: 4 })];
+    // 16, 20, 24 and 28 January
+    expect(await check(post('2027-01-20T09:00:00'))).toBe('fine');
+    sent['2027-01'] = 1;
+    expect(await check(post('2027-01-20T09:00:00'))).toBe(full('January', 'February'));
+  });
+
+  it('counts the new date of a repeating post that has gone out', async () => {
+    waiting = [row('weekly', '2027-01-08T09:00:00Z', { state: 'PUBLISHED', intervalInDays: 7 })];
+    // 20 and 27 January, in place of 22 and 29 January
+    const change = post('2027-01-20T09:00:00', { id: 'weekly', every: 7, again: true, texts: ['Hello', 'A reply'] });
+    sent['2027-01'] = 1;
+    expect(await check(change)).toBe('fine');
+    sent['2027-01'] = 2;
+    expect(await check(change)).toBe(full('January', 'February'));
+  });
+
   it('leaves out a date that a repeating post has missed, which waits for its next one', async () => {
     // from 1 January: 22 and 29 January are left
     sent['2027-01'] = 3;
@@ -249,6 +278,16 @@ describe('the calendar', () => {
     }]);
     expect(one.plans.claim).not.toHaveBeenCalled();
     expect(one.posts.createPost).not.toHaveBeenCalled();
+  });
+
+  it.each([0.4, 1.5, -1])('refuses a repeat every %s days before anything else', async (inter) => {
+    const one = calendar();
+    for (const type of ['schedule', 'draft']) {
+      await expect(one.service.createPost('org', body(type, { inter }))).rejects.toMatchObject({ status: 400, response: { calendarRefused: true } });
+    }
+    expect(one.charged.check).not.toHaveBeenCalled();
+    expect(one.posts.createPost).not.toHaveBeenCalled();
+    expect(await one.service.createPost('org', body('draft', { inter: 0 }))).toBe('created');
   });
 
   it('leaves drafts alone', async () => {

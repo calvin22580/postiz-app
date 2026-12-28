@@ -73,6 +73,10 @@ export class CalendarService {
   }
 
   async createPost(orgId: string, body: CreatePostDto, session?: CalendarSession, raw?: CreatePostDto) {
+    // The editor offers whole days only.
+    if (body.inter && !(Number.isInteger(body.inter) && body.inter >= 1)) {
+      throw new BadRequestException({ statusCode: 400, message: 'A post repeats after a whole number of days.', calendarRefused: true });
+    }
     // The editor also assigns IDs to unsaved posts. Only a stored root
     // already queued on this channel is an edit of an existing schedule.
     const rootId = (post: Post) => post.value[0].id;

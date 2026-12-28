@@ -14,6 +14,7 @@ import { LATE_MS } from '../publishing/send.outcome';
 import { ChargedPostsRepository } from './charged.posts.repository';
 
 dayjs.extend(utc);
+const DAY = 24 * 60 * 60 * 1000;
 
 // a post about to be queued: its words, then its replies'
 export type Wanted = {
@@ -31,23 +32,19 @@ type Dated = { date: string | Date; every?: number | null; again?: boolean };
 
 // How often it goes out in this month from now on. A post in the queue whose
 // time has passed is about to go, unless it repeats and is too late: that one
-// waits for its next date (reanchorInterval).
+// waits for its next date (reanchorInterval). Under a day isn't a repeat, as
+// in upstream's calendar.
 function times({ date, every, again }: Dated, month: string, now = dayjs.utc()) {
   const start = dayjs.utc(`${month}-01`);
-  const end = start.add(1, 'month');
-  let count = 0;
-  let next = dayjs.utc(date);
-  if (!again) {
-    const late = every && now.diff(next) > LATE_MS;
-    if (!late && chargedMonth(next.isBefore(now) ? now.toDate() : next.toDate()) === month) count++;
-    if (!every) return count;
-    next = next.add(every, 'day');
-  }
-  if (!every) return count;
-  const from = start.isAfter(now) ? start : now;
-  if (next.isBefore(from)) next = next.add(Math.ceil(from.diff(next, 'day', true) / every) * every, 'day');
-  for (; next.isBefore(end); next = next.add(every, 'day')) count++;
-  return count;
+  const first = dayjs.utc(date);
+  const step = every && every >= 1 ? every * DAY : 0;
+  const late = step && now.diff(first) > LATE_MS;
+  const once = !again && !late && chargedMonth(first.isBefore(now) ? now.toDate() : first.toDate()) === month ? 1 : 0;
+  if (!step) return once;
+  // The later dates from now on in this month, worked out and not walked
+  // through: this runs while everybody else waits.
+  const before = (moment: dayjs.Dayjs) => Math.max(again ? 0 : 1, Math.ceil(moment.diff(first) / step));
+  return once + before(start.add(1, 'month')) - before(start.isAfter(now) ? start : now);
 }
 
 const replaces = (thread: Stored, { id }: Wanted) => thread.some((row) => row.id === id);

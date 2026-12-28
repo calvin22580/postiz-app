@@ -70,7 +70,7 @@ it('keeps upstream’s rule for which request publishes', () => {
 
 it.each([
   ['See https://kanosena.com/guides', true], ['See kanosena.com', true], ['Book at salon.london', true], ['bit.ly/abc', true], ['See https://glow.spa/book', true], ['See www.glow.spa', true],
-  ['Book at glow.spa', true], ['glow.spa/book, or call', true], ['Swim.kids.', true], ['See café.spa', true],
+  ['Book at glow.spa', true], ['glow.spa/book, or call', true], ['Swim.kids.', true], ['See café.spa', true], ['\uFEFFshop.com', true],
   ['Email me@glow.spa', false], ['Email jo.music@shop.co.uk', false], ['A day at the spa. Music all night', false], ['See glow.spaces', false], ['#glow.spa', false], ['jo.music+news@shop.com', false],
   ['Email hello@shop.co.uk', false], ['Email hello@www.shop.co.uk', false], ['Open 9.30am to 5pm, £4.50 each', false], ['With @bakery and #bread', false],
 ])('reads "%s" as X does', (text, link) => {
@@ -122,6 +122,26 @@ describe('as it goes out', () => {
     expect(await prepare('<p>Fresh bread</p>')).toBe('sent');
     expect(web).toHaveBeenCalledTimes(1);
     expect(used()).toBe(99);
+  });
+
+  it('sends a thread only when its replies fit in the month too, and hold no link', async () => {
+    const prepare = (id: string) => {
+      start(id);
+      return failure(sendOnce(db as any, provider, 'org', 'prepare', { id, group: id } as any, async () => { await web('upload'); return []; }));
+    };
+    db.counters.push({ organizationId: 'org', period: '2027-01', metric: 'xPosts', used: 99 });
+    expect(await prepare('a')).toBe(FULL);
+    expect(web).not.toHaveBeenCalled();
+    expect(await prepare('b')).toBe('sent');
+    db.counters[0].used = 98;
+    expect(await prepare('a')).toBe('sent');
+    db.posts.find(({ id }) => id === 'reply')!.content = '<p>Order at kanosena.com</p>';
+    expect(await prepare('a')).toBe(X_LINK_MESSAGE);
+    // taken out of the thread
+    db.posts.find(({ id }) => id === 'reply')!.deletedAt = new Date();
+    db.counters[0].used = 99;
+    expect(await prepare('a')).toBe('sent');
+    expect(web).toHaveBeenCalledTimes(3);
   });
 
   it('stops an article that was already prepared, and not an ordinary post', async () => {
