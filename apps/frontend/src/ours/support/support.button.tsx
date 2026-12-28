@@ -4,6 +4,7 @@
 // upstream's own <Support /> (Discord) stays untouched and off.
 import { FC, useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
+import { usePathname } from 'next/navigation';
 import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { useFirstWeek } from '@gitroom/frontend/ours/first-week/first.week.hooks';
@@ -25,6 +26,9 @@ export const SupportButton: FC = () => {
   // the help pages exist only while the guided first week is on
   const { data: firstWeek } = useFirstWeek();
   const email = legalFacts().contactEmail;
+  // OURS (2026-12-28): on a phone or tablet it would lie over the button that
+  // starts the free trial, so there it waits at the end of the plan screen until it's opened
+  const onPlan = usePathname() === '/plan';
 
   useEffect(() => {
     if (!open) return;
@@ -54,7 +58,10 @@ export const SupportButton: FC = () => {
   return (
     <div
       ref={area}
-      className="fixed bottom-[20px] end-[20px] z-[110] flex flex-col-reverse items-end gap-[10px] text-[14px] text-newTextColor mobile:bottom-[12px] mobile:end-[12px]"
+      className={clsx(
+        'fixed bottom-[20px] end-[20px] z-[110] flex flex-col-reverse items-end gap-[10px] text-[14px] text-newTextColor mobile:bottom-[12px] mobile:end-[12px]',
+        onPlan && !open && 'mobile:static'
+      )}
     >
       <button
         ref={button} id="ours-support-button" type="button" aria-expanded={open} aria-controls={open ? 'ours-support' : undefined}
