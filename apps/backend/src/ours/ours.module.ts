@@ -90,6 +90,9 @@ import { LoginLimitRepository } from '@gitroom/nestjs-libraries/ours/sign-in/log
 import { ResetPasswordRuleInterceptor } from '@gitroom/backend/ours/sign-in/reset.password.interceptor';
 import { ClientRegistrationInterceptor } from '@gitroom/backend/ours/oauth/client.registration.interceptor';
 import { ClientRegistrationLimitRepository, ClientRegistrationLimitService } from '@gitroom/nestjs-libraries/ours/oauth/client.registration.limit';
+import { PreviewCommentsController } from '@gitroom/backend/ours/preview.comments.controller';
+import { PreviewCommentsService } from '@gitroom/nestjs-libraries/ours/preview/preview.comments.service';
+import { PreviewCommentsRepository } from '@gitroom/nestjs-libraries/ours/preview/preview.comments.repository';
 import { HealthController } from '@gitroom/backend/ours/health.controller';
 import { HealthService } from '@gitroom/nestjs-libraries/ours/health/health.service';
 import { HealthRepository } from '@gitroom/nestjs-libraries/ours/health/health.repository';
@@ -108,6 +111,7 @@ const authenticatedController = [
   FirstWeekController,
   PhotosController,
   TeamInvitesController,
+  PreviewCommentsController,
   UnfinishedChannelController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
@@ -188,6 +192,9 @@ const publicController = [
     // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
     TeamInviteService,
     TeamInviteRepository,
+    // What the team does with the comments on a post's preview page
+    PreviewCommentsService,
+    PreviewCommentsRepository,
     // Removing a channel nobody finished connecting, whatever that setting says
     UnfinishedChannelService,
     UnfinishedChannelRepository,

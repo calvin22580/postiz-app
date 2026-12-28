@@ -66,6 +66,7 @@ import { plainToInstance } from 'class-transformer';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { postContentPlainText } from '@gitroom/helpers/utils/sanitize.post.content';
 import { CreatePublicCommentDto } from '@gitroom/nestjs-libraries/dtos/comments/add.comment.dto';
+import { refuseWebAddress } from '@gitroom/nestjs-libraries/ours/preview/visitor.comment'; // OURS (2026-12-27): no web addresses from visitors
 import { countLength } from '@gitroom/helpers/utils/count.length';
 import { AutomationService } from '@gitroom/nestjs-libraries/database/prisma/automations/automation.service';
 
@@ -1779,8 +1780,8 @@ export class PostsService {
     return date.clone().add(num, 'minutes').format('YYYY-MM-DDTHH:mm:00');
   }
 
-  async getComments(previewId: string) {
-    const comments = await this._postRepository.getPreviewComments(previewId); // OURS (2026-12-15): scope to visible posts
+  async getComments(previewId: string, orgId?: string) { // OURS (2026-12-27): the team also reads visitors' comments
+    const comments = await this._postRepository.getPreviewComments(previewId, orgId); // OURS (2026-12-15): scope to visible posts
 
     return comments.map((comment) => ({
       id: comment.id,
@@ -1792,6 +1793,7 @@ export class PostsService {
       anchorQuote: comment.anchorQuote,
       resolvedAt: comment.resolvedAt,
       createdAt: comment.createdAt,
+      visitor: !comment.userId, // OURS (2026-12-27): only the team is ever sent one
       name: comment.userId
         ? [comment.user?.name, comment.user?.lastName]
             .filter(Boolean)
@@ -1824,6 +1826,7 @@ export class PostsService {
       if (!body.displayName?.trim()) {
         throw new BadRequestException('Name is required');
       }
+      refuseWebAddress(body); // OURS (2026-12-27): no web addresses from visitors
       await this.verifyRecaptcha(body.recaptchaToken, ip);
     }
 

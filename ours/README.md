@@ -724,6 +724,29 @@ new version, and `POST_WORKFLOW` pointed at it. When an upstream release
 brings a newer post workflow, keep ours running, read what theirs changed, and
 bring it into our next version if we want it.
 
+## Post preview pages
+
+Upstream's page for sharing one post (`/p/<post id>`), with comments. Our rules
+for it are in `ours/preview` (`visitor.comment.ts`) and
+`ours/connector/preview.policy.ts`:
+
+- **Who reads what.** A comment or reply from someone without an account is
+  shown only to the business's own team, signed in (`/ours/preview-comments`),
+  and so is any reply to it. Anyone else with the address sees only what the
+  team wrote. This also holds for comments saved earlier.
+- **What a visitor can send.** No web or email addresses, in the comment, a
+  reply or the name (`hasWebAddress`, which also knows the usual ways to write
+  one differently). 10 comments an hour from one network, and 50 a day on one
+  post from everyone together.
+- **Deleting.** Anyone in the team can delete a comment, with its replies.
+- **Reporting.** "Report this page" at the bottom writes to support. To look at
+  a reported page: `DATABASE_URL="…" node ours/scripts/preview-page.mjs <address>`;
+  add `--off` to take it down, or `--on` to put it back. The post stays as it
+  is, also in the calendar. Everyone then reads "Post not found", so tell the
+  owner. The picture's own address still works. The table is
+  `ours_preview_block`.
+- Search engines are asked not to list these pages.
+
 ## Sandbox channel
 
 A pretend channel for testing and demos without platform approvals.

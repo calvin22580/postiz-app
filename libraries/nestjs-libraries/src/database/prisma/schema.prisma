@@ -3138,3 +3138,15 @@ model OursInvitedAccount {
   @@index([leftAt])
   @@map("ours_invited_account")
 }
+
+// OURS (2026-12-27): post previews (/p/<post id>) we took down, one row for
+// each post of the thread. The posts themselves aren't touched. Written by
+// ours/scripts/preview-page.mjs.
+model OursPreviewBlock {
+  postId         String   @id
+  organizationId String
+  createdAt      DateTime @default(now())
+
+  @@index([organizationId])
+  @@map("ours_preview_block")
+}

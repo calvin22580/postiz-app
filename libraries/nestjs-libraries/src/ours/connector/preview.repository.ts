@@ -2,9 +2,10 @@
 // then read the thread in that scope, without loading channel credentials.
 import { NotFoundException } from '@nestjs/common';
 import type { Prisma, PrismaClient } from '@prisma/client';
+import { checkCommentRoom } from '../preview/visitor.comment';
 import { previewBranch, previewThread } from './preview.policy';
 
-type Reader = Pick<Prisma.TransactionClient, 'post'>;
+type Reader = Pick<Prisma.TransactionClient, 'post' | 'oursPreviewBlock'>;
 
 async function previewScope(db: Reader, id: string, organizationId?: string) {
   const scope = await db.post.findUnique({
@@ -17,6 +18,10 @@ async function previewScope(db: Reader, id: string, organizationId?: string) {
   };
   return { scope, where };
 }
+
+// We took this preview down (ours/scripts/preview-page.mjs).
+const takenDown = (db: Reader, organizationId: string, rows: { id: string }[]) =>
+  db.oursPreviewBlock.findFirst({ where: { organizationId, postId: { in: rows.map(row => row.id) } }, select: { postId: true } });
 
 export async function publicPreview(db: Reader, id: string, organizationId?: string) {
   const match = await previewScope(db, id, organizationId);
@@ -32,6 +37,7 @@ export async function publicPreview(db: Reader, id: string, organizationId?: str
       } },
     },
   });
+  if (await takenDown(db, match.scope.organizationId, rows)) return [];
   return previewThread(rows, id).map(({ integration, parentPostId, ...post }, index) => ({
     ...post, ...(!index ? { integration } : {}),
   }));
@@ -47,7 +53,7 @@ const closed = () => new NotFoundException('Post not found');
 export async function savePreviewComment(
   db: Pick<PrismaClient, '$transaction'>, previewId: string, args: { data: Prisma.CommentsUncheckedCreateInput }
 ) {
-  const { organizationId, postId, parentId } = args.data;
+  const { organizationId, postId, parentId, userId } = args.data;
   try {
     return await db.$transaction(async tx => {
       const match = await previewScope(tx, previewId, organizationId);
@@ -59,7 +65,7 @@ export async function savePreviewComment(
       });
       const { ancestors, posts } = previewBranch(rows, previewId);
       const target = posts.findIndex(p => p.id === postId);
-      if (target < 0) throw closed();
+      if (target < 0 || await takenDown(tx, organizationId, rows)) throw closed();
       for (const row of [...ancestors, ...posts.slice(0, target + 1)]) {
         const held = await tx.post.updateMany({
           where: { ...scope, ...row, deletedAt: null },
@@ -67,6 +73,8 @@ export async function savePreviewComment(
         });
         if (held.count !== 1) throw closed();
       }
+      // the first post is held by now, so two visitors can't share the last place
+      if (!userId) await checkCommentRoom(tx, organizationId, rows.map(row => row.id));
       if (parentId != null) {
         const parent: Prisma.CommentsWhereInput = { id: parentId, organizationId, postId, parentId: null, deletedAt: null };
         const version = await tx.comments.findFirst({ where: parent, select: { updatedAt: true } });

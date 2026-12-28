@@ -18,12 +18,14 @@ import { RenderPreviewDateClient } from '@gitroom/frontend/components/preview/re
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
 // OURS (2026-11-20): wordmark import (aliased to our brand component)
 import { LogoTextComponent } from '@gitroom/frontend/components/ui/logo-text.component';
+import { PreviewFooter } from '@gitroom/frontend/ours/preview/preview.footer'; // OURS (2026-12-27): report the page, and our terms
 import { SandboxPreviewMarker } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-11-21): Sandbox label on the preview
 
 dayjs.extend(utc);
 export const metadata: Metadata = {
   title: `${isGeneralServerSide() ? 'Postiz' : 'Gitroom'} Preview`,
   description: '',
+  robots: { index: false, follow: false }, // OURS (2026-12-27): shared by its address, not found by a search
 };
 export default async function Auth(
   props: {
@@ -160,6 +162,7 @@ export default async function Auth(
             </div>
           </div>
         </div>
+        <PreviewFooter previewId={id} /> {/* OURS (2026-12-27): report the page, and our terms */}
       </div>
     </PreviewCommentsProvider>
   );
