@@ -43,12 +43,12 @@ import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; //
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone Channels sheet takes focus and closes on Escape
 import { HubspotInstalled } from '@gitroom/frontend/components/launches/hubspot.installed';
 import { ReviewAskBanner } from '@gitroom/frontend/components/launches/review.ask.banner';
+import { CalendarNotices } from '@gitroom/frontend/ours/calendar/calendar.notices'; // OURS (2026-12-27)
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
 import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R08-003)
-import { CalendarNotLoaded } from '@gitroom/frontend/ours/calendar/calendar.not.loaded'; // OURS (2026-12-27): the posts couldn't be fetched
 import { useCalendarChannels } from '@gitroom/frontend/ours/calendar/calendar.channels'; // OURS (2026-12-21): channel list read again after a channel is added
 
 export const SVGLine = () => {
@@ -512,7 +512,7 @@ export const LaunchesComponent = () => {
   const [channelsOpen, setChannelsOpen] = useState(false);
   const oursChannelsSheet = useOursPhoneSheetProps(channelsOpen, t('channels', 'Channels'), () => setChannelsOpen(false)); // OURS (2026-12-21): the phone Channels sheet's props, following the screen size
   const [mode] = useCookie('mode', 'dark');
-  const { isLoading, data: integrations, mutate } = useCalendarChannels(); // OURS (2026-12-21): a channel added at once shows without a reload
+  const { isLoading, data: integrations, mutate, error: notLoaded } = useCalendarChannels(); // OURS (2026-12-21): a channel added at once shows without a reload
 
   const totalNonDisabledChannels = useMemo(() => {
     return (
@@ -761,7 +761,7 @@ export const LaunchesComponent = () => {
               </div>
             </div>
             <div className="gap-[32px] flex flex-col select-none flex-1">
-              {sortedIntegrations.length === 0 &&
+              {sortedIntegrations.length === 0 && !notLoaded && // OURS (2026-12-28): notLoaded, as the calendar says they couldn't be loaded
                 (collapseMenu === '0' || channelsOpen) && (
                   <div className="flex-1 max-h-[500px] justify-center items-center flex">
                     <div className="flex flex-col gap-[12px] text-center">
@@ -844,8 +844,8 @@ export const LaunchesComponent = () => {
               </div>
             )}
           </div>
+          <CalendarNotices channels={sortedIntegrations} reconnect={refreshChannel} />{/* OURS (2026-12-27): a failed payment, and channels to connect again */}
           <ReviewAskBanner />
-          <CalendarNotLoaded />{/* OURS (2026-12-27): an outage isn't an empty calendar */}
           <Filters />
           <div className="flex-1 flex">
             <Calendar />

@@ -1,15 +1,14 @@
 // @vitest-environment jsdom
 // The open calendar asks again while a post is going out and when the owner
-// comes back, and an outage isn't shown as an empty calendar.
+// comes back.
 import { createElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, render } from '@testing-library/react';
 
 const mutate = vi.hoisted(() => vi.fn());
 vi.mock('swr', () => ({ useSWRConfig: () => ({ mutate }) }));
-vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({ useT: () => (_: string, text: string) => text }));
 
-import { answered, NotLoaded, useFreshCalendar, waitingFor } from './calendar.fresh';
+import { useFreshCalendar, waitingFor } from './calendar.fresh';
 
 const NOW = Date.parse('2026-12-27T12:00:00Z');
 const post = (minutesAgo: number, state = 'QUEUE') => ({ state, publishDate: new Date(NOW - minutesAgo * 60000).toISOString().slice(0, 19) });
@@ -57,6 +56,17 @@ describe('a post that is going out', () => {
     expect(reload).toHaveBeenCalledTimes(2);
   });
 
+  it('asks a signed-out owner once, and carries on once posts are read again', async () => {
+    reload.mockReturnValueOnce(new Promise<void>(() => {}));
+    const { rerender } = render(createElement(Calendar, { posts: [post(0)] }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    back();
+    expect(reload).toHaveBeenCalledOnce();
+    rerender(createElement(Calendar, { posts: [post(0)] }));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
+
   it('stops the asking once it’s out, and while the tab is hidden', () => {
     const { rerender } = render(createElement(Calendar, { posts: [post(0)] }));
     const hide = hidden(true);
@@ -77,19 +87,4 @@ it('asks again when the owner comes back to the tab, but not at every glance awa
   back();
   back();
   expect(reload).toHaveBeenCalledOnce();
-});
-
-it('takes an error page as no answer', () => {
-  expect(() => answered({ status: 502 } as Response)).toThrow('502');
-  for (const status of [200, 402, 403]) expect(answered({ status } as Response).status).toBe(status);
-});
-
-it('says the posts couldn’t be loaded, with a way to try again', () => {
-  const retry = vi.fn();
-  const { rerender } = render(createElement(NotLoaded, { what: 'posts', failed: true, retry }));
-  expect(screen.getByRole('alert').textContent).toContain('We couldn’t load your posts just now');
-  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-  expect(retry).toHaveBeenCalledOnce();
-  rerender(createElement(NotLoaded, { what: 'posts', failed: false, retry }));
-  expect(screen.queryByRole('alert')).toBeNull();
 });

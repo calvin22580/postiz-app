@@ -6,6 +6,7 @@ import { IntegrationContext } from '@gitroom/frontend/components/launches/helper
 import dayjs from 'dayjs';
 import useSWR, { useSWRConfig } from 'swr';
 import { reviewListPath } from '@gitroom/frontend/ours/connector/draft.link'; // OURS (2026-12-15): no scope repair on review
+import { answered } from '@gitroom/frontend/ours/calendar/did.not.load'; // OURS (2026-12-28)
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { continueProviderList } from '@gitroom/frontend/components/new-launch/providers/continue-provider/list';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
@@ -26,7 +27,7 @@ export const ContinueProvider: FC = () => {
   const router = useRouter();
   const user = useUser();
   const load = useCallback(async (path: string) => {
-    const list = (await (await fetch(reviewListPath(path))).json()).integrations;
+    const list = (await answered(await fetch(reviewListPath(path)))).integrations; // OURS (2026-12-28): an error is not an empty list, here first as every page of the app shares this read
     return list;
   }, []);
   const { data: integrations, isLoading } = useSWR('/integrations/list', load, {

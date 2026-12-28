@@ -15,7 +15,6 @@ import dayjs from 'dayjs';
 import useSWR from 'swr';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { calendarReloading } from '@gitroom/frontend/ours/calendar/calendar.hold'; // OURS (2026-12-22): held calendar cards wait for the reload
-import { answered, useFreshCalendar } from '@gitroom/frontend/ours/calendar/calendar.fresh'; // OURS (2026-12-27): fresh while a post goes out, and an outage isn't an empty calendar
 import { calendarFetchRange } from '@gitroom/frontend/ours/calendar/month.range'; // OURS (2026-12-24): Month fetches its whole grid
 import { Post, Integration, Tags } from '@prisma/client';
 import { useSearchParams } from 'next/navigation';
@@ -29,6 +28,8 @@ import {
 } from '@gitroom/frontend/components/layout/set.timezone';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { ReconnectFeature } from '@gitroom/frontend/components/launches/reconnect.suggested';
+import { answered } from '@gitroom/frontend/ours/calendar/did.not.load'; // OURS (2026-12-28)
+import { useFreshCalendar } from '@gitroom/frontend/ours/calendar/calendar.fresh'; // OURS (2026-12-27): fresh while a post goes out
 import { expandPostsList, expandPosts } from '@gitroom/helpers/utils/posts.list.minify';
 extend(isoWeek);
 extend(weekOfYear);
@@ -40,6 +41,7 @@ export const CalendarContext = createContext({
   endDate: newDayjs().endOf('isoWeek').format('YYYY-MM-DD'),
   customer: null as string | null,
   loading: true,
+  failed: false, // OURS (2026-12-28)
   sets: [] as { name: string; id: string; content: string[] }[],
   signature: undefined as any,
   comments: [] as Array<{
@@ -49,6 +51,7 @@ export const CalendarContext = createContext({
   integrations: [] as (Integrations & {
     refreshNeeded?: boolean;
   })[],
+  allIntegrations: [] as (Integrations & { refreshNeeded?: boolean })[], // OURS (2026-12-28): every channel, also in a Day view slot
   trendings: [] as string[],
   posts: [] as Array<
     Post & {
@@ -64,7 +67,6 @@ export const CalendarContext = createContext({
   reloadCalendarView: () => {
     /** empty **/
   },
-  notLoaded: false, // OURS (2026-12-27): the posts couldn't be fetched
   display: 'week',
   setFilters: (filters: {
     startDate: string;
@@ -248,7 +250,7 @@ export const CalendarWeekProvider: FC<{
       endDate: newDayjs(range.endDate).endOf('day').utc().format(), // OURS (2026-12-24): range, not filters
     }).toString();
 
-    const data = await answered(await fetch(`/posts?${modifiedParams}`)).json(); // OURS (2026-12-27): answered
+    const data = await answered(await fetch(`/posts?${modifiedParams}`)); // OURS (2026-12-28): an error is not an empty calendar
     return expandPosts(data);
   }, [filters, params]);
 
@@ -265,13 +267,13 @@ export const CalendarWeekProvider: FC<{
 
   const loadListData = useCallback(async () => {
     const response = await fetch(`/posts/list?${listParams}`);
-    return expandPostsList(await answered(response).json()); // OURS (2026-12-27): answered
+    return expandPostsList(await answered(response)); // OURS (2026-12-28)
   }, [listParams]);
 
   // SWR for calendar view
   const {
     data: calendarData,
-    error: calendarError, // OURS (2026-12-27)
+    error: calendarError, // OURS (2026-12-28)
     isLoading: calendarIsLoading,
     mutate: mutateCalendar,
   } = useSWR(
@@ -288,7 +290,7 @@ export const CalendarWeekProvider: FC<{
   // SWR for list view
   const {
     data: listData,
-    error: listError, // OURS (2026-12-27)
+    error: listError, // OURS (2026-12-28)
     isLoading: listIsLoading,
     mutate: mutateList,
   } = useSWR(
@@ -422,12 +424,13 @@ export const CalendarWeekProvider: FC<{
       value={{
         trendings,
         reloadCalendarView,
-        notLoaded: filters.display === 'list' ? !!listError && !listData : !!calendarError && !calendarData, // OURS (2026-12-27)
         ...filters,
         posts: calendarIsLoading ? [] : filterByChannels(internalData),
         postDates,
         loading,
+        failed: filters.display === 'list' ? !!listError && !listData : !!calendarError && !calendarData, // OURS (2026-12-28): nothing to show because it didn't load
         integrations,
+        allIntegrations: integrations, // OURS (2026-12-28): a Day view slot narrows integrations, not this
         setFilters: setFiltersWrapper,
         changeDate,
         comments,
