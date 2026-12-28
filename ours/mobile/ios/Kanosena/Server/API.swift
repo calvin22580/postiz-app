@@ -103,6 +103,12 @@ struct API: Sendable {
         return ServerWords.shown(words)
     }
 
+    /// Whose posts wait for the owner's yes. Off as well when the server doesn't know it yet.
+    func signOff() async throws -> SignOff {
+        let answer = try await answer("GET", "ours/sign-off")
+        return answer.status == 404 ? SignOff() : try Self.read(checked(answer).data)
+    }
+
     static func read<Value: Decodable>(_ data: Data) throws -> Value {
         do { return try ServerDate.decoder.decode(Value.self, from: data) } catch { throw Problem.unavailable }
     }

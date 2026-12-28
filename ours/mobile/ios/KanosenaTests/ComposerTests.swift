@@ -144,6 +144,18 @@ struct ComposerTests {
         #expect(unsure(.draft, later).whereToLook() == .drafts)
     }
 
+    @Test func whatWasSavedAlreadyCanWaitForTheOwner() async throws {
+        let server = PretendServer { request in
+            let waits = request.url?.path().hasSuffix("sign-off") == true
+            let text = waits ? #"{"on":true,"waits":true,"marks":[{"postId":"1","status":"WAITING","mine":true}]}"# : #"{"calendarAlreadySaved":true}"#
+            return Answer(status: waits ? 200 : 409, data: Data(text.utf8), headers: [:])
+        }
+        let (model, _) = await model(server)
+        let composer = try #require(model.composer(for: unsure(.schedule, .now.addingTimeInterval(3600))))
+        await composer.tryAgain()
+        #expect(composer.done == .waiting)
+    }
+
     @Test func leavesNothingBehindWhenItWorked() async throws {
         let server = PretendServer(409, #"{"calendarAlreadySaved":true}"#)
         let (model, store) = await model(server)

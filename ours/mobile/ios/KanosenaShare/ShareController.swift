@@ -92,7 +92,7 @@ struct ShareView: View {
 
     private func after(_ id: UUID) -> some View {
         let batch = desk[id].flatMap { $0.landed ? nil : $0 }
-        return PhotoWait(batch: batch, trouble: desk.troubles[id], willHear: desk.owner?.willHear == true, retry: { desk.tryAgain(id) }, isStopping: stopping, stop: { stop(id) }) {
+        return PhotoWait(batch: batch, trouble: desk.troubles[id], willHear: desk.owner?.willHear == true, retry: { desk.tryAgain(id) }, takeBack: { desk.takeBack(id) }, isStopping: stopping, stop: { stop(id) }) {
             if let words = desk.sent(id).flatMap({ desk.remarks[$0] }) { Trouble(words: words) }
         }
     }

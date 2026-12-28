@@ -398,9 +398,12 @@ final class Composer: Identifiable {
         guard !isOver else { return }
         if case .yes = saved {} else { draft = after }
         switch saved {
-        case .yes(let waiting):
+        case .yes(var waiting):
             if draft.original == nil { UserDefaults.standard.set(draft.channels, forKey: lastKey) }
             let goesOut = kind == .schedule || kind == .now
+            // saved by an earlier press, and that answer doesn't say whether it waits for the owner
+            if waiting == nil, kind != .draft, (try? await api.signOff())?.holds(draft.original?.parts.first?.id) == true { waiting = true }
+            guard !isOver else { return }
             finish(waiting == true ? .waiting : waiting == nil && goesOut ? .savedBefore : .saved(kind, date))
             model.changed()
             if kind == .schedule, waiting != true {

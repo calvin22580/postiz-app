@@ -34,8 +34,8 @@ enum MediaFile {
 
     static func isVideo(_ file: URL) -> Bool { UTType(filenameExtension: file.pathExtension)?.conforms(to: .audiovisualContent) ?? false }
 
-    /// Returns the new file's name in `folder`.
-    static func prepare(_ source: URL, in folder: URL, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> String {
+    /// Returns the new file's name in `folder`. `still` is for where nothing may move: a GIF becomes a JPEG too.
+    static func prepare(_ source: URL, in folder: URL, still: Bool = false, progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> String {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let name = UUID().uuidString.lowercased()
         if isVideo(source) {
@@ -46,13 +46,13 @@ enum MediaFile {
             }
             return name + ".mp4"
         }
-        return try photo(source, in: folder, name: name)
+        return try photo(source, in: folder, name: name, still: still)
     }
 
-    private static func photo(_ source: URL, in folder: URL, name: String) throws -> String {
+    private static func photo(_ source: URL, in folder: URL, name: String, still: Bool) throws -> String {
         guard let image = CGImageSourceCreateWithURL(source as CFURL, nil), let type = CGImageSourceGetType(image) as String? else { throw Problem.unreadable }
         // a moving GIF would lose its movement, and holds no place
-        if type == UTType.gif.identifier, CGImageSourceGetCount(image) > 1 {
+        if !still, type == UTType.gif.identifier, CGImageSourceGetCount(image) > 1 {
             try FileManager.default.copyItem(at: source, to: folder.appending(path: name + ".gif"))
             return name + ".gif"
         }

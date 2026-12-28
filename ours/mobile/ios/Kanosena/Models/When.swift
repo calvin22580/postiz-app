@@ -61,6 +61,9 @@ struct When: Sendable {
     func dayNumber(_ date: Date) -> String { text(date, "d") }
     func shortDate(_ date: Date) -> String { text(date, "dd/MM/yyyy") }
 
+    /// "2026-12-29", as the server says a day.
+    func day(_ text: String) -> Date? { try? Date(text, strategy: Date.ISO8601FormatStyle(timeZone: zone).year().month().day()) }
+
     func startOfDay(_ date: Date) -> Date { calendar.startOfDay(for: date) }
     func adding(days: Int, to date: Date) -> Date { calendar.date(byAdding: .day, value: days, to: date) ?? date }
 

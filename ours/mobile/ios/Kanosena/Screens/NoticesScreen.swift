@@ -6,8 +6,12 @@ extension Notice {
         let address = /(?i)\s*(?:\bat\s+)?(https?:\/\/[^\s<"]+)/
         let link = content.firstMatch(of: address).flatMap { URL(string: String($0.1)) }
         let text = PostText.reading(content.replacing(address, with: "")).split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        return (text, link)
+        // the colon was for the address
+        return (text.hasSuffix(":") ? text.dropLast() + "." : text, link)
     }
+
+    /// The photos that this is about, which the app can show itself.
+    var photos: String? { content.firstMatch(of: /\/photo-posts\?batch=([\w-]+)/).map { String($0.1) } }
 }
 
 struct NoticesScreen: View {
@@ -46,7 +50,7 @@ struct NoticesScreen: View {
             HStack {
                 Text(isNew ? "New, \(When().near(notice.createdAt))" : When().near(notice.createdAt).capitalisedFirst).font(.ui(.footnote)).foregroundStyle(.muted)
                 Spacer()
-                if let link { Link("See the post", destination: link).buttonStyle(.words) }
+                if let photos = notice.photos { Button("Look at them") { model.show(photos: photos) }.buttonStyle(.words) } else if let link { Link("See the post", destination: link).buttonStyle(.words) }
             }
         }
         .card(fill: isNew ? .violetSoft : .card)

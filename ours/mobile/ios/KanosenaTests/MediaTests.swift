@@ -48,6 +48,18 @@ struct MediaTests {
         #expect(width == 1080 && height == 1800)
     }
 
+    /// Posts made of photos take no GIF, and it needn't move there.
+    @Test func aMovingPictureIsAPhotoWhereNothingMoves() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let gif = folder.appending(path: "in.gif")
+        let file = try #require(CGImageDestinationCreateWithURL(gif as CFURL, UTType.gif.identifier as CFString, 2, nil))
+        for _ in 0..<2 { CGImageDestinationAddImage(file, try picture(60, 40), nil) }
+        #expect(CGImageDestinationFinalize(file))
+        #expect(try await MediaFile.prepare(gif, in: folder).hasSuffix(".gif"))
+        #expect(try await MediaFile.prepare(gif, in: folder, still: true).hasSuffix(".jpg"))
+    }
+
     @Test(arguments: [(4032, 3024, 1, 1080, 810), (4032, 3024, 6, 1080, 1440), (3024, 4032, 1, 1080, 1440), (1000, 4000, 1, 480, 1920), (800, 600, 1, 800, 600)])
     func aPhotoFitsEveryChannel(_ width: Int, _ height: Int, _ turned: Int, _ newWidth: Int, _ newHeight: Int) async throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

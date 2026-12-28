@@ -13,10 +13,10 @@ struct PhotoCards: View {
         if desk.setup?.on == true {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Turn your photos into posts").font(.ui(.title3, .bold)).accessibilityAddTraits(.isHeader)
-                Text("We write them and schedule them for you.").font(.ui(.callout))
+                Text(desk.setup?.askAll == true ? "We write them, and you say yes to each." : "We write them and schedule them for you.").font(.ui(.callout))
                 Button("Choose photos") { picking = true }.buttonStyle(.main).padding(.top, 4)
                 if desk.setup?.batches.isEmpty == false {
-                    Button("Your last photos") { model.photoPage = .past }.font(.ui(.callout, .semibold)).foregroundStyle(.onButter).frame(maxWidth: .infinity, minHeight: 44)
+                    Button(PhotoWords.last(desk.waiting)) { model.photoPage = .past }.font(.ui(.callout, .semibold)).foregroundStyle(.onButter).frame(maxWidth: .infinity, minHeight: 44)
                 }
             }
             .foregroundStyle(.onButter)
@@ -83,7 +83,7 @@ struct PhotoCards: View {
 
     private func title(_ result: PhotoResult) -> String {
         if result.state == .failed { return String(localized: "Your photos didn’t turn into posts") }
-        return result.planned.isEmpty ? PhotoWords.needYou(result.needsYou.count) : PhotoWords.title(result)
+        return result.planned.isEmpty && !result.needsYou.isEmpty ? PhotoWords.needYou(result.needsYou.count) : PhotoWords.title(result)
     }
 
     private func text(_ result: PhotoResult) -> String {

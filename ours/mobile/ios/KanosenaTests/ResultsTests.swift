@@ -29,7 +29,10 @@ struct ResultsTests {
         #expect(Notice(content: "Nothing to see here", createdAt: .now).reading.link == nil)
         #expect(Notice(content: "Meet us at noon", createdAt: .now).reading.text == "Meet us at noon")
         #expect(Notice(content: #"<b>Bread &amp; cakes</b>: <a href="https://example.com/a">see it here</a>"#, createdAt: .now).reading.text == "Bread & cakes: see it here")
-        #expect(Notice(content: "Out on two: https://example.com/1 https://example.com/2", createdAt: .now).reading.text == "Out on two:")
+        #expect(Notice(content: "Out on two: https://example.com/1 https://example.com/2", createdAt: .now).reading.text == "Out on two.")
+        let photos = Notice(content: "1 post needs a quick look from you first: https://app.example.com/photo-posts?batch=740c1b06-31cc", createdAt: .now)
+        #expect(photos.reading.text == "1 post needs a quick look from you first." && photos.photos == "740c1b06-31cc" && sent.link != nil)
+        #expect(Notice(content: "Out at https://example.com/p/1", createdAt: .now).photos == nil)
     }
 
     @Test func readsWhereANotificationLeads() {

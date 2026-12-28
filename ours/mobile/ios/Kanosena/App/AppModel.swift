@@ -320,6 +320,15 @@ final class AppModel {
         }
     }
 
+    /// From a sheet that has to be gone before the next can open.
+    func show(photos id: String) {
+        sheet = nil
+        Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            if sheet == nil, writing == nil { photoPage = .server(id) }
+        }
+    }
+
     /// Kept on this phone by whoever is signed in, for this business.
     var myDrafts: [Draft] { business.map { drafts.all(business: $0.id, person: person) } ?? [] }
 

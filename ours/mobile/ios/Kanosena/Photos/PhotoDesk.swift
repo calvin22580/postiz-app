@@ -143,7 +143,12 @@ final class PhotoDesk {
             guard isOpen(owner) else { return }
         }
         for batch in batches where batch.landed && batch.business == owner.business.id {
-            if let id = batch.press?.id, answers[id] == nil { await fetch(id, owner, api) }
+            guard let id = batch.press?.id else { continue }
+            if answers[id] == nil { await fetch(id, owner, api) }
+            guard isOpen(owner) else { return }
+            // an answer is shown with the questions it is one to
+            let top = root(of: id)
+            if top != id, answers[top] == nil { await fetch(top, owner, api) }
             guard isOpen(owner) else { return }
         }
         follow()
@@ -197,8 +202,10 @@ final class PhotoDesk {
 
     private func keep(_ answer: PhotoAnswer, for owner: Owner) {
         guard isOpen(owner), isFor(owner, answer.organizationId) else { return }
-        let before = answers[answer.id]?.state, top = root(of: answer.id)
+        let before = answers[answer.id]?.state
         answers[answer.id] = answer
+        // only now, as it says itself what it is an answer to
+        let top = root(of: answer.id)
         if answer.state == .undone {
             news.removeAll { $0 == answer.id }
             // those that answered it were undone with it
@@ -247,6 +254,9 @@ final class PhotoDesk {
         }
     }
 
+    /// Posts and questions that wait for the owner, apart from those a card of its own tells about.
+    var waiting: Int { past.filter { !news.contains($0.id) && $0.state == .done }.reduce(0) { $0 + ($1.needsYou ?? 0) } }
+
     /// On the phone and not with the server yet, for the business that is open.
     var unsent: [PhotoBatch] { batches.filter { !$0.landed && $0.business == owner?.business.id } }
     var writing: [PhotoAnswer] { answers.values.filter { $0.state == .writing }.sorted { $0.id < $1.id } }
@@ -285,7 +295,7 @@ final class PhotoDesk {
 
     /// The same photos again, for a post that was held back or a batch that
     /// didn't work. They are with the server already.
-    func begin(again photos: [PostMedia], note: String = "", as press: PhotoBatch.Press? = nil, replaces: PhotoBatch.Place? = nil, question: String? = nil) -> UUID? {
+    func begin(again photos: [PostMedia], note: String = "", as press: PhotoBatch.Press? = nil, replaces: PhotoBatch.Place? = nil, question: String? = nil, isOptional: Bool = false) -> UUID? {
         guard let owner, !photos.isEmpty else { return nil }
         var batch = PhotoBatch(person: owner.person, business: owner.business.id)
         batch.photos = photos.map { PhotoBatch.Photo(uploaded: $0) }
@@ -293,21 +303,18 @@ final class PhotoDesk {
         batch.channels = press?.channels
         batch.everyDays = press?.everyDays
         batch.askPeople = press?.askPeople
+        batch.askAll = press?.askAll
         batch.replaces = replaces
-        batch.usual = replaces.flatMap { usual($0.batch) ?? usual(root(of: $0.batch)) }
         batch.question = question
+        batch.isOptional = isOptional ? true : nil
         return add(batch)
-    }
-
-    /// The channels a batch went to, as far as its posts tell.
-    private func usual(_ id: String) -> [String]? {
-        let all = answers[id]?.posts.flatMap(\.channels).map(\.id) ?? []
-        return all.isEmpty ? nil : Array(Set(all)).sorted()
     }
 
     private func add(_ batch: PhotoBatch) -> UUID {
         batches.append(batch)
         startNew(batch)
+        // a channel may have stopped working since it was last asked
+        Task { await loadSetup() }
         return batch.id
     }
 
@@ -389,14 +396,27 @@ final class PhotoDesk {
 
     // MARK: What will be sent
 
-    /// What is chosen now: the owner's own choice, where the first batch went, or the usual ones.
-    func channels(of batch: PhotoBatch) -> [String] {
-        let usable = setup?.channels.filter { $0.why == nil } ?? []
-        guard let chosen = batch.channels ?? batch.usual else { return usable.filter(\.chosen).map(\.id) }
-        return usable.filter { chosen.contains($0.id) }.map(\.id)
+    /// What is chosen now, by the owner or as usual. Also one that can't be
+    /// used now: its posts say so, and it can be tried there again.
+    func places(of batch: PhotoBatch) -> [PhotoSetup.Channel] {
+        setup?.channels.filter { batch.channels?.contains($0.id) ?? $0.isUsual } ?? []
     }
+    func channels(of batch: PhotoBatch) -> [String] { places(of: batch).map(\.id) }
     func everyDays(of batch: PhotoBatch) -> Int { batch.everyDays ?? setup?.everyDays ?? 1 }
     func askPeople(of batch: PhotoBatch) -> Bool { batch.askPeople ?? setup?.askPeople ?? true }
+    /// Nothing when the server doesn't know this choice.
+    func askAll(of batch: PhotoBatch) -> Bool? { setup?.askAll.map { batch.askAll ?? $0 } }
+
+    /// The day the first one goes out, where we know it: not once the owner
+    /// chose another pace or other channels.
+    func from(_ batch: PhotoBatch) -> Date? {
+        guard let setup, let next = setup.next, everyDays(of: batch) == setup.everyDays,
+              Set(channels(of: batch)) == Set(setup.channels.filter(\.isUsual).map(\.id)) else { return nil }
+        let when = When(now: now())
+        // kept from another day it says nothing
+        return when.day(next).flatMap { $0 > when.now ? $0 : nil }
+    }
+
     /// Nothing when the business is known already.
     func about(of batch: PhotoBatch) -> String? { setup?.about == nil ? nil : batch.about ?? "" }
 
@@ -407,8 +427,9 @@ final class PhotoDesk {
         if setup == nil || batch.business != owner?.business.id { return .setup }
         if !batch.isReady { return .photos }
         if let about = about(of: batch), about.trimmingCharacters(in: .whitespacesAndNewlines).count < 3 { return .about }
-        if channels(of: batch).isEmpty, batch.replaces == nil || batch.isChanged { return .channels }
-        if batch.question != nil, batch.note.isBlank { return .words }
+        // an answer goes where the first batch went
+        if batch.replaces == nil, !places(of: batch).contains(where: { $0.why == nil }) { return .channels }
+        if batch.question != nil, batch.isOptional != true, batch.note.isBlank { return .words }
         return nil
     }
 
@@ -417,14 +438,40 @@ final class PhotoDesk {
     func press(_ id: UUID) {
         catchUp(id)
         guard let batch = self[id], batch.press == nil, missing(batch) == nil else { return }
-        // an answer goes where the first batch went. Once the owner changed
-        // anything about that, everything goes as they saw it
-        let isAsBefore = batch.replaces != nil && !batch.isChanged
-        let press = PhotoBatch.Press(
+        // an answer goes where, and as often as, the first batch did
+        let isFirst = batch.replaces == nil
+        var press = PhotoBatch.Press(
             id: UUID().uuidString.lowercased(), at: now(), zone: TimeZone.autoupdatingCurrent.identifier,
             about: about(of: batch)?.trimmingCharacters(in: .whitespacesAndNewlines),
-            channels: isAsBefore ? nil : channels(of: batch), everyDays: isAsBefore ? nil : everyDays(of: batch), askPeople: isAsBefore ? nil : askPeople(of: batch))
+            channels: isFirst ? channels(of: batch) : nil, everyDays: isFirst ? everyDays(of: batch) : nil, askPeople: isFirst ? askPeople(of: batch) : nil,
+            askAll: isFirst ? askAll(of: batch) : nil)
+        // the same photos and choices are the same batch, however often they are pressed
+        if let before = batch.before {
+            var same = batch
+            same.press = press
+            same.press?.id = before.press.id
+            same.press?.zone = before.press.zone
+            same.press?.instead = before.press.instead
+            if (try? same.body()) == before.body {
+                let at = press.at
+                press = before.press
+                press.at = at
+            }
+        }
         do { try write(id) { $0.press = press; $0.refusal = nil } } catch { return }
+        start(id)
+    }
+
+    /// The owner wants to change something, or doesn't want it any more,
+    /// before the server has answered. It may have arrived: that is asked
+    /// before anything else is sent.
+    func takeBack(_ id: UUID) {
+        catchUp(id)
+        guard let batch = self[id], let press = batch.press, !batch.landed else { return }
+        work.removeValue(forKey: id)?.cancel()
+        resumed.remove(id)
+        if let body = try? batch.body() { try? write(id) { if press.tried { $0.before = .init(press: press, body: body) }; $0.press = nil } }
+        // photos that weren't sent yet go on, and all of it does when this couldn't be written down
         start(id)
     }
 
@@ -562,7 +609,7 @@ final class PhotoDesk {
                 source = name
             }
             guard let source else { throw Problem.unreadable }
-            let name = try await MediaFile.prepare(store.file(source, of: id), in: store.file("", of: id))
+            let name = try await MediaFile.prepare(store.file(source, of: id), in: store.file("", of: id), still: true)
             guard self[id]?.photos.contains(where: { $0.id == photo.id }) == true else { return store.drop(name, of: id) }
             do { try write(photo.id, of: id) { $0.file = name; $0.source = nil } } catch {
                 store.drop(name, of: id)
@@ -571,6 +618,8 @@ final class PhotoDesk {
             loads[photo.id] = nil
             store.drop(source, of: id)
         } catch where !Task.isCancelled && Problem(error) != .full {
+            // a phone without room can't be told from a photo that won't open
+            if store.isFull { throw Problem.full }
             // the rest can go without it, and the screen says so
             guard self[id]?.photos.contains(where: { $0.id == photo.id }) == true else { return }
             try leaveOut(photo, of: id)
@@ -606,14 +655,24 @@ final class PhotoDesk {
     /// Asks for the posts. The server makes one batch for one id, however
     /// often it hears it, and the id is written down before it is first used.
     private func ask(_ batch: PhotoBatch, _ api: API) async throws {
-        guard let press = batch.press else { return }
+        guard var press = batch.press else { return }
+        if let before = batch.before?.press, before.id != press.id, !press.tried {
+            // made with something the owner has changed since: only what they see now counts
+            let arrived = try await find(before.id, api)
+            // but a question is answered once
+            if let arrived, batch.replaces != nil { return try land(batch.id, arrived) }
+            press.instead = arrived?.id ?? before.instead
+        }
         let isOld = now().timeIntervalSince(press.at) > Self.longestWait
         if press.tried || isOld {
             if let found = try await find(press.id, api) { return try land(batch.id, found) }
-            if isOld { return try refuse(batch.id, String(localized: "There was no connection for over a day, so nothing was made. Do you still want these posts?")) }
+            if isOld { return try await refuse(batch.id, String(localized: "There was no connection for over a day, so nothing was made. Do you still want these posts?"), instead: press.instead, api) }
         }
-        try write(batch.id) { $0.press?.tried = true }
-        let answer = try await api.send(batch)
+        press.tried = true
+        try write(batch.id) { $0.press = press }
+        var asked = batch
+        asked.press = press
+        let answer = try await api.send(asked), words = API.told(answer)
         switch answer.status {
         case 200..<300:
             // one that broke off half way is no answer: it is asked for again
@@ -622,24 +681,36 @@ final class PhotoDesk {
             // someone has this id already: show it, or let the owner start again
             if let found = try await find(press.id, api) { return try land(batch.id, found) }
             if let first = batch.replaces?.batch, try await find(first, api) != nil {
-                return try giveBack(batch, to: first, API.message(answer.data), api)
+                return try giveBack(batch, to: first, words, api)
             }
-            try refuse(batch.id, batch.replaces == nil ? String(localized: "These photos couldn’t be sent. Press the button to start again.") : String(localized: "These photos couldn’t be sent. They’re still on this phone."))
+            if batch.replaces != nil { return try refuse(batch.id, stillHere) }
+            try await refuse(batch.id, press.instead == nil ? sendAgain : words ?? sendAgain, instead: press.instead, api)
         case 401: try api.checked(answer)
         case 403 where answer.headers["reload"] == "true": try api.checked(answer)
         case 408, 425: throw Problem.unavailable
         case 400..<500:
-            let words = API.message(answer.data).flatMap { answer.status == 404 ? nil : $0 }
             // a photo the server no longer has goes up again
             if answer.status == 400 { try write(batch.id) { for place in $0.photos.indices where $0.photos[place].file != nil { $0.photos[place].uploaded = nil } } }
-            try refuse(batch.id, words ?? String(localized: "These photos couldn’t be sent. They’re still on this phone."))
+            try await refuse(batch.id, words ?? stillHere, instead: press.instead, api)
         case 503:
             // with a reason nothing was made, and trying by itself won't help
-            guard let words = API.reason(answer) else { throw Problem.unavailable }
+            guard let words else { throw Problem.unavailable }
             if let found = try await find(press.id, api) { return try land(batch.id, found) }
-            try refuse(batch.id, words)
+            try await refuse(batch.id, words, instead: press.instead, api)
         default: throw Problem.unavailable
         }
+    }
+
+    private var stillHere: String { String(localized: "These photos couldn’t be sent. They’re still on this phone.") }
+    private var sendAgain: String { String(localized: "These photos couldn’t be sent. Press the button to start again.") }
+
+    /// Refused, so the one before still stands, unless it failed or was undone.
+    private func refuse(_ id: UUID, _ words: String, instead: String?, _ api: API) async throws {
+        var words = words
+        if let instead, let first = try? await find(instead, api), first.state == .writing || first.state == .done {
+            words += " " + String(localized: "Your first try still stands: see “Your last photos”.")
+        }
+        try refuse(id, words)
     }
 
     /// The post it was for isn't waiting any more and nothing was made: back
@@ -675,11 +746,11 @@ final class PhotoDesk {
     /// owner's again, for the business they open next.
     private func giveUp(_ id: UUID) {
         guard let batch = self[id] else { return }
-        let words = String(localized: "These photos were for a business you no longer have access to, so nothing was made. You can use them for this one instead.")
+        let words = String(localized: "These photos were for a business you no longer have access to, so nothing was made. You can use them for another one instead.")
         do {
             try write(id) {
                 $0.photos = $0.photos.filter { $0.file != nil || $0.source != nil }.map { PhotoBatch.Photo(id: $0.id, source: $0.source, file: $0.file) }
-                ($0.press, $0.replaces, $0.question, $0.usual, $0.channels, $0.about) = (nil, nil, nil, nil, nil, nil)
+                ($0.press, $0.before, $0.replaces, $0.question, $0.isOptional, $0.channels, $0.about) = (nil, nil, nil, nil, nil, nil, nil)
                 $0.business = ""
                 $0.refusal = words
             }
@@ -696,7 +767,13 @@ final class PhotoDesk {
         guard let batch = self[id] else { return }
         // the photos aren't needed any more, and make room to write it down
         for name in batch.photos.compactMap(\.file) { store.drop(name, of: id) }
-        try write(id) { $0.landed = true; for place in $0.photos.indices { $0.photos[place].file = nil } }
+        try write(id) {
+            $0.landed = true
+            // it can be the one from before the owner took it back
+            if let before = $0.before?.press, before.id == answer.id { $0.press = before }
+            $0.before = nil
+            for place in $0.photos.indices { $0.photos[place].file = nil }
+        }
         resumed.remove(id)
         guard let owner, batch.business == owner.business.id else { return }
         // it takes the place of the post it is about
@@ -741,8 +818,9 @@ final class PhotoDesk {
         var problem: Problem?
         do {
             let done = try await api.answer("POST", "ours/photo-posts/\(id)/\(what)")
-            // the calendar wouldn't let go of all of it, and says so
-            if done.status == 503, let words = API.reason(done) { throw Problem.refused(words, status: 503) }
+            if let words = API.told(done) { throw Problem.refused(words, status: done.status) }
+            // switched off, it has no words for the owner
+            if done.status == 404 { throw Problem.unavailable }
             let data = try api.checked(done).data
             // the answer is the batch as it is now; without one, ask
             if let answer: PhotoAnswer = try? API.read(data) { keep(answer, for: owner) } else { await fetch(id, owner, api) }

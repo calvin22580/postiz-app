@@ -18,6 +18,21 @@ struct Notice: Decodable, Sendable {
     let createdAt: Date
 }
 
+/// The owner looks at this person's posts first, and which ones wait for that.
+struct SignOff: Decodable, Sendable {
+    struct Mark: Decodable, Sendable { let postId: String, status: String, mine: Bool? }
+    var on = false
+    var waits: Bool?
+    var marks: [Mark]?
+
+    /// After a save the server had already: it says that it is saved, and not that it waits.
+    func holds(_ post: String?) -> Bool {
+        on && (marks ?? []).contains { mark in
+            mark.status == "WAITING" && (post == nil ? waits == true && mark.mine == true : mark.postId == post)
+        }
+    }
+}
+
 extension Notice {
     private enum CodingKeys: String, CodingKey { case content, createdAt }
     init(from decoder: any Decoder) throws {

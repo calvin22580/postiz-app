@@ -17,6 +17,8 @@ struct PhotoSheet: View {
 
     var body: some View {
         if let batch = desk[id] {
+            // nothing chosen works, and only they can say where to instead
+            let isNowhere = desk.missing(batch) == .channels && desk.setup?.channels.contains { $0.why == nil } == true
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if let words = batch.refusal ?? trouble { Trouble(words: words) }
@@ -41,7 +43,7 @@ struct PhotoSheet: View {
                     if desk.setup != nil { choices(batch) } else if let problem = desk.setupProblem {
                         ProblemBar(problem: problem) { await desk.loadSetup() }
                     } else { Loading(cards: 1) }
-                    if textSize.isAccessibilitySize { undoable }
+                    if textSize.isAccessibilitySize { afterwards(batch) }
                 }
                 .padding(Look.edge)
             }
@@ -52,16 +54,17 @@ struct PhotoSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { if batch.isTyped { leaving = true } else { leave() } }
+                    Button("Close", systemImage: "xmark") { if batch.isTyped || batch.before != nil { leaving = true } else { leave() } }
                 }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Hide the keyboard", systemImage: "keyboard.chevron.compact.down") { writing = false } }
             }
             .confirmationDialog("Throw this away?", isPresented: $leaving, titleVisibility: .visible) {
                 Button("Throw away", role: .destructive, action: leave)
                 Button("Keep writing", role: .cancel) {}
-            } message: { if batch.question == nil { Text("Your photos stay in your photo library.") } else { Text("The post keeps waiting for you.") } }
+            } message: { if batch.before != nil { Text("If your first try did reach us, its posts still stand: see “Your last photos”.") } else if batch.question == nil { Text("Your photos stay in your photo library.") } else { Text("The post keeps waiting for you.") } }
             .sheet(isPresented: $changing) { PhotoChoices(desk: desk, id: id) }
             .interactiveDismissDisabled()
+            .onChange(of: isNowhere, initial: true) { if isNowhere { changing = true } }
             // the last photo couldn't be opened, or was taken out
             .onChange(of: batch.photos.isEmpty) { _, empty in if empty, desk.leftOut[id] == nil { leave() } }
         }
@@ -108,53 +111,60 @@ struct PhotoSheet: View {
 
     private func note(_ batch: PhotoBatch) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Field(title: batch.question == nil ? "Anything to add? You can leave this empty." : "A few words about it", example: "Finished this one on Friday", text: Binding { batch.note } set: { text in desk.change(id) { $0.note = String(text.prefix(desk.setup?.noteMax ?? 500)) } })
+            Field(title: batch.question == nil ? "Anything to add? You can leave this empty." : batch.isOptional == true ? "A few words about it. You can leave this empty." : "A few words about it", example: "Finished this one on Friday", text: Binding { batch.note } set: { text in desk.change(id) { $0.note = String(text.prefix(desk.setup?.noteMax ?? 500)) } })
                 .focused($writing)
         }
     }
 
-    private func choices(_ batch: PhotoBatch) -> some View {
-        let chosen = desk.channels(of: batch), channels = desk.setup?.channels.filter { chosen.contains($0.id) } ?? []
-        let isAsBefore = batch.replaces != nil && !batch.isChanged
-        return VStack(alignment: .leading, spacing: 12) {
-            if isAsBefore {
-                Text("It goes where your other posts from these photos go.").font(.ui(.callout))
-                Button("Change") { changing = true }.buttonStyle(.words).accessibilityHint("Changes the channels and how often")
-            } else {
+    /// Where to and how often, in one line each.
+    @ViewBuilder private func choices(_ batch: PhotoBatch) -> some View {
+        // an answer goes where the first ones went
+        if batch.replaces != nil { Text("It goes where your other posts from these photos go.").font(.ui(.callout)) } else {
+            let channels = desk.places(of: batch).filter { $0.why == nil }, off = desk.places(of: batch).filter { $0.why != nil }, names = desk.names()
+            VStack(alignment: .leading, spacing: 12) {
                 if channels.isEmpty {
-                    Text(desk.setup?.channels.contains { $0.why == nil } == true ? "Choose at least one channel." : "None of your channels can be used for this yet.").font(.ui(.callout, .semibold))
+                    Text(desk.setup?.channels.contains { $0.why == nil } == true ? "Choose where these go" : "None of your channels can be used for this yet.").font(.ui(.callout, .semibold))
                 } else {
                     HStack(spacing: 6) { ForEach(channels.prefix(6)) { KindMark(kind: $0.identifier, name: $0.name, size: 28) } }
-                        .accessibilityElement().accessibilityLabel(channels.map { desk.owner?.names[$0.identifier] ?? $0.name }.formatted(.list(type: .and).locale(When.locale)))
+                        .accessibilityElement().accessibilityLabel(names.listed(channels))
+                    // two Pages have the same logo
+                    if channels.contains(where: names.hasTwin) { Text("On \(names.listed(channels))").font(.ui(.callout, .semibold)).accessibilityHidden(true) }
                 }
-                HStack {
-                    Text(PhotoWords.often(desk.everyDays(of: batch))).font(.ui(.callout))
-                    Spacer(minLength: 8)
-                    Button("Change") { changing = true }.buttonStyle(.words).accessibilityHint("Changes the channels and how often")
-                }
+                Text(PhotoWords.often(desk.everyDays(of: batch), from: desk.from(batch), askAll: desk.askAll(of: batch) == true)).font(.ui(.callout))
                 if channels.contains(where: { desk.owner?.practice.contains($0.identifier) == true }) { PracticeLabel() }
+                ForEach(off) { Trouble(words: PhotoWords.wontGo(names.label($0), $0.why ?? ""), isCalm: true) }
+                Button("Change") { changing = true }.buttonStyle(.words).accessibilityHint("Changes the channels and how often")
             }
+            .card()
         }
-        .card()
     }
 
-    private var undoable: some View { Text("Nothing goes out before tomorrow, and you can undo it before then.").font(.ui(.footnote)).foregroundStyle(.muted).multilineTextAlignment(.center) }
+    private func afterwards(_ batch: PhotoBatch) -> some View {
+        Text(PhotoWords.afterwards(isAnswer: batch.replaces != nil, askAll: desk.askAll(of: batch) == true)).font(.ui(.footnote)).foregroundStyle(.muted).multilineTextAlignment(.center)
+    }
 
     private func button(_ batch: PhotoBatch) -> some View {
         let missing = desk.missing(batch)
         return VStack(spacing: 8) {
             Button { desk.press(id) } label: {
-                if missing == .photos { Text("Getting your photos ready, \(batch.readied) of \(batch.photos.count)") } else { Text("Create and schedule") }
+                if missing == .photos { Text("Getting your photos ready, \(batch.readied) of \(batch.photos.count)") } else {
+                    Text(PhotoWords.create(isAnswer: batch.replaces != nil, askAll: desk.askAll(of: batch) == true))
+                }
             }
             .buttonStyle(.main).disabled(missing != nil)
             // the largest text leaves no room for it here
-            if !textSize.isAccessibilitySize { undoable }
+            if !textSize.isAccessibilitySize { afterwards(batch) }
         }
         .padding(.horizontal, Look.edge).padding(.vertical, 12)
         .frame(maxWidth: .infinity)
         .background(.cloud)
         .overlay(alignment: .top) { Divider().overlay(.line) }
     }
+}
+
+extension PhotoDesk {
+    /// What the channels are called. `also` has some that may be gone from the business.
+    func names(also: [any Spot] = []) -> Names { Names(kinds: owner?.names ?? [:], all: (setup?.channels ?? []) + also) }
 }
 
 /// A server without AI writes examples, and says so.
@@ -164,12 +174,13 @@ struct ExampleLabel: View {
     }
 }
 
-/// Something went wrong, in the owner's words.
+/// Something went wrong, in the owner's words. A calm one is only to know.
 struct Trouble: View {
     let words: String
+    var isCalm = false
     var body: some View {
         Label { Text(words).font(.ui(.callout)) } icon: { Image(systemName: "exclamationmark.circle") }
-            .foregroundStyle(.problem).card(fill: .problemSoft)
+            .foregroundStyle(isCalm ? Color.ink : .problem).card(fill: isCalm ? .violetSoft : .problemSoft)
     }
 }
 
@@ -228,7 +239,8 @@ private struct PhotoChoices: View {
                                         }
                                     }
                                 }
-                                .disabled(channel.why != nil)
+                                // one that stopped working can still be taken off
+                                .disabled(channel.why != nil && !chosen.contains(channel.id))
                                 .accessibilityLabel([desk.owner?.names[channel.identifier], channel.name].compactMap(\.self).formatted(.list(type: .and, width: .narrow).locale(When.locale)))
                                 .accessibilityHint(channel.why ?? "")
                                 if channel.id != setup.channels.last?.id { Divider().overlay(.line) }
@@ -239,7 +251,7 @@ private struct PhotoChoices: View {
                                 let isOn = desk.everyDays(of: batch) == days
                                 Button { desk.change(id) { $0.everyDays = days } } label: {
                                     HStack {
-                                        Text(PhotoWords.often(days)).font(.ui(.callout))
+                                        Text(PhotoWords.pace(days)).font(.ui(.callout))
                                         Spacer()
                                         if isOn { Image(systemName: "checkmark").foregroundStyle(.violetText) }
                                     }
@@ -249,14 +261,24 @@ private struct PhotoChoices: View {
                                 if days != 7 { Divider().overlay(.line) }
                             }
                         }
-                        Section("People") {
+                        if let all = desk.askAll(of: batch) {
+                            Section("Your yes") {
+                                Toggle(isOn: Binding { all } set: { on in desk.change(id) { $0.askAll = on } }) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Ask me before every post").font(.ui(.callout, .medium))
+                                        Text("Nothing is scheduled until you’ve read it and pressed Schedule.").font(.ui(.footnote)).foregroundStyle(.muted)
+                                    }
+                                }
+                            }
+                        }
+                        if desk.askAll(of: batch) != true { Section("People") {
                             Toggle(isOn: Binding { desk.askPeople(of: batch) } set: { on in desk.change(id) { $0.askPeople = on } }) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("Ask me first when someone’s face can be seen").font(.ui(.callout, .medium))
                                     Text("We always ask about children.").font(.ui(.footnote)).foregroundStyle(.muted)
                                 }
                             }
-                        }
+                        } }
                     }
                     .tint(.violet)
                     .padding(Look.edge)
@@ -289,6 +311,8 @@ struct PhotoWait<Offer: View>: View {
     let trouble: Problem?
     let willHear: Bool
     let retry: () -> Void
+    /// Back to the photos, to change something first.
+    var takeBack: (() -> Void)?
     var isStopping = false
     /// Takes back what is being written.
     var stop: (() -> Void)?
@@ -307,9 +331,10 @@ struct PhotoWait<Offer: View>: View {
                     .accessibilityElement().accessibilityLabel(PhotoWords.sent(batch))
                     Text(PhotoWords.waiting(trouble)).font(.ui(.callout)).foregroundStyle(.muted).multilineTextAlignment(.center)
                     if let trouble, trouble != .offline { Button("Try again", action: retry).buttonStyle(.quiet) }
+                    if trouble != nil, let takeBack { Button("Change something", action: takeBack).buttonStyle(.words) }
                 } else {
                     Text("Writing your posts").font(.display(24)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-                    Text(willHear ? "Back to work. We’ll tell you when they’re scheduled." : "Back to work. You’ll find them on Home when they’re ready.")
+                    Text(willHear ? "Back to work. We’ll tell you when they’re ready." : "Back to work. You’ll find them on Home when they’re ready.")
                         .font(.ui(.callout)).foregroundStyle(.muted).multilineTextAlignment(.center)
                     offer
                     if let stop { Button(isStopping ? "Stopping…" : "Stop, and schedule nothing", action: stop).buttonStyle(.words).disabled(isStopping).padding(.top, 8) }
@@ -332,7 +357,10 @@ enum PhotoWords {
     static func scheduled(_ count: Int) -> String { count == 1 ? String(localized: "1 post is scheduled") : String(localized: "\(count) posts are scheduled") }
     static func title(_ result: PhotoResult) -> String {
         let scheduled = result.count(.scheduled)
-        return scheduled > 0 ? self.scheduled(scheduled) : result.planned.isEmpty ? String(localized: "Nothing is scheduled yet") : String(localized: "Nothing more is scheduled")
+        if scheduled > 0 { return self.scheduled(scheduled) }
+        if result.goneOut > 0 { return result.goneOut == 1 ? String(localized: "1 post has gone out") : String(localized: "\(result.goneOut) posts have gone out") }
+        if !result.agreed.isEmpty { return String(localized: "Nothing is scheduled now") }
+        return result.first.replaces != nil ? String(localized: "This one isn’t scheduled yet") : String(localized: "Nothing is scheduled yet")
     }
     /// The ones that aren't scheduled, each by what became of it.
     static func others(_ result: PhotoResult) -> String? {
@@ -341,7 +369,8 @@ enum PhotoWords {
             guard count > 0 else { return nil }
             return switch fate {
             case .scheduled: nil
-            case .sent: one ? String(localized: "1 went out") : String(localized: "\(count) went out")
+            // the title says it
+            case .sent: result.count(.scheduled) == 0 ? nil : one ? String(localized: "1 went out") : String(localized: "\(count) went out")
             case .failed: one ? String(localized: "1 didn’t go out") : String(localized: "\(count) didn’t go out")
             case .refused: one ? String(localized: "1 couldn’t be scheduled") : String(localized: "\(count) couldn’t be scheduled")
             case .draft: one ? String(localized: "1 is back in drafts") : String(localized: "\(count) are back in drafts")
@@ -367,13 +396,46 @@ enum PhotoWords {
     }
     static func sent(_ batch: PhotoBatch) -> String { String(localized: "\(batch.sent) of \(batch.photos.count)") }
 
-    static func often(_ days: Int) -> String {
+    static func pace(_ days: Int) -> String {
         switch days {
-        case 1: String(localized: "A post a day, from your next free day")
-        case 7: String(localized: "A post a week, from your next free day")
-        case 2: String(localized: "A post every 2 days, from your next free day")
-        default: String(localized: "A post every \(days) days, from your next free day")
+        case 1: String(localized: "A post a day")
+        case 2: String(localized: "A post every other day")
+        case 7: String(localized: "A post a week")
+        default: String(localized: "A post every \(days) days")
         }
+    }
+    static func often(_ days: Int, from: Date?, askAll: Bool) -> String {
+        let pace = pace(days), day = from.map { When().dayAndMonth($0) } ?? String(localized: "your next free day")
+        return askAll ? String(localized: "\(pace), from \(day), once you’ve said yes to each") : String(localized: "\(pace), from \(day)")
+    }
+    static func wontGo(_ name: String, _ why: String) -> String { String(localized: "These posts won’t go to \(name). \(ServerWords.full(why))") }
+    static func create(isAnswer: Bool, askAll: Bool) -> String {
+        isAnswer ? String(localized: "Write my post") : askAll ? String(localized: "Create my posts") : String(localized: "Create and schedule")
+    }
+    static func afterwards(isAnswer: Bool, askAll: Bool) -> String {
+        if isAnswer { return String(localized: "You’ll read it before it is scheduled.") }
+        return askAll ? String(localized: "You’ll read every post before it is scheduled.") : String(localized: "Nothing goes out before tomorrow, and you can undo it before then.")
+    }
+    static func last(_ waiting: Int) -> String {
+        waiting == 0 ? String(localized: "Your last photos") : String(localized: "Your last photos: \(needYou(waiting))")
+    }
+
+    static func listed(_ names: [String]) -> String { names.formatted(.list(type: .and).locale(When.locale)) }
+    static func channels(_ count: Int) -> String { count == 1 ? String(localized: "1 channel") : String(localized: "\(count) channels") }
+    /// Goes on after "Not scheduled" and the like.
+    static func place(_ names: [String], why: String) -> String {
+        why.isEmpty ? String(localized: "on \(listed(names)).") : String(localized: "on \(listed(names)). \(ServerWords.full(why))")
+    }
+    static func missed(_ place: String, by count: Int) -> String { count == 1 ? String(localized: "1 post isn’t scheduled \(place)") : String(localized: "\(count) posts aren’t scheduled \(place)") }
+    static func notScheduled(_ place: String) -> String { String(localized: "Not scheduled \(place)") }
+    static func stillNotScheduled(_ place: String) -> String { String(localized: "Still not scheduled \(place)") }
+    static func tryAgain(on places: [String]) -> String { String(localized: "Try \(listed(places)) again") }
+    static func read(for places: [String]) -> String { String(localized: "Read the words for \(listed(places))") }
+    /// What was in their note and is in none of the posts.
+    static func unsaid(_ words: [String], anyScheduled: Bool) -> String {
+        let either = words.map { "“\($0)”" }.formatted(.list(type: .or).locale(When.locale))
+        return anyScheduled ? String(localized: "None of these posts mentions \(either), which was in your note. If one should, change it in your calendar.")
+            : String(localized: "None of these posts mentions \(either), which was in your note. If one should, you can change it in your calendar once it’s scheduled.")
     }
 
     static func waiting(_ trouble: Problem?) -> String {

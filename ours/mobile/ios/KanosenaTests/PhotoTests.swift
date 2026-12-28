@@ -27,6 +27,14 @@ private final class PhotoServer: Sendable {
         var slow = false
         /// What an undo says instead of doing all of it.
         var stuck = false
+        /// More of the overview, each with a comma behind it.
+        var extra = ""
+        /// The second channel is chosen and can't be used now.
+        var stopped = false
+        /// What it says to every decision about a post or a batch.
+        var no: (Int, String)?
+        /// No answer to a look either, as without a signal.
+        var deaf = false
         /// Whole batches as the server has them, instead of the ones made here.
         var ready: [String: String] = [:]
     }
@@ -50,8 +58,9 @@ private final class PhotoServer: Sendable {
                 }
                 if path.hasSuffix("/photo-posts"), request.httpMethod == "GET" {
                     if state.unknown { return say(404, #"{"message":"Cannot GET /ours/photo-posts"}"#) }
-                    return say(200, state.on ? #"{"on":true,"most":10,"noteMax":500,"about":\#(state.about),"everyDays":2,"askPeople":true,"batches":\#(state.batches),"channels":[{"id":"a","name":"Mine","identifier":"facebook","picture":null,"chosen":\#(state.usual),"why":null},{"id":"b","name":"Mine","identifier":"instagram","picture":null,"chosen":true,"why":"Connect it again."}]}"# : #"{"on":false}"#)
+                    return say(200, state.on ? #"{"on":true,"most":10,"noteMax":500,"about":\#(state.about),\#(state.extra)"everyDays":2,"askPeople":true,"batches":\#(state.batches),"channels":[{"id":"a","name":"Mine","identifier":"facebook","picture":null,"chosen":\#(state.usual),"why":null},{"id":"b","name":"Mine","identifier":"instagram","picture":null,"chosen":true,"why":"Connect it again.","missing":\#(state.stopped)}]}"# : #"{"on":false}"#)
                 }
+                if request.httpMethod == "POST", path.contains("/photo-posts/"), let (status, words) = state.no { return say(status, words) }
                 if path.hasSuffix("/undo") {
                     let id = request.url!.pathComponents.dropLast().last!
                     if state.stuck {
@@ -66,6 +75,7 @@ private final class PhotoServer: Sendable {
                     return say(201, #"{"id":"\#(id)","state":"undone","reason":null,"photos":2,"first":null,"posts":[],"gone":2}"#)
                 }
                 if request.httpMethod == "GET", path.contains("/photo-posts/") {
+                    if state.deaf { throw URLError(.notConnectedToInternet) }
                     state.looked += 1
                     let id = request.url!.lastPathComponent
                     if let ready = state.ready[id] { return say(200, ready) }
@@ -346,30 +356,277 @@ struct PhotoTests {
         try await until { desk[id]?.landed == true }
         let body = try #require(server.state.withLock { $0.sent.first?.body })
         #expect(server[\.uploads] == 0 && body.contains(#""replaces":{"batch":"old","post":"p2"}"#) && body.contains(#""note":"A new boiler""#))
-        // where and how often are the first batch's, as long as the owner says nothing else
+        // where and how often are the first batch's
         #expect(!body.contains("channels") && !body.contains("everyDays") && !body.contains("askPeople"))
         // it is shown in the first one, in place of the question
         let new = try #require(desk[id]?.press?.id), result = try #require(desk.result("old"))
         #expect(desk.led[id] == "old" && result.writing == 1 && result.needsYou.isEmpty && result.answers.map(\.id) == ["old", new])
     }
 
-    @Test func onceAnythingIsChangedAnAnswerGoesExactlyAsItWasShown() async throws {
+    // As the website does since 28/12/2026
+
+    private func result(_ answers: String...) throws -> PhotoResult {
+        PhotoResult(answers: try answers.map { try API.read(Data($0.utf8)) })
+    }
+    private func post(_ key: String, _ channels: String...) -> String { #"{"key":"\#(key)","photos":[],"channels":[\#(channels.joined(separator: ","))]}"# }
+    private func place(_ id: String, _ kind: String, _ state: String, date: String? = nil, text: String = "W", problem: String? = nil) -> String {
+        func or(_ text: String?) -> String { text.map { "\"\($0)\"" } ?? "null" }
+        return #"{"id":"\#(id)","name":"Page \#(id)","identifier":"\#(kind)","state":"\#(state)","text":"\#(text)","date":\#(or(date)),"postId":\#(date == nil ? "null" : "\"p\""),"problem":\#(or(problem))}"#
+    }
+    private func names(_ all: [any Spot]) -> Names { Names(kinds: ["x": "Facebook", "y": "Instagram"], all: all) }
+    nonisolated private static let first = #"{"id":"old","state":"done","photos":2,"again":[],"posts":[{"key":"p1","photos":[],"channels":[{"id":"a","name":"A","identifier":"x","postId":"1","date":"2027-01-02T09:00:00Z","state":"scheduled"}]},{"key":"p2","photos":[],"channels":[],"held":{"reason":"What is it?","question":true}}]}"#
+    private static let ninth = PostMedia(id: "m9", path: "https://example.test/9.jpg")
+
+    @Test func whatWasLeftOutIsNoQuestion() async throws {
+        let held = #""photos":[],"channels":[],"held":"#
+        let both = try result(
+            #"{"id":"1","state":"done","again":["2"],"posts":[{"key":"p1",\#(held){"reason":"A child can be seen.","question":false}},{"key":"p2",\#(held){"reason":"Nearly the same.","question":true,"unused":true}}]}"#,
+            #"{"id":"2","state":"done","replaces":"1","posts":[{"key":"p1",\#(held){"reason":"Press Schedule.","question":false,"unused":true}}]}"#)
+        #expect(both.unused.map(\.id) == ["1 p2"])
+        // the post of an answer waits for a yes, whatever it is called
+        #expect(both.needsYou.map(\.id) == ["1 p1", "2 p1"] && PhotoWords.title(both) == "Nothing is scheduled yet")
+
+        // and it may go without a word more
+        server.set { $0.ready["old"] = Self.first }
         let desk = await desk()
-        // the first batch went to the only channel that isn't among the usual ones
-        server.set {
-            $0.usual = false
-            $0.ready["old"] = #"{"id":"old","organizationId":"b","state":"done","photos":2,"again":[],"posts":[{"key":"p1","photos":[],"channels":[{"id":"a","name":"A","identifier":"x","postId":"1","state":"scheduled"}]},{"key":"p2","photos":[],"channels":[],"held":{"reason":"What is it?","question":true}}]}"#
-        }
-        await desk.loadSetup()
-        await desk.reload("old")
-        let id = try #require(desk.begin(again: [PostMedia(id: "m9", path: "https://example.test/9.jpg")], note: "A boiler", replaces: .init(batch: "old", post: "p2")))
-        #expect(desk[id].map(desk.channels) == ["a"])
-        desk.change(id) { $0.everyDays = 7 }
-        #expect(desk[id].map(desk.channels) == ["a"])
+        let id = try #require(desk.begin(again: [Self.ninth], replaces: .init(batch: "old", post: "p2"), question: "Nearly the same.", isOptional: true))
+        #expect(try desk.missing(#require(desk[id])) == nil)
         desk.press(id)
         try await until { desk[id]?.landed == true }
-        let body = try #require(server.state.withLock { $0.sent.first?.body })
-        #expect(body.contains(#""everyDays":7"#) && body.contains(#""channels":["a"]"#) && body.contains(#""askPeople":true"#))
+        #expect(server.state.withLock { $0.sent.first?.body.contains("note") } == false)
+    }
+
+    @Test func thePostOfAnAnswerWaitsForAYes() throws {
+        let both = try result(
+            #"{"id":"1","state":"done","again":["2"],"posts":[]}"#,
+            #"{"id":"2","state":"done","replaces":"1","posts":[{"key":"p1","photos":[],"channels":[{"id":"a","name":"A","identifier":"x","state":"waiting","text":"W"}],"held":{"reason":"Here’s your post.","question":false}}]}"#)
+        #expect(both.needsYou.count == 1 && both.planned.isEmpty)
+        #expect(PhotoWords.title(PhotoResult(answers: Array(both.answers.dropFirst()))) == "This one isn’t scheduled yet")
+        #expect(PhotoWords.create(isAnswer: true, askAll: false) == "Write my post" && !PhotoWords.afterwards(isAnswer: true, askAll: false).contains("undo"))
+    }
+
+    @Test func everyPostCanWaitForAYes() async throws {
+        server.set { $0.extra = #""askAll":false,"#; $0.next = [.neverArrives] }
+        let desk = await desk()
+        let id = try await ready(desk)
+        #expect(desk[id].map(desk.askAll) == false)
+        desk.change(id) { $0.askAll = true }
+        desk.press(id)
+        // it is part of what they said yes to
+        #expect(store.kept(id)?.press?.askAll == true)
+        try await until { desk[id]?.landed == true }
+        #expect(server.state.withLock { $0.sent.allSatisfy { $0.body.contains(#""askAll":true"#) } })
+        #expect(PhotoWords.create(isAnswer: false, askAll: true) == "Create my posts" && PhotoWords.afterwards(isAnswer: false, askAll: true) == "You’ll read every post before it is scheduled.")
+        #expect(PhotoWords.often(1, from: nil, askAll: true) == "A post a day, from your next free day, once you’ve said yes to each")
+    }
+
+    @Test func aServerThatDoesntKnowThatChoiceIsntSentIt() async throws {
+        let desk = await desk()
+        let id = try await ready(desk)
+        desk.change(id) { $0.askAll = true }
+        #expect(try desk.askAll(of: #require(desk[id])) == nil)
+        desk.press(id)
+        try await until { desk[id]?.landed == true }
+        #expect(server.state.withLock { $0.sent.first?.body.contains("askAll") } == false)
+    }
+
+    @Test func whatTheNoteSaidAndNoPostDoesIsTold() throws {
+        func batch(_ id: String, _ text: String, _ more: String = "") -> String { #"{"id":"\#(id)","state":"done",\#(more)"posts":[\#(post("p1", place("a", "x", "scheduled", text: text)))]}"# }
+        let said = #""unsaid":["3 January","2 pm","St John’s"],"again":["2"],"#
+        #expect(try result(batch("1", "At St Johns", said), batch("2", #"Until 3\nJANUARY"#)).unsaid == ["2 pm"])
+        #expect(try result(batch("1", "Hello", said)).unsaid == ["3 January", "2 pm", "St John’s"])
+        #expect(try result(batch("1", "Hello")).unsaid.isEmpty)
+        #expect(PhotoWords.unsaid(["a", "b", "c"], anyScheduled: true) == "None of these posts mentions “a”, “b” or “c”, which was in your note. If one should, change it in your calendar.")
+        #expect(PhotoWords.unsaid(["a"], anyScheduled: false) == "None of these posts mentions “a”, which was in your note. If one should, you can change it in your calendar once it’s scheduled.")
+    }
+
+    @Test func aChosenChannelThatStoppedWorkingStaysChosen() async throws {
+        server.set { $0.stopped = true }
+        let desk = await desk()
+        let id = try await ready(desk)
+        func batch() throws -> PhotoBatch { try #require(desk[id]) }
+        #expect(try desk.channels(of: batch()) == ["a", "b"] && desk.missing(batch()) == nil)
+        #expect(PhotoWords.wontGo("B", "It was disconnected") == "These posts won’t go to B. It was disconnected.")
+        // with nothing else they are asked, and none is picked for them
+        desk.change(id) { $0.channels = ["b"] }
+        #expect(try desk.missing(batch()) == .channels)
+        desk.press(id)
+        #expect(try batch().press == nil)
+        desk.change(id) { $0.channels = ["b", "a"] }
+        desk.press(id)
+        try await until { desk[id]?.landed == true }
+        #expect(server.state.withLock { $0.sent.first?.body.contains(#""channels":["a","b"]"#) } == true)
+    }
+
+    @Test func theFirstDayIsOnlySaidWhenItIsKnown() async throws {
+        let today = try #require(When().day("2026-12-28")).addingTimeInterval(12 * 60 * 60)
+        func from(_ next: String, _ edit: (inout PhotoBatch) -> Void = { _ in }) async -> Date? {
+            server.set { $0.extra = #""next":\#(next),"# }
+            let desk = await desk(at: today)
+            var batch = PhotoBatch(person: "me", business: "b")
+            edit(&batch)
+            return desk.from(batch)
+        }
+        let day = try #require(await from(#""2026-12-29""#))
+        #expect(PhotoWords.often(1, from: day, askAll: false) == "A post a day, from Tue 29 Dec")
+        #expect(PhotoWords.often(2, from: nil, askAll: false) == "A post every other day, from your next free day")
+        #expect(await from(#""2026-12-29""#) { $0.everyDays = 1 } == nil)
+        #expect(await from(#""2026-12-29""#) { $0.channels = ["a", "b"] } == nil)
+        // as it was after all
+        #expect(await from(#""2026-12-29""#) { $0.channels = ["a"]; $0.everyDays = 2 } == day)
+        // kept on the phone since then, not there, or nothing we can read
+        for next in [#""2026-12-28""#, "null", #""soon""#] { #expect(await from(next) == nil, "\(next)") }
+    }
+
+    /// Pressed, sent and never answered, and then taken back to change something.
+    private func unanswered(_ desk: PhotoDesk, _ id: UUID, _ trick: PhotoServer.Trick) async throws -> String {
+        server.set { $0.next = [trick]; $0.deaf = true }
+        desk.press(id)
+        try await until { desk.troubles[id] == .offline }
+        let name = try #require(desk[id]?.press?.id)
+        desk.takeBack(id)
+        server.set { $0.deaf = false }
+        #expect(desk[id]?.press == nil && desk[id]?.before?.press.id == name && !desk.isUnfinished)
+        return name
+    }
+
+    @Test(arguments: [PhotoServer.Trick.lostAnswer, .neverArrives])
+    fileprivate func nothingChangedIsTheSameBatch(_ trick: PhotoServer.Trick) async throws {
+        let desk = await desk()
+        let id = try await ready(desk), name = try await unanswered(desk, id, trick)
+        desk.press(id)
+        try await until { desk[id]?.landed == true }
+        #expect(server.state.withLock { Array($0.known.keys) } == [name] && desk.led[id] == name)
+        #expect(server[\.sent.count] == (trick == .lostAnswer ? 1 : 2))
+    }
+
+    @Test func somethingChangedTakesThePlaceOfTheOneThatArrived() async throws {
+        let desk = await desk()
+        let id = try await ready(desk), name = try await unanswered(desk, id, .lostAnswer)
+        desk.change(id) { $0.note = "Two days" }
+        desk.press(id)
+        try await until { desk[id]?.landed == true }
+        #expect(server[\.sent.count] == 2 && server.state.withLock { $0.sent.last?.body.contains(#""instead":"\#(name)""#) } == true)
+        let new = try #require(desk[id]?.press?.id)
+        #expect(new != name && desk.led[id] == new)
+    }
+
+    @Test func somethingChangedIsNewWhenNothingHadArrived() async throws {
+        let desk = await desk()
+        let id = try await ready(desk), name = try await unanswered(desk, id, .neverArrives)
+        try desk.remove(#require(desk[id]?.photos.first?.id), from: id)
+        desk.press(id)
+        try await until { desk[id]?.landed == true }
+        #expect(server.state.withLock { $0.sent.last?.body.contains("instead") } == false && server.state.withLock { $0.known[name] } == nil && server[\.known.count] == 1)
+    }
+
+    @Test func theFirstTryStandsWhenTheChangedOneIsRefused() async throws {
+        let desk = await desk()
+        let id = try await ready(desk), name = try await unanswered(desk, id, .lostAnswer)
+        desk.change(id) { $0.everyDays = 7 }
+        server.set { $0.refusal = (409, #"{"message":"Some posts from your first try have been changed."}"#) }
+        desk.press(id)
+        try await until { desk[id]?.refusal != nil }
+        #expect(desk[id]?.refusal == "Some posts from your first try have been changed. Your first try still stands: see “Your last photos”.")
+        // as it was before: that one is shown
+        server.set { $0.refusal = nil }
+        desk.change(id) { $0.everyDays = nil }
+        desk.press(id)
+        try await until { desk[id]?.landed == true }
+        #expect(desk.led[id] == name && server[\.sent.count] == 2)
+    }
+
+    @Test func oneThatFailedDoesntStand() async throws {
+        let desk = await desk()
+        let id = try await ready(desk), name = try await unanswered(desk, id, .lostAnswer)
+        server.set { $0.ready[name] = #"{"id":"\#(name)","state":"failed","photos":2,"posts":[]}"#; $0.refusal = (402, #"{"message":"No posts left."}"#) }
+        desk.change(id) { $0.note = "Two days" }
+        desk.press(id)
+        try await until { desk[id]?.refusal != nil }
+        #expect(desk[id]?.refusal == "No posts left.")
+    }
+
+    @Test func aQuestionIsAnsweredOnce() async throws {
+        server.set { $0.ready["old"] = Self.first }
+        let desk = await desk()
+        await desk.reload("old")
+        let id = try #require(desk.begin(again: [Self.ninth], note: "A boiler", replaces: .init(batch: "old", post: "p2"), question: "What is it?"))
+        _ = try await unanswered(desk, id, .lostAnswer)
+        desk.change(id) { $0.note = "A blue boiler" }
+        desk.press(id)
+        try await until { desk.led[id] == "old" }
+        #expect(server[\.sent.count] == 1)
+    }
+
+    @Test func postsAreInTheOrderTheyGoOutAnswersAmongThem() throws {
+        let both = try result(
+            #"{"id":"1","state":"done","again":["2"],"posts":[\#(post("a", place("a", "x", "failed"))),\#(post("b", place("a", "x", "scheduled", date: "2027-01-05T09:00:00.000Z"))),\#(post("c", place("a", "x", "sent", date: "2027-01-01T09:00:00.000Z")))]}"#,
+            #"{"id":"2","state":"done","replaces":"1","posts":[\#(post("a", place("a", "x", "scheduled", date: "2027-01-03T09:00:00.000Z")))]}"#)
+        #expect(both.planned.map(\.id) == ["1 c", "2 a", "1 b", "1 a"])
+    }
+
+    @Test func answersInTheShortListAreCountedByTheServer() async throws {
+        server.set {
+            $0.batches = #"[{"id":"one","replaces":null,"state":"done","photos":3,"posts":4,"needsYou":2}]"#
+            $0.ready["one"] = #"{"id":"one","state":"done","photos":3,"again":["two"],"posts":[]}"#
+            $0.ready["two"] = #"{"id":"two","state":"done","photos":1,"replaces":"one","posts":[]}"#
+        }
+        let desk = await desk()
+        #expect(desk.waiting == 2 && PhotoWords.last(desk.waiting) == "Your last photos: 2 need you")
+        await desk.reload("one")
+        #expect(desk.past.map { PhotoWords.outcome($0) } == ["4 posts, 2 need you"])
+        // not beside the card that says so
+        #expect(desk.news == ["one"] && desk.waiting == 0)
+    }
+
+    @Test func anAnswerThatLandedIsFoundWithItsQuestion() async throws {
+        server.set { $0.ready["old"] = Self.first }
+        let before = await desk()
+        await before.reload("old")
+        let id = try #require(before.begin(again: [Self.ninth], note: "A boiler", replaces: .init(batch: "old", post: "p2"), question: "What is it?"))
+        before.press(id)
+        try await until { before[id]?.landed == true }
+        let name = try #require(before[id]?.press?.id)
+        before.close()
+        server.set { $0.ready[name] = #"{"id":"\#(name)","state":"done","photos":1,"replaces":"old","posts":[{"key":"p1","photos":[],"channels":[],"held":{"reason":"Here’s your post.","question":false}}]}"# }
+        // the short list says nothing about it
+        let desk = await desk()
+        await desk.refresh()
+        #expect(desk.news == ["old"] && desk.result("old")?.needsYou.map(\.id) == ["\(name) p1"])
+    }
+
+    @Test func whereAPostDidntGetToAndWhy() throws {
+        let off = "It is switched off."
+        let one = post("a", place("a", "x", "scheduled", date: "2027-01-03T09:00:00.000Z"), place("b", "y", "failed", problem: "It is switched off"))
+        let two = post("b", place("a", "x", "scheduled", date: "2027-01-04T09:00:00.000Z"), place("b", "y", "failed", text: "", problem: off), place("c", "x", "failed", problem: "Too long."))
+        let result = try result(#"{"id":"1","state":"done","posts":[\#(one),\#(two)]}"#), posts = result.planned.map(\.post)
+        let names = names(posts[1].channels)
+        #expect(self.names(posts[0].channels).missed(posts[0]) == ["on Instagram. \(off)"])
+        // two on one platform go by their own names
+        #expect(names.missed(posts[1]) == ["on Instagram. \(off)", "on Page c. Too long."])
+        #expect(names.told(result).map(\.why) == ["on Instagram. \(off)"] && names.told(result).map(\.count) == [2])
+        #expect(PhotoWords.missed("on Instagram. \(off)", by: 2) == "2 posts aren’t scheduled on Instagram. \(off)")
+        // one without words can't be tried again
+        #expect(posts.map { $0.toRetry.map(\.id) } == [["b"], ["c"]] && PhotoWords.tryAgain(on: names.of(posts[1].toRetry)) == "Try Page c again")
+        #expect(posts.map(names.more) == ["Read it in full", "Read it in full"])
+        let own = try self.result(#"{"id":"1","state":"done","posts":[\#(post("a", place("a", "x", "scheduled", text: "One"), place("b", "y", "scheduled", text: "Two")))]}"#)
+        #expect(self.names([]).more(own.first.posts[0]) == "Read the words for Facebook and Instagram")
+        let many = try self.result(#"{"id":"1","state":"done","posts":[\#(post("a", place("1", "x", "sent"), place("2", "x", "sent"), place("3", "x", "sent"), place("4", "x", "sent")))]}"#).first.posts[0].channels
+        #expect(self.names(many).listed(many) == "4 channels" && self.names(many).listed(Array(many.prefix(2))) == "Page 1 and Page 2")
+        #expect(self.names([many[0]]).listed([many[0]]) == "Facebook" && names.label(many[0]) == "Page 1 on Facebook")
+    }
+
+    @Test(arguments: [400, 402, 403, 404, 409, 429, 503])
+    func theServersReasonsAreShownForOnePostToo(_ status: Int) async throws {
+        server.set { $0.ready["one"] = #"{"id":"one","state":"done","photos":1,"posts":[{"key":"p1","photos":[],"channels":[],"held":{"reason":"R"}}]}"#; $0.no = (status, #"{"message":"Why not."}"#) }
+        let desk = await desk()
+        await desk.reload("one")
+        await desk.act("one", "posts/p1/leave")
+        #expect(desk.remarks["one"] == "Why not.")
+        // switched off, it has none for the owner
+        server.set { $0.no = (404, #"{"message":"Not found"}"#) }
+        await desk.act("one", "undo")
+        #expect(desk.remarks["one"] == Problem.unavailable.words)
     }
 
     @Test(arguments: [404, 409])

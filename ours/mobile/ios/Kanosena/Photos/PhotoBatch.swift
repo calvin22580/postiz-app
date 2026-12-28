@@ -17,16 +17,23 @@ struct PhotoBatch: Codable, Identifiable, Equatable, Sendable {
     /// The owner's yes: everything that was on the screen when they pressed
     /// the button, and the name the server knows it by. Never changed after.
     struct Press: Codable, Equatable, Sendable {
-        let id: String
-        let at: Date
-        let zone: String
+        var id: String
+        var at: Date
+        var zone: String
         let about: String?
         let channels: [String]?
         let everyDays: Int?
         let askPeople: Bool?
+        var askAll: Bool?
+        /// The batch this one takes the place of.
+        var instead: String?
         /// It may have arrived: ask before sending it again.
         var tried = false
     }
+
+    /// A yes that was never answered and that the owner took back to change
+    /// something: it may have arrived all the same.
+    struct Before: Codable, Equatable, Sendable { let press: Press, body: Data }
 
     var id = UUID()
     let person: String
@@ -39,12 +46,14 @@ struct PhotoBatch: Codable, Identifiable, Equatable, Sendable {
     var channels: [String]?
     var everyDays: Int?
     var askPeople: Bool?
+    var askAll: Bool?
     var replaces: Place?
-    /// Where the batch it answers a question of went.
-    var usual: [String]?
     /// What the owner was asked, when this is for a post that was held back.
     var question: String?
+    /// It was only left out, so it can go without a word more.
+    var isOptional: Bool?
     var press: Press?
+    var before: Before?
     /// Why the server said no to it, until it is pressed again.
     var refusal: String?
     /// The server has it. What is left here is only for trying again.
@@ -53,8 +62,6 @@ struct PhotoBatch: Codable, Identifiable, Equatable, Sendable {
     /// Made in the share sheet, which may still be copying them.
     var isShared: Bool?
 
-    /// The owner chose something else than the usual, or than the first batch's.
-    var isChanged: Bool { channels != nil || everyDays != nil || askPeople != nil }
     var isTyped: Bool { !note.isBlank || about?.isBlank == false }
     var isReady: Bool { !photos.isEmpty && photos.allSatisfy { $0.file != nil || $0.uploaded != nil } }
     var readied: Int { photos.count { $0.file != nil || $0.uploaded != nil } }
@@ -81,6 +88,7 @@ struct PhotoStore: Sendable {
         try FileManager.default.moveItem(at: source, to: file(name, of: id))
     }
 
+    var isFull: Bool { (try? URL.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity).map { $0 < 20_000_000 } ?? false }
     func drop(_ name: String, of id: UUID) { try? FileManager.default.removeItem(at: file(name, of: id)) }
     func has(_ id: UUID) -> Bool { FileManager.default.fileExists(atPath: file("batch.json", of: id).path(percentEncoded: false)) }
     func remove(_ id: UUID) { try? FileManager.default.removeItem(at: folder(id)) }

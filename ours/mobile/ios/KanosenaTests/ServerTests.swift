@@ -27,6 +27,21 @@ func api(_ server: PretendServer, token: String? = "t", business: String? = "b")
 }
 
 struct ServerTests {
+    @Test func aPostThatWasSavedAlreadyCanWaitForTheOwner() async throws {
+        func signOff(_ on: Bool = true, waits: Bool = true, mine: Bool = true) async throws -> SignOff {
+            let server = PretendServer(200, #"{"organizationId":"b","on":\#(on),"owner":false,"waits":\#(waits),"included":false,"people":[],"marks":[{"postId":"1","status":"WAITING","batch":"b","mine":\#(mine)},{"postId":"2","status":"CHANGES","batch":"c","mine":true}]}"#)
+            let answer = try await api(server).signOff()
+            #expect(server.asked.withLock { $0.first?.url?.path() } == "/api/ours/sign-off")
+            return answer
+        }
+        let waiting = try await signOff()
+        #expect(waiting.holds(nil) && waiting.holds("1") && !waiting.holds("2") && !waiting.holds("3"))
+        // someone else's, one nobody waits for, or switched off
+        let others = try await signOff(mine: false), nobodys = try await signOff(waits: false), off = try await signOff(false)
+        #expect(!others.holds(nil) && !nobodys.holds(nil) && !off.holds("1"))
+        #expect(try await !api(PretendServer(404)).signOff().on)
+    }
+
     @Test func sendsHeadersAndNoCookies() async throws {
         let server = PretendServer(200, "[]")
         let _: [Business] = try await api(server).get("posts/list", ["page": "0", "state": "all"])

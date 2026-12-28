@@ -21,6 +21,9 @@ struct ServerWords: Decodable, Hashable, Sendable {
         let rest = text.replacingOccurrences(of: planPage, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
         return rest.isEmpty ? String(localized: "This isn’t included in your plan just now.") : rest
     }
+
+    /// The server's reasons don't all end in a full stop.
+    static func full(_ text: String) -> String { text.isEmpty || ".!?".contains(text.last!) ? text : text + "." }
 }
 
 extension KeyedDecodingContainer {
