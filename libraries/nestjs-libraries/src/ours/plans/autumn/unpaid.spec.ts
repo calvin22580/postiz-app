@@ -487,6 +487,36 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(autumn.invoices[0].status).toBe('void');
   });
 
+  it('never ends the plan from another read while it is still finding out whether they paid', async () => {
+    const { did, told, autumn, customers, subscription } = setup();
+    const real = globalThis.fetch;
+    let step = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, options: never) => {
+      if (String(url).endsWith('invoices.void') && !step) {
+        step = 1;
+        await customers.sync(org);
+        step = 2;
+        return new Response('{}', { status: 503 });
+      }
+      // nor can Autumn say what became of it
+      if (String(url).endsWith('customers.get') && step === 2) {
+        step = 3;
+        throw new Error('down');
+      }
+      return real(url, options);
+    }));
+    await subscription.cancel(org, true, true);
+    expect(step).toBe(3);
+    // support has it, and the owner was told once, about the refund
+    expect(did).toContain('note refund-asked in_1');
+    expect(did).not.toContain('end');
+    expect(told).toHaveLength(1);
+    vi.setSystemTime(now + 60_000);
+    await customers.sync(org);
+    expect(autumn.invoices[0].status).toBe('void');
+    expect(did).not.toContain('end');
+  });
+
   it('does the same for a plan cancelled on Stripe’s page, once', async () => {
     const { did, told, held, customers } = setup({ plan: { canceled_at: now } });
     await customers.sync(org);

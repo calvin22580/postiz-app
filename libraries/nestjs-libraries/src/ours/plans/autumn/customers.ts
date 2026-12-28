@@ -146,6 +146,9 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private readonly logger = new Logger('AutumnCustomers');
   private timer?: NodeJS.Timeout;
   private running?: Promise<void>;
+  // OURS (2026-12-28): whose unpaid plan is being cancelled right now (endUnpaid), so
+  // another read waits until it's known whether that payment was void or paid
+  private readonly cancelling = new Set<string>();
 
   constructor(
     private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices, private plans: PlanService
@@ -377,11 +380,11 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     // Not when a refund or dispute stopped the renewal (reversals.ts): support has that one
     if (plan.status === 'past_due' && row && samePlan(plan, row) && (plan.ending || row.refundAskedAt)) {
       const customer = await autumn.billingCustomer(organizationId);
-      if (row.refundAskedAt) {
+      if (row.refundAskedAt && !this.cancelling.has(organizationId)) {
         // one paid at that very moment goes back too
         const paid = (await this.voidUnpaid(organizationId, customer, plan)).filter((i) => i.status === 'paid');
         await this.askBack(organizationId, row.refundAskedAt, paid);
-      } else if (unpaidStart(plan, row, customer.invoices) && !(await this.repository.reversalHold(organizationId, row.planStartedAt, true))) {
+      } else if (!row.refundAskedAt && unpaidStart(plan, row, customer.invoices) && !(await this.repository.reversalHold(organizationId, row.planStartedAt, true))) {
         // ended, now or by another read a moment ago: they are told that instead
         if ((await this.endUnpaid(organizationId, plan, readAt, row, customer)) || (await this.repository.find(organizationId))?.refundAskedAt) unseen = null;
       }
@@ -442,10 +445,16 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       }
       return false;
     }
-    const left = await this.voidUnpaid(organizationId, customer, plan);
-    if (left.length || !invoices.length) {
-      await this.repository.paidAfterAll(organizationId, askedAt);
-      await this.askBack(organizationId, askedAt, left.length ? left : [undefined]);
+    this.cancelling.add(organizationId);
+    let left: Invoice[];
+    try {
+      left = await this.voidUnpaid(organizationId, customer, plan);
+      if (left.length || !invoices.length) {
+        await this.repository.paidAfterAll(organizationId, askedAt);
+        await this.askBack(organizationId, askedAt, left.length ? left : [undefined]);
+      }
+    } finally {
+      this.cancelling.delete(organizationId);
     }
     // a failure waits for the next read (keep)
     if (!plan.ending) await autumn.stop(organizationId, plan).catch(() => undefined);
@@ -464,8 +473,12 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // is left for a person, and tried again at the next read (keep). Never throws.
   // Returns the plan once it has ended, and when that was read, or null.
   private async endVoided(organizationId: string, row: { refundAskedAt: Date | null } & NonNullable<Parameters<typeof withTrialEnd>[1]>) {
+    // another request is still finding out whether the payment went through
+    if (this.cancelling.has(organizationId)) return null;
     try {
-      const askedAt = row.refundAskedAt!;
+      const saved = await this.repository.find(organizationId);
+      if (!saved?.refundAskedAt || owesRefund(saved)) return null;
+      const askedAt = saved.refundAskedAt;
       const read = async () => {
         const readAt = new Date();
         const customer = await autumn.billingCustomer(organizationId);
