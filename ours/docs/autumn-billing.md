@@ -432,7 +432,8 @@ carries on (`not-cancelled`). If it is still open:
    invoice in it, look at the customer's newest one). It should be void. If it is still open, void
    it. If it is paid, refund it in full first, as above.
 2. Ends the plan there: **Immediately**, **No refund**. Until then the customer can't choose a plan again.
-3. Closes the `cancelled-unpaid` entry, and the `refund-asked` one if there is one.
+3. Closes the `cancelled-unpaid` entry, and the `refund-asked` and `refund` ones if there
+   are any. Left open, a `refund` one would stop them changing a plan they buy later.
 
 A later month that is declined is different. Cancelling then stops the renewal, and
 Stripe may still take that month, as the terms, the screen and the email say.
