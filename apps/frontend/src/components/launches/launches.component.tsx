@@ -48,6 +48,7 @@ import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers'; // OURS (2026-12-21): Sandbox label under the channel name
 import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R08-003)
+import { NextPostNote } from '@gitroom/frontend/ours/calendar/next.post.note'; // OURS (2026-12-28): when the next post is due, over an empty day or week
 import { useCalendarChannels } from '@gitroom/frontend/ours/calendar/calendar.channels'; // OURS (2026-12-21): channel list read again after a channel is added
 
 export const SVGLine = () => {
@@ -845,6 +846,7 @@ export const LaunchesComponent = () => {
           </div>
           <ReviewAskBanner />
           <Filters />
+          <NextPostNote /> {/* OURS (2026-12-28): when the next post is due, over an empty day or week */}
           <div className="flex-1 flex">
             <Calendar />
           </div>
