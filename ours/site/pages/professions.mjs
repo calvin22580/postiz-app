@@ -1227,8 +1227,9 @@ export const professions = [
       },
       {
         h: 'In Scotland, you must join the PVG scheme',
-        p: 'Tutoring children there, online or in person, without being in the Protecting Vulnerable Groups (PVG) scheme has been an offence since 1 July 2025.',
+        p: 'If you’re based in Scotland and teach children, online or in person, you must be in the Protecting Vulnerable Groups (PVG) scheme, wherever the children live. Working without it has been an offence since 1 July 2025.',
         src: ['Regulated roles and PVG (Disclosure Scotland)', 'https://www.disclosure.gov.scot/news/2025/02/regulated-roles-and-pvg'],
+        src2: ['PVG outside Scotland (mygov.scot)', 'https://www.mygov.scot/pvg-outside-scotland'],
       },
       {
         h: 'You need evidence for what a review claims',
@@ -1900,7 +1901,7 @@ export const professions = [
       ],
     },
     faq: [
-      ['Can a pharmacy advertise flu jabs?', 'You can tell people about the service, who can have it and how to book. Don’t name a vaccine brand. For NHS jabs, the official campaign posters are the safest thing to share.'],
+      ['Can a pharmacy advertise flu jabs?', 'For NHS jabs, share the official campaign posters. For a private service, talk about the consultation and how to book, and don’t name a vaccine. The guidance we found doesn’t say whether you can advertise a private flu jab, so ask the medicines regulator, the MHRA, before you post about one.'],
       ['Can we post about medicines you can buy without a prescription?', 'Yes, but don’t say your pharmacist recommends it. That isn’t allowed. Give its name, what it’s for and its active ingredient, and add “Always read the label”.'],
       ['Who should run the page?', 'Anyone who’s good at it, but have a pharmacist read each health post before it goes out.'],
     ],
@@ -2184,8 +2185,9 @@ export const professions = [
       },
       {
         h: 'Never write “no DSS” or “no children”',
-        p: 'In England, Wales and Scotland you can’t turn people away, or put them off, because they get benefits or have children. There are a few narrow exceptions, such as overcrowding. You can still check that they can afford the rent. In Wales and Scotland it’s a criminal offence.',
-        src: rentersGuide,
+        p: 'In England, Wales and Scotland you can’t turn people away, or put them off, because they get benefits or have children. The exceptions are narrow. In England, you can turn down a family if the home is too small for them, but that’s never a reason to refuse someone because they get benefits. You can still check that they can afford the rent. In Wales and Scotland it’s a criminal offence.',
+        src: ['Tenants who get benefits (GOV.UK)', 'https://www.gov.uk/rental-discrimination-landlords/if-someone-who-gets-benefits-wants-to-rent-your-property'],
+        src2: ['Tenants with children (GOV.UK)', 'https://www.gov.uk/guidance/renting-out-your-property-guidance-for-landlords-and-letting-agents/if-someone-who-has-children-wants-to-rent-your-property'],
       },
       {
         h: 'Show your fees with VAT in them',
@@ -3516,7 +3518,7 @@ export const professionResearch = {
       ['How often', 'Twice a week, plus any change to your hours.'],
     ],
     dates: [
-      ['Holiday jabs', 'January', 'Early January', 'How long before a trip to come in'],
+      ['Travel health', 'January', 'Early January', 'How long before a trip to come in'],
       ['Hay fever', 'April to June', 'Mid March', 'Start before the sneezing does'],
       ['Bank holidays', 'March and May', 'Two weeks before each', 'The last day to order'],
       ['Flu vaccines', 'September and October', 'Late August', 'Who can have one, and how to book'],
@@ -3525,7 +3527,7 @@ export const professionResearch = {
     drafts: [
       ['We can treat that', 'If you’re [age or group] and have [condition], come and see the pharmacist. You don’t need [thing people assume]. If it’s [warning sign], call [number] instead.', 'The counter', 'When it’s in season', 'Check who the service covers.'],
       ['Order by', 'We’re closed on [date]. To have your prescription in time, order by [date]. If you’ve run out, [what to do].', 'A calendar', 'Before each bank holiday', 'Check with the surgery.'],
-      ['Flu clinic', 'You can have a free flu vaccine if you’re [group] or [group]. Not on the list? Ask us about our private service. We’re doing them on [days]. [How to book].', 'The consulting room', 'Late September', 'Use this year’s list and start dates, and no brand names.'],
+      ['Flu clinic', 'You can have a free flu vaccine if you’re [group] or [group]. Not on the list? Ask the pharmacist. We’re running NHS clinics on [days]. [How to book].', 'The consulting room', 'Late September', 'Use this year’s list and start dates, and no brand names.'],
       ['The quiet room', 'We have a private room for [reasons]. Ask anyone in [uniform]. You don’t have to say why.', 'The room, door open', 'Any week', 'Nobody in the picture.'],
       ['Going away?', 'If you’re off to [region], come in at least [length of time] before. Bring [information]. A consultation costs [price or nothing].', 'A passport and a map', 'January', 'Don’t name a vaccine or a tablet.'],
       ['Ask us first', 'Taking [everyday remedy] and something from the doctor? Check with us before you mix them. It takes [time], and you can ring [number].', 'A phone on the counter', 'Winter', 'Have a pharmacist read it.'],
@@ -3616,7 +3618,7 @@ export const professionResearch = {
   'letting-agents': {
     lead: 'Be the agent who explains the deadlines. Most private landlords in England have one coming, and you can answer the same question for all of them at once.',
     facts: [
-      ['Half do it themselves', 'The government asked over 11,000 landlords in England in April 2026. Of those who deal with tenants’ deposits themselves, 51% used no agent. 44% used one to find tenants and 18% to manage the property.', landlordSurvey],
+      ['Half of those who handle deposits use no agent', 'The government asked over 11,000 landlords in England in April 2026. Of those who deal with tenants’ deposits themselves, 51% used no agent. 44% used one to find tenants and 18% to manage the property.', landlordSurvey],
       ['They know it’s changing', 'In the same survey, 85% knew the rules on ending a tenancy were changing. Of those, 63% said they understood the changes.', landlordSurvey],
       ['Finding a home is hard', 'In a March 2024 survey of over 2,000 tenants in England, 51% said it had been difficult to find somewhere suitable.', ['Voice of the Tenant, wave 4 (TDS Charitable Foundation)', 'https://www.tdsfoundation.org.uk/post/latest-voice-of-the-tenant-survey-reveals-changing-rental-experiences']],
     ],
@@ -3846,7 +3848,7 @@ export const professionResearch = {
       ['Online leads, shops aren’t far behind', 'In an August 2026 survey of 1,000 UK adults who’d bought a new bed or mattress in the past year, 55% bought online and 41% in a shop.', bedBuying],
       ['They won’t remember the brand', 'In the same survey, 40% couldn’t name the brand they’d bought. Talk about how it feels and how big it is before you mention the maker.', bedBuying],
       ['Some look on social media first', 'In the 2025 survey, also of 1,000 buyers, 20% had used social media to research a bed or mattress. Among people aged 25 to 34 it was 38%.', ['Bed-buying survey 2025 (National Bed Federation, in Interior Daily)', 'https://www.interiordaily.com/article/9753716/national-bed-federation-reveals-how-beds-budgets-and-behaviour-are-shifting-in-2025/']],
-      ['Sales are a winter habit', '“Mattress sale” is searched about twice as often as usual in December, and nearly as much in January. For “bed shop near me”, the best months are January and October.', ownSearches, 'December'],
+      ['Sales are a winter habit', '“Mattress sale” is searched about twice as often as usual in December, and nearly as much in January. For “bed shop near me”, October is highest, with January, August and September close behind.', ownSearches, 'December'],
     ],
     plan: [
       ['Where', 'Facebook for deliveries, sales and last ones left. Instagram for rooms and close-ups of fabric.'],

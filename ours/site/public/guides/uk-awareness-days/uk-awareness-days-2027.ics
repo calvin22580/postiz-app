@@ -475,6 +475,16 @@ DESCRIPTION:Not a bookshop? Tag the one near you and say what you bought th
 TRANSP:TRANSPARENT
 END:VEVENT
 BEGIN:VEVENT
+UID:awareness-20270614-learning-disability-week@kanosena.com
+DTSTAMP:20261227T000000Z
+DTSTART;VALUE=DATE:20270614
+DTEND;VALUE=DATE:20270621
+SUMMARY:Learning Disability Week
+DESCRIPTION:Make one thing easier to read\, such as your menu or prices\, a
+ nd ask people with a learning disability what would help.
+TRANSP:TRANSPARENT
+END:VEVENT
+BEGIN:VEVENT
 UID:awareness-20270614-world-blood-donor-day@kanosena.com
 DTSTAMP:20261227T000000Z
 DTSTART;VALUE=DATE:20270614
