@@ -194,12 +194,24 @@ for (const [device, viewport] of [
     await isDone(page, 4);
     await shoot(page, '8-published');
 
-    // "What nearly stopped you?" three days in, once
+    // "What nearly stopped you?" three days in, once, and only while a post is scheduled
     await startTrial(orgId, 4);
     await query(`update ours_first_week set "startedAt" = $2 where "organizationId" = $1`, [orgId, new Date(Date.now() - 4 * DAY)]);
     await page.goto('/launches');
+    await expect(page.getByTestId('first-week-prompt')).toBeVisible();
     const question = page.getByTestId('first-week-question');
+    await expect(question).toHaveCount(0);
+    await query(
+      `update "Post" set state = 'QUEUE', "publishDate" = (now() at time zone 'utc') + interval '2 days' where "organizationId" = $1`, [orgId]
+    );
+    await page.reload();
     await expect(question).toContainText('What nearly stopped you?');
+    // a phone starts with one line
+    if (device === 'phone') {
+      await expect(question.getByRole('button', { name: 'Knowing what to post' })).toBeHidden();
+      await shoot(page, '9-question-line');
+      await question.getByRole('button', { name: 'Answer' }).click();
+    }
     await question.getByRole('button', { name: 'Knowing what to post' }).click();
     await question.getByLabel(/Anything to add/).fill('More ideas please');
     await shoot(page, '9-question');

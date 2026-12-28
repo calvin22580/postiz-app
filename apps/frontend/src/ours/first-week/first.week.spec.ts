@@ -140,6 +140,23 @@ describe('on every other screen', () => {
       cleanup();
     }
   });
+  it('is one line on a phone until they open it', async () => {
+    const question = { key: 'start', title: 'What nearly stopped you?', choices: [{ key: 'ideas', label: 'Ideas' }], noteLength: 500 };
+    request.mockImplementation(async () => Response.json(overview({ question })));
+    show();
+    const open = await screen.findByRole('button', { name: 'Answer' });
+    const choices = screen.getByRole('group', { name: 'What nearly stopped you?' });
+    // only on a phone: a wider screen has the answers from the start
+    expect([...open.classList]).toEqual(expect.arrayContaining(['hidden', 'mobile:block']));
+    expect(choices.classList).toContain('mobile:hidden');
+    expect(screen.getByRole('button', { name: 'Skip' })).toBeTruthy();
+    fireEvent.click(open);
+    expect(choices.classList).not.toContain('mobile:hidden');
+    expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
+    expect(document.activeElement?.id).toBe('first-week-question');
+    // opening it answers nothing
+    expect(request.mock.calls.filter(([, init]) => init)).toEqual([]);
+  });
   it('does not ask over the plan screen', async () => {
     state.path = '/plan';
     const question = { key: 'stay', title: 'Why did you stay?', choices: [], noteLength: 500 };

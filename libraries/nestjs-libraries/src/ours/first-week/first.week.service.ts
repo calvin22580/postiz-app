@@ -125,7 +125,7 @@ export class FirstWeekService {
       row: { ...row, ...seen } as OursFirstWeek, over, unpaid: plan.status === 'past_due', channels, post,
       // the plan's currency while its free trial runs and will charge at the end, for the welcome email
       trial: plan.status === 'trialing' ? { currency: plan.currency, planId: plan.planId } : null,
-      days, next: nextStep(!!seen.channelAt, ready.size > 0, post),
+      days, next: nextStep(!!seen.channelAt, ready.size > 0, post), scheduled: posts.some((p) => p.state === 'QUEUE'),
     };
   }
 
@@ -155,7 +155,7 @@ export class FirstWeekService {
         ask: this.asksAboutReminders(row, now),
         wording: REMINDER_WORDING,
       },
-      question: await this.question(row, now),
+      question: await this.question(row, week.scheduled, now),
     };
   }
 
@@ -253,9 +253,10 @@ export class FirstWeekService {
 
   // The question to ask now, if any: one on day 3, one when they have paid
   // or cancelled. Each is asked for a while, not for ever. Without a free
-  // trial there was no staying to decide.
-  private async question(row: OursFirstWeek, now: Date) {
-    if (!questionsOn() || !row.startedAt) return null;
+  // trial there was no staying to decide. While nothing is scheduled it waits:
+  // the next post matters more, unless they are leaving.
+  private async question(row: OursFirstWeek, scheduled: boolean, now: Date) {
+    if (!questionsOn() || !row.startedAt || (!scheduled && !row.leftAt)) return null;
     const ended = row.leftAt ?? row.paidAt;
     const key = row.leftAt ? 'leave' as const : ended ? 'stay' as const : 'start' as const;
     const asks = ended ? +now < +ended + 30 * DAY && !!(row.leftAt || row.trialEndsAt) : +now >= +row.startedAt + 3 * DAY;

@@ -231,6 +231,7 @@ describe('the two questions', () => {
   };
   const started = (days: number, over = {}) => ({
     row: weekRow({ startedAt: at(-days), trialEndsAt: at(14 - days), ...over }), plan: trial({ trialEndsAt: at(14 - days), periodEnd: at(14 - days) }),
+    posts: [post()],
   });
   it('asks the first on day three', async () => {
     expect(await question(started(2))).toBeUndefined();
@@ -242,10 +243,19 @@ describe('the two questions', () => {
     expect(await question({ ...started(5), plan: trial({ status: 'canceling' }) })).toBe('Why did you decide not to stay?');
     expect(await question({ ...started(50, { paidAt: at(-31) }), plan: trial({ status: 'active' }) })).toBeUndefined();
     // nothing to stay after when there was no trial
-    expect(await question({ row: weekRow({ startedAt: at(-1), paidAt: at(-1) }), plan: trial({ status: 'active', trialEndsAt: null }) })).toBeUndefined();
+    expect(await question({ row: weekRow({ startedAt: at(-1), paidAt: at(-1) }), plan: trial({ status: 'active', trialEndsAt: null }), posts: [post()] })).toBeUndefined();
     // but leaving still says something
     expect(await question({ row: weekRow({ startedAt: at(-1), paidAt: at(-1) }), plan: trial({ status: 'canceling', trialEndsAt: null }) }))
       .toBe('Why did you decide not to stay?');
+  });
+  it('waits while nothing is scheduled, unless they are leaving', async () => {
+    const paid = { ...started(15, { paidAt: at(-1) }), plan: trial({ status: 'active' }) };
+    for (const posts of [[], [post({ state: 'ERROR' })], [post({ state: 'PUBLISHED', publishedAt: at(-1) })]]) {
+      expect(await question({ ...started(4), posts })).toBeUndefined();
+      expect(await question({ ...paid, posts })).toBeUndefined();
+      expect(await question({ ...started(5), plan: trial({ status: 'canceling' }), posts })).toBe('Why did you decide not to stay?');
+    }
+    expect(await question({ ...paid, posts: [post({ state: 'PUBLISHED', publishedAt: at(-1) }), post()] })).toBe('Why did you stay?');
   });
   it('is quiet when switched off, and takes only its own answers', async () => {
     const { service, repository } = setup(started(4));
