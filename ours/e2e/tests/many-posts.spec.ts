@@ -296,5 +296,5 @@ test('switched off, nothing of it shows', async ({ page }) => {
   await page.goto('/many-posts');
   await expect(page.getByText('This isn’t switched on yet.')).toBeVisible();
   const res = await page.request.post(`${BACKEND}/ours/many-posts/undo`, { headers: { auth }, data: { posts: ['x'] } });
-  expect(res.ok()).toBeFalsy();
+  expect(res.status()).toBe(404);
 });

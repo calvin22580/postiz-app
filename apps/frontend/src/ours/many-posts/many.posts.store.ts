@@ -59,6 +59,8 @@ export interface Sent {
   // the channels it was to go to
   to: string[];
   text: string;
+  // the media library's ids
+  pictures: string[];
   date: string;
   as: Kind;
 }
@@ -148,8 +150,13 @@ export const changeRow = (key: string, to: Partial<Row> | ((row: Row) => Partial
     rows: s.rows.map((r) => (r.key === key ? { ...r, ...(typeof to === 'function' ? to(r) : to) } : r)),
   }));
 
-export const changePicture = (row: string, key: string, to: Partial<Picture>) =>
-  changeRow(row, (r) => ({ pictures: r.pictures.map((p) => (p.key === key ? { ...p, ...to } : p)) }));
+// wherever it is by now: its post can be joined to another while it is sent
+export const changePicture = (key: string, to: Partial<Picture>) =>
+  setManyPosts((s) => ({
+    rows: s.rows.map((r) =>
+      r.pictures.some((p) => p.key === key) ? { ...r, pictures: r.pictures.map((p) => (p.key === key ? { ...p, ...to } : p)) } : r
+    ),
+  }));
 
 export const newKey = () => crypto.randomUUID();
 export const newPicture = (name: string, state: Picture['state'] = 'wanted'): Picture => ({ key: newKey(), name, media: null, state });

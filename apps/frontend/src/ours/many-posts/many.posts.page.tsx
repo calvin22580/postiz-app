@@ -40,7 +40,7 @@ import {
   usePictures,
   useSaving,
 } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
-import { channelName, look, placesFor, placesOf, repeatsOf, saysDay, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
+import { channelName, look, photosFor, placesFor, placesOf, repeatsOf, saysDay, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
 import {
   changeRow,
   Goes,
@@ -217,7 +217,7 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
     setManyPosts({ step: 'look', rows: [...out, ...next], unused, sheets, said, left: posts.length - next.length, stopped: '', ofPost });
     for (const row of next) {
       for (const picture of row.pictures) {
-        if (/^https?:\/\//i.test(picture.name)) void put(row.key, picture.key, collect(picture.name));
+        if (/^https?:\/\//i.test(picture.name)) void put(picture.key, collect(picture.name));
       }
     }
   };
@@ -368,9 +368,6 @@ const Choices: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) =
   );
 };
 
-const nameOf = (file: string) => file.split(/[\\/]/).pop()!.trim().toLowerCase();
-const stemOf = (file: string) => nameOf(file).replace(/\.[a-z0-9]{2,5}$/, '');
-
 const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
   const { rows: all, every, choices, unused, sheets, said, left } = useManyPostsStore();
   // those already saved stay out of the way, for "Undo all"
@@ -409,19 +406,13 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
   const wanted = rows.flatMap((r) => r.pictures.filter((p) => p.state === 'wanted'));
 
   const addPhotos = (files: File[]) => {
-    const unmatched: string[] = [];
-    for (const file of files) {
-      const places = rows.flatMap((r) =>
-        r.pictures.filter((p) => (p.state === 'wanted' || p.state === 'lost') && [nameOf(p.name), stemOf(p.name)].some((n) => n === nameOf(file.name) || n === stemOf(file.name))).map((p) => ({ row: r.key, key: p.key }))
-      );
-      if (!places.length) {
-        unmatched.push(file.name);
-        continue;
-      }
+    const places = photosFor(files.map((f) => f.name), rows.flatMap((r) => r.pictures.filter((p) => p.state === 'wanted' || p.state === 'lost')));
+    files.forEach((file, i) => {
+      if (!places[i].length) return;
       const sent = send(file);
-      places.forEach((p) => void put(p.row, p.key, sent));
-    }
-    setStrays(unmatched);
+      places[i].forEach((p) => void put(p.key, sent));
+    });
+    setStrays(files.filter((_, i) => !places[i].length).map((f) => f.name));
   };
   const go = (kind: Kind) => {
     void start(kind, ready.map((l): Goes => ({ key: l.row.key, date: l.date!, channels: l.channels })));

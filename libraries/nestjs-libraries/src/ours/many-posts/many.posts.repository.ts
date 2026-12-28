@@ -5,8 +5,8 @@ import { Injectable } from '@nestjs/common';
 import { State } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
-// more than anyone looks back over
-const MOST_COMPARED = 1000;
+// on the channels asked about: more than anyone plans or looks back over
+const MOST_COMPARED = 5000;
 
 @Injectable()
 export class ManyPostsRepository {
@@ -23,12 +23,13 @@ export class ManyPostsRepository {
   }
 
   // the posts whose words a new one may repeat
-  wordsSince(organizationId: string, publishedSince: Date, now: Date) {
+  wordsSince(organizationId: string, channels: string[], publishedSince: Date, now: Date) {
     return this._post.model.post.findMany({
       where: {
         organizationId,
         deletedAt: null,
         parentPostId: null,
+        integrationId: { in: channels },
         OR: [
           { state: State.QUEUE },
           // one whose day has passed never went out
@@ -54,7 +55,7 @@ export class ManyPostsRepository {
     return this._post.model.post.findMany({
       where: { organizationId, integrationId, publishDate, deletedAt: null, parentPostId: null, createdAt: { gte: createdSince } },
       orderBy: { createdAt: 'desc' },
-      select: { id: true, content: true },
+      select: { id: true, content: true, image: true },
     });
   }
 

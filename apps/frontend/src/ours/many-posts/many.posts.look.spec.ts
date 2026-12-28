@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ManyPostsChannel } from './many.posts.hooks';
-import { look, placesFor, placesOf, repeatsOf, when } from './many.posts.look';
-import { newPicture, Row, rowOf } from './many.posts.store';
+import { look, photosFor, placesFor, placesOf, repeatsOf, when } from './many.posts.look';
+import { changePicture, newPicture, Row, rowOf, setManyPosts, useManyPostsStore } from './many.posts.store';
 
 vi.mock('@gitroom/frontend/components/layout/set.timezone', async () => {
   const dayjs = (await import('dayjs')).default;
@@ -100,7 +100,7 @@ describe('what needs the owner', () => {
     });
   });
   it('leaves out what was taken from the list, and what the calendar has', () => {
-    const sent = { to: ['fb', 'ig'], text: 'Hello', date: soon, as: 'schedule' as const };
+    const sent = { to: ['fb', 'ig'], text: 'Hello', pictures: [], date: soon, as: 'schedule' as const };
     const partly = row('Hello', { sent, went: [{ ...sent, saved: ['fb'], posts: ['p'], lost: 0 }] });
     expect(placesFor(partly, ['fb'], channels)).toEqual(['ig']);
     expect(placesFor({ ...partly, dropped: true }, ['fb'], channels)).toEqual([]);
@@ -117,5 +117,27 @@ describe('what needs the owner', () => {
   });
   it('reads times in the owner’s time zone', () => {
     expect(when('2026-07-01T09:00:00')).toContain('10:00');
+  });
+});
+
+describe('photos from the owner’s device', () => {
+  const matched = (files: string[], names: string[]) => photosFor(files, names.map((n) => newPicture(n))).map((found) => found.map((p) => p.name));
+  it('go to the picture with their name, before one that is only like it', () => {
+    expect(matched(['van.png', 'van.jpg'], ['van.jpg', 'van.png', 'photos/Van.JPG'])).toEqual([['van.png'], ['van.jpg', 'photos/Van.JPG']]);
+    expect(matched(['van.jpg'], ['van.jpg', 'van.png'])).toEqual([['van.jpg']]);
+  });
+  it('go to the one name like theirs, and nowhere when it could be another', () => {
+    expect(matched(['van.heic', 'shop.jpg'], ['van.jpg', 'shop'])).toEqual([['van.jpg'], ['shop']]);
+    expect(matched(['van.heic'], ['van.jpg', 'van.png'])).toEqual([[]]);
+    expect(matched(['van.jpg', 'van.png'], ['van'])).toEqual([[], []]);
+    expect(matched(['other.jpg'], ['van.jpg'])).toEqual([[]]);
+  });
+  it('arrive though their post was joined to another meanwhile', () => {
+    const picture = newPicture('van.jpg', 'sending');
+    setManyPosts({ rows: [row('A', { pictures: [picture] }), row('B')] });
+    const [a, b] = useManyPostsStore.getState().rows;
+    setManyPosts({ rows: [{ ...b, pictures: a.pictures }] });
+    changePicture(picture.key, { state: 'ready', media: { id: 'm', path: '/van.jpg' } });
+    expect(useManyPostsStore.getState().rows.map((r) => r.pictures[0].state)).toEqual(['ready']);
   });
 });

@@ -5,13 +5,34 @@ import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { MAX_POST_CHARACTERS } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import type { Checked, ManyPostsChannel } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
-import { Row, savedOn } from '@gitroom/frontend/ours/many-posts/many.posts.store';
+import { Picture, Row, savedOn } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 
 const localOf = (date: string) => newDayjs(date.endsWith('Z') ? date : `${date}Z`);
 export const when = (date: string) => {
   const local = localOf(date);
   // a post a week runs into the year after next
   return local.format(local.diff(newDayjs(), 'day') > 300 ? 'ddd D MMM YYYY, HH:mm' : 'ddd D MMM, HH:mm');
+};
+
+const nameOf = (file: string) => file.split(/[\\/]/).pop()!.trim().toLowerCase();
+const stemOf = (file: string) => nameOf(file).replace(/\.[a-z0-9]{2,5}$/, '');
+
+// The pictures of the list each photo is for: those with its name, or else the
+// one name like it, such as "van.jpg" for van.heic. Two that could be the same
+// one are left for the owner.
+export const photosFor = (files: string[], pictures: Picture[]) => {
+  const exact = files.map((f) => pictures.filter((p) => nameOf(p.name) === nameOf(f)));
+  const open = pictures.filter((p) => !exact.some((found) => found.includes(p)));
+  const like = files.map((f, i) =>
+    exact[i].length ? [] : open.filter((p) => stemOf(p.name) === stemOf(f) || nameOf(p.name) === stemOf(f) || stemOf(p.name) === nameOf(f))
+  );
+  return files.map((f, i) => {
+    if (exact[i].length) return exact[i];
+    const isClear =
+      new Set(like[i].map((p) => nameOf(p.name))).size === 1 &&
+      !files.some((other, at) => nameOf(other) !== nameOf(f) && like[at].some((p) => like[i].includes(p)));
+    return isClear ? like[i] : [];
+  });
 };
 
 export const channelName = (c: ManyPostsChannel) => `${c.name}${c.suffix ? ` (${c.suffix})` : ''}`;

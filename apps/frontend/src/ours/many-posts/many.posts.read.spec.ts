@@ -139,8 +139,22 @@ describe('spreadsheets', () => {
     expect(posts.map((p) => [p.date, p.time])).toEqual([
       ['2026-12-28', '09:00'], ['2026-12-30', ''], ['2027-01-01', ''], ['2027-01-04', ''], ['2027-01-03', ''],
     ]);
-    // a date of its own wins
-    expect(csv('Post,Day,Date\nHello,Monday,05/01/2027').posts[0]).toMatchObject({ date: '2027-01-05', unread: '' });
+    expect(csv('Post,Day,Date\nHello,Tuesday,05/01/2027').posts[0]).toMatchObject({ date: '2027-01-05', unread: '' });
+    expect(csv('Week,Day,Post\n1,05/01/2027,A\n1,Wednesday,B\n1,Friday,C\n2,Monday,D').posts.map((p) => p.date)).toEqual(['2027-01-05', '2027-01-06', '2027-01-08', '2027-01-11']);
+    // the next Wednesday after a date of the list's own
+    expect(csv('Post,When\nA,05/01/2027\nB,Wednesday').posts.map((p) => p.date)).toEqual(['2027-01-05', '2027-01-06']);
+  });
+  it('waits for the owner when the day in one column isn’t the date’s in another', () => {
+    for (const sheet of ['Post,Day,Date,Time\nHello,Monday,05/01/2027,9am', 'Post,Date,Time,Day\nHello,05/01/2027,9am,Monday']) {
+      expect(csv(sheet).posts[0]).toMatchObject({ date: '', time: '09:00', unread: 'Monday, 5 January', meant: '2027-01-05', onDay: '2027-01-04' });
+    }
+    // and the days after it wait too
+    expect(csv('Post,Day,Date\nA,Monday,05/01/2027\nB,Wednesday,').posts.map((p) => [p.date, p.unread])).toEqual([['', 'Monday, 5 January'], ['', 'Wednesday']]);
+    // with its year, where the next 5 January isn't the one
+    expect(csv('Post,Day,Date\nHello,Monday,05/01/2028').posts[0]).toMatchObject({ unread: 'Monday, 5 January 2028', meant: '2028-01-05', onDay: '2028-01-03' });
+  });
+  it('knows a heading over nothing but pictures', () => {
+    expect(csv('Picture\nvan.jpg\nshop.png').posts.map((p) => [p.text, p.pictures])).toEqual([['', ['van.jpg']], ['', ['shop.png']]]);
   });
   it('names a column by its letter when nothing is above it', () => {
     expect(csv('Post,Date,\nHello,05/01/2027,van.jpg,x').unused).toEqual(['C', 'D']);
@@ -289,13 +303,33 @@ describe('pasted lists', () => {
       ['2026-12-29', '', 'B', 'Theme: Fun'], ['', '', 'Bonus post\nC', ''],
     ]);
   });
+  it('sends a post with one platform over it to that platform', () => {
+    const read = (text: string) => readPieces(text, splitsOf(text)[0], false, TODAY).posts.map((p) => [p.channels, p.text]);
+    expect(read('### Monday\n**Facebook:** Long caption\n\n### Tuesday\n**Instagram:**\nShort caption')).toEqual([['Facebook', 'Long caption'], ['Instagram', 'Short caption']]);
+    // not where the words say how to find the business
+    expect(read('### Monday\nCome and see us.\nInstagram: @hovecafe\n\n### Tuesday\nSoup today.\nFacebook: Hove Cafe')).toEqual([
+      ['', 'Come and see us.\nInstagram: @hovecafe'], ['', 'Soup today.\nFacebook: Hove Cafe'],
+    ]);
+    expect(read('### Monday\n**We are open late!**\nInstagram: hovecafe\n\n### Tuesday\n**Soup is back**\nFacebook: Hove Cafe')).toEqual([
+      ['', 'We are open late!\nInstagram: hovecafe'], ['', 'Soup is back\nFacebook: Hove Cafe'],
+    ]);
+    expect(read('### Monday\n**Caption:** Come and see us.\nFacebook: Hove Cafe\n\n### Tuesday\n**Instagram:**\n**Caption:** Soup today.').map(([, text]) => text)[0]).toBe('Come and see us.\nFacebook: Hove Cafe');
+  });
+  it('goes by the number of a week, its year, and the dates between its days', () => {
+    const dates = (text: string) => readPieces(text, 'days', false, TODAY).posts.map((p) => p.date);
+    expect(dates('## Week 1\n**Monday:** A\n\n## Week 3\n**Monday:** B')).toEqual(['2026-12-28', '2027-01-11']);
+    expect(dates('## Week 53\n**Monday:** A\n\n## Week 1\n**Monday:** B\n\n## Week 2\n**Monday:** C')).toEqual(['2026-12-28', '2027-01-04', '2027-01-11']);
+    expect(dates('## Week 4–10 January\n**Monday:** A\n\n**Tuesday:** B')).toEqual(['2027-01-04', '2027-01-05']);
+    expect(dates('## 3–9 January 2028\n**Monday:** A\n\n**Tuesday:** B')).toEqual(['2028-01-03', '2028-01-04']);
+    expect(dates('**5 January:** A\n\n**Wednesday:** B\n\n**Friday:** C')).toEqual(['2027-01-05', '2027-01-06', '2027-01-08']);
+  });
   it('keeps a last paragraph that is the post’s own', () => {
     for (const last of ['Feel free to pop in for a chat.', 'I can’t thank you all enough 💕', 'These are selling fast.', 'Let me know if you’d like a quote.'])
       expect(list(`**Monday**\nA\n\n**Tuesday**\nB\n\n${last}`)[1].text).toBe(`B\n\n${last}`);
   });
   it('goes by a date on a line of its own, and a week’s own dates', () => {
     const labels = '### Post 1\n**Date:** Monday 4 January 2027\n**Time:** 9:00 AM\n**Platform:** Facebook\n**Caption:** Back!\n\n### Post 2\n**Day:** Friday\n**Caption:** Fish';
-    expect(list(labels).map((p) => [p.date, p.time, p.channels, p.text])).toEqual([['2027-01-04', '09:00', 'Facebook', 'Back!'], ['2027-01-01', '', '', 'Fish']]);
+    expect(list(labels).map((p) => [p.date, p.time, p.channels, p.text])).toEqual([['2027-01-04', '09:00', 'Facebook', 'Back!'], ['2027-01-08', '', '', 'Fish']]);
     expect(list('Post 1\nDate: 4 January\nTime: 9am\nBack\n\nPost 2\nDate: 6 January\nSoup').map((p) => [p.date, p.time, p.text])).toEqual([
       ['2027-01-04', '09:00', 'Back'], ['2027-01-06', '', 'Soup'],
     ]);

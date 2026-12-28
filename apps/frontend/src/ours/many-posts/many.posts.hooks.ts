@@ -55,6 +55,7 @@ export type ManyPostsReady = Extract<ManyPostsOverview, { on: true }>;
 const NO_ANSWER = 'We couldn’t reach Kanosena. Check your connection and try again.';
 const SWITCHED = 'You’ve switched to another business. Reload this page.';
 const UNSAID = 'Something went wrong. Please try again.';
+const NOT_ALL_GONE = 'We couldn’t take them all off your calendar. Try again.';
 
 const useOrg = () => {
   const user = useUser();
@@ -103,7 +104,8 @@ const useAsk = () => {
       });
       if (!res) return { error: NO_ANSWER };
       if (!res.ok) return { error: (await readError(res)) || UNSAID, status: res.status };
-      const data = await res.json();
+      const data = await res.json().catch((): null => null);
+      if (!data) return { error: NO_ANSWER };
       // answered for a business this list isn't for
       if (data.organizationId && data.organizationId !== useManyPostsStore.getState().orgId) return { error: SWITCHED };
       return { data };
@@ -169,8 +171,9 @@ export interface Checked {
   already: string | null;
   problems: { channel: string; problem: string }[];
 }
-// the server takes no more in one go
-const CHECK_CHARACTERS = 40000;
+// the server takes 100 kB in one go, and a letter can be three bytes of it
+const CHECK_BYTES = 60_000;
+const bytesOf = (text: string) => new TextEncoder().encode(text).length;
 
 const checkOf = (row: Row, channels: string[], choices: Record<string, string>) =>
   JSON.stringify([
@@ -200,7 +203,7 @@ export const useChecks = (rows: Row[], channelsOf: (row: Row) => string[], choic
         const batch = [todo.shift()!];
         while (
           !alone && todo.length && batch.length < CHECK_AT_ONCE &&
-          [...batch, todo[0]].reduce((sum, b) => sum + b.key.length, 0) < CHECK_CHARACTERS
+          [...batch, todo[0]].reduce((sum, b) => sum + bytesOf(b.key), 0) < CHECK_BYTES
         ) batch.push(todo.shift()!);
         const answer = await ask<{ posts: Checked[] }>('/check', {
           posts: batch.map(({ row }) => ({
@@ -210,7 +213,7 @@ export const useChecks = (rows: Row[], channelsOf: (row: Row) => string[], choic
           })),
           choices,
         });
-        if ('error' in answer && answer.status === 400) {
+        if ('error' in answer && (answer.status === 400 || answer.status === 413)) {
           // one post the server won't look at mustn't hold up the others
           if (batch.length > 1) {
             alone = batch.length;
@@ -316,18 +319,24 @@ export const usePictures = () => {
     },
     [ask]
   );
-  const put = useCallback(async (row: string, key: string, from: Promise<{ data: { id: string; path: string } } | { error: string }>) => {
-    changePicture(row, key, { state: 'sending', problem: undefined });
+  const put = useCallback(async (key: string, from: Promise<{ data: { id: string; path: string } } | { error: string }>) => {
+    changePicture(key, { state: 'sending', problem: undefined });
     const answer = await from;
-    changePicture(row, key, 'data' in answer ? { state: 'ready', media: answer.data } : { state: 'lost', problem: answer.error });
+    changePicture(key, 'data' in answer ? { state: 'ready', media: answer.data } : { state: 'lost', problem: answer.error });
   }, []);
   return { send, collect, put };
 };
 
 // ----------------------------------------------------------------- saving
 
+const picturesOf = (row: Row) => row.pictures.flatMap((p) => (p.media ? [p.media.id] : []));
+
 const TRIES = 3;
 const PATIENCE = 45_000;
+// saves we stopped waiting for that may still be on their way: until each is
+// over, "not in the calendar" isn't the last word on it
+const onTheWay = new Set<string[]>();
+const isOnTheWay = (saveId: string) => [...onTheWay].some((ids) => ids.includes(saveId));
 
 // Saves the posts one after another, first to last. A post the calendar turns
 // down waits with its reason, and the rest go on. When none can go on (the
@@ -357,16 +366,18 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
   const settle = useCallback(
     async (key: string) => {
       const { doubt, sent, saveIds } = rowNow(key)!;
+      // before asking: an answer can overtake a save that ends meanwhile
+      const open = doubt.map((id) => isOnTheWay(saveIds.get(id)!));
       const found = await Promise.all(
         doubt.map((id) =>
-          ask<{ saved: boolean; id: string | null }>('/find', { channel: id, saveId: saveIds.get(id), date: sent!.date, text: sent!.text })
+          ask<{ saved: boolean; id: string | null }>('/find', { channel: id, saveId: saveIds.get(id), date: sent!.date, text: sent!.text, pictures: sent!.pictures })
         )
       );
       let error = '';
       found.forEach((answer, i) => {
         if ('error' in answer) error = answer.error;
         else if (answer.data.saved) settled(key, [doubt[i]], answer.data.id ? [answer.data.id] : [], answer.data.id ? 0 : 1);
-        else changeRow(key, (r) => ({ doubt: r.doubt.filter((id) => id !== doubt[i]) }));
+        else if (!open[i]) changeRow(key, (r) => ({ doubt: r.doubt.filter((id) => id !== doubt[i]) }));
       });
       return error;
     },
@@ -398,13 +409,17 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
       if (row.doubt.length) {
         const error = await settle(row.key);
         if (error) return { stop: error };
+        // still on its way: only the very same post can be sent beside it
+        const { sent, doubt } = rowNow(row.key)!;
+        const isSame = sent!.text === row.text && sent!.date === goes.date && sent!.as === kind && sent!.pictures.join() === picturesOf(row).join();
+        if (doubt.length && !isSame) return { stop: NO_ANSWER };
       }
       const missing = () => {
         const saved = savedOn(rowNow(row.key)!);
         return goes.channels.filter((id) => !saved.includes(id));
       };
       let left = missing();
-      changeRow(row.key, { sent: { to: goes.channels, text: row.text, date: goes.date, as: kind } });
+      changeRow(row.key, { sent: { to: goes.channels, text: row.text, pictures: picturesOf(row), date: goes.date, as: kind } });
       let said = '';
       for (let tries = 0; left.length && tries < TRIES; tries++) {
         if (tries) await new Promise((r) => setTimeout(r, tries * 1500));
@@ -434,13 +449,22 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
         const request = (url: string, options: RequestInit) =>
           new Promise<Response>((resolve, reject) => {
             const timer = setTimeout(() => reject(new Error('no answer')), PATIENCE);
-            const hear = (res: Response) => {
+            const ids = left.map((id) => row.saveIds.get(id)!);
+            onTheWay.add(ids);
+            const over = () => {
               clearTimeout(timer);
+              onTheWay.delete(ids);
+            };
+            const hear = (res: Response) => {
+              over();
               status = res.status;
               resolve(res);
             };
             watchAnswer(options, hear);
-            fetch(url, options).then(hear, reject);
+            fetch(url, options).then(hear, (e) => {
+              over();
+              reject(e);
+            });
           });
         const answer = await sendChannels(request, data, channelSaves(data, [], () => kind), [], row.saveIds);
         if (answer.status === 'saved') {
@@ -513,12 +537,13 @@ export const useSaving = (channels: ManyPostsChannel[]) => {
     const error = await settleAll();
     if (error) return error;
     const { orgId, rows } = useManyPostsStore.getState();
+    if (rows.some((r) => r.doubt.length)) return NOT_ALL_GONE;
     const posts = rows.flatMap((r) => r.went.flatMap((w) => w.posts));
     const gone = new Set<string>();
     for (let at = 0; at < posts.length; at += UNDO_AT_ONCE) {
       const answer = await ask<{ gone: string[]; left: string[] }>('/undo', { posts: posts.slice(at, at + UNDO_AT_ONCE) });
       if ('error' in answer) return answer.error;
-      if (answer.data.left.length) return 'We couldn’t take them all off your calendar. Try again.';
+      if (answer.data.left.length) return NOT_ALL_GONE;
       answer.data.gone.forEach((id) => gone.add(id));
     }
     // another business by now
