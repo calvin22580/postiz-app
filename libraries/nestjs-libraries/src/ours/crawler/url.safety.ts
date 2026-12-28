@@ -5,6 +5,8 @@ import { isIP } from 'node:net';
 import { isBlockedIp } from '@gitroom/nestjs-libraries/dtos/webhooks/webhook.url.validator';
 
 export class UnsafeUrlError extends Error {}
+// Nothing is known under that name
+export class UnknownSiteError extends UnsafeUrlError {}
 
 export const crawlerAllowsPrivate = () =>
   process.env.OURS_CRAWLER_ALLOW_PRIVATE === 'true';
@@ -86,7 +88,7 @@ export const assertPublicUrl = async (
         (a) => a.address
       );
   if (!addresses.length) {
-    throw new UnsafeUrlError('We could not find that website. Is the address right?');
+    throw new UnknownSiteError('We could not find that website. Is the address right?');
   }
   if (addresses.some(isPrivateAddress)) {
     throw new UnsafeUrlError('That address is not a public website.');
