@@ -1779,9 +1779,7 @@ Screen: "Link page" in the menu. Code:
   the page for up to 7 days, and the privacy policy says so.
 - Before switching it on: the owner's yes to the wording, then `linkPage` and
   `lastUpdated` in `legal.defaults.json`, and rebuild the kanosena.com copies.
-  Public pages written by customers probably also make us a "user-to-user
-  service" under the Online Safety Act 2023 (`SOURCES.md`), so write down the
-  risk assessment it asks for first.
+  The rest of the list is kept outside this repository: ask the owner first.
 
 | Variable | Default | Meaning |
 |---|---|---|
