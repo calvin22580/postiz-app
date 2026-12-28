@@ -18,7 +18,7 @@ import { POSTING_BLOCK_NOTE, PostingBlockNote, usePostingBlock } from '@gitroom/
 import { useMatchingChannels } from '@gitroom/frontend/ours/calendar/use.matching.channels'; // OURS (2026-12-27)
 import { readyChannels } from '@gitroom/frontend/ours/editor/only.channel'; // OURS (2026-12-27)
 import { FailedPostNotice } from '@gitroom/frontend/ours/calendar/failed.post.notice'; // OURS (2026-12-23): the reason a post failed, in its editor
-import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
+import { OursPastDateChannels, OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
 import { useComposerChannelLabel } from '@gitroom/frontend/ours/channels/composer.channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
@@ -543,6 +543,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                             'update_post_choose_channels',
                             'Choose the channels to post or reschedule.'
                           )}
+                      {type === 'schedule' && <OursPastDateChannels posts={existingPosts.filter((p) => waiting(p) && passed(p))} />}{/* OURS (2026-12-28): says the time has passed, and which time stays */}
                       <div className="mt-[10px] text-[14px]">
                         {/* OURS (2026-12-15): a retry only writes outstanding channels. */}
                         {calendar.retryNote || t(

@@ -84,6 +84,8 @@ import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note
 import { RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
 import { WeekMorning } from '@gitroom/frontend/ours/calendar/week.morning'; // OURS (2026-12-24): Week opens on the morning
 import { useLabelledChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
+import { CalendarDidNotLoad } from '@gitroom/frontend/ours/calendar/did.not.load'; // OURS (2026-12-28)
+import { useEveryChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-28)
 import { CardChannel, useCardChannel } from '@gitroom/frontend/ours/calendar/card.channel'; // OURS (2026-12-27): List and Day name the channel
 
 // Extend dayjs with necessary plugins
@@ -198,7 +200,8 @@ export const usePostActions = (
   const fetch = useFetch();
   const modal = useModals();
   const toaster = useToaster();
-  const { integrations, reloadCalendarView } = useCalendar();
+  const { integrations: shown, reloadCalendarView } = useCalendar();
+  const integrations = useEveryChannel(shown); // OURS (2026-12-28): a Day view slot has only its own channels, and the editor needs all of the post's
 
   const mutate = useCallback(() => {
     reloadCalendarView();
@@ -706,7 +709,7 @@ export const MonthView = () => {
 export const ListView = () => {
   const t = useT();
   const user = useUser();
-  const { integrations, loading, listPosts, listState } = useCalendar();
+  const { integrations, loading, listPosts, listState, failed } = useCalendar();
   const emptyMessage =
     listState === 'scheduled'
       ? t('no_upcoming_posts', 'No upcoming posts scheduled')
@@ -740,6 +743,7 @@ export const ListView = () => {
     );
   }
 
+  if (failed) return null; // OURS (2026-12-28): not "No posts", CalendarDidNotLoad says why
   if (listPosts.length === 0) {
     return (
       <div className="flex flex-col flex-1 items-center justify-center">
@@ -787,9 +791,10 @@ export const ListView = () => {
 };
 
 export const Calendar = () => {
-  const { display } = useCalendar();
+  const { display, failed } = useCalendar();
   return (
     <>
+      <CalendarDidNotLoad failed={failed} />{/* OURS (2026-12-28) */}
       {display === 'list' ? (
         <ListView />
       ) : display === 'day' ? (

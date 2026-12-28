@@ -1,5 +1,6 @@
 'use client';
 
+import { answered, DidNotLoad } from '@gitroom/frontend/ours/calendar/did.not.load'; // OURS (2026-12-28)
 import React, {
   ChangeEvent,
   ClipboardEvent,
@@ -234,9 +235,9 @@ export const MediaBox: FC<{
     if (debouncedSearch.trim()) {
       params.set('search', debouncedSearch.trim());
     }
-    return (await fetch(`/media?${params.toString()}`)).json();
+    return answered(await fetch(`/media?${params.toString()}`)); // OURS (2026-12-28): an error is not an empty library
   }, [page, debouncedSearch]);
-  const { data, mutate, isLoading } = useSWR(
+  const { data, mutate, isLoading, error } = useSWR( // OURS (2026-12-28): error
     `get-media-${page}-${debouncedSearch}`,
     loadMedia
   );
@@ -564,7 +565,8 @@ export const MediaBox: FC<{
                 'flex justify-center items-center gap-[20px] flex-col'
             )}
           >
-            {!isLoading && !data?.results?.length && (
+            {!isLoading && !data && !!error && <DidNotLoad what="media" />}{/* OURS (2026-12-28) */}
+            {!isLoading && !data?.results?.length && !(error && !data) && ( // OURS (2026-12-28): "!(error" was not here
               <>
                 <NoMediaIcon />
                 <div className="text-[20px] font-[600]">

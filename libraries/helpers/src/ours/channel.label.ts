@@ -42,6 +42,21 @@ const PLATFORM_VARIANTS: Record<string, string> = {
 const platformOf = (identifier?: string | null) =>
   PLATFORM_VARIANTS[identifier || ''] || identifier || '';
 
+// The platform's name, for a sentence that names two channels called the same
+// with no logo beside them (a business's Facebook Page and its Instagram).
+const PLATFORM_NAMES: Record<string, string> = {
+  gmb: 'Google Business Profile',
+  linkedin: 'LinkedIn',
+  tiktok: 'TikTok',
+  whop: 'Whop',
+  wordpress: 'WordPress',
+  youtube: 'YouTube',
+};
+export const platformName = (identifier?: string | null) => {
+  const platform = platformOf(identifier);
+  return PLATFORM_NAMES[platform] || platform.charAt(0).toUpperCase() + platform.slice(1);
+};
+
 const shownKey = (identifier: string | null | undefined, text: string) =>
   `${platformOf(identifier)}\n${(text || '').trim().toLowerCase()}`;
 

@@ -28,6 +28,7 @@ import {
 } from '@gitroom/frontend/components/layout/set.timezone';
 import { timer } from '@gitroom/helpers/utils/timer';
 import { ReconnectFeature } from '@gitroom/frontend/components/launches/reconnect.suggested';
+import { answered } from '@gitroom/frontend/ours/calendar/did.not.load'; // OURS (2026-12-28)
 import { expandPostsList, expandPosts } from '@gitroom/helpers/utils/posts.list.minify';
 extend(isoWeek);
 extend(weekOfYear);
@@ -39,6 +40,7 @@ export const CalendarContext = createContext({
   endDate: newDayjs().endOf('isoWeek').format('YYYY-MM-DD'),
   customer: null as string | null,
   loading: true,
+  failed: false, // OURS (2026-12-28)
   sets: [] as { name: string; id: string; content: string[] }[],
   signature: undefined as any,
   comments: [] as Array<{
@@ -246,7 +248,7 @@ export const CalendarWeekProvider: FC<{
       endDate: newDayjs(range.endDate).endOf('day').utc().format(), // OURS (2026-12-24): range, not filters
     }).toString();
 
-    const data = await (await fetch(`/posts?${modifiedParams}`)).json();
+    const data = await answered(await fetch(`/posts?${modifiedParams}`)); // OURS (2026-12-28): an error is not an empty calendar
     return expandPosts(data);
   }, [filters, params]);
 
@@ -263,12 +265,13 @@ export const CalendarWeekProvider: FC<{
 
   const loadListData = useCallback(async () => {
     const response = await fetch(`/posts/list?${listParams}`);
-    return expandPostsList(await response.json());
+    return expandPostsList(await answered(response)); // OURS (2026-12-28)
   }, [listParams]);
 
   // SWR for calendar view
   const {
     data: calendarData,
+    error: calendarError, // OURS (2026-12-28)
     isLoading: calendarIsLoading,
     mutate: mutateCalendar,
   } = useSWR(
@@ -285,6 +288,7 @@ export const CalendarWeekProvider: FC<{
   // SWR for list view
   const {
     data: listData,
+    error: listError, // OURS (2026-12-28)
     isLoading: listIsLoading,
     mutate: mutateList,
   } = useSWR(
@@ -419,6 +423,7 @@ export const CalendarWeekProvider: FC<{
         posts: calendarIsLoading ? [] : filterByChannels(internalData),
         postDates,
         loading,
+        failed: filters.display === 'list' ? !!listError && !listData : !!calendarError && !calendarData, // OURS (2026-12-28): nothing to show because it didn't load
         integrations,
         setFilters: setFiltersWrapper,
         changeDate,

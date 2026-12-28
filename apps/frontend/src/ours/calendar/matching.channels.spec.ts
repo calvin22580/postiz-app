@@ -261,3 +261,34 @@ it('says where a new post, or a draft that was scheduled, goes', () => {
   expect(hook.added(saved, [from('draft'), from('draft', 'draft')])).toBeUndefined();
   expect(hook.added({ ...saved, type: 'draft' }, [from('draft', 'draft')])).toBeUndefined();
 });
+
+// it goes out again next week, with whatever its words are then
+it('asks about a repeating post that has gone out once, but never moves it', () => {
+  const weekly = (id: string) => opened(id, { state: 'PUBLISHED', publishDate: new Date(at(-3) + 'Z'), intervalInDays: 7 });
+  const update = () => 'update';
+  const posts = [written('york', '<p>Boiler service £89</p>'), written('hull')];
+  const alone = changedAlone([weekly('york'), weekly('hull')], posts, day, platform, update);
+  expect(others(alone)).toEqual(['hull']);
+  matchOthers(alone!, day);
+  expect(posts[1]).toEqual({ ...written('hull'), value: [{ ...posts[0].value[0], id: 'hull-1' }] });
+});
+
+it('says which platform when a Page and an Instagram account share a name', async () => {
+  const kinds: Record<string, string> = { page: 'facebook', insta: 'instagram-standalone', other: 'linkedin-page' };
+  const Editor = () => {
+    hook = useMatchingChannels(['page', 'insta', 'other'].map((id) => opened(id)), (id) => ({ name: id === 'other' ? 'Helens' : 'Helens York', identifier: kinds[id] }));
+    return null;
+  };
+  render(createElement(Editor));
+  mock.open.mockResolvedValue(false);
+  const posts = [written('page', '<p>New</p>'), written('insta'), written('other')];
+  await hook.match(posts, day, scheduled);
+  expect(mock.open.mock.calls[0][0]).toMatchObject({
+    description: 'You changed the text or pictures for Helens York (Facebook) only. They’re still the old ones for Helens York (Instagram), Helens.',
+    cancelLabel: 'Only Helens York (Facebook)',
+  });
+  expect(hook.saved(posts, day, scheduled)).toBe('Text or pictures changed for Helens York (Facebook) only');
+  // a new post says so for the channels it goes to
+  expect(hook.added({ type: 'now', date: day, posts: posts.slice(0, 2) }, [])).toBe('Posting now to Helens York (Facebook), Helens York (Instagram)');
+  expect(hook.added({ type: 'now', date: day, posts: posts.slice(1) }, [])).toBe('Posting now to Helens York, Helens');
+});

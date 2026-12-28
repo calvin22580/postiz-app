@@ -1,7 +1,7 @@
 // OURS (2026-12-21): channels that share a name are told apart (QA R08-003).
 // The rule lives in @gitroom/helpers/ours/channel.label, shared with the
 // server's weekly approval so every screen labels a channel the same way.
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import {
   channelLabel,
@@ -27,6 +27,16 @@ export const useChannelLabel = (fallback: readonly NamedChannel[] = []) => {
     (channel: NamedChannel) => channelLabel(channels, channel),
     [channels]
   );
+};
+
+// A Day view slot hands its cards only the channels posting at that minute. The
+// editor they open needs every channel of the post, so the rest are added.
+export const useEveryChannel = <T extends { id: string }>(channels: T[]): T[] => {
+  const { data } = useIntegrationList();
+  return useMemo(() => {
+    const rest = Array.isArray(data) ? data.filter(({ id }: T) => !channels.some((channel) => channel.id === id)) : [];
+    return rest.length ? [...channels, ...rest] : channels;
+  }, [channels, data]);
 };
 
 // A channel with its label as its name, for a screen that shows and announces

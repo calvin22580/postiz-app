@@ -13,6 +13,7 @@ import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { ToolTip } from '@gitroom/frontend/components/layout/top.tip';
 import { Row } from '@gitroom/frontend/components/launches/connect.link';
 import useSWR from 'swr';
+import { useConnectionLost } from '@gitroom/frontend/ours/channels/connection.lost'; // OURS (2026-12-28)
 import { ConnectFailed, useStartedHere } from '@gitroom/frontend/ours/channels/connect.failed'; // OURS (2026-12-27)
 
 interface TwoStepState {
@@ -65,6 +66,7 @@ export const ContinueIntegration: FC<{
   const [successState, setSuccessState] = useState<SuccessState | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const connection = useConnectionLost(logged); // OURS (2026-12-28): what to say and do when an answer never arrives
   const started = useStartedHere(provider, searchParams); // OURS (2026-12-27): the sign-in this tab opened, for Try again
   const { data: self } = useSelf(logged);
   // loaded once the login's row exists, to tell it is in this workspace
@@ -260,7 +262,7 @@ export const ContinueIntegration: FC<{
         returnURL,
         'Channel Updated'
       );
-    })();
+    })().catch(() => { setErrorMessage(connection.lostMessage); setError(true); }); // OURS (2026-12-28): the connection dropped, so it no longer waits for ever
   }, []);
 
   useEffect(() => {
@@ -309,7 +311,8 @@ export const ContinueIntegration: FC<{
 
         if (
           response.status !== HttpStatusCode.Ok &&
-          response.status !== HttpStatusCode.Created
+          response.status !== HttpStatusCode.Created &&
+          !(await connection.savedBefore(twoStepState.integrationId)) // OURS (2026-12-28): the save before this one got through, only its answer was lost
         ) {
           const errorData = await response.json().catch(() => ({}));
           setErrorMessage(
@@ -342,6 +345,8 @@ export const ContinueIntegration: FC<{
           twoStepState.returnURL,
           'Channel Added'
         );
+      } catch { // OURS (2026-12-28): the connection dropped, so the button came back without a word
+        connection.saveLost();
       } finally {
         setIsSaving(false);
       }
