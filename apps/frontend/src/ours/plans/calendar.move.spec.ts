@@ -8,6 +8,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { CalendarColumn } from '@gitroom/frontend/components/launches/calendar';
 import { cardHeld, CardSaving, useCalendarMove, useCardHeld } from '@gitroom/frontend/ours/calendar/calendar.move';
+import { useOtherChannels } from '@gitroom/frontend/ours/calendar/use.other.channels';
 import { deleteCalendarPosts } from '@gitroom/frontend/ours/calendar/calendar.delete';
 import { calendarReloading, holdUntilReloaded } from '@gitroom/frontend/ours/calendar/calendar.hold';
 
@@ -18,6 +19,7 @@ const ui = vi.hoisted(() => ({
   reload: vi.fn(),
   move: vi.fn(),
   toast: vi.fn(),
+  decide: vi.fn(),
   display: 'week',
   rows: [] as { id: string; state: string; publishDate: string; creationMethod?: string; group?: string; actualDate?: string }[],
 }));
@@ -44,6 +46,7 @@ vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({
     openModal: ({ children }: { children: ReactNode }) => render(children),
     closeAll: vi.fn(),
   }),
+  useDecisionModal: () => ({ open: ui.decide }),
 }));
 vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, label: string) => label,
@@ -242,7 +245,9 @@ it('keeps one move function while the calendar view changes, and reloads the cur
 // card whose move is still saving can't be moved again, and once the server
 // has saved it, the card stays held until the calendar has reloaded and shows
 // the post as saved. It always sends the post as the calendar shows it.
-const sent = (call: number) => JSON.parse(ui.request.mock.calls[call][1].body);
+// The moves alone: after one, the calendar also reads the post's other channels.
+const moves = () => ui.request.mock.calls.filter(([url]) => url.endsWith('/date'));
+const sent = (call: number) => JSON.parse(moves()[call][1].body);
 const pendingReload = () => {
   let reloaded!: () => void;
   ui.reload.mockImplementationOnce(() => {
@@ -280,7 +285,7 @@ it('holds a moved card until the calendar has reloaded, then sends the post as r
   expect(cardHeld('quick')).toBe('moving');
   // Still showing the replaced copy: a drop now is ignored, not refused.
   await ui.drop({ id: 'quick' });
-  expect(ui.request).toHaveBeenCalledOnce();
+  expect(moves()).toHaveLength(1);
   ui.rows = [{ id: 'quick', state: 'QUEUE', publishDate: '2030-01-12T11:00:00.000Z', group: 'g' }];
   reloaded();
   await vi.waitFor(() => expect(cardHeld('quick')).toBeUndefined());
@@ -432,4 +437,98 @@ it('says the card is saving or deleting, in the card’s header', () => {
   cleanup();
   const none = render(createElement(CardSaving, {}));
   expect(none.container.innerHTML).toBe('');
+});
+
+// OURS (2026-12-27): a post made for several channels has a card for each.
+const waiting = (id: string, over = {}) => ({
+  integration: id, group: `${id}-group`,
+  posts: [{ id: `${id}-post`, state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z', intervalInDays: null, creationMethod: 'WEB', ...over }],
+});
+const answer = (siblings: unknown[], date = (_url: string) => Response.json({})) =>
+  ui.request.mockImplementation(async (url: string) =>
+    url.startsWith('/posts/group/') ? Response.json({ ...waiting('leeds'), siblings }) : date(url));
+
+it('moves the post’s other channels too when asked, each as its own card', async () => {
+  ui.rows = [{ id: 'leeds-post', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z', group: 'leeds-group' }];
+  answer([
+    waiting('york'), waiting('hull'),
+    waiting('elsewhen', { publishDate: '2030-01-11T10:00:00.000Z' }), waiting('gone', { state: 'PUBLISHED' }),
+    waiting('assistant', { creationMethod: 'MCP' }), waiting('weekly', { intervalInDays: 7 }),
+  ], (url) => (url.includes('hull') ? Response.json({}, { status: 500 }) : Response.json({})));
+  ui.decide.mockResolvedValue(true);
+  render(createElement(CalendarColumn, { getDate: destination }));
+  await ui.drop({ id: 'leeds-post' });
+  await vi.waitFor(() => expect(ui.toast).toHaveBeenCalledWith(expect.stringContaining('We couldn’t move it for'), 'warning'));
+  expect(ui.decide).toHaveBeenCalledOnce();
+  expect(moves().map(([url]) => url)).toEqual(['/posts/leeds-post/date', '/posts/york-post/date', '/posts/hull-post/date']);
+  expect(sent(1)).toEqual({
+    date: '2030-01-12T11:00:00', action: 'schedule',
+    calendarCard: { group: 'york-group', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z' },
+  });
+  expect(ui.reload).toHaveBeenCalledTimes(2);
+});
+
+it('leaves the other channels alone when asked, and doesn’t ask when there are none or the move was refused', async () => {
+  ui.rows = [{ id: 'leeds-post', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z', group: 'leeds-group' }];
+  answer([waiting('york')]);
+  ui.decide.mockResolvedValue(false);
+  const { result } = renderHook(() => useCalendarMove());
+  const drag = (status = 200) => {
+    if (status !== 200) answer([waiting('york')], () => Response.json({}, { status }));
+    return result.current('leeds-post', true, { method: 'PUT', body: JSON.stringify({
+      date: '2030-01-12T11:00:00', action: 'schedule',
+      calendarCard: { group: 'leeds-group', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z' },
+    }) });
+  };
+  await act(async () => { await drag(); });
+  await vi.waitFor(() => expect(ui.decide).toHaveBeenCalledOnce());
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(moves()).toHaveLength(1);
+  answer([]);
+  await act(async () => { await drag(); });
+  await act(async () => { await drag(409); });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(ui.decide).toHaveBeenCalledOnce();
+});
+
+it('finds the post’s other channels before a delete, and deletes them only when asked', async () => {
+  const { result } = renderHook(() => useOtherChannels());
+  const card = { id: 'leeds-post', group: 'leeds-group', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z' };
+  const under = { state: 'PUBLISHED', publishDate: '2020-01-10T10:00:00.000Z' };
+  answer([waiting('york'), waiting('gone', under), waiting('weekly', { ...under, intervalInDays: 7 })]);
+  const others = await result.current.besides(card);
+  expect(others.map(({ integration }) => integration)).toEqual(['york', 'weekly']);
+  ui.decide.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  const remove = vi.fn(async () => true);
+  await result.current.deleteToo(others, remove);
+  await result.current.deleteToo(others, remove);
+  expect(remove).toHaveBeenCalledExactlyOnceWith([
+    { id: 'york-post', group: 'york-group' }, { id: 'weekly-post', group: 'weekly-group' },
+  ]);
+  expect(ui.toast).toHaveBeenCalledExactlyOnceWith('The other channels’ posts were deleted', 'success');
+  // one that already went out, or no answer
+  expect(await result.current.besides({ ...card, ...under })).toEqual([]);
+  ui.request.mockRejectedValue(new Error('Connection lost'));
+  expect(await result.current.besides(card)).toEqual([]);
+});
+
+it('names the other channels as every screen does, and one missing from the list by its own name', async () => {
+  const { result } = renderHook(() => useOtherChannels());
+  const named = (id: string, name: string) => waiting(id, { integration: { name, providerIdentifier: 'one' } }) as never;
+  ui.request.mockResolvedValue(Response.json({ integrations: [
+    { id: 'a', name: 'Helens', identifier: 'one' }, { id: 'b', name: 'Helens', identifier: 'one' },
+  ] }));
+  expect(await result.current.names([named('b', 'Helens'), named('c', 'Helens Hull')])).toBe('Helens (2), Helens Hull');
+});
+
+it('never moves the others to a time that passed while the question was open', async () => {
+  answer([waiting('york')]);
+  ui.decide.mockResolvedValue(true);
+  const { result } = renderHook(() => useCalendarMove());
+  await act(async () => { await result.current('leeds-post', true, { method: 'PUT', body: JSON.stringify({
+    date: '2020-01-12T11:00:00', action: 'schedule',
+    calendarCard: { group: 'leeds-group', state: 'QUEUE', publishDate: '2030-01-10T10:00:00.000Z' },
+  }) }); });
+  await vi.waitFor(() => expect(ui.toast).toHaveBeenCalledWith(expect.stringContaining('That time has passed'), 'warning'));
+  expect(moves()).toHaveLength(1);
 });

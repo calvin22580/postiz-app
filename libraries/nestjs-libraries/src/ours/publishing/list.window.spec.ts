@@ -28,7 +28,7 @@ function matches(row: Row, where: Row): boolean {
 }
 
 const org = 'org-a';
-const channel = (organizationId = org) => ({ id: `channel-${organizationId}`, organizationId, deletedAt: null, customerId: null, providerIdentifier: 'bluesky', name: 'Shop' });
+const channel = (organizationId = org) => ({ id: `channel-${organizationId}`, organizationId, deletedAt: null, customerId: null, providerIdentifier: 'linkedin-page', name: 'Shop' });
 // A workflow failure as Post.error stores it: the provider's own message is curated, the rest is internal.
 const workflowFailure = (type: string, message: string) => JSON.stringify({ cause: { type, failure: { message } }, stack: 'at internal (worker.js:1)' });
 const post = (id: string, state: string, publishDate: string, extra: Row = {}) => ({
@@ -90,7 +90,7 @@ describe('Calendar list date window', () => {
   it('returns only the curated failure reason of a failed post, as Month does', async () => {
     const { select, errors } = await list('all');
     expect(select).toMatchObject({ state: true, error: true });
-    expect(errors['past-error']).toBe("We couldn't post to Bluesky because your Shop channel is disabled.");
+    expect(errors['past-error']).toBe("We couldn't post to LinkedIn because your Shop channel is disabled.");
     expect(errors['old-error']).toBe('Text is too long');
     // Internal failures stay hidden, and the card falls back to its generic text.
     expect(errors['future-error']).toBeNull();

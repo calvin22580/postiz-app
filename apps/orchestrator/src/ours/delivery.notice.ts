@@ -1,7 +1,7 @@
 import { Context } from '@temporalio/activity';
 import type { PrismaClient } from '@prisma/client';
 import { runRoot } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
-import { sentence } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
+import { platformName, sentence } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 
 // OURS (2026-12-17): the frozen activity input cannot tell us if dispatch
 // started or a receipt committed. Replace only the known Facebook failure.
@@ -14,8 +14,15 @@ export function deliveryNotice(subject: string, message: string, type: string) {
       message: 'Check Calendar and the Facebook Page before posting again to avoid a duplicate.',
     };
   }
-  return { subject, message };
+  return { subject: namePlatform(subject), message: namePlatform(message) };
 }
+
+// OURS (2026-12-27): a post started on an upstream workflow finishes there, and
+// a repeating one starts itself on it again. They write 'linkedin-page' or
+// 'Linkedin-page' after these words. Ours already name the platform.
+const BEFORE_NAME = /^(We couldn't post to|We couldn't confirm your post on|Your post was sent to|Error posting(?: comments)? on|An error occurred while posting(?: comments)? on|Your post has been published on|A note about your post on) ([\w-]+)/;
+const namePlatform = (text: string) =>
+  text.replace(BEFORE_NAME, (_, before, name) => `${before} ${platformName(name.toLowerCase())}`);
 
 // OURS (2026-12-22): "check before posting again" only helps when the owner
 // knows which post. Notices are shown and emailed as HTML, so only plain

@@ -102,6 +102,9 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   };
 }
 
+// OURS (2026-12-27): new work waits for a payment, and the plan goes on.
+export const paymentFailed = (access: AutumnAccess) => access.status === 'past_due' && !access.ended && !access.refunding;
+
 // Why a workspace billed by Autumn can't start new work.
 export const autumnStopped = (access: AutumnAccess, trialOnly = trialOnlyMode()) => {
   if (access.status === 'pending') {
@@ -110,7 +113,7 @@ export const autumnStopped = (access: AutumnAccess, trialOnly = trialOnlyMode())
   if (access.refunding) {
     return `You’ve cancelled for a full refund, so new work is paused.${trialOnly ? '' : ' You can choose a plan again once the refund is done.'}`;
   }
-  if (access.status === 'past_due' && !access.ended) {
+  if (paymentFailed(access)) {
     return 'Your last payment didn’t go through, so new work is paused. Update your card from the billing page on Plan and usage.';
   }
   // before the free trial starts, or once a trial or plan has ended

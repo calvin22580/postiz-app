@@ -48,12 +48,12 @@ describe('the editor of a failed post', () => {
     editor('ERROR', reason, siblings);
     expect(lines()).toEqual([
       'Facebook (Ferry Lane Bakery). Failed: Your Page needs to be reconnected.',
-      'Linkedin (Ferry Lane Bakery). Failed: An error occurred while publishing this post.',
+      'LinkedIn (Ferry Lane Bakery). Failed: An error occurred while publishing this post.',
     ]);
     cleanup();
     // opened from the channel it did go out on
     editor('PUBLISHED', { error: null }, siblings);
-    expect(lines()).toEqual(['Linkedin (Ferry Lane Bakery). Failed: An error occurred while publishing this post.']);
+    expect(lines()).toEqual(['LinkedIn (Ferry Lane Bakery). Failed: An error occurred while publishing this post.']);
   });
 
   it('leaves out another channel it cannot name, which would read as this one', () => {
