@@ -2,10 +2,12 @@
 // trial and sign-in links carry an opaque reference, never a nested OAuth URL.
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { findOffer } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
 import { isCheckoutReturn } from './checkout.return'; // OURS (2026-12-18): fixed plan destinations
 import { draftHandle } from '../connector/draft.link';
 
 const key = 'kanosena.authReturn';
+const afterTrial = 'kanosena.afterTrial';
 const lifetime = 30 * 60_000;
 
 function destination(value: string | null, inheritedHash = '') {
@@ -81,9 +83,11 @@ function prepareReturn() {
   }
 
   // Direct trials start clean. Both trial entry points discard ad parameters.
+  // OURS (2026-12-27): only the plan pressed on our website stays, for a reload.
   const before = url.href;
   if (assistantLogin || draftHandle(url.hash) !== null) url.hash = '';
-  if (directTrial || url.pathname === '/auth') url.search = '';
+  const plan = directTrial && findOffer(params.get('plan'));
+  if (directTrial || url.pathname === '/auth') url.search = plan ? '?plan=' + plan.id : '';
   if (params.has('returnUrl')) params.delete('returnUrl');
   if (id) params.set('resume', id);
   else if (params.has('resume')) params.delete('resume');
@@ -104,6 +108,28 @@ export function useAuthReturnLink(path: '/auth' | '/auth/login') {
     setId(prepareReturn());
   }, [query]);
   return id ? path + '?resume=' + encodeURIComponent(id) : path;
+}
+
+// OURS (2026-12-27): a new account is signed in on the trial page itself, so
+// this says where it goes next, in this tab only. An unfinished return (AI
+// assistants, a connect link) comes before `path`.
+export function keepTrialReturn(path: string) {
+  try {
+    const target = savedReturn(new URL(window.location.href)) || destination(path);
+    if (target) sessionStorage.setItem(afterTrial, target);
+  } catch {
+    // Storage may be blocked. A new owner is then sent to the plan page.
+  }
+}
+
+export function takeTrialReturn() {
+  try {
+    const target = destination(sessionStorage.getItem(afterTrial));
+    sessionStorage.removeItem(afterTrial);
+    return target;
+  } catch {
+    return null;
+  }
 }
 
 export function takeLoginReturn() {

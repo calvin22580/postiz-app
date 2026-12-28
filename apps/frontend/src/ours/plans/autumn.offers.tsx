@@ -24,8 +24,9 @@ export const OfferPicker: FC<{
   const [interval, setInterval] = useState<'month' | 'year'>(chosen?.interval ?? data.interval);
   const group = useId();
   const price = (minor: number) => money(minor, data.price.currency, data.pricing.locale);
-  // the same plan, paid the other way
-  const other = (offer: AutumnOffer, paid: 'month' | 'year') => offers.find(({ name, interval: i }) => name === offer.name && i === paid);
+  // the same plan, paid the other way. OURS (2026-12-27): from every plan on
+  // sale, because offers leaves out the one they have
+  const other = (offer: AutumnOffer, paid: 'month' | 'year') => data.offers.find(({ name, interval: i }) => name === offer.name && i === paid);
   const shown = offers.filter((offer) => offer.interval === interval);
   return (
     <fieldset className="flex min-w-0 flex-col gap-[12px]" data-testid="plan-offers">
@@ -40,7 +41,7 @@ export const OfferPicker: FC<{
             data-testid={`plan-pay-${paid}`}
             onClick={() => {
               setInterval(paid);
-              if (chosen && chosen.interval !== paid) onChange(other(chosen, paid)?.id ?? null);
+              if (chosen && chosen.interval !== paid) onChange(offers.find(({ id }) => id === other(chosen, paid)?.id)?.id ?? null);
             }}
             className={clsx(
               'h-[36px] rounded-[10px] border px-[14px] text-[14px] focus-visible:ring-2 focus-visible:ring-btnPrimary',
