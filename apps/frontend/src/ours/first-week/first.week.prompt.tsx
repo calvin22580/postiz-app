@@ -87,7 +87,7 @@ export const FirstWeekPrompt: FC = () => {
   const path = usePathname();
   const { data, mutate } = useFirstWeek();
   // the trial starts on the plan screen, so look again on the way out of it
-  const waiting = !!data?.on && data.plan === 'none';
+  const waiting = !!data?.on && data.active && data.plan === 'none';
   const from = useRef(path);
   useEffect(() => {
     if (from.current === path) return;

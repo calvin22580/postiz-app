@@ -145,6 +145,10 @@ describe('on every other screen', () => {
     state.path = '/media';
     rerender(createElement(FirstWeekPrompt));
     expect((await screen.findByTestId('first-week-prompt')).textContent).toBe('Continue your first week (1 of 5 done)');
+    // nothing more to look for once it has
+    state.path = '/settings';
+    rerender(createElement(FirstWeekPrompt));
+    await new Promise((resolve) => setTimeout(resolve, 20));
     expect(request).toHaveBeenCalledTimes(2);
   });
   it('shows nothing about another business', async () => {
