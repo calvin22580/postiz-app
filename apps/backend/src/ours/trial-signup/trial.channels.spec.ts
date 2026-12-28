@@ -40,10 +40,10 @@ vi.mock('sharp', () => ({ default: vi.fn() }));
 
 const trial = { id: 'trial' } as Organization;
 const existing = { id: 'review' } as Organization;
-const approved = ['facebook', 'instagram', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk', 'telegram'];
-const blocked = ['x', 'sandbox', 'instagram-standalone', 'linkedin-page', 'threads', 'tiktok', 'youtube', 'devto', 'new-provider'];
+const approved = ['facebook', 'instagram', 'x', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk', 'telegram'];
+const blocked = ['sandbox', 'instagram-standalone', 'linkedin-page', 'threads', 'tiktok', 'youtube', 'devto', 'new-provider'];
 
-function setup(identifier = 'x') {
+function setup(identifier = 'youtube') {
   const findUnique = vi.fn(async ({ where }) => {
     const key = where.organizationId_period_metric;
     expect(key).toEqual({ organizationId: expect.any(String), period: 'lifetime', metric: 'publicTrialSignups' });
@@ -95,7 +95,6 @@ const browser = { cookies: { connect: 'tab' } } as never;
 const reply = () => ({ cookie: vi.fn() }) as never;
 
 beforeEach(() => {
-  vi.stubEnv('OURS_PUBLIC_TRIAL_X', undefined);
   vi.stubEnv('OURS_RESTRICTED_PROVIDERS', '');
 });
 
@@ -129,31 +128,42 @@ describe('public trial channel access', () => {
 
   it('checks the migrated target and the original provider even on refresh', async () => {
     const f = setup();
-    f.getMigrationTarget.mockReturnValue('x');
+    f.getMigrationTarget.mockReturnValue('youtube');
     await expect(f.api.getIntegrationUrl('instagram', 'account', trial)).rejects.toThrow(ForbiddenException);
     f.getMigrationTarget.mockReturnValue('instagram');
-    await expect(f.web.getIntegrationUrl('x', 'account', '', '', '', trial, browser, reply())).rejects.toThrow(ForbiddenException);
+    await expect(f.web.getIntegrationUrl('youtube', 'account', '', '', '', trial, browser, reply())).rejects.toThrow(ForbiddenException);
     expect(f.generateAuthUrl).not.toHaveBeenCalled();
   });
 
-  it('does not allow an X override and respects hidden providers on both surfaces', async () => {
+  it('offers the open channels only, and respects hidden providers on both surfaces', async () => {
     const f = setup();
-    for (const value of [undefined, '1', 'TRUE', ' true', 'false', 'true']) {
-      vi.stubEnv('OURS_PUBLIC_TRIAL_X', value);
-      await expect(f.api.getIntegrationUrl('x', '', trial)).rejects.toMatchObject({
-        status: 403, response: { channelUnavailable: true, err: true },
-      });
-      expect((await f.web.availableChannels(trial)).social.map(p => p.identifier)).toEqual(approved);
-    }
+    await expect(f.api.getIntegrationUrl('youtube', '', trial)).rejects.toMatchObject({
+      status: 403, response: { channelUnavailable: true, err: true },
+    });
+    expect((await f.web.availableChannels(trial)).social.map(p => p.identifier)).toEqual(approved);
     f.hidden.add('facebook');
     await expect(f.api.getIntegrationUrl('facebook', '', trial)).rejects.toThrow(ForbiddenException);
     expect((await f.web.availableChannels(trial)).social.map(p => p.identifier)).toEqual(approved.slice(1));
     expect(f.generateAuthUrl).not.toHaveBeenCalled();
   });
 
+  // Add Channel, onboarding, "Your first week" and the phone list all show
+  // the channels as this answer lists them.
+  it('offers a new workspace Facebook first, whatever the catalogue’s order, and leaves the others as they were', async () => {
+    const catalogue = ['x', 'linkedin-page', 'instagram', 'facebook', 'discord', 'bluesky', 'wordpress', 'listmonk', 'tumblr', 'telegram'];
+    const manager = {
+      isHiddenProvider: () => false,
+      getAllIntegrations: async () => ({ social: catalogue.map(identifier => ({ identifier, name: identifier })), article: [] as never[] }),
+    } as any;
+    const repository = { fromPublicSignup: async (id: string) => id === trial.id } as unknown as TrialChannelRepository;
+    const policy = new TrialChannelService(repository, manager);
+    expect((await policy.offered(trial.id)).social.map(p => p.identifier)).toEqual(approved);
+    expect((await policy.offered(existing.id)).social.map(p => p.identifier)).toEqual(catalogue);
+  });
+
   it('rejects new and previously issued connect links without contacting a provider', async () => {
     const f = setup();
-    await expect(f.api.createConnectLink(trial, { integration: 'x' })).rejects.toMatchObject({ status: 403 });
+    await expect(f.api.createConnectLink(trial, { integration: 'youtube' })).rejects.toMatchObject({ status: 403 });
     await expect(f.service.createConnectLink(trial.id, 'threads')).rejects.toThrow(ForbiddenException);
     await expect(f.callback.getConnectLink('token')).rejects.toThrow(ForbiddenException);
     await expect(f.callback.startConnectLink('token')).rejects.toThrow(ForbiddenException);
@@ -167,10 +177,10 @@ describe('public trial channel access', () => {
     await expect(f.service.startConnectLink('token')).resolves.toEqual({ url: 'fictional' });
     expect(redis.set).toHaveBeenCalledWith('organization:state', trial.id, 'EX', 3600);
     f.state.set('organization:state', existing.id);
-    f.state.set('provider:state', 'x');
+    f.state.set('provider:state', 'youtube');
     f.state.set('browser:state', 'tab');
     f.authenticate.mockResolvedValue('fictional refusal');
-    await expect(f.callback.connectSocialMedia('x', { state: 'state', code: 'fake', timezone: '0' }, browser))
+    await expect(f.callback.connectSocialMedia('youtube', { state: 'state', code: 'fake', timezone: '0' }, browser))
       .rejects.toMatchObject({ message: 'fictional refusal' });
     expect(f.authenticate).toHaveBeenCalledOnce();
   });
@@ -178,7 +188,7 @@ describe('public trial channel access', () => {
   it('uses the saved state workspace before token exchange, even without a saved provider', async () => {
     const f = setup();
     const body = { code: 'fictional', state: 'state', timezone: '0', organizationId: existing.id };
-    await expect(f.callback.connectSocialMedia('x', body)).rejects.toThrow(ForbiddenException);
+    await expect(f.callback.connectSocialMedia('youtube', body)).rejects.toThrow(ForbiddenException);
     f.state.delete('provider:state');
     await expect(f.callback.connectSocialMedia('sandbox', body)).rejects.toThrow(ForbiddenException);
     expect(f.authenticate).not.toHaveBeenCalled();
@@ -203,7 +213,7 @@ describe('public trial channel access', () => {
     await expect(f.web.getUpdates({ word: 'test' }, trial)).rejects.toThrow(ForbiddenException);
     await expect(f.web.moltbookRegister({ name: 'test', description: 'test' }, trial)).rejects.toThrow(ForbiddenException);
     await expect(f.web.moltbookStatus('test', trial)).rejects.toThrow(ForbiddenException);
-    verifyJWT.mockReturnValue({ integrationId: 'saved', organizationId: trial.id, internalId: 'account', provider: 'x' });
+    verifyJWT.mockReturnValue({ integrationId: 'saved', organizationId: trial.id, internalId: 'account', provider: 'youtube' });
     await expect(f.callback.extensionRefreshCookies({ jwt: 'test', cookies: 'test' })).rejects.toThrow(ForbiddenException);
     await expect(f.web.enableChannel(trial, 'saved')).rejects.toThrow(ForbiddenException);
     expect(f.authenticate).not.toHaveBeenCalled();
@@ -220,7 +230,7 @@ describe('public trial channel access', () => {
     const f = setup();
     f.findUnique.mockRejectedValue(new Error('offline'));
     await expect(f.web.availableChannels(trial)).rejects.toThrow('offline');
-    await expect(f.web.getIntegrationUrl('x', '', '', '', '', trial, browser, reply())).rejects.toThrow('offline');
+    await expect(f.web.getIntegrationUrl('youtube', '', '', '', '', trial, browser, reply())).rejects.toThrow('offline');
     expect(f.generateAuthUrl).not.toHaveBeenCalled();
   });
 });
@@ -252,8 +262,8 @@ describe('platforms limited until review', () => {
     expect((await f.web.availableChannels(existing)).social.every(p => p.name === p.identifier)).toBe(true);
     vi.stubEnv('OURS_RESTRICTED_PROVIDERS', 'threads,tiktok,facebook');
     expect((await f.web.availableChannels(trial)).social.map(p => [p.identifier, p.name])).toEqual([
-      ['facebook', 'facebook (limited until review)'], ['instagram', 'instagram'], ['tumblr', 'tumblr'], ['discord', 'discord'],
-      ['bluesky', 'bluesky'], ['wordpress', 'wordpress'], ['listmonk', 'listmonk'], ['telegram', 'telegram'],
+      ['facebook', 'facebook (limited until review)'], ['instagram', 'instagram'], ['x', 'x'], ['tumblr', 'tumblr'],
+      ['discord', 'discord'], ['bluesky', 'bluesky'], ['wordpress', 'wordpress'], ['listmonk', 'listmonk'], ['telegram', 'telegram'],
     ]);
   });
 

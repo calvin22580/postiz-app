@@ -22,6 +22,7 @@ import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
 import { useComposerChannelLabel } from '@gitroom/frontend/ours/channels/composer.channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
+import { secondClick, showSharedPost } from '@gitroom/frontend/ours/editor/post.buttons'; // OURS (2026-12-27): a double-click never schedules, and a refused post opens where it can be put right
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { PicksSocialsComponent } from '@gitroom/frontend/components/new-launch/picks.socials.component';
@@ -54,6 +55,8 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { capitalize, sortBy } from 'lodash';
+import { SentPostNotice, useSentPost } from '@gitroom/frontend/ours/calendar/sent.post'; // OURS (2026-12-27): a post that has gone out says so
+import { nothingToLose } from '@gitroom/frontend/ours/editor/quiet.leave'; // OURS (2026-12-27)
 import { SelectCustomer } from '@gitroom/frontend/components/launches/select.customer';
 import { CopilotPopup } from '@gitroom/frontend/ours/ai/copilot'; // OURS (2026-12-27): the chat assistant's code is fetched only with OPENAI_API_KEY
 import { OursIfAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no chat assistant without OPENAI_API_KEY
@@ -152,6 +155,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       stripLinks: state.stripLinks,
     }))
   );
+  const sent = useSentPost(existingData, () => ref.current.getAllValues()); // OURS (2026-12-27): out on every channel, and closes without a question when nothing was changed
   const oursSettingsSheet = useOursPhoneSheetProps(showSettings, current === 'global' ? t('settings', 'Settings') : `${integrations.find((p) => p.id === current)?.name} ${t('channel_settings', 'Settings')}`, () => setShowSettings(false)); // OURS (2026-12-21): the phone channel settings sheet's props, following the screen size
   useOursLeaveGuard({ off: !!dummy, saved: !!existingData.integration || !!addEditSets }); // OURS (2026-12-23): Back closes what is on top, asking first for the editor; a reload asks too
   const channelLabel = useComposerChannelLabel(); // OURS (2026-12-21): warnings name channels as the channel picker does (QA R09-001)
@@ -285,6 +289,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     }
 
     if (
+      (await nothingToLose()) || // OURS (2026-12-27)
       await deleteDialog(
         t(
           'are_you_sure_you_want_to_close_this_modal_all_data_will_be_lost',
@@ -403,7 +408,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     () => ref.current.getAllValues(), !!props.onlyValues);
   const postingBlock = usePostingBlock((id) => !dummy && !existingData.siblings?.length && calendar.pending(id)); // OURS (2026-12-26): why a channel's settings stop this post, e.g. TikTok's unfinished disclosure; a post with several channels asks which to send first
   const schedule = useCallback(
-    (type: 'draft' | 'now' | 'schedule' | 'update') => () => calendar.run(async () => {
+    (type: 'draft' | 'now' | 'schedule' | 'update') => (event?: { detail: number }) => !secondClick(event) && calendar.run(async () => { // OURS (2026-12-27): not on the second half of a double-click
       let republish = false;
       // the channels saved as another type, the rest are saved as `type`
       const saveAs: Record<string, 'draft' | 'schedule' | 'update'> = {};
@@ -787,6 +792,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         const checkAllValid = withCurrentNames(await validResponse.json(), selectedIntegrations, channelLabel); // OURS (2026-12-21): warnings name a renamed channel as the composer shows it, apart from one of the same name (QA R09-001)
 
         const focus = (id: string, where: 'fix' | 'preview') => {
+          if (where === 'preview' && showSharedPost(id)) return setMobileTab('edit'); // OURS (2026-12-27): its own tab is locked, and a photo added there reaches that channel alone
           integrationById(id)?.ref?.current?.[where]?.();
         };
 
@@ -1005,7 +1011,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           variant: 'tertiary',
           onClick: schedule('draft'),
         },
-      ];
+      ].slice(0, sent ? 1 : undefined) as MobileTopBarAction[]; // OURS (2026-12-27): only Update for a post that has gone out
 
   // OURS (2026-12-27): what stands between the owner and posting
   const ready = !!readyChannels(integrations).length;
@@ -1084,6 +1090,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         </MobileTopBar>
         {calendar.notice} {/* OURS (2026-12-15): keep recovery visible beside the editor */}
         <FailedPostNotice /> {/* OURS (2026-12-23): why this post failed, where a phone can read it */}
+        <SentPostNotice /> {/* OURS (2026-12-27): when it went out, and where to see it */}
         <div className="flex-1 flex mobile:contents">
           <div
             className={clsx(
@@ -1308,7 +1315,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               </button>
             )}
             <DatePicker onChange={setPickerDate} date={pickerDate} />
-            {!addEditSets && (
+            {!addEditSets && !sent && ( // OURS (2026-12-27)
               <button
                 disabled={
                   selectedIntegrations.length === 0 || loading || locked
@@ -1338,7 +1345,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               </button>
             )}
             {!addEditSets && (
-              <div ref={postNowRef} title={postingBlock} className={clsx('group cursor-pointer relative', postingBlock && 'opacity-50')}> {/* OURS (2026-12-23): greyed out with the reason on hover */}
+              <div ref={postNowRef} title={postingBlock} className={clsx('group cursor-pointer relative', postingBlock && 'opacity-50', sent && '[&_.arrow-change]:hidden [&>button+button]:!hidden')}> {/* OURS (2026-12-23): greyed out with the reason on hover; (2026-12-27) no Post now for a post that has gone out */}
                 <button
                   disabled={
                     selectedIntegrations.length === 0 || loading || locked || !!postingBlock // OURS (2026-12-23)
@@ -1366,13 +1373,13 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     <div
                       onClick={(e) => {
                         e.stopPropagation();
-                        setShowPostNow(!showPostNow);
+                        if (!secondClick(e)) setShowPostNow(!showPostNow); // OURS (2026-12-27)
                       }}
-                      className="flex justify-center items-center h-[20px] w-[20px] pt-[4px] arrow-change"
+                      className="relative ms-auto before:absolute before:-inset-y-[12px] before:-start-[8px] before:-end-[16px] flex justify-center items-center h-[20px] w-[20px] pt-[4px] arrow-change" // OURS (2026-12-27): room to press it without pressing Schedule
                     >
                       <DropdownArrowSmallIcon
                         className={clsx(
-                          'group-hover:rotate-180 text-white',
+                          'text-white', // OURS (2026-12-27): the menu no longer opens on hover
                           showPostNow && 'rotate-180'
                         )}
                       />
@@ -1389,7 +1396,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     aria-describedby={postingBlock && POSTING_BLOCK_NOTE} // OURS (2026-12-26)
                     className={clsx(
                       'rounded-[8px] z-[300] disabled:cursor-not-allowed disabled:opacity-80 absolute bottom-[100%] -left-[12px] p-[12px] w-[206px] bg-newBgColorInner',
-                      showPostNow ? 'flex' : 'hidden group-hover:flex'
+                      showPostNow ? 'flex' : 'hidden' // OURS (2026-12-27): only its arrow opens it, it came up under the mouse on the way to Schedule
                     )}
                   >
                     <div className="text-white rounded-[8px] bg-[#D82D7E] h-[44px] w-full flex justify-center items-center post-now">

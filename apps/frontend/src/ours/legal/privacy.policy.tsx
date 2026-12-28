@@ -283,18 +283,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             <strong>X:</strong> your X user ID, name, username and profile
             picture, and whether your account is verified, which sets how long
             your posts can be. We use your permission to publish the posts you
-            approve, with any replies you wrote under them. When you type @ and
-            a name while writing a post, we look up matching public X accounts
-            so you can mention one. We do not read your timeline, your
-            followers, the posts you have liked or statistics about your
-            posts.
+            approve, with any replies you wrote under them. We do not read your
+            timeline, your followers, the posts you have liked or statistics
+            about your posts.
           </li>
           <li>
             <strong>Telegram:</strong> the name, ID, public username and
             picture of the Telegram channel or group you add our bot to. Our
             bot publishes the posts you approve there. While you connect, it
             looks for the code you post in the chat, and deletes that message
-            if it is allowed to. We do not keep other messages from your chat.
+            if it is allowed to. In a group, we keep the Telegram ID of whoever
+            posts the code for up to an hour, to check that they are an admin.
+            We do not keep other messages from your chat.
           </li>
           <li>
             <strong>Discord:</strong> your Discord user ID and username, the
@@ -607,6 +607,13 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             allows it.
           </li>
           <li>
+            <strong>Photos to posts.</strong> When you use Photos to posts, we
+            send the photos you choose, any note you add and what we know about
+            your business to Anthropic, which writes the posts and checks the
+            photos for faces, children, number plates, addresses and private
+            documents.
+          </li>
+          <li>
             Drafts use facts from your business profile only: things your
             website says, or things you have told us. We do not ask the AI to
             invent prices, offers, reviews or claims about you or your business.
@@ -616,8 +623,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             approve it. You can edit or reject any draft.
           </li>
           <li>
-            Nothing is published until you approve it. Drafts we prepare for
-            you are covered by this policy.
+            Nothing is published until you approve it. In Photos to posts,
+            pressing &quot;Create and schedule&quot; is your approval. Posts we
+            aren&apos;t sure about wait for you, and you can undo the rest until
+            they go out. Drafts we prepare for you are covered by this policy.
           </li>
           <li>
             We do not use your data to train AI models, and we do not allow our
@@ -991,7 +1000,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'Anthropic, PBC',
-              'AI models that read website text, draft posts and blog posts, check drafts and learn your writing style',
+              'AI models that read website text, draft posts and blog posts, check drafts and learn your writing style, and look at the photos you choose for Photos to posts',
               'United States',
             ],
             [

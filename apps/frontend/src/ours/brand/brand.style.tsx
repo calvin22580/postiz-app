@@ -12,6 +12,7 @@
 //    mode, which is our default.
 // 5. A visible ring on the button, link, tick box or list the keyboard is on.
 // 6. The app's cards, menu and spacing (app.look.ts).
+// 7. A tick box that is off looks off.
 import { brand, shade } from '@gitroom/frontend/ours/brand/brand';
 import { appLookCss } from '@gitroom/frontend/ours/brand/app.look';
 import { jakartaSans } from '@gitroom/frontend/fonts/plus-jakarta-sans/plus.jakarta.sans.font';
@@ -102,6 +103,12 @@ export const storyLightCss = () =>
     .map(([name, value]) => `  ${name}: ${value};`)
     .join('\n')}\n}`;
 
+// Upstream's checkbox (form/checkbox.tsx) is a solid box whether it's on or off,
+// so every one looked ticked. Off, it's now hollow with an outline that shows on
+// every panel, in light and dark. Ticked, it's as before.
+export const checkboxCss = () =>
+  `[role="checkbox"][aria-checked="false"]:is(.bg-forth, .border-customColor1) { background: none; border: 2px solid var(--new-textItemBlur); }`;
+
 // global.scss removes every outline with !important, so someone using Tab
 // couldn't see where they were. Same ring as keyboard.choice.ts, only where the
 // browser would show one (never on a mouse click). :where() keeps it weaker than
@@ -128,7 +135,9 @@ export const storyCss = (fonts: {
 }) =>
   [
     `html:root body, html:root .${fonts.fallbackClass} { font-family: ${fonts.ui}, ${fonts.fallback}, system-ui, sans-serif; }`,
-    `.k-display { font-family: ${fonts.display}, 'Arial Black', sans-serif; font-weight: 400; letter-spacing: -0.01em; }`,
+    // headings as on kanosena.com since 27/12/2026; the heavy face is left for the name beside the logo
+    `.k-display { font-weight: 700; letter-spacing: -0.035em; }`,
+    `.k-name { font-family: ${fonts.display}, 'Arial Black', sans-serif; font-weight: 400; letter-spacing: -0.01em; }`,
     `.k-hand { font-family: ${fonts.hand}, cursive; font-weight: 700; }`,
     `.k-sticker { display: inline-block; font-family: ${fonts.display}, 'Arial Black', sans-serif; font-weight: 400; font-size: 12px; line-height: 1.2; padding: 5px 10px; border-radius: 11px; border: 2.5px solid #121212; color: #121212; background: #fff; white-space: nowrap; }`,
     `.k-sticker-wait { transform: rotate(-3deg); }`,
@@ -145,6 +154,7 @@ export const BrandStyle = () => (
       __html: [
         brandCss(brand.colour),
         storyLightCss(),
+        checkboxCss(),
         appLookCss(),
         focusRingCss(),
         phoneFieldsCss(),

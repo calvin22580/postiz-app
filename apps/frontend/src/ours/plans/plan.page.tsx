@@ -14,6 +14,7 @@ import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { isTestPlan, useCurrentPage, usePlanChange } from './plan.actions';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { legalFacts } from '@gitroom/frontend/ours/legal/legal';
+import { X_POSTS_A_MONTH } from '@gitroom/nestjs-libraries/ours/x/x.posts';
 import { Card, formatDate, Notice, Shell } from './plan.ui';
 import {
   MetricKey,
@@ -409,6 +410,12 @@ const PlanOption: FC<{
       </div>
       {card.monthlyPence !== null && <Price pence={card.monthlyPence} pricing={data.pricing} />}
       <ul className="flex flex-col gap-[6px] text-[14px] leading-[1.5]">
+        <li className="flex gap-[8px]">
+          <span aria-hidden="true" className="text-textItemBlur">
+            ·
+          </span>
+          <span>Up to {X_POSTS_A_MONTH} X posts a month, without links for now</span>
+        </li>
         {INCLUDED_ORDER.filter((k) => card.limits[k] !== undefined).map((k) => (
           <li key={k} className="flex gap-[8px]">
             <span aria-hidden="true" className="text-textItemBlur">
@@ -621,7 +628,7 @@ const BusinessPlan: FC<{
   return (
     <Shell>
       <div className="flex flex-col gap-[6px]">
-        <h1 className="k-display text-[28px] leading-[1.15]" data-testid="plan-heading">
+        <h1 className="k-display text-[28px] leading-[1.15] mobile:sr-only" data-testid="plan-heading">
           Plan and usage
         </h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
