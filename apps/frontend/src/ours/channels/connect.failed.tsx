@@ -51,6 +51,7 @@ export const ConnectFailed: FC<{
   const again = async () => {
     // the keyboard still reaches a button that is loading
     if (busy || !start) return;
+    pending.current?.abort();
     const { signal } = (pending.current = new AbortController());
     setBusy(true);
     setProblem(false);
