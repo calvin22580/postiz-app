@@ -371,7 +371,7 @@ export const postsFromPhotos = async (
 // The days, months and times in the owner's note that no post has, so that the
 // screen can say so: "Tuesday" when none of them mentions the Tuesday quiz.
 const TIME_WORDS =
-  /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|april|june|july|august|september|october|november|december|christmas|boxing day|easter|halloween|bank holiday|new year['’]?s(?: eve| day)?|(?:mother|father|valentine)['’]?s day|\d{1,2}(?:[:.]\d{2})? ?(?:am|pm)|\d{1,2}:\d{2})\b/gi;
+  /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|april|june|july|august|september|october|november|december|christmas|boxing day|easter|(?<=\b(?:in|by|until|till|from|since|before|after|early|mid|late|next|end of|\d(?:st|nd|rd|th)?) )(?:march|may)(?! be\b)|(?:march|may)(?= \d)|halloween|bank holiday|new year['’]?s(?: eve| day)?|(?:mother|father|valentine)['’]?s day|\d{1,2}(?:[:.]\d{2})? ?(?:am|pm)|\d{1,2}:\d{2})\b/gi;
 // "8pm", "8.00pm" and "20:00" are the same time
 const TIME = /\b(\d{1,2})(?:[:.](\d{2}))? ?(am|pm)\b|\b(\d{1,2}):(\d{2})\b/gi;
 const squash = (s: string) =>

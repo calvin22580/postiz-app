@@ -97,7 +97,7 @@ const RECENT = 6;
 const OPEN_BACK = 50;
 // the photos cleanUpload can prepare for a post
 const PICTURE = /\.(?:jpe?g|png|webp)$/i;
-// how many batches back the same photo is looked for
+// how many batches back a slower pace is kept
 const LOOK_BACK = 50;
 // posts that repeat may put these off by this many days, and no longer
 const MOST_WAIT = 28;
@@ -164,7 +164,7 @@ const requestOf = (body: PhotoPostsDto) =>
       JSON.stringify([
         body.media.map((m) => m.id), (body.note || '').trim(), (body.about || '').trim(), body.timezone,
         body.channels ? [...body.channels].sort() : null, body.everyDays ?? null, body.askPeople ?? null, body.askAll ?? null,
-        body.replaces ? [body.replaces.batch, body.replaces.post] : null,
+        body.replaces ? [body.replaces.batch, body.replaces.post] : null, body.instead ?? null,
       ])
     )
     .digest('hex');
@@ -796,11 +796,18 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return { posts, writer: ai.name };
   }
 
+  // The other batches with a photo of this one, by the file itself.
+  private async sameFiles({ id, organizationId, media }: StoredBatch) {
+    const sums = [...new Set(media.flatMap((m) => m.sum || []))];
+    return (await this._repository.withFiles(organizationId, sums)).filter((b) => b.id !== id);
+  }
+
   // The photos already in a post from here, sent, waiting or a draft, where
   // those posts are and what they say. One that failed counts: it may have gone
   // out all the same.
-  private async usedBefore({ id, organizationId }: StoredBatch) {
-    const before = (await this._repository.latest(organizationId, LOOK_BACK)).filter((b) => b.id !== id);
+  private async usedBefore(batch: StoredBatch) {
+    const { organizationId } = batch;
+    const before = await this.sameFiles(batch);
     const inCalendar = new Map(
       (await this._repository.calendarPosts(organizationId, idsOf(before.flatMap((b) => b.posts))))
         .filter((p) => !p.deletedAt)
@@ -832,9 +839,10 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
   // long as they never said yes: sent again with others, they still wait. What
   // was only about our words, the calendar, seeing every post, or faces when
   // they no longer want to be asked, doesn't count.
-  private async waitedBefore({ id, organizationId, askPeople }: StoredBatch) {
+  private async waitedBefore(batch: StoredBatch) {
+    const { askPeople } = batch;
     const settled = [ASKED_REASON, GUESS_REASON, AGAIN_REASON, HELD_AGAIN, ...(askPeople ? [] : [FACE_REASON])];
-    const before = (await this._repository.latest(organizationId, LOOK_BACK)).filter((b) => b.id !== id);
+    const before = await this.sameFiles(batch);
     const waited = new Map<string, string[]>();
     const agreed = new Set<string>();
     for (const b of before) {
@@ -956,24 +964,28 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         delete channel.problem;
         const info = channels.find((c) => c.id === channel.id);
         try {
-          if (!info || info.why) {
+          // a restart, or a save of ours that failed, may have kept us from
+          // noting that the calendar has it, whatever became of the channel since
+          const before = await this.savedPost(batch, post, channel).catch((): null => null);
+          if (before) Object.assign(channel, { postId: before.id, scheduled: true });
+          else if (!info || info.why) {
             throw new HttpException(info ? `${ITS_NAME}: ${info.why}` : 'This channel was removed.', 400);
           }
-          const image = await this.images(batch, post, info.platform?.maxPictures);
+          const image = before ? [] : await this.images(batch, post, info!.platform?.maxPictures);
           const date = goesOutAt(day, channel.platform, batch.timezone);
           for (let tries = 1; !channel.scheduled; tries++) {
             try {
-              channel.postId = await this.toCalendar(batch, post, channel, info.identifier, image, date);
+              channel.postId = await this.toCalendar(batch, post, channel, info!.identifier, image, date);
               channel.scheduled = true;
-              await this._repository.joinCopies(orgId, [channel.postId], post.channels[0].saveId).catch((e) => {
-                this._logger.warn(`Photo post ${channel.postId} is not joined to its copies: ${(e as Error)?.message}`);
-              });
             } catch (e) {
               // the save id is the same each time, so it is never there twice
               if (isRefusal(e) || tries === SAVE_TRIES) throw e;
               await timer(tries * SAVE_AGAIN_MS);
             }
           }
+          await this._repository.joinCopies(orgId, [channel.postId!], post.channels[0].saveId).catch((e) => {
+            this._logger.warn(`Photo post ${channel.postId} is not joined to its copies: ${(e as Error)?.message}`);
+          });
         } catch (e) {
           channel.problem = isRefusal(e) ? e.message : HELD_AGAIN;
           this._logger.warn(`Photo posts batch=${batch.id} ${post.key} channel=${channel.id} not scheduled: ${(e as Error)?.message}`);
@@ -1041,11 +1053,18 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         const clean = await cleanUpload(original);
         const fitted = await fitForPost(clean.jpeg);
         // nothing is kept for a business that has closed its account meanwhile
-        if ((await this._repository.get(batch.organizationId, batch.id).catch(() => batch)) === null) throw new NotOurs();
+        const isClosed = async () => (await this._repository.get(batch.organizationId, batch.id).catch(() => batch)) === null;
+        if (await isClosed()) throw new NotOurs();
         photo.copy =
           !exif && !xmp && !iptc && orientation === 1 && format === 'jpeg' && fitted.jpeg === clean.jpeg
             ? { id: photo.id, path: photo.path }
             : await this._graphicService.saveToMediaLibrary(batch.organizationId, fitted.jpeg, 'image/jpeg');
+        // or in the moment that took
+        if (photo.copy.id !== photo.id && (await isClosed())) {
+          await this._graphicService.removeFromMediaLibrary(batch.organizationId, photo.copy.id);
+          await this._photoStorage.remove(photo.copy.path);
+          throw new NotOurs();
+        }
       }
       images.push(photo.copy);
     }

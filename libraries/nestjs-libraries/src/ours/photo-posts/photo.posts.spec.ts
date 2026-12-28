@@ -206,6 +206,10 @@ describe('the rules no model decides', () => {
     expect(unsaid('Quiz 8pm, doors 19:30', ['Quiz at 8.00pm, doors 7.30pm.'])).toEqual([]);
     expect(unsaid('Quiz 20:00', ['Quiz at 8 pm.'])).toEqual([]);
     expect(unsaid('Quiz at 1pm', ['Doors 11pm.'])).toEqual(['1pm']);
+    // two months that are words of their own too
+    expect(unsaid('Free from late March, booked until May. Fair on 3rd may', ['A tap.'])).toEqual(['March', 'May']);
+    expect(unsaid('Open day May 4', ['A tap.'])).toEqual(['May']);
+    expect(unsaid('You may use these, or they may be too dark. We march on', ['A tap.'])).toEqual([]);
   });
 
   it('takes only the very prices and numbers the owner gave', () => {
@@ -337,6 +341,8 @@ const world = async () => {
     logged: [] as string[],
     refuse: null as null | ((channelId: string) => void),
     onSave: null as null | (() => Promise<unknown>),
+    onCopy: null as null | (() => Promise<unknown>),
+    removed: [] as string[],
     // what an owner does by hand in the calendar
     byHand: (channelId: string, content: string) =>
       calendar.set('by-hand', {
@@ -353,6 +359,8 @@ const world = async () => {
       copy([...batches.values()].filter((b) => b.organizationId === org && !b.replaces).pop()),
     latest: async (org: string, take: number, piles = false) =>
       [...batches.values()].filter((b) => b.organizationId === org && !(piles && b.replaces)).reverse().slice(0, take).map(copy),
+    withFiles: async (org: string, sums: string[]) =>
+      [...batches.values()].filter((b) => b.organizationId === org && b.media.some((m: any) => sums.includes(m.sum))).reverse().map(copy),
     create: async (org: string, body: any) => {
       if (batches.has(body.id)) return null;
       batches.set(body.id, structuredClone({
@@ -436,8 +444,14 @@ const world = async () => {
     { assertActive: async (): Promise<void> => undefined } as never,
     { logCall: async (org: string, feature: string) => void w.logged.push(`${org} ${feature}`) } as never,
     // each photo is a file of its own
-    { read: async (path: string) => w.files.get(path) || Buffer.concat([jpeg, Buffer.from(path)]) } as never,
-    { saveToMediaLibrary: vi.fn(async () => ({ id: `copy-${copies++}`, path: 'https://media.test/copy.jpg' })) } as never,
+    { read: async (path: string) => w.files.get(path) || Buffer.concat([jpeg, Buffer.from(path)]), remove: async (path: string) => void w.removed.push(path) } as never,
+    {
+      saveToMediaLibrary: vi.fn(async () => {
+        await w.onCopy?.();
+        return { id: `copy-${copies++}`, path: 'https://media.test/copy.jpg' };
+      }),
+      removeFromMediaLibrary: async (_: string, id: string) => void w.removed.push(id),
+    } as never,
     calendarService as never,
     postsService as never,
     { inAppNotification: async (_: string, __: string, message: string) => void w.said.push(message) } as never
@@ -793,6 +807,51 @@ describe('from photos to scheduled posts', () => {
     const again = await t.make({ media: [{ id: 'm1' }] });
     expect(again.posts.map((p) => p.held?.reason)).toEqual([USED_REASON]);
     expect(t.calendar.size).toBe(2);
+  });
+
+  it('doesn’t say a post waits that is in the calendar, when its channel stopped working at the restart', async () => {
+    const t = await world();
+    const batch = await t.make({ media: [{ id: 'm1' }] });
+    Object.assign(unheard(t, batch.id), { state: 'SCHEDULING', finishedAt: null, runAt: new Date(Date.now() - 10 * 60 * 1000) });
+    Object.assign(t.batches.get(batch.id).posts[0].channels[0], { scheduled: false, postId: null });
+    t.w.channels.forEach((c) => (c.refreshNeeded = true));
+    await t.service.sweep();
+    const now = await t.done(batch.id);
+    expect(now.posts[0]).toMatchObject({ held: null, channels: [{ state: 'scheduled' }, { state: 'scheduled' }] });
+    expect(t.calendar.size).toBe(2);
+  });
+
+  it('finds the post in the calendar when "Schedule" is pressed again after we failed to note it', async () => {
+    const t = await world();
+    ai.write = async () => ({ raw: { photos: [seen('1', { people: 'face' })], posts: [post(['1'])] }, usages: [] });
+    const batch = await t.make({ media: [{ id: 'm1' }], channels: ['fb'] });
+    vi.spyOn(t.repository, 'save').mockRejectedValueOnce(new Error('database busy'));
+    await expect(t.service.schedule('org-a', batch.id, 'p1')).rejects.toThrow('database busy');
+    t.w.channels[0].refreshNeeded = true;
+    expect((await t.service.schedule('org-a', batch.id, 'p1')).posts[0]).toMatchObject({ held: null, channels: [{ state: 'scheduled' }] });
+    expect(t.calendar.size).toBe(1);
+  });
+
+  it('knows a photo that waited or was used, however many piles ago', async () => {
+    const t = await world();
+    ai.write = async () => ({ raw: { photos: [seen('1', { people: 'child' })], posts: [post(['1'])] }, usages: [] });
+    await t.make({ media: [{ id: 'm1' }] });
+    ai.write = async (input: PhotoPostsInput) => onePerPhoto(input);
+    const used = await t.make({ media: [{ id: 'm2' }] });
+    for (let i = 0; i < 60; i++) t.batches.set(`later-${i}`, { ...structuredClone(t.batches.get(used.id)), id: `later-${i}`, media: [], posts: [] });
+    const [waits, again] = (await t.make({ media: [{ id: 'm1' }, { id: 'm2' }] })).posts;
+    expect([waits.held?.reason, again.held?.reason]).toEqual([CHILD_REASON, USED_REASON]);
+  });
+
+  it('removes the copy of a photo saved at the moment the account was closed', async () => {
+    const t = await world();
+    const file = await sharp(t.jpeg).withMetadata({ orientation: 6 }).jpeg().toBuffer();
+    t.w.files.set('https://media.test/m1.jpg', file);
+    const body = t.body({ media: [{ id: 'm1' }] });
+    t.w.onCopy = async () => t.batches.clear();
+    await t.service.start('org-a', 'user-a', body);
+    await vi.waitFor(() => expect(t.w.removed).toEqual(['copy-0', 'https://media.test/copy.jpg']));
+    expect(t.calendar.size).toBe(0);
   });
 
   it('finishes an undo that a restart cut short', async () => {

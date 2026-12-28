@@ -43,8 +43,8 @@ const ownerWithChannels = async (page: Page, name = 'E2E Plumbing') => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/launches');
   const queued = () =>
-    query<{ publishDate: Date; content: string; image: string; providerIdentifier: string }>(
-      `select p."publishDate", p.content, p.image, i."providerIdentifier" from "Post" p join "Integration" i on i.id = p."integrationId"
+    query<{ publishDate: Date; content: string; image: string; integrationId: string; providerIdentifier: string }>(
+      `select p."publishDate", p.content, p.image, p."integrationId", i."providerIdentifier" from "Post" p join "Integration" i on i.id = p."integrationId"
        where p."organizationId" = $1 and p.state = 'QUEUE' and p."deletedAt" is null order by p."publishDate"`,
       [orgId]
     );
@@ -155,7 +155,9 @@ test('the calendar opens on them, and the same photo isn’t posted twice', asyn
   await expect(page.getByText('One of our jobs, start to finish.')).toHaveCount(2);
   // the copies of one post belong together, as those of a post made here do
   const copies = await query<{ batchId: string }>(`select "batchId" from "Post" where "organizationId" = $1 and state = 'QUEUE'`, [owner.orgId]);
-  expect(copies.map((c) => c.batchId)).toEqual([copies[0].batchId, copies[0].batchId]);
+  expect(copies).toHaveLength(2);
+  expect(copies[0].batchId).toBeTruthy();
+  expect(copies[1].batchId).toBe(copies[0].batchId);
   await create(page, [PHOTOS[1], PHOTOS[2]]);
   await expect(page.getByTestId('photo-posts-unused')).toContainText('This photo is already in another of your posts.');
   await expect(page.getByTestId('photo-posts-post')).toHaveCount(1);
@@ -243,7 +245,7 @@ test('posts never go to a Page the owner left out, and it is named', async ({ pa
   await page.getByTestId('photo-posts-create').click();
   await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
   await expect(page.getByText('On Bloom Hove', { exact: true })).toBeVisible();
-  expect(await owner.queued()).toHaveLength(1);
+  expect((await owner.queued()).map((p) => p.integrationId)).toEqual([hove.id]);
   await query(`update "Integration" set "refreshNeeded" = true where id = $1`, [hove.id]);
   await page.goto('/photo-posts');
   await page.getByTestId('photo-posts-choose-input').setInputFiles([PHOTOS[1]]);

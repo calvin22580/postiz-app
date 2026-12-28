@@ -104,6 +104,17 @@ export class PhotoPostsRepository {
     return rows.map((row) => stored(row)!);
   }
 
+  // Every batch with one of these files, however long ago, newest first.
+  async withFiles(orgId: string, sums: string[]) {
+    if (!sums.length) return [];
+    const rows = await this._batch.model.oursPhotoBatch.findMany({
+      where: { organizationId: orgId, OR: sums.map((sum) => ({ media: { array_contains: [{ sum }] } })) },
+      orderBy: { createdAt: 'desc' },
+      select: BATCH_SELECT,
+    });
+    return rows.map((row) => stored(row)!);
+  }
+
   // null: the id is taken, by the same request sent twice at once or another
   async create(
     orgId: string,

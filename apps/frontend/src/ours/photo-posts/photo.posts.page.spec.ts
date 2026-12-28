@@ -473,6 +473,36 @@ describe('choosing photos', () => {
       expect(tiles('ready')).toHaveLength(1);
     });
 
+    it('keeps the note too when the owner only looked at other posts meanwhile', async () => {
+      server.batches['b-9'] = batch({ id: 'b-9' });
+      server.post = () => ({ status: 429, body: { message: 'We’re still writing your last photos. Try again in a few minutes.' } });
+      const go = app();
+      await choose('a.jpg');
+      fireEvent.change(screen.getByTestId('photo-posts-note'), { target: { value: 'Mrs Lee’s bathroom' } });
+      create();
+      mocks.search = 'batch=b-9';
+      go(PhotoPostsPage);
+      await screen.findByText('1 post is scheduled');
+      mocks.search = '';
+      go(PhotoPostsPage);
+      await screen.findByTestId('photo-posts-sending');
+      arrive(true);
+      expect(await screen.findByText(/still writing your last photos/)).toBeTruthy();
+      expect(tiles('ready')).toHaveLength(1);
+      expect((screen.getByTestId('photo-posts-note') as HTMLTextAreaElement).value).toBe('Mrs Lee’s bathroom');
+    });
+
+    it('takes no more photos once they are on their way', async () => {
+      app();
+      await choose('a.jpg');
+      create();
+      const file = new File(['b.jpg'], 'b.jpg', { type: 'image/jpeg' });
+      fireEvent.drop(screen.getByTestId('photo-posts-picked'), { dataTransfer: { types: ['Files'], files: [file] } });
+      expect(screen.getAllByTestId('photo-posts-tile')).toHaveLength(1);
+      arrive(true);
+      await waitFor(() => expect(sent('/ours/photo-posts/')).toMatchObject([{ media: [{ id: 'm-1' }] }]));
+    });
+
     it('keeps the photos, the note and the choices for them when it didn’t work', async () => {
       server.overview = overview({ channels: [FACEBOOK, { ...FACEBOOK, id: 'fb2', name: 'Harbour Heating' }] });
       server.post = () => ({ status: 429, body: { message: 'We’re still writing your last photos. Try again in a few minutes.' } });
