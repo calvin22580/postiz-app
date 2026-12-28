@@ -25,9 +25,10 @@ import { COMPANY, connectable as available, notYetLine, promises, platforms, upd
 import { AI_PATH, assistantPage, connectionPrompt, guides } from './pages/assistants.mjs';
 import { calendar, monthOf, otherMonths } from './pages/calendar.mjs';
 import { businesses } from './pages/showcase.mjs';
+import { PHOTO_CHANNELS, PHOTO_LIMIT, storyFacts, storyStage, storySteps, storyUpdate, storyWords } from './pages/photo-story.mjs';
 import { channelPage, channelPath, examples } from './pages/channels.mjs';
 import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
-import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
+import { HUB_PATH, NO_PHOTOS, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
 import { INDUSTRIES_CHECKED, industries } from './pages/industries.mjs';
 import { comparePages, comparisons } from './pages/compare.mjs';
 import { START_PATH, advertPages, adverts } from './pages/adverts.mjs';
@@ -59,15 +60,15 @@ const lastModified = (path) => ({
   ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-29'])),
   [ACCOUNTS_PATH]: '2026-12-29',
   [UPDATES_PATH]: '2026-12-29',
-  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-27'])),
-  [`${HUB_PATH}dental-practices/`]: '2026-12-29',
+  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', NO_PHOTOS.includes(t.slug) ? '2026-12-27' : '2026-12-29'])),
   [AI_PATH]: '2026-12-28',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-28'])),
-  [HUB_PATH]: '2026-12-27',
+  [HUB_PATH]: '2026-12-29',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-27'])),
+  '/guides/schedule-facebook-and-instagram-posts/': '2026-12-29',
   ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-29'])),
   [ROOFERS_PATH]: '2026-12-27',
-  [ABOUT_PATH]: '2026-12-27',
+  [ABOUT_PATH]: '2026-12-29',
   [PRIVACY_PATH]: '2026-12-29',
   [TERMS_PATH]: '2026-12-29',
   [DELETION_PATH]: '2026-12-29',
@@ -104,22 +105,28 @@ const LIVE = 'open';
 // shows once sign-up is open.
 const LIVE_PLANS = 'all';
 const LIVE_TRIAL_POSTS = 0;
+// OURS (2026-12-28): 'on' while owners can turn photos into scheduled posts in
+// the live app (pages/photo-story.mjs). Never release it before the app has it.
+const LIVE_PHOTOS = 'on';
 const { values: options } = parseArgs({ options: {
   'sign-up': { type: 'string', default: LIVE },
   plans: { type: 'string', default: LIVE_PLANS },
   'trial-posts': { type: 'string', default: String(LIVE_TRIAL_POSTS) },
+  photos: { type: 'string', default: LIVE_PHOTOS },
   out: { type: 'string', default: PUBLIC },
 } });
-if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS) && resolve(options.out) === PUBLIC) {
+if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS || options.photos !== LIVE_PHOTOS) && resolve(options.out) === PUBLIC) {
   throw new Error('public/ holds the part that is live. Build the other one elsewhere with --out.');
 }
 const OPEN = options['sign-up'] === 'open';
 const ALL_PLANS = options.plans === 'all';
+const PHOTOS = options.photos === 'on';
 // OURS (2026-12-27): what every plan has, on the plan cards. Only what a new
 // customer can use today on that plan (no AI images or videos, and no promise
 // about how many posts). On a phone only Standard lists them, and the others
 // say "Everything in Standard".
 const EVERY_PLAN = [
+  ...(PHOTOS ? ['Turn photos into scheduled posts'] : []),
   'One calendar for every post',
   'Post to several channels at once',
   'Different words on each channel',
@@ -434,7 +441,7 @@ const renderFooter = (legalFrame = false) => `${legalFrame ? '' : `<aside aria-l
         ${links([['About us', ABOUT_PATH], ['Updates', UPDATES_PATH], ['LinkedIn', COMPANY.linkedin], ['Source code', 'https://github.com/calvin22580/postiz-app']])}
       </nav>
       <nav aria-label="Help"><strong>Help</strong>
-        ${links([['Questions', '/#questions'], ...(legalFrame ? [] : [['Optional AI guides', AI_PATH]]), ['Privacy policy', PRIVACY_PATH], ['Terms of service', TERMS_PATH], ['Data deletion', DELETION_PATH]])}
+        ${links([['Questions', '/#questions'], ...(legalFrame ? [] : [['Using the app', 'https://app.kanosena.com/help.html'], ['Optional AI guides', AI_PATH]]), ['Privacy policy', PRIVACY_PATH], ['Terms of service', TERMS_PATH], ['Data deletion', DELETION_PATH]])}
       </nav>
     </div>
     <p class="legal">© 2026 ${esc(COMPANY.legalName)}.${legalFrame ? '' : ` Kanosena is a trading name of ${esc(COMPANY.legalName)}.`} Registered in England and Wales, company number <a href="${COMPANY.companiesHouse}">${esc(COMPANY.number)}</a>. Registered office: ${esc(COMPANY.office)}.</p>
@@ -510,7 +517,7 @@ ${ld(graph)}
 <body>
 ${siteHeader({ example: t.slug })}
 
-${guideMain(t, { crumbs: bc.html, closing: siteClosing(t.slug), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, esc })}
+${guideMain(t, { crumbs: bc.html, closing: siteClosing(t.slug), more: access.more, checked: `${CHECKED} and ${INDUSTRIES_CHECKED}`, post: socialPost, photos: PHOTOS, esc })}
 
 ${footer}`;
 }
@@ -651,7 +658,7 @@ ${ld(graph)}
 <body>
 ${siteHeader()}
 
-${hubMain(hub, { crumbs: bc.html, closing: siteClosing(), compared, accountsPath: ACCOUNTS_PATH, email: COMPANY.email, esc })}
+${hubMain(hub, { crumbs: bc.html, closing: siteClosing(), compared, accountsPath: ACCOUNTS_PATH, email: COMPANY.email, photos: PHOTOS, esc })}
 
 ${footer}`;
 }
@@ -726,8 +733,9 @@ ${path === APP_PATH ? reviewFooter : footer}`;
 }
 
 
+const facts = PHOTOS ? storyFacts(promises) : promises;
 const promiseList = () =>
-  promises.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ');
+  facts.map(([h, p]) => `<li><h3>${esc(h)}</h3><p>${esc(p)}</p></li>`).join('\n        ');
 
 // Four posts from a business's example month.
 const run = (slug) => `<ul class="run">
@@ -748,8 +756,8 @@ function aboutPage() {
     <div class="wrap split what">
       <div class="say">
         <h2>What we do</h2>
-        <p>Kanosena helps UK small businesses plan a month of social posts in one calendar. You write each post once, choose the accounts it goes to and pick the time.</p>
-        <p>In Calendar, choose Add Channel to connect a supported account. Choose Create Post to write or paste your text. Check the account and time, then select Schedule. You can change or cancel a scheduled post before it goes out.</p>
+        <p>${PHOTOS ? 'Kanosena helps UK small businesses keep up with social media. Choose photos of your work and press one button, and it writes the posts and puts them in your calendar. You can write your own posts too.' : 'Kanosena helps UK small businesses plan a month of social posts in one calendar. You write each post once, choose the accounts it goes to and pick the time.'}</p>
+        <p>In Calendar, choose Add Channel to connect a supported account. ${PHOTOS ? 'Then choose photos and press Create and schedule, or choose Create Post to write your own' : 'Choose Create Post to write or paste your text. Check the account and time, then select Schedule'}. You can change or cancel a scheduled post before it goes out.</p>
         <p>${access.about} Check the <a href="${ACCOUNTS_PATH}">account requirements</a> before you start. Our <a href="${UPDATES_PATH}">updates page</a> says what has changed.</p>
       </div>
       <div class="card" id="who">
@@ -876,7 +884,7 @@ function accountsPage() {
     <div class="wrap split">
       <h2>Disconnecting and deleting</h2>
       <div class="say">
-      <p>Disconnect any account in Kanosena and its access tokens and profile details are deleted straight away. You can also remove our access from the platform’s own settings: <a href="${DELETION_PATH}">how to delete your data</a> explains both, for every platform. The full detail is in our <a href="${PRIVACY_PATH}">privacy policy</a>.</p>
+      <p>Disconnect any account in Kanosena and its access tokens and profile details are deleted straight away. The posts already on your Page or profile stay where they are. You can also remove our access from the platform’s own settings: <a href="${DELETION_PATH}">how to delete your data</a> explains both, for every platform. The full detail is in our <a href="${PRIVACY_PATH}">privacy policy</a>.</p>
       <p>Kanosena is not affiliated with, endorsed by or sponsored by any of these platforms. Their names are trademarks of their owners.</p>
       <p>This service uses the Tumblr application programming interface but is not endorsed or certified by Tumblr, Inc. All of the Tumblr logos and trademarks displayed on this service are the property of Tumblr, Inc.</p>
       </div>
@@ -962,7 +970,7 @@ function updatesPage() {
   const body = `<section id="updates">
     <div class="wrap">
       <ol class="updates">
-        ${updates
+        ${(PHOTOS ? [storyUpdate, ...updates] : updates)
           .map(
             (u) => `<li id="${updateId(u)}">
           <time datetime="${u.iso}">${esc(u.date)}</time>
@@ -1149,14 +1157,27 @@ function write(rel, content) {
 
 function template(file, path) {
   // The words between <!-- open --> or <!-- invitation --> and its closing comment belong to one part only,
-  // as do those between <!-- one plan --> or <!-- all plans --> to what is on sale.
+  // as do those between <!-- one plan --> or <!-- all plans --> to what is on sale,
+  // and <!-- photos --> or <!-- no photos --> to whether photos can become posts.
   const part = (html, [keep, drop]) => html
     .replace(new RegExp(`^ *<!-- ${drop} -->\\n.*?<!-- /${drop} -->\\n`, 'gms'), '')
     .replace(new RegExp(`<!-- ${drop} -->.*?<!-- /${drop} -->`, 'gs'), '')
     .replace(new RegExp(`^ *<!-- /?${keep} -->\\n|<!-- /?${keep} -->`, 'gm'), '');
-  return [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans']]
-    .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'))
+  // The photos version tells its story in three steps, so the price and who we are come straight after them.
+  // Everything about writing your own posts follows, instead of coming between the two.
+  const inOrder = (html) => {
+    const sections = /^  <section .*?^  <\/section>\n/gms;
+    const order = ['how', 'pricing', 'control', 'industries', 'calendar-to-try', 'by-hand', 'reach', 'questions', 'google'];
+    const place = (section) => order.indexOf(section.match(/ id="(.+?)"/)[1]);
+    const sorted = html.match(sections).sort((a, b) => place(a) - place(b));
+    return html.replace(sections, () => sorted.shift());
+  };
+  const page = [OPEN ? ['open', 'invitation'] : ['invitation', 'open'], ALL_PLANS ? ['all plans', 'one plan'] : ['one plan', 'all plans'], PHOTOS ? ['photos', 'no photos'] : ['no photos', 'photos']]
+    .reduce(part, readFileSync(join(PUBLIC, '..', 'pages', file), 'utf8'));
+  return (PHOTOS && file === 'home.html' ? inOrder(page) : page)
     .replace('<!-- share image -->', () => shareImage(path))
+    .replace('<!-- photo channels -->', PHOTO_CHANNELS)
+    .replace('<!-- photo limit -->', PHOTO_LIMIT)
     .replace('<!-- header -->', () => siteHeader(file === 'home.html' ? { home: '' } : { skip: ['review', 'Skip to drafts'] }))
     .replaceAll('<!-- trial link -->', TRIAL_URL)
     .replaceAll('<!-- access link -->', ACCESS_URL)
@@ -1169,12 +1190,15 @@ function template(file, path) {
     .replace('<!-- logo -->', () => LOGO('#121212'))
     .replace('<!-- word -->', () => esc(showcaseWord()))
     .replace('<!-- showcase -->', showcaseCards)
+    .replace('<!-- story words -->', () => storyWords(esc))
+    .replace('<!-- story stage -->', () => storyStage(esc))
+    .replace('<!-- story steps -->', () => storySteps(esc))
     .replace('<!-- previews -->', showcasePreviews)
     .replace('<!-- connect -->', connectRows)
     .replace('<!-- reach -->', reachRows)
     .replace('<!-- month -->', showcaseMonth)
     .replace('<!-- phone -->', () => phone(monthOf(available, path === '/' ? undefined : 'roofers').posts))
-    .replace('<!-- facts -->', () => promises.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
+    .replace('<!-- facts -->', () => facts.map(([h, p]) => `<div><dt>${esc(h)}</dt><dd>${esc(p)}</dd></div>`).join('\n        '))
     .replace('<!-- networks -->', () => available.map(p => `<li>${channelLink(p)}</li>`).join(''))
     .replace('<!-- not yet -->', () => notYetLine(ACCOUNTS_PATH))
     .replace('<!-- coming -->', () => platforms.filter(p => p.wall && !available.includes(p)).map(p => `<li>${esc(p.name)}</li>`).join(''))
@@ -1203,7 +1227,7 @@ for (const guide of [null, ...guides]) {
 write('social-media-for/index.html', hubPage());
 write('social-media-for/roofers/index.html', roofersPage());
 for (const t of trades) write(`social-media-for/${t.slug}/index.html`, tradePage(t));
-const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN, allPlans: ALL_PLANS, tiers: TIERS };
+const guidePaths = { hubPath: HUB_PATH, accountsPath: ACCOUNTS_PATH, price: PRICE, trialShort: TRIAL_SHORT, access: access.line, compared: OPEN, allPlans: ALL_PLANS, photos: PHOTOS, tiers: TIERS };
 for (const { path } of comparisons) rmSync(join(options.out, path), { recursive: true, force: true });
 for (const page of [...basicsPages(esc, guidePaths), ...(OPEN ? comparePages(esc, guidePaths) : [])]) {
   write(page.path.slice(1) + 'index.html', companyPage({ ...page, parents: [['Social media guides', HUB_PATH]] }));
