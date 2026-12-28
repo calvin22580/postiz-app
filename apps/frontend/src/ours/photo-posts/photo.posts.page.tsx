@@ -578,11 +578,17 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
   // with those the owner has answered a question about since
   const [later, setLater] = useState<Record<string, PhotoBatch>>({});
   const onDone = useCallback<OnDone>((answer) => setLater((all) => ({ ...all, [answer.id]: answer })), []);
+  // only those still there: one can be undone somewhere else
+  const answers = (ids: string[]): PhotoBatch[] => ids.flatMap((id) => (later[id]?.state === 'done' ? [later[id], ...answers(later[id].again)] : []));
+  const all = [batch, ...answers(batch.again)];
   // in the order they go out
-  const scheduled = [batch, ...Object.values(later).filter((b) => b.state === 'done')]
+  const scheduled = all
     .flatMap((b) => b.posts.filter((p) => !p.held).map((post) => ({ batch: b, post })))
     .sort((a, b) => firstDate(a.post).localeCompare(firstDate(b.post)));
   const everyone = scheduled.map(({ post }) => post);
+  const loose = (text: string) => text.toLowerCase().replace(/[\s'’]+/g, '');
+  const words = loose(all.flatMap((b) => b.posts.flatMap((p) => p.channels.map((c) => c.text))).join(' '));
+  const unsaid = batch.unsaid.filter((word) => !words.includes(loose(word)));
   const held = batch.posts.filter((p) => p.held && !p.held.unused);
   const unused = batch.posts.filter((p) => p.held?.unused);
   const waiting = everyone.filter((p) => p.channels.some((c) => c.state === 'scheduled'));
@@ -606,14 +612,16 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
         </Heading>
         {places.length > 0 && <p className="text-[16px] text-textItemBlur">{`On ${list(places)}`}</p>}
       </div>
-      {batch.unsaid.length > 0 && (
+      {unsaid.length > 0 && (
         <Notice testId="photo-posts-unsaid">
-          {`None of these posts mentions ${either(batch.unsaid.map((word) => `“${word}”`))}, which was in your note. If one should, change it in your calendar.`}
+          {`None of these posts mentions ${either(unsaid.map((word) => `“${word}”`))}, which was in your note. If one should, ${
+            waiting.length ? 'change it in your calendar' : 'you can change it in your calendar once it’s scheduled'
+          }.`}
         </Notice>
       )}
       {batch.demo && <SandboxNotice text="Example posts. No AI looked at these photos, and nothing is published." />}
       {(scheduled.length > 0 || batch.again.length > 0) && (
-        <ul className={panel} data-testid="photo-posts-scheduled">
+        <ul className={clsx(panel, '[&:not(:has(li))]:hidden')} data-testid="photo-posts-scheduled">
           {scheduled.map(({ batch: from, post }) => (
             <Scheduled key={`${from.id} ${post.key}`} batch={from} post={post} />
           ))}

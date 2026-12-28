@@ -5,7 +5,7 @@ An owner chooses a pile of photos, presses "Create and schedule", and gets a pos
 ## What the owner sees
 
 1. **A bar above the calendar**, "Turn your photos into posts", and "Photo posts" in the menu (`/photo-posts`).
-2. **Their photos**, uploading while they look, and a box for a few words that can stay empty. One line says where the posts go and how often. "Change" opens the rest, with "Ask me before every post" for an owner who wants to read each one first (off to begin with, remembered after that).
+2. **Their photos**, uploading while they look, and a box for a few words that can stay empty. One line says where the posts go and how often. "Change" opens the rest, with "Ask me before every post" for an owner who wants to read each one first (off to begin with; their last pile's choice is remembered, also for an app that doesn't send it).
 3. **"Create and schedule."** They can close the page. The bell says when it's done.
 4. **The list**, in the order they go out: each post, its photos, its days, "Written by AI" (the privacy policy promises that label; not in a demo), and "Read it in full", or "Read the words for Facebook and Instagram" when each has its own. When the owner's note names a day, month, holiday or time that no post mentions, a line above the list says which. "Undo all" takes every one back.
 5. **"Needs you"**: anything we weren't sure of waits, with its whole photos, one question and one button.

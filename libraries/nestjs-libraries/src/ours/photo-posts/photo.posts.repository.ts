@@ -81,6 +81,18 @@ export class PhotoPostsRepository {
     }) as unknown as Promise<StoredBatch[]>;
   }
 
+  // The last pile the owner sent, which has their usual choices. An answer to a
+  // question has those of an earlier pile.
+  async lastPile(orgId: string) {
+    return stored(
+      await this._batch.model.oursPhotoBatch.findFirst({
+        where: { organizationId: orgId, replaces: null },
+        orderBy: { createdAt: 'desc' },
+        select: BATCH_SELECT,
+      })
+    );
+  }
+
   // newest first
   async latest(orgId: string, take: number) {
     const rows = await this._batch.model.oursPhotoBatch.findMany({

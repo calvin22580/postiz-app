@@ -421,9 +421,13 @@ describe('the batch', () => {
   it('lists the posts in the order they go out, those written after an answer too', async () => {
     const on = (key: string, date: string) => post(key, { channels: [{ ...post(key).channels[0], date }] });
     server.batches['b-1'] = batch({ posts: [on('p1', '2026-12-28T12:30:00.000Z'), on('p2', '2026-12-30T12:30:00.000Z')], again: ['b-2'] });
+    server.batches['b-1'].unsaid = ['Tuesday', '8pm'];
     server.batches['b-2'] = batch({ id: 'b-2', posts: [on('p1', '2026-12-29T12:30:00.000Z')] });
+    server.batches['b-2'].posts[0].channels[0].text = 'Quiz every Tuesday';
     show();
     await screen.findByText('3 posts are scheduled');
+    // an answer can say what the first ones didn't
+    expect(screen.getByTestId('photo-posts-unsaid').textContent).toContain('mentions “8pm”, which');
     expect(screen.getAllByTestId('photo-posts-post').map((p) => p.textContent!.slice(0, 10))).toEqual(['Mon 28 Dec', 'Tue 29 Dec', 'Wed 30 Dec']);
   });
 

@@ -178,6 +178,7 @@ describe('the rules no model decides', () => {
     expect(unsaid('I have free days in february, february only', ['I do small rooms too.'])).toEqual(['February']);
     expect(unsaid('We may do more', ['A tap.'])).toEqual([]);
     expect(unsaid('Music on new year’s eve, open Boxing Day', ['Boxing Day roast.'])).toEqual(['New Year’s Eve']);
+    expect(unsaid('open new years eve, not mothers day', ['Soup.'])).toEqual(['New Years Eve', 'Mothers Day']);
     expect(unsaid("New Year's Eve", ['Music on New Year’s Eve.'])).toEqual([]);
     expect(unsaid(null, ['A tap.'])).toEqual([]);
   });
@@ -297,6 +298,8 @@ const world = async () => {
   const repository = {
     byId: async (id: string) => copy(batches.get(id)),
     get: async (org: string, id: string) => copy(mine(org, id)),
+    lastPile: async (org: string) =>
+      copy([...batches.values()].filter((b) => b.organizationId === org && !b.replaces).pop()),
     latest: async (org: string, take: number) =>
       [...batches.values()].filter((b) => b.organizationId === org).reverse().slice(0, take).map(copy),
     create: async (org: string, body: any) => {
@@ -1053,6 +1056,22 @@ describe('from photos to scheduled posts', () => {
     expect(notes).toContain('All in Hove');
   });
 
+  it('still knows the first note and question when an answer has to be given twice', async () => {
+    const t = await world();
+    ai.write = vi.fn(async (input: PhotoPostsInput) =>
+      input.again ? onePerPhoto(input) : { raw: { photos: [seen('1', { use: 'unclear', question: 'Is this you?' })], posts: [] }, usages: [] });
+    const batch = await t.make({ media: [{ id: 'm1' }], note: 'All in Hove' });
+    ai.write.mockImplementationOnce(async () => {
+      throw new Error('overloaded');
+    });
+    const failed = await t.make({ media: [{ id: 'm1' }], note: 'Yes', replaces: { batch: batch.id, post: 'p1' } });
+    expect(failed.posts[0].held).toEqual({ reason: AGAIN_REASON, question: true });
+    await t.make({ media: [{ id: 'm1' }], note: 'Yes, me', replaces: { batch: failed.id, post: 'p1' } });
+    const input = ai.write.mock.calls[2][0];
+    expect(input.asked).toBe('Is this you?');
+    expect(input.facts.map((f: { value: string }) => f.value).join(' ')).toContain('All in Hove');
+  });
+
   it('schedules nothing without a yes to each post when the owner asked for that', async () => {
     const t = await world();
     ai.write = vi.fn(async (input: PhotoPostsInput) => {
@@ -1066,9 +1085,32 @@ describe('from photos to scheduled posts', () => {
     const after = await t.service.schedule('org-a', batch.id, 'p2');
     expect(after.posts[1].channels.every((c) => c.state === 'scheduled')).toBe(true);
     expect(after.posts[0].held).not.toBeNull();
+    // the next pile too, from an app that doesn't know the choice
+    expect((await t.make({ media: [{ id: 'm3' }] })).posts.map((p) => p.held?.reason)).toEqual([CHILD_REASON]);
+    expect((await t.make({ media: [{ id: 'm4' }, { id: 'm3' }] })).posts.every((p) => p.held)).toBe(true);
     // as last time, and off for a business that never chose it
     expect(await t.service.overview('org-a')).toMatchObject({ askAll: true });
     expect(await t.service.overview('org-b')).toMatchObject({ askAll: false });
+  });
+
+  it('says why when the calendar refuses a post the owner said yes to', async () => {
+    const t = await world();
+    const batch = await t.make({ media: [{ id: 'm1' }], askAll: true });
+    t.w.refuse = () => {
+      throw new HttpException('You have used this month’s posts.', 402);
+    };
+    const after = await t.service.schedule('org-a', batch.id, 'p1');
+    expect(after.posts[0].held).toEqual({ reason: 'You have used this month’s posts.', question: false });
+  });
+
+  it('keeps the last pile’s choices when a question of an earlier one is answered', async () => {
+    const t = await world();
+    ai.write = vi.fn(async (input: PhotoPostsInput) =>
+      input.again ? onePerPhoto(input) : { raw: { photos: [seen('1', { use: 'unclear', question: 'What is this?' })], posts: [] }, usages: [] });
+    const earlier = await t.make({ media: [{ id: 'm1' }] });
+    await t.make({ media: [{ id: 'm2' }], askAll: true, everyDays: 7 });
+    await t.make({ media: [{ id: 'm1' }], note: 'A flue', replaces: { batch: earlier.id, post: 'p1' } });
+    expect(await t.service.overview('org-a')).toMatchObject({ askAll: true, everyDays: 7 });
   });
 
   it('remembers the owner’s last choices', async () => {
