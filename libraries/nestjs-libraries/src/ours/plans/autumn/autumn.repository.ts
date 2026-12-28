@@ -533,6 +533,10 @@ export class AutumnRepository {
         },
         data: {
           ...copy(plan), ...days, paidPlanId: paidPlan(plan, row),
+          // cancelled on Stripe's page while unpaid: it may still have to be ended (customers.ts, keep), at once if we hadn't seen it
+          ...(plan.status === 'past_due' && plan.ending && {
+            nextAttemptAt: new Date(Math.min(+nextCheck(plan, readAt), +readAt + (samePlan(plan, row) ? 60 * MINUTE : REFUND_RETRY))),
+          }),
           // a renewal still to be stopped, or a payment still to be voided (customers.ts, keep): tried again soon, then less often, at most an hour apart
           ...(days.refundAskedAt && plan.status !== 'none' && (!plan.ending || plan.status === 'past_due') && {
             nextAttemptAt: new Date(+readAt + Math.min(Math.max(+readAt - +days.refundAskedAt, REFUND_RETRY), 60 * MINUTE)),

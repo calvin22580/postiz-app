@@ -363,10 +363,9 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   ) {
     // OURS (2026-12-28): bought and cancelled on Stripe's page before we had seen it.
     // Saved first, so it is the plan the row is about, and then ended below
-    if (plan.status === 'past_due' && plan.ending && row && !samePlan(plan, row)) {
-      await this.repository.save(organizationId, plan, readAt);
-      row = await this.repository.find(organizationId);
-    }
+    // (unless a newer read has been saved: null). Otherwise it is told as any other
+    let unseen = plan.status === 'past_due' && plan.ending && row && !samePlan(plan, row) ? await this.repository.save(organizationId, plan, readAt) : null;
+    if (unseen) row = await this.repository.find(organizationId);
     // OURS (2026-12-28): cancelled on Stripe's page while its first payment, or
     // one for a year, hadn't gone through, or one that still couldn't be voided.
     // Not when a refund or dispute stopped the renewal (reversals.ts): support has that one
@@ -376,7 +375,9 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         // one paid at that very moment goes back too
         const paid = (await this.voidUnpaid(organizationId, customer, plan)).filter((i) => i.status === 'paid');
         await this.askBack(organizationId, row.refundAskedAt, paid);
-      } else if (unpaidStart(plan, row, customer.invoices) && !(await this.repository.reversalHold(organizationId, row.planStartedAt, true))) await this.endUnpaid(organizationId, plan, readAt, row, customer);
+      } else if (unpaidStart(plan, row, customer.invoices) && !(await this.repository.reversalHold(organizationId, row.planStartedAt, true))) {
+        if (await this.endUnpaid(organizationId, plan, readAt, row, customer)) unseen = null;
+      }
     }
     // OURS (2026-12-23): cancelled for a full refund while Autumn couldn't be
     // reached. A person ends the plan too, so a failure waits for the next read.
@@ -388,7 +389,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
         this.logger.warn(`Autumn customers: ${organizationId} cancelled for a refund, but its plan still renews; it will be tried again.`);
       }
     }
-    const before = await this.repository.save(organizationId, plan, readAt);
+    const before = (await this.repository.save(organizationId, plan, readAt)) ?? unseen;
     if (before) await this.notices.changed(organizationId, before, plan, readAt);
     return plan;
   }

@@ -157,6 +157,39 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
   });
 
+  const before = { status: 'none', planStartedAt: at(trialEnd - 60 * day), trialEndsAt: null, refundAskedAt: at(trialEnd - 50 * day), paidFrom: at(trialEnd - 55 * day) };
+  it('tries such a plan again in five minutes when Autumn can’t be reached halfway', async () => {
+    const { did, held, customers } = setup({ plan: { canceled_at: now }, row: before });
+    const real = globalThis.fetch;
+    let reads = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, options: never) => (++reads === 2 ? Promise.reject(new Error('down')) : real(url, options))));
+    await expect(customers.sync(org)).rejects.toThrow();
+    expect(held.row).toMatchObject({ status: 'past_due', refundAskedAt: null, nextAttemptAt: at(now + 5 * 60_000) });
+    vi.setSystemTime(now + 5 * 60_000);
+    await customers.sync(org);
+    expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1']);
+  });
+
+  it('still tells them about such a plan when it is left to support, and looks again within the hour', async () => {
+    const { did, held, told, repository, customers } = setup({ plan: { canceled_at: now }, row: before });
+    vi.mocked(repository.reversalHold).mockResolvedValue(true);
+    await customers.sync(org);
+    expect([did, told.length]).toEqual([[], 1]);
+    expect(held.row.nextAttemptAt).toEqual(at(now + 60 * 60_000));
+  });
+
+  it('leaves such a plan alone when a newer read says they kept it', async () => {
+    const { did, held, repository, customers } = setup({ plan: { canceled_at: now }, row: before });
+    const save = repository.save.bind(repository);
+    vi.spyOn(repository, 'save').mockImplementationOnce(async (...args) => {
+      held.row = { ...held.row, status: 'past_due', ending: false, planStartedAt: at(trialEnd - 7 * day), refundAskedAt: null, paidFrom: null, syncedAt: at(now + 1000) };
+      return save(...args);
+    });
+    await customers.sync(org);
+    expect(did).toEqual([]);
+    expect(held.row).toMatchObject({ ending: false, refundAskedAt: null });
+  });
+
   it('doesn’t show the voided payment as due, also when they cancelled on Stripe’s page', async () => {
     const { subscription } = setup({ plan: { canceled_at: now } });
     expect(await subscription.overview(org, true)).toMatchObject({ over: true, invoices: [{ id: 'in_1', status: 'void' }] });
