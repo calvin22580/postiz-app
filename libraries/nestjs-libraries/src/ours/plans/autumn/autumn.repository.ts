@@ -304,7 +304,9 @@ export class AutumnRepository {
   // OURS (2026-12-27): whenever: count what was noted before it too, because a
   // dispute on an earlier plan's payment ends this plan as well. Only the refund
   // of a payment they asked back on an earlier plan doesn't count.
-  async reversalHold(organizationId: string, since?: Date | null, whenever = false) {
+  // OURS (2026-12-28): a date: also one that was only closed after it, like a dispute
+  // we won since: if the renewal was stopped then, it wasn't the owner who did.
+  async reversalHold(organizationId: string, since?: Date | null, whenever: boolean | Date = false) {
     const { oursBillingReview } = this.reviews.model;
     const earlier = since ? await oursBillingReview.findMany({
       where: { organizationId, paymentProvider: 'autumn', kind: 'refund-asked', invoiceId: { not: null }, createdAt: { lt: since } },
@@ -312,7 +314,8 @@ export class AutumnRepository {
     }) : [];
     const count = await oursBillingReview.count({
       where: {
-        organizationId, paymentProvider: 'autumn', resolvedAt: null,
+        organizationId, paymentProvider: 'autumn',
+        ...(whenever instanceof Date ? { AND: [{ OR: [{ resolvedAt: null }, { resolvedAt: { gte: whenever } }] }] } : { resolvedAt: null }),
         kind: { in: ['refund', 'dispute'] }, ...(since && !whenever && { createdAt: { gte: since } }),
         // a refund that names no payment still counts
         ...(earlier.length && {
@@ -321,6 +324,15 @@ export class AutumnRepository {
       },
     });
     return count > 0;
+  }
+
+  // OURS (2026-12-28): the invoices support was asked to refund when they cancelled.
+  async askedBack(organizationId: string, askedAt: Date) {
+    const rows = await this.reviews.model.oursBillingReview.findMany({
+      where: { organizationId, paymentProvider: 'autumn', kind: 'refund-asked', createdAt: { gte: new Date(+askedAt - 5 * MINUTE) } },
+      select: { invoiceId: true },
+    });
+    return rows.map((row) => row.invoiceId);
   }
 
   // OURS (2026-12-24): invoices we know were refunded in full, so a later full
@@ -498,7 +510,8 @@ export class AutumnRepository {
   // changed its status or took it past its trial's period, so the change is
   // told once (notices.ts), else null. Each write replaces exactly the row
   // just read: if another save got in first, it reads again.
-  async save(organizationId: string, read: AutumnPlanState, readAt = new Date()): Promise<PlanMoment | null> {
+  // OURS (2026-12-28): unsettled: what they owe or are owed couldn't be looked up (customers.ts, settle).
+  async save(organizationId: string, read: AutumnPlanState, readAt = new Date(), unsettled = false): Promise<PlanMoment | null> {
     const copy = (plan: AutumnPlanState) => ({
       state: 'ready', planId: plan.planId, status: plan.status, ending: plan.ending, trialEndsAt: plan.trialEndsAt,
       periodEnd: plan.periodEnd, currency: plan.currency, balances: plan.balances, syncedAt: readAt,
@@ -538,7 +551,7 @@ export class AutumnRepository {
             nextAttemptAt: new Date(Math.min(+nextCheck(plan, readAt), +readAt + (samePlan(plan, row) ? 60 * MINUTE : REFUND_RETRY))),
           }),
           // a renewal still to be stopped, or a payment still to be voided (customers.ts, keep): tried again soon, then less often, at most an hour apart
-          ...(days.refundAskedAt && plan.status !== 'none' && (!plan.ending || plan.status === 'past_due') && {
+          ...(days.refundAskedAt && plan.status !== 'none' && (!plan.ending || plan.status === 'past_due' || unsettled) && {
             nextAttemptAt: new Date(+readAt + Math.min(Math.max(+readAt - +days.refundAskedAt, REFUND_RETRY), 60 * MINUTE)),
           }),
         },
@@ -575,12 +588,13 @@ export class AutumnRepository {
     return count === 1;
   }
 
-  // OURS (2026-12-28): that payment went through after all, just as they ended
-  // the plan, so it goes back like any other.
-  async paidAfterAll(organizationId: string, askedAt: Date) {
-    await this.customers.model.oursAutumnCustomer.updateMany({
-      where: { organizationId, refundAskedAt: askedAt }, data: { paidFrom: askedAt },
+  // OURS (2026-12-28): that payment went through after all, as they ended the plan
+  // or since, so it goes back like any other. True for the one request that counts.
+  async paidAfterAll(organizationId: string, askedAt: Date, paidFrom: Date | null) {
+    const { count } = await this.customers.model.oursAutumnCustomer.updateMany({
+      where: { organizationId, refundAskedAt: askedAt, paidFrom }, data: { paidFrom: askedAt },
     });
+    return count === 1;
   }
 
   // Said once, by the save that drops it. go-live.md says what to do.

@@ -409,10 +409,19 @@ same happens for one cancelled on Stripe's page, when the plan is next read. The
   calls the subscription active again, but the app counts the plan as over;
 - sets the plan not to renew, and emails the owner that it has ended.
 
-If the invoice can't be voided, it may have been paid at that very moment. Then it is
-treated as a full refund: a `refund-asked` entry with that invoice, and the owner is
-told the money comes back. While the plan is still unpaid, every read tries again to void it,
-at most an hour apart. Only invoices since this plan started count, never one from a plan they had before.
+`settle` then sees it through, at that moment and at every later read of the plan, also
+once the plan reads as paid again:
+
+- While the invoice can't be voided, it is tried again after five minutes and then at most
+  an hour apart. The owner is emailed when it is void, and nothing is promised before that.
+- If it was paid before it could be voided, it is treated as a full refund: a `refund-asked`
+  entry with that invoice, and the owner is told the money comes back. The same goes for a
+  later invoice that is still paid after they cancelled, also after an ordinary full refund. One
+  that is refunded already isn't asked for again.
+
+Only invoices since this plan started count, never one from a plan they had before. A plan
+whose renewal a refund or dispute stopped isn't ended this way, also if that is closed later: the
+owner may still want it. For one cancelled on Stripe's page the email gives the time they did.
 
 The person who gets the email, that day if they can:
 
@@ -422,7 +431,8 @@ The person who gets the email, that day if they can:
    invoice in it, look at the customer's newest one). It should be void. If it is still open, void
    it. If it is paid, refund it in full first, as above.
 3. Ends the plan there: **Immediately**, **No refund**. Until then the customer can't choose a plan again.
-4. Closes the `cancelled-unpaid` entry, and the `refund-asked` one if there is one.
+4. Closes the `cancelled-unpaid` entry, and the `refund-asked` and `refund` ones if there
+   are any. Left open, a `refund` one would stop them changing a plan they buy later.
 
 A later month that is declined is different. Cancelling then stops the renewal, and
 Stripe may still take that month, as the terms, the screen and the email say.

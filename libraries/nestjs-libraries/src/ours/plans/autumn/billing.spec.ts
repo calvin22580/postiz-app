@@ -599,10 +599,26 @@ describe('AutumnRepository', () => {
     expect(where).toMatchObject({
       resolvedAt: null, kind: { in: ['refund', 'dispute'] }, OR: [{ kind: 'dispute' }, { invoiceId: null }, { invoiceId: { notIn: ['in_first'] } }],
     });
+    // who stopped the renewal: also one that was only closed after it was stopped
+    const stoppedAt = new Date(+at + 1000);
+    await repository.reversalHold('org-1', at, stoppedAt);
+    const stopped = reviews.count.mock.calls[2][0].where;
+    expect(stopped).toMatchObject({ AND: [{ OR: [{ resolvedAt: null }, { resolvedAt: { gte: stoppedAt } }] }], OR: [{ kind: 'dispute' }, { invoiceId: null }, { invoiceId: { notIn: ['in_first'] } }] });
+    expect(['resolvedAt' in stopped, 'createdAt' in stopped]).toEqual([false, false]);
     // with no start known, every open entry
     await repository.reversalHold('org-1', null, true);
-    expect(reviews.findMany).toHaveBeenCalledTimes(2);
-    expect(reviews.count.mock.calls[2][0].where).not.toHaveProperty('OR');
+    expect(reviews.findMany).toHaveBeenCalledTimes(3);
+    expect(reviews.count.mock.calls[3][0].where).not.toHaveProperty('OR');
+  });
+
+  it('knows which payments support was asked to refund when they cancelled, and none from before', async () => {
+    const { repository, reviews } = setup();
+    reviews.findMany.mockResolvedValue([{ invoiceId: 'in_1' }, { invoiceId: null }]);
+    expect(await repository.askedBack('org-1', at)).toEqual(['in_1', null]);
+    expect(reviews.findMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', paymentProvider: 'autumn', kind: 'refund-asked', createdAt: { gte: new Date(+at - 5 * 60_000) } },
+      select: { invoiceId: true },
+    });
   });
 
   // a stand-in for the row: find reads it, and updateMany writes only where
@@ -1241,21 +1257,24 @@ describe('AutumnCustomers and a closed business', () => {
   // OURS (2026-12-23)
   it('stops the renewal of a plan cancelled for a refund while Autumn was away', async () => {
     const { repository, customers, warn } = setup();
-    const row = { organizationId: org, planStartedAt: new Date(standard().started_at), refundAskedAt: new Date(now) };
+    const row = { organizationId: org, planStartedAt: new Date(standard().started_at), refundAskedAt: new Date(now), paidFrom: new Date(now) };
+    // and what they have paid or still owe is looked at each time
+    const invoices = { ...customer([]), payment_methods: [], invoices: [] };
+    Object.assign(repository, { askedBack: vi.fn().mockResolvedValue([]), refundedInvoices: vi.fn().mockResolvedValue([]) });
     repository.find.mockResolvedValue(row);
     const sub = standard({ trial_ends_at: null });
-    request.mockResolvedValueOnce(reply(customer([sub]))).mockResolvedValueOnce(reply({ customer_id: org }));
+    request.mockResolvedValueOnce(reply(customer([sub]))).mockResolvedValueOnce(reply({ customer_id: org })).mockResolvedValueOnce(reply(invoices));
     expect(await customers.sync(org)).toMatchObject({ status: 'canceling', ending: true });
     expect(calls()[1].body).toEqual({ customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' });
     // can't be yet: saved as it is, and tried at the next read
-    request.mockReset().mockResolvedValueOnce(reply(customer([sub]))).mockRejectedValueOnce(new Error('offline'));
+    request.mockReset().mockResolvedValueOnce(reply(customer([sub]))).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(reply(invoices));
     expect(await customers.sync(org)).toMatchObject({ status: 'active' });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('still renews'));
     // already ending, or another plan since
-    for (const other of [standard({ trial_ends_at: null, canceled_at: now }), standard({ trial_ends_at: null, started_at: now + 1 })]) {
-      request.mockReset().mockResolvedValueOnce(reply(customer([other])));
+    for (const [other, reads] of [[standard({ trial_ends_at: null, canceled_at: now }), 2], [standard({ trial_ends_at: null, started_at: now + 1 }), 1]] as const) {
+      request.mockReset().mockResolvedValueOnce(reply(customer([other]))).mockResolvedValueOnce(reply(invoices));
       await customers.sync(org);
-      expect(request).toHaveBeenCalledTimes(1);
+      expect(calls().map((call) => call.method)).toEqual(Array(reads).fill('customers.get'));
     }
   });
 

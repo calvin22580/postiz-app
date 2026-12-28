@@ -358,6 +358,7 @@ const CurrentPlan: FC<{
           You’ve cancelled, and your plan has ended.
           {refundBy && <> We’ll refund your payment in full by {formatDate(refundBy)}.</>}
           {refundBy && data.salesOpen && ' You can choose a plan again once it’s done.'}
+          {!refundBy && <> Please <a href="mailto:support@kanosena.com" className="underline">get in touch</a> if you’d like to start again.</>}
         </Notice>
       )}
       {refundUntil && (

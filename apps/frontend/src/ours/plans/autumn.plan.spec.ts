@@ -128,6 +128,7 @@ describe('Autumn plan screen', () => {
     expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/refund', { method: 'POST' });
     expect(text(screen.getByTestId('plan-current-name'))).toBe('No plan');
     expect(text(screen.getByTestId('plan-refund'))).toContain('You can choose a plan again once it’s done.');
+    expect(text(screen.getByTestId('plan-refund'))).not.toContain('get in touch');
     for (const gone of ['plan-canceling', 'plan-resume', 'plan-manage-billing', 'plan-cancel', 'plan-refund-cancel']) {
       expect(screen.queryByTestId(gone)).toBeNull();
     }
@@ -310,7 +311,8 @@ describe('Autumn plan screen', () => {
     confirm.mockResolvedValueOnce(true);
     request.mockResolvedValueOnce(reply(plan({ ...unpaid, status: 'canceling', endsNow: false, over: true })));
     fireEvent.click(await screen.findByTestId('plan-cancel'));
-    expect(text(await screen.findByTestId('plan-refund'))).toBe('You’ve cancelled, and your plan has ended.');
+    expect(text(await screen.findByTestId('plan-refund'))).toBe('You’ve cancelled, and your plan has ended. Please get in touch if you’d like to start again.');
+    expect(screen.getByTestId('plan-refund').querySelector('a')?.getAttribute('href')).toBe('mailto:support@kanosena.com');
     expect(confirm.mock.calls[0]).toEqual([
       'Your plan ends now and you won’t be charged. New scheduling and channel connections pause straight away. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
       'Cancel my plan', 'Cancel Standard?', 'Keep my plan', true]);
