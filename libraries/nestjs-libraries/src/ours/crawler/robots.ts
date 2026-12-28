@@ -35,7 +35,7 @@ const inOneWay = (path: string) =>
       const char = String.fromCharCode(parseInt(hex.slice(1), 16));
       return /[\w.~-]/.test(char) ? char : hex.toUpperCase();
     })
-    .replace(/[\u{80}-\u{10ffff}]/gu, (char) => [...Buffer.from(char)].map((b) => `%${b.toString(16).toUpperCase()}`).join(''));
+    .replace(/[^\x00-\x7f]+/g, (letters) => Buffer.from(letters).toString('hex').toUpperCase().replace(/../g, '%$&'));
 
 // Google reads no more than this of a robots.txt either
 // (https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt)
@@ -75,7 +75,7 @@ export const parseRobots = (body: string, userAgent: string) => {
     }
     if (field === 'allow' || field === 'disallow') {
       // an empty Disallow means "allow everything"
-      if (value) current.rules.push({ allow: field === 'allow', path: inOneWay(value) });
+      if (value) current.rules.push({ allow: field === 'allow', path: inOneWay(value.slice(0, MAX_ADDRESS_CHARS)) });
     }
   }
 
