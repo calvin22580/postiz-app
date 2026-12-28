@@ -29,8 +29,10 @@ export const DidNotLoad: FC<{ what: 'posts' | 'media' }> = ({ what }) => {
   );
 };
 
-export const CalendarDidNotLoad: FC = () => {
+export const useDidNotLoad = () => {
   const { failed } = useCalendar();
   const { data: channels, error } = useIntegrationList();
-  return failed || (error && !channels?.length) ? <DidNotLoad what="posts" /> : null;
+  return failed || (!!error && !channels?.length);
 };
+
+export const CalendarDidNotLoad: FC = () => (useDidNotLoad() ? <DidNotLoad what="posts" /> : null);
