@@ -183,10 +183,12 @@ export class PhotoPostsRepository {
 
   // With those undone since then whose writing hasn't ended: the AI is still
   // at work on them, and paid.
-  running(orgId: string, undoneSince: Date) {
+  // answers: those to a question, and not the piles
+  running(orgId: string, undoneSince: Date, answers: boolean) {
     return this._batch.model.oursPhotoBatch.count({
       where: {
         organizationId: orgId,
+        replaces: answers ? { not: null } : null,
         OR: [
           { state: { in: RUNNING } },
           { state: OursPhotoBatchState.UNDONE, writer: null, finishedAt: { gte: undoneSince } },
@@ -214,7 +216,8 @@ export class PhotoPostsRepository {
   calendarPosts(orgId: string, ids: string[]) {
     return this._upstream.model.post.findMany({
       where: { organizationId: orgId, id: { in: ids } },
-      select: { id: true, group: true, state: true, publishDate: true, intervalInDays: true, content: true, deletedAt: true },
+      select: { id: true, group: true, state: true, publishDate: true, intervalInDays: true, content: true, deletedAt: true, createdAt: true, updatedAt: true },
+      orderBy: { publishDate: 'asc' },
     });
   }
 
