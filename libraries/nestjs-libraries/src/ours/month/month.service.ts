@@ -343,14 +343,12 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       if ((over || cancelled) !== !!overSince) await this._monthRepository.setPlanOver(orgId, monthId, over || cancelled ? new Date() : null);
       if (plan.status !== 'active' || firstWeekOnly(plan)) {
         if (!over) return;
-        if (!cancelled) {
-          if (!overSince || Date.now() - overSince.getTime() < PLAN_OVER_MS) return;
-          if (!(await this._monthRepository.approvedAhead(orgId, monthId)).length) return;
-          // one wrong answer stays in our copy until the daily check, so Autumn
-          // is asked again before they are let go
-          if (plan.row?.billedBy) await this._autumnCustomers?.sync(orgId);
-          if (!isOver(await this._planService.current(orgId))) return;
-        }
+        if (!cancelled && (!overSince || Date.now() - overSince.getTime() < PLAN_OVER_MS)) return;
+        if (!(await this._monthRepository.approvedAhead(orgId, monthId)).length) return;
+        // one wrong or old answer stays in our copy until the daily check, so
+        // Autumn is asked again before they are let go
+        if (plan.row?.billedBy) await this._autumnCustomers?.sync(orgId);
+        if (!isOver(await this._planService.current(orgId))) return;
         await this._monthRepository.forgetAhead(orgId, monthId);
         return;
       }
