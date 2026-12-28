@@ -8,7 +8,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 dayjs.extend(utc);
 
-type Media = { path?: string; alt?: string | null };
+type Media = { path?: string; alt?: string | null; thumbnail?: string | null; thumbnailTimestamp?: number | null };
 type Value = { id?: string; content?: string | null; image?: Media[]; delay?: number | null };
 // a channel as the editor opened it
 export type Opened = {
@@ -38,29 +38,37 @@ const says = (values: { content?: string | null; image?: unknown; delay?: number
   JSON.stringify(
     values.map(({ content, image, delay }) => [
       words(content),
-      (Array.isArray(image) ? (image as Media[]) : []).map(({ path, alt }) => [path, alt || '']),
+      (Array.isArray(image) ? (image as Media[]) : []).map(
+        ({ path, alt, thumbnail, thumbnailTimestamp }) => [path, alt || '', thumbnail || '', thumbnailTimestamp ?? '']
+      ),
       delay || 0,
     ])
   );
 
 const minute = (date?: Date | string) => dayjs.utc(date).format('YYYY-MM-DDTHH:mm');
 
-const compare = (opened: Opened[], written: Written[], date: string) =>
+// How each channel is saved. "Just update" leaves a scheduled post at the time
+// it already had, whatever the editor's date says (keepQueuedDates).
+type SavedAs = (id: string) => string;
+
+const compare = (opened: Opened[], written: Written[], date: string, savedAs: SavedAs) =>
   written.flatMap((post) => {
     const was = opened.find((channel) => channel.integration === post.integration.id);
     const first = was?.posts[0];
     if (!was || !first) return [];
     const said = says(was.posts);
     const time = minute(first.publishDate);
+    const kept = first.state === 'QUEUE' && savedAs(was.integration) === 'update';
     return [
       {
         post,
         was,
         said,
         time,
+        kept,
         text: says(post.value) !== said,
         // a repeating post opens on one of its dates, not the one it began on
-        moved: !first.intervalInDays && minute(post.date || date) !== time,
+        moved: !first.intervalInDays && !kept && minute(post.date || date) !== time,
         // one that already went out, or failed, has nothing left to match
         waits: first.state === 'DRAFT' || (first.state === 'QUEUE' && dayjs.utc(first.publishDate).isAfter(dayjs())),
       },
@@ -70,25 +78,28 @@ const compare = (opened: Opened[], written: Written[], date: string) =>
 // Someone tagged in the text is known by their account on that platform.
 const tagged = (post: Written) => post.value.some(({ content }) => (content || '').includes('data-mention-id'));
 
+export const isPast = (post: Written, date: string) => !dayjs.utc(post.date || date).isAfter(dayjs());
+
 // The one channel that was changed, and those still as it was.
 export const changedAlone = (
   opened: Opened[],
   written: Written[],
   date: string,
-  platform: (id: string) => string | undefined
+  platform: (id: string) => string | undefined,
+  savedAs: SavedAs
 ) => {
-  const channels = compare(opened, written, date);
+  const channels = compare(opened, written, date, savedAs);
   const [one, ...more] = channels.filter((channel) => channel.text || channel.moved);
   if (!one?.waits || more.length) return undefined;
   // a time that has passed would send the others straight away
-  if (one.moved && !dayjs.utc(one.post.date || date).isAfter(dayjs())) return undefined;
+  if (one.moved && isPast(one.post, date)) return undefined;
   const others = channels.filter(
     (channel) =>
       channel !== one &&
       channel.waits &&
       (!one.text || channel.said === one.said) &&
       (!one.text || !tagged(one.post) || platform(channel.was.integration) === platform(one.was.integration)) &&
-      (!one.moved || channel.time === one.time)
+      (!one.moved || (channel.time === one.time && !channel.kept))
   );
   return others.length ? { one, others } : undefined;
 };
@@ -106,8 +117,8 @@ export const matchOthers = ({ one, others }: NonNullable<ReturnType<typeof chang
 
 // What a save changed, when it was the same for each channel it changed and it
 // left others of the post alone.
-export const changedOnly = (opened: Opened[], written: Written[], date: string) => {
-  const channels = compare(opened, written, date);
+export const changedOnly = (opened: Opened[], written: Written[], date: string, savedAs: SavedAs) => {
+  const channels = compare(opened, written, date, savedAs);
   const changed = channels.filter((channel) => channel.text || channel.moved);
   const [one] = changed;
   if (!one || changed.length === channels.length) return undefined;
