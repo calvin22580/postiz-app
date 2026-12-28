@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLICK_MAX, clickInAddress, forgetClick, keepClick, parseChoice, readChoice, savedClick, saveChoice, siteOf,
-  subscribeChoice, toAsk, withdrawalTold,
+  subscribeChoice, toAsk, toChange, withdrawalTold,
 } from './cookie.choice';
 
 beforeEach(() => {
@@ -17,7 +17,7 @@ describe('the answer', () => {
     saveChoice({ analytics: 'yes' });
     expect(readChoice()).toEqual({ analytics: 'yes', adverts: null });
     saveChoice({ adverts: 'no' });
-    expect(readChoice()).toEqual({ analytics: 'yes', adverts: 'no' });
+    expect(readChoice()).toEqual({ analytics: 'yes', adverts: 'withdrawn' });
     for (const other of ['', '0.yy', '1.y', '1.yyy', '1.zz', 'yes']) {
       expect(parseChoice(other)).toEqual({ analytics: null, adverts: null });
     }
@@ -49,7 +49,7 @@ describe('the answer', () => {
   });
 });
 
-describe('a yes to adverts that is taken back', () => {
+describe('a no to adverts', () => {
   it('stays marked until our server has forgotten too', () => {
     saveChoice({ adverts: 'yes' });
     keepClick('click-1');
@@ -62,7 +62,7 @@ describe('a yes to adverts that is taken back', () => {
     expect(readChoice()).toEqual({ analytics: 'no', adverts: 'no' });
   });
 
-  it('is no longer taken back after a new yes', () => {
+  it('is no longer told after a new yes', () => {
     saveChoice({ adverts: 'yes' });
     saveChoice({ adverts: 'no' });
     saveChoice({ adverts: 'yes' });
@@ -70,9 +70,9 @@ describe('a yes to adverts that is taken back', () => {
     expect(readChoice().adverts).toBe('yes');
   });
 
-  it('is an ordinary no if there never was a yes', () => {
+  it('is told even without a yes here: they may have said it in another browser', () => {
     saveChoice({ adverts: 'no' });
-    expect(readChoice().adverts).toBe('no');
+    expect(readChoice().adverts).toBe('withdrawn');
   });
 });
 
@@ -100,6 +100,11 @@ describe('the advert click', () => {
     forgetClick();
     expect(savedClick()).toBe('');
   });
+});
+
+it('lets them change everything that is on, and nothing else', () => {
+  expect(toChange({ analytics: true, adverts: true })).toEqual(['analytics', 'adverts']);
+  expect(toChange({ analytics: false, adverts: true })).toEqual(['adverts']);
 });
 
 it('asks only about what is on, and about adverts only someone who came from one', () => {

@@ -4,16 +4,14 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
-import type { AdResult } from './openai.ads';
+import { retryDelay } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
+import { SEND_WINDOW, type AdResult } from './openai.ads';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 // How long a click reference and what it led to are kept.
-export const KEPT_DAYS = 30;
-// OpenAI takes nothing that happened more than 7 days ago.
-const SEND_WINDOW = 7 * DAY - 60 * MINUTE;
+const KEPT_DAYS = 30;
 const LEASE = 2 * MINUTE;
-const retryDelay = (attempts: number) => Math.min(2 ** Math.max(attempts - 1, 0), 60) * MINUTE;
 
 export type NewResult = Pick<AdResult, 'type' | 'happenedAt'> & Partial<Pick<AdResult, 'planId' | 'amount' | 'currency'>> & {
   // when to send it, if not straight away
@@ -87,8 +85,12 @@ export class AdResultsRepository {
     return click?.clickId ?? null;
   }
 
+  // Not once a refund is asked for. That is also set when they cancel after a
+  // payment that failed, and Autumn then calls the plan active again.
   async paying(orgId: string) {
-    const plan = await this._plans.model.oursAutumnCustomer.findUnique({ where: { organizationId: orgId }, select: { status: true } });
+    const plan = await this._plans.model.oursAutumnCustomer.findUnique({
+      where: { organizationId: orgId, refundAskedAt: null }, select: { status: true },
+    });
     return ['active', 'canceling'].includes(plan?.status ?? '');
   }
 

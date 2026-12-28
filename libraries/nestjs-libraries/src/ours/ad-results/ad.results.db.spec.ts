@@ -95,6 +95,9 @@ describe.skipIf(!onThisMachine(url))('advert results on PostgreSQL', () => {
     expect(await repositories[0].paying(org)).toBe(true);
     await db.oursAutumnCustomer.update({ where: { organizationId: org }, data: { status: 'past_due' } });
     expect(await repositories[0].paying(org)).toBe(false);
+    // cancelled after a failed payment, or a refund on its way
+    await db.oursAutumnCustomer.update({ where: { organizationId: org }, data: { status: 'canceling', refundAskedAt: new Date() } });
+    expect(await repositories[0].paying(org)).toBe(false);
   });
 
   it('forgets a business that withdraws, and records nothing after', async () => {

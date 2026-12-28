@@ -64,7 +64,7 @@ it('keeps only the answer after No thanks', async () => {
   show();
   await press('No thanks');
   expect(box()).toBeNull();
-  expect(document.cookie).toBe('ours_cookie_choice=1.nn');
+  expect(document.cookie).toBe('ours_cookie_choice=1.nw');
   expect(mock.start).not.toHaveBeenCalled();
   expect(agreedClick()).toBeUndefined();
 });
@@ -93,6 +93,19 @@ it('changes a yes to a no from Cookie settings, and stops at once', async () => 
   await press('Save my choice');
   expect(readChoice().analytics).toBe('no');
   expect(mock.stop).toHaveBeenCalled();
+});
+
+it('lets an owner take back in this browser a yes they gave in another', async () => {
+  mock.path = '/launches';
+  mock.user = owner;
+  window.history.replaceState({}, '', '/launches');
+  saveChoice({ analytics: 'no' });
+  show('');
+  await press('Cookie settings');
+  expect(screen.getAllByRole<HTMLInputElement>('checkbox').map(({ checked }) => checked)).toEqual([false]);
+  await press('Save my choice');
+  expect(mock.fetch.mock.calls).toEqual([['/ours/ad-results/forget', { method: 'POST' }]]);
+  expect(readChoice().adverts).toBe('no');
 });
 
 it('records a signed-in owner by their ids alone', () => {

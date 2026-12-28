@@ -4,7 +4,7 @@
 // to the pages only while something in it is switched on. The question, its
 // answer and what PostHog may see are the app's own, imported from there.
 import {
-  CLICK_PARAM, clickInAddress, keepClick, readChoice, saveChoice, subscribeChoice, toAsk,
+  CLICK_PARAM, clickInAddress, keepClick, readChoice, saveChoice, subscribeChoice, toAsk, toChange,
   type Purpose,
 } from '@gitroom/helpers/ours/cookie.choice';
 import { choiceWords as words } from '@gitroom/frontend/ours/analytics/choice.words';
@@ -17,6 +17,7 @@ declare const ADVERTS: boolean;
 declare const GO: Record<string, string>;
 
 const SETTINGS = '#cookie-settings';
+const FORGET = 'https://app.kanosena.com/api/ours/ad-results/forget';
 const click = clickInAddress(location.search);
 const on = { analytics: !!POSTHOG_KEY, adverts: ADVERTS };
 
@@ -55,8 +56,14 @@ const close = () => {
 
 const answer = (shown: Purpose[], yes: Purpose[]) => {
   if (!yes.includes('analytics')) stopAnalytics();
+  // Someone signed in to the app takes back their yes here: our server forgets
+  // at once. Nothing can be read from the answer, so the app tells it again.
+  if (settings && shown.includes('adverts') && !yes.includes('adverts')) {
+    fetch(FORGET, { method: 'POST', mode: 'no-cors', credentials: 'include', keepalive: true }).catch(() => {});
+  }
   close();
   saveChoice(Object.fromEntries(shown.map((purpose) => [purpose, yes.includes(purpose) ? 'yes' : 'no'])));
+  keepClick(click);
 };
 
 const draw = (shown: Purpose[], ticked: Purpose[] | null) => {
@@ -107,11 +114,7 @@ const draw = (shown: Purpose[], ticked: Purpose[] | null) => {
 
 const openSettings = () => {
   const choice = readChoice();
-  const shown: Purpose[] = [
-    ...(on.analytics ? (['analytics'] as const) : []),
-    ...(on.adverts && (click || choice.adverts) ? (['adverts'] as const) : []),
-  ];
-  if (!shown.length) return;
+  const shown = toChange(on);
   settings = true;
   draw(shown, shown.filter((purpose) => choice[purpose] === 'yes'));
   box!.querySelector('h2')!.focus();
@@ -122,7 +125,6 @@ const follow = () => {
   const choice = readChoice();
   if (on.analytics && choice.analytics === 'yes') startAnalytics(POSTHOG_KEY, null);
   else stopAnalytics();
-  if (on.adverts) keepClick(click);
   if (settings) return;
   const asked = toAsk(choice, on, click);
   if (!asked.length) close();
@@ -150,6 +152,8 @@ document.addEventListener('click', (event) => {
 // so PostHog doesn't even see what they press in that box.
 if (location.pathname.startsWith('/start/')) document.getElementById('try')?.classList.add('ph-no-capture');
 
+// Now, not whenever they come back to this page: it is forgotten once they sign up.
+if (on.adverts) keepClick(click);
 subscribeChoice(follow);
 follow();
 // The privacy policy links here to change an answer.

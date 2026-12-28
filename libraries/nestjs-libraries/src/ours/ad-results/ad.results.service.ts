@@ -56,10 +56,12 @@ export class AdResultsService implements OnApplicationBootstrap, OnModuleDestroy
     if (!adResultsOn()) return;
     const plan = withTrialEnd(read, { ...before, planStartedAt: before.startedAt }, readAt);
     const planId = plan.planId ?? null;
-    if (isNewPlan(before, plan) && plan.status !== 'past_due' && inTrialPeriod(plan)) {
+    const fresh = isNewPlan(before, plan);
+    if (fresh && plan.status !== 'past_due' && inTrialPeriod(plan)) {
       await this.record(orgId, { type: 'trial_started', happenedAt: plan.startedAt ?? readAt, planId });
     }
-    if (firstPaid(plan, readAt, before)) {
+    // as in notices.ts: a plan they have asked their money back for
+    if ((fresh || !before.refundAskedAt) && firstPaid(plan, readAt, before)) {
       await this.record(orgId, {
         type: 'subscription_created', happenedAt: readAt, planId,
         amount: offerOf(planId).minor, currency: plan.currency || 'gbp', sendAt: new Date(+readAt + PAYMENT_SETTLES),
@@ -67,10 +69,11 @@ export class AdResultsService implements OnApplicationBootstrap, OnModuleDestroy
     }
   }
 
-  // The owner changed their mind: nothing more is sent, and our copy goes.
+  // The owner changed their mind: nothing more is sent, and our copy goes,
+  // for every business they own.
   // This one may throw: the app tries again the next time they open it.
-  forget(orgId: string) {
-    return this._repository.forget(orgId);
+  async forget(orgIds: string[]) {
+    for (const orgId of orgIds) await this._repository.forget(orgId);
   }
 
   private async record(orgId: string, result: NewResult) {

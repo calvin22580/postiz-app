@@ -8,7 +8,7 @@ import { join, relative } from 'node:path';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { site } from './site';
 
-const mock = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn() }));
+const mock = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn(), fetch: vi.fn() }));
 vi.mock('@gitroom/frontend/ours/analytics/posthog', () => ({ startAnalytics: mock.start, stopAnalytics: mock.stop }));
 
 const TRIAL = 'https://app.kanosena.com/auth/trial?from=ad-chatgpt-a';
@@ -18,6 +18,7 @@ const open = async (address: string, { key = 'phc_key', adverts = true } = {}) =
   document.body.innerHTML = `<a id="trial" href="${TRIAL}">Start</a><a id="go" href="/start/chatgpt/go">Go</a><a id="about" href="/about/">About</a><footer><nav></nav></footer>`;
   vi.stubGlobal('POSTHOG_KEY', key);
   vi.stubGlobal('ADVERTS', adverts);
+  vi.stubGlobal('fetch', mock.fetch);
   vi.stubGlobal('GO', { '/start/chatgpt/go': TRIAL });
   await import('./visitors');
 };
@@ -34,6 +35,7 @@ const follow = (id: string) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mock.fetch.mockResolvedValue({ type: 'opaque' });
   for (const cookie of document.cookie.split('; ')) document.cookie = `${cookie.split('=')[0]}=; Max-Age=0; Path=/`;
 });
 
@@ -59,7 +61,8 @@ describe('the question', () => {
   it('keeps only the answer after No thanks, and doesn’t ask again', async () => {
     await open('/start/chatgpt/?oppref=click-1');
     press('No thanks');
-    expect(document.cookie).toBe('ours_cookie_choice=1.nn');
+    expect(document.cookie).toBe('ours_cookie_choice=1.nw');
+    expect(mock.fetch).not.toHaveBeenCalled();
     await open('/start/chatgpt/?oppref=click-2');
     expect(box()).toBeNull();
     expect(mock.start).not.toHaveBeenCalled();
@@ -68,7 +71,7 @@ describe('the question', () => {
 
   it('can be answered again from the footer, or from the privacy policy’s link', async () => {
     document.cookie = 'ours_cookie_choice=1.y-; Path=/';
-    await open('/');
+    await open('/', { adverts: false });
     expect(box()).toBeNull();
     press('Cookie settings');
     const [analytics] = Array.from(document.querySelectorAll('input'));
@@ -80,6 +83,26 @@ describe('the question', () => {
     await open('/#cookie-settings');
     expect(box()?.textContent).toContain('Cookie settings');
   });
+});
+
+it('has our server forget too when they take back their yes to adverts, whatever is on', async () => {
+  document.cookie = 'ours_cookie_choice=1.-y; Path=/';
+  await open('/#cookie-settings', { key: '' });
+  document.querySelector('input')!.click();
+  press('Save my choice');
+  expect(document.cookie).toBe('ours_cookie_choice=1.-w');
+  expect(mock.fetch.mock.calls).toEqual([
+    ['https://app.kanosena.com/api/ours/ad-results/forget', { method: 'POST', mode: 'no-cors', credentials: 'include', keepalive: true }],
+  ]);
+});
+
+it('keeps the click once, not again when they come back to the page after signing up', async () => {
+  document.cookie = 'ours_cookie_choice=1.-y; Path=/';
+  await open('/start/chatgpt/?oppref=click-1');
+  expect(document.cookie).toContain('ours_ad_click=click-1');
+  document.cookie = 'ours_ad_click=; Max-Age=0; Path=/';
+  window.dispatchEvent(new Event('focus'));
+  expect(document.cookie).not.toContain('ours_ad_click');
 });
 
 it('takes an unanswered click along to sign-up in the address, and nowhere else', async () => {
@@ -127,7 +150,7 @@ describe('the built pages', () => {
 
   it('may only talk to us and to PostHog in the EU', () => {
     const headers = readFileSync(join(__dirname, '../public/_headers'), 'utf8');
-    expect(headers).toMatch(/connect-src 'self' https:\/\/eu\.i\.posthog\.com;/);
+    expect(headers).toMatch(/connect-src 'self' https:\/\/eu\.i\.posthog\.com https:\/\/app\.kanosena\.com;/);
     expect(headers).toMatch(/script-src 'self'[^;]*;/);
     expect(headers).not.toMatch(/openai/i);
   });

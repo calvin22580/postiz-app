@@ -10,14 +10,14 @@ const CHOICE_EVENT = 'ours-cookie-choice';
 const DAY = 24 * 60 * 60;
 // Asked again after six months.
 const CHOICE_KEPT = 182 * DAY;
-export const CLICK_KEPT = 30 * DAY;
+const CLICK_KEPT = 30 * DAY;
 
 // Change it when what we ask changes, so that everyone is asked again.
 const VERSION = '1';
 
 export type Purpose = 'analytics' | 'adverts';
-// 'withdrawn' is a no that the server still has to hear about: it may hold
-// the click reference from when they signed up.
+// 'withdrawn' is a no that our server still has to hear about: it may hold the
+// click reference from when they signed up, perhaps in another browser.
 export type Answer = 'yes' | 'no' | 'withdrawn' | null;
 export type Choice = Record<Purpose, Answer>;
 
@@ -54,11 +54,8 @@ export const savedChoice = () => readCookie(CHOICE_COOKIE);
 export const readChoice = () => parseChoice(savedChoice());
 
 export const saveChoice = (answers: Partial<Choice>) => {
-  const before = readChoice();
-  const next = { ...before, ...answers };
-  if (next.adverts === 'no' && (before.adverts === 'yes' || before.adverts === 'withdrawn') && answers.adverts !== undefined) {
-    next.adverts = 'withdrawn';
-  }
+  const next = { ...readChoice(), ...answers };
+  if (answers.adverts === 'no') next.adverts = 'withdrawn';
   if (next.adverts !== 'yes') forgetClick();
   writeCookie(CHOICE_COOKIE, `${VERSION}.${mark(next.analytics)}${mark(next.adverts)}`, CHOICE_KEPT);
   window.dispatchEvent(new Event(CHOICE_EVENT));
@@ -98,6 +95,10 @@ export const savedClick = () => (readChoice().adverts === 'yes' ? readCookie(CLI
 export const forgetClick = () => {
   if (readCookie(CLICK_COOKIE)) writeCookie(CLICK_COOKIE, '', 0);
 };
+
+// What "Cookie settings" shows: everything that is switched on, so that a yes
+// given in another browser can be taken back in this one.
+export const toChange = (on: Record<Purpose, boolean>) => (['analytics', 'adverts'] as const).filter((purpose) => on[purpose]);
 
 // Which questions to ask: only for what is switched on, and about adverts only
 // someone who came from one.

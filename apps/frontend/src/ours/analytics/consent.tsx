@@ -4,13 +4,13 @@
 // root layout. It asks on the sign-in and sign-up screens and on the signed-in
 // ones, where the footer says who is signed in (<AnalyticsOwner />). Public
 // post previews and the pop-ups that connect a channel never ask or record.
-import { FC, useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { FC, useEffect, useState, useSyncExternalStore } from 'react';
 import clsx from 'clsx';
 import { usePathname } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import {
-  clickInAddress, keepClick, parseChoice, savedChoice, savedClick, saveChoice, subscribeChoice, toAsk, withdrawalTold,
-  type Purpose,
+  clickInAddress, keepClick, parseChoice, savedChoice, savedClick, saveChoice, subscribeChoice, toAsk, toChange,
+  withdrawalTold, type Purpose,
 } from '@gitroom/helpers/ours/cookie.choice';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
@@ -69,7 +69,7 @@ export const CookieSettings: FC<{ className?: string }> = ({ className }) => {
 };
 
 const button = clsx(
-  'min-h-[44px] rounded-full border-[2px] border-newBorder px-[18px] text-[14px] font-[600] hover:bg-newBgLineColor',
+  'min-h-[44px] rounded-[10px] border-[2px] border-newBorder px-[18px] text-[14px] font-[600] hover:bg-newBgLineColor',
   focusRing
 );
 
@@ -96,7 +96,7 @@ export const CookieChoice: FC<{ posthogKey: string; adverts: boolean }> = ({ pos
     if (adverts && choice.adverts === 'yes') keepClick(click);
   }, [adverts, choice.adverts]);
 
-  // They took back a yes, here or on the website: our server forgets its copy.
+  // The owner said no, here or on the website: our server forgets any click it holds.
   const tell = choice.adverts === 'withdrawn' && !!owner?.ownsIt && !owner.staff;
   useEffect(() => {
     if (!tell) return;
@@ -105,22 +105,14 @@ export const CookieChoice: FC<{ posthogKey: string; adverts: boolean }> = ({ pos
       .catch(() => {}); // tried again on the next page
   }, [tell, fetch]);
 
-  const asked = toAsk(choice, { analytics: !!posthogKey, adverts }, click);
-  // Settings show everything they can change, whether or not we would ask.
-  const shown: Purpose[] = settingsOpen
-    ? [...(posthogKey ? (['analytics'] as const) : []), ...(adverts && (click || choice.adverts) ? (['adverts'] as const) : [])]
-    : asked;
-
-  const answer = useCallback(
-    (yes: Purpose[]) => {
-      if (!yes.includes('analytics')) stopAnalytics();
-      saveChoice(Object.fromEntries(shown.map((purpose) => [purpose, yes.includes(purpose) ? 'yes' : 'no'])));
-      if (yes.includes('adverts')) keepClick(click);
-      setTicked(null);
-      update({ settingsOpen: false });
-    },
-    [shown.join()]
-  );
+  const on = { analytics: !!posthogKey, adverts };
+  const shown = settingsOpen ? toChange(on) : toAsk(choice, on, click);
+  const answer = (yes: Purpose[]) => {
+    if (!yes.includes('analytics')) stopAnalytics();
+    saveChoice(Object.fromEntries(shown.map((purpose) => [purpose, yes.includes(purpose) ? 'yes' : 'no'])));
+    setTicked(null);
+    update({ settingsOpen: false });
+  };
 
   if (!here || !shown.length) return null;
   const choosing = ticked ?? (settingsOpen ? shown.filter((purpose) => choice[purpose] === 'yes') : null);

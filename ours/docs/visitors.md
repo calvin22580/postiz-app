@@ -11,8 +11,8 @@ UK rules (PECR, and the ICO's guidance on storage and access) ask for a yes befo
 
 One question for the website and the app, in the same words (`apps/frontend/src/ours/analytics/choice.words.ts`). Allow and No thanks look the same. Someone from a ChatGPT advert is asked about both and can choose one of them; everyone else is asked only about PostHog.
 
-- The answer is one cookie, `ours_cookie_choice`, shared by kanosena.com and app.kanosena.com for 6 months. `libraries/helpers/src/ours/cookie.choice.ts` holds the rules. Change its `VERSION` when what we ask changes, so that everyone is asked again.
-- "Cookie settings" at the bottom of the website, the sign-in screens and the app changes it. `https://kanosena.com/#cookie-settings` opens it too, which is where the privacy policy links.
+- The answer is one cookie, `ours_cookie_choice`, shared by kanosena.com and app.kanosena.com for 6 months. `libraries/helpers/src/ours/cookie.choice.ts` holds the rules. Change its `VERSION` when what we ask changes, so that everyone is asked again. Safari is known to shorten cookies that a page's script sets to 7 days, so people there may be asked again sooner, and an advert click may be lost sooner.
+- "Cookie settings" at the bottom of the website, the sign-in screens and the app changes it, and shows everything that is on, so that a yes given in another browser can be taken back in this one. `https://kanosena.com/#cookie-settings` opens it too, which is where the privacy policy links.
 - The app asks on `/auth…` and on signed-in screens. Public post previews, the pop-ups that connect a channel and the four pages Google reviewed (`REVIEWED` in `build-pages.mjs`) never ask or record. Our own staff looking at a customer's account are never counted as them.
 
 ## PostHog
@@ -36,11 +36,11 @@ The sign-up form sends the reference once, as `adClick`. The server (`libraries/
 | `registration_completed` | the account is created |
 | `checkout_started` | the card page opens |
 | `trial_started` | Autumn says the free trial started |
-| `subscription_created` | the first payment, sent 3 hours later if the plan is still paid by then, with the price |
+| `subscription_created` | the first payment, sent 3 hours later if the plan is still paid by then and no refund was asked for, with the price |
 
 A sweep each minute sends them to OpenAI's Conversions API and tries again for up to 7 days, the oldest it accepts. OpenAI gets its own reference, the event, the time, and the plan and price. Never a name, email, IP address or anything a customer wrote. `opt_out` is always on, so it isn't used to choose adverts for that person.
 
-If the owner takes back their yes, the app has the server delete the reference and everything still waiting (`POST /ours/ad-results/forget`). References are deleted after 30 days, and with the organisation (`erasure.repository.ts`). Nothing here can stop a sign-up, a payment or a webhook: every failure is caught and logged without details.
+If the owner says no, the server deletes the reference and everything still waiting, for every business they own (`POST /ours/ad-results/forget`). The app asks it to, and so does kanosena.com when the answer is changed in Cookie settings there. Only a signed-in owner can be recognised: a no given while signed out reaches the server the next time they open the app in that browser. References are deleted after 30 days, and with the organisation (`erasure.repository.ts`). Nothing here can stop a sign-up, a payment or a webhook: every failure is caught and logged without details.
 
 ## Switching on
 

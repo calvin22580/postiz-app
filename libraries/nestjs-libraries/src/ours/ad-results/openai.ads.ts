@@ -8,6 +8,8 @@ import { openAiAds } from './ad.results.config';
 
 const API = 'https://bzr.openai.com/v1/events';
 const ANSWER_TIMEOUT = 8000;
+// It takes nothing that happened more than 7 days ago. An hour less, to be sure.
+export const SEND_WINDOW = (7 * 24 - 1) * 60 * 60_000;
 
 type Env = Record<string, string | undefined>;
 

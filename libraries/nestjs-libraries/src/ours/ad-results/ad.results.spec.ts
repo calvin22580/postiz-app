@@ -121,6 +121,17 @@ describe('what is recorded', () => {
     expect(f.repository.record).not.toHaveBeenCalled();
   });
 
+  it('no payment for a plan they asked their money back for, but one for the next plan they buy', async () => {
+    const f = setup();
+    const readAt = new Date(+now + 8 * DAY);
+    const undone = { ...paid, status: 'past_due', refundAskedAt: readAt, paidFrom: null };
+    await f.service.planChanged(org, undone as never, { ...paid, status: 'canceling', ending: true } as never, readAt);
+    expect(f.repository.record).not.toHaveBeenCalled();
+    const again = { ...paid, startedAt: readAt, trialEndsAt: null };
+    await f.service.planChanged(org, undone as never, again as never, new Date(+readAt + 60_000));
+    expect(f.repository.record.mock.calls).toMatchObject([[org, { type: 'subscription_created' }]]);
+  });
+
   it('never throws at its callers when the database is away', async () => {
     const f = setup();
     f.repository.record.mockRejectedValue(new Error('down'));
