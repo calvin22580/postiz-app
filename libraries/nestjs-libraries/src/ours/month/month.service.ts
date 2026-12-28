@@ -203,7 +203,7 @@ interface MonthsPost {
 }
 // a photo of the owner's goes out in place of our picture or video, so what
 // those say isn't in any post
-const onTheirPhoto = (posts: ShownPost[]) => posts.length > 0 && posts.every((p) => p.status === 'REJECTED' || p.graphic.choice === 'photo');
+const onTheirPhoto = (posts: ShownPost[]) => posts.length > 0 && posts.every((p) => p.status === 'REJECTED' || p.graphic.ownPhoto);
 const goesOutAt = (post: ShownPost) => post.calendar?.publishDate || post.scheduledFor;
 // as they go out: the owner may have reworded an approved one in the calendar
 const wordsOf = (post: ShownPost) => (post.calendar?.edited ? post.calendar.text : post.text);
