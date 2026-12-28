@@ -351,6 +351,13 @@ describe('pasted lists', () => {
     expect(csv('Week,Day,Channel,Post\n1,Monday,Facebook,A\n2,Monday,Facebook,B\n1,Tuesday,Instagram,C\n2,Tuesday,Instagram,D').posts.map((p) => p.date))
       .toEqual(['2026-12-28', '2027-01-04', '2026-12-29', '2027-01-05']);
   });
+  it('reads a time at noon after a date without a year', () => {
+    const text = 'Week 1:\nWednesday 30 December - 12:00pm\nNo resolutions here.\n\nWeek 2:\nWednesday 6 January - 12:00pm\nCome as you are.';
+    expect(splitsOf(text)[0]).toBe('days');
+    expect(list(text)).toMatchObject([
+      { text: 'No resolutions here.', date: '2026-12-30', time: '12:00' }, { text: 'Come as you are.', date: '2027-01-06', time: '12:00' },
+    ]);
+  });
   it('waits for the owner where a day and its date disagree, or have just passed', () => {
     expect(readWhen('Monday 5 January', false, TODAY)).toBeNull();
     expect(readWhen('26 December', false, TODAY)?.date).toBe('2026-12-26');
