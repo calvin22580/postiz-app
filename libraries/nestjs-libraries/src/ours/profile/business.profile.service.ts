@@ -20,7 +20,7 @@ import {
   WebsiteCrawler,
 } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import {
-  assertPublicUrl,
+  assertPublicSite,
   normaliseWebsiteUrl,
   UnsafeUrlError,
 } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
@@ -189,7 +189,7 @@ export class BusinessProfileService {
     let url: URL;
     try {
       url = normaliseWebsiteUrl(rawUrl);
-      await assertPublicUrl(url);
+      await assertPublicSite(url);
     } catch (e) {
       if (e instanceof UnsafeUrlError) {
         throw new HttpException(e.message, 400);
@@ -515,10 +515,9 @@ export class BusinessProfileService {
     if (!saved) {
       throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
     }
-    const typed = fields[key].claims.filter((c) => !before.includes(c));
     const insteadOf = await this._businessFactService?.typedInProfile(
       orgId,
-      typed.map((c) => c.value),
+      fields[key].claims.map((c) => c.value),
       before.map((c) => c.value)
     );
     return { ...this.answer(orgId, saved), insteadOf: insteadOf || [] };

@@ -18,7 +18,7 @@ const LIMIT_MS = 20_000;
 const MEMORY_MB = 512;
 const IDLE_MS = 60_000;
 
-const TOO_MUCH = 'too much to read';
+export const TOO_MUCH = 'too much to read';
 
 export class PageCleaner {
   private _logger = new Logger(PageCleaner.name);
@@ -32,9 +32,14 @@ export class PageCleaner {
     }
   }
 
-  async clean(html: string, url: string, options: CleanOptions = {}): Promise<CleanedPage> {
+  // waited: how long other pages went before this one
+  async clean(html: string, url: string, options: CleanOptions = {}, waited?: (ms: number) => void): Promise<CleanedPage> {
     if (!existsSync(this._file)) return cleanHtml(html, url, options);
-    const page = this._turn.then(() => this.ask({ html, url, options }));
+    const since = Date.now();
+    const page = this._turn.then(() => {
+      waited?.(Date.now() - since);
+      return this.ask({ html, url, options });
+    });
     this._turn = page.catch(() => undefined);
     return page;
   }

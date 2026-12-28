@@ -2,6 +2,7 @@
 // "*" when there is none, and picks the longest matching Allow/Disallow rule.
 // Also passes on the sitemaps it lists and any pause it asks for between
 // pages, for reading a whole site (business learning).
+import { MAX_ADDRESS_CHARS } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
 
 interface Rule {
   allow: boolean;
@@ -27,6 +28,15 @@ export const robotsPathMatches = (pattern: string, path: string) => {
   return path.length - at >= end.length && path.endsWith(end);
 };
 
+// "/café/", "/caf%C3%A9/" and "/caf%c3%a9/" are one path (RFC 9309, 2.2.2)
+const inOneWay = (path: string) =>
+  path
+    .replace(/%[\da-f]{2}/gi, (hex) => {
+      const char = String.fromCharCode(parseInt(hex.slice(1), 16));
+      return /[\w.~-]/.test(char) ? char : hex.toUpperCase();
+    })
+    .replace(/[\u{80}-\u{10ffff}]/gu, (char) => [...Buffer.from(char)].map((b) => `%${b.toString(16).toUpperCase()}`).join(''));
+
 // Google reads no more than this of a robots.txt either
 // (https://developers.google.com/search/docs/crawling-indexing/robots/robots_txt)
 const MAX_ROBOTS_CHARS = 500_000;
@@ -40,7 +50,7 @@ export const parseRobots = (body: string, userAgent: string) => {
   let current: (typeof groups)[number] | null = null;
   let lastWasAgent = false;
 
-  for (const rawLine of (body || '').slice(0, MAX_ROBOTS_CHARS).split(/\r?\n/)) {
+  for (const rawLine of (body || '').slice(0, MAX_ROBOTS_CHARS).split(/\r\n|\r|\n/)) {
     const line = rawLine.replace(/#.*/, '').trim();
     const colon = line.indexOf(':');
     if (colon === -1) continue;
@@ -65,14 +75,13 @@ export const parseRobots = (body: string, userAgent: string) => {
     }
     if (field === 'allow' || field === 'disallow') {
       // an empty Disallow means "allow everything"
-      if (value) current.rules.push({ allow: field === 'allow', path: value });
+      if (value) current.rules.push({ allow: field === 'allow', path: inOneWay(value) });
     }
   }
 
-  const ua = userAgent.toLowerCase();
-  const mine = groups.filter((g) =>
-    g.agents.some((a) => a !== '*' && ua.includes(a))
-  );
+  // "KanosenaBot/1.0 (+https://...)" goes by its first word
+  const nameIn = (agent: string) => agent.toLowerCase().split(/[/\s]/)[0];
+  const mine = groups.filter((g) => g.agents.some((a) => nameIn(a) === nameIn(userAgent)));
   const followed = mine.length ? mine : groups.filter((g) => g.agents.includes('*'));
   const rules = followed.flatMap((g) => g.rules).slice(0, MAX_RULES);
 
@@ -80,10 +89,13 @@ export const parseRobots = (body: string, userAgent: string) => {
     sitemaps,
     // seconds, 0 when it asks for none
     crawlDelay: Math.max(0, ...followed.map((g) => g.crawlDelay || 0)),
+    // an address as long as that is never read
     isAllowed(pathWithQuery: string) {
+      if (pathWithQuery.length > MAX_ADDRESS_CHARS) return false;
+      const path = inOneWay(pathWithQuery);
       let best: Rule | null = null;
       for (const rule of rules) {
-        if (!robotsPathMatches(rule.path, pathWithQuery)) continue;
+        if (!robotsPathMatches(rule.path, path)) continue;
         if (
           !best ||
           rule.path.length > best.path.length ||

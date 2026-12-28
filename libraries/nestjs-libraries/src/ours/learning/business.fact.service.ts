@@ -6,6 +6,8 @@ import dayjs from 'dayjs';
 import { BusinessFactRepository } from '@gitroom/nestjs-libraries/ours/learning/business.fact.repository';
 import {
   atOtherPrice,
+  daysShut,
+  editedAway,
   FactCategory,
   factKey,
   FactStatus,
@@ -16,6 +18,7 @@ import {
   priced,
   profileLine,
   repeatsFact,
+  repeatsPrice,
   SettledFact,
   similarFacts,
   today,
@@ -30,6 +33,10 @@ export const businessLearningOn = () => process.env.OURS_BUSINESS_LEARNING === '
 type StoredFact = Awaited<ReturnType<BusinessFactRepository['list']>>[number];
 
 const over = (f: Pick<StoredFact, 'trueUntil'>, day: string) => !!f.trueUntil && f.trueUntil < day;
+// What they didn't pick of two. Taking back their yes doesn't make what their
+// profile says wrong, or what they had told us before.
+const notPicked = (f: StoredFact) => (f.status === 'turned-down' && f.wasInUse && !f.otherUrl ? null : f.otherValue);
+const inWords = (day: string) => dayjs(day).format('D MMMM YYYY');
 const withoutNote = (value: string) => value.replace(` ${BEFORE_VAT}`, '');
 // Once they have said yes, that is the whole price.
 const asksForVat = (f: Pick<StoredFact, 'status' | 'value'>) => f.status !== 'confirmed' && leavesOutVat(f);
@@ -74,7 +81,7 @@ export class BusinessFactService {
   // yes to once it has ended, in their words or not: the shop can be shut again.
   async unanswered(orgId: string, found: FoundFact[]) {
     const day = today();
-    const answered = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
+    const answered = (await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced'])).map((f) => ({ ...f, otherValue: notPicked(f) }));
     const ended = (a?: StoredFact): boolean =>
       !a || (a.status !== 'turned-down' && over(a, day) && (a.status === 'confirmed' || ended(answered.find((by) => by.id === a.replacedById))));
     const unanswered = found.filter(
@@ -123,9 +130,10 @@ export class BusinessFactService {
     const [current] = await this._businessFactRepository.byIds(orgId, [id]);
     if (!current || current.status === 'replaced') throw new HttpException('That is no longer here.', 404);
     const value = this.clean(text);
-    const until = trueUntil === undefined ? current.trueUntil : trueUntil;
-    if (until !== current.trueUntil || current.status !== 'confirmed') this.assertNotOver(until);
     const same = factKey(value) === factKey(current.value);
+    const other = !!current.otherValue && normaliseForMatch(value) === normaliseForMatch(current.otherValue);
+    const { from, until } = this.whenShut({ ...current, value, trueUntil: trueUntil === undefined ? current.trueUntil : trueUntil }, same, other);
+    if (until !== current.trueUntil || current.status !== 'confirmed') this.assertNotOver(until);
     this.assertWholePrice(value, wholePrice || (!asksForVat(current) && (same || !leavesOutVat({ value }))), asksForVat(current));
     if (same) {
       if (value !== current.value) await this._businessFactRepository.setWords(orgId, id, value);
@@ -134,13 +142,13 @@ export class BusinessFactService {
       await this._businessFactRepository.confirm(orgId, [id], others.map((f) => f.id));
       return { insteadOf: others.filter((f) => f.id !== current.otherId).map((f) => f.value) };
     }
-    if (current.otherId && normaliseForMatch(value) === normaliseForMatch(current.otherValue)) {
+    if (current.otherId && other) {
       // they keep what they said yes to before
       await this._businessFactRepository.turnDown(orgId, id);
       return this.change(orgId, current.otherId, text, trueUntil, wholePrice);
     }
     // they picked what their other page says
-    const picked = !!current.otherUrl && normaliseForMatch(value) === normaliseForMatch(current.otherValue);
+    const picked = !!current.otherUrl && other;
     const asFound = value === withoutNote(current.value) ? current.sourceUrl : null;
     const others = await this.atOtherPrices(orgId, { category: current.category, value, trueUntil: until });
     await this._businessFactRepository.saveOwnerFact(
@@ -149,6 +157,7 @@ export class BusinessFactService {
         category: current.category,
         value,
         trueUntil: until,
+        trueFrom: from,
         untilGiven: picked ? until !== current.otherUntil || namesLastDay(value, until || '') : current.untilGiven || until !== current.trueUntil,
         sourceUrl: picked ? current.otherUrl : asFound,
       },
@@ -171,14 +180,39 @@ export class BusinessFactService {
     this.assertNotOver(trueUntil);
     const value = this.clean(text);
     this.assertWholePrice(value, !leavesOutVat({ value }));
-    const fact = { category, value, trueUntil };
+    const { from, until } = this.whenShut({ category, value, trueUntil, trueFrom: null });
+    const fact = { category, value, trueUntil: until };
     const others = await this.atOtherPrices(orgId, fact);
     const { id } = await this._businessFactRepository.saveOwnerFact(
       orgId,
-      { ...fact, untilGiven: true, sourceUrl: null },
+      { ...fact, untilGiven: true, trueFrom: from, sourceUrl: null },
       others.map((f) => f.id)
     );
     return { id, insteadOf: others.filter((f) => f.id !== id).map((f) => f.value) };
+  }
+
+  // The days of being shut, by their own words. When those give no first day,
+  // it stays the one we had, unless they say that it is shut now. We ask for
+  // what is missing, so that posts don't say it too early, or for ever: only
+  // "every Monday" and "until further notice" need no last day.
+  // picked: the words are their website's, so there is nothing to ask.
+  private whenShut(fact: Pick<StoredFact, 'category' | 'value' | 'trueUntil' | 'trueFrom'>, same = false, picked = false) {
+    if (fact.category !== 'closed') return { from: null, until: fact.trueUntil };
+    const now = /\b(?:now|currently|already|today)\b/i.test(fact.value);
+    const words = daysShut(fact.value, fact.trueUntil);
+    const says = same ? { ...words, from: fact.trueFrom, until: fact.trueUntil } : words;
+    const had = fact.trueFrom && says.until && fact.trueFrom > says.until ? null : fact.trueFrom;
+    if (says.from === undefined && !now && !had && !picked) {
+      throw new HttpException('Please say from which day, for example “Closed from 24 December to 3 January”, so posts don’t say it too early.', 400);
+    }
+    const from = says.from || (now || same ? null : had);
+    if (!says.until && (from || !says.noEnd)) {
+      throw new HttpException('Please choose the last day you’re closed, so posts know when to stop saying it. You can change it later.', 400);
+    }
+    if (from && says.until! < from) {
+      throw new HttpException(`This only starts on ${inWords(from)}, so its last day can’t be before that.`, 400);
+    }
+    return { from, until: says.until };
   }
 
   // The last thing they said stands, so a price they gave us before for the
@@ -191,10 +225,12 @@ export class BusinessFactService {
 
   // The same for what they have just typed in their profile. And what they told
   // us before isn't right no longer holds back the words they put right, unless
-  // it is still right and only ends later. before: what stood there, whose
-  // prices aren't new. The profile is saved already, so this never fails it.
-  async typedInProfile(orgId: string, lines: string[], before: string[] = []) {
+  // it is still right and only ends later. after: what the profile says there
+  // now. before: what stood there, whose prices aren't new. The profile is
+  // saved already, so this never fails it.
+  async typedInProfile(orgId: string, after: string[], before: string[] = []) {
     const insteadOf = new Set<string>();
+    const lines = after.filter((line) => !before.includes(line));
     if (!businessLearningOn() || !lines.length) return [];
     try {
       const day = today();
@@ -202,7 +238,14 @@ export class BusinessFactService {
       const ids = (which: (f: StoredFact) => boolean) => answered.filter(which).map((f) => f.id);
       for (const line of lines) {
         const now = newlyPriced(line, before);
-        const old = now ? answered.filter((f) => f.status === 'confirmed' && atOtherPrice(priced(f), now)) : [];
+        // also when they had picked the learned one over what stood there
+        const old = answered.filter(
+          (f) =>
+            f.status === 'confirmed' &&
+            (atOtherPrice(priced(f), now) ||
+              (!!f.otherValue && !repeatsPrice(line, f.value) && atOtherPrice(priced({ ...f, value: f.otherValue, trueUntil: f.otherUntil }), now)) ||
+              editedAway(f.value, line, before, after))
+        );
         if (old.length) await this._businessFactRepository.makeWay(orgId, old.map((f) => f.id), line);
         old.forEach((f) => insteadOf.add(f.value));
         const holding = ids(
@@ -220,18 +263,33 @@ export class BusinessFactService {
   // has since told us are wrong or gave another price for, and the learned ones
   // they said yes to.
   // goodUntil is the last day the post is for, so an offer that ends before
-  // it isn't used. That the business is shut is, first of all and with its last
-  // day when it gave one: posts for the days before it need to know, from the
-  // first one on. Null is for writing that stays up, such as a blog post: it
+  // it isn't used. That the business is shut is, first of all, when any day from
+  // `from` to then is one of those. It comes with its days: posts for the other
+  // ones need to know. Null is for writing that stays up, such as a blog post: it
   // gets nothing that ends.
   // While learning is off, or if this fails, posts are written from the profile
   // alone.
   async forPosts(orgId: string, profileFacts: CaptionFact[], goodUntil: string | null = today(), from = today()): Promise<CaptionFact[]> {
     if (!businessLearningOn()) return profileFacts;
     try {
-      const ended = (f: StoredFact) => (goodUntil ? over(f, f.category === 'closed' ? from : goodUntil) : !!f.trueUntil);
-      const said = (f: StoredFact) =>
-        goodUntil && over(f, goodUntil) && f.untilGiven ? `${f.value} (only until ${dayjs(f.trueUntil).format('D MMMM YYYY')})` : f.value;
+      // over by then, or not yet
+      const ended = (f: StoredFact) =>
+        goodUntil ? over(f, f.category === 'closed' ? from : goodUntil) || (!!f.trueFrom && f.trueFrom > goodUntil) : !!f.trueUntil || !!f.trueFrom;
+      // its last day open counts as naming the first one shut
+      const names = (words: string | null, first: string) => namesLastDay(words || '', dayjs(first).subtract(1, 'day').format('YYYY-MM-DD'));
+      const said = (f: StoredFact) => {
+        const last = f.trueUntil && f.untilGiven ? inWords(f.trueUntil) : '';
+        // it can be closed on the 25th and the 1st, and open in between
+        const days = f.trueFrom && names(f.value, f.trueFrom) ? 'on the days it gives, ' : '';
+        if (!goodUntil || !f.trueFrom || f.trueFrom <= from) {
+          return last && goodUntil && over(f, goodUntil) ? `${f.value} (only ${days}until ${last})` : f.value;
+        }
+        const first = inWords(f.trueFrom);
+        if (!days && !names(f.quote, f.trueFrom)) {
+          return `${f.value} (not before ${first}, which is our own guess, so never name that day${last ? `; only until ${last}` : ''})`;
+        }
+        return `${f.value} (only ${first === last ? `on ${first}` : `${days}from ${first}${last ? ` until ${last}` : ''}`})`;
+      };
       const facts = await this._businessFactRepository.list(orgId, ['suggested', 'confirmed', 'turned-down', 'replaced']);
       // a price that waits for its VAT, also when they said yes to it before
       // the website mentioned any
@@ -245,7 +303,7 @@ export class BusinessFactService {
         ...waiting.map((f) => ({ words: withoutVat(f.value), typedSince: [] as string[] })),
         ...answered.filter((f) => f.status !== 'confirmed' || ended(f)).map((f) => ({ words: f.value, typedSince: f.typedSince })),
         ...answered.flatMap((f) =>
-          f.otherValue && !confirmed.some((c) => factKey(c.value) === factKey(f.otherValue!)) ? { words: f.otherValue, typedSince: f.typedSince } : []
+          notPicked(f) && !confirmed.some((c) => factKey(c.value) === factKey(notPicked(f)!)) ? { words: notPicked(f)!, typedSince: f.typedSince } : []
         ),
       ];
       const inUse = confirmed.filter((f) => !ended(f));
@@ -288,7 +346,7 @@ export class BusinessFactService {
 
   private assertNotOver(trueUntil: string | null) {
     if (trueUntil && trueUntil < today()) {
-      throw new HttpException(`Its last day, ${dayjs(trueUntil).format('D MMMM YYYY')}, has already passed. Please choose a later one, or leave it empty.`, 400);
+      throw new HttpException(`Its last day, ${inWords(trueUntil)}, has already passed. Please choose a later one, or leave it empty.`, 400);
     }
   }
 }

@@ -12,7 +12,7 @@ import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { factsFromProfile } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { firecrawlSource } from '@gitroom/nestjs-libraries/ours/crawler/firecrawl.page.source';
-import { assertPublicUrl, normaliseWebsiteUrl, UnsafeUrlError } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
+import { assertPublicSite, normaliseWebsiteUrl, UnsafeUrlError } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
 import { CrawlError, SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import { BusinessFactService, businessLearningOn } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { MAX_SAMPLE_LENGTH } from '@gitroom/nestjs-libraries/ours/learning/dtos/business.learning.dto';
@@ -151,7 +151,7 @@ export class BusinessLearningService {
       url = normaliseWebsiteUrl(rawUrl);
       // some sites name a page after the "#": /#/joes-cafe
       url.hash = rawUrl.match(/#!?\/.*/)?.[0].trim() || '';
-      await assertPublicUrl(url);
+      await assertPublicSite(url);
     } catch (e) {
       if (e instanceof UnsafeUrlError) {
         throw new HttpException(e.message, 400);
