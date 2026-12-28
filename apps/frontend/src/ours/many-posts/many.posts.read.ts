@@ -220,11 +220,9 @@ const settle = (post: ReadPost, monthFirst: boolean, today: string) => {
   const time = rest && readTime(rest);
   // anything else it says is still for the owner to read
   if (!date || time === null) return post;
-  const passed = dayjs(date).diff(today, 'day') <= 0;
-  // "Monday 5 January" when the 5th is a Tuesday: the 4th, or a week later once that has passed
+  // "Monday 5 January" when the 5th is a Tuesday: the 4th, unless that has passed
   const near = dayjs(date).add(((weekdayOf(named![0]) - dayjs(date).day() + 10) % 7) - 3, 'day');
-  const onDay = near.diff(today, 'day') > 0 ? near : near.add(7, 'day');
-  return { ...post, meant: date, time: post.time || time, ...(!passed && !near.isSame(date) && { onDay: onDay.format('YYYY-MM-DD') }) };
+  return { ...post, meant: date, time: post.time || time, ...(near.diff(today, 'day') > 0 && !near.isSame(date) && { onDay: near.format('YYYY-MM-DD') }) };
 };
 
 // ---------------------------------------------------------------- tables
@@ -581,14 +579,20 @@ const isTheirs = (found: Labelled) => !!found && (found.label === 'tags' || (fou
 
 // "Here’s a week of posts for your café:" and "Would you like me to write
 // shorter captions?" are an assistant talking to the owner, not posts
-const OPENING =
-  /^(?:[^.!:]{1,40}[!.,] )?(?:(?:here(?:’|')?s|here (?:is|are)|below (?:is|are))(?: (?:a|an|your|some|the|\d+))\b.*\b(?:posts|captions|post ideas|social media|content)\b|(?:a |your )?(?:week|month|\d+ days)(?:(?:’|')s worth)? of (?:\w+ ){0,3}(?:posts|captions)\b)/i;
+const SOME = '(?:a|an|your|some|the|another|more|\\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen)';
+const OPENING = new RegExp(
+  `^(?:[^.!:]{1,40}[!.,] )?(?:(?:here(?:’|')?s|here (?:is|are)|below (?:is|are)) ${SOME}\\b.*\\b(?:posts|captions|post ideas|social media|content)\\b|(?:${SOME} )?(?:more )?(?:weeks?|month|days)(?:(?:’|')s? worth)? of (?:\\w+ ){0,3}(?:posts|captions)\\b)`, 'i'
+);
 const isOpening = (line: string) =>
-  OPENING.test(line) && !/\b(?:we|our|us)\b/i.test(line) && (/\bfor (?:you|your)\b/i.test(line) || /(?::|\p{Extended_Pictographic}\uFE0F?)$/u.test(line));
+  OPENING.test(line) && !OWNERS.test(line) && !/\b(?:we|our|us)\b/i.test(line) && (/\bfor (?:you|your)\b/i.test(line) || /(?::|\p{Extended_Pictographic}\uFE0F?)$/u.test(line));
 const ASKING = '(?:would|do) you (?:like|want|need)|want me to|shall i|let me know|feel free to|happy to|i(?:(?:’|\')ll| can| could|(?:’|\')d be happy to)|(?:just )?(?:tell|send|give) me|if you\\b.*\\bi(?:(?:’|\')ll| can| could)';
-const ABOUT = 'posts?|captions?|versions?|hashtags?|tone|images?|content|changes|different|adjust|tweak|edit|customi[sz]e|personali[sz]e|tailor|swap|replace|copy|rewrite|shorter|longer|calendar|schedule|expand|which ones|(?:make|turn) (?:these|them)|write';
+const ABOUT = 'posts?|captions?|versions?|hashtags?|(?:photo|image|picture) ideas?|(?:next|another|following)\\b.*\\b(?:weeks?|month)|tone|images?|content|changes|different|adjust|tweak|edit|customi[sz]e|personali[sz]e|tailor|swap|replace|copy|rewrite|shorter|longer|calendar|schedule|expand|which ones|(?:make|turn) (?:these|them)|write';
 // on its own, with none of an assistant's marks on the list
-const CLOSING = /^(?:(?:would|do) you (?:like|want) me to|want me to|shall i)\s+(?:\w+\s+)?(?:write|turn|rewrite|make|draft|create|adapt|tailor)\b.*\b(?:posts?|captions?|versions?|hashtags?|content)\b/i;
+const CLOSING = new RegExp(
+  '^(?:(?:(?:would|do) you (?:like|want) me to|want me to|shall i)\\s+(?:\\w+\\s+)?(?:(?:write|turn|rewrite|make|draft|create|adapt|tailor|suggest|add|plan)\\b.*\\b(?:posts?|captions?|versions?|hashtags?|content|(?:photo|image|picture) ideas?)\\b' +
+    '|(?:do|write|plan|draft|create)\\s+(?:the next|next|another|the following)\\b.*\\b(?:weeks?|month)\\b)' +
+    '|let me know if you(?:(?:’|\')d| would)? (?:want|like|need) (?:any |to make any )?(?:changes|tweaks|edits)\\W*$)', 'i'
+);
 // said only of a list that is an assistant's anyway
 const AFTERWARDS = new RegExp(
   `^(?:(?:enjoy|perfect|great|done)[!.]\\s*)?(?:(?:(?:${ASKING})\\b.*\\b(?:me|i|more|another)\\b.*\\b(?:more|another|these|them)|(?:${ASKING}|these (?:posts|captions|are|should|will)|i(?:’|')ve|just (?:replace|swap|add)|remember to)\\b.*\\b(?:${ABOUT}|want more|like more|some (?:more|for))\\b)|you can (?:post|share|schedule|copy) (?:these|them)\\b|good luck\\b|happy posting|(?:i )?hope (?:this|these) helps?)`, 'i'

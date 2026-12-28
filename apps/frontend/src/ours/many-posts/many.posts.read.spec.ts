@@ -403,8 +403,25 @@ describe('pasted lists', () => {
     expect(read('Sunday 4 January\nSunday night wind-down\n\nMonday 5 January\nMonday class is on tonight')).toEqual([
       ['Sunday 4 January', '2027-01-04', '2027-01-03'], ['Monday 5 January', '2027-01-05', '2027-01-04'],
     ]);
-    // once that day has passed, a week later
-    expect(read('Monday 29 December\nA\n\nTuesday 30 December\nB').map((p) => p[2])).toEqual(['2027-01-04', '2026-12-29']);
+    // the Monday is today, and a week later is another week's
+    expect(read('Monday 29 December\nA\n\nTuesday 30 December\nB').map((p) => p[2])).toEqual([undefined, '2026-12-29']);
+  });
+  it('knows an assistant’s first and last words in more forms', () => {
+    const plain = 'Monday 11 January\nMats out at seven.\n\nWednesday 13 January\nLegs up the wall.';
+    const week = '**Monday 11 January**\nMats out at seven.\n\n**Wednesday 13 January**\nLegs up the wall.';
+    const words = ['Mats out at seven.', 'Legs up the wall.'];
+    const read = (text: string) => { const { posts, said } = readPieces(text, splitsOf(text)[0], false, TODAY); return { words: posts.map((p) => p.text), said }; };
+    for (const opening of ['Here are two more weeks of posts for your classes:', 'Here are seven posts for your classes:', 'Here’s another week of posts for your classes:', 'Two more weeks of posts for your classes:']) {
+      for (const list of [plain, week]) expect(read(`${opening}\n\n${list}`)).toEqual({ words, said: [opening] });
+    }
+    for (const closing of ['Would you like me to suggest a photo idea to go with each one?', 'Shall I do the next two weeks?', 'Let me know if you want any changes.', 'Want me to add hashtags?']) {
+      for (const list of [plain, week]) expect(read(`${list}\n\n${closing}`)).toEqual({ words, said: [closing] });
+    }
+    // an owner's own
+    for (const own of ['Let me know if you want any changes to your booking.', 'Shall I do your next cut on Saturday?', 'Here are two dates for your diary: 9 and 16 January.', 'Three weeks of half-price classes start today.', 'Here are two posts for your garden fence, £40 each.', 'Would you like me to add you to the list?']) {
+      expect(read(`New mugs are in.\n\n${own}`)).toEqual({ words: ['New mugs are in.', own], said: [] });
+      expect(read(`${own}\n\nNew mugs are in.`)).toEqual({ words: [own, 'New mugs are in.'], said: [] });
+    }
   });
   it('asks when only some posts start with a date', () => {
     expect(list('31 December: we close at 12:00\n\nNew mugs are in.\n\n2 January: back open').map((p) => [p.date, p.unread, p.meant, p.text])).toEqual([
