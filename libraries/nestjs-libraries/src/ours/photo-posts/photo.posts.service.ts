@@ -89,6 +89,7 @@ const LOOK_BACK = 50;
 // large enough to read a number plate by, small enough to cost little: a 4:3
 // photo is 972 tokens
 const LOOK_SIDE = 1008;
+const LOOK_TOGETHER = 3;
 
 const NO_TOKENS = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
 
@@ -482,7 +483,11 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       this._brandMemoryService.brief(orgId),
       this.channels(orgId),
     ]);
-    const looked = await Promise.all(batch.media.map((m) => this.look(m)));
+    // a few at a time: a small file can open into hundreds of megabytes
+    const looked: Awaited<ReturnType<PhotoPostsService['look']>>[] = [];
+    for (let i = 0; i < batch.media.length; i += LOOK_TOGETHER) {
+      looked.push(...(await Promise.all(batch.media.slice(i, i + LOOK_TOGETHER).map((m) => this.look(m)))));
+    }
     looked.forEach(({ sum }, i) => sum && (batch.media[i].sum = sum));
     // photos sent again are ones the owner wants to use
     const used = batch.replaces ? new Set<string>() : await this.usedBefore(batch);
