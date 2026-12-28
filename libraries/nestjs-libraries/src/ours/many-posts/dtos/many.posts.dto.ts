@@ -111,6 +111,13 @@ export class ManyPostsFindDto {
   @IsString()
   @MaxLength(MAX_POST_CHARACTERS)
   text: string;
+
+  // its pictures, by their ids in the media library
+  @IsArray()
+  @ArrayMaxSize(MAX_POST_PICTURES)
+  @IsString({ each: true })
+  @MaxLength(128, { each: true })
+  pictures: string[];
 }
 
 export class ManyPostsUndoDto {

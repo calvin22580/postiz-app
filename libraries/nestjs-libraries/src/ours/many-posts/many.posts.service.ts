@@ -48,6 +48,8 @@ const STAMP = 'YYYY-MM-DDTHH:mm:00';
 
 const sameWords = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 const wordsOf = (html: string) => sameWords(stripHtmlValidation('normal', html || '', false, true));
+// a post's pictures as the calendar keeps them, by their ids in the media library
+const picturesOf = (image: string | null): string[] => (JSON.parse(image || '[]') || []).map((p: { id: string }) => p.id);
 const number = (n: number) => new Intl.NumberFormat('en-GB').format(n);
 
 // A shared Google Drive or Dropbox link opens a page about the file. This is
@@ -237,7 +239,8 @@ export class ManyPostsService {
     const channels = new Map((await this.channels(orgId)).map((c) => [c.id, c]));
     // the last time each channel has these words
     const before = new Map<string, Date>();
-    for (const post of await this._repository.wordsSince(orgId, dayjs(now).subtract(REPEAT_DAYS, 'day').toDate(), now)) {
+    const asked = [...new Set(body.posts.flatMap((p) => p.channels))];
+    for (const post of await this._repository.wordsSince(orgId, asked, dayjs(now).subtract(REPEAT_DAYS, 'day').toDate(), now)) {
       const words = wordsOf(post.content);
       const key = `${post.integrationId} ${words}`;
       if (words && !before.has(key)) before.set(key, post.publishDate);
@@ -324,7 +327,9 @@ export class ManyPostsService {
     const posts = await this._repository.savedAt(
       orgId, body.channel, dayjs.utc(body.date).toDate(), dayjs().subtract(1, 'day').toDate()
     );
-    return { organizationId: orgId, saved: true, id: posts.find((p) => wordsOf(p.content) === sameWords(body.text))?.id || null };
+    // only one that can't be mistaken: "Undo all" would take another post off
+    const same = posts.filter((p) => wordsOf(p.content) === sameWords(body.text) && picturesOf(p.image).join() === body.pictures.join());
+    return { organizationId: orgId, saved: true, id: same.length === 1 ? same[0].id : null };
   }
 
   // Takes posts off the calendar again. Answers which had gone out already, or
@@ -341,7 +346,8 @@ export class ManyPostsService {
       else if (post.state === 'PUBLISHED') gone.push(id);
       else {
         try {
-          await this._postsService.deletePost(orgId, post.group);
+          // nothing was removed: it was saved again meanwhile, in a group of its own
+          if (!('id' in (await this._postsService.deletePost(orgId, post.group)))) left.push(id);
         } catch (e) {
           // refused while it is being sent (publishing/post.send.ts)
           if (e instanceof HttpException && (e.getResponse() as { postSending?: boolean })?.postSending) {
