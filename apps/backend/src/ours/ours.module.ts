@@ -78,6 +78,9 @@ import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storag
 import { IdeasController, SavedWordsController } from '@gitroom/backend/ours/ideas.controller';
 import { IdeaService } from '@gitroom/nestjs-libraries/ours/ideas/idea.service';
 import { IdeaRepository } from '@gitroom/nestjs-libraries/ours/ideas/idea.repository';
+import { PhotoPostsController } from '@gitroom/backend/ours/photo.posts.controller';
+import { PhotoPostsService } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.service';
+import { PhotoPostsRepository } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
 import { OwnerInviteAdminController, OwnerRegistrationController } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { OwnerInviteService } from '@gitroom/backend/ours/owner-invite/owner.invite.service';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
@@ -112,6 +115,7 @@ const authenticatedController = [
   PhotosController,
   IdeasController,
   SavedWordsController,
+  PhotoPostsController,
   TeamInvitesController,
   UnfinishedChannelController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
@@ -193,6 +197,9 @@ const publicController = [
     // Ideas, saved captions and hashtags. Off unless OURS_IDEAS=true
     IdeaService,
     IdeaRepository,
+    // Photos into scheduled posts. Off unless OURS_PHOTO_POSTS=true
+    PhotoPostsService,
+    PhotoPostsRepository,
     // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
     TeamInviteService,
     TeamInviteRepository,
