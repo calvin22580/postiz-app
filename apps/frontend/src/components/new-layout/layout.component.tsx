@@ -47,6 +47,7 @@ import { setSentryUser } from '@gitroom/react/sentry/initialize.sentry.client';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import { useT } from '@gitroom/react/translation/get.transation.service.client'; // OURS (2026-12-21): names the phone menu
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone menu takes focus and closes on Escape
+import { withOwnTimezone } from '@gitroom/frontend/ours/locale/own.timezone'; // OURS (2026-12-28): a new owner's own time zone
 
 export const LayoutComponent = ({ children }: { children: ReactNode }) => {
   const fetch = useFetch();
@@ -63,7 +64,7 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
     setMenuOpen(false);
   }, [pathname]);
   const load = useCallback(async (path: string) => {
-    return await (await fetch(path)).json();
+    return await withOwnTimezone(await (await fetch(path)).json(), fetch); // OURS (2026-12-28): a new owner outside the UK gets their own time zone, before any date is shown
   }, []);
   const { data: user, mutate } = useSWR('/user/self', load, {
     // set before anything renders a date in the user's timezone
