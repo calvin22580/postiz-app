@@ -28,7 +28,7 @@ export default function Page() {
     <main className="bg-newBgColorInner min-h-screen px-[16px] py-[40px] mobile:py-[24px] [&_a:focus-visible]:ring-2">
       <div className="max-w-[820px] mx-auto flex flex-col gap-[24px]">
         <div className="flex flex-wrap justify-between items-center gap-[12px]">
-          <a href={legalPaths.about} className="k-display text-[20px]">{brand.name}</a>
+          <a href={legalPaths.about} className="k-name text-[20px]">{brand.name}</a>
           {setup && <a href="/connect-claude" className="underline underline-offset-4">Open AI assistants</a>}
         </div>
         <header className="flex flex-col gap-[10px]">

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { bindConsent, currentMember } from './connector.membership';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  catalogueNames, connectorAccess, connectorApproval, connectorCode, connectorConsent, connectorExchange, consumeConnectorGrant,
+  catalogueNames, connectorAccess, connectorApproval, connectorCode, connectorConsent, connectorExchange, connectorGrant, consumeConnectorGrant,
 } from './connector.grant';
 
 const tools = { read: ['integrationList'], draft: ['integrationList', 'saveDraftsForReview'] };
@@ -80,13 +80,47 @@ describe('assistant consent', () => {
     for (const name of ['listDiscordChannels', 'listPinterestBoards', 'uploadFromUrlTool']) {
       const added = { ...tools, draft: [...tools.draft, name] };
       expect(() => connectorExchange(code, { resource }, () => added)).toThrow();
-      expect(connectorAccess(full.token, added)).toBeNull();
+      // OURS (2026-12-22): a new look-up leaves the connection as it was approved.
+      expect(connectorGrant(full.token, added)).toEqual(
+        name === 'uploadFromUrlTool' ? null : { access: 'draft', tools: tools.draft });
       expect(connectorAccess(narrowed.token, added)).toBe('read');
     }
     const profile = { read: [...tools.read, 'businessProfileTool'], draft: [...tools.draft, 'businessProfileTool'] };
     expect(() => connectorExchange(code, { resource, scope: read }, () => profile)).toThrow();
     expect(connectorAccess(narrowed.token, profile)).toBeNull();
     expect(connectorAccess(full.token, profile)).toBeNull();
+  });
+
+  // OURS (2026-12-22): every change of look-ups, for every approval.
+  it('gives each connection only the look-ups it was approved for, whatever is on offer now', () => {
+    const lookups = [[], ['listDiscordChannels'], ['listPinterestBoards'], ['listDiscordChannels', 'listPinterestBoards']];
+    const own = {
+      draft: ['saveDraftsForReview'], remove: ['saveDraftsForReview', 'deleteWaitingAssistantDraft'],
+      import: ['saveDraftsForReview', 'uploadFromUrlTool'],
+      both: ['saveDraftsForReview', 'deleteWaitingAssistantDraft', 'uploadFromUrlTool'],
+    };
+    const offer = (names: string[], read = tools.read) => ({
+      read, ...Object.fromEntries(Object.entries(own).map(([access, extra]) => [access, [...read, ...extra, ...names].sort()])),
+    });
+    for (const access of ['draft', 'remove', 'import', 'both'] as const) {
+      for (const approved of lookups) {
+        const before = offer(approved);
+        const { token } = connectorExchange(connectorCode(access, before), { resource }, () => before);
+        for (const now of lookups) {
+          const kept = approved.filter(name => now.includes(name));
+          expect(connectorGrant(token, offer(now))).toEqual({ access, tools: [...tools.read, ...own[access], ...kept].sort() });
+          // Business facts, a renamed save and a missing choice still need a new approval.
+          expect(connectorGrant(token, offer(now, ['businessProfileTool', ...tools.read]))).toBeNull();
+          expect(connectorGrant(token, { ...offer(now), [access]: [...tools.read, 'savePosts', ...now].sort() })).toBeNull();
+          expect(connectorGrant(token, { ...offer(now), [access]: undefined })).toBeNull();
+        }
+      }
+    }
+    const reader = connectorExchange(connectorCode('read', offer([])), { resource }, () => offer([]));
+    for (const now of lookups) {
+      expect(connectorGrant(reader.token, offer(now))).toEqual({ access: 'read', tools: tools.read });
+    }
+    expect(connectorGrant(reader.token, { read: [...tools.read, 'listPinterestBoards'] })).toBeNull();
   });
 
   it('retains exactly bound reads but refuses old combined write codes and bearers', () => {
@@ -131,8 +165,8 @@ describe('assistant consent', () => {
 
   it.each(['draft', 'remove', 'import', 'both'] as const)('never adds extras at %s exchange', access => {
     const sets = {
-      ...tools, remove: [...tools.draft, 'deleteWaitingAssistantDraft'], import: [...tools.draft, 'uploadFromUrlTool'],
-      both: [...tools.draft, 'deleteWaitingAssistantDraft', 'uploadFromUrlTool'],
+      ...tools, remove: [...tools.draft, 'deleteWaitingAssistantDraft'].sort(), import: [...tools.draft, 'uploadFromUrlTool'].sort(),
+      both: [...tools.draft, 'deleteWaitingAssistantDraft', 'uploadFromUrlTool'].sort(),
     };
     const code = connectorCode(access, sets);
     const current = () => sets;

@@ -143,7 +143,7 @@ export const PrimaryButton: FC<{
     onClick={onClick}
     disabled={disabled}
     className={clsx(
-      'min-h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500]',
+      'min-h-[44px] px-[20px] rounded-[10px] bg-btnPrimary text-white text-[15px] font-[500]',
       disabled && 'opacity-60'
     )}
   >
@@ -867,7 +867,7 @@ const ReviewBar: FC<{
             data-testid={`captions-filter-${f.key}`}
             onClick={() => setFilter(f.key)}
             className={clsx(
-              'min-h-[36px] px-[14px] mobile:px-[10px] rounded-full border text-[14px]',
+              'min-h-[36px] px-[14px] mobile:px-[10px] rounded-[10px] border text-[14px]',
               filter === f.key
                 ? 'border-btnPrimary bg-btnPrimary text-white'
                 : 'border-newBorder hover:bg-newBgColorInner'
@@ -1328,7 +1328,7 @@ export const CaptionsPage: FC = () => {
           <button
             type="button"
             onClick={() => profileNavigation.reload()}
-            className="self-start h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500]"
+            className="self-start h-[44px] px-[20px] rounded-[10px] bg-btnPrimary text-white text-[15px] font-[500]"
           >
             Reload this page
           </button>
@@ -1359,7 +1359,7 @@ export const CaptionsPage: FC = () => {
               mutate();
               profile.mutate();
             }}
-            className="self-start h-[38px] px-[18px] rounded-full bg-btnPrimary text-white text-[14px]"
+            className="self-start h-[38px] px-[18px] rounded-[10px] bg-btnPrimary text-white text-[14px]"
           >
             Try again
           </button>
@@ -1382,7 +1382,7 @@ export const CaptionsPage: FC = () => {
         </div>
         <Link
           href="/launches"
-          className="self-start h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500] flex items-center"
+          className="self-start h-[44px] px-[20px] rounded-[10px] bg-btnPrimary text-white text-[15px] font-[500] flex items-center"
         >
           Open Calendar
         </Link>
@@ -1403,7 +1403,7 @@ export const CaptionsPage: FC = () => {
         </div>
         <Link
           href="/launches"
-          className="self-start h-[44px] px-[20px] rounded-full bg-btnPrimary text-white text-[15px] font-[500] flex items-center"
+          className="self-start h-[44px] px-[20px] rounded-[10px] bg-btnPrimary text-white text-[15px] font-[500] flex items-center"
         >
           Open Calendar
         </Link>
