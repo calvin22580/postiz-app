@@ -393,7 +393,7 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
   const unread = rows.filter((r) => r.unread && !r.meant);
   const wrong = rows.filter((r) => r.unread && r.meant && namesDay(r.unread));
   const settles: [string, 'meant' | 'onDay', string][] = [['Use the dates', 'meant', 'many-posts-use-dates']];
-  if (wrong.every((r) => r.onDay)) settles.push(['Use the weekdays', 'onDay', 'many-posts-use-weekdays']);
+  if (wrong.some((r) => r.onDay)) settles.push(['Use the weekdays', 'onDay', 'many-posts-use-weekdays']);
   // "Monday class is on tonight": the day its words name comes first
   if (wrong.some(saysDay)) settles.reverse();
   // a plain Monday to Sunday that starts part way through
@@ -448,7 +448,7 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
             <span>{`In ${wrong.length} posts, the day doesn’t match the date.`}</span>
             <span className="flex flex-wrap gap-x-[20px] gap-y-[8px]">
               {settles.map(([label, which, testId], i) => (
-                <button key={which} type="button" className={clsx(textLink, !i && 'font-[600]')} onClick={() => wrong.forEach((r) => changeRow(r.key, { date: r[which], unread: '' }))} data-testid={testId}>
+                <button key={which} type="button" className={clsx(textLink, !i && 'font-[600]')} onClick={() => wrong.forEach((r) => r[which] && changeRow(r.key, { date: r[which], unread: '' }))} data-testid={testId}>
                   {label}
                 </button>
               ))}
