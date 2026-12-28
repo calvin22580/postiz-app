@@ -16,7 +16,7 @@ import { FirstWeekAnswerDto, RemindersDto } from './dtos/first.week.dto';
 import {
   DAY, firstWeekFrom, NOTE_LENGTH, QUESTIONS, questionsOn, QUIET_BEFORE_TRIAL_END, REMINDER_DAYS, REMINDER_HOURS, REMINDER_WORDING,
   reminderProvider,
-  STILL_STARTING, WEEK_DAYS,
+  STILL_STARTING, VISIT_EVERY, WEEK_DAYS,
 } from './first.week.config';
 import { FirstWeekRepository } from './first.week.repository';
 
@@ -241,14 +241,17 @@ export class FirstWeekService {
       !!row.trialEndsAt && +this.firstReminder(now) < +row.trialEndsAt - QUIET_BEFORE_TRIAL_END;
   }
 
-  // The earliest a reminder could go after a yes now: a day later, in the
-  // hours they are sent (remindersDue in first.week.emails.ts).
+  // When a reminder has surely gone after a yes now: a day later, in the hours
+  // they are sent (remindersDue in first.week.emails.ts), with time for two
+  // visits, because one may come just before they can.
   private firstReminder(now: Date) {
     const zone = captionTimezone();
     const next = dayjs(+now + DAY).tz(zone);
-    if (next.hour() >= REMINDER_HOURS.from && next.hour() < REMINDER_HOURS.until) return next.toDate();
+    const done = next.add(2 * VISIT_EVERY, 'millisecond');
+    if (next.hour() >= REMINDER_HOURS.from && done.hour() < REMINDER_HOURS.until && done.isSame(next, 'day')) return done.toDate();
     const day = next.hour() < REMINDER_HOURS.from ? next : next.add(1, 'day');
-    return dayjs.tz(`${day.format('YYYY-MM-DD')} ${String(REMINDER_HOURS.from).padStart(2, '0')}:00`, zone).toDate();
+    const opens = dayjs.tz(`${day.format('YYYY-MM-DD')} ${String(REMINDER_HOURS.from).padStart(2, '0')}:00`, zone);
+    return new Date(+opens + 2 * VISIT_EVERY);
   }
 
   // The question to ask now, if any: one on day 3, one when they have paid

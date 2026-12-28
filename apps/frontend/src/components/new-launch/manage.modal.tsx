@@ -22,6 +22,7 @@ import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
 import { useComposerChannelLabel } from '@gitroom/frontend/ours/channels/composer.channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
+import { secondClick, showSharedPost } from '@gitroom/frontend/ours/editor/post.buttons'; // OURS (2026-12-27): a double-click never schedules, and a refused post opens where it can be put right
 import clsx from 'clsx';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { PicksSocialsComponent } from '@gitroom/frontend/components/new-launch/picks.socials.component';
@@ -403,7 +404,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     () => ref.current.getAllValues(), !!props.onlyValues);
   const postingBlock = usePostingBlock((id) => !dummy && !existingData.siblings?.length && calendar.pending(id)); // OURS (2026-12-26): why a channel's settings stop this post, e.g. TikTok's unfinished disclosure; a post with several channels asks which to send first
   const schedule = useCallback(
-    (type: 'draft' | 'now' | 'schedule' | 'update') => () => calendar.run(async () => {
+    (type: 'draft' | 'now' | 'schedule' | 'update') => (event?: { detail: number }) => !secondClick(event) && calendar.run(async () => { // OURS (2026-12-27): not on the second half of a double-click
       let republish = false;
       // the channels saved as another type, the rest are saved as `type`
       const saveAs: Record<string, 'draft' | 'schedule' | 'update'> = {};
@@ -787,6 +788,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         const checkAllValid = withCurrentNames(await validResponse.json(), selectedIntegrations, channelLabel); // OURS (2026-12-21): warnings name a renamed channel as the composer shows it, apart from one of the same name (QA R09-001)
 
         const focus = (id: string, where: 'fix' | 'preview') => {
+          if (where === 'preview' && showSharedPost(id)) return setMobileTab('edit'); // OURS (2026-12-27): its own tab is locked, and a photo added there reaches that channel alone
           integrationById(id)?.ref?.current?.[where]?.();
         };
 
@@ -1367,13 +1369,13 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     <div
                       onClick={(e) => {
                         e.stopPropagation();
-                        setShowPostNow(!showPostNow);
+                        if (!secondClick(e)) setShowPostNow(!showPostNow); // OURS (2026-12-27)
                       }}
-                      className="flex justify-center items-center h-[20px] w-[20px] pt-[4px] arrow-change"
+                      className="relative ms-auto before:absolute before:-inset-y-[12px] before:-start-[8px] before:-end-[16px] flex justify-center items-center h-[20px] w-[20px] pt-[4px] arrow-change" // OURS (2026-12-27): room to press it without pressing Schedule
                     >
                       <DropdownArrowSmallIcon
                         className={clsx(
-                          'group-hover:rotate-180 text-white',
+                          'text-white', // OURS (2026-12-27): the menu no longer opens on hover
                           showPostNow && 'rotate-180'
                         )}
                       />
@@ -1390,7 +1392,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     aria-describedby={postingBlock && POSTING_BLOCK_NOTE} // OURS (2026-12-26)
                     className={clsx(
                       'rounded-[8px] z-[300] disabled:cursor-not-allowed disabled:opacity-80 absolute bottom-[100%] -left-[12px] p-[12px] w-[206px] bg-newBgColorInner',
-                      'flex', !showPostNow && 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-has-[:focus-visible]:opacity-100' // OURS (2026-12-27): seen on hover as before, and with Tab, which can't move to a button that is display: none
+                      'flex', !showPostNow && 'opacity-0 pointer-events-none group-has-[:focus-visible]:opacity-100' // OURS (2026-12-27): its arrow opens it, or Tab, which can't move to a button that is display: none. Not the mouse on its way to Schedule
                     )}
                   >
                     <div className="text-white rounded-[8px] bg-[#D82D7E] h-[44px] w-full flex justify-center items-center post-now">

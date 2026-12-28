@@ -21,6 +21,7 @@ import TrialPage, { generateMetadata } from '@gitroom/frontend/app/(app)/auth/tr
 import TrialNotFound from '@gitroom/frontend/app/(app)/auth/trial/not-found';
 import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { TrialRegistration } from './trial.registration';
+import { takeTrialReturn } from '../sign-in/auth.return';
 import { trialClosedInEurope, trialPlan, trialSource, trialTakesCard } from './trial.sign.up';
 import {
   classifyTrialCompleteResponse,
@@ -505,6 +506,18 @@ describe('validation, emoji/bcrypt limits and response classification', () => {
     expect(TRIAL_START_ERROR_MESSAGES.throttled).not.toMatch(
       /connection|this email|ip/i
     );
+    // OURS (2026-12-28): the one limit that takes a day to clear says so
+    expect(
+      await classifyTrialStartResponse({
+        ok: false,
+        status: 429,
+        json: async () => ({ statusCode: 429, limit: 'address' }),
+      })
+    ).toEqual({
+      kind: 'throttled',
+      message:
+        'We can’t send another code to this address today. If you have a code from the last 10 minutes, it may still work. If not, please try again this time tomorrow.',
+    });
 
     expect(
       await classifyTrialStartResponse({
@@ -700,7 +713,9 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/auth/login?returnUrl=%2Fplan%3Fchoose%3Dteam_year');
     mock.fetch
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sent: true }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) });
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) })
+      // the sign-in that follows is refused, so the last screen offers it
+      .mockResolvedValueOnce({ ok: false, status: 400 });
     fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'owner@example.invalid' } });
     await act(async () => {
       screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
@@ -713,6 +728,42 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     expect(mock.fetch.mock.calls.map(([, init]) => init.body).join()).not.toContain('team');
     expect(within(screen.getByTestId('trial-created')).getByRole('link', { name: 'Sign in' }).getAttribute('href'))
       .toBe('/auth/login?returnUrl=%2Fplan%3Fchoose%3Dteam_year');
+  });
+
+  // OURS (2026-12-27): no second sign-in with the password they have just typed
+  it('signs a new account in and leaves for the plan they chose, without the last screen', async () => {
+    const local = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem: local, removeItem: vi.fn() });
+    let next: string | null = null;
+    render(createElement(TrialRegistration, { takesCard: true, plan: { id: 'team_year', name: 'Team', interval: 'year' } }));
+    mock.fetch
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ sent: true }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ created: true }) })
+      .mockImplementationOnce(async () => {
+        // the layout reads this as the answer arrives
+        next = takeTrialReturn();
+        return { ok: true, status: 200, json: async () => ({ login: true }) };
+      });
+    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'Owner@Example.Invalid' } });
+    await act(async () => {
+      screen.getByTestId('trial-signup').querySelector('form')!.requestSubmit();
+    });
+    fillCompleteForm({ code: '00123456', company: 'North Street Bakery', password: 'a-long-test-password' });
+    await act(async () => {
+      screen.getByTestId('trial-complete').querySelector('form')!.requestSubmit();
+    });
+    const [path, init] = mock.fetch.mock.calls[2];
+    expect(path).toBe('/auth/login');
+    // the account's address is kept in lower case
+    expect(JSON.parse(init.body)).toEqual({
+      email: 'owner@example.invalid', password: 'a-long-test-password', provider: 'LOCAL', providerToken: '',
+    });
+    expect(next).toBe(window.location.origin + '/plan?choose=team_year');
+    expect(local).not.toHaveBeenCalled();
+    expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
+    // still on the form, busy, until the page has gone
+    expect(screen.queryByTestId('trial-created')).toBeNull();
+    expect((screen.getByRole('button', { name: 'Creating your account…' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('knows only the plans on sale, and none while Autumn isn’t billing', () => {

@@ -18,10 +18,11 @@ export const examples = {
     post: 'Collecting a repaired bike on Saturday? We’re fitting a new shopfront. Bring your repair slip round to the blue door on the towpath.',
     guide: 'Help customers find the right door',
     steps: [
-      ['Pick the shop’s Page', 'Connect Facebook in Kanosena and choose the Page for this branch. If it’s missing, check which account you used and whether you can create Page content.'],
+      ['Pick the shop’s Page', 'Connect Facebook in Kanosena and choose your Page, or each branch’s Page if you have more than one. If one’s missing, check which account you used and whether you can create Page content.'],
       ['Lead with the change', 'Choose Create Post and select your Page. Say who’s affected and when. Give a landmark someone can spot from the street. A regular Page post can be text only.'],
       ['Time the notice', 'Check the collection day and entrance with the shop. Pick a local time before customers set off. Check the Page, then choose Schedule.'],
     ],
+    tip: ['Two branches, two Pages?', 'Write the post once and tick both. Then press one Page’s picture above the post, choose Edit content and change the words for that branch, such as its phone number.'],
   },
   instagram: {
     name: 'Instagram',
@@ -73,6 +74,23 @@ export const examples = {
       ['Check which account you’re using', 'Connect X in Kanosena and sign in on X. If you have more than one X account, make sure it’s the business one before you allow the connection.'],
       ['Keep it short', 'Choose Create Post and select your X account. A post can hold up to 280 characters on an ordinary X account. Leave links out: X charges extra for them, so they aren’t available yet. Each reply you add counts as one of your 100 posts.'],
       ['Post while it’s useful', 'An offer of a dry table is only good while it’s raining. Pick a local time when people can still act on your post. Check the account, then choose Schedule.'],
+    ],
+  },
+  telegram: {
+    name: 'Telegram',
+    title: 'Schedule your first Telegram channel post',
+    description: 'Plan a Telegram post for the people who follow your channel or group. See a veg grower’s example, add our bot safely and choose a time in Kanosena.',
+    heading: 'Schedule a post for <span class="hl">Telegram</span>',
+    intro: 'You need to be an admin of the Telegram channel or group. Kanosena posts through its own bot, @KanosenaBot, so your posts in a group appear under the bot’s name.',
+    business: 'Reed Lane Veg',
+    photo: 'butchers-and-farm-shops-1',
+    alt: 'Wooden crates of carrots, beetroot, radishes and leafy greens',
+    post: 'This week’s boxes: rainbow chard, beetroot, two kinds of carrot and a bunch of radishes. Collect yours from the barn on Friday between three and six. If you still have last week’s box, bring it back with you.',
+    guide: 'Give regulars the news first',
+    steps: [
+      ['Add the bot', 'Connect Telegram in Kanosena and choose Channel or Group. Add @KanosenaBot as an admin. In a channel, let it post messages. Check the name letter by letter, as another bot could be a copy. Then copy the whole line Kanosena shows you, starting with /connect, and post it there.'],
+      ['Put the news first', 'Choose Create Post and select your channel or group. A post can hold up to 4,096 characters, or 1,024 with a picture or video. Keep a video under 20 MB. People may only see the first line in a notification, so start with what’s new.'],
+      ['Pick a time to buzz', 'A Telegram post can make every follower’s phone buzz. Pick a local time when they’d want to hear from you. Check the channel or group, then choose Schedule.'],
     ],
   },
   discord: {
@@ -154,7 +172,7 @@ export function channelPage(platform, esc, accountsPath, more, available) {
   const { icon } = platform;
   const example = examples[icon];
   if (!example) throw new Error('Missing first post guide for ' + icon);
-  const { name, title, description, heading, intro, business, photo, alt, subject, post, tags, guide, steps, metaTools, attached = true } = example;
+  const { name, title, description, heading, intro, business, photo, alt, subject, post, tags, guide, steps, tip, metaTools, attached = true } = example;
   const others = available.filter(other => other !== platform);
   const mark = (of, size) => `<img src="/platforms/large/${of}.png" width="${size}" height="${size}" loading="lazy" alt="">`;
   // One drawing of the app for each step, with this page's example in it.
@@ -192,7 +210,8 @@ export function channelPage(platform, esc, accountsPath, more, available) {
       </div>
       <ol class="ideas drawn" role="list">
         ${steps.map(([label, text], i) => `<li><h3>${esc(label)}</h3><p>${esc(text)}</p><div aria-hidden="true">${drawings[i]}</div></li>`).join('\n        ')}
-      </ol>
+      </ol>${tip ? `
+      <p class="guide-link"><b>${esc(tip[0])}</b> ${esc(tip[1])}</p>` : ''}
       <p class="fine">Simplified drawings of Kanosena, with a made-up business.</p>
     </div>
   </section>
@@ -203,7 +222,7 @@ export function channelPage(platform, esc, accountsPath, more, available) {
       <div class="say">
         <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
         <p><a href="/?example=${icon}#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>${metaTools ? `
-        <p>Only need Facebook and Instagram? See <a href="${SCHEDULE_PATH}">how to schedule your posts</a> with Meta’s free tools.</p>` : ''}
+        <p>With Kanosena you can plan months ahead, repeat a post every week and send one post to two Pages with different words on each. Only have one Page and one Instagram account? Meta’s free tools may be all you need: see <a href="${SCHEDULE_PATH}">how to schedule your posts</a>.</p>` : ''}
       </div>
     </div>
   </section>

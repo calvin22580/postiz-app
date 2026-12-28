@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { createElement as h } from 'react';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const calendar = vi.hoisted(() => ({ now: {} as Record<string, unknown> }));
@@ -43,6 +43,10 @@ describe('WeekMorning', () => {
     return { grid, show: (...args: Parameters<typeof draw>) => view.rerender(draw(...args)) };
   };
   const at = (hour: number) => hour * 70;
+  const scroll = (grid: HTMLElement, to: number) => {
+    fireEvent.wheel(grid);
+    grid.scrollTop = to;
+  };
 
   it('waits for the week to load, then opens on the morning', () => {
     const { grid, show } = week();
@@ -62,7 +66,7 @@ describe('WeekMorning', () => {
     const { grid, show } = week();
     show('2026-12-21', false);
     show('2026-12-21', false, [9]);
-    grid.scrollTop = at(14);
+    scroll(grid, at(14));
     show('2026-12-21', false, [9, 3]);
     expect(grid.scrollTop).toBe(at(14));
   });
@@ -70,7 +74,7 @@ describe('WeekMorning', () => {
   it('opens each other week afresh', () => {
     const { grid, show } = week();
     show('2026-12-21', false, [9]);
-    grid.scrollTop = at(14);
+    scroll(grid, at(14));
     show('2026-12-28', true);
     show('2026-12-28', false);
     show('2026-12-28', false, [6]);
@@ -79,9 +83,43 @@ describe('WeekMorning', () => {
 
   it('leaves an owner who scrolled while it loaded where they are', () => {
     const { grid, show } = week();
-    grid.scrollTop = at(14);
+    scroll(grid, at(14));
     show('2026-12-21', false);
     show('2026-12-21', false, [5]);
     expect(grid.scrollTop).toBe(at(14));
+  });
+
+  it('leaves an owner who scrolled while another week loaded where they are', () => {
+    const { grid, show } = week();
+    show('2026-12-21', false, [9]);
+    show('2026-12-28', true);
+    scroll(grid, at(14));
+    show('2026-12-28', false);
+    show('2026-12-28', false, [5]);
+    expect(grid.scrollTop).toBe(at(14));
+  });
+
+  it('leaves an owner who scrolled an empty week where they are when its first post arrives', () => {
+    const { grid, show } = week();
+    show('2026-12-21', false);
+    scroll(grid, at(14));
+    show('2026-12-21', false, [5]);
+    expect(grid.scrollTop).toBe(at(14));
+  });
+
+  it('opens a week that is ready at once, wherever the last one was left', () => {
+    const { grid, show } = week();
+    show('2026-12-21', false, [9]);
+    scroll(grid, at(14));
+    show('2026-12-28', false, [6]);
+    expect(grid.scrollTop).toBe(at(6));
+  });
+
+  it('still opens on an early post after the browser itself moves the grid', () => {
+    const { grid, show } = week();
+    show('2026-12-21', false);
+    grid.scrollTop = at(7) + 40;
+    show('2026-12-21', false, [5]);
+    expect(grid.scrollTop).toBe(at(5));
   });
 });
