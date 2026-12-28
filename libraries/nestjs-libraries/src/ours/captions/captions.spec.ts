@@ -105,6 +105,10 @@ describe('caption plan', () => {
     expect(toneFromProfile(emptyFields())).toBe('friendly, clear and professional');
     expect(hasEnoughToWrite(FACTS)).toBe(true);
     expect(hasEnoughToWrite(FACTS.filter((f) => f.field !== 'businessName'))).toBe(false);
+    // or what they do is among their own answers
+    const name = { id: 'businessName.0', field: 'businessName' as const, value: 'Paws' };
+    expect(hasEnoughToWrite([name])).toBe(false);
+    expect(hasEnoughToWrite([name, { id: 'learned.a', field: 'learned', value: 'Dog grooming in Leeds' }])).toBe(true);
   });
 });
 
@@ -1688,6 +1692,34 @@ describe('CaptionService review', () => {
     // only owner edits are checked here; AI text was checked when written
     expect(ai.notInProfile).toEqual([]);
     expect(edited.rewritesLeft).toBe(MAX_REWRITES);
+  });
+
+  it('checks the owner’s wording against the facts for that day and that week', async () => {
+    const { service, repo } = makeService();
+    const forPosts = vi.fn(async (_org: string, facts: object[], goodUntil?: string | null, from?: string) => [
+      ...facts,
+      { id: 'learned.a', field: 'learned', value: from === '2030-01-07' ? 'Closed (only until 9 January 2030)' : `Two for one on ${goodUntil}` },
+    ]);
+    Object.assign(service, { _businessFactService: { forPosts } });
+    repo.latestWeek.mockResolvedValue({ id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'READY', startedAt: new Date() } as never);
+    repo.getDrafts.mockResolvedValue([
+      draft({ id: 'a', text: 'We are closed until 9 January 2030.', editedAt: new Date() }),
+      draft({ id: 'b', text: 'Closed until 12 January.', editedAt: new Date(), scheduledFor: new Date('2030-01-08T23:30:00Z') }),
+      draft({ id: 'c' }),
+    ] as never);
+    const { week } = await service.getWeek('org-1');
+    expect(week!.captions.map((c) => c.notInProfile)).toEqual([[], ['12'], []]);
+    // the week once, and each day once
+    expect(forPosts.mock.calls.map(([, , goodUntil, from]) => [from, goodUntil])).toEqual([['2030-01-07', '2030-01-11'], ['2030-01-08', '2030-01-08']]);
+    // a month's posts were written from the facts of the whole month
+    forPosts.mockClear();
+    repo.getDrafts.mockResolvedValue([draft({ editedAt: new Date(), scheduledFor: new Date('2030-01-23T09:00:00Z') })] as never);
+    await service.show('org-1', { id: 'm1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'READY' } as never, '2030-02-03');
+    expect(forPosts.mock.calls.map(([, , goodUntil, from]) => [from, goodUntil])).toEqual([['2030-01-07', '2030-02-03'], ['2030-01-23', '2030-01-23']]);
+    repo.getDrafts.mockResolvedValue([draft()] as never);
+    forPosts.mockClear();
+    await service.getWeek('org-1');
+    expect(forPosts).not.toHaveBeenCalled();
   });
 
   it('shows no rewrites whenever a supervised budget blocks the action', async () => {

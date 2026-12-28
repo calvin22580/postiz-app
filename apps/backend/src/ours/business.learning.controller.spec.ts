@@ -14,7 +14,7 @@ const make = (overview: Record<string, unknown> = { on: true, facts: [] }) => {
   const steps: string[] = [];
   const step = (name: string, answer?: unknown) => vi.fn(async () => { steps.push(name); return answer; });
   const learning = { overview: step('overview', overview) };
-  const facts = { confirm: step('confirm'), add: step('add', { id: 'f1' }), change: step('change') };
+  const facts = { confirm: step('confirm', { insteadOf: ['Cut £25'] }), add: step('add', { id: 'f1', insteadOf: [] }), change: step('change', { insteadOf: ['Cut £30'] }) };
   const month = { checkClosures: step('check'), closureCheck: step('closureCheck', { status: 'changed', posts: 2 }) };
   return { controller: new BusinessLearningController(learning as never, facts as never, month as never), steps, facts, month };
 };
@@ -22,9 +22,10 @@ const make = (overview: Record<string, unknown> = { on: true, facts: [] }) => {
 describe('/ours/learning', () => {
   it('checks the month after a fact is confirmed, added or changed', async () => {
     const { controller, steps, facts, month } = make();
-    await controller.confirm(org, { ids: ['f1'] });
-    expect(await controller.addFact(org, { category: 'closed', value: 'Closed for a funeral', trueUntil: '2027-01-14' } as never)).toEqual({ id: 'f1' });
-    await controller.changeFact(org, 'f1', { value: 'Closed on Friday', trueUntil: '2027-01-15' } as never);
+    // each says which of their answers it takes the place of
+    expect(await controller.confirm(org, { ids: ['f1'] })).toEqual({ insteadOf: ['Cut £25'] });
+    expect(await controller.addFact(org, { category: 'closed', value: 'Closed for a funeral', trueUntil: '2027-01-14' } as never)).toEqual({ id: 'f1', insteadOf: [] });
+    expect(await controller.changeFact(org, 'f1', { value: 'Closed on Friday', trueUntil: '2027-01-15' } as never)).toEqual({ insteadOf: ['Cut £30'] });
     expect(steps).toEqual(['confirm', 'check', 'add', 'check', 'change', 'check']);
     expect(month.checkClosures.mock.calls).toEqual([['business-a'], ['business-a'], ['business-a']]);
     expect(facts.change).toHaveBeenCalledWith('business-a', 'f1', 'Closed on Friday', '2027-01-15', undefined);

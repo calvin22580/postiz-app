@@ -15,6 +15,7 @@ import { AiCallUsage, AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/a
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import {
   CAPTION_PLATFORMS,
+  CaptionFact,
   captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
@@ -311,21 +312,22 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
 
   // The profile's facts, and the learned ones the owner said yes to that hold
   // for the whole month, or for what is left of it (business learning). One
-  // that ends before that comes with its last day, so no later post uses it.
+  // that ends before that comes with its last day, so no later post uses it. One
+  // thing has one price: a line of the profile that such a one goes against when
+  // the month starts isn't used in any of it.
   private async factsFor(orgId: string, fields: ProfileFields, monthStart: string): Promise<MonthFact[]> {
     const facts = factsFromProfile(fields);
     const from = [monthStart, today()].sort().pop();
     const lastDay = dateOfDay(monthStart, MONTH_DAYS - 1);
     const whole = (await this._businessFactService?.forPosts(orgId, facts, lastDay, from)) ?? facts;
-    return [...whole, ...(await this.endingFacts(orgId, whole, from, lastDay))];
+    const now = (await this._businessFactService?.forPosts(orgId, facts, from, from)) ?? facts;
+    return [...whole.filter((f) => !facts.includes(f) || now.includes(f)), ...(await this.endingFacts(orgId, whole, now, lastDay))];
   }
 
   // Never one whose last day is only our estimate: a post would state it.
-  private async endingFacts(orgId: string, whole: MonthFact[], from: string, lastDay: string): Promise<MonthFact[]> {
+  private async endingFacts(orgId: string, whole: MonthFact[], now: MonthFact[], lastDay: string): Promise<MonthFact[]> {
     try {
       const ending = ((await this._businessFactService?.overview(orgId))?.confirmed || []).filter((f) => f.untilGiven && f.trueUntil && f.trueUntil < lastDay);
-      if (!ending.length) return [];
-      const now = (await this._businessFactService?.forPosts(orgId, [], from, from)) || [];
       return now.flatMap((fact) => {
         const until = ending.find((f) => fact.id === `${LEARNED_FIELD}.${f.id.slice(0, 8)}`)?.trueUntil;
         return until && !whole.some((f) => f.id === fact.id) ? [{ ...fact, trueUntil: until }] : [];
@@ -388,10 +390,6 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     if (!profile || profile.status !== 'READY') {
       throw new HttpException('Set up your business profile first, so we know what to write about.', 400);
     }
-    const facts = factsFromProfile(profile.fields);
-    if (!hasEnoughToWrite(facts)) {
-      throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
-    }
     await this._planService.assertCanWriteMonth(orgId);
     const inTrial = firstWeekOnly(await this._planService.current(orgId));
     if (inTrial && !isMonthInTrial()) {
@@ -413,6 +411,10 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     if (from.format('YYYY-MM-DD') > dayjs().tz(tz).format('YYYY-MM-DD')) {
       throw new HttpException(`Your next month can be written from ${from.format('DD/MM/YYYY')}.`, 400);
     }
+    const facts = await this.factsFor(orgId, profile.fields as ProfileFields, start);
+    if (!hasEnoughToWrite(facts as CaptionFact[])) {
+      throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
+    }
     if (goesUsed(months)) {
       throw new HttpException('We’ve tried this month a few times and it isn’t working. Please get in touch and we’ll sort it out.', 400);
     }
@@ -427,7 +429,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       return this.getMonth(orgId);
     }
     // background: the request returns now, the screen polls for progress
-    this.runWriting(orgId, month, await this.factsFor(orgId, profile.fields as ProfileFields, start), toneFromProfile(profile.fields), platforms, months)
+    this.runWriting(orgId, month, facts, toneFromProfile(profile.fields), platforms, months)
       .then(() => this.checkClosures(orgId))
       .catch((e) => this._logger.error(`Month writing crashed for org=${orgId}: ${e?.message}`));
     return this.getMonth(orgId);
@@ -706,7 +708,11 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   private posts(orgId: string, month: StoredMonth) {
-    return this._captionService.show(orgId, { ...month, weekStart: month.monthStart, preferences: null });
+    return this._captionService.show(
+      orgId,
+      { ...month, weekStart: month.monthStart, preferences: null },
+      dateOfDay(month.monthStart, MONTH_DAYS - 1)
+    );
   }
 
   // Ideas are numbered from i01 in every month, so a later month's posts are

@@ -8,13 +8,15 @@
 // website once.
 import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { OursReadingStatus, Prisma } from '@prisma/client';
+import { costUsd } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
+import { factsFromProfile } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { firecrawlSource } from '@gitroom/nestjs-libraries/ours/crawler/firecrawl.page.source';
 import { assertPublicUrl, normaliseWebsiteUrl, UnsafeUrlError } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
 import { CrawlError, SitePage, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import { BusinessFactService, businessLearningOn } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { MAX_SAMPLE_LENGTH } from '@gitroom/nestjs-libraries/ours/learning/dtos/business.learning.dto';
-import { eachOnce, enough, FoundFact, groundFacts, lookedOver, MAX_FACT_LENGTH, SettledFact } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { eachOnce, enough, FoundFact, groundFacts, lookedOver, MAX_FACT_LENGTH, profileLine, SettledFact } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { BusinessReadingRepository, StoredReading } from '@gitroom/nestjs-libraries/ours/learning/business.reading.repository';
 import { groundLessons, MAX_SAMPLES, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
 import { AnthropicBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
@@ -36,6 +38,12 @@ const firstReadOn = () => process.env.OURS_LEARNING_FIRST_READ === 'true';
 // It costs us about a dollar. Tries that fail part-way stop here, so they
 // can't go on for ever.
 const FIRST_READ_MAX_USD = 2;
+// What listing the facts of one website may cost. No more pages are given to
+// the AI after that, and the owner gets the facts found so far.
+const FACTS_MAX_USD = 1.5;
+// What a website can say something new about. The rest of the profile has its
+// own place to be put right.
+const CAN_CHANGE = ['whatTheyDo', 'services', 'serviceArea', 'highlights'];
 
 export const createBusinessLearner = (): BusinessLearner =>
   process.env.ANTHROPIC_API_KEY ? new AnthropicBusinessLearner() : new DemoBusinessLearner();
@@ -81,6 +89,8 @@ export class BusinessLearningService {
       this._planService.allowance(orgId, 'profileBuilds'),
     ]);
     const first = await this.firstRead(orgId, allowance, reading);
+    const inProfile = profile ? factsFromProfile(profile.fields) : [];
+    const inPosts = await this._businessFactService.forPosts(orgId, inProfile);
     return {
       on: true as const,
       reading: reading && {
@@ -93,6 +103,8 @@ export class BusinessLearningService {
         finishedAt: reading.finishedAt,
       },
       facts,
+      // what their profile says and posts leave out, over an answer given here
+      leftOut: inProfile.filter((f) => !inPosts.includes(f)).map((f) => f.value),
       samples,
       maxSamples: MAX_SAMPLES,
       maxFactLength: MAX_FACT_LENGTH,
@@ -200,7 +212,7 @@ export class BusinessLearningService {
       const { unanswered, settled } = await this._businessFactService.unanswered(orgId, found);
       // it moved, so a slow second look doesn't count as stuck
       await learning();
-      const toCheck = await this.lookOver(orgId, unanswered, settled, learner);
+      const toCheck = await this.lookOver(orgId, unanswered, [...settled, ...(await this.inProfile(orgId))], learner);
 
       // still ours to save?
       await progress(OursReadingStatus.LEARNING, { stage: 'saving', done: pages.length, total: pages.length });
@@ -257,13 +269,28 @@ export class BusinessLearningService {
 
   // Many calls, for minutes on a big website. Each is logged as it ends, so
   // that a restart half-way doesn't hide what was spent, and shows that the
-  // read still moves. Once it was given up on, no more are made.
+  // read still moves. Once it was given up on, or has cost enough, no more are
+  // made.
   private async learnFacts(orgId: string, pages: SitePage[], learner: BusinessLearner, moved: () => Promise<void>) {
+    let spent = 0;
     const { facts } = await learner.readFacts(pages, async (usages) => {
       await this.logCalls(orgId, LEARNING_FACTS_FEATURE, usages);
       await moved();
+      spent += usages.reduce((sum, u) => sum + (costUsd(u.model, u) || 0), 0);
+      return spent < FACTS_MAX_USD;
     });
+    if (spent >= FACTS_MAX_USD) this._logger.warn(`Listing the facts for org=${orgId} stopped at ${spent.toFixed(2)} USD`);
     return facts;
+  }
+
+  // What their profile says with a number in it: a new price on the website may
+  // go against that too.
+  private async inProfile(orgId: string) {
+    const { profile } = await this._businessProfileService.getProfile(orgId);
+    if (!profile) return [];
+    return factsFromProfile(profile.fields)
+      .filter((f) => CAN_CHANGE.includes(f.field) && /\d/.test(f.value))
+      .map((f) => profileLine(f.value));
   }
 
   // The owner checks every fact anyway, so this failing doesn't end the read.
@@ -273,7 +300,7 @@ export class BusinessLearningService {
       return enough(lookedOver(facts, found, settled));
     } catch (e) {
       this._logger.error(`Could not look over the facts for org=${orgId}: ${(e as Error)?.message}`);
-      return enough(eachOnce(facts));
+      return enough(lookedOver(eachOnce(facts), {}, settled));
     }
   }
 

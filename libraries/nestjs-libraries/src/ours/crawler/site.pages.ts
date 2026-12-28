@@ -124,6 +124,15 @@ export const ownPart = (home: URL, links: string[]) => {
   return paths.filter((p) => `${p}/`.startsWith(start)).length > paths.length / 2 ? start : '';
 };
 
+// The front page of a site, or of its part for one country.
+const FRONT_PAGE = /(?:^|\/+)(?:(?:index|home|homepage|default)(?:\.\w+)?)?$/;
+export const isFrontPage = (path: string) => !partsOf(path).join('/').replace(FRONT_PAGE, '');
+
+// A business on somebody else's site, such as a directory, has a page there and
+// maybe a few under it: /biz/joes-cafe. The rest is about others, so the owner
+// can't speak for it.
+export const onlyUnder = (home: URL) => `${home.pathname.toLowerCase().replace(FRONT_PAGE, '')}/`;
+
 // Which part of the site a page is in. Shops keep all their main pages under
 // /pages/, so that isn't one. Pages like /plumbers-in-leith and
 // /plumbers-in-gorgie are, although they have no folder.
@@ -221,7 +230,8 @@ export class SiteAddresses {
 
   // versions: where the same site for other countries or languages starts
   // part: the only part of the site to read, when it has one for each country
-  constructor(private _home: URL, versions: string[] = [], private _part = '') {
+  // under: read nothing but what is under this path, unless it is empty
+  constructor(private _home: URL, versions: string[] = [], private _part = '', private _under = '') {
     this._known.add(canonical(_home));
     this._versions = versions
       .map((v) => pageAddress(v, _home)?.pathname.toLowerCase().replace(/\/*$/, '/') || '/')
@@ -235,7 +245,7 @@ export class SiteAddresses {
   // Another country's part, by where it starts (/fr/fr/, /mena/en/). A page in
   // no country's part (/our-values) is for everyone.
   notOurs(path: string) {
-    if (this.otherVersion(path)) return true;
+    if (this.otherVersion(path) || !`${path.toLowerCase()}/`.startsWith(this._under)) return true;
     if (!this._part || `${path.toLowerCase()}/`.startsWith(this._part)) return false;
     return path.toLowerCase().split('/').filter(Boolean).slice(0, 2).some((p) => COUNTRY_OR_LANGUAGE.test(p));
   }

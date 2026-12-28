@@ -54,7 +54,7 @@ export const voiceSamples = (pages: SitePage[], pasted: string[]): VoiceSample[]
     .filter((p) => p.kind === 'post')
     .sort((a, b) => (b.publishedOn || '').localeCompare(a.publishedOn || ''));
   return [
-    ...pasted.map((text) => ({ from: 'pasted' as const, title: 'A post the owner likes', text: cut(text) })),
+    ...pasted.slice(0, MAX_SAMPLES).map((text) => ({ from: 'pasted' as const, title: 'A post the owner likes', text: cut(text) })),
     ...[home, ...main]
       .filter((p) => !!p)
       .slice(0, MAX_MAIN_PAGES)

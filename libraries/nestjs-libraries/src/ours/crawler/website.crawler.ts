@@ -3,7 +3,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { parse } from 'tldts';
 import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
-import { cleanHtml, SOCIAL_HOSTS, writtenDay } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
+import { CleanOptions, SOCIAL_HOSTS, writtenDay } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
+import { PageCleaner } from '@gitroom/nestjs-libraries/ours/crawler/page.cleaner';
 import { parseRobots, Robots } from '@gitroom/nestjs-libraries/ours/crawler/robots';
 import {
   canonical,
@@ -16,6 +17,8 @@ import {
   MAX_SITE_PAGES,
   MAX_SITE_POSTS,
   neverPost,
+  isFrontPage,
+  onlyUnder,
   ownPart,
   pageAddress,
   parseSitemap,
@@ -109,6 +112,7 @@ const ROBOTS = 'robots.txt';
 const NOT_OPENED = 'We could not open your homepage. Please check the address and try again.';
 const NO_WORDS =
   'We opened your website but found hardly any words on it. Some websites only show them once a browser has run the page, and our reader can’t see those. You can tell us about your business yourself instead.';
+const NOT_READ = 'Your homepage opened, but we could not read it. You can tell us about your business yourself instead.';
 
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -196,6 +200,7 @@ const pageOnly = ({ title, text, truncated, removedInstructions }: Omit<CrawledP
 @Injectable()
 export class WebsiteCrawler {
   private _logger = new Logger(WebsiteCrawler.name);
+  private _cleaner = new PageCleaner();
 
   // What every read starts with: how to fetch, and the site's own say in it.
   private async begin(start: URL, options: SiteOptions) {
@@ -214,6 +219,16 @@ export class WebsiteCrawler {
     return { allowPrivate, fetchImpl, robots };
   }
 
+  private async clean(html: string, url: string, options?: CleanOptions) {
+    try {
+      return await this._cleaner.clean(html, url, options);
+    } catch (e) {
+      const { host, pathname } = new URL(url);
+      this._logger.warn(`Could not read ${host}${pathname} (${html.length} characters): ${(e as Error).message}`);
+      throw new CrawlError(NOT_READ);
+    }
+  }
+
   async crawl(start: URL, options: CrawlOptions = {}): Promise<CrawlResult> {
     const maxExtra = options.maxExtraPages ?? MAX_EXTRA_PAGES;
     const { allowPrivate, fetchImpl, robots } = await this.begin(start, options);
@@ -230,7 +245,7 @@ export class WebsiteCrawler {
       }
     );
     const homeUrl = new URL(home.finalUrl);
-    const homeClean = cleanHtml(home.html, home.finalUrl);
+    const homeClean = await this.clean(home.html, home.finalUrl);
     const pages: CrawledPage[] = [
       {
         url: canonical(homeUrl),
@@ -263,7 +278,7 @@ export class WebsiteCrawler {
         }
         const key = canonical(finalUrl);
         if (pages.some((p) => p.url === key)) continue;
-        const clean = cleanHtml(page.html, page.finalUrl);
+        const clean = await this.clean(page.html, page.finalUrl);
         pages.push({
           url: key,
           title: clean.title,
@@ -304,10 +319,10 @@ export class WebsiteCrawler {
 
     const open = async (address: URL) => {
       const url = country ? forOurCountry(address) : address;
-      const clean = (page: { finalUrl: string; html: string }) => {
+      const clean = async (page: { finalUrl: string; html: string }) => {
         const finalUrl = new URL(page.finalUrl);
         if (country) finalUrl.searchParams.delete('country');
-        return { ...cleanHtml(page.html, page.finalUrl, { ownWordsOnly: true }), finalUrl };
+        return { ...(await this.clean(page.html, page.finalUrl, { ownWordsOnly: true })), finalUrl };
       };
       const product = products.get(address.pathname.toLowerCase());
       if (product) return clean({ finalUrl: url.toString(), html: product });
@@ -319,14 +334,14 @@ export class WebsiteCrawler {
           if (UNREADABLE.test(e.cause?.code)) return null;
           throw e;
         });
-        const own = page && clean(page);
+        const own = page && (await clean(page));
         if (own && (own.text.length >= MIN_PAGE_CHARS || !sameSite(own.finalUrl, url))) return own;
       }
       return clean(await source.open(url));
     };
 
     let first = await open(start).catch((e) => {
-      if (e instanceof UnsafeUrlError) throw e;
+      if (e instanceof UnsafeUrlError || (e as Error).message === NOT_READ) throw e;
       if ((e as Error).message === ROBOTS) throw new CrawlError(NOT_ALLOWED);
       throw new CrawlError(
         /^HTTP (401|403|429)$/.test((e as Error).message)
@@ -357,9 +372,15 @@ export class WebsiteCrawler {
       site = homeUrl;
     }
     if (!robots.isAllowed(homeUrl.pathname + homeUrl.search)) throw new CrawlError(NOT_ALLOWED);
+    // they spoke for one page, and may not have the rest
+    if (isFrontPage(homeUrl.pathname) && !isFrontPage(start.pathname)) {
+      throw new CrawlError(`That address takes visitors to the front page of ${siteKey(homeUrl.hostname)}. If that whole website is yours, give us that address instead.`);
+    }
     let pause = Math.min(MAX_PAUSE_MS, Math.max(options.pauseMs ?? PAUSE_MS, robots.crawlDelay * 1000));
 
-    const addresses = new SiteAddresses(homeUrl, first.versions, ownPart(homeUrl, first.links));
+    // a front page can also be kept elsewhere: / takes visitors to /welcome
+    const under = isFrontPage(start.pathname) ? '' : onlyUnder(homeUrl);
+    const addresses = new SiteAddresses(homeUrl, first.versions, ownPart(homeUrl, first.links), under);
     first.links.forEach((l) => addresses.add(l, { onHome: true }));
     await this.sitemaps(homeUrl, robots, addresses, fetchImpl, allowPrivate, until);
     if (first.country && robots.isAllowed(SHOP_PRODUCTS)) {
