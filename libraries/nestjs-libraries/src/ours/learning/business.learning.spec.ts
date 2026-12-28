@@ -186,6 +186,7 @@ describe('facts from a website', () => {
     const forNow = 'Closed or booked up for now';
     [
       ['Alex is ill, so we are shut until 5 January.', 'Shut until 5 January, Alex is ill'],
+      ['Closed until 5 January, Alex broke her leg', 'Closed until 5 January, Alex broke her leg'],
       ['We are closed until 5 January. Sam is in hospital.', 'Closed until 5 January with free delivery after'],
       ['The café is open but the studio is closed until 5 January, as Alex is ill', 'The café is open as Alex is ill and the studio is closed until 5 January'],
       ['Closed until 5 January. Email jo@a.example for urgent orders.', 'Closed until 5 January, email jo@a.example'],

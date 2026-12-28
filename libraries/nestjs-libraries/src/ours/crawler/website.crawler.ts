@@ -36,6 +36,7 @@ import { productPages, SHOP_PRODUCTS } from '@gitroom/nestjs-libraries/ours/craw
 import {
   assertPublicUrl,
   crawlerAllowsPrivate,
+  UnknownSiteError,
   UnsafeUrlError,
 } from '@gitroom/nestjs-libraries/ours/crawler/url.safety';
 
@@ -182,6 +183,30 @@ const nameOf = (u: URL) => {
   const ending = parse(host, { allowPrivateDomains: true }).publicSuffix || '';
   return host.slice(0, host.length - ending.length);
 };
+// Some sites only answer with "www." in front, or without it, or not on https.
+const otherAddresses = (start: URL) => {
+  if (start.port) return [];
+  const host = start.hostname;
+  const other = host.startsWith('www.') ? host.slice(4) : parse(host).domain === host ? `www.${host}` : '';
+  return [...new Set([start.protocol, 'http:'])]
+    .flatMap((protocol) => [host, other].filter(Boolean).map((hostname) => Object.assign(new URL(start), { protocol, hostname })))
+    .slice(1);
+};
+// Older sites aren't in UTF-8. As in a browser, the server's word goes first and
+// then the page's own. When neither says, it is UTF-8 if it can be read as that.
+const CHARSET = /charset\s*=\s*["']?\s*([\w-]+)/i;
+const CHARSET_IN_PAGE = /<meta\s[^>]{0,200}?charset\s*=\s*["']?\s*([\w-]+)/i;
+const decode = (body: Buffer, type: string) => {
+  // a page that was cut off can end halfway a letter
+  const as = (charset: string, fatal = false) => new TextDecoder(charset, { fatal }).decode(body, { stream: true });
+  const marked = body.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf]));
+  const said = marked ? 'utf-8' : type.match(CHARSET)?.[1] || body.toString('latin1', 0, 4096).match(CHARSET_IN_PAGE)?.[1].replace(/^utf-16.*/i, 'utf-8');
+  try {
+    return said ? as(said) : as('utf-8', true);
+  } catch {
+    return as(said ? 'utf-8' : 'windows-1252');
+  }
+};
 // a browser shows a text file inside a page of its own
 const fileInPage = (html: string) => {
   const from = /^\s*<html/i.test(html) ? html.indexOf('<pre') : -1;
@@ -211,7 +236,7 @@ export class WebsiteCrawler {
   private _cleaner = new PageCleaner();
 
   // What every read starts with: how to fetch, and the site's own say in it.
-  private async begin(start: URL, options: SiteOptions) {
+  private async begin(given: URL, options: SiteOptions) {
     const allowPrivate = options.allowPrivate ?? crawlerAllowsPrivate();
     // Upstream's dispatcher checks the address each connection really uses,
     // so a DNS answer that changes after assertPublicUrl can't reach a
@@ -221,10 +246,29 @@ export class WebsiteCrawler {
       options.fetchImpl || ((u, i) => fetch(u, { ...i, dispatcher } as RequestInit));
 
     await options.onProgress?.({ stage: 'checking', done: 0, total: 1 });
-    await assertPublicUrl(start, allowPrivate);
-    const robots = await this.robots(start, fetchImpl, allowPrivate, options.source);
+    const { start, robots } = await this.firstToAnswer(given, fetchImpl, allowPrivate, options.source);
     if (!robots.isAllowed(start.pathname + start.search)) throw new CrawlError(NOT_ALLOWED);
-    return { allowPrivate, fetchImpl, robots };
+    return { start, allowPrivate, fetchImpl, robots };
+  }
+
+  // The address they gave, or else another one that the same site has.
+  private async firstToAnswer(given: URL, fetchImpl: FetchLike, allowPrivate: boolean, source?: PageSource | null) {
+    const ask = async (start: URL) => {
+      await assertPublicUrl(start, allowPrivate);
+      const robots = await this.askRobots(start, fetchImpl, allowPrivate);
+      return robots && { start, robots };
+    };
+    const answer = await ask(given).catch((e) => {
+      if (e instanceof UnknownSiteError) return e;
+      throw e;
+    });
+    if (answer && !(answer instanceof UnknownSiteError)) return answer;
+    // together, so that nobody waits for each of them
+    const others = await Promise.all(otherAddresses(given).map((address) => ask(address).catch(() => null)));
+    const other = others.find((o) => !!o);
+    if (other) return other;
+    if (answer) throw answer;
+    return { start: given, robots: await this.robotsFrom(source, given) };
   }
 
   private async clean(html: string, url: string, options?: CleanOptions) {
@@ -237,9 +281,9 @@ export class WebsiteCrawler {
     }
   }
 
-  async crawl(start: URL, options: CrawlOptions = {}): Promise<CrawlResult> {
+  async crawl(given: URL, options: CrawlOptions = {}): Promise<CrawlResult> {
     const maxExtra = options.maxExtraPages ?? MAX_EXTRA_PAGES;
-    const { allowPrivate, fetchImpl, robots } = await this.begin(start, options);
+    const { start, allowPrivate, fetchImpl, robots } = await this.begin(given, options);
     const progress = async (p: CrawlProgress) => {
       await options.onProgress?.(p);
     };
@@ -308,12 +352,12 @@ export class WebsiteCrawler {
   // lead to, main pages first and then the newest posts, one at a time with a
   // pause between them. Reviews, comments and author details are left out, and
   // so are pages that only copy another one.
-  async crawlSite(start: URL, options: SiteOptions = {}): Promise<{ pages: SitePage[]; skipped: CrawlResult['skipped'] }> {
+  async crawlSite(given: URL, options: SiteOptions = {}): Promise<{ pages: SitePage[]; skipped: CrawlResult['skipped'] }> {
     const until = Date.now() + SITE_TIME_MS;
-    if (SOCIAL_HOSTS.test(start.hostname)) {
+    if (SOCIAL_HOSTS.test(given.hostname)) {
       throw new CrawlError('That’s a page on a social network. Give us the address of your own website, or tell us about your business yourself.');
     }
-    const { allowPrivate, fetchImpl, ...begun } = await this.begin(start, options);
+    const { start, allowPrivate, fetchImpl, ...begun } = await this.begin(given, options);
     let { robots } = begun;
     let country = false;
     let products = new Map<string, string>();
@@ -569,6 +613,11 @@ export class WebsiteCrawler {
     allowPrivate: boolean,
     source?: PageSource | null
   ): Promise<Robots> {
+    return (await this.askRobots(start, fetchImpl, allowPrivate)) || this.robotsFrom(source, start);
+  }
+
+  // Nothing when the site doesn't answer.
+  private async askRobots(start: URL, fetchImpl: FetchLike, allowPrivate: boolean): Promise<Robots | null> {
     try {
       const res = await this.request(
         new URL('/robots.txt', start),
@@ -585,14 +634,17 @@ export class WebsiteCrawler {
       }
       return parseRobots(await this.readBody(res), crawlerUserAgent());
     } catch (e) {
-      if (!source || e instanceof UnsafeUrlError) return parseRobots('', crawlerUserAgent());
-      // the source may still open the site, so it has to ask first too
-      const said = await source.open(new URL('/robots.txt', start)).then(
-        (r) => fileInPage(r.html).replace(/&amp;/g, '&'),
-        (no: Error) => (/^HTTP 5/.test(no.message) ? 'User-agent: *\nDisallow: /' : '')
-      );
-      return parseRobots(said, crawlerUserAgent());
+      return e instanceof UnsafeUrlError ? parseRobots('', crawlerUserAgent()) : null;
     }
+  }
+
+  private async robotsFrom(source: PageSource | null | undefined, start: URL): Promise<Robots> {
+    // the source may still open the site, so it has to ask first too
+    const said = await source?.open(new URL('/robots.txt', start)).then(
+      (r) => fileInPage(r.html).replace(/&amp;/g, '&'),
+      (no: Error) => (/^HTTP 5/.test(no.message) ? 'User-agent: *\nDisallow: /' : '')
+    );
+    return parseRobots(said || '', crawlerUserAgent());
   }
 
   private async fetchPage(
@@ -687,6 +739,6 @@ export class WebsiteCrawler {
     } finally {
       clearTimeout(timer);
     }
-    return new TextDecoder('utf-8').decode(Buffer.concat(chunks));
+    return decode(Buffer.concat(chunks), res.headers.get('content-type') || '');
   }
 }

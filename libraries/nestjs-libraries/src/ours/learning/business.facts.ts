@@ -268,7 +268,7 @@ const notInQuote = (value: string, quote: string) => [
 // complete, so the words from "because" on are left out as well. A vet's
 // surgery or a baby class can be shut too.
 const ABOUT_SOMEONE = new RegExp(
-  '\\b(?:he|she|him|(?:my|our|his|her|their) (?:husband|wife|mum|dad|mother|father|son|daughter|(?:grand)?parents?|gran[a-z]*|nan(?:a|ny)?)|my (?:partner|baby)|new baby' +
+  '\\b(?:he|she|him|her|his|(?:my|our|their) (?:husband|wife|mum|dad|mother|father|son|daughter|(?:grand)?parents?|gran[a-z]*|nan(?:a|ny)?)|my (?:partner|baby)|new baby' +
     '|(?:in|to|from) hospital|(?:has|had|have|having|for|after|needs) (?:an? )?(?:[a-z]+ )?(?:operation|surgery)|(?:a|the|family) funeral(?! (?:home|director))' +
     '|(?:family|personal|health|medical) (?:reasons|matters?|emergency)|passed away|cancer|chemo[a-z]*|stroke|heart attack|broken (?:arm|ankle|foot|hand|hip|leg|wrist)' +
     '|ill|illness|unwell|sick|sickness|injured|bereave[a-z]+|died|death|pregnant|(?:mat|pat)ernity leave)\\b',

@@ -46,7 +46,7 @@ export class DemoProfileExtractor implements ProfileExtractor {
       add('businessName', claim(name, home.url, name));
     } else if (home?.title) {
       const name = home.title.split(/\s[|–—-]\s/)[0].trim();
-      if (home.text.includes(name)) add('businessName', claim(name, home.url, name));
+      if (name) add('businessName', claim(name, home.url, name));
     }
 
     // what they do: the first proper sentence on the homepage
