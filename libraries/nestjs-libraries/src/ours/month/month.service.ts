@@ -194,6 +194,9 @@ interface MonthsPost {
   month: StoredMonth;
   post: ShownPost;
 }
+// a photo of the owner's goes out in place of our picture or video, so what
+// those say isn't in any post
+const onTheirPhoto = (posts: ShownPost[]) => posts.length > 0 && posts.every((p) => p.status === 'REJECTED' || p.graphic.choice === 'photo');
 const goesOutAt = (post: ShownPost) => post.calendar?.publishDate || post.scheduledFor;
 // as they go out: the owner may have reworded an approved one in the calendar
 const wordsOf = (post: ShownPost) => (post.calendar?.edited ? post.calendar.text : post.text);
@@ -954,6 +957,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
           if (!own.length) return [];
           return [{
             ...idea,
+            ...(onTheirPhoto(own.map(({ post }) => post)) ? { picture: null, scenes: [] } : {}),
             id: own[0].key.slice(0, own[0].key.lastIndexOf(':')),
             day: Math.min(...own.map(({ post }) => dayOfDate(monthStart, at(post).format('YYYY-MM-DD')))),
             posts: idea.posts.flatMap((p) => {
@@ -1198,7 +1202,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
           .map((c) => ({ ...c, doubts: c.editedAt ? [] : about(pieceKey(idea, c.platform)), madeWrong: madeWrong(months, month, c) }))
           // approved as far as the owner is concerned: it only waits for the plan
           .map((c) => (c.approvedAhead ? { ...c, status: OursCaptionStatus.APPROVED } : c));
-        const texts = [...posts.map((p) => p.text), ...cardsOf(idea).map((c) => [c.words, ...c.points].join('\n'))];
+        const ownPhoto = onTheirPhoto(posts);
+        const texts = [...posts.map((p) => p.text), ...(ownPhoto ? [] : cardsOf(idea)).map((c) => [c.words, ...c.points].join('\n'))];
         return {
           id: idea.id,
           date: dateOfDay(month.monthStart, idea.day),
@@ -1212,7 +1217,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
           advice: idea.advice,
           added: idea.added || [],
           // the Checker's, which it wants a yes to before that idea goes out
-          doubts: about(idea.id, pieceKey(idea, PICTURE_KEY), pieceKey(idea, VIDEO_KEY)),
+          doubts: about(idea.id, ...(ownPhoto ? [] : [pieceKey(idea, PICTURE_KEY), pieceKey(idea, VIDEO_KEY)])),
           posts,
         };
       }),

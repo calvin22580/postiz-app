@@ -1536,6 +1536,7 @@ describe('the owner’s news', () => {
       { key: 'i05:instagram', why: 'It goes out on Thursday, when you’re closed.' },
     ]);
     expect((await closed('We are closed on Thursday 4 March 2027')).clashes).toEqual([]);
+    expect((await closed('Closed on Thursday, back on 15 January')).clashes.map((c) => c.key)).toEqual(['i05:facebook', 'i05:instagram']);
   });
 });
 

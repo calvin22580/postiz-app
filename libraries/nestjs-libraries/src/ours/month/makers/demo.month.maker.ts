@@ -55,10 +55,11 @@ export class DemoMonthMaker implements MonthMaker, MonthNewsWriter {
       },
       input
     );
-    const closed = /\b(?:closed|shut)\b/i.test(said);
-    const weekday = closed ? WEEKDAYS.findIndex((name) => said.includes(name)) : -1;
+    // "closed on Tuesday, back on 13 January" isn't about the 13th
+    const [, closed] = said.match(/\b(?:closed|shut)\b(.*?)(?:[,.;]|\b(?:back|open)|$)/i) || [];
+    const weekday = closed !== undefined ? WEEKDAYS.findIndex((name) => said.includes(name)) : -1;
     const next = weekday < 0 ? -1 : earliest.day + ((weekday - (earliest.day % 7) + 7) % 7);
-    const [, date, monthName] = (closed && said.match(DATE)) || [];
+    const [, date, monthName] = closed?.match(DATE) || [];
     // the months can run into the next one, which is written too
     const day = date
       ? [...Array(MONTH_DAYS * 2).keys()].find((d) => d >= earliest.day && longDate(dateOfDay(input.from, d)).includes(` ${Number(date)} ${monthName} `)) ?? -1

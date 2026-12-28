@@ -69,7 +69,10 @@ const WordsIcon = () => (
 export const MonthThumb: FC<{ idea: MonthIdea; brandVersion: string | null }> = ({ idea, brandVersion }) => {
   const post = leadOf(idea);
   const format = formatOf(idea, post);
-  const { data, error } = useCaptionGraphic(post.id, format === 'text' ? null : pictureVersion(post, brandVersion));
+  // once approved, the picture that was attached (a video is shown as a still)
+  const attached = post.status === 'APPROVED' && format === 'picture' ? post.graphic.path : null;
+  const { data: drawn, error } = useCaptionGraphic(post.id, attached || format === 'text' ? null : pictureVersion(post, brandVersion));
+  const data = attached || drawn;
   return (
     <span
       className="relative flex w-full items-center justify-center overflow-hidden rounded-[8px] border border-newBorder bg-newBgColor"
@@ -178,16 +181,20 @@ const MonthMedia: FC<{ idea: MonthIdea; post: MonthPost; brandVersion: string | 
 
 type Review = ReturnType<typeof useReview>;
 
+// a change to the whole idea, kept apart from what each post's own card says
+// it is doing, so neither lets go of the other's
+const holdOf = (idea: MonthIdea) => `idea:${idea.id}`;
+
 // Turning an idea down, or bringing it back, is the same for all its channels.
 // Until it's done, none of them can be approved with the rest.
-const useForAllPosts = (posts: MonthPost[], review: Review, onChanged: () => Promise<unknown>) => {
+const useForAllPosts = (idea: MonthIdea, posts: MonthPost[], review: Review, onChanged: () => Promise<unknown>) => {
   const fetch = useFetch();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async (path: string, init: RequestInit) => {
     setBusy(true);
     setError(null);
-    for (const post of posts) review.reportActivity(post.id, { saving: true, typed: false });
+    review.reportActivity(holdOf(idea), { saving: true, typed: false });
     try {
       for (const post of posts) {
         const res = await fetch(`/ours/captions/${post.id}/${path}`, init);
@@ -200,7 +207,7 @@ const useForAllPosts = (posts: MonthPost[], review: Review, onChanged: () => Pro
     } catch {
       setError('We couldn’t confirm the change. Reload this page to check.');
     } finally {
-      for (const post of posts) review.reportActivity(post.id, null);
+      review.reportActivity(holdOf(idea), null);
       setBusy(false);
     }
   };
@@ -232,18 +239,19 @@ export const IdeaCard: FC<{
   const doubted = waiting.filter((p) => p.doubts.length || p.madeWrong.length);
   const wordings = doubted.length ? doubted : [lead];
   const canTurnDown = waiting.filter(inTime);
-  const turnDown = useForAllPosts(canTurnDown, review, onChanged);
+  const turnDown = useForAllPosts(idea, canTurnDown, review, onChanged);
   // said yes to, for once the paid plan has started
   const ahead = idea.posts.filter((p) => p.approvedAhead);
-  const takeBack = useForAllPosts(ahead, review, onChanged);
+  const takeBack = useForAllPosts(idea, ahead, review, onChanged);
   // the posts a photo of the owner's can still go on
   const { data: photos } = usePhotos();
   const canHavePhoto = canTurnDown.filter((p) => !p.approvedAhead);
-  const changePhoto = useForAllPosts(canHavePhoto, review, onChanged);
+  const changePhoto = useForAllPosts(idea, canHavePhoto, review, onChanged);
   const [picking, setPicking] = useState(false);
   const cards = idea.posts.map((post) => ({ post, props: review.cardProps(post) }));
   const frozen = cards.some(({ props }) => props.approvingAll || props.locked);
-  const inUse = idea.posts.some((p) => review.activity[p.id]);
+  const changing = !!review.activity[holdOf(idea)];
+  const inUse = changing || idea.posts.some((p) => review.activity[p.id]);
   const at = newDayjs(lead.status === 'APPROVED' ? approvedState(lead).at : lead.scheduledFor);
   const shown = idea.posts.filter((p) => p.status !== 'REJECTED');
   const off = idea.posts.filter(isOffCalendar).length;
@@ -355,6 +363,7 @@ export const IdeaCard: FC<{
           <SecondaryButton
             testId="month-idea-photo"
             disabled={frozen || inUse}
+            expanded={picking}
             onClick={() => setPicking(!picking)}
           >
             {picking ? 'Close your photos' : photoButton(idea, canHavePhoto.some((p) => p.graphic.photo))}
@@ -377,9 +386,8 @@ export const IdeaCard: FC<{
           disabled={frozen || inUse}
           saving={changePhoto.busy}
           onChoose={(photoId) => changePhoto.run('photo', { method: 'PUT', body: JSON.stringify({ photoId }) })}
-          onAdding={(adding) => {
-            for (const post of canHavePhoto) review.reportActivity(post.id, adding ? { saving: true, typed: false } : null);
-          }}
+          onAdding={(adding) => review.reportActivity(holdOf(idea), adding ? { saving: true, typed: false } : null)}
+          onChanged={onChanged}
         />
       )}
       {ahead.length > 0 && (
@@ -398,7 +406,7 @@ export const IdeaCard: FC<{
           key={post.id}
           week={week}
           {...props}
-          locked={props.locked || turnDown.busy}
+          locked={props.locked || changing}
           approveLater={approveLater}
           afterTrial={afterTrial}
           media={<MonthMedia idea={idea} post={post} brandVersion={review.brandVersion} />}
@@ -417,7 +425,7 @@ export const TurnedDownIdea: FC<{
   frozen: boolean;
   onChanged: () => Promise<unknown>;
 }> = ({ idea, review, frozen, onChanged }) => {
-  const { busy, error, run } = useForAllPosts(idea.posts, review, onChanged);
+  const { busy, error, run } = useForAllPosts(idea, idea.posts, review, onChanged);
   return (
     <article
       id={ideaAnchor(idea)}

@@ -15,7 +15,7 @@ const mocks = vi.hoisted(() => ({
   channels: vi.fn(),
   adding: (_adding: boolean): void => undefined,
   photos: vi.fn((): { data?: unknown; mutate: () => Promise<void> } => ({ data: { on: false }, mutate: async () => undefined })),
-  addPhoto: null as null | { onBusy: (busy: string | null) => void; onDone: (next: unknown, count: number) => void },
+  addPhoto: null as null | { onBusy: (busy: string | null) => void; onDone: (next: unknown, count: number, finished: boolean) => void; disabled?: boolean },
   features: vi.fn(() => ({ data: { websiteReads: true } })),
   film: vi.fn((_id: string, _version: string | null): { data?: string | null; error?: Error; mutate?: () => void } => ({})),
 }));
@@ -327,6 +327,7 @@ describe('One of the owner’s own photos on a post', () => {
 
     reread(makeMonth({ ideas: [{ ...film, posts: film.posts.map(withPhoto) }] }));
     // a photo has nothing to play
+    expect(screen.getByTestId('month-summary').textContent).not.toContain('short video');
     expect(within(idea('i01')).queryByRole('button', { name: /^Play the video/ })).toBeNull();
     expect(screen.getByTestId('month-photo-left-out').textContent).toContain('because it’s too dark. It’s up to you.');
     mocks.serverFetch.mockClear();
@@ -344,13 +345,34 @@ describe('One of the owner’s own photos on a post', () => {
     expect((screen.getByRole('button', { name: 'Saving…' }) as HTMLButtonElement).disabled).toBe(true);
     expect((button('i01') as HTMLButtonElement).disabled).toBe(true);
     act(() => mocks.addPhoto!.onBusy(null));
-    await act(async () => { mocks.addPhoto!.onDone(on('p9', 'p1'), 1); });
+    await act(async () => { mocks.addPhoto!.onDone(on('p9', 'p1'), 1, true); });
     expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
     expect(mocks.serverFetch).toHaveBeenLastCalledWith('/ours/captions/i01-ig/photo', { method: 'PUT', body: JSON.stringify({ photoId: 'p9' }) });
     // several at once: which one is for the owner to say
     mocks.serverFetch.mockClear();
-    await act(async () => { mocks.addPhoto!.onDone(on('p11', 'p10', 'p9'), 2); });
+    await act(async () => { mocks.addPhoto!.onDone(on('p11', 'p10', 'p9'), 2, true); });
+    // two chosen, and one couldn't be added
+    await act(async () => { mocks.addPhoto!.onDone(on('p12', 'p9'), 1, false); });
     expect(mocks.serverFetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps a photo on its way and words being typed apart, with the posts open', () => {
+    use(on('p1'));
+    show(makeMonth({ ideas: [makeIdea('i01', '2027-01-05')] }), later);
+    fireEvent.click(button('i01')!);
+    act(() => mocks.addPhoto!.onBusy('Adding…'));
+    // opening the posts meanwhile doesn't let any of them be approved
+    fireEvent.click(within(idea('i01')).getByTestId('month-idea-open'));
+    expect((screen.getByRole('button', { name: 'Saving…' }) as HTMLButtonElement).disabled).toBe(true);
+    for (const b of screen.getAllByRole('button', { name: /^Approve and schedule/ })) expect((b as HTMLButtonElement).disabled).toBe(true);
+    act(() => mocks.addPhoto!.onBusy(null));
+
+    // typed words are kept, and no photo can be added until they're saved
+    fireEvent.click(within(idea('i01')).getAllByRole('button', { name: 'Edit' })[0]);
+    fireEvent.change(within(idea('i01')).getByRole('textbox'), { target: { value: 'My own words' } });
+    expect(mocks.addPhoto!.disabled).toBe(true);
+    expect((within(idea('i01')).getByTestId('month-idea-open') as HTMLButtonElement).disabled).toBe(true);
+    expect((within(idea('i01')).getAllByTestId('month-photo-option')[0] as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('shows what was attached once it is approved, whatever became of the photo', () => {

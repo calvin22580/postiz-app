@@ -8,7 +8,7 @@
 // Autumn and Facebook can't be reached from a test: nothing is published.
 // Run against a stack started with OURS_MONTH=true, OURS_BILLING_MODE=autumn,
 // OURS_REAL_CHANNEL_POSTS=true, OURS_BUSINESS_LEARNING=true,
-// OURS_LEARNING_FIRST_READ=true, ffmpeg installed and no ANTHROPIC_API_KEY:
+// OURS_LEARNING_FIRST_READ=true, OURS_PHOTO_EDITS=true, ffmpeg installed and no ANTHROPIC_API_KEY:
 //   E2E_MONTH_STANDARD=on pnpm exec playwright test month-standard
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -178,8 +178,7 @@ for (const size of ['computer', 'phone']) {
   });
 }
 
-// One of the owner's own photos, added on the post it is for (the stack also
-// needs OURS_PHOTO_EDITS=true).
+// One of the owner's own photos, added on the post it is for.
 for (const size of ['computer', 'phone']) {
   test(`an owner puts their own photo on a post in their month, on a ${size}`, async ({ page }) => {
     if (size === 'phone') await page.setViewportSize(PHONE);

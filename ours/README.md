@@ -1063,7 +1063,6 @@ Trying it on made-up businesses: `ours/eval/README.md`, "A hands-off month".
 Browser tests: `ours/e2e/tests/month.spec.ts`, and `month-standard.spec.ts` for a
 £29 customer with a channel of their own (its own settings, in `FORK_RULES.md`).
 
-Its test of the owner’s own photo on a post also needs `OURS_PHOTO_EDITS=true`.
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `OURS_MONTH` | off | `true` switches the feature on: the menu entry, the screen and writing a month |
