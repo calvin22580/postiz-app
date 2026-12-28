@@ -93,7 +93,7 @@ import { RejectReason } from '@gitroom/nestjs-libraries/ours/memory/brand.signal
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { isPhotoEditingEnabled, MADE_WITH_AI_SETTING } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
-import { MonthMediaService } from '@gitroom/nestjs-libraries/ours/month/month.media.service';
+import { MonthMediaService, TryAgain } from '@gitroom/nestjs-libraries/ours/month/month.media.service';
 import { firstWeekOnly } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 
 dayjs.extend(utc);
@@ -672,7 +672,6 @@ export class CaptionService {
     if (draft.scheduledFor.getTime() < Date.now() + MIN_LEAD_MS) {
       throw new HttpException('The planned time for this caption has passed.', 400);
     }
-    const ahead = !!draft.monthIdea && (await this.isForPaidPlan(orgId, draft));
     const { sandboxEnabled, realEnabled, channels } = await this.getChannels(orgId);
     const channel = channels.find((c) => c.id === integrationId);
     // chosen before it was disabled (in Calendar, perhaps in another tab):
@@ -725,10 +724,11 @@ export class CaptionService {
       } catch (e) {
         if (e instanceof HttpException) throw e;
         this._logger.error(`Media for org=${orgId} draft=${draftId} failed: ${(e as Error)?.message}`);
-        throw new HttpException('We couldn’t make this post’s picture or video. Please try again.', 400);
+        throw new TryAgain('We couldn’t make this post’s picture or video. Please try again.');
       }
     }
-    if (ahead) {
+    // read now, not before the video was made: the plan can start meanwhile
+    if (draft.monthIdea && (await this.isForPaidPlan(orgId, draft))) {
       const yes: ApprovedAhead = {
         channelId: channel.id,
         choice: (choice || '').trim() || null,
@@ -858,12 +858,8 @@ export class CaptionService {
           if (e.message === PHOTO_GONE && draft.photoId) await this.letGoOfPhoto(orgId, draftId, draft.photoId);
           throw e;
         }
-        throw new HttpException(
-          refused
-            ? `${labelText(channel.name, channel.suffix)} can’t take this post: ${refused}`
-            : 'We couldn’t schedule this caption. Please try again.',
-          400
-        );
+        if (refused) throw new HttpException(`${labelText(channel.name, channel.suffix)} can’t take this post: ${refused}`, 400);
+        throw new TryAgain('We couldn’t schedule this caption. Please try again.');
       }
     }
     if (ticket.period === null) await this._planService.confirm(orgId, ticket);
@@ -889,8 +885,9 @@ export class CaptionService {
   // Schedules a post the owner said yes to before their paid plan started,
   // through approve(), so only as they saw it. False when it can't be (it has
   // changed since, its channel is gone, its time has passed): the yes is let go
-  // of, and the post waits for them again.
-  async scheduleAhead(orgId: string, draftId: string) {
+  // of, and the post waits for them again. Our own trouble is thrown and keeps
+  // the yes for another try, unless this is the last.
+  async scheduleAhead(orgId: string, draftId: string, lastTry = false) {
     const draft = await this._captionRepository.getDraft(orgId, draftId);
     const yes = draft?.approvedAhead as unknown as ApprovedAhead | null;
     if (!yes || draft?.status !== OursCaptionStatus.PENDING_APPROVAL) {
@@ -900,9 +897,9 @@ export class CaptionService {
       await this.approve(orgId, draftId, yes.channelId, yes.choice ?? undefined, yes.version, null, yes.photoVersion ?? undefined);
       return true;
     } catch (e) {
-      // ours to try again: the owner could do nothing about it
-      if (!(e instanceof HttpException) || e.getStatus() >= 500) throw e;
-      this._logger.warn(`Could not schedule draft=${draftId} approved ahead for org=${orgId}: ${e.message}`);
+      const ours = !(e instanceof HttpException) || e instanceof TryAgain || e.getStatus() >= 500;
+      if (ours && !lastTry) throw e;
+      this._logger.warn(`Could not schedule draft=${draftId} approved ahead for org=${orgId}: ${(e as Error)?.message}`);
       await this._captionRepository.setApprovedAhead(orgId, draftId, null, draft.updatedAt);
       return false;
     }
@@ -1478,9 +1475,11 @@ export class CaptionService {
       const p = photoOf(d);
       return p ? { id: p.id, edited: p.useEdited, demo: !!(p.useEdited && p.edit?.demo), version: p.version } : null;
     };
-    // a yes given ahead counts for the post as it was then, and no other
+    // a yes given ahead counts for the post as it was then, and no other, and
+    // while it can still go out
     const aheadOf = (d: StoredCaptionDraft) => {
-      const yes = d.status === OursCaptionStatus.PENDING_APPROVAL ? (d.approvedAhead as unknown as ApprovedAhead | null) : null;
+      const canGo = d.status === OursCaptionStatus.PENDING_APPROVAL && d.scheduledFor.getTime() >= Date.now() + MIN_LEAD_MS;
+      const yes = canGo ? (d.approvedAhead as unknown as ApprovedAhead | null) : null;
       const holds = !!yes && yes.version === this.versionOf(d, drawnFrom) && yes.photoVersion === (photoChoice(d)?.version ?? null);
       return { approvedAhead: holds ? yes.at : null, askAgain: !!yes && !holds };
     };

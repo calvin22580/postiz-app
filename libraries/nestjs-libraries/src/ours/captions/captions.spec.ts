@@ -22,6 +22,7 @@ import {
   groundCaptions,
   unsupportedDetails,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
+import { VideoNotReady } from '@gitroom/nestjs-libraries/ours/month/month.media.service';
 import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
 import {
   AnthropicCaptionWriter,
@@ -1118,7 +1119,7 @@ describe('CaptionService with a hands-off month', () => {
   });
 
   it('schedules what they said yes to in their trial once it is paid for, only as they saw it', async () => {
-    const { service, repo, posts } = makeService();
+    const { service, repo, posts, monthMedia } = makeService();
     const yes = { channelId: 'sbx', choice: null, version: SEEN, photoVersion: null, at: '2030-01-02T10:00:00.000Z' };
     repo.getDraft.mockResolvedValue(draft({ approvedAhead: yes }));
     expect(await service.scheduleAhead('org-1', 'd1')).toBe(true);
@@ -1141,7 +1142,29 @@ describe('CaptionService with a hands-off month', () => {
     repo.getDraft.mockResolvedValue(draft({ approvedAhead: yes }));
     repo.claimForApproval.mockRejectedValueOnce(new Error('database down'));
     await expect(service.scheduleAhead('org-1', 'd1')).rejects.toThrow('database down');
+    monthMedia.render.mockRejectedValueOnce(new VideoNotReady());
+    await expect(service.scheduleAhead('org-1', 'd1')).rejects.toThrow('still making this post’s video');
+    posts.createPost.mockRejectedValueOnce(new Error('Temporal is down'));
+    await expect(service.scheduleAhead('org-1', 'd1')).rejects.toThrow('We couldn’t schedule this caption');
     expect(repo.setApprovedAhead).not.toHaveBeenCalled();
+    // until the last try
+    posts.createPost.mockRejectedValueOnce(new Error('Temporal is down'));
+    expect(await service.scheduleAhead('org-1', 'd1', true)).toBe(false);
+    expect(repo.setApprovedAhead.mock.calls).toEqual([['org-1', 'd1', null, SAVED_AT]]);
+  });
+
+  it('keeps no yes for later when the paid plan starts while the video is made', async () => {
+    const { service, repo, plans, monthMedia, posts } = makeService();
+    monthMedia.trialApprovesTo.mockResolvedValue('2030-01-13');
+    repo.getDraft.mockResolvedValue(draft({ scheduledFor: new Date('2030-01-14T09:00:00Z') }));
+    plans.current.mockResolvedValue({ status: 'trial' } as never);
+    monthMedia.render.mockImplementationOnce(async () => {
+      plans.current.mockResolvedValue({ status: 'active' } as never);
+      return null as never;
+    });
+    await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+    expect(repo.setApprovedAhead).not.toHaveBeenCalled();
+    expect(posts.createPost).toHaveBeenCalledOnce();
   });
 
   it('shows a yes given ahead only while the post is as they saw it, and lets them take it back', async () => {
@@ -1151,16 +1174,27 @@ describe('CaptionService with a hands-off month', () => {
       draft({ approvedAhead: yes }),
       draft({ id: 'd2', approvedAhead: { ...yes, version: 'older' } }),
       draft({ id: 'd3' }),
+      // its time has passed
+      draft({ id: 'd4', approvedAhead: yes, scheduledFor: new Date(Date.now() - 1000) }),
     ] as never);
     const { captions } = await service.show('org-1', { id: 'm1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'READY', preferences: null } as never);
     expect(captions.map((c) => [c.id, c.status, c.approvedAhead, c.askAgain])).toEqual([
       ['d1', 'PENDING_APPROVAL', yes.at, false],
       ['d2', 'PENDING_APPROVAL', null, true],
       ['d3', 'PENDING_APPROVAL', null, false],
+      ['d4', 'PENDING_APPROVAL', null, false],
     ]);
     repo.getDraft.mockResolvedValue(draft({ approvedAhead: yes }));
     await service.takeBackYes('org-1', 'd1');
     expect(repo.setApprovedAhead).toHaveBeenCalledWith('org-1', 'd1', null, SAVED_AT);
+    // a yes keeps the version they saw; taking it back makes a new one, so the
+    // same post being scheduled at that moment isn't
+    const updateMany = vi.fn(async (_: any) => ({ count: 1 }));
+    const real = new CaptionRepository({} as never, { model: { oursCaptionDraft: { updateMany } } } as never, {} as never);
+    await real.setApprovedAhead('org-1', 'd1', yes, SAVED_AT);
+    await real.setApprovedAhead('org-1', 'd1', null, SAVED_AT);
+    expect(updateMany.mock.calls.map(([{ data }]) => data.updatedAt)).toEqual([SAVED_AT, undefined]);
+    expect(updateMany.mock.calls.every(([{ where }]) => where.updatedAt === SAVED_AT && where.organizationId === 'org-1')).toBe(true);
   });
 
   it('approves only the version of the owner’s photo that was seen, and asks for the AI label when it was touched up', async () => {

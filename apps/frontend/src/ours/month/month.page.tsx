@@ -228,7 +228,7 @@ const MonthPosts: FC<{
   const unsure = waiting.filter((idea) => doubtsOf(idea).length && !saidRight(idea));
   const sure = waiting.filter((idea) => !unsure.includes(idea));
   const ready = sure.flatMap(waitingIn);
-  const forPaidPlan = sure.filter(afterTrial).flatMap(waitingIn).length;
+  const forPaidPlan = sure.filter(afterTrial).flatMap(waitingIn).map((p) => p.id);
   const askAgain = waiting.flatMap(waitingIn).filter((p) => p.askAgain).length;
   const offCalendar = kept.filter((idea) => idea.posts.some(isOffCalendar));
   const approved = posts.filter((p) => p.status === 'APPROVED' && !isOffCalendar(p)).length;
@@ -302,7 +302,7 @@ const MonthPosts: FC<{
       {askAgain > 0 && (
         <Notice tone="demo" testId="month-ask-again">
           {count(askAgain, 'post')} {askAgain === 1 ? 'needs' : 'need'} your yes again, because something changed after you approved {askAgain === 1 ? 'it' : 'them'}: the
-          words, a photo, your colours or your business profile.
+          words, a photo, your colours, your business profile or something you told us.
         </Notice>
       )}
       <MonthAtAGlance month={month} brandVersion={review.brandVersion} />
@@ -335,7 +335,7 @@ const MonthPosts: FC<{
       ))}
       {late > 0 && (
         <Notice testId="month-late">
-          {count(late, 'post')} {late === 1 ? 'has' : 'have'} passed {late === 1 ? 'its' : 'their'} time without a yes, so {late === 1 ? 'it' : 'they'} won’t go out.
+          {count(late, 'post')} {late === 1 ? 'has' : 'have'} passed {late === 1 ? 'its' : 'their'} time, so {late === 1 ? 'it' : 'they'} won’t go out.
         </Notice>
       )}
       <HeldBack month={month} />
@@ -390,7 +390,11 @@ const MonthPosts: FC<{
             saving={review.saving}
             label={(n) => (n === posts.length ? 'Approve the month' : `Approve ${count(n, 'post')}`)}
             dayFormat="ddd DD/MM"
-            note={forPaidPlan > 0 ? `${forPaidPlan === ready.length ? (forPaidPlan === 1 ? 'It goes' : 'They go') : `${forPaidPlan} of them ${forPaidPlan === 1 ? 'goes' : 'go'}`} on your calendar once your paid plan has started.` : undefined}
+            note={(going) => {
+              const later = going.filter((c) => forPaidPlan.includes(c.id)).length;
+              if (!later) return '';
+              return `${later === going.length ? (later === 1 ? 'It goes' : 'They go') : `${later} of them ${later === 1 ? 'goes' : 'go'}`} on your calendar once your paid plan has started.`;
+            }}
           />
         )}
         {!waiting.length && approved > 0 && (

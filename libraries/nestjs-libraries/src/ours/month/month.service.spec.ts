@@ -276,17 +276,27 @@ describe('starting a month', () => {
       'The rest of your month is on your calendar',
       'Your paid plan has started, so the 2 posts you’d already approved are on your calendar. See your month: https://app.example/month',
     ]);
-    expect(captions.scheduleAhead.mock.calls).toEqual([['org-1', 'd1'], ['org-1', 'd2']]);
+    expect(captions.scheduleAhead.mock.calls).toEqual([['org-1', 'd1', false], ['org-1', 'd2', false]]);
     expect((await said(1, 1))[1]).toBe(
       'Your paid plan has started, so the post you’d already approved is on your calendar. 1 post is still waiting for your yes: https://app.example/month'
     );
-    // our own trouble half-way: not marked as done, so the next sweep goes on
+    // our own trouble with one holds up none of the others, and isn't marked as
+    // done: the next sweeps try again, for an hour
     repo.setWaitsForPlan.mockClear();
     bell.inAppNotification.mockClear();
-    captions.scheduleAhead.mockRejectedValueOnce(new Error('database down'));
+    captions.scheduleAhead.mockClear();
+    captions.scheduleAhead.mockImplementation(async (_org, id, lastTry) => {
+      if (id === 'd1' && !lastTry) throw new Error('database down');
+      return id !== 'd1';
+    });
     await service.sweep();
+    expect(captions.scheduleAhead.mock.calls.map((c) => c[1])).toEqual(['d1', 'd2']);
     expect(repo.setWaitsForPlan).not.toHaveBeenCalled();
     expect(bell.inAppNotification).not.toHaveBeenCalled();
+    for (let i = 0; i < 11; i++) await service.sweep();
+    expect(captions.scheduleAhead.mock.lastCall?.slice(1)).toEqual(['d2', false]);
+    expect(captions.scheduleAhead.mock.calls.at(-2)?.slice(1)).toEqual(['d1', true]);
+    expect(repo.setWaitsForPlan).toHaveBeenCalledOnce();
   });
 
   it('lets go of a yes when the trial ends without a payment, but not over a declined card', async () => {
@@ -935,6 +945,9 @@ describe('what the owner tells us since', () => {
     expect(await shownAs(caption())).toEqual(why);
     expect(await shownAs(caption({ editedAt: new Date('2027-01-05T10:00:00Z') }))).toEqual(why);
     expect(await shownAs(caption({ editedAt: new Date('2027-01-07T10:00:00Z') }))).toEqual([]);
+    // said yes to in their trial, before they were told and after
+    expect(await shownAs(caption({ approvedAhead: '2027-01-05T10:00:00.000Z' }))).toEqual(why);
+    expect(await shownAs(caption({ approvedAhead: '2027-01-07T10:00:00.000Z' }))).toEqual([]);
     // approved after they were told
     expect(await shownAs(approved())).toEqual([]);
     // taken off, then put back
@@ -948,6 +961,14 @@ describe('what the owner tells us since', () => {
     expect(await shownAs(approved({}, queued({ publishDate: new Date('2027-01-13T12:15:00Z') })), false, DUE)).toEqual([]);
     // it came off, but we broke off before noting it
     expect(await shownAs(approved({}, queued({ state: 'DRAFT' })), false)).toEqual(why);
+  });
+
+  it('shows a post said yes to in a trial as approved', async () => {
+    const { service, captions } = makeService([row({})]);
+    showing(captions, caption({ approvedAhead: '2027-01-07T10:00:00.000Z' }));
+    expect((await service.getMonth('org-1')).month!.ideas[0].posts[0].status).toBe('APPROVED');
+    showing(captions, caption({ askAgain: true }));
+    expect((await service.getMonth('org-1')).month!.ideas[0].posts[0].status).toBe('PENDING_APPROVAL');
   });
 
   it('says so when it fails or is lost in a restart, and keeps the month', async () => {

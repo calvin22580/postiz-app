@@ -104,7 +104,7 @@ export class MonthRepository {
 
   scheduledAhead(orgId: string, monthId: string) {
     return this._draft.model.oursCaptionDraft.count({
-      where: { organizationId: orgId, weekId: monthId, status: OursCaptionStatus.APPROVED, approvedAhead: { not: Prisma.DbNull } },
+      where: { organizationId: orgId, weekId: monthId, status: OursCaptionStatus.APPROVED, postId: { not: null }, approvedAhead: { not: Prisma.DbNull } },
     });
   }
 

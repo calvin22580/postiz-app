@@ -33,9 +33,16 @@ const photoStamp = (idea: MonthIdea, photos: { id: string; version: string }[]) 
     : '';
 };
 
-export class VideoNotReady extends HttpException {
+// Our own trouble, over in a while: the same approval can work later.
+export class TryAgain extends HttpException {
+  constructor(message: string) {
+    super(message, 400);
+  }
+}
+
+export class VideoNotReady extends TryAgain {
   constructor() {
-    super('We’re still making this post’s video. Approve it again in a minute.', 400);
+    super('We’re still making this post’s video. Approve it again in a minute.');
   }
 }
 

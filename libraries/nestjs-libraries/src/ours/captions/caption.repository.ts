@@ -277,13 +277,13 @@ export class CaptionRepository {
   }
 
   // The owner's yes to a post that is scheduled once their paid plan has
-  // started, or null to take it back. The post's version stays as it is
-  // (updatedAt, as just read): the yes is about that one, and any change since
-  // fails this, or lets go of the yes later.
+  // started, or null to take it back. Given, the post's version stays as it is
+  // (updatedAt, as just read): the yes is about that one. Taken back, it gets a
+  // new one, so a post being scheduled at that moment isn't.
   async setApprovedAhead(orgId: string, id: string, yes: Prisma.InputJsonValue | null, updatedAt: Date) {
     const { count } = await this._draft.model.oursCaptionDraft.updateMany({
       where: { organizationId: orgId, id, status: OursCaptionStatus.PENDING_APPROVAL, updatedAt },
-      data: { approvedAhead: yes ?? Prisma.DbNull, updatedAt },
+      data: yes ? { approvedAhead: yes, updatedAt } : { approvedAhead: Prisma.DbNull },
     });
     return count === 1;
   }

@@ -93,6 +93,9 @@ export const MONTH_WRITE_AHEAD_DAYS = 10;
 // News takes a minute or two.
 const NEWS_STALE_AFTER_MS = 10 * 60 * 1000;
 const SWEEP_MS = 5 * 60 * 1000;
+// how many sweeps try to schedule a post approved in a trial (an hour), before
+// its owner is asked again
+const AHEAD_TRIES = 12;
 // a check that broke off is tried once more, then the owner is told
 const CLOSURE_TRIES = 2;
 // how long the owner has to say yes to a post about it before it is due
@@ -234,6 +237,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private _logger = new Logger(MonthService.name);
   private _timer?: NodeJS.Timeout;
   private _sweeping = false;
+  // posts approved in a trial that couldn't be scheduled yet, and how often we tried
+  private _aheadTries = new Map<string, number>();
 
   constructor(
     private _monthRepository: MonthRepository,
@@ -301,7 +306,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         if (over) await this._monthRepository.forgetAhead(orgId, monthId);
         return;
       }
-      for (const { id } of await this._monthRepository.approvedAhead(orgId, monthId)) await this._captionService.scheduleAhead(orgId, id);
+      if (!(await this.scheduleAhead(orgId, monthId))) return;
       const { scheduled, waiting } = await this.atPlanStart(orgId, monthId);
       told = await this._monthRepository.setWaitsForPlan(orgId, monthId, false);
       if (!told || (!scheduled && !waiting)) return;
@@ -319,6 +324,25 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       // tried again on the next sweep
       if (told) await this._monthRepository.setWaitsForPlan(orgId, monthId, true).catch(() => undefined);
     }
+  }
+
+  // Every post they had already said yes to. One we couldn't make or schedule
+  // is tried again on the next sweeps, and holds up none of the others. False
+  // while there is one of those.
+  private async scheduleAhead(orgId: string, monthId: string) {
+    let done = true;
+    for (const { id } of await this._monthRepository.approvedAhead(orgId, monthId)) {
+      const tries = (this._aheadTries.get(id) || 0) + 1;
+      try {
+        await this._captionService.scheduleAhead(orgId, id, tries >= AHEAD_TRIES);
+        this._aheadTries.delete(id);
+      } catch (e) {
+        done = false;
+        this._aheadTries.set(id, tries);
+        this._logger.error(`Could not schedule draft=${id} approved in a trial, org=${orgId}, try ${tries}: ${(e as Error)?.message}`);
+      }
+    }
+    return done;
   }
 
   // Once the paid plan has started: how many of a month's posts went on the

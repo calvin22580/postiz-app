@@ -622,8 +622,8 @@ export const ApproveAll: FC<{
   // round four times in a hands-off month)
   label?: (count: number) => string;
   dayFormat?: string;
-  // what else the owner should know before they say yes
-  note?: string;
+  // what else the owner should know before they say yes to these
+  note?: (going: Caption[]) => string;
 }> = ({
   waiting: allWaiting, captions, destinationFor, batch, brandVersion = null, typed = 0, saving = 0,
   label = (count) => `Approve all ${count} waiting`, dayFormat, note,
@@ -756,7 +756,7 @@ export const ApproveAll: FC<{
           <span className="text-[14px]">
             Schedule {waiting.length} {waiting.length === 1 ? 'post' : 'posts'} on {listOf(names)}?
             {real && ' Posts on your own accounts will be published for real at the times shown.'}
-            {note && ` ${note}`}
+            {note && ` ${note(waiting.map(({ caption }) => caption))}`}
             {toCheck > 0 &&
               ` ${toCheck} ${toCheck === 1 ? 'has' : 'have'} details marked “Check before approving”.`}
             {leftOut > 0 &&

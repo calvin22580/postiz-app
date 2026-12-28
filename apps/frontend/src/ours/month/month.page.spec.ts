@@ -457,6 +457,16 @@ describe('One approval', () => {
     expect(screen.queryByTestId('month-idea-ahead')).toBeNull();
   });
 
+  it('counts only the posts that have somewhere to go when it says what waits for the plan', () => {
+    mocks.channels.mockReturnValue({ data: { sandboxEnabled: false, realEnabled: true, channels: CHANNELS.slice(0, 1) } });
+    show(makeMonth({ approveTo: '2027-01-10' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve 2 posts' }));
+    const confirm = screen.getByTestId('captions-approve-all-confirm').textContent;
+    expect(confirm).toContain('Schedule 2 posts');
+    expect(confirm).toContain('1 of them goes on your calendar once your paid plan has started.');
+    expect(confirm).toContain('2 posts have nowhere to go yet');
+  });
+
   it('takes back a yes that waits for the paid plan, on every channel of the idea', async () => {
     const ahead = makeIdea('i02', '2027-01-14');
     ahead.posts = ahead.posts.map((p) => ({ ...p, status: 'APPROVED' as const, approvedAhead: '2027-01-02T10:00:00.000Z' }));
@@ -539,7 +549,7 @@ describe('One approval', () => {
   it('leaves out posts whose time has passed, and says so', () => {
     vi.setSystemTime(new Date('2027-01-08T12:00:00.000Z'));
     show(makeMonth(), later);
-    expect(screen.getByTestId('month-late').textContent).toBe('2 posts have passed their time without a yes, so they won’t go out.');
+    expect(screen.getByTestId('month-late').textContent).toBe('2 posts have passed their time, so they won’t go out.');
     expect(screen.getByRole('button', { name: 'Approve 2 posts' })).toBeTruthy();
     expect(within(idea('i01')).queryByTestId('month-idea-no')).toBeNull();
     expect(within(idea('i02')).getByTestId('month-idea-no')).toBeTruthy();
