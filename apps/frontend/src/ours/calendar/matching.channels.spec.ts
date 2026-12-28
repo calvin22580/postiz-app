@@ -105,6 +105,27 @@ it.each([
   expect(changedAlone(was as Opened[], posts as Written[], day, platform, scheduled)).toBeUndefined();
 });
 
+it('never asks about a comment’s wait by itself, or takes away one the owner just set', () => {
+  const comment = (id: string, content = old, delay = 1) => ({ id: `${id}-2`, content, delay, image: [] });
+  const was = ['york', 'hull'].map((id) => ({ ...opened(id), posts: [...opened(id).posts, comment(id)] }));
+  const post = (id: string, content = old, delay = 1): Written => ({
+    integration: { id },
+    value: [...written(id).value, comment(id, content, delay)],
+  });
+  expect(changedAlone(was, [post('york', old, 10), post('hull')], day, platform, scheduled)).toBeUndefined();
+  expect(changedOnly(was, [post('york', old, 10), post('hull')], day, scheduled)).toBeUndefined();
+  const words = '<p>Book by Friday</p>';
+  expect(changedAlone(was, [post('york', words), post('hull', old, 10)], day, platform, scheduled)).toBeUndefined();
+  expect(others(changedAlone(was, [post('york', words, 10), post('hull')], day, platform, scheduled))).toEqual(['hull']);
+});
+
+it('keeps a picture put inside the text to the post it was put in', () => {
+  const pictured = old + '<img src="https://app.test/van.jpg">';
+  const posts = [written('york', pictured), written('hull'), written('leeds')];
+  expect(changedAlone(three, posts, day, platform, scheduled)).toBeUndefined();
+  expect(changedOnly(three, posts, day, scheduled)).toEqual({ text: true, moved: false, ids: ['york'] });
+});
+
 it('keeps a tagged account on its own platform', () => {
   const posts = [written('york', '<p><span data-mention-id="1">@Ann</span></p>'), written('hull'), written('leeds')];
   expect(others(changedAlone(three, posts, day, platform, scheduled))).toEqual(['hull']);
