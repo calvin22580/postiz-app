@@ -9,6 +9,7 @@ import {
   readCells,
   readFile,
   readPieces,
+  readTable,
   readSeparated,
   readWhen,
   splitsOf,
@@ -368,6 +369,42 @@ describe('pasted lists', () => {
     expect(read('31 December: 5pm\n1 January: Closed.')).toEqual([['', '31 December: 5pm', '31 December: 5pm'], ['2027-01-01', '', 'Closed.']]);
     expect(read('Week 1: 29 December: A\nWeek 2: 5 January: B').map((p) => [p[0], p[2]])).toEqual([['2026-12-29', 'A'], ['2027-01-05', 'B']]);
     expect(read('Week 1: 29 December\nA\n\nWeek 2: 5 January\nB')).toEqual([['', '29 December', 'A'], ['', '5 January', 'B']]);
+  });
+  it('starts a plain Monday to Sunday with the next day it names', () => {
+    const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+    const week = (names = days, title = '') => `${title}${names.map((d) => `### ${d} – Post\nWords for ${d}.`).join('\n\n')}`;
+    const on = (text: string, today: string) => readPieces(text, splitsOf(text)[0], false, today).posts.map((p) => [p.date, p.later]);
+    // on a Monday, Monday's goes last
+    expect(on(week(), '2026-12-28')).toEqual([
+      ['2027-01-04', '2027-01-04'], ['2026-12-29', '2027-01-05'], ['2026-12-30', '2027-01-06'], ['2026-12-31', '2027-01-07'],
+      ['2027-01-01', '2027-01-08'], ['2027-01-02', '2027-01-09'], ['2027-01-03', '2027-01-10'],
+    ]);
+    // Monday is close enough to wait for on a Friday
+    expect(on(week(), '2027-01-01').map((d) => d[0])).toEqual(['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10']);
+    // two weeks, a week that says when it is, and days in an order of their own stay as they are
+    for (const text of [
+      `${week(days, '## Week 1\n\n')}\n\n${week(days, '## Week 2\n\n')}`, week(days, '## Week 1 (4 January)\n\n'), week([...days, 'Monday']), week(['Monday', 'Friday', 'Wednesday']),
+    ]) {
+      expect(on(text, '2026-12-28').map((d) => d[1]).filter(Boolean)).toEqual([]);
+      expect(on(text, '2026-12-28')[0][0]).toBe('2027-01-04');
+    }
+    // words above that say which week it is, and a table with a date in it
+    for (const title of ['Here’s your content plan for next week:\n\n', 'Posts for the week of 4 January:\n\n', '## 4–10 January\n\n']) {
+      expect(on(week(days, title), '2026-12-28')[1]).toEqual(['2027-01-05', undefined]);
+    }
+    expect(on(`${week()}\n\nWould you like me to write next week’s posts too?`, '2026-12-28')[1][0]).toBe('2026-12-29');
+    const table = (rows: string[][]) => readTable([['Day', 'Post'], ...rows], false, '2026-12-28').posts.map((p) => p.date);
+    expect(table([['Monday', 'Soup'], ['Tuesday', 'Pie']])).toEqual(['2027-01-04', '2026-12-29']);
+    expect(table([['Monday', 'Soup'], ['Tuesday', 'Pie'], ['Thursday 7 January', 'Quiz']])).toEqual(['2027-01-04', '2027-01-05', '2027-01-07']);
+  });
+  it('offers the weekday too when it isn’t the date’s', () => {
+    const read = (text: string, today = '2026-12-28') => readPieces(text, splitsOf(text)[0], false, today).posts.map((p) => [p.unread, p.meant, p.onDay]);
+    // the 4th is a Monday
+    expect(read('Sunday 4 January\nSunday night wind-down\n\nMonday 5 January\nMonday class is on tonight')).toEqual([
+      ['Sunday 4 January', '2027-01-04', '2027-01-03'], ['Monday 5 January', '2027-01-05', '2027-01-04'],
+    ]);
+    // once that day has passed, a week later
+    expect(read('Monday 29 December\nA\n\nTuesday 30 December\nB').map((p) => p[2])).toEqual(['2027-01-04', '2026-12-29']);
   });
   it('asks when only some posts start with a date', () => {
     expect(list('31 December: we close at 12:00\n\nNew mugs are in.\n\n2 January: back open').map((p) => [p.date, p.unread, p.meant, p.text])).toEqual([

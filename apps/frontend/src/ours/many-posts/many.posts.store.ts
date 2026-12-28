@@ -28,6 +28,10 @@ export interface Row {
   unread: string;
   // the date it may have meant, for the owner to choose
   meant: string;
+  // or the nearest day with the weekday it names
+  onDay: string;
+  // its day in the list's own order, where the list starts with a sooner one
+  later: string;
   // an assistant's lines that aren't for the post
   aside: string;
   // the owner wants these words again
@@ -126,6 +130,8 @@ export const rowOf = (post: ReadPost, channels: string[] | null, unknown: string
   time: post.time,
   unread: post.unread,
   meant: post.meant || '',
+  onDay: post.onDay || '',
+  later: post.later || '',
   aside: post.aside || '',
   again: false,
   saveIds: new Map(),

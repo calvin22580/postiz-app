@@ -24,6 +24,10 @@ export interface ReadPost {
   // "Monday 5 January" when the 5th is a Tuesday, or a date that may only be
   // part of the words: the date, for the owner to choose
   meant?: string;
+  // and the nearest day to it that has the weekday it names
+  onDay?: string;
+  // its day in the list's own order, where the list starts with a sooner one
+  later?: string;
   // lines of an assistant's that aren't for the post, such as a photo idea
   aside?: string;
 }
@@ -145,11 +149,15 @@ interface OnDay {
   // which week of the plan it is in, and that week's first day where it says
   week?: number;
   from?: string;
+  // it came with a date of its own
+  dated?: boolean;
 }
 const setDates = (days: OnDay[], today: string) => {
   const last = new Map<string, { at: dayjs.Dayjs; week: number }>();
   let start = { at: dayjs(today).add(1, 'day'), week: days[0]?.week || 0 };
-  for (const { post, weekday, week = 0, from } of days) {
+  for (const day of days) {
+    const { post, weekday, week = 0, from } = day;
+    day.dated = !!post.date;
     const before = last.get(post.channels) || start;
     let first = from ? dayjs(from) : before.at;
     if (!from && last.size && week > before.week) {
@@ -161,7 +169,6 @@ const setDates = (days: OnDay[], today: string) => {
     post.date = at.format('YYYY-MM-DD');
   }
 };
-
 // "Week 2 (11–17 January)", "w/c 11 January", "04/01/2027": the day a week
 // starts on, which is the first date in it
 const MONTH = '(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)';
@@ -181,6 +188,26 @@ const weekStart = (text: string, monthFirst: boolean, today: string) => {
   return undefined;
 };
 
+// "Monday" to "Sunday" on a Monday would leave a week with nothing in it, so
+// Tuesday's goes first and Monday's last. Only for one plain week, in order,
+// when nothing around the posts says which week it is.
+const WHICH = new RegExp(`\\b(?:next|coming|following) week\\b|\\bweek (?:of|commencing|beginning|starting)\\b|\\bw/c\\b|\\bstarting (?:on |from )?${DAY_NAME}\\b|\\b\\d{1,2}${ORDINAL}\\s+(?:of\\s+)?${MONTH}\\b|\\b${MONTH}\\s+\\d|\\b\\d{1,2}[/.-]\\d{1,2}[/.-]\\d`, 'i');
+const startSooner = (days: OnDay[], posts: ReadPost[], lines: string[], today: string) => {
+  const first = days[0];
+  if (!first?.post.date || dayjs(first.post.date).diff(today, 'day') <= 3) return;
+  if (days.some((d) => d.dated || d.from || (d.week || 0) !== (first.week || 0)) || posts.some((p) => (p.date || p.unread) && !days.some((d) => d.post === p))) return;
+  const each = Array.from(new Set(days.map((d) => d.post.channels)), (channels) => days.filter((d) => d.post.channels === channels));
+  const inOrder = (from: number) => each.every((list) => list.every((d, i) => !i || (d.weekday - from + 7) % 7 >= (list[i - 1].weekday - from + 7) % 7));
+  if (!inOrder(1) && !inOrder(0)) return;
+  const words = posts.find((p) => p.text)?.text.split('\n')[0] || '';
+  const starts = lines.findIndex((l) => words && tidy(l).endsWith(words));
+  if (WHICH.test(lines.slice(0, starts < 0 ? lines.length : starts + 1).join('\n').replace(words, ''))) return;
+  for (const { post } of days) {
+    const sooner = dayjs(post.date).subtract(7, 'day');
+    Object.assign(post, { later: post.date, ...(sooner.diff(today, 'day') > 0 && { date: sooner.format('YYYY-MM-DD') }) });
+  }
+};
+
 // What a day that isn't its date's can have meant
 const settle = (post: ReadPost, monthFirst: boolean, today: string) => {
   const named = new RegExp(`^${DAY_NAME},?\\s+`, 'i').exec(post.unread);
@@ -192,7 +219,12 @@ const settle = (post: ReadPost, monthFirst: boolean, today: string) => {
   const rest = words.slice(said.length).replace(BETWEEN, '').replace(/^at\s+/i, '');
   const time = rest && readTime(rest);
   // anything else it says is still for the owner to read
-  return date && time !== null ? { ...post, meant: date, time: post.time || time } : post;
+  if (!date || time === null) return post;
+  const passed = dayjs(date).diff(today, 'day') <= 0;
+  // "Monday 5 January" when the 5th is a Tuesday: the 4th, or a week later once that has passed
+  const near = dayjs(date).add(((weekdayOf(named![0]) - dayjs(date).day() + 10) % 7) - 3, 'day');
+  const onDay = near.diff(today, 'day') > 0 ? near : near.add(7, 'day');
+  return { ...post, meant: date, time: post.time || time, ...(!passed && !near.isSame(date) && { onDay: onDay.format('YYYY-MM-DD') }) };
 };
 
 // ---------------------------------------------------------------- tables
@@ -267,7 +299,7 @@ const guessColumns = (rows: string[][], monthFirst: boolean, today: string) => {
 // a column as a spreadsheet names it
 const letterOf = (at: number): string => (at > 25 ? letterOf(Math.floor(at / 26) - 1) : '') + String.fromCharCode(65 + (at % 26));
 
-export const readTable = (table: string[][], usualMonthFirst: boolean, today: string): ReadList => {
+export const readTable = (table: string[][], usualMonthFirst: boolean, today: string, above: string[] = []): ReadList => {
   const filled = table.filter((r) => r.some((c) => c.trim()));
   if (!filled.length) return { posts: [], unused: [] };
   const named = filled[0].map(fieldOf);
@@ -340,6 +372,7 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
     return post;
   });
   setDates(days, today);
+  startSooner(days, posts, [...above, ...table.flat()], today);
   return {
     posts: posts.filter((p) => p.text || p.pictures.length).map((p) => settle(p, monthFirst, today)),
     unused: Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, at) => at)
@@ -770,7 +803,10 @@ export const readPieces = (pasted: string, split: Split, usualMonthFirst: boolea
   const onDays = read.filter((r) => r.weekday >= 0);
   // after a day that can't be right, nobody can say which Wednesday comes next
   if (byDay && parts.some((p) => headOf(headLine(p), monthFirst, today)?.unread)) onDays.filter((r) => !r.post.date).forEach((r) => (r.post.unread = dayjs(today).day(r.weekday).format('dddd')));
-  else if (dated) setDates(onDays, today);
+  else if (dated) {
+    setDates(onDays, today);
+    startSooner(onDays, read.map((r) => r.post), pasted.split('\n'), today);
+  }
   // "2 January: back open", more than once among posts without a date: only the
   // owner knows whether that is when it goes
   const heads = byDay ? [] : parts.map((p) => headOf(headLine(p), monthFirst, today));
@@ -807,7 +843,7 @@ export const readCells = (text: string, monthFirst: boolean, today: string): Rea
   const table = ruled(text);
   if (!table) return readTable(cells(text.replace(/\r\n?/g, '\n'), '\t'), monthFirst, today);
   const around = text.split(/\r?\n/).filter((l) => !/^\s*\|.*\|\s*$/.test(l) && !DASHES.test(l)).join('\n').split(/\n[ \t]*\n+/).map(tidy).filter(Boolean);
-  return { ...readTable(table, monthFirst, today), said: around };
+  return { ...readTable(table, monthFirst, today, text.slice(0, text.indexOf('|')).split('\n')), said: around };
 };
 
 export const readSeparated = (text: string, monthFirst: boolean, today: string) => {

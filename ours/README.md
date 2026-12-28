@@ -1691,7 +1691,10 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   lines are followed, headings, photo ideas and its talk are left out, and the
   screen names each line it left out. A list the owner typed keeps every word,
   except a date that every post starts with ("29 December: Scones today."): that
-  is when it goes out, and the card says it was left out.
+  is when it goes out, and the card says it was left out. One plain week whose
+  first day is more than three days off starts with the next day it names, and
+  one press puts it back in its own order. Where a weekday isn't its date's,
+  the owner chooses between the two.
 - **When.** A post keeps its own date. The others take the calendar's next free
   times from tomorrow, by the same rule as "next free time" there: a post a day
   unless the owner chooses every free time, every other day or a week.

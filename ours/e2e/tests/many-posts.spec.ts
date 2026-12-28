@@ -114,6 +114,44 @@ test.describe('switched on', () => {
     expect(posts.map((p) => p.content).join()).not.toMatch(/Week|day/);
   });
 
+  test('or the weekdays, when the words name one', async ({ page }) => {
+    const { overview } = await signUpWithSandbox(page);
+    await page.goto('/many-posts');
+    const at = [9, 11].map((n) => new Date(Date.now() + n * 86400000));
+    const name = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'UTC' });
+    // the day after each has the wrong weekday
+    const next = at.map((d) => new Date(d.getTime() + 86400000));
+    const line = (i: number) => `${name(at[i])} ${next[i].getUTCDate()} ${next[i].toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })}`;
+    await page.getByTestId('many-posts-paste').fill(`${line(0)}\n${name(at[0])} night wind-down.\n\n${line(1)}\nLegs up the wall.`);
+    await page.getByTestId('many-posts-look').click();
+    await expect(page.getByTestId('many-posts-wrong-days').getByRole('button').first()).toHaveText('Use the weekdays');
+    await expect(page.getByTestId('many-posts-on-day')).toHaveCount(2);
+    await page.getByTestId('many-posts-use-weekdays').click();
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('2 posts are scheduled');
+    expect((await saved(overview.organizationId)).map((p) => p.date.slice(0, 10)).sort()).toEqual(at.map((d) => d.toISOString().slice(0, 10)));
+  });
+
+  test('a list that starts with today’s weekday starts tomorrow, or in its own order', async ({ page }) => {
+    const { overview } = await signUpWithSandbox(page);
+    await page.goto('/many-posts');
+    const on = (n: number) => new Date(Date.now() + n * 86400000);
+    const name = (n: number) => on(n).toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Europe/London' });
+    const day = (n: number) => on(n).toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+    await page.getByTestId('many-posts-paste').fill(`${name(0)}\nSoup is on.\n\n${name(1)}\nNew mugs are in.`);
+    await page.getByTestId('many-posts-look').click();
+    const notice = page.getByTestId('many-posts-sooner');
+    await expect(notice).toContainText(`We start with ${name(1)}’s post`);
+    await page.getByTestId('many-posts-in-order').click();
+    await expect(notice).toBeHidden();
+    await page.getByTestId('many-posts-back').click();
+    await page.getByTestId('many-posts-look').click();
+    await expect(notice).toBeVisible();
+    await page.getByTestId('many-posts-schedule').click();
+    await expect(page.getByTestId('many-posts-done')).toContainText('2 posts are scheduled');
+    expect((await saved(overview.organizationId)).map((p) => p.date.slice(0, 10)).sort()).toEqual([day(1), day(7)]);
+  });
+
   test('a week from an assistant goes out on its own days, without the assistant’s own words', async ({ page }) => {
     const { overview } = await signUpWithSandbox(page);
     await page.goto('/many-posts');

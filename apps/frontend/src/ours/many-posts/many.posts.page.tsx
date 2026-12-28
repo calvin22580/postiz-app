@@ -5,6 +5,7 @@
 // and "Undo all" takes the others back.
 import { ChangeEvent, DragEvent, FC, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import clsx from 'clsx';
+import dayjs from 'dayjs';
 import Link from 'next/link';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
@@ -37,7 +38,7 @@ import {
   usePictures,
   useSaving,
 } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
-import { channelName, look, placesFor, placesOf, repeatsOf, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
+import { channelName, look, placesFor, placesOf, repeatsOf, saysDay, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
 import {
   changeRow,
   Goes,
@@ -391,6 +392,15 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
   const allTests = ready.every((l) => l.channels.every(isTest));
   const unread = rows.filter((r) => r.unread && !r.meant);
   const wrong = rows.filter((r) => r.unread && r.meant && namesDay(r.unread));
+  const settles: [string, 'meant' | 'onDay', string][] = [['Use the dates', 'meant', 'many-posts-use-dates']];
+  if (wrong.every((r) => r.onDay)) settles.push(['Use the weekdays', 'onDay', 'many-posts-use-weekdays']);
+  // "Monday class is on tonight": the day its words name comes first
+  if (wrong.some(saysDay)) settles.reverse();
+  // a plain Monday to Sunday that starts part way through
+  const sooner = rows.filter((r) => r.later && r.date === dayjs(r.later).subtract(7, 'day').format('YYYY-MM-DD'));
+  const starts = sooner.map((r) => r.date).sort()[0];
+  const inOrder = rows.map((r) => r.later).filter(Boolean).sort()[0];
+  const waits = rows.some((r) => r.later && r.later === inOrder && r.date === inOrder);
   const wanted = rows.flatMap((r) => r.pictures.filter((p) => p.state === 'wanted'));
 
   const addPhotos = (files: File[]) => {
@@ -436,8 +446,22 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
         <Notice tone="attention" testId="many-posts-wrong-days">
           <span className="flex flex-wrap items-center justify-between gap-[12px]">
             <span>{`In ${wrong.length} posts, the day doesn’t match the date.`}</span>
-            <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => wrong.forEach((r) => changeRow(r.key, { date: r.meant, unread: '' }))} data-testid="many-posts-use-dates">
-              Use the dates
+            <span className="flex flex-wrap gap-x-[20px] gap-y-[8px]">
+              {settles.map(([label, which, testId], i) => (
+                <button key={which} type="button" className={clsx(textLink, !i && 'font-[600]')} onClick={() => wrong.forEach((r) => changeRow(r.key, { date: r[which], unread: '' }))} data-testid={testId}>
+                  {label}
+                </button>
+              ))}
+            </span>
+          </span>
+        </Notice>
+      )}
+      {sooner.length > 0 && waits && (
+        <Notice testId="many-posts-sooner">
+          <span className="flex flex-wrap items-center justify-between gap-[12px]">
+            <span>{`We start with ${dayjs(starts).format('dddd')}’s post, on ${dayjs(starts).format('D MMMM')}. ${dayjs(inOrder).format('dddd')}’s goes out on ${dayjs(inOrder).format('D MMMM')}.`}</span>
+            <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => sooner.forEach((r) => changeRow(r.key, { date: r.later }))} data-testid="many-posts-in-order">
+              {`Start with ${dayjs(inOrder).format('dddd')}’s instead`}
             </button>
           </span>
         </Notice>

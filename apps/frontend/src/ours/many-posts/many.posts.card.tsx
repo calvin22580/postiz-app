@@ -9,7 +9,7 @@ import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { useChannelChoices } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { ManyPostsChannel, usePictures } from '@gitroom/frontend/ours/many-posts/many.posts.hooks';
-import { channelName, Looked, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
+import { channelName, Looked, saysDay, when } from '@gitroom/frontend/ours/many-posts/many.posts.look';
 import { changeRow, isOut, newPicture, Picture, Row, savedOn, setManyPosts } from '@gitroom/frontend/ours/many-posts/many.posts.store';
 import { SandboxChannelName } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
 import { MAX_POST_CHARACTERS, MAX_POST_PICTURES } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
@@ -286,11 +286,13 @@ export const PostCard: FC<{ looked: Looked; number: number; channels: ManyPostsC
           {open ? 'Done' : 'Edit'}
           <span className="sr-only">{` post ${number}`}</span>
         </button>
-        {row.unread && row.meant && !open && !waiting && (
-          <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => changeRow(row.key, { date: row.meant, unread: '' })} data-testid="many-posts-meant">
-            {`Use ${dayjs(row.meant).format(dayjs(row.meant).diff(dayjs(), 'day') > 300 ? 'dddd D MMMM YYYY' : 'dddd D MMMM')}`}
-          </button>
-        )}
+        {row.unread && !open && !waiting &&
+          // the day its own words name comes first
+          (saysDay(row) ? [row.onDay, row.meant] : [row.meant, row.onDay]).filter(Boolean).map((date, i) => (
+            <button key={date} type="button" className={clsx(textLink, !i && 'font-[600]')} onClick={() => changeRow(row.key, { date, unread: '' })} data-testid={date === row.meant ? 'many-posts-meant' : 'many-posts-on-day'}>
+              {`Use ${dayjs(date).format(dayjs(date).diff(dayjs(), 'day') > 300 ? 'dddd D MMMM YYYY' : 'dddd D MMMM')}`}
+            </button>
+          ))}
         {row.unread && !open && !waiting && (
           <button type="button" className={textLink} onClick={() => changeRow(row.key, { unread: '' })} data-testid="many-posts-free">
             {row.date ? 'Use a free time that day' : 'Use the next free time'}
