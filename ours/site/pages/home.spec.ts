@@ -44,7 +44,7 @@ it('has a complete static sample and limits new connections to supported account
   }
   expect(names).toEqual(Array.from(accounts.querySelectorAll('#now h3'), (el) => el.textContent));
   expect(names.sort()).toEqual([
-    'Bluesky', 'Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Listmonk', 'Tumblr', 'WordPress',
+    'Bluesky', 'Discord servers', 'Facebook Pages', 'Instagram professional accounts', 'Listmonk', 'Telegram channels and groups', 'Tumblr', 'WordPress', 'X',
   ]);
   // Platforms still waiting for approval are named under the logos, never shown as open.
   const coming = Array.from(home.querySelectorAll('.coming li'), (el) => el.textContent);
@@ -53,9 +53,9 @@ it('has a complete static sample and limits new connections to supported account
   // OURS (2026-12-20): every platform the app shows outside the public list,
   // with those a review still limits last and labelled.
   expect(Array.from(accounts.querySelectorAll('#earlier summary span'), (el) => el.textContent))
-    .toEqual(['X', 'Telegram channels and groups', 'TikTok', 'Threads']);
+    .toEqual(['TikTok', 'Threads']);
   expect(Array.from(accounts.querySelectorAll('#earlier summary small'), (el) => el.textContent))
-    .toEqual(['Older accounts only', 'Older accounts only', 'Limited until review', 'Limited until review']);
+    .toEqual(['Limited until review', 'Limited until review']);
   for (const name of ['TikTok', 'Threads', 'Bluesky', 'Telegram channels and groups', 'X', 'WordPress', 'Listmonk']) {
     expect(Array.from(accounts.querySelectorAll('#next summary span'), (el) => el.textContent)).not.toContain(name);
   }
@@ -69,7 +69,7 @@ it('has a complete static sample and limits new connections to supported account
 it('says beside each trial button which accounts can’t be connected yet', () => {
   for (const name of LOOKED_FOR) expect(platforms.map((p) => p.name), name).toContain(name);
   const line = `New accounts can’t connect ${notYet.slice(0, -1).join(', ')} or ${notYet.at(-1)}. See every account you can connect.`;
-  for (const [dir, near] of [['', '#pricing .plan > div'], ['start/facebook/', '#pricing .say'], ['start/google/', '#pricing .say']]) {
+  for (const [dir, near] of [['', '#pricing .plans'], ['start/facebook/', '#pricing .say'], ['start/google/', '#pricing .say']]) {
     const block = page(dir).querySelector(near)!;
     expect(block.querySelector('a[href^="https://app.kanosena.com/auth/trial"]'), dir).toBeTruthy();
     expect(block.textContent, dir).toContain(line);

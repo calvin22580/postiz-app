@@ -75,7 +75,7 @@ header{view-transition-name:header}
 .wall{padding-top:clamp(56px,6vw,88px)}
 .wall h2{font-size:clamp(28px,2.7vw,40px)}
 .networks,.coming{display:flex;flex-wrap:wrap;justify-content:center}
-.networks{gap:20px;max-width:700px;margin:28px auto 0}
+.networks{gap:20px;max-width:480px;margin:28px auto 0}
 .networks a{display:block;width:80px;height:80px;overflow:hidden;border-radius:20px;font-size:0;transition:transform .15s}
 .networks img{width:100%;height:100%}
 .networks a:has([src*=tumblr]){box-shadow:0 0 0 1px var(--edge)}
@@ -294,13 +294,48 @@ noscript .cap{padding:0 24px 20px}
 .stops div:last-child{padding-bottom:0}
 .stops dt{font-size:20px;font-weight:600;letter-spacing:-.018em}
 .under{margin-top:18px}
-/* Several plans: the table takes the wide side, and what happens when goes under both. */
-.plan:has(.tiers) h2{max-width:10em}
-@media (max-width:400px){.plan:has(.tiers) .amount b{font-size:min(20vw,80px)}}
+/* Several plans: a card each, by the month or by the year. The switch needs no script.
+   A browser without :has() shows both prices on each card, so it needs no switch. */
+.plans{text-align:center}
+.plans h2{max-width:14em;margin-inline:auto;text-wrap:balance}
+.plans .lede{max-width:none;margin:18px auto 0;font-size:clamp(18px,1.6vw,22px);color:var(--muted)}
+.pay{display:inline-flex;align-items:center;margin-top:28px;padding:5px;border:1px solid var(--line);border-radius:14px;background:var(--dark-card)}
+.pay legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.pay label{position:relative;display:grid;place-items:center;min-width:132px;min-height:46px;padding:0 22px;border-radius:10px;font-weight:600;cursor:pointer}
+.pay input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.pay label:has(:checked){background:#fff;color:var(--k-ink)}
+.pay label:has(:focus-visible){outline:3px solid var(--k-butter);outline-offset:3px}
+@supports not selector(:has(*)){.pay{display:none}}
+.plans:has(#yearly:checked) .month,.plans:not(:has(#yearly:checked)) .year{display:none}
+.offers{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:32px;text-align:left}
+.offers>li{padding:28px 24px 30px;border:1px solid var(--line);border-radius:20px;background:var(--dark-card)}
+.offers h3{font-size:24px;line-height:1.2;letter-spacing:-.025em}
+.cost{margin-top:18px;font-size:18px;font-weight:600;white-space:nowrap}
+.cost b{margin-right:4px;font-size:clamp(52px,4.6vw,68px);line-height:1;letter-spacing:-.045em;font-weight:600}
+.other{margin-top:8px;font-size:16px;color:var(--muted)}
+.offers .btn{width:100%;margin-top:22px;padding:0 10px;min-height:54px}
+.offers .btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.offers .cap{margin-top:12px;font-size:14px;line-height:1.5;color:var(--muted)}
+.offers ul{display:grid;gap:12px;margin-top:22px;padding-top:24px;border-top:1px solid var(--line)}
+.offers ul li{display:flex;gap:10px;font-size:16px;line-height:1.35}
+.offers ul li::before{content:"";flex:none;width:7px;height:12px;margin:2px 4px 0 3px;border:solid var(--violet-light);border-width:0 2.5px 2.5px 0;transform:rotate(42deg)}
+.offers ul b{font-weight:600}
+.offers .same{display:none}
+.plans+.plan{row-gap:clamp(24px,2.6vw,36px);margin-top:16px;padding-block:clamp(24px,3.6vw,48px)}
+.plans+.plan h3{font-size:clamp(28px,2.8vw,40px);line-height:1.1;letter-spacing:-.035em}
 @media (min-width:921px){
-  .plan:has(.tiers) .stops{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(24px,3vw,44px);padding-top:26px;border-top:1px solid rgba(18,18,18,.2)}
-  .plan:has(.tiers) .stops div{display:block;padding:0;border:0}
-  .plan:has(.tiers) .stops dd{margin-top:6px}
+  .plans+.plan>div{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:start}
+  .plans+.plan .cap{margin:0;max-width:none}
+  .plans+.plan .stops{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(24px,3vw,44px);padding-top:26px;border-top:1px solid rgba(18,18,18,.2)}
+  .plans+.plan .stops div{display:block;padding:0;border:0}
+  .plans+.plan .stops dd{margin-top:6px}
+}
+@media (max-width:1180px){.offers{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1401px){.offers{margin-inline:-60px}}
+@media (max-width:620px){
+  .offers{grid-template-columns:minmax(0,1fr)}
+  .offers .same{display:flex}
+  .offers .same~li{display:none}
 }
 
 /* someone to ask */
@@ -379,7 +414,7 @@ noscript .cap{padding:0 24px 20px}
   .hero .small{font-size:14px}
   h1{font-size:min(11.4vw,64px);line-height:1.04;text-wrap:balance}
   h1>span{display:inline}
-  .networks{gap:14px;max-width:312px}
+  .networks{gap:14px;max-width:230px}
   .networks a{width:67px;height:67px;border-radius:17px}
   .coming{gap:8px}
   .coming li{min-height:42px;padding:0 14px;font-size:15px}

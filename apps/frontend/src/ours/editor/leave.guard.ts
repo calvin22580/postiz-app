@@ -13,6 +13,8 @@
 // the press on. Closing the editor steps back off the extra entry.
 import { useEffect } from 'react';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { keepWhenHidden } from '@gitroom/frontend/ours/editor/kept.post';
 import { leavingToSignIn, unsavedText } from '@gitroom/frontend/ours/editor/signed.out';
 import { topLayer, topModal } from '@gitroom/frontend/ours/modal/modal.focus';
 
@@ -33,6 +35,7 @@ const written = () => {
 // off: the editor's preview for developers, which holds nothing to lose.
 // saved: an existing post or set is only worth asking about once it was changed.
 export const useOursLeaveGuard = ({ off, saved }: { off: boolean; saved: boolean }) => {
+  const user = useUser();
   useEffect(() => {
     // no modal to close: the browser extension draws the editor as a page
     if (off || !topModal()) return;
@@ -40,6 +43,9 @@ export const useOursLeaveGuard = ({ off, saved }: { off: boolean; saved: boolean
     const href = window.location.href;
     const page = window.history.state;
     const entry = { ...page, [MARK]: true };
+
+    // an existing post is still on the server as it was
+    const stopKeeping = saved ? undefined : keepWhenHidden(user, written);
 
     guards++;
     if (!page?.[MARK]) window.history.pushState(entry, '', href);
@@ -63,6 +69,7 @@ export const useOursLeaveGuard = ({ off, saved }: { off: boolean; saved: boolean
 
     return () => {
       guards--;
+      stopKeeping?.();
       window.removeEventListener('popstate', onBack, true);
       window.removeEventListener('beforeunload', onUnload);
       // after anything else that happens as the editor closes: another editor
