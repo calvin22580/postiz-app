@@ -109,7 +109,7 @@ describe('the photos story', () => {
     expect(links('social-media-for/pubs')).toEqual(['https://app.kanosena.com/three-posts?from=trade-pubs']);
     for (const path of ['nurseries-and-childminders', 'childrens-classes', 'tutors', 'care-homes', 'therapists-and-counsellors']) expect(links(join('social-media-for', path))).toEqual([]);
     // the price still follows the trial button, and only the try is called free of a card
-    expect(words(page(on).querySelector('.hero .small'))).toBe('After the trial, from £29 a month (about £1 a day) unless you cancel. Trying your own photos is free, with no sign-up and no card.');
+    expect(words(page(on).querySelector('.hero .small'))).toBe('After the trial, from £29 a month (about £1 a day), charged automatically unless you cancel. Trying your own photos is free, with no sign-up and no card.');
     expect(words(page(on).querySelector('.faq'))).toMatch(/photos go to Anthropic.*try again another day/);
     expect(readFileSync(join(on, 'index.html'), 'utf8')).not.toMatch(/<!-- \/?(no )?free try|<!-- try link/);
   });
