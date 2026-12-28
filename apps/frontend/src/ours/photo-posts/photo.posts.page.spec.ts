@@ -443,6 +443,40 @@ describe('the batch', () => {
     expect((await screen.findByTestId('photo-posts-problem')).textContent).toContain(reason);
   });
 
+  it('puts what needs the owner first, and says why a post isn’t on a channel', async () => {
+    const none = { id: 'ig', name: 'harbour', identifier: 'instagram', date: null as string | null, state: 'failed' as const, problem: 'We couldn’t write the words for it.', text: '' };
+    const on = (key: string, ...more: PhotoBatchPost['channels']) => post(key, { channels: [post(key).channels[0], ...more] });
+    server.batches['b-1'] = batch({ posts: [on('p1', none), post('p2', { held: { reason: 'What is it?', question: true }, channels: [] })] });
+    mocks.search = 'batch=b-1';
+    const { unmount } = show();
+    const waits = await screen.findByTestId('photo-posts-needs-you');
+    expect(waits.compareDocumentPosition(screen.getByTestId('photo-posts-scheduled'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByTestId('photo-posts-post').textContent).toContain('Not scheduled on Instagram. We couldn’t write the words for it.');
+    unmount();
+    // the same for several posts is said once, above them
+    server.batches['b-1'] = batch({ posts: [on('p1', none), on('p2', none)] });
+    show();
+    expect((await screen.findByTestId('photo-posts-missed')).textContent).toBe('2 posts aren’t scheduled on Instagram. We couldn’t write the words for it.');
+    for (const row of screen.getAllByTestId('photo-posts-post')) expect(row.textContent).not.toContain('Not scheduled');
+  });
+
+  it('says what became of the posts later on', async () => {
+    const as = (...states: PhotoBatchPost['channels'][number]['state'][]) =>
+      batch({ posts: states.map((state, i) => post(`p${i}`, { channels: [{ ...post(`p${i}`).channels[0], state }] })) });
+    mocks.search = 'batch=b-1';
+    for (const [given, said] of [
+      [as('scheduled', 'sent', 'removed'), '1 post is scheduled'],
+      [as('sent', 'sent', 'failed'), '2 posts have gone out'],
+      [as('removed', 'draft'), 'Nothing is scheduled now'],
+    ] as const) {
+      server.batches['b-1'] = given;
+      const { unmount } = show();
+      expect(await screen.findByRole('heading', { level: 1, name: said })).toBeTruthy();
+      if (said.startsWith('2')) expect(screen.getByText('This didn’t go out on Facebook. Your calendar says why.')).toBeTruthy();
+      unmount();
+    }
+  });
+
   it('schedules or leaves out one that only needs a yes, and keeps it when that fails', async () => {
     const face = post('p2', { held: { reason: 'Someone’s face can be seen.', question: false } });
     server.batches['b-1'] = batch({ posts: [face] });

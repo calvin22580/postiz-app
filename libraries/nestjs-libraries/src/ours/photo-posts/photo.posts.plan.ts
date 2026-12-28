@@ -126,6 +126,7 @@ const PRIVATE_REASONS: Record<Exclude<PhotoPrivate, 'none'>, string> = {
   document: 'Writing or a screen that may be private can be read in this photo. Are you happy to show it?',
 };
 export const UNSAFE_REASON = 'Something in this photo may look unsafe. Are you happy to show it?';
+const NAMED = [...Object.values(PRIVATE_REASONS), UNSAFE_REASON];
 export const CHILD_REASON = 'A child can be seen. Only post this if their parent has said yes.';
 export const FACE_REASON = 'Someone’s face can be seen. Have they said yes to being in your post?';
 export const GUESS_REASON = 'We couldn’t write this one without guessing. What was the job?';
@@ -154,22 +155,37 @@ export interface Answered {
   asked: string;
   note: string;
 }
-const SAYS_NO = /\b(?:no|not|never|nobody|don[’']?t|isn[’']?t|haven[’']?t|hasn[’']?t)\b/i;
+// Any "no", or anything they still wait for, is a no: we can't cover up part
+// of a photo, and one press too many is better than one photo too many.
+const SAYS_NO = new RegExp(
+  [
+    /\b(?:no|nope|nah|not|never|nobody|none|cannot|without|until|unless|waiting|unsure|refus\w*|declin\w*|blur|hide|prefer)\b/,
+    /\b(?:do|does|did|ca|wo|is|are|was|were|has|have|had|should|could|would|must)n[’']?t\b/,
+    /[’']d rather\b|\b(?:need|have|got|going) to ask\b|[’']s private\b/,
+    /\b(?:cover|crop|cut|take|leave|keep) (?:[a-z’' ]{1,25} )?(?:up|out|off)\b|\bremove (?:it|that|them|him|her|his|their)\b/,
+  ].map((r) => r.source).join('|'),
+  'i'
+);
+const NO_PROBLEM = /\bno (?:problem|worries)\b/gi;
 const SAYS_YES = /^\W*(?:yes|yeah|yep|(?:it|that)[’']?s me|me\b)/i;
-const SAYS_HAPPY = /\b(?:happy|fine|ok|okay) (?:to|for you to) (?:show|post|use|share)\b/i;
+const SAYS_HAPPY = /\b(?:happy|fine|ok|okay) (?:to|for (?:you|us) to) (?:show|post|use|share)\b/i;
+const HAS_ASKED = /\bsa(?:id|ys?) (?:yes|(?:it|that)[’']?s (?:ok|okay|fine))\b|\bagreed\b|\b(?:gave|given|got|have|has|with) (?:(?:us|me|their|his|her) )?permission\b/i;
 
 const withoutQuestions = (reason: string) =>
   reason.split(/(?<=[.?]) /).filter((sentence) => !sentence.endsWith('?')).join(' ');
 
-// Has the owner already said yes to this? To what they were told about, to a
-// face when they were asked whether it is them, and to all but a child when
-// they say they are happy to show it.
+// Has the owner already said yes to this? Never from words that say nothing
+// about it: their post waits, finished, for one press. A question they were
+// asked in the same words is answered. What we told them about needs a yes, and
+// a person needs one that is about them: "yes" answers "Is this a cake?" too.
 const saidYes = (reason: string, { asked, note }: Answered) => {
-  const person = reason === CHILD_REASON || reason === FACE_REASON;
-  if (SAYS_NO.test(note) && person) return false;
-  if (asked.includes(withoutQuestions(reason) || reason)) return true;
-  if (SAYS_NO.test(note) || reason === CHILD_REASON) return false;
-  return SAYS_HAPPY.test(note) || (reason === FACE_REASON && /\bis (?:this|that|it) you\b/i.test(asked) && SAYS_YES.test(note));
+  if (SAYS_NO.test(note.replace(NO_PROBLEM, ''))) return false;
+  const told = asked.includes(withoutQuestions(reason) || reason);
+  if (reason === CHILD_REASON) return told && (HAS_ASKED.test(note) || SAYS_HAPPY.test(note));
+  if (reason === FACE_REASON) {
+    return HAS_ASKED.test(note) || SAYS_HAPPY.test(note) || (/\bis (?:this|that|it) you\b/i.test(asked) && SAYS_YES.test(note));
+  }
+  return SAYS_HAPPY.test(note) || (told && (!NAMED.includes(reason) || SAYS_YES.test(note)));
 };
 
 // Why a post waits for the owner, from what the writer and then the checker
@@ -185,12 +201,17 @@ export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boole
   const people = mostCautious(PEOPLE, about.map((s) => s.people));
   if (people === 'child') found.push(CHILD_REASON);
   if (people === 'face' && askPeople) found.push(FACE_REASON);
-  const secret = mostCautious(PRIVATE, about.map((s) => s.private));
-  if (secret !== 'none') found.push(PRIVATE_REASONS[secret]);
-  // what is unsafe comes before a torn finish
-  const unsafe = about.filter((s) => s.unsafe === true);
-  const doubt = [...unsafe, ...about].map((s) => asQuestion(s.question)).find(Boolean);
-  if (doubt || unsafe.length) found.push(doubt || UNSAFE_REASON);
+  for (const secret of [...PRIVATE].reverse()) {
+    if (secret !== 'none' && about.some((s) => s.private === secret)) found.push(PRIVATE_REASONS[secret]);
+  }
+  // in each photo what is unsafe, and then what is wrong with the work
+  const doubts = photos.flatMap((photo) => {
+    const own = about.filter((s) => photoNumber(s.photo) === photo);
+    const asks = (of: SeenPhoto[]) => of.map((s) => asQuestion(s.question)).find(Boolean) || '';
+    const unsafe = own.filter((s) => s.unsafe === true);
+    return [unsafe.length ? asks(unsafe) || UNSAFE_REASON : '', asks(own.filter((s) => s.unsafe !== true))];
+  });
+  found.push(...new Set(doubts.filter(Boolean)));
   const reasons = answered ? found.filter((r) => !saidYes(r, answered)) : found;
   // One yes covers all of it, so the owner reads all of it, and is asked once
   // whether they are happy to show it.
@@ -216,12 +237,34 @@ export const platformOfChannel = (identifier: string) =>
 const WORDED_CLAIM =
   /\b(?:half[- ]price|per ?cent|pounds off|(?:hundred|thousand) pounds|warrant(?:y|ies)|lifetime|gas safe|registered|approved|(?:two|three|four|five|six|seven|eight|nine|ten|twenty|thirty|hundred) years?)\b/g;
 
+// The check of the weekly posts takes any three digits of a phone number for a
+// number we know, and one price for all of them. These posts need the very
+// price, percentage or number.
+const PHONE = /(?:\+|\b0)\d[\d\s().-]{6,}\d/g;
+const CLOCK = /\b\d{1,2}[:.]\d{2}(?= ?(?:am|pm)\b)|\b\d{1,2}:\d{2}\b/gi;
+const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
+const PRICE = /([£$€]) ?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?) ?(%|per ?cent\b|pounds\b|quid\b)/gi;
+const valueOf = (n: string) => Number(n.replace(/,/g, ''));
+const pricesIn = (s: string) =>
+  [...s.matchAll(PRICE)].map(([said, sign, price, amount, unit]) => ({
+    said, value: `${sign || (/^(?:%|per)/i.test(unit) ? '%' : '£')}${valueOf(price || amount)}`,
+  }));
+const numbersIn = (s: string) => (s.replace(PHONE, ' ').replace(CLOCK, ' ').match(NUMBER) || []).map(valueOf);
+const inventedNumbers = (text: string, known: string) => {
+  const prices = pricesIn(known).map((p) => p.value);
+  const numbers = numbersIn(known);
+  return [
+    ...pricesIn(text).filter((p) => !prices.includes(p.value)).map((p) => p.said),
+    ...numbersIn(text).filter((n) => n >= 100 && !numbers.includes(n)).map(String),
+  ];
+};
+
 // What is wrong with a post's words, or '' when they can go out.
 export const textProblem = (platform: CaptionPlatform, text: string, facts: Pick<CaptionFact, 'value'>[]) => {
   const broken = platformProblem(platform, text);
   const known = facts.map((f) => f.value).join('\n').toLowerCase();
   const worded = (text.toLowerCase().match(WORDED_CLAIM) || []).filter((claim) => !known.includes(claim));
-  const unsupported = [...unsupportedDetails(text, facts), ...worded];
+  const unsupported = [...new Set([...unsupportedDetails(text, facts), ...inventedNumbers(text, known), ...worded])];
   return broken || (unsupported.length ? `not in the facts: ${unsupported.join(', ')}` : '');
 };
 
@@ -262,7 +305,15 @@ export const readPosts = (raw: RawPhotoPosts, count: number, platforms: CaptionP
 // screen can say so: "Tuesday" when none of them mentions the Tuesday quiz.
 const TIME_WORDS =
   /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|april|june|july|august|september|october|november|december|christmas|boxing day|easter|halloween|bank holiday|new year['’]?s(?: eve| day)?|(?:mother|father|valentine)['’]?s day|\d{1,2}(?:[:.]\d{2})? ?(?:am|pm)|\d{1,2}:\d{2})\b/gi;
-const squash = (s: string) => s.toLowerCase().replace(/[\s'’]+/g, '');
+// "8pm", "8.00pm" and "20:00" are the same time
+const TIME = /\b(\d{1,2})(?:[:.](\d{2}))? ?(am|pm)\b|\b(\d{1,2}):(\d{2})\b/gi;
+const squash = (s: string) =>
+  s
+    .replace(TIME, (_, hour, minutes, half, hour24, minutes24) =>
+      half ? `@${(Number(hour) % 12) + (/pm/i.test(half) ? 12 : 0)}:${minutes || '00'}@` : `@${Number(hour24)}:${minutes24}@`
+    )
+    .toLowerCase()
+    .replace(/[\s'’]+/g, '');
 // "Tuesdays" is Tuesday too
 export const unsaid = (note: string | null, texts: string[]) => {
   const found = (note || '').replace(/(day)s\b/gi, '$1').match(TIME_WORDS) || [];
@@ -295,6 +346,18 @@ export const goesOutAt = (day: string, platform: CaptionPlatform, tz: string) =>
   dayjs.tz(`${day} ${CAPTION_PLATFORMS.find((p) => p.key === platform)!.time}`, 'YYYY-MM-DD HH:mm', tz).toDate();
 
 export const dayIn = (date: Date, tz: string) => dayjs(date).tz(tz).format('YYYY-MM-DD');
+
+// The days a post goes out: one, or for the next year again and again.
+export const outDays = (date: Date, everyDays: number | null, tz: string) => {
+  const first = dayjs(date).tz(tz);
+  const ends = Date.now() + 366 * 24 * 60 * 60 * 1000;
+  const days = [first.format('YYYY-MM-DD')];
+  for (let day = first; everyDays && day.valueOf() < ends; ) {
+    day = day.add(everyDays, 'day');
+    days.push(day.format('YYYY-MM-DD'));
+  }
+  return days;
+};
 
 export const isTimezone = (tz: string) => {
   try {

@@ -138,6 +138,7 @@ export class PhotoPostsRepository {
   undone(since: Date) {
     return this._batch.model.oursPhotoBatch.findMany({
       where: { state: OursPhotoBatchState.UNDONE, finishedAt: { gte: since } },
+      orderBy: { finishedAt: 'asc' },
       take: 50,
       select: BATCH_SELECT,
     }) as unknown as Promise<StoredBatch[]>;
@@ -179,8 +180,18 @@ export class PhotoPostsRepository {
     return count === 1;
   }
 
-  running(orgId: string) {
-    return this._batch.model.oursPhotoBatch.count({ where: { organizationId: orgId, state: { in: RUNNING } } });
+  // With those undone since then whose writing hasn't ended: the AI is still
+  // at work on them, and paid.
+  running(orgId: string, undoneSince: Date) {
+    return this._batch.model.oursPhotoBatch.count({
+      where: {
+        organizationId: orgId,
+        OR: [
+          { state: { in: RUNNING } },
+          { state: OursPhotoBatchState.UNDONE, writer: null, finishedAt: { gte: undoneSince } },
+        ],
+      },
+    });
   }
 
   async spentUsd(orgId: string, features: string[], since: Date) {
@@ -202,7 +213,7 @@ export class PhotoPostsRepository {
   calendarPosts(orgId: string, ids: string[]) {
     return this._upstream.model.post.findMany({
       where: { organizationId: orgId, id: { in: ids } },
-      select: { id: true, group: true, state: true, publishDate: true, content: true, deletedAt: true },
+      select: { id: true, group: true, state: true, publishDate: true, intervalInDays: true, content: true, deletedAt: true },
     });
   }
 
@@ -219,18 +230,21 @@ export class PhotoPostsRepository {
     });
   }
 
-  // When these channels already have something waiting to go out.
+  // When these channels already have something waiting to go out, with the
+  // posts that go out again every few days.
   queued(orgId: string, channelIds: string[], from: Date) {
     return this._upstream.model.post.findMany({
       where: {
         organizationId: orgId,
         integrationId: { in: channelIds },
-        state: 'QUEUE',
         deletedAt: null,
         parentPostId: null,
-        publishDate: { gte: from },
+        OR: [
+          { state: 'QUEUE', publishDate: { gte: from } },
+          { state: { in: ['QUEUE', 'PUBLISHED'] }, intervalInDays: { gt: 0 } },
+        ],
       },
-      select: { publishDate: true },
+      select: { publishDate: true, intervalInDays: true },
     });
   }
 }

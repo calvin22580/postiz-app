@@ -419,10 +419,22 @@ const readMore = (post: PhotoBatchPost) => {
   return same || places.length < 2 ? 'Read it in full' : `Read the words for ${list(places)}`;
 };
 
-const Scheduled: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post }) => {
+// the places a post never got to, by why
+const missedBy = (post: PhotoBatchPost) => {
+  const why = new Map<string, string[]>();
+  for (const c of post.channels.filter((x) => x.state === 'failed' && !x.date)) {
+    why.set(c.problem || '', [...(why.get(c.problem || '') || []), platformName(c.identifier) || c.name]);
+  }
+  return [...why].map(([problem, places]) => `on ${list([...new Set(places)])}. ${problem}`.trim());
+};
+
+// told: what is said once above the list, for several posts
+const Scheduled: FC<{ batch: PhotoBatch; post: PhotoBatchPost; told: string[] }> = ({ batch, post, told }) => {
   const [open, setOpen] = useState(false);
   const shown = [...post.channels].filter((c) => c.date).sort((a, b) => a.date!.localeCompare(b.date!))[0] || post.channels[0];
-  const missed = post.channels.filter((c) => c.state === 'failed');
+  const missed = missedBy(post).filter((why) => !told.includes(why));
+  // these were scheduled, and then didn't go out
+  const broken = post.channels.filter((c) => c.state === 'failed' && c.date);
   return (
     <li className="border-t border-newBorder p-[16px] first:border-t-0" data-testid="photo-posts-post">
       <div className="flex items-start gap-[14px]">
@@ -436,8 +448,14 @@ const Scheduled: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, pos
             <WrittenByAi batch={batch} />
           </p>
           {!open && <p className="line-clamp-2 text-[15px] leading-[1.45] [overflow-wrap:anywhere]">{shown?.text}</p>}
-          {missed.length > 0 && !open && (
-            <p className="mt-[4px] text-[14px]">{`Not scheduled on ${list(missed.map((c) => platformName(c.identifier) || c.name))}.`}</p>
+          {!open &&
+            missed.map((why) => (
+              <p key={why} className="mt-[4px] text-[14px]">
+                <PlanMessage text={`Not scheduled ${why}`} />
+              </p>
+            ))}
+          {broken.length > 0 && !open && (
+            <p className="mt-[4px] text-[14px]">{`This didn’t go out on ${list(broken.map((c) => platformName(c.identifier) || c.name))}. Your calendar says why.`}</p>
           )}
           <button type="button" aria-expanded={open} className={clsx(textLink, 'mt-[4px] text-[14px]')} onClick={() => setOpen(!open)}>
             {open ? 'Show less' : readMore(post)}
@@ -604,6 +622,9 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
   const unused = batch.posts.filter((p) => p.held?.unused);
   const waiting = everyone.filter((p) => p.channels.some((c) => c.state === 'scheduled'));
   const places = platformsOf(everyone);
+  const sent = everyone.filter((p) => p.channels.some((c) => c.state === 'sent'));
+  const missed = everyone.flatMap(missedBy);
+  const told = [...new Set(missed.filter((why, i) => missed.indexOf(why) !== i))];
   const undoAll = async () => {
     setBusy(true);
     setError(null);
@@ -615,11 +636,15 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
     <>
       <div className="flex flex-col gap-[6px]" role="status">
         <Heading focus>
-          {everyone.length
-            ? count(everyone.length, 'post is scheduled', 'posts are scheduled')
-            : batch.replaces
-              ? 'This one isn’t scheduled yet'
-              : 'Nothing is scheduled yet'}
+          {waiting.length
+            ? count(waiting.length, 'post is scheduled', 'posts are scheduled')
+            : sent.length
+              ? count(sent.length, 'post has gone out', 'posts have gone out')
+              : everyone.length
+                ? 'Nothing is scheduled now'
+                : batch.replaces
+                  ? 'This one isn’t scheduled yet'
+                  : 'Nothing is scheduled yet'}
         </Heading>
         {places.length > 0 && <p className="text-[16px] text-textItemBlur">{`On ${list(places)}`}</p>}
       </div>
@@ -631,16 +656,6 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
         </Notice>
       )}
       {batch.demo && <SandboxNotice text="Example posts. No AI looked at these photos, and nothing is published." />}
-      {(scheduled.length > 0 || batch.again.length > 0) && (
-        <ul className={clsx(panel, '[&:not(:has(li))]:hidden')} data-testid="photo-posts-scheduled">
-          {scheduled.map(({ batch: from, post }) => (
-            <Scheduled key={`${from.id} ${post.key}`} batch={from} post={post} />
-          ))}
-          {batch.again.map((id) => (
-            <SentAgain key={id} id={id} held={false} onDone={onDone} />
-          ))}
-        </ul>
-      )}
       {(held.length > 0 || batch.again.length > 0) && (
         <section className="flex flex-col gap-[10px] [&:not(:has(li))]:hidden" data-testid="photo-posts-needs-you">
           <h2 className="text-[18px] font-[600]">Needs you</h2>
@@ -653,6 +668,25 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
             ))}
           </ul>
         </section>
+      )}
+      {told.length > 0 && (
+        <Notice testId="photo-posts-missed">
+          {told.map((why) => (
+            <p key={why}>
+              <PlanMessage text={`${count(missed.filter((w) => w === why).length, 'post isn’t', 'posts aren’t')} scheduled ${why}`} />
+            </p>
+          ))}
+        </Notice>
+      )}
+      {(scheduled.length > 0 || batch.again.length > 0) && (
+        <ul className={clsx(panel, '[&:not(:has(li))]:hidden')} data-testid="photo-posts-scheduled">
+          {scheduled.map(({ batch: from, post }) => (
+            <Scheduled key={`${from.id} ${post.key}`} batch={from} post={post} told={told} />
+          ))}
+          {batch.again.map((id) => (
+            <SentAgain key={id} id={id} held={false} onDone={onDone} />
+          ))}
+        </ul>
       )}
       {unused.length > 0 && (
         <section className="flex flex-col gap-[10px]">
