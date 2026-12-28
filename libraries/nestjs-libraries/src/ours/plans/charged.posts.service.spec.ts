@@ -5,8 +5,13 @@ import { CalendarService } from './calendar.service';
 import { ChargedPostsService, type Wanted } from './charged.posts.service';
 
 const LINK = 'No links here';
+let monthly: number;
 const full = (month: string, next: string) =>
-  `You’ve used your 5 X posts for ${month}. Choose a date in ${next}, or leave X out.`;
+  `You’ve used your ${monthly} X posts for ${month}. Choose a date in ${next}, or leave X out.`;
+const short = (month: string, next: string, needs: number, left: number, choose = 'Use fewer replies, choose') =>
+  `This needs ${needs} X posts in ${month}, and you have ${left} of your ${monthly} left. ${choose} a date in ${next}, or leave X out.`;
+const repeat = (month: string, needs: string, left: number) =>
+  `Repeating this needs ${needs} in ${month}, and you have ${left} of your ${monthly} left. Repeat it less often, post it just once, or leave X out.`;
 
 type Row = Record<string, any>;
 let waiting: Row[];
@@ -19,7 +24,7 @@ const service = new ChargedPostsService(
   } as any,
   {
     getSocialIntegration: (id: string) => id === 'x'
-      ? { sending: { monthly: 5, refuses: (text: string) => (text.includes('.com') ? LINK : undefined) } } : { sending: {} },
+      ? { sending: { monthly, refuses: (text: string) => (text.includes('.com') ? LINK : undefined) } } : { sending: {} },
   } as any
 );
 const row = (id: string, date: string, extra: Row = {}) => ({
@@ -35,6 +40,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2027-01-15T10:00:00Z') });
   waiting = [];
   sent = {};
+  monthly = 5;
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -63,8 +69,8 @@ describe('the month', () => {
     sent['2027-01'] = 2;
     waiting = rows(2, '2027-01-20T09:00:00Z');
     expect(await check(post('2027-01-21T09:00:00'))).toBe('fine');
-    expect(await check(post('2027-01-21T09:00:00', { texts: ['Hello', 'A reply'] }))).toBe(full('January', 'February'));
-    expect(await check(post('2027-01-21T09:00:00'), post('2027-01-22T09:00:00', { integrationId: 'x-2' }))).toBe(full('January', 'February'));
+    expect(await check(post('2027-01-21T09:00:00', { texts: ['Hello', 'A reply'] }))).toBe(short('January', 'February', 2, 1));
+    expect(await check(post('2027-01-21T09:00:00'), post('2027-01-22T09:00:00', { integrationId: 'x-2' }))).toBe(short('January', 'February', 2, 1, 'Choose'));
     expect(await check(post('2027-02-01T09:00:00'))).toBe('fine');
   });
 
@@ -85,7 +91,7 @@ describe('the month', () => {
       row('reply', '2027-01-20T09:00:00Z', { group: 'mine', parentPostId: 'mine' }),
     ];
     expect(await check(post('2027-01-25T09:00:00', { id: 'mine', texts: ['Hello', 'A reply'] }))).toBe('fine');
-    expect(await check(post('2027-01-25T09:00:00', { id: 'mine', texts: ['Hello', 'One', 'Two'] }))).toBe(full('January', 'February'));
+    expect(await check(post('2027-01-25T09:00:00', { id: 'mine', texts: ['Hello', 'One', 'Two'] }))).toBe(short('January', 'February', 3, 2));
   });
 
   it('leaves out the replies of a thread that failed, also when it is tried again', async () => {
@@ -102,7 +108,7 @@ describe('the month', () => {
     ];
     expect(await check(post('2027-02-20T09:00:00', { id: 'failed', moved: true }))).toBe('fine');
     waiting.push(row('one more', '2027-02-10T09:00:00Z'));
-    expect(await check(post('2027-02-20T09:00:00', { id: 'failed', moved: true }))).toBe(full('February', 'March'));
+    expect(await check(post('2027-02-20T09:00:00', { id: 'failed', moved: true }))).toBe(short('February', 'March', 2, 1));
   });
 
   it('counts the replies still to come under a post that is out', async () => {
@@ -114,7 +120,7 @@ describe('the month', () => {
       row('out', '2027-01-15T09:00:00Z', { group: 'live', parentPostId: 'two', state: 'PUBLISHED' }),
     ];
     expect(await check(post('2027-01-20T09:00:00', { texts: ['Hello', 'One'] }))).toBe('fine');
-    expect(await check(post('2027-01-20T09:00:00', { texts: ['Hello', 'One', 'Two'] }))).toBe(full('January', 'February'));
+    expect(await check(post('2027-01-20T09:00:00', { texts: ['Hello', 'One', 'Two'] }))).toBe(short('January', 'February', 3, 2));
   });
 
   it('forgets replies that never followed a post from days ago', async () => {
@@ -129,7 +135,7 @@ describe('the month', () => {
   it('counts a thread that was dragged in the month of its first post', async () => {
     waiting = [row('mine', '2027-02-20T09:00:00Z'), row('reply', '2027-01-20T09:00:00Z', { group: 'mine', parentPostId: 'mine' })];
     expect(await check(post('2027-02-21T09:00:00', { texts: ['1', '2', '3'] }))).toBe('fine');
-    expect(await check(post('2027-02-21T09:00:00', { texts: ['1', '2', '3', '4'] }))).toBe(full('February', 'March'));
+    expect(await check(post('2027-02-21T09:00:00', { texts: ['1', '2', '3', '4'] }))).toBe(short('February', 'March', 4, 3));
     expect(await check(post('2027-01-21T09:00:00', { texts: ['1', '2', '3', '4', '5'] }))).toBe('fine');
   });
 
@@ -149,18 +155,58 @@ describe('the month', () => {
       row('mine', '2027-01-20T09:00:00Z'), row('reply', '2027-01-20T09:00:00Z', { group: 'mine', parentPostId: 'mine' }),
       ...rows(4, '2027-02-10T09:00:00Z'),
     ];
-    expect(await check(post('2027-02-20T09:00:00', { id: 'mine', moved: true }))).toBe(full('February', 'March'));
+    expect(await check(post('2027-02-20T09:00:00', { id: 'mine', moved: true }))).toBe(short('February', 'March', 2, 1));
   });
 
   it('counts every date of a repeating post', async () => {
     expect(await check(post('2027-02-01T09:00:00', { every: 7 }))).toBe('fine');
-    expect(await check(post('2027-02-01T09:00:00', { every: 5 }))).toBe(full('February', 'March'));
+    expect(await check(post('2027-02-01T09:00:00', { every: 5 }))).toBe('Repeating this takes up to 7 X posts a month, and you have 5. Repeat it less often, or leave X out.');
     // published first on 1 January: 22 and 29 January are left
     waiting = [row('weekly', '2027-01-01T09:00:00Z', { state: 'PUBLISHED', intervalInDays: 7 })];
     sent['2027-01'] = 2;
     expect(await check(post('2027-01-30T09:00:00'))).toBe('fine');
-    expect(await check(post('2027-01-30T09:00:00', { texts: ['Hello', 'A reply'] }))).toBe(full('January', 'February'));
-    expect(await check(post('2027-02-02T09:00:00', { texts: ['Hello', 'A reply'] }))).toBe(full('February', 'March'));
+    expect(await check(post('2027-01-30T09:00:00', { texts: ['Hello', 'A reply'] }))).toBe(short('January', 'February', 2, 1));
+    expect(await check(post('2027-02-02T09:00:00', { texts: ['Hello', 'A reply'] }))).toBe(short('February', 'March', 2, 1));
+  });
+
+  describe('takes a repeating post only when it can carry on', () => {
+    it('in any month at all', async () => {
+      monthly = 100;
+      const daily = (replies: number) => post('2027-01-31T09:00:00', { every: 1, texts: ['Hello', ...Array(replies).fill('A reply')] });
+      expect(await check(daily(2))).toBe('fine');
+      expect(await check(daily(3))).toBe('Repeating this takes up to 124 X posts a month, and you have 100. Repeat it less often, use fewer replies, or leave X out.');
+    });
+
+    it('beside the posts that wait in a later month', async () => {
+      // 4 and 18 March, and nothing else in the way
+      waiting = rows(4, '2027-03-10T09:00:00Z');
+      expect(await check(post('2027-01-21T09:00:00', { every: 14 }))).toBe(repeat('March', '2 X posts', 1));
+      expect(await check(post('2027-01-21T09:00:00', { every: 30 }))).toBe('fine');
+      expect(await check(post('2027-01-21T09:00:00'))).toBe('fine');
+      waiting = rows(5, '2029-06-10T09:00:00Z');
+      expect(await check(post('2027-01-21T09:00:00', { every: 30 }))).toBe(repeat('June', '1 X post', 0));
+    });
+
+    it('beside other posts that repeat', async () => {
+      // every other day: 16 dates in a month at most
+      monthly = 31;
+      waiting = [row('odd', '2027-01-16T09:00:00Z', { intervalInDays: 2 })];
+      const other = (date: string) => post(date, { every: 2 });
+      expect(await check(other('2027-01-17T09:00:00'))).toBe('fine');
+      expect(await check(other('2027-01-16T09:00:00'))).toBe(repeat('March', '16 X posts', 15));
+      // a change that asks for no more
+      waiting.push(row('mine', '2027-01-16T09:00:00Z', { intervalInDays: 2 }));
+      expect(await check(post('2027-01-16T09:00:00', { id: 'mine', every: 2 }))).toBe('fine');
+      expect(await check(post('2027-01-16T09:00:00', { id: 'mine', moved: true, every: 2 }))).toBe('fine');
+    });
+
+    it('and keeps its later dates free when a post is added after it', async () => {
+      waiting = [row('weekly', '2027-01-16T09:00:00Z', { intervalInDays: 7 })];
+      expect(await check(post('2027-02-10T09:00:00'))).toBe('fine');
+      expect(await check(post('2027-02-10T09:00:00', { texts: ['Hello', 'A reply'] }))).toBe(short('February', 'March', 2, 1));
+      // Saturdays 1, 8, 15, 22 and 29 May
+      expect(await check(post('2027-05-10T09:00:00'))).toBe(full('May', 'June'));
+    });
   });
 
   // The editor offers whole days, but the server once took any number.
@@ -185,11 +231,12 @@ describe('the month', () => {
   it('counts the new date of a repeating post that has gone out', async () => {
     waiting = [row('weekly', '2027-01-08T09:00:00Z', { state: 'PUBLISHED', intervalInDays: 7 })];
     // 20 and 27 January, in place of 22 and 29 January
+    monthly = 10;
     const change = post('2027-01-20T09:00:00', { id: 'weekly', every: 7, again: true, texts: ['Hello', 'A reply'] });
-    sent['2027-01'] = 1;
+    sent['2027-01'] = 6;
     expect(await check(change)).toBe('fine');
-    sent['2027-01'] = 2;
-    expect(await check(change)).toBe(full('January', 'February'));
+    sent['2027-01'] = 7;
+    expect(await check(change)).toBe(short('January', 'February', 4, 3));
   });
 
   it('leaves out a date that a repeating post has missed, which waits for its next one', async () => {
@@ -197,14 +244,16 @@ describe('the month', () => {
     sent['2027-01'] = 3;
     expect(await check(post('2027-01-01T09:00:00', { every: 7 }))).toBe('fine');
     sent['2027-01'] = 4;
-    expect(await check(post('2027-01-01T09:00:00', { every: 7 }))).toBe(full('January', 'February'));
+    expect(await check(post('2027-01-01T09:00:00', { every: 7 }))).toBe(short('January', 'February', 2, 1, 'Choose'));
     // an hour late still goes out now
     sent['2027-01'] = 3;
-    expect(await check(post('2027-01-15T09:00:00', { every: 7 }))).toBe(full('January', 'February'));
+    expect(await check(post('2027-01-15T09:00:00', { every: 7 }))).toBe(short('January', 'February', 3, 2, 'Choose'));
   });
 
   it('counts the replies still to come under a repeating post, and its later dates', async () => {
     // 22 and 29 January are left, two posts each, and today's reply
+    monthly = 15;
+    sent['2027-01'] = 10;
     waiting = [
       row('weekly', '2027-01-15T09:00:00Z', { state: 'PUBLISHED', intervalInDays: 7 }),
       row('reply', '2027-01-15T09:00:00Z', { group: 'weekly', parentPostId: 'weekly' }),
@@ -212,7 +261,7 @@ describe('the month', () => {
     expect(await check(post('2027-01-30T09:00:00'))).toBe(full('January', 'February'));
     const change = { id: 'weekly', every: 7, again: true };
     expect(await check(post('2027-01-15T09:00:00', { ...change, texts: ['Hello', 'A reply'] }))).toBe('fine');
-    expect(await check(post('2027-01-15T09:00:00', { ...change, texts: ['Hello', 'A reply', 'Another'] }))).toBe(full('January', 'February'));
+    expect(await check(post('2027-01-15T09:00:00', { ...change, texts: ['Hello', 'A reply', 'Another'] }))).toBe(short('January', 'February', 7, 5));
     // added after it went out, so it follows from the next date on
     waiting[1].createdAt = new Date('2027-01-15T09:30:00Z');
     expect(await check(post('2027-01-30T09:00:00'))).toBe('fine');
@@ -241,7 +290,7 @@ describe('the month', () => {
 
   it('lets a repeating post that has gone out be changed, whatever is left', async () => {
     waiting = [row('weekly', '2027-01-01T09:00:00Z', { state: 'PUBLISHED', intervalInDays: 7 })];
-    sent['2027-01'] = 5;
+    sent['2027-01'] = monthly = 10;
     const change = { id: 'weekly', every: 7, again: true };
     expect(await check(post('2027-01-01T09:00:00', change))).toBe('fine');
     expect(await check(post('2027-01-01T09:00:00', { ...change, texts: ['See shop.com'] }))).toBe(LINK);

@@ -16,7 +16,7 @@ import { timer } from '@gitroom/helpers/utils/timer';
 import { Prisma, type OursPostSendState, type Post, type PrismaClient } from '@prisma/client';
 import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { isOurWorkflow, partlyLive, platformName, publishedWithoutId, sendOutcome } from './send.outcome';
-import { chargedPlace, monthFull, monthIsFull, returnPlace, takePlace, type Place } from './charged.posts';
+import { chargedPlace, monthFull, monthShort, monthUsed, returnPlace, takePlace, type Place } from './charged.posts';
 import { LostAnswer, neverSent, NotAllowed, PartlyLive, PlatformBusy, PostWithdrawn } from './send.errors';
 import type { SendRules } from './send.rules';
 
@@ -149,8 +149,9 @@ export class PostSend {
     }
     if (!monthly) return;
     const place = chargedPlace(organizationId, this.identifier);
-    if (await monthIsFull(this.db, place, monthly, parts.length)) {
-      throw new NotAllowed(this.identifier, monthFull(this.identifier, monthly, place.period));
+    const free = monthly - await monthUsed(this.db, place);
+    if (parts.length > free) {
+      throw new NotAllowed(this.identifier, monthShort(this.identifier, monthly, place.period, parts.length, free, parts.length > 1));
     }
   }
 

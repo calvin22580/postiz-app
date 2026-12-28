@@ -130,7 +130,7 @@ describe('as it goes out', () => {
       return failure(sendOnce(db as any, provider, 'org', 'prepare', { id, group: id } as any, async () => { await web('upload'); return []; }));
     };
     db.counters.push({ organizationId: 'org', period: '2027-01', metric: 'xPosts', used: 99 });
-    expect(await prepare('a')).toBe(FULL);
+    expect(await prepare('a')).toBe('This needs 2 X posts in January, and you have 1 of your 100 left. Use fewer replies, choose a date in February, or leave X out.');
     expect(web).not.toHaveBeenCalled();
     expect(await prepare('b')).toBe('sent');
     db.counters[0].used = 98;

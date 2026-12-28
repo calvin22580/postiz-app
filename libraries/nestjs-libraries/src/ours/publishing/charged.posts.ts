@@ -26,6 +26,31 @@ export const monthFull = (identifier: string, monthly: number, period: string) =
     `Choose a date in ${month.add(1, 'month').format('MMMM')}, or leave ${name} out.`;
 };
 
+// Some are left, but not enough for a post and its replies.
+export const monthShort = (
+  identifier: string, monthly: number, period: string, needs: number, left: number, replies: boolean
+) => {
+  if (left < 1) return monthFull(identifier, monthly, period);
+  const month = dayjs.utc(`${period}-01`);
+  const name = platformName(identifier);
+  return `This needs ${needs} ${name} posts in ${month.format('MMMM')}, and you have ${left} of your ${monthly} left. ` +
+    `${replies ? 'Use fewer replies, choose' : 'Choose'} a date in ${month.add(1, 'month').format('MMMM')}, or leave ${name} out.`;
+};
+
+// The first date fits, and a later month has no room for the repeats.
+export const repeatShort = (identifier: string, monthly: number, period: string, needs: number, left: number) => {
+  const name = platformName(identifier);
+  return `Repeating this needs ${needs} ${name} post${needs === 1 ? '' : 's'} in ${dayjs.utc(`${period}-01`).format('MMMM')}, ` +
+    `and you have ${Math.max(0, left)} of your ${monthly} left. Repeat it less often, post it just once, or leave ${name} out.`;
+};
+
+// No month has room for it.
+export const repeatTooOften = (identifier: string, monthly: number, needs: number, replies: boolean) => {
+  const name = platformName(identifier);
+  return `Repeating this takes up to ${needs} ${name} posts a month, and you have ${monthly}. ` +
+    `Repeat it less often, ${replies ? 'use fewer replies, ' : ''}or leave ${name} out.`;
+};
+
 export async function takePlace(db: CounterStore, place: Place, monthly: number) {
   await db.oursUsageCounter.createMany({ data: [place], skipDuplicates: true });
   const { count } = await db.oursUsageCounter.updateMany({
@@ -34,12 +59,11 @@ export async function takePlace(db: CounterStore, place: Place, monthly: number)
   return count === 1;
 }
 
-// `parts`: the post and its replies, which go out together or not at all
-export async function monthIsFull(db: CounterStore, place: Place, monthly: number, parts = 1) {
+export async function monthUsed(db: CounterStore, place: Place) {
   const row = await db.oursUsageCounter.findUnique({
     where: { organizationId_period_metric: place }, select: { used: true },
   });
-  return (row?.used ?? 0) + parts > monthly;
+  return row?.used ?? 0;
 }
 
 export const returnPlace = (db: CounterStore, place: Place) => db.oursUsageCounter.updateMany({

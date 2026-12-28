@@ -9,7 +9,7 @@ import utc from 'dayjs/plugin/utc';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import type { SendRules } from '../publishing/send.rules';
-import { chargedMonth, chargedPlace, monthFull } from '../publishing/charged.posts';
+import { chargedMonth, chargedPlace, monthShort, repeatShort, repeatTooOften } from '../publishing/charged.posts';
 import { LATE_MS } from '../publishing/send.outcome';
 import { ChargedPostsRepository } from './charged.posts.repository';
 
@@ -54,6 +54,9 @@ const rootOf = (thread?: Stored) => thread?.find((row) => !row.parentPostId);
 // too often. Then nothing writes to it any more.
 const stopped = (root: Stored[number]) => root.state === 'ERROR' &&
   dayjs.utc(root.updatedAt).add((root.intervalInDays || 0) + 1, 'day').isBefore(dayjs.utc());
+
+// The most dates a repeat has in one month.
+const most = (every?: number | null) => (every && every >= 1 ? Math.ceil(31 / every) : 0);
 
 // Under a post that is out, the replies still waiting usually follow within
 // hours. Those of one that failed stay in the queue, and don't go out, nor
@@ -115,17 +118,42 @@ export class ChargedPostsService {
     const [replaced, others] = [true, false].map((mine) =>
       threads.filter((thread) => posts.some((post) => replaces(thread, post)) === mine));
     const now = new Date();
-    // A repeating post is held to its first month here, and to each later one
-    // as it goes out.
-    const months = new Set(posts.map(({ date }) => chargedMonth(dayjs.utc(date).isBefore(now) ? now : date)));
-    for (const month of months) {
+    const monthOf = (date?: string | Date) => chargedMonth(dayjs.utc(date).isBefore(now) ? now : date);
+    // Those that don't repeat, by the one month they are for.
+    const once = new Map<string, Stored[]>();
+    for (const thread of others) {
+      const root = rootOf(thread);
+      if (most(root?.intervalInDays)) continue;
+      const month = monthOf(root?.publishDate);
+      once.set(month, [...(once.get(month) ?? []), thread]);
+    }
+    const repeating = others.filter((thread) => most(rootOf(thread)?.intervalInDays));
+    const wanted = posts.map((post) => {
+      const thread = threads.find((one) => replaces(one, post));
+      const root = rootOf(thread);
+      return {
+        post, thread, root, over: !!post.again && !!root && stopped(root),
+        size: (post.moved && thread?.length) || post.texts.length,
+      };
+    });
+    const threaded = wanted.some(({ size }) => size > 1);
+    const repeats = wanted.filter(({ post, over }) => !over && most(post.every));
+    // Five refused dates in a row end a repeat, so one that no month has room
+    // for isn't taken, nor one that a later month has no room for: the next
+    // twelve, and any other with posts waiting.
+    const often = repeats.reduce((sum, { post, size }) => sum + most(post.every) * size, 0);
+    if (often > monthly) throw this.refusal(repeatTooOften(identifier, monthly, often, threaded));
+    const first = new Set(posts.map(({ date }) => monthOf(date)));
+    const later = repeats.flatMap(({ post }) => [
+      ...Array.from({ length: 12 }, (_, i) => dayjs.utc(`${monthOf(post.date)}-01`).add(i + 1, 'month').format('YYYY-MM')),
+      ...[...once.keys()].filter((month) => month > monthOf(post.date)),
+    ]);
+    for (const month of new Set([...first, ...later])) {
       const count = (some: Stored[]) => some.reduce((sum, thread) => sum + left(thread, month), 0);
-      const asked = posts.reduce((sum, post) => {
-        const thread = threads.find((one) => replaces(one, post));
-        const root = rootOf(thread);
-        if (post.again && root && stopped(root)) return sum;
+      const asked = wanted.reduce((sum, { post, thread, root, over, size }) => {
+        if (over) return sum;
         const still = post.again && root ? replies(thread!, month) : 0;
-        return sum + times(post, month) * ((post.moved && thread?.length) || post.texts.length) + still;
+        return sum + times(post, month) * size + still;
       }, 0);
       // A change that asks for no more than it already had is always fine. One
       // that failed and is scheduled again asks anew.
@@ -133,7 +161,11 @@ export class ChargedPostsService {
         rootOf(thread)?.state !== 'ERROR' || posts.some((post) => post.again && replaces(thread, post)));
       if (asked <= count(had)) continue;
       const sent = await this._repository.sent(chargedPlace(orgId, identifier, month));
-      if (sent + count(others) + asked > monthly) throw this.refusal(monthFull(identifier, monthly, month));
+      const free = monthly - sent - count([...repeating, ...(once.get(month) ?? [])]);
+      if (asked > free) {
+        throw this.refusal(first.has(month)
+          ? monthShort(identifier, monthly, month, asked, free, threaded) : repeatShort(identifier, monthly, month, asked, free));
+      }
     }
   }
 
