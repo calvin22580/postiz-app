@@ -18,15 +18,15 @@ beforeEach(() => void request.mockReset());
 afterEach(cleanup);
 
 it.each([
-  [{ sent: 12, channels: 2, scheduled: 3 }, '12 posts have gone out on 2 channels. 3 more are scheduled. Open your calendar'],
-  [{ sent: 1, channels: 1, scheduled: 1 }, '1 post has gone out on 1 channel. 1 more is scheduled. Open your calendar'],
-  [{ sent: 2, channels: 1, scheduled: 0 }, '2 posts have gone out on 1 channel. Open your calendar'],
-  [{ sent: 2, channels: 1, scheduled: 3, repeats: true }, '2 posts have gone out on 1 channel. 3 more are scheduled. Repeating posts aren’t counted. Open your calendar'],
+  [{ sent: 12, channels: 2, scheduled: 3 }, '12 posts have gone out on 2 channels. 3 more are scheduled. See your posts'],
+  [{ sent: 1, channels: 1, scheduled: 1 }, '1 post has gone out on 1 channel. 1 more is scheduled. See your posts'],
+  [{ sent: 2, channels: 1, scheduled: 0 }, '2 posts have gone out on 1 channel. See your posts'],
+  [{ sent: 2, channels: 1, scheduled: 3, repeats: true }, '2 posts have gone out on 1 channel. 3 more are scheduled. Repeating posts aren’t counted. See your posts'],
 ])('says %j', async (counts, words) => {
   request.mockResolvedValueOnce(reply({ organizationId: 'a', ...counts }));
   mount();
   expect((await screen.findByTestId('plan-posts-so-far')).textContent).toBe(`Your posts so far${words}`);
-  expect(screen.getByRole('link').getAttribute('href')).toBe('/launches');
+  expect(screen.getByRole('link').getAttribute('href')).toBe('/launches?display=list&list=published');
   expect(request).toHaveBeenCalledWith('/ours/posts-so-far');
 });
 
