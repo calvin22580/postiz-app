@@ -406,6 +406,12 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     // last time when a person has ended it
     let unsettled = false;
     const gone = plan.status === 'none';
+    // the read that finds the plan gone is the last to look, and may know more than one
+    // that is still at it. So it waits, and then looks itself if that is still to do
+    while (gone && this.settling.has(organizationId)) {
+      await this.settling.get(organizationId);
+      row = await this.repository.find(organizationId);
+    }
     if (row?.refundAskedAt && (gone ? row.status !== 'none' : samePlan(plan, row))) {
       await this.settle(organizationId, gone ? { ...plan, planId: row.planId, startedAt: row.planStartedAt, periodEnd: row.periodEnd } : plan, { ...row, refundAskedAt: row.refundAskedAt })
         .catch((e) => {
@@ -471,16 +477,15 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private async settle(
     organizationId: string, plan: AutumnPlanState, row: { refundAskedAt: Date; planStartedAt: Date | null; paidFrom: Date | null }, customer?: AutumnBillingCustomer
   ) {
-    // another request is doing it. One that finds the plan gone is the last to look, and
-    // may know more, so it waits and then looks itself
-    while (this.settling.has(organizationId)) {
-      if (plan.status !== 'none') return;
-      await this.settling.get(organizationId);
-    }
+    // another request is doing it
+    if (this.settling.has(organizationId)) return;
     let done = () => undefined as void;
     this.settling.set(organizationId, new Promise((resolve) => { done = resolve; }));
     try {
-      const { invoices } = customer ?? (await autumn.billingCustomer(organizationId));
+      const read = customer ?? (await autumn.billingCustomer(organizationId));
+      // they have bought another since: its invoices aren't about this one
+      if (plan.status === 'none' && ourPlans(read).length) return;
+      const { invoices } = read;
       const open = unpaid(invoices, plan);
       await this.noteUnpaid(organizationId, { startedAt: plan.startedAt ?? row.planStartedAt }, invoices);
       const left = await this.voidUnpaid(organizationId, { invoices }, plan);
