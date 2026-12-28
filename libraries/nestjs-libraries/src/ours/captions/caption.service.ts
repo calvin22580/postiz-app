@@ -84,6 +84,7 @@ import {
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
 import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
+import { ChargedPostsService } from '@gitroom/nestjs-libraries/ours/plans/charged.posts.service';
 import { CalendarRepository, savedRootId } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { CalendarPost, PerformanceService } from '@gitroom/nestjs-libraries/ours/performance/performance.service';
 import { WriterPreferences } from '@gitroom/nestjs-libraries/ours/performance/performance.insights';
@@ -253,7 +254,8 @@ export class CaptionService {
     private _brandMemoryService: BrandMemoryService,
     private _photoService: PhotoService,
     private _calendar?: CalendarRepository,
-    private _businessFactService?: BusinessFactService
+    private _businessFactService?: BusinessFactService,
+    private _charged?: ChargedPostsService
   ) {}
 
   async getWeek(orgId: string) {
@@ -683,6 +685,7 @@ export class CaptionService {
     // photo touch-ups: the photo as the owner saw it, before anything is
     // claimed (it is read again, and checked again, when it is attached)
     await this.checkPhotoSeen(orgId, draft, photoVersion ?? null);
+    await this._charged?.check(orgId, [{ integrationId: channel.id, date: draft.scheduledFor, texts: [draft.text] }]);
     // Milestone 7: one scheduled post from the plan's monthly allowance
     const ticket = await this._planService.claim(orgId, 'postsScheduled');
     let claimed: boolean;

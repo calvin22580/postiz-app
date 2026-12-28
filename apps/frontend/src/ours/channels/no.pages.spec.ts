@@ -177,6 +177,28 @@ it('keeps Try again when the sign-in couldn’t be opened and the channel is gon
   expect(document.body.textContent).not.toMatch(/sent a link/);
 });
 
+// useFetch has shown its own message by then, and never answers
+it('keeps Try again when the sign-in never answers and the channel is gone', async () => {
+  const { rerender } = show(FacebookContinue);
+  const button = await screen.findByRole('button', { name: 'Try again' });
+  mock.fetch.mockReturnValue(new Promise(() => undefined));
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(button);
+    channels = [];
+    rerender(page(FacebookContinue));
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect((screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/sent a link/);
+    answers({ url: 'https://www.facebook.com/dialog/oauth' });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Try again' })); });
+    expect(window.location.href).toBe('https://www.facebook.com/dialog/oauth');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('keeps upstream’s message for a platform we have no words for', async () => {
   mock.identifier = 'gmb';
   show(FacebookContinue);

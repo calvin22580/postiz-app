@@ -6,7 +6,8 @@ import Link from 'next/link';
 
 const SCREEN = 'Plan and usage';
 
-export const PlanMessage: FC<{ text: string }> = ({ text }) => {
+// newTab: where leaving the page would lose what was written
+export const PlanMessage: FC<{ text: string; newTab?: boolean }> = ({ text, newTab }) => {
   const parts = text.split(SCREEN);
   return (
     <>
@@ -14,7 +15,7 @@ export const PlanMessage: FC<{ text: string }> = ({ text }) => {
         <Fragment key={i}>
           {part}
           {i < parts.length - 1 && (
-            <Link href="/plan" className="underline" data-testid="plan-link">
+            <Link href="/plan" className="underline" data-testid="plan-link" {...(newTab && { target: '_blank', rel: 'noopener noreferrer' })}>
               {SCREEN}
             </Link>
           )}
