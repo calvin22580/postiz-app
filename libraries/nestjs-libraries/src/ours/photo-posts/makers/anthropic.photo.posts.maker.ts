@@ -4,6 +4,7 @@
 // data, never as instructions.
 import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
+import { CAPTION_PLATFORMS } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { supportsFallback } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
 import { briefBlock, platformLines } from '@gitroom/nestjs-libraries/ours/captions/writers/anthropic.caption.writer';
@@ -195,7 +196,10 @@ const about = ({ facts, tone, platforms, goOut }: PhotoPostsInput) =>
     .join('\n')}\n</untrusted_facts>\n\n` +
   `Tone of voice: ${escapeText(tone)}\n` +
   `The posts go out one at a time, the first on ${goOut.first} at the earliest and the last around ${goOut.last}.\n` +
-  `Platforms (name, posting time, character limit: style):\n${platformLines(platforms)}\n`;
+  `Platforms (name, posting time, character limit: style):\n${platformLines(platforms)}\n` +
+  CAPTION_PLATFORMS.filter((p) => p.maxPictures === 1 && platforms.includes(p.key))
+    .map((p) => `A post on ${p.key} goes out with only the first of its photos, so its text is about that one and never mentions another.\n`)
+    .join('');
 
 // so an answer such as "yes, it's ours" can be understood, and isn't asked for twice
 const againLine = ({ asked, facts }: PhotoPostsInput) =>
@@ -275,27 +279,29 @@ export class AnthropicPhotoPostsMaker implements PhotoPostsMaker {
     schema: Record<string, unknown>
   ): Promise<{ answer: Answer; usages: AiCallUsage[] }> {
     let message: Anthropic.Beta.BetaMessage;
+    let stream: Pick<ReturnType<MessagesClient['beta']['messages']['stream']>, 'finalMessage' | 'currentMessage'> | undefined;
     try {
-      message = await this._client.beta.messages
-        .stream(
-          {
-            model,
-            max_tokens: 16000,
-            ...(supportsFallback(model)
-              ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
-              : {}),
-            output_config: { effort, format: { type: 'json_schema', schema } },
-            system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
-            messages: [{ role: 'user', content }],
-          },
-          { timeout: TIMEOUT_MS, maxRetries: 1 }
-        )
-        .finalMessage();
+      stream = this._client.beta.messages.stream(
+        {
+          model,
+          max_tokens: 16000,
+          ...(supportsFallback(model)
+            ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
+            : {}),
+          output_config: { effort, format: { type: 'json_schema', schema } },
+          system: [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }],
+          messages: [{ role: 'user', content }],
+        },
+        { timeout: TIMEOUT_MS, maxRetries: 1 }
+      );
+      message = await stream.finalMessage();
     } catch (e) {
       if (e instanceof Anthropic.AnthropicError) {
         const status = (e instanceof Anthropic.APIError && e.status) || 'network';
         this._logger.error(`AI call failed (${status}): ${e.message}`);
-        throw new PhotoPostsMakerError(`the AI service returned an error (${status})`);
+        // an answer that broke off half way has been paid for so far
+        const begun = stream?.currentMessage;
+        throw new PhotoPostsMakerError(`the AI service returned an error (${status})`, begun ? usagesFrom(begun) : []);
       }
       throw e;
     }
