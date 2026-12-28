@@ -201,7 +201,7 @@ test('a save that may not have gone through never counts as a post, and nothing 
   await page.locator('button.btnSub').filter({ hasText: /^Schedule$/ }).click({ position: { x: 40, y: 22 } });
   await expect(page.getByText('Unconfirmed').first()).toBeVisible();
   await page.getByText('Post Preview').locator('xpath=following-sibling::*').locator('svg').click();
-  await page.getByRole('button', { name: 'Yes, close it!' }).click();
+  await page.getByRole('button', { name: 'Close without saving' }).click();
   await expect(page.getByText('Create Post')).toBeHidden();
   await expect(idea.getByRole('button', { name: 'Make a post' })).toBeVisible();
   await expect(page.getByTestId('idea-made')).toHaveCount(0);
