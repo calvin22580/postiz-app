@@ -16,6 +16,8 @@ export interface PhotoPostsChannel {
   // what keeps it from being used, in plain words
   why: string | null;
   chosen: boolean;
+  // the last posts went to it, and these can't
+  missing: boolean;
 }
 
 export type PhotoBatchState = 'writing' | 'done' | 'failed' | 'undone';
@@ -144,14 +146,16 @@ type Answer = { batch: PhotoBatch } | { error: string; unanswered?: boolean };
 // sent: the photos it was made from, which can be fewer than are chosen now
 type Started = { batch: PhotoBatch; sent: string[] } | { error: string };
 
+// the same photos and choices are the same batch, however often they are sent,
+// also from this page opened again. One for the pile and one for each question.
+const tried = new Map<string, { id: string; what: string; sent: string[]; unanswered?: boolean }>();
+
 // Each call answers with the batch as it now is, or with what went wrong in
 // words for the owner.
 export const usePhotoPostsActions = () => {
   const fetch = useFetch();
   const orgId = useOrg();
   const { mutate } = useSWRConfig();
-  // the same photos and choices are the same batch, however often they are sent
-  const last = useRef<{ id: string; what: string; sent: string[]; unanswered?: boolean } | null>(null);
   const send = useCallback(
     async (path: string, body?: object): Promise<Answer> => {
       const init: RequestInit = { method: 'POST', ...(body ? { body: JSON.stringify(body) } : {}) };
@@ -174,19 +178,27 @@ export const usePhotoPostsActions = () => {
   );
   const start = useCallback(
     async (body: Omit<PhotoPostsBody, 'id'>): Promise<Started> => {
-      const before = last.current;
+      const about = body.replaces ? `${body.replaces.batch} ${body.replaces.post}` : '';
+      const before = tried.get(about);
       if (before?.unanswered) {
         // it may have arrived, and been changed here since: never send it twice
         const res = await fetch(`/ours/photo-posts/${before.id}`).catch((): null => null);
         const batch: PhotoBatch | null = res?.ok ? await res.json().catch((): null => null) : null;
-        if (batch) return { batch, sent: before.sent };
+        if (batch) {
+          tried.delete(about);
+          return { batch, sent: before.sent };
+        }
         if (res?.status !== 404) return { error: NO_ANSWER };
       }
       const what = JSON.stringify(body);
-      last.current = { id: before?.what === what ? before.id : crypto.randomUUID(), what, sent: body.media.map((m) => m.id) };
-      const answer = await send('/', { id: last.current.id, ...body });
-      if ('batch' in answer) return { ...answer, sent: last.current.sent };
-      last.current.unanswered = answer.unanswered;
+      const now: NonNullable<typeof before> = { id: before?.what === what ? before.id : crypto.randomUUID(), what, sent: body.media.map((m) => m.id) };
+      tried.set(about, now);
+      const answer = await send('/', { id: now.id, ...body });
+      if ('batch' in answer) {
+        tried.delete(about);
+        return { ...answer, sent: now.sent };
+      }
+      now.unanswered = answer.unanswered;
       return answer;
     },
     [fetch, send]
@@ -213,6 +225,45 @@ export const takePhotos = () => {
   const files = handedOver;
   handedOver = [];
   return files;
+};
+
+// What a batch was made from, kept while it is written: its pictures are shown
+// meanwhile, and everything comes back if it fails.
+export interface Sent {
+  id: string;
+  photos: PickedPhoto[];
+  note: string;
+  about: string;
+  choices: { channels: string[]; everyDays: number; askPeople: boolean; askAll: boolean };
+  // why there is no batch. Empty when the photos themselves say so
+  error?: string;
+}
+
+// Photos on their way. They carry on when the owner opens another page of the
+// app, and what went wrong waits here for them. shown: a page is saying so.
+interface OnTheirWay {
+  orgId: string;
+  outcome: Promise<Sent>;
+  shown: boolean;
+}
+let onTheirWay: OnTheirWay | null = null;
+export const photosOnTheirWay = (orgId: string) => (onTheirWay?.orgId === orgId ? onTheirWay : null);
+export const photosArrived = () => {
+  onTheirWay = null;
+};
+export const sendPhotos = (orgId: string, outcome: Promise<Sent>, tell: (sent: Sent) => void) => {
+  const now: OnTheirWay = { orgId, outcome, shown: true };
+  onTheirWay = now;
+  // closing the tab now would lose them
+  const ask = (e: BeforeUnloadEvent) => e.preventDefault();
+  window.addEventListener('beforeunload', ask);
+  void outcome.then((sent) => {
+    window.removeEventListener('beforeunload', ask);
+    if (now.shown) return;
+    if (sent.id) photosArrived();
+    tell(sent);
+  });
+  return now;
 };
 
 // as large as any channel shows a photo
@@ -308,13 +359,19 @@ export const usePickedPhotos = (most: number) => {
     for (let key = waiting.current.shift(); key; key = waiting.current.shift()) await upload(key);
     working.current--;
   }, [upload]);
+  const sending = useRef<Promise<unknown>>(Promise.resolve());
   const queue = useCallback(
     (keys: string[]) => {
       waiting.current.push(...keys);
-      for (let i = 0; i < AT_ONCE; i++) void work();
+      sending.current = Promise.all([sending.current, ...Array.from({ length: AT_ONCE }, () => work())]);
     },
     [work]
   );
+  // The photos, once none is still being sent.
+  const whenSent = useCallback(async () => {
+    while (list.current.some((p) => p.state === 'sending')) await sending.current;
+    return list.current;
+  }, []);
 
   // Answers how many didn't fit.
   const add = useCallback(
@@ -334,9 +391,19 @@ export const usePickedPhotos = (most: number) => {
     [most, queue, show]
   );
   const remove = useCallback((keys: string[]) => show(list.current.filter((p) => !keys.includes(p.key))), [show]);
-  // Those taken out before, first again.
+  // Those taken out before, first again. Their previews went with the page
+  // they were chosen on. Answers how many didn't fit.
   const putBack = useCallback(
-    (before: PickedPhoto[]) => show([...before, ...list.current.filter((p) => !before.some((b) => b.key === p.key))].slice(0, most)),
+    (before: PickedPhoto[]) => {
+      const back = before.map((p) => {
+        const preview = p.copy && URL.createObjectURL(p.copy);
+        if (preview) previews.current.push(preview);
+        return { ...p, preview };
+      });
+      const all = [...back, ...list.current.filter((p) => !before.some((b) => b.key === p.key))];
+      show(all.slice(0, most));
+      return Math.max(0, all.length - most);
+    },
     [most, show]
   );
   const again = useCallback(() => {
@@ -344,5 +411,5 @@ export const usePickedPhotos = (most: number) => {
     show(list.current.map((p) => (p.state === 'lost' ? { ...p, state: 'sending' as const } : p)));
     queue(lost);
   }, [queue, show]);
-  return { photos, add, remove, putBack, again };
+  return { photos, add, remove, putBack, again, whenSent };
 };
