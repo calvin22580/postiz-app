@@ -221,13 +221,14 @@ describe('the rules no model decides', () => {
       'no', 'No, sorry', 'not this one', 'skip it', 'bin', 'Delete it', 'wrong photo', 'sorry wrong one', 'ignore', 'private', 'nothing',
       'not for posting', 'please don’t post', 'Do not post', 'that’s not mine', 'no idea, leave it', 'take this one out', 'never mind',
       'ask Dave', 'wait until Friday', 'I don’t want this posted', 'dont include this', 'not happy to show it', 'customer said no', 'sent by mistake',
-      'keep it off facebook', 'scrap it', 'take it down', 'hold off', 'wrong job', 'sent by accident', 'just for my records', 'save it for later', 'n/a', '👎',
+      'keep it off facebook', 'scrap it', 'skip this pls', 'hold off on this one', 'wait till friday', 'hang on', 'another time', 'scrap that', 'binned that one',
+      'rubbish photo, sorry', 'someone elses work', 'take it down', 'hold off', 'wrong job', 'sent by accident', 'just for my records', 'save it for later', 'n/a', '👎',
       'that’s my house number, keep private', 'We are not allowed to show this', 'can this be posted?', 'a customer’s house, she asked us not to post it',
     ]) expect(answered(note), note).toBe(UNSURE_REASON);
     for (const note of [
       'No-dig driveway in Lewes', 'Knocked down a wall, no mess', 'Removed the old boiler and fitted a new one', 'Covered decking in Hove', 'Skip hire for a garden clearance',
       'removing an old fireplace', 'Private garden in Hove, new patio', 'Delivery of slates', 'Wrong tiles removed and new ones laid',
-      'Bin store built for a school', 'New fence, no gaps', 'We cover all of Sussex', 'Scrap metal cleared from a yard', 'Took down a wall', 'Leaking tap fixed', 'Private road resurfaced',
+      'Bin store built for a school', 'New fence, no gaps', 'We cover all of Sussex', 'Scrap metal cleared from a yard', 'Hanging baskets for a pub', 'Holding tank replaced', 'Another bathroom in Hove', 'Took down a wall', 'Leaking tap fixed', 'Private road resurfaced',
     ]) expect(answered(note), note).toBeNull();
   });
 
@@ -1454,6 +1455,18 @@ describe('from photos to scheduled posts', () => {
     const [fb, ig] = (await t.service.schedule('org-a', batch.id, batch.posts[0].key)).posts[0].channels;
     expect(ig).toMatchObject({ state: 'scheduled', problem: null });
     expect(ig.date!.slice(0, 10)).toBe(fb.date!.slice(0, 10));
+  });
+
+  it('never puts it on a day that channel has a post of the owner’s own', async () => {
+    const t = await world();
+    t.w.channels[1].refreshNeeded = true;
+    const batch = await t.make({ media: [{ id: 'm1' }], channels: ['fb', 'ig'] });
+    t.w.channels[1].refreshNeeded = false;
+    const [own] = [...t.calendar.values()];
+    t.calendar.set('own', { ...own, id: 'own', group: 'own', channel: 'ig' });
+    const [fb, ig] = (await t.service.schedule('org-a', batch.id, batch.posts[0].key)).posts[0].channels;
+    expect(ig.state).toBe('scheduled');
+    expect(ig.date! > fb.date! && ig.date!.slice(0, 10) !== fb.date!.slice(0, 10)).toBe(true);
   });
 
   it('keeps a channel of an answered question when it stopped working meanwhile', async () => {

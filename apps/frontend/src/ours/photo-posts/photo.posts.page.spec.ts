@@ -693,6 +693,18 @@ describe('the batch', () => {
     expect(await screen.findByText('1 post is scheduled')).toBeTruthy();
   });
 
+  it('says for which channel a post has gone, or was taken off the calendar', async () => {
+    const [fb] = post('p1').channels;
+    const ig = { ...fb, id: 'ig', identifier: 'instagram', date: '2026-12-28T18:30:00.000Z', text: 'Words for ig' };
+    server.batches['b-1'] = batch({ posts: [post('p1', { channels: [{ ...fb, state: 'sent' }, ig] }), post('p2', { channels: [{ ...fb, state: 'removed' }, ig] }), post('p3', { channels: [{ ...fb, state: 'removed' }, { ...ig, state: 'removed' }] })] });
+    show();
+    const [one, two, three] = await screen.findAllByTestId('photo-posts-post');
+    expect(one.textContent).toContain('Mon 28 Dec, 12:30 on Facebook, 18:30 on Instagram. Gone out on Facebook');
+    expect(two.textContent).toContain('18:30 on Instagram. Taken off your calendar for Facebook');
+    expect(two.textContent).toContain('Words for ig');
+    expect(three.textContent).toMatch(/18:30 on Instagram\. Taken off your calendar(?! for)/);
+  });
+
   it('says what went wrong when nothing could be written', async () => {
     server.batches['b-1'] = batch({ state: 'failed', reason: 'We couldn’t write your posts, so nothing was scheduled. Please try again.', posts: [] });
     show();

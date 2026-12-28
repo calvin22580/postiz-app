@@ -245,6 +245,19 @@ test('posts never go to a Page the owner left out, and it is named', async ({ pa
   expect(await owner.queued()).toHaveLength(1);
 });
 
+test('on a small phone “Yes, undo all” is never under the Help button', async ({ page }) => {
+  const owner = await ownerWithChannels(page);
+  await page.setViewportSize({ width: 390, height: 664 });
+  await create(page, PHOTOS);
+  await expect(page.getByRole('heading', { name: '3 posts are scheduled' })).toBeVisible();
+  await page.getByTestId('photo-posts-undo').click();
+  const [yes, help] = await Promise.all(['[data-testid=photo-posts-undo-yes]', '#ours-support-button'].map((it) => page.locator(it).boundingBox()));
+  expect(yes!.y + yes!.height).toBeLessThan(help!.y);
+  await page.mouse.click(yes!.x + yes!.width / 2, yes!.y + yes!.height / 2);
+  await expect(page.getByTestId('photo-posts-undone')).toBeVisible();
+  expect(await owner.queued()).toHaveLength(0);
+});
+
 test('a Page that needs connecting again is said, and gets the posts afterwards', async ({ page }) => {
   const owner = await ownerWithChannels(page, 'Bloom Hove');
   await create(page, [PHOTOS[0]]);

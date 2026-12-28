@@ -96,7 +96,7 @@ const UNDO_AGAIN_MS = 15 * MINUTE;
 const OUR_SAVE_MS = 10 * 1000;
 const RECENT = 6;
 // how many piles back one that still waits for the owner, or to go out, is shown
-const OPEN_BACK = 20;
+const OPEN_BACK = 50;
 // the photos cleanUpload can prepare for a post
 const PICTURE = /\.(?:jpe?g|png|webp)$/i;
 // how many batches back the same photo is looked for
@@ -859,6 +859,17 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return true;
   }
 
+  // A post already on one channel goes out on the others the same day, when
+  // that is still to come and they have it free.
+  private async sameDay({ organizationId, timezone }: StoredBatch, post: BatchPost) {
+    const there = (await this._repository.calendarPosts(organizationId, idsOf([post]))).filter((p) => !p.deletedAt);
+    if (!there.length) return;
+    const taken = (await this._repository.queued(organizationId, this.toGo(post).map((c) => c.id), new Date())).filter((p) => !p.intervalInDays);
+    const daysOf = (posts: { publishDate: Date }[]) => posts.map((p) => dayIn(p.publishDate, timezone));
+    const not = [dayIn(new Date(), timezone), ...daysOf(taken)];
+    return daysOf(there).filter((day) => day > not[0] && !not.includes(day)).sort()[0];
+  }
+
   // Puts posts in the calendar, a day each, on the next days their channels
   // have free. Marks each channel as it goes and never throws for one the
   // calendar refuses.
@@ -867,14 +878,14 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const waiting = posts.filter((p) => this.toGo(p).length);
     if (!waiting.length) return batch.media;
     const channels = await this.channels(orgId);
-    // one already on a channel goes out on the others the same day
-    const there = new Map((await this._repository.calendarPosts(orgId, idsOf(waiting))).filter((p) => !p.deletedAt).map((p) => [p.id, p]));
-    const today = dayIn(new Date(), batch.timezone);
-    const dayOf = (post: BatchPost) =>
-      post.channels.flatMap((c) => (there.has(c.postId!) ? dayIn(there.get(c.postId!)!.publishDate, batch.timezone) : [])).filter((day) => day > today).sort()[0];
-    const days = await this.days(batch, waiting.filter((p) => !dayOf(p)).length);
+    const sameDays = new Map<string, string>();
     for (const post of waiting) {
-      const day = dayOf(post) || days.shift()!;
+      const day = await this.sameDay(batch, post);
+      if (day) sameDays.set(post.key, day);
+    }
+    const days = await this.days(batch, waiting.length - sameDays.size);
+    for (const post of waiting) {
+      const day = sameDays.get(post.key) || days.shift()!;
       for (const channel of this.toGo(post)) {
         delete channel.problem;
         const info = channels.find((c) => c.id === channel.id);

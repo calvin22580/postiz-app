@@ -180,8 +180,9 @@ const LEAVE_IT = new RegExp(
   [
     /\b(?:no+|nope|nah|not|never|none|nothing|nevermind|cannot|until|unless|mistake|refus\w*|exclude)\b(?!-)|n[’']t\b|\b(?:do|does|did|ca|wo|is|are|was|has|have|should|would)nt\b|\?/,
     /^(?:please |sorry |just |oh |ok |yes |lets? |actually )*(?:private|personal|bin|scrap|skip|delete|remove|ignore|leave|forget|cancel|stop|wait|later|wrong|pass|dunno|idk|unsure|maybe)(?: (?:it|this|that|these|them|the|one|ones|photo|picture|post|out|off|please|thanks|thank|you|sorry|for|now))*$/,
+    /^(?:(?:please|sorry|just|oh|no|ok|yes|actually) )*(?:skip|scrap|bin|binned|hold|hang|wait|delete|ignore|forget) (?:it|this|that|these|them|on|off|till|for (?:me|now|that|this|it))\b|^(?:another|some other) (?:time|day|one)\b/,
     /\b(?:leave|take|keep|skip|bin|scrap|delete|remove|ignore|forget) (?:it|this|that)(?: (?:one|photo|picture))?(?: (?:out|off|down|private|back)\b.*)?$/,
-    /\bwrong (?:one|photo|picture|job)\b|\bby accident\b|\bhold off\b|\bkeep private\b|\bfor (?:later|my records)\b|^pocket (?:photo|picture)$|^n\/a$|👎|[’']d rather\b|[’']s private\b|\b(?:blur|pixelate|crop|hide|cover) (?:it|out|him|her|them|his|the (?:face|plate|number))\b/,
+    /\bwrong (?:one|photo|picture|job)\b|^(?:rubbish|bad|old|terrible|awful|test) (?:one|photo|picture|pic)\b|\bsome(?:one|body) else[’']?s\b|\bby accident\b|\bhold off\b|\bkeep private\b|\bfor (?:later|my records)\b|^pocket (?:photo|picture)$|^n\/a$|👎|[’']d rather\b|[’']s private\b|\b(?:blur|pixelate|crop|hide|cover) (?:it|out|him|her|them|his|the (?:face|plate|number))\b/,
     /^ask [a-z’' ]+$|\b(?:ask|check with) (?:me|him|her|them|the|his|my|our)\b/,
   ].map((r) => r.source).join('|'),
   'i'
