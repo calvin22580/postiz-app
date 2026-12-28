@@ -709,6 +709,41 @@ describe('reading a whole site', () => {
     expect((await start({ ...about, '/': to('/welcome'), '/welcome': front })).pages).toHaveLength(2);
   });
 
+  it('reads one page when it is named after the "?" or the "#"', async () => {
+    const about = { '/about': text('about'), '/sitemap.xml': '<urlset><url><loc>https://a.example/biz/mill-lane-bakery</loc></url></urlset>', '/biz/mill-lane-bakery': text('bakery') };
+    const joe = `${text('joe')}<a href="/about">About</a><a href="/biz.php?id=5">Another</a>`;
+    for (const address of ['/?shop=joes-cafe', '/index.php?biz=joes-cafe', '/biz.php?id=4', '/#/joes-cafe', '/#!/joes-cafe']) {
+      const { pages } = await start({ ...about, [address.split('#')[0]]: joe }, `https://a.example${address}`);
+      expect([address, pages.map((p) => p.text.includes('joe1'))]).toEqual([address, [true]]);
+    }
+    // unless that says something else
+    for (const address of ['/?utm_source=insta&fbclid=1', '/?gad_source=1&gbraid=x', '/?msclkid=x', '/?lang=en', '/#contact', '/#/']) {
+      expect([address, (await start({ ...about, [address.split('#')[0]]: joe }, `https://a.example${address}`)).pages.length]).toEqual([address, 3]);
+    }
+    await expect(start({ ...about, '/?shop=gone': to('/en/'), '/en/': joe }, 'https://a.example/?shop=gone')).rejects.toThrow(/front page of a\.example/);
+  });
+
+  it('reads long lists of rules and addresses quickly', async () => {
+    const from = Date.now();
+    const long = 'a'.repeat(1900);
+    const rules = parseRobots(`User-agent: *\n${`Disallow: /*${long}b\n`.repeat(250)}Allow:${' '.repeat(100_000)}x\rx`, 'KanosenaBot');
+    expect(rules.isAllowed(`/${long}`)).toBe(true);
+    expect(rules.isAllowed(`/x${long}b`)).toBe(false);
+    const links = Array.from({ length: 12_000 }, (_, i) => `<a href="/${'/'.repeat(i < 200 ? 1900 : 0)}p${i}">x</a>`).join('');
+    const versions = Array.from({ length: 5000 }, (_, i) => `<link rel="alternate" hreflang="fr" href="/v${i}/">`).join('');
+    const page = cleanHtml(`${versions}<p>hi</p><a href="/${'a'.repeat(2000)}">x</a>${links}`, 'https://a.example/');
+    expect([page.links.length, page.versions.length]).toEqual([5000, 200]);
+    expect(page.links.every((l) => l.length <= 2000)).toBe(true);
+    const addresses = new SiteAddresses(new URL('https://a.example/'), page.versions);
+    page.links.forEach((l) => addresses.add(l));
+    for (let i = 0; i < 60; i++) addresses.next('page');
+    const many = parseRobots(`User-agent: *\n${Array.from({ length: 40_000 }, (_, i) => `allow:*a${i}`).join('\n')}`, 'KanosenaBot');
+    for (let i = 0; i < 10; i++) many.isAllowed(`/${long}`);
+    expect(Date.now() - from).toBeLessThan(5000);
+    // an address nobody would type isn't followed
+    await expect(start({ '/': to(`/${long}${long}`) })).rejects.toThrow(/could not open/);
+  });
+
   it("doesn't count a site without words as read", async () => {
     const empty = '<html><head><title>Our café</title></head><body><div id="root"></div></body></html>';
     await expect(start({ '/': empty })).rejects.toThrow(/hardly any words/);

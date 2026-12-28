@@ -86,11 +86,18 @@ const outline =
   'h-[36px] px-[14px] rounded-[8px] border border-newBorder text-[14px] whitespace-nowrap hover:border-btnPrimary';
 
 // The address of one page, rather than of a website or of its part for one
-// country (/en-gb/)
+// country (/en-gb/). The reader goes by the same (crawler/site.pages.ts).
+const NOT_THE_PAGE = /^(utm_\w+|\w*clk?id|\w*braid|srsltid|_\w+|(mc|mtm|pk|gad|hsa|fb|li|y|trk|ref)_\w+|mkt_tok|dm_i|rwg_token|igshid|igsh|mibextid|sfnsn|epik|si|trk|ref|referrer|source|campaign|hl|lang|language|locale|country|currency)$/;
 const isOnePage = (url: string) => {
-  const [, ...path] = url.trim().toLowerCase().replace(/^https?:\/\//, '').split(/[?#]/)[0].split('/').filter(Boolean);
+  const [address, ...after] = url.trim().toLowerCase().replace(/^https?:\/\//, '').split('#');
+  const [place, ...query] = address.split('?');
+  const [, ...path] = place.split('/').filter(Boolean);
   const page = path.join('/').replace(/^(?:[a-z]{2}(?:[-_][a-z]{2})?(?:\/|$))+/, '');
-  return !!page && !/^(?:index|home|homepage|default)(?:\.\w+)?$/.test(page);
+  return (
+    (!!page && !/^(?:index|home|homepage|default)(?:\.\w+)?$/.test(page)) ||
+    [...new URLSearchParams(query.join('?')).keys()].some((k) => !NOT_THE_PAGE.test(k)) ||
+    /^!?\/+[^/]/.test(after.join('#'))
+  );
 };
 
 // ---- reading the website ----

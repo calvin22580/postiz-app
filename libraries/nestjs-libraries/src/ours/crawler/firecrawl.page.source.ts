@@ -6,6 +6,7 @@
 // ours, so we ask for the page as it is (rawHtml), not Firecrawl's own
 // reading of it. Nothing is kept in Firecrawl's shared cache, and its
 // proxies for getting past a site's defences are not used.
+import { MAX_ADDRESS_CHARS } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
 import { CrawlError, MAX_BYTES, PageSource } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 
 const API = 'https://api.firecrawl.dev/v2/scrape';
@@ -54,7 +55,9 @@ export class FirecrawlPageSource implements PageSource {
     if (data && ![401, 403, 429].includes(status || 0)) this._pages++;
     if (status && status >= 400) throw new CrawlError(`HTTP ${status}`);
     if (!data?.rawHtml) throw new CrawlError('not a web page');
-    return { finalUrl: data.metadata?.url || data.metadata?.sourceURL || url.toString(), html: data.rawHtml.slice(0, MAX_BYTES) };
+    const finalUrl = data.metadata?.url || data.metadata?.sourceURL || url.toString();
+    if (finalUrl.length > MAX_ADDRESS_CHARS) throw new CrawlError('redirected to an address that is too long');
+    return { finalUrl, html: data.rawHtml.slice(0, MAX_BYTES) };
   }
 
   private async request(url: URL) {

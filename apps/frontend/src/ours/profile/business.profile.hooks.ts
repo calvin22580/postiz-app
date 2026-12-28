@@ -32,6 +32,8 @@ export type SavedProfile = {
   profile: BusinessProfile;
   context: string;
   organizationId: string;
+  // what we learned that posts no longer use, because of what they just typed
+  insteadOf?: string[];
 };
 
 export const isBuilding = (p?: BusinessProfile | null) =>

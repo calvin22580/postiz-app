@@ -3,7 +3,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { parse } from 'tldts';
 import { ssrfSafeDispatcher } from '@gitroom/nestjs-libraries/dtos/webhooks/ssrf.safe.dispatcher';
-import { CleanOptions, SOCIAL_HOSTS, writtenDay } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
+import { CleanOptions, MAX_ADDRESS_CHARS, SOCIAL_HOSTS, writtenDay } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
 import { PageCleaner } from '@gitroom/nestjs-libraries/ours/crawler/page.cleaner';
 import { parseRobots, Robots } from '@gitroom/nestjs-libraries/ours/crawler/robots';
 import {
@@ -17,7 +17,7 @@ import {
   MAX_SITE_PAGES,
   MAX_SITE_POSTS,
   neverPost,
-  isFrontPage,
+  isWholeSite,
   onlyUnder,
   ownPart,
   pageAddress,
@@ -190,6 +190,14 @@ const fileInPage = (html: string) => {
   return from >= 0 && start && end >= start ? html.slice(start, end) : html;
 };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+// A page or a sitemap can list thousands of addresses: the rest of the app gets
+// its turn in between.
+const inParts = async <T>(all: T[], size: number, each: (one: T) => void) => {
+  for (let i = 0; i < all.length; i += size) {
+    all.slice(i, i + size).forEach(each);
+    if (i + size < all.length) await sleep(0);
+  }
+};
 const pageOnly = ({ title, text, truncated, removedInstructions }: Omit<CrawledPage, 'url'>) => ({
   title,
   text,
@@ -256,14 +264,12 @@ export class WebsiteCrawler {
       },
     ];
 
-    const targets = pickPages(homeUrl, homeClean.links, maxExtra * 2).filter(
-      (u) => {
-        const parsed = new URL(u);
-        if (robots.isAllowed(parsed.pathname + parsed.search)) return true;
-        skipped.push({ url: u, reason: 'robots.txt' });
-        return false;
-      }
-    );
+    const targets: string[] = [];
+    await inParts(pickPages(homeUrl, homeClean.links, maxExtra * 2), 1, (u) => {
+      const parsed = new URL(u);
+      if (robots.isAllowed(parsed.pathname + parsed.search)) targets.push(u);
+      else skipped.push({ url: u, reason: 'robots.txt' });
+    });
     const total = 1 + Math.min(maxExtra, targets.length);
     await progress({ stage: 'reading', done: 1, total });
 
@@ -303,7 +309,6 @@ export class WebsiteCrawler {
   // pause between them. Reviews, comments and author details are left out, and
   // so are pages that only copy another one.
   async crawlSite(start: URL, options: SiteOptions = {}): Promise<{ pages: SitePage[]; skipped: CrawlResult['skipped'] }> {
-    const maxPages = options.maxPages ?? MAX_SITE_PAGES;
     const until = Date.now() + SITE_TIME_MS;
     if (SOCIAL_HOSTS.test(start.hostname)) {
       throw new CrawlError('That’s a page on a social network. Give us the address of your own website, or tell us about your business yourself.');
@@ -373,17 +378,23 @@ export class WebsiteCrawler {
     }
     if (!robots.isAllowed(homeUrl.pathname + homeUrl.search)) throw new CrawlError(NOT_ALLOWED);
     // they spoke for one page, and may not have the rest
-    if (isFrontPage(homeUrl.pathname) && !isFrontPage(start.pathname)) {
+    const wholeSite = isWholeSite(start);
+    // a redirect doesn't say what comes after the "#", and a browser keeps it
+    if (!homeUrl.hash) homeUrl.hash = start.hash;
+    if (isWholeSite(homeUrl) && !wholeSite) {
       throw new CrawlError(`That address takes visitors to the front page of ${siteKey(homeUrl.hostname)}. If that whole website is yours, give us that address instead.`);
     }
     let pause = Math.min(MAX_PAUSE_MS, Math.max(options.pauseMs ?? PAUSE_MS, robots.crawlDelay * 1000));
 
     // a front page can also be kept elsewhere: / takes visitors to /welcome
-    const under = isFrontPage(start.pathname) ? '' : onlyUnder(homeUrl);
-    const addresses = new SiteAddresses(homeUrl, first.versions, ownPart(homeUrl, first.links), under);
-    first.links.forEach((l) => addresses.add(l, { onHome: true }));
-    await this.sitemaps(homeUrl, robots, addresses, fetchImpl, allowPrivate, until);
-    if (first.country && robots.isAllowed(SHOP_PRODUCTS)) {
+    const under = wholeSite ? '' : onlyUnder(homeUrl);
+    const maxPages = under === null ? 1 : options.maxPages ?? MAX_SITE_PAGES;
+    const addresses = new SiteAddresses(homeUrl, first.versions, ownPart(homeUrl, first.links), under || '');
+    if (maxPages > 1) {
+      await inParts(first.links, 50, (l) => addresses.add(l, { onHome: true }));
+      await this.sitemaps(homeUrl, robots, addresses, fetchImpl, allowPrivate, until);
+    }
+    if (maxPages > 1 && first.country && robots.isAllowed(SHOP_PRODUCTS)) {
       const list = new URL(SHOP_PRODUCTS, homeUrl);
       products = await this.request(country ? forOurCountry(list) : list, fetchImpl, allowPrivate, 'application/json')
         .then(async (res) => (res.ok ? productPages(await this.readBody(res), first.currency) : products))
@@ -442,7 +453,7 @@ export class WebsiteCrawler {
         }
         if (!mayRead(page.finalUrl)) throw new CrawlError(ROBOTS);
         if (isBlogFront(page.finalUrl.pathname)) {
-          page.links.forEach((l) => addresses.add(l, { posts: 'linked' }));
+          await inParts(page.links, 50, (l) => addresses.add(l, { posts: 'linked' }));
           // older posts are on the list's next pages
           let links = page.links;
           for (let n = 2; n <= MAX_LIST_PAGES && Date.now() < until; n++) {
@@ -450,10 +461,10 @@ export class WebsiteCrawler {
             if (!more || !robots.isAllowed(more.pathname + more.search)) break;
             await sleep(pause);
             links = await open(more).then((p) => p.links, () => []);
-            links.forEach((l) => addresses.add(l, { posts: 'linked' }));
+            await inParts(links, 50, (l) => addresses.add(l, { posts: 'linked' }));
           }
         } else {
-          page.links.forEach((l) => addresses.add(l));
+          await inParts(page.links, 50, (l) => addresses.add(l));
         }
         const key = siteAddress(page.finalUrl, homeUrl);
         if (addresses.notOurs(page.finalUrl.pathname) || pages.some((p) => p.url === key)) continue;
@@ -530,7 +541,7 @@ export class WebsiteCrawler {
     };
     const add = (from: string, entries: { url: string; changedOn?: string }[]) => {
       const posts = isPostSitemap(from) ? ('listed' as const) : undefined;
-      entries.forEach((e) => addresses.add(e.url, { changedOn: e.changedOn, posts }));
+      return inParts(entries, 50, (e) => addresses.add(e.url, { changedOn: e.changedOn, posts }));
     };
     const named = robots.sitemaps.filter(onSite);
     let opened = 0;
@@ -542,10 +553,10 @@ export class WebsiteCrawler {
       if (found.index) {
         for (const part of usefulSitemaps(found.entries.map((e) => e.url).filter(onSite), MAX_SITEMAPS - opened)) {
           opened++;
-          add(part, (await read(part))?.entries || []);
+          await add(part, (await read(part))?.entries || []);
         }
       } else {
-        add(link, found.entries);
+        await add(link, found.entries);
       }
       // the usual places hold the same list; robots.txt may name several
       if (!named.length) return;
@@ -639,6 +650,7 @@ export class WebsiteCrawler {
           if (!['http:', 'https:'].includes(current.protocol)) {
             throw new CrawlError('redirected away from the web');
           }
+          if (current.toString().length > MAX_ADDRESS_CHARS) throw new CrawlError('redirected to an address that is too long');
           if (mayRead && !mayRead(current)) throw new CrawlError(ROBOTS);
           continue;
         }
