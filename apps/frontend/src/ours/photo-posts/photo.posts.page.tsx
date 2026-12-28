@@ -36,6 +36,9 @@ import {
 } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
 import { platformForProvider } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 
+// what the owner has typed and chosen beside the photos
+type Said = Pick<Sent, 'note' | 'about' | 'choices'>;
+
 const EVERY: Record<number, string> = { 1: 'A post a day', 2: 'A post every other day', 7: 'A post a week' };
 const textLink = clsx('rounded-[4px] underline underline-offset-4 disabled:opacity-60', focusRing);
 const panel = 'rounded-[20px] border border-newBorder bg-newBgColorInner';
@@ -232,12 +235,13 @@ const Picked: FC<{
   data: PhotoPostsReady;
   picked: ReturnType<typeof usePickedPhotos>;
   tooMany: number;
-  before: Sent | null;
+  before: Said | null;
   pressed: boolean;
   problem: string | null;
   onAdd: (files: File[]) => void;
-  onSend: (said: Pick<Sent, 'note' | 'about' | 'choices'>) => void;
-}> = ({ data, picked, tooMany, before, pressed, problem, onAdd, onSend }) => {
+  onSaid: (said: Said) => void;
+  onSend: (said: Said) => void;
+}> = ({ data, picked, tooMany, before, pressed, problem, onAdd, onSaid, onSend }) => {
   const { photos } = picked;
   const [note, setNote] = useState(before?.note || '');
   const [about, setAbout] = useState(before?.about || '');
@@ -252,6 +256,11 @@ const Picked: FC<{
   const of = (state: PickedPhoto['state']) => photos.filter((p) => p.state === state).length;
   const [left, lost, unreadable, ready] = [of('sending'), of('lost'), of('unreadable'), of('ready')];
 
+  const said = { note, about, choices: { channels, everyDays, askPeople, askAll } };
+  useEffect(() => {
+    onSaid(said);
+  });
+
   const press = () => {
     setWrong(null);
     if (data.about && about.trim().length < 3) {
@@ -264,7 +273,7 @@ const Picked: FC<{
       return;
     }
     if (lost) picked.again();
-    onSend({ note, about, choices: { channels, everyDays, askPeople, askAll } });
+    onSend(said);
   };
 
   return (
@@ -895,6 +904,11 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
   const toaster = useToaster();
   const [tooMany, setTooMany] = useState(0);
   const [sent, setSent] = useState<Sent | null>(null);
+  // kept with the photos when the owner opens earlier posts and comes back
+  const typed = useRef<Said | null>(null);
+  useEffect(() => {
+    if (!photos.length) typed.current = null;
+  }, [photos.length]);
   const [sending, setSending] = useState(() => photosOnTheirWay(data.organizationId));
   // sent before the owner went to another page, and came back
   const [away, setAway] = useState(!!sending);
@@ -906,10 +920,11 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
   }, [add]);
   const open = (id: string | null) => router.push(id ? `/photo-posts?batch=${id}` : '/photo-posts');
   const started = useRef((now: Sent) => {
+    typed.current = null;
     setSent(now);
     router.replace(`/photo-posts?batch=${now.id}`);
   });
-  const send = (said: Pick<Sent, 'note' | 'about' | 'choices'>) => {
+  const send = (said: Said) => {
     const outcome = async (): Promise<Sent> => {
       const all = await whenSent();
       const media = all.flatMap((p) => (p.media ? [p.media] : []));
@@ -987,6 +1002,7 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
           onAgain={() => {
             setTooMany(putBack(sent!.photos));
             // no longer a batch, only what was typed
+            typed.current = null;
             setSent({ ...sent!, id: '' });
             open(null);
           }}
@@ -1026,7 +1042,19 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
     <>
       {data.demo && <SandboxNotice text="Example posts only: no AI is connected, and nothing is published." />}
       {photos.length ? (
-        <Picked data={data} picked={picked} tooMany={tooMany} before={sent?.id === '' ? sent : null} pressed={!!sending} problem={problem} onAdd={(files) => setTooMany(add(files))} onSend={send} />
+        <Picked
+          data={data}
+          picked={picked}
+          tooMany={tooMany}
+          before={typed.current || (sent?.id === '' ? sent : null)}
+          pressed={!!sending}
+          problem={problem}
+          onAdd={(files) => setTooMany(add(files))}
+          onSaid={(said) => {
+            typed.current = said;
+          }}
+          onSend={send}
+        />
       ) : (
         <>
           <StartCard onChosen={(files) => setTooMany(add(files))} />
