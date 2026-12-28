@@ -752,9 +752,11 @@ describe('AutumnSubscription changes', () => {
     expect(await subscription.overview(org, true)).toMatchObject({ current: true, agreement: null });
   });
 
+  // a later month's: the first payment, or one for a year, is in unpaid.spec.ts
   it('cancels and keeps a plan whose last payment failed', async () => {
     const { subscription } = service();
-    const unpaid = (extra = {}) => reply(customer([standard({ trial_ends_at: null, past_due: true, ...extra })]));
+    const unpaid = (extra = {}) => reply(customer([standard({ trial_ends_at: null, past_due: true, started_at: now - 40 * day, ...extra })],
+      { invoices: [invoice({ created_at: now - 31 * day }), invoice({ stripe_id: 'in_2', status: 'open' })] }));
     request
       .mockResolvedValueOnce(unpaid())
       .mockResolvedValueOnce(reply({ customer_id: org }))
