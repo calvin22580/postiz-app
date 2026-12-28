@@ -14,7 +14,7 @@ A sweep every half an hour looks for businesses whose **last** waiting post, lea
 - Nobody has scheduled a post in the last 24 hours, so someone who adds a post a day isn't told. A draft doesn't count until it is scheduled. Changing a waiting post counts as well (`updatedAt`): nothing we do in the background touches one before it is due.
 - Something has gone out before. While a post repeats on a channel that works, it has to be another one, in the last 30 days: someone who leaves it to their repeating posts isn't told about the odd one beside them.
 - The business can post now, by the calendar's own check, and with Autumn still will when that post goes out: not after a plan has ended, nor when a cancelled one ends first. Not while the account is closing.
-- It hasn't been told anything here in the last 6 days, nor twice about a last post in the last 28: someone who schedules one post a week would otherwise hear it every week.
+- It hasn't been told anything here in the last 6 days, nor twice about a last post in the last 20: someone who schedules one post a week would otherwise hear it every week.
 
 A repeating post that failed counts as repeating until its interval and a day have passed without another try: we stop it after five failures in a row.
 
