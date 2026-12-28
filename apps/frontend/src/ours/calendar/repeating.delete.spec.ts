@@ -138,8 +138,8 @@ describe("a calendar card's Delete Post (R11-002)", () => {
 describe("the editor's Delete Post (R11-002)", () => {
   const modal = readFileSync(join(__dirname, '../../components/new-launch/manage.modal.tsx'), 'utf8');
 
-  it('adds the warning to the one-channel question', () => {
-    expect(modal).toContain("+ repeatingDeleteWarning(t, existingData.posts?.[0]?.intervalInDays)");
+  it('asks the one-channel question as the calendar does', () => {
+    expect(modal).toContain('deletePostNote(t, { ...existingData.posts?.[0], integration: { id: existingData.integration } }, integrations)');
   });
 
   it('adds the warning to the choose-channels question when any of them repeats', () => {
