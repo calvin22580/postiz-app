@@ -296,7 +296,7 @@ describe('saying it once', () => {
     expect(await look(6 * 24 + 1)).toBe(2);
     expect(mail.sendEmailSync).toHaveBeenCalledTimes(2);
   });
-  it('tells someone who schedules one post a week twice in four weeks, not every week', async () => {
+  it('tells someone who schedules one post a week two weeks in three, not every week', async () => {
     const { service, repository, claims, bell } = setup();
     for (let week = 0; week < 8; week++) {
       vi.setSystemTime(at(week * 7 * 24));
@@ -304,7 +304,7 @@ describe('saying it once', () => {
       repository.last.mockResolvedValue({ at: at(week * 7 * 24 + 24), channels: [channel()] });
       await service.sweep();
     }
-    expect(bell.map((row) => (+row.at - +now) / HOUR / 24 / 7)).toEqual([0, 1, 5, 6]);
+    expect(bell.map((row) => (+row.at - +now) / HOUR / 24 / 7)).toEqual([0, 1, 3, 4, 6, 7]);
   });
   it('lets one of two containers say it, in the bell before the email', async () => {
     const { service, container, notifications, mail } = setup();

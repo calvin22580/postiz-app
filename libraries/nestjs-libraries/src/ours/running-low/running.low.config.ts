@@ -21,7 +21,7 @@ export const STILL_EMPTY = { after: [7 * DAY, 21 * DAY], latest: 2 * DAY };
 export const AGAIN_AFTER = 6 * DAY;
 // And at most this many about a last post in that time: someone who schedules
 // one post a week would otherwise hear it every week.
-export const LAST_POST_LIMIT = { times: 2, within: 28 * DAY };
+export const LAST_POST_LIMIT = { times: 2, within: 20 * DAY };
 // Sent from this hour until that one, on the caption clock.
 export const HOURS = { from: 8, until: 19 };
 // "12 posts have gone out in the last 30 days."

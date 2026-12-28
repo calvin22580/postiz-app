@@ -192,7 +192,7 @@ export const CalendarWeekProvider: FC<{
 
   // List view state
   const [listPage, setListPage] = useState(0);
-  const [listState, setListStateRaw] = useState<ListStateFilter>('all');
+  const [listState, setListStateRaw] = useState<ListStateFilter>(searchParams.get('list') === 'published' ? 'published' : 'all'); // OURS (2026-12-28): Plan and usage opens the posts that have gone out
   const setListState = useCallback((next: ListStateFilter) => {
     setListStateRaw(next);
     setListPage(0);

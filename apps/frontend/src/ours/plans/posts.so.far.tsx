@@ -45,7 +45,8 @@ export const PostsSoFar: FC<{ orgId: string }> = ({ orgId }) => {
         {sent === 1 ? '1 post has' : `${sent} posts have`} gone out on {channels} {channels === 1 ? 'channel' : 'channels'}.
         {scheduled > 0 && ` ${scheduled} more ${scheduled === 1 ? 'is' : 'are'} scheduled.`}
         {repeats && ' Repeating posts aren’t counted.'}{' '}
-        <Link href="/launches" className="underline">Open your calendar</Link>
+        {/* the calendar opens on today, which is often empty */}
+        <Link href="/launches?display=list&list=published" className="underline">See your posts</Link>
       </p>
     </Card>
   );
