@@ -6,7 +6,7 @@
 // fetch the real one when it is first drawn: next/with-ours.mjs points the imports
 // here, so upstream's files stay as they are. first.billing and media.windows are
 // imported by upstream's layout instead (UPSTREAM_PATCHES.md).
-import { FC } from 'react';
+import { FC, useEffect, useState } from 'react';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -23,13 +23,36 @@ export const tryAgain = async <T,>(load: () => Promise<T>, pauses = [500, 2000])
   return load();
 };
 
+// Whether the owner's connection works: any answer from our own address will do,
+// an error page too. No answer in five seconds counts as no connection.
+export const siteAnswers = async () => {
+  try {
+    await fetch('/favicon.png', { method: 'HEAD', cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 // Shown in place of a part that still didn't arrive, for example when the
 // connection is gone or a new version of the app went live meanwhile.
 export const DidNotLoad: FC<{ onClose?: () => void }> = ({ onClose }) => {
   const t = useT();
+  const [ourSide, setOurSide] = useState<boolean>();
+  useEffect(() => {
+    siteAnswers().then(setOurSide);
+  }, []);
+
+  // a moment, so that the message doesn't change while it is being read
+  if (ourSide === undefined) return null;
+
   return (
     <div role="alert" className="flex flex-col items-center gap-[12px] mx-auto my-[40px] max-w-[420px] rounded-[12px] bg-newBgColorInner p-[24px] text-center text-[14px] text-newTextColor">
-      <p>{t('ours_part_not_loaded', 'This part of the page didn’t load. Check your connection, then refresh the page.')}</p>
+      <p>
+        {ourSide
+          ? t('ours_part_not_loaded_our_side', 'This part of the page didn’t load. Something went wrong on our side. Please refresh the page in a moment.')
+          : t('ours_part_not_loaded', 'This part of the page didn’t load. Check your connection, then refresh the page.')}
+      </p>
       <button
         type="button"
         className="h-[40px] px-[16px] rounded-[8px] bg-btnPrimary text-white"

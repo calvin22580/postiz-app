@@ -159,7 +159,7 @@ needed (the editor soon after the page has opened), so the page opens first.
 - At an upstream sync, compare `continue.provider.tsx` and `language.tsx` with
   their originals: they repeat upstream's conditions for drawing anything. The
   build fails if an upstream file starts to import a name a stand-in lacks.
-- `load.later.tsx` tries a lost download twice more, then says so on screen.
+- `load.later.tsx` tries a lost download twice more, then says so on screen. The message asks our own address for an answer first, so it only sends owners to check their connection when nothing answers, and says "on our side" otherwise.
 - `opening.tsx` is the app's outline, shown while the owner's details load. When
   upstream changes the menu's or top bar's size, change it here too.
 - `small.picture.ts` draws the media library from small copies made by Cloudflare.

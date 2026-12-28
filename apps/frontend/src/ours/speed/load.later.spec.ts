@@ -2,7 +2,7 @@
 // OURS: parts of the app that are downloaded when they are needed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement as h } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 
 vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, fallback: string) => fallback,
@@ -50,12 +50,35 @@ describe('part', () => {
   });
 
   it('is a message with a way out when it never arrives', async () => {
+    vi.stubGlobal('fetch', vi.fn(lost));
     const got = part(lost as () => Promise<{ Editor: () => null }>, 'Editor');
     await vi.runAllTimersAsync();
     expect(await got).toBe(DidNotLoad);
-    render(h(DidNotLoad));
+    await act(async () => void render(h(DidNotLoad)));
     expect(screen.getByRole('alert').textContent).toContain('didn’t load');
     expect(screen.getByRole('button').textContent).toBe('Refresh the page');
+  });
+});
+
+describe('DidNotLoad', () => {
+  it('says it is our side when our site answers, even with an error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 502 })));
+    await act(async () => void render(h(DidNotLoad)));
+    expect(screen.getByRole('alert').textContent).toContain('Something went wrong on our side.');
+    expect(screen.getByRole('alert').textContent).not.toContain('connection');
+  });
+
+  it('asks to check the connection when nothing answers', async () => {
+    vi.stubGlobal('fetch', vi.fn(lost));
+    await act(async () => void render(h(DidNotLoad)));
+    expect(screen.getByRole('alert').textContent).toContain('Check your connection');
+    expect(screen.getByRole('alert').textContent).not.toContain('our side');
+  });
+
+  it('says nothing about the cause until it knows', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
+    await act(async () => void render(h(DidNotLoad)));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 
