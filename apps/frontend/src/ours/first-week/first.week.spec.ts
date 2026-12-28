@@ -11,6 +11,7 @@ import { missingFields, starterContent, starterLines, STARTERS } from './first.w
 import { FirstWeekPage } from './first.week.page';
 import { tradeStarter, withoutUnfinished } from './trade.posts';
 import trades from './trade.posts.json';
+import { PhotosFirst } from './first.week.photos';
 import { FirstWeekPrompt } from './first.week.prompt';
 import { Help, HELP_PAGES, HelpKey } from './help.pages';
 import { rememberConnect, useFirstWeekArrival } from './first.week.return';
@@ -108,6 +109,28 @@ describe('posts for a line of work', () => {
       const [text] = starterLines(starter, Object.fromEntries(starter.fields.map(({ key }) => [key, words])));
       expect(text, post[0]).not.toMatch(/[[\]…]|[!?.]\.|\?\?|undefined/);
     }
+  });
+});
+
+describe('sending photos instead of writing', () => {
+  const channel = { id: 'page', name: 'Brook Lane Bakery', identifier: 'facebook', why: null as string | null };
+  const shown = async (photos: object) => {
+    request.mockImplementation(async () => Response.json(photos));
+    render(createElement(PhotosFirst), { wrapper });
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/ours/photo-posts'));
+    await new Promise((resolve) => setTimeout(resolve));
+    return screen.queryByTestId('first-week-photos');
+  };
+  it('is offered with a channel that can take the posts', async () => {
+    const offer = await shown({ on: true, organizationId: 'org-1', channels: [{ ...channel, why: 'Connect it again.' }, channel], batches: [] });
+    expect(offer?.textContent).toBe('Send your photos and we write the posts.');
+    expect(screen.getByRole('link', { name: 'Send your photos' }).getAttribute('href')).toBe('/photo-posts');
+  });
+  it('is left out while it is off, or no channel can take them', async () => {
+    expect(await shown({ on: false })).toBeNull();
+    cleanup();
+    request.mockClear();
+    expect(await shown({ on: true, organizationId: 'org-1', channels: [{ ...channel, why: 'Connect it again.' }], batches: [] })).toBeNull();
   });
 });
 

@@ -26,6 +26,7 @@ import {
   FirstWeek, FirstWeekChannel, OfferedChannel, useFirstWeek, useFirstWeekActions, useOfferedChannels,
 } from '@gitroom/frontend/ours/first-week/first.week.hooks';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
+import { PhotosFirst } from '@gitroom/frontend/ours/first-week/first.week.photos';
 import { rememberConnect } from '@gitroom/frontend/ours/first-week/first.week.return';
 
 const primaryButton = clsx(
@@ -393,6 +394,7 @@ const WriteStep: FC<{
   const shorter = starter && missing.length ? withoutUnfinished(starter, missing) : null;
   return (
     <>
+      <PhotosFirst />
       <p className="text-[15px] leading-[1.6]">Pick a starter and fill in the gaps, or write your own.</p>
       {trades && (
         <TradePicker
