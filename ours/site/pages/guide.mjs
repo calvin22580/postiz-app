@@ -6,6 +6,7 @@ import { AWARENESS_PATH, CALENDAR_PATH, SCHEDULE_PATH, basics } from './basics.m
 import { facebookGuides } from './facebook.mjs';
 import { reviewGuides } from './reviews.mjs';
 import { awarenessGuides } from './awareness.mjs';
+import { freeTools } from './tools.mjs';
 import { SEARCHES_PATH, howtos } from './howtos.mjs';
 import { platforms } from './company.mjs';
 import { INDUSTRIES_CHECKED, industries, ofcom } from './industries.mjs';
@@ -245,7 +246,7 @@ export function hubMain(hub, { crumbs, closing, compared, accountsPath, email, e
     <section class="group" id="any-trade">
       <h2>For any business</h2>
       <ul class="tiles plain">
-        ${[...basics, ...howtos, ...facebookGuides, ...reviewGuides, ...awarenessGuides].map(page).join('\n        ')}
+        ${[...freeTools, ...basics, ...howtos, ...facebookGuides, ...reviewGuides, ...awarenessGuides].map(page).join('\n        ')}
       </ul>
     </section>${compared.length ? `
 
