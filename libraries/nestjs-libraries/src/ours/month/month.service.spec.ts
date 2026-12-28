@@ -1359,6 +1359,34 @@ describe('what the owner tells us since', () => {
     expect(told).toEqual([expect.objectContaining({ id: 'news.2026-12-14.n01', value: expect.stringContaining('Sunday 20 December 2026: We’re closed') })]);
     expect(told[0].trueFrom).toBeUndefined();
   });
+
+  it('tells the next month what last month’s approved posts said, once for each idea', async () => {
+    const { service, captions } = makeService();
+    const make = vi.fn(async (_: any) => made());
+    const posts = [
+      approved({ weekId: 'm0', text: 'Slice it, then freeze it.' }),
+      approved({ weekId: 'm0', id: 'd2', platform: 'instagram', text: 'Slice it, then freeze it. 🍞' }),
+      // reworded in the calendar, and gone out like that
+      approved({ weekId: 'm0', id: 'd3', monthIdea: 'i02', text: 'Old words' }, queued({ state: 'PUBLISHED', edited: true, text: 'New words' })),
+      // followers never saw these
+      caption({ weekId: 'm0', id: 'd4', monthIdea: 'i03', text: 'Still waiting' }),
+      caption({ weekId: 'm0', id: 'd5', monthIdea: 'i04', status: 'REJECTED', text: 'Turned down' }),
+      approved({ weekId: 'm0', id: 'd6', monthIdea: 'i05', text: 'Off the calendar' }, queued({ state: 'DRAFT' })),
+      approved({ weekId: 'm0', id: 'd7', monthIdea: 'i06', text: 'Deleted there' }, queued({ deleted: true })),
+      // the month before that one
+      approved({ weekId: 'm-1', id: 'd8', text: 'Long ago' }),
+    ];
+    showing(captions, ...posts);
+    const last = row({ id: 'm0', monthStart: '2026-12-14' });
+    const write = (...earlier: unknown[]) => service.runWriting('org-1', claimed, FACTS as never, 'warm', ['facebook'], earlier as never, { name: 'anthropic', make } as never);
+    // one that couldn't be written told nobody anything
+    await write(row({ id: 'm9', status: 'FAILED', plan: null }), last, row({ id: 'm-1', monthStart: '2026-11-16' }));
+    expect(make.mock.lastCall![0].recentPosts).toEqual(['Slice it, then freeze it. 🍞', 'New words']);
+    expect(captions.show.mock.calls).toEqual([['org-1', expect.objectContaining({ id: 'm0' })]]);
+    await write();
+    expect(make.mock.lastCall![0].recentPosts).toEqual([]);
+    expect(captions.show).toHaveBeenCalledOnce();
+  });
 });
 
 describe('what a customer has cost', () => {

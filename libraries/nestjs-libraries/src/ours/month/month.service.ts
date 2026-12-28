@@ -691,6 +691,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
           refused: await this.refused(orgId),
           edits: await this._brandMemoryService.recentEdits(orgId),
           recentTitles: earlier.flatMap((m) => planOf(m)?.ideas.map((i) => i.title) || []),
+          recentPosts: await this.toldBefore(orgId, earlier),
           colour: kit.colour,
           platforms,
           photos,
@@ -931,6 +932,16 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
 
   private posts(orgId: string, month: StoredMonth) {
     return this._captionService.show(orgId, { ...month, weekStart: month.monthStart, preferences: null });
+  }
+
+  // What last month's approved posts told followers, in one channel's words
+  // for each idea, so that the next month doesn't disagree with them.
+  private async toldBefore(orgId: string, earlier: StoredMonth[]) {
+    const last = earlier.find(planOf);
+    if (!last) return [];
+    const { captions } = await this.posts(orgId, last);
+    const told = captions.filter((post) => post.status === 'APPROVED' && (hasGone(post) || stillToCome(post)));
+    return [...new Map(told.map((post) => [post.monthIdea, wordsOf(post)])).values()];
   }
 
   // Ideas are numbered from i01 in every month, so a later month's posts are

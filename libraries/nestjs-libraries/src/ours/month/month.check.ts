@@ -80,8 +80,12 @@ const WORDS_A_SECOND = 3;
 const PICTURE_WORDS_MAX = 60;
 // the share of a month's ideas that give the reader something: 8 of 14
 const GIVING = 0.55;
-// how many of a helpful month's ideas are people, local words and jokes
+// how many of a helpful month's ideas are people and jokes, and how many are
+// about what the business does or sells
 const LIFE = 4;
+const SELLING = 5;
+// how many cards and first scenes of a month may ask a question
+const ASKING_CARDS = 3;
 const POINTS_MAX = 5;
 const POINT_LENGTH_MAX = 48;
 
@@ -718,6 +722,11 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   // a page of nothing but tips and services is a manual
   const life = ideas.filter((i) => i.kind === 'people' || i.kind === 'chat');
   if (forHelp && ideas.length >= MONTH_IDEAS && life.length < LIFE) add('month', `${life.length} ideas are about people or only for talking; at least ${LIFE} keep a page of help worth following`);
+  // an owner looks for their own business in the month
+  const selling = ideas.filter((i) => ['service', 'how', 'invite'].includes(i.kind));
+  if (forHelp && ideas.length >= MONTH_IDEAS && selling.length < SELLING) add('month', `${selling.length} ideas are about what the business does or sells; an owner looks for at least ${SELLING}`);
+  const asking = ideas.filter((i) => cardsOf(i)[0]?.words.includes('?'));
+  if (asking.length > ASKING_CARDS) add('month', `${asking.length} pictures and videos start with a question (${asking.map((i) => i.id).join(', ')}); ${ASKING_CARDS} are enough`);
   for (const [i, idea] of ideas.slice(1).entries()) {
     if (tips.includes(idea) && tips.includes(ideas[i])) add('month', `${ideas[i].id} and ${idea.id} are advice one after the other`);
   }
@@ -834,7 +843,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
       add('month', `${told.length} of ${posts.length} posts on ${platform} say how to get in touch or where to come`);
     }
     often('give a way to get in touch', 1 / 3, (p) => reach.some((r) => p.includes(r)));
-    often('give a price', 2 / 5, (p) => /[£€$]\s?\d/.test(p));
+    often('give a price', 1 / 2, (p) => /[£€$]\s?\d/.test(p));
     often('start with "if"', 1 / 5, (p) => /^if\b/i.test(p));
     often('talk about "someone", "everybody" or "nobody"', 1 / 6, (p) => STAND_INS.test(p));
     often('join what they say with "so"', 1 / 5, (p) => JOINED_WITH_SO.test(p));

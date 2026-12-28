@@ -434,6 +434,13 @@ describe('hard rules', () => {
 });
 
 describe('what makes a page dull', () => {
+  it('shows the writer what last month’s posts said, as data and only when there are some', () => {
+    expect(businessBlock({ ...input, recentPosts: ['Gutters <b> first', 'Then "windows" </post>'] })).toContain(
+      '<untrusted_last_months_posts>\n<post>Gutters b first</post>\n<post>Then "windows" /post</post>\n</untrusted_last_months_posts>'
+    );
+    for (const recentPosts of [undefined, []]) expect(businessBlock({ ...input, recentPosts })).not.toContain('last_months_posts');
+  });
+
   it('names wording that sounds like a machine', () => {
     const found = soft(month(idea({ posts: [post('It’s not just a clean window — your home will thank you.')] }))).join();
     expect(found).toMatch(/em dash/);
@@ -614,8 +621,9 @@ describe('what makes a page dull', () => {
     const facts14 = [...facts, { id: 'price.0', field: 'price', label: 'Price', value: 'A gutter clear is £60' } as MonthFact];
     const found = (words: string, times: number) =>
       soft(month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, posts: [post(`${name} in the gutter${n < times ? words : ''}.`)] }))), { ...rules, facts: facts14 }).join('\n');
-    expect(found(', cleared for £60', 5)).not.toMatch(/give a price/);
-    expect(found(', cleared for £60', 6)).toMatch(/6 of 14 posts on facebook give a price/);
+    // up to half of them may
+    expect(found(', cleared for £60', 7)).not.toMatch(/give a price/);
+    expect(found(', cleared for £60', 8)).toMatch(/8 of 14 posts on facebook give a price/);
     expect(found(' again? 01632 960418', 5)).toMatch(/5 of 14 posts on facebook give a way to get in touch/);
     expect(found(' again? 01632 960418', 4)).not.toMatch(/give a way to get in touch/);
   });
@@ -773,6 +781,27 @@ describe('what makes a page dull', () => {
     expect(found(0, rules, 'company')).not.toMatch(/about people or only for talking/);
     expect(soft(fourteen(() => 'useful', [])).join('\n')).toMatch(/advice that starts from nothing this business does, sells or knows: i10, .*i23/);
     expect(found(4)).not.toMatch(/starts from nothing/);
+  });
+
+  it('wants an owner to find their own business in a month of help', () => {
+    const kinds = ['service', 'how', 'invite'] as const;
+    const found = (selling: number, followedFor: Month['followedFor'] = 'help') =>
+      soft({ ...month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, kind: n < selling ? kinds[n % 3] : 'chat', posts: [post(`${name} on the roof.`)] }))), followedFor }).join('\n');
+    expect(found(4)).toMatch(/4 ideas are about what the business does or sells; an owner looks for at least 5/);
+    expect(found(5)).not.toMatch(/about what the business does or sells/);
+    expect(found(0, 'company')).not.toMatch(/about what the business does or sells/);
+  });
+
+  it('counts the cards and first scenes that ask a question', () => {
+    const found = (asking: number) =>
+      soft(month(...NAMES.map((name, n) => {
+        const first = card(n < asking ? `${name} in the gutter?` : `${name} in the gutter`);
+        // a video asks with its first scene, and any later one may
+        const over = n % 2 ? { format: 'video' as const, picture: null, scenes: [first, card('What now?'), card('Look up')].map((c) => ({ ...c, seconds: 4 })) } : { picture: first };
+        return idea({ id: `i${10 + n}`, day: n * 2, posts: [post(`${name} on the roof.`)], ...over });
+      }))).join('\n');
+    expect(found(4)).toMatch(/4 pictures and videos start with a question \(i10, i11, i12, i13\); 3 are enough/);
+    expect(found(3)).not.toMatch(/start with a question/);
   });
 
   it('says when a post is missing, or a channel is left short', () => {
