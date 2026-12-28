@@ -3,6 +3,7 @@ package com.kanosena.app.core
 import java.io.File
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -30,6 +31,10 @@ data class PhotoSetup(
     val channels: List<PhotoPlace> = emptyList(),
     val everyDays: Int = 1,
     val askPeople: Boolean = true,
+    /** Every post waits for the owner's yes. Null on a server that doesn't know this choice: it mustn't be sent there. */
+    val askAll: Boolean? = null,
+    /** The day the first post would go out with the usual choices. */
+    val next: String? = null,
     /** The newest first. */
     val batches: List<PhotoRow> = emptyList(),
 )
@@ -37,16 +42,25 @@ data class PhotoSetup(
 @Serializable
 data class PhotoAbout(val question: String, val max: Int = 200)
 
+/** A channel, as the photo screens name it. */
+interface Spot {
+    val id: String
+    val name: String
+    val identifier: String
+}
+
 @Serializable
 data class PhotoPlace(
-    val id: String,
-    val name: String = "",
-    val identifier: String = "",
+    override val id: String,
+    override val name: String = "",
+    override val identifier: String = "",
     val picture: String? = null,
     val chosen: Boolean = false,
     /** Why it can't be used for this. */
     val why: String? = null,
-)
+    /** Chosen, and these can't go there now. */
+    val missing: Boolean = false,
+) : Spot
 
 /** Words of its own, not those of the calendar. One we don't know is never taken for sent. */
 @Serializable
@@ -83,6 +97,8 @@ data class PhotoAnswer(
     val again: List<String> = emptyList(),
     /** The one this is such an answer to. */
     val replaces: String? = null,
+    /** Days and times in the owner's note that no post mentions. */
+    val unsaid: List<String> = emptyList(),
     /** How many had gone out before it was undone, those of the answers with them. */
     val gone: Int? = null,
     /** How many wouldn't come off the calendar. */
@@ -93,6 +109,12 @@ data class PhotoAnswer(
 data class PhotoPost(val key: String, val photos: List<Media> = emptyList(), val channels: List<PhotoChannel> = emptyList(), val held: PhotoHeld? = null) {
     /** The calendar refused it for a channel. One that failed later is in the calendar, and is tried again there. */
     val isRefused get() = held == null && channels.any { it.isRefused }
+
+    /** Where it can be tried again. One we have no words for can only be added by hand. */
+    val toRetry get() = if (held == null) channels.filter { it.isRefused && !it.text.isNullOrBlank() } else emptyList()
+
+    /** The first day it is for. One without a date comes last. */
+    val firstDate get() = channels.mapNotNull { it.date }.minOrNull() ?: "9"
 
     /** All its words, with the channels that say the same together. */
     val wordings get() = channels.filter { !it.text.isNullOrBlank() }.groupBy({ it.text.orEmpty() }, { it }).map { (words, channels) -> channels to words }
@@ -120,6 +142,8 @@ data class PhotoHeld(
     val reason: String? = null,
     /** It needs a few words from the owner before it can be written. */
     val question: Boolean = false,
+    /** Left out for a reason that needs no answer. */
+    val unused: Boolean = false,
 )
 
 @Serializable
@@ -130,9 +154,9 @@ enum class PlacedState {
 
 @Serializable
 data class PhotoChannel(
-    val id: String,
-    val name: String = "",
-    val identifier: String = "",
+    override val id: String,
+    override val name: String = "",
+    override val identifier: String = "",
     val picture: String? = null,
     val postId: String? = null,
     val group: String? = null,
@@ -141,7 +165,7 @@ data class PhotoChannel(
     val text: String? = null,
     /** Why the calendar refused it. */
     val problem: String? = null,
-) {
+) : Spot {
     val isRefused get() = state == PlacedState.FAILED && postId == null
 }
 
@@ -157,11 +181,20 @@ data class PhotoResult(val answers: List<PhotoAnswer>) {
     val state get() = first.state
     private val pieces = answers.filter { it.state == BatchState.DONE }.flatMap { answer -> answer.posts.map { Piece(answer.id, it) } }
 
-    /** Waiting for the owner. */
-    val needsYou = pieces.filter { it.post.held != null }
+    /** Left out, and nothing is asked about them. The post of an answer always waits for a yes. */
+    val unused = pieces.filter { it.batch == id && it.post.held?.unused == true }
 
-    /** On their way, or out already. */
-    val planned = pieces.filter { piece -> piece.post.held == null && piece.post.channels.any { it.state != PlacedState.REMOVED } }
+    /** Waiting for the owner. */
+    val needsYou = pieces.filter { it.post.held != null } - unused.toSet()
+
+    /** Those that didn't have to wait, also when they were taken off the calendar since. */
+    val agreed = pieces.filter { it.post.held == null }
+
+    /** On their way, or out already, in the order they go out. */
+    val planned = agreed.filter { piece -> piece.post.channels.any { it.state != PlacedState.REMOVED } }.sortedBy { it.post.firstDate }
+
+    /** What the owner's note said and no post does, their answers included. */
+    val unsaid = loose(pieces.flatMap { it.post.channels }.joinToString(" ") { it.text.orEmpty() }).let { words -> first.unsaid.filter { loose(it) !in words } }
 
     fun count(fate: Fate) = planned.count { it.post.fate == fate }
 
@@ -174,6 +207,35 @@ data class PhotoResult(val answers: List<PhotoAnswer>) {
     /** Undone, and yet these are still to go out. */
     val still = if (state == BatchState.UNDONE) first.still ?: 0 else 0
     val firstAt: Instant? = answers.mapNotNull { it.first }.map(::instant).minOrNull()
+
+    private companion object {
+        fun loose(text: String) = text.lowercase().replace(Regex("[\\s'’]+"), "")
+    }
+}
+
+/** What a channel is called: "Facebook", or the Page's own name when there is another one beside it. */
+class Names(private val kinds: Map<String, String> = emptyMap()) {
+    private fun hasTwin(spot: Spot, among: List<Spot>) = among.any { it.id != spot.id && kind(it) == kind(spot) }
+    private fun kind(spot: Spot) = kinds[spot.identifier] ?: spot.identifier
+    fun of(spot: Spot, among: List<Spot>) = kinds[spot.identifier]?.takeUnless { hasTwin(spot, among) } ?: spot.name
+    fun of(spots: List<Spot>, among: List<Spot>) = spots.map { of(it, among) }.distinct()
+
+    /** Too many to name are counted. */
+    fun all(spots: List<Spot>, among: List<Spot>) =
+        if (spots.filter { hasTwin(it, among) }.distinctBy { it.id }.size > 3) Words.channels(spots.distinctBy { it.id }.size) else Words.listed(of(spots, among))
+
+    /** The places a post never got to, by why: "on Facebook. It is switched off." */
+    fun missed(post: PhotoPost) = if (post.held != null) emptyList() else post.channels.filter { it.isRefused }.groupBy { it.problem.orEmpty() }
+        .map { (why, spots) -> "on ${Words.listed(of(spots, post.channels))}. ${Words.shown(why)}".trim() }
+
+    /** Those that are so for several posts are said once, above all of them, with how many. */
+    fun told(result: PhotoResult) = result.planned.flatMap { missed(it.post) }.groupingBy { it }.eachCount().filterValues { it > 1 }
+
+    /** Says so when a platform has words of its own, which only the full post shows. */
+    fun more(post: PhotoPost): String {
+        val places = of(post.channels.filter { !it.text.isNullOrBlank() }, post.channels)
+        return if (post.wordings.size < 2 || places.size < 2) Words.READ_IN_FULL else Words.readFor(places)
+    }
 }
 
 // On the phone
@@ -200,12 +262,14 @@ data class PhotoBatch(
     val channels: List<String>? = null,
     val everyDays: Int? = null,
     val askPeople: Boolean? = null,
+    val askAll: Boolean? = null,
     val replaces: Place? = null,
-    /** Where the batch it answers a question of went. */
-    val usual: List<String>? = null,
     /** What the owner was asked, when this is for a post that was held back. */
     val question: String? = null,
+    /** It was only left out, so it can go without a word more. */
+    val isOptional: Boolean = false,
     val press: Press? = null,
+    val before: Before? = null,
     /** Why the server said no to it, until it is pressed again. */
     val refusal: String? = null,
     /** The server has it. What is left here is only for trying again. */
@@ -241,12 +305,17 @@ data class PhotoBatch(
         val channels: List<String>? = null,
         val everyDays: Int? = null,
         val askPeople: Boolean? = null,
+        val askAll: Boolean? = null,
+        /** The batch this one takes the place of. */
+        val instead: String? = null,
         /** It may have arrived: ask before sending it again. */
         val tried: Boolean = false,
     )
 
-    /** The owner chose something else than the usual, or than the first batch's. */
-    val isChanged get() = channels != null || everyDays != null || askPeople != null
+    /** A yes that was never answered and that the owner took back to change something: it may have arrived all the same. */
+    @Serializable
+    data class Before(val press: Press, val body: JsonObject)
+
     val isTyped get() = note.isNotBlank() || !about.isNullOrBlank()
     val isReady get() = photos.isNotEmpty() && photos.all { it.isReady }
     val readied get() = photos.count { it.isReady }
@@ -264,6 +333,8 @@ data class PhotoBatch(
             press.channels?.let { ids -> put("channels", JsonArray(ids.map(::JsonPrimitive))) }
             press.everyDays?.let { put("everyDays", it) }
             press.askPeople?.let { put("askPeople", it) }
+            press.askAll?.let { put("askAll", it) }
+            press.instead?.let { put("instead", it) }
             replaces?.let { put("replaces", buildJsonObject { put("batch", it.batch); put("post", it.post) }) }
         }
     }
@@ -416,13 +487,23 @@ data class PhotoState(
 
     // What will be sent: the owner's own choice, or the usual one
 
-    fun channels(batch: PhotoBatch): List<String> {
-        val usable = setup?.channels.orEmpty().filter { it.why == null }
-        val chosen = batch.channels ?: batch.usual
-        return usable.filter { if (chosen == null) it.chosen else it.id in chosen }.map { it.id }
-    }
+    /** Also one that can't be used now: its posts say so, and it can be tried there again. */
+    fun places(batch: PhotoBatch) = setup?.channels.orEmpty().filter { if (batch.channels == null) it.isUsual else it.id in batch.channels }
+    fun channels(batch: PhotoBatch) = places(batch).map { it.id }
+    private val PhotoPlace.isUsual get() = chosen && (why == null || missing)
     fun everyDays(batch: PhotoBatch) = batch.everyDays ?: setup?.everyDays ?: 1
     fun askPeople(batch: PhotoBatch) = batch.askPeople ?: setup?.askPeople ?: true
+
+    /** Null when the server doesn't know this choice. */
+    fun askAll(batch: PhotoBatch) = setup?.askAll?.let { batch.askAll ?: it }
+
+    /** The day the first one goes out, where we know it: not once the owner chose another pace or other channels. */
+    fun from(batch: PhotoBatch, today: LocalDate): LocalDate? {
+        val setup = setup ?: return null
+        val isUsual = everyDays(batch) == setup.everyDays && channels(batch).toSet() == setup.channels.filter { it.isUsual }.map { it.id }.toSet()
+        // kept from another day it says nothing
+        return setup.next?.takeIf { isUsual }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }?.takeIf { it > today }
+    }
 
     /** Null when the business is known already. */
     fun about(batch: PhotoBatch) = if (setup?.about == null) null else batch.about.orEmpty()
@@ -434,8 +515,9 @@ data class PhotoState(
         setup == null || batch.business != owner?.business?.id -> Missing.SETUP
         !batch.isReady -> Missing.PHOTOS
         about(batch)?.let { it.trim().length < 3 } == true -> Missing.ABOUT
-        channels(batch).isEmpty() && (batch.replaces == null || batch.isChanged) -> Missing.CHANNELS
-        batch.question != null && batch.note.isBlank() -> Missing.WORDS
+        // an answer goes where the first batch went
+        batch.replaces == null && places(batch).none { it.why == null } -> Missing.CHANNELS
+        batch.question != null && !batch.isOptional && batch.note.isBlank() -> Missing.WORDS
         else -> null
     }
 }

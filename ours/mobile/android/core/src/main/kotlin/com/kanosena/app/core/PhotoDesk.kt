@@ -133,7 +133,11 @@ class PhotoDesk(
             if (!isOpen(owner)) return
         }
         for (batch in here.batches.filter { it.landed && it.business == owner.business.id }) {
-            batch.press?.id?.let { if (it !in here.answers) fetch(it, owner, api) }
+            val id = batch.press?.id ?: continue
+            if (id !in here.answers) fetch(id, owner, api)
+            if (!isOpen(owner)) return
+            // an answer is shown with the questions it is one to
+            here.root(id).let { if (it != id && it !in here.answers) fetch(it, owner, api) }
             if (!isOpen(owner)) return
         }
         follow()
@@ -236,18 +240,17 @@ class PhotoDesk(
     }
 
     /** The same photos again, for a post that was held back or a batch that didn't work. They are with the server already. */
-    fun beginAgain(photos: List<Media>, note: String = "", press: PhotoBatch.Press? = null, replaces: PhotoBatch.Place? = null, question: String? = null): String? {
+    fun beginAgain(
+        photos: List<Media>, note: String = "", press: PhotoBatch.Press? = null, replaces: PhotoBatch.Place? = null, question: String? = null, isOptional: Boolean = false,
+    ): String? {
         val owner = here.owner ?: return null
         if (photos.isEmpty()) return null
         return add(PhotoBatch(
             owner.person, owner.business.id, photos = photos.map { PhotoBatch.Photo(uploaded = it) },
-            note = note, channels = press?.channels, everyDays = press?.everyDays, askPeople = press?.askPeople, replaces = replaces, question = question,
-            usual = replaces?.let { usual(it.batch) ?: usual(here.root(it.batch)) },
+            note = note, channels = press?.channels, everyDays = press?.everyDays, askPeople = press?.askPeople, askAll = press?.askAll,
+            replaces = replaces, question = question, isOptional = isOptional,
         ))
     }
-
-    /** The channels a batch went to, as far as its posts tell. */
-    private fun usual(id: String) = here.answers[id]?.posts?.flatMap { it.channels }?.map { it.id }?.distinct()?.ifEmpty { null }
 
     private fun add(batch: PhotoBatch): String {
         shown.update { it.copy(batches = it.batches + batch) }
@@ -334,22 +337,42 @@ class PhotoDesk(
         val state = here
         val batch = state.batch(id) ?: return
         if (batch.press != null || state.missing(batch) != null) return
-        // an answer goes where the first batch went. Once the owner changed
-        // anything about that, everything goes as they saw it
-        val isAsBefore = batch.replaces != null && !batch.isChanged
-        val press = PhotoBatch.Press(
+        // an answer goes where, and as often as, the first batch did
+        val isFirst = batch.replaces == null
+        val new = PhotoBatch.Press(
             id = UUID.randomUUID().toString(), at = now().toEpochMilli(), zone = ZoneId.systemDefault().id, about = state.about(batch)?.trim(),
-            channels = if (isAsBefore) null else state.channels(batch),
-            everyDays = if (isAsBefore) null else state.everyDays(batch),
-            askPeople = if (isAsBefore) null else state.askPeople(batch),
+            channels = if (isFirst) state.channels(batch) else null,
+            everyDays = if (isFirst) state.everyDays(batch) else null,
+            askPeople = if (isFirst) state.askPeople(batch) else null,
+            askAll = if (isFirst) state.askAll(batch) else null,
         )
+        // the same photos and choices are the same batch, however often they are pressed
+        val old = batch.before?.takeIf { batch.copy(press = new.copy(id = it.press.id, zone = it.press.zone, instead = it.press.instead)).body() == it.body }
         try {
-            write(id) { it.copy(press = press, refusal = null) }
+            write(id) { it.copy(press = old?.press?.copy(at = new.at) ?: new, refusal = null) }
         } catch (_: Problem.Full) {
             return
         }
         pressed()
         start(id)
+    }
+
+    /**
+     * The owner wants to change something, or doesn't want it any more, before
+     * the server has answered. It may have arrived: that is asked before
+     * anything else is sent.
+     */
+    fun takeBack(id: String) {
+        val batch = here.batch(id) ?: return
+        val press = batch.press?.takeUnless { batch.landed } ?: return
+        work.remove(id)?.cancel()
+        try {
+            write(id) { it.copy(press = null, before = if (press.tried) PhotoBatch.Before(press, batch.body()) else batch.before) }
+            trouble(id, null)
+        } catch (_: Problem.Full) {
+            start(id)
+        }
+        shown.update { it.copy(resumed = it.resumed - id) }
     }
 
     // Sending
@@ -536,15 +559,23 @@ class PhotoDesk(
      * it hears it, and the id is written down before it is first used.
      */
     private suspend fun ask(batch: PhotoBatch, api: Api) {
-        val press = batch.press ?: return
+        var press = batch.press ?: return
+        val before = batch.before?.press
+        if (before != null && before.id != press.id && !press.tried) {
+            // made with something the owner has changed since: only what they see now counts
+            val arrived = api.photoPosts(before.id)
+            // but a question is answered once
+            if (arrived != null && batch.replaces != null) return land(batch.id, arrived)
+            press = press.copy(instead = arrived?.id ?: before.instead)
+        }
         val isOld = now().toEpochMilli() - press.at > LONGEST_WAIT
         if (press.tried || isOld) {
             api.photoPosts(press.id)?.let { return land(batch.id, it) }
-            if (isOld) return refuse(batch.id, Words.PHOTOS_TOO_OLD)
+            if (isOld) return refuse(batch.id, Words.PHOTOS_TOO_OLD + firstStays(press, api))
         }
         write(batch.id) { it.copy(press = press.copy(tried = true)) }
-        val answer = api.makePosts(batch.body())
-        val words = answer.message
+        val answer = api.makePosts(batch.copy(press = press).body())
+        val words = answer.told
         when {
             // one that broke off half way is no answer: it is asked for again
             answer.ok -> land(batch.id, api.photoAnswer(answer))
@@ -553,7 +584,7 @@ class PhotoDesk(
             answer.status == 409 || (answer.status == 404 && batch.replaces != null) -> {
                 // someone has this id already: show it, or let the owner start again
                 api.photoPosts(press.id)?.let { return land(batch.id, it) }
-                if (batch.replaces == null) return refuse(batch.id, Words.PHOTOS_NOT_SENT)
+                if (batch.replaces == null) return refuse(batch.id, (words?.takeIf { press.instead != null } ?: Words.PHOTOS_NOT_SENT) + firstStays(press, api))
                 if (api.photoPosts(batch.replaces.batch) == null) return refuse(batch.id, Words.PHOTOS_STILL_HERE)
                 giveBack(batch, batch.replaces.batch, words)
             }
@@ -561,15 +592,25 @@ class PhotoDesk(
             answer.status in 400..499 -> {
                 // a photo the server no longer has goes up again
                 if (answer.status == 400) write(batch.id) { old -> old.copy(photos = old.photos.map { if (it.file != null) it.copy(uploaded = null) else it }) }
-                refuse(batch.id, words.takeIf { answer.status != 404 } ?: Words.PHOTOS_STILL_HERE)
+                refuse(batch.id, (words ?: Words.PHOTOS_STILL_HERE) + firstStays(press, api))
             }
             // with a reason nothing was made, and trying by itself won't help
             answer.status == 503 && words != null -> {
                 api.photoPosts(press.id)?.let { return land(batch.id, it) }
-                refuse(batch.id, words)
+                refuse(batch.id, words + firstStays(press, api))
             }
             else -> throw Problem.Broken(answer.status)
         }
+    }
+
+    /** Refused, so the one before still stands, unless it failed or was undone. */
+    private suspend fun firstStays(press: PhotoBatch.Press, api: Api): String {
+        val first = try {
+            press.instead?.let { api.photoPosts(it) }
+        } catch (_: Problem) {
+            null
+        }
+        return if (first?.state == BatchState.WRITING || first?.state == BatchState.DONE) " ${Words.FIRST_STAYS}" else ""
     }
 
     /**
@@ -609,7 +650,7 @@ class PhotoDesk(
         write(id) {
             it.copy(
                 business = open, photos = it.photos.filter { photo -> photo.file != null || photo.source != null }.map { photo -> photo.copy(uploaded = null) },
-                press = null, replaces = null, question = null, usual = null, channels = null, about = null, refusal = Words.PHOTOS_NOT_YOURS,
+                press = null, before = null, replaces = null, question = null, isOptional = false, channels = null, about = null, refusal = Words.PHOTOS_NOT_YOURS,
             )
         }
         shown.update { it.copy(resumed = it.resumed - id) }
@@ -626,7 +667,10 @@ class PhotoDesk(
         val batch = here.batch(id) ?: return
         // the photos aren't needed any more, and make room to write it down
         batch.photos.mapNotNull { it.file }.forEach { store.drop(it, id) }
-        write(id) { old -> old.copy(landed = true, photos = old.photos.map { it.copy(file = null) }) }
+        write(id) { old ->
+            // it can be the one from before the owner took it back
+            old.copy(landed = true, press = old.before?.press?.takeIf { it.id == answer.id } ?: old.press, before = null, photos = old.photos.map { it.copy(file = null) })
+        }
         shown.update { it.copy(resumed = it.resumed - id) }
         val owner = here.owner?.takeIf { it.business.id == batch.business } ?: return
         // it takes the place of the post it is about
@@ -678,8 +722,7 @@ class PhotoDesk(
         var problem: Problem? = null
         try {
             val answer = api.decide(id, what)
-            // the calendar wouldn't let go of all of it, and says so
-            if (answer.status == 503) answer.message?.let { throw Problem.Told(it) }
+            if (!answer.signedOut && !answer.notYours) answer.told?.let { throw Problem.Told(it) }
             // the answer is the batch as it is now; without one, ask
             val now = try {
                 api.photoAnswer(answer)

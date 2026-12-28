@@ -181,6 +181,16 @@ data class Notice(val createdAt: String, val content: String) {
 @Serializable
 data class Waiting(val waiting: List<WaitingPost> = emptyList(), val waitingTotal: Int = 0)
 
+/** The owner looks at this person's posts first, and which ones wait for that. */
+@Serializable
+data class SignOff(val on: Boolean = false, val waits: Boolean = false, val marks: List<Mark> = emptyList()) {
+    @Serializable
+    data class Mark(val postId: String, val status: String = "", val mine: Boolean = false)
+
+    /** After a save the server had already: it says that it is saved, and not that it waits. */
+    fun holds(post: String?) = on && marks.any { it.status == "WAITING" && if (post != null) it.postId == post else waits && it.mine }
+}
+
 @Serializable
 data class WaitingPost(
     val id: String,

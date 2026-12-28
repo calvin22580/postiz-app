@@ -86,6 +86,9 @@ class Answer(val status: Int, val body: JsonElement?, val signedOut: Boolean = s
 
     /** A list of reasons (from the server's checks) is for developers, so only a sentence counts. */
     val message: String? get() = fields?.text("message")?.takeIf(String::isNotBlank)?.let(Words::shown)
+
+    /** Why the server said no to something about photos. When they are switched off it has no words for the owner. */
+    val told: String? get() = message.takeIf { status in setOf(400, 402, 403, 404, 409, 429, 503) && !(status == 404 && it == "Not found") }
 }
 
 class Api(private val address: String, private val session: Session, private val version: String, client: OkHttpClient = OkHttpClient()) {
@@ -248,6 +251,12 @@ class Api(private val address: String, private val session: Session, private val
     /** "undo", or "posts/p1/schedule" or "posts/p1/leave". */
     suspend fun decide(id: String, what: String): Answer = send("POST", "ours/photo-posts/$id/$what", JsonObject(emptyMap()))
     fun photoAnswer(answer: Answer): PhotoAnswer = read(done(answer), PhotoAnswer.serializer())
+
+    /** Whose posts wait for the owner's yes. Off as well when the server doesn't know it yet. */
+    suspend fun signOff(): SignOff {
+        val answer = looking.newCall(request("ours/sign-off").get().build()).await(::answer)
+        return if (answer.status == 404) SignOff() else read(done(answer), SignOff.serializer())
+    }
 
     // Changing
 

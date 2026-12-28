@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.io.path.createTempDirectory
@@ -48,6 +49,12 @@ private class PhotoServer : Dispatcher() {
     @Volatile var batches = "[]"
     @Volatile var stuck = false
     @Volatile var lostUndo = false
+
+    /** What it says to every decision about a post or a batch. */
+    @Volatile var no: Pair<Int, String>? = null
+
+    /** No answer to a look either, as without a signal. */
+    @Volatile var deaf = false
 
     /** Answers wait until this is off again. */
     @Volatile var slow = false
@@ -99,6 +106,8 @@ private class PhotoServer : Dispatcher() {
                     else -> say(200, batch(id)!!)
                 }
             }
+            request.method == "POST" && no != null -> say(no!!.first, no!!.second)
+            deaf && request.method == "GET" -> MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
             parts.last() == "undo" -> {
                 val id = parts[parts.size - 2]
                 if (stuck) {
@@ -472,8 +481,8 @@ class PhotoTest {
         val body = server.sent.single().body
         assertContains(body, """"replaces":{"batch":"old","post":"p2"}""")
         assertContains(body, """"note":"A new boiler"""")
-        // where and how often are the first batch's, as long as the owner says nothing else
-        for (word in listOf("channels", "everyDays", "askPeople")) assertFalse(word in body, word)
+        // where and how often are the first batch's
+        for (word in listOf("channels", "everyDays", "askPeople", "askAll")) assertFalse(word in body, word)
         // it is shown in the first one, in place of the question
         val result = desk.now.result("old")!!
         assertEquals("old", desk.now.led[id])
@@ -481,19 +490,307 @@ class PhotoTest {
         assertTrue(result.needsYou.isEmpty() && result.planned.size == 1)
     }
 
-    @Test fun `once anything is changed an answer goes exactly as it was shown`() = trying {
-        // the first batch went to the only channel that isn't among the usual ones
-        server.ready["old"] = first.replace(""""id":"a"""", """"id":"b"""")
+    // As the website does since 28/12/2026
+
+    private fun result(vararg answers: String) = PhotoResult(answers.map { json.decodeFromString(PhotoAnswer.serializer(), it) })
+    private val names = Names(mapOf("x" to "Facebook", "y" to "Instagram"))
+    private val today = LocalDate.of(2026, 12, 28)
+
+    @Test fun `what was left out is no question`() = trying {
+        val held = """"photos":[],"channels":[],"held":"""
+        val result = result(
+            """{"id":"1","state":"done","again":["2"],"posts":[{"key":"p1",$held{"reason":"A child can be seen.","question":false}},{"key":"p2",$held{"reason":"Nearly the same.","question":true,"unused":true}}]}""",
+            """{"id":"2","state":"done","replaces":"1","posts":[{"key":"p1",$held{"reason":"Press Schedule.","question":false,"unused":true}}]}""",
+        )
+        assertEquals(listOf("1 p2"), result.unused.map { it.id })
+        // the post of an answer waits for a yes, whatever it is called
+        assertEquals(listOf("1 p1", "2 p1"), result.needsYou.map { it.id })
+        assertEquals("Nothing is scheduled yet", Words.title(result))
+        assertEquals("2 need you", Words.resultCard(result, null, Instant.now(), java.time.ZoneOffset.UTC).first)
+
+        // and it may go without a word more
+        server.ready["old"] = first
         val desk = desk()
-        desk.reload("old")
-        val id = desk.beginAgain(listOf(Media("m9", "https://example.test/9.jpg")), "A boiler", replaces = PhotoBatch.Place("old", "p2"))!!
-        assertEquals(listOf("b"), desk.now.channels(desk.now.batch(id)!!))
-        desk.change(id) { it.copy(everyDays = 7) }
-        assertEquals(listOf("b"), desk.now.channels(desk.now.batch(id)!!))
+        val id = desk.beginAgain(listOf(Media("m9", "https://example.test/9.jpg")), replaces = PhotoBatch.Place("old", "p2"), question = "Nearly the same.", isOptional = true)!!
+        assertNull(desk.now.missing(desk.now.batch(id)!!))
         desk.press(id)
         until { desk.now.batch(id)?.landed == true }
-        val body = server.sent.single().body
-        assertTrue(""""channels":["b"],"everyDays":7,"askPeople":true""" in body, body)
+        assertFalse("note" in server.sent.single().body)
+    }
+
+    @Test fun `the post of an answer waits for a yes`() {
+        val result = result(
+            """{"id":"1","state":"done","again":["2"],"posts":[]}""",
+            """{"id":"2","state":"done","replaces":"1","posts":[{"key":"p1","photos":[],"channels":[{"id":"a","state":"waiting","text":"W"}],"held":{"reason":"Here’s your post.","question":false}}]}""",
+        )
+        assertEquals(1 to 0, result.needsYou.size to result.planned.size)
+        assertEquals("This one isn't scheduled yet", Words.title(PhotoResult(result.answers.drop(1))))
+        assertEquals("Write my post", Words.create(isAnswer = true, askAll = false))
+        assertFalse("undo" in Words.afterwards(isAnswer = true, askAll = false))
+    }
+
+    @Test fun `every post can wait for a yes`() = trying {
+        server.setup = server.setup.replace(""""askPeople":true""", """"askPeople":true,"askAll":false""")
+        val desk = desk()
+        val id = ready(desk)
+        assertEquals(false, desk.now.askAll(desk.now.batch(id)!!))
+        desk.change(id) { it.copy(askAll = true) }
+        server.tricks += PhotoServer.Trick.NeverArrives
+        desk.press(id)
+        // it is part of what they said yes to
+        assertEquals(true, store.all("me").single().press?.askAll)
+        until { desk.now.batch(id)?.landed == true }
+        assertContains(server.sent.single().body, """"askPeople":true,"askAll":true""")
+        assertEquals("Create my posts" to "You'll read every post before it is scheduled.", Words.create(false, true) to Words.afterwards(false, true))
+        assertEquals("A post a day, from your next free day, once you've said yes to each", Words.often(1, null, true, today))
+    }
+
+    @Test fun `a server that doesn't know that choice isn't sent it`() = trying {
+        val desk = desk()
+        val id = ready(desk)
+        desk.change(id) { it.copy(askAll = true) }
+        assertNull(desk.now.askAll(desk.now.batch(id)!!))
+        desk.press(id)
+        until { desk.now.batch(id)?.landed == true }
+        assertFalse("askAll" in server.sent.single().body)
+    }
+
+    @Test fun `what the note said and no post does is told`() {
+        fun batch(id: String, text: String, more: String = "") = """{"id":"$id","state":"done",$more"posts":[{"key":"p1","channels":[{"id":"a","state":"scheduled","text":"$text"}]}]}"""
+        val said = """"unsaid":["3 January","2 pm","St John's"],"again":["2"],"""
+        assertEquals(listOf("2 pm"), result(batch("1", "At St Johns", said), batch("2", "Until 3\nJANUARY")).unsaid)
+        assertEquals(listOf("3 January", "2 pm", "St John's"), result(batch("1", "Hello", said)).unsaid)
+        assertTrue(result(batch("1", "Hello")).unsaid.isEmpty())
+        assertEquals("""None of these posts mentions "a", "b" or "c", which was in your note. If one should, change it in your calendar.""", Words.unsaid(listOf("a", "b", "c"), true))
+        assertEquals("""None of these posts mentions "a", which was in your note. If one should, you can change it in your calendar once it's scheduled.""", Words.unsaid(listOf("a"), false))
+    }
+
+    @Test fun `a chosen channel that stopped working stays chosen`() = trying {
+        server.setup = server.setup.replace(""""chosen":true,"why":"Not for this."""", """"chosen":true,"why":"It was disconnected","missing":true""")
+        val desk = desk()
+        val id = ready(desk)
+        fun batch() = desk.now.batch(id)!!
+        assertEquals(listOf("a", "c"), desk.now.channels(batch()))
+        assertNull(desk.now.missing(batch()))
+        assertEquals(listOf("These posts won't go to C. It was disconnected."), desk.now.places(batch()).mapNotNull { place -> place.why?.let { Words.wontGo(place.name, it) } })
+        // with nothing else they are asked, and none is picked for them
+        desk.change(id) { it.copy(channels = listOf("c")) }
+        assertEquals(PhotoState.Missing.CHANNELS, desk.now.missing(batch()))
+        desk.press(id)
+        assertNull(batch().press)
+        desk.change(id) { it.copy(channels = listOf("b", "c")) }
+        desk.press(id)
+        until { batch().landed }
+        assertContains(server.sent.single().body, """"channels":["b","c"]""")
+    }
+
+    @Test fun `the first day is only said when it is known`() {
+        fun setup(next: String?) = json.decodeFromString(PhotoSetup.serializer(), """{"on":true,"everyDays":2,"next":${next?.let { "\"$it\"" }},"channels":[{"id":"a","chosen":true},{"id":"b"}]}""")
+        val batch = PhotoBatch("me", "shop")
+        val state = PhotoState(setup = setup("2026-12-29"))
+        assertEquals(LocalDate.of(2026, 12, 29), state.from(batch, today))
+        assertEquals("A post a day, from Tue 29 Dec", Words.often(1, state.from(batch, today), false, today))
+        assertEquals("A post every other day, from your next free day", Words.often(2, null, false, today))
+        assertNull(state.from(batch.copy(everyDays = 1), today))
+        assertNull(state.from(batch.copy(channels = listOf("a", "b")), today))
+        // as it was after all
+        assertNotNull(state.from(batch.copy(channels = listOf("a"), everyDays = 2), today))
+        // kept on the phone since then, not there, or nothing we can read
+        for (next in listOf("2026-12-28", null, "soon")) assertNull(PhotoState(setup = setup(next)).from(batch, today), next)
+    }
+
+    /** Pressed, sent and never answered, and then taken back to change something. */
+    private suspend fun unanswered(desk: PhotoDesk, trick: PhotoServer.Trick): Pair<String, String> {
+        val id = ready(desk)
+        server.tricks += trick
+        server.deaf = true
+        desk.press(id)
+        until { desk.now.troubles[id] is Problem.Offline }
+        val name = desk.now.batch(id)!!.press!!.id
+        desk.takeBack(id)
+        server.deaf = false
+        assertTrue(desk.now.batch(id)!!.let { it.press == null && it.before?.press?.id == name } && !desk.now.isUnfinished)
+        return id to name
+    }
+
+    @Test fun `nothing changed is the same batch`() {
+        for (trick in listOf(PhotoServer.Trick.LostAnswer, PhotoServer.Trick.NeverArrives)) trying {
+            server.known.clear()
+            server.sent.clear()
+            val desk = desk()
+            val (id, name) = unanswered(desk, trick)
+            desk.press(id)
+            until { desk.now.batch(id)?.landed == true }
+            assertEquals(listOf(name), server.known.keys.toList())
+            assertEquals(1, server.sent.size)
+            assertEquals(name, desk.now.led[id])
+        }
+    }
+
+    @Test fun `something changed takes the place of the one that arrived`() = trying {
+        val desk = desk()
+        val (id, name) = unanswered(desk, PhotoServer.Trick.LostAnswer)
+        desk.change(id) { it.copy(note = "Two days") }
+        desk.press(id)
+        until { desk.now.batch(id)?.landed == true }
+        assertEquals(2, server.sent.size)
+        assertContains(server.sent[1].body, """"instead":"$name"""")
+        val new = desk.now.batch(id)!!.press!!.id
+        assertNotEquals(name, new)
+        assertEquals(new, desk.now.led[id])
+    }
+
+    @Test fun `something changed is new when nothing had arrived`() = trying {
+        val desk = desk()
+        val (id, name) = unanswered(desk, PhotoServer.Trick.NeverArrives)
+        desk.remove(desk.now.batch(id)!!.photos[0].id, id)
+        desk.press(id)
+        until { desk.now.batch(id)?.landed == true }
+        assertFalse("instead" in server.sent.single().body)
+        assertFalse(name in server.known)
+    }
+
+    @Test fun `the first try stands when the changed one is refused`() = trying {
+        val desk = desk()
+        val (id, name) = unanswered(desk, PhotoServer.Trick.LostAnswer)
+        desk.change(id) { it.copy(everyDays = 7) }
+        server.refusal = 409 to """{"message":"Some posts from your first try have been changed."}"""
+        desk.press(id)
+        until { desk.now.batch(id)?.refusal != null }
+        assertEquals("Some posts from your first try have been changed. ${Words.FIRST_STAYS}", desk.now.batch(id)!!.refusal)
+        // as it was before: that one is shown
+        server.refusal = null
+        desk.change(id) { it.copy(everyDays = null) }
+        desk.press(id)
+        until { desk.now.batch(id)?.landed == true }
+        assertEquals(name, desk.now.led[id])
+        assertEquals(2, server.sent.size)
+    }
+
+    @Test fun `one that failed doesn't stand`() = trying {
+        val desk = desk()
+        val (id, name) = unanswered(desk, PhotoServer.Trick.LostAnswer)
+        server.ready[name] = """{"id":"$name","state":"failed","photos":2,"posts":[]}"""
+        desk.change(id) { it.copy(note = "Two days") }
+        server.refusal = 402 to """{"message":"No posts left."}"""
+        desk.press(id)
+        until { desk.now.batch(id)?.refusal != null }
+        assertEquals("No posts left.", desk.now.batch(id)!!.refusal)
+    }
+
+    @Test fun `a question is answered once`() = trying {
+        server.ready["old"] = first
+        val desk = desk()
+        desk.reload("old")
+        val id = desk.beginAgain(listOf(Media("m9", "https://example.test/9.jpg")), "A boiler", replaces = PhotoBatch.Place("old", "p2"), question = "What is it?")!!
+        until { desk.now.setup != null }
+        server.tricks += PhotoServer.Trick.LostAnswer
+        server.deaf = true
+        desk.press(id)
+        until { desk.now.troubles[id] is Problem.Offline }
+        desk.takeBack(id)
+        server.deaf = false
+        desk.change(id) { it.copy(note = "A blue boiler") }
+        desk.press(id)
+        until { desk.now.led[id] == "old" }
+        assertEquals(1, server.sent.size)
+    }
+
+    @Test fun `one that wasn't sent is simply taken back`() = trying {
+        web.close()
+        val owner = owner
+        store.keep(json.decodeFromString(PhotoSetup.serializer(), server.setup.replace("BATCHES", "[]")), owner)
+        val desk = desk()
+        val id = desk.begin(listOf(photo))!!
+        until { desk.now.batch(id)?.isReady == true && desk.now.setup != null }
+        desk.press(id)
+        until { desk.now.troubles[id] is Problem.Offline }
+        desk.takeBack(id)
+        assertEquals(null to null, desk.now.batch(id)!!.let { it.press to it.before })
+        assertNull(desk.now.troubles[id])
+        desk.throwAway(id)
+        assertTrue(store.all("me").isEmpty())
+    }
+
+    private fun post(key: String, vararg channels: String) = """{"key":"$key","channels":[${channels.joinToString()}]}"""
+    private fun place(id: String, kind: String, state: String, date: String? = null, text: String = "W", problem: String? = null) =
+        """{"id":"$id","name":"Page $id","identifier":"$kind","state":"$state","text":"$text","date":${date?.let { "\"$it\"" }},"postId":${date?.let { "\"p\"" }},"problem":${problem?.let { "\"$it\"" }}}"""
+
+    @Test fun `posts are in the order they go out, answers among them`() {
+        val result = result(
+            """{"id":"1","state":"done","again":["2"],"posts":[${post("a", place("a", "x", "failed"))},${post("b", place("a", "x", "scheduled", "2027-01-05T09:00:00.000Z"))},${post("c", place("a", "x", "sent", "2027-01-01T09:00:00.000Z"))}]}""",
+            """{"id":"2","state":"done","replaces":"1","posts":[${post("a", place("a", "x", "scheduled", "2027-01-03T09:00:00.000Z"))}]}""",
+        )
+        assertEquals(listOf("1 c", "2 a", "1 b", "1 a"), result.planned.map { it.id })
+    }
+
+    @Test fun `answers in the short list are counted by the server`() = trying {
+        server.batches = """[{"id":"one","replaces":null,"state":"done","photos":3,"posts":4,"needsYou":2}]"""
+        server.ready["one"] = """{"id":"one","state":"done","photos":3,"again":["two"],"posts":[]}"""
+        server.ready["two"] = """{"id":"two","state":"done","photos":1,"replaces":"one","posts":[${post("a", place("a", "x", "scheduled", "2027-01-03T09:00:00.000Z"))}]}"""
+        val desk = desk()
+        desk.reload("one")
+        assertEquals(listOf("4 posts, 2 need you"), desk.now.past.map { Words.outcome(it) })
+    }
+
+    @Test fun `an answer that landed is found with its question`() {
+        server.ready["old"] = first
+        lateinit var id: String
+        trying {
+            val desk = desk()
+            desk.reload("old")
+            id = desk.beginAgain(listOf(Media("m9", "https://example.test/9.jpg")), "A boiler", replaces = PhotoBatch.Place("old", "p2"), question = "What is it?")!!
+            until { desk.now.setup != null }
+            desk.press(id)
+            until { desk.now.batch(id)?.landed == true }
+        }
+        val name = store.all("me").single().press!!.id
+        server.ready[name] = """{"id":"$name","state":"done","photos":1,"replaces":"old","posts":[{"key":"p1","held":{"reason":"Here’s your post.","question":false}}]}"""
+        trying {
+            // the short list says nothing about it
+            val desk = desk()
+            assertEquals(listOf("old"), desk.now.news)
+            assertEquals(listOf("$name p1"), desk.now.result("old")!!.needsYou.map { it.id })
+        }
+    }
+
+    @Test fun `where a post didn't get to, and why`() {
+        val off = "It is switched off."
+        val one = post("a", place("a", "x", "scheduled", "2027-01-03T09:00:00.000Z"), place("b", "y", "failed", problem = off))
+        val two = post("b", place("a", "x", "scheduled", "2027-01-04T09:00:00.000Z"), place("b", "y", "failed", problem = off, text = ""), place("c", "x", "failed", problem = "Too long."))
+        val result = result("""{"id":"1","state":"done","posts":[$one,$two]}""")
+        assertEquals(listOf("on Instagram. $off"), names.missed(result.planned[0].post))
+        // two on one platform go by their own names
+        assertEquals(listOf("on Instagram. $off", "on Page c. Too long."), names.missed(result.planned[1].post))
+        assertEquals(mapOf("on Instagram. $off" to 2), names.told(result))
+        assertEquals("2 posts aren't scheduled on Instagram. $off", Words.missedBy(2, "on Instagram. $off"))
+        // one without words can't be tried again
+        assertEquals(listOf("b") to listOf("c"), result.planned[0].post.toRetry.map { it.id } to result.planned[1].post.toRetry.map { it.id })
+        assertEquals("Try Page c again", Words.tryThere(names.of(result.planned[1].post.toRetry, result.planned[1].post.channels)))
+        assertEquals("Read it in full" to "Read it in full", names.more(result.planned[0].post) to names.more(result.planned[1].post))
+        val own = json.decodeFromString(PhotoPost.serializer(), post("a", place("a", "x", "scheduled", text = "One"), place("b", "y", "scheduled", text = "Two")))
+        assertEquals("Read the words for Facebook and Instagram", names.more(own))
+        val many = (1..4).map { PhotoPlace("$it", "Page $it", "x") }
+        assertEquals("4 channels" to "Page 1 and Page 2", names.all(many, many) to names.all(many.take(2), many))
+        assertEquals("Facebook", names.all(many.take(1), many.take(1)))
+    }
+
+    @Test fun `the server's reasons are shown for one post too`() {
+        server.ready["one"] = """{"id":"one","state":"done","photos":1,"posts":[{"key":"p1","held":{"reason":"R"}}]}"""
+        for (status in listOf(400, 402, 403, 404, 409, 429, 503)) trying {
+            val desk = desk()
+            desk.reload("one")
+            server.no = status to """{"message":"Why not $status."}"""
+            desk.act("one", "posts/p1/leave")
+            assertEquals("Why not $status.", desk.now.remarks["one"])
+        }
+        trying {
+            val desk = desk()
+            desk.reload("one")
+            server.no = 404 to """{"message":"Not found"}"""
+            desk.act("one", "undo")
+            assertEquals(Words.BROKEN, desk.now.remarks["one"])
+        }
     }
 
     @Test fun `an answer to something that isn't waiting leads back`() {

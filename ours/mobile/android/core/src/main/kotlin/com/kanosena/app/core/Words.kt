@@ -358,6 +358,7 @@ object Words {
 
     const val PHOTOS_TITLE = "Turn your photos into posts"
     const val PHOTOS_TEXT = "We write them and schedule them for you."
+    const val PHOTOS_TEXT_ASK = "We write them, and you say yes to each."
     const val CHOOSE_PHOTOS = "Choose photos"
     const val LAST_PHOTOS = "Your last photos"
     fun photos(count: Int) = if (count == 1) "1 photo" else "$count photos"
@@ -370,24 +371,38 @@ object Words {
     const val PHOTO_NOTE = "Anything to add? You can leave this empty."
     const val PHOTO_NOTE_LIKE = "Finished this one on Friday"
     const val PHOTO_WORDS = "A few words about it"
+    const val PHOTO_WORDS_OPTIONAL = "A few words about it. You can leave this empty."
     const val ABOUT_LIKE = "We fit kitchens and bathrooms around Hove"
     const val AS_BEFORE = "It goes where your other posts from these photos go."
     const val CHANGE = "Change"
     const val CHANGE_WHY = "The channels and how often"
     const val ONE_CHANNEL = "Choose at least one channel."
     const val NO_PHOTO_CHANNEL = "None of your channels can be used for this yet."
-    fun often(days: Int) = when (days) {
-        1 -> "A post a day, from your next free day"
-        7 -> "A post a week, from your next free day"
-        else -> "A post every $days days, from your next free day"
+    const val CHOOSE_WHERE = "Choose where these go"
+    const val CHOOSE_CHANNELS = "Choose channels"
+    fun wontGo(name: String, why: String) = "These posts won't go to $name. ${why.trimEnd('.')}."
+    fun pace(days: Int) = when (days) {
+        1 -> "A post a day"
+        2 -> "A post every other day"
+        7 -> "A post a week"
+        else -> "A post every $days days"
     }
+    fun often(days: Int, from: LocalDate?, askAll: Boolean, today: LocalDate) =
+        "${pace(days)}, from ${from?.let { shortDay(it, today) } ?: "your next free day"}${if (askAll) ", once you've said yes to each" else ""}"
     const val WHERE = "Where"
     const val HOW_OFTEN = "How often"
     const val PEOPLE = "People"
     const val ASK_PEOPLE = "Ask me first when someone's face can be seen"
     const val ASK_CHILDREN = "We always ask about children."
-    const val CREATE = "Create and schedule"
-    const val UNDOABLE = "Nothing goes out before tomorrow, and you can undo it before then."
+    const val YOUR_YES = "Your yes"
+    const val ASK_ALL = "Ask me before every post"
+    const val ASK_ALL_WHY = "Nothing is scheduled until you've read it and pressed Schedule."
+    fun create(isAnswer: Boolean, askAll: Boolean) = if (isAnswer) "Write my post" else if (askAll) "Create my posts" else "Create and schedule"
+    fun afterwards(isAnswer: Boolean, askAll: Boolean) = when {
+        isAnswer -> "You'll read it before it is scheduled."
+        askAll -> "You'll read every post before it is scheduled."
+        else -> "Nothing goes out before tomorrow, and you can undo it before then."
+    }
     fun gettingReady(ready: Int, of: Int) = "Getting your photos ready, $ready of $of"
     const val KEEP_WRITING = "Keep writing"
     const val PHOTOS_STAY = "Your photos stay in your gallery."
@@ -402,12 +417,15 @@ object Words {
         else -> problem(problem)
     }
     const val WRITING_POSTS = "Writing your posts"
-    const val WILL_HEAR = "Back to work. We'll tell you when they're scheduled."
+    const val WILL_HEAR = "Back to work. We'll tell you when they're ready."
     const val WILL_FIND = "Back to work. You'll find them on Home when they're ready."
     const val TELL_ME = "Tell me when they're ready"
     const val STOP_PHOTOS = "Stop, and schedule nothing"
     const val STOPPING = "Stopping…"
 
+    const val CHANGE_SOMETHING = "Change something"
+    const val MAY_STAND = "If your first try did reach us, its posts still stand: see \"Your last photos\"."
+    const val FIRST_STAYS = "Your first try still stands: see \"Your last photos\"."
     const val PHOTOS_NOT_SENT = "These photos couldn't be sent. Press the button to start again."
     const val PHOTOS_STILL_HERE = "These photos couldn't be sent. They're still on this phone."
     const val PHOTOS_TOO_OLD = "There was no connection for over a day, so nothing was made. Do you still want these posts?"
@@ -427,7 +445,14 @@ object Words {
     fun scheduled(count: Int) = if (count == 1) "1 post is scheduled" else "$count posts are scheduled"
     fun title(result: PhotoResult): String {
         val count = result.count(Fate.SCHEDULED)
-        return if (count > 0) scheduled(count) else if (result.planned.isEmpty()) "Nothing is scheduled yet" else "Nothing more is scheduled"
+        val out = result.goneOut
+        return when {
+            count > 0 -> scheduled(count)
+            out > 0 -> if (out == 1) "1 post has gone out" else "$out posts have gone out"
+            result.agreed.isNotEmpty() -> "Nothing is scheduled now"
+            result.first.replaces != null -> "This one isn't scheduled yet"
+            else -> "Nothing is scheduled yet"
+        }
     }
 
     /** The ones that aren't scheduled, each by what became of it. */
@@ -436,13 +461,29 @@ object Words {
         val one = count == 1
         when (fate) {
             Fate.SCHEDULED -> null
-            Fate.SENT -> "$count went out"
+            // the title says it
+            Fate.SENT -> "$count went out".takeIf { result.count(Fate.SCHEDULED) > 0 }
             Fate.FAILED -> "$count didn't go out"
             Fate.REFUSED -> "$count couldn't be scheduled"
             Fate.DRAFT -> if (one) "1 is back in drafts" else "$count are back in drafts"
             Fate.OTHER -> "$count to look at in the calendar"
         }.takeIf { count > 0 }
     }.joinToString().ifEmpty { null }
+
+    /** What was in their note and is in none of the posts. */
+    fun unsaid(words: List<String>, anyScheduled: Boolean): String {
+        val quoted = words.map { "\"$it\"" }
+        val either = if (quoted.size < 2) quoted.joinToString() else "${quoted.dropLast(1).joinToString()} or ${quoted.last()}"
+        return "None of these posts mentions $either, which was in your note. If one should, " +
+            if (anyScheduled) "change it in your calendar." else "you can change it in your calendar once it's scheduled."
+    }
+    fun missedBy(count: Int, why: String) = "${if (count == 1) "1 post isn't" else "$count posts aren't"} scheduled $why"
+    fun notScheduled(why: String) = "Not scheduled $why"
+    fun stillNotScheduled(why: String) = "Still not scheduled $why"
+    fun tryThere(places: List<String>) = "Try ${listed(places)} again"
+    fun channels(count: Int) = if (count == 1) "1 channel" else "$count channels"
+    const val NOT_USED = "Not used"
+    const val USE_ANYWAY = "Use it anyway"
     fun needYou(count: Int) = if (count == 1) "1 needs you" else "$count need you"
     fun atTheEnd(count: Int) = "${needYou(count)}, at the end."
     fun on(kinds: List<String>) = "On ${listed(kinds)}"
@@ -451,6 +492,7 @@ object Words {
     const val NOT_SHOWN = "We can't show this just now. Try again in a moment."
     const val BY_AI = "Written by AI"
     const val READ_IN_FULL = "Read it in full"
+    fun readFor(places: List<String>) = "Read the words for ${listed(places)}"
     const val SHOW_LESS = "Show less"
     const val ADD_WORDS = "Add a few words"
     const val LEAVE_OUT = "Leave it out"
@@ -472,12 +514,13 @@ object Words {
     const val PHOTO_FAILED = "This photo didn't load."
     const val SEE_PHOTOS_FIRST = "You can schedule it once you've seen its photos."
 
+    /** Why it isn't scheduled is said elsewhere, together with where it can be tried again. */
     fun placed(channel: PhotoChannel, now: Instant, zone: ZoneId): String {
         val time = channel.date?.let { at(instant(it), now, zone) }.orEmpty()
         return when (channel.state) {
             PlacedState.SCHEDULED -> "Goes out $time"
             PlacedState.SENT -> "Went out $time"
-            PlacedState.FAILED -> if (channel.isRefused) "Not scheduled here. ${shown(channel.problem.orEmpty())}".trim() else "Didn't go out $time"
+            PlacedState.FAILED -> if (channel.isRefused) "Not scheduled here" else "Didn't go out $time"
             PlacedState.REMOVED -> "Taken off your calendar"
             PlacedState.DRAFT -> "Back in drafts"
             PlacedState.WAITING -> "Waiting for you"
@@ -520,7 +563,7 @@ object Words {
         val failed = result.state == BatchState.FAILED
         val title = when {
             failed -> "Your photos didn't turn into posts"
-            result.planned.isEmpty() -> needYou(result.needsYou.size)
+            result.planned.isEmpty() && result.needsYou.isNotEmpty() -> needYou(result.needsYou.size)
             else -> title(result)
         }
         return title to when {
