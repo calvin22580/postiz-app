@@ -38,6 +38,7 @@ vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({
     asked(path);
     return Response.json(
       path === '/ours/many-posts' ? state.many
+      : path === '/ours/many-posts/times' ? { times: [] }
       : path === '/ours/photo-posts' ? state.photos
       : path === '/posts/find-slot' ? { date: state.slot }
       : { integrations: [{ id: 'page', name: 'Brook Lane Bakery', identifier: 'facebook' }] }
@@ -110,6 +111,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => modals?.closeAll());
   await settle(60);
+  vi.useRealTimers();
   cleanup();
   useLaunchStore.getState().reset();
   vi.clearAllMocks();
@@ -144,6 +146,36 @@ describe('a list pasted into one post', () => {
     await settle();
     fireEvent.click(screen.getByText('Add them all at once'));
     expect(useManyPostsStore.getState().pasted).toBe(WEEK.replace('two gaps', 'three gaps'));
+  });
+
+  const lookedThrough = async (text: string) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-28T10:00:00Z') });
+    await openEditor();
+    await paste(text);
+    fireEvent.click(screen.getByText('Add them all at once'));
+    arrive();
+    page.rerender(app(h(ManyPostsPage)));
+    await settle(100);
+    await act(async () => fireEvent.click(screen.getByTestId('many-posts-look')));
+  };
+  const dates = () => useManyPostsStore.getState().rows.map((r) => r.date);
+
+  it('keeps the days it names: a plain week starts with the next one, or in its own order', async () => {
+    await lookedThrough(['Monday', 'Tuesday', 'Wednesday'].map((day) => `**${day}:** Fresh bread and warm cinnamon buns from eight o’clock.`).join('\n\n'));
+    expect(useManyPostsStore.getState().ofPost).toBe(true);
+    expect(dates()).toEqual(['2027-01-04', '2026-12-29', '2026-12-30']);
+    await act(async () => fireEvent.click(screen.getByTestId('many-posts-in-order')));
+    expect(dates()).toEqual(['2027-01-04', '2027-01-05', '2027-01-06']);
+  });
+
+  it.each([
+    ['dates', ['2027-01-04', '2027-01-05', '2027-01-06']],
+    ['weekdays', ['2027-01-03', '2027-01-04', '2027-01-05']],
+  ])('lets the owner choose the %s where the two disagree', async (which, chosen) => {
+    await lookedThrough(['Sunday 4', 'Monday 5', 'Tuesday 6'].map((day) => `**${day} January:** Fresh bread and warm cinnamon buns from eight o’clock.`).join('\n\n'));
+    expect(dates()).toEqual(['', '', '']);
+    await act(async () => fireEvent.click(screen.getByTestId(`many-posts-use-${which}`)));
+    expect(dates()).toEqual(chosen);
   });
 
   it('is read out: the line’s place is there before its words', async () => {

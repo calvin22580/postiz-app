@@ -59,6 +59,8 @@ First class back tonight. If you've been meaning to try it, this is a good one t
 Friday 9 January - 8:00am
 Who's coming on Monday? Bring a friend who's never been.`;
 
+const YOGA_DATES = YOGA.replace(/^(?:Monday|Wednesday|Friday) /gm, '');
+
 const NUMBERED = `Post 1: Meet Sam, who joined the team this week and has already fixed the kettle.
 
 Post 2: We have two gaps left before the end of the month. Message us if you want one.
@@ -117,6 +119,9 @@ const ONE: Record<string, string> = {
   'a class timetable in bold': '**Monday 6pm:** Beginners’ yoga at the village hall, bring a mat\n\n**Wednesday 7pm:** Slow flow in the studio with Sarah, all levels\n\n**Saturday 9am:** Family yoga, and children can come along too',
   'a class timetable, a time over each': 'Monday 6pm\nBeginners’ yoga at the village hall. Bring a mat if you have one, or borrow one of ours.\n\nWednesday 7pm\nSlow flow in the studio with Sarah, for anyone who has been coming for a few months.\n\nSaturday 9am\nFamily yoga, for you and your children, with a story at the end for the little ones.',
   'a course by weeks': 'Week 1: breathing and balance, and getting to know one another\n\nWeek 2: standing poses, with plenty of time for your questions\n\nWeek 3: putting it all together, and tea and cake afterwards',
+  'a course by weeks, with its dates': 'Week 1: 5 January, 7pm: breathing and balance, and getting to know one another over a cup of tea\n\nWeek 2: 12 January, 7pm: standing poses, with plenty of time for all of your questions at the end\n\nWeek 3: 19 January, 7pm: putting it all together, and tea and cake afterwards for everyone who came',
+  'a course by weeks, a date over each': 'Week 1: Tuesday 5 January 7pm\nBreathing and balance, and getting to know one another over a cup of tea and a biscuit.\n\nWeek 2: Tuesday 12 January 7pm\nStanding poses, with plenty of time for all of your questions at the end of the class.\n\nWeek 3: Tuesday 19 January 7pm\nPutting it all together, and tea and cake afterwards for everyone who came along.',
+  'a diary by dates alone': '9 January: craft fair in the town hall, with stalls from all over the county\n\n16 January: candle making for complete beginners, and you take home what you make\n\n23 January: pottery taster session for all ages, with everything you need',
   'a building diary': 'Monday\nFoundations poured this morning, and the rain held off until we had packed up for the day.\n\nTuesday\nThe bricks arrived early for once, so Dave and I had the first four courses down by lunch.\n\nWednesday\nWindows in. You can see the garden from the kitchen now, which is what it was all about.',
   'a building diary by dates': '05/01/2027\nFoundations poured this morning, and the rain held off until we had packed up for the day.\n\n07/01/2027\nThe bricks arrived early for once, so Dave and I had the first four courses down by lunch.\n\n09/01/2027\nWindows in. You can see the garden from the kitchen now, which is what it was all about.',
   'one post from an assistant': 'Here’s a post for your page:\n\n1. **Check the pressure.** It should sit between 1 and 1.5 bar when it is cold.\n\n2. **Bleed your radiators.** Cold at the top means there is air in there.\n\n3. **Book a service.** Once a year keeps it safe and keeps you warm.\n\nWould you like me to write more posts like this?',
@@ -126,7 +131,7 @@ const ONE: Record<string, string> = {
 describe('several posts pasted as one', () => {
   it.each([
     ['a week from an assistant', CAFE, 3], ['cells of a spreadsheet', GIFTS, 4], ['numbered days', GROOMER, 4],
-    ['two weeks of dates', YOGA, 4], ['numbered posts', NUMBERED, 3], ['a table an assistant drew', TABLE, 3], ['days in bold', BOLD, 3], ['days as headings', HEADED, 3],
+    ['two weeks of dates', YOGA, 4], ['two weeks of dates without their weekdays', YOGA_DATES, 4], ['numbered posts', NUMBERED, 3], ['a table an assistant drew', TABLE, 3], ['days in bold', BOLD, 3], ['days as headings', HEADED, 3],
   ])('counts %s', (_, text, posts) => expect(severalIn(text)).toBe(posts));
 
   it.each(Object.entries(ONE))('leaves %s alone', (_, text) => expect(severalIn(text)).toBe(0));

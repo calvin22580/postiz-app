@@ -57,8 +57,10 @@ export const severalIn = (text: string): number => {
     if (split !== 'days' || !apart || areEvents(posts)) return 0;
     // "**Monday 6pm:** beginners’ yoga" can be a class
     if (count(MARKED) >= posts.length) return areWordy(posts, posts.some((p) => p.time) ? 12 : 7) ? posts.length : 0;
-    // weeks of days that each say when the post goes out
-    const planned = count(WEEK) > 1 && posts.every((p) => (p.date || p.meant) && p.time);
+    // weeks of days that each say when the post goes out. One for each week can
+    // be a course: "Week 1: 5 January, 7pm: breathing and balance"
+    const weeks = count(WEEK);
+    const planned = weeks > 1 && posts.length > weeks && posts.every((p) => (p.date || p.meant) && p.time);
     return planned && areWordy(posts, 12) ? posts.length : 0;
   } catch {
     return 0;
