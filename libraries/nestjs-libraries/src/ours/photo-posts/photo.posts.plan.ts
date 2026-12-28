@@ -153,7 +153,8 @@ const photoNumber = (photo: unknown) => String(photo ?? '').match(/\d+/)?.[0] ||
 
 // What the owner was asked about these photos before, and what they said.
 export interface Answered {
-  asked: string;
+  // the last question first
+  asked: string[];
   note: string;
 }
 // Any "no", any "yes, but", or anything they still wait for, is a no: we can't
@@ -172,29 +173,30 @@ const SAYS_NO = new RegExp(
 const NO_PROBLEM = /\bno (?:problem|worries)\b/gi;
 const saysNo = (note: string) => SAYS_NO.test(note.replace(NO_PROBLEM, ''));
 // The answer to "What does this photo show?" is a description, where many of
-// those words mean something else: "No-dig driveway", "removing a fireplace".
-// So here what counts is a part of it that says no and nothing else, or what
-// we should do or not do with the photo.
+// those words mean something else: "removed the old boiler", "covered decking".
+// Any "no" still keeps the post waiting, as one press too many is better, but
+// not "No-dig driveway" or "no mess".
 const LEAVE_IT = new RegExp(
   [
-    /^(?:please |sorry |just |oh |hmm |actually |let[’']?s )*(?:no+|nope|nah|never|none|nothing|private|personal|bin|skip|delete|remove|ignore|leave|forget|cancel|stop|wait|later|wrong|not?|not (?:work|mine|ours|sure|yet|for)|don[’']?t(?: know)?|dunno|idk|unsure|maybe)(?: (?:mind|don[’']?t|it|this|that|these|them|the|my|one|ones|photo|picture|post|posting|work|out|off|idea|please|thanks|thank|you|sorry|for|now|yet|at|all|sure|mine|ours))*$|^never ?mind$|^ask [a-z’' ]+$/,
-    /\b(?:do not|don[’']?t|not to|never|not for|rather not|shouldn[’']?t|can[’']?t|cannot|can not) (?:be )?(?:post|posted|posting|use|used|show|shown|share|shared|publish|published)\b/,
-    /\b(?:not|leave|take|skip|bin|delete|remove|ignore|forget) (?:it|this|that)(?: (?:one|photo|picture))?(?: (?:out|off))?$/,
-    /\b(?:that|this|it)(?:[’']s| is)(?: not|n[’']?t) (?:mine|ours|work|for|(?:my|our) work)\b|\bwrong (?:one|photo|picture)\b|[’']d rather\b|[’']s private\b|\bkeep (?:it|this) private\b/,
-    /\b(?:blur|pixelate|crop|hide|cover) (?:it|out|him|her|them|his|the (?:face|plate|number))\b|\b(?:ask|check with) (?:me|him|her|them|the|his|my|our)\b|\b(?:until|unless)\b|\?/,
+    /\b(?:no+|nope|nah|not|never|none|nothing|nevermind|cannot|until|unless|mistake|refus\w*|exclude)\b(?!-)|n[’']t\b|\b(?:do|does|did|ca|wo|is|are|was|has|have|should|would)nt\b|\?/,
+    /^(?:please |sorry |just |oh |ok |yes |lets? |actually )*(?:private|personal|bin|skip|delete|remove|ignore|leave|forget|cancel|stop|wait|later|wrong|pass|dunno|idk|unsure|maybe)(?: (?:it|this|that|these|them|the|one|ones|photo|picture|post|out|off|please|thanks|thank|you|sorry|for|now))*$/,
+    /\b(?:leave|take|keep|skip|bin|delete|remove|ignore|forget) (?:it|this|that)(?: (?:one|photo|picture))?(?: (?:out|off|private|back)\b.*)?$/,
+    /\bwrong (?:one|photo|picture)\b|[’']d rather\b|[’']s private\b|\b(?:blur|pixelate|crop|hide|cover) (?:it|out|him|her|them|his|the (?:face|plate|number))\b/,
+    /^ask [a-z’' ]+$|\b(?:ask|check with) (?:me|him|her|them|the|his|my|our)\b/,
   ].map((r) => r.source).join('|'),
   'i'
 );
-const saysLeaveIt = (note: string) => [note, ...note.split(/[,.;!\n]/)].some((part) => LEAVE_IT.test(part.replace(NO_PROBLEM, '').replace(/\s+/g, ' ').trim()));
+const saysLeaveIt = (note: string) =>
+  note.replace(/\bno (?:problem|worries|mess|fuss|gaps|leaks)\b/gi, '').split(/[,.;!\n]/).some((part) => LEAVE_IT.test(part.replace(/\s+/g, ' ').trim()));
 const SAYS_HAPPY = /\b(?:happy|fine|ok|okay) (?:to|for (?:you|us) to) (?:show|post|use|share)\b/i;
 // A person or something private takes a plain yes and nothing else, as there is
 // no end to the ways of saying "yes, but hide it".
 const YES = /^(?:(?:yes |yeah )?(?:go ahead|go for it|post it|(?:that|it)[’']?s (?:fine|ok|okay))|yes|yeah|yep|yes please|sure|of course|ok|okay|fine|all good|👍|no (?:problem|worries))$/u;
-const HAPPY_TO = /^(?:(?:yes|yeah) )?(?:(?:i|we|they|he|she)(?:[’']m|[’']re|[’']s| am| are| is) )?(?:very |quite |all )?(?:happy|fine|ok|okay) (?:to|for (?:you|us) to) (?:show|post|use|share)(?: (?:it|this|that|them|these|him|her|me|us|(?:the|this|that) (?:photo|picture|post)))?$/;
+const HAPPY_TO = /^(?:(?:yes|yeah) )?(?:(?:i|we)(?:[’']m|[’']re| am| are) )?(?:very |quite |all )?(?:happy|fine|ok|okay) (?:to|for (?:you|us) to) (?:show|post|use|share)(?: (?:it|this|that|them|these|him|her|me|us|(?:the|this|that) (?:photo|picture|post)))?$/;
 // Who said so is a closed list too: "neither parent agreed" is no yes.
 const saidSo = (who: string) =>
   new RegExp(
-    `^(?:(?:yes|yeah) )?(?:${who})(?: (?:has|have)|[’']s|[’']ve)?(?: (?:both|all))? (?:sa(?:id|ys?) (?:yes|ok|okay|(?:it|that)[’']?s (?:ok|okay|fine))|agreed(?: to (?:it|this|that|(?:be|being) in (?:it|the (?:photo|picture|post))))?|(?:gave|given) (?:us |me )?(?:their |his |her )?permission)$|^(?:(?:yes|yeah) )?(?:${who})(?:[’']s|[’']re| is| are)(?: (?:both|all|very|quite))? (?:happy|fine|ok|okay)(?: with (?:it|this|that)| to be in (?:it|the (?:photo|picture|post)))$`
+    `^(?:(?:yes|yeah) )?(?:${who})(?: (?:has|have)|[’']s|[’']ve)?(?: (?:both|all))? (?:sa(?:id|ys?) (?:yes|ok|okay|(?:it|that)[’']?s (?:ok|okay|fine))|agreed(?: to (?:it|this|that|(?:be|being) in (?:it|the (?:photo|picture|post))))?|(?:gave|given) (?:us |me )?(?:their |his |her )?permission)$|^(?:(?:yes|yeah) )?(?:${who})(?:[’']s|[’']re| is| are)(?: (?:both|all|very|quite))? (?:happy|fine|ok|okay) to be in (?:it|the (?:photo|picture|post))$`
   );
 const PARENTS = '(?:(?:her|his|their|the|both) )?(?:mum|mom|mam|dad|mother|father|parents?|guardian)';
 const PARENT_SAID = saidSo(PARENTS);
@@ -215,7 +217,7 @@ const withoutQuestions = (reason: string) =>
 // asked in the same words is answered. A person or something private needs a
 // yes from an owner we had told about it, and for a person one that is about
 // them: "yes" answers "Is this a cake?" too.
-const saidYes = (reason: string, { asked, note }: Answered) => {
+const saidYes = (reason: string, { asked: [asked = ''], note }: Answered) => {
   if (saysNo(note)) return false;
   const told = asked.includes(withoutQuestions(reason) || reason);
   if (reason === CHILD_REASON || reason === FACE_REASON) {
@@ -224,7 +226,10 @@ const saidYes = (reason: string, { asked, note }: Answered) => {
     const ways = reason === CHILD_REASON ? [PARENT_SAID, MY_CHILD] : [THEY_SAID, ITS_ME];
     return told && !saysOnly(note, [YES, MY_CHILD]) && saysOnly(note, [YES, HAPPY_TO, ...ways]);
   }
-  if (NAMED.includes(reason) || HAPPY.test(reason)) return told && saysOnly(note, [YES, HAPPY_TO, THEY_SAID, ...(reason === PRIVATE_REASONS['number-plate'] ? [OUR_VAN] : [])]);
+  if (NAMED.includes(reason) || HAPPY.test(reason)) {
+    const ways = reason === PRIVATE_REASONS['number-plate'] ? [THEY_SAID, OUR_VAN] : [THEY_SAID];
+    return told && saysOnly(note, [YES, HAPPY_TO, ...ways]);
+  }
   return told || SAYS_HAPPY.test(note);
 };
 
@@ -255,9 +260,12 @@ export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boole
   // What they were asked about stays until they say yes, even when nobody sees
   // it this time.
   if (answered) {
-    const before = [CHILD_REASON, ...(askPeople ? [FACE_REASON] : []), ...NAMED].filter((r) => answered.asked.includes(withoutQuestions(r)));
-    found.unshift(...before.filter((r) => !found.includes(r)));
-    if (!before.length && HAPPY.test(answered.asked) && !found.includes(answered.asked)) found.push(answered.asked);
+    const named = [CHILD_REASON, ...(askPeople ? [FACE_REASON] : []), ...NAMED];
+    const before = answered.asked.flatMap((asked) => {
+      const these = named.filter((r) => asked.includes(withoutQuestions(r)));
+      return these.length || !HAPPY.test(asked) ? these : [asked];
+    });
+    found.unshift(...new Set(before.filter((r) => !found.includes(r))));
   }
   const reasons = answered ? found.filter((r) => !saidYes(r, answered)) : found;
   // One yes covers all of it, so the owner reads all of it, and is asked once

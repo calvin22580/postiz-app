@@ -183,18 +183,19 @@ export class PhotoPostsRepository {
 
   // With those undone since then whose writing hasn't ended: the AI is still
   // at work on them, and paid.
-  // answers: those to a question, and not the piles
-  running(orgId: string, undoneSince: Date, answers: boolean) {
-    return this._batch.model.oursPhotoBatch.count({
+  async running(orgId: string, undoneSince: Date) {
+    const running = await this._batch.model.oursPhotoBatch.findMany({
       where: {
         organizationId: orgId,
-        replaces: answers ? { not: null } : null,
         OR: [
           { state: { in: RUNNING } },
           { state: OursPhotoBatchState.UNDONE, writer: null, finishedAt: { gte: undoneSince } },
         ],
       },
+      select: { replaces: true },
     });
+    const answers = running.filter((b) => b.replaces).length;
+    return { piles: running.length - answers, answers };
   }
 
   async spentUsd(orgId: string, features: string[], since: Date) {
