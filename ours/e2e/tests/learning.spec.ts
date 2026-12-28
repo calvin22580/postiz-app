@@ -95,10 +95,15 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     await expect(confirmed).toContainText('Dogs are welcome all day');
     await expect(confirmed).toContainText('We opened in 2020');
 
-    // an offer can end, and one that already has isn't taken
+    // an offer ends, or they say that it doesn't. One that already has isn't taken
     await add.getByLabel('What it’s about').selectOption('offer');
-    await add.getByLabel('Last day it’s true').fill('2030-01-31');
     await add.getByLabel('Something about your business').fill('Two flat whites for the price of one');
+    await add.getByRole('button', { name: 'Add' }).click();
+    await expect(add.getByRole('alert')).toContainText('choose its last day');
+    await add.getByLabel('It doesn’t end').check();
+    await expect(add.getByLabel('Last day it’s true')).toHaveCount(0);
+    await add.getByLabel('It doesn’t end').uncheck();
+    await add.getByLabel('Last day it’s true').fill('2030-01-31');
     await add.getByRole('button', { name: 'Add' }).click();
     await expect(confirmed).toContainText('We can use 8 facts in your posts');
     const offer = confirmed.getByTestId('learning-fact').filter({ hasText: 'Two flat whites' });
@@ -108,6 +113,14 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     await confirmed.getByLabel('Last day it’s true').fill('2030-02-28');
     await confirmed.getByTestId('learning-edit').getByRole('button', { name: 'Save' }).click();
     await expect(offer).toContainText('Until 28/02/2030');
+    // or saying that it goes on
+    await offer.getByRole('button', { name: 'Change' }).click();
+    await confirmed.getByLabel('It doesn’t end').check();
+    await confirmed.getByTestId('learning-edit').getByRole('button', { name: 'Save' }).click();
+    await expect(offer).not.toContainText('Until');
+    await offer.getByRole('button', { name: 'Change' }).click();
+    await expect(confirmed.getByLabel('It doesn’t end')).toBeChecked();
+    await confirmed.getByRole('button', { name: 'Cancel' }).click();
     const past = await page.request.post(`${BACKEND}/ours/learning/facts`, {
       headers: { auth },
       data: { category: 'offer', value: 'Two flat whites for one', trueUntil: '2020-01-31' },
@@ -128,6 +141,14 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     await expect(confirmed).toContainText('We can use 8 facts in your posts');
     const closed = confirmed.getByTestId('learning-fact').filter({ hasText: 'Closed Thursday and Friday' });
     await expect(closed).toContainText('Starts on 07/03/2030 · Until 08/03/2030');
+    // the same words for other days are another closure
+    await add.getByLabel('Something about your business').fill('Closed Thursday and Friday for a refit');
+    await add.getByLabel('First day').fill('2030-03-14');
+    await add.getByLabel('Last day').fill('2030-03-15');
+    await add.getByRole('button', { name: 'Add' }).click();
+    await expect(closed).toHaveCount(2);
+    await closed.nth(1).getByRole('button', { name: 'Stop using it' }).click();
+    await expect(closed).toHaveCount(1);
     await closed.getByRole('button', { name: 'Change' }).click();
     await expect(confirmed.getByLabel('First day')).toHaveValue('2030-03-07');
     await confirmed.getByLabel('It’s every week').check();

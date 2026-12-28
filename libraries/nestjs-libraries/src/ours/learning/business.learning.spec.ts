@@ -249,6 +249,7 @@ describe('facts from a website', () => {
       ['Closed from 5pm on 23 December until 4 January', '2027-01-03', '2026-12-24'],
       ['Closed from 23 December at 5pm, back on 4 January', '2027-01-03', '2026-12-24'],
       ['We close on 23 December and reopen on 4 January', '2027-01-03', '2026-12-24'],
+      ['Christmas orders close 18 December. Shop closed 25 December - 1 January.', '2027-01-01', '2026-12-25'],
       // but not the first of a run or a list
       ['Closing for our holidays: Friday 18 December to Sunday 3 January.', '2027-01-03', '2026-12-18'],
       ['Closing for refurbishment 11 January - 22 January.', '2027-01-22', '2027-01-11'],
@@ -295,7 +296,10 @@ describe('facts from a website', () => {
     // the AI's day counts when it is later, or when the words can mean it
     expect(days('We close on 23 December and reopen on 4 January', '2027-01-03', { from: '2026-12-23' })).toEqual(['2026-12-23', '2027-01-03']);
     expect(days('We close at 5pm on 23 December and reopen on 4 January', '2027-01-03', { from: '2026-12-23' })).toEqual(['2026-12-24', '2027-01-03']);
+    expect(days('We are closed from 12 noon on Christmas Eve until 4 January', '2027-01-03', { from: '2026-12-25' })).toEqual(['2026-12-25', '2027-01-03']);
     expect(days('We are closed until 5 January.', '2027-01-04', { from: '2026-12-24' })).toEqual(['2026-12-24', '2027-01-04']);
+    // what is said leaves out the day that the page gives
+    expect(days('We are closed for Christmas from 19 December to 3 January.', '2027-01-03', { value: 'Closed for Christmas until 3 January', from: '2026-12-19' })).toEqual(['2026-12-19', '2027-01-03']);
     expect(days('The shop will be closed for a refit from 18 to 29 January.', '2027-01-29', { from: '2026-12-10' })).toEqual(['2027-01-18', '2027-01-29']);
     expect(days('We are closed until 5 January.', '2027-01-04', { from: '2027-01-20' })).toBe('not sure when it is shut, or what');
     // somebody who is away or booked up isn't the business
@@ -739,6 +743,7 @@ describe('the facts bank', () => {
         if (is?.in) return is.in.includes(row[key]);
         if (is?.lt) return !!row[key] && row[key] < is.lt;
         if (is?.gte) return !!row[key] && row[key] >= is.gte;
+        if (typeof is?.startsWith === 'string') return row[key].startsWith(is.startsWith);
         return is && 'not' in Object(is) ? row[key] !== is.not : row[key] === is;
       });
     const table = {
@@ -998,24 +1003,61 @@ describe('the facts bank', () => {
     expect((await service.forPosts('org', [{ id: 'highlights.0', field: 'highlights', value: refit }], '2027-01-10', '2027-01-04'))).toEqual([]);
   });
 
-  it('asks for the last day of an offer or an event that names a time', async () => {
+  it('asks for the last day of an offer or an event, or whether it ends at all', async () => {
     vi.useFakeTimers({ now: NOW });
     const { service, row } = bank([]);
-    for (const value of ['Free delivery over £30', 'You may bring a friend for free', 'Quiz night on Thursdays', '10% off every January', 'Pottery classes from 5 January']) {
-      await service.add('org', 'event', value);
-      expect(row(value).trueUntil, value).toBeNull();
+    for (const category of ['offer', 'event'] as const) {
+      const value = category === 'offer' ? 'Sale ends Sunday' : 'Open day on Saturday';
+      await expect(service.add('org', category, value)).rejects.toThrow(/choose its last day.*tick that it doesn’t end/);
+      await service.add('org', category, value, '2026-12-27');
+      expect(row(value)).toMatchObject({ trueFrom: null, trueUntil: '2026-12-27', untilGiven: true });
     }
+    await service.add('org', 'offer', '10% off for students', null);
+    expect(row('10% off for students')).toMatchObject({ status: 'confirmed', trueUntil: null });
     await service.add('org', 'news', 'We moved to Hill Street in January');
-    for (const value of ['10% off in January', '10% off until 31 January', 'Christmas hampers half price', 'Two for one this weekend', 'Free glaze this Friday', 'Kids eat free all summer', 'Open day on 13 February']) {
-      await expect(service.add('org', 'offer', value), value).rejects.toThrow(/choose its last day/);
-    }
-    await service.add('org', 'offer', '10% off in January', '2027-01-20');
-    expect(row('10% off in January')).toMatchObject({ trueFrom: null, trueUntil: '2027-01-20', untilGiven: true });
-    // words that stay the same aren't asked about
+    expect(row('We moved to Hill Street in January').trueUntil).toBeNull();
+    // the website's words aren't asked about as they are, and what they said
+    // yes to stays as it was
     const read = bank([stored({ category: 'offer', value: '10% off in January' })]);
+    await expect(read.service.change('org', 'f1', '15% off in January')).rejects.toThrow(/choose its last day/);
     await read.service.change('org', 'f1', '10% off in January');
     expect(read.row('10% off in January').status).toBe('confirmed');
-    await expect(read.service.change('org', 'f1', '15% off in January')).rejects.toThrow(/choose its last day/);
+    await read.service.change('org', 'f1', '15% off in January');
+    expect(read.row('15% off in January')).toMatchObject({ status: 'confirmed', trueUntil: null });
+  });
+
+  it('keeps two closures of the same words apart by their days', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const party = 'We’re closed for a private event';
+    const { service } = bank([]);
+    const days = async () => (await service.overview('org')).confirmed.map((f) => [f.trueFrom, f.trueUntil]);
+    const shut = async (on: string) => (await service.forPosts('org', [], on, on)).map((f) => f.value);
+    await service.add('org', 'closed', party, '2027-01-12', '2027-01-12');
+    const { id } = await service.add('org', 'closed', party, '2027-01-19', '2027-01-19');
+    expect(await days()).toEqual([['2027-01-12', '2027-01-12'], ['2027-01-19', '2027-01-19']]);
+    expect([await shut('2027-01-12'), await shut('2027-01-15'), await shut('2027-01-19')]).toEqual([
+      [`${party} (only on 12 January 2027)`],
+      [],
+      [`${party} (only on 19 January 2027)`],
+    ]);
+    // one of them moves, and is still the same one
+    await service.change('org', id, party, '2027-01-20', undefined, '2027-01-20');
+    expect(await days()).toEqual([['2027-01-12', '2027-01-12'], ['2027-01-20', '2027-01-20']]);
+    await service.add('org', 'closed', party, '2027-01-19', '2027-01-19');
+    expect(await days()).toHaveLength(3);
+    // another one put into those words
+    const other = await service.add('org', 'closed', 'Fully booked', '2027-02-02', '2027-02-02');
+    await service.change('org', other.id, party, '2027-02-02', undefined, '2027-02-02');
+    expect(await days()).toHaveLength(4);
+    // days in common: it is the same closure, put right
+    await service.add('org', 'closed', party, '2027-02-03', '2027-01-11');
+    expect(await days()).toEqual([['2027-01-11', '2027-02-03']]);
+    await service.turnDown('org', (await service.overview('org')).confirmed[0].id);
+    expect((await service.overview('org')).suggested).toEqual([]);
+    // and the one of last year makes way for this year's
+    const old = bank([stored({ category: 'closed', value: party, status: 'confirmed', quote: null, trueFrom: '2026-01-02', trueUntil: '2026-01-02' })]);
+    await old.service.add('org', 'closed', party, '2027-01-02', '2027-01-02');
+    expect((await old.service.overview('org')).confirmed).toMatchObject([{ id: 'f1', trueFrom: '2027-01-02' }]);
   });
 
   it('asks for the first and the last day of being shut, or whether it is every week', async () => {
@@ -1071,6 +1113,13 @@ describe('the facts bank', () => {
     await old.service.change('org', 'new', christmas.value, '2027-01-04', true);
     expect(old.row(christmas.value)).toMatchObject({ ...christmas, status: 'confirmed' });
     expect(old.row('Closed in February').status).toBe('turned-down');
+    // unless they choose its days too
+    const both = bank([
+      stored({ ...christmas, id: 'new', value: 'Closed in February', trueFrom: '2027-02-01', trueUntil: '2027-02-28', otherId: 'old', otherValue: christmas.value, otherUntil: '2027-01-04' }),
+      stored({ ...christmas, id: 'old', status: 'confirmed' }),
+    ]);
+    await both.service.change('org', 'new', christmas.value, '2027-01-06', false, '2026-12-23');
+    expect(both.row(christmas.value)).toMatchObject({ id: 'old', status: 'confirmed', trueFrom: '2026-12-23', trueUntil: '2027-01-06' });
   });
 
   it("leaves out what the profile says when the owner has told us it isn't right", async () => {
@@ -1305,6 +1354,21 @@ describe('the facts bank', () => {
       // typed now, it is on again
       await t.service.typedInProfile('org', [offer]);
       expect(await inPosts(t, offer)).toEqual([offer]);
+    });
+
+    it('a price for something whose name sounds like a change of price', async () => {
+      for (const thing of ['Oil change', 'House moves', 'Golf lessons', 'Drop in classes', 'Bridal make-up', 'Boiler check up', 'Raised beds', 'Tyres changed', 'Leaflet drops']) {
+        for (const [old, now] of [['from £45', 'from £55'], ['from £45 to £60', 'from £55 to £60']]) {
+          const t = bank([]);
+          await t.service.add('org', 'price', `${thing} ${old}`);
+          expect(await t.service.add('org', 'price', `${thing} ${now}`)).toMatchObject({ insteadOf: [`${thing} ${old}`] });
+        }
+      }
+      // and one that did change
+      for (const now of ['Cut £30, up from £25', 'Cut £30 (up from £25)', 'Cut £30 down from £35', 'Cut now £30, reduced from £35', 'Cut increased from £25 to £30', 'Cut: price dropped from £35 to £30']) {
+        const t = bank([stored({ category: 'price', value: 'Cut £28', status: 'confirmed' })]);
+        expect([now, await t.service.add('org', 'price', now)]).toMatchObject([now, { insteadOf: ['Cut £28'] }]);
+      }
     });
 
     it('a price they add or change, over another one for the same thing', async () => {

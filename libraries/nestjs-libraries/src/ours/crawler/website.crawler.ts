@@ -225,9 +225,13 @@ const decode = (body: Buffer, type: string) => {
     // read on
   }
   const utf8 = as('utf-8');
-  const letters = utf8.replace(/[\x00-\x7f]+/g, '');
-  const wrong = letters.split('\ufffd').length - 1;
-  if (letters.length >= 2 * wrong) return utf8;
+  let [letters, wrong] = [0, 0];
+  for (let i = 0; i < utf8.length; i++) {
+    const code = utf8.charCodeAt(i);
+    if (code > 0x7f) letters++;
+    if (code === 0xfffd) wrong++;
+  }
+  if (letters >= 2 * wrong) return utf8;
   const said = served || body.toString('latin1', 0, LOOKED_AT).replace(COMMENTS, '').match(CHARSET_IN_PAGE)?.[1] || '';
   try {
     return as(/^utf-?(8|16)/i.test(said) ? 'windows-1252' : said);

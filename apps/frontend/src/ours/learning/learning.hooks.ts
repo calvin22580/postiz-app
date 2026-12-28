@@ -30,6 +30,8 @@ export interface LearnedFact {
   otherValue: string | null;
   otherUrl: string | null;
   otherUntil: string | null;
+  // false when that last day is our estimate
+  otherUntilGiven: boolean;
   otherId: string | null;
   status: FactStatus;
   // prices, offers, dates, credentials and pages that disagree are confirmed
