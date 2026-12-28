@@ -8,7 +8,7 @@ vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, fallback: string) => fallback,
 }));
 
-import { ASKED, DidNotLoad, part, siteAnswers, whenQuiet } from '@gitroom/frontend/ours/speed/load.later';
+import { ASKED, DidNotLoad, part, siteAnswers, whenQuiet, windowPart } from '@gitroom/frontend/ours/speed/load.later';
 import { tryAgain } from '@gitroom/frontend/ours/speed/try.again';
 import { isHiddenPath } from '../../../../../ours/deploy/cloudflare/src/hidden.paths';
 
@@ -59,6 +59,30 @@ describe('part', () => {
     await act(async () => void render(h(DidNotLoad)));
     expect(screen.getByRole('alert').textContent).toContain('didn’t load');
     expect(screen.getByRole('button').textContent).toBe('Refresh the page');
+  });
+});
+
+describe('windowPart', () => {
+  it('tries again each time it is opened, until it arrives', async () => {
+    const real = async () => ({ Editor: ({ words }: { words: string }) => h('p', null, words) });
+    const load = vi.fn(real);
+    [1, 2, 3].forEach(() => load.mockImplementationOnce(lost));
+    const Editor = windowPart(load, 'Editor', ({ words }) => h('p', null, `no window for ${words}`));
+    const open = () => render(h(Editor, { words: 'Friday' }));
+
+    open();
+    await act(async () => void (await vi.runAllTimersAsync()));
+    expect(screen.getByText('no window for Friday')).toBeTruthy();
+    cleanup();
+
+    open();
+    await act(async () => void (await vi.runAllTimersAsync()));
+    expect(screen.getByText('Friday')).toBeTruthy();
+    cleanup();
+
+    open(); // there at once from now on
+    expect(screen.getByText('Friday')).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(4);
   });
 });
 

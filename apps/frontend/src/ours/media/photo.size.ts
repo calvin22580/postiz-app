@@ -53,5 +53,9 @@ const moves = async (photo: Blob) => {
   return String.fromCharCode(...start.slice(8, 16)) === 'WEBPVP8X' && (start[20] & 2) > 0;
 };
 
-export const shrinkPhoto = async (photo: Blob, shrink: (photo: Blob) => Promise<Blob>) =>
-  photo.size <= heavy && (await moves(photo)) ? photo : lightPhoto(await shrink(photo));
+export const shrinkPhoto = async (photo: Blob, shrink: (photo: Blob) => Promise<Blob>) => {
+  if (photo.size <= heavy && (await moves(photo))) return photo;
+  const small = await shrink(photo);
+  // An old browser, or a phone short of memory: Uppy would upload the original.
+  return lightPhoto(small).catch(() => small);
+};

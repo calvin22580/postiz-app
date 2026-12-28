@@ -6,7 +6,7 @@
 // fetch the real one when it is first drawn: next/with-ours.mjs points the imports
 // here, so upstream's files stay as they are. first.billing and media.windows are
 // imported by upstream's layout instead (UPSTREAM_PATCHES.md).
-import { FC, useEffect, useState } from 'react';
+import { ComponentProps, ComponentType, FC, useEffect, useState } from 'react';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { tryAgain } from '@gitroom/frontend/ours/speed/try.again';
@@ -67,6 +67,30 @@ export const part = <M, K extends keyof M>(load: () => Promise<M>, name: K, fail
     (all) => all[name],
     (): M[K] => failed as unknown as M[K]
   );
+
+// For a window opened over unsaved work. next/dynamic remembers a failure until the
+// page is refreshed, which loses that work: this tries again each time it is opened.
+export const windowPart = <M, K extends keyof M>(
+  load: () => Promise<M>,
+  name: K,
+  failed: FC<ComponentProps<M[K] & ComponentType<any>>>
+) => {
+  type Props = ComponentProps<M[K] & ComponentType<any>>;
+  let real: FC<Props> | undefined;
+  const fetched = async () => {
+    const all = await load();
+    real = all[name] as FC<Props>;
+    return all;
+  };
+  const Window: FC<Props> = (props) => {
+    const [Shown, setShown] = useState(() => real);
+    useEffect(() => {
+      if (!Shown) part(fetched, name, failed as FC).then((got) => setShown(() => got as FC<Props>));
+    }, [Shown]);
+    return Shown ? <Shown {...props} /> : <LoadingComponent />;
+  };
+  return Object.assign(Window, { fetched });
+};
 
 // Fetches something the owner is likely to open next, once the page has loaded
 // and the browser has nothing else to do. Never for someone saving data.
