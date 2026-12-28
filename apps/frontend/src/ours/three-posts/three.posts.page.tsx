@@ -422,6 +422,18 @@ const Working: FC<{ state: 'reading' | 'writing'; photos: boolean }> = ({ state,
   </div>
 );
 
+const Copy: FC<{ text: () => string; label: string }> = ({ text, label }) => {
+  const [copied, setCopied] = useState<boolean>();
+  return (
+    <button
+      type="button" className={quiet}
+      onClick={() => navigator.clipboard.writeText(text()).then(() => setCopied(true), () => setCopied(false))}
+    >
+      <span aria-live="polite">{copied ? 'Copied' : copied === false ? 'Couldn’t copy' : label}</span>
+    </button>
+  );
+};
+
 // Drawn like a post on Facebook. None of our own highlights go on it.
 const PostCard: FC<{ businessName: string; when: string; text: string; photos?: string[] }> = ({ businessName, when, text, photos }) => (
   <article className="flex flex-col gap-[14px] rounded-[14px] bg-white p-[18px] text-[#1c1e21]">
@@ -449,7 +461,6 @@ const PostCard: FC<{ businessName: string; when: string; text: string; photos?: 
 );
 
 const Post: FC<{ post: ThreePost; businessName: string; photos: KeptPhoto[] }> = ({ post, businessName, photos }) => {
-  const [copied, setCopied] = useState<boolean>();
   return (
     <li className="flex min-w-0 flex-col gap-[12px]" data-testid="three-posts-post">
       {post.ask && (
@@ -481,13 +492,7 @@ const Post: FC<{ post: ThreePost; businessName: string; photos: KeptPhoto[] }> =
             </ul>
           </details>
         )}
-        <button
-          type="button" className={quiet}
-          onClick={() =>
-            navigator.clipboard.writeText(post.text).then(() => setCopied(true), () => setCopied(false))}
-        >
-          <span aria-live="polite">{copied ? 'Copied' : copied === false ? 'Couldn’t copy' : 'Copy'}</span>
-        </button>
+        <Copy text={() => post.text} label="Copy" />
       </div>
     </li>
   );
@@ -563,10 +568,16 @@ const Ready: FC<{
           </p>
         </div>
       </section>
-      <p className="text-[14px] leading-[1.6] text-white/75">
-        Keep this page’s address if you want to come back. We delete the posts after {THREE_POSTS_DAYS} days unless you start a trial with
-        them. <button type="button" className={quiet} onClick={onAgain}>{website ? 'Try another website' : 'Try other photos'}</button>
-      </p>
+      <div className="flex flex-col gap-[8px] text-[14px] leading-[1.6] text-white/75">
+        <p>
+          Keep this page’s address if you want to come back. We delete the posts after {THREE_POSTS_DAYS} days unless you start a trial
+          with them.
+        </p>
+        <p className="flex flex-wrap gap-x-[20px] gap-y-[4px]">
+          <Copy text={() => window.location.href} label="Copy the address" />
+          <button type="button" className={quiet} onClick={onAgain}>{website ? 'Try another website' : 'Try other photos'}</button>
+        </p>
+      </div>
     </div>
   );
 };
