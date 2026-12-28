@@ -1,6 +1,8 @@
 {
   "libraries/react-shared-libraries/src/translation/locales/en/translation.json": [
-    ["publishing, and analyzing — all in one place.", "publishing, and analysing — all in one place."],
+    ["Connect your social accounts to start scheduling, publishing, and analyzing — all in one place.", "Connect an account you manage to start planning your posts."],
+    ["Configure Your Channel(s)", "Choose what to connect"],
+    ["\"super_admin\": \"Super Admin\"", "\"super_admin\": \"Owner\""],
     ["We have send you an email with a link to reset your password.", "We have sent you an email with a link to reset your password."],
     ["We successfully reset your password. You can now login with your", "Your password has been changed. You can now log in with your new password."],
     ["Your video will be labeled", "Your video will be labelled"],
@@ -87,5 +89,12 @@
   ],
   "apps/frontend/src/components/public-api/public.component.tsx": [
     ["Your users will authorize your app via OAuth2,", "Your users will authorise your app via OAuth2,"]
+  ],
+  "apps/frontend/src/components/launches/general.preview.component.tsx": [
+    ["'Global Edit'", "'Your post'"]
+  ],
+  "apps/frontend/src/components/settings/metric.component.tsx": [
+    ["<div className=\"mt-[4px]\">Date Metrics</div>", "<div className=\"mt-[4px]\">Clock</div>"],
+    ["t('date_metrics', 'Date Metrics')", "t('date_metrics', 'Clock')"]
   ]
 }

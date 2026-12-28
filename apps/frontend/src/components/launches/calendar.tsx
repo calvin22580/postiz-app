@@ -4,6 +4,7 @@ import { deleteCalendarPosts, deletePostNote } from '@gitroom/frontend/ours/cale
 import { calendarDropDate, droppedInOwnCell, recheckDropDate } from '@gitroom/frontend/ours/calendar/calendar.drop'; // OURS (2026-12-21): a month drop keeps the post's time of day; (2026-12-22) a drop in the card's own cell does nothing
 import { calendarCardText } from '@gitroom/frontend/ours/calendar/calendar.card.text'; // OURS (2026-12-21): card text keeps a gap between lines
 import { calendarCardVersion, cardHeld, CardSaving, useCalendarMove, useCardHeld } from '@gitroom/frontend/ours/calendar/calendar.move'; // OURS (2026-12-22): refuse a move from a stale card; hold a card while it saves
+import { monthDayTime } from '@gitroom/frontend/ours/calendar/month.time'; // OURS (2026-12-27): a day in Month opens at a sensible time
 import React, {
   FC,
   Fragment,
@@ -81,8 +82,9 @@ import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; //
 import { withFailedReason } from '@gitroom/frontend/ours/calendar/failed.post.notice'; // OURS (2026-12-23): the reason a post failed, in its editor
 import { FailedPostName, PhoneMonthPostName, cardAction } from '@gitroom/frontend/ours/a11y/calendar.card'; // OURS (2026-12-21): phone Month cards say which post they are, failed posts why, hover actions reachable by keyboard
 import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
-import { RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
+import { hasGoneOut, RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
 import { WeekMorning } from '@gitroom/frontend/ours/calendar/week.morning'; // OURS (2026-12-24): Week opens on the morning
+import { EmptyDay } from '@gitroom/frontend/ours/calendar/empty.day'; // OURS (2026-12-27): Day says what to do when there is nothing to show
 import { useLabelledChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 import { CardChannel, useCardChannel } from '@gitroom/frontend/ours/calendar/card.channel'; // OURS (2026-12-27): List and Day name the channel
 
@@ -518,6 +520,7 @@ export const DayView = () => {
       <div className="absolute start-0 top-0 w-full h-full flex flex-col overflow-auto scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor">
         {/* OURS (2026-12-15): verify after loading the ordinary day. */}
         <CalendarReview>
+        {!options.length && <EmptyDay />}{/* OURS (2026-12-27): never a blank screen */}
         {options.map((option, index) => (
           <Fragment key={option[0].time}>
             {/* sits in the 20px gap under the previous slot */}
@@ -1033,7 +1036,7 @@ export const CalendarColumn: FC<{
             : {})}
           date={
             randomHour
-              ? getDate.hour(Math.floor(Math.random() * 24))
+              ? monthDayTime(getDate, integrations, postDates.values()) // OURS (2026-12-27): was a random hour, so posts went out at 03:59
               : getDate.format('YYYY-MM-DDTHH:mm:ss') ===
                 newDayjs().startOf('hour').format('YYYY-MM-DDTHH:mm:ss')
               ? newDayjs().add(10, 'minute')
@@ -1323,7 +1326,7 @@ export const CalendarItem: FC<{
         `k-card k-card-${display}`, // OURS (2026-12-24): dressed in ours/brand/app.look.ts
         'relative',
         state === 'ERROR' && 'rounded-[10px] ring-2 ring-red-500',
-        state === 'PUBLISHED' && 'rounded-[10px] ring-2 ring-green-500'
+        hasGoneOut(post) && 'rounded-[10px] ring-2 ring-green-500' // OURS (2026-12-27): not a repeat still to come
       )}
       style={{
         opacity,
@@ -1343,7 +1346,7 @@ export const CalendarItem: FC<{
           !
         </div>
       )}
-      {state === 'PUBLISHED' && (
+      {hasGoneOut(post) && ( // OURS (2026-12-27): not a repeat still to come
         <div
           className={clsx(
             'absolute -top-[6px] -start-[6px] z-[16] w-[18px] h-[18px] rounded-full bg-green-500 flex items-center justify-center text-white text-[11px] font-bold',
