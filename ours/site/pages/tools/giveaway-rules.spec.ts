@@ -15,7 +15,7 @@ const html = () => new DOMParser().parseFromString(read(guide.path + 'index.html
 const TODAY = '2026-12-28';
 const FULL = {
   name: 'Bluebell Café Ltd', address: '1 High Street, Leeds LS1 1AA', contact: 'hello@example.co.uk', prize: 'A hamper', value: '40',
-  opens: '2027-01-04', closes: '2027-01-17', full: 'example.co.uk/draw', privacy: 'example.co.uk/privacy',
+  opens: '2027-01-04', closes: '2027-01-17', full: 'example.co.uk/draw', privacy: 'example.co.uk/privacy', place: 'gb',
 };
 type Answers = Record<string, string | boolean>;
 const write = (more: Answers = {}) => {
@@ -60,10 +60,10 @@ it('writes every part from a full set of answers', () => {
   expect(terms).toContain('one prize: a hamper, worth £40.');
   expect(terms).toContain('by Wednesday 20 January 2027, and try more than once. They’ll have 14 days');
   expect(terms).toContain('so that it arrives by Sunday 14 February 2027');
-  expect(terms).toContain('delete them by Saturday 17 April 2027');
+  expect(terms).toContain('delete our own copies by Saturday 17 April 2027');
   expect(terms).toContain('release Instagram');
   // What the Code calls significant has to be in the post itself.
-  for (const words of ['Win a hamper, worth £40', 'free to enter', 'Like this post', 'Opens at 9am', 'Closes at 11:59pm on Sunday 17 January 2027', '18 or over, Great Britain only', 'One entry', 'One winner', 'at random', 'Bluebell Café Ltd, 1 High Street', 'Full terms: example.co.uk/draw']) expect(post).toContain(words);
+  for (const words of ['Win a hamper, worth £40', 'free to enter', 'Like this post', 'Opens at 9am', 'Closes at 11:59pm on Sunday 17 January 2027', '18 or over, Great Britain only', 'Not open to our staff or their families', 'One entry', 'One winner', 'at random', 'Bluebell Café Ltd, 1 High Street', 'Full terms: example.co.uk/draw']) expect(post).toContain(words);
   for (const words of ['Free to enter', '17 January 2027', '18 or over', 'Full terms']) expect(story).toContain(words);
   expect(message).toContain('within 14 days');
   expect(message).toContain('never ask for your card');
@@ -75,7 +75,7 @@ it('leaves words in brackets for every blank, never a broken sentence', () => {
   const none = write({ ...empty, place: 'other', platform: 'other', bonus: true, like: false, comment: false });
   expect(none.blanks.map(([id]: string[]) => id).sort()).toEqual(['address', 'app', 'area', 'bonusFor', 'closes', 'closesAt', 'contact', 'full', 'like', 'name', 'opens', 'opensAt', 'privacy', 'prize', 'winners']);
   for (const made of [none.terms, none.post, none.story, none.message]) expect(made).not.toMatch(BROKEN);
-  for (const id of Object.keys(FULL).filter((id) => id !== 'value')) {
+  for (const id of Object.keys(FULL).filter((id) => !['value', 'place'].includes(id))) {
     const { blanks, terms, post, story, message } = write({ [id]: '' });
     expect(blanks.map(([blank]: string[]) => blank), id).toEqual([id]);
     expect(terms, id).toContain('[');
@@ -116,8 +116,99 @@ it('stops when it isn’t a free draw', () => {
   }
   // What's typed for an extra entry doesn't count once the box is unticked.
   expect(write({ bonus: false, bonusFor: 'Order online' }).stop).toBeUndefined();
-  expect(write({ step: 'Show us your receipt' }).titles).toEqual(['Is it still free?']);
   expect(write({ says: 'your best bargain' }).titles).toEqual([]);
+});
+
+it('stops for any step people pay for, and says so beside it', () => {
+  for (const words of ['You must buy a coffee', 'Donating £2', 'Become a member (£5 a month)', 'Show us your receipt', 'Visit us and order a cake', 'Please book a table', 'Order your free sample with any £10 order', 'You’d need to buy a cake', 'Don’t forget to buy a coffee', 'Give 50p', 'Place an order']) {
+    for (const more of [{ step: words }, { bonus: true, bonusFor: words }] as Answers[]) {
+      const { stop, fixes, terms } = write(more);
+      expect(stop?.text, words).toContain(words);
+      expect(fixes.map(([id]: string[]) => id)).toEqual([more.step ? 'step' : 'bonusFor']);
+      expect(terms).toBeUndefined();
+    }
+  }
+  expect(write({ step: 'Buy a cake', bonus: true, bonusFor: 'Pay £1' }).fixes).toHaveLength(2);
+  for (const step of ['Pay us a visit', 'Order your free sample', 'No purchase needed', 'You don’t have to buy anything', 'Tell us what you’d buy with £50', 'Put the photos in order']) {
+    expect(write({ step }).stop, step).toBeUndefined();
+    expect(write({ step }).titles, step).toEqual([]);
+  }
+  expect(write({ says: 'what you bought' }).titles).toEqual(['Is it still free?']);
+  expect(write({ step: 'Say who you’ll take with the tickets' }).titles).toEqual(['Is it still free?']);
+});
+
+it('covers the whole UK unless told otherwise', () => {
+  expect(START.place).toBe('uk');
+  const { post, checks, titles } = write({ place: START.place });
+  expect(post).toContain('18 or over, UK only.');
+  expect(titles).toEqual(['Northern Ireland has its own gambling law']);
+  expect(checks[0].text).toContain('Since 27 April 2022');
+  expect(SOURCES.ni[1]).toBe('https://www.legislation.gov.uk/nia/2022/14/section/12');
+});
+
+it('only counts another comment as another entry', () => {
+  const { terms, post } = write({ entries: 'many' });
+  for (const made of [terms, post]) expect(made).toContain('Do every step once. After that, each extra comment counts as another entry.');
+  expect(terms).not.toContain('More comments or more accounts');
+  // Without a comment there's nothing to do twice.
+  expect(write({ entries: 'many', comment: false }).terms).toContain('One entry for each person.');
+});
+
+it('asks for proof of age in the terms, not only in the message', () => {
+  for (const limit of ['alcohol', 'other']) {
+    const { terms, message } = write({ limit });
+    expect(terms).toContain('The winner must show proof that they’re 18 or over.');
+    expect(message).toContain('proof of your age');
+  }
+  expect(write({ limit: 'other', winners: '2' }).terms).toContain('Each winner must show proof');
+  expect(write().terms).not.toContain('proof that');
+});
+
+it('knows Facebook’s own rules', () => {
+  const title = 'Facebook doesn’t allow tagging or sharing to enter';
+  for (const platform of ['facebook', 'meta']) {
+    for (const more of [{ tag: true }, { share: true }, { step: 'Repost this' }, { says: 'tag someone who’d love it' }, { bonus: true, bonusFor: 'Sharing it to your timeline' }] as Answers[]) {
+      const { titles, terms } = write({ platform, ...more });
+      expect(titles).toContain(title);
+      expect(titles).not.toContain('Tagging a friend');
+      expect(titles).not.toContain('Sharing to a story is hard to check');
+      expect(terms).toMatch(/release .*Facebook and (its|their) owner, Meta, from/);
+    }
+    const term = make({ ...FULL, platform }, TODAY).terms[11];
+    expect(term.rules).toContain(SOURCES.facebook);
+    expect(term.note).not.toContain('haven’t checked');
+  }
+  expect(write({ platform: 'facebook', says: 'share your favourite cake' }).titles).toEqual([]);
+  expect(write({ tag: true }).titles).toEqual(['Tagging a friend']);
+  expect(make({ ...FULL, platform: 'tiktok' }, TODAY).terms[11].note).toContain('haven’t checked');
+});
+
+it('spots judged entries, reviews and mailing lists', () => {
+  const only = (more: Answers) => write(more).titles;
+  for (const says of ['The funniest comment wins', 'the first right answer wins', 'our favourite will win', 'Best photo wins']) expect(only({ says }), says).toEqual(['Is it still picked at random?']);
+  for (const says of ['your favourite cake to win', 'the best day out']) expect(only({ says }), says).toEqual([]);
+  for (const step of ['Leave us a Google review', 'Rate us 5 stars']) expect(only({ step }), step).toEqual(['Don’t reward a review']);
+  expect(only({ step: 'Preview our new menu' })).toEqual([]);
+  for (const step of ['Join our mailing list', 'Sign up to our emails', 'Subscribe on our website', 'Subscribe to our YouTube channel and newsletter']) expect(only({ step }), step).toEqual(['Is that a mailing list?']);
+  expect(only({ step: 'Subscribe to our YouTube channel' })).toEqual([]);
+  expect(only({ bonus: true, bonusFor: 'Join our newsletter' })).toContain('Is that a mailing list?');
+});
+
+it('compares the real dates for deleting and delivering', () => {
+  const title = 'You’d delete their details too soon';
+  // A month after 1 February is 1 March, which is only 28 days.
+  const february = { opens: '2027-01-20', closes: '2027-02-01', keep: '1' };
+  expect(write({ ...february, arrives: '28' }).titles).toContain(title);
+  expect(write({ ...february, arrives: '21' }).titles).not.toContain(title);
+  expect(write({ closes: '2027-01-17', keep: '1', arrives: '30' }).titles).not.toContain(title);
+  expect(write({ closes: '', keep: '1', arrives: '30' }).titles).toContain(title);
+  expect(write({ closes: '', keep: '3', arrives: '30' }).titles).not.toContain(title);
+});
+
+it('always protects a child’s name when under-18s can enter', () => {
+  for (const age of ['16', 'any']) for (const who of ['ask', 'publish']) {
+    expect(write({ age, who }).checks.find(({ title }: { title: string }) => title === 'Under-18s can enter').text).toContain('Don’t share a child’s name without a parent’s agreement.');
+  }
 });
 
 it.each<[string, Answers, string]>([
@@ -135,6 +226,7 @@ it.each<[string, Answers, string]>([
   ['another limit', { limit: 'other' }, 'A prize with an age limit'],
   ['a published name', { who: 'publish' }, 'Sharing the winner’s name'],
   ['the whole UK', { place: 'uk' }, 'Northern Ireland has its own gambling law'],
+  ['a local draw', { place: 'local', area: 'Newry' }, 'Northern Ireland has its own gambling law'],
   ['a Belfast address', { address: '1 Main Street, Belfast BT1 1AA' }, 'Northern Ireland has its own gambling law'],
   ['other countries', { place: 'other', area: 'Ireland' }, 'Other countries have their own rules'],
   ['a big prize', { value: '£1,000' }, 'That’s a big prize'],
@@ -205,7 +297,7 @@ it('works on the page', async () => {
   const { field, text, set, kind } = running();
   expect(field('opens').value).toBe('2026-12-29');
   expect(field('closes').value).toBe('2027-01-12');
-  expect(text('summary')).toBe('6 things still to fill in.');
+  expect(text('summary')).toBe('6 things still to fill in. 1 thing to think about.');
   const jump = document.querySelector('#blanks a[href="#name"]') as HTMLAnchorElement;
   jump.click();
   expect(document.activeElement).toBe(field('name'));
@@ -224,6 +316,19 @@ it('works on the page', async () => {
   set('place', 'local');
   expect(field('area').parentElement!.hidden).toBe(false);
   set('place', 'gb');
+
+  expect(field('entries').parentElement!.hidden).toBe(false);
+  set('comment', false);
+  expect(field('entries').parentElement!.hidden).toBe(true);
+  set('comment', true);
+
+  set('step', 'Buy a cake');
+  expect(field('made').hidden).toBe(true);
+  expect(field('step').getAttribute('aria-invalid')).toBe('true');
+  expect(text('step-wrong')).toContain('we’ve stopped');
+  set('step', '');
+  expect(text('step-wrong')).toBe('');
+  expect(field('made').hidden).toBe(false);
 
   kind('raffle');
   expect(field('made').hidden).toBe(true);
