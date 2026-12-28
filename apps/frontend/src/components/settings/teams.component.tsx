@@ -229,7 +229,8 @@ export const TeamsComponent = () => {
       async () => {
         if (
           !(await deleteDialog(
-            teamRemoveQuestion(t, toRemove.user.email, data) // OURS (2026-12-21): who is removed (QA R07-005), with the address where two names match (R08-002)
+            teamRemoveQuestion(t, toRemove.user.email, data), // OURS (2026-12-21): who is removed (QA R07-005), with the address where two names match (R08-002)
+            t('remove', 'Remove') // OURS (2026-12-27): the button said "Yes, delete it!"
           ))
         ) {
           return;

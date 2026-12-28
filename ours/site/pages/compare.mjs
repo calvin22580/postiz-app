@@ -14,6 +14,7 @@
 //   list price or the rate and run the build.
 // - British English, DD/MM/YYYY. Field text is plain (escaped by the build).
 import { BASICS_PATH, CALENDAR_PATH, SCHEDULE_PATH, answers, faq, hero, sourceList, steps, table } from './basics.mjs';
+import { list, notYet } from './company.mjs';
 
 export const COMPARE_CHECKED = '27/12/2026';
 export const FREE_PATH = BASICS_PATH + 'free-social-media-schedulers/';
@@ -163,7 +164,7 @@ function freePage(esc, { accountsPath, trialShort }) {
       <h2>When it’s worth paying</h2>
       <div class="say">
       <p>Pay when a limit costs you time every week. That might be topping up a queue, swapping between tools or having no one else able to help. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> shows what the paid plans cost in pounds.</p>
-      <p>Kanosena is a paid calendar for posts you write yourself. New accounts can only connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, Discord, Tumblr, and your own WordPress site or Listmonk server. LinkedIn, Google Business Profile, TikTok, X and the rest aren’t open to new accounts yet, so choose another tool if you need one now. See <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>Kanosena is a paid calendar for posts you write yourself. New accounts can only connect Facebook Pages, Instagram business or creator accounts linked to a Page, Bluesky, X, Telegram, Discord, Tumblr, and your own WordPress site or Listmonk server. ${list([...notYet, 'the rest'], 'conjunction')} aren’t open to new accounts yet, so choose another tool if you need one now. See <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p>Whichever you pick, the <a href="${CALENDAR_PATH}">UK social media calendar for 2027</a> is free to download and works alongside all of them.</p>
       </div>
     </div>
@@ -216,7 +217,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
       </div>
       ${table(esc, 'Monthly prices in pounds, including VAT', ['Tool and plan', 'Covers', 'Paying monthly', 'Paying for a year'], [
         ...prices.map((p) => [p.tool, p.covers, listed(p, p.monthly), listed({ currency: p.yearlyCurrency || p.currency }, p.yearly)]),
-        ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, allPlans ? `£${Math.round(tiers[0][3].slice(1) / 12)} (${tiers[0][3]} once a year)` : 'No yearly plan'],
+        ['Kanosena Standard', '5 accounts, on Facebook, Instagram, Bluesky, X, Telegram, Discord, Tumblr, WordPress and Listmonk only', `${price} (no VAT added)`, allPlans ? `About £${Math.round(tiers[0][3].slice(1) / 12)} (${tiers[0][3]} once a year, no VAT added)` : 'No yearly plan'],
       ], ' stacked')}
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.bufferPricing, SOURCES.buffer, SOURCES.later, SOURCES.metricool, SOURCES.hootsuite, SOURCES.hootsuiteUk, SOURCES.hmrc])}. We used HMRC’s January 2027 rates of $${RATES.$} and €${RATES['€']} to the pound, and rounded to the nearest pound. Later’s monthly price is worked out from the 25% it takes off for paying yearly. Hootsuite shows UK visitors its prices in pounds, but we could only open the dollar page. Its yearly price here is the one another UK tool, Postra, saw in December. Its monthly price is converted from dollars, so check it on Hootsuite’s site. Metricool lists euros and dollars, and doesn’t say which a UK card is charged in. In dollars, Starter is $25, or about ${inPounds('$', 25)} with VAT. Your bank’s rate will differ and it may add a fee.</p>
       <p class="fine">Publer is worth a look too. Its Professional plan starts at $5 a month before VAT for one account. The price for more is set by a selector on its site that we couldn’t read, so it isn’t in the table. Source: ${sourceList(esc, [SOURCES.publerPricing, SOURCES.publerVat])}.</p>
@@ -246,7 +247,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
         <li><b>Metricool</b><span>You run more than one brand. Its Starter price covers up to five, and there’s a free plan for one.</span></li>
         <li><b>Later</b><span>You have one account on each network. Starter allows 30 posts a month on each.</span></li>
         <li><b>Hootsuite</b><span>You have a team and many accounts. Its larger plans charge per person, and accounts are unlimited from Professional up. That’s a lot to pay for if you work alone.</span></li>
-        <li><b>Kanosena</b><span>You write your own posts for Facebook and Instagram and want a simple calendar ${allPlans ? 'with prices' : 'at one price'} in pounds. New accounts can also connect Bluesky, Discord, Tumblr and your own WordPress site.</span></li>
+        <li><b>Kanosena</b><span>You write your own posts for Facebook and Instagram and want a simple calendar ${allPlans ? 'with prices' : 'at one price'} in pounds. New accounts can also connect Bluesky, X, Telegram, Discord, Tumblr and your own WordPress site.</span></li>
       </ul>
     </div>
   </section>
@@ -255,7 +256,7 @@ function pricesPage(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
     <div class="wrap split">
       <h2>When not to choose Kanosena</h2>
       <div class="say">
-      <p>We’re new and we do less than the bigger names. New Kanosena accounts can only connect Facebook Pages, Instagram, Bluesky, Discord, Tumblr, WordPress and Listmonk. Pick another tool if you need LinkedIn, Google Business Profile, TikTok, X or YouTube today. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
+      <p>We’re new and we do less than the bigger names. New Kanosena accounts can only connect Facebook Pages, Instagram, Bluesky, X, Telegram, Discord, Tumblr, WordPress and Listmonk. Pick another tool if you need ${list(notYet)} today. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts.</p>
       <p>If we do sound right, ${allPlans ? 'pick from four plans by how many channels you need.' : 'there’s one plan.'} ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>
     </div>
