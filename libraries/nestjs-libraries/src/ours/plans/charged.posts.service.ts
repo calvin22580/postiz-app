@@ -10,6 +10,7 @@ import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validatio
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import type { SendRules } from '../publishing/send.rules';
 import { chargedMonth, chargedPlace, monthFull } from '../publishing/charged.posts';
+import { LATE_MS } from '../publishing/send.outcome';
 import { ChargedPostsRepository } from './charged.posts.repository';
 
 dayjs.extend(utc);
@@ -29,14 +30,16 @@ type Stored = Awaited<ReturnType<ChargedPostsRepository['threads']>>;
 type Dated = { date: string | Date; every?: number | null; again?: boolean };
 
 // How often it goes out in this month from now on. A post in the queue whose
-// time has passed is about to go.
+// time has passed is about to go, unless it repeats and is too late: that one
+// waits for its next date (reanchorInterval).
 function times({ date, every, again }: Dated, month: string, now = dayjs.utc()) {
   const start = dayjs.utc(`${month}-01`);
   const end = start.add(1, 'month');
   let count = 0;
   let next = dayjs.utc(date);
   if (!again) {
-    if (chargedMonth(next.isBefore(now) ? now.toDate() : next.toDate()) === month) count++;
+    const late = every && now.diff(next) > LATE_MS;
+    if (!late && chargedMonth(next.isBefore(now) ? now.toDate() : next.toDate()) === month) count++;
     if (!every) return count;
     next = next.add(every, 'day');
   }

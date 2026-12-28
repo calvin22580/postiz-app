@@ -55,7 +55,7 @@ export function sendStore(posts: Row[]) {
       },
       updateMany: async ({ where, data }: Row) => {
         const found = store.sends.filter(row => matches(row, where));
-        found.forEach(row => Object.assign(row, data, { updatedAt: new Date() }));
+        found.forEach(row => Object.assign(row, { updatedAt: new Date() }, data));
         return { count: found.length };
       },
       deleteMany: async ({ where }: Row) => {

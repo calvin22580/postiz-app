@@ -65,6 +65,8 @@ export class PostSend {
   landed = false;
   // taking the claim back failed, so what the record says isn't known
   private unsettled = false;
+  // tells this claim from one that a later activity of the same run made
+  private claimedAt?: Date;
   // finalizePost carries on from what its own run left behind
   private from: OursPostSendState = 'PREPARING';
   private resumed = false;
@@ -152,11 +154,13 @@ export class PostSend {
     if (this.unsettled) throw new PlatformBusy(this.identifier);
     if (this.claimed) return;
     const { runId } = this.subject;
+    const claimedAt = new Date();
     const { count } = await this.db.oursPostSend.updateMany({
-      where: { ...this.key, runId, state: this.from }, data: { state: 'SENDING' },
+      where: { ...this.key, runId, state: this.from }, data: { state: 'SENDING', updatedAt: claimedAt },
     });
     if (count !== 1) throw new PostWithdrawn(this.identifier);
     this.claimed = true;
+    this.claimedAt = claimedAt;
     // After the claim: an owner's change is either seen here, or is refused
     // because the record says the post is being sent.
     try {
@@ -221,7 +225,7 @@ export class PostSend {
         if (tries) await timer(1000);
         await this.db.$transaction(async (tx) => {
           const { count } = await tx.oursPostSend.updateMany({
-            where: { ...this.key, runId: this.subject.runId, state: 'SENDING' }, data: { state: this.from },
+            where: { ...this.key, runId: this.subject.runId, state: 'SENDING', updatedAt: this.claimedAt }, data: { state: this.from },
           });
           if (count && this.place) await returnPlace(tx, this.place);
         });
@@ -273,7 +277,8 @@ export class PostSend {
       (this.from === 'PROCESSING' && !this.atDispatch && err?.type === 'bad_body');
     // our own trouble before the next part: the record still says where it was
     const untouched = !this.claimed && !this.landed && !outcome && !verdict;
-    if (untouched || (!partly && (!this.claimed || outcome || verdict || neverSent(err)))) {
+    // unsettled: only a send that surely didn't publish is taken back
+    if (untouched || (!partly && (!this.claimed || this.unsettled || outcome || verdict || neverSent(err)))) {
       await this.release();
       return err;
     }

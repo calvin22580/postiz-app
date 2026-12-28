@@ -163,6 +163,17 @@ describe('the month', () => {
     expect(await check(post('2027-02-02T09:00:00', { texts: ['Hello', 'A reply'] }))).toBe(full('February', 'March'));
   });
 
+  it('leaves out a date that a repeating post has missed, which waits for its next one', async () => {
+    // from 1 January: 22 and 29 January are left
+    sent['2027-01'] = 3;
+    expect(await check(post('2027-01-01T09:00:00', { every: 7 }))).toBe('fine');
+    sent['2027-01'] = 4;
+    expect(await check(post('2027-01-01T09:00:00', { every: 7 }))).toBe(full('January', 'February'));
+    // an hour late still goes out now
+    sent['2027-01'] = 3;
+    expect(await check(post('2027-01-15T09:00:00', { every: 7 }))).toBe(full('January', 'February'));
+  });
+
   it('counts the replies still to come under a repeating post, and its later dates', async () => {
     // 22 and 29 January are left, two posts each, and today's reply
     waiting = [

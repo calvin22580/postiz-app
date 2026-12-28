@@ -21,8 +21,8 @@ export const X_LINK_MESSAGE =
 export const X_ARTICLE_MESSAGE =
   'X articles aren’t available in Kanosena yet. Change this to an ordinary post to schedule it.';
 
-// The endings that twitter-text 3.1.0 doesn't know, out of all in the `tlds`
-// list, are read as one that it does.
+// Endings in the `tlds` list that twitter-text 3.1.0 doesn't know are read as
+// one that it does. Left out: three that aren't written in Latin letters.
 const known = (text: string) => text.replace(/\.(?:amazon|kids|music|spa)(?![\w@-])/gi, '.com');
 
 @Rules(
