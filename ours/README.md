@@ -163,13 +163,13 @@ needed (the editor soon after the page has opened), so the page opens first.
 - `opening.tsx` is the app's outline, shown while the owner's details load. When
   upstream changes the menu's or top bar's size, change it here too.
 - `small.picture.ts` draws the media library from small copies made by Cloudflare.
-  Off until both are done: Transformations switched on for the zone in Cloudflare
-  (Images, Transformations), then `NEXT_PUBLIC_OURS_SMALL_PICTURES` set to the
-  uploads' address when the frontend is built. For the live site that is the
-  build line in `ours/deploy/cloudflare/Dockerfile`, beside
-  `NEXT_PUBLIC_SOURCE_COMMIT`: a `wrangler.jsonc` variable arrives too late. The
-  free plan makes 5,000 copies a month and never charges; after that, and for
-  pictures at any other address, the full pictures are shown.
+  It needs two things: `NEXT_PUBLIC_OURS_SMALL_PICTURES`, the uploads' address,
+  when the frontend is built (for the live site, the build line in
+  `ours/deploy/cloudflare/Dockerfile`: a `wrangler.jsonc` variable arrives too
+  late), and Transformations switched on for the zone in Cloudflare (Images,
+  Transformations). The free plan makes 5,000 copies a month and never charges.
+  After that, while Transformations is off, and for pictures at any other
+  address, the full pictures are shown.
 - Uploads (`ours/media`): `photo.size.ts` is how photos are shrunk before upload,
   `file.hash.ts` the fingerprint of an uploaded file.
 - `/icons` is kept by the browser for a day (`headers` in `with-ours.mjs`), so a
