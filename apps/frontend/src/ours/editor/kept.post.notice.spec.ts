@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 dayjs.extend(utc);
-const mock = vi.hoisted(() => ({ fetch: vi.fn(), open: vi.fn(), toast: vi.fn(), channels: [{ id: 'york' }] as { id: string }[] }));
+const mock = vi.hoisted(() => ({ fetch: vi.fn(), open: vi.fn(), toast: vi.fn(), channels: [{ id: 'york' }] as { id: string; disabled?: boolean }[] }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => mock.fetch }));
 vi.mock('@gitroom/react/toaster/toaster', () => ({ useToaster: () => ({ show: mock.toast }) }));
 vi.mock('@gitroom/frontend/components/layout/new-modal', () => ({ useModals: () => ({ openModal: mock.open }) }));
@@ -110,4 +110,15 @@ it('deletes the one asked for', async () => {
   await press('Delete it');
   expect(stored()).toEqual([2]);
   expect(screen.getAllByRole('status')).toHaveLength(1);
+});
+
+it('leaves out a channel switched off or removed since, and says so', async () => {
+  mock.channels = [{ id: 'york' }, { id: 'leeds', disabled: true }];
+  show({ ...kept(1, 'Half a post'), channels: ['york', 'leeds', 'gone'] });
+  expect(screen.getByRole('status').textContent).toContain('It can’t go to every channel you’d chosen any more');
+  await press('Carry on writing');
+  expect(mock.open.mock.calls[0][0].children.props.selectedChannels).toEqual(['york']);
+  cleanup();
+  show(kept(1, 'Half a post'));
+  expect(screen.getByRole('status').textContent).not.toContain('any more');
 });

@@ -11,6 +11,7 @@ import { useIntegration } from '@gitroom/frontend/components/launches/helpers/us
 import { CHANNEL_NEEDS } from '@gitroom/frontend/ours/first-week/first.week.content';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { rememberConnect, rememberedConnect } from '@gitroom/frontend/ours/first-week/first.week.return';
+import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { connectionLink } from '@gitroom/frontend/ours/onboarding/connection.link';
 
 // The sign-in that found nothing left an unfinished channel, which uses one of
@@ -43,6 +44,7 @@ export const NoPages: FC<{
   children: ReactNode;
 }> = ({ failed, retry: signedIn, onBack, children }) => {
   const { integration } = useIntegration();
+  const user = useUser();
   const fetch = useFetch();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(false);
@@ -69,7 +71,7 @@ export const NoPages: FC<{
     await removeUnfinished(fetch, integration!.id, signal);
     if (signal.aborted) return;
     const response = await fetch(`/integrations/social/${integration!.identifier}`, { signal }).catch(() => null);
-    const url = response && (await connectionLink(response));
+    const url = response && (await connectionLink(response, user?.orgId));
     if (signal.aborted) return;
     if (url) {
       // back to the guide afterwards, when they came from it

@@ -5,7 +5,8 @@
 // plain words, and stays until they choose to try again or go back. Try again
 // repeats the request this tab began with (connection.link.ts). Without one,
 // there is only the way back: a sign-in begun elsewhere may be for another
-// business, and starting it here would add the channel to this one.
+// business, and starting it here would add the channel to this one. The same
+// goes for one begun before another tab switched business.
 import { FC, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -36,7 +37,7 @@ export const useStartedHere = (provider: string, query: Record<string, string | 
 };
 
 export const ConnectFailed: FC<{
-  start?: string;
+  start?: ReturnType<typeof startedHere>;
   // the channel the sign-in left behind when saving its Page then failed
   unfinished?: string;
   query: Record<string, string | string[] | undefined>;
@@ -46,10 +47,12 @@ export const ConnectFailed: FC<{
   const fetch = useFetch();
   const { push } = useRouter();
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState(false);
+  const [problem, setProblem] = useState<'' | 'link' | 'business'>('');
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   const cancelled = stopped(query);
+  // Back or a reload brings a finished sign-in here a second time
+  const used = !cancelled && typeof message === 'string' && /already used/i.test(message);
 
   const again = async () => {
     // the keyboard still reaches a button that is loading
@@ -57,13 +60,21 @@ export const ConnectFailed: FC<{
     pending.current?.abort();
     const { signal } = (pending.current = new AbortController());
     setBusy(true);
-    setProblem(false);
+    setProblem('');
     // useFetch opens its own message for a refusal (a limit, say) and then
     // never answers, so the button comes back by itself
     const timer = setTimeout(() => setBusy(false), 10_000);
-    if (unfinished) await removeUnfinished(fetch, unfinished, signal);
-    const response = await fetch(start, { signal }).catch(() => null);
-    const url = response && (await connectionLink(response));
+    const self = await fetch('/user/self', { signal }).then((res) => (res.ok ? res.json() : null)).catch(() => null);
+    if (signal.aborted) return;
+    if (self && self.orgId !== start.business) {
+      clearTimeout(timer);
+      setBusy(false);
+      setProblem('business');
+      return;
+    }
+    if (self && unfinished) await removeUnfinished(fetch, unfinished, signal);
+    const response = self && (await fetch(start.path, { signal }).catch(() => null));
+    const url = response && (await connectionLink(response, start.business));
     clearTimeout(timer);
     if (signal.aborted) return;
     if (url) {
@@ -73,7 +84,7 @@ export const ConnectFailed: FC<{
       return;
     }
     setBusy(false);
-    setProblem(true);
+    setProblem('link');
   };
 
   return (
@@ -85,15 +96,20 @@ export const ConnectFailed: FC<{
         <h1 className="text-[22px] font-[600]">
           {cancelled
             ? t('ours_connect_stopped', 'Nothing was connected')
+            : used
+            ? t('ours_connect_used', 'This sign-in is over')
             : t('ours_connect_failed', 'We couldn’t connect that channel')}
         </h1>
         <p>
           {cancelled
             ? t('ours_connect_stopped_text', 'You stopped before the sign-in was finished. You can try again whenever you’re ready. Connecting a channel doesn’t post anything.')
+            : used
+            ? t('ours_connect_used_text', 'It was already used, or it’s too old. Your channel may be connected: look in your calendar before you add it again.')
             : reason(message) ||
               t('ours_connect_failed_text', 'The sign-in didn’t finish. Trying again usually works. If it doesn’t, email support and we’ll help.')}
         </p>
-        {problem && <p role="alert">{t('ours_connect_again_problem', 'We couldn’t open the sign-in. Please try again in a minute.')}</p>}
+        {problem === 'link' && <p role="alert">{t('ours_connect_again_problem', 'We couldn’t open the sign-in. Please try again in a minute.')}</p>}
+        {problem === 'business' && <p role="alert">{t('ours_connect_other_business', 'You’ve switched to another business since. Go back, choose the right one, and add the channel there.')}</p>}
         <div className="flex flex-wrap items-center gap-[12px]">
           {!!start && <Button type="button" loading={busy} onClick={again}>{t('ours_try_again', 'Try again')}</Button>}
           <Button type="button" secondary={!!start} onClick={() => push('/launches')}>

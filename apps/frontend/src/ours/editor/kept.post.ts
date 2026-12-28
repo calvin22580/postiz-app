@@ -3,6 +3,7 @@
 // the editor open, the post is kept in this tab's own storage, and the
 // calendar offers it back (kept.post.notice.tsx). Coming back to the open
 // editor, or closing it, drops the copy. A channel's settings aren't kept.
+import { readyChannels } from '@gitroom/frontend/ours/editor/only.channel';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 
 const KEY = 'ours-kept-posts';
@@ -94,13 +95,14 @@ export const putBack = (kept: KeptPost) => {
   const stop = useLaunchStore.subscribe(({ global, integrations }) => {
     if (!global.length) return;
     stop();
-    const gone = kept.internal.find(({ id }) => !integrations.some((channel) => channel.id === id));
+    const ready = readyChannels(integrations);
+    const gone = kept.internal.find(({ id }) => !ready.some((channel) => channel.id === id));
     const blank = kept.global.every(({ content, media }) => !content?.replace(/<[^>]*>/g, '').trim() && !media?.length);
     useLaunchStore.setState({
       // words written only for a channel no longer connected aren't lost
       global: blank && gone ? gone.value : kept.global,
       internal: kept.internal.flatMap(({ id, value }) => {
-        const integration = integrations.find((channel) => channel.id === id);
+        const integration = ready.find((channel) => channel.id === id);
         return integration ? [{ integration, integrationValue: value }] : [];
       }),
       repeater: kept.repeater,

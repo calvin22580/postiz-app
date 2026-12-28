@@ -151,7 +151,7 @@ export const ContinueIntegration: FC<{
 
       // If public endpoint fails with specific errors, try authenticated endpoint
       if (data.status === HttpStatusCode.BadRequest) {
-        const errorData = await data.json().catch(() => ({}));
+        const errorData = await data.clone().json().catch(() => ({})); // OURS (2026-12-28): clone, so the reason can still be read below
         // "Invalid connection type" means this wasn't started as a public flow
         if (
           errorData.message?.includes('Invalid connection type') ||

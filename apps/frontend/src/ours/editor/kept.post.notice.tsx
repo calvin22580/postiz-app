@@ -13,6 +13,7 @@ import { fromUtc, newDayjs } from '@gitroom/frontend/components/layout/set.timez
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
+import { readyChannels } from '@gitroom/frontend/ours/editor/only.channel';
 import { dropKeptPost, KeptPost, keptPosts, putBack } from '@gitroom/frontend/ours/editor/kept.post';
 
 const button =
@@ -32,6 +33,9 @@ const Kept: FC<{ kept: KeptPost; onGone: () => void }> = ({ kept, onGone }) => {
   const { integrations, reloadCalendarView } = useCalendar();
   const [busy, setBusy] = useState(false);
   const words = firstWords(kept);
+  // one switched off or removed since can't be taken off in the editor
+  const ready = readyChannels(integrations).map(({ id }) => id);
+  const channels = kept.channels.filter((id) => ready.includes(id));
   const offered = useRef(false);
   useEffect(() => {
     offered.current = true;
@@ -78,7 +82,7 @@ const Kept: FC<{ kept: KeptPost; onGone: () => void }> = ({ kept, onGone }) => {
         <AddEditModal
           allIntegrations={integrations.map((p) => ({ ...p }))}
           integrations={integrations}
-          selectedChannels={kept.channels}
+          selectedChannels={channels}
           reopenModal={open}
           mutate={reloadCalendarView}
           date={fromUtc(date)}
@@ -94,7 +98,10 @@ const Kept: FC<{ kept: KeptPost; onGone: () => void }> = ({ kept, onGone }) => {
       title={t('ours_kept_post', 'You were writing a post')}
       description={
         (words ? `“${words.length > 80 ? words.slice(0, 80).trim() + '…' : words}” ` : '') +
-        t('ours_kept_post_text', 'It hasn’t been saved or scheduled. If you’d changed a channel’s settings, set them again.')
+        t('ours_kept_post_text', 'It hasn’t been saved or scheduled. If you’d changed a channel’s settings, set them again.') +
+        (channels.length < kept.channels.length
+          ? ' ' + t('ours_kept_post_channels', 'It can’t go to every channel you’d chosen any more, so check where it goes.')
+          : '')
       }
     >
       <div className="flex gap-[8px]">
