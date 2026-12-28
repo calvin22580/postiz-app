@@ -34,7 +34,7 @@ export const COMPANY = {
 export const promises = [
   ['Review before scheduling', 'Check each post, account and time before scheduling. You can change or cancel a scheduled post before it goes out.'],
   ['Your words, your call', 'Bring the copy you’ve written. Check prices, dates and any offers against your own records before sharing.'],
-  ['Your accounts stay yours', 'You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.'],
+  ['Your accounts stay yours', 'You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time. We never see your Facebook or Instagram password.'],
   ['Your data isn’t for sale', 'We never send private messages for you, and never use your platform data for advertising or to train AI models.'],
 ];
 
@@ -271,7 +271,7 @@ export const updates = [
     title: 'Bluesky, WordPress and Listmonk are open',
     icons: ['bluesky', 'wordpress', 'listmonk'],
     bodyHtml:
-      'Businesses we work with can now connect their Bluesky account, their own WordPress site or their own Listmonk email server, and Kanosena publishes the posts, articles and email campaigns they approve. WordPress articles and Listmonk emails are ones you write yourself: our weekly drafts don’t include them.',
+      'You can now connect your Bluesky account, your own WordPress site or your own Listmonk email server, and Kanosena publishes the posts, articles and email campaigns you approve. WordPress articles and Listmonk emails are ones you write yourself: our weekly drafts don’t include them.',
   },
   {
     date: '12/12/2026',
@@ -286,7 +286,7 @@ export const updates = [
     title: 'Discord is open',
     icons: ['discord'],
     bodyHtml:
-      'Businesses we work with can now add the Kanosena bot to their Discord server, and Kanosena publishes the posts they approve to the channel they choose. The bot doesn’t read the messages in your server. You write Discord posts yourself and schedule them in your calendar.',
+      'You can now add the Kanosena bot to your Discord server, and Kanosena publishes the posts you approve to the channel you choose. The bot doesn’t read the messages in your server. You write Discord posts yourself and schedule them in your calendar.',
   },
   {
     date: '11/12/2026',
@@ -295,7 +295,7 @@ export const updates = [
     title: 'Tumblr is open',
     icons: ['tumblr'],
     bodyHtml:
-      'Businesses we work with can now connect their Tumblr blog, and Kanosena publishes the posts they approve there. You write Tumblr posts yourself and schedule them in your calendar. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr.',
+      'You can now connect your Tumblr blog, and Kanosena publishes the posts you approve there. You write Tumblr posts yourself and schedule them in your calendar. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr.',
   },
   {
     date: '11/12/2026',
