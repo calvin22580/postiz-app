@@ -350,6 +350,11 @@ describe('showing a month', () => {
     const maker = { name: 'anthropic', make: vi.fn(async () => ({ ...made(), dropped, extraCostUsd: 0 })) };
     await service.runWriting('org-1', claimed, FACTS, '', ['facebook'], [], maker as never);
     expect(repo.finishMonth.mock.calls[0][3]).toMatchObject({ droppedCount: 2 });
+    // a video takes its post on every channel with it
+    const video = { key: 'i03:video', problem: 'x', hard: true, posts: ['i03:facebook', 'i03:x'] };
+    maker.make.mockResolvedValueOnce({ ...made(), dropped: [...dropped, video, { ...video, key: 'i03:facebook', posts: undefined }], extraCostUsd: 0 } as never);
+    await service.runWriting('org-1', claimed, FACTS, '', ['facebook', 'x'], [], maker as never);
+    expect(repo.finishMonth.mock.calls[1][3]).toMatchObject({ droppedCount: 4 });
   });
 
   it('shows a video, and only a video, where one is asked for', async () => {
