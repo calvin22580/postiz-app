@@ -12,7 +12,8 @@ vi.mock('@gitroom/nestjs-libraries/services/email.service', () => ({ EmailServic
 const day = 24 * 60 * 60_000;
 const payment = new Date('2027-01-05T10:00:00Z');
 const start = new Date(+payment - 7 * day);
-const rows = (count: number) => Array.from({ length: count }, (_, i) => ({ batchId: `b${i}`, group: `g${i}`, publishDate: start }));
+const rows = (count: number, batch = 'out') =>
+  Array.from({ length: count }, (_, i) => ({ batchId: `${batch}${i}`, group: `${batch}${i}`, publishDate: start, integrationId: 'fb', image: '[]' }));
 const refund = 'If your first payment is taken on 05/01/2027, you can cancel for any reason until the end of 19/01/2027 and we’ll refund your £29 in full.';
 const soFar = 'So far, 7 of your posts have gone out and 5 more are scheduled.';
 
@@ -26,7 +27,7 @@ const setup = (over: object = {}) => {
     markReminded: vi.fn(), reversalHold: vi.fn().mockResolvedValue(null),
   };
   const mail = { inAppNotification: vi.fn(), sendEmail: vi.fn().mockResolvedValue({}), sendEmailSync: vi.fn().mockResolvedValue(true), hasProvider: () => true };
-  const posts = { goneOut: vi.fn().mockResolvedValue(rows(7)), scheduled: vi.fn().mockResolvedValue(rows(5)), repeats: vi.fn().mockResolvedValue([]) };
+  const posts = { goneOut: vi.fn().mockResolvedValue(rows(7)), scheduled: vi.fn().mockResolvedValue(rows(5, 'waiting')), repeats: vi.fn().mockResolvedValue([]) };
   const notices = new AutumnNotices(plans as never, mail as never, mail as never, posts as never);
   const remind = async () => {
     await notices.remind('org-1');

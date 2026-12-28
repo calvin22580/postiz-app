@@ -5,7 +5,7 @@
 // Never in the notice of the 14 days for a refund (refundNotice), which has to
 // be given apart from any other information (section 266).
 import { AutumnRepository, inTrialPeriod, PlanMoment } from './autumn.repository';
-import { countPosts, RunningLowRepository } from '../../running-low/running.low.repository';
+import { countMore, countPosts, RunningLowRepository } from '../../running-low/running.low.repository';
 import { planDate, priceOf, refundEnds } from './agreement';
 import { Offer } from './offers';
 
@@ -28,7 +28,7 @@ async function postsSoFar(posts: RunningLowRepository, organizationId: string) {
   const [sent, scheduled, repeating] = await Promise.all([
     posts.goneOut(organizationId), posts.scheduled(organizationId, new Date()), posts.repeats(organizationId),
   ]);
-  return repeating.length ? null : soFarLine(countPosts(sent), countPosts(scheduled));
+  return repeating.length ? null : soFarLine(countPosts(sent), countMore(sent, scheduled));
 }
 
 // Never throws and never takes long.
