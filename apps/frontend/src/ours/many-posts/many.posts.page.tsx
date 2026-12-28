@@ -226,7 +226,13 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
       }
     }
   };
+  // the file being read, until another is chosen or the owner goes back to the list
+  const reading = useRef<File[] | null>(null);
+  useEffect(() => () => {
+    reading.current = null;
+  }, []);
   const open = async (files: File[], chosen?: string[]) => {
+    reading.current = files;
     setError('');
     if (files.every((f) => f.type.startsWith('image/'))) {
       setError('Start with your words. You can add the photos in the next step.');
@@ -235,11 +241,13 @@ const Start: FC<{ data: ManyPostsReady }> = ({ data }) => {
     try {
       const file = files.find((f) => !f.type.startsWith('image/'))!;
       const answer = await readFile(file, isMonthFirst(), today(), chosen);
+      if (reading.current !== files) return;
       if (!chosen) setSheeted('choose' in answer ? { file, names: answer.choose, chosen: [] } : null);
       if ('choose' in answer) return;
       if ('text' in answer) setManyPosts({ pasted: answer.text });
       else lookThrough(answer);
     } catch (e) {
+      if (reading.current !== files) return;
       setError(e instanceof ReadError ? e.message : 'We couldn’t open this file. Copy the posts and paste them here instead.');
     }
   };
@@ -586,7 +594,7 @@ const Look: FC<{ data: ManyPostsReady; main: string[] }> = ({ data, main }) => {
   const go = (kind: Kind) => {
     looked.forEach(({ row, repeat }) => {
       const already = checks.of(row)?.already;
-      changeRow(row.key, { there: already && repeat === alreadyThere(already, row.text) && !isOwnTwin(row, all) ? already : '' });
+      changeRow(row.key, { there: already && repeat === alreadyThere(already, row.text) && !isOwnTwin(row, all, channelsOf(row)) ? already : '' });
     });
     // the first to go out is saved first, should the plan run out of room
     const going = ready.map((l): Goes => ({ key: l.row.key, date: l.date!, channels: l.channels })).sort((a, b) => a.date.localeCompare(b.date));
@@ -762,7 +770,7 @@ const Saving: FC<{ data: ManyPostsReady }> = ({ data }) => {
   );
 };
 
-const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) => {
+const Done: FC<{ data: ManyPostsReady; main: string[]; onNew: () => void }> = ({ data, main, onNew }) => {
   const { rows, busy } = useManyPostsStore();
   const { undo, checkNow } = useSaving(data.channels);
   const [sure, setSure] = useState(false);
@@ -773,7 +781,7 @@ const Done: FC<{ data: ManyPostsReady; onNew: () => void }> = ({ data, onNew }) 
   const unsure = rows.filter((r) => r.doubt.length);
   // in the calendar before this list, or the same as another post of it
   const there = rows.filter((r) => !r.dropped && r.there);
-  const isTwin = (r: Row) => !r.sent && !r.again && !r.channels && isOwnTwin(r, rows);
+  const isTwin = (r: Row) => !r.sent && !r.again && !r.channels && isOwnTwin(r, rows, placesFor(r, main, data.channels));
   const rest = rows.filter((r) => !r.dropped && !r.there && !isTwin(r) && !r.doubt.length && (!r.went.length || placesFor(r, [], data.channels).length));
   const scheduled = saved.filter((s) => s.as === 'schedule');
   const posts = new Set(scheduled.map((s) => s.row.key)).size;
@@ -984,7 +992,7 @@ const Flow: FC<{ data: ManyPostsReady; refresh: () => void }> = ({ data, refresh
   const onNew = () => startAfresh(data.organizationId);
   if (step === 'look') return <Look data={data} main={main} />;
   if (step === 'saving') return <Saving data={data} />;
-  if (step === 'done') return <Done data={data} onNew={onNew} />;
+  if (step === 'done') return <Done data={data} main={main} onNew={onNew} />;
   if (step === 'undone') return <Undone onNew={onNew} />;
   return <Start data={data} />;
 };

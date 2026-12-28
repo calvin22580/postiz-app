@@ -97,8 +97,8 @@ export const skippedFor = (row: Row, main: string[], channels: ManyPostsChannel[
 };
 
 const sameWords = (text: string) => text.replace(/\s+/g, ' ').trim().toLowerCase();
-// whether the calendar has these words from this very list
-export const isOwnTwin = (row: Row, rows: Row[]) => rows.some((r) => r.went.some((w) => (row.text.trim() ? sameWords(w.text) === sameWords(row.text) : row.pictures.every((p) => p.media) && w.pictures.join() === row.pictures.map((p) => p.media?.id).join())));
+// whether the calendar has these words from this very list, on a channel this post is for
+export const isOwnTwin = (row: Row, rows: Row[], goes: string[]) => rows.some((r) => r.went.some((w) => w.saved.some((id) => goes.includes(id)) && (row.text.trim() ? sameWords(w.text) === sameWords(row.text) : row.pictures.every((p) => p.media) && w.pictures.join() === row.pictures.map((p) => p.media?.id).join())));
 
 export const isToCome = (date: string) => localOf(date).isAfter(newDayjs());
 export const alreadyThere = (already: string, words: string) => {

@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isManyPostsEnabled } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.config';
 import { ManyPostsCheckDto, ManyPostsTimesDto } from '@gitroom/nestjs-libraries/ours/many-posts/dtos/many.posts.dto';
+import { ManyPostsRepository } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.repository';
 import { directLink, ManyPostsService } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.service';
 
 const channel = (over: object = {}) => ({
@@ -273,6 +274,16 @@ describe('undo', () => {
     expect(posts.deletePost.mock.calls).toEqual([['org', 'ga'], ['org', 'ge'], ['org', 'gf'], ['org', 'gh'], ['org', 'gi']]);
     expect(repository.root).toHaveBeenCalledWith('org', 'not-ours');
     expect(repository.keepSent).toHaveBeenCalledWith('org', 'i', 'gi');
+  });
+
+  it('puts back what went out, and no comment that nothing would send', async () => {
+    const post = { findFirst: vi.fn(async (): Promise<object | null> => ({ id: 'i' })), updateMany: vi.fn(async (_: object) => ({ count: 1 })) };
+    const repository = new ManyPostsRepository({ model: { post } } as never);
+    expect(await repository.keepSent('org', 'i', 'gi')).toBe(true);
+    expect(post.updateMany.mock.calls).toEqual([[{ where: { organizationId: 'org', group: 'gi', deletedAt: { not: null }, state: { not: 'QUEUE' } }, data: { deletedAt: null } }]]);
+    post.findFirst.mockResolvedValueOnce(null);
+    expect(await repository.keepSent('org', 'i', 'gi')).toBe(false);
+    expect(post.updateMany).toHaveBeenCalledTimes(1);
   });
 
   it('stops a post the owner made repeat, though it went out before', async () => {

@@ -575,6 +575,12 @@ describe('pasted lists', () => {
     ]) expect(list(`${week}\n\n### Monday\nA\n\n### Friday\nB`).map((p) => [p.date, p.text]), week).toEqual([['2027-01-04', 'A'], ['2027-01-08', 'B']]);
     for (const [name, one, two] of [['Week', '04/01/2027', '11/01/2027'], ['Week', '4 January', '11 January'], ['Week commencing', '2027-01-04', '2027-01-11']])
       expect(csv(`${name},Day,Post\n${one},Monday,A\n${two},Monday,B`).posts.map((p) => p.date)).toEqual(['2027-01-04', '2027-01-11']);
+    // a weekday written once for its posts, as a date is
+    const under = (sheet: string) => csv(sheet).posts.map((p) => [p.date, p.time, p.unread]);
+    expect(under('Day,Time,Post\nFriday,09:00,A\n,12:00,B\n,17:00,C\nSaturday,10:00,D')).toEqual([['2027-01-01', '09:00', ''], ['2027-01-01', '12:00', ''], ['2027-01-01', '17:00', ''], ['2027-01-02', '10:00', '']]);
+    expect(under('Day,Time,Post\nFriday,09:00,A\n,08:00,B')).toEqual([['2027-01-01', '09:00', ''], ['', '08:00', '08:00']]);
+    expect(under('Day,Time,Channel,Post\nFriday,09:00,Facebook,A\nMonday,09:00,Facebook,B\n,17:00,Instagram,C').map(([date]) => date)).toEqual(['2027-01-01', '2027-01-04', '2027-01-04']);
+    expect(under('Week,Day,Time,Post\n1,Friday,09:00,A\n2,,17:00,B')[1][0]).not.toBe('2027-01-01');
     expect(csv('w/c,Day,Post\n4th,Monday,A').posts[0]).toMatchObject({ date: '', unread: '4th Monday' });
     expect(list('**Post 1**\n**Date & Time:** Monday 4 January, 9am\nA\n\n**Post 2 – 6 January**\nB').map((p) => [p.date, p.time, p.text])).toEqual([
       ['2027-01-04', '09:00', 'A'], ['2027-01-06', '', 'B'],
@@ -1017,6 +1023,24 @@ describe('files', () => {
     expect((await answer('Notes', 'Old')).posts.map((p) => p.text)).toEqual(['January one', 'February one', 'February two']);
     expect((await answer('Old')).posts.map((p) => p.text)).toEqual(['February one', 'February two']);
     expect((await answer('Old')).sheets).toEqual(['Posts']);
+  });
+  it('keeps the first post of every sheet that has no names above its posts', async () => {
+    const row = (...cells: string[]) => `<row>${cells.map((c) => `<c t="inlineStr"><is><t>${c}</t></is></c>`).join('')}</row>`;
+    const page = (...rows: string[]) => `<worksheet><sheetData>${rows.join('')}</sheetData></worksheet>`;
+    const posts = async (one: string[], two: string[]) => {
+      const file = blob('both.xlsx', zip({
+        ...sheet,
+        'xl/workbook.xml': sheet['xl/workbook.xml'].replace(' state="hidden"', ''),
+        'xl/worksheets/sheet1.xml': page(...one),
+        'xl/worksheets/sheet2.xml': page(...two),
+      }));
+      const { choose } = (await read(file)) as { choose: string[] };
+      return ((await readFile(file, false, TODAY, choose.slice(0, 2))) as ReadList).posts.map((p) => p.text);
+    };
+    const open = 'We are open until six every day this week.';
+    expect(await posts([row(open), row('New mugs are in.')], [row(open), row('Pie is back on Friday.')])).toEqual([open, 'New mugs are in.', open, 'Pie is back on Friday.']);
+    // a title over both, and then the names
+    expect(await posts([row('Our plan'), row('Day', 'Post'), row('Monday', 'Pie')], [row('Our plan'), row('Day', 'Post'), row('Tuesday', 'Soup')])).toEqual(['Pie', 'Soup']);
   });
   it('asks about a sheet of notes before the one with a column of posts, and reads each its own way', async () => {
     const row = (...cells: string[]) => `<row>${cells.map((c) => `<c t="inlineStr"><is><t>${c}</t></is></c>`).join('')}</row>`;

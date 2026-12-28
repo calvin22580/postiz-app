@@ -109,7 +109,7 @@ describe('what needs the owner', () => {
   it('waits until the owner says whether words belong, and when they go', () => {
     expect(looked(row('Hello', { ask: 'post' }))).toMatchObject({ problems: ['Is this one of your posts?'], ready: false });
     expect(looked(row('Hello\n\nHope that helps!', { ask: 'ending' })).problems).toEqual(['Is “Hope that helps!” part of this post?']);
-    const quiz = row('Monday 7pm: Quiz', { ask: 'when', says: 'Monday 7pm', date: '2027-01-04', time: '19:00' });
+    const quiz = row('Monday 7pm: Quiz', { ask: 'when', says: 'Monday 7pm', date: '2032-01-05', time: '19:00' });
     expect(looked(quiz)).toMatchObject({ problems: ['It starts with “Monday 7pm”. Is that when it goes out?'], ready: false });
     const answered = (isWhen: boolean) => {
       setManyPosts({ rows: [quiz] });
@@ -117,13 +117,18 @@ describe('what needs the owner', () => {
       const { ask, text, date, time, aside } = useManyPostsStore.getState().rows[0];
       return [ask, text, date, time, aside];
     };
-    expect(answered(true)).toEqual(['', 'Quiz', '2027-01-04', '19:00', 'Monday 7pm']);
+    expect(answered(true)).toEqual(['', 'Quiz', '2032-01-05', '19:00', 'Monday 7pm']);
     expect(answered(false)).toEqual(['', 'Monday 7pm: Quiz', '', '', '']);
     // said in a column of its own, so the words stay whole
     const night = row('Quiz night on Friday', { ask: 'when', says: 'Friday', isBeside: true, date: '2027-01-01' });
     setManyPosts({ rows: [night] });
     goesAt(night.key, true);
     expect(useManyPostsStore.getState().rows[0]).toMatchObject({ ask: '', text: 'Quiz night on Friday', date: '2027-01-01', aside: '' });
+    // crossed out, and no day we can read: a free time will do
+    const off = row('Soup is on', { ask: 'when', says: 'TBC', isBeside: true, unread: 'TBC' });
+    setManyPosts({ rows: [off] });
+    goesAt(off.key, false);
+    expect(useManyPostsStore.getState().rows[0]).toMatchObject({ ask: '', unread: '', text: 'Soup is on' });
   });
   it('points out words that start with another day than the post goes out', () => {
     const note = (text: string) => looked(row(text, { channels: ['fb'], date: '2027-01-06' }), { timeOf: () => '2027-01-06T09:00:00' }).note;
@@ -157,7 +162,9 @@ describe('what needs the owner', () => {
   it('knows words the calendar has from this very list', () => {
     const sent = { to: ['fb'], text: 'Pie', pictures: [], date: soon, as: 'schedule' as const };
     const first = row('Pie', { sent, went: [{ ...sent, saved: ['fb'], posts: ['p'], lost: 0 }] });
-    expect([isOwnTwin(row('pie '), [first]), isOwnTwin(row('Soup'), [first])]).toEqual([true, false]);
+    expect([isOwnTwin(row('pie '), [first], ['fb']), isOwnTwin(row('Soup'), [first], ['fb'])]).toEqual([true, false]);
+    // for another channel it is a post of its own
+    expect([isOwnTwin(row('Pie'), [first], ['ig']), isOwnTwin(row('Pie'), [first], ['ig', 'fb'])]).toEqual([false, true]);
   });
   it('is never ready before its answers are in', () => {
     expect(looked(row('Hello'), { checkOf: () => undefined })).toMatchObject({ waiting: true, ready: false });

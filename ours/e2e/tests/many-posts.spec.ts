@@ -260,13 +260,45 @@ test.describe('switched on', () => {
     const days = await page.getByTestId('many-posts-going').locator('> li').allInnerTexts();
     await page.getByTestId('many-posts-yes').click();
     await expect(page.getByTestId('many-posts-done')).toContainText('2 posts are scheduled');
-    // on the days it showed
-    const went = (await saved(overview.organizationId)).filter((p) => !p.content.includes('mugs')).map((p) => Number(p.date.slice(8, 10)));
-    expect(days.map((d) => Number(/\d+/.exec(d)![0]))).toEqual(went);
+    // on the days and at the times it showed
+    const shown = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const went = (await saved(overview.organizationId)).filter((p) => !p.content.includes('mugs')).map((p) => shown.format(new Date(`${p.date.replace(' ', 'T')}:00Z`)));
+    expect(days.map((d) => /\d+ \w{3}/.exec(d)![0] + ', ' + /\d\d:\d\d/.exec(d)![0])).toEqual(went);
     await page.getByTestId('many-posts-undo').click();
     await page.getByTestId('many-posts-undo-yes').click();
     await expect(page.getByTestId('many-posts-undone')).toHaveText('1 post was in your calendar before this, and is still there. The rest are off your calendar.');
     expect((await saved(overview.organizationId)).map((p) => p.content.replace(/<[^>]+>/g, ''))).toEqual(['New mugs are in.']);
+  });
+
+  test('a spreadsheet that opens late leaves the changes made since', async ({ page }) => {
+    await signUpWithSandbox(page);
+    await paste(page, ['Our new van is on the road.', 'Meet Sam.']);
+    await page.getByTestId('many-posts-back').click();
+    await page.getByTestId('many-posts-paste').fill('');
+    await page.evaluate(() => {
+      const read = File.prototype.arrayBuffer;
+      File.prototype.arrayBuffer = async function () {
+        await new Promise((go) => ((window as unknown as { open: unknown }).open = go));
+        return read.call(this);
+      };
+    });
+    const file = { name: 'posts.csv', mimeType: 'text/csv', buffer: Buffer.from('Post\nFrom the file') };
+    await page.getByTestId('many-posts-file-input').setInputFiles(file);
+    await page.getByTestId('many-posts-back-to-list').click();
+    const list = page.getByTestId('many-posts-list').locator('> li');
+    await list.nth(1).getByTestId('many-posts-edit-button').click();
+    await list.nth(1).getByTestId('many-posts-words').fill('Meet Sam and Jo.');
+    const release = () => page.evaluate(() => (window as unknown as { open: () => void }).open());
+    await release();
+    await page.waitForTimeout(500);
+    await expect(list).toHaveCount(2);
+    await expect(list.nth(1).getByTestId('many-posts-words')).toHaveValue('Meet Sam and Jo.');
+    // one that is waited for still opens
+    await page.getByTestId('many-posts-back').click();
+    await page.getByTestId('many-posts-file-input').setInputFiles(file);
+    await release();
+    await expect(list).toHaveCount(1);
+    await expect(list).toContainText('From the file');
   });
 
   test('signed out while the list goes out, the owner keeps it and carries on', async ({ page, context }) => {

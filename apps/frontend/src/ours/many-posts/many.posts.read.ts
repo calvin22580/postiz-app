@@ -208,20 +208,22 @@ interface OnDay {
   from?: string;
   // it came with a date of its own
   dated?: boolean;
+  // the post above it, whose day is written once for both
+  under?: ReadPost;
 }
 const setDates = (days: OnDay[], today: string) => {
   const last = new Map<string, { at: dayjs.Dayjs; week: number }>();
   const tomorrow = dayjs(today).add(1, 'day');
   let start = { at: tomorrow, week: days[0]?.week || 0 };
   for (const day of days) {
-    const { post, weekday, week = 0, from } = day;
+    const { post, weekday, week = 0, from, under } = day;
     day.dated = !!post.date;
     const before = last.get(post.channels) || start;
     let first = from ? dayjs(from) : before.at;
     if (!from && last.size && week > before.week) {
       first = first.add(((8 - first.day()) % 7 || 7) + (week - before.week - 1) * 7, 'day');
     }
-    const at = post.date ? dayjs(post.date) : first.add((weekday - first.day() + 7) % 7, 'day');
+    const at = post.date || under?.date ? dayjs(post.date || under!.date) : first.add((weekday - first.day() + 7) % 7, 'day');
     // the ones after a date that has passed are still to come
     const reached = { at: at.isBefore(tomorrow) ? tomorrow : at, week };
     if (!last.size) start = reached;
@@ -460,6 +462,7 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
     const after: string[] = [];
     let utc = false;
     let weekday = -1;
+    const isSameWeek = !row[weekAt]?.trim() || row[weekAt].trim() === week;
     week = row[weekAt]?.trim() || week;
     const number = /^\W*(?:(?:week|wk)\s*)?(\d{1,2})(?![\d/.]|st|nd|rd|th)/i.exec(week)?.[1];
     weeks.set(post, Number(number || 0));
@@ -515,8 +518,10 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
       if (days[days.length - 1]?.post === post) days.pop();
     }
     // a day written once for its posts: a later time under it is on that day
-    if (before?.date && post.time && !post.date && !post.unread && weekday < 0) {
-      if (post.time > before.time) Object.assign(post, { date: before.date, ...(before.ask && { ask: before.ask, says: before.says, isBeside: true }) });
+    const over = isSameWeek && days.find((d) => d.post === before);
+    if (before && (before.date || over) && post.time && !post.date && !post.unread && weekday < 0) {
+      if (over && post.time > before.time) days.push({ ...over, post, under: before });
+      else if (post.time > before.time) Object.assign(post, { date: before.date, ...(before.ask && { ask: before.ask, says: before.says, isBeside: true }) });
       else post.unread = post.time;
     }
     before = post;
@@ -1850,7 +1855,9 @@ export const readFile = async (file: File, monthFirst: boolean, today: string, c
     const used = chosen ? filled.filter((t) => chosen.includes(t.name)) : filled.length ? filled : tables.slice(0, 1);
     const lists = [...new Set(used.map((t) => names(t.table)))].map((name) => {
       const [first, ...others] = used.filter((t) => names(t.table) === name);
-      return readTable([...first.table, ...others.flatMap((o) => o.table.slice(1))], monthFirst, today, [], [], new Map([first, ...others].flatMap((t) => [...t.crossed])));
+      // the names once. In a sheet without any, the first row is a post
+      const from = first.table.slice(0, 6).some((r) => r.some(fieldOf)) ? 1 : 0;
+      return readTable([...first.table, ...others.flatMap((o) => o.table.slice(from))], monthFirst, today, [], [], new Map([first, ...others].flatMap((t) => [...t.crossed])));
     });
     const each = <T>(of: (list: ReadList) => T[] | undefined) => [...new Set(lists.flatMap((l) => of(l) || []))];
     return {

@@ -67,14 +67,15 @@ export class ManyPostsRepository {
   }
 
   // Whether a post just taken off the calendar had gone out after all. If so,
-  // it is put back: it is the record of what is on the platform.
+  // it is put back: it is the record of what is on the platform. A comment under
+  // it still waiting for its turn stays off, as nothing is left to send it.
   async keepSent(organizationId: string, id: string, group: string) {
     const sent = await this._post.model.post.findFirst({
       where: { organizationId, id, group, state: State.PUBLISHED },
       select: { id: true },
     });
     if (!sent) return false;
-    await this._post.model.post.updateMany({ where: { organizationId, group, deletedAt: { not: null } }, data: { deletedAt: null } });
+    await this._post.model.post.updateMany({ where: { organizationId, group, deletedAt: { not: null }, state: { not: State.QUEUE } }, data: { deletedAt: null } });
     return true;
   }
 }

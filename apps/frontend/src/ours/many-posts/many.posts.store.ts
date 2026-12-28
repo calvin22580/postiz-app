@@ -134,7 +134,7 @@ export const changeRow = (key: string, to: Partial<Row> | ((row: Row) => Partial
 // "Monday 9am" is when it goes, so it leaves the words, or it isn't
 export const goesAt = (key: string, isWhen: boolean) =>
   changeRow(key, ({ text, says, isBeside, aside }) => {
-    if (!isWhen) return { ask: '', date: '', time: '' };
+    if (!isWhen) return { ask: '', date: '', time: '', unread: '' };
     // said in a column of its own, it isn't in the words
     const words = isBeside ? text : withoutWhen(text, says);
     return { ask: '', text: words, aside: words === text ? aside : [aside, says].filter(Boolean).join('. ') };

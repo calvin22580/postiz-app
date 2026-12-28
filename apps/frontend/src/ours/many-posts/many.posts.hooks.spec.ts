@@ -184,7 +184,7 @@ describe('saving a list', () => {
   it('stops without a word when the list is gone by its turn', async () => {
     const going = list(['A', 'B']);
     server.next['/posts'] = [() => {
-      startAfresh();
+      startAfresh('org');
       return json([]);
     }];
     const { start } = saving();
