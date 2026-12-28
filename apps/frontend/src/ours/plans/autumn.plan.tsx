@@ -5,6 +5,7 @@
 import { FC, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { X_POSTS_A_MONTH } from '@gitroom/nestjs-libraries/ours/x/x.posts';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { BusinessSwitchedError, readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
@@ -318,6 +319,9 @@ const CurrentPlan: FC<{
           <p className="text-[14px] text-textItemBlur">
             {noPlan ? `${name} lets you schedule your own posts in Calendar` : 'Schedule your own posts in Calendar'}
             {offer?.channels ?? data.channels ? `, with up to ${offer?.channels ?? data.channels} connected channels` : ''}.
+          </p>
+          <p className="text-[14px] text-textItemBlur" data-testid="plan-x-posts">
+            Up to {X_POSTS_A_MONTH} X posts a month, without links for now.
           </p>
         </div>
         <span className="text-[15px]">
