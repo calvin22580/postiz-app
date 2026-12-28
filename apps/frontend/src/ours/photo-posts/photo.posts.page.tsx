@@ -373,6 +373,15 @@ const STATE: Partial<Record<PhotoBatchPost['channels'][number]['state'], string>
   removed: 'Taken off your calendar',
   draft: 'Back in drafts',
 };
+// "Gone out", or "Gone out on Facebook" when that is so of only some
+const stateOf = ({ channels }: PhotoBatchPost) => {
+  const dated = channels.filter((c) => c.date);
+  return Object.entries(STATE).flatMap(([state, said]) => {
+    const these = dated.filter((c) => c.state === state);
+    if (!these.length) return [];
+    return these.length === dated.length ? said : `${said} ${state === 'sent' ? 'on' : 'for'} ${list([...new Set(these.map((c) => placeOf(c, channels)))])}`;
+  });
+};
 
 // Every post in full, for each place it goes
 const Words: FC<{ post: PhotoBatchPost }> = ({ post }) => (
@@ -420,7 +429,7 @@ const Scheduled: FC<{ batch: PhotoBatch; post: PhotoBatchPost; told: string[] }>
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const shown = [...post.channels].filter((c) => c.date).sort((a, b) => a.date!.localeCompare(b.date!))[0] || post.channels[0];
+  const shown = post.channels.filter((c) => c.date && c.state !== 'removed').sort((a, b) => a.date!.localeCompare(b.date!))[0] || post.channels[0];
   const missed = missedBy(post).filter((why) => !told.includes(why));
   // these were scheduled, and then didn't go out
   const broken = post.channels.filter((c) => c.state === 'failed' && c.date);
@@ -441,8 +450,7 @@ const Scheduled: FC<{ batch: PhotoBatch; post: PhotoBatchPost; told: string[] }>
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-baseline gap-x-[10px] text-[15px] font-[600]">
             <span>
-              {whenEach(post.channels)}
-              {shown && STATE[shown.state] ? `. ${STATE[shown.state]}` : ''}
+              {[whenEach(post.channels), ...stateOf(post)].filter(Boolean).join('. ')}
             </span>
             <WrittenByAi batch={batch} />
           </p>
@@ -557,7 +565,7 @@ const NeedsYou: FC<{ batch: PhotoBatch; post: PhotoBatchPost; said?: boolean }> 
           onClick={() => act(() => (question ? answer() : schedule(batch.id, post.key)))}
           data-testid="photo-posts-schedule"
         >
-          {busy ? 'One moment' : 'Schedule'}
+          {busy ? 'One moment' : question ? 'Write my post' : 'Schedule'}
         </button>
         <button type="button" className={clsx(textLink, 'text-[15px]')} disabled={busy} onClick={() => act(() => leave(batch.id, post.key))} data-testid="photo-posts-leave">
           Leave it out
@@ -612,6 +620,9 @@ const SentAgain: FC<{ id: string; held: boolean; onDone?: OnDone }> = ({ id, hel
   );
 };
 
+// away from the Help button, which lies over the corner of a phone
+const intoView = (question: HTMLElement | null) => question?.scrollIntoView?.({ block: 'center' });
+
 const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
   const { undo } = usePhotoPostsActions();
   const [sure, setSure] = useState(false);
@@ -635,7 +646,7 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
   const unused = batch.posts.filter((p) => p.held?.unused);
   const waiting = everyone.filter((p) => p.channels.some((c) => c.state === 'scheduled'));
   const { data: usual } = usePhotoPosts();
-  const on = everyone.flatMap((p) => p.channels.filter((c) => c.date));
+  const on = everyone.flatMap((p) => p.channels.filter((c) => c.date && c.state !== 'removed'));
   const places = placesOf(on, [...(usual?.on ? usual.channels : []), ...on]);
   const sent = everyone.filter((p) => p.channels.some((c) => c.state === 'sent'));
   const missed = everyone.flatMap(missedBy);
@@ -725,7 +736,7 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
         )}
         {(waiting.length > 0 || batch.again.length > 0) &&
           (sure ? (
-            <span className="flex flex-wrap items-center gap-[16px]">
+            <span ref={intoView} className="flex flex-wrap items-center gap-[16px]">
               Take them all off your calendar?
               <button type="button" className={clsx(textLink, 'font-[600]')} disabled={busy} onClick={undoAll} data-testid="photo-posts-undo-yes">
                 {busy ? 'Undoing' : 'Yes, undo all'}
@@ -1042,6 +1053,8 @@ export const PhotoPostsPage: FC = () => {
       ) : (
         <Loading />
       )}
+      {/* room to scroll the last button above Help */}
+      <div className="hidden h-[64px] shrink-0 mobile:block" aria-hidden="true" />
     </Shell>
   );
 };

@@ -217,7 +217,7 @@ export class PhotoPostsRepository {
   calendarPosts(orgId: string, ids: string[]) {
     return this._upstream.model.post.findMany({
       where: { organizationId: orgId, id: { in: ids } },
-      select: { id: true, group: true, state: true, publishDate: true, intervalInDays: true, content: true, deletedAt: true, createdAt: true, updatedAt: true },
+      select: { id: true, group: true, state: true, publishDate: true, intervalInDays: true, content: true, image: true, deletedAt: true, createdAt: true, updatedAt: true },
       orderBy: { publishDate: 'asc' },
     });
   }
@@ -226,6 +226,15 @@ export class PhotoPostsRepository {
   // of a post made there, so changing one asks about the others.
   joinCopies(orgId: string, ids: string[], batchId: string) {
     return this._upstream.model.post.updateMany({ where: { organizationId: orgId, id: { in: ids } }, data: { batchId } });
+  }
+
+  // Which of these saves the calendar took.
+  async savedAlready(orgId: string, saveIds: string[]) {
+    const saves = await this._upstream.model.oursCalendarSave.findMany({
+      where: { organizationId: orgId, saveId: { in: saveIds } },
+      select: { saveId: true },
+    });
+    return saves.map((s) => s.saveId);
   }
 
   // What a channel's calendar holds since then, oldest first and deleted ones
@@ -237,7 +246,7 @@ export class PhotoPostsRepository {
     return this._upstream.model.post.findMany({
       where: { organizationId: orgId, integrationId, createdAt: { gte: since }, id: { notIn: not }, parentPostId: null },
       orderBy: { createdAt: 'asc' },
-      select: { id: true, content: true, deletedAt: true },
+      select: { id: true, content: true, image: true, deletedAt: true },
     });
   }
 

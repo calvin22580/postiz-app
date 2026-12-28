@@ -38,9 +38,9 @@ export const EVERY_DAYS = [1, 2, 7];
 
 // The most the AI may cost one business in 28 days. 16 photos for two channels
 // cost US$0.25 when measured (ours/docs/photo-posts.md), and a batch still
-// being written counts as BATCH_USD, well above it.
+// being written counts as BATCH_USD, what 20 photos on every channel may cost.
 export const SPEND_DAYS = 28;
-export const BATCH_USD = 0.5;
+export const BATCH_USD = 0.7;
 export const customerMaxUsd = (env: NodeJS.ProcessEnv = process.env) => {
   const max = Number((env.OURS_PHOTO_POSTS_CUSTOMER_MAX_USD || '').trim() || 4);
   return Number.isFinite(max) && max >= 0 ? max : 4;
@@ -135,7 +135,7 @@ export const FILE_REASON = 'We couldn’t open this photo. Try sending it again.
 export const SMALL_REASON = 'This photo is too small to post. Send the original if you have it.';
 export const ASKED_REASON = 'You asked to see each post first.';
 export const USED_REASON = 'This photo is already in another of your posts.';
-export const UNSURE_REASON = 'We weren’t sure you want this one posted, so it waits for you.';
+export const READY_REASON = 'Here’s your post. Press Schedule if you’re happy with it.';
 export const AGAIN_REASON = 'We couldn’t write this one. Please tell us again what it shows.';
 export const UNSEEN_REASON = 'We couldn’t check this one for faces or private details. Are you happy to show it?';
 const HAPPY = / Are you happy to show (?:it|them)\?$/;
@@ -152,93 +152,16 @@ const mostCautious = <T extends string>(order: readonly T[], values: (T | undefi
 // "1", however the maker wrote it ("Photo 1")
 const photoNumber = (photo: unknown) => String(photo ?? '').match(/\d+/)?.[0] || '';
 
-// What the owner was asked about these photos before, and what they said.
-export interface Answered {
-  // the last question first
-  asked: string[];
-  note: string;
-}
-// Any "no", any "yes, but", or anything they still wait for, is a no: we can't
-// cover up part of a photo, and one press too many is better than one photo
-// too many.
-const SAYS_NO = new RegExp(
-  [
-    /\b(?:no|nope|nah|not|never|nobody|none|cannot|without|until|unless|waiting|wait|wish|hope|think|unsure|refus\w*|declin\w*|blur\w*|hid(?:e|den)|prefer|but|if|once|maybe|ask|asking)\b/,
-    /\b(?:as|so) long as\b|\bcheck with\b|\b(?:when|after) (?:i|we|you|he|she|they|that|asking)\b|\b(?:me|him|her|them|it|that) first\b|\?/,
-    /\b(?:do|does|did|ca|wo|is|are|was|were|has|have|had|should|could|would|must)n[’']?t\b/,
-    /[’']d rather\b|\b(?:need|have|got|going) to ask\b|[’']s private\b/,
-    /\b(?:cut|take|leave|keep|black(?:ed)?) (?:[a-z’' ]{1,25} )?(?:up|out|off)\b|\b(?:cover|crop|mask|pixel|obscur|remov)\w*/,
-  ].map((r) => r.source).join('|'),
-  'i'
-);
-const NO_PROBLEM = /\bno (?:problem|worries)\b/gi;
-const saysNo = (note: string) => SAYS_NO.test(note.replace(NO_PROBLEM, ''));
-// The answer to "What does this photo show?" is a description, where many of
-// those words mean something else: "removed the old boiler", "covered decking".
-// Any "no" still keeps the post waiting, as one press too many is better, but
-// not "No-dig driveway" or "no mess".
-const LEAVE_IT = new RegExp(
-  [
-    /\b(?:no+|nope|nah|not|never|none|nothing|nevermind|cannot|until|unless|mistake|refus\w*|exclude)\b(?!-)|n[’']t\b|\b(?:do|does|did|ca|wo|is|are|was|has|have|should|would)nt\b|\?/,
-    /^(?:please |sorry |just |oh |ok |yes |lets? |actually )*(?:private|personal|bin|skip|delete|remove|ignore|leave|forget|cancel|stop|wait|later|wrong|pass|dunno|idk|unsure|maybe)(?: (?:it|this|that|these|them|the|one|ones|photo|picture|post|out|off|please|thanks|thank|you|sorry|for|now))*$/,
-    /\b(?:leave|take|keep|skip|bin|delete|remove|ignore|forget) (?:it|this|that)(?: (?:one|photo|picture))?(?: (?:out|off|private|back)\b.*)?$/,
-    /\bwrong (?:one|photo|picture)\b|[’']d rather\b|[’']s private\b|\b(?:blur|pixelate|crop|hide|cover) (?:it|out|him|her|them|his|the (?:face|plate|number))\b/,
-    /^ask [a-z’' ]+$|\b(?:ask|check with) (?:me|him|her|them|the|his|my|our)\b/,
-  ].map((r) => r.source).join('|'),
-  'i'
-);
-const saysLeaveIt = (note: string) =>
-  note.replace(/\bno (?:problem|worries|mess|fuss|gaps|leaks)\b/gi, '').split(/[,.;!\n]/).some((part) => LEAVE_IT.test(part.replace(/\s+/g, ' ').trim()));
-const SAYS_HAPPY = /\b(?:happy|fine|ok|okay) (?:to|for (?:you|us) to) (?:show|post|use|share)\b/i;
-// A person or something private takes a plain yes and nothing else, as there is
-// no end to the ways of saying "yes, but hide it".
-const YES = /^(?:(?:yes |yeah )?(?:go ahead|go for it|post it|(?:that|it)[’']?s (?:fine|ok|okay))|yes|yeah|yep|yes please|sure|of course|ok|okay|fine|all good|👍|no (?:problem|worries))$/u;
-const HAPPY_TO = /^(?:(?:yes|yeah) )?(?:(?:i|we)(?:[’']m|[’']re| am| are) )?(?:very |quite |all )?(?:happy|fine|ok|okay) (?:to|for (?:you|us) to) (?:show|post|use|share)(?: (?:it|this|that|them|these|him|her|me|us|(?:the|this|that) (?:photo|picture|post)))?$/;
-// Who said so is a closed list too: "neither parent agreed" is no yes.
-const saidSo = (who: string) =>
-  new RegExp(
-    `^(?:(?:yes|yeah) )?(?:${who})(?: (?:has|have)|[’']s|[’']ve)?(?: (?:both|all))? (?:sa(?:id|ys?) (?:yes|ok|okay|(?:it|that)[’']?s (?:ok|okay|fine))|agreed(?: to (?:it|this|that|(?:be|being) in (?:it|the (?:photo|picture|post))))?|(?:gave|given) (?:us |me )?(?:their |his |her )?permission)$|^(?:(?:yes|yeah) )?(?:${who})(?:[’']s|[’']re| is| are)(?: (?:both|all|very|quite))? (?:happy|fine|ok|okay) to be in (?:it|the (?:photo|picture|post))$`
-  );
-const PARENTS = '(?:(?:her|his|their|the|both) )?(?:mum|mom|mam|dad|mother|father|parents?|guardian)';
-const PARENT_SAID = saidSo(PARENTS);
-const THEY_SAID = saidSo(`${PARENTS}|they|he|she|(?:(?:the|my|our|her|his|their) )?(?:customers?|clients?|owners?|homeowners?|couple|family|team|staff)|(?:mr|mrs|ms|miss|dr) [a-z’'-]+`);
-const OUR_VAN = /^(?:(?:yes|yeah) )?(?:it|that)[’']?s (?:my|our)(?: own)? (?:van|car|truck|lorry)$/;
-const MY_CHILD = /^(?:(?:yes|yeah) )?(?:(?:it|that|she|he)[’']?s )?my (?:own )?(?:son|daughter|child|kid|boy|girl)$/;
-const ITS_ME = /^(?:(?:yes|yeah) )?(?:(?:it|that)[’']?s )?me(?: at work)?$/;
-const saysOnly = (note: string, ways: RegExp[]) => {
-  const parts = note.toLowerCase().split(/[,.;!\n]| and /).map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean);
-  return parts.length > 0 && parts.every((p) => ways.some((way) => way.test(p)));
-};
-
 const withoutQuestions = (reason: string) =>
   reason.split(/(?<=[.?]) /).filter((sentence) => !sentence.endsWith('?')).join(' ');
-
-// Has the owner already said yes to this? Never from words that say nothing
-// about it: their post waits, finished, for one press. A question they were
-// asked in the same words is answered. A person or something private needs a
-// yes from an owner we had told about it, and for a person one that is about
-// them: "yes" answers "Is this a cake?" too.
-const saidYes = (reason: string, { asked: [asked = ''], note }: Answered) => {
-  if (saysNo(note)) return false;
-  const told = asked.includes(withoutQuestions(reason) || reason);
-  if (reason === CHILD_REASON || reason === FACE_REASON) {
-    const isIt = reason === FACE_REASON && /\bis (?:this|that|it) you\b/i.test(asked);
-    if (isIt && saysOnly(note, [YES, ITS_ME])) return true;
-    const ways = reason === CHILD_REASON ? [PARENT_SAID, MY_CHILD] : [THEY_SAID, ITS_ME];
-    return told && !saysOnly(note, [YES, MY_CHILD]) && saysOnly(note, [YES, HAPPY_TO, ...ways]);
-  }
-  if (NAMED.includes(reason) || HAPPY.test(reason)) {
-    const ways = reason === PRIVATE_REASONS['number-plate'] ? [THEY_SAID, OUR_VAN] : [THEY_SAID];
-    return told && saysOnly(note, [YES, HAPPY_TO, ...ways]);
-  }
-  return told || SAYS_HAPPY.test(note);
-};
 
 // Why a post waits for the owner, from what the writer and then the checker
 // saw in its photos: the most cautious reading wins, everything they saw is
 // named, and a photo that either of them said nothing about, or nothing we
-// know, waits too.
-export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boolean, answered?: Answered) => {
+// know, waits too. asked: what the owner has answered about these photos, the
+// last question first. There is no end to the ways of saying "not yet", so
+// whatever they typed, that post comes back written, for one press.
+export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boolean, asked?: string[]) => {
   const read = looks.map((seen) =>
     seen.filter((s) => photos.includes(photoNumber(s?.photo)) && PEOPLE.includes(s.people) && PRIVATE.includes(s.private))
   );
@@ -258,29 +181,29 @@ export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boole
     return [unsafe.length ? asks(unsafe) || UNSAFE_REASON : '', asks(own.filter((s) => s.unsafe !== true))];
   });
   found.push(...new Set(doubts.filter(Boolean)));
-  // What they were asked about stays until they say yes, even when nobody sees
-  // it this time.
-  if (answered) {
+  if (!found.length && !read.every((seen) => photos.every((p) => seen.some((s) => photoNumber(s.photo) === p)))) found.push(UNSEEN_REASON);
+  if (asked) {
+    // what they were told about is said again, also when nobody sees it this
+    // time, but what they were asked isn't asked again
     const named = [CHILD_REASON, ...(askPeople ? [FACE_REASON] : []), ...NAMED];
-    const before = answered.asked.flatMap((asked) => {
-      const these = named.filter((r) => asked.includes(withoutQuestions(r)));
-      return these.length || !HAPPY.test(asked) ? these : [asked];
+    const before = asked.flatMap((question) => {
+      const these = named.filter((r) => question.includes(withoutQuestions(r)));
+      return these.length || !HAPPY.test(question) ? these : [question];
     });
-    found.unshift(...new Set(before.filter((r) => !found.includes(r))));
+    const isAsked = (r: string) => asked.some((question) => question.includes(withoutQuestions(r) || r));
+    const all = [...new Set([...before, ...found])].map((r) => (isAsked(r) ? withoutQuestions(r) : r.replace(HAPPY, '')));
+    return [...all.filter(Boolean), READY_REASON].join(' ');
   }
-  const reasons = answered ? found.filter((r) => !saidYes(r, answered)) : found;
   // One yes covers all of it, so the owner reads all of it, and is asked once
   // whether they are happy to show it.
-  if (reasons.length) return reasons.map((r, n) => (n < reasons.length - 1 ? r.replace(HAPPY, '') : r)).join(' ');
-  if (!read.every((seen) => photos.every((p) => seen.some((s) => photoNumber(s.photo) === p)))) return UNSEEN_REASON;
-  return answered && saysLeaveIt(answered.note) ? UNSURE_REASON : null;
+  return found.map((r, n) => (n < found.length - 1 ? r.replace(HAPPY, '') : r)).join(' ') || null;
 };
 
-// What an owner should know about a photo before they answer another question
-// about it: "A number plate can be read in this photo."
-export const alsoSeen = (photo: string, looks: SeenPhoto[][], askPeople: boolean) => {
+// What an owner should know about photos before they answer another question
+// about them: "A number plate can be read in this photo."
+export const alsoSeen = (photos: string[], looks: SeenPhoto[][], askPeople: boolean) => {
   const noQuestions = looks.map((seen) => seen.map((s) => ({ ...s, question: '' })));
-  const reason = holdFor([photo], noQuestions, askPeople);
+  const reason = holdFor(photos, noQuestions, askPeople);
   if (!reason || reason === UNSEEN_REASON) return '';
   return withoutQuestions(reason);
 };
@@ -368,10 +291,10 @@ export const readPosts = (raw: RawPhotoPosts, count: number, platforms: CaptionP
 export const postsFromPhotos = async (
   maker: Pick<PhotoPostsMaker, 'write' | 'check'>,
   input: PhotoPostsInput,
-  { askPeople, answered, problems = [], leftOut }: {
+  { askPeople, asked, problems = [], leftOut }: {
     askPeople: boolean;
-    // photos sent again: what the owner was asked about them, and said
-    answered?: Answered;
+    // photos sent again: what the owner was asked about them, the last question first
+    asked?: string[];
     problems?: (string | undefined)[];
     // a post our own rules took out, for the log
     leftOut?: (key: string, platform: CaptionPlatform, problem: string) => void;
@@ -410,13 +333,16 @@ export const postsFromPhotos = async (
     // reason: why it waits for the owner. guess: there are no words to show
     posts: written.map((post) => {
       const guess = !Object.keys(post.texts).length;
-      return { ...post, guess, reason: guess ? GUESS_REASON : holdFor(post.photos, looks, askPeople, answered) };
+      const reason = guess
+        ? [alsoSeen(post.photos, looks, askPeople), GUESS_REASON].filter(Boolean).join(' ')
+        : holdFor(post.photos, looks, askPeople, asked);
+      return { ...post, guess, reason };
     }),
     left: left.map(({ photo, reason, unused }) => {
       const problem = problems[Number(photo) - 1];
       // photos sent again are ones the owner wants to use
       const quiet = unused && !problem && !input.again;
-      const also = problem || quiet ? '' : alsoSeen(photo, looks, askPeople);
+      const also = problem ? '' : alsoSeen([photo], looks, askPeople);
       return { photo, reason: problem || [also, reason].filter(Boolean).join(' '), unused: quiet };
     }),
   };

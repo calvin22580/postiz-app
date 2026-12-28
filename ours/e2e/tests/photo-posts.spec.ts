@@ -98,13 +98,19 @@ test('a child in a photo waits for the owner, and the rest go ahead', async ({ p
   expect(await owner.queued()).toHaveLength(6);
 });
 
-test('a photo we can’t make out is asked about, and used once the owner has said', async ({ page }) => {
+test('a photo we can’t make out is asked about, and waits, written, once the owner has said', async ({ page }) => {
   const owner = await ownerWithChannels(page);
   await create(page, PHOTOS.slice(0, 2), 'unsure about one');
   const held = page.getByTestId('photo-posts-held');
   await expect(held).toContainText('What does this photo show?');
   await expect(held.getByTestId('photo-posts-schedule')).toBeDisabled();
-  await held.getByTestId('photo-posts-words').fill('A new tap we fitted');
+  await held.getByTestId('photo-posts-words').fill('Still waiting to hear from her');
+  await expect(held.getByTestId('photo-posts-schedule')).toHaveText('Write my post');
+  await held.getByTestId('photo-posts-schedule').click();
+  // whatever they typed, it is theirs to read and schedule
+  await expect(held).toContainText('Here’s your post. Press Schedule if you’re happy with it.');
+  expect(await owner.queued()).toHaveLength(2);
+  await expect(held.getByTestId('photo-posts-schedule')).toHaveText('Schedule');
   await held.getByTestId('photo-posts-schedule').click();
   await expect(page.getByTestId('photo-posts-post')).toHaveCount(2);
   await expect(page.getByTestId('photo-posts-needs-you')).toBeHidden();
@@ -156,6 +162,8 @@ test('the calendar opens on them, and the same photo isn’t posted twice', asyn
   expect(await owner.queued()).toHaveLength(4);
   // unless the owner wants it to, with nothing more to say about it
   await page.getByText('Use it anyway').click();
+  await page.getByTestId('photo-posts-schedule').click();
+  await expect(page.getByTestId('photo-posts-held')).toContainText('Here’s your post.');
   await page.getByTestId('photo-posts-schedule').click();
   await expect(page.getByTestId('photo-posts-post')).toHaveCount(2);
   expect(await owner.queued()).toHaveLength(6);
@@ -243,6 +251,19 @@ test('posts never go to a Page the owner left out, and it is named', async ({ pa
   await page.getByTestId('photo-posts-create').click();
   await expect(page.getByTestId('photo-posts-problem')).toContainText('Choose at least one channel.');
   expect(await owner.queued()).toHaveLength(1);
+});
+
+test('on a small phone “Yes, undo all” is never under the Help button', async ({ page }) => {
+  const owner = await ownerWithChannels(page);
+  await page.setViewportSize({ width: 390, height: 664 });
+  await create(page, PHOTOS);
+  await expect(page.getByRole('heading', { name: '3 posts are scheduled' })).toBeVisible();
+  await page.getByTestId('photo-posts-undo').click();
+  const [yes, help] = await Promise.all(['[data-testid=photo-posts-undo-yes]', '#ours-support-button'].map((it) => page.locator(it).boundingBox()));
+  expect(yes!.y + yes!.height).toBeLessThan(help!.y);
+  await page.mouse.click(yes!.x + yes!.width / 2, yes!.y + yes!.height / 2);
+  await expect(page.getByTestId('photo-posts-undone')).toBeVisible();
+  expect(await owner.queued()).toHaveLength(0);
 });
 
 test('a Page that needs connecting again is said, and gets the posts afterwards', async ({ page }) => {

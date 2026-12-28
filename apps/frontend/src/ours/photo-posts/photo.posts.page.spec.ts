@@ -145,7 +145,7 @@ describe('choosing photos', () => {
   const ready = async (n: number) => waitFor(() => expect(tiles('ready')).toHaveLength(n));
   const canPress = () => waitFor(() => expect((screen.getByTestId('photo-posts-create') as HTMLButtonElement).disabled).toBe(false));
 
-  it('opens the batch it already made when the answer was lost, whatever was changed since', async () => {
+  it('undoes the batch it already made when the answer was lost and the owner changed something since', async () => {
     let id = '';
     server.post = (_, body) => {
       id = body.id;
@@ -159,6 +159,28 @@ describe('choosing photos', () => {
     server.batches[id] = batch({ id, state: 'writing', posts: [] });
     await canPress();
     fireEvent.change(screen.getByTestId('photo-posts-note'), { target: { value: 'Mrs Lee’s bathroom' } });
+    server.post = (url, body) => ({ body: url.endsWith('/undo') ? batch({ id, state: 'undone', posts: [] }) : batch({ id: body.id, state: 'writing', posts: [] }) });
+    create();
+    await waitFor(() => expect(sent('/ours/photo-posts/')).toHaveLength(2));
+    const [first, second] = sent('/ours/photo-posts/');
+    expect(sent(`/ours/photo-posts/${first.id}/undo`)).toHaveLength(1);
+    expect(second).toMatchObject({ note: 'Mrs Lee’s bathroom' });
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(`/photo-posts?batch=${second.id}`));
+  });
+
+  it('opens the batch it already made when only the answer was lost', async () => {
+    let id = '';
+    server.post = (_, body) => {
+      id = body.id;
+      throw new Error('connection lost');
+    };
+    show();
+    await choose('a.jpg');
+    await ready(1);
+    create();
+    await screen.findByText(/couldn’t reach Kanosena/);
+    server.batches[id] = batch({ id, state: 'writing', posts: [] });
+    await canPress();
     create();
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(`/photo-posts?batch=${id}`));
     expect(sent('/ours/photo-posts/')).toHaveLength(1);
@@ -691,6 +713,18 @@ describe('the batch', () => {
     show();
     fireEvent.click(await screen.findByTestId('photo-posts-schedule'));
     expect(await screen.findByText('1 post is scheduled')).toBeTruthy();
+  });
+
+  it('says for which channel a post has gone, or was taken off the calendar', async () => {
+    const [fb] = post('p1').channels;
+    const ig = { ...fb, id: 'ig', identifier: 'instagram', date: '2026-12-28T18:30:00.000Z', text: 'Words for ig' };
+    server.batches['b-1'] = batch({ posts: [post('p1', { channels: [{ ...fb, state: 'sent' }, ig] }), post('p2', { channels: [{ ...fb, state: 'removed' }, ig] }), post('p3', { channels: [{ ...fb, state: 'removed' }, { ...ig, state: 'removed' }] })] });
+    show();
+    const [one, two, three] = await screen.findAllByTestId('photo-posts-post');
+    expect(one.textContent).toContain('Mon 28 Dec, 12:30 on Facebook, 18:30 on Instagram. Gone out on Facebook');
+    expect(two.textContent).toContain('18:30 on Instagram. Taken off your calendar for Facebook');
+    expect(two.textContent).toContain('Words for ig');
+    expect(three.textContent).toMatch(/18:30 on Instagram\. Taken off your calendar(?! for)/);
   });
 
   it('says what went wrong when nothing could be written', async () => {
