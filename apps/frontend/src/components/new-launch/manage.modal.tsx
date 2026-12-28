@@ -762,7 +762,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         };
       });
 
-      await matching.match(posts, date.utc().format('YYYY-MM-DDTHH:mm:ss')); // OURS (2026-12-27): the other channels can get the same change
+      if (!(await matching.match(posts, date.utc().format('YYYY-MM-DDTHH:mm:ss'), saveTypeOf))) return setLoading(false); // OURS (2026-12-27): the other channels can get the same change
       if (!dummy) {
         const validResponse = await fetch('/posts/valid', {
           method: 'POST',
@@ -935,7 +935,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           mutate();
           toaster.show(
             matching.added(data, existingData.integration ? existingPosts.map((p) => ({ was: asItIs(p), now: saveTypeOf(p.integration) })) : []) // OURS (2026-12-27): says when and where it goes, was "Added successfully"
-              || (existingPosts.every((p) => saveTypeOf(p.integration) === asItIs(p)) && matching.saved(posts, data.date)) || t('updated_successfully', 'Updated successfully') // OURS (2026-12-27): names the channels when others stay as they were
+              || (existingPosts.every((p) => saveTypeOf(p.integration) === asItIs(p)) && matching.saved(posts, data.date, saveTypeOf)) || t('updated_successfully', 'Updated successfully') // OURS (2026-12-27): names the channels when others stay as they were
           );
         }
         if (customClose) {

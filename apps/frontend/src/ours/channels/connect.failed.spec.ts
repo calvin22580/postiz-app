@@ -105,6 +105,8 @@ it('gives the button back when no answer comes', async () => {
   await act(async () => void vi.advanceTimersByTime(10_000));
   await act(async () => void fireEvent.click(again));
   expect(mock.fetch).toHaveBeenCalledTimes(2);
+  // a late answer to the first try no longer counts
+  expect(mock.fetch.mock.calls.map(([, { signal }]) => signal.aborted)).toEqual([true, false]);
 });
 
 it('repeats the sign-in this tab opened, once, and no other', async () => {
