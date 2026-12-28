@@ -184,11 +184,11 @@ const isAbout = (clash: MonthClash, told: StoredMonth, month: StoredMonth, post:
 // Whether news still makes a post wrong. The owner deals with a waiting one by
 // changing or approving it, with one we took off the calendar by putting it
 // back, and with one we couldn't take off by changing it there.
-const isStillWrong = ({ off, goesOut, gone }: MonthClash, { at, checkedAt }: MonthNews, post: ShownPost) => {
+const isStillWrong = ({ off, goesOut, words, gone }: MonthClash, { at, checkedAt }: MonthNews, post: ShownPost) => {
   if (gone) return false;
   if (post.status !== 'APPROVED') return !post.editedAt || post.editedAt < new Date(checkedAt || at);
   if (post.calendar?.state === 'DRAFT' && !post.calendar.deleted) return off !== undefined;
-  return off === false && stillToCome(post) && !post.calendar?.edited && (!goesOut || goesOut === goesOutAt(post).toISOString());
+  return off === false && stillToCome(post) && wordsOf(post) === (words ?? post.text) && (!goesOut || goesOut === goesOutAt(post).toISOString());
 };
 // or the owner changed it without knowing, so they are asked to look again
 const needsLook = (clash: MonthClash, news: MonthNews, post: ShownPost) =>
@@ -470,7 +470,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         doubts: output.doubts as unknown as Prisma.InputJsonValue,
         // posts, not problems: one can have several, and a picture that only
         // lost its words is still there
-        droppedCount: new Set(output.dropped.map((d) => d.key).filter((key) => key !== 'month' && !key.endsWith(`:${PICTURE_KEY}`))).size,
+        droppedCount: new Set(output.dropped.flatMap((d) => d.posts ?? d.key).filter((key) => key !== 'month' && !key.endsWith(`:${PICTURE_KEY}`))).size,
         drafts,
       });
       if (!saved) {
@@ -739,7 +739,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       if (is.post.status !== 'APPROVED') return [{ ...is, clash }];
       const goesOut = goesOutAt(is.post).toISOString();
       const kept = wordsOf(is.post) !== wordsOf(was.post) || goesOut !== goesOutAt(was.post).toISOString();
-      return [{ ...is, clash: kept ? { ...clash, kept } : { ...clash, off: false, goesOut } }];
+      const words = is.post.calendar?.edited ? { words: wordsOf(is.post) } : {};
+      return [{ ...is, clash: kept ? { ...clash, kept } : { ...clash, off: false, goesOut, ...words } }];
     });
   }
 

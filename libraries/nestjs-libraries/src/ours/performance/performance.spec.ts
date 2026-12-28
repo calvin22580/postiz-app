@@ -639,6 +639,22 @@ describe('PerformanceService and the calendar', () => {
     expect(Object.keys(query.select).sort()).toEqual(['content', 'deletedAt', 'id', 'integration', 'publishDate', 'state']);
   });
 
+  it('finds the calendar post a cut-off approval saved, and never another draft’s', async () => {
+    const findMany = vi.fn(async () => [{ id: 'p1' }, { id: 'p2' }]);
+    const drafts = vi.fn(async () => [{ postId: 'p1' }]);
+    const repo = new PerformanceRepository({} as never, { model: { oursCaptionDraft: { findMany: drafts } } } as never, { model: { post: { findMany } } } as never);
+    const approved = { integrationId: 'fb', approvedAt: new Date('2026-12-10T09:00:00Z'), scheduledFor: new Date('2026-12-14T12:30:00Z') };
+    expect(await repo.savedFor('org-1', approved, '<p>Words</p>')).toBe('p2');
+    expect((findMany.mock.calls[0] as any[])[0].where).toEqual({
+      organizationId: 'org-1', integrationId: 'fb', parentPostId: null,
+      createdAt: { gte: new Date('2026-12-10T08:59:00Z'), lt: new Date('2026-12-10T09:10:00Z') },
+      OR: [{ publishDate: approved.scheduledFor }, { content: '<p>Words</p>' }],
+    });
+    expect((drafts.mock.calls[0] as any[])[0].where).toEqual({ organizationId: 'org-1', postId: { in: ['p1', 'p2'] } });
+    findMany.mockResolvedValueOnce([]);
+    expect(await repo.savedFor('org-1', approved, '<p>Words</p>')).toBeNull();
+  });
+
   it('reads what became of each post', async () => {
     const { repo, service: s } = service([
       { id: 'p0', publishDate: new Date('2026-12-10T14:44:00Z'), state: 'PUBLISHED', deletedAt: null, content: '<p>Kite collection cancelled.</p><p>Please stay home &amp; dry.</p>', integration: { providerIdentifier: 'sandbox' } },

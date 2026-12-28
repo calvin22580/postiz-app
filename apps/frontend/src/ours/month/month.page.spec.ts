@@ -666,6 +666,39 @@ describe('What the owner tells us since', () => {
     expect(idea('i02').textContent).toContain('We couldn’t take it off for you.');
   });
 
+  it('counts no post as approved that was deleted in the calendar or didn’t go out', () => {
+    const inCalendar = (over: Record<string, unknown>) => (p: MonthPost): MonthPost => ({
+      ...p, status: 'APPROVED', postId: `c-${p.id}`,
+      calendar: { publishDate: p.scheduledFor, state: 'QUEUE', deleted: false, sandbox: false, ...(p.platform === 'instagram' ? over : {}) },
+    });
+    const ideasWith = (over: Record<string, unknown>) =>
+      makeMonth({ ideas: makeMonth().ideas.map((x) => ({ ...x, posts: x.posts.map(inCalendar(over)) })) });
+    const { reread } = show(ideasWith({ deleted: true }), later);
+    expect(bar()).toContain('2 posts approved');
+    expect(bar()).toContain('2 off your calendar');
+    expect(idea('i01').textContent).toContain('1 of 2 off your calendar');
+    expect(idea('i01').textContent).toContain('Deleted in your calendarIt won’t go out.');
+    reread(ideasWith({ state: 'ERROR' }));
+    expect(bar()).toContain('2 posts approved');
+    expect(bar()).toContain('2 didn’t go out');
+    expect(idea('i01').textContent).toContain('1 of 2 didn’t go out');
+    expect(idea('i01').textContent).toContain('Something went wrong when it was due. Open it in your calendar');
+  });
+
+  it('doesn’t read the month again while it is being approved, which would stop that', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    let answer = (): void => undefined;
+    mocks.serverFetch.mockImplementation(() => new Promise((resolve) => { answer = () => resolve(ok()); }));
+    const { loadLatest } = show(makeMonth(), { others: [{ id: 'month-2', monthStart: '2027-02-01', lastDay: '2027-02-28', writing: true }] });
+    await act(async () => { vi.advanceTimersByTime(5000); });
+    expect(loadLatest).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByTestId('captions-approve-all'));
+    await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    expect(loadLatest).toHaveBeenCalledTimes(1);
+    await act(async () => { answer(); });
+  });
+
   it('asks for a yes to a waiting post it makes wrong, again when there is more of it', () => {
     const waiting = (...why: string[]) => makeMonth({ news: [news()], ideas: [makeIdea('i01', '2027-01-05'), makeIdea('i02', '2027-01-14')].map((x) =>
       x.id === 'i02' ? { ...x, posts: x.posts.map((p) => ({ ...p, madeWrong: why })) } : x) });

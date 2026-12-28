@@ -117,6 +117,9 @@ const MIN_LEAD_MS = 5 * 60 * 1000;
 // The most seconds an approval takes from claiming a post to having it in the
 // calendar (its picture is already drawn, a month's video already made).
 const BEING_APPROVED_S = 20;
+// An approval takes seconds. One that has had no calendar post for this long
+// was cut off by a restart.
+const CUT_OFF_AFTER_MS = 10 * 60 * 1000;
 // QA R11-003: what a post's graphic is drawn from when it is approved: when
 // the business profile and the brand kit last changed (null: there is none).
 // A month's posts also use the owner's photos: which versions, by idea.
@@ -168,6 +171,8 @@ const CHANGED_WHILE_EDITING =
 // photo touch-ups: another picture was chosen for the post meanwhile
 const PICTURE_CHANGED =
   'This post’s picture was changed somewhere else a moment ago, so your choice wasn’t saved. Check the latest version first.';
+// approved in another tab, or changed, between the check and the write
+const JUST_CHANGED = 'This post was approved or changed a moment ago. Please check it and try again.';
 // changedSinceSeen tells the screen to reload the posts and say why (and
 // "Approve all" to stop)
 const changedSinceSeen = (message = CHANGED_SINCE_SEEN) =>
@@ -298,10 +303,15 @@ export class CaptionService {
   // A week and its posts, as the screen shows them. A hands-off month's posts
   // are drafts too, so its screen gets them from here, with the same versions.
   async show(orgId: string, week: StoredCaptionWeek) {
-    const drafts =
+    let drafts =
       week.status === OursCaptionWeekStatus.READY
         ? await this._captionRepository.getDrafts(orgId, week.id)
         : [];
+    // never shown as scheduled when a restart kept it off the calendar
+    if (drafts.some((d) => d.status === OursCaptionStatus.APPROVED && d.postId === null && d.approvedAt && Date.now() - d.approvedAt.getTime() > CUT_OFF_AFTER_MS)) {
+      await this.finishCutOff(orgId);
+      drafts = await this._captionRepository.getDrafts(orgId, week.id);
+    }
     // graphics fall back to a layout the profile can fill, so show that one
     const profile = drafts.length
       ? (await this._businessProfileService.getProfile(orgId)).profile
@@ -636,6 +646,10 @@ export class CaptionService {
     if (draft.status === OursCaptionStatus.REJECTED) {
       throw new HttpException('This post was rejected. Bring it back first.', 400);
     }
+    // being approved at this moment, in another tab: the screen reloads
+    if (draft.status === OursCaptionStatus.APPROVED && draft.postId === null) {
+      throw changedSinceSeen();
+    }
     if (draft.status !== OursCaptionStatus.PENDING_APPROVAL) {
       throw new HttpException('This caption is already approved.', 400);
     }
@@ -721,19 +735,6 @@ export class CaptionService {
     }
     // Milestone 7: one scheduled post from the plan's monthly allowance
     const ticket = await this._planService.claim(orgId, 'postsScheduled');
-    let claimed: boolean;
-    try {
-      // the version checked above, in the write itself: a change since fails it
-      claimed = await this._captionRepository.claimForApproval(orgId, draftId, channel.id, draft.text, draft.updatedAt);
-    } catch (error) {
-      if (ticket.period === null) await this._planService.giveBack(orgId, ticket);
-      throw error;
-    }
-    if (!claimed) {
-      await this._planService.giveBack(orgId, ticket);
-      // the screen reloads the post, and "Approve all" stops
-      throw changedSinceSeen('This post was approved or changed a moment ago. Please check it and try again.');
-    }
 
     let postId: string | undefined;
     let graphicPath: string | null = null;
@@ -745,7 +746,13 @@ export class CaptionService {
     let refused = '';
     // QA R11-003: the profile or brand kit changed while this was approved
     let changed = false;
+    // the post counts as approved from here on, so a failure puts it back
+    let claimed = false;
+    // its draft already says which calendar post it became
+    let linked = false;
     try {
+      // everything slow comes before the claim, so a restart meanwhile leaves
+      // the post waiting
       // the graphic is drawn now, from the profile and brand kit as they are
       // (or the owner's photo is read, in the version they chose), and saved
       // to the media library so the post carries its own copy
@@ -800,12 +807,29 @@ export class CaptionService {
           (validation?.tooLong ? 'it is too long for this channel' : '');
         throw new Error(`post validation failed: ${refused || validation?.errors}`);
       }
+      // the version checked above, in the write itself: a change since fails it
+      claimed = await this._captionRepository.claimForApproval(orgId, draftId, channel.id, draft.text, draft.updatedAt);
+      if (!claimed) {
+        // the screen reloads the post, and "Approve all" stops
+        throw changedSinceSeen(JUST_CHANGED);
+      }
       // OURS (2026-12-17): roll back if rendering outlives the paid period.
-      const [created] = ticket.period === null || ticket.standardReservation
+      const [created] = this._calendar
         ? await this._postsService.createPost(orgId, body, CreationMethod.WEB, false, async (_, write) => {
             // A later workflow error must not reopen approval of a saved post.
             const result = await this._calendar.save(
-              orgId, undefined, write, undefined, undefined, ticket.standardReservation, ticket.schedulerHold, ticket.track
+              orgId, undefined, async (tx) => {
+                const saved = await write(tx);
+                const id = savedRootId(saved);
+                // The draft says which post it became in the same step, so
+                // without one it has none, whatever stopped or was lost since.
+                if (id) {
+                  const { count } = await this._captionRepository.setPostId(orgId, draftId, id, graphicPath, madeWithAi, photoAttached, tx);
+                  if (!count) throw new Error('the approval was cut off, and its post is waiting again');
+                  linked = true;
+                }
+                return saved;
+              }, undefined, undefined, ticket.standardReservation, ticket.schedulerHold, ticket.track
             );
             postId = savedRootId(result);
             return result;
@@ -820,18 +844,27 @@ export class CaptionService {
         `Scheduling approved caption failed for org=${orgId} draft=${draftId}: ${(e as Error)?.message}`
       );
       if (!postId) {
-        // No post carries the graphic. Release the hold even if cleanup fails.
+        // Release the hold even if cleanup fails.
         if (ticket.period === null) await this._planService.giveBack(orgId, ticket);
+        // back as it was, at the version the owner saw, so a retry works. Not
+        // when the post was saved and only the answer was lost: then it is on
+        // the calendar, and upstream's hourly search for posts that nothing is
+        // sending sends it.
+        if (claimed && !(await this._captionRepository.releaseApproval(orgId, draftId, draft.updatedAt)).count) {
+          postId = (await this._captionRepository.getDraft(orgId, draftId))?.postId ?? undefined;
+          linked = !!postId;
+        }
+      }
+      if (!postId) {
+        // No post carries the graphic.
         if (mediaId) {
           await this._graphicService.removeFromMediaLibrary(orgId, mediaId);
         }
-        // back as it was, at the version the owner saw, so a retry works
-        await this._captionRepository.releaseApproval(orgId, draftId, draft.updatedAt);
         if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
         // the screen reloads the post with its new graphic, and "Approve all" stops
         if (changed) throw changedSinceSeen();
         // a deleted or changed photo is something the owner can fix: say so
-        if (e instanceof HttpException && (e.message === PHOTO_GONE || e.message === PHOTO_CHANGED)) {
+        if (e instanceof HttpException && [PHOTO_GONE, PHOTO_CHANGED, JUST_CHANGED].includes(e.message)) {
           // deleted while this was approved: the post goes back to its graphic
           if (e.message === PHOTO_GONE && draft.photoId) await this.letGoOfPhoto(orgId, draftId, draft.photoId);
           throw e;
@@ -848,7 +881,7 @@ export class CaptionService {
     // the post exists now: never put the caption back to waiting, or a retry
     // would schedule it twice
     try {
-      await this._captionRepository.setPostId(orgId, draftId, postId, graphicPath, madeWithAi, photoAttached);
+      if (!linked) await this._captionRepository.setPostId(orgId, draftId, postId, graphicPath, madeWithAi, photoAttached);
     } catch (e) {
       this._logger.error(
         `Could not link post=${postId} to caption draft=${draftId} for org=${orgId}: ${(e as Error)?.message}`
@@ -889,6 +922,29 @@ export class CaptionService {
       this._logger.error(`Could not take post=${draft.postId} off the calendar for org=${orgId}: ${(e as Error)?.message}`);
       return false;
     }
+  }
+
+  // Approvals that a restart cut off: the post counts as approved, and nothing
+  // is on the calendar. It goes back to waiting as it was, unless its calendar
+  // post was saved after all (approvals from before a draft was saved with it).
+  // For one business, or all of them. Never throws.
+  async finishCutOff(orgId?: string) {
+    try {
+      for (const draft of await this._captionRepository.cutOffApprovals(new Date(Date.now() - CUT_OFF_AFTER_MS), orgId)) {
+        // one post's trouble never keeps the others waiting
+        await this.finishApproval(draft).catch((e) => this._logger.error(`Could not finish the approval of draft=${draft.id} for org=${draft.organizationId}: ${e?.message}`));
+      }
+    } catch (e) {
+      this._logger.error(`Could not look for approvals a restart cut off: ${(e as Error)?.message}`);
+    }
+  }
+
+  private async finishApproval(draft: Awaited<ReturnType<CaptionRepository['cutOffApprovals']>>[number]) {
+    const { organizationId, id } = draft;
+    const postId = await this._performanceService.savedFor(organizationId, draft, captionToHtml(draft.text));
+    this._logger.warn(`The approval of draft=${id} for org=${organizationId} was cut off: ${postId ? `it is post=${postId}` : 'it waits again'}`);
+    if (postId) await this._captionRepository.setPostId(organizationId, id, postId, null, false, true);
+    else await this._captionRepository.releaseApproval(organizationId, id, draft.updatedAt);
   }
 
   // Milestone 5: the owner rewrites a caption in their own words. It is their

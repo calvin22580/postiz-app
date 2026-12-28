@@ -489,6 +489,11 @@ describe('showing a month', () => {
     const maker = { name: 'anthropic', make: vi.fn(async () => ({ ...made(), dropped, extraCostUsd: 0 })) };
     await service.runWriting('org-1', claimed, FACTS, '', ['facebook'], [], maker as never);
     expect(repo.finishMonth.mock.calls[0][3]).toMatchObject({ droppedCount: 2 });
+    // a video takes its post on every channel with it
+    const video = { key: 'i03:video', problem: 'x', hard: true, posts: ['i03:facebook', 'i03:x'] };
+    maker.make.mockResolvedValueOnce({ ...made(), dropped: [...dropped, video, { ...video, key: 'i03:facebook', posts: undefined }], extraCostUsd: 0 } as never);
+    await service.runWriting('org-1', claimed, FACTS, '', ['facebook', 'x'], [], maker as never);
+    expect(repo.finishMonth.mock.calls[1][3]).toMatchObject({ droppedCount: 4 });
   });
 
   it('shows a video, and only a video, where one is asked for', async () => {
@@ -824,6 +829,14 @@ describe('what the owner tells us since', () => {
     expect(broken.repo.finishNews.mock.calls[0][3]).toEqual([news({ ...checked, clashes: [clash('i01:facebook', { off: false, goesOut: DUE })] })]);
   });
 
+  it('notes the words of one the owner had reworded in the calendar before', async () => {
+    const { service, repo, captions } = makeService();
+    showing(captions, approved({}, queued({ edited: true, text: 'Theirs' })));
+    captions.takeOffCalendar.mockResolvedValueOnce(false);
+    await service.runNews('org-1', [working()], slot, FACTS as never, 'warm', { addNews: async () => output({ clashes: [clash('i01:facebook')] }) } as never);
+    expect(repo.finishNews.mock.calls[0][3][0].clashes).toEqual([clash('i01:facebook', { off: false, goesOut: DUE, words: 'Theirs' })]);
+  });
+
   it('asks again about a waiting post reworded meanwhile, and tells later notes only what was finished', async () => {
     const { service, repo, captions } = makeService();
     showing(captions, caption());
@@ -874,8 +887,8 @@ describe('what the owner tells us since', () => {
   });
 
   it('says why a post is wrong until the owner has dealt with it', async () => {
-    const shownAs = async (post: unknown, off?: boolean, goesOut?: string) => {
-      const s = makeService([row({ news: [news({ clashes: [{ key: 'i01:facebook', why: 'You’re closed.', ...(off === undefined ? {} : { off, goesOut }) }] })] })]);
+    const shownAs = async (post: unknown, off?: boolean, goesOut?: string, words?: string) => {
+      const s = makeService([row({ news: [news({ clashes: [{ key: 'i01:facebook', why: 'You’re closed.', ...(off === undefined ? {} : { off, goesOut, words }) }] })] })]);
       showing(s.captions, post);
       return (await s.service.getMonth('org-1')).month!.ideas[0].posts[0].madeWrong;
     };
@@ -894,6 +907,10 @@ describe('what the owner tells us since', () => {
     // or moved
     expect(await shownAs(approved(), false, DUE)).toEqual(why);
     expect(await shownAs(approved({}, queued({ publishDate: new Date('2027-01-13T12:15:00Z') })), false, DUE)).toEqual([]);
+    // reworded there before we told them, which was no answer to it
+    const reworded = (text: string) => approved({}, queued({ edited: true, text }));
+    expect(await shownAs(reworded('Theirs'), false, DUE, 'Theirs')).toEqual(why);
+    expect(await shownAs(reworded('Theirs, put right'), false, DUE, 'Theirs')).toEqual([]);
     // it came off, but we broke off before noting it
     expect(await shownAs(approved({}, queued({ state: 'DRAFT' })), false)).toEqual(why);
   });
@@ -1005,7 +1022,10 @@ describe('MonthRepository', () => {
     // still being worked on: only finishNews lets the next one start
     expect(db.oursMonth.updateMany.mock.calls.slice(-1)[0][0]).toEqual({ where: mine, data: { news: [] } });
     // a screen that hasn't shown why they are wrong has an old version
-    expect(db.oursCaptionDraft.updateMany.mock.calls[0][0]).toEqual({ where: { organizationId: 'org-1', id: { in: ['d1'] }, status: 'PENDING_APPROVAL' }, data: { updatedAt: NOW } });
+    expect(db.oursCaptionDraft.updateMany.mock.calls[0][0]).toEqual({
+      where: { organizationId: 'org-1', id: { in: ['d1'] }, OR: [{ status: 'PENDING_APPROVAL' }, { status: 'APPROVED', postId: null }] },
+      data: { updatedAt: NOW },
+    });
     expect(await repo.finishNews('org-1', 'm1', NOW, [])).toBe(true);
     expect(db.oursMonth.updateMany.mock.calls.slice(-1)[0][0]).toEqual({ where: mine, data: { news: [], newsStartedAt: null } });
     db.oursMonth.updateMany.mockResolvedValue({ count: 0 });
