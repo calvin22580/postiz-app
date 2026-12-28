@@ -1,5 +1,6 @@
 // OURS: business learning. Stores facts about the business. Every query is
 // scoped to the organisation.
+import { randomUUID } from 'crypto';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
@@ -43,6 +44,13 @@ export interface OwnerFact {
   // the page it is on, when they picked it from their own website
   sourceUrl: string | null;
 }
+
+// Two facts of the same words that hold on some of the same days, or one that
+// has ended. "Closed for a private event" on the 12th and on the 19th are two.
+type Days = Pick<OwnerFact, 'trueFrom' | 'trueUntil'>;
+const makesWayFor = (old: Days, now: Days) =>
+  (!!old.trueUntil && old.trueUntil < today()) ||
+  ((old.trueFrom || '') <= (now.trueUntil || '9999') && (now.trueFrom || '') <= (old.trueUntil || '9999'));
 
 @Injectable()
 export class BusinessFactRepository {
@@ -161,16 +169,21 @@ export class BusinessFactRepository {
   }
 
   // The owner's own words, in use at once. Words that were here before, in
-  // any state, get their old id back. `changed` is the fact they put right: that
-  // was wrong, and so was the one it was held against. `replaces` were in use,
-  // and go against these words.
+  // any state, get their old id back, unless they are for other days (being shut).
+  // `changed` is the fact they put right: that was wrong, and so was the one it
+  // was held against. `replaces` were in use, and go against these words.
   async saveOwnerFact(orgId: string, fact: OwnerFact, changed: string[] = [], replaces: string[] = []) {
-    const matchKey = factKey(fact.value);
+    const words = factKey(fact.value);
     return this._transaction.model.$transaction(async (tx) => {
-      const before = await tx.oursBusinessFact.findMany({
-        where: { organizationId: orgId, OR: [{ id: { in: changed } }, { matchKey }] },
-        select: FACT_SELECT,
+      const there = await tx.oursBusinessFact.findMany({
+        where: { organizationId: orgId, OR: [{ id: { in: changed } }, { matchKey: { startsWith: words } }] },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: { ...FACT_SELECT, matchKey: true },
       });
+      const before = there.filter((f) => changed.includes(f.id) || makesWayFor(f, fact));
+      const inTheseWords = before.filter((f) => f.matchKey.startsWith(words));
+      const own = inTheseWords.find((f) => changed.includes(f.id)) || inTheseWords[0];
+      const matchKey = own?.matchKey || (there.some((f) => f.matchKey === words) ? `${words} ${randomUUID()}` : words);
       const data = {
         category: fact.category,
         sourceKind: fact.sourceUrl ? 'website' : 'owner',
@@ -188,7 +201,7 @@ export class BusinessFactRepository {
         update: { ...data, value: fact.value, quote: null, statedOn: null, otherId: null, replacedById: null },
         select: FACT_SELECT,
       });
-      const wrong = [...changed, ...before.filter((f) => changed.includes(f.id)).flatMap((f) => f.otherId || [])];
+      const wrong = [...before.map((f) => f.id), ...before.filter((f) => changed.includes(f.id)).flatMap((f) => f.otherId || [])];
       const right = [...replaces, ...before.flatMap((f) => f.otherId || [])].filter((id) => !wrong.includes(id));
       await this.replace(tx, orgId, right, saved);
       await this.replace(tx, orgId, wrong, saved, false);

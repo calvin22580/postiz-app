@@ -231,7 +231,8 @@ const TITLED_NAME = /\b(?:Mr|Mrs|Ms|Miss|Mx|Dr|Prof|Professor|Sir|Dame|Rev)\.?\s
 const NUMBER = /\d+(?:[.,]\d+)*/g;
 const numbers = (s: string): string[] =>
   (s.match(NUMBER) || []).map((n) => n.replace(/,(?=\d{3}(?!\d))/g, '').replace(/\.0+$/, '')).sort();
-const PRICE = /[£$€]\s?\d+(?:[.,]\d+)*/g;
+const A_PRICE = '[£$€]\\s?\\d+(?:[.,]\\d+)*';
+const PRICE = new RegExp(A_PRICE, 'g');
 const prices = (s: string) => numbers((s.match(PRICE) || []).join(' '));
 export const repeatsPrice = (line: string, value: string) => prices(value).every((p) => prices(line).includes(p));
 
@@ -283,8 +284,15 @@ const SAYS_NOTHING = /^(?:an?|and|the|our|we|is|are|cost|costing|priced?|charge|
 // "£30-40" is "£30 to £40", and "£25pp" is "£25 per person"
 const RANGE = /([£$€])(\d+(?:[.,]\d+)*)\s*[-–—]\s*(?=\d+(?:[.,]\d+)*(?:\s*(?:$|[,;.)|•]|(?:per|pp|each|an?)\b)))/g;
 const PRICE_TO_PRICE = /[£$€]\s?\d+(?:[.,]\d+)*\s*(?:to|-|–|—)\s*(?=[£$€])/g;
-// "Cut £30 (was £25)" and "up from £25 to £30" don't give £25 any more
-const OLD_PRICE = /\b(?:was|were|not|previously|formerly|used to (?:be|cost)|instead of|rather than|(?:up|down|(?:increas|ris|go|chang|mov|drop|reduc|rais|lower)[a-z]*|rose|went)(?: [a-z]+){0,2} from)\s+[£$€]\s?\d+(?:[.,]\d+)*/gi;
+// "Cut £30 (was £25)" and "Cut increased from £25 to £30" don't give £25 any
+// more. An "oil change from £25" does, and so does a "make-up from £25 to £30".
+const OLD_PRICE = new RegExp(
+  `\\b(?:was|were|not|previously|formerly|used to (?:be|cost)|instead of|rather than)\\s+${A_PRICE}` +
+    '|\\b(?:increas(?:es|ed|ing)|ris(?:es|en|ing)|rose|reduced|(?:go|goes|going|gone|went|is|are|now) (?:up|down)|(?:price|cost|fee|has|have|been|is|are) (?:increase|rise|change[ds]?|changing|dropp?(?:ed|ing|s)?|raised|lowered))' +
+    `(?: in [a-z]+)? from\\s+${A_PRICE}(?=[,;]?\\s+(?:to|now)\\s+[£$€])` +
+    `|\\b(?:up|down|increased|reduced)(?<=${A_PRICE}(?:[^£$€,;(–—]{0,30}[,;(–—]|\\s-)?\\s*[a-z]+) from\\s+${A_PRICE}`,
+  'gi'
+);
 const withoutOld = (words: string) => words.replace(OLD_PRICE, ' ');
 const inFull = (words: string) => withoutOld(words).replace(RANGE, '$1$2 to $1').replace(/(?<=\d)\s?pp\b/gi, ' per person');
 const oneOfMany = (word: string) => word.replace(/'/g, '').replace(/(?<=ss|x|ch|sh)es$|(?<=.[^s])s$/, '');
@@ -361,6 +369,8 @@ const THAT_DAY = new RegExp(
 );
 // "from 5pm on 23 December": it is open that day
 const FROM_A_TIME = new RegExp(`\\bfrom\\s+(?:\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?|noon|midday|lunchtime)\\s+(?:on\\s+)?(?:${DAY_NAME},?\\s+)?(?:the\\s+)?$`, 'i');
+// "Christmas orders close 18 December": the shop doesn't
+const ORDERS_CLOSE = /\b(?:orders?|ordering|bookings?|collections?|deliver(?:y|ies))\b[^.]*\bclos(?:e|es|ing)\b/i;
 const FAR_APART = 14;
 interface FirstShut {
   // null when it is shut already
@@ -411,7 +421,7 @@ const closedFrom = (said: string, until: string, given: boolean, writtenOn: stri
       continue;
     }
     if (!last || !IN_LIST.test(before)) {
-      last = { days: [], shut: SHUT_BEFORE.test(before) };
+      last = { days: [], shut: SHUT_BEFORE.test(before) && !ORDERS_CLOSE.test(before) };
       lists.push(last);
     }
     const shutsThen = STARTS.test(before) ? null : lastOpen(before, m, rest);
@@ -458,22 +468,6 @@ const closedFrom = (said: string, until: string, given: boolean, writtenOn: stri
   if (next) return as(next.day);
   return !named.length && NOT_YET.test(rest) ? undefined : as(null);
 };
-
-// Whether an owner's own words for an offer or an event name a time, so that it
-// has a last day ("10% off in January"). They choose that day themselves. What
-// it starts from says nothing about its end.
-const EVERY_WEEK = new RegExp(
-  `\\b(?:${DAY_NAME}s|weekends|bank holidays|(?:every|each) [a-z]+|daily|lunch\\w*)\\b|(?<!\\b(?:this|next|coming|from|since|until|till?|by)\\s+)\\b${DAY_NAME}\\b(?!,?\\s+(?:the\\s+)?\\d)`,
-  'gi'
-);
-const STARTS_ON = new RegExp(`\\b(?:from|since|starting|as of)\\s+(?:(?:on|in|the|${DAY_NAME}),?\\s+)*(?:${DAY_AND_MONTH.source}|${MONTH})`, 'gi');
-const SOME_DAY = new RegExp(
-  `\\b(?:${MONTH}|${HOLIDAY}|easter|valentine[’']?s|today|tonight|tomorrow|(?:this|next|until|till?) ${DAY_NAME}|(?:in|during|throughout|over|for|this|next|all|until|till?|before) (?:the )?(?:${SEASON}|week|weekend|month|holidays))\\b`,
-  'gi'
-);
-export const namesATime = (said: string) =>
-  // "you may bring a friend"
-  (daysInWords(said).replace(STARTS_ON, ' ').replace(EVERY_WEEK, ' ').match(SOME_DAY) || []).some((m) => m !== 'may');
 
 // Why someone is away is for them to tell, not for a post. The list can't be
 // complete, so the words from "because" on are left out as well. A vet's
@@ -547,12 +541,14 @@ const closure = (f: RawFact, said: string, quote: string, page: SitePage | undef
   const starts = [quote, withoutWhy(said, quote, false)].map((words) => closedFrom(words, until, !!told, page.publishedOn || today(now), now));
   if (!starts[0] || (!starts[0].day && !starts[1]) || (value === SHUT_FOR_NOW && starts[0].apart)) return undefined;
   const later = (days: (string | null | undefined)[]) => days.filter((d): d is string => !!d && d > today(now)).sort().pop() || null;
-  const ours = later(starts.map((s) => s?.day));
+  // "Christmas" in what is said isn't the 24th when the page says from the 19th
+  const ours = later(starts.map((s) => (starts[0]!.named && !s?.named ? null : s?.day)));
   const [first] = starts.filter((s) => ours && s?.day === ours);
   // the day that the words name goes before the AI's, unless they can be read
-  // its way as well
+  // its way as well. The day after may be right too: "from noon on the 24th"
   const its = lastDay(f.from, now) || '';
-  const from = first?.named ? (first.orElse.includes(its) ? later([its]) : ours) : later([ours, its]);
+  const itsWay = first?.orElse.includes(its) || its === dayjs(ours).add(1, 'day').format('YYYY-MM-DD');
+  const from = first?.named ? (itsWay ? later([its]) : ours) : later([ours, its]);
   return from && from > until ? undefined : { value, until, from };
 };
 
