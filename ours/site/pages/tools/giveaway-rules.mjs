@@ -93,7 +93,7 @@ export function page(esc) {
           </fieldset>
           <fieldset><legend>Who can enter?</legend>
             ${pick('Age', 'age', [['18', '18 or over'], ['16', '16 or over'], ['any', 'Any age, with permission if under 18']], { long: true })}
-            ${pick('Where they live', 'place', [['gb', 'Great Britain, not Northern Ireland'], ['uk', 'The whole UK, with Northern Ireland'], ['england', 'England'], ['scotland', 'Scotland'], ['wales', 'Wales'], ['ni', 'Northern Ireland'], ['local', 'Only near us'], ['other', 'Outside the UK too']], { long: true })}
+            ${pick('Where they live', 'place', [['uk', 'The whole UK'], ['gb', 'Great Britain, not Northern Ireland'], ['england', 'England'], ['scotland', 'Scotland'], ['wales', 'Wales'], ['ni', 'Northern Ireland'], ['local', 'Only near us'], ['other', 'Outside the UK too']], { long: true })}
             ${text('Which places?', 'area', { when: 'place=local other', hint: 'For example: Leeds and Bradford' })}
           </fieldset>
           <fieldset><legend>How do people enter?</legend>
@@ -103,10 +103,10 @@ export function page(esc) {
               ${[['Like the post', 'like'], ['Comment on the post', 'comment'], ['Follow your account', 'follow'], ['Tag a friend', 'tag'], ['Share it to their story', 'share']].map(([label, id]) => tick(label, id)).join('\n              ')}
             </div>
             ${text('What should they comment?', 'says', { when: 'comment', hint: 'For example: tell us your favourite cake. You can leave this out.' })}
-            ${text('Anything else they have to do?', 'step', { hint: 'You can leave this out.' })}
-            ${pick('How many times can each person enter?', 'entries', [['one', 'Once'], ['many', 'As often as they like']])}
+            ${text('Anything else they have to do?', 'step', { wrong: true, hint: 'You can leave this out.' })}
+            ${pick('How many times can each person enter?', 'entries', [['one', 'Once'], ['many', 'As often as they like, by commenting again']], { when: 'comment', long: true })}
             ${tick('Give extra entries for doing more', 'bonus')}
-            ${text('What earns an extra entry?', 'bonusFor', { when: 'bonus' })}
+            ${text('What earns an extra entry?', 'bonusFor', { when: 'bonus', wrong: true })}
           </fieldset>
           <fieldset><legend>How do you pick and tell the winner?</legend>
             ${pick('Who picks?', 'pick', [['computer', 'A computer, at random'], ['person', 'An independent person picks or watches']], { hint: 'Someone on your team scrolling through the comments isn’t enough.' })}
@@ -161,7 +161,7 @@ export function page(esc) {
           ${actions('story', 'the story')}
         </article>
         <article><h3>The winner’s message</h3>
-          <p class="cap">Send it from your own account, and keep a copy.</p>
+          <p class="cap">Send it from your own account, and keep a copy. If you’ve had to pick someone else, change the delivery date first.</p>
           <div class="example-post" id="message" tabindex="-1">
           ${made('message')}
           </div>
@@ -201,8 +201,8 @@ export function page(esc) {
     <div class="wrap split">
       <h2>When to ask a solicitor</h2>
       <div class="say">
-        <p>This page is a starting point, not legal advice. Ask a solicitor before you start if the prize is worth a lot, if anyone has to pay or buy something, if people outside the UK can enter, or if you or they are in Northern Ireland, which has its own gambling law.</p>
-        <p>You don’t need a licence for a free draw that keeps to the Gambling Act 2005, which covers Great Britain. The Gambling Commission doesn’t approve draws, so don’t say that it has.</p>
+        <p>This page is a starting point, not legal advice. Ask a solicitor before you start if the prize is worth a lot, if anyone has to pay or buy something, or if people outside the UK can enter.</p>
+        <p>You don’t need a licence for a free draw that keeps to the Gambling Act 2005, which covers Great Britain. Northern Ireland has its own law. Since 27 April 2022 its ban on prize competitions hasn’t covered ones that are free to enter. The Gambling Commission doesn’t approve draws, so don’t say that it has.</p>
         <p class="fine">Sources: ${sourceList(esc, [SOURCES.free, SOURCES.raffles, SOURCES.ni])}. Opened on ${CHECKED}.</p>
       </div>
     </div>

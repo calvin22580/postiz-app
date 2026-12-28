@@ -19,8 +19,13 @@
     skill: ['Prize competitions (ASA)', 'https://www.asa.org.uk/advice-online/promotional-marketing-competitions.html'],
     free: ['Free draws and prize competitions (Gambling Commission)', 'https://www.gamblingcommission.gov.uk/public-and-players/guide/page/free-draws-and-prize-competitions'],
     raffles: ['Raffles and lotteries (Gambling Commission)', 'https://www.gamblingcommission.gov.uk/public-and-players/guide/fundraising-prize-draws-raffles-and-lotteries'],
-    ni: ['Prize competitions in Northern Ireland (Department for Communities)', 'https://www.communities-ni.gov.uk/publications/leaflet-prize-competitions-northern-ireland'],
+    ni: ['Betting, Gaming, Lotteries and Amusements (Amendment) Act (Northern Ireland) 2022, section 12', 'https://www.legislation.gov.uk/nia/2022/14/section/12'],
     instagram: ['Promotion guidelines (Instagram)', 'https://help.instagram.com/179379842258600'],
+    // Facebook's own page refuses robots, so this is a guide that quotes it. Gleam's
+    // guide, updated on 04/12/2026, quotes the same rule on sharing and tagging.
+    facebook: ['Facebook’s promotion rules (ShortStack, reviewed 04/11/2026)', 'https://www.shortstack.com/help/facebook-promotion-guidelines/'],
+    marketing: ['Marketing by email and text (ICO)', 'https://ico.org.uk/for-organisations/direct-marketing-and-privacy-and-electronic-communications/guide-to-pecr/electronic-and-telephone-marketing/electronic-mail-marketing/'],
+    reviews: ['What Google bans in reviews (Google)', 'https://support.google.com/contributionpolicy/answer/7400114?hl=en'],
     privacy: ['What to tell people about their details (ICO)', 'https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/the-right-to-be-informed/what-privacy-information-should-we-provide/'],
   };
   const cap = (rule) => ['CAP Code ' + rule, CAP];
@@ -30,7 +35,7 @@
     kind: 'free', name: '', address: '', contact: '',
     prize: '', value: '', winners: '1', limit: 'none', details: '', delivery: 'post', arrives: '28',
     opens: '', opensAt: '09:00', closes: '', closesAt: '23:59',
-    age: '18', place: 'gb', area: '',
+    age: '18', place: 'uk', area: '',
     platform: 'instagram', app: '', like: true, comment: true, says: '', follow: false, tag: false, share: false, step: '', entries: 'one', bonus: false, bonusFor: '',
     pick: 'computer', tells: 'both', told: '3', reply: '14', who: 'ask', keep: '3', full: '', privacy: '',
   };
@@ -74,9 +79,12 @@
     email: 'by email',
     phone: 'by phone',
   };
-  // Words that say someone has to pay. The first kind can only be an instruction.
-  const PAYING = /^(please |then )?(buy|purchase|spend|pay|order|donate|book an?)\b/i;
-  const MONEY = /\b(buy|buying|bought|purchase[sd]?|spend|spent|pay|paid|paying|donat\w+|receipt|tickets?)\b|£/i;
+  // Words that say someone has to pay, once the harmless ones are taken out: “pay
+  // us a visit”, “order your free sample”, “no purchase needed” and “what you’d
+  // buy with £50”. “Order” and “book” only count as an instruction.
+  const HARMLESS = /\bpay (us|me|our \w+) a visit\b|\bpay attention\b|\b(order|book) (an? |your |our |the )?free \w+|\b(no|without|no need to|do(n[’']t| not) (have|need) to) (any )?(buy(ing)?|purchase|pay(ing|ment)?|spend(ing)?|donat(e|ion|ing))\b|\byou([’']d| would)\b(?! (have|need) to)((?!\b(and|then|or)\b)[^,.;])*/gi;
+  const MONEY = /(^\W*|\b(and|then|please|just|first|must|to) )(order|book an?)\b|\b(place|make) an order\b|\b(buy|buying|bought|purchas(e[sd]?|ing)|spend|spending|spent|pay|paid|paying|payments?|donat\w+|receipts?)\b|[£€$]|\b\d+ ?(p|quid|pounds?)\b/i;
+  const costs = (words) => MONEY.test(words.replace(HARMLESS, ' '));
   const BIG = 1000;
 
   const STOPS = {
@@ -101,10 +109,13 @@
   // terms still need, shown as [words in brackets], and `fixes` can't be right.
   const make = (given, today = '') => {
     const a = { ...START, ...given };
-    const paid = [a.step, a.bonus ? a.bonusFor : ''].map(tidy).find((words) => PAYING.test(words));
-    if (STOPS[a.kind] || paid) {
-      const stop = STOPS[a.kind] || STOPS.paid;
-      return { stop: { ...stop, text: STOPS[a.kind] ? stop.text : `You’ve written “${paid}”. ${stop.text.replace('choose the first answer', 'change that step')}` } };
+    if (STOPS[a.kind]) return { stop: STOPS[a.kind] };
+    const paid = ['step', ...(a.bonus ? ['bonusFor'] : [])].filter((id) => costs(tidy(a[id])));
+    if (paid.length) {
+      return {
+        stop: { ...STOPS.paid, text: `You’ve written “${tidy(a[paid[0]])}”. ${STOPS.paid.text.replace('choose the first answer', 'change that step')}` },
+        fixes: paid.map((id) => [id, 'This looks like something people pay for. A free draw can’t ask for that, so we’ve stopped writing your terms. Change it to carry on. If nobody has to pay, put it another way.']),
+      };
     }
 
     const blanks = [];
@@ -192,9 +203,11 @@
     const steps = stepsFor(ourPost);
     if (steps[0] === '[how to enter]') blanks.push(['like', 'how to enter']);
     const extra = a.bonus ? say('bonusFor', 'what earns an extra entry') : '';
-    const each = a.entries === 'one'
+    // Nobody can like or follow twice, so only comments can be extra entries.
+    const many = a.entries === 'many' && a.comment;
+    const each = !many
       ? `One entry for each person${extra ? `, plus extra entries for this: ${extra}` : ''}.`
-      : `You can enter as many times as you like.${extra ? ` You can also get extra entries for this: ${extra}.` : ''}`;
+      : `You can enter as many times as you like. Do every step once. After that, each extra comment counts as another entry.${extra ? ` You can also get extra entries for this: ${extra}.` : ''}`;
     const full = say('full', 'where people can read these terms');
     const notice = say('privacy', 'where your privacy notice is');
     const how = TELLS[a.tells === 'both' && !a.comment ? 'message' : a.tells];
@@ -206,14 +219,16 @@
       collect: `The prize will be ready for ${winner} to collect from us ${by(arrives)}.`,
       email: `We’ll email the prize to ${winner} ${by(arrives)}.`,
     }[a.delivery];
+    const onFacebook = a.platform === 'facebook' || a.platform === 'meta';
+    const released = { facebook: 'Facebook and its owner, Meta,', meta: 'Instagram, Facebook and their owner, Meta,' }[a.platform] || app;
     const linked = `This draw isn’t sponsored, endorsed or run by ${app}, or associated with ${app} in any way.`;
 
     const terms = [
       { title: 'Who runs it', text: [`This free prize draw is run by ${name}, ${address}. If you have a question, contact us: ${contact}.`], rules: [cap('8.17.9')] },
       { title: 'How to enter', text: ['Entry is free. You don’t have to buy anything.', `To enter, do ${steps.length > 1 ? 'all of these' : 'this'} before the draw closes:`], steps, rules: [cap('8.17.1'), SOURCES.free] },
-      { title: 'How many times you can enter', text: [each + (a.entries === 'one' ? extra ? '' : ' More comments or more accounts won’t give you a better chance.' : ' Each time you do every step counts as one entry.')], rules: [cap('8.28.1')] },
+      { title: 'How many times you can enter', text: [each + (many || extra ? '' : ' More comments or more accounts won’t give you a better chance.')], rules: [cap('8.28.1')] },
       { title: 'Opening and closing dates', text: [`The draw opens at ${opening} and closes at ${closing}, UK time. We won’t count entries made after that.`, 'We won’t change the closing date unless something outside our control means we have to, and only if it’s fair to everyone who has already entered.'], rules: [cap('8.17.3'), cap('8.17.4')] },
-      { title: 'Who can enter', text: [`${ages} ${area[0]}`, 'People who work for us, and their close family, can’t enter.'], rules: [cap('8.17.7')] },
+      { title: 'Who can enter', text: [`${ages}${a.limit === 'none' ? '' : ` ${capital(winner)} must show proof that they’re ${age} or over.`} ${area[0]}`, 'People who work for us, and their close family, can’t enter.'], rules: [cap('8.17.7'), ...(a.limit === 'none' ? [] : [cap('8.27')])] },
       {
         title: one ? 'The prize' : 'The prizes',
         text: [
@@ -245,12 +260,12 @@
         ],
         rules: [cap('8.28.5'), cap('8.28.9')],
       },
-      { title: 'Your details', text: [`We’ll use your details only to run this draw and show that it was fair. We won’t add you to a mailing list. We’ll delete them ${deleted}. Our privacy notice tells you more, including your rights and how to complain: ${notice}.`], rules: [SOURCES.privacy] },
+      { title: 'Your details', text: [`We’ll use your details only to run this draw and show that it was fair. We won’t add you to a mailing list. We’ll delete our own copies ${deleted}. Our privacy notice tells you more, including your rights and how to complain: ${notice}.`], rules: [SOURCES.privacy] },
       {
         title: 'About ' + app,
-        text: [`${linked} By entering, you release ${app} from any responsibility for it.`],
-        rules: a.platform === 'instagram' || a.platform === 'meta' ? [SOURCES.instagram] : [],
-        note: a.platform === 'instagram' ? '' : `Read the promotion rules for ${a.platform === 'meta' ? 'Facebook' : app} too. We haven’t checked those.`,
+        text: [`${linked} By entering, you release ${released} from any responsibility for it.`],
+        rules: [...(/instagram|meta/.test(a.platform) ? [SOURCES.instagram] : []), ...(onFacebook ? [SOURCES.facebook] : [])],
+        note: onFacebook ? 'We couldn’t open Facebook’s own page, so we used a guide that quotes it.' : a.platform === 'instagram' ? '' : `Read the promotion rules for ${app} too. We haven’t checked those.`,
       },
       { title: 'These terms', text: [`You can read or save these terms until the draw is over and every prize has been given out. They’re here: ${full}.`], rules: [cap('8.28')] },
     ];
@@ -265,7 +280,7 @@
       ['To enter:', ...stepsFor('this post').map((words, i) => `${i + 1}. ${words}`)].join('\n'),
       ...(details ? [`About the prize: ${details}.`] : []),
       `Opens at ${opening}. Closes at ${closing}, UK time.`,
-      `${who} ${each}`,
+      `${who} Not open to our staff or their families. ${each}`,
       `${one ? 'One winner' : `${winners || '[number of winners]'} winners`}, ${picked}. We’ll contact ${winner} ${how} ${by(told)}.${soon}${late}`,
       `Run by ${name}, ${address}. Full terms: ${full}. Not linked to ${app}.`,
     ];
@@ -311,24 +326,34 @@
     };
 
     // Things to think about. None of them stops the terms being made.
-    const asked = [tidy(a.says), step, extra, details].find((words) => MONEY.test(words));
+    const typedIn = [tidy(a.says), step, extra, details];
+    const asked = typedIn.find((words) => costs(words) || /\btickets?\b/i.test(words));
     if (asked) check('Is it still free?', `You’ve written “${asked}”. If anyone has to pay or buy something to enter or to claim the prize, it isn’t a free draw, and these terms won’t do.`, 'free');
-    if (a.share) check('Sharing to a story is hard to check', 'You can’t see a story shared from a private account, so you can’t count every entry. The ASA says not to use a way of entering that you can’t track. In 2021 it ruled against a draw that gave extra entries for this.', 'social');
-    if (a.tag) check('Tagging a friend', `Only ask for it if you can check it for every entry.${/instagram|meta/.test(a.platform) ? ' Instagram says not to encourage people to tag things inaccurately, so never ask people to tag someone who isn’t in a picture.' : ''}`, 'social', ...(/instagram|meta/.test(a.platform) ? ['instagram'] : []));
+    const judged = typedIn.find((words) => /\b(best|\w+iest|cutest|favou?rite|correct|right|closest|nearest|most|first)\b.*(?<!\b(to|could) )\bwins?\b/i.test(words));
+    if (judged) check('Is it still picked at random?', `You’ve written “${judged}”. These terms pick the winner at random, so nobody can win for being the best, right or first. Take that out. If you want to judge the entries, choose “The best entry or the right answer wins” at the top.`, 'skill');
+    const reviewed = [tidy(a.says), step, extra].find((words) => /\b(reviews?|trustpilot|rate us|(five|5)[ -]stars?)\b/i.test(words));
+    if (reviewed) check('Don’t reward a review', `You’ve written “${reviewed}”. Google bans businesses from offering anything in return for a review, and a chance to win counts. Leave this out. Other review sites have their own rules.`, 'reviews');
+    // Subscribing to a channel isn't a mailing list.
+    const listed = [step, extra].find((words) => /mailing list|newsletter|e-?mail list|sign(ing)?[ -]up|subscri(be|bing|ption)/i.test(words.replace(/\bsubscri\w+\b(?=.*\b(youtube|twitch|channel|podcast)\b)/gi, '')));
+    if (listed) check('Is that a mailing list?', `You’ve written “${listed}”. Your terms say you won’t add people to a mailing list. If this step does, take it out, or ask for marketing permission separately and change the terms.`, 'marketing');
+    const passed = [tidy(a.says), step, extra].some((words) => /\b(tag(ging)?|repost(ing)?|shar(e|ing) (this|it|our|the post|to|on))\b/i.test(words));
+    if (onFacebook && (a.tag || a.share || passed)) check('Facebook doesn’t allow tagging or sharing to enter', 'Its rules say a promotion can’t make people tag others, share or repost, or reward them for it. Leave this out.', 'facebook');
+    if (a.share && !onFacebook) check('Sharing to a story is hard to check', 'You can’t see a story shared from a private account, so you can’t count every entry. The ASA says not to use a way of entering that you can’t track. In 2021 it ruled against a draw that gave extra entries for this.', 'social');
+    if (a.tag && !onFacebook) check('Tagging a friend', `Only ask for it if you can check it for every entry.${a.platform === 'instagram' ? ' Instagram says not to encourage people to tag things inaccurately, so never ask people to tag someone who isn’t in a picture.' : ''}`, 'social', ...(a.platform === 'instagram' ? ['instagram'] : []));
     if (a.bonus) check('Extra entries have to count', 'You must be able to show that each extra entry really went into the draw. In 2021 the ASA ruled against two draws where the promoter couldn’t.', 'social');
     if (a.follow || (a.like && !a.comment)) check('Can you list everyone?', `Before you start, check you can see every ${[a.follow && 'follow', a.like && 'like'].filter(Boolean).join(' and ')}. You need a full list of entries to pick from, and comments are easier to list.`, 'social');
     if (a.platform === 'meta') check('Two places, one list', 'Put the entries from both posts into one list before you pick, so everyone has the same chance.', 'draws');
     if (arrives > 30) check('That’s a long wait for the prize', 'Prizes should normally be given within 30 days of the closing date. If yours can’t be, people must be told the date before they enter. We’ve put it in the terms and the post.', 'draws');
     if (told + reply > arrives) check('The dates are tight', `A winner could take until ${closes ? day(add(closes, told + reply)) : `${told + reply} days after the closing date`} to reply, which is after the prize is due. Give them less time to reply, or a later date for the prize.`);
-    if (Number(a.keep) * 30 < arrives) check('You’d delete their details too soon', 'You’d delete people’s details before the prize is due. Keep them for longer, or give the prize sooner.');
+    if (closes ? add(closes, 0, Number(a.keep)) <= add(closes, arrives) : Number(a.keep) * 30 <= arrives) check('You’d delete their details too soon', `You’d delete people’s details ${deleted}, and the prize is due ${by(arrives)}. Keep them for longer, or give the prize sooner.`);
     if (a.tells === 'email' || a.tells === 'phone') check(`How will you get their ${a.tells === 'email' ? 'email address' : 'phone number'}?`, 'Your steps have to collect it in private. Never ask people to put it in a comment.');
     if (reply < 7) check('That’s not long to reply', 'People go on holiday and miss messages. We’ve put the time limit in the post, because leaving out a short one could mislead people.', 'conditions');
-    if (age !== '18') check('Under-18s can enter', `The advertising rules count under-16s as children and ask for special care. The prize has to suit them, and the closing date must be easy to see. Check ${app}’s own minimum age too.${a.who === 'publish' ? ' Don’t publish a child’s name without a parent’s agreement.' : ''}`, 'children');
+    if (age !== '18') check('Under-18s can enter', `The advertising rules count under-16s as children and ask for special care. The prize has to suit them, and the closing date must be easy to see. Check ${app}’s own minimum age too. Don’t share a child’s name without a parent’s agreement.`, 'children');
     if (a.limit === 'alcohol') check('Alcohol as a prize', 'We’ve set the age to 18 or over. Make sure an adult receives it, by handing it over in person or checking age on delivery, and don’t give so much that it encourages heavy drinking. If you don’t have an alcohol licence, ask your council first.', 'alcohol');
     if (a.limit === 'other') check('A prize with an age limit', 'We’ve set the age to 18 or over. Check the law on advertising it and giving it away before you start, because some products have extra rules.', 'children');
     if (a.who === 'publish') check('Sharing the winner’s name', 'Surname and county are usually enough. Leave the name out if the winner says no, and never post their address or phone number.', 'draws');
-    if (/^(uk|ni)$/.test(a.place) || /northern ireland|\bBT\d{1,2}\b/i.test(tidy(a.address) + ' ' + tidy(a.area))) check('Northern Ireland has its own gambling law', 'The Gambling Commission’s page covers Great Britain. In Northern Ireland, a business can’t run a prize competition that doesn’t depend on skill, and the official leaflet doesn’t say how that applies to a free draw. Ask the Department for Communities, your council or a solicitor first.', 'ni');
-    if (a.place === 'other') check('Other countries have their own rules', 'Each one has its own law on prize draws. Ask a solicitor who knows it, or keep your draw to Great Britain.');
+    if (/^(uk|ni|local)$/.test(a.place) || /northern ireland|\bBT\d{1,2}\b/i.test(tidy(a.address) + ' ' + tidy(a.area))) check('Northern Ireland has its own gambling law', 'The Gambling Commission’s page covers Great Britain. Northern Ireland has its own law. Since 27 April 2022 its ban on prize competitions hasn’t covered ones that are free to enter. If anyone has to pay, ask a solicitor first.', 'ni');
+    if (a.place === 'other') check('Other countries have their own rules', 'Each one has its own law on prize draws. Ask a solicitor who knows it, or keep your draw to the UK.');
     if (amount * Math.max(winners, 1) >= BIG) check('That’s a big prize', `Have a solicitor read your terms before you start. We say this from £${BIG.toLocaleString('en-GB')} in total, which is our own figure and not a rule.`);
 
     return { blanks, fixes, checks, terms, post, story, message, record };
