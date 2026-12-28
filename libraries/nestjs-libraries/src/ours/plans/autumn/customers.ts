@@ -408,6 +408,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     const gone = plan.status === 'none';
     if (row?.refundAskedAt && (gone ? row.status !== 'none' : samePlan(plan, row))) {
       await this.settle(organizationId, gone ? { ...plan, planId: row.planId, startedAt: row.planStartedAt, periodEnd: row.periodEnd } : plan, { ...row, refundAskedAt: row.refundAskedAt })
+        // the plan waits for that too: once it has gone, they can't be told how it ended
+        .then((unknown) => { unsettled = !!unknown && !gone; })
         .catch((e) => {
           // the plan is still saved, and this is tried again soon. A plan that has gone is read as new again
           if (gone || !(e instanceof AutumnUnavailable)) throw e;
@@ -473,6 +475,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // that nothing was taken. Not before that is known: one that can't be voided or
   // looked up just now is tried again at the next read (keep).
   // customer: as read before they cancelled, by the request that did.
+  // True when that isn't known yet.
   private async settle(
     organizationId: string, plan: AutumnPlanState, row: { refundAskedAt: Date; planStartedAt: Date | null; paidFrom: Date | null }, customer?: AutumnBillingCustomer
   ) {
@@ -505,7 +508,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       const told = this.told.get(organizationId);
       // an unpaid plan with no unpaid invoice may have been paid a moment ago, so it is read again first.
       // told isn't known after a restart: then the one that voids it tells them
-      if (left.length || told === true || (!open.length && (!told || customer))) return;
+      if (left.length) return true;
+      if (told === true || (!open.length && (!told || customer))) return;
       this.told.set(organizationId, true);
       await this.notices.endedUnpaid(organizationId, told ?? row.refundAskedAt, offerOf(plan.planId));
     } finally {

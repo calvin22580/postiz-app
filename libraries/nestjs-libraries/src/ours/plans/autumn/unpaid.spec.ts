@@ -235,17 +235,17 @@ describe('cancelling when the first payment didn’t go through', () => {
     autumn.quote = { total: 1 };
     await subscription.cancel(org, true, true);
     const [sub] = autumn.subs;
-    // the plan is listed, then gone as it is looked at again, then back
+    // the plan is listed, also when its payment is, then gone as it is looked at again, then back
+    autumn.quote = {};
     const real = globalThis.fetch;
     let reads = 0;
     vi.stubGlobal('fetch', vi.fn(async (url: string, options: { body: string }) => {
-      if (String(url).endsWith('customers.get') && ++reads < 4) autumn.subs = reads === 2 ? [] : [sub];
+      if (String(url).endsWith('customers.get') && ++reads < 5) autumn.subs = reads === 3 ? [] : [sub];
       return real(url, options as never);
     }));
     vi.setSystemTime(now + 60_000);
     await customers.sync(org);
-    expect(entries.map((e) => e.open)).toEqual([true]);
-    autumn.quote = {};
+    expect([entries.map((e) => e.open), did.includes('end')]).toEqual([[true], false]);
     vi.setSystemTime(now + 120_000);
     await customers.sync(org);
     expect(did.slice(-2)).toEqual(['end', `close cancelled-unpaid unpaid_${org}_in_1`]);
@@ -677,6 +677,30 @@ describe('cancelling when the first payment didn’t go through', () => {
     paid.entries.push({ kind: 'cancelled-unpaid', reference: `unpaid_${org}_in_2`, invoiceId: 'in_2', open: true });
     await paid.customers.sync(org);
     expect(paid.autumn.sent).toEqual([]);
+  });
+
+  it('ends the plan only once they can be told, when Autumn’s answers are lost at a later read', async () => {
+    const { did, told, held, autumn, customers, subscription } = setup();
+    autumn.voids = false;
+    await subscription.cancel(org, true, true);
+    autumn.voids = true;
+    const real = globalThis.fetch;
+    let lost = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, options: never) => {
+      // the answer to voiding it, and the read straight after
+      if (lost === 1) { lost = 2; throw new Error('down'); }
+      const reply = await real(url, options);
+      if (!lost && String(url).endsWith('invoices.void')) { lost = 1; throw new Error('timeout'); }
+      return reply;
+    }));
+    vi.setSystemTime(now + 5 * 60_000);
+    await customers.sync(org);
+    expect([lost, autumn.invoices[0].status, told.length, did.includes('end')]).toEqual([2, 'void', 0, false]);
+    expect(+held.row.nextAttemptAt).toBeLessThanOrEqual(now + 65 * 60_000);
+    vi.setSystemTime(now + 10 * 60_000);
+    await customers.sync(org);
+    expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
+    expect(did).toContain('end');
   });
 
   it('tries again within minutes when the payment couldn’t be voided', async () => {
