@@ -261,6 +261,17 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(did).not.toContain('end');
   });
 
+  it('ends a booked move whose first year was declined, cancelled before we had seen the move', async () => {
+    const began = trialEnd - 365 * day;
+    const { did, held, told, subscription } = setup({ plan: { plan_id: 'standard_year', current_period_end: yearEnd, started_at: trialEnd },
+      invoices: [invoice({ plan_ids: ['standard_year'], total: 278 }), invoice({ id: 'inv_0', stripe_id: 'in_0', plan_ids: ['team_year'], status: 'paid', total: 374, created_at: began })],
+      row: { status: 'active', planId: 'team_year', nextPlanId: 'standard_year', nextStartsAt: at(trialEnd), planStartedAt: at(began), trialEndsAt: null, paidFrom: at(began), periodEnd: at(trialEnd) } });
+    expect(await subscription.cancel(org, true)).toMatchObject({ status: 'none', over: false, refundUntil: null });
+    expect(did).toContain('end');
+    expect(held.row).toMatchObject({ status: 'none' });
+    expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
+  });
+
   it('says the plan is gone to a request that finds another one has just ended it', async () => {
     const { autumn, subscription } = setup();
     autumn.quote = { total: 1 };
@@ -342,15 +353,14 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has been cancelled']);
   });
 
-  it('soon ends a new plan that was cancelled on Stripe’s page before we had seen it', async () => {
+  it('ends a new plan that was cancelled on Stripe’s page before we had seen it, also when two reads see it together', async () => {
     const { did, told, held, customers } = setup({ plan: { canceled_at: now },
       row: { status: 'none', planStartedAt: at(trialEnd - 60 * day), trialEndsAt: null, refundAskedAt: at(trialEnd - 50 * day), paidFrom: at(trialEnd - 55 * day) } });
-    await customers.sync(org);
-    expect(held.row).toMatchObject({ status: 'past_due', refundAskedAt: null, nextAttemptAt: at(now + 5 * 60_000) });
-    vi.setSystemTime(now + 5 * 60_000);
-    await customers.sync(org);
-    expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1', 'end', `close cancelled-unpaid unpaid_${org}_in_1`]);
-    expect(told.at(-1)!.subject).toBe('Your Standard plan has ended');
+    await Promise.all([customers.sync(org), customers.sync(org)]);
+    expect(did.filter((d) => d.startsWith('void'))).toEqual(['void in_1']);
+    expect(held.row).toMatchObject({ status: 'none', planStartedAt: at(trialEnd - 7 * day) });
+    // one email, and it doesn’t say we may still take it
+    expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
   });
 
   it('doesn’t show the voided payment as due, also when they cancelled on Stripe’s page', async () => {
@@ -365,6 +375,8 @@ describe('cancelling when the first payment didn’t go through', () => {
   it('offers a team member who can’t see invoices no refund of a payment that failed', async () => {
     const { subscription } = setup({ row: { paidFrom: at(trialEnd) } });
     expect(await subscription.overview(org, false)).toMatchObject({ status: 'past_due', refundUntil: null });
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('down')));
+    expect(await subscription.overview(org, false)).toMatchObject({ current: false, refundUntil: null });
   });
 
   it('notices a payment that was saved while they cancelled', async () => {
@@ -381,6 +393,18 @@ describe('cancelling when the first payment didn’t go through', () => {
     await expect(subscription.cancel(org, true, true)).rejects.toMatchObject({ status: 409, response: 'Your plan has changed. Refresh this page to see it.' });
     expect(did).toEqual(['note cancelled-unpaid in_1', `close cancelled-unpaid unpaid_${org}_in_1`]);
     expect(held.row.refundAskedAt).toBeNull();
+  });
+
+  it('tells support again when the first try lost to a check that had just read it as paid', async () => {
+    const { did, held, plans, subscription } = setup();
+    plans.noteReview.mockImplementationOnce(async () => {
+      held.row = { ...held.row, paidFrom: at(trialEnd) };
+    });
+    await expect(subscription.cancel(org, true, true)).rejects.toMatchObject({ status: 409 });
+    expect(did).toEqual([`close cancelled-unpaid unpaid_${org}_in_1`]);
+    // that entry is closed, so this one needs its own
+    expect(await subscription.cancel(org, true, true)).toMatchObject({ status: 'none', refundBy: null });
+    expect(plans.noteReview.mock.lastCall![1]).toMatchObject({ kind: 'cancelled-unpaid', reference: `unpaid_${org}_in_1_${trialEnd}` });
   });
 
   it('changes nothing when it has gone through since they were told it hadn’t', async () => {
@@ -433,7 +457,7 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(await subscription.overview(org, true)).toMatchObject({ endsNow: true, refundUntil: null });
     // a page opened before it failed still says "Cancel for a full refund"
     expect(await subscription.refund(org, true)).toMatchObject({ status: 'none', refundBy: null });
-    expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1', 'billing.update cancel_end_of_cycle', 'end', `close cancelled-unpaid unpaid_${org}_in_1`]);
+    expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1', 'billing.update cancel_end_of_cycle', 'end', `close cancelled-unpaid unpaid_${org}_in_1_${trialEnd}`]);
     expect(held.row).toMatchObject({ refundAskedAt: at(now), paidFrom: null });
   });
 
@@ -543,7 +567,7 @@ describe('cancelling when a payment for a year didn’t go through', () => {
     'ends the plan now for %s', async (_which, invoices, from) => {
       const { did, held, subscription } = setup({ plan: { ...plan, started_at: +from.planStartedAt }, invoices: invoices.map((i) => ({ ...i })), row: from });
       expect(await subscription.cancel(org, true, true)).toMatchObject({ status: 'none', refundBy: null });
-      expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1', 'billing.update cancel_end_of_cycle', 'end', `close cancelled-unpaid unpaid_${org}_in_1`]);
+      expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1', 'billing.update cancel_end_of_cycle', 'end', `close cancelled-unpaid unpaid_${org}_in_1${from.paidFrom ? `_${+from.paidFrom}` : ''}`]);
       // when they did last pay is kept, for the tax records
       expect(held.row.paidFrom).toEqual(from.paidFrom);
     });

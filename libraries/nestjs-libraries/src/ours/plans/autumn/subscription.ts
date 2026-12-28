@@ -673,11 +673,9 @@ export class AutumnSubscription {
     if (plan.status === 'none' && (await this.offeredTrial(organizationId, customer))) view.trialOffer = STANDARD_TRIAL_DAYS;
     view.trialCharges = !row?.carriedTrialEndsAt;
     // read again: keep() has just saved a first payment
-    Object.assign(view, await this.refundDays(organizationId));
+    Object.assign(view, await this.refundDays(organizationId, canManage));
     // what was just voided isn't due any more
     if (canManage && (view.over ? plan.status === 'past_due' : plan.status !== found.status && plan.status === 'none')) customer = await autumn.billingCustomer(organizationId).catch(() => customer);
-    // whether it covers the unpaid one takes the invoices, which only an admin's page reads
-    if (!canManage && plan.status === 'past_due') Object.assign(view, { refundUntil: null, refundMinor: null });
     view.country = canManage ? row?.country ?? null : null;
     if (plan.status === 'none' && canManage && view.salesOpen) {
       const agreement = (offer?: Offer) => planAgreement({
@@ -731,18 +729,19 @@ export class AutumnSubscription {
     return {
       ...this.view(organizationId, canManage, plan.status, plan), current: false,
       trialUsed: !!row.trialFingerprint, trialCharges: !row.carriedTrialEndsAt, country: canManage ? row.country : null,
-      ...(await this.refundDays(organizationId)),
+      ...(await this.refundDays(organizationId, canManage)),
     };
   }
 
   // The two dates about a full refund, and how much it is, from the saved row. Not offered on a
   // payment that has been refunded or disputed already.
-  private async refundDays(organizationId: string): Promise<RefundDays> {
+  private async refundDays(organizationId: string, canManage: boolean): Promise<RefundDays> {
     const row = await this.repository.find(organizationId);
     const none: RefundDays = { refundUntil: null, refundMinor: null, refundBy: null, over: false };
     if (!row || row.status === 'none') return none;
     if (row.refundAskedAt) return { ...none, over: true, refundBy: owesRefund(row) ? day(daysAfter(row.refundAskedAt, REFUND_DAYS)) : null };
-    if (!row.paidFrom) return none;
+    // whether it covers an unpaid one takes the invoices, which only an admin's page reads
+    if (!row.paidFrom || (!canManage && row.status === 'past_due')) return none;
     const until = refundEnds(row.paidFrom);
     const offered = until >= new Date() && !(await this.repository.reversalHold(organizationId, row.planStartedAt));
     return { ...none, refundUntil: offered ? day(until) : null, refundMinor: offered ? paidMinor(row) : null };
