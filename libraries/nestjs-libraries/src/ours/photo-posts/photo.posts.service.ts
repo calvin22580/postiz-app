@@ -711,6 +711,11 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     for (const b of before) {
       for (const post of b.posts) {
         const words = post.channels.flatMap((c) => inCalendar.get(c.postId!) ?? []);
+        // a restart may have kept it from noting what the calendar took
+        for (const c of b.state === OursPhotoBatchState.SCHEDULING ? post.channels.filter((c) => !c.postId) : []) {
+          const text = post.texts[c.platform];
+          if (text && (await this.savedPost(b, c, captionToHtml(text), idsOf(b.posts)))) words.push(plain(captionToHtml(text)));
+        }
         if (!words.length) continue;
         for (const photo of post.photos) {
           const sum = b.media.find((m) => m.id === photo)?.sum;

@@ -213,10 +213,18 @@ describe('the rules no model decides', () => {
         'I will ask if they say yes', 'Happy to show it, cover the face', 'Yes, do I have permission?', 'Yes, black it out', 'Yes, after I check with her',
         'Mum said yes, put a sticker over his face', 'Yes, block out the number plate', 'Yes, scribble over it', 'They said yes, as soon as they’ve seen it',
         'Should have permission by Friday', 'Mum said yes, dad to confirm', 'Yes its private', 'They said yes to the quote', 'I think they said yes', 'Yes 🙈',
+        'Neither parent agreed', 'Her parents havnt agreed', 'I doubt her mum agreed', 'Mum probably agreed', 'Only one parent agreed', 'The customer aint agreed',
+        'Hardly any of them agreed', 'His mum has’nt said yes', 'I forget if mum said yes', 'Neither of us are happy to show it',
       ]) {
         expect(hold(more, note), `${JSON.stringify(more)} ${note}`).not.toBeNull();
       }
-      expect(hold(more, 'Yes, they said yes, happy to post it'), JSON.stringify(more)).toBeNull();
+      for (const note of ['Yes, their mum said yes, happy to post it', 'Yes, her parents have both agreed']) {
+        expect(hold(more, note), `${JSON.stringify(more)} ${note}`).toBeNull();
+      }
+      // a child's own yes, or a customer's, isn't a parent's
+      for (const note of ['They said yes', 'She agreed to it', 'The customer has said yes', 'Mrs Lee said it’s fine']) {
+        expect(hold(more, note), `${JSON.stringify(more)} ${note}`).toBe('people' in more && more.people === 'child' ? CHILD_REASON : null);
+      }
     }
   });
 
@@ -791,6 +799,17 @@ describe('from photos to scheduled posts', () => {
     Object.assign(unheard(t, batch.id), { state: 'SCHEDULING' });
     await t.service.undo('org-a', batch.id);
     expect([...t.calendar.values()].map((p) => !!p.deletedAt)).toEqual([true, true]);
+  });
+
+  it('knows a photo is in the calendar when a restart kept it from noting it', async () => {
+    const t = await world();
+    const batch = await t.make({ media: [{ id: 'm1' }] });
+    const b = unheard(t, batch.id);
+    Object.assign(b.posts[0].channels[0], { scheduled: false, postId: null });
+    Object.assign(b, { state: 'SCHEDULING', runAt: new Date() });
+    const again = await t.make({ media: [{ id: 'm1' }] });
+    expect(again.posts.map((p) => p.held?.reason)).toEqual([USED_REASON]);
+    expect(t.calendar.size).toBe(2);
   });
 
   it('finishes an undo that a restart cut short', async () => {

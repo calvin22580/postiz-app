@@ -174,7 +174,14 @@ const SAYS_HAPPY = /\b(?:happy|fine|ok|okay) (?:to|for (?:you|us) to) (?:show|po
 // no end to the ways of saying "yes, but hide it".
 const YES = /^(?:yes|yeah|yep|yes please|sure|of course|ok|okay|fine|no (?:problem|worries))$/;
 const HAPPY_TO = /^(?:(?:yes|yeah) )?(?:(?:i|we|they|he|she)(?:[’']m|[’']re|[’']s| am| are| is) )?(?:very |quite |all )?(?:happy|fine|ok|okay) (?:to|for (?:you|us) to) (?:show|post|use|share)(?: (?:it|this|that|them|these|him|her|me|us|(?:the|this|that) (?:photo|picture|post)))?$/;
-const ASKED_THEM = /^(?:(?:yes|yeah) )?(?:[a-z’']+ ){1,4}(?:said (?:yes|(?:it|that)[’']?s (?:ok|okay|fine))|agreed(?: to (?:it|this|that|(?:be|being) in (?:it|the (?:photo|picture|post))))?|gave (?:us |me )?(?:their |his |her )?permission)$/;
+// Who said so is a closed list too: "neither parent agreed" is no yes.
+const saidSo = (who: string) =>
+  new RegExp(
+    `^(?:(?:yes|yeah) )?(?:${who})(?: (?:has|have))?(?: (?:both|all))? (?:said (?:yes|(?:it|that)[’']?s (?:ok|okay|fine))|agreed(?: to (?:it|this|that|(?:be|being) in (?:it|the (?:photo|picture|post))))?|(?:gave|given) (?:us |me )?(?:their |his |her )?permission)$`
+  );
+const PARENTS = '(?:(?:her|his|their|the) )?(?:mum|mom|mam|dad|mother|father|parents?|guardian)';
+const PARENT_SAID = saidSo(PARENTS);
+const THEY_SAID = saidSo(`${PARENTS}|they|he|she|(?:(?:the|my|our|her|his|their) )?(?:customers?|clients?|owners?|homeowners?|couple|family|team|staff)|(?:mr|mrs|ms|miss|dr) [a-z’'-]+`);
 const ITS_ME = /^(?:(?:yes|yeah) )?(?:(?:it|that)[’']?s )?me(?: at work)?$/;
 const saysOnly = (note: string, ways: RegExp[]) => {
   const parts = note.toLowerCase().split(/[,.;!\n]| and /).map((p) => p.replace(/\s+/g, ' ').trim()).filter(Boolean);
@@ -195,9 +202,9 @@ const saidYes = (reason: string, { asked, note }: Answered) => {
   if (reason === CHILD_REASON || reason === FACE_REASON) {
     const isIt = reason === FACE_REASON && /\bis (?:this|that|it) you\b/i.test(asked);
     if (isIt && saysOnly(note, [YES, ITS_ME])) return true;
-    return told && !saysOnly(note, [YES]) && saysOnly(note, [YES, HAPPY_TO, ASKED_THEM]);
+    return told && !saysOnly(note, [YES]) && saysOnly(note, [YES, HAPPY_TO, reason === CHILD_REASON ? PARENT_SAID : THEY_SAID]);
   }
-  if (NAMED.includes(reason) || HAPPY.test(reason)) return told && saysOnly(note, [YES, HAPPY_TO, ASKED_THEM]);
+  if (NAMED.includes(reason) || HAPPY.test(reason)) return told && saysOnly(note, [YES, HAPPY_TO, THEY_SAID]);
   return told || SAYS_HAPPY.test(note);
 };
 
