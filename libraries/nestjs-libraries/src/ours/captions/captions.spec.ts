@@ -1486,6 +1486,24 @@ describe('CaptionService photos (photo touch-ups)', () => {
     expect(photos.summaries).toHaveBeenCalledTimes(1);
     expect(photos.summaries).toHaveBeenCalledWith('org-1', ['p1']);
   });
+
+  it('knows an approved post went out with the owner’s photo, also once that photo is deleted or photos are switched off', async () => {
+    const { service, repo, photos } = makeService();
+    repo.latestWeek.mockResolvedValue({ id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', status: 'READY', startedAt: new Date() } as never);
+    repo.getDrafts.mockResolvedValue([
+      draft({ status: 'APPROVED', graphicPath: 'photo.jpg' }),
+      draft({ id: 'd2', status: 'APPROVED', photoId: null }),
+      draft({ id: 'd3' }),
+    ] as never);
+    const ownPhotos = async () => ((await service.getWeek('org-1')) as any).week.captions.map((c: any) => c.graphic.ownPhoto);
+    photos.summaries.mockResolvedValue([{ id: 'p1', useEdited: false, edit: null, version: 1 }]);
+    expect(await ownPhotos()).toEqual([true, false, true]);
+    // a post still waiting goes back to our picture, an approved one keeps its own
+    photos.summaries.mockResolvedValue([]);
+    expect(await ownPhotos()).toEqual([true, false, false]);
+    delete process.env.OURS_PHOTO_EDITS;
+    expect(await ownPhotos()).toEqual([true, false, false]);
+  });
 });
 
 describe('CaptionService review', () => {

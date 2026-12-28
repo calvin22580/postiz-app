@@ -870,15 +870,15 @@ describe('showing a month', () => {
   it('forgets what our picture said once the owner’s photo is on every post still going out', async () => {
     const plan = month({ ideas: [idea({ picture: { words: 'Six rolls, £4.50', points: [], ordered: false, art: '', photoId: '' } })] });
     const s = makeService([row({ plan, doubts: [{ key: 'i01:picture', problem: 'Old price on it?' }, { key: 'i01', problem: 'Is that right?' }] })]);
-    const post = (id: string, over = {}) => ({ id, monthIdea: 'i01', platform: 'facebook', graphic: { choice: 'photo' }, editedAt: null, text: 'Pop in.', status: 'PENDING_APPROVAL', ...over });
+    const post = (id: string, over = {}) => ({ id, monthIdea: 'i01', platform: 'facebook', graphic: { ownPhoto: true }, editedAt: null, text: 'Pop in.', status: 'PENDING_APPROVAL', ...over });
     const shown = async (...captions: unknown[]) => {
       s.captions.show.mockResolvedValue({ captions, status: 'READY', errorMessage: null, demo: false, minLeadMs: 1 });
       const { prices, doubts } = (await s.service.getMonth('org-1')).month!.ideas[0];
       return [prices, doubts];
     };
-    expect(await shown(post('d1'), post('d2', { graphic: { choice: 'auto' }, status: 'REJECTED' }))).toEqual([[], ['Is that right?']]);
+    expect(await shown(post('d1'), post('d2', { graphic: { ownPhoto: false }, status: 'REJECTED' }))).toEqual([[], ['Is that right?']]);
     // one channel still has our picture
-    expect(await shown(post('d1'), post('d2', { graphic: { choice: 'auto' } }))).toEqual([['Six rolls, £4.50'], ['Old price on it?', 'Is that right?']]);
+    expect(await shown(post('d1'), post('d2', { graphic: { ownPhoto: false } }))).toEqual([['Six rolls, £4.50'], ['Old price on it?', 'Is that right?']]);
   });
 
   it('counts the posts it left out, not what was wrong with them', async () => {
@@ -1302,13 +1302,13 @@ describe('what the owner tells us since', () => {
   it('isn’t checked against a picture the owner has put their own photo in place of', async () => {
     const { service, captions } = makeService([row()]);
     const addNews = vi.fn(async (_input: any) => output());
-    const picture = async (choice: string) => {
-      showing(captions, caption({ graphic: { choice } }));
+    const picture = async (ownPhoto: boolean) => {
+      showing(captions, caption({ graphic: { ownPhoto } }));
       await service.runNews('org-1', [working()], slot, [], 'warm', { addNews } as never);
       return addNews.mock.lastCall![0].month.ideas[0].picture;
     };
-    expect(await picture('auto')).toMatchObject({ words: expect.any(String) });
-    expect(await picture('photo')).toBeNull();
+    expect(await picture(false)).toMatchObject({ words: expect.any(String) });
+    expect(await picture(true)).toBeNull();
   });
 
   it('shows a post said yes to in a trial as approved', async () => {
