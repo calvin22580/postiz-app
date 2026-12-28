@@ -6,7 +6,7 @@
 // No invitations, payment, tracking, newsletter or session. Never change
 // an existing account or join a team.
 import {
-  BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
+  BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
@@ -113,6 +113,10 @@ export class TrialSignupService {
   // Every request counts, whatever happens next.
   private async count(kind: TrialAttemptKind, source: string, email: string) {
     if (!(await this.trials.attempt(kind, source, email))) {
+      // OURS (2026-12-28): the page says "tomorrow" for this one, not "a few minutes"
+      if (kind === 'code' && (await this.trials.addressFull(kind, email))) {
+        throw new HttpException({ statusCode: 429, message: 'Too many attempts. Please try again later.', limit: 'address' }, 429);
+      }
       throw new ThrottlerException('Too many attempts. Please try again later.');
     }
   }
