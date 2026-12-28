@@ -86,6 +86,9 @@ const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = 
   'two-plans': 'This customer has two plans, and both carry on until a person ends one. Until then they could pay twice, and ' +
     'Plan and usage can’t show their plan. Follow the steps in ours/docs/autumn-billing.md, “Two plans on one customer”, before you ' +
     'end or refund anything.',
+  'closed-account': 'This customer deleted their account, and a payment page they still had open was used afterwards. The plan renews until a person ends it, ' +
+    'and they can’t sign in to cancel. Today, in Stripe: refund in full what was paid after the account was deleted (void an invoice that is still unpaid), ' +
+    'and end the plan: Immediately (ours/docs/autumn-billing.md, “A plan paid for after the account was deleted”).',
 };
 
 // OURS (2026-12-17): log identifiers only, never free-form provider metadata.

@@ -132,8 +132,10 @@ type Action = 'start' | 'cancel' | 'refund' | 'resume' | 'billing' | 'move' | 's
 
 // Runs one action at a time for the business the page was opened for. A
 // redirect goes to Stripe's page; anything else shows the plan as the server
-// now has it. A refusal reads the plan again, since it has likely changed.
-const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRefused: () => void) => {
+// now has it. A refusal reads the plan again, since it has likely changed, and
+// so does an answer that never came, since it may have gone through.
+const CHANGES = ['status', 'ending', 'over', 'refundBy', 'planId', 'next'] as const;
+const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRefused: () => Promise<AutumnPlan | null | undefined>) => {
   const fetch = useFetch();
   const current = useCurrentPage();
   const running = useRef(false);
@@ -166,6 +168,12 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
     const failure = action === 'billing'
       ? 'We couldn’t open your billing page. Please try again.'
       : 'We couldn’t update your plan. Please try again.';
+    const wentThrough = async () => {
+      if (action === 'billing') return false;
+      const now = await onRefused();
+      return !!now && CHANGES.some((key) => JSON.stringify(now[key]) !== JSON.stringify(data[key]));
+    };
+    let answered = false;
     try {
       const res = action === 'billing'
         ? await fetch('/ours/plan/billing')
@@ -174,8 +182,10 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
       if (!res.ok) {
         const text = (await readError(res)) || failure;
         if (res.status === 409) onRefused();
-        done(text);
-        return false;
+        const changed = res.status >= 500 && (await wentThrough());
+        if (!current.current) return false;
+        done(changed ? null : text);
+        return changed;
       }
       if (action === 'billing') {
         const { url } = await res.json();
@@ -184,6 +194,7 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
         return false;
       }
       const next = await readAutumnPlan(res, data.organizationId);
+      answered = true;
       if (!current.current) return false;
       if (!next) throw new Error('No plan');
       if (next.redirect !== undefined) {
@@ -198,8 +209,10 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
       if (!current.current) return false;
       // a switched business: reading again shows the reload notice instead
       if (e instanceof BusinessSwitchedError) onRefused();
-      done(e instanceof BusinessSwitchedError ? 'Your business has changed. Reload the page.' : failure);
-      return false;
+      const changed = !answered && !(e instanceof BusinessSwitchedError) && (await wentThrough());
+      if (!current.current) return false;
+      done(changed ? null : e instanceof BusinessSwitchedError ? 'Your business has changed. Reload the page.' : failure);
+      return changed;
     }
   };
   // Back from Stripe with the browser's back button: the page is restored
@@ -218,7 +231,7 @@ const useAction = (data: AutumnPlan, onChanged: (next: AutumnPlan) => void, onRe
 const CurrentPlan: FC<{
   data: AutumnPlan;
   onChanged: (next: AutumnPlan) => void;
-  onRefused: () => void;
+  onRefused: () => Promise<AutumnPlan | null | undefined>;
   // back from paying, still waiting for the plan to show it
   confirming: boolean;
 }> = ({ data, onChanged, onRefused, confirming }) => {

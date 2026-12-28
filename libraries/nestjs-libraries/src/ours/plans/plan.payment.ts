@@ -59,9 +59,10 @@ export interface BillingReviewNote {
   // refund-late: a week later, that refund still isn't recorded.
   // cancelled-unpaid: they ended a plan whose payment hadn't gone through (autumn/customers.ts).
   // two-plans: Autumn lists Standard twice for one customer (autumn/customers.ts).
+  // closed-account: a plan was paid for after its account was deleted (autumn/customers.ts).
   kind: 'invoice' | 'payment-unconfirmed' | 'refund' | 'partial-refund' | 'dispute' | 'dispute-inquiry' | 'dispute-won' |
     'unapplied' | 'renewal-not-stopped' | 'refund-asked' |
-    'refund-late' | 'cancelled-unpaid' | 'two-plans';
+    'refund-late' | 'cancelled-unpaid' | 'two-plans' | 'closed-account';
   reference: string;
   reason: string;
   invoiceId?: string;
@@ -71,8 +72,8 @@ export interface BillingReviewNote {
   // OURS (2026-12-21): what the person should do, said in the review email
   // only (never stored): end access today after a dispute marked
   // fraudulent; reply or refund in full to head off a dispute after an
-  // inquiry; refund in full someone who cancelled in time; end a second plan.
-  advice?: 'end-access-today' | 'head-off-dispute' | 'refund-in-full' | 'refund-late' | 'cancelled-unpaid' | 'two-plans';
+  // inquiry; refund in full someone who cancelled in time; end a second plan, or one left without an account.
+  advice?: 'end-access-today' | 'head-off-dispute' | 'refund-in-full' | 'refund-late' | 'cancelled-unpaid' | 'two-plans' | 'closed-account';
 }
 
 // OURS (2026-12-18): money for a paid period went back (a full refund) or is

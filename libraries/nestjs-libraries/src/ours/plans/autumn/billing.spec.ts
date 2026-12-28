@@ -1175,9 +1175,10 @@ describe('AutumnCustomers and a closed business', () => {
   const setup = () => {
     const repository = fakeRepository();
     const notices = { changed: vi.fn().mockResolvedValue(undefined) };
-    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), notices as never, {} as never);
+    const plans = { noteReview: vi.fn().mockResolvedValue(undefined) };
+    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), notices as never, plans as never);
     const warn = vi.spyOn((customers as unknown as { logger: { warn: () => void } }).logger, 'warn').mockImplementation(() => undefined);
-    return { repository, notices, customers, warn };
+    return { repository, notices, customers, warn, plans };
   };
 
   it('sends nothing to Autumn for a business that has closed, and sets it aside for good', async () => {
@@ -1279,10 +1280,25 @@ describe('AutumnCustomers and a closed business', () => {
   });
 
   it('flags a closed business that has a plan in Autumn, and only that', async () => {
-    const { repository, customers, warn } = setup();
+    const { repository, customers, warn, plans } = setup();
     repository.closure.mockResolvedValue('closed');
+    // support hears; it stays a person's to end and refund
+    for (const past_due of [false, true]) {
+      request.mockReset().mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: null, past_due })])));
+      await customers.sync(org);
+      expect(plans.noteReview).toHaveBeenLastCalledWith('autumn', {
+        orgId: org, externalId: org, kind: 'closed-account', advice: 'closed-account', reason: 'paid-after-closing',
+        reference: `closed_${org}_${standard().started_at}`,
+      });
+      expect(calls().map((call) => call.method)).toEqual(['customers.get']);
+    }
+    expect(repository.save).toHaveBeenCalledTimes(2);
+    // it couldn't be kept: thrown before the plan is saved, so it is read again soon
+    plans.noteReview.mockRejectedValueOnce(new Error('database'));
     request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: null })])));
-    await customers.sync(org);
+    await expect(customers.sync(org)).rejects.toThrow('database');
+    expect(repository.save).toHaveBeenCalledTimes(2);
+    plans.noteReview.mockClear();
     expect(warn).toHaveBeenCalledWith('Autumn customers: closed business org-1 has a plan (active); a person should check it.');
     warn.mockClear();
     request.mockResolvedValueOnce(reply(customer([standard({ canceled_at: now })])));
@@ -1291,5 +1307,6 @@ describe('AutumnCustomers and a closed business', () => {
     request.mockResolvedValueOnce(reply(customer([standard()])));
     await customers.sync(org);
     expect(warn).not.toHaveBeenCalled();
+    expect(plans.noteReview).not.toHaveBeenCalled();
   });
 });

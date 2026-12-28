@@ -326,6 +326,32 @@ describe('Autumn plan screen', () => {
     expect(screen.queryByTestId('plan-start')).toBeNull();
   });
 
+  // OURS (2026-12-28)
+  it('reads the plan again when the answer is lost, and only says it failed when nothing changed', async () => {
+    const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+    const broken = () => Promise.resolve(reply({ message: 'Billing could not be reached. Please try again shortly.' }, 503));
+    for (const [fails, words] of [[lost, 'We couldn’t update your plan. Please try again.'], [broken, 'Billing could not be reached. Please try again shortly.']] as const) {
+      for (const wentThrough of [true, false]) {
+        request.mockReset();
+        confirm.mockReset().mockResolvedValueOnce(true);
+        request.mockResolvedValueOnce(reply(plan())).mockImplementationOnce(fails)
+          .mockResolvedValueOnce(reply(plan(wentThrough ? { status: 'canceling', ending: true } : {})));
+        mount();
+        fireEvent.click(await screen.findByTestId('plan-cancel'));
+        await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+        expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription');
+        if (wentThrough) {
+          expect(await screen.findByTestId('plan-canceling')).toBeTruthy();
+          await waitFor(() => expect(screen.queryByTestId('plan-action-message')).toBeNull());
+        } else {
+          expect(text(await screen.findByTestId('plan-action-message'))).toBe(words);
+          expect(screen.getByTestId('plan-cancel')).toBeTruthy();
+        }
+        cleanup();
+      }
+    }
+  });
+
   it('never follows a page that isn’t Stripe’s', async () => {
     request.mockResolvedValueOnce(reply(plan(none)));
     mount();

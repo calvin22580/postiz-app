@@ -428,6 +428,22 @@ The person who gets the email, that day if they can:
 A later month that is declined is different. Cancelling then stops the renewal, and
 Stripe may still take that month, as the terms, the screen and the email say.
 
+### A plan paid for after the account was deleted
+
+A payment page opened before an account was deleted can still be paid for up to an
+hour. The plan then renews, and its owner can't sign in to cancel. The app adds one
+`closed-account` entry and emails it. The same day, a person:
+
+1. Finds the Stripe customer whose `autumn_id` is the organisation in the email, and
+   checks when they paid against when the account was deleted.
+2. With Calvin's word, refunds in full what was paid after that. An invoice that is
+   still unpaid is voided instead.
+3. Ends the plan there: **Immediately**, **No refund** (step 2 has done it).
+4. Writes to the customer at the address Stripe has, to say what was refunded.
+5. Closes the `closed-account` entry, and the `refund` one that step 2 adds.
+
+The app can't close the open page itself: its live Stripe key only reads.
+
 ### Two plans on one customer
 
 A customer should never have Standard twice, but Autumn doesn't promise it. When a
@@ -859,9 +875,9 @@ with Autumn's plan added to each business that would go with the account:
   plan.
 - **A page opened before closure** can still be finished on Stripe. A free
   trial started that way is set to end without charging. If a plan was paid
-  for, the next read of the plan logs "closed business … has a plan
-  (…); a person should check it". Refund it by hand (see "Ending access by
-  hand").
+  for, the next read of the plan (at Autumn's next notice, or within a day) adds
+  one `closed-account` entry and emails it. The app doesn't end or refund it: see
+  "A plan paid for after the account was deleted".
 
 Ending trials and the fresh reads run only in `autumn` mode, since the
 client refuses otherwise. With the mode switched off, a trial in the local
