@@ -22,6 +22,7 @@ const SOURCES = {
   shops: ['Trading hours for retailers (GOV.UK)', 'https://www.gov.uk/trading-hours-for-retailers-the-law'],
   scottishShops: ['Christmas Day and New Year’s Day Trading (Scotland) Act 2007', 'https://www.legislation.gov.uk/asp/2007/13'],
   northernShops: ['Easter Sunday and Christmas Day in Northern Ireland (nibusinessinfo.co.uk)', 'https://nibusinessinfo.co.uk/content/when-can-shops-open-easter-sunday-and-christmas-day-northern-ireland'],
+  northernSundays: ['Sunday opening in Northern Ireland (nibusinessinfo.co.uk)', 'https://www.nibusinessinfo.co.uk/content/when-can-shops-open-sundays-northern-ireland'],
   google: ['How to set special hours (Google)', 'https://support.google.com/business/answer/6303076?hl=en-GB'],
   apple: ['Hours in Apple Business (Apple)', 'https://support.apple.com/en-ie/guide/business/abcbdc543423/web'],
 };
@@ -61,9 +62,10 @@ const daysFor = ({ on, from, to }, [id, nation]) => {
   return (on ? [on] : span(from(), to(bank, id))).map((iso) => {
     const named = bank.find((day) => day.iso === iso)?.name ?? '';
     const holiday = Boolean(named) || BEFORE.includes(iso) || AFTER[id].includes(iso);
-    const said = DAYS[iso.slice(5)] ?? (iso === '2027-03-28' ? 'Easter Sunday' : iso === '2027-03-29' ? 'Easter Monday' : '');
+    const second = id === 'sc' && iso.endsWith('-01-02'); // a holiday of its own there, like Boxing Day
+    const said = second ? '2nd January holiday' : DAYS[iso.slice(5)] ?? (iso === '2027-03-28' ? 'Easter Sunday' : iso === '2027-03-29' ? 'Easter Monday' : '');
     const known = said || (/Good Friday|^St /.test(named) ? named : holiday ? 'Bank holiday' : '');
-    return [iso, known, holiday || ['12-25', '12-26', '01-01'].includes(iso.slice(5))];
+    return [iso, known, holiday || second || ['12-25', '12-26', '01-01'].includes(iso.slice(5))];
   });
 };
 export const figures = () => ({
@@ -180,7 +182,7 @@ export function page(esc) {
           </fieldset>
           <div>
             <h3 id="days-title">Your holiday hours</h3>
-            <p>We’ve guessed these from your usual week, with bank holidays closed. Change any that are wrong.</p>
+            <p id="guess"></p>
             <div id="days" role="group" aria-labelledby="days-title"></div>
             <p class="more-days"><button class="btn-line" type="button" id="before">Add the day before</button> <button class="btn-line" type="button" id="after">Add the day after</button> <button class="btn-line" type="button" id="restore" hidden>Put back the days I removed</button></p>
             <p class="tip" id="large" hidden></p>
@@ -256,10 +258,10 @@ export function page(esc) {
         <p>Read these before you settle your hours.</p>
       </div>
       <ul class="helps">
-        <li><b>Shops over 280 square metres</b><span>In England, Wales and Northern Ireland they must close on Easter Sunday and Christmas Day. In Scotland they must close on Christmas Day. Some kinds of shop are exempt, so read the page for your nation.</span></li>
+        <li><b>Shops over 280 square metres</b><span>In England, Wales and Northern Ireland they must close on Easter Sunday and Christmas Day. In Scotland they must close on Christmas Day. On other Sundays, large shops in England and Wales can open for only 6 hours in a row between 10am and 6pm, and must show those hours inside and outside the shop. In Northern Ireland they can open only between 1pm and 6pm. Some kinds of shop are exempt, so read the page for your nation.</span></li>
         <li><b>Local holidays in Scotland</b><span>Bank holidays are the same across Scotland, but each council can add local public holidays. Neighbouring towns may close on different days, so say your hours either way.</span></li>
       </ul>
-      <p class="fine">Sources: ${sourceList(esc, [SOURCES.shops, SOURCES.northernShops, SOURCES.scottishShops, SOURCES.scotland])}. Checked on ${CHECKED}. This is general information about the rules, so ask your council if you’re unsure. GOV.UK says there are no trading hours restrictions in Scotland, but the 2007 Act covers large shops on Christmas Day.</p>
+      <p class="fine">Sources: ${sourceList(esc, [SOURCES.shops, SOURCES.northernShops, SOURCES.northernSundays, SOURCES.scottishShops, SOURCES.scotland])}. Checked on ${CHECKED}. This is general information about the rules, so ask your council if you’re unsure. GOV.UK says there are no trading hours restrictions in Scotland, but the 2007 Act covers large shops on Christmas Day.</p>
     </div>
   </section>
 
