@@ -94,6 +94,17 @@ it('keeps it when another editor was opened meanwhile', async () => {
   useLaunchStore.getState().reset();
 });
 
+it('doesn’t open one deleted while a free time is looked up', async () => {
+  let answer!: (response: Response) => void;
+  mock.fetch.mockReturnValue(new Promise<Response>((resolve) => { answer = resolve; }));
+  show(kept(1, 'Half a post', '2020-01-04T09:00:00'));
+  await press('Carry on writing');
+  await press('Delete it');
+  await act(async () => { answer(Response.json({ date: '2099-02-01T10:00:00' })); });
+  expect(mock.open).not.toHaveBeenCalled();
+  expect(stored()).toEqual([]);
+});
+
 it('deletes the one asked for', async () => {
   show(kept(1, 'Half a post'), kept(2, 'Another'));
   await press('Delete it');

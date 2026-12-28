@@ -32,6 +32,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
 | `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
+| `ours/docs/photo-posts.md` | Photos into scheduled posts: the owner's journey, the rules, the calls, settings, cost and switching on. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
 
@@ -170,7 +171,8 @@ needed (the editor soon after the page has opened), so the page opens first.
   `NEXT_PUBLIC_SOURCE_COMMIT`: a `wrangler.jsonc` variable arrives too late. The
   free plan makes 5,000 copies a month and never charges; after that, and for
   pictures at any other address, the full pictures are shown.
-- Uploads (`ours/media`): `photo.size.ts` is how photos are shrunk before upload,
+- Uploads (`ours/media`): `photo.size.ts` is how photos are shrunk before upload
+  (never over 3.5 MB, since Facebook refuses more than 4),
   `file.hash.ts` the fingerprint of an uploaded file.
 - `/icons` is kept by the browser for a day (`headers` in `with-ours.mjs`), so a
   changed icon can take up to two days to reach everyone. Give ours a new name.
@@ -228,7 +230,9 @@ footer, so not while connecting a channel or approving an assistant
 changes; upstream's own Discord button stays off while
 `NEXT_PUBLIC_DISCORD_SUPPORT` is empty). It opens the ways to reach a person:
 live chat once it is set up, email always, and the help pages for an owner who
-has the guided first week.
+has the guided first week. On a phone or tablet it waits at the end of the plan
+screen until it's opened, so it doesn't lie over the button that starts the free
+trial.
 
 The chat is Crisp's own page in a frame. It loads only when the customer presses
 "Chat with us", so there is no script or cookie from Crisp before that, and its
@@ -324,6 +328,36 @@ database restart of a second signs out everyone who is using the app.
   not available right now. Please try again in a few minutes." when a
   database or network error stops them. Refusals written in words, such as a
   wrong password, read as before.
+- A backend started while the database is away ends itself, and PM2 starts it
+  again until the database answers.
+
+## When email is down
+
+`ours/email/mail.ready.ts` (`libraries/nestjs-libraries/src`) asks the SMTP
+server whether it is there, at most every 15 to 30 seconds however many ask:
+
+- Sign-up codes, "Forgot password" and the activation email answer 503 "We
+  can't send emails right now. Please try again in a few minutes." instead of
+  "sent". It is the same for every address, and nothing is counted.
+  Nobody is refused until the check has worked once since the app started, so
+  a check that never works can't close sign-up. The log then says "The email
+  provider check worked for the first time since the app started".
+- With a code allowance (`OURS_TRIAL_CODE_CAP`, or the first-five wave), a
+  sign-up code that fails after that is sent again after 5, 20 and 60 seconds,
+  unless it may have arrived.
+- The scheduler keeps every other email and tries again for 24 hours, after 1
+  minute at first and then up to every 15 (`email.delivery.ts` in
+  `apps/orchestrator/src/ours`). That is only when the email was certainly
+  not taken. After the three quick tries it gives up, as before, if any of them
+  was refused for good (SMTP 550 to 559) or lost its connection halfway, and
+  with Resend and SES, whose errors don't say.
+
+A mail server that lets us sign in but refuses every email (such as over a
+daily limit) counts as there, so those screens still say "sent".
+
+Nobody is emailed about an email outage, of course: look for "The email
+provider can't be reached" in the backend's log, or "check has not worked
+since the app started", such as with a wrong password from the start.
 
 ## Team invitations (off by default)
 
@@ -1714,6 +1748,13 @@ Takes a new owner from sign-up to a first published post: five steps at
 short questions. Settings (`OURS_FIRST_WEEK_*`), rules and how to switch it on:
 `ours/docs/guided-first-week.md`. Who gets how far:
 `DATABASE_URL="…" node ours/scripts/first-week-report.mjs`.
+
+## Photos into posts (off by default)
+
+An owner chooses photos, presses "Create and schedule", and gets a post a day
+on their own channels, from the next day at the earliest. Settings
+(`OURS_PHOTO_POSTS*`), rules, cost, the calls the phone apps make too, and how
+to switch it on: `ours/docs/photo-posts.md`.
 
 ## Deleting data (pre-launch)
 

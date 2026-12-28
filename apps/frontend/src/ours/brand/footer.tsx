@@ -2,7 +2,8 @@
 // OURS (2026-12-22): also where a new owner's first week shows on every
 // signed-in screen (nothing for anyone else).
 // OURS (2026-12-25): and the Help button in the corner of the screen. The end
-// padding keeps the links clear of it; on phones it sits below them.
+// padding keeps the links clear of it; on phones it sits below them, and on
+// the plan screen it joins them (support.button.tsx).
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { FirstWeekPrompt } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { SupportButton } from '@gitroom/frontend/ours/support/support.button';

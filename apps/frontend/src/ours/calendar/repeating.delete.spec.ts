@@ -119,6 +119,11 @@ describe("a calendar card's Delete Post (R11-002)", () => {
     expect(question).toMatch(/not just this one\. Anything already published stays live\.$/);
   });
 
+  it('never calls a Sandbox post live once its channel has gone', async () => {
+    const integration = { id: 'c4', providerIdentifier: 'sandbox' };
+    expect(await ask({ id: 'p7', group: 'g7', state: 'PUBLISHED', integration })).toBe('Are you sure you want to delete this post?');
+  });
+
   it('never calls a Sandbox post live', async () => {
     const question = await ask({ id: 'p6', group: 'g6', state: 'PUBLISHED', integration: { id: 'c3' } }, [
       { id: 'c3', name: 'Sandbox', identifier: 'sandbox' },

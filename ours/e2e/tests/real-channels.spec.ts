@@ -9,34 +9,8 @@
 // ANTHROPIC_API_KEY):
 //   E2E_REAL_CHANNELS=on pnpm exec playwright test real-channels
 import { expect, test } from '@playwright/test';
-import { BACKEND, query, setUkDates, signUp } from './helpers';
+import { addChannel, BACKEND, query, setUkDates, signUp } from './helpers';
 import { startTestSite } from './fixtures/test.site';
-
-// A channel of another platform, copied from the organisation's Sandbox
-// channel row, so it has every column a connected channel has.
-const addChannel = async (sandboxId: string, providerIdentifier: string, name: string) => {
-  const columns = (
-    await query<{ column_name: string }>(
-      `select column_name from information_schema.columns where table_name = 'Integration'`,
-      []
-    )
-  ).map((c) => c.column_name);
-  const set: Record<string, string> = {
-    id: `e2e-${providerIdentifier}-${Date.now()}`,
-    internalId: String(Date.now()), // a Facebook Page ID is a number
-    name,
-    providerIdentifier,
-  };
-  const keys = Object.keys(set);
-  const copied = columns.filter((c) => !keys.includes(c));
-  await query(
-    `insert into "Integration" (${[...keys, ...copied].map((c) => `"${c}"`).join(', ')})
-     select ${keys.map((_, i) => `$${i + 2}`).join(', ')}, ${copied.map((c) => `"${c}"`).join(', ')}
-     from "Integration" where id = $1`,
-    [sandboxId, ...keys.map((k) => set[k])]
-  );
-  return set.id;
-};
 
 test('weekly posts go to each platform’s own channel once real channels are on', async ({ page }) => {
   test.skip(

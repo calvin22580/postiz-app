@@ -28,8 +28,8 @@ import { businesses } from './pages/showcase.mjs';
 import { PHOTO_CHANNELS, PHOTO_LIMIT, storyFacts, storyStage, storySteps, storyUpdate, storyWords } from './pages/photo-story.mjs';
 import { channelPage, channelPath, examples } from './pages/channels.mjs';
 import { BASICS_PATH, CALENDAR_FILE, CALENDAR_PATH, basics, basicsPages, calendarCsv, calendarIcs } from './pages/basics.mjs';
-import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
-import { INDUSTRIES_CHECKED } from './pages/industries.mjs';
+import { HUB_PATH, NO_PHOTOS, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
+import { INDUSTRIES_CHECKED, industries } from './pages/industries.mjs';
 import { comparePages, comparisons } from './pages/compare.mjs';
 import { START_PATH, advertPages, adverts } from './pages/adverts.mjs';
 import { cards } from './share-cards.mjs';
@@ -60,15 +60,15 @@ const lastModified = (path) => ({
   ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-29'])),
   [ACCOUNTS_PATH]: '2026-12-29',
   [UPDATES_PATH]: '2026-12-29',
-  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-27'])),
-  [`${HUB_PATH}dental-practices/`]: '2026-12-29',
+  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', NO_PHOTOS.includes(t.slug) ? '2026-12-27' : '2026-12-29'])),
   [AI_PATH]: '2026-12-28',
   ...Object.fromEntries(guides.map(g => [AI_PATH + g.slug + '/', '2026-12-28'])),
-  [HUB_PATH]: '2026-12-27',
+  [HUB_PATH]: '2026-12-29',
   ...Object.fromEntries(basics.map(b => [b.path, '2026-12-27'])),
+  '/guides/schedule-facebook-and-instagram-posts/': '2026-12-29',
   ...Object.fromEntries(comparisons.map(c => [c.path, '2026-12-29'])),
   [ROOFERS_PATH]: '2026-12-27',
-  [ABOUT_PATH]: '2026-12-27',
+  [ABOUT_PATH]: '2026-12-29',
   [PRIVACY_PATH]: '2026-12-29',
   [TERMS_PATH]: '2026-12-29',
   [DELETION_PATH]: '2026-12-29',
@@ -105,9 +105,9 @@ const LIVE = 'open';
 // shows once sign-up is open.
 const LIVE_PLANS = 'all';
 const LIVE_TRIAL_POSTS = 0;
-// OURS (2026-12-27): 'on' once owners can turn photos into scheduled posts in
-// the live app and the words are approved (pages/photo-story.mjs).
-const LIVE_PHOTOS = 'off';
+// OURS (2026-12-28): 'on' while owners can turn photos into scheduled posts in
+// the live app (pages/photo-story.mjs). Never release it before the app has it.
+const LIVE_PHOTOS = 'on';
 const { values: options } = parseArgs({ options: {
   'sign-up': { type: 'string', default: LIVE },
   plans: { type: 'string', default: LIVE_PLANS },
@@ -1140,11 +1140,17 @@ function signUpLabel(rel) {
   return page ? `${{ 'ai-assistants': 'ai', channels: 'channel', guides: 'guide' }[section]}-${page}` : section;
 }
 
+// An advert's page with its own /go address in public/_redirects uses that instead.
+function trialLink(rel) {
+  const go = `/${dirname(rel)}/go`;
+  return readFileSync(join(PUBLIC, '_redirects'), 'utf8').includes(`\n${go} `) ? go : `${TRIAL_URL}?from=${signUpLabel(rel)}`;
+}
+
 function write(rel, content) {
   const file = join(options.out, rel);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, content
-    .replaceAll(`"${TRIAL_URL}"`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}"`)
+    .replaceAll(`"${TRIAL_URL}"`, () => `"${trialLink(rel)}"`)
     .replaceAll(`"${TRIAL_URL}?plan=`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}&amp;plan=`));
   console.log('wrote', rel);
 }
@@ -1206,6 +1212,11 @@ function template(file, path) {
 
 write('index.html', template('home.html', '/'));
 write('examples.json', JSON.stringify(otherMonths(available)) + '\n');
+// OURS (2026-12-27): the app's First week offers the same posts to fill in (first-week/trade.posts.ts)
+if (resolve(options.out) === PUBLIC) {
+  const tradePosts = trades.map(({ slug, name, group }) => JSON.stringify({ slug, name, group, posts: industries[slug].drafts }));
+  writeFileSync(join(PUBLIC, '../../../apps/frontend/src/ours/first-week/trade.posts.json'), `[\n${tradePosts.join(',\n')}\n]\n`);
+}
 write('sample-week/index.html', template('sample-week.html', '/sample-week/'));
 for (const guide of [null, ...guides]) {
   const page = assistantPage(guide, esc);

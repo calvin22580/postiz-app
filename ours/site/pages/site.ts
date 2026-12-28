@@ -8,7 +8,7 @@ import { afterAll } from 'vitest';
 
 export const PUBLIC = join(__dirname, '..', 'public');
 
-export function site(signUp?: 'open' | 'invitation', plans?: 'one' | 'all', trialPosts?: number, photos?: 'on') {
+export function site(signUp?: 'open' | 'invitation', plans?: 'one' | 'all', trialPosts?: number, photos?: 'on' | 'off') {
   const out = mkdtempSync(join(tmpdir(), 'kanosena-site-'));
   // Leave out the built pages, so the specs fail on a page the build no longer writes.
   cpSync(PUBLIC, out, { recursive: true, filter: (file) => basename(file) !== 'index.html' });
