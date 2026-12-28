@@ -934,9 +934,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         if (!addEditSets) {
           mutate();
           toaster.show(
-            !existingData.integration
-              ? t('added_successfully', 'Added successfully')
-              : (existingPosts.every((p) => saveTypeOf(p.integration) === asItIs(p)) && matching.saved(posts, data.date, saveTypeOf)) || t('updated_successfully', 'Updated successfully') // OURS (2026-12-27): names the channels when others stay as they were
+            matching.added(data, existingData.integration ? existingPosts.map((p) => ({ was: asItIs(p), now: saveTypeOf(p.integration) })) : []) // OURS (2026-12-27): says when and where it goes, was "Added successfully"
+              || (existingPosts.every((p) => saveTypeOf(p.integration) === asItIs(p)) && matching.saved(posts, data.date, saveTypeOf)) || t('updated_successfully', 'Updated successfully') // OURS (2026-12-27): names the channels when others stay as they were
           );
         }
         if (customClose) {
@@ -1093,7 +1092,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             )}
           >
             <div className="bg-newBgColor h-[65px] rounded-s-[20px] !rounded-b-[0] mobile:hidden flex items-center gap-[12px] px-[20px] text-[20px] font-[600]">
-              {t('create_post_title', 'Create Post')}
+              {existingData.integration ? t('top_title_edit_post', 'Edit Post') : t('create_post_title', 'Create Post')}{/* OURS (2026-12-27): an existing post was headed "Create Post" */}
               <CreationMethodBadge
                 creationMethod={existingData?.posts?.[0]?.creationMethod}
                 size="sm"

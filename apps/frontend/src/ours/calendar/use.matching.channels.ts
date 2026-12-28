@@ -4,6 +4,7 @@
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { scheduledMessage } from '@gitroom/frontend/ours/calendar/scheduled.message';
 import { changedAlone, changedOnly, isPast, matchOthers, Opened, Written } from '@gitroom/frontend/ours/calendar/matching.channels';
 
 // more names than this read as a wall, so they are counted instead
@@ -73,6 +74,12 @@ export const useMatchingChannels = (
       if (yes) matchOthers(alone, date);
       return true;
     },
+    // after it, for a new post or a draft that was scheduled: undefined for any
+    // other change. before: each channel's state, and what it was saved as
+    added: (saved: Parameters<typeof scheduledMessage>[1], before: { was: string; now: string }[]) =>
+      before.every(({ was, now }) => was === 'draft' && (now === 'schedule' || now === 'now') && now === saved.type)
+        ? scheduledMessage(t, saved, names)
+        : undefined,
     // after it: undefined when the change reached every channel, or none
     saved: (written: Written[], date: string, savedAs: (id: string) => string) => {
       const changed = opened.length > 1 && changedOnly(opened, written, date, savedAs);

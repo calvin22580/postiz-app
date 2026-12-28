@@ -249,3 +249,15 @@ it('never asks about a new post, or one with a single channel', async () => {
   expect(hook.saved([written('york', '<p>A</p>')], day, scheduled)).toBeUndefined();
   expect(mock.open).not.toHaveBeenCalled();
 });
+
+it('says where a new post, or a draft that was scheduled, goes', () => {
+  open(three);
+  const saved = { type: 'now' as const, date: day, posts: [written('york'), written('hull')] };
+  const from = (was: string, now = 'now') => ({ was, now });
+  expect(hook.added(saved, [])).toBe('Posting now to Helens York, Helens Hull');
+  expect(hook.added(saved, [from('draft'), from('draft')])).toBe('Posting now to Helens York, Helens Hull');
+  // one was scheduled already, or stays a draft: "Updated"
+  expect(hook.added(saved, [from('draft'), from('schedule')])).toBeUndefined();
+  expect(hook.added(saved, [from('draft'), from('draft', 'draft')])).toBeUndefined();
+  expect(hook.added({ ...saved, type: 'draft' }, [from('draft', 'draft')])).toBeUndefined();
+});
