@@ -10,10 +10,15 @@ import { calendarConflict, checkCalendarEdits, type CalendarSession } from './ca
 import { calendarStale, checkEditorVersion, editorVersion } from './calendar.version';
 import type { StandardReservation } from './standard.period';
 import { lockStandard, requirePayment } from './standard.write';
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { type Post, Prisma } from '@prisma/client';
 import type { Post as Edit } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+
+// Prisma's own limits, 2 seconds to start and 5 to finish, refused saves
+// whenever the database was busy. Together these stay inside the 20 seconds
+// the editor waits for an answer (use.calendar.save.tsx).
+const TIME = { maxWait: 5000, timeout: 10_000 };
 
 export type CalendarWrite<P> = <T>(post: P, write: (tx: Prisma.TransactionClient) => Promise<T>) => Promise<T>;
 
@@ -24,7 +29,7 @@ export const savedRootId = (result: unknown) =>
 
 const select = {
   id: true, state: true, integrationId: true, parentPostId: true, deletedAt: true, updatedAt: true,
-  group: true, creationMethod: true, content: true, publishDate: true, intervalInDays: true,
+  group: true, creationMethod: true, content: true, publishDate: true, intervalInDays: true, createdAt: true,
 } as const;
 type SavedPost = Pick<Post, keyof typeof select>;
 type CalendarEdit = {
@@ -130,6 +135,8 @@ export class CalendarRepository {
     // write to the post means the copy is stale, so say so.
     const versioned = card || (!!edit && editorVersion(edit.post) !== undefined);
     const changed = versioned ? () => calendarStale(card || !!edit?.refused) : conflict;
+    // Everything was written and only the commit was left.
+    let written = false;
     const attempt = (retry: boolean) => this._transaction.model.$transaction(async (tx) => {
       // A preflight miss cannot authorise a write. Insert first, so even
       // workers with different snapshots contend on the same unique key.
@@ -182,11 +189,13 @@ export class CalendarRepository {
       if (proof && Date.now() >= proof.through) throw conflict();
       if (billing) requirePayment(billing, reserved);
       if (edit) checkSubmissionExpiry(edit.post);
+      written = true;
       return result;
-    }, { isolationLevel: 'RepeatableRead' });
+    }, { isolationLevel: 'RepeatableRead', ...TIME });
     // OURS (2026-12-17): Only replay a rolled-back membership-checked channel transaction. Reservations,
     // confirmations, provider work and workflow dispatch are outside it.
     for (const retry of [false, true]) {
+      written = false;
       try {
         const result = await attempt(retry);
         if (proof) await afterCommit(this._transaction.model, orgId);
@@ -195,10 +204,19 @@ export class CalendarRepository {
         if (edit?.attempt && error instanceof Prisma.PrismaClientKnownRequestError) {
           // Check outside the aborted snapshot. Another unique constraint
           // or a timeout alone cannot establish that this channel saved.
-          if (error.code === 'P2002' || error.code === 'P2034') {
+          if (error.code === 'P2002' || error.code === 'P2034' || (error.code === 'P2028' && written)) {
             await this.assertUnsaved(orgId, edit.requested ?? [edit.attempt], edit.attempt.integrationId);
           }
-          if (error.code === 'P2002' || error.code === 'P2028' || error.code === 'P2025') throw conflict();
+          if (error.code === 'P2002' || error.code === 'P2025') throw conflict();
+        }
+        // Out of time, not changed by someone else. Prisma answers the same
+        // when the time ran out during the commit, which may have gone
+        // through, so only an earlier end is sure to have stored nothing.
+        if ((error as Prisma.PrismaClientKnownRequestError)?.code === 'P2028') {
+          throw new ServiceUnavailableException({
+            statusCode: 503, message: 'We couldn’t save that. Please try again.',
+            ...(!written && (!edit || edit.refused) ? { calendarRefused: true } : {}),
+          });
         }
         if ((error as Prisma.PrismaClientKnownRequestError)?.code !== 'P2034') throw error;
         // A competing write rolled this one back (after the check above found

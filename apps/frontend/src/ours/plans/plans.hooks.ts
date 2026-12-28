@@ -159,6 +159,10 @@ export interface AutumnPlan {
   refundMinor: number | null;
   // cancelled for one: it's paid back by this day
   refundBy: string | null;
+  // OURS (2026-12-28): cancelled and over already, with a refund or nothing to give back
+  over: boolean;
+  // the payment hasn't gone through, so cancelling ends the plan now and nothing is charged
+  endsNow: boolean;
   // minor units of currency (an ISO code)
   price: { minor: number; currency: string };
   // OURS (2026-12-24): the plan they have, or null, and how it is paid for
@@ -171,6 +175,8 @@ export interface AutumnPlan {
   offers: AutumnOffer[];
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
   channels: number | null;
+  // OURS (2026-12-28): photos can be turned into posts (OURS_PHOTO_POSTS)
+  photoPosts?: boolean;
   // the payment method Standard would be charged to, sent back with "start"
   paysWith: string | null;
   card: { brand: string; last4: string } | null;
@@ -197,6 +203,8 @@ export const readAutumnPlan = async (res: Response, orgId: string): Promise<Autu
     data.interval ??= 'month';
     data.next ??= null;
     data.planName ??= null;
+    data.over ??= !!data.refundBy;
+    data.endsNow ??= false;
     if (data.refundMinor === undefined) data.refundMinor = data.price?.minor;
   }
   if (data?.mode !== 'autumn' || typeof data.organizationId !== 'string') throw new Error('Invalid plan');

@@ -12,15 +12,26 @@ import { site } from './site';
 const root = site('open');
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const html = (path: string) => new DOMParser().parseFromString(read(path + 'index.html'), 'text/html');
+const redirects = read('_redirects').split('\n').filter((line) => line.startsWith('/')).map((line) => line.split(' '));
 const paths = adverts.map(({ slug }) => `${START_PATH}${slug}/`);
 
 it('sends every trial button on an advert’s page to sign-up with that advert’s label', () => {
   for (const { slug } of adverts) {
     const label = `ad-${slug}-a`;
-    const links = [...html(`${START_PATH}${slug}/`).querySelectorAll('a[href*="/auth/"]:not([href$="/auth/login"])')];
-    expect(links.map((link) => link.getAttribute('href')), slug).toEqual(Array(2).fill(`https://app.kanosena.com/auth/trial?from=${label}`));
+    const links = [...html(`${START_PATH}${slug}/`).querySelectorAll('a[href*="/auth/"]:not([href$="/auth/login"]), a[href$="/go"]')];
+    const app = `https://app.kanosena.com/auth/trial?from=${label}`;
+    // its own address when public/_redirects has one, which leads to the same place
+    const go = `${START_PATH}${slug}/go`;
+    const line = redirects.find(([from]) => from === go);
+    if (line) expect(line.slice(1), go).toEqual([app, '302']);
+    expect(links.map((link) => link.getAttribute('href')), slug).toEqual(Array(2).fill(line ? go : app));
     expect(SIGNUP_SOURCES).toContain(label);
   }
+});
+
+it('counts visits to the ChatGPT page’s trial buttons at an address of their own', () => {
+  expect(redirects.map(([from]) => from)).toContain('/start/chatgpt/go');
+  expect(read('sitemap.xml')).not.toContain('/start/');
 });
 
 it('has a price to read before the trial button, and nothing that leads nowhere', () => {
@@ -35,7 +46,7 @@ it('has a price to read before the trial button, and nothing that leads nowhere'
     for (const link of page.querySelectorAll('main a[href^="#"]')) {
       expect(page.getElementById(link.getAttribute('href')!.slice(1)), link.outerHTML).toBeTruthy();
     }
-    for (const link of page.querySelectorAll('main a[href^="/"], main img')) {
+    for (const link of page.querySelectorAll('main a[href^="/"]:not([href$="/go"]), main img')) {
       const file = (link.getAttribute('href') ?? link.getAttribute('src'))!.split('#')[0];
       expect(existsSync(join(root, file.endsWith('/') ? file + 'index.html' : file)), file).toBe(true);
     }

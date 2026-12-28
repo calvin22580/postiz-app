@@ -4,6 +4,7 @@
 import type { OursAutumnCustomer } from '@prisma/client';
 import type { PlanDefinition } from '../plans.config';
 import { trialOnlyMode } from '../plans.config';
+import { refundEnds } from './agreement';
 import { findOffer, offerOf } from './offers';
 import type { AutumnPlanState } from './customers';
 import { features } from './validation';
@@ -20,6 +21,8 @@ export type AutumnAccess = {
   ended: boolean;
   // OURS (2026-12-23): cancelled for a full refund that a person still has to send
   refunding?: boolean;
+  // OURS (2026-12-28): false when that payment never went through
+  owed?: boolean;
   // OURS (2026-12-24): the smaller plan they have asked to move to, and when.
   // Until then no more channels than it includes can be connected.
   movingTo?: { name: string; channels: number; on: Date | null };
@@ -51,6 +54,12 @@ export const settledPlan = (row: { carriedTrialEndsAt?: Date | null } | null, pl
 export const savedEnding = (row: { status: string; ending: boolean }) =>
   row.status === 'canceling' || (row.status === 'past_due' && row.ending);
 
+// OURS (2026-12-28): whether someone who has ended their plan (refundAskedAt) gets
+// a payment back: only one made in the 14 days before they did. Otherwise the
+// payment those days are for never went through (customers.ts, endUnpaid).
+export const owesRefund = (row: { refundAskedAt: Date | null; paidFrom: Date | null }) =>
+  !!row.refundAskedAt && !!row.paidFrom && refundEnds(row.paidFrom) >= row.refundAskedAt;
+
 export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   const balances = (copy.balances && typeof copy.balances === 'object' ? copy.balances : {}) as AutumnPlanState['balances'];
   // a workspace from before the move whose trial is over has no plan to wait for
@@ -78,7 +87,7 @@ export function autumnPlan(copy: OursAutumnCustomer, now: Date) {
   const move = next && { name: next.name, channels: next.limits.channels, on: copy.nextStartsAt };
   const movingTo = move && move.channels < channels && move;
   const movingUp = move && move.channels > channels && move;
-  const access: AutumnAccess = { status, balances, ended, ...(refunding && { refunding }), ...(movingTo && { movingTo }), ...(movingUp && { movingUp }) };
+  const access: AutumnAccess = { status, balances, ended, ...(refunding && { refunding, owed: owesRefund(copy) }), ...(movingTo && { movingTo }), ...(movingUp && { movingUp }) };
   const plan: PlanDefinition = {
     ...sold,
     limits: {
@@ -109,6 +118,10 @@ export const paymentFailed = (access: AutumnAccess) => access.status === 'past_d
 export const autumnStopped = (access: AutumnAccess, trialOnly = trialOnlyMode()) => {
   if (access.status === 'pending') {
     return 'We’re still setting up your account. Please try again in a minute, or get in touch if this doesn’t change.';
+  }
+  if (access.refunding && access.owed === false) {
+    // no plan can be chosen until a person has ended the old one in Stripe
+    return 'You’ve cancelled, and your plan has ended, so new work is paused. Please get in touch if you’d like to start again.';
   }
   if (access.refunding) {
     return `You’ve cancelled for a full refund, so new work is paused.${trialOnly ? '' : ' You can choose a plan again once the refund is done.'}`;

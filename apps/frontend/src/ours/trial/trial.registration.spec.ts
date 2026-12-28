@@ -21,8 +21,9 @@ import TrialPage, { generateMetadata } from '@gitroom/frontend/app/(app)/auth/tr
 import TrialNotFound from '@gitroom/frontend/app/(app)/auth/trial/not-found';
 import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { TrialRegistration } from './trial.registration';
+import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { takeTrialReturn } from '../sign-in/auth.return';
-import { trialClosedInEurope, trialPlan, trialSource, trialTakesCard } from './trial.sign.up';
+import { TrialRegistration as SignUp, trialClosedInEurope, trialPlan, trialSource, trialTakesCard } from './trial.sign.up';
 import {
   classifyTrialCompleteResponse,
   classifyTrialStartResponse,
@@ -506,6 +507,18 @@ describe('validation, emoji/bcrypt limits and response classification', () => {
     expect(TRIAL_START_ERROR_MESSAGES.throttled).not.toMatch(
       /connection|this email|ip/i
     );
+    // OURS (2026-12-28): the one limit that takes a day to clear says so
+    expect(
+      await classifyTrialStartResponse({
+        ok: false,
+        status: 429,
+        json: async () => ({ statusCode: 429, limit: 'address' }),
+      })
+    ).toEqual({
+      kind: 'throttled',
+      message:
+        'We can’t send another code to this address today. If you have a code from the last 10 minutes, it may still work. If not, please try again this time tomorrow.',
+    });
 
     expect(
       await classifyTrialStartResponse({
@@ -814,6 +827,20 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     render(createElement(TrialRegistration));
     expect(screen.queryByTestId('trial-closed-in-europe')).toBeNull();
     expect(screen.getByTestId('trial-signup').textContent).not.toContain('need a card');
+  });
+
+  // OURS (2026-12-28)
+  it('says photos can be turned into posts only while they can', () => {
+    for (const [setting, words] of [
+      ['true', 'Turn photos of your work into posts, or write your own, and schedule them on supported accounts you connect. Request an 8-digit code'],
+      ['', `Plan your own posts in ${brand.name} Calendar and schedule them on supported accounts you connect. Request an 8-digit code`],
+    ]) {
+      vi.stubEnv('OURS_PHOTO_POSTS', setting);
+      render(SignUp({}));
+      expect(screen.getByTestId('trial-signup').textContent).toContain(words);
+      cleanup();
+    }
+    vi.unstubAllEnvs();
   });
 
   // OURS (2026-12-22): the label in the link they followed.

@@ -80,6 +80,9 @@ const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = 
   'refund-late': 'This customer cancelled for a full refund a week ago, and we have no record of it being sent. The law gives us 14 days ' +
     'from when they asked, so do it today: refund the amount below in Stripe, with anything else they were emailed about, and end their plan there (ours/docs/autumn-billing.md, ' +
     '“A full refund in the first 14 days”).',
+  'cancelled-unpaid': 'This customer cancelled a plan whose payment hadn’t gone through, so they owe nothing. First check the entry is still open: if it is closed, the payment went through and there is nothing to do. In Stripe, check the invoice below is void ' +
+    '(void it if it is still open), then end their plan there today if you can: Immediately, No refund. Until then they can’t choose a plan again. ' +
+    'If the invoice says paid, refund it in full first (ours/docs/autumn-billing.md, “Cancelling a payment that didn’t go through”).',
   'two-plans': 'This customer has two plans, and both carry on until a person ends one. Until then they could pay twice, and ' +
     'Plan and usage can’t show their plan. Follow the steps in ours/docs/autumn-billing.md, “Two plans on one customer”, before you ' +
     'end or refund anything.',

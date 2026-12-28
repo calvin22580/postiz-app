@@ -82,6 +82,19 @@ describe('a new post being written', () => {
     expect(keptPost(helen)).toBeDefined();
   });
 
+  it('offers nothing from storage that isn’t a whole post', () => {
+    write();
+    see('hidden');
+    const post = keptPost(helen)!;
+    const keep = (stored: unknown) => sessionStorage.setItem('ours-kept-posts', JSON.stringify(stored));
+    for (const stored of [null, { owner: 'u1:o1' }, 'post']) {
+      keep(stored);
+      expect(keptPosts(helen)).toEqual([]);
+    }
+    keep([null, { ...post, global: undefined }, { ...post, internal: [{ id: 'c2' }] }, post]);
+    expect(keptPosts(helen)).toEqual([post]);
+  });
+
   it('stays when another one is written and closed', () => {
     write();
     see('hidden');

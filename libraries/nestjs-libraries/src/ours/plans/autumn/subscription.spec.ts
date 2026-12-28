@@ -56,6 +56,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
     clearChange: vi.fn().mockResolvedValue(undefined),
     saveCountry: vi.fn().mockResolvedValue(undefined),
+    inOtherBusiness: vi.fn().mockResolvedValue(false),
     refundedInvoices: vi.fn().mockResolvedValue([]), askRefund: vi.fn().mockResolvedValue(true),
   };
   const customers = {
@@ -752,9 +753,11 @@ describe('AutumnSubscription changes', () => {
     expect(await subscription.overview(org, true)).toMatchObject({ current: true, agreement: null });
   });
 
+  // a later month's: the first payment, or one for a year, is in unpaid.spec.ts
   it('cancels and keeps a plan whose last payment failed', async () => {
     const { subscription } = service();
-    const unpaid = (extra = {}) => reply(customer([standard({ trial_ends_at: null, past_due: true, ...extra })]));
+    const unpaid = (extra = {}) => reply(customer([standard({ trial_ends_at: null, past_due: true, started_at: now - 40 * day, ...extra })],
+      { invoices: [invoice({ created_at: now - 31 * day }), invoice({ stripe_id: 'in_2', status: 'open' })] }));
     request
       .mockResolvedValueOnce(unpaid())
       .mockResolvedValueOnce(reply({ customer_id: org }))
@@ -868,6 +871,14 @@ describe('AutumnSubscription while a business is being closed', () => {
     expect(calls().map((c) => c.method)).not.toContain('billing.attach');
   });
 
+  // OURS (2026-12-28)
+  it('tells the plan screen whether photos can be turned into posts', async () => {
+    for (const [setting, photoPosts] of [['true', true], ['', false]] as const) {
+      vi.stubEnv('OURS_PHOTO_POSTS', setting);
+      expect(await service({ state: 'closed' }).subscription.overview(org, true)).toMatchObject({ photoPosts });
+    }
+  });
+
   it('shows a business set aside after closing as unavailable, not as setting up', async () => {
     const { subscription } = service({ state: 'closed' });
     expect(await subscription.overview(org, true)).toMatchObject({ status: 'unavailable' });
@@ -896,5 +907,28 @@ describe('newOwnerLanding', () => {
     vi.stubEnv('OURS_BILLING_MODE', 'stripe');
     expect(newOwnerLanding()).toBe('true');
     expect(newOwnerLanding(false, 'business-profile')).toBe('business-profile');
+  });
+});
+
+// OURS (2026-12-28): signing in opens the plan page until the first plan starts
+describe('neverStarted', () => {
+  it('is true only for a business that has had no plan and no trial, without asking Autumn', async () => {
+    const { subscription, repository } = service();
+    const fresh = { state: 'ready', planId: null, planStartedAt: null, carriedTrialEndsAt: null };
+    const at = new Date(now);
+    for (const [row, never] of [
+      [fresh, true], [{ ...fresh, state: 'pending' }, true],
+      [{ ...fresh, planId: 'standard', planStartedAt: at }, false], [{ ...fresh, planStartedAt: at }, false],
+      [{ ...fresh, carriedTrialEndsAt: at }, false], [{ ...fresh, state: 'closed' }, false], [null, false],
+    ] as const) {
+      repository.find.mockResolvedValue(row);
+      expect(await subscription.neverStarted(org, 'user-1')).toBe(never);
+    }
+    // also in a team: the business opened may not be the one they mean
+    repository.find.mockResolvedValue(fresh);
+    repository.inOtherBusiness.mockResolvedValue(true);
+    expect(await subscription.neverStarted(org, 'user-1')).toBe(false);
+    expect(repository.inOtherBusiness).toHaveBeenCalledWith('user-1', org);
+    expect(request).not.toHaveBeenCalled();
   });
 });

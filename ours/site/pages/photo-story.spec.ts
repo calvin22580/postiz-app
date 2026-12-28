@@ -1,5 +1,5 @@
-// OURS (2026-12-27): the "photos in, posts scheduled" homepage stays off the
-// live site until the feature it shows is live.
+// OURS (2026-12-28): the "photos in, posts scheduled" homepage is the live one,
+// and LIVE_PHOTOS in build-pages.mjs still takes it off every page.
 // @vitest-environment jsdom
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,15 +11,18 @@ const page = (root: string) => new DOMParser().parseFromString(readFileSync(join
 const words = (element: Element | null) => (element?.textContent || '').replace(/\s+/g, ' ');
 
 describe('the photos story', () => {
-  it('is nowhere on the live homepage', () => {
-    for (const home of [page(PUBLIC), page(site())]) {
-      expect(home.querySelector('.story, .photos, link[href*="photo-story"]')).toBeNull();
-      expect(words(home.body)).not.toMatch(/Create and schedule|Photos in/);
-    }
-  });
-
-  const root = site(undefined, undefined, undefined, 'on');
+  const root = site();
   const home = page(root);
+  const off = site(undefined, undefined, undefined, 'off');
+
+  it('is on the live homepage, and nowhere on it once switched off', () => {
+    for (const live of [page(PUBLIC), home]) {
+      expect(live.querySelectorAll('.story, .photos, link[href*="photo-story"]')).toHaveLength(3);
+      expect(words(live.body)).toMatch(/Photos in.*Create and schedule/);
+    }
+    expect(page(off).querySelector('.story, .photos, link[href*="photo-story"]')).toBeNull();
+    expect(words(page(off).body)).not.toMatch(/Create and schedule|Photos in/);
+  });
 
   it('leads with the photos and keeps the brand, the trial and one main heading', () => {
     expect(home.querySelectorAll('h1')).toHaveLength(1);
@@ -57,7 +60,7 @@ describe('the photos story', () => {
     for (const link of home.querySelectorAll('.pile a')) expect(home.querySelector(link.getAttribute('href')!)?.classList.contains('lined')).toBe(true);
   });
 
-  // A line of the photos version on each page, which the live one must not have.
+  // A line of the photos version on each page, which leaves it once switched off.
   it.each([
     ['about', 'it writes the posts and puts them in your calendar'],
     ['connected-accounts', 'AI writes the posts from your photos'],
@@ -75,12 +78,13 @@ describe('the photos story', () => {
     const main = words(page(join(root, path)).querySelector('main'));
     expect(main).toContain(line);
     expect(main).not.toMatch(/for posts you write yourself|You write your own posts|You write each post once|You bring the words|sends the posts you’ve written|You can still plan your own posts/);
-    expect(words(page(join(PUBLIC, path)).querySelector('main'))).not.toContain(line);
+    expect(words(page(join(PUBLIC, path)).querySelector('main'))).toContain(line);
+    expect(words(page(join(off, path)).querySelector('main'))).not.toContain(line);
   });
 
   it('never asks for photos in the guides that say to keep people’s photos out of AI tools', () => {
     for (const path of ['nurseries-and-childminders', 'childrens-classes', 'care-homes']) {
-      expect(words(page(join(root, 'social-media-for', path)).querySelector('main'))).not.toMatch(/your photos into scheduled posts|write posts from your photos/);
+      expect(words(page(join(root, 'social-media-for', path)).querySelector('main'))).not.toMatch(/Kanosena writes|your photos into scheduled posts|write posts from your photos/);
     }
   });
 
@@ -93,18 +97,18 @@ describe('the photos story', () => {
     expect(words(home.querySelector('.offers li'))).toContain('Turn photos into scheduled posts');
   });
 
-  it('gives the price and who we are straight after the three steps, and leaves the live order alone', () => {
+  it('gives the price and who we are straight after the three steps, and has the older order once switched off', () => {
     const order = (html: Document) => [...html.querySelectorAll('main > section[id]')].map((section) => section.id);
-    expect(order(home)).toEqual(['how', 'pricing', 'control', 'industries', 'calendar-to-try', 'by-hand', 'reach', 'questions', 'google']);
-    expect(order(page(PUBLIC))).toEqual(['industries', 'reach', 'how', 'control', 'pricing', 'questions', 'google']);
+    for (const live of [page(PUBLIC), home]) expect(order(live)).toEqual(['how', 'pricing', 'control', 'industries', 'calendar-to-try', 'by-hand', 'reach', 'questions', 'google']);
+    expect(order(page(off))).toEqual(['industries', 'reach', 'how', 'control', 'pricing', 'questions', 'google']);
   });
 
   // The app's own page for it (pull request 308) has to be live first.
   it('links to trying it with your own photos only once that is switched on', () => {
-    for (const off of [PUBLIC, root, site('invitation', undefined, undefined, 'on', 'on'), site(undefined, undefined, undefined, undefined, 'on')]) {
+    for (const off of [PUBLIC, root, site('invitation', undefined, undefined, undefined, 'on'), site(undefined, undefined, undefined, 'off', 'on')]) {
       for (const path of ['', 'social-media-for', 'social-media-for/pubs']) expect(page(join(off, path)).querySelector('a[href*="three-posts"]')).toBeNull();
     }
-    const on = site(undefined, undefined, undefined, 'on', 'on');
+    const on = site(undefined, undefined, undefined, undefined, 'on');
     const links = (path: string) => [...page(join(on, path)).querySelectorAll('a[href*="three-posts"]')].map((link) => link.getAttribute('href'));
     expect(links('')).toEqual(Array(3).fill('https://app.kanosena.com/three-posts?from=home'));
     expect(links('social-media-for')).toEqual(['https://app.kanosena.com/three-posts?from=trades']);

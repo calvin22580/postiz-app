@@ -52,6 +52,25 @@ describe('a day clicked in Month', () => {
     expect(shown('2027-01-06', { channels: [{ time: [] }] })).toBe('2027-01-06 10:00:00');
   });
 
+  it('gives each further post on a full day a time of its own', () => {
+    tz.setUserTimezone('Europe/London');
+    const unset = { time: [{ time: 120 }, { time: 400 }, { time: 700 }] };
+    for (const [channels, first] of [
+      [[channel()], ['09:20', '14:10', '19:00', '10:00', '11:00', '12:00']],
+      [[unset], ['10:00', '11:00', '12:00', '13:00', '14:00', '15:00']],
+    ] as const) {
+      const taken: string[] = [];
+      for (let i = 0; i < 60; i++) taken.push(sent('2027-01-06', { channels: [...channels], taken }));
+      expect(taken.slice(0, 6).map((at) => at.slice(11, 16))).toEqual(first);
+      expect(new Set(taken).size).toBe(60);
+      expect(taken.every((at) => at.startsWith('2027-01-06T'))).toBe(true);
+    }
+    // late today: never earlier than ten minutes from now
+    const now = '2027-01-06T20:03:30Z';
+    expect(shown('2027-01-06', { now, taken: ['2027-01-06T20:13:00'] })).toBe('2027-01-06 21:13:00');
+    expect(shown('2027-01-06', { now: '2027-01-06T23:30:00Z', taken: ['2027-01-06T23:40:00'] })).toBe('2027-01-06 23:41:00');
+  });
+
   it('leaves out a switched-off channel, and the 02:00 no owner chose', () => {
     tz.setUserTimezone('Europe/London');
     const early = { time: [{ time: 300 }] };
@@ -59,6 +78,8 @@ describe('a day clicked in Month', () => {
     expect(shown('2027-01-06', { channels: [{ ...early, disabled: true }, channel()] })).toBe('2027-01-06 09:20:00');
     expect(shown('2027-01-06', { channels: [unset, channel()] })).toBe('2027-01-06 09:20:00');
     expect(shown('2027-01-06', { channels: [unset] })).toBe('2027-01-06 10:00:00');
+    // the first time the owner adds sits beside those three
+    expect(shown('2027-01-06', { channels: [{ time: [...unset.time, { time: 540 }] }] })).toBe('2027-01-06 09:00:00');
     // an early time the owner did choose is theirs to have
     expect(shown('2027-01-06', { channels: [early] })).toBe('2027-01-06 05:00:00');
   });

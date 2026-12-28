@@ -85,6 +85,18 @@ it('opens the sign-in again', async () => {
   expect(window.location.href).toBe('https://platform.example/oauth');
 });
 
+// it would use one of the plan's channels, and the new sign-in be refused
+it('first removes the channel left without a Page', async () => {
+  mock.fetch.mockImplementation(async () => new Response(JSON.stringify({ url: 'https://platform.example/oauth' })));
+  render(h(ConnectFailed, { start: '/integrations/social/somewhere', unfinished: 'half', query: { code: 'abc' }, message: null }));
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
+  expect(mock.fetch.mock.calls.map(([path, { method }]) => [path, method])).toEqual([
+    ['/ours/unfinished-channels/half', 'DELETE'],
+    ['/integrations/social/somewhere', undefined],
+  ]);
+  expect(window.location.href).toBe('https://platform.example/oauth');
+});
+
 it('says so when the sign-in can’t be opened', async () => {
   mock.fetch.mockResolvedValue(new Response(JSON.stringify({ err: true })));
   show();
@@ -105,6 +117,8 @@ it('gives the button back when no answer comes', async () => {
   await act(async () => void vi.advanceTimersByTime(10_000));
   await act(async () => void fireEvent.click(again));
   expect(mock.fetch).toHaveBeenCalledTimes(2);
+  // a late answer to the first try no longer counts
+  expect(mock.fetch.mock.calls.map(([, { signal }]) => signal.aborted)).toEqual([true, false]);
 });
 
 it('repeats the sign-in this tab opened, once, and no other', async () => {

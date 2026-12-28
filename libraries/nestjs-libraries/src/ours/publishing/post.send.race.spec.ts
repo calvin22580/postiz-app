@@ -14,7 +14,7 @@ vi.mock('@temporalio/activity', async (original) => ({
 
 import { PostsRepository } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.repository';
 import { assertChangeable } from './calendar.intent';
-import { chargedPlace, monthIsFull, returnPlace, takePlace } from './charged.posts';
+import { chargedPlace, monthUsed, returnPlace, takePlace } from './charged.posts';
 import { asOneStep, canEndRuns, clearSends, currentSend, sendOnce } from './post.send';
 
 const socket = process.env.OURS_CALENDAR_TEST_SOCKET;
@@ -195,9 +195,9 @@ describe.skipIf(!socket)('a change while the post is due', () => {
     const place = chargedPlace(organizationId, 'example');
     const taken = await Promise.all(Array.from({ length: 20 }, () => takePlace(worker, place, 5)));
     expect(taken.filter(Boolean)).toHaveLength(5);
-    expect(await monthIsFull(worker, place, 5)).toBe(true);
+    expect(await monthUsed(worker, place)).toBe(5);
     await returnPlace(worker, place);
-    expect(await monthIsFull(worker, place, 5)).toBe(false);
+    expect(await monthUsed(worker, place)).toBe(4);
     expect(await takePlace(worker, place, 5)).toBe(true);
   });
 });

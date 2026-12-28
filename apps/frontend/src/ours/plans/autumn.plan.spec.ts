@@ -29,7 +29,7 @@ const plan = (overrides: Partial<AutumnPlan> = {}): AutumnPlan => ({
     key: ['Your first payment of £29 is taken on 03/01/2027.'],
     full: [{ heading: 'How a refund works', lines: ['Within 14 days.'] }],
   },
-  country: 'GB', closedCountries: ['FR', 'RU'], refundUntil: null, refundMinor: null, refundBy: null,
+  country: 'GB', closedCountries: ['FR', 'RU'], refundUntil: null, refundMinor: null, refundBy: null, over: false, endsNow: false,
   planId: overrides.status === 'none' ? null : 'standard', planName: overrides.status === 'none' ? null : 'Standard', interval: 'month', next: null, offers: [],
   price: { minor: 2900, currency: 'GBP' }, pricing: { locale: 'en-GB', vatRegistered: false, vatRate: 0.2 },
   channels: 5, card: null, invoices: [], ...overrides,
@@ -88,6 +88,21 @@ describe('Autumn plan screen', () => {
     expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true,"country":"GB","dates":"20/12/2026"}' });
   });
 
+  // OURS (2026-12-28)
+  it.each([
+    [true, 'turn photos of your work into posts, or write your own, with up to 5 connected channels.'],
+    [false, 'schedule your own posts in Calendar, with up to 5 connected channels.'],
+    [undefined, 'schedule your own posts in Calendar, with up to 5 connected channels.'],
+  ])('says what the plan does, with photos into posts %s', async (photoPosts, words) => {
+    request.mockResolvedValueOnce(reply(plan({ ...none, photoPosts })));
+    mount();
+    expect(text(await screen.findByTestId('plan-current'))).toContain(`No planStandard lets you ${words}`);
+    cleanup();
+    request.mockResolvedValueOnce(reply(plan({ photoPosts })));
+    mount();
+    expect(text(await screen.findByTestId('plan-current'))).toContain(`Standard, free trial${words[0].toUpperCase()}${words.slice(1)}`);
+  });
+
   it('names the saved card the trial will charge', async () => {
     request.mockResolvedValueOnce(reply(plan({
       ...none, trialOffer: 14, paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' },
@@ -125,17 +140,18 @@ describe('Autumn plan screen', () => {
     expect(confirm.mock.calls[0].slice(0, 2)).toEqual([
       expect.stringContaining('Your plan ends now and we refund your £29 payment in full within 14 days.'), 'Cancel and refund me']);
     expect(request).toHaveBeenCalledTimes(1);
-    request.mockResolvedValueOnce(reply(plan({ ...paid, status: 'canceling', refundUntil: null, refundBy: '2027-01-03' })));
+    request.mockResolvedValueOnce(reply(plan({ ...paid, status: 'canceling', refundUntil: null, refundBy: '2027-01-03', over: true })));
     fireEvent.click(button);
     expect(text(await screen.findByTestId('plan-refund'))).toContain('your plan has ended. We’ll refund your payment in full by 03/01/2027.');
     expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/refund', { method: 'POST' });
     expect(text(screen.getByTestId('plan-current-name'))).toBe('No plan');
     expect(text(screen.getByTestId('plan-refund'))).toContain('You can choose a plan again once it’s done.');
+    expect(text(screen.getByTestId('plan-refund'))).not.toContain('get in touch');
     for (const gone of ['plan-canceling', 'plan-resume', 'plan-manage-billing', 'plan-cancel', 'plan-refund-cancel']) {
       expect(screen.queryByTestId(gone)).toBeNull();
     }
     cleanup();
-    request.mockResolvedValueOnce(reply(plan({ ...paid, status: 'canceling', refundUntil: null, refundBy: '2027-01-03', salesOpen: false })));
+    request.mockResolvedValueOnce(reply(plan({ ...paid, status: 'canceling', refundUntil: null, refundBy: '2027-01-03', over: true, salesOpen: false })));
     mount();
     expect(text(await screen.findByTestId('plan-refund'))).not.toContain('choose a plan');
   });
@@ -306,6 +322,24 @@ describe('Autumn plan screen', () => {
     expect(confirm.mock.calls[0].join(' ')).toContain(says);
     expect(confirm.mock.calls[0][0]).toMatch(QUEUED);
     expect(screen.queryByTestId('plan-cancel')).toBeNull();
+  });
+
+  // OURS (2026-12-28)
+  it('says the plan ends now with nothing to pay when its first payment didn’t go through', async () => {
+    const unpaid = { status: 'past_due', trialEndsAt: null, periodEnd: '2027-01-19', endsNow: true } as const;
+    request.mockResolvedValueOnce(reply(plan(unpaid)));
+    mount();
+    confirm.mockResolvedValueOnce(true);
+    request.mockResolvedValueOnce(reply(plan({ ...unpaid, status: 'canceling', endsNow: false, over: true })));
+    fireEvent.click(await screen.findByTestId('plan-cancel'));
+    expect(text(await screen.findByTestId('plan-refund'))).toBe('You’ve cancelled, and your plan has ended. Please get in touch if you’d like to start again.');
+    expect(screen.getByTestId('plan-refund').querySelector('a')?.getAttribute('href')).toBe('mailto:support@kanosena.com');
+    expect(confirm.mock.calls[0]).toEqual([
+      'Your plan ends now and you won’t be charged. New scheduling and channel connections pause straight away. We’ll still try to publish posts you’ve already scheduled unless you cancel them.',
+      'Cancel my plan', 'Cancel Standard?', 'Keep my plan', true]);
+    expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/cancel', { method: 'POST', body: '{"endsNow":true}' });
+    expect(text(screen.getByTestId('plan-current-name'))).toBe('No plan');
+    for (const gone of ['plan-canceling', 'plan-past-due', 'plan-resume', 'plan-manage-billing', 'plan-cancel']) expect(screen.queryByTestId(gone)).toBeNull();
   });
 
   it('names the date a plan is charged from on its last day, and none when the server knows none', async () => {
@@ -532,11 +566,19 @@ describe('Autumn plan screen', () => {
     expect(text(screen.getByTestId('plan-start'))).toBe('Start free trial, then pay £278 a year');
     // and a reload keeps the one they picked
     expect(new URL(document.URL).search).toBe('?choose=standard_year');
+    // as does "Try again" when the plan couldn't be read
+    request.mockResolvedValueOnce(reply({}, 409));
+    request.mockResolvedValueOnce(reply({}, 500));
+    fireEvent.click(screen.getByTestId('plan-start'));
+    const failed = await screen.findByTestId('plan-error');
+    request.mockResolvedValueOnce(reply(plan({ ...none, trialUsed: false, trialOffer: 7, offers })));
+    fireEvent.click(failed.querySelector('button')!);
+    expect(text(await screen.findByTestId('plan-start'))).toBe('Start free trial, then pay £278 a year');
     window.history.replaceState(null, '', '/');
   });
 
   it('offers no other plan while Standard is the only one on sale, or while the plan is ending or unpaid', async () => {
-    for (const other of [{ offers: [] }, { status: 'canceling' }, { status: 'past_due' }, { salesOpen: false }, { canManage: false }, { current: false }, { refundBy: '2027-01-03' }] as const) {
+    for (const other of [{ offers: [] }, { status: 'canceling' }, { status: 'past_due' }, { salesOpen: false }, { canManage: false }, { current: false }, { over: true }] as const) {
       request.mockResolvedValueOnce(reply(plan({ ...paying, ...other, ending: 'status' in other && other.status === 'canceling' })));
       mount();
       await screen.findByTestId('plan-current');

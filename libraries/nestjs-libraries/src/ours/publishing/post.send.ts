@@ -12,14 +12,16 @@
 import { BadRequestException } from '@nestjs/common';
 import { ApplicationFailure, Context } from '@temporalio/activity';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { timer } from '@gitroom/helpers/utils/timer';
 import { Prisma, type OursPostSendState, type Post, type PrismaClient } from '@prisma/client';
 import type { PendingCheckResponse, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { isOurWorkflow, partlyLive, platformName, publishedWithoutId, sendOutcome } from './send.outcome';
-import { chargedPlace, monthFull, monthIsFull, returnPlace, takePlace, type Place } from './charged.posts';
+import { chargedPlace, monthFull, monthShort, monthUsed, returnPlace, takePlace, type Place } from './charged.posts';
 import { LostAnswer, neverSent, NotAllowed, PartlyLive, PlatformBusy, PostWithdrawn } from './send.errors';
 import type { SendRules } from './send.rules';
 
 export type SendStore = Pick<Prisma.TransactionClient, 'oursPostSend' | 'post' | 'oursUsageCounter'>;
+type RunStore = SendStore & Pick<PrismaClient, '$transaction'>;
 
 // Asked, and not settled yet.
 const OPEN: OursPostSendState[] = ['SENDING', 'PROCESSING', 'PARTLY'];
@@ -61,6 +63,10 @@ export class PostSend {
   // this activity asked the platform to publish / the platform said yes
   claimed = false;
   landed = false;
+  // taking the claim back failed, so what the record says isn't known
+  private unsettled = false;
+  // tells this claim from one that a later activity of the same run made
+  private claimedAt?: Date;
   // finalizePost carries on from what its own run left behind
   private from: OursPostSendState = 'PREPARING';
   private resumed = false;
@@ -70,7 +76,7 @@ export class PostSend {
   private identifier: string;
 
   constructor(
-    private db: SendStore, private subject: Subject, private provider: Provider,
+    private db: RunStore, private subject: Subject, private provider: Provider,
     // the provider doesn't say which request publishes
     private atDispatch: boolean
   ) {
@@ -122,19 +128,30 @@ export class PostSend {
 
   // A post that can't go out isn't worth uploading its pictures or video for.
   // Both rules hold again at the request that publishes: `charge`, sendingFetch.
+  // A thread is looked at as a whole, so it isn't cut off after its first post.
   async allowed() {
     const { monthly, refuses } = this.provider.sending ?? {};
     if (!monthly && !refuses) return;
-    const { organizationId, postId } = this.subject;
-    const row = await this.db.post.findFirst({ where: { organizationId, id: postId, deletedAt: null }, select: { content: true } });
+    const { organizationId, rootId, postId } = this.subject;
+    const row = await this.db.post.findFirst({
+      where: { organizationId, id: postId, deletedAt: null }, select: { content: true, group: true, integrationId: true },
+    });
     // taken out by the owner: the claim says so
     if (!row) return;
-    const reason = refuses?.(stripHtmlValidation('normal', row.content || '', true));
-    if (reason) throw new NotAllowed(this.identifier, reason);
+    const replies = postId !== rootId ? [] : await this.db.post.findMany({
+      where: { organizationId, group: row.group, integrationId: row.integrationId, parentPostId: { not: null }, deletedAt: null },
+      select: { content: true },
+    });
+    const parts = [row, ...replies];
+    for (const { content } of parts) {
+      const reason = refuses?.(stripHtmlValidation('normal', content || '', true));
+      if (reason) throw new NotAllowed(this.identifier, reason);
+    }
     if (!monthly) return;
     const place = chargedPlace(organizationId, this.identifier);
-    if (await monthIsFull(this.db, place, monthly)) {
-      throw new NotAllowed(this.identifier, monthFull(this.identifier, monthly, place.period));
+    const free = monthly - await monthUsed(this.db, place);
+    if (parts.length > free) {
+      throw new NotAllowed(this.identifier, monthShort(this.identifier, monthly, place.period, parts.length, free, parts.length > 1));
     }
   }
 
@@ -144,13 +161,17 @@ export class PostSend {
 
   // The last step before the platform is asked to publish.
   async claim() {
+    // Not again while the record may say that nothing is being sent.
+    if (this.unsettled) throw new PlatformBusy(this.identifier);
     if (this.claimed) return;
     const { runId } = this.subject;
+    const claimedAt = new Date();
     const { count } = await this.db.oursPostSend.updateMany({
-      where: { ...this.key, runId, state: this.from }, data: { state: 'SENDING' },
+      where: { ...this.key, runId, state: this.from }, data: { state: 'SENDING', updatedAt: claimedAt },
     });
     if (count !== 1) throw new PostWithdrawn(this.identifier);
     this.claimed = true;
+    this.claimedAt = claimedAt;
     // After the claim: an owner's change is either seen here, or is refused
     // because the record says the post is being sent.
     try {
@@ -161,7 +182,7 @@ export class PostSend {
       }
     } catch (err) {
       // the platform wasn't asked, so this may be tried again
-      await this.release().catch(() => {});
+      await this.release();
       throw err;
     }
     await this.release();
@@ -205,15 +226,27 @@ export class PostSend {
     return wanted ? root : undefined;
   }
 
-  // The platform surely didn't publish it.
+  // The platform surely didn't publish it. The record and the month's place go
+  // back in one step, which finds nothing left to do if it is repeated. It
+  // doesn't throw, as the platform's own answer is what the owner needs. The
+  // claim is kept until it worked: `failed` tries again after such an answer.
   async release() {
-    if (!this.claimed || this.landed) return;
-    await this.db.oursPostSend.updateMany({
-      where: { ...this.key, runId: this.subject.runId }, data: { state: this.from },
-    });
-    this.claimed = false;
-    if (this.place) await returnPlace(this.db, this.place);
-    this.place = undefined;
+    for (let tries = 0; this.claimed && !this.landed && tries < 3; tries++) {
+      try {
+        if (tries) await timer(1000);
+        await this.db.$transaction(async (tx) => {
+          const { count } = await tx.oursPostSend.updateMany({
+            where: { ...this.key, runId: this.subject.runId, state: 'SENDING', updatedAt: this.claimedAt }, data: { state: this.from },
+          });
+          if (count && this.place) await returnPlace(tx, this.place);
+        });
+        this.claimed = this.unsettled = false;
+        this.place = undefined;
+      } catch (err) {
+        this.unsettled = true;
+        console.error(`Could not take back the send of post ${this.subject.postId}: ${(err as Error)?.message}`);
+      }
+    }
   }
 
   // The post is out (or stopped) whatever the database says, so a failed write
@@ -255,8 +288,9 @@ export class PostSend {
       (this.from === 'PROCESSING' && !this.atDispatch && err?.type === 'bad_body');
     // our own trouble before the next part: the record still says where it was
     const untouched = !this.claimed && !this.landed && !outcome && !verdict;
-    if (untouched || (!partly && (!this.claimed || outcome || verdict || neverSent(err)))) {
-      await this.release().catch(() => {});
+    // unsettled: only a send that surely didn't publish is taken back
+    if (untouched || (!partly && (!this.claimed || this.unsettled || outcome || verdict || neverSent(err)))) {
+      await this.release();
       return err;
     }
     const reason = outcome === 'busy' ? `${platformName(this.identifier)} was too busy` : err?.message;
@@ -290,7 +324,7 @@ const noted = <R extends { status?: string; postId?: string; note?: string }>(id
 // A provider that declares its rules claims the send at the request that
 // publishes (send.rules.ts), any other when it is called (dispatching).
 export async function sendOnce<T extends Outcome>(
-  db: SendStore, provider: Provider, organizationId: string,
+  db: RunStore, provider: Provider, organizationId: string,
   step: 'post' | 'prepare' | 'comment' | 'finish', post: Pick<Post, 'id' | 'group'> | undefined, run: () => Promise<T>
 ): Promise<T> {
   const context = Context.current();
