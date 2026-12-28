@@ -28,6 +28,8 @@ import {
   GUESS_REASON,
   alsoSeen,
   ASKED_REASON,
+  DOUBT_REASON,
+  WAITED_REASON,
   holdFor,
   isPhotoPostsEnabled,
   isTimezone,
@@ -136,6 +138,10 @@ describe('the rules no model decides', () => {
     );
     // a remark isn't a question
     expect(holdFor(['1'], [[{ ...clear, question: 'Nice joint.' }], [clear]], true)).toBeNull();
+    // a question we can't show as it is still asks
+    for (const question of ['Is this your own job? Please check.', `${'The icing looks torn. '.repeat(7)}Are you happy to show it?`]) {
+      expect(holdFor(['1'], [[{ ...clear, question }], [clear]], true)).toBe(DOUBT_REASON);
+    }
     // one look calling it unsafe is enough, with or without a question
     const torn = 'The icing is torn on the left. Are you happy to show it?';
     expect(holdFor(['1'], [[clear], [{ ...clear, unsafe: true }]], true)).toBe(UNSAFE_REASON);
@@ -935,11 +941,98 @@ describe('from photos to scheduled posts', () => {
     ai.write = async (input: PhotoPostsInput) =>
       t.batches.size === 1 ? { raw: { photos: [seen('1', { use: 'unclear', question: 'What is it?' })], posts: [] }, usages: [] } : onePerPhoto(input);
     const asked = await t.make({ media: [{ id: 'm1' }] });
-    await t.make({ media: [{ id: 'm1' }] });
+    const second = await t.make({ media: [{ id: 'm1' }] });
+    await t.service.schedule('org-a', second.id, 'p1');
     const answer = await t.make({ media: [{ id: 'm1' }], note: 'A tap', replaces: { batch: asked.id, post: 'p1' } });
     expect(answer.posts[0].held!.reason).toBe(READY_REASON);
     expect((await t.service.schedule('org-a', answer.id, 'p1')).posts[0].held).toEqual({ reason: USED_REASON, question: false });
     expect(t.calendar.size).toBe(2);
+  });
+
+  it('keeps a photo waiting in a later pile until the owner has said yes to it', async () => {
+    const t = await world();
+    ai.write = async (input: PhotoPostsInput) => {
+      const { raw, usages } = await onePerPhoto(input);
+      return { raw: { ...raw, photos: [seen('1', { people: 'child' }), seen('2')] }, usages };
+    };
+    const first = await t.make();
+    expect(first.posts.map((p) => p.held?.reason)).toEqual([CHILD_REASON, undefined]);
+    await t.service.leave('org-a', first.id, 'p1');
+    await t.service.undo('org-a', first.id);
+    // neither model sees the child this time
+    ai.write = onePerPhoto;
+    const second = await t.make();
+    expect(second.posts.map((p) => p.held)).toEqual([{ reason: CHILD_REASON, question: false }, null]);
+    await t.service.schedule('org-a', second.id, 'p1');
+    await t.service.undo('org-a', second.id);
+    // they have said yes to it now
+    expect((await t.make()).posts.map((p) => p.held)).toEqual([null, null]);
+  });
+
+  it('doesn’t keep a face waiting once the owner no longer wants to be asked about faces', async () => {
+    const t = await world();
+    ai.write = async (input: PhotoPostsInput) => {
+      const { raw, usages } = await onePerPhoto(input);
+      return { raw: { ...raw, photos: [seen('1', { people: 'face' })] }, usages };
+    };
+    expect((await t.make({ media: [{ id: 'm1' }] })).posts[0].held).toEqual({ reason: FACE_REASON, question: false });
+    expect((await t.make({ media: [{ id: 'm1' }], askPeople: false })).posts[0].held).toBeNull();
+  });
+
+  it.each(['This one is private', 'A brass tap'])('keeps a photo waiting in a later pile after an answer nobody pressed Schedule for: %s', async (note) => {
+    const t = await world();
+    ai.write = async () => ({ raw: { photos: [seen('1', { use: 'unclear' })], posts: [] }, usages: [] });
+    const asked = await t.make({ media: [{ id: 'm1' }] });
+    ai.write = onePerPhoto;
+    await t.make({ media: [{ id: 'm1' }], note, replaces: { batch: asked.id, post: 'p1' } });
+    expect((await t.make()).posts.map((p) => p.held?.reason)).toEqual([WAITED_REASON, undefined]);
+    // the other photo, on both channels
+    expect([...t.calendar.values()].filter((p) => !p.deletedAt)).toHaveLength(2);
+  });
+
+  it('keeps a photo waiting that was left out while the next pile was being written', async () => {
+    const t = await world();
+    ai.write = async () => ({ raw: { photos: [seen('1', { use: 'unclear' })], posts: [] }, usages: [] });
+    const first = await t.make({ media: [{ id: 'm1' }] });
+    ai.write = async (input: PhotoPostsInput) => {
+      await t.service.leave('org-a', first.id, 'p1');
+      return onePerPhoto(input);
+    };
+    expect((await t.make()).posts.map((p) => p.held?.reason)).toEqual([WAITED_REASON, undefined]);
+    // the other photo was scheduled without a yes of its own, and never waited
+    expect([...t.calendar.values()].filter((p) => !p.deletedAt)).toHaveLength(2);
+  });
+
+  it('remembers “Leave it out” on a photo we didn’t use, and nothing about one nobody touched', async () => {
+    const t = await world();
+    ai.write = async () => ({ raw: { photos: [seen('1', { use: 'blurred' }), seen('2', { use: 'blurred' })], posts: [] }, usages: [] });
+    const first = await t.make();
+    expect(first.posts.map((p) => p.held?.unused)).toEqual([true, true]);
+    await t.service.leave('org-a', first.id, 'p1');
+    ai.write = onePerPhoto;
+    expect((await t.make()).posts.map((p) => p.held?.reason)).toEqual([WAITED_REASON, undefined]);
+  });
+
+  it('leaves a first pile alone once the owner has said yes to one of its posts', async () => {
+    const t = await world();
+    const first = await t.make({ askAll: true });
+    await t.service.schedule('org-a', first.id, 'p1');
+    await expect(t.make({ note: 'Mrs Lee’s bathroom', instead: first.id })).rejects.toThrow('left them as they are');
+    expect((await t.service.get('org-a', first.id)).state).toBe('done');
+    expect([...t.calendar.values()].filter((p) => !p.deletedAt)).toHaveLength(2);
+  });
+
+  it('takes the place of a pile made with other choices, and leaves that one when it can’t', async () => {
+    const t = await world();
+    const first = await t.make();
+    t.w.spent = 100;
+    await expect(t.make({ note: 'Mrs Lee’s bathroom', instead: first.id })).rejects.toThrow('all the photo posts');
+    expect((await t.service.get('org-a', first.id)).state).toBe('done');
+    t.w.spent = 0;
+    const second = await t.make({ note: 'Mrs Lee’s bathroom', instead: first.id });
+    expect((await t.service.get('org-a', first.id)).state).toBe('undone');
+    expect(second.posts.map((p) => p.held)).toEqual([null, null]);
+    expect([...t.calendar.values()].filter((p) => !p.deletedAt)).toHaveLength(4);
   });
 
   it('uses the same file under two names once', async () => {
@@ -1240,6 +1333,27 @@ describe('from photos to scheduled posts', () => {
     expect(ai.write).toHaveBeenCalledTimes(1);
   });
 
+  it('takes a post off the calendar that a restart kept us from noting, once its photo is left out in another pile', async () => {
+    const t = await world();
+    const second = await t.make({ media: [{ id: 'm1' }], channels: ['fb'] });
+    const b = t.batches.get(second.id);
+    const words = Object.fromEntries(post([]).texts.map((x) => [x.platform, x.text]));
+    Object.assign(b, { state: 'SCHEDULING', finishedAt: null, runAt: new Date(Date.now() - 10 * 60 * 1000) });
+    Object.assign(b.posts[0], { texts: words, held: null });
+    Object.assign(b.posts[0].channels[0], { scheduled: false, postId: null });
+    const inCalendar = () => [...t.calendar.values()].filter((p) => !p.deletedAt).length;
+    expect(inCalendar()).toBe(1);
+    ai.write = async () => ({ raw: { photos: [seen('1', { people: 'child' })], posts: [post(['1'])] }, usages: [] });
+    const asked = await t.make({ media: [{ id: 'm1' }], channels: ['fb'] });
+    await t.service.leave('org-a', asked.id, asked.posts[0].key);
+    await t.service.sweep();
+    expect((await t.done(second.id)).posts[0].held?.reason).toBe(WAITED_REASON);
+    expect(inCalendar()).toBe(0);
+    // and a yes later puts it back, once
+    await t.service.schedule('org-a', second.id, second.posts[0].key);
+    expect(inCalendar()).toBe(1);
+  });
+
   it('gives up on photos that keep stopping it, and says so', async () => {
     const t = await world();
     const { id } = t.body();
@@ -1438,13 +1552,45 @@ describe('from photos to scheduled posts', () => {
     expect([...t.calendar.values()].map((p) => p.images)).toEqual([fb.images, fb.images]);
   });
 
+  it('never posts a photo the owner took off the one channel that shows a single photo', async () => {
+    const t = await world();
+    t.w.channels = [channel('fb', 'facebook', { refreshNeeded: true }), channel('google', 'gmb')];
+    ai.write = async () => ({
+      raw: { photos: [seen('1'), seen('2')], posts: [{ photos: ['1', '2'], texts: ['facebook', 'gmb'].map((platform) => ({ platform, text: 'Before and after of the basin.' })) }] },
+      usages: [],
+    });
+    const batch = await t.make({ channels: ['fb', 'google'] });
+    const [google] = [...t.calendar.values()];
+    google.images = [];
+    t.w.channels[0].refreshNeeded = false;
+    await expect(t.service.schedule('org-a', batch.id, 'p1')).rejects.toThrow('changed the photos of this post');
+    expect(t.calendar.size).toBe(1);
+  });
+
+  it('shows a photo as long as any channel still sends it', async () => {
+    const t = await world();
+    ai.write = async () => ({ raw: { photos: [seen('1'), seen('2')], posts: [post(['1', '2'])] }, usages: [] });
+    const batch = await t.make({ channels: ['fb', 'ig'] });
+    const [fb, ig] = [...t.calendar.values()];
+    const photos = async () => (await t.service.get('org-a', batch.id)).posts[0].photos.map((p) => p.id);
+    ig.images = ig.images.slice(0, 1);
+    expect(await photos()).toEqual(['m1', 'm2']);
+    fb.images = fb.images.slice(0, 1);
+    expect(await photos()).toEqual(['m1']);
+  });
+
   it('asks the owner to add a post by hand where they gave it photos of their own', async () => {
     const t = await world();
     t.w.channels[1].refreshNeeded = true;
     const batch = await t.make({ media: [{ id: 'm1' }], channels: ['fb', 'ig'] });
-    [...t.calendar.values()][0].images = [{ id: 'mine', path: 'https://media.test/mine.jpg' }];
+    const [fb] = [...t.calendar.values()];
+    const mine = { id: 'mine', path: 'https://media.test/mine.jpg' };
     t.w.channels[1].refreshNeeded = false;
-    await expect(t.service.schedule('org-a', batch.id, 'p1')).rejects.toThrow('changed the photos of this post');
+    // in place of ours, or beside it
+    for (const images of [[mine], [...fb.images, mine]]) {
+      fb.images = images;
+      await expect(t.service.schedule('org-a', batch.id, 'p1')).rejects.toThrow('changed the photos of this post');
+    }
     expect(t.calendar.size).toBe(1);
   });
 

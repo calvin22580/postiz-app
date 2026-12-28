@@ -82,6 +82,8 @@ export interface BatchPost {
   held: { reason: string; question: boolean; unused?: boolean } | null;
   // the owner left it out, or sent its photos again
   left?: boolean;
+  // they pressed Schedule for it, whether or not the calendar took it
+  agreed?: boolean;
 }
 
 export const PEOPLE = ['none', 'not-recognisable', 'face', 'child'] as const;
@@ -127,6 +129,8 @@ const PRIVATE_REASONS: Record<Exclude<PhotoPrivate, 'none'>, string> = {
   document: 'Writing or a screen that may be private can be read in this photo. Are you happy to show it?',
 };
 export const UNSAFE_REASON = 'Something in this photo may look unsafe. Are you happy to show it?';
+// a maker's question that can't be shown as it wrote it
+export const DOUBT_REASON = 'Something in this photo may need a look. Are you happy to show it?';
 const NAMED = [...Object.values(PRIVATE_REASONS), UNSAFE_REASON];
 export const CHILD_REASON = 'A child can be seen. Only post this if their parent has said yes.';
 export const FACE_REASON = 'Someone’s face can be seen. Have they said yes to being in your post?';
@@ -136,6 +140,7 @@ export const SMALL_REASON = 'This photo is too small to post. Send the original 
 export const ASKED_REASON = 'You asked to see each post first.';
 export const USED_REASON = 'This photo is already in another of your posts.';
 export const READY_REASON = 'Here’s your post. Press Schedule if you’re happy with it.';
+export const WAITED_REASON = 'You haven’t said yes to a photo in this post yet. Press Schedule if you’re happy with it.';
 export const AGAIN_REASON = 'We couldn’t write this one. Please tell us again what it shows.';
 export const UNSEEN_REASON = 'We couldn’t check this one for faces or private details. Are you happy to show it?';
 const HAPPY = / Are you happy to show (?:it|them)\?$/;
@@ -144,6 +149,11 @@ const QUESTION_MAX = 140;
 const asQuestion = (question: unknown) => {
   const q = String(question || '').trim();
   return q.endsWith('?') && q.length <= QUESTION_MAX ? q : '';
+};
+// "Is this your own job? Please check." A remark isn't a question.
+const isDoubt = ({ question }: SeenPhoto) => {
+  const q = String(question || '').trim();
+  return q.includes('?') || q.length > QUESTION_MAX;
 };
 
 const mostCautious = <T extends string>(order: readonly T[], values: (T | undefined)[]) =>
@@ -155,13 +165,24 @@ const photoNumber = (photo: unknown) => String(photo ?? '').match(/\d+/)?.[0] ||
 const withoutQuestions = (reason: string) =>
   reason.split(/(?<=[.?]) /).filter((sentence) => !sentence.endsWith('?')).join(' ');
 
+// What an owner was told about photos: each thing by itself, or the maker's
+// own words about it.
+export const toldIn = (reasons: string[], askPeople: boolean) => {
+  const named = [CHILD_REASON, ...(askPeople ? [FACE_REASON] : []), ...NAMED];
+  return reasons.flatMap((reason) => {
+    const these = named.filter((r) => reason.includes(withoutQuestions(r)));
+    return these.length || !HAPPY.test(reason) ? these : [reason];
+  });
+};
+
 // Why a post waits for the owner, from what the writer and then the checker
 // saw in its photos: the most cautious reading wins, everything they saw is
 // named, and a photo that either of them said nothing about, or nothing we
 // know, waits too. asked: what the owner has answered about these photos, the
 // last question first. There is no end to the ways of saying "not yet", so
-// whatever they typed, that post comes back written, for one press.
-export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boolean, asked?: string[]) => {
+// whatever they typed, that post comes back written, for one press. waited:
+// why these photos waited in earlier piles, where nobody said yes to them.
+export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boolean, asked?: string[], waited: string[] = []) => {
   const read = looks.map((seen) =>
     seen.filter((s) => photos.includes(photoNumber(s?.photo)) && PEOPLE.includes(s.people) && PRIVATE.includes(s.private))
   );
@@ -178,22 +199,19 @@ export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boole
     const own = about.filter((s) => photoNumber(s.photo) === photo);
     const asks = (of: SeenPhoto[]) => of.map((s) => asQuestion(s.question)).find(Boolean) || '';
     const unsafe = own.filter((s) => s.unsafe === true);
-    return [unsafe.length ? asks(unsafe) || UNSAFE_REASON : '', asks(own.filter((s) => s.unsafe !== true))];
+    const others = own.filter((s) => s.unsafe !== true);
+    return [unsafe.length ? asks(unsafe) || UNSAFE_REASON : '', asks(others) || (others.some(isDoubt) ? DOUBT_REASON : '')];
   });
-  found.push(...new Set(doubts.filter(Boolean)));
+  found.push(...new Set([...toldIn(waited, askPeople), ...doubts.filter(Boolean)].filter((r) => !found.includes(r))));
   if (!found.length && !read.every((seen) => photos.every((p) => seen.some((s) => photoNumber(s.photo) === p)))) found.push(UNSEEN_REASON);
   if (asked) {
     // what they were told about is said again, also when nobody sees it this
     // time, but what they were asked isn't asked again
-    const named = [CHILD_REASON, ...(askPeople ? [FACE_REASON] : []), ...NAMED];
-    const before = asked.flatMap((question) => {
-      const these = named.filter((r) => question.includes(withoutQuestions(r)));
-      return these.length || !HAPPY.test(question) ? these : [question];
-    });
     const isAsked = (r: string) => asked.some((question) => question.includes(withoutQuestions(r) || r));
-    const all = [...new Set([...before, ...found])].map((r) => (isAsked(r) ? withoutQuestions(r) : r.replace(HAPPY, '')));
+    const all = [...new Set([...toldIn(asked, askPeople), ...found])].map((r) => (isAsked(r) ? withoutQuestions(r) : r.replace(HAPPY, '')));
     return [...all.filter(Boolean), READY_REASON].join(' ');
   }
+  if (!found.length && waited.length) return WAITED_REASON;
   // One yes covers all of it, so the owner reads all of it, and is asked once
   // whether they are happy to show it.
   return found.map((r, n) => (n < found.length - 1 ? r.replace(HAPPY, '') : r)).join(' ') || null;
@@ -201,10 +219,10 @@ export const holdFor = (photos: string[], looks: SeenPhoto[][], askPeople: boole
 
 // What an owner should know about photos before they answer another question
 // about them: "A number plate can be read in this photo."
-export const alsoSeen = (photos: string[], looks: SeenPhoto[][], askPeople: boolean) => {
+export const alsoSeen = (photos: string[], looks: SeenPhoto[][], askPeople: boolean, waited: string[] = []) => {
   const noQuestions = looks.map((seen) => seen.map((s) => ({ ...s, question: '' })));
-  const reason = holdFor(photos, noQuestions, askPeople);
-  if (!reason || reason === UNSEEN_REASON) return '';
+  const reason = holdFor(photos, noQuestions, askPeople, undefined, waited);
+  if (!reason || reason === UNSEEN_REASON || reason === WAITED_REASON) return '';
   return withoutQuestions(reason);
 };
 
@@ -291,10 +309,12 @@ export const readPosts = (raw: RawPhotoPosts, count: number, platforms: CaptionP
 export const postsFromPhotos = async (
   maker: Pick<PhotoPostsMaker, 'write' | 'check'>,
   input: PhotoPostsInput,
-  { askPeople, asked, problems = [], leftOut }: {
+  { askPeople, asked, waitedFor, problems = [], leftOut }: {
     askPeople: boolean;
     // photos sent again: what the owner was asked about them, the last question first
     asked?: string[];
+    // why these photos waited in earlier piles, where nobody said yes to them
+    waitedFor?: (photos: string[]) => string[];
     problems?: (string | undefined)[];
     // a post our own rules took out, for the log
     leftOut?: (key: string, platform: CaptionPlatform, problem: string) => void;
@@ -334,15 +354,15 @@ export const postsFromPhotos = async (
     posts: written.map((post) => {
       const guess = !Object.keys(post.texts).length;
       const reason = guess
-        ? [alsoSeen(post.photos, looks, askPeople), GUESS_REASON].filter(Boolean).join(' ')
-        : holdFor(post.photos, looks, askPeople, asked);
+        ? [alsoSeen(post.photos, looks, askPeople, waitedFor?.(post.photos)), GUESS_REASON].filter(Boolean).join(' ')
+        : holdFor(post.photos, looks, askPeople, asked, waitedFor?.(post.photos));
       return { ...post, guess, reason };
     }),
     left: left.map(({ photo, reason, unused }) => {
       const problem = problems[Number(photo) - 1];
       // photos sent again are ones the owner wants to use
       const quiet = unused && !problem && !input.again;
-      const also = problem ? '' : alsoSeen([photo], looks, askPeople);
+      const also = problem ? '' : alsoSeen([photo], looks, askPeople, waitedFor?.([photo]));
       return { photo, reason: problem || [also, reason].filter(Boolean).join(' '), unused: quiet };
     }),
   };

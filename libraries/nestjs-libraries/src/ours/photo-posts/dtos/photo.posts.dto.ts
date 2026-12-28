@@ -92,4 +92,10 @@ export class PhotoPostsDto {
   @ValidateNested()
   @Type(() => PhotoPostsReplacesDto)
   replaces?: PhotoPostsReplacesDto;
+
+  // an earlier batch of these photos, made with choices the owner has changed
+  // since: undone once this one can be made
+  @IsOptional()
+  @IsUUID('4')
+  instead?: string;
 }
