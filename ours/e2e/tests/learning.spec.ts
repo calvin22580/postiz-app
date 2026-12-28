@@ -184,6 +184,10 @@ test('of two prices for one thing, the last one they gave us is used', async ({ 
   await expect(page.getByTestId('learning-one-page')).toContainText('give us its front page');
   await address.fill('https://curl-corner.example/en-gb/');
   await expect(page.getByTestId('learning-one-page')).toHaveCount(0);
+  await address.fill('https://directory.example/?shop=curl-corner');
+  await expect(page.getByTestId('learning-one-page')).toBeVisible();
+  await address.fill('https://curl-corner.example/?utm_source=insta');
+  await expect(page.getByTestId('learning-one-page')).toHaveCount(0);
 
   // over the one in their profile
   const add = page.getByTestId('learning-add');
@@ -204,9 +208,13 @@ test('of two prices for one thing, the last one they gave us is used', async ({ 
   await expect(confirmed).toContainText('We can use 1 fact in your posts');
 
   // and the profile again, once they put it right there
-  const changed = { values: ['Cut and blow dry £35'], context: await context() };
-  expect((await page.request.put(`${profile}/fields/services`, { headers, data: changed })).ok()).toBe(true);
-  await page.reload();
+  await page.goto('/business-profile');
+  const services = page.getByTestId('profile-field-services');
+  await services.getByRole('button', { name: 'Edit' }).click();
+  await services.getByRole('textbox').fill('Cut and blow dry £35');
+  await services.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Your posts no longer use “A cut and blow dry is £32”')).toBeVisible();
+  await page.goto('/learned');
   await expect(add).toBeVisible();
   await expect(confirmed).toHaveCount(0);
   await expect(leftOut).toHaveCount(0);

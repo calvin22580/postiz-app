@@ -516,12 +516,12 @@ export class BusinessProfileService {
       throw new HttpException(CHANGED_A_MOMENT_AGO, 409);
     }
     const typed = fields[key].claims.filter((c) => !before.includes(c));
-    await this._businessFactService?.typedInProfile(
+    const insteadOf = await this._businessFactService?.typedInProfile(
       orgId,
       typed.map((c) => c.value),
       before.map((c) => c.value)
     );
-    return this.answer(orgId, saved);
+    return { ...this.answer(orgId, saved), insteadOf: insteadOf || [] };
   }
 
   // The owner's values for a field: a value that was already there keeps its

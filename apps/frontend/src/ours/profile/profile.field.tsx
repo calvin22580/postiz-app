@@ -171,7 +171,11 @@ export const ProfileFieldCard: FC<{
     }
     if (!writes.onSaved(sent, result.saved)) return;
     setEditing(false);
-    toaster.show(`${label} saved`, 'success');
+    const { insteadOf = [] } = result.saved;
+    toaster.show(
+      `${label} saved${insteadOf.length ? `. Your posts no longer use “${insteadOf.join('” or “')}”` : ''}`,
+      'success'
+    );
   };
 
   return (

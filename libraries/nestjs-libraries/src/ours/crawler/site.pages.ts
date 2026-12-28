@@ -1,7 +1,7 @@
 // OURS: which pages of a website are worth reading, and in what order. The
 // first rules serve every read; the rest serve reading a whole site (business
 // learning, WebsiteCrawler.crawlSite): main pages first, then the newest posts.
-import { pageDate } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
+import { MAX_ADDRESS_CHARS, MAX_VERSIONS, pageDate } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
 
 export const PRIORITY = [
   /about|our-story|who-we-are|story|history/,
@@ -19,10 +19,18 @@ export const SKIP_EXT =
 
 export const siteKey = (host: string) => host.toLowerCase().replace(/^www\./, '');
 
+// "/about//" as "/about". An address is untrusted, so without a regular
+// expression, which takes long over a thousand slashes in a row.
+const withoutEndSlashes = (path: string) => {
+  let end = path.length;
+  while (path[end - 1] === '/') end--;
+  return path.slice(0, end);
+};
+
 export const canonical = (u: URL) => {
   const c = new URL(u.toString());
   c.hash = '';
-  if (c.pathname.length > 1) c.pathname = c.pathname.replace(/\/+$/, '');
+  if (c.pathname.length > 1) c.pathname = withoutEndSlashes(c.pathname);
   return c.toString();
 };
 
@@ -65,6 +73,8 @@ const MAX_KNOWN = 5000;
 // like them are left alone.
 const MAX_MISSING = 3;
 const MAX_COPIES = 3;
+// How many kinds of copies are kept count of
+const MAX_COPIED = 50;
 // How often a part of the site may ask us to slow down
 const MAX_TOLD = 3;
 
@@ -126,12 +136,21 @@ export const ownPart = (home: URL, links: string[]) => {
 
 // The front page of a site, or of its part for one country.
 const FRONT_PAGE = /(?:^|\/+)(?:(?:index|home|homepage|default)(?:\.\w+)?)?$/;
-export const isFrontPage = (path: string) => !partsOf(path).join('/').replace(FRONT_PAGE, '');
+const isFrontPage = (path: string) => !partsOf(path).join('/').replace(FRONT_PAGE, '');
+
+// What an address can carry along that has nothing to do with which page it is
+const NOT_THE_PAGE = /^(utm_\w+|\w*clk?id|\w*braid|srsltid|_\w+|(mc|mtm|pk|gad|hsa|fb|li|y|trk|ref)_\w+|mkt_tok|dm_i|rwg_token|igshid|igsh|mibextid|sfnsn|epik|si|trk|ref|referrer|source|campaign|hl|lang|language|locale|country|currency)$/i;
+
+// Some sites name the page after a "?" or a "#": /?shop=joes-cafe, /#/joes-cafe
+const namedAfterPath = (u: URL) => [...u.searchParams.keys()].some((k) => !NOT_THE_PAGE.test(k)) || /^#!?\/+[^/]/.test(u.hash);
+
+// Whether an address is of a whole website, or of its part for one country.
+export const isWholeSite = (u: URL) => isFrontPage(u.pathname) && !namedAfterPath(u);
 
 // A business on somebody else's site, such as a directory, has a page there and
 // maybe a few under it: /biz/joes-cafe. The rest is about others, so the owner
-// can't speak for it.
-export const onlyUnder = (home: URL) => `${home.pathname.toLowerCase().replace(FRONT_PAGE, '')}/`;
+// can't speak for it. Nothing is under a page named after the "?" or the "#".
+export const onlyUnder = (home: URL) => (namedAfterPath(home) ? null : `${home.pathname.toLowerCase().replace(FRONT_PAGE, '')}/`);
 
 // Which part of the site a page is in. Shops keep all their main pages under
 // /pages/, so that isn't one. Pages like /plumbers-in-leith and
@@ -155,11 +174,11 @@ export const isBlogFront = (path: string) => {
 
 // The nth page of a list, when the list itself links to it.
 export const laterPage = (front: URL, links: string[], n: number): URL | null => {
-  const path = front.pathname.replace(/\/+$/, '');
+  const path = withoutEndSlashes(front.pathname);
   for (const link of links) {
     const u = pageLink(link);
     if (!u || siteKey(u.hostname) !== siteKey(front.hostname)) continue;
-    const at = u.pathname.replace(/\/+$/, '');
+    const at = withoutEndSlashes(u.pathname);
     if (at === `${path}/page/${n}`) return u;
     if (at === path && u.searchParams.get('page') === String(n)) return u;
   }
@@ -200,6 +219,7 @@ const worth = (path: string, onHome: boolean) => {
 interface KnownAddress extends SiteAddress {
   order: number;
   path: string;
+  parts: string[];
   folder: string;
   within: string;
   // main pages: the higher the sooner
@@ -224,8 +244,9 @@ export class SiteAddresses {
   private _folders = new Map<string, FolderSoFar>();
   // how many pages a folder turned out not to have, while none opened
   private _missing = new Map<string, number>();
-  private _read: string[] = [];
-  private _copies = new Map<string, { like: (path: string) => boolean; count: number }>();
+  // the parts of their paths
+  private _read: string[][] = [];
+  private _copies = new Map<string, { like: (parts: string[]) => boolean; count: number }>();
   private _versions: string[];
 
   // versions: where the same site for other countries or languages starts
@@ -233,13 +254,17 @@ export class SiteAddresses {
   // under: read nothing but what is under this path, unless it is empty
   constructor(private _home: URL, versions: string[] = [], private _part = '', private _under = '') {
     this._known.add(canonical(_home));
+    // links are kept without what comes after the "?"
+    this._known.add(siteAddress(pageAddress(_home.toString(), _home) || _home, _home));
     this._versions = versions
-      .map((v) => pageAddress(v, _home)?.pathname.toLowerCase().replace(/\/*$/, '/') || '/')
+      .slice(0, MAX_VERSIONS)
+      .map((v) => `${withoutEndSlashes(pageAddress(v, _home)?.pathname.toLowerCase() || '')}/`)
       .filter((v) => v !== '/' && !_home.pathname.toLowerCase().startsWith(v));
   }
 
   otherVersion(path: string) {
-    return this._versions.some((v) => `${path.toLowerCase()}/`.startsWith(v));
+    const at = `${path.toLowerCase()}/`;
+    return this._versions.some((v) => at.startsWith(v));
   }
 
   // Another country's part, by where it starts (/fr/fr/, /mena/en/). A page in
@@ -277,6 +302,7 @@ export class SiteAddresses {
       changedOn: from.changedOn,
       order: this._known.size,
       path,
+      parts,
       ...placeOf(path),
       worth: worth(path, !!from.onHome),
       onHome: !!from.onHome,
@@ -315,7 +341,7 @@ export class SiteAddresses {
           (a.inHand || (so?.restsUntil || 0) <= now) &&
           (this._missing.get(a.within) || 0) < MAX_MISSING &&
           (kind === 'post' || fullFolders || !a.folder || (so?.pages || 0) < MAX_PER_FOLDER) &&
-          !copied.some((c) => c.like(a.path))
+          !copied.some((c) => c.like(a.parts))
         );
       })
       .sort((a, b) =>
@@ -327,7 +353,7 @@ export class SiteAddresses {
     if (!best) return null;
     // the front page of a part first: "What's on" before one of its events
     const found =
-      (kind === 'page' && open.find((a) => a.depth > 0 && a.depth < best.depth && best.path.startsWith(a.path.replace(/\/*$/, '/')))) || best;
+      (kind === 'page' && open.find((a) => a.depth > 0 && a.depth < best.depth && best.path.startsWith(`${withoutEndSlashes(a.path)}/`))) || best;
     this._waiting.delete(found.url);
     return found;
   }
@@ -339,7 +365,7 @@ export class SiteAddresses {
   // A page was read. When it turned out to be a post, so are its neighbours.
   read(url: string, kind: SitePageKind) {
     const { name, within, so } = this.folder(url);
-    this._read.push(new URL(url).pathname);
+    this._read.push(partsOf(new URL(url).pathname));
     this._missing.set(within, -Infinity);
     if (kind === 'page') so.pages++;
     else if (name) [...this._waiting.values()].filter((a) => a.folder === name).forEach((a) => this.likelyPost(a));
@@ -385,10 +411,9 @@ export class SiteAddresses {
     const start = one.slice(0, from).map((w) => `${w}-`).join('');
     const end = one.slice(one.length - to).map((w) => `-${w}`).join('');
     const key = x.map((p, i) => (i === at ? `${start}*${end}` : p)).join('/');
-    const like = (path: string) => {
-      const parts = partsOf(path);
-      return parts.length === x.length && parts.every((p, i) => (i === at ? p.startsWith(start) && p.endsWith(end) : p === x[i]));
-    };
+    const like = (parts: string[]) =>
+      parts.length === x.length && parts.every((p, i) => (i === at ? p.startsWith(start) && p.endsWith(end) : p === x[i]));
+    if (!this._copies.has(key) && this._copies.size >= MAX_COPIED) return;
     const known = this._copies.get(key) || { like, count: 0 };
     known.count++;
     this._copies.set(key, known);
@@ -419,7 +444,7 @@ export const parseSitemap = (xml: string) => {
       .split(index ? '</sitemap>' : '</url>')
       .slice(0, MAX_KNOWN)
       .map((chunk) => ({ url: inside(chunk, 'loc'), changedOn: pageDate(inside(chunk, 'lastmod')) }))
-      .filter((e) => e.url),
+      .filter((e) => e.url && e.url.length <= MAX_ADDRESS_CHARS),
   };
 };
 

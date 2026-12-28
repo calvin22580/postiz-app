@@ -10,9 +10,9 @@ import {
   factKey,
   FactStatus,
   FoundFact,
-  hasNewPrice,
   namesLastDay,
   needsOwnYes,
+  newlyPriced,
   priced,
   profileLine,
   repeatsFact,
@@ -194,15 +194,17 @@ export class BusinessFactService {
   // it is still right and only ends later. before: what stood there, whose
   // prices aren't new. The profile is saved already, so this never fails it.
   async typedInProfile(orgId: string, lines: string[], before: string[] = []) {
-    if (!businessLearningOn() || !lines.length) return;
+    const insteadOf = new Set<string>();
+    if (!businessLearningOn() || !lines.length) return [];
     try {
       const day = today();
       const answered = await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced']);
       const ids = (which: (f: StoredFact) => boolean) => answered.filter(which).map((f) => f.id);
       for (const line of lines) {
-        const now = hasNewPrice(line, before) ? priced(profileLine(line)) : null;
-        const old = now ? ids((f) => f.status === 'confirmed' && atOtherPrice(priced(f), now)) : [];
-        if (old.length) await this._businessFactRepository.makeWay(orgId, old, line);
+        const now = newlyPriced(line, before);
+        const old = now ? answered.filter((f) => f.status === 'confirmed' && atOtherPrice(priced(f), now)) : [];
+        if (old.length) await this._businessFactRepository.makeWay(orgId, old.map((f) => f.id), line);
+        old.forEach((f) => insteadOf.add(f.value));
         const holding = ids(
           (f) => ((f.status !== 'confirmed' || over(f, day)) && repeatsFact(line, f.value)) || (!!f.otherValue && repeatsFact(line, f.otherValue))
         );
@@ -211,6 +213,7 @@ export class BusinessFactService {
     } catch (e) {
       this._logger.error(`Could not hold what was typed in the profile against the facts of org=${orgId}: ${(e as Error)?.message}`);
     }
+    return [...insteadOf];
   }
 
   // What posts are written from: the profile's facts, without any the owner

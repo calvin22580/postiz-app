@@ -6,7 +6,7 @@ export const PROFILE_FIELDS = [
   {
     key: 'businessName',
     multiple: false,
-    hint: 'The name of the business, exactly as the site gives it.',
+    hint: 'The name of the business, exactly as the site gives it. When no text does, quote it from the title of the page.',
   },
   {
     key: 'whatTheyDo',
