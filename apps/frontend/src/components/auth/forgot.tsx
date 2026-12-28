@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react';
 import { classValidatorResolver } from '@hookform/resolvers/class-validator';
 import { ForgotPasswordDto } from '@gitroom/nestjs-libraries/dtos/auth/forgot.password.dto';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { resetNotSent } from '@gitroom/frontend/ours/sign-in/connection.lost'; // OURS (2026-12-24)
 type Inputs = {
   email: string;
 };
@@ -25,14 +26,15 @@ export function Forgot() {
   const fetchData = useFetch();
   const onSubmit: SubmitHandler<Inputs> = async (data) => {
     setLoading(true);
-    await fetchData('/auth/forgot', {
+    const refusal = await resetNotSent(fetchData('/auth/forgot', { // OURS (2026-12-24): it said "we have sent you an email" whatever the answer was
       method: 'POST',
       body: JSON.stringify({
         ...data,
         provider: 'LOCAL',
       }),
-    });
-    setState(true);
+    })); // OURS (2026-12-24)
+    if (refusal) form.setError('email', { message: refusal }); // OURS (2026-12-24)
+    setState(!refusal); // OURS (2026-12-24): was `true`
     setLoading(false);
   };
   return (

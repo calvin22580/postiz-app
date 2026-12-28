@@ -302,7 +302,7 @@ const FillIn: FC<{
 
 // Starter posts, then the usual editor with the owner's words in it.
 const WriteStep: FC<{
-  week: FirstWeek; onSaved: (step: number) => void; trade: string; onTrade: (slug: string) => void;
+  week: FirstWeek; onSaved: (step?: number) => void; trade: string; onTrade: (slug: string) => void;
 }> = ({ week, onSaved, trade: slug, onTrade }) => {
   const fetch = useFetch();
   const modal = useModals();
@@ -360,7 +360,12 @@ const WriteStep: FC<{
           selectedChannels={chosen.map((c) => c.id)}
           {...(content ? { onlyValues: [{ content }] } : {})}
           reopenModal={() => open(content)}
-          mutate={() => { saved = true; }}
+          // the editor also calls this when it can't tell whether a save went
+          // through, and again if the answer comes after it has closed
+          mutate={() => {
+            saved = true;
+            onSaved();
+          }}
           onClose={() => {
             modal.closeAll();
             if (saved) onSaved(step);
@@ -574,7 +579,7 @@ const Reminders: FC<{ week: FirstWeek }> = ({ week }) => {
   );
 };
 
-const Steps: FC<{ week: FirstWeek; problem: boolean; onSaved: (step: number) => void }> = ({ week, problem, onSaved }) => {
+const Steps: FC<{ week: FirstWeek; problem: boolean; onSaved: (step?: number) => void }> = ({ week, problem, onSaved }) => {
   const { steps, plan } = week;
   const [another, setAnother] = useState(false);
   const [trade, setTrade] = useState('');
@@ -679,16 +684,18 @@ export const FirstWeekPage: FC = () => {
   }, [off, router]);
 
   const week = data?.on ? data : null;
-  const saved = async (step: number) => {
-    await mutate();
-    goTo('first-week-' + step);
+  // Something may have been saved: ask the server, never the editor. Without a
+  // step they stay where they are.
+  const saved = async (step?: number) => {
+    const latest = await mutate();
+    if (step) goTo('first-week-' + (latest?.on && !latest.steps.post ? 3 : step));
   };
   const count = week ? Object.values(week.steps).filter(Boolean).length : 0;
   const total = 5;
   return (
     <Shell>
       <div className="flex flex-col gap-[6px]">
-        <h1 className="k-display text-[28px] leading-[1.15]" data-testid="first-week-heading">Your first week</h1>
+        <h1 className="k-display text-[28px] leading-[1.15] mobile:sr-only" data-testid="first-week-heading">Your first week</h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
           Five steps from a new account to your first week of posts. Nothing goes out until you schedule it.
         </p>
