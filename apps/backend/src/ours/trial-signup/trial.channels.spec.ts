@@ -35,7 +35,7 @@ vi.mock('sharp', () => ({ default: vi.fn() }));
 
 const trial = { id: 'trial' } as Organization;
 const existing = { id: 'review' } as Organization;
-const approved = ['facebook', 'instagram', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk', 'x'];
+const approved = ['facebook', 'instagram', 'x', 'tumblr', 'discord', 'bluesky', 'wordpress', 'listmonk'];
 const blocked = ['sandbox', 'instagram-standalone', 'linkedin-page', 'threads', 'tiktok', 'youtube', 'telegram', 'devto', 'new-provider'];
 
 function setup(identifier = 'youtube') {
@@ -142,6 +142,20 @@ describe('public trial channel access', () => {
     expect(f.generateAuthUrl).not.toHaveBeenCalled();
   });
 
+  // Add Channel, onboarding, "Your first week" and the phone list all show
+  // the channels as this answer lists them.
+  it('offers a new workspace Facebook first, whatever the catalogue’s order, and leaves the others as they were', async () => {
+    const catalogue = ['x', 'linkedin-page', 'instagram', 'facebook', 'discord', 'bluesky', 'wordpress', 'listmonk', 'tumblr'];
+    const manager = {
+      isHiddenProvider: () => false,
+      getAllIntegrations: async () => ({ social: catalogue.map(identifier => ({ identifier, name: identifier })), article: [] as never[] }),
+    } as any;
+    const repository = { fromPublicSignup: async (id: string) => id === trial.id } as unknown as TrialChannelRepository;
+    const policy = new TrialChannelService(repository, manager);
+    expect((await policy.offered(trial.id)).social.map(p => p.identifier)).toEqual(approved);
+    expect((await policy.offered(existing.id)).social.map(p => p.identifier)).toEqual(catalogue);
+  });
+
   it('rejects new and previously issued connect links without contacting a provider', async () => {
     const f = setup();
     await expect(f.api.createConnectLink(trial, { integration: 'youtube' })).rejects.toMatchObject({ status: 403 });
@@ -236,8 +250,8 @@ describe('platforms limited until review', () => {
     expect((await f.web.availableChannels(existing)).social.every(p => p.name === p.identifier)).toBe(true);
     vi.stubEnv('OURS_RESTRICTED_PROVIDERS', 'threads,tiktok,facebook');
     expect((await f.web.availableChannels(trial)).social.map(p => [p.identifier, p.name])).toEqual([
-      ['facebook', 'facebook (limited until review)'], ['instagram', 'instagram'], ['tumblr', 'tumblr'], ['discord', 'discord'],
-      ['bluesky', 'bluesky'], ['wordpress', 'wordpress'], ['listmonk', 'listmonk'], ['x', 'x'],
+      ['facebook', 'facebook (limited until review)'], ['instagram', 'instagram'], ['x', 'x'], ['tumblr', 'tumblr'],
+      ['discord', 'discord'], ['bluesky', 'bluesky'], ['wordpress', 'wordpress'], ['listmonk', 'listmonk'],
     ]);
   });
 
