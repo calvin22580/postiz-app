@@ -454,7 +454,14 @@ describe('starting a month', () => {
     expect(all.forgetAhead).toHaveBeenCalledOnce();
     await later(none, 75);
     expect(all.forgetAhead).toHaveBeenCalledTimes(2);
-    // at once while our copy still says that they ended it themselves
+    // cancelled, then kept and paid for, before our copy knows it
+    const kept = { status: 'ended', row: { billedBy: { status: 'canceling' } } };
+    planOverSince = null;
+    sync.mockRejectedValueOnce(new Error('Billing could not be reached'));
+    await later(kept, 80);
+    await later(kept, 80, { status: 'active' });
+    expect(all.forgetAhead).toHaveBeenCalledTimes(2);
+    // at once while our copy still says that they ended it themselves, and Autumn agrees
     for (const [billedBy, times] of [[{ status: 'canceling' }, 3], [{ status: 'active', refunding: true }, 4]] as const) {
       planOverSince = null;
       await later({ status: 'ended', row: { billedBy } }, 80);
