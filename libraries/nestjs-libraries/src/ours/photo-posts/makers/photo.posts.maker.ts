@@ -21,6 +21,8 @@ export interface PhotoPostsInput {
   again?: boolean;
   // what we asked them about these photos, which the note answers
   asked?: string;
+  // the words of posts these photos are already in
+  before?: string[];
 }
 
 export interface PostProblem {

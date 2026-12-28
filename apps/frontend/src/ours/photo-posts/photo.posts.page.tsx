@@ -51,6 +51,8 @@ const platformName = (identifier: string) => {
 const platformsOf = (posts: PhotoBatchPost[]) => [
   ...new Set(posts.flatMap((p) => p.channels.filter((c) => c.date).map((c) => platformName(c.identifier))).filter(Boolean)),
 ];
+// a post without a date comes last
+const firstDate = (post: PhotoBatchPost) => post.channels.flatMap((c) => c.date || []).sort()[0] || '9';
 const when = (date: string) => newDayjs(date).format('ddd D MMM, HH:mm');
 
 // "Mon 4 Jan, 12:30 on Facebook, 18:30 on Instagram", as each platform has its
@@ -98,7 +100,9 @@ const Choices: FC<{
   setEveryDays: (days: number) => void;
   askPeople: boolean;
   setAskPeople: (ask: boolean) => void;
-}> = ({ data, channels, setChannels, everyDays, setEveryDays, askPeople, setAskPeople }) => {
+  askAll: boolean;
+  setAskAll: (ask: boolean) => void;
+}> = ({ data, channels, setChannels, everyDays, setEveryDays, askPeople, setAskPeople, askAll, setAskAll }) => {
   const [open, setOpen] = useState(false);
   const chosen = data.channels.filter((c) => channels.includes(c.id));
   const box = 'mt-[2px] h-[18px] w-[18px] shrink-0 accent-btnPrimary';
@@ -111,7 +115,7 @@ const Choices: FC<{
           ))}
         </div>
         <span className="min-w-0 flex-1 text-[15px] leading-[1.4]" data-testid="photo-posts-summary">
-          {EVERY[everyDays]}, from your next free day
+          {EVERY[everyDays]}, from your next free day{askAll ? ', once you’ve said yes to each' : ''}
         </span>
         <button type="button" aria-expanded={open} className={clsx(textLink, 'text-[15px] font-[600]')} data-testid="photo-posts-change" onClick={() => setOpen(!open)}>
           {open ? 'Close' : 'Change'}
@@ -148,6 +152,13 @@ const Choices: FC<{
             ))}
           </fieldset>
           <label className="flex items-start gap-[10px]">
+            <input type="checkbox" className={box} checked={askAll} onChange={(e) => setAskAll(e.target.checked)} data-testid="photo-posts-ask-all" />
+            <span>
+              Ask me before every post
+              <span className="block text-[13px] text-textItemBlur">Nothing is scheduled until you’ve read it and pressed Schedule.</span>
+            </span>
+          </label>
+          <label className={clsx('flex items-start gap-[10px]', askAll && 'hidden')}>
             <input type="checkbox" className={box} checked={askPeople} onChange={(e) => setAskPeople(e.target.checked)} />
             <span>
               Ask me first when someone’s face can be seen
@@ -210,6 +221,7 @@ const Picked: FC<{
   const [channels, setChannels] = useState(() => data.channels.filter((c) => c.chosen && !c.why).map((c) => c.id));
   const [everyDays, setEveryDays] = useState(data.everyDays);
   const [askPeople, setAskPeople] = useState(data.askPeople);
+  const [askAll, setAskAll] = useState(data.askAll);
   const [pressed, setPressed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sending = useRef(false);
@@ -245,6 +257,7 @@ const Picked: FC<{
       channels,
       everyDays,
       askPeople,
+      askAll,
     };
     sending.current = true;
     void start(body).then((answer) => {
@@ -262,7 +275,7 @@ const Picked: FC<{
       setPressed(false);
       setError(answer.error);
     });
-  }, [pressed, left, lost, ready, photos, note, about, channels, everyDays, askPeople, data.about, start, onStarted]);
+  }, [pressed, left, lost, ready, photos, note, about, channels, everyDays, askPeople, askAll, data.about, start, onStarted]);
 
   // closing the page now would lose them
   useEffect(() => {
@@ -317,7 +330,7 @@ const Picked: FC<{
           placeholder="Anything to add? You can leave this empty."
           data-testid="photo-posts-note"
         />
-        <Choices {...{ data, channels, setChannels, everyDays, setEveryDays, askPeople, setAskPeople }} />
+        <Choices {...{ data, channels, setChannels, everyDays, setEveryDays, askPeople, setAskPeople, askAll, setAskAll }} />
       </fieldset>
       {(error || (lost > 0 && !pressed)) && (
         <Problem>
@@ -326,10 +339,10 @@ const Picked: FC<{
       )}
       <div className="flex flex-col gap-[10px]">
         <button type="button" className={clsx(primary, 'w-full')} disabled={pressed || (!ready && !left && !lost)} onClick={press} data-testid="photo-posts-create">
-          {pressed ? (left ? `Sending your photos: ${ready} of ${ready + left}` : 'One moment') : 'Create and schedule'}
+          {pressed ? (left ? `Sending your photos: ${ready} of ${ready + left}` : 'One moment') : askAll ? 'Create my posts' : 'Create and schedule'}
         </button>
         <p className="text-center text-[14px] leading-[1.5] text-textItemBlur">
-          Nothing goes out before tomorrow, and you can undo it before then.
+          {askAll ? 'You’ll read every post before it is scheduled.' : 'Nothing goes out before tomorrow, and you can undo it before then.'}
         </p>
       </div>
     </DropPhotos>
@@ -529,21 +542,22 @@ const NotUsed: FC<{ batch: PhotoBatch; post: PhotoBatchPost }> = ({ batch, post 
   );
 };
 
-// A photo the owner said more about, on its way: a batch of its own
-const SentAgain: FC<{ id: string; held: boolean; onScheduled?: (id: string, posts: PhotoBatchPost[]) => void }> = ({ id, held, onScheduled }) => {
+type OnDone = (batch: PhotoBatch) => void;
+
+// A photo the owner said more about, on its way: a batch of its own. Its
+// scheduled posts go to onDone, as the list shows them among the others.
+const SentAgain: FC<{ id: string; held: boolean; onDone?: OnDone }> = ({ id, held, onDone }) => {
   const { data } = usePhotoBatch(id);
   useEffect(() => {
-    if (data) onScheduled?.(id, data.state === 'done' ? data.posts.filter((p) => !p.held) : []);
-  }, [data, id, onScheduled]);
+    if (data) onDone?.(data);
+  }, [data, onDone]);
   if (data?.state === 'undone') return null;
   if (data?.state === 'done') {
     return (
       <>
-        {data.posts
-          .filter((p) => !!p.held === held)
-          .map((p) => (p.held ? <NeedsYou key={p.key} batch={data} post={p} /> : <Scheduled key={p.key} batch={data} post={p} />))}
+        {held && data.posts.filter((p) => p.held).map((p) => <NeedsYou key={p.key} batch={data} post={p} />)}
         {data.again.map((next) => (
-          <SentAgain key={next} id={next} held={held} onScheduled={onScheduled} />
+          <SentAgain key={next} id={next} held={held} onDone={onDone} />
         ))}
       </>
     );
@@ -562,10 +576,19 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // with those the owner has answered a question about since
-  const [later, setLater] = useState<Record<string, PhotoBatchPost[]>>({});
-  const onScheduled = useCallback((id: string, posts: PhotoBatchPost[]) => setLater((all) => ({ ...all, [id]: posts })), []);
-  const scheduled = batch.posts.filter((p) => !p.held);
-  const everyone = [...scheduled, ...Object.values(later).flat()];
+  const [later, setLater] = useState<Record<string, PhotoBatch>>({});
+  const onDone = useCallback<OnDone>((answer) => setLater((all) => ({ ...all, [answer.id]: answer })), []);
+  // only those still there: one can be undone somewhere else
+  const answers = (ids: string[]): PhotoBatch[] => ids.flatMap((id) => (later[id]?.state === 'done' ? [later[id], ...answers(later[id].again)] : []));
+  const all = [batch, ...answers(batch.again)];
+  // in the order they go out
+  const scheduled = all
+    .flatMap((b) => b.posts.filter((p) => !p.held).map((post) => ({ batch: b, post })))
+    .sort((a, b) => firstDate(a.post).localeCompare(firstDate(b.post)));
+  const everyone = scheduled.map(({ post }) => post);
+  const loose = (text: string) => text.toLowerCase().replace(/[\s'’]+/g, '');
+  const words = loose(all.flatMap((b) => b.posts.flatMap((p) => p.channels.map((c) => c.text))).join(' '));
+  const unsaid = batch.unsaid.filter((word) => !words.includes(loose(word)));
   const held = batch.posts.filter((p) => p.held && !p.held.unused);
   const unused = batch.posts.filter((p) => p.held?.unused);
   const waiting = everyone.filter((p) => p.channels.some((c) => c.state === 'scheduled'));
@@ -589,19 +612,21 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
         </Heading>
         {places.length > 0 && <p className="text-[16px] text-textItemBlur">{`On ${list(places)}`}</p>}
       </div>
-      {batch.unsaid.length > 0 && (
+      {unsaid.length > 0 && (
         <Notice testId="photo-posts-unsaid">
-          {`None of these posts mentions ${either(batch.unsaid.map((word) => `“${word}”`))}, which was in your note. If one should, change it in your calendar.`}
+          {`None of these posts mentions ${either(unsaid.map((word) => `“${word}”`))}, which was in your note. If one should, ${
+            waiting.length ? 'change it in your calendar' : 'you can change it in your calendar once it’s scheduled'
+          }.`}
         </Notice>
       )}
       {batch.demo && <SandboxNotice text="Example posts. No AI looked at these photos, and nothing is published." />}
       {(scheduled.length > 0 || batch.again.length > 0) && (
-        <ul className={panel} data-testid="photo-posts-scheduled">
-          {scheduled.map((p) => (
-            <Scheduled key={p.key} batch={batch} post={p} />
+        <ul className={clsx(panel, '[&:not(:has(li))]:hidden')} data-testid="photo-posts-scheduled">
+          {scheduled.map(({ batch: from, post }) => (
+            <Scheduled key={`${from.id} ${post.key}`} batch={from} post={post} />
           ))}
           {batch.again.map((id) => (
-            <SentAgain key={id} id={id} held={false} onScheduled={onScheduled} />
+            <SentAgain key={id} id={id} held={false} onDone={onDone} />
           ))}
         </ul>
       )}
@@ -692,7 +717,7 @@ const Batch: FC<{ id: string; picked: PickedPhoto[]; onAgain: () => void; onNew:
     return (
       <div className="flex flex-col items-center gap-[14px] py-[48px] text-center" data-testid="photo-posts-writing" role="status">
         <Heading focus>Writing your posts</Heading>
-        <p className="max-w-[420px] text-[16px] leading-[1.5]">Back to work. You can close this page, and the bell tells you when they’re scheduled.</p>
+        <p className="max-w-[420px] text-[16px] leading-[1.5]">Back to work. You can close this page, and the bell tells you when they’re ready.</p>
         <div className="flex max-w-[420px] flex-wrap justify-center gap-[8px] motion-safe:animate-pulse" aria-hidden="true">
           {Array.from({ length: Math.min(batch.photos, 10) }, (_, i) => (
             <span key={i} className="h-[56px] w-[56px] overflow-hidden rounded-[12px] bg-newBgLineColor">

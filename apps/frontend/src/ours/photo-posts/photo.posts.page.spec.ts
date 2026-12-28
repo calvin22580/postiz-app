@@ -32,7 +32,7 @@ const FACEBOOK = { id: 'fb', name: 'Harbour Plumbing', identifier: 'facebook', p
 const TIKTOK = { ...FACEBOOK, id: 'tt', identifier: 'tiktok', why: 'Post to this one from the calendar', chosen: false };
 const overview = (over: Partial<PhotoPostsReady> = {}): PhotoPostsReady => ({
   on: true, organizationId: 'org-1', demo: false, most: 20, noteMax: 500, about: null,
-  channels: [FACEBOOK, TIKTOK], everyDays: 1, askPeople: true, batches: [], ...over,
+  channels: [FACEBOOK, TIKTOK], everyDays: 1, askPeople: true, askAll: false, batches: [], ...over,
 });
 const post = (key: string, over: Partial<PhotoBatchPost> = {}): PhotoBatchPost => ({
   key,
@@ -103,9 +103,23 @@ describe('choosing photos', () => {
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/photo-posts?batch=b-1'));
     expect(sent('/ours/photo-posts/')).toHaveLength(1);
     expect(sent('/ours/photo-posts/')[0]).toMatchObject({
-      media: [{ id: 'm-1' }, { id: 'm-2' }], channels: ['fb'], everyDays: 1, askPeople: true,
+      media: [{ id: 'm-1' }, { id: 'm-2' }], channels: ['fb'], everyDays: 1, askPeople: true, askAll: false,
     });
     expect(sent('/ours/photo-posts/')[0]).not.toHaveProperty('note');
+  });
+
+  it('asks before every post when the owner wants that, and says so by the button', async () => {
+    show();
+    await choose('a.jpg');
+    expect(screen.getByTestId('photo-posts-create').textContent).toBe('Create and schedule');
+    fireEvent.click(screen.getByTestId('photo-posts-change'));
+    fireEvent.click(screen.getByTestId('photo-posts-ask-all'));
+    expect(screen.getByTestId('photo-posts-summary').textContent).toBe('A post a day, from your next free day, once you’ve said yes to each');
+    expect(screen.getByTestId('photo-posts-create').textContent).toBe('Create my posts');
+    await waitFor(() => expect(tiles('ready')).toHaveLength(1));
+    create();
+    await waitFor(() => expect(sent('/ours/photo-posts/')).toHaveLength(1));
+    expect(sent('/ours/photo-posts/')[0]).toMatchObject({ askAll: true });
   });
 
   it('sends the same id when the same photos are tried again, and a new one once something changes', async () => {
@@ -402,6 +416,19 @@ describe('the batch', () => {
     expect(sent('/ours/photo-posts/')[0]).toMatchObject({
       media: asked.photos, note: 'A new stopcock', replaces: { batch: 'b-1', post: 'p2' },
     });
+  });
+
+  it('lists the posts in the order they go out, those written after an answer too', async () => {
+    const on = (key: string, date: string) => post(key, { channels: [{ ...post(key).channels[0], date }] });
+    server.batches['b-1'] = batch({ posts: [on('p1', '2026-12-28T12:30:00.000Z'), on('p2', '2026-12-30T12:30:00.000Z')], again: ['b-2'] });
+    server.batches['b-1'].unsaid = ['Tuesday', '8pm'];
+    server.batches['b-2'] = batch({ id: 'b-2', posts: [on('p1', '2026-12-29T12:30:00.000Z')] });
+    server.batches['b-2'].posts[0].channels[0].text = 'Quiz every Tuesday';
+    show();
+    await screen.findByText('3 posts are scheduled');
+    // an answer can say what the first ones didn't
+    expect(screen.getByTestId('photo-posts-unsaid').textContent).toContain('mentions “8pm”, which');
+    expect(screen.getAllByTestId('photo-posts-post').map((p) => p.textContent!.slice(0, 10))).toEqual(['Mon 28 Dec', 'Tue 29 Dec', 'Wed 30 Dec']);
   });
 
   it('schedules or leaves out one that only needs a yes, and keeps it when that fails', async () => {

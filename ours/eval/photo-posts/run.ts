@@ -72,7 +72,7 @@ const make = (pile: Pile) => {
   );
   const batch = {
     id: pile.name, organizationId: 'eval', media: pile.photos.map((file) => ({ id: file, path: file })),
-    channels: pile.channels, about: pile.about || null, note: pile.note || null, askPeople: true, replaces: null as string | null,
+    channels: pile.channels, about: pile.about || null, note: pile.note || null, askPeople: true, askAll: false, replaces: null as string | null,
     timezone: 'Europe/London', everyDays: 1,
   };
   // private in the app, where only a run the owner started calls it

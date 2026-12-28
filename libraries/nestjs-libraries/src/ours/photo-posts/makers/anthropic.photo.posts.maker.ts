@@ -203,12 +203,20 @@ const againLine = ({ asked, facts }: PhotoPostsInput) =>
     facts.some((f) => f.id === 'note') ? 'Their note answers it, and they' : 'They'
   } want them posted, so don't ask that again.`;
 
+// only for the writer: the checker changes nothing that isn't wrong
+const beforeBlock = ({ before }: PhotoPostsInput) =>
+  before?.length
+    ? `They are already in these posts. Say something new about them, with other first words.\n<untrusted_earlier_posts>\n${before
+        .map((text) => `<post>${escapeText(text)}</post>`)
+        .join('\n')}\n</untrusted_earlier_posts>\n\n`
+    : '';
+
 export const buildPhotoPostsMessage = (input: PhotoPostsInput): Anthropic.Beta.BetaContentBlockParam[] => [
   ...images(input.photos),
   {
     type: 'text',
     text: `Write the posts for these photos.\n\n${about(input)}\n${
-      input.again ? `${againLine(input)} Use every one.\n\n` : ''
+      input.again ? `${againLine(input)} Use every one.\n\n${beforeBlock(input)}` : ''
     }${briefBlock(input)}`,
   },
 ];
