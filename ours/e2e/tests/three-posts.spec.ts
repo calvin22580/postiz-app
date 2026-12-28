@@ -209,6 +209,7 @@ test('a website that can’t be read is explained, and the form is still there',
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Write my three posts' }).click();
   await expect(page.getByTestId('three-posts-problem')).toContainText('couldn’t open that address', { timeout: 60_000 });
+  await expect(page.getByTestId('three-posts-problem')).toContainText('You can use photos of your work instead');
   // on a phone too: in sight, and read out
   const problem = page.getByTestId('three-posts-problem');
   await expect(problem).toBeInViewport({ ratio: 1 });

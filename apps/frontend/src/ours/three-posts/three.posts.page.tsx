@@ -34,7 +34,7 @@ const field =
 // What to say when it can't be done, and whether trying again could help.
 type Problem = ThreePostsProblem | 'person' | 'busy' | 'often' | 'gone' | 'mine' | 'none' | 'file' | 'about' | 'rights';
 const PROBLEMS: Record<Problem, string> = {
-  address: 'We couldn’t open that address. Check it’s spelt right and that the website is working, then try again.',
+  address: 'We couldn’t open that address. Check it’s spelt right and that the website is working. Some websites also turn away automated readers like ours.',
   robots: 'That website asks automated readers to stay away, so we haven’t read it. If it’s yours, whoever looks after it can allow us in its robots.txt file.',
   thin: 'We couldn’t find enough on that website to write posts we’d stand behind. A site with a page about what you do and where you are works best.',
   full: 'We’ve given away all the free posts we can for now. Please try again another day.',
@@ -187,7 +187,7 @@ const Form: FC<{
           className="flex flex-col gap-[10px] rounded-[10px] border border-amber-400/40 bg-amber-500/10 px-[16px] py-[12px] text-[15px] leading-[1.5] text-amber-100 outline-none"
         >
           <p>{PROBLEMS[error.problem]}</p>
-          {error.problem === 'photos' && why}
+          {['photos', 'address', 'robots', 'thin'].includes(error.problem) && why}
         </div>
       )}
       {children(busy)}
@@ -368,6 +368,7 @@ const FromWebsite: FC<StartProps> = ({ siteKey, before, gone, onOther, onStarted
         <Form
           siteKey={siteKey} problem={gone ? 'gone' : before?.problem}
           path="/ours/three-posts" refused="address" button="Write my three posts"
+          why={onOther && <p>No website, or only a page on social media? You can use photos of your work instead, just below.</p>}
           small={<p>We read up to four pages, and AI from Anthropic writes from them.</p>}
           ask={(form, check) => {
             const website = String(form.get('website') || '').trim();
