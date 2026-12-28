@@ -115,14 +115,15 @@ export interface CaptionWeek {
 
 // Where an approved post stands, from its calendar post (the calendar has the
 // last word: the owner may have moved, sent back or deleted it there) or, if
-// that can't be read, the time it was planned for.
-export type ApprovedState = 'scheduled' | 'edited' | 'sent' | 'failed' | 'draft' | 'deleted';
+// that can't be read, the time it was planned for. One whose calendar post isn't
+// saved yet is only approved.
+export type ApprovedState = 'approved' | 'scheduled' | 'edited' | 'sent' | 'failed' | 'draft' | 'deleted';
 
 export const approvedState = (
-  caption: Pick<Caption, 'scheduledFor' | 'calendar'>
+  caption: Pick<Caption, 'scheduledFor' | 'calendar'> & Partial<Pick<Caption, 'postId'>>
 ): { state: ApprovedState; at: string } => {
   const calendar = caption.calendar;
-  if (!calendar) return { state: 'scheduled', at: caption.scheduledFor };
+  if (!calendar) return { state: caption.postId === null ? 'approved' : 'scheduled', at: caption.scheduledFor };
   const at = calendar.publishDate;
   if (calendar.deleted) return { state: 'deleted', at };
   if (calendar.state === 'PUBLISHED') return { state: 'sent', at };
