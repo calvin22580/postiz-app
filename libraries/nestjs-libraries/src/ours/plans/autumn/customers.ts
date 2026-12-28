@@ -149,6 +149,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private running?: Promise<void>;
   // OURS (2026-12-28): whose unpaid payment is being settled right now (settle)
   private readonly settling = new Set<string>();
+  // the invoices that were still unpaid once they had cancelled
+  private readonly owing = new Set<string>();
   // and who was told their plan has ended (true), or is still to be, with when they cancelled
   private readonly told = new Map<string, Date | true>();
 
@@ -465,16 +467,17 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     try {
       const { invoices } = customer ?? (await autumn.billingCustomer(organizationId));
       const open = unpaid(invoices, plan);
+      for (const i of ofPlan(invoices, plan.startedAt ?? row.planStartedAt, ['draft', 'open', 'uncollectible'])) this.owing.add(i.stripe_id);
       const left = await this.voidUnpaid(organizationId, { invoices }, plan);
       const now = invoices.map((i) => left.find((l) => l.stripe_id === i.stripe_id) ?? i);
       if (owesRefund(row)) {
-        // the payments before the last one asked back weren't in those 14 days
-        const paid = ofPlan(now, plan.startedAt ?? row.planStartedAt, ['paid']);
-        const asked = await this.repository.askedBack(organizationId, row.refundAskedAt);
-        const back = await this.repository.refundedInvoices(organizationId);
-        const last = paid.map((i) => asked.includes(i.stripe_id)).lastIndexOf(true);
-        const since = paid.filter((i, n) => ![...asked, ...back].includes(i.stripe_id) && (left.includes(i) || (last >= 0 && n > last)));
-        await this.askBack(organizationId, row.refundAskedAt, since);
+        // only what was paid after that: subscription.ts asked for the rest, and one
+        // it left out wasn't in those 14 days
+        const since = ofPlan(now, plan.startedAt ?? row.planStartedAt, ['paid'])
+          .filter((i) => i.created_at >= +row.refundAskedAt || this.owing.has(i.stripe_id));
+        if (!since.length) return;
+        const known = [...(await this.repository.askedBack(organizationId, row.refundAskedAt)), ...(await this.repository.refundedInvoices(organizationId))];
+        await this.askBack(organizationId, row.refundAskedAt, since.filter((i) => !known.includes(i.stripe_id)));
         return;
       }
       const paid = startPaid(plan, row, now);

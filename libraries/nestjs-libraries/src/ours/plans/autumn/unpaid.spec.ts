@@ -470,7 +470,20 @@ describe('cancelling when a later payment didn’t go through', () => {
       vi.setSystemTime(now + minutes * 60_000);
       await customers.sync(org);
     }
-    expect([...new Set(did.filter((d) => d.startsWith('note')))]).toEqual(['note refund-asked in_0', 'note refund-asked in_1']);
+    expect(did.filter((d) => d.startsWith('note'))).toEqual(['note refund-asked in_0', 'note refund-asked in_1']);
+  });
+
+  it('asks for a month taken after they cancelled, but never for one they had paid before that', async () => {
+    const { did, autumn, customers, subscription } = setup({ plan: { started_at: trialEnd - 38 * day, past_due: false },
+      invoices: [{ ...first }, invoice({ status: 'paid' })], row: { ...later, status: 'active', paidFrom: at(now - 5 * day) } });
+    await subscription.refund(org, true);
+    await customers.sync(org);
+    expect(did.filter((d) => d.startsWith('note'))).toEqual(['note refund-asked in_0']);
+    autumn.invoices.push(invoice({ id: 'inv_2', stripe_id: 'in_2', status: 'paid', created_at: now + 29 * day }));
+    vi.setSystemTime(now + 29 * day);
+    await customers.sync(org);
+    await customers.sync(org);
+    expect(did.filter((d) => d.startsWith('note'))).toEqual(['note refund-asked in_0', 'note refund-asked in_2']);
   });
 });
 
