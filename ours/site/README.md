@@ -293,6 +293,8 @@ no build step:
 - The researched sections are how customers choose, when to start posting in
   2027 and posts to fill in (rules at the top of `pages/industries.mjs`). Replace the 2027 dates each autumn, and update
   `INDUSTRIES_CHECKED` when the sources are read again.
+  The build also writes the posts to fill in to
+  `apps/frontend/src/ours/first-week/trade.posts.json`, for the app's First week.
 - The first six trades were picked from UK keyword data (OpenSEO / DataForSEO,
   27/11/2026). The next six were added on
   22/12/2026 from the industry research, and the professions in
