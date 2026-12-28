@@ -934,6 +934,25 @@ class PhotoTest {
         until { desk.now.batch(id)?.sent == 2 }
     }
 
+    @Test fun `a copy that a full phone cut short is taken again`() = trying {
+        lateinit var blocked: File
+        var isFirst = true
+        val desk = PhotoDesk(store, this, { from, to ->
+            if (from.length() == 0L) throw IOException()
+            from.copyTo(to, overwrite = true)
+            // no room for the rest: what was kept isn't whole either
+            if (isFirst) { from.writeText(""); blocked.mkdirs() }
+            isFirst = false
+        }, now = { time }, pause = { delay(5) })
+        desk.open(owner, api)
+        val id = desk.begin(listOf({ blocked = File(it.parentFile, "batch.json.next"); it.writeText("a photo") }))!!
+        until { desk.now.troubles[id] is Problem.Full }
+        blocked.delete()
+        desk.tryAgain(id)
+        until { desk.now.batch(id)?.sent == 1 }
+        assertNull(desk.now.leftOut[id])
+    }
+
     @Test fun `an answer for one business is never kept under another`() = trying {
         server.ready["one"] = """{"id":"one","organizationId":"shop","state":"done","photos":1,"posts":[]}"""
         server.ready["wrong"] = """{"id":"wrong","organizationId":"someone else's","state":"done","photos":1,"posts":[]}"""

@@ -432,7 +432,7 @@ object Words {
     const val PHOTOS_TOO_OLD = "There was no connection for over a day, so nothing was made. Do you still want these posts?"
     const val FINE = "OK"
     const val PHOTO_GONE = "One of your photos isn't on this phone any more. Press the button to go on without it."
-    const val PHOTOS_NOT_YOURS = "These photos were for a business you no longer have access to, so nothing was made. You can use them for this one instead."
+    const val PHOTOS_NOT_YOURS = "These photos were for a business you no longer have access to, so nothing was made. You can use them for another one instead."
     const val ANSWER_NOT_YOURS = "Your answer was for a business you no longer have access to, so nothing was made."
     const val NOT_SENT_TITLE = "Your photos weren't sent"
     const val NOT_SENT_TEXT = "Open Kanosena to see why."

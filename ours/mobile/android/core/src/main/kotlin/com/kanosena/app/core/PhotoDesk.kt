@@ -486,7 +486,8 @@ class PhotoDesk(
         fun isWanted() = here.batch(id)?.photos?.any { it.id == photo.id } == true
         try {
             var source = photo.source
-            if (source == null) {
+            // it can still be had: the copy from an earlier try may have been cut short
+            if (source == null || photo.id in loads) {
                 source = "in-${photo.id}"
                 fetchPhoto(photo.id, id, store.file("$source.part", id))
                 if (!isWanted()) return
