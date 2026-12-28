@@ -15,6 +15,7 @@ const BATCH_SELECT = {
   about: true,
   everyDays: true,
   askPeople: true,
+  askAll: true,
   channels: true,
   media: true,
   posts: true,
@@ -94,7 +95,7 @@ export class PhotoPostsRepository {
   // null: the id is taken, by the same request sent twice at once or another
   async create(
     orgId: string,
-    body: Pick<StoredBatch, 'id' | 'request' | 'timezone' | 'note' | 'about' | 'everyDays' | 'askPeople' | 'channels' | 'media' | 'replaces' | 'runId'> & {
+    body: Pick<StoredBatch, 'id' | 'request' | 'timezone' | 'note' | 'about' | 'everyDays' | 'askPeople' | 'askAll' | 'channels' | 'media' | 'replaces' | 'runId'> & {
       approvedBy: string;
     }
   ) {

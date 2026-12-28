@@ -43,6 +43,7 @@ export type PhotoPostsOverview =
       channels: PhotoPostsChannel[];
       everyDays: number;
       askPeople: boolean;
+      askAll: boolean;
       // newest first
       batches: PhotoBatchSummary[];
     };
@@ -133,6 +134,7 @@ export interface PhotoPostsBody {
   channels?: string[];
   everyDays?: number;
   askPeople?: boolean;
+  askAll?: boolean;
   replaces?: { batch: string; post: string };
 }
 

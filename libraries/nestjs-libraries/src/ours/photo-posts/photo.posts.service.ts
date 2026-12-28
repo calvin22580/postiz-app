@@ -44,6 +44,7 @@ import { PhotoPostsInput, PhotoPostsMaker, PhotoPostsMakerError } from '@gitroom
 import { PhotoPostsRepository, StoredBatch } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
 import {
   ABOUT_MAX,
+  ASKED_REASON,
   AGAIN_REASON,
   alsoSeen,
   BATCH_USD,
@@ -139,7 +140,7 @@ const requestOf = (body: PhotoPostsDto) =>
     .update(
       JSON.stringify([
         body.media.map((m) => m.id), (body.note || '').trim(), (body.about || '').trim(), body.timezone,
-        body.channels ? [...body.channels].sort() : null, body.everyDays ?? null, body.askPeople ?? null,
+        body.channels ? [...body.channels].sort() : null, body.everyDays ?? null, body.askPeople ?? null, body.askAll ?? null,
         body.replaces ? [body.replaces.batch, body.replaces.post] : null,
       ])
     )
@@ -233,6 +234,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       })),
       everyDays: last?.everyDays ?? 1,
       askPeople: last?.askPeople ?? true,
+      askAll: last?.askAll ?? false,
       batches: await Promise.all(batches.map(async (batch) => {
         const { posts, photos, first, state, finishedAt } = await this.present(batch, channels);
         return {
@@ -305,6 +307,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       about: known,
       everyDays: body.everyDays ?? first?.everyDays ?? 1,
       askPeople: body.askPeople ?? first?.askPeople ?? true,
+      askAll: body.askAll ?? first?.askAll ?? false,
       channels: chosen,
       media: ids.map((id) => found.get(id)!),
       replaces: first?.id || null,
@@ -521,9 +524,10 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       looked.push(...(await Promise.all(batch.media.slice(i, i + LOOK_TOGETHER).map((m) => this.look(m)))));
     }
     looked.forEach(({ sum }, i) => sum && (batch.media[i].sum = sum));
+    const used = await this.usedBefore(batch);
     // photos sent again are ones the owner wants to use
-    const used = batch.replaces ? new Set<string>() : await this.usedBefore(batch);
-    const isUsed = (i: number) => used.has(batch.media[i].sum!);
+    const isUsed = (i: number) => !batch.replaces && used.has(batch.media[i].sum!);
+    const first = batch.replaces ? await this._repository.get(orgId, batch.replaces) : null;
     const photos = looked.map((l, i) => (isUsed(i) ? null : l.jpeg));
     const days = await this.days(batch, photos.length);
     const going = channels.filter((c) => batch.channels.includes(c.id) && c.platform);
@@ -533,12 +537,22 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         ...facts,
         ...(batch.about ? [{ id: 'about', field: 'whatTheyDo' as const, value: batch.about }] : []),
         ...(batch.note ? [{ id: 'note', field: 'whatTheyDo' as const, value: `The owner’s note about these photos: ${batch.note}` }] : []),
+        // an answer doesn't take back what they wrote about the whole pile
+        ...(first?.note && first.note !== batch.note
+          ? [{ id: 'first-note', field: 'whatTheyDo' as const, value: `The owner’s note about all the photos they sent with these: ${first.note}` }]
+          : []),
       ],
       tone,
       platforms: [...new Set(going.map((c) => c.platform!.key))],
       goOut: { first: longDate(days[0]), last: longDate(days[days.length - 1]) },
       ...(brief ? { brief } : {}),
-      ...(batch.replaces ? { again: true, asked: await this.asked(batch) } : {}),
+      ...(first
+        ? {
+            again: true,
+            asked: this.asked(first, batch),
+            before: [...new Set(batch.media.flatMap((m) => used.get(m.sum!) || []))],
+          }
+        : {}),
     };
     const answered = batch.replaces ? { asked: input.asked || '', note: batch.note || '' } : undefined;
     const maker = createPhotoPostsMaker();
@@ -577,7 +591,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const idOf = (photo: string) => batch.media[Number(photo) - 1].id;
     const posts: BatchPost[] = written.map((post) => {
       const enough = Object.keys(post.texts).length > 0;
-      const reason = enough ? holdFor(post.photos, looks, batch.askPeople, answered) : GUESS_REASON;
+      const reason = enough ? holdFor(post.photos, looks, batch.askPeople, answered) || (batch.askAll ? ASKED_REASON : null) : GUESS_REASON;
       return {
         key: post.key,
         photos: post.photos.map(idOf),
@@ -604,27 +618,32 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return { posts, writer: maker.name };
   }
 
-  // The photos already in a post from here, sent, waiting or a draft.
+  // The photos already in a post from here, sent, waiting or a draft, and what
+  // those posts say.
   private async usedBefore({ id, organizationId }: StoredBatch) {
     const before = (await this._repository.latest(organizationId, LOOK_BACK)).filter((b) => b.id !== id);
-    const inCalendar = new Set(
+    const inCalendar = new Map(
       (await this._repository.calendarPosts(organizationId, idsOf(before.flatMap((b) => b.posts))))
         .filter((p) => !p.deletedAt)
-        .map((p) => p.id)
+        .map((p) => [p.id, plain(p.content)])
     );
-    return new Set(
-      before.flatMap((b) =>
-        b.posts
-          .filter((p) => p.channels.some((c) => inCalendar.has(c.postId!)))
-          .flatMap((p) => p.photos.flatMap((photo) => b.media.find((m) => m.id === photo)?.sum || []))
-      )
-    );
+    const used = new Map<string, string[]>();
+    for (const b of before) {
+      for (const post of b.posts) {
+        const words = post.channels.flatMap((c) => inCalendar.get(c.postId!) ?? []);
+        if (!words.length) continue;
+        for (const photo of post.photos) {
+          const sum = b.media.find((m) => m.id === photo)?.sum;
+          if (sum) used.set(sum, [...(used.get(sum) || []), ...words]);
+        }
+      }
+    }
+    return used;
   }
 
   // What the owner was asked about these photos the first time.
-  private async asked({ organizationId, replaces, media }: StoredBatch) {
-    const first = await this._repository.get(organizationId, replaces!);
-    return first?.posts.find((p) => p.held && p.photos.length === media.length && media.every((m) => p.photos.includes(m.id)))?.held?.reason;
+  private asked(first: StoredBatch, { media }: StoredBatch) {
+    return first.posts.find((p) => p.held && p.photos.length === media.length && media.every((m) => p.photos.includes(m.id)))?.held?.reason;
   }
 
   // The next free days for this many posts, after the photo posts already in

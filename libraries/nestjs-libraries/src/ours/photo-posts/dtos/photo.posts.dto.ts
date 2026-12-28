@@ -83,6 +83,11 @@ export class PhotoPostsDto {
   @IsBoolean()
   askPeople?: boolean;
 
+  // every post waits for the owner's yes
+  @IsOptional()
+  @IsBoolean()
+  askAll?: boolean;
+
   @IsOptional()
   @ValidateNested()
   @Type(() => PhotoPostsReplacesDto)

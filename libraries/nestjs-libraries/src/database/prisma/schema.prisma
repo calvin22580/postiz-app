@@ -3163,6 +3163,8 @@ model OursPhotoBatch {
   about          String?
   everyDays      Int
   askPeople      Boolean
+  // every post waits for the owner, not only the doubtful ones
+  askAll         Boolean             @default(false)
   // the channels chosen, by id
   channels       Json
   media          Json
