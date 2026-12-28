@@ -460,6 +460,25 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               or cancel.
             </li>
           )}
+          {facts.visitorAnalytics && (
+            <li>
+              <strong>How you use our website and app, only if you say yes:</strong>{' '}
+              the pages you open and when; what you click, but never its words;
+              the website you came from; your browser, device, language and time
+              zone; and your IP address, which is used to estimate your country
+              and town. Once you sign in, it is linked to your account by an ID,
+              never by your name or email. We never record your screen, what you
+              type or your posts.
+            </li>
+          )}
+          {facts.advertResults && (
+            <li>
+              <strong>What our ChatGPT adverts lead to, only if you say yes:</strong>{' '}
+              the reference OpenAI adds to the link when you click our advert,
+              and whether you then make an account, open the card page, start a
+              free trial or pay.
+            </li>
+          )}
           <li>
             <strong>Cookies and similar storage:</strong> see section 11.
           </li>
@@ -546,6 +565,22 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Understand which marketing brought you to us, and measure AI costs per account',
               'Legitimate interests: running our business sensibly',
             ],
+            ...(facts.visitorAnalytics
+              ? [
+                  [
+                    'See how people use our website and app, so we can make them better',
+                    'Consent. We only do this if you say yes, and you can change your mind at any time in "Cookie settings"',
+                  ],
+                ]
+              : []),
+            ...(facts.advertResults
+              ? [
+                  [
+                    'Tell OpenAI what its adverts for us led to, so it can show them to people more likely to need us',
+                    'Consent. We only do this if you say yes, and you can change your mind at any time in "Cookie settings"',
+                  ],
+                ]
+              : []),
             ...(facts.firstWeek
               ? [
                   [
@@ -1024,6 +1059,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Sends service emails, such as account activation, password resets and notices about your account',
               "Cloudflare's network",
             ],
+            ...(facts.visitorAnalytics
+              ? [
+                  [
+                    'PostHog, Inc. (PostHog Cloud EU)',
+                    'Shows us how people use our website and app, only if you say yes (see section 2)',
+                    'European Union (Frankfurt, Germany). PostHog, Inc. is a United States company',
+                  ],
+                ]
+              : []),
             ...(facts.firstWeek
               ? [
                   [
@@ -1058,6 +1102,16 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             what it receives under your agreement with them, as a separate
             controller, not as our service provider.
           </li>
+          {facts.advertResults && (
+            <li>
+              <strong>With OpenAI, only if you say yes:</strong> its own
+              reference for your click on our advert in ChatGPT, whether you
+              made an account, opened the card page, started a free trial or
+              paid, when, and the plan and price. Never your name, email or IP
+              address, or anything you write. OpenAI handles this under its own
+              terms and privacy policy, and may hold it in the United States.
+            </li>
+          )}
           <li>
             <strong>With your team:</strong> people you invite to your {name}{' '}
             account can see its content and connected accounts.
@@ -1130,6 +1184,22 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Records of usage (such as posts scheduled) and of AI use and cost',
               'While your account is open, then deleted with it, unless they form part of billing records',
             ],
+            ...(facts.visitorAnalytics
+              ? [
+                  [
+                    'How you used our website and app, if you said yes',
+                    '1 year at PostHog, then deleted. PostHog also keeps a profile with your account ID until you ask us to delete it. If you change your mind, nothing more is collected, and we will delete what was collected before if you ask',
+                  ],
+                ]
+              : []),
+            ...(facts.advertResults
+              ? [
+                  [
+                    'The advert reference and what it led to, if you said yes',
+                    '30 days. Deleted sooner if you change your mind or close your account. OpenAI keeps what we have already sent it for as long as its own policy says',
+                  ],
+                ]
+              : []),
             ...(facts.firstWeek
               ? [
                   [
@@ -1239,10 +1309,9 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
 
       <Section id="cookies" title="11. Cookies and similar storage">
         <p>
-          We use only the cookies and browser storage the service needs to
-          work, and to remember your choices. We do not use advertising
-          cookies or third-party analytics. If that changes, we will ask for
-          your consent first.
+          {facts.visitorAnalytics || facts.advertResults
+            ? 'We use the cookies and browser storage the service needs to work, and to remember your choices. We only use any others if you say yes. Until then nothing is stored or sent for them. Your choice covers our website and app together, and you can change it at any time with "Cookie settings" at the bottom of the page.'
+            : 'We use only the cookies and browser storage the service needs to work, and to remember your choices. We do not use advertising cookies or third-party analytics. If that changes, we will ask for your consent first.'}
         </p>
         <Table
           head={['Name', 'What it is for', 'How long']}
@@ -1264,6 +1333,27 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               `Remembers your time zone, display preferences and where to return after signing in${facts.signupSource ? '' : ', and the sign-up source described in section 2'}`,
               'Until you clear your browser data',
             ],
+            ...(facts.visitorAnalytics || facts.advertResults
+              ? [['ours_cookie_choice (cookie)', 'Remembers your answer about cookies', '6 months']]
+              : []),
+            ...(facts.visitorAnalytics
+              ? [
+                  [
+                    'Names starting ph_ or __ph_ (cookies and browser storage)',
+                    'Set by PostHog only if you say yes: a random ID for this browser, your current visit and, once you sign in, your account ID',
+                    'Up to 1 year. Removed from the website or app when you say no there, apart from a marker that it is off',
+                  ],
+                ]
+              : []),
+            ...(facts.advertResults
+              ? [
+                  [
+                    'ours_ad_click (cookie)',
+                    'Set only if you say yes: the reference OpenAI adds to the link when you click our advert in ChatGPT',
+                    '30 days, or until you create an account or say no',
+                  ],
+                ]
+              : []),
             ...(facts.liveChat
               ? [
                   [

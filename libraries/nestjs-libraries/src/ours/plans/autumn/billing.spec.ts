@@ -265,7 +265,7 @@ describe('AutumnCustomers', () => {
     const outbox = new AutumnOutbox(repository as never);
     const notices = { changed: vi.fn().mockResolvedValue(undefined) };
     const plans = { remindLateRefunds: vi.fn().mockResolvedValue(undefined), noteReview: vi.fn().mockResolvedValue(undefined) };
-    return { repository, notices, plans, customers: new AutumnCustomers(repository as never, outbox, notices as never, plans as never) };
+    return { repository, notices, plans, customers: new AutumnCustomers(repository as never, outbox, notices as never, plans as never, { planChanged: async () => {} } as never) };
   };
 
   // OURS (2026-12-23)
@@ -1147,7 +1147,7 @@ describe('AutumnCustomers and a closed business', () => {
   const setup = () => {
     const repository = fakeRepository();
     const notices = { changed: vi.fn().mockResolvedValue(undefined) };
-    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), notices as never, {} as never);
+    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), notices as never, {} as never, { planChanged: async () => {} } as never);
     const warn = vi.spyOn((customers as unknown as { logger: { warn: () => void } }).logger, 'warn').mockImplementation(() => undefined);
     return { repository, notices, customers, warn };
   };

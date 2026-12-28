@@ -64,9 +64,10 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
   };
   const plans = { channelsUsed: vi.fn().mockResolvedValue(1), noteReview: vi.fn().mockResolvedValue(undefined) };
   const notices = { refundAsked: vi.fn().mockResolvedValue(undefined) };
+  const adResults = { cardPageOpened: vi.fn().mockResolvedValue(undefined) };
   return {
-    subscription: new AutumnSubscription(repository as never, customers as never, plans as never, notices as never),
-    repository, customers, plans, notices,
+    subscription: new AutumnSubscription(repository as never, customers as never, plans as never, notices as never, adResults as never),
+    repository, customers, plans, notices, adResults,
   };
 }
 

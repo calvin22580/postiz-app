@@ -15,6 +15,7 @@ import { isOurPlan } from './offers';
 import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { AutumnOutbox } from './outbox';
+import { AdResultsService } from '../../ad-results/ad.results.service';
 import { REFUND_CHASE_DAYS } from './agreement';
 import { PlanService } from '../plan.service';
 
@@ -95,7 +96,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private running?: Promise<void>;
 
   constructor(
-    private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices, private plans: PlanService
+    private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices, private plans: PlanService,
+    private adResults: AdResultsService
   ) {}
 
   onApplicationBootstrap() {
@@ -320,6 +322,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     }
     const before = await this.repository.save(organizationId, plan, readAt);
     if (before) await this.notices.changed(organizationId, before, plan, readAt);
+    // OURS (2026-12-28): an advert led to it (ours/ad-results). Never throws.
+    if (before) await this.adResults.planChanged(organizationId, before, plan, readAt);
     return plan;
   }
 }

@@ -228,7 +228,8 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
     },
   } } as any);
   const attempts = new TrialSignupRepository();
-  const service = new TrialSignupService(attempts, auth, users as any, repository, mail, plans, channels);
+  const adResults = { signedUp: vi.fn(async () => {}) };
+  const service = new TrialSignupService(attempts, auth, users as any, repository, mail, plans, channels, adResults as any);
   const controller = new TrialSignupController(service);
   const upstream = new AuthController(auth, mail, { lead } as any, { track } as any);
   // As Nest builds it: the sign-up service only while sign-up is on.

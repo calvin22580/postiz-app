@@ -18,6 +18,7 @@ import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint } from '.
 import { AutumnRepository, inTrialPeriod, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { PlanService } from '../plan.service';
+import { AdResultsService } from '../../ad-results/ad.results.service';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -210,7 +211,8 @@ export class AutumnSubscription {
 
   constructor(
     private repository: AutumnRepository, private customers: AutumnCustomers,
-    private plans: PlanService, private notices: AutumnNotices
+    private plans: PlanService, private notices: AutumnNotices,
+    private adResults: AdResultsService
   ) {}
 
   // Never throws for Autumn being away: shows the saved copy instead.
@@ -296,6 +298,8 @@ export class AutumnSubscription {
           if (!reply.payment_url && reply.required_action) {
             throw refused('Your card couldn’t be charged. Update it on your billing page, then try again.');
           }
+          // OURS (2026-12-28): never throws
+          if (reply.payment_url) await this.adResults.cardPageOpened(organizationId);
           return reply.payment_url ?? undefined;
         }
         if (plan.status === 'trialing') throw refused('Your free trial is already running.');
