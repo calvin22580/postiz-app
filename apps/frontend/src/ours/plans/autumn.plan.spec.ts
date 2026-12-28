@@ -327,29 +327,47 @@ describe('Autumn plan screen', () => {
   });
 
   // OURS (2026-12-28)
-  it('reads the plan again when the answer is lost, and only says it failed when nothing changed', async () => {
+  it('reads the plan again when the answer is lost, and only says nothing when what was asked for happened', async () => {
     const lost = () => Promise.reject(new TypeError('Failed to fetch'));
     const broken = () => Promise.resolve(reply({ message: 'Billing could not be reached. Please try again shortly.' }, 503));
-    for (const [fails, words] of [[lost, 'We couldn’t update your plan. Please try again.'], [broken, 'Billing could not be reached. Please try again shortly.']] as const) {
-      for (const wentThrough of [true, false]) {
+    const tryAgain = 'We couldn’t update your plan. Please try again.';
+    for (const [fails, words] of [[lost, tryAgain], [broken, 'Billing could not be reached. Please try again shortly.']] as const) {
+      for (const [now, through] of [
+        [{ status: 'canceling', ending: true }, true], [{}, false],
+        // changed, but not cancelled: the trial has just turned paid
+        [{ status: 'active', trialEndsAt: null }, false],
+      ] as const) {
         request.mockReset();
         confirm.mockReset().mockResolvedValueOnce(true);
-        request.mockResolvedValueOnce(reply(plan())).mockImplementationOnce(fails)
-          .mockResolvedValueOnce(reply(plan(wentThrough ? { status: 'canceling', ending: true } : {})));
+        request.mockResolvedValueOnce(reply(plan())).mockImplementationOnce(fails).mockResolvedValueOnce(reply(plan(now)));
         mount();
         fireEvent.click(await screen.findByTestId('plan-cancel'));
         await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
         expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription');
-        if (wentThrough) {
+        if (through) {
           expect(await screen.findByTestId('plan-canceling')).toBeTruthy();
-          await waitFor(() => expect(screen.queryByTestId('plan-action-message')).toBeNull());
+          expect(screen.queryByTestId('plan-action-message')).toBeNull();
         } else {
           expect(text(await screen.findByTestId('plan-action-message'))).toBe(words);
-          expect(screen.getByTestId('plan-cancel')).toBeTruthy();
+          expect(screen.getByTestId('plan-current-name').dataset.status).toBe('status' in now ? now.status : 'trialing');
+          expect(screen.getByTestId('plan-cancel').hasAttribute('disabled')).toBe(false);
         }
         cleanup();
       }
     }
+    // offline for that read too: the plan stays on the page, with the message
+    request.mockReset();
+    confirm.mockReset().mockResolvedValueOnce(true);
+    request.mockResolvedValueOnce(reply(plan())).mockImplementationOnce(lost).mockImplementationOnce(lost);
+    render(createElement(SWRConfig, { value: { provider: () => new Map(), dedupingInterval: 0 } }, createElement(PlanPage)));
+    fireEvent.click(await screen.findByTestId('plan-cancel'));
+    expect(text(await screen.findByTestId('plan-action-message'))).toBe(tryAgain);
+    expect(screen.queryByTestId('plan-error')).toBeNull();
+    // back online, it turns out to have gone through
+    request.mockResolvedValue(reply(plan({ status: 'canceling', ending: true })));
+    window.dispatchEvent(new Event('online'));
+    expect(await screen.findByTestId('plan-canceling')).toBeTruthy();
+    expect(screen.queryByTestId('plan-action-message')).toBeNull();
   });
 
   it('never follows a page that isn’t Stripe’s', async () => {

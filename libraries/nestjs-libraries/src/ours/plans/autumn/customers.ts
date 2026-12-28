@@ -363,7 +363,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       if (plan.status === 'trialing') {
         await autumn.stop(organizationId, plan);
         plan = { ...plan, status: 'canceling', ending: true, nextPlanId: null, nextStartsAt: null };
-      } else {
+      } else if (!plan.ending) {
         await this.plans.noteReview(AUTUMN_PROVIDER, {
           orgId: organizationId, externalId: organizationId, kind: 'closed-account', advice: 'closed-account', reason: 'paid-after-closing',
           reference: `closed_${organizationId}_${+(plan.startedAt ?? 0)}`,

@@ -1299,6 +1299,11 @@ describe('AutumnCustomers and a closed business', () => {
     await expect(customers.sync(org)).rejects.toThrow('database');
     expect(repository.save).toHaveBeenCalledTimes(2);
     plans.noteReview.mockClear();
+    // already ending when the account was deleted, then declined: nothing for a person to end
+    request.mockResolvedValueOnce(reply(customer([standard({ trial_ends_at: null, past_due: true, canceled_at: now })])));
+    await customers.sync(org).catch(() => undefined);
+    expect(warn).toHaveBeenLastCalledWith('Autumn customers: closed business org-1 has a plan (past_due); a person should check it.');
+    expect(plans.noteReview).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalledWith('Autumn customers: closed business org-1 has a plan (active); a person should check it.');
     warn.mockClear();
     request.mockResolvedValueOnce(reply(customer([standard({ canceled_at: now })])));

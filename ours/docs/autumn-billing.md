@@ -437,11 +437,13 @@ hour. The plan then renews, and its owner can't sign in to cancel. The app adds 
 
 1. Finds the Stripe customer whose `autumn_id` is the organisation in the email, and
    checks when they paid against when the account was deleted.
-2. With Calvin's word, refunds in full what was paid after that. An invoice that is
-   still unpaid is voided instead.
-3. Ends the plan there: **Immediately**, **No refund** (step 2 has done it).
-4. Writes to the customer at the address Stripe has, to say what was refunded.
-5. Closes the `closed-account` entry, and the `refund` one that step 2 adds.
+2. Ends the plan there: **Immediately**, **No refund** (the next step does that).
+3. With Calvin's word, refunds in full what was paid after the account was deleted. An
+   invoice that is still unpaid is voided instead.
+4. Writes to the customer at the address Stripe has, to say the plan has ended and what
+   was refunded, if anything was.
+5. Closes the `closed-account` entry, and any `refund`, `refund-asked` or
+   `renewal-not-stopped` one for the same plan.
 
 The app can't close the open page itself: its live Stripe key only reads.
 
