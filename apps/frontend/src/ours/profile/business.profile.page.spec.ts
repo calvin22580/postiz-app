@@ -40,6 +40,13 @@ const features = vi.hoisted(() => ({
 vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
   usePlanFeatures: () => ({ data: features.value, error: features.error }),
 }));
+const photos = vi.hoisted(() => ({
+  value: { on: false } as { on: boolean; told?: string | null } | undefined,
+  error: undefined as Error | undefined,
+}));
+vi.mock('@gitroom/frontend/ours/photo-posts/photo.posts.hooks', () => ({
+  usePhotoPosts: () => ({ data: photos.value, error: photos.error }),
+}));
 vi.mock('@gitroom/react/toaster/toaster', () => ({
   useToaster: () => ({ show: toast }),
 }));
@@ -106,6 +113,8 @@ beforeEach(() => {
   currentUser.value = { orgId: 'org-a' };
   features.value = { weeklyPosts: true, websiteReads: true };
   features.error = undefined;
+  photos.value = { on: false };
+  photos.error = undefined;
   reloadSpy = vi.spyOn(profileNavigation, 'reload').mockImplementation(() => {});
 });
 
@@ -126,6 +135,73 @@ it.each([false, true])('offers Calendar without changing the profile (saved = %s
     expect(screen.getByTestId('profile-start')).toBeTruthy();
   }
   expect(request).toHaveBeenCalledOnce();
+});
+
+// OURS (2026-12-28): what they told us with their photos isn't asked again
+describe('what the owner said about the business with their photos', () => {
+  const told = 'Roofer in Leeds, repairs and gutters';
+
+  it('fills in the form to start by hand, and is saved as what they do', async () => {
+    photos.value = { on: true, told: ' Roofer in Leeds,\nrepairs and gutters ' };
+    features.value = { weeklyPosts: false, websiteReads: false };
+    request
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', null)))
+      .mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-2', makeProfile())));
+    renderPage();
+    const box = (await screen.findByLabelText('What you do')) as HTMLInputElement;
+    expect(box.value).toBe(told);
+    expect(screen.queryByLabelText('One thing you do or sell')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Business name'), { target: { value: 'Example Roofing' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save my details' }));
+    await screen.findByTestId('profile-summary');
+    expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({ businessName: 'Example Roofing', whatTheyDo: told, context: 'ctx' });
+  });
+
+  it('is offered where the profile has nothing, and saved only by them', async () => {
+    photos.value = { on: true, told };
+    request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', makeProfile())));
+    renderPage();
+    const field = await screen.findByTestId('profile-field-whatTheyDo');
+    expect(field.textContent).toContain(`With your photos you told us: “${told}”`);
+    expect(screen.getByTestId('profile-field-audience').textContent).not.toContain(told);
+    fireEvent.click(within(field).getByRole('button', { name: 'Add' }));
+    expect((screen.getByLabelText('What you do') as HTMLTextAreaElement).value).toBe(told);
+    expect(request).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['their own words', { claims: [{ value: 'Slate roofs', origin: 'owner' as const, sources: [] as never[] }], ownerEdited: true }],
+    ['a blank they chose', { claims: [] as never[], ownerEdited: true }],
+  ])('never takes the place of %s', async (_name, whatTheyDo) => {
+    photos.value = { on: true, told };
+    request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', makeProfile({ fields: withFields({ whatTheyDo }) }))));
+    renderPage();
+    expect((await screen.findByTestId('profile-field-whatTheyDo')).textContent).not.toContain(told);
+  });
+
+  it('can arrive after the form, but never over what they typed', async () => {
+    photos.value = undefined;
+    features.value = { weeklyPosts: false, websiteReads: false };
+    request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', null)));
+    const { rerender } = renderPage();
+    await screen.findByLabelText('One thing you do or sell');
+    photos.value = { on: true, told };
+    rerender(page());
+    const box = (await screen.findByLabelText('What you do')) as HTMLInputElement;
+    expect(box.value).toBe(told);
+    fireEvent.change(box, { target: { value: '' } });
+    photos.value = { on: true, told: 'Something newer' };
+    rerender(page());
+    expect((screen.getByLabelText('What you do') as HTMLInputElement).value).toBe('');
+  });
+
+  it('opens the page as before when the photo posts can’t be read', async () => {
+    photos.value = undefined;
+    photos.error = new Error('load failed');
+    request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx', makeProfile())));
+    renderPage();
+    expect((await screen.findByTestId('profile-field-whatTheyDo')).textContent).toContain('Not added yet.');
+  });
 });
 
 // OURS (2026-12-23): Standard covers scheduling the owner's own posts

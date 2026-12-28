@@ -1328,10 +1328,10 @@ describe('from photos to scheduled posts', () => {
   it('asks a business it knows nothing about what it does, once', async () => {
     const t = await world();
     t.w.profile = null;
-    expect(await t.service.overview('org-a')).toMatchObject({ on: true, about: { question: expect.any(String) } });
+    expect(await t.service.overview('org-a')).toMatchObject({ on: true, about: { question: expect.any(String) }, told: null });
     await expect(t.service.start('org-a', 'user-a', t.body())).rejects.toEqual(status(400));
     await t.make({ about: 'We fit bathrooms in Hove' });
-    expect(await t.service.overview('org-a')).toMatchObject({ about: null });
+    expect(await t.service.overview('org-a')).toMatchObject({ about: null, told: 'We fit bathrooms in Hove' });
     await t.make({ media: [{ id: 'm3' }] });
     expect(ai.write.mock.calls[1][0].facts).toContainEqual({ id: 'about', field: 'whatTheyDo', value: 'We fit bathrooms in Hove' });
   });

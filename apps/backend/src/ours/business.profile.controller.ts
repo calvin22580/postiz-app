@@ -53,8 +53,9 @@ export class BusinessProfileController {
     return this._businessProfileService.startFromOwner(
       org.id,
       body.businessName,
-      body.service,
-      body.context
+      body.whatTheyDo ?? body.service!,
+      body.context,
+      body.whatTheyDo === undefined ? 'services' : 'whatTheyDo'
     );
   }
 

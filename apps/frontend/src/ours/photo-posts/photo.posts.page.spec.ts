@@ -32,7 +32,7 @@ import { takePhotos } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks
 const FACEBOOK = { id: 'fb', name: 'Harbour Plumbing', identifier: 'facebook', picture: null as string | null, why: null as string | null, chosen: true, missing: false };
 const TIKTOK = { ...FACEBOOK, id: 'tt', identifier: 'tiktok', why: 'Post to this one from the calendar', chosen: false };
 const overview = (over: Partial<PhotoPostsReady> = {}): PhotoPostsReady => ({
-  on: true, organizationId: 'org-1', demo: false, most: 20, noteMax: 500, about: null,
+  on: true, organizationId: 'org-1', demo: false, most: 20, noteMax: 500, about: null, told: null,
   channels: [FACEBOOK, TIKTOK], everyDays: 1, askPeople: true, askAll: false, batches: [], ...over,
 });
 const post = (key: string, over: Partial<PhotoBatchPost> = {}): PhotoBatchPost => ({
