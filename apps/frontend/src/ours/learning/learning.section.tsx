@@ -87,7 +87,7 @@ const outline =
 
 // The address of one page, rather than of a website or of its part for one
 // country (/en-gb/). The reader goes by the same (crawler/site.pages.ts).
-const NOT_THE_PAGE = /^(utm_\w+|\w*clk?id|\w*braid|srsltid|_\w+|(mc|mtm|pk|gad|hsa|fb|li|y|trk|ref)_\w+|mkt_tok|dm_i|rwg_token|igshid|igsh|mibextid|sfnsn|epik|si|trk|ref|referrer|source|campaign|hl|lang|language|locale|country|currency)$/;
+const NOT_THE_PAGE = /^(utm_\w+|\w*clk?id|\w*braid|srsltid|_\w+|(mc|mtm|pk|gad|hsa|fb|li|y|trk|ref)_\w+|mkt_tok|dm_i|rwg_token|igshid|igsh|mibextid|sfnsn|epik|gclsrc|s_kwcid|ef_id|si|trk|ref|referrer|source|campaign|hl|lang|language|locale|country|currency)$/;
 const isOnePage = (url: string) => {
   const [address, ...after] = url.trim().toLowerCase().replace(/^https?:\/\//, '').split('#');
   const [place, ...query] = address.split('?');
@@ -247,7 +247,7 @@ const Reading: FC<{ reading: BusinessReading }> = ({ reading }) => {
 // ---- the facts ----
 
 // Offers and events end, and then posts stop using them.
-const LastDay: FC<{ value: string; onChange: (day: string) => void }> = ({ value, onChange }) => (
+const LastDay: FC<{ category: FactCategory; value: string; onChange: (day: string) => void }> = ({ category, value, onChange }) => (
   <label className="flex flex-wrap items-center gap-x-[10px] gap-y-[6px] text-[14px]">
     Last day it’s true
     <input
@@ -257,13 +257,16 @@ const LastDay: FC<{ value: string; onChange: (day: string) => void }> = ({ value
       onChange={(e) => onChange(e.target.value)}
       className="h-[42px] rounded-[8px] border border-newBorder bg-newBgColor px-[12px] text-[15px] outline-none focus:border-btnPrimary"
     />
-    <span className="text-[13px] text-textItemBlur">Leave it empty if it doesn’t end</span>
+    <span className="text-[13px] text-textItemBlur">
+      {category === 'closed' ? 'Leave it empty if your words give it, or if it’s every week' : 'Leave it empty if it doesn’t end'}
+    </span>
   </label>
 );
 
 const Source: FC<{ fact: LearnedFact; pages: ReadPage[] }> = ({ fact, pages }) => {
   const [open, setOpen] = useState(false);
   const details = [
+    fact.trueFrom && fact.trueFrom > newDayjs().format('YYYY-MM-DD') && `Starts on ${formatDate(fact.trueFrom)}`,
     fact.over && fact.trueUntil
       ? `Ended on ${formatDate(fact.trueUntil)}, so we no longer use it`
       : fact.trueUntil && `${fact.untilGiven ? 'Until' : 'We’ll stop using it after'} ${formatDate(fact.trueUntil)}`,
@@ -349,7 +352,7 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
             return problem;
           }}
         >
-          {(fact.needsOwnYes || fact.trueUntil) && <LastDay value={until ?? fact.trueUntil ?? ''} onChange={setUntil} />}
+          {(fact.needsOwnYes || fact.trueUntil) && <LastDay category={fact.category} value={until ?? fact.trueUntil ?? ''} onChange={setUntil} />}
           {fact.leavesOutVat && (
             <label className="flex items-start gap-[10px] text-[14px] leading-[1.5] cursor-pointer">
               <input
@@ -626,7 +629,7 @@ const AddFact: FC<{ title: string; maxLength: number }> = ({ title, maxLength })
             </option>
           ))}
         </select>
-        {ends && <LastDay value={until} onChange={setUntil} />}
+        {ends && <LastDay category={category} value={until} onChange={setUntil} />}
       </WordsEditor>
     </Card>
   );

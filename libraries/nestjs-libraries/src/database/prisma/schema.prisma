@@ -3159,6 +3159,8 @@ model OursBusinessFact {
   trueUntil      String?
   // false when that last day is our own estimate, which a post may not name
   untilGiven     Boolean   @default(true)
+  // being shut: the first day of that (YYYY-MM-DD), when it was still to come
+  trueFrom       String?
   // what another page says instead, when the two can't both be right. With an
   // id, it is what the owner said yes to before.
   otherValue     String?
@@ -3169,6 +3171,8 @@ model OursBusinessFact {
   status         String    @default("suggested")
   decidedAt      DateTime?
   replacedById   String?
+  // turned down or replaced after they had said yes to it
+  wasInUse       Boolean   @default(false)
   // lines the owner typed in their profile after this answer (as matchKey),
   // which it no longer counts against
   typedSince     String[]  @default([])
