@@ -266,6 +266,20 @@ describe('a whole list', () => {
     expect(checks('Monday 4 January\nMorning: Soup is on.\nEvening: Pie is on.\n\nTuesday 5 January\nMeet our Sam.')).toContain('Check the day and time');
     expect(checks('Wk\tPost\n1\tNew van\n2\tMeet Sam')).toBe('We worked out some of the days. Check the day and time of each post.');
   });
+  it('is checked when a day it can’t read stands between posts with dates', () => {
+    const between = (line: string, gap: string) =>
+      ['4 January 2027\nOur boiler checks start today.', `${line}\nTwo engineers wanted. Tell your mates.`, '8 January 2027\nNew vans have arrived.'].join(gap);
+    for (const gap of ['\n\n', '\n'])
+      for (const line of ['Week of 11 January', 'w/c 11 Jan', '6 & 8 January 2027', '7 Jan / 9 Jan', 'Then 7 January', 'LATER: 7 Jan', '7 January?', '07 / 01 / 2027', 'Sixth of January', 'No date yet', 'Not sure when', 'mid January', 'payday', 'Whenever', 'After the school run'])
+        expect([line, checks(between(line, gap))]).not.toEqual([line, '']);
+    // a date in the post's own first line is what the post is about
+    expect(checks('Mon 4 Jan\nOur open day is on 14 January.\n\nWed 6 Jan\nNew vans have arrived.')).toBe('');
+  });
+  it('is checked when a time in other words, or a label, starts its posts', () => {
+    for (const start of ['0900', 'half 6', 'Teatime', 'First thing', 'In two weeks'])
+      expect(checks(`${start}: Our soup is on.\n\nWe fit bathrooms all over Hove.`)).toContain(`“${start}`);
+    expect(checks('Post one: Our soup is on.\n\nWinter offer: We fit bathrooms all over Hove.')).toContain('“Post one:” and “Winter offer:” may not be for posting.');
+  });
   it('is checked when lines of it may not be for posting, or a column is left', () => {
     for (const line of ['Would you like a few more?', 'I left out a discount.', 'Speak soon,', 'Karen', '???', '| 1 | Pie |', 'Option 2: Short and Punchy', 'Posts for the café:'])
       expect(checks(`Our soup is on today, come and try it.\n\nMeet our Sam, who joined us.\n${line}\n\nWe fit bathrooms all over Hove.`)).toContain(`“${line}” may not be for posting.`);

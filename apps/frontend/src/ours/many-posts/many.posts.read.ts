@@ -1069,6 +1069,10 @@ const DAY_SIGNS = [
   /\b(?:tomorrow|tonight|weekends?|fortnight(?:ly)?|weekly|daily|(?:next|last|first|second|third|\d+(?:st|nd|rd|th)|every|each|one|a|per|other) week|week (?:\d+|of|commencing|beginning|starting|ending|after|one|two|three|four)|weekly|w\/c|wk ?\d+|day \d+)\b/gi,
   new RegExp(`\\b(?:${OCCASION}|new year|christmas|xmas|black friday|ramadan|eid|diwali|hanukkah|lent|advent)\\b`, 'gi'),
   /\b[A-Z][\w’']+ Day\b/g,
+  // "07 / 01 / 2027", "0900: Soup", "half 6: Soup", "in two weeks"
+  /\b\d{1,2} ?[/.-] ?\d{1,2} ?[/.-] ?\d{2,4}\b/g,
+  /(?:^|\n)\W{0,4}(?:(?:[01]\d|2[0-3])[0-5]\d(?: ?h(?:ou)?rs)?|(?:half|quarter) (?:past |to )?\w{1,6}|tea ?time|breakfast|brunch|dinner(?: ?time)?|(?:first|last) thing|later|then|next|after that)(?=\s*(?:[:|–—-]|\n|$))/gi,
+  /\b(?:start|beginning|middle|end) of (?:the |this |next )?(?:week|month|year)\b|\bin (?:an?|one|two|three|four|a few|\d{1,2}) (?:days?|weeks?|months?)\b|\b(?:no|which|what|any) (?:date|day|time)\b|\b(?:not sure|don(?:’|')?t know|unsure) (?:when|what day|which day)\b/gi,
   // "4.1 New soup"
   /(?:^|\n)\s*\d{1,2}\.\d{1,2}(?=\s+\p{L})/gu,
 ];
@@ -1092,11 +1096,14 @@ const TALK_SIGNS = [
   /^\W*(?:hi|hiya|hey|hello|dear|morning|good morning|afternoon|thanks|many thanks|cheers|best|tip|here (?:is|are)|here(?:’|')s|sure|of course|certainly|absolutely|great)\b[^.!?]{0,40}[,:.!]*$/i,
   /^\s*(?:\d\uFE0F?\u20E3|[-*•·▪◦–—]|\d{1,3}[.)]|#{1,6}|>)\s|\||\*\*|^\s*[[(].*[\])]\s*$|:\s*$/,
 ];
-const isOdd = (line: string) => {
+const isOdd = (line: string, at: number) => {
   const words = line.match(/[\p{L}\d]+(?:[’'.@/-][\p{L}\d]+)*/gu) || [];
   if (/^\s*[#@]/.test(line) && !/\s#+\s|^#+\s/.test(line)) return false;
-  return !words.length ? !/\p{Extended_Pictographic}/u.test(line) : (words.length < 3 && !/[.!?)…]\W*$/.test(line)) || TALK_SIGNS.some((sign) => sign.test(line));
+  return !words.length ? !/\p{Extended_Pictographic}/u.test(line) : (words.length < (at ? 5 : 3) && !/[.!?)…]\W*$/.test(line)) || TALK_SIGNS.some((sign) => sign.test(line));
 };
+
+// "half 6: Soup" and "Teatime: Pie": what is before the colon isn't the words
+const LABEL = /^[^\p{L}\d]{0,4}[\p{L}\d][^\s:]{0,20}(?: [^\s:]{1,20}){0,2}:(?=\s*[^\s/])/u;
 
 // in the cell for the words: "tbc", "Rest day", "???"
 const NO_POST = /^[^\p{L}\n]+$|^\W*(?:\p{L}+|(?:rest|no|day|not|nothing|leave|to be|bank|ask) .{0,20})\W*$/iu;
@@ -1105,16 +1112,18 @@ const quoted = (said: string[]) => {
   const shown = some.slice(0, 3).map((s) => `“${s}”`);
   return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
 };
-// A post on a date of its own says when by itself, unless lines of it do too
+// A post on a date of its own says when by itself, unless a line further on
+// does too: that may be the next post's
 const hasOwnDay = (post: ReadPost) =>
-  (!!post.date && !post.isWorkedOut && post.text.split('\n').filter((l) => DAY_SIGNS.some((sign) => l.search(sign) === 0)).length < 2) || !!post.unread || post.ask === 'when';
+  (!!post.date && !post.isWorkedOut && !daySigns(post.text.split('\n').slice(1).join('\n')).length) || !!post.unread || post.ask === 'when';
 
 const checked = (list: ReadList, whole: string, { beside = '', timed = '', isTheirs = false, isSheet = false } = {}): ReadList => {
   const days = daySigns(list.posts.every(hasOwnDay) ? beside : whole);
+  const labels = isSheet ? [] : list.posts.flatMap((p) => LABEL.exec(p.text)?.[0] || []);
   const asked = (p: ReadPost) => p.ask === 'post' || p.ask === 'ending';
   const odd = list.posts.filter((p) => !asked(p)).flatMap((p) =>
-    isSheet ? (PRIVATE.test(p.text) || NO_POST.test(p.text) ? [p.text] : []) : p.text.split('\n').filter((l) => l.trim() && isOdd(l))
-  );
+    isSheet ? (PRIVATE.test(p.text) || NO_POST.test(p.text) ? [p.text] : []) : p.text.split('\n').filter((l, i) => l.trim() && isOdd(l, i))
+  ).concat(labels.length > 1 ? labels : []);
   const checks = [
     days.length && `Your list mentions ${quoted(days)}. Check the day and time of each post.`,
     !days.length && list.posts.some((p) => p.isWorkedOut) && 'We worked out some of the days. Check the day and time of each post.',
