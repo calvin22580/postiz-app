@@ -16,9 +16,9 @@ const EXTRA_TIMEOUT = 2000;
 export const refundPromise = (payment: Date, offer: Offer, currency: string) =>
   `If your first payment is taken on ${planDate(payment)}, you can cancel for any reason until the end of ${planDate(refundEnds(payment))} and we’ll refund your ${priceOf(offer.minor, currency)} in full.`;
 
-// Nothing below three: that tells nobody anything they'd want to know.
+// Nothing for fewer than two out, or three in all: nobody would want to know.
 export const soFarLine = (sent: number, scheduled: number) =>
-  sent < 3 ? null : `So far, ${sent} of your posts have gone out${scheduled ? ` and ${scheduled} more ${scheduled === 1 ? 'is' : 'are'} scheduled` : ''}.`;
+  sent < 2 || sent + scheduled < 3 ? null : `So far, ${sent} of your posts have gone out${scheduled ? ` and ${scheduled} more ${scheduled === 1 ? 'is' : 'are'} scheduled` : ''}.`;
 
 // Nothing for a business with a repeating post: those are in neither count, so
 // the numbers would be too low without a word about it (ours/docs/running-low.md).
