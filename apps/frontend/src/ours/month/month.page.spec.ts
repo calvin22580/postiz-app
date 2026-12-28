@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   month: vi.fn(),
   channels: vi.fn(),
   adding: (_adding: boolean): void => undefined,
+  photos: vi.fn((): { data?: unknown; mutate: () => Promise<void> } => ({ data: { on: false }, mutate: async () => undefined })),
+  addPhoto: null as null | { onBusy: (busy: string | null) => void; onDone: (next: unknown, count: number) => void },
   features: vi.fn(() => ({ data: { websiteReads: true } })),
   film: vi.fn((_id: string, _version: string | null): { data?: string | null; error?: Error; mutate?: () => void } => ({})),
 }));
@@ -54,8 +56,16 @@ vi.mock('@gitroom/frontend/ours/photos/photos.panel', async () => {
       mocks.adding = onAdding;
       return createElement('p', { 'data-testid': 'photos-panel', 'data-month': forMonth });
     },
+    AddPhoto: (props: NonNullable<typeof mocks.addPhoto>): null => {
+      mocks.addPhoto = props;
+      return null;
+    },
   };
 });
+vi.mock('@gitroom/frontend/ours/photos/photos.hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@gitroom/frontend/ours/photos/photos.hooks')>()),
+  usePhotos: () => mocks.photos(),
+}));
 vi.mock('next/link', async () => {
   const { createElement: h } = await import('react');
   return {
@@ -281,6 +291,77 @@ describe('Before there is a month', () => {
     show(makeMonth(), later, { error: new BusinessSwitchedError() });
     expect(screen.getByTestId('month-switched').textContent).toContain('You switched to another business');
     expect(screen.queryByTestId('month-bar')).toBeNull();
+  });
+});
+
+describe('One of the owner’s own photos on a post', () => {
+  const photo = (id: string) => ({ id, createdAt: '2026-12-20T09:00:00.000Z', originalPath: `/uploads/${id}.jpg`, useEdited: false, edit: null as null, version: 1, leftOut: id === 'p1' ? 'it’s too dark.' : null });
+  const on = (...ids: string[]) => ({ on: true, organizationId: ORG, photos: ids.map(photo) });
+  const use = (data: unknown) => mocks.photos.mockReturnValue({ data, mutate: async () => undefined });
+  const button = (id: string) => within(idea(id)).queryByTestId('month-idea-photo');
+  const withPhoto = (p: MonthPost): MonthPost => ({ ...p, graphic: { ...p.graphic, choice: 'photo', photo: { id: 'p1', edited: false, demo: false, version: 1 } } });
+  afterEach(() => { use({ on: false }); });
+
+  it('isn’t offered while photos are off, or once a post has its yes', () => {
+    show(makeMonth(), later);
+    expect(button('i01')).toBeNull();
+    cleanup();
+    use(on('p1'));
+    const said = makeIdea('i01', '2027-01-05');
+    show(makeMonth({ ideas: [{ ...said, posts: [{ ...said.posts[0], status: 'APPROVED' }, { ...said.posts[1], approvedAhead: '2026-12-23T11:00:00.000Z' }] }, makeIdea('i02', '2027-01-14')] }), later);
+    expect(button('i01')).toBeNull();
+    expect(button('i02')!.textContent).toBe('Use your own photo');
+  });
+
+  it('goes on every channel, and off again', async () => {
+    use(on('p2', 'p1'));
+    const film = makeIdea('i01', '2027-01-05', { format: 'video' });
+    const { reread, loadLatest } = show(makeMonth({ ideas: [film] }), later);
+    fireEvent.click(button('i01')!);
+    const picker = within(screen.getByTestId('month-photo-picker'));
+    expect(picker.queryByTestId('month-photo-clear')).toBeNull();
+    await act(async () => { fireEvent.click(picker.getAllByTestId('month-photo-option')[1]); });
+    const sent = { method: 'PUT', body: JSON.stringify({ photoId: 'p1' }) };
+    expect(mocks.serverFetch.mock.calls).toEqual([['/ours/captions/i01-li/photo', sent], ['/ours/captions/i01-ig/photo', sent]]);
+    expect(loadLatest).toHaveBeenCalled();
+
+    reread(makeMonth({ ideas: [{ ...film, posts: film.posts.map(withPhoto) }] }));
+    // a photo has nothing to play
+    expect(within(idea('i01')).queryByRole('button', { name: /^Play the video/ })).toBeNull();
+    expect(screen.getByTestId('month-photo-left-out').textContent).toContain('because it’s too dark. It’s up to you.');
+    mocks.serverFetch.mockClear();
+    await act(async () => { fireEvent.click(screen.getByTestId('month-photo-clear')); });
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+    expect(mocks.serverFetch).toHaveBeenLastCalledWith('/ours/captions/i01-ig/photo', { method: 'PUT', body: JSON.stringify({ photoId: null }) });
+  });
+
+  it('puts the one photo added here on the post, and approves nothing meanwhile', async () => {
+    use(on());
+    show(makeMonth({ ideas: [makeIdea('i01', '2027-01-05', { format: 'text' })] }), later);
+    expect(button('i01')!.textContent).toBe('Add a photo');
+    fireEvent.click(button('i01')!);
+    act(() => mocks.addPhoto!.onBusy('Adding…'));
+    expect((screen.getByRole('button', { name: 'Saving…' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((button('i01') as HTMLButtonElement).disabled).toBe(true);
+    act(() => mocks.addPhoto!.onBusy(null));
+    await act(async () => { mocks.addPhoto!.onDone(on('p9', 'p1'), 1); });
+    expect(mocks.serverFetch).toHaveBeenCalledTimes(2);
+    expect(mocks.serverFetch).toHaveBeenLastCalledWith('/ours/captions/i01-ig/photo', { method: 'PUT', body: JSON.stringify({ photoId: 'p9' }) });
+    // several at once: which one is for the owner to say
+    mocks.serverFetch.mockClear();
+    await act(async () => { mocks.addPhoto!.onDone(on('p11', 'p10', 'p9'), 2); });
+    expect(mocks.serverFetch).not.toHaveBeenCalled();
+  });
+
+  it('shows what was attached once it is approved, whatever became of the photo', () => {
+    const film = makeIdea('i01', '2027-01-05', { format: 'video' });
+    const sent = (path: string) => ({ ...film, posts: film.posts.map((p) => ({ ...p, status: 'APPROVED' as const, graphic: { ...p.graphic, path } })) });
+    show(makeMonth({ ideas: [sent('/uploads/photo.jpg')] }), later);
+    expect(idea('i01').querySelector('img[src="/uploads/photo.jpg"]')).toBeTruthy();
+    expect(within(idea('i01')).queryByRole('button', { name: /^Play the video/ })).toBeNull();
+    cleanup();
+    show(makeMonth({ ideas: [sent('/uploads/film.mp4')] }), later);
+    expect(within(idea('i01')).getByRole('button', { name: /^Play the video/ })).toBeTruthy();
   });
 });
 

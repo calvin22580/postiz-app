@@ -20,6 +20,8 @@ import {
   SecondaryButton,
 } from '@gitroom/frontend/ours/captions/caption.card';
 import { type MonthIdea, type MonthPost, useMonthVideo } from '@gitroom/frontend/ours/month/month.hooks';
+import { MonthPhotoPicker, photoButton } from '@gitroom/frontend/ours/month/month.photo';
+import { usePhotos } from '@gitroom/frontend/ours/photos/photos.hooks';
 
 export const ideaAnchor = (idea: Pick<MonthIdea, 'id'>) => `month-${idea.id}`;
 export const waitingPosts = (idea: MonthIdea) => idea.posts.filter((p) => p.status === 'PENDING_APPROVAL');
@@ -44,6 +46,13 @@ const pictureVersion = (post: MonthPost, brandVersion: string | null) =>
 
 const shapeOf = (post: MonthPost) => `${post.graphic.size?.width || 4} / ${post.graphic.size?.height || 5}`;
 
+// What it shows now: the owner may have put a photo of theirs on it. Once
+// approved it's what was attached, whatever became of the photo since.
+export const formatOf = (idea: Pick<MonthIdea, 'format'>, post: MonthPost) => {
+  if (post.status === 'APPROVED' && post.graphic.path) return /\.mp4$/i.test(post.graphic.path) ? 'video' : 'picture';
+  return post.graphic.photo ? 'picture' : idea.format;
+};
+
 const PlayIcon = () => (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
     <path d="M4 2.5v11l9-5.5-9-5.5Z" />
@@ -59,15 +68,16 @@ const WordsIcon = () => (
 // A small still for the month at a glance.
 export const MonthThumb: FC<{ idea: MonthIdea; brandVersion: string | null }> = ({ idea, brandVersion }) => {
   const post = leadOf(idea);
-  const { data, error } = useCaptionGraphic(post.id, idea.format === 'text' ? null : pictureVersion(post, brandVersion));
+  const format = formatOf(idea, post);
+  const { data, error } = useCaptionGraphic(post.id, format === 'text' ? null : pictureVersion(post, brandVersion));
   return (
     <span
       className="relative flex w-full items-center justify-center overflow-hidden rounded-[8px] border border-newBorder bg-newBgColor"
-      style={{ aspectRatio: idea.format === 'picture' ? shapeOf(post) : '4 / 5' }}
+      style={{ aspectRatio: format === 'picture' ? shapeOf(post) : '4 / 5' }}
     >
       {data ? (
-        <img src={data} alt="" className={clsx('h-full w-full', idea.format === 'video' ? 'object-cover object-top' : 'object-contain')} />
-      ) : idea.format === 'text' || error ? (
+        <img src={data} alt="" className={clsx('h-full w-full', post.graphic.photo ? 'object-cover' : format === 'video' ? 'object-cover object-top' : 'object-contain')} />
+      ) : format === 'text' || error ? (
         <>
           <span className="line-clamp-5 p-[8px] text-center text-[12px] leading-[1.35] mobile:hidden">{idea.title}</span>
           {/* no room for words on a phone */}
@@ -76,7 +86,7 @@ export const MonthThumb: FC<{ idea: MonthIdea; brandVersion: string | null }> = 
       ) : (
         <span className="h-full w-full animate-pulse bg-newBgLineColor" />
       )}
-      {idea.format === 'video' && (
+      {format === 'video' && (
         <span className="absolute bottom-[6px] end-[6px] flex h-[24px] w-[24px] mobile:h-[16px] mobile:w-[16px] items-center justify-center rounded-full bg-black/70 p-[5px] mobile:p-[3px] text-white">
           <PlayIcon />
         </span>
@@ -92,17 +102,20 @@ const MonthMedia: FC<{ idea: MonthIdea; post: MonthPost; brandVersion: string | 
 }) => {
   const [playing, setPlaying] = useState(false);
   const [big, setBig] = useState(!small);
-  const video = idea.format === 'video' && !post.graphic.photo;
+  const format = formatOf(idea, post);
+  const video = format === 'video';
   const version = pictureVersion(post, brandVersion);
   // once approved, what was attached to the post
   const attached = post.status === 'APPROVED' ? post.graphic.path : null;
-  const { data: still, error } = useCaptionGraphic(post.id, (attached && !video) || idea.format === 'text' ? null : version);
+  const { data: still, error } = useCaptionGraphic(post.id, (attached && !video) || format === 'text' ? null : version);
   const { data: film, error: filmError, isValidating, mutate: tryAgain } = useMonthVideo(post.id, playing && !attached ? version : null);
-  if (idea.format === 'text') return null;
+  if (format === 'text') return null;
   const src = attached || film;
   const failed = !!filmError && !isValidating;
   const making = playing && !src && !failed;
   const picture = video ? 'video' : 'picture';
+  // a photo of the owner's keeps its own shape, as it will in the post
+  const ownShape = !!post.graphic.photo && !!(still || attached);
   const name = `${picture} for “${idea.title}”`;
   return (
     <div
@@ -117,12 +130,12 @@ const MonthMedia: FC<{ idea: MonthIdea; post: MonthPost; brandVersion: string | 
           'relative flex items-center justify-center overflow-hidden rounded-[10px] border border-newBorder bg-newBgColorInner',
           big && 'mobile:mx-auto mobile:w-full mobile:max-w-[280px]'
         )}
-        style={{ aspectRatio: video ? '9 / 16' : shapeOf(post) }}
+        style={{ aspectRatio: video ? '9 / 16' : ownShape ? undefined : shapeOf(post) }}
       >
         {video && src && big ? (
           <video src={src} controls muted playsInline autoPlay={!attached} preload="metadata" className="h-full w-full object-contain" />
         ) : still || (attached && !video) ? (
-          <img src={still || attached || ''} alt={video ? '' : `Picture for “${idea.title}”`} className="h-full w-full object-contain" />
+          <img src={still || attached || ''} alt={video ? '' : `Picture for “${idea.title}”`} className={ownShape ? 'w-full' : 'h-full w-full object-contain'} />
         ) : error ? (
           <span className="px-[12px] text-center text-[12px] text-textItemBlur">We couldn’t draw this one.</span>
         ) : (
@@ -223,6 +236,11 @@ export const IdeaCard: FC<{
   // said yes to, for once the paid plan has started
   const ahead = idea.posts.filter((p) => p.approvedAhead);
   const takeBack = useForAllPosts(ahead, review, onChanged);
+  // the posts a photo of the owner's can still go on
+  const { data: photos } = usePhotos();
+  const canHavePhoto = canTurnDown.filter((p) => !p.approvedAhead);
+  const changePhoto = useForAllPosts(canHavePhoto, review, onChanged);
+  const [picking, setPicking] = useState(false);
   const cards = idea.posts.map((post) => ({ post, props: review.cardProps(post) }));
   const frozen = cards.some(({ props }) => props.approvingAll || props.locked);
   const inUse = idea.posts.some((p) => review.activity[p.id]);
@@ -333,6 +351,15 @@ export const IdeaCard: FC<{
         >
           {open ? 'Close' : waiting.length ? (going > 1 ? `See or edit ${going === 2 ? 'both' : `all ${going}`}` : 'Edit') : 'See the details'}
         </button>
+        {photos?.on && canHavePhoto.length > 0 && (
+          <SecondaryButton
+            testId="month-idea-photo"
+            disabled={frozen || inUse}
+            onClick={() => setPicking(!picking)}
+          >
+            {picking ? 'Close your photos' : photoButton(idea, canHavePhoto.some((p) => p.graphic.photo))}
+          </SecondaryButton>
+        )}
         {canTurnDown.length > 0 && (
           <SecondaryButton
             testId="month-idea-no"
@@ -343,6 +370,18 @@ export const IdeaCard: FC<{
           </SecondaryButton>
         )}
       </div>
+      {picking && canHavePhoto.length > 0 && (
+        <MonthPhotoPicker
+          idea={idea}
+          posts={canHavePhoto}
+          disabled={frozen || inUse}
+          saving={changePhoto.busy}
+          onChoose={(photoId) => changePhoto.run('photo', { method: 'PUT', body: JSON.stringify({ photoId }) })}
+          onAdding={(adding) => {
+            for (const post of canHavePhoto) review.reportActivity(post.id, adding ? { saving: true, typed: false } : null);
+          }}
+        />
+      )}
       {ahead.length > 0 && (
         <p className="text-[14px] leading-[1.5] text-textItemBlur" data-testid="month-idea-ahead">
           It goes on your calendar once your paid plan has started.{' '}
@@ -351,7 +390,9 @@ export const IdeaCard: FC<{
           </button>
         </p>
       )}
-      {(turnDown.error || takeBack.error) && <div role="alert" className="text-[14px]">{turnDown.error || takeBack.error}</div>}
+      {(turnDown.error || takeBack.error || changePhoto.error) && (
+        <div role="alert" className="text-[14px]">{turnDown.error || takeBack.error || changePhoto.error}</div>
+      )}
       {open && cards.map(({ post, props }) => (
         <CaptionCard
           key={post.id}

@@ -77,7 +77,7 @@ const Tile: FC<{ photo: Photo; selected: boolean; leftOut: boolean; onSelect: ()
 // open: closed, it stays where it is, so photos on their way still arrive and
 // what went wrong is still said.
 // finished: every photo chosen was added, so there is nothing more to say
-const AddPhoto: FC<{
+export const AddPhoto: FC<{
   data: Ready;
   open: boolean;
   onBusy: (busy: string | null) => void;
