@@ -227,7 +227,8 @@ test('the first post goes out through the scheduler and the page says so by itse
   await page.keyboard.type('Our first post.');
   const schedule = page.getByRole('button', { name: 'Schedule', exact: true });
   await expect(schedule).toBeEnabled();
-  await schedule.hover();
+  // the arrow on Schedule opens it
+  await schedule.locator('.arrow-change').click();
   await page.getByRole('button', { name: /^post now$/i }).click();
   await isDone(page, 3);
   // the worker takes it from here

@@ -59,6 +59,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// what the cancel question says last, whether or not the last payment went through
+const QUEUED = /\. We’ll still try to publish posts you’ve already scheduled unless you cancel them\.$/;
+
 describe('Autumn plan screen', () => {
   const none = { status: 'none', trialEndsAt: null, periodEnd: null } as const;
 
@@ -218,6 +221,7 @@ describe('Autumn plan screen', () => {
     const ending = text(await screen.findByTestId('plan-canceling'));
     expect(ending).toContain('Standard ends on 03/01/2027 and you won’t be charged. If you keep your plan, £29 a month is charged automatically from 03/01/2027 until you cancel.');
     expect(confirm.mock.calls[0].join(' ')).toContain('you won’t be charged.');
+    expect(confirm.mock.calls[0][0]).toMatch(QUEUED);
     expect(screen.getByTestId('plan-resume')).toBeTruthy();
   });
 
@@ -301,6 +305,7 @@ describe('Autumn plan screen', () => {
     const says = 'Standard ends on 19/01/2027 and won’t renew. Your last payment didn’t go through. It’s for the current month, so we may still try to take it.';
     expect(text(screen.getByTestId('plan-past-due'))).toContain(`${says} If you keep your plan, £29 a month is charged automatically from 19/01/2027 until you cancel.`);
     expect(confirm.mock.calls[0].join(' ')).toContain(says);
+    expect(confirm.mock.calls[0][0]).toMatch(QUEUED);
     expect(screen.queryByTestId('plan-cancel')).toBeNull();
   });
 
