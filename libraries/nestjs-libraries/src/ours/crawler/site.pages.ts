@@ -139,7 +139,7 @@ const FRONT_PAGE = /(?:^|\/+)(?:(?:index|home|homepage|default)(?:\.\w+)?)?$/;
 const isFrontPage = (path: string) => !partsOf(path).join('/').replace(FRONT_PAGE, '');
 
 // What an address can carry along that has nothing to do with which page it is
-const NOT_THE_PAGE = /^(utm_\w+|\w*clk?id|\w*braid|srsltid|_\w+|(mc|mtm|pk|gad|hsa|fb|li|y|trk|ref)_\w+|mkt_tok|dm_i|rwg_token|igshid|igsh|mibextid|sfnsn|epik|si|trk|ref|referrer|source|campaign|hl|lang|language|locale|country|currency)$/i;
+const NOT_THE_PAGE = /^(utm_\w+|\w*clk?id|\w*braid|srsltid|_\w+|(mc|mtm|pk|gad|hsa|fb|li|y|trk|ref)_\w+|mkt_tok|gclsrc|s_kwcid|ef_id|dm_i|rwg_token|igshid|igsh|mibextid|sfnsn|epik|si|trk|ref|referrer|source|campaign|hl|lang|language|locale|country|currency)$/i;
 
 // Some sites name the page after a "?" or a "#": /?shop=joes-cafe, /#/joes-cafe
 const namedAfterPath = (u: URL) => [...u.searchParams.keys()].some((k) => !NOT_THE_PAGE.test(k)) || /^#!?\/+[^/]/.test(u.hash);
@@ -278,7 +278,7 @@ export class SiteAddresses {
   // from: a sitemap of posts lists posts, and what only the blog's front page
   // links to is probably one
   add(link: string, from: { changedOn?: string; posts?: 'listed' | 'linked'; onHome?: boolean; inHand?: boolean } = {}) {
-    const u = pageAddress(link, this._home);
+    const u = link.length > MAX_ADDRESS_CHARS ? null : pageAddress(link, this._home);
     const path = u?.pathname.toLowerCase() || '';
     const parts = partsOf(path);
     if (!u || parts.some((p) => NOT_READ.some((r) => r.test(p))) || LATER_PAGE.test(path) || this.notOurs(path)) return;
@@ -293,7 +293,8 @@ export class SiteAddresses {
       if (from.posts === 'linked' && !listing) this.likelyPost(waiting);
       return;
     }
-    if (this._known.size >= MAX_KNOWN) return;
+    // letters like "é" make an address longer than it was typed
+    if (this._known.size >= MAX_KNOWN || url.length > MAX_ADDRESS_CHARS) return;
     this._known.add(url);
     const sure = !listing && (from.posts === 'listed' || looksLikePost(path));
     const added: KnownAddress = {
