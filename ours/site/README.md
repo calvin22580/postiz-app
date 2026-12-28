@@ -191,6 +191,8 @@ before opening one, give it a tile that shows its name, as X has. Checked 27/12/
 X's developer policy lets an app like ours show its name and logo only to mark posts
 from X as its own, so `platforms/large/x.png` is our own tile with the name in
 Instrument Sans, never X's logo.
+Telegram's bot developer terms (8.1) keep its logo out of a bot's branding and
+advertising, so `platforms/large/telegram.png` is a name tile too.
 Facebook's logo is the white f in a blue circle, never the f on a square.
 Pinterest's is its red circle, and needs a call to action beside it. Tumblr asks
 for the sentence about its API on `/connected-accounts/`.
@@ -330,6 +332,21 @@ they aren't in the sitemap and no page links to them. Each carries its own
 sign-up label, so release the app with that label before an advert runs
 (`ours/docs/signup-source.md`). An advert must say the same thing as its page,
 with the price and the card.
+
+The trial buttons on the ChatGPT page go through `/start/chatgpt/go`, a plain
+redirect in `public/_redirects` that carries the page's label, so visits to it can
+be counted without a script or a cookie. Give another advert's page the same line
+there and its buttons use it.
+
+The ChatGPT page opens on a box for one of the visitor's own posts
+(`public/start.js`). It takes one post at a time, as the app does: change that,
+its question and its test when the app takes a pasted week. Their words are never
+stored or sent. With scripts off the page is whole and only the box is left
+out. The box must not look like a ChatGPT chat (OpenAI's advert rules).
+The pictures in `public/app-screens/` are phone screens cut from the café advert's
+film, recorded in the real app on 27/12/2026 with a made-up business. Take them
+again when the app's post box changes. Don't use a film here: Workers static
+assets ignore range requests, and Safari needs those to play one.
 
 ## Company pages (About us, Connected accounts, Updates)
 

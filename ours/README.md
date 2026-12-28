@@ -231,7 +231,9 @@ footer, so not while connecting a channel or approving an assistant
 changes; upstream's own Discord button stays off while
 `NEXT_PUBLIC_DISCORD_SUPPORT` is empty). It opens the ways to reach a person:
 live chat once it is set up, email always, and the help pages for an owner who
-has the guided first week.
+has the guided first week. On a phone or tablet it waits at the end of the plan
+screen until it's opened, so it doesn't lie over the button that starts the free
+trial.
 
 The chat is Crisp's own page in a frame. It loads only when the customer presses
 "Chat with us", so there is no script or cookie from Crisp before that, and its
