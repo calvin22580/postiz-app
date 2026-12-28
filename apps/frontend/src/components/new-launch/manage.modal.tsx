@@ -55,6 +55,8 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { capitalize, sortBy } from 'lodash';
+import { SentPostNotice, useSentPost } from '@gitroom/frontend/ours/calendar/sent.post'; // OURS (2026-12-27): a post that has gone out says so
+import { nothingToLose } from '@gitroom/frontend/ours/editor/quiet.leave'; // OURS (2026-12-27)
 import { SelectCustomer } from '@gitroom/frontend/components/launches/select.customer';
 import { CopilotPopup } from '@gitroom/frontend/ours/ai/copilot'; // OURS (2026-12-27): the chat assistant's code is fetched only with OPENAI_API_KEY
 import { OursIfAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no chat assistant without OPENAI_API_KEY
@@ -153,6 +155,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       stripLinks: state.stripLinks,
     }))
   );
+  const sent = useSentPost(existingData, () => ref.current.getAllValues()); // OURS (2026-12-27): out on every channel, and closes without a question when nothing was changed
   const oursSettingsSheet = useOursPhoneSheetProps(showSettings, current === 'global' ? t('settings', 'Settings') : `${integrations.find((p) => p.id === current)?.name} ${t('channel_settings', 'Settings')}`, () => setShowSettings(false)); // OURS (2026-12-21): the phone channel settings sheet's props, following the screen size
   useOursLeaveGuard({ off: !!dummy, saved: !!existingData.integration || !!addEditSets }); // OURS (2026-12-23): Back closes what is on top, asking first for the editor; a reload asks too
   const channelLabel = useComposerChannelLabel(); // OURS (2026-12-21): warnings name channels as the channel picker does (QA R09-001)
@@ -286,6 +289,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     }
 
     if (
+      (await nothingToLose()) || // OURS (2026-12-27)
       await deleteDialog(
         t(
           'are_you_sure_you_want_to_close_this_modal_all_data_will_be_lost',
@@ -1007,7 +1011,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           variant: 'tertiary',
           onClick: schedule('draft'),
         },
-      ];
+      ].slice(0, sent ? 1 : undefined) as MobileTopBarAction[]; // OURS (2026-12-27): only Update for a post that has gone out
 
   // OURS (2026-12-27): what stands between the owner and posting
   const ready = !!readyChannels(integrations).length;
@@ -1086,6 +1090,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         </MobileTopBar>
         {calendar.notice} {/* OURS (2026-12-15): keep recovery visible beside the editor */}
         <FailedPostNotice /> {/* OURS (2026-12-23): why this post failed, where a phone can read it */}
+        <SentPostNotice /> {/* OURS (2026-12-27): when it went out, and where to see it */}
         <div className="flex-1 flex mobile:contents">
           <div
             className={clsx(
@@ -1310,7 +1315,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               </button>
             )}
             <DatePicker onChange={setPickerDate} date={pickerDate} />
-            {!addEditSets && (
+            {!addEditSets && !sent && ( // OURS (2026-12-27)
               <button
                 disabled={
                   selectedIntegrations.length === 0 || loading || locked
@@ -1340,7 +1345,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               </button>
             )}
             {!addEditSets && (
-              <div ref={postNowRef} title={postingBlock} className={clsx('group cursor-pointer relative', postingBlock && 'opacity-50')}> {/* OURS (2026-12-23): greyed out with the reason on hover */}
+              <div ref={postNowRef} title={postingBlock} className={clsx('group cursor-pointer relative', postingBlock && 'opacity-50', sent && '[&_.arrow-change]:hidden [&>button+button]:!hidden')}> {/* OURS (2026-12-23): greyed out with the reason on hover; (2026-12-27) no Post now for a post that has gone out */}
                 <button
                   disabled={
                     selectedIntegrations.length === 0 || loading || locked || !!postingBlock // OURS (2026-12-23)

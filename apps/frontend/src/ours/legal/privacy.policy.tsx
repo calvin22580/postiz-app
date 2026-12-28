@@ -645,6 +645,13 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             allows it.
           </li>
           <li>
+            <strong>Photos to posts.</strong> When you use Photos to posts, we
+            send the photos you choose, any note you add and what we know about
+            your business to Anthropic, which writes the posts and checks the
+            photos for faces, children, number plates, addresses and private
+            documents.
+          </li>
+          <li>
             Drafts use facts from your business profile only: things your
             website says, or things you have told us. We do not ask the AI to
             invent prices, offers, reviews or claims about you or your business.
@@ -654,8 +661,10 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             approve it. You can edit or reject any draft.
           </li>
           <li>
-            Nothing is published until you approve it. Drafts we prepare for
-            you are covered by this policy.
+            Nothing is published until you approve it. In Photos to posts,
+            pressing &quot;Create and schedule&quot; is your approval. Posts we
+            aren&apos;t sure about wait for you, and you can undo the rest until
+            they go out. Drafts we prepare for you are covered by this policy.
           </li>
           <li>
             We do not use your data to train AI models, and we do not allow our
@@ -1035,7 +1044,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'Anthropic, PBC',
-              'AI models that read website text, draft posts and blog posts, check drafts and learn your writing style',
+              'AI models that read website text, draft posts and blog posts, check drafts and learn your writing style, and look at the photos you choose for Photos to posts',
               'United States',
             ],
             [

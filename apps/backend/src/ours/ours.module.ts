@@ -80,6 +80,9 @@ import { PhotosController } from '@gitroom/backend/ours/photos.controller';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { PhotoRepository } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
+import { PhotoPostsController } from '@gitroom/backend/ours/photo.posts.controller';
+import { PhotoPostsService } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.service';
+import { PhotoPostsRepository } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
 import { OwnerInviteAdminController, OwnerRegistrationController } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { OwnerInviteService } from '@gitroom/backend/ours/owner-invite/owner.invite.service';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
@@ -114,6 +117,7 @@ const authenticatedController = [
   ConnectorController,
   FirstWeekController,
   PhotosController,
+  PhotoPostsController,
   TeamInvitesController,
   UnfinishedChannelController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
@@ -198,6 +202,9 @@ const publicController = [
     PhotoService,
     PhotoRepository,
     PhotoStorage,
+    // Photos into scheduled posts. Off unless OURS_PHOTO_POSTS=true
+    PhotoPostsService,
+    PhotoPostsRepository,
     // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
     TeamInviteService,
     TeamInviteRepository,
