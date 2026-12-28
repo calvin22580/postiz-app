@@ -520,7 +520,7 @@ export const ContinueIntegration: FC<{
     );
   }
 
-  if (error && logged) return <ConnectFailed start={started} query={searchParams} message={errorMessage} />; // OURS (2026-12-27): plain words and a way to try again
+  if (error && logged) return <ConnectFailed start={started} unfinished={twoStepState?.integrationId} query={searchParams} message={errorMessage} />; // OURS (2026-12-27): plain words and a way to try again
 
   if (error) {
     return (
