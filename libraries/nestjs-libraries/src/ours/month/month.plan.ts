@@ -252,6 +252,9 @@ export interface MonthNews {
   // it was for us alone (a bad week, a customer's business), so whoever writes
   // the next month never hears of it
   forUs?: boolean;
+  // the last day it holds (YYYY-MM-DD), so a later month doesn't use it after
+  // that; empty when it has none, or nobody could say
+  trueUntil?: string;
   // the posts it makes wrong, by piece, as they stood when we checked them
   clashes: MonthClash[];
   checkedAt?: string;

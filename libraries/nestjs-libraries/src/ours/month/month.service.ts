@@ -172,12 +172,14 @@ const newsOf = (month: StoredMonth) => month.news as unknown as MonthNews[];
 // learned": those are facts, which posts get as they stand today
 const ownNews = (month: StoredMonth) => newsOf(month).filter((n) => !n.closure);
 
-// The owner's news as a fact, in their own words and with the day they said it.
-const newsFact = (month: Pick<StoredMonth, 'monthStart'>, { id, text, at, forUs }: MonthNews, tz: string): MonthFact => ({
+// The owner's news as a fact, in their own words and with the day they said it,
+// and the last day it holds when it has one.
+const newsFact = (month: Pick<StoredMonth, 'monthStart'>, { id, text, at, forUs, trueUntil }: MonthNews, tz: string): MonthFact => ({
   id: `news.${month.monthStart}.${id}`,
   field: 'news',
   label: 'Your news',
   value: `Written by the owner on ${longDate(dayjs(at).tz(tz).format('YYYY-MM-DD'))}${forUs ? ', for us alone, so never mentioned in a post' : ''}: ${text}`,
+  ...(trueUntil && { trueUntil }),
 });
 
 // An idea's posts, each at its own time, waiting for approval.
@@ -729,6 +731,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         ...earlier.flatMap((m) =>
           ownNews(m)
             .filter((n) => n.status === 'READY' && !n.forUs && dayjs(month.monthStart).diff(n.at, 'day') <= NEWS_KNOWN_DAYS)
+            .filter((n) => !n.trueUntil || n.trueUntil >= month.monthStart)
             .map((n) => newsFact(m, n, month.timezone))
         ),
       ];
@@ -951,12 +954,13 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         throw e;
       }
       await costs.logRest({ ...output, extraCostUsd: 0 });
-      const { idea, needs, forUs, doubts } = output;
+      const { idea, needs, forUs, trueUntil, doubts } = output;
       const wrong = this.wrongNow(output.clashes, before, await this.postsIn(orgId, months));
       found = {
         status: 'READY',
         needs,
         forUs,
+        trueUntil,
         checkedAt: new Date().toISOString(),
         clashes: wrong.map(({ clash, month: { monthStart } }) => ({ ...clash, ...(monthStart === month.monthStart ? {} : { monthStart }) })),
       };

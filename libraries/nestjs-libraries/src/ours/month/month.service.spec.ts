@@ -1540,6 +1540,37 @@ describe('what the owner tells us since', () => {
     expect(told[0].trueFrom).toBeUndefined();
   });
 
+  it('keeps the last day a note holds, and never uses it after that', async () => {
+    const { service, repo } = makeService();
+    const addNews = vi.fn(async (_: any) => output({ trueUntil: '2027-01-15' }));
+    // later news in the same month knows it too
+    const offer = news({ text: '20% off this Friday', trueUntil: '2027-01-08' });
+    await service.runNews('org-1', [working({ news: [offer, news({ id: 'n02', status: 'WRITING' })] })], slot, FACTS as never, 'warm', { addNews } as never);
+    expect(addNews.mock.calls[0][0].facts).toContainEqual(expect.objectContaining({ id: 'news.2027-01-11.n01', trueUntil: '2027-01-08' }));
+    expect(repo.saveNews.mock.calls[0][3].news).toEqual([offer, news({ id: 'n02', ...checked, trueUntil: '2027-01-15' })]);
+    expect(repo.finishNews.mock.lastCall![3][1]).toMatchObject({ id: 'n02', trueUntil: '2027-01-15' });
+
+    const make = vi.fn(async (_: any) => made());
+    const at = '2026-12-20T10:00:00Z';
+    const earlier = row({ monthStart: '2026-12-14', news: [
+      news({ at, trueUntil: '2027-01-10' }), news({ id: 'n02', at, trueUntil: '2027-01-11' }), news({ id: 'n03', at, trueUntil: '' }), news({ id: 'n04', at }),
+    ] });
+    await service.runWriting('org-1', claimed, FACTS as never, 'warm', ['facebook'], [earlier] as never, { name: 'anthropic', make } as never);
+    // over before the month starts, still on for its first day, and without an end
+    const known = make.mock.calls[0][0].facts.filter((f: any) => f.field === 'news').map((f: any) => [f.id, f.trueUntil]);
+    expect(known).toEqual([['news.2026-12-14.n02', '2027-01-11'], ['news.2026-12-14.n03', undefined], ['news.2026-12-14.n04', undefined]]);
+  });
+
+  it('writes the next month without a note that is over, in the demo too', async () => {
+    const { service, repo } = makeService();
+    const at = '2027-01-05T10:00:00Z';
+    const earlier = row({ monthStart: '2026-12-14', news: [news({ at, text: '20% off loaves this Friday', trueUntil: '2027-01-08' })] });
+    await service.runWriting('org-1', claimed, factsFromProfile(FIELDS as never), 'warm', ['facebook'], [earlier] as never, new DemoMonthMaker());
+    const { drafts } = repo.finishMonth.mock.calls[0][3];
+    expect(drafts.length).toBeGreaterThan(5);
+    expect(JSON.stringify(drafts)).not.toMatch(/20%|news\./);
+  });
+
   it('tells the next month what last month’s approved posts said, once for each idea', async () => {
     const { service, captions } = makeService();
     const make = vi.fn(async (_: any) => made());
@@ -1562,7 +1593,7 @@ describe('what the owner tells us since', () => {
     // one that couldn't be written told nobody anything
     await write(row({ id: 'm9', status: 'FAILED', plan: null }), last, row({ id: 'm-1', monthStart: '2026-11-16' }));
     expect(make.mock.lastCall![0].recentPosts).toEqual(['Slice it, then freeze it. 🍞', 'New words']);
-    expect(captions.show.mock.calls).toEqual([['org-1', expect.objectContaining({ id: 'm0' })]]);
+    expect(captions.show.mock.calls.map(([org, { id }]) => [org, id])).toEqual([['org-1', 'm0']]);
     await write();
     expect(make.mock.lastCall![0].recentPosts).toEqual([]);
     expect(captions.show).toHaveBeenCalledOnce();

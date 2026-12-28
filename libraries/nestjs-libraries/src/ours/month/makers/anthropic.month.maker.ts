@@ -7,6 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
 import { escapeText } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
 import { DEFAULT_BRAND_COLOUR } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
+import { lastDay } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import {
   drawingsNamed,
   Month,
@@ -139,6 +140,7 @@ export const newsSchema = object({
   }),
   needs: string,
   forUs: { type: 'boolean' },
+  until: { type: 'string', description: 'The last day the note holds, as YYYY-MM-DD, or an empty string.' },
 });
 
 // What the steps answer, in the shape of their schemas.
@@ -158,6 +160,7 @@ interface News {
   ideas?: Partial<MonthIdea>[];
   needs?: string;
   forUs?: boolean;
+  until?: string;
 }
 interface Drawn {
   drawings?: { number: number; svg: string }[];
@@ -226,6 +229,12 @@ const newsMonth = (answer: News | null, input: MonthNewsInput): Month => {
     .map((idea) => ({ ...idea, ...(slot(idea) < slot(input.earliest) ? input.earliest : {}), id: input.id }));
   const month = readMonth({ ...input.month, ideas }, input);
   return { ...month, ideas: month.ideas.filter((idea) => idea.posts.length) };
+};
+
+// The last day it says the note holds: a real one, and not before the note.
+const heldUntil = (answer: News | null, { news }: MonthNewsInput) => {
+  const day = lastDay(answer?.until, new Date());
+  return day && day >= (news.trueFrom || '') ? day : '';
 };
 
 // The posts it says the news makes wrong. One named by its idea alone, or by
@@ -409,6 +418,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
     let own = newsMonth(first, input);
     let needs = first?.needs || '';
     let forUs = !!first?.forUs;
+    let trueUntil = heldUntil(first, input);
     let { doubts, outside } = await check(own);
     const wrong = [...broken(own), ...doubts.filter((d) => d.hard)];
     if (wrong.length) {
@@ -421,6 +431,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
         own = newsMonth(again, input);
         needs = again?.needs || '';
         forUs ||= !!again?.forUs;
+        trueUntil ||= heldUntil(again, input);
         ({ doubts, outside } = await check(own));
       } catch (e) {
         logger.error(`The owner's news stays as it was first written: ${(e as Error).message}`);
@@ -431,6 +442,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
       idea: idea || null,
       needs: idea ? '' : cutTo(needs.trim(), 400),
       forUs: !idea && forUs,
+      trueUntil,
       clashes: clashesIn(month, first?.clashes),
       doubts: idea ? doubts : [],
       usages: spend.usages,

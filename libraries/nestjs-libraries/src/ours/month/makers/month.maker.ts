@@ -79,6 +79,8 @@ export interface MonthNewsOutput {
   idea: MonthIdea | null;
   needs: string;
   forUs: boolean;
+  // the last day the note holds (YYYY-MM-DD), or empty
+  trueUntil: string;
   clashes: MonthClash[];
   doubts: MonthProblem[];
   usages: AiCallUsage[];

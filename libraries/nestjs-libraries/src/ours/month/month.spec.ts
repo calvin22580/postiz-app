@@ -1551,6 +1551,21 @@ describe('the owner’s news', () => {
     expect(stream).toHaveBeenCalledOnce();
   });
 
+  it('says the last day the note holds, only when that is a real one and not before the note', async () => {
+    const until = async (...said: unknown[]) => {
+      const { client } = answers(said.map((day) => ({ clashes: [], ideas: [], needs: '', until: day })));
+      return (await new AnthropicMonthMaker(client).addNews(told)).trueUntil;
+    };
+    // the note is from the 12th
+    expect([await until('2027-01-15'), await until('2027-01-12')]).toEqual(['2027-01-15', '2027-01-12']);
+    for (const day of ['', undefined, '2027-01-11', '2027-02-30', 'this Friday', '15/01/2027', '2099-01-01', 7]) expect(await until(day), String(day)).toBe('');
+    // also with its post, and when it only says so once that was sent back
+    const bad = answer({ posts: [{ platform: 'facebook', text: 'Closed Thursday, and £20 off on Friday.', factIds: [news.id] }] }, { until: '' });
+    const { client } = answers([bad, { problems: [] }, answer({}, { until: '2027-01-14' }), { problems: [] }]);
+    expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: { id: 'n01' }, trueUntil: '2027-01-14' });
+    expect((await new DemoMonthMaker().addNews(told)).trueUntil).toBe('');
+  });
+
   it('never keeps half an emoji where it cuts what the model said', async () => {
     const { client } = answers([{ clashes: [{ key: 'i05', why: `${'a'.repeat(299)}🍞` }], ideas: [], needs: `${'b'.repeat(399)}🍞` }]);
     const out = await new AnthropicMonthMaker(client).addNews(told);

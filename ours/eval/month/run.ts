@@ -269,7 +269,9 @@ class NewsAfterwards implements Maker {
       try {
         // all of a business's notes share --each
         const maker = new AnthropicMonthMaker(this._client, arg('model'), arg('check-model'), eachUsd - costOf(out));
-        const { idea, needs, forUs, clashes, doubts, usages, checkUsages } = await maker.addNews(told);
+        const { idea, needs, forUs, trueUntil, clashes, doubts, usages, checkUsages } = await maker.addNews(told);
+        // later notes know when this one ends, as in the app
+        if (trueUntil) news.trueUntil = trueUntil;
         if (idea) out.month.ideas.push(idea);
         else out.month.questions.push(`${id} (“${text}”) became no post${forUs ? ', only for us' : ''}. ${needs}`);
         out.doubts.push(...doubts, ...clashes.map((c) => ({ key: `${id} makes ${c.key} wrong`, problem: c.why, hard: false })));
