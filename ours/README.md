@@ -170,7 +170,8 @@ needed (the editor soon after the page has opened), so the page opens first.
   Transformations). The free plan makes 5,000 copies a month and never charges.
   After that, while Transformations is off, and for pictures at any other
   address, the full pictures are shown.
-- Uploads (`ours/media`): `photo.size.ts` is how photos are shrunk before upload,
+- Uploads (`ours/media`): `photo.size.ts` is how photos are shrunk before upload
+  (never over 3.5 MB, since Facebook refuses more than 4),
   `file.hash.ts` the fingerprint of an uploaded file.
 - `/icons` is kept by the browser for a day (`headers` in `with-ours.mjs`), so a
   changed icon can take up to two days to reach everyone. Give ours a new name.
