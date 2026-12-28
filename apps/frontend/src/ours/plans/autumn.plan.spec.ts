@@ -12,6 +12,8 @@ import type { AutumnPlan } from './plans.hooks';
 const request = vi.hoisted(() => vi.fn());
 const confirm = vi.hoisted(() => vi.fn());
 const session = vi.hoisted(() => ({ orgId: 'a' as string | undefined, search: '', router: { replace: vi.fn() } }));
+// OURS (2026-12-28): "Your posts so far" asks for itself (posts.so.far.spec.ts)
+vi.mock('./posts.so.far', () => ({ PostsSoFar: () => null }));
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
 vi.mock('@gitroom/react/helpers/delete.dialog', () => ({ deleteDialog: confirm }));
 vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: () => session }));
