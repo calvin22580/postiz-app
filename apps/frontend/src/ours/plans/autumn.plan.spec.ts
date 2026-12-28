@@ -527,6 +527,14 @@ describe('Autumn plan screen', () => {
     expect(text(screen.getByTestId('plan-start'))).toBe('Start free trial, then pay £278 a year');
     // and a reload keeps the one they picked
     expect(new URL(document.URL).search).toBe('?choose=standard_year');
+    // as does "Try again" when the plan couldn't be read
+    request.mockResolvedValueOnce(reply({}, 409));
+    request.mockResolvedValueOnce(reply({}, 500));
+    fireEvent.click(screen.getByTestId('plan-start'));
+    const failed = await screen.findByTestId('plan-error');
+    request.mockResolvedValueOnce(reply(plan({ ...none, trialUsed: false, trialOffer: 7, offers })));
+    fireEvent.click(failed.querySelector('button')!);
+    expect(text(await screen.findByTestId('plan-start'))).toBe('Start free trial, then pay £278 a year');
     window.history.replaceState(null, '', '/');
   });
 

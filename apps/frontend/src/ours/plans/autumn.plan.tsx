@@ -224,14 +224,13 @@ const CurrentPlan: FC<{
   confirming: boolean;
   unconfirmed: boolean;
   // the plan they pressed on our website, picked for them until they pick another
-  choose: string | null;
-}> = ({ data, onChanged, onRefused, confirming, unconfirmed, choose }) => {
+  picked: string | null;
+  setPicked: (id: string | null) => void;
+}> = ({ data, onChanged, onRefused, confirming, unconfirmed, picked, setPicked }) => {
   const { busy, message, about, run, running } = useAction(data, onChanged, onRefused);
   const { status, ending, card, trialEndsAt, periodEnd, refundUntil, refundBy } = data;
   const can = data.canManage && data.current;
   const canStart = can && data.salesOpen;
-  // OURS (2026-12-24): the plan being chosen, when there is more than one
-  const [picked, setPicked] = useState<string | null>(choose);
   // kept in the address, so a reload or Back from Stripe opens on the same one
   const pick = (id: string | null) => {
     setPicked(id);
@@ -239,7 +238,7 @@ const CurrentPlan: FC<{
   };
   // OURS (2026-12-27): someone who chose on our website sees that plan, and the
   // others only when they ask, so the start button isn't a long way down a phone
-  const [choosing, setChoosing] = useState(!data.offers.some(({ id }) => id === choose));
+  const [choosing, setChoosing] = useState(!data.offers.some(({ id }) => id === picked));
   const others = () => {
     setChoosing(true);
     // the button has gone: on to the plan that is picked, for the keyboard too
@@ -542,6 +541,9 @@ export const AutumnPlanScreen: FC<{
   const router = useRouter();
   const [waitedEnough, setWaitedEnough] = useState(false);
   const [checkedUpdate, setCheckedUpdate] = useState(false);
+  // OURS (2026-12-24): the plan being chosen, when there is more than one.
+  // Kept here, so "Try again" after a failed read doesn't bring back an earlier one.
+  const [picked, setPicked] = useState(choose);
   // Back from Stripe, or just signed up: read again until the plan shows it.
   const { data, error, mutate } = useAutumnPlan(orgId, viewerId, (latest) => {
     if (latest?.status === 'setting-up') return waitedEnough ? 0 : 5000;
@@ -629,7 +631,8 @@ export const AutumnPlanScreen: FC<{
             data={data}
             confirming={confirming}
             unconfirmed={returned === 'success'}
-            choose={choose}
+            picked={picked}
+            setPicked={setPicked}
             onChanged={(next) => mutate(next, { revalidate: false })}
             onRefused={() => mutate()}
           />
