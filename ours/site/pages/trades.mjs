@@ -204,7 +204,7 @@ export const trades = [
       },
       {
         h: 'Gas work needs Gas Safe registration',
-        p: 'Engineers doing gas work in people’s homes must be on the Gas Safe Register, the only scheme approved under the Gas Safety (Installation and Use) Regulations 1998.',
+        p: 'In Great Britain, engineers doing gas work in people’s homes must be on the Gas Safe Register, the only scheme approved under the Gas Safety (Installation and Use) Regulations 1998.',
         src: ['Membership logos and claims of approval (Business Companion)', 'https://businesscompanion.info/en/quick-guides/fair-trading/membership-logos-and-claims-of-approval'],
       },
       {
@@ -643,7 +643,7 @@ export const trades = [
       },
       {
         h: 'In England, your current waste registration will end',
-        p: 'An upper-tier registration lasts until it expires, and then you’ll need a permit or an exemption. A lower-tier one has no expiry date. The government says you’ll have 12 months from the start of the new rules to get a permit or register an exemption.',
+        p: 'An upper-tier registration lasts until it expires, and then you’ll need a permit or an exemption. A lower-tier one has no expiry date, so the government says you’ll have 12 months from the start of the new rules to get a permit or register an exemption.',
         src: ['Reforming the waste carrier system (GOV.UK)', 'https://www.gov.uk/government/publications/reforming-the-waste-carrier-broker-and-dealer-system/reforming-the-waste-carrier-broker-and-dealer-system'],
       },
       {
@@ -846,6 +846,12 @@ export const trades = [
         h: 'In Scotland, show your licence number',
         p: 'Any advert for a short-term let must show the licence number, the most guests allowed and the energy rating, if you need to have one. That covers adverts online and in print, so include them in posts.',
         src: ['Short-term lets licensing: guidance for hosts (Scottish Government)', 'https://www.gov.scot/publications/short-term-lets-licensing-scheme-part-1-guidance-hosts-operators/pages/5/'],
+      },
+      {
+        h: 'Wales and England are bringing in registers',
+        p: 'In Wales, you must register with the Welsh Revenue Authority by 31/03/2027 if you take bookings for 31 nights or less, and that includes B&Bs and holiday lets. England’s scheme for short-term lets is expected to start in March 2027. The government hasn’t published all the details yet, so check whether it covers you.',
+        src: ['Register your visitor accommodation in Wales (Welsh Government)', 'https://www.gov.wales/register-visitor-accommodation-wales'],
+        src2: ['England’s short-let registration scheme, October 2026 (Clyde & Co)', 'https://www.clydeco.com/en/insights/2026/10/england-s-short-let-registration-scheme-what-the-m'],
       },
       {
         h: 'Got an energy certificate? Show the rating',
