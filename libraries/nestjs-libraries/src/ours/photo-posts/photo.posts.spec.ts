@@ -1442,9 +1442,14 @@ describe('from photos to scheduled posts', () => {
     const t = await world();
     t.w.channels[1].refreshNeeded = true;
     const batch = await t.make({ media: [{ id: 'm1' }], channels: ['fb', 'ig'] });
-    [...t.calendar.values()][0].images = [{ id: 'mine', path: 'https://media.test/mine.jpg' }];
+    const [fb] = [...t.calendar.values()];
+    const mine = { id: 'mine', path: 'https://media.test/mine.jpg' };
     t.w.channels[1].refreshNeeded = false;
-    await expect(t.service.schedule('org-a', batch.id, 'p1')).rejects.toThrow('changed the photos of this post');
+    // in place of ours, or beside it
+    for (const images of [[mine], [...fb.images, mine]]) {
+      fb.images = images;
+      await expect(t.service.schedule('org-a', batch.id, 'p1')).rejects.toThrow('changed the photos of this post');
+    }
     expect(t.calendar.size).toBe(1);
   });
 

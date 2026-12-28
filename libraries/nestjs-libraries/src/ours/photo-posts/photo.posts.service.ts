@@ -528,8 +528,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   // Where a post is on another channel already, it goes out in the words it has
-  // there now and without a photo the owner took out. Noted first, as an undo
-  // may have to find it by its words.
+  // there now and without a photo the owner took out. One they put in is only
+  // in the calendar. Noted first, as an undo may have to find it by its words.
   private async takeEdits(batch: StoredBatch, post: BatchPost) {
     const there = await this._repository.calendarPosts(batch.organizationId, idsOf([post]));
     const corrected = post.channels.flatMap((c) => {
@@ -537,7 +537,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       return words && !sameWords(words, post.texts[c.platform] || '') ? [[c.platform, words]] : [];
     });
     const photos = this.photosNow(batch, post, there);
-    if (!photos.length) throw new HttpException(OTHER_PHOTOS, 400);
+    const ours = batch.media.filter((m) => post.photos.includes(m.id)).map((m) => m.copy?.id);
+    if (!photos.length || there.some((p) => picturesOf(p).some((id) => !ours.includes(id)))) throw new HttpException(OTHER_PHOTOS, 400);
     if (!corrected.length && photos.length === post.photos.length) return;
     Object.assign(post, { photos, texts: { ...post.texts, ...Object.fromEntries(corrected) } });
     await this.change(batch.organizationId, batch.id, (b) => ({
