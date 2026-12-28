@@ -27,10 +27,10 @@ it('puts every day in its own month, in order, with the organiser’s page', () 
 
 it('agrees with the organisers’ own weekdays', () => {
   const on = (name: string) => awarenessDays.find((day) => day.name === name)!;
-  for (const name of ['Deaf Awareness Week', 'Mental Health Awareness Week', 'Volunteers’ Week', 'Carers Week', 'Gas Safety Week', 'National Curry Week']) {
+  for (const name of ['Deaf Awareness Week', 'Mental Health Awareness Week', 'Volunteers’ Week', 'Carers Week', 'Learning Disability Week', 'National Curry Week']) {
     expect([weekday(on(name).iso), weekday(on(name).end!)], name).toEqual(['Mon', 'Sun']);
   }
-  expect(['Safer Internet Day', 'Time to Talk Day', 'Red Nose Day', 'Cycle to Work Day', 'Macmillan Coffee Morning', 'GivingTuesday', 'Small Business Saturday'].map((name) => weekday(on(name).iso))).toEqual(['Tue', 'Thu', 'Fri', 'Thu', 'Fri', 'Tue', 'Sat']);
+  expect(['Safer Internet Day', 'Time to Talk Day', 'Red Nose Day', 'GivingTuesday', 'Small Business Saturday'].map((name) => weekday(on(name).iso))).toEqual(['Tue', 'Thu', 'Fri', 'Tue', 'Sat']);
   // The same day appears in the calendar guide, so the two mustn't drift apart.
   for (const day of months.flatMap((month) => month.dates)) {
     const same = awarenessDays.find(({ name }) => name === day.name);
@@ -48,6 +48,8 @@ it('gives the same days in the page, the calendar file and the spreadsheet', () 
   expect(ics).toContain('DTSTART;VALUE=DATE:20270510\r\nDTEND;VALUE=DATE:20270517\r\nSUMMARY:Mental Health Awareness Week');
   expect(ics).not.toContain('(expected)');
   expect(ics).toContain('SUMMARY:Sun Awareness Week (starts)');
+  expect(ics.match(/^DESCRIPTION:No sales posts\./gm)).toHaveLength(7);
+  expect(page.querySelector('#dates')!.textContent).not.toContain('No sales posts.');
   // Someone who adds both files keeps both ideas for a day that's in each.
   const uids = [...ics.match(/^UID:.+$/gm)!, ...read(CALENDAR_PATH + CALENDAR_FILE + '.ics').replace(/\r\n /g, '').match(/^UID:.+$/gm)!];
   expect(new Set(uids).size).toBe(uids.length);
@@ -57,7 +59,7 @@ it('gives the same days in the page, the calendar file and the spreadsheet', () 
 it('picks days that are in the list, and keeps selling away from days of remembrance', () => {
   for (const [trade, names] of picks) for (const name of names) expect(awarenessDays.some((day) => day.name === name), `${trade}: ${name}`).toBe(true);
   const page = html(AWARENESS_PATH);
-  expect(Array.from(page.querySelectorAll('#dates .where.holiday'), (tag) => tag.closest('dd')!.querySelector('b')!.textContent)).toEqual(['Holocaust Memorial Day', 'World Suicide Prevention Day', 'World AIDS Day']);
+  expect(Array.from(page.querySelectorAll('#dates .where.holiday'), (tag) => tag.closest('dd')!.querySelector('b')!.textContent)).toEqual(['Holocaust Memorial Day', 'Eating Disorders Awareness Week', 'Stephen Lawrence Day', 'World Suicide Prevention Day', 'Yom Kippur', 'Trans Day of Remembrance', 'World AIDS Day']);
   expect(html(CALENDAR_PATH).querySelector(`main a[href="${AWARENESS_PATH}"]`)).toBeTruthy();
 });
 

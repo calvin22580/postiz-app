@@ -34,12 +34,12 @@ const SOURCES = {
   relevantName: ['Page name rules (Relevant Audience, November 2026)', 'https://www.relevantaudience.com/facebook-ads/how-to-change-facebook-page-name/'],
   birdeyeName: ['What happens after a name change (Birdeye, August 2026)', 'https://birdeye.com/blog/how-to-change-name-on-facebook-business-page/'],
   birdeyeAdmin: ['Who can see a Page’s admins (Birdeye, August 2026)', 'https://birdeye.com/blog/how-to-add-admin-to-facebook-page'],
-  username: ['Changing a Page’s web address (Lilach Bullock, December 2026)', 'https://www.lilachbullock.com/how-to-change-facebook-page-url/'],
+  username: ['Changing a Page’s web address (Lilach Bullock, 2026)', 'https://www.lilachbullock.com/how-to-change-facebook-page-url/'],
   reverb: ['Deleting a Page (Reverb, December 2026)', 'https://reverbico.com/blog/delete-facebook-page/'],
   techBriefly: ['Deleting or pausing a Page (TechBriefly, November 2026)', 'https://techbriefly.com/2026/11/17/delete-facebook-business-page-mobile-desktop/'],
 };
 
-const small = `Steps checked on ${FACEBOOK_CHECKED}. Meta moves its menus often, so the words on your screen may differ a little.`;
+const small = `Steps checked against recent guides on ${FACEBOOK_CHECKED}. Meta moves its menus often, so the words on your screen may differ a little.`;
 
 function linkPage(esc, { accountsPath }) {
   return {
@@ -115,7 +115,7 @@ function linkPage(esc, { accountsPath }) {
         <li><b>You don’t have enough access</b><span>Being able to post isn’t always enough. Ask the person with full control to <a href="${ACCESS_PATH}">check yours</a>.</span></li>
         <li><b>It’s linked to an old Page</b><span>An Instagram account can only be linked to one Page. Disconnect it there first.</span></li>
         <li><b>You’re signed in as someone else</b><span>Your Page won’t be in the list if you signed in with a different Facebook account.</span></li>
-        <li><b>You linked your profile instead</b><span>Accounts Centre joins Instagram to your own Facebook profile. That isn’t the same as linking your Page.</span></li>
+        <li><b>You linked your profile instead</b><span>Accounts Centre often joins Instagram to your own Facebook profile only. Guides differ on whether you can link a Page there, so check that your Page shows as linked.</span></li>
         <li><b>The app is out of date</b><span>Update both apps, or try again on a computer in another browser.</span></li>
       </ul>
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.apaya, SOURCES.presly, SOURCES.socialChamp])}.</p>
@@ -196,7 +196,7 @@ function accessPage(esc) {
         ['Choose the kind', 'Click Add new beside Facebook access or Task access. Search for the person by name or email, and check the photo is really them.'],
         ['Send the invitation', 'Leave full control off unless they need it. Click Give access and enter your password. They usually have 30 days to accept, and can’t do anything until they do.'],
       ])}
-      <p class="guide-link">If your Page sits in a business portfolio, do it in Meta Business Suite instead: Settings, Accounts, Pages, then Assign people. For an agency, choose Assign partner.</p>
+      <p class="guide-link">If your Page sits in a business portfolio, do it in Meta Business Suite instead. Add the person under Settings, Users, People first. Then open Accounts, Pages, choose your Page and click Assign people. For an agency, choose Assign partner.</p>
       <p class="fine">Source: ${sourceList(esc, [SOURCES.leadsie])}.</p>
     </div>
   </section>
@@ -212,7 +212,7 @@ function accessPage(esc) {
         ['Use the options beside it', 'Choose Edit access to change what they can do, or Remove access to take it away.'],
         ['Check the other doors', 'Access to your business portfolio, ad account and Instagram is separate. Look at each one.'],
       ])}
-      <p class="guide-link">Can’t remove another person with full control? If you’ve only just been given full control yourself, it can take about a week before Facebook lets you. They may also be asked to approve it.</p>
+      <p class="guide-link">Can’t remove another person with full control? If you’ve only just been given full control yourself, it can take about a week before Facebook lets you. They may also be asked to approve it. If they don’t answer within 30 days, it may go through anyway.</p>
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.leadsie, SOURCES.cloudspress, SOURCES.socialRails, SOURCES.scripe])}. Meta doesn’t publish the exact wait.</p>
     </div>
   </section>
@@ -243,7 +243,7 @@ function accessPage(esc) {
         <li><b>Ask everyone who’s ever helped</b><span>Old staff, a web designer, an agency, a relative. Ask them to open Page access and tell you who’s listed.</span></li>
         <li><b>Look for a business portfolio</b><span>If one holds your Page and you still have full control of the Page, you can ask it to let go. It has 30 days to answer. If it says no you can ask again, but no answer means the Page stays where it is.</span></li>
         <li><b>Recover the old account</b><span>If the only person with control is locked out of Facebook, sort out their account first.</span></li>
-        <li><b>Ask Meta</b><span>It has forms for Pages held by someone who’s left. Expect to show ID and proof that the business is yours, such as your registration. Meta decides, and doesn’t say how long it takes.</span></li>
+        <li><b>Ask Meta</b><span>It has forms for Pages held by someone who’s left. Expect to show ID, proof that the business is yours, such as your registration, and a signed letter confirming it. Meta decides, and doesn’t say how long it takes.</span></li>
       </ul>
       <p class="fine">Sources: ${sourceList(esc, [SOURCES.webLeveling, SOURCES.scripe])}. Be wary of anyone who offers to get a Page back for a fee or asks for your password.</p>
     </div>
@@ -260,7 +260,7 @@ function accessPage(esc) {
   </section>
 
   ${faq(esc, [
-    ['Can customers see who runs my Page?', 'No. Only the Page’s admins can see the list, under Page access.'],
+    ['Can customers see who runs my Page?', 'Not by name. Only the Page’s admins can see the list, under Page access. The Page transparency section may show which country they’re in.'],
     ['How do I remove myself from a Facebook Page?', 'Switch to the Page, open Page access, find your own name and choose Remove access. Make sure somebody else has full control first.'],
     ['Can I add an admin who isn’t on Facebook?', 'No. They need their own Facebook account. For someone who only writes the posts, a shared document or a scheduling tool may be simpler.'],
   ])}`,
@@ -281,7 +281,7 @@ function namePage(esc) {
       small,
     })}`,
     panel: answers(esc, [
-      ['Who can ask', 'Anyone with Facebook access', 'Task access isn’t enough', 'facebook'],
+      ['Who can ask', 'Anyone with Facebook access', 'Partial control may not always be enough', 'facebook'],
       ['Changing it again', 'Allow 60 days', 'So check the spelling'],
       ['Your web address', 'Stays the same', 'You change the username separately'],
     ]),
@@ -289,7 +289,7 @@ function namePage(esc) {
     <div class="wrap">
       <div class="section-head">
         <h2>Change <span class="hl">the name</span></h2>
-        <p>It’s the same in the Facebook app, where the last button says Submit for approval.</p>
+        <p>It’s nearly the same in the Facebook app. There’s no password step, and the last button says Submit for approval.</p>
       </div>
       ${steps(esc, [
         ['Switch to the Page', 'Click your picture, choose See all profiles and pick the Page. You can’t do it from your own profile.'],
@@ -325,7 +325,7 @@ function namePage(esc) {
         <p>When the Edit button is missing, it’s usually one of these.</p>
       </div>
       <ul class="helps">
-        <li><b>Your access is too low</b><span>You need Facebook access. Ask the person with full control to <a href="${ACCESS_PATH}">check yours</a>.</span></li>
+        <li><b>Your access is too low</b><span>You need Facebook access. Meta isn’t clear whether partial control is always enough, so if you can’t see Name, ask the person with full control to <a href="${ACCESS_PATH}">check yours</a>.</span></li>
         <li><b>Somebody changed it recently</b><span>Ask the others who run the Page, then wait.</span></li>
         <li><b>Facebook has limited the Page</b><span>Look for a message at the top of the Page. If it’s a mistake, there should be an Appeal link.</span></li>
         <li><b>It belongs to a bigger brand</b><span>A regional Page under a global one can’t change its own name. Speak to whoever runs the main Page.</span></li>
