@@ -2,6 +2,7 @@
 // compare.mjs apply here too.
 import { BASICS_PATH, answers, faq, hero, sourceList, table } from '../basics.mjs';
 import { FREE_PATH, PRICES_PATH, RATES, inPounds, prices } from '../compare.mjs';
+import { paidCalendar } from '../company.mjs';
 
 export const CHECKED = '27/12/2026';
 
@@ -76,7 +77,7 @@ const bufferTeam = 12 * 5;
 const sendible = 27;
 const agorapulse = 99;
 
-export function page(esc, { accountsPath, trialShort, allPlans, tiers }) {
+export function page(esc, { accountsPath, trialShort, allPlans, tiers, photos }) {
   return {
     ...guide,
     title: 'Sprout Social pricing in the UK, and alternatives | Kanosena',
@@ -179,7 +180,7 @@ export function page(esc, { accountsPath, trialShort, allPlans, tiers }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>Only under scheduling. Kanosena is a paid calendar for posts you write yourself. It has no inbox for comments, messages or reviews, so it can’t replace that part of Sprout Social.</p>
+      <p>Only under scheduling. ${paidCalendar(photos)}. It has no inbox for comments, messages or reviews, so it can’t replace that part of Sprout Social.</p>
       <p>${allPlans ? `Our smallest plan covers ${tiers[0][1]} accounts. To add team members you need ${tiers[1][0]} or above, which starts at ${tiers[1][2]} a month for ${tiers[1][1]} accounts. We don’t add VAT.` : 'We don’t add VAT.'} ${esc(trialShort)} On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone.</p>
       <p>New accounts can’t connect LinkedIn, Google Business Profile, TikTok, YouTube, Pinterest or Threads, so choose another tool if you need one of those. You can send up to 100 posts a month to X, counting replies, without links for now. Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>

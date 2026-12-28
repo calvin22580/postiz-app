@@ -2,6 +2,7 @@
 // compare.mjs apply here too.
 import { BASICS_PATH, answers, faq, hero, sourceList, table } from '../basics.mjs';
 import { FREE_PATH, PRICES_PATH, RATES, inPounds, prices } from '../compare.mjs';
+import { paidCalendar } from '../company.mjs';
 
 export const CHECKED = '27/12/2026';
 
@@ -72,7 +73,7 @@ const SOURCES = {
   hmrcBrief: ['VAT on services from abroad (HMRC, December 2026)', 'https://www.gov.uk/government/publications/revenue-and-customs-brief-17-2026-vat-reverse-charge-on-services-received-from-abroad/vat-reverse-charge-on-services-received-from-abroad'],
 };
 
-export function page(esc, { accountsPath, price, trialShort, allPlans }) {
+export function page(esc, { accountsPath, price, trialShort, allPlans, photos }) {
   const planRows = (name, people, options) => options.map(({ brands, monthly, yearly }) => [`${name}, up to ${brands} brands`, people, listed(monthly), listed(yearly)]);
   const buffer = (accounts) => priceOf('Buffer Essentials', `${accounts} accounts`);
   const versus = (accounts) => [['monthly', 'paying monthly'], ['yearly', 'paying for a year']].map(([when, words]) => [`${accounts} accounts, ${words}`, `${inPounds('$', buffer(accounts)[when])} ($${buffer(accounts)[when]} before VAT)`, listed(starter[when])]);
@@ -210,7 +211,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>Kanosena is a paid calendar for posts you write yourself. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone. Our plans start ${allPlans ? 'from' : 'at'} ${esc(price)} a month, with no VAT added.</p>
+      <p>${paidCalendar(photos)}. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone. Our plans start ${allPlans ? 'from' : 'at'} ${esc(price)} a month, with no VAT added.</p>
       <p>New accounts can’t connect Google Business Profile, LinkedIn or TikTok, so the café on this page would be better off with Metricool or Buffer. You can send up to 100 posts a month to X, counting replies, without links for now. We don’t have a free plan or an inbox for replies either.</p>
       <p>We could suit you if you post to Facebook and Instagram and want prices in pounds. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>

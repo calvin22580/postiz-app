@@ -88,6 +88,21 @@ describe('Autumn plan screen', () => {
     expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true,"country":"GB","dates":"20/12/2026"}' });
   });
 
+  // OURS (2026-12-28)
+  it.each([
+    [true, 'turn photos of your work into posts, or write your own, with up to 5 connected channels.'],
+    [false, 'schedule your own posts in Calendar, with up to 5 connected channels.'],
+    [undefined, 'schedule your own posts in Calendar, with up to 5 connected channels.'],
+  ])('says what the plan does, with photos into posts %s', async (photoPosts, words) => {
+    request.mockResolvedValueOnce(reply(plan({ ...none, photoPosts })));
+    mount();
+    expect(text(await screen.findByTestId('plan-current'))).toContain(`No planStandard lets you ${words}`);
+    cleanup();
+    request.mockResolvedValueOnce(reply(plan({ photoPosts })));
+    mount();
+    expect(text(await screen.findByTestId('plan-current'))).toContain(`Standard, free trial${words[0].toUpperCase()}${words.slice(1)}`);
+  });
+
   it('names the saved card the trial will charge', async () => {
     request.mockResolvedValueOnce(reply(plan({
       ...none, trialOffer: 14, paysWith: 'card:visa:4242', card: { brand: 'visa', last4: '4242' },

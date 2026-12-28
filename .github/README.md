@@ -6,10 +6,11 @@
 
 **A social media calendar for UK small businesses.**
 
-This is the source code of [Kanosena](https://kanosena.com). You write a post
-once, tick the accounts it's for and pick a time, and Kanosena publishes it for
-you. It works with Facebook Pages, Instagram professional accounts, Bluesky, X,
-Telegram, Discord servers, Tumblr, WordPress and Listmonk.
+This is the source code of [Kanosena](https://kanosena.com). Choose photos of
+your work and Kanosena writes the posts and schedules them, or write your own,
+tick the accounts it's for and pick a time. It works with Facebook Pages,
+Instagram professional accounts, Bluesky, X, Telegram, Discord servers, Tumblr,
+WordPress and Listmonk.
 
 - Website: [kanosena.com](https://kanosena.com)
 - App: [app.kanosena.com](https://app.kanosena.com)

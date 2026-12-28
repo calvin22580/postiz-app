@@ -4,6 +4,7 @@ import { BASICS_PATH, answers, faq, hero, sourceList, table } from '../basics.mj
 import { PRICES_PATH, RATES, inPounds } from '../compare.mjs';
 import { quotes as bufferQuotes } from './buffer-pricing-uk.mjs';
 import { HOOTSUITE, guide as hootsuiteGuide, quotes as hootsuiteQuotes } from './hootsuite-pricing-uk.mjs';
+import { paidCalendar } from '../company.mjs';
 
 export const CHECKED = '27/12/2026';
 
@@ -37,7 +38,7 @@ const hootsuite = smallest(hootsuiteQuotes);
 const cost = ({ plan, monthly, yearly }) => `${yearly} (${plan}, ${monthly} monthly)`;
 const row = (who, accounts, people) => [who, cost(buffer(accounts, people)), cost(hootsuite(accounts, people))];
 
-export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
+export function page(esc, { accountsPath, price, trialShort, allPlans, tiers, photos }) {
   return {
     ...guide,
     title: 'Buffer vs Hootsuite: UK prices compared | Kanosena',
@@ -121,7 +122,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
       <h2>Or neither</h2>
       <div class="say">
       <p>If you only use Facebook and Instagram, start with Meta Business Suite. It schedules posts to both and it’s free. Our guide shows <a href="${BASICS_PATH}schedule-facebook-and-instagram-posts/">how to schedule posts with it</a>.</p>
-      <p>Kanosena is a paid calendar for posts you write yourself, from ${esc(price)} a month with no VAT added.${allPlans ? ` Team, at ${esc(tiers[1][2])} a month, covers ${tiers[1][1]} accounts and lets you add team members.` : ''} ${esc(trialShort)}</p>
+      <p>${paidCalendar(photos)}, from ${esc(price)} a month with no VAT added.${allPlans ? ` Team, at ${esc(tiers[1][2])} a month, covers ${tiers[1][1]} accounts and lets you add team members.` : ''} ${esc(trialShort)}</p>
       <p>Kanosena has no inbox, and new accounts can’t connect LinkedIn, TikTok, YouTube, Pinterest, Threads or Google Business Profile. You can send up to 100 posts a month to X, counting replies, without links for now. If you need any of those, or more from X, Buffer or Hootsuite is the better choice. For Google Business Profile, choose Buffer.</p>
       <p>On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone. See <a href="${PRICES_PATH}">all of them side by side</a>, check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p class="fine">Source: ${sourceList(esc, [SOURCES.meta])}.</p>

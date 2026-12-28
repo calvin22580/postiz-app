@@ -5,6 +5,7 @@
 import { ReactNode } from 'react';
 import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
 import { useFirstWeek } from '@gitroom/frontend/ours/first-week/first.week.hooks';
+import { usePhotoPosts } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 
@@ -35,6 +36,12 @@ const headerTitles = (t: (key: string, fallback: string) => string) => [
     path: '/first-week',
     hide: true,
   },
+  {
+    name: t('ours_photo_posts', 'Photos to posts'),
+    icon: null as ReactNode,
+    path: '/photo-posts',
+    hide: true,
+  },
 ];
 
 export const useOursFirstMenu = (
@@ -45,6 +52,8 @@ export const useOursFirstMenu = (
   const { data: connector } = useConnectorStatus();
   // "First week" shows only to a new owner, until it is done or put away
   const { data: firstWeek } = useFirstWeek();
+  // "Photo posts" shows only while photos into posts is on
+  const { data: photoPosts } = usePhotoPosts();
   // "Weekly posts", and "What worked", which counts only those, show only on a
   // plan that includes them. Standard covers scheduling the owner's own posts.
   // Hidden rather than left out, so each page keeps its name in the header.
@@ -76,6 +85,31 @@ export const useOursFirstMenu = (
               </svg>
             ),
             path: '/first-week',
+          },
+        ]
+      : []),
+    ...(photoPosts?.on
+      ? [
+          {
+            name: t('ours_menu_photo_posts', 'Photo posts'),
+            icon: (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <path
+                  d="M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1ZM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 9h.01"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ),
+            path: '/photo-posts',
           },
         ]
       : []),

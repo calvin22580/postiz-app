@@ -2,6 +2,7 @@
 // compare.mjs apply here too.
 import { BASICS_PATH, answers, faq, hero, sourceList, table } from '../basics.mjs';
 import { PRICES_PATH, RATES, inPounds } from '../compare.mjs';
+import { paidCalendar } from '../company.mjs';
 
 export const CHECKED = '27/12/2026';
 
@@ -47,7 +48,7 @@ const HMRC = ['HMRC exchange rates, January 2027', 'https://www.trade-tariff.ser
 const withCommas = (pounds) => pounds.replace(/\B(?=(\d{3})+$)/, ',');
 const forYear = (amount) => withCommas(inPounds('£', amount * 12));
 
-export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) {
+export function page(esc, { accountsPath, price, trialShort, allPlans, tiers, photos }) {
   const [essentials, standard] = plans;
   const team = (who, accounts, people) => {
     const at = plans.findIndex((p) => accounts <= p.accounts && people <= p.people);
@@ -166,7 +167,7 @@ export function page(esc, { accountsPath, price, trialShort, allPlans, tiers }) 
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>Kanosena is a paid calendar for posts you write yourself. It has no inbox and doesn’t watch for mentions of your business, so choose Hootsuite if you need those. New accounts can’t connect LinkedIn, TikTok, YouTube, Pinterest, Threads or Google Business Profile either. You can send up to 100 posts a month to X, counting replies, without links for now.</p>
+      <p>${paidCalendar(photos)}. It has no inbox and doesn’t watch for mentions of your business, so choose Hootsuite if you need those. New accounts can’t connect LinkedIn, TikTok, YouTube, Pinterest, Threads or Google Business Profile either. You can send up to 100 posts a month to X, counting replies, without links for now.</p>
       <p>Prices start from ${esc(price)} a month for ${tiers[0][1]} accounts, with no VAT added.${allPlans ? ` Team, at ${esc(tiers[1][2])} a month, covers ${tiers[1][1]} accounts and lets you add team members.` : ''} ${esc(trialShort)}</p>
       <p>On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone. Our guide to <a href="${PRICES_PATH}">Hootsuite and Buffer alternatives</a> compares them. Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#pricing">see our prices</a>.</p>
       </div>

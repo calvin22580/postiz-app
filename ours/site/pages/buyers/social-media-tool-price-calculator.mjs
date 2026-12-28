@@ -9,6 +9,7 @@ import * as hootsuite from './hootsuite-pricing-uk.mjs';
 import * as later from './later-pricing-and-alternatives.mjs';
 import * as metricool from './metricool-pricing-uk.mjs';
 import * as sprout from './sprout-social-pricing-and-alternatives.mjs';
+import { paidCalendar } from '../company.mjs';
 
 export const CHECKED = '27/12/2026';
 
@@ -83,7 +84,7 @@ export const figures = (tiers) => ({
   ],
 });
 
-export function page(esc, { accountsPath, price, trialShort, tiers }) {
+export function page(esc, { accountsPath, price, trialShort, tiers, photos }) {
   const data = figures(tiers);
   const cost = (name, accounts, people, sets = 1) => {
     const { vat, sets: bySet, prices } = data.tools.find(({ tool }) => tool === name);
@@ -183,7 +184,7 @@ export function page(esc, { accountsPath, price, trialShort, tiers }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>Kanosena is a paid calendar for posts you write yourself, from ${price} a month. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone.</p>
+      <p>${paidCalendar(photos)}, from ${price} a month. On price alone, Buffer, Later and Metricool can all cost less than we do for up to five accounts, and for six if you work alone.</p>
       <p>For two people sharing four to ten accounts on Facebook, Instagram, Bluesky and X, our Team plan costs least of the six here at ${tiers[1][2]} a month, if you pay monthly and aren’t VAT registered. Sendible isn’t in the calculator. For two or more people it costs less than our Team plan for up to six accounts, at about ${inPounds('£', 27)} a month with VAT. Publer isn’t in the calculator either, and probably costs less. Charities can get 50% off Buffer, which makes it cheaper than our Team plan for up to six accounts.</p>
       <p>We have no inbox, and new accounts can’t connect Google Business Profile, LinkedIn, TikTok, Threads, Pinterest or YouTube.</p>
       <p>Kanosena can also post to${TELEGRAM} Discord, Tumblr, and your own WordPress site or Listmonk server. You can send up to 100 posts a month to X, counting replies, without links for now. ${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a>, or <a href="/#try">try the calendar demo</a> without signing up.</p>

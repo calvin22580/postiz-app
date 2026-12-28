@@ -3,6 +3,7 @@
 import { BASICS_PATH, SCHEDULE_PATH, answers, faq, hero, sourceList, steps, table } from '../basics.mjs';
 import { FREE_PATH, PRICES_PATH } from '../compare.mjs';
 import { SIZES_PATH } from '../howtos.mjs';
+import { paidCalendar } from '../company.mjs';
 
 export const CHECKED = '27/12/2026';
 
@@ -35,7 +36,7 @@ const SOURCES = {
   failed: ['When a post doesn’t go out (Canva)', 'https://www.canva.com/help/scheduled-post-fail/'],
 };
 
-export function page(esc, { accountsPath, trialShort }) {
+export function page(esc, { accountsPath, trialShort, photos }) {
   return {
     ...guide,
     title: 'Canva Content Planner: UK price, limits and how to use it',
@@ -183,7 +184,7 @@ export function page(esc, { accountsPath, trialShort }) {
     <div class="wrap split">
       <h2>Where Kanosena fits</h2>
       <div class="say">
-      <p>Kanosena is a paid calendar for posts you write yourself. It isn’t a design tool and it doesn’t connect to Canva. You can upload a picture you’ve finished in Canva, keep it in the media library and use it in a post.</p>
+      <p>${paidCalendar(photos)}. It isn’t a design tool and it doesn’t connect to Canva. You can upload a picture you’ve finished in Canva, keep it in the media library and use it in a post.</p>
       <p>Choose Canva if you work alone and already pay for Pro. It costs less than we do and posts to networks we can’t offer new accounts, including LinkedIn, TikTok and Pinterest. We do post to X, up to 100 times a month and without links for now. We may suit you if you want a calendar that starts with your words, or you have an Instagram creator account linked to a Page.</p>
       <p>${esc(trialShort)} Check <a href="${accountsPath}">which accounts you can connect</a> first, or <a href="/#try">try the calendar demo</a> without signing up.</p>
       </div>
