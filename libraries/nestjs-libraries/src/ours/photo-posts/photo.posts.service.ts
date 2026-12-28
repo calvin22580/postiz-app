@@ -68,6 +68,7 @@ import {
   readPosts,
   SeenPhoto,
   SMALL_REASON,
+  USE_REASONS,
   USED_REASON,
   SPEND_DAYS,
   textProblem,
@@ -90,10 +91,12 @@ const WRITING_MS = 10 * MINUTE;
 // how long the sweep makes sure that what was undone is off the calendar
 const UNDO_AGAIN_MS = 15 * MINUTE;
 const RECENT = 6;
-// the pictures the media library takes
-const PICTURE = /\.(?:jpe?g|png|webp|gif|avif|bmp|tiff?)$/i;
+// the photos cleanUpload can prepare for a post
+const PICTURE = /\.(?:jpe?g|png|webp)$/i;
 // how many batches back the same photo is looked for
 const LOOK_BACK = 50;
+// posts that repeat may put these off by this many days, and no longer
+const MOST_WAIT = 28;
 // large enough to read a number plate by, small enough to cost little: a 4:3
 // photo is 972 tokens
 const LOOK_SIDE = 1008;
@@ -138,7 +141,7 @@ const plain = (html: string) => stripHtmlValidation('normal', html || '', false,
 const sameWords = (a: string, b: string) => plain(a).replace(/\s+/g, ' ') === plain(b).replace(/\s+/g, ' ');
 
 // The owner made it repeat, so it isn't over once it has gone out.
-const goesOutAgain = (post: { state: string; intervalInDays: number | null }) => post.state === 'PUBLISHED' && !!post.intervalInDays;
+const goesOutAgain = (post: { state: string; intervalInDays: number | null }) => ['PUBLISHED', 'ERROR'].includes(post.state) && !!post.intervalInDays;
 
 // The calendar said no, in words for the owner. It answers 409 when a save
 // ran into another one or took too long, which says nothing about the post.
@@ -226,7 +229,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       return { on: false as const };
     }
     const [batches, last, channels, { facts }] = await Promise.all([
-      this._repository.latest(orgId, RECENT),
+      this._repository.latest(orgId, RECENT, true),
       this._repository.lastPile(orgId),
       this.channels(orgId),
       this.business(orgId),
@@ -243,12 +246,16 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       about: hasEnoughToWrite(facts) || about ? null : { question: 'What does your business do?', max: ABOUT_MAX },
       channels: channels.map(({ id, name, identifier, picture, why }) => ({
         id, name, identifier, picture, why, chosen: chosen.includes(id),
+        // their last posts went to it, and these can't
+        missing: !!why && !!last?.channels.includes(id),
       })),
       everyDays: last?.everyDays ?? 1,
       askPeople: last?.askPeople ?? true,
       askAll: last?.askAll ?? false,
       batches: await Promise.all(batches.map(async (batch) => {
-        const { posts, photos, first, state, finishedAt } = await this.present(batch, channels);
+        const { photos, state, finishedAt } = await this.present(batch, channels);
+        const all = await Promise.all((await this.withAnswers(batch)).map((b) => this.present(b, channels)));
+        const posts = all.flatMap((b) => b.posts);
         return {
           id: batch.id,
           state,
@@ -257,7 +264,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
           photos,
           posts: posts.filter((p) => !p.held).length,
           needsYou: posts.filter((p) => p.held && !p.held.unused).length,
-          first,
+          first: all.flatMap((b) => b.first || []).sort()[0] || null,
           replaces: batch.replaces,
         };
       })),
@@ -290,7 +297,15 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         ? channels.filter((c) => !c.why && first.channels.includes(c.id)).map((c) => c.id)
         : this.usual(channels, last?.channels));
     if (!chosen.length) {
-      throw new HttpException('Connect a channel first, then your photos have somewhere to go.', 400);
+      const off = channels.filter((c) => c.why && last?.channels.includes(c.id)).map((c) => c.name);
+      throw new HttpException(
+        !channels.length
+          ? 'Connect a channel first, then your photos have somewhere to go.'
+          : off.length
+          ? `We can’t post to ${off.join(' or ')} now. Connect it again, or choose another channel.`
+          : 'Choose at least one channel for these posts.',
+        400
+      );
     }
     if (chosen.some((id) => !channels.some((c) => c.id === id && !c.why))) {
       throw new HttpException('One of your channels can’t take these posts now. Check your channels and try again.', 400);
@@ -308,7 +323,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       throw new HttpException('One of your photos didn’t arrive. Please add it again.', 400);
     }
     if ([...found.values()].some((m) => !PICTURE.test(m.path))) {
-      throw new HttpException('We can only make posts from photos. Leave out anything else and try again.', 400);
+      throw new HttpException('We can only make posts from JPEG, PNG and WebP photos. Leave out anything else and try again.', 400);
     }
     await this.assertCanSpend(orgId);
 
@@ -361,6 +376,12 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
   // The batches with which the owner answered a question of this one.
   private async answersTo({ id, organizationId }: StoredBatch) {
     return (await this._repository.together(organizationId, [id])).filter((b) => b.replaces === id);
+  }
+
+  // This batch, the answers to its questions, and the answers to theirs.
+  private async withAnswers(batch: StoredBatch): Promise<StoredBatch[]> {
+    const answers = (await this.answersTo(batch)).filter((b) => b.state !== OursPhotoBatchState.UNDONE);
+    return [batch, ...(await Promise.all(answers.map((b) => this.withAnswers(b)))).flat()];
   }
 
   // Throws when one that is still to go out wouldn't come off.
@@ -423,8 +444,11 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       throw new HttpException('Add a few words about this one first.', 400);
     }
     await this._planService.assertActive(orgId);
-    const media = await this.schedulePosts(batch, [post]);
-    post.held = post.channels.some((c) => c.scheduled) ? null : this.refused(post);
+    // used in another post since it was asked about: said once
+    const again = post.held?.reason !== USED_REASON && (await this.isRepeat(batch, post));
+    const media = again ? batch.media : await this.schedulePosts(batch, [post]);
+    if (again) post.held = { reason: USED_REASON, question: false };
+    else post.held = post.channels.some((c) => c.scheduled) ? null : this.refused(post);
     // only this post, whatever happened to the others meanwhile
     const leftOut = (b: StoredBatch) => !!b.posts.find((p) => p.key === key)?.left;
     const saved = await this.change(orgId, id, (b) =>
@@ -502,6 +526,12 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
           post.held = this.refused(post);
         }
       }
+      // what waits for a yes is shown as it would go out
+      for (const post of batch.posts.filter((p) => p.held && !p.held.question)) {
+        await this.images(batch, post).catch((e) => {
+          if (e instanceof NotOurs) throw e;
+        });
+      }
       await this.saveRun(batch, runId, { state: OursPhotoBatchState.DONE, posts: batch.posts, media: batch.media, finishedAt: new Date() });
       await this.tell(batch);
     } catch (e) {
@@ -556,6 +586,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const used = await this.usedBefore(batch);
     // photos sent again are ones the owner wants to use
     const isUsed = (i: number) => !batch.replaces && used.has(batch.media[i].sum!);
+    // the same file twice, under two names
+    const isTwin = (i: number) => !!batch.media[i].sum && batch.media.findIndex((m) => m.sum === batch.media[i].sum) < i;
     // what it answers, back to the pile the owner sent
     const earlier: StoredBatch[] = [];
     for (let id = batch.replaces; id; id = earlier[earlier.length - 1].replaces) {
@@ -564,7 +596,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       earlier.push(one);
     }
     const pile = earlier[earlier.length - 1];
-    const photos = looked.map((l, i) => (isUsed(i) ? null : l.jpeg));
+    const photos = looked.map((l, i) => (isUsed(i) || isTwin(i) ? null : l.jpeg));
     const days = await this.days(batch, photos.length);
     const going = channels.filter((c) => batch.channels.includes(c.id) && c.platform);
     const input: PhotoPostsInput = {
@@ -650,7 +682,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     });
     left.forEach(({ photo, reason, unused }, i) => {
       const { problem } = looked[Number(photo) - 1];
-      const again = isUsed(Number(photo) - 1);
+      const again = (isUsed(Number(photo) - 1) && USED_REASON) || (isTwin(Number(photo) - 1) && USE_REASONS.duplicate);
       const quiet = (unused || again) && !problem && !batch.replaces;
       const also = problem || quiet ? '' : alsoSeen(photo, looks, batch.askPeople);
       posts.push({
@@ -658,7 +690,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         photos: [idOf(photo)],
         texts: {},
         channels: [],
-        held: { reason: problem || (again && USED_REASON) || [also, reason].filter(Boolean).join(' '), question: true, ...(quiet ? { unused: true } : {}) },
+        held: { reason: problem || again || [also, reason].filter(Boolean).join(' '), question: true, ...(quiet ? { unused: true } : {}) },
       });
     });
     return { posts, writer: maker.name };
@@ -696,13 +728,17 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
   // the calendar when the owner wants fewer than one a day.
   private async days({ organizationId, channels, timezone, everyDays }: StoredBatch, count: number) {
     const queued = await this._repository.queued(organizationId, channels, new Date());
-    const busy = new Set(queued.flatMap((p) => outDays(p.publishDate, p.intervalInDays, timezone)));
     const before = everyDays > 1 ? await this._repository.latest(organizationId, LOOK_BACK) : [];
-    const taken = (await this._repository.calendarPosts(organizationId, idsOf(before.flatMap((b) => b.posts))))
+    const here = before.flatMap((b) => b.posts).map((p) => ({ ...p, channels: p.channels.filter((c) => channels.includes(c.id)) }));
+    const taken = (await this._repository.calendarPosts(organizationId, idsOf(here)))
       .filter((p) => !p.deletedAt)
-      .map((p) => dayIn(p.publishDate, timezone))
-      .sort();
-    return freeDays(count, everyDays, busy, timezone, new Date(), taken.at(-1));
+      .map((p) => dayIn(p.publishDate, timezone));
+    const next = (posts: typeof queued) =>
+      freeDays(count, everyDays, new Set(posts.flatMap((p) => outDays(p.publishDate, p.intervalInDays, timezone))), timezone, new Date(), taken);
+    const days = next(queued);
+    // posts that repeat every day would leave no day for months
+    const soonest = next(queued.filter((p) => !p.intervalInDays));
+    return dayjs(days.at(-1)).diff(soonest.at(-1), 'day') > MOST_WAIT ? soonest : days;
   }
 
   // The calendar's own words for a post it took on no channel.
@@ -715,15 +751,25 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return post.channels.filter((c) => !c.scheduled && post.texts[c.platform]);
   }
 
-  // Photos may have been put in a post since these were written, from a pile
-  // sent in another tab.
+  // Photos may have been put in a post since these were written or asked
+  // about, from a pile sent in another tab.
   private async holdRepeats(batch: StoredBatch, posts: BatchPost[]) {
-    if (batch.replaces) return;
-    const used = await this.usedBefore(batch);
     for (const post of posts) {
-      const again = post.photos.some((id) => used.has(batch.media.find((m) => m.id === id)?.sum || ''));
-      if (again && !post.channels.some((c) => c.scheduled)) post.held = { reason: USED_REASON, question: false, unused: true };
+      if (await this.isRepeat(batch, post)) post.held = { reason: USED_REASON, question: false, ...(batch.replaces ? {} : { unused: true }) };
     }
+  }
+
+  private async isRepeat(batch: StoredBatch, post: BatchPost) {
+    if (post.channels.some((c) => c.scheduled)) return false;
+    const used = await this.usedBefore(batch);
+    if (!post.photos.some((id) => used.has(batch.media.find((m) => m.id === id)?.sum || ''))) return false;
+    // the owner knew, and wants it all the same
+    for (let answer = batch; answer.replaces; ) {
+      const first = await this._repository.get(batch.organizationId, answer.replaces);
+      if (!first || this.questionAbout(first, answer)?.held?.reason === USED_REASON) return false;
+      answer = first;
+    }
+    return true;
   }
 
   // Puts posts in the calendar, a day each, on the next days their channels
@@ -749,6 +795,9 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
             try {
               channel.postId = await this.toCalendar(batch, post, channel, info.identifier, image, date);
               channel.scheduled = true;
+              await this._repository.joinCopies(orgId, [channel.postId], post.channels[0].saveId).catch((e) => {
+                this._logger.warn(`Photo post ${channel.postId} is not joined to its copies: ${(e as Error)?.message}`);
+              });
             } catch (e) {
               // the save id is the same each time, so it is never there twice
               if (isRefusal(e) || tries === SAVE_TRIES) throw e;
@@ -876,12 +925,12 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   // Which channels posts go to unless the owner says: the last ones chosen
-  // that still work, otherwise every real one, otherwise the Sandbox.
-  private usual(channels: OwnChannel[], last: string[] = []) {
+  // that still work, never one they left out. The first time every real one,
+  // otherwise the Sandbox.
+  private usual(channels: OwnChannel[], last?: string[]) {
     const usable = channels.filter((c) => !c.why);
-    const again = usable.filter((c) => last.includes(c.id));
     const real = usable.filter((c) => c.identifier !== SANDBOX_IDENTIFIER);
-    return (again.length ? again : real.length ? real : usable).map((c) => c.id);
+    return (last ? usable.filter((c) => last.includes(c.id)) : real.length ? real : usable).map((c) => c.id);
   }
 
   private async business(orgId: string): Promise<{ facts: CaptionFact[]; tone: string }> {
@@ -1034,7 +1083,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const finished = batch.state === OursPhotoBatchState.DONE || undone;
     const photoOf = (id: string) => {
       const photo = batch.media.find((m) => m.id === id)!;
-      return { id, path: photo.path };
+      // cropped to fit, where that was needed: what the owner sees is what goes out
+      return { id, path: photo.copy?.path || photo.path };
     };
     const nameOf = (id?: string) => channels.find((c) => c.id === id)?.name || 'Removed channel';
     const posts = (finished ? batch.posts : [])

@@ -93,10 +93,10 @@ export class PhotoPostsRepository {
     );
   }
 
-  // newest first
-  async latest(orgId: string, take: number) {
+  // newest first. piles: without the answers to a question
+  async latest(orgId: string, take: number, piles = false) {
     const rows = await this._batch.model.oursPhotoBatch.findMany({
-      where: { organizationId: orgId },
+      where: { organizationId: orgId, ...(piles && { replaces: null }) },
       orderBy: { createdAt: 'desc' },
       take,
       select: BATCH_SELECT,
@@ -217,6 +217,12 @@ export class PhotoPostsRepository {
     });
   }
 
+  // The copies of one post, one for each channel, as the calendar keeps those
+  // of a post made there, so changing one asks about the others.
+  joinCopies(orgId: string, ids: string[], batchId: string) {
+    return this._upstream.model.post.updateMany({ where: { organizationId: orgId, id: { in: ids } }, data: { batchId } });
+  }
+
   // What a channel's calendar holds since then, oldest first and deleted ones
   // too. Nothing unless the calendar did take this save: a post with the same
   // words is then the owner's own.
@@ -241,7 +247,7 @@ export class PhotoPostsRepository {
         parentPostId: null,
         OR: [
           { state: 'QUEUE', publishDate: { gte: from } },
-          { state: { in: ['QUEUE', 'PUBLISHED'] }, intervalInDays: { gt: 0 } },
+          { state: { in: ['QUEUE', 'PUBLISHED', 'ERROR'] }, intervalInDays: { gt: 0 } },
         ],
       },
       select: { publishDate: true, intervalInDays: true },

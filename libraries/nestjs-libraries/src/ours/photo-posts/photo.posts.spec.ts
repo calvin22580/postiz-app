@@ -166,17 +166,21 @@ describe('the rules no model decides', () => {
     const clear = { photo: '1', people: 'none' as const, private: 'none' as const, question: '' };
     const hold = (more: object, asked: string, note: string) => holdFor(['1'], [[{ ...clear, ...more }], [clear]], true, { asked, note });
     const paper = { private: 'document' as const };
+    const face = { people: 'face' as const };
     const named = 'Writing or a screen that may be private can be read in this photo. What is this drawing for?';
     // an answer about something else is no yes
     expect(hold(paper, named, 'A table for the hall')).toContain('Writing or a screen');
     expect(hold(paper, named, 'Yes, it’s for a table')).toBeNull();
     expect(hold(paper, named, 'No problem, happy to show it')).toBeNull();
-    // not named the first time, so they are told now, unless they said show it
+    // not named the first time, so they are told now, whatever they said then
     expect(hold(paper, 'What is this drawing for?', 'A table for the hall')).toContain('Writing or a screen');
-    expect(hold(paper, 'What is this drawing for?', 'Yes, happy to show it')).toBeNull();
+    expect(hold(paper, 'What is this drawing for?', 'Yes, happy to show it')).toContain('Writing or a screen');
+    expect(hold(face, 'What is this?', 'Happy to show it')).toBe(FACE_REASON);
+    expect(hold(face, `${FACE_REASON} What is this?`, 'Mrs Lee agreed to be in it')).toBeNull();
+    expect(hold(face, `${FACE_REASON} What is this?`, 'Mrs Lee agreed the price')).toBe(FACE_REASON);
+    expect(hold(face, `${FACE_REASON} What is this?`, 'We got permission from the council')).toBe(FACE_REASON);
     expect(hold(paper, 'What is this drawing for?', 'I’m not happy to show it')).toContain('Writing or a screen');
     // a face, when we asked whether it is the owner
-    const face = { people: 'face' as const };
     expect(hold(face, 'Is this you at work?', 'Yes, that’s in my workshop')).toBeNull();
     expect(hold(face, 'Is this you at work?', 'No, that’s Tom')).toBe(FACE_REASON);
     expect(hold(face, 'What is this?', 'Yes')).toBe(FACE_REASON);
@@ -199,6 +203,9 @@ describe('the rules no model decides', () => {
       for (const note of [
         'A new drive. Please don’t show it', 'Yes but dont show that bit', 'We can’t show this one', 'They refused', 'Still waiting to hear if it’s OK to post',
         'Happy to post it without that part', 'Please blur it first', 'Yes, but hide it', 'Yes, once I have asked. I need to ask them', 'Crop that out please',
+        'Yes but pixelate the plate', 'Yes, but the plate should be covered', 'Yes if it can’t be read', 'Happy to show it, ask Dave first',
+        'Yes, happy to show it once Dave agrees', 'Yes, crop it first', 'Yes, can you remove the plate', 'They said yes if the face is covered',
+        'I will ask if they say yes', 'Happy to show it, cover the face', 'Yes, do I have permission?', 'Yes, black it out', 'Yes, after I check with her',
       ]) {
         expect(hold(more, note), `${JSON.stringify(more)} ${note}`).not.toBeNull();
       }
@@ -222,11 +229,11 @@ describe('the rules no model decides', () => {
   });
 
   it('takes only the very prices and numbers the owner gave', () => {
-    const facts = ['Call 01632 900123', 'Call-out £60', 'Boilers from £1,200', '10% off for pensioners', 'Open 8.30am to 17:00', 'Over 250 roofs since 1998'].map((value) => ({ value }));
+    const facts = ['Call 01632 900123', '250 roofs', 'Small jobs £20-30', 'Call-out £60', 'Boilers from £1,200', '10% off for pensioners', 'Open 8.30am to 17:00', 'Since 1998'].map((value) => ({ value }));
     const problem = (text: string) => textProblem('facebook', text, facts);
     for (const text of [
       'Call us on 01632 900123 about yours.', 'A call-out is £60 here.', 'Boilers from £1200 fitted.', 'Pensioners get 10 % off here.',
-      'We’re open from 8.30am every day.', 'Over 250 roofs since 1998.',
+      'We’re open from 8.30am every day.', 'Over 250 roofs since 1998.', 'Small jobs are £20 to £30.', 'Small jobs are £20–30.',
     ]) {
       expect(problem(text), text).toBe('');
     }
@@ -254,10 +261,12 @@ describe('the rules no model decides', () => {
 
   it('keeps the pace the owner chose for a post they say yes to later', () => {
     const now = new Date('2026-12-27T12:00:00Z');
-    expect(freeDays(2, 7, new Set(), LONDON, now, '2027-01-04')).toEqual(['2027-01-11', '2027-01-18']);
+    expect(freeDays(2, 7, new Set(), LONDON, now, ['2026-12-28', '2027-01-04'])).toEqual(['2027-01-11', '2027-01-18']);
     // a post a day takes the next free day, and an old batch starts tomorrow
-    expect(freeDays(1, 1, new Set(), LONDON, now, '2027-01-04')).toEqual(['2026-12-28']);
-    expect(freeDays(1, 7, new Set(), LONDON, now, '2026-10-01')).toEqual(['2026-12-28']);
+    expect(freeDays(1, 1, new Set(), LONDON, now, ['2027-01-04'])).toEqual(['2026-12-28']);
+    expect(freeDays(1, 7, new Set(), LONDON, now, ['2026-10-01'])).toEqual(['2026-12-28']);
+    // one moved to next Christmas doesn't put the others off until then
+    expect(freeDays(2, 7, new Set(), LONDON, now, ['2027-12-20'])).toEqual(['2026-12-28', '2027-01-04']);
   });
 
   it('puts each photo in one post at most and loses none', () => {
@@ -361,8 +370,8 @@ const world = async () => {
     get: async (org: string, id: string) => copy(mine(org, id)),
     lastPile: async (org: string) =>
       copy([...batches.values()].filter((b) => b.organizationId === org && !b.replaces).pop()),
-    latest: async (org: string, take: number) =>
-      [...batches.values()].filter((b) => b.organizationId === org).reverse().slice(0, take).map(copy),
+    latest: async (org: string, take: number, piles = false) =>
+      [...batches.values()].filter((b) => b.organizationId === org && !(piles && b.replaces)).reverse().slice(0, take).map(copy),
     create: async (org: string, body: any) => {
       if (batches.has(body.id)) return null;
       batches.set(body.id, structuredClone({
@@ -402,8 +411,11 @@ const world = async () => {
       saves.has(saveId) ? [...calendar.values()].filter((p) => p.org === org && p.channel === channelId && !not.includes(p.id)) : [],
     together: async (org: string, ids: string[]) =>
       [...batches.values()].filter((b) => b.organizationId === org && (ids.includes(b.id) || ids.includes(b.replaces))).map(copy),
+    joinCopies: async (org: string, ids: string[], batchId: string) => {
+      for (const id of ids) if (calendar.get(id)?.org === org) calendar.get(id).batchId = batchId;
+    },
     queued: async (org: string, channels: string[]) =>
-      [...calendar.values()].filter((p) => p.org === org && channels.includes(p.channel) && p.state === 'QUEUE' && !p.deletedAt),
+      [...calendar.values()].filter((p) => p.org === org && channels.includes(p.channel) && (p.state === 'QUEUE' || p.intervalInDays) && !p.deletedAt),
   };
   const postsService = {
     mapTypeToPost: async (body: any) => body,
@@ -794,7 +806,7 @@ describe('from photos to scheduled posts', () => {
     const answer = await t.make({ media: [{ id: 'm2' }], note: 'A tap', replaces: { batch: batch.id, post: 'p2' } });
     expect((await t.service.get('org-a', batch.id)).again).toEqual([answer.id]);
     const o = await t.service.overview('org-a');
-    expect(o.on && o.batches.map((b) => [b.id, b.replaces])).toEqual([[answer.id, batch.id], [batch.id, null]]);
+    expect(o.on && o.batches).toMatchObject([{ id: batch.id, posts: 2, needsYou: 0, replaces: null }]);
     t.postsService.deletePost.mockImplementationOnce(async () => {
       throw new Error('database busy');
     });
@@ -863,6 +875,47 @@ describe('from photos to scheduled posts', () => {
     expect(t.calendar.size).toBe(4);
   });
 
+  it('says once that a waiting photo has been used since, before it posts it again', async () => {
+    const t = await world();
+    const waits = await t.make({ media: [{ id: 'm1' }], askAll: true });
+    await t.make({ media: [{ id: 'm1' }], askAll: false });
+    expect(t.calendar.size).toBe(2);
+    const told = await t.service.schedule('org-a', waits.id, 'p1');
+    expect(told.posts[0].held).toEqual({ reason: USED_REASON, question: false });
+    expect(t.calendar.size).toBe(2);
+    // pressed again: they want it all the same
+    expect((await t.service.schedule('org-a', waits.id, 'p1')).posts[0].held).toBeNull();
+    expect(t.calendar.size).toBe(4);
+  });
+
+  it('says so too when a question about a photo used since is answered', async () => {
+    const t = await world();
+    ai.write = async (input: PhotoPostsInput) =>
+      t.batches.size === 1 ? { raw: { photos: [seen('1', { use: 'unclear', question: 'What is it?' })], posts: [] }, usages: [] } : onePerPhoto(input);
+    const asked = await t.make({ media: [{ id: 'm1' }] });
+    await t.make({ media: [{ id: 'm1' }] });
+    const answer = await t.make({ media: [{ id: 'm1' }], note: 'A tap', replaces: { batch: asked.id, post: 'p1' } });
+    expect(answer.posts[0].held).toEqual({ reason: USED_REASON, question: false });
+    expect(t.calendar.size).toBe(2);
+  });
+
+  it('uses the same file under two names once', async () => {
+    const t = await world();
+    for (const id of ['m1', 'm2']) t.w.files.set(`https://media.test/${id}.jpg`, t.jpeg);
+    const batch = await t.make();
+    expect(batch.posts.map((p) => p.held)).toEqual([null, { reason: 'This is nearly the same as another of your photos.', question: true, unused: true }]);
+    expect(ai.write.mock.calls[0][0].photos.map(Boolean)).toEqual([true, false]);
+  });
+
+  it('joins the copies of a post, so changing one in the calendar asks about the others', async () => {
+    const t = await world();
+    await t.make();
+    const [a, b, c, d] = [...t.calendar.values()].map((p) => p.batchId);
+    expect(a).toBeTruthy();
+    expect([b, d]).toEqual([a, c]);
+    expect(c).not.toBe(a);
+  });
+
   it('says which channel a post isn’t on when it had no words for it', async () => {
     const t = await world();
     ai.check = async (input: PhotoPostsInput, posts: any[]) => {
@@ -920,6 +973,20 @@ describe('from photos to scheduled posts', () => {
     expect([...t.calendar.values()][0].deletedAt).toBeTruthy();
   });
 
+  it('keeps off the days of a post that repeats, unless that leaves none', async () => {
+    const t = await world();
+    const days = freeDays(9, 1, new Set(), LONDON);
+    t.w.byHand('fb', 'Offer of the week');
+    const own = t.calendar.get('by-hand');
+    // out once already, and again on the second day and every week after it
+    Object.assign(own, { state: 'PUBLISHED', intervalInDays: 7, publishDate: new Date(`${days[1]}T12:00:00Z`) });
+    own.publishDate.setUTCDate(own.publishDate.getUTCDate() - 7);
+    const batch = await t.make({ media: [{ id: 'm1' }, { id: 'm2' }], channels: ['fb'] });
+    expect(batch.posts.map((p) => p.channels[0].date!.slice(0, 10))).toEqual([days[0], days[2]]);
+    own.intervalInDays = 1;
+    expect((await t.make({ media: [{ id: 'm3' }], channels: ['fb'] })).first!.slice(0, 10)).toBe(days[1]);
+  });
+
   it('keeps the pace over the answers to several questions', async () => {
     const t = await world();
     ai.write = async (input: PhotoPostsInput) =>
@@ -940,12 +1007,20 @@ describe('from photos to scheduled posts', () => {
     await t.make({ media: ['m1', 'm2'].map((id) => ({ id })), channels: ['fb'] });
     await t.make({ media: [{ id: 'm3' }], channels: ['fb'], everyDays: 7 });
     const days = [...t.calendar.values()].map((p) => p.publishDate.toISOString().slice(0, 10));
-    const [, second] = freeDays(2, 1, new Set(), LONDON);
-    expect(days[2]).toBe(freeDays(1, 7, new Set(), LONDON, new Date(), second)[0]);
+    const both = freeDays(2, 1, new Set(), LONDON);
+    expect(days[2]).toBe(freeDays(1, 7, new Set(), LONDON, new Date(), both)[0]);
+    expect(days[2]).toBe(freeDays(9, 1, new Set(), LONDON)[8]);
     // an ordinary post of the owner's own isn't part of that pace
     await t.service.undo('org-a', [...t.batches.keys()][1]);
     t.w.byHand('fb', 'Mine');
     expect((await t.make({ media: [{ id: 'm4' }], channels: ['fb'], everyDays: 7 })).first!.slice(0, 10)).toBe(days[2]);
+  });
+
+  it('keeps a pace of its own for each channel', async () => {
+    const t = await world();
+    await t.make({ channels: ['fb'], everyDays: 7 });
+    const [first] = freeDays(1, 7, new Set(), LONDON);
+    expect((await t.make({ media: [{ id: 'm3' }], channels: ['ig'], everyDays: 7 })).first!.slice(0, 10)).toBe(first);
   });
 
   it('tells the writer when the posts go out, and the owner which day it left out', async () => {
@@ -1240,6 +1315,34 @@ describe('from photos to scheduled posts', () => {
     await expect(t.service.start('org-a', 'user-a', t.body())).rejects.toEqual(status(400));
   });
 
+  it('never posts to a channel the owner left out, also when theirs can’t be used', async () => {
+    const t = await world();
+    await t.make({ media: [{ id: 'm1' }], channels: ['ig'] });
+    t.w.channels[1].refreshNeeded = true;
+    const o = await t.service.overview('org-a');
+    expect(o.on && o.channels.map((c) => [c.id, c.chosen, c.missing])).toEqual([['fb', false, false], ['ig', false, true]]);
+    // an app that sends no channels is told which one
+    await expect(t.service.start('org-a', 'user-a', t.body({ media: [{ id: 'm2' }] }))).rejects.toMatchObject({
+      status: 400, message: 'We can’t post to ig now. Connect it again, or choose another channel.',
+    });
+    // gone for good: they choose
+    t.w.channels.pop();
+    await expect(t.service.start('org-a', 'user-a', t.body({ media: [{ id: 'm2' }] }))).rejects.toMatchObject({
+      status: 400, message: 'Choose at least one channel for these posts.',
+    });
+    expect(t.calendar.size).toBe(1);
+  });
+
+  it('keeps a pile among the last ones however many questions are answered, with its answers counted', async () => {
+    const t = await world();
+    ai.write = async (input: PhotoPostsInput) =>
+      input.again ? onePerPhoto(input) : { raw: { photos: input.photos.map((_, i) => seen(`${i + 1}`, { use: 'unclear', question: 'What is it?' })), posts: [] }, usages: [] };
+    const pile = await t.make({ media: ['m1', 'm2', 'm3'].map((id) => ({ id })) });
+    for (const n of [1, 2]) await t.make({ media: [{ id: `m${n}` }], note: 'A tap', replaces: { batch: pile.id, post: `p${n}` } });
+    const o = await t.service.overview('org-a');
+    expect(o.on && o.batches).toMatchObject([{ id: pile.id, photos: 3, posts: 2, needsYou: 1, first: expect.any(String) }]);
+  });
+
   it('keeps the note about the whole pile when a question is answered', async () => {
     const t = await world();
     ai.write = vi.fn(async (input: PhotoPostsInput) =>
@@ -1385,6 +1488,13 @@ describe('from photos to scheduled posts', () => {
       .withXmp('<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/></x:xmpmeta>').jpeg().toBuffer());
     await t.make({ media: [{ id: 'm3' }] });
     expect([...t.calendar.values()].at(-1).images[0].id).toBe('copy');
+  });
+
+  it('shows a photo as it goes out, also before the owner says yes to it', async () => {
+    const t = await world();
+    t.w.files.set('https://media.test/m1.jpg', await sharp({ create: { width: 3000, height: 600, channels: 3, background: '#335577' } }).jpeg().toBuffer());
+    const batch = await t.make({ media: [{ id: 'm1' }, { id: 'm2' }], askAll: true });
+    expect(batch.posts.map((p) => p.photos[0])).toEqual([{ id: 'm1', path: 'https://media.test/copy.jpg' }, { id: 'm2', path: 'https://media.test/m2.jpg' }]);
   });
 
   it('sends one photo where a channel takes only one', async () => {

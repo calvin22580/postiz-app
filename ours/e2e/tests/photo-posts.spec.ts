@@ -147,6 +147,9 @@ test('the calendar opens on them, and the same photo isn’t posted twice', asyn
   await expect(page.getByTestId('photo-posts-post')).toContainText(/\d\d:\d\d on Facebook/);
   await page.getByText('Change one in your calendar').click();
   await expect(page.getByText('One of our jobs, start to finish.')).toHaveCount(2);
+  // the copies of one post belong together, as those of a post made here do
+  const copies = await query<{ batchId: string }>(`select "batchId" from "Post" where "organizationId" = $1 and state = 'QUEUE'`, [owner.orgId]);
+  expect(copies.map((c) => c.batchId)).toEqual([copies[0].batchId, copies[0].batchId]);
   await create(page, [PHOTOS[1], PHOTOS[2]]);
   await expect(page.getByTestId('photo-posts-unused')).toContainText('This photo is already in another of your posts.');
   await expect(page.getByTestId('photo-posts-post')).toHaveCount(1);
@@ -199,4 +202,45 @@ test('a lost connection and a failed try both keep the photos', async ({ page })
   await page.getByTestId('photo-posts-create').click();
   await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
   expect(await owner.queued()).toHaveLength(2);
+});
+
+test('photos carry on when the owner opens another page while they are being sent', async ({ page }) => {
+  const owner = await ownerWithChannels(page);
+  await page.route('**/media/upload-simple', async (route) => {
+    await page.waitForTimeout(3000);
+    await route.continue();
+  });
+  // from the calendar, so that going back stays inside the app
+  await create(page, PHOTOS);
+  await expect(page.getByTestId('photo-posts-create')).toContainText('Sending your photos');
+  await page.goBack();
+  await expect(page.getByTestId('photo-posts-bar')).toBeVisible();
+  await expect(page.getByText('Your photos are in. The bell tells you when your posts are ready.')).toBeVisible({ timeout: 20_000 });
+  await expect.poll(async () => (await owner.queued()).length, { timeout: 20_000 }).toBe(6);
+});
+
+test('posts never go to a Page the owner left out, and it is named', async ({ page }) => {
+  const owner = await ownerWithChannels(page, 'Bloom Hove');
+  const [hove] = await query<{ id: string }>(
+    `select id from "Integration" where "organizationId" = $1 and "providerIdentifier" = 'facebook'`, [owner.orgId]
+  );
+  await addChannel(hove.id, 'facebook', 'Bloom Lewes');
+  await page.goto('/photo-posts');
+  await page.getByTestId('photo-posts-choose-input').setInputFiles([PHOTOS[0]]);
+  await page.getByTestId('photo-posts-change').click();
+  const choices = page.getByTestId('photo-posts-choices');
+  await choices.getByLabel('Bloom Lewes').uncheck();
+  await choices.getByLabel('bloomhove').uncheck();
+  await expect(page.getByTestId('photo-posts-where')).toHaveText('On Bloom Hove');
+  await page.getByTestId('photo-posts-create').click();
+  await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
+  await expect(page.getByText('On Bloom Hove', { exact: true })).toBeVisible();
+  expect(await owner.queued()).toHaveLength(1);
+  await query(`update "Integration" set "refreshNeeded" = true where id = $1`, [hove.id]);
+  await page.goto('/photo-posts');
+  await page.getByTestId('photo-posts-choose-input').setInputFiles([PHOTOS[1]]);
+  await expect(page.getByTestId('photo-posts-missing')).toContainText('These posts won’t go to Bloom Hove. Needs connecting again.');
+  await page.getByTestId('photo-posts-create').click();
+  await expect(page.getByTestId('photo-posts-problem')).toContainText('Choose at least one channel.');
+  expect(await owner.queued()).toHaveLength(1);
 });

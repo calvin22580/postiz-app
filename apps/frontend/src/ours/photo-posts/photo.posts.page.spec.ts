@@ -2,7 +2,7 @@
 // OURS: "Photos to posts" on a pretend server: what is sent, what is said
 // while it is written, afterwards and when something goes wrong.
 // Offline render checks only; no running app, AI calls or network requests.
-import { createElement, type ReactNode } from 'react';
+import { createElement, type FC, type ReactNode } from 'react';
 import { SWRConfig } from 'swr';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,11 +24,12 @@ vi.mock('next/link', async () => {
 });
 
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
+import { Toaster } from '@gitroom/react/toaster/toaster';
 import { PhotoPostsPage } from '@gitroom/frontend/ours/photo-posts/photo.posts.page';
 import { PhotoPostsBar } from '@gitroom/frontend/ours/photo-posts/photo.posts.picker';
 import { takePhotos } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
 
-const FACEBOOK = { id: 'fb', name: 'Harbour Plumbing', identifier: 'facebook', picture: null as string | null, why: null as string | null, chosen: true };
+const FACEBOOK = { id: 'fb', name: 'Harbour Plumbing', identifier: 'facebook', picture: null as string | null, why: null as string | null, chosen: true, missing: false };
 const TIKTOK = { ...FACEBOOK, id: 'tt', identifier: 'tiktok', why: 'Post to this one from the calendar', chosen: false };
 const overview = (over: Partial<PhotoPostsReady> = {}): PhotoPostsReady => ({
   on: true, organizationId: 'org-1', demo: false, most: 20, noteMax: 500, about: null,
@@ -265,6 +266,97 @@ describe('choosing photos', () => {
     expect(screen.queryByTestId('photo-posts-more')).toBeNull();
   });
 
+  it('names the Pages by the button when there are several, and one it can’t use', async () => {
+    const [hove, lewes] = [{ ...FACEBOOK, name: 'Bloom Hove' }, { ...FACEBOOK, id: 'fb2', name: 'Bloom Lewes', chosen: false }];
+    server.overview = overview({ channels: [hove, lewes] });
+    const { unmount } = show();
+    await choose('a.jpg');
+    expect(screen.getByTestId('photo-posts-where').textContent).toBe('On Bloom Hove');
+    unmount();
+    // theirs broke: nothing is ticked for them, and the choice is open
+    server.overview = overview({ channels: [{ ...hove, chosen: false, missing: true, why: 'Needs connecting again' }, lewes] });
+    show();
+    await choose('a.jpg');
+    expect(screen.getByTestId('photo-posts-where').textContent).toBe('Choose where these go');
+    expect(screen.getByTestId('photo-posts-missing').textContent).toContain('These posts won’t go to Bloom Hove. Needs connecting again.');
+    expect(within(screen.getByTestId('photo-posts-choices')).getAllByRole('checkbox').slice(0, 2).map((b) => (b as HTMLInputElement).checked)).toEqual([false, false]);
+    create();
+    expect(await screen.findByText('Choose at least one channel.')).toBeTruthy();
+    expect(sent('/ours/photo-posts/')).toHaveLength(0);
+  });
+
+  describe('when the owner opens another page while the photos are being sent', () => {
+    let arrive: (ok: boolean) => void;
+    beforeEach(() => {
+      const upload = new Promise<boolean>((resolve) => (arrive = resolve));
+      const others = mocks.fetch.getMockImplementation()!;
+      mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) =>
+        url === '/media/upload-simple' && !(await upload) ? answer({}, 500) : others(url, init)
+      );
+    });
+    // the app stays open around it
+    const app = () => {
+      const cache = new Map();
+      const inside = (page: FC) =>
+        createElement(SWRConfig, { value: { provider: () => cache, dedupingInterval: 0 } }, createElement(Toaster), createElement(page));
+      const { rerender } = render(inside(PhotoPostsPage));
+      return (page: FC) => rerender(inside(page));
+    };
+    const Calendar: FC = () => null;
+    const leave = async () => {
+      const go = app();
+      await choose('a.jpg');
+      fireEvent.change(screen.getByTestId('photo-posts-note'), { target: { value: 'Mrs Lee’s bathroom' } });
+      create();
+      expect((await screen.findByTestId('photo-posts-create')).textContent).toBe('Sending your photos: 0 of 1');
+      go(Calendar);
+      return go;
+    };
+
+    it('makes the posts all the same, asks before the tab is closed, and says so', async () => {
+      await leave();
+      const closing = () => window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+      expect(closing()).toBe(false);
+      arrive(true);
+      expect(await screen.findByText('Your photos are in. The bell tells you when your posts are ready.')).toBeTruthy();
+      expect(sent('/ours/photo-posts/')).toMatchObject([{ media: [{ id: 'm-1' }], note: 'Mrs Lee’s bathroom', channels: ['fb'] }]);
+      // the owner is left where they are
+      expect(mocks.replace).not.toHaveBeenCalled();
+      expect(closing()).toBe(true);
+    });
+
+    it('shows they are on their way when the owner comes back, and opens the posts', async () => {
+      const go = await leave();
+      go(PhotoPostsPage);
+      expect((await screen.findByTestId('photo-posts-sending')).textContent).toContain('Sending your photos');
+      arrive(true);
+      await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith('/photo-posts?batch=b-1'));
+      expect(sent('/ours/photo-posts/')).toHaveLength(1);
+    });
+
+    it('keeps the photos, the note and the choices for them when it didn’t work', async () => {
+      server.overview = overview({ channels: [FACEBOOK, { ...FACEBOOK, id: 'ig', identifier: 'instagram' }] });
+      server.post = () => ({ status: 429, body: { message: 'We’re still writing your last photos. Try again in a few minutes.' } });
+      const go = app();
+      await choose('a.jpg');
+      fireEvent.change(screen.getByTestId('photo-posts-note'), { target: { value: 'Mrs Lee’s bathroom' } });
+      fireEvent.click(screen.getByTestId('photo-posts-change'));
+      fireEvent.click(within(screen.getByTestId('photo-posts-choices')).getAllByRole('checkbox')[1]);
+      create();
+      go(Calendar);
+      arrive(true);
+      expect(await screen.findByText(/Your photos haven’t been sent/)).toBeTruthy();
+      go(PhotoPostsPage);
+      expect(await screen.findByText(/still writing your last photos/)).toBeTruthy();
+      expect(tiles('ready')).toHaveLength(1);
+      expect((screen.getByTestId('photo-posts-note') as HTMLTextAreaElement).value).toBe('Mrs Lee’s bathroom');
+      create();
+      await waitFor(() => expect(sent('/ours/photo-posts/')).toHaveLength(2));
+      expect(sent('/ours/photo-posts/')[1]).toEqual(sent('/ours/photo-posts/')[0]);
+      expect(sent('/ours/photo-posts/')[1].channels).toEqual(['fb']);
+    });
+  });
+
   it('asks a business we don’t know what it does first', async () => {
     server.overview = overview({ about: { question: 'What does your business do?', max: 300 } });
     show();
@@ -458,6 +550,38 @@ describe('the batch', () => {
     show();
     expect((await screen.findByTestId('photo-posts-missed')).textContent).toBe('2 posts aren’t scheduled on Instagram. We couldn’t write the words for it.');
     for (const row of screen.getAllByTestId('photo-posts-post')) expect(row.textContent).not.toContain('Not scheduled');
+  });
+
+  it('tries a channel again that a post missed', async () => {
+    const missed = { id: 'ig', name: 'harbour', identifier: 'instagram', date: null as string | null, state: 'failed' as const, problem: 'We couldn’t schedule this one. Please try again.', text: 'Words' };
+    const [fb] = post('p1').channels;
+    server.batches['b-1'] = batch({ posts: [post('p1', { channels: [fb, missed] })] });
+    server.post = () => ({ body: server.batches['b-1'] });
+    mocks.search = 'batch=b-1';
+    show();
+    const button = await screen.findByTestId('photo-posts-retry');
+    expect(button.textContent).toBe('Try Instagram again');
+    fireEvent.click(button);
+    expect(await screen.findByText('Still not scheduled on Instagram. We couldn’t schedule this one. Please try again.')).toBeTruthy();
+    server.post = () => ({ body: batch({ posts: [post('p1', { channels: [fb, { ...missed, date: fb.date, state: 'scheduled', problem: null }] })] }) });
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByTestId('photo-posts-retry')).toBeNull());
+    expect(screen.queryByText(/Still not scheduled/)).toBeNull();
+  });
+
+  it('names the Pages the posts are on when there are several, and shows a year that is far away', async () => {
+    const [fb] = post('p1').channels;
+    const on = (n: number) => ({ ...fb, id: `fb${n}`, name: `Page ${n}` });
+    mocks.search = 'batch=b-1';
+    server.overview = overview({ channels: [FACEBOOK, { ...FACEBOOK, id: 'fb2', name: 'Page 2' }] });
+    server.batches['b-1'] = batch({ posts: [post('p1', { channels: [{ ...on(2), date: '2040-12-08T12:30:00.000Z' }] })] });
+    const { unmount } = show();
+    expect(await screen.findByText('On Page 2')).toBeTruthy();
+    expect(screen.getByTestId('photo-posts-post').textContent).toContain('Sat 8 Dec 2040, 12:30');
+    unmount();
+    server.batches['b-1'] = batch({ posts: [post('p1', { channels: [1, 2, 3, 4, 5].map(on) })] });
+    show();
+    expect(await screen.findByText('On 5 channels')).toBeTruthy();
   });
 
   it('says what became of the posts later on', async () => {

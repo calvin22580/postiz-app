@@ -111,7 +111,7 @@ export interface WrittenPost {
   texts: Partial<Record<CaptionPlatform, string>>;
 }
 
-const USE_REASONS: Record<Exclude<PhotoUse, 'post'>, string> = {
+export const USE_REASONS: Record<Exclude<PhotoUse, 'post'>, string> = {
   unclear: 'What does this photo show?',
   blurred: 'This photo is too dark or blurred to post well.',
   'not-a-photo': 'This doesn’t look like a photo of your work.',
@@ -155,37 +155,40 @@ export interface Answered {
   asked: string;
   note: string;
 }
-// Any "no", or anything they still wait for, is a no: we can't cover up part
-// of a photo, and one press too many is better than one photo too many.
+// Any "no", any "yes, but", or anything they still wait for, is a no: we can't
+// cover up part of a photo, and one press too many is better than one photo
+// too many.
 const SAYS_NO = new RegExp(
   [
-    /\b(?:no|nope|nah|not|never|nobody|none|cannot|without|until|unless|waiting|unsure|refus\w*|declin\w*|blur|hide|prefer)\b/,
+    /\b(?:no|nope|nah|not|never|nobody|none|cannot|without|until|unless|waiting|unsure|refus\w*|declin\w*|blur\w*|hid(?:e|den)|prefer|but|if|once|maybe|ask|asking)\b/,
+    /\b(?:as|so) long as\b|\bcheck with\b|\b(?:when|after) (?:i|we|you|he|she|they|that|asking)\b|\b(?:me|him|her|them|it|that) first\b|\?/,
     /\b(?:do|does|did|ca|wo|is|are|was|were|has|have|had|should|could|would|must)n[’']?t\b/,
     /[’']d rather\b|\b(?:need|have|got|going) to ask\b|[’']s private\b/,
-    /\b(?:cover|crop|cut|take|leave|keep) (?:[a-z’' ]{1,25} )?(?:up|out|off)\b|\bremove (?:it|that|them|him|her|his|their)\b/,
+    /\b(?:cut|take|leave|keep|black(?:ed)?) (?:[a-z’' ]{1,25} )?(?:up|out|off)\b|\b(?:cover|crop|mask|pixel|obscur|remov)\w*/,
   ].map((r) => r.source).join('|'),
   'i'
 );
 const NO_PROBLEM = /\bno (?:problem|worries)\b/gi;
 const SAYS_YES = /^\W*(?:yes|yeah|yep|(?:it|that)[’']?s me|me\b)/i;
 const SAYS_HAPPY = /\b(?:happy|fine|ok|okay) (?:to|for (?:you|us) to) (?:show|post|use|share)\b/i;
-const HAS_ASKED = /\bsa(?:id|ys?) (?:yes|(?:it|that)[’']?s (?:ok|okay|fine))\b|\bagreed\b|\b(?:gave|given|got|have|has|with) (?:(?:us|me|their|his|her) )?permission\b/i;
+const HAS_ASKED = /\bsa(?:id|ys?) (?:yes|(?:it|that)[’']?s (?:ok|okay|fine))\b|\bagreed(?=\W*$| to (?:it|this|that|be|being|us|me|show|post|share)\b)|\b(?:gave|given|got|have|has|with) (?:(?:us|me|their|his|her) )?permission\b(?!.*\b(?:council|build)\b)/i;
 
 const withoutQuestions = (reason: string) =>
   reason.split(/(?<=[.?]) /).filter((sentence) => !sentence.endsWith('?')).join(' ');
 
 // Has the owner already said yes to this? Never from words that say nothing
 // about it: their post waits, finished, for one press. A question they were
-// asked in the same words is answered. What we told them about needs a yes, and
-// a person needs one that is about them: "yes" answers "Is this a cake?" too.
+// asked in the same words is answered. A person or something private needs a
+// yes from an owner we had told about it, and for a person one that is about
+// them: "yes" answers "Is this a cake?" too.
 const saidYes = (reason: string, { asked, note }: Answered) => {
   if (SAYS_NO.test(note.replace(NO_PROBLEM, ''))) return false;
   const told = asked.includes(withoutQuestions(reason) || reason);
-  if (reason === CHILD_REASON) return told && (HAS_ASKED.test(note) || SAYS_HAPPY.test(note));
-  if (reason === FACE_REASON) {
-    return HAS_ASKED.test(note) || SAYS_HAPPY.test(note) || (/\bis (?:this|that|it) you\b/i.test(asked) && SAYS_YES.test(note));
-  }
-  return SAYS_HAPPY.test(note) || (told && (!NAMED.includes(reason) || SAYS_YES.test(note)));
+  const theirs = told && (HAS_ASKED.test(note) || SAYS_HAPPY.test(note));
+  if (reason === CHILD_REASON) return theirs;
+  if (reason === FACE_REASON) return theirs || (/\bis (?:this|that|it) you\b/i.test(asked) && SAYS_YES.test(note));
+  if (NAMED.includes(reason)) return told && (SAYS_HAPPY.test(note) || SAYS_YES.test(note));
+  return told || SAYS_HAPPY.test(note);
 };
 
 // Why a post waits for the owner, from what the writer and then the checker
@@ -240,13 +243,15 @@ const WORDED_CLAIM =
 // The check of the weekly posts takes any three digits of a phone number for a
 // number we know, and one price for all of them. These posts need the very
 // price, percentage or number.
-const PHONE = /(?:\+|\b0)\d[\d\s().-]{6,}\d/g;
+const PHONE = /(?:\+|\b0)\d[\d ().-]{6,}\d/g;
 const CLOCK = /\b\d{1,2}[:.]\d{2}(?= ?(?:am|pm)\b)|\b\d{1,2}:\d{2}\b/gi;
 const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
 const PRICE = /([£$€]) ?(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?) ?(%|per ?cent\b|pounds\b|quid\b)/gi;
+// "£20-30" is £20 to £30
+const RANGE = /([£$€]) ?(\d[\d,.]*) ?(?:-|–|to) ?(?=\d)/g;
 const valueOf = (n: string) => Number(n.replace(/,/g, ''));
 const pricesIn = (s: string) =>
-  [...s.matchAll(PRICE)].map(([said, sign, price, amount, unit]) => ({
+  [...s.replace(RANGE, '$1$2 to $1').matchAll(PRICE)].map(([said, sign, price, amount, unit]) => ({
     said, value: `${sign || (/^(?:%|per)/i.test(unit) ? '%' : '£')}${valueOf(price || amount)}`,
   }));
 const numbersIn = (s: string) => (s.replace(PHONE, ' ').replace(CLOCK, ' ').match(NUMBER) || []).map(valueOf);
@@ -324,20 +329,19 @@ export const unsaid = (note: string | null, texts: string[]) => {
 
 // The next free days for posts, a post a day at most and never before
 // tomorrow, a day being one no chosen channel has anything waiting on yet.
-// after: the last day a post from here is already on, so that these keep the
+// taken: the days that already have a post from here, so that these keep the
 // pace the owner chose.
 export const freeDays = (
-  count: number, everyDays: number, busy: Set<string>, tz: string, now: Date = new Date(), after?: string
+  count: number, everyDays: number, busy: Set<string>, tz: string, now: Date = new Date(), taken: string[] = []
 ) => {
   const days: string[] = [];
   const today = dayjs(now).tz(tz).format('YYYY-MM-DD');
-  let ahead = after && everyDays > 1 ? Math.max(1, dayjs(after).diff(today, 'day') + everyDays) : 1;
-  while (days.length < count) {
+  for (let ahead = 1; days.length < count; ahead++) {
     const day = dayjs(today).add(ahead, 'day').format('YYYY-MM-DD');
+    const near = (other: string) => Math.abs(dayjs(day).diff(other, 'day')) < everyDays;
     // a year of busy days is a business that posts daily anyway
-    const free = !busy.has(day) || ahead > 365 * everyDays;
-    if (free) days.push(day);
-    ahead += free ? everyDays : 1;
+    const free = !busy.has(day) && !(everyDays > 1 && taken.some(near));
+    if (!days.some(near) && (free || ahead > 365 * everyDays)) days.push(day);
   }
   return days;
 };
