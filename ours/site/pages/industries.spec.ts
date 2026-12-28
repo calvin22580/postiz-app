@@ -62,6 +62,14 @@ it.each(slugs)('has a figure above every finding on %s', (slug) => {
   expect(page(slug).querySelector('main')!.textContent).not.toContain('undefined');
 });
 
+// OURS (2026-12-27): the app's First week offers the same posts
+it('has been built into the app since the posts last changed', () => {
+  const file = join(__dirname, '../../../apps/frontend/src/ours/first-week/trade.posts.json');
+  expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(
+    trades.map(({ slug, name, group }) => ({ slug, name, group, posts: industries[slug as keyof typeof industries].drafts }))
+  );
+});
+
 it('asks for the energy rating in every advert for a home', () => {
   const adverts = industries['estate-agents'].drafts.filter(([heading]) => ['New on the market', 'To let'].includes(heading));
   expect(adverts).toHaveLength(2);

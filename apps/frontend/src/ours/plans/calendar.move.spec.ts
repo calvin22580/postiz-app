@@ -61,7 +61,7 @@ vi.mock('@gitroom/frontend/components/layout/set.timezone', () => ({}));
 vi.mock('@gitroom/frontend/components/ui/platform.icon.component', () => ({}));
 vi.mock('@gitroom/react/helpers/delete.dialog', () => ({}));
 vi.mock('@gitroom/react/helpers/safe.image', () => ({}));
-vi.mock('@gitroom/react/helpers/variable.context', () => ({}));
+vi.mock('@gitroom/react/helpers/variable.context', () => ({ useVariables: () => ({}) }));
 vi.mock('@gitroom/frontend/components/ui/icons', () => ({}));
 
 const original = '2030-01-10T10:00:00';

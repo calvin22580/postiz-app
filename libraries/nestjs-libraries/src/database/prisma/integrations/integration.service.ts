@@ -1,4 +1,6 @@
+import { connectAgain } from '@gitroom/nestjs-libraries/ours/channels/connect.again'; // OURS (2026-12-27)
 import { TrialChannelService } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.service'; // OURS (2026-12-14): self-service channel access
+import { reusesMentionNames } from '@gitroom/nestjs-libraries/ours/channels/mention.names'; // OURS (2026-12-27): where @ suggestions come from
 import {
   forwardRef,
   HttpException,
@@ -67,6 +69,7 @@ export class IntegrationService {
   }
 
   getMentions(platform: string, q: string) {
+    if (!reusesMentionNames(this._integrationManager.getSocialIntegration(platform))) return [] as any[]; // OURS (2026-12-27): the platform's own answer is enough
     return this._integrationRepository.getMentions(platform, q);
   }
 
@@ -74,6 +77,7 @@ export class IntegrationService {
     platform: string,
     mentions: { name: string; username: string; image: string }[]
   ) {
+    if (!reusesMentionNames(this._integrationManager.getSocialIntegration(platform))) return []; // OURS (2026-12-27): the platform's own answer is enough
     return this._integrationRepository.insertMentions(platform, mentions);
   }
 
@@ -493,14 +497,13 @@ export class IntegrationService {
     integration: Integration,
     err = ''
   ) {
+    const { subject, message, email } = connectAgain(integration, err); // OURS (2026-12-27): plain words, and the channel's name
     await this._notificationService.inAppNotification(
       orgId,
-      `Could not refresh your ${integration.providerIdentifier} channel`,
-      `Could not refresh your ${integration.providerIdentifier} channel ${err}. Please go back to the system and connect it again ${process.env.FRONTEND_URL}/launches`,
-      true,
-      false,
-      'info'
+      subject, // OURS (2026-12-27): as above
+      message // OURS (2026-12-27): as above; the email goes on its own below, with a link
     );
+    await this._notificationService.sendEmailsToOrg(orgId, subject, email, 'info'); // OURS (2026-12-27)
   }
 
   async refreshNeeded(org: string, id: string) {
