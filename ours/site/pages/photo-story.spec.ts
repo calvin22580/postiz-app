@@ -87,6 +87,8 @@ describe('the photos story', () => {
   it('says that AI writes them, who gets the photos and which channels they can go to', () => {
     const answers = words(home.querySelector('.faq'));
     expect(answers).toMatch(/AI does, from your photos.*including every photo you choose, to Anthropic.*It can still get things wrong/);
+    // the box's own label in the app (photo.posts.page.tsx, pull request 327)
+    for (const said of [answers, words(home.querySelector('.sure')), words(page(join(root, 'start/facebook')).querySelector('main'))]) expect(said).toContain('“Ask me before every post”');
     expect(answers).toContain(PHOTO_CHANNELS + '. For Discord, WordPress and Listmonk, write the post yourself');
     expect(words(home.querySelector('.offers li'))).toContain('Turn photos into scheduled posts');
   });
