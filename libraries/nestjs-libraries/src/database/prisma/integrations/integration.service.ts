@@ -1,4 +1,5 @@
 import { TrialChannelService } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.service'; // OURS (2026-12-14): self-service channel access
+import { reusesMentionNames } from '@gitroom/nestjs-libraries/ours/channels/mention.names'; // OURS (2026-12-27): where @ suggestions come from
 import {
   forwardRef,
   HttpException,
@@ -67,6 +68,7 @@ export class IntegrationService {
   }
 
   getMentions(platform: string, q: string) {
+    if (!reusesMentionNames(this._integrationManager.getSocialIntegration(platform))) return [] as any[]; // OURS (2026-12-27): the platform's own answer is enough
     return this._integrationRepository.getMentions(platform, q);
   }
 
@@ -74,6 +76,7 @@ export class IntegrationService {
     platform: string,
     mentions: { name: string; username: string; image: string }[]
   ) {
+    if (!reusesMentionNames(this._integrationManager.getSocialIntegration(platform))) return []; // OURS (2026-12-27): the platform's own answer is enough
     return this._integrationRepository.insertMentions(platform, mentions);
   }
 
