@@ -1,5 +1,5 @@
 // OURS: what the browser test (ours/e2e/tests/uploads.spec.ts) can't bring about.
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { shrinkPhoto } from '@gitroom/frontend/ours/media/photo.size';
 
 const png = (size: number) => new Blob([new Uint8Array(size)], { type: 'image/png' });
@@ -8,4 +8,24 @@ it('keeps the shrunk photo when making it lighter fails', async () => {
   // Node has no createImageBitmap, like an old browser
   const small = png(4_000_000);
   await expect(shrinkPhoto(png(9_000_000), async () => small)).resolves.toBe(small);
+});
+
+it('keeps the photo as it was picked when shrinking made it heavier', async () => {
+  const picked = png(2_000_000);
+  await expect(shrinkPhoto(picked, async () => png(4_500_000))).resolves.toBe(picked);
+});
+
+it.each([
+  ['leaves a light moving WebP alone', 2, 1000, false],
+  ['shrinks a WebP that stands still', 0, 1000, true],
+  ['shrinks a heavy moving WebP', 2, 4_000_000, true],
+] as const)('%s', async (_what, flags, size, shrunk) => {
+  const start = new Uint8Array(size);
+  start.set(new TextEncoder().encode('RIFF    WEBPVP8X'));
+  start[20] = flags;
+  const picked = new Blob([start], { type: 'image/webp' });
+  const small = png(100);
+  const shrink = vi.fn(async () => small);
+  await expect(shrinkPhoto(picked, shrink)).resolves.toBe(shrunk ? small : picked);
+  expect(shrink).toHaveBeenCalledTimes(shrunk ? 1 : 0);
 });

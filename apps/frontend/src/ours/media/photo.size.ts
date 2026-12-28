@@ -47,7 +47,8 @@ const lightPhoto = async (photo: Blob & { name?: string }) => {
   return new File([light], `${name}.${light.type.split('/')[1].replace('jpeg', 'jpg')}`, { type: light.type });
 };
 
-// A WebP can hold a moving picture, and shrinking keeps only its first frame.
+// A WebP can hold a moving picture, and shrinking keeps only its first frame, so
+// one that is light enough is left alone.
 const moves = async (photo: Blob) => {
   const start = new Uint8Array(await photo.slice(0, 21).arrayBuffer());
   return String.fromCharCode(...start.slice(8, 16)) === 'WEBPVP8X' && (start[20] & 2) > 0;
@@ -56,6 +57,6 @@ const moves = async (photo: Blob) => {
 export const shrinkPhoto = async (photo: Blob, shrink: (photo: Blob) => Promise<Blob>) => {
   if (photo.size <= heavy && (await moves(photo))) return photo;
   const small = await shrink(photo);
-  // An old browser, or a phone short of memory: Uppy would upload the original.
-  return lightPhoto(small).catch(() => small);
+  // An old browser, or a phone short of memory: the lighter of the two is uploaded.
+  return lightPhoto(small).catch(() => (small.size < photo.size ? small : photo));
 };

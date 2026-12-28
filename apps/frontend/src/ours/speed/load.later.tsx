@@ -6,7 +6,7 @@
 // fetch the real one when it is first drawn: next/with-ours.mjs points the imports
 // here, so upstream's files stay as they are. first.billing and media.windows are
 // imported by upstream's layout instead (UPSTREAM_PATCHES.md).
-import { ComponentProps, ComponentType, FC, useEffect, useState } from 'react';
+import { ComponentProps, FC, useEffect, useState } from 'react';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { tryAgain } from '@gitroom/frontend/ours/speed/try.again';
@@ -70,12 +70,12 @@ export const part = <M, K extends keyof M>(load: () => Promise<M>, name: K, fail
 
 // For a window opened over unsaved work. next/dynamic remembers a failure until the
 // page is refreshed, which loses that work: this tries again each time it is opened.
-export const windowPart = <M, K extends keyof M>(
+export const windowPart = <K extends string, M extends Record<K, FC<any>>>(
   load: () => Promise<M>,
   name: K,
-  failed: FC<ComponentProps<M[K] & ComponentType<any>>>
+  failed: FC<ComponentProps<M[K]>>
 ) => {
-  type Props = ComponentProps<M[K] & ComponentType<any>>;
+  type Props = ComponentProps<M[K]>;
   let real: FC<Props> | undefined;
   const fetched = async () => {
     const all = await load();
