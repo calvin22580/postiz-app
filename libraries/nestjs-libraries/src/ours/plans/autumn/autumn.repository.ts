@@ -682,6 +682,13 @@ export class AutumnRepository {
   // The business name and the owner's email address: what the privacy
   // policy says Autumn receives. Never a deleted or unactivated owner. The id
   // is for our own use (ours/first-week) and stays here.
+  // OURS (2026-12-28): whether they are in any other business as well
+  async inOtherBusiness(userId: string, organizationId: string) {
+    return (await this.organisations.model.organization.count({
+      where: { id: { not: organizationId }, deletedAt: null, users: { some: { userId, disabled: false } } },
+    })) > 0;
+  }
+
   async owner(organizationId: string) {
     const org = await this.organisations.model.organization.findFirst({
       where: { id: organizationId, deletedAt: null },

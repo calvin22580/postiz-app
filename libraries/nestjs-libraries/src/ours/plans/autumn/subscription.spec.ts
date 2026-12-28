@@ -56,6 +56,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
     clearChange: vi.fn().mockResolvedValue(undefined),
     saveCountry: vi.fn().mockResolvedValue(undefined),
+    inOtherBusiness: vi.fn().mockResolvedValue(false),
     refundedInvoices: vi.fn().mockResolvedValue([]), askRefund: vi.fn().mockResolvedValue(true),
   };
   const customers = {
@@ -898,5 +899,28 @@ describe('newOwnerLanding', () => {
     vi.stubEnv('OURS_BILLING_MODE', 'stripe');
     expect(newOwnerLanding()).toBe('true');
     expect(newOwnerLanding(false, 'business-profile')).toBe('business-profile');
+  });
+});
+
+// OURS (2026-12-28): signing in opens the plan page until the first plan starts
+describe('neverStarted', () => {
+  it('is true only for a business that has had no plan and no trial, without asking Autumn', async () => {
+    const { subscription, repository } = service();
+    const fresh = { state: 'ready', planId: null, planStartedAt: null, carriedTrialEndsAt: null };
+    const at = new Date(now);
+    for (const [row, never] of [
+      [fresh, true], [{ ...fresh, state: 'pending' }, true],
+      [{ ...fresh, planId: 'standard', planStartedAt: at }, false], [{ ...fresh, planStartedAt: at }, false],
+      [{ ...fresh, carriedTrialEndsAt: at }, false], [{ ...fresh, state: 'closed' }, false], [null, false],
+    ] as const) {
+      repository.find.mockResolvedValue(row);
+      expect(await subscription.neverStarted(org, 'user-1')).toBe(never);
+    }
+    // also in a team: the business opened may not be the one they mean
+    repository.find.mockResolvedValue(fresh);
+    repository.inOtherBusiness.mockResolvedValue(true);
+    expect(await subscription.neverStarted(org, 'user-1')).toBe(false);
+    expect(repository.inOtherBusiness).toHaveBeenCalledWith('user-1', org);
+    expect(request).not.toHaveBeenCalled();
   });
 });

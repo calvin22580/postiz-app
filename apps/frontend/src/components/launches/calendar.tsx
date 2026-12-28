@@ -83,6 +83,7 @@ import { FailedPostName, PhoneMonthPostName, cardAction } from '@gitroom/fronten
 import { ListFilterNote } from '@gitroom/frontend/ours/calendar/list.filter.note'; // OURS (2026-12-21): say what List → All includes
 import { RepeatMarker, showsRepeat } from '@gitroom/frontend/ours/calendar/repeat.marker'; // OURS (2026-12-22): List names a repeating post's interval
 import { WeekMorning } from '@gitroom/frontend/ours/calendar/week.morning'; // OURS (2026-12-24): Week opens on the morning
+import { EmptyDay } from '@gitroom/frontend/ours/calendar/empty.day'; // OURS (2026-12-27): Day says what to do when there is nothing to show
 import { useLabelledChannel } from '@gitroom/frontend/ours/channels/channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 import { CardChannel, useCardChannel } from '@gitroom/frontend/ours/calendar/card.channel'; // OURS (2026-12-27): List and Day name the channel
 
@@ -518,6 +519,7 @@ export const DayView = () => {
       <div className="absolute start-0 top-0 w-full h-full flex flex-col overflow-auto scrollbar scrollbar-thumb-fifth scrollbar-track-newBgColor">
         {/* OURS (2026-12-15): verify after loading the ordinary day. */}
         <CalendarReview>
+        {!options.length && <EmptyDay />}{/* OURS (2026-12-27): never a blank screen */}
         {options.map((option, index) => (
           <Fragment key={option[0].time}>
             {/* sits in the 20px gap under the previous slot */}
