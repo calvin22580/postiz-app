@@ -95,3 +95,34 @@ it('gives a save time when the database is busy, and never blames another change
   expect(await answer('business', undefined, vi.fn(), undefined, { ...context, refused: true })).toEqual(refused);
   expect(await answer('business', undefined, vi.fn())).toEqual(refused);
 });
+
+it('doesn’t call a save refused when the time ran out during the commit, which may have gone through', async () => {
+  const timeout = new Prisma.PrismaClientKnownRequestError('expired', { code: 'P2028', clientVersion: 'test' });
+  const tx = {
+    post: { findUnique: async () => ({ id: root.id }), findMany: async (): Promise<never[]> => [] },
+    integration: { findMany: async () => [{ id: root.integrationId, providerIdentifier: 'sandbox' }] },
+    oursCalendarSave: { create: async () => ({ id: 'key' }) },
+  };
+  const transaction = vi.fn(async (run: (db: typeof tx) => Promise<unknown>) => { await run(tx); throw timeout; });
+  const saved = vi.fn(async (): Promise<{ integrationId: string }[]> => []);
+  const repo = new CalendarRepository(
+    { model: { oursCalendarSave: { findMany: saved } } } as never, { model: { $transaction: transaction } } as never
+  );
+  const answer = (...args: Parameters<typeof repo.save>) =>
+    repo.save(...args).catch((error) => [error.getStatus(), error.getResponse()]);
+  const unsure = [503, { statusCode: 503, message: 'We couldn’t save that. Please try again.' }];
+  // a card that was moved
+  expect(await answer('business', { ...root, creationMethod: 'WEB' } as never, vi.fn())).toEqual(unsure);
+  // the editor's save has a key to look for
+  const context = {
+    post: edit('fresh', 'new'), existing: rows(), session: { ...session, sessionsValidAfter: null as Date }, refused: true,
+    attempt: { integrationId: root.integrationId, saveId: 'save' },
+  };
+  const write = vi.fn(async () => ({ posts: [{ id: 'new' }] }));
+  expect(await answer('business', undefined, write, undefined, context)).toEqual(unsure);
+  saved.mockResolvedValue([{ integrationId: root.integrationId }]);
+  expect(await answer('business', undefined, write, undefined, context)).toEqual([
+    409, expect.objectContaining({ calendarAlreadySaved: true, savedIntegrationIds: [root.integrationId] }),
+  ]);
+  expect(write).toHaveBeenCalledTimes(2);
+});
