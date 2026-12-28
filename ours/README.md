@@ -33,7 +33,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
 | `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
-| `ours/docs/running-low.md` | Telling a business that its last scheduled post is about to go out: who, when, the setting, and "Your posts so far" on Plan and usage. |
+| `ours/docs/running-low.md` | Telling a business that its last scheduled post is about to go out, or that nothing is scheduled: who, when, the setting, and "Your posts so far" on Plan and usage. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
 
 ## Merging an upstream release

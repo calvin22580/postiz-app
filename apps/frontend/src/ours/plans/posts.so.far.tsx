@@ -11,7 +11,7 @@ import { Card } from './plan.ui';
 
 interface SoFar {
   organizationId: string;
-  // a post on several channels at once counts once
+  // a post on several channels counts once
   sent: number;
   channels: number;
   scheduled: number;

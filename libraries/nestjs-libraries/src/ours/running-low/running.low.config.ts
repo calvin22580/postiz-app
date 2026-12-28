@@ -1,4 +1,5 @@
-// OURS (2026-12-28): the settings of "your last scheduled post" (ours/docs/running-low.md).
+// OURS (2026-12-28): the settings of "your last scheduled post" and of the
+// reminders after it (ours/docs/running-low.md).
 import { appPage } from '../plans/autumn/agreement';
 
 const HOUR = 60 * 60 * 1000;
@@ -11,7 +12,12 @@ export const runningLowOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS_R
 export const LAST_POST = { from: 12 * HOUR, until: 48 * HOUR };
 // Someone who scheduled or changed a post this lately is looking after it themselves.
 export const JUST_ADDED = DAY;
-// The least time between two of these for one business.
+// While the calendar stays empty: this long after the last post went out. Never
+// later than `latest` after that, so switching this on doesn't reach everybody
+// whose calendar emptied long ago.
+export const STILL_EMPTY = { after: [7 * DAY, 21 * DAY], latest: 2 * DAY };
+// The least time between two messages for one business, of either kind. Longer
+// than STILL_EMPTY.latest, which is what keeps each of those to one.
 export const AGAIN_AFTER = 6 * DAY;
 // Sent from this hour until that one, on the caption clock.
 export const HOURS = { from: 8, until: 19 };
