@@ -30,7 +30,7 @@ import { MultiMediaComponent } from '@gitroom/frontend/components/media/media.co
 import { UpDownArrow } from '@gitroom/frontend/components/launches/up.down.arrow';
 import { deleteDialog } from '@gitroom/react/helpers/delete.dialog';
 import { useExistingData } from '@gitroom/frontend/components/launches/helpers/use.existing.data';
-import { useCopilotAction, useCopilotReadable } from '@copilotkit/react-core';
+import { useCopilotAction, useCopilotReadable } from '@gitroom/frontend/ours/ai/copilot'; // OURS (2026-12-27): the chat assistant's code is fetched only with OPENAI_API_KEY
 import { useDropzone } from 'react-dropzone';
 import { useUppyUploader } from '@gitroom/frontend/components/media/new.uploader';
 import { Dashboard } from '@uppy/react';
@@ -994,6 +994,7 @@ export const Editor: FC<{
                   hidePauseResumeButton={true}
                   hideCancelButton={true}
                   hideProgressAfterFinish={true}
+                  disableThumbnailGenerator={true} // OURS (2026-12-27): this bar never shows them, and each one froze a phone for seconds
                 />
               </div>
             </div>

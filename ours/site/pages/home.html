@@ -165,21 +165,32 @@
       </div>
       <!-- /invitation -->
       <!-- open -->
+      <!-- all plans -->
+      <div class="plans">
+        <h2>Pick a plan by how many channels you need</h2>
+        <p class="lede">Start any of them with a <!-- trial days -->-day trial for £0.</p>
+        <fieldset class="pay">
+          <legend>After the trial, pay</legend>
+          <label><input type="radio" name="pay" checked>Monthly</label>
+          <label><input type="radio" name="pay" id="yearly">Yearly</label>
+        </fieldset>
+        <!-- offers -->
+      </div>
+      <!-- /all plans -->
       <div class="plan">
+        <!-- one plan -->
         <div>
-          <!-- one plan -->
           <h2>One plan</h2>
           <p class="amount"><b><!-- price --></b> a month</p>
-          <!-- /one plan -->
-          <!-- all plans -->
-          <h2>Pick a plan by how many channels you need</h2>
-          <p class="amount"><span>From</span> <b><!-- price --></b> a month</p>
-          <!-- /all plans -->
           <a class="btn" href="<!-- trial link -->">Start a <!-- trial days -->-day trial for £0</a>
-          <p class="cap"><!-- trial days -->-day free trial first, then charged to your card automatically each month<!-- all plans --> or year<!-- /all plans --> unless you cancel in the app. We’re not registered for VAT, so no VAT is added.</p>
+          <p class="cap"><!-- trial days -->-day free trial first, then charged to your card automatically each month unless you cancel in the app. We’re not registered for VAT, so no VAT is added.</p>
         </div>
+        <!-- /one plan -->
         <!-- all plans -->
-        <!-- tiers -->
+        <div>
+          <h3>How the trial works</h3>
+          <p class="cap"><!-- trial days -->-day free trial first, then charged to your card automatically each month or year unless you cancel in the app. We’re not registered for VAT, so no VAT is added.</p>
+        </div>
         <!-- /all plans -->
         <dl class="stops">
           <div><dt>Today</dt><dd>Verify your email, create your account, then sign in and add a card on Stripe’s secure page. You pay nothing that day, and you see the date of your first payment before you start.</dd></div>
@@ -192,11 +203,12 @@
           <li>Schedule to up to 5 connected channels</li>
           <!-- /one plan -->
           <!-- all plans -->
-          <li>Move to another plan in the app</li>
-          <li>Invite your team on Team, Pro and Ultimate</li>
+          <li>Move to another plan in the app once your trial ends</li>
           <!-- /all plans -->
+          <!-- one plan -->
           <li>One calendar for every post</li>
           <li>Works on your phone and computer</li>
+          <!-- /one plan -->
           <li>Cancel any time, in the app</li>
         </ul>
       </div>

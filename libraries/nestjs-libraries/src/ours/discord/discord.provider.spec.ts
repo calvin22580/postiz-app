@@ -103,4 +103,26 @@ describe('Discord provider (named after the owner’s server)', () => {
     });
     expect(provider.handleErrors('all fine')).toBeUndefined();
   });
+
+  it('suggests everyone on the server who matches, not only the first', async () => {
+    const people = ['Sam Reed', 'Sam Shaw'].map((name, i) => ({
+      user: { id: `${i + 1}`, username: `sam${i + 1}`, global_name: name, avatar: 'a' },
+    }));
+    const provider = new OursDiscordProvider();
+    const fetchMock = vi
+      .spyOn(provider, 'fetch')
+      .mockImplementation(async (url) =>
+        Response.json(String(url).includes('/members/search') ? people : [])
+      );
+
+    const names = await provider.mention('token', { query: 'Sam & co' }, '111', {} as never);
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toContain(
+      'https://discord.com/api/guilds/111/members/search?limit=25&query=Sam%20%26%20co'
+    );
+    expect(names).toMatchObject([
+      { id: '1', label: 'Sam Reed' },
+      { id: '2', label: 'Sam Shaw' },
+    ]);
+  });
 });

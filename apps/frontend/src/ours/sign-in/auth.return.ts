@@ -2,6 +2,7 @@
 // trial and sign-in links carry an opaque reference, never a nested OAuth URL.
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { findOffer } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
 import { isCheckoutReturn } from './checkout.return'; // OURS (2026-12-18): fixed plan destinations
 import { draftHandle } from '../connector/draft.link';
 
@@ -81,9 +82,11 @@ function prepareReturn() {
   }
 
   // Direct trials start clean. Both trial entry points discard ad parameters.
+  // OURS (2026-12-27): only the plan pressed on our website stays, for a reload.
   const before = url.href;
   if (assistantLogin || draftHandle(url.hash) !== null) url.hash = '';
-  if (directTrial || url.pathname === '/auth') url.search = '';
+  const plan = directTrial && findOffer(params.get('plan'));
+  if (directTrial || url.pathname === '/auth') url.search = plan ? '?plan=' + plan.id : '';
   if (params.has('returnUrl')) params.delete('returnUrl');
   if (id) params.set('resume', id);
   else if (params.has('resume')) params.delete('resume');

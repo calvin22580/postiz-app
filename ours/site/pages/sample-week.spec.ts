@@ -4,10 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { SIGNUP_SOURCES } from '@gitroom/helpers/ours/signup.source';
+import * as offers from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
 import { PUBLIC, site } from './site';
 import { trades } from './trades.mjs';
 import { STANDARD_CHANNELS, STANDARD_MONTHLY, TIERS, TRIAL_DAYS } from '../../autumn/catalogue';
 
+const { OFFERS } = offers;
 // Once sign-up opens. access.spec.ts checks the site before that.
 const root = site('open', 'one');
 const all = site('open', 'all');
@@ -108,8 +110,21 @@ it('shows the price and channels Autumn sells', () => {
 it('shows all four plans, by the month and by the year, once they are on sale', () => {
   const page = (file: string) => html(readFileSync(join(all, file), 'utf8'));
   const home = page('index.html');
-  const rows = [...home.querySelectorAll('#pricing .tiers tbody tr')].map((row) => [...row.children].map((cell) => cell.textContent));
-  expect(rows).toEqual(TIERS.map(([name, channels, month, year]) => [name, `Up to ${channels}`, `£${month}`, `£${year}`]));
+  const cards = [...home.querySelectorAll('#pricing .offers > li')];
+  const cost = (card: Element, paid: string) => card.querySelector(`.${paid} .cost`)!.textContent;
+  expect(cards.map((card) => [card.querySelector('h3')!.textContent, card.querySelector('ul li')!.textContent, cost(card, 'month'), cost(card, 'year')]))
+    .toEqual(TIERS.map(([name, channels, month, year]) => [name, `Up to ${channels} channels`, `£${month} a month`, `£${year} a year`]));
+  // OURS (2026-12-27): each button starts a trial of its own plan, with what is
+  // charged and when beside it (trial.sign.up.tsx reads the plan)
+  const buttons = [...home.querySelectorAll('#pricing .offers a')];
+  expect(buttons.map((button) => button.getAttribute('href'))).toEqual(OFFERS.map(({ id }) => `${TRIAL_URL}?from=home&plan=${id}`));
+  for (const [i, { plan, minor, interval }] of OFFERS.entries()) {
+    expect(buttons[i].textContent).toBe(`Start a ${TRIAL_DAYS}-day trial for £0 on ${plan.name}, paid ${interval}ly`);
+    expect(buttons[i].nextElementSibling!.textContent).toBe(`Free for ${TRIAL_DAYS} days, then £${minor / 100} is charged to your card every ${interval} until you cancel.`);
+  }
+  // only the plans with team members say so
+  expect(cards.map((card) => card.textContent!.includes('Invite your team'))).toEqual(OFFERS.filter(({ interval }) => interval === 'month').map(({ plan }) => !!plan.teamMembers));
+  expect(home.querySelector('#pricing')!.textContent).not.toMatch(/unlimited|AI (?:image|video)/i);
   expect(home.querySelector('#pricing')!.textContent).not.toMatch(/One plan|towards the 5|up to 5 connected|team member/);
   expect(home.querySelector('#pricing')!.textContent).toContain('charged to your card automatically each month or year unless you cancel');
   expect(home.querySelector('#pricing')!.textContent).toContain('Each yearly renewal gets the same 14 days.');
@@ -118,7 +133,7 @@ it('shows all four plans, by the month and by the year, once they are on sale', 
   const files = publicFiles().filter((file) => basename(file) === 'index.html');
   for (const file of files) {
     const source = readFileSync(join(all, file), 'utf8');
-    expect(source, file).not.toMatch(/<!-- \/?(?:all plans|one plan|tiers) -->/);
+    expect(source, file).not.toMatch(/<!-- \/?(?:all plans|one plan|tiers|offers) -->/);
     // £29 is only ever the least you can pay, or Standard's own price
     if (NON_MARKETING_PAGES.has(file)) continue;
     expect(html(source).body.textContent, file).not.toMatch(/(?:then|it’s|at) £29 a month|one plan\b|No yearly plan/);
@@ -126,9 +141,21 @@ it('shows all four plans, by the month and by the year, once they are on sale', 
   expect(page('guides/hootsuite-and-buffer-alternatives/index.html').querySelector('#prices table')!.textContent).toContain('£278 once a year');
 });
 
+// OURS (2026-12-27): the trial's limit on scheduled posts. The app's number is
+// TRIAL_POSTS_PER_CHANNEL in offers.ts, once that limit is in this branch too.
+it('gives the trial’s posts for each plan under its button, and only the number the app allows', () => {
+  const each = (offers as { TRIAL_POSTS_PER_CHANNEL?: number }).TRIAL_POSTS_PER_CHANNEL;
+  const home = html(readFileSync(join(site('open', 'all', each ?? 30), 'index.html'), 'utf8'));
+  expect([...home.querySelectorAll('#pricing .offers .cap')].map((cap) => cap.textContent)).toEqual(OFFERS.map(({ plan, minor, interval }) =>
+    `Free for ${TRIAL_DAYS} days, with up to ${(plan.limits.channels * (each ?? 30)).toLocaleString('en-GB')} scheduled posts, then £${minor / 100} is charged to your card every ${interval} until you cancel.`));
+  const live = html(readFileSync(join(PUBLIC, 'index.html'), 'utf8')).querySelector('#pricing .offers .cap')!.textContent!;
+  const shown = live.match(/up to ([\d,]+) scheduled posts/);
+  if (shown) expect(Number(shown[1].replace(',', ''))).toBe(STANDARD_CHANNELS * (each ?? 0));
+});
+
 it('sells the bigger plans only once the terms cover paying by the year', () => {
   const live = (file: string) => readFileSync(join(PUBLIC, file), 'utf8');
-  if (live('index.html').includes('class="tiers"')) expect(live('terms/index.html')).toContain('every year');
+  if (live('index.html').includes('class="offers"')) expect(live('terms/index.html')).toContain('every year');
 });
 
 it('connects a channel before composing the first post in the app', () => {
@@ -148,6 +175,37 @@ it('connects a channel before composing the first post in the app', () => {
   }
 });
 
+// Labels the app learns before their pages are on the website, because the app
+// goes live first. Whoever adds a page takes its label off this list.
+const COMING = [
+  'guide-when-uk-customers-search',
+  'guide-see-scheduled-posts',
+  'guide-instagram-and-facebook-image-sizes',
+  'guide-set-up-a-facebook-page',
+  'guide-instagram-safe-zones',
+  'guide-link-instagram-to-a-facebook-page',
+  'guide-facebook-page-access',
+  'guide-change-a-facebook-page-name',
+  'guide-google-review-link',
+  'guide-reply-to-google-reviews',
+  'guide-facebook-and-instagram-qr-codes',
+  'guide-uk-awareness-days',
+  'guide-ai-social-media-tools-uk',
+  'guide-buffer-pricing-uk',
+  'guide-hootsuite-pricing-uk',
+  'guide-metricool-pricing-uk',
+  'guide-later-pricing-and-alternatives',
+  'guide-sprout-social-pricing-and-alternatives',
+  'guide-buffer-vs-hootsuite',
+  'guide-canva-content-planner',
+  'guide-post-to-all-social-media-at-once',
+  'guide-post-to-facebook-and-instagram-together',
+  'guide-schedule-instagram-stories',
+  'guide-social-media-planner-template',
+  'guide-social-media-tool-price-calculator',
+  'trade-electricians',
+];
+
 it('says on every trial button which page it is on, with a label the app knows', () => {
   const labels = pagePaths().filter((path) => !NON_MARKETING_PAGES.has(path)).map((path) => {
     const links = Array.from(html(read(path)).querySelectorAll('a[href*="/auth/trial"]'), (link) => link.getAttribute('href')!);
@@ -156,7 +214,7 @@ it('says on every trial button which page it is on, with a label the app knows',
     return links[0].split('?from=')[1];
   });
   // one for each page, and none on the list for a page that isn't there (adverts.spec.ts checks the adverts' own)
-  expect(labels.filter((label) => !label.startsWith('ad-')).sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
+  expect([...labels.filter((label) => !label.startsWith('ad-')), ...COMING].sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
 });
 
 it('offers the same trial on every marketing page, with its price, and no old promise', () => {
