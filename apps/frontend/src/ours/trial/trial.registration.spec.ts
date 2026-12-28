@@ -21,7 +21,8 @@ import TrialPage, { generateMetadata } from '@gitroom/frontend/app/(app)/auth/tr
 import TrialNotFound from '@gitroom/frontend/app/(app)/auth/trial/not-found';
 import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn/client';
 import { TrialRegistration } from './trial.registration';
-import { trialClosedInEurope, trialSource, trialTakesCard } from './trial.sign.up';
+import { brand } from '@gitroom/frontend/ours/brand/brand';
+import { TrialRegistration as SignUp, trialClosedInEurope, trialSource, trialTakesCard } from './trial.sign.up';
 import {
   classifyTrialCompleteResponse,
   classifyTrialStartResponse,
@@ -744,6 +745,20 @@ describe('Step 1 minimal view, pre-hydration safety, privacy scrubbing and mobil
     render(createElement(TrialRegistration));
     expect(screen.queryByTestId('trial-closed-in-europe')).toBeNull();
     expect(screen.getByTestId('trial-signup').textContent).not.toContain('need a card');
+  });
+
+  // OURS (2026-12-28)
+  it('says photos can be turned into posts only while they can', () => {
+    for (const [setting, words] of [
+      ['true', 'Turn photos of your work into posts, or write your own, and schedule them on supported accounts you connect. Request an 8-digit code'],
+      ['', `Plan your own posts in ${brand.name} Calendar and schedule them on supported accounts you connect. Request an 8-digit code`],
+    ]) {
+      vi.stubEnv('OURS_PHOTO_POSTS', setting);
+      render(SignUp({}));
+      expect(screen.getByTestId('trial-signup').textContent).toContain(words);
+      cleanup();
+    }
+    vi.unstubAllEnvs();
   });
 
   // OURS (2026-12-22): the label in the link they followed.

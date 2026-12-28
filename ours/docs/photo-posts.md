@@ -49,7 +49,7 @@ Answers other than success: 400 (`message` says what to put right), 402 (the pla
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `OURS_PHOTO_POSTS` | off | `true` shows the screen and opens the calls. |
+| `OURS_PHOTO_POSTS` | off | `true` shows the screen and opens the calls. The sign-up page, the plan card and the email when a plan starts then say photos can be turned into posts. |
 | `OURS_PHOTO_POSTS_CUSTOMER_MAX_USD` | 4 | The most the AI may cost one business in 28 days. `0` stops all writing. |
 | `OURS_PHOTO_POSTS_MODEL` | `claude-opus-5-6` | Looks at the photos and writes. Needs a price in `ai.pricing.ts`, as the limit depends on it. |
 | `OURS_PHOTO_POSTS_CHECK_MODEL` | `claude-sonnet-5-6` | Checks. |

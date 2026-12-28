@@ -867,6 +867,14 @@ describe('AutumnSubscription while a business is being closed', () => {
     expect(calls().map((c) => c.method)).not.toContain('billing.attach');
   });
 
+  // OURS (2026-12-28)
+  it('tells the plan screen whether photos can be turned into posts', async () => {
+    for (const [setting, photoPosts] of [['true', true], ['', false]] as const) {
+      vi.stubEnv('OURS_PHOTO_POSTS', setting);
+      expect(await service({ state: 'closed' }).subscription.overview(org, true)).toMatchObject({ photoPosts });
+    }
+  });
+
   it('shows a business set aside after closing as unavailable, not as setting up', async () => {
     const { subscription } = service({ state: 'closed' });
     expect(await subscription.overview(org, true)).toMatchObject({ status: 'unavailable' });
