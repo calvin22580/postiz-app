@@ -154,7 +154,17 @@ export const CookieChoice: FC<{ posthogKey: string; adverts: boolean }> = ({ pos
           ))}
         </div>
       )}
-      <p className="text-textItemBlur">{words.change}</p>
+      <p className="text-[13px] text-textItemBlur">
+        {words.change}{' '}
+        <a
+          href={`${legalPaths.privacy}#cookies`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={clsx('text-newTextColor underline underline-offset-2', focusRing)}
+        >
+          {words.privacy}
+        </a>
+      </p>
       <div className="flex flex-wrap items-center gap-[10px]">
         {choosing ? (
           <button type="button" className={button} onClick={() => answer(choosing)}>
@@ -175,14 +185,6 @@ export const CookieChoice: FC<{ posthogKey: string; adverts: boolean }> = ({ pos
             )}
           </>
         )}
-        <a
-          href={`${legalPaths.privacy}#cookies`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={clsx('inline-flex min-h-[44px] items-center underline underline-offset-2', focusRing)}
-        >
-          {words.privacy}
-        </a>
       </div>
     </section>
   );

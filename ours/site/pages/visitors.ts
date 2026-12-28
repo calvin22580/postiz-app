@@ -30,7 +30,7 @@ style.textContent = `
 .cookies div{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .cookies button{min-height:44px;padding:0 18px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--edge);font-weight:600}
 .cookies button:hover{box-shadow:inset 0 0 0 1px var(--k-ink)}
-.cookies a{display:inline-flex;align-items:center;min-height:44px}
+.cookies a{color:var(--k-ink)}
 footer .cookie-settings{text-align:left}
 footer .cookie-settings:hover{text-decoration:underline;text-underline-offset:4px}
 @media (max-width:640px){.cookies{left:12px;right:12px;bottom:12px;width:auto;padding:16px}}
@@ -96,8 +96,9 @@ const draw = (shown: Purpose[], ticked: Purpose[] | null) => {
   }
   const privacy = make('a', words.privacy);
   privacy.href = '/privacy/#cookies';
-  row.append(privacy);
-  next.append(make('p', words.change, 'cap'), row);
+  const change = make('p', words.change + ' ', 'cap');
+  change.append(privacy);
+  next.append(change, row);
 
   if (box) box.replaceWith(next);
   else document.body.append(next);

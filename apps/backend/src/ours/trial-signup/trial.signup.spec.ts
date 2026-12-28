@@ -298,7 +298,7 @@ function setup(usageRows = new Map<string, UsageRow>(), db?: PrismaClient) {
   return {
     send, complete, recover, forgot, resend, direct, seed, login, signup, codeFor, email, password, create, count,
     sendEmail, users, auth, mail, joins, lead, track, accounts, interceptor, usageModel, usageRows, plans, giveBack,
-    capUsed, signIn, recordSignup, inBusinesses,
+    capUsed, signIn, recordSignup, inBusinesses, adResults,
   };
 }
 
@@ -460,6 +460,19 @@ describe('public trial sign-up', () => {
     f.recordSignup.mockResolvedValueOnce({ id: 'signup' }).mockRejectedValueOnce(new Error('unavailable'));
     await expect(f.complete({ from: 'home' })).rejects.toThrow(ServiceUnavailableException);
     expect(f.accounts).toHaveLength(0);
+  });
+
+  // OURS (2026-12-28): the reference of the advert they clicked, after a yes
+  it('passes an advert click on once the account exists, and refuses one that is not a short text', async () => {
+    const f = setup();
+    await f.send();
+    for (const adClick of [['a'], { click: 'a' }, 1, 'x'.repeat(513)]) {
+      await expect(f.complete({ adClick })).rejects.toThrow(BadRequestException);
+    }
+    expect(f.adResults.signedUp).not.toHaveBeenCalled();
+    await expect(f.complete({ adClick: 'a+b' })).resolves.toEqual({ created: true });
+    const organizationId = (await f.create.mock.results[0].value).id;
+    expect(f.adResults.signedUp.mock.calls).toEqual([[organizationId, 'a+b']]);
   });
 
   it('refuses a sign-up source that is not a short text before spending the code', async () => {

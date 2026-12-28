@@ -34,7 +34,7 @@ import { START_PATH, advertPages, adverts } from './pages/adverts.mjs';
 import { cards } from './share-cards.mjs';
 import { roofers } from './pages/roofers.mjs';
 import { renderLegalPages } from './pages/legal.mjs';
-import { VISITORS_SCRIPT, buildVisitors } from './pages/visitors.mjs';
+import { VISITORS_SCRIPT, buildVisitors } from './pages/visitors.bundle.mjs';
 
 const ORIGIN = 'https://kanosena.com';
 const ABOUT_PATH = '/about/';

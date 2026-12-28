@@ -6,9 +6,8 @@ import { brand } from '@gitroom/frontend/ours/brand/brand';
 export const choiceWords = {
   title: 'Can we use cookies?',
   intro: {
-    analytics: `We’d like to see which pages you open and what you click, so we can make ${brand.name} better. We never record what you type, your posts or your screen.`,
-    adverts:
-      'You came from our advert in ChatGPT. We’d like to tell OpenAI if it leads to an account, a free trial or a payment. We don’t send your name or email.',
+    analytics: `We’d like to see which pages you open and what you click, to make ${brand.name} better. Never what you type or post.`,
+    adverts: 'We’d like to tell OpenAI if its advert leads to an account, a free trial or a payment. Never your name or email.',
   } satisfies Record<Purpose, string>,
   options: {
     analytics: 'See how I use the website and app',
@@ -18,7 +17,7 @@ export const choiceWords = {
   refuse: 'No thanks',
   choose: 'Choose',
   save: 'Save my choice',
-  change: 'You can change this at any time in Cookie settings, at the bottom of the page.',
+  change: 'Change your mind at any time in Cookie settings, at the bottom of the page.',
   privacy: 'Privacy policy',
   settings: 'Cookie settings',
 };

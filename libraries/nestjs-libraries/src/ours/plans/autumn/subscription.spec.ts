@@ -271,11 +271,12 @@ describe('AutumnSubscription changes', () => {
   const used = { trials_used: [{ plan_id: 'standard' }] };
 
   it('starts the free trial on Stripe’s page, claiming it for this address first', async () => {
-    const { subscription, repository } = service();
+    const { subscription, repository, adResults } = service();
     request
       .mockResolvedValueOnce(reply(customer()))
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' }));
     expect((await subscription.start(org, true, null, true, 'GB', withTrial)).redirect).toBe('https://checkout.stripe.com/c/1');
+    expect(adResults.cardPageOpened.mock.calls).toEqual([[org]]);
     expect(repository.claimTrial).toHaveBeenCalledWith(org, trialFingerprint('jo@bakery.test'));
     expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.attach']);
     expect(calls()[1].body.customize.free_trial).toEqual({
@@ -320,7 +321,7 @@ describe('AutumnSubscription changes', () => {
   });
 
   it('starts the trial on a saved card only when that card was shown, and again after leaving Stripe’s page', async () => {
-    const { subscription, repository } = service();
+    const { subscription, repository, adResults } = service();
     request.mockImplementation(async () => reply(customer([], { payment_methods: [visa] })));
     await expect(subscription.start(org, true, null, true, 'GB', withTrial)).rejects.toMatchObject({ status: 409 });
     expect(repository.claimTrial).not.toHaveBeenCalled();
@@ -329,6 +330,7 @@ describe('AutumnSubscription changes', () => {
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
       .mockResolvedValueOnce(reply(customer([standard()], { payment_methods: [visa], ...used })));
     expect(await subscription.start(org, true, 'card:visa:4242', true, 'GB', withTrial)).toMatchObject({ status: 'trialing', trialOffer: null });
+    expect(adResults.cardPageOpened).not.toHaveBeenCalled();
     // already holding the address, as after leaving Stripe's page
     const again = service({ state: 'ready', trialFingerprint: trialFingerprint('jo@bakery.test') });
     request.mockReset()

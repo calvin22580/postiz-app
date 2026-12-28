@@ -651,3 +651,53 @@ describe('team invitation wording', () => {
     if (!published) expect(wrangler).not.toMatch(/^\s*"OURS_TEAM_INVITES"\s*:\s*"true"/m);
   });
 });
+
+// OURS (2026-12-28): PostHog and what our ChatGPT adverts led to, each only
+// after a yes (ours/docs/visitors.md).
+describe('visitor analytics and advert wording', () => {
+  const policy = (analytics: string, adverts: string) =>
+    render(PrivacyPolicy, legalFacts({
+      NEXT_PUBLIC_LEGAL_VISITOR_ANALYTICS: analytics, NEXT_PUBLIC_LEGAL_ADVERT_RESULTS: adverts,
+    })).replace(/\s+/g, ' ');
+  const analytics = ['only if you say yes:</strong> the pages you open', 'PostHog, Inc. (PostHog Cloud EU)', '1 year at PostHog', 'Names starting ph_'];
+  const adverts = ['What our ChatGPT adverts lead to, only if you say yes', 'With OpenAI, only if you say yes', 'ours_ad_click (cookie)'];
+  const found = (html: string, texts: string[]) => texts.map((text) => html.includes(text));
+
+  it('describes each only once it is switched on', () => {
+    const off = policy('false', 'false');
+    expect(found(off, [...analytics, ...adverts, 'ours_cookie_choice', 'Cookie settings'])).not.toContain(true);
+    expect(off).toContain('We do not use advertising cookies or third-party analytics.');
+
+    const one = policy('true', 'false');
+    expect(found(one, [...analytics, 'ours_cookie_choice', 'Cookie settings'])).not.toContain(false);
+    expect(found(one, adverts)).not.toContain(true);
+    expect(one).toContain('Until then nothing is stored or sent for them.');
+    expect(one).not.toContain('We do not use advertising cookies');
+
+    const other = policy('false', 'true');
+    expect(found(other, [...adverts, 'ours_cookie_choice', 'Cookie settings'])).not.toContain(false);
+    expect(found(other, analytics)).not.toContain(true);
+  });
+
+  it('is published before the live site or website uses either', () => {
+    const read = (file: string) => readFileSync(new URL(`../../../../../ours/${file}`, import.meta.url), 'utf8');
+    const wrangler = read('deploy/cloudflare/wrangler.jsonc');
+    const website = read('site/build-pages.mjs');
+    const live = (name: string) => new RegExp(`^\\s*"${name}":\\s*"([^"]*)"`, 'm').exec(wrangler)?.[1];
+    const facts = legalFacts({
+      NEXT_PUBLIC_LEGAL_VISITOR_ANALYTICS: live('NEXT_PUBLIC_LEGAL_VISITOR_ANALYTICS'),
+      NEXT_PUBLIC_LEGAL_ADVERT_RESULTS: live('NEXT_PUBLIC_LEGAL_ADVERT_RESULTS'),
+    });
+    // the default for kanosena.com's copy, and what the app's own page uses
+    if (!defaults.visitorAnalytics || !facts.visitorAnalytics) {
+      expect(live('OURS_POSTHOG_KEY') ?? '').toBe('');
+      expect(website).toContain("const LIVE_POSTHOG_KEY = '';");
+    }
+    if (!defaults.advertResults || !facts.advertResults) {
+      expect(live('OURS_OPENAI_ADS_PIXEL_ID') ?? '').toBe('');
+      expect(website).toContain('const LIVE_ADVERT_RESULTS = false;');
+    }
+    // a secret, never a setting in the public repository
+    expect(wrangler).not.toMatch(/"OURS_OPENAI_ADS_API_KEY"\s*:/);
+  });
+});
