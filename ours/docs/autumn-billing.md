@@ -185,7 +185,7 @@ days we state before they start (Digital Markets, Competition and Consumers Act
 things (`reminder.extras.ts`). Before a first payment: that it can be refunded in
 full and until when, in the words of what they agreed to, unless a refund or a
 dispute is already on the plan. Then what they've had: "So far, 7 of your posts have
-gone out and 5 more are scheduled." That line is left out when there are none, and
+gone out and 5 more are scheduled." That line is left out below three posts, and
 for a business with a repeating post, which isn't in the counts (`running-low.md`).
 Each has two seconds; if it fails or takes longer, the reminder goes without it.
 The Act lets a reminder say other things only when they are less prominent, and its
