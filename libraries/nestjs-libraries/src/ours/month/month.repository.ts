@@ -8,7 +8,9 @@ import {
   PrismaRepository,
   PrismaTransaction,
 } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { MonthNews } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { strictRedis } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
 
 const MONTH_SELECT = {
   id: true,
@@ -39,12 +41,18 @@ export interface MonthDraft {
   monthIdea: string;
 }
 
+// How long one container has a reminder to itself. Longer than the few queries
+// between its claim and its note in the bell.
+const REMINDER_CLAIM_SECONDS = 10 * 60;
+
 @Injectable()
 export class MonthRepository {
   constructor(
     private _month: PrismaRepository<'oursMonth'>,
     private _draft: PrismaRepository<'oursCaptionDraft'>,
-    private _transaction: PrismaTransaction
+    private _transaction: PrismaTransaction,
+    private _notifications: PrismaRepository<'notifications'>,
+    private _users: PrismaRepository<'user'>
   ) {}
 
   // the latest first
@@ -113,6 +121,53 @@ export class MonthRepository {
     return this._draft.model.oursCaptionDraft.count({
       where: { organizationId: orgId, weekId: monthId, status: OursCaptionStatus.PENDING_APPROVAL, scheduledFor: { gt: after } },
     });
+  }
+
+  // The months with a post due in that time that still waits for a yes.
+  waitingSoon(from: Date, until: Date) {
+    return this._draft.model.oursCaptionDraft.findMany({
+      where: { monthIdea: { not: null }, status: OursCaptionStatus.PENDING_APPROVAL, scheduledFor: { gte: from, lte: until } },
+      distinct: ['weekId'],
+      select: { weekId: true, organizationId: true },
+    });
+  }
+
+  // What a reminder goes by. A post's updatedAt also says when the owner last
+  // approved, changed or turned it down.
+  async forReminder(orgId: string, monthId: string) {
+    const month = await this._month.model.oursMonth.findFirst({
+      where: { organizationId: orgId, id: monthId, status: OursMonthStatus.READY },
+      select: { monthStart: true, waitsForPlan: true, newsStartedAt: true, updatedAt: true },
+    });
+    const posts = await this._draft.model.oursCaptionDraft.findMany({
+      where: { organizationId: orgId, weekId: monthId },
+      orderBy: { scheduledFor: 'asc' },
+      select: { platform: true, status: true, scheduledFor: true, updatedAt: true, approvedAhead: true },
+    });
+    return month && { ...month, posts };
+  }
+
+  // The bell is the record of what the owner has been told: a note with these
+  // words, since then when that is given.
+  async told(orgId: string, words: string, since?: Date) {
+    return !!(await this._notifications.model.notifications.findFirst({
+      where: { organizationId: orgId, content: { contains: words }, ...(since && { createdAt: { gte: since } }) },
+      select: { id: true },
+    }));
+  }
+
+  // One container at a time. Throws without Redis, so then nobody is reminded.
+  async claimReminder(monthId: string) {
+    return (await strictRedis(() => ioRedis.set(`ours:month-reminder:${monthId}`, '1', 'EX', REMINDER_CLAIM_SECONDS, 'NX'))) === 'OK';
+  }
+
+  // "Success Emails" in their settings
+  async wantsEmail(orgId: string, userId: string) {
+    const user = await this._users.model.user.findFirst({
+      where: { id: userId, organizations: { some: { organizationId: orgId } } },
+      select: { sendSuccessEmails: true },
+    });
+    return !!user?.sendSuccessEmails;
   }
 
   getMonth(orgId: string, id: string) {

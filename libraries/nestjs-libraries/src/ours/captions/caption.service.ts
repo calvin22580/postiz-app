@@ -113,7 +113,7 @@ const WRITING_ERROR = 'Something went wrong while writing your captions. Please 
 const BUSINESS_SWITCHED =
   'You switched to another business in another tab or window, so nothing was started. Reload this page before making any changes.';
 // Leave the scheduler a little time to pick a post up.
-const MIN_LEAD_MS = 5 * 60 * 1000;
+export const MIN_LEAD_MS = 5 * 60 * 1000;
 // The most seconds an approval takes from claiming a post to having it in the
 // calendar (its picture is already drawn, a month's video already made).
 const BEING_APPROVED_S = 20;

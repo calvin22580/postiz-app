@@ -9,6 +9,7 @@ import Link from 'next/link';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
 import {
   BusinessProfile,
   BusinessSwitchedError,
@@ -194,7 +195,9 @@ const OwnerForm: FC<{
   autoFocus?: boolean;
 }> = ({ opened, writes, autoFocus = true }) => {
   const fetch = useFetch();
-  const [businessName, setBusinessName] = useState('');
+  const user = useUser();
+  // the business name typed at sign-up, for the owner to check
+  const [businessName, setBusinessName] = useState(user?.orgName || '');
   const [service, setService] = useState('');
   const [pinned] = useState(opened ?? writes.context);
   const busy = useRef(false);
@@ -537,6 +540,7 @@ const ReadyView: FC<{
   covers: Covers;
 }> = ({ profile, writes, covers }) => {
   const fetch = useFetch();
+  const { handsOffMonth } = useVariables();
   // pinned once when this view opens; writes.latest() moves it on only past
   // changes this screen saved itself
   const [opened] = useState(writes.context);
@@ -629,6 +633,14 @@ const ReadyView: FC<{
           </button>
         )}
       </div>
+      {handsOffMonth && (
+        <Link
+          href="/month"
+          className="flex h-[44px] items-center self-start rounded-[10px] bg-btnPrimary px-[20px] text-[15px] font-[500] text-white"
+        >
+          Go to your month
+        </Link>
+      )}
       <LearningLink />
       {covers.websiteReads && !read && websiteOpened && (
         <div
