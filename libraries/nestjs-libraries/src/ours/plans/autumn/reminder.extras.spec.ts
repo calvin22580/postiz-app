@@ -86,7 +86,7 @@ describe('what a payment reminder says last', () => {
   it('leaves the count out when it would be too low', async () => {
     const { posts, remind } = setup();
     posts.repeats.mockResolvedValue([{ state: 'QUEUE' }]);
-    expect(await remind()).not.toContain('of your posts');
+    expect(await remind()).not.toContain('So far');
   });
 
   it('sends the reminder without them when they fail or take too long', async () => {
@@ -104,7 +104,7 @@ describe('what a payment reminder says last', () => {
     expect(slow.mail.sendEmailSync).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(200);
     expect(await sent).toContain(refund);
-    expect(await sent).not.toContain('of your posts');
+    expect(await sent).not.toContain('So far');
   });
 
   // section 266: apart from any other information

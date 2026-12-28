@@ -184,8 +184,8 @@ days we state before they start (Digital Markets, Competition and Consumers Act
 28/12/2026: after all of that, in smaller type, the reminder says up to two more
 things (`reminder.extras.ts`). Before a first payment: that it can be refunded in
 full and until when, in the words of what they agreed to, unless a refund or a
-dispute is already on the plan. Then what they've had: "So far, 7 of your posts have
-gone out and 5 more are scheduled." That line is left out until two have
+dispute is already on the plan. Then what they've had: "So far, 7 posts have
+gone out on your channels and 5 more are scheduled." That line is left out until two have
 gone out and there are three in all, and for a business with a repeating post, which isn't in the counts (`running-low.md`).
 Each has two seconds; if it fails or takes longer, the reminder goes without it.
 The Act lets a reminder say other things only when they are less prominent, and its
