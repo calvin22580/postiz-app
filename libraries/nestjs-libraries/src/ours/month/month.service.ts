@@ -106,6 +106,9 @@ const AHEAD_TRIES = 12;
 // how long a plan has to have been over before the yeses given ahead of it are
 // let go: Autumn can list no plan for a moment
 const PLAN_OVER_MS = 24 * 60 * 60 * 1000;
+// not over a declined card, which can still be put right
+const isOver = ({ status, row }: { status: string; row?: { billedBy?: { status: string } | null } }) =>
+  status !== 'active' && status !== 'trial' && row?.billedBy?.status !== 'past_due';
 // a check that broke off is tried once more, then the owner is told
 const CLOSURE_TRIES = 2;
 // how long the owner has to say yes to a post about it before it is due
@@ -335,21 +338,28 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private async tellNewPayer(orgId: string, monthId: string, overSince: Date | null) {
     try {
       const plan = await this.planNow(orgId);
-      // a card that was declined can still be put right
-      const over = plan.status !== 'active' && plan.status !== 'trial' && plan.row?.billedBy?.status !== 'past_due';
-      if (over !== !!overSince) await this._monthRepository.setPlanOver(orgId, monthId, over ? new Date() : null);
+      const over = isOver(plan);
+      const cancelled = plan.row?.billedBy?.status === 'canceling' || !!plan.row?.billedBy?.refunding;
+      if ((over || cancelled) !== !!overSince) await this._monthRepository.setPlanOver(orgId, monthId, over || cancelled ? new Date() : null);
       if (plan.status !== 'active' || firstWeekOnly(plan)) {
-        // the owner ended it themselves, so there is nothing to wait for
-        const left = plan.row?.billedBy?.status === 'canceling' || plan.row?.billedBy?.refunding;
-        if (over && (left || (overSince && Date.now() - overSince.getTime() >= PLAN_OVER_MS))) await this._monthRepository.forgetAhead(orgId, monthId);
+        if (!over) return;
+        if (!cancelled) {
+          if (!overSince || Date.now() - overSince.getTime() < PLAN_OVER_MS) return;
+          if (!(await this._monthRepository.approvedAhead(orgId, monthId)).length) return;
+          // one wrong answer stays in our copy until the daily check, so Autumn
+          // is asked again before they are let go
+          if (plan.row?.billedBy) await this._autumnCustomers?.sync(orgId);
+          if (!isOver(await this._planService.current(orgId))) return;
+        }
+        await this._monthRepository.forgetAhead(orgId, monthId);
         return;
       }
       if (!(await this.scheduleAhead(orgId, monthId))) return;
       const { scheduled, waiting } = await this.atPlanStart(orgId, monthId);
       // they are leaving, but what they approved and paid for still goes out
       if (!scheduled && plan.row?.billedBy?.status === 'canceling') return;
-      // The month is marked after the note in the bell, so a stop in between
-      // loses nothing: the next sweep finds the note and only marks the month.
+      // The month is marked last, so a stop before the note in the bell loses
+      // nothing. After it, the next sweep finds the note and only marks the month.
       const told = () => this._monthRepository.told(orgId, [PLAN_STARTED, monthPage(monthId)]);
       if ((!scheduled && !waiting) || (await told())) {
         await this._monthRepository.setWaitsForPlan(orgId, monthId, false);
@@ -366,15 +376,16 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         scheduled ? 'The rest of your month is on your calendar' : 'The rest of your month is ready',
         `${facts} ${waiting ? waits : 'See your month'}: ${monthPage(monthId)}`
       );
+      // nothing for them to do otherwise: the bell is enough
+      if (waiting) {
+        await this.email(
+          orgId,
+          monthId,
+          scheduled ? waits : 'The rest of your month is ready',
+          `<p>${facts} ${waits}. ${scheduled ? `${waiting === 1 ? 'It doesn’t' : 'They don’t'} go out until you approve ${waiting === 1 ? 'it' : 'them'}` : 'Nothing goes out until you approve it'}.</p>`
+        );
+      }
       await this._monthRepository.setWaitsForPlan(orgId, monthId, false);
-      // nothing for them to do: the bell is enough
-      if (!waiting) return;
-      await this.email(
-        orgId,
-        monthId,
-        scheduled ? waits : 'The rest of your month is ready',
-        `<p>${facts} ${waits}. ${scheduled ? `${waiting === 1 ? 'It doesn’t' : 'They don’t'} go out until you approve ${waiting === 1 ? 'it' : 'them'}` : 'Nothing goes out until you approve it'}.</p>`
-      );
     } catch (e) {
       // tried again on a later sweep
       this._logger.error(`Could not say that a month is waiting, org=${orgId}: ${(e as Error)?.message}`);

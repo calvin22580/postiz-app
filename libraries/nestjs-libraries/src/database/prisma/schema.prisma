@@ -3286,8 +3286,9 @@ model OursMonth {
   // written in a free trial, until the owner has been told that the paid plan
   // lets them approve the rest
   waitsForPlan   Boolean         @default(false)
-  // since when the owner's plan has read as over, while such a month waits:
-  // after a day of it, the yeses given ahead are let go (month.service.ts)
+  // since when the owner's plan has read as cancelled or over, while such a
+  // month waits: once it is over and a day has passed, the yeses given ahead
+  // are let go (month.service.ts)
   planOverSince  DateTime?
   startedAt      DateTime        @default(now())
   createdAt      DateTime        @default(now())

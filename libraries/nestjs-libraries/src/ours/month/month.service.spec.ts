@@ -416,15 +416,17 @@ describe('starting a month', () => {
     // a new container each time, as after a deploy: the day is counted in the database
     const all = { forgetAhead: vi.fn(async (..._: any[]) => ({ count: 0 })), scheduleAhead: vi.fn(async (..._: any[]) => true), setWaitsForPlan: vi.fn(async (..._: any[]) => true) };
     const none = { status: 'ended', row: { billedBy: { status: 'none' } } };
-    const later = async (plan: unknown, hours: number) => {
+    const sync = vi.fn(async (..._: any[]): Promise<void> => undefined);
+    const later = async (plan: unknown, hours: number, again = plan) => {
       vi.setSystemTime(new Date(NOW.getTime() + hours * 60 * 60_000));
-      const { service, repo, captions, plans } = makeService();
+      const { service, repo, captions, plans, billing } = makeService();
+      Object.assign(billing, { sync });
       repo.waitingForPlan.mockResolvedValue([{ id: 'm1', organizationId: 'org-1', planOverSince }]);
       repo.approvedAhead.mockResolvedValue([{ id: 'd1' }]);
       repo.setPlanOver.mockImplementation(async (_org, _month, since) => { planOverSince = since; return { count: 1 }; });
       Object.assign(repo, { forgetAhead: all.forgetAhead, setWaitsForPlan: all.setWaitsForPlan });
       Object.assign(captions, { scheduleAhead: all.scheduleAhead });
-      plans.current.mockResolvedValueOnce(plan as never);
+      plans.current.mockResolvedValueOnce(plan as never).mockResolvedValueOnce(again as never);
       await service.sweep();
     };
     await later({ status: 'ended', row: { billedBy: { status: 'past_due' } } }, 0);
@@ -435,12 +437,25 @@ describe('starting a month', () => {
     await later(none, 25);
     await later(none, 48);
     expect(all.forgetAhead).not.toHaveBeenCalled();
+    expect(sync).not.toHaveBeenCalled();
+    // Autumn is asked again first: it was our copy that was wrong, or it can't say
+    await later(none, 49, { status: 'active' });
+    sync.mockRejectedValueOnce(new Error('Billing could not be reached'));
+    await later(none, 49);
+    expect(sync.mock.calls).toEqual([['org-1'], ['org-1']]);
+    expect(all.forgetAhead).not.toHaveBeenCalled();
     await later(none, 49);
     expect(all.forgetAhead.mock.calls).toEqual([['org-1', 'm1']]);
-    // at once when the owner ended it themselves, and never before it has ended
-    for (const [status, billedBy, times] of [['trial', { status: 'canceling' }, 1], ['ended', { status: 'canceling' }, 2], ['ended', { status: 'active', refunding: true }, 3]] as const) {
+    // cancelled in the trial: counted from then, and let go only when it ends
+    planOverSince = null;
+    await later({ status: 'trial', row: { billedBy: { status: 'canceling' } } }, 50);
+    expect(all.forgetAhead).toHaveBeenCalledOnce();
+    await later(none, 75);
+    expect(all.forgetAhead).toHaveBeenCalledTimes(2);
+    // at once while our copy still says that they ended it themselves
+    for (const [billedBy, times] of [[{ status: 'canceling' }, 3], [{ status: 'active', refunding: true }, 4]] as const) {
       planOverSince = null;
-      await later({ status, row: { billedBy } }, 50);
+      await later({ status: 'ended', row: { billedBy } }, 80);
       expect(all.forgetAhead).toHaveBeenCalledTimes(times);
     }
     expect(all.scheduleAhead).not.toHaveBeenCalled();
