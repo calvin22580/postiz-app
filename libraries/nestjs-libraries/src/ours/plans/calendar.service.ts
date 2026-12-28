@@ -15,6 +15,7 @@ import { calendarGroup, checkedRoot, checkCalendarEdits, type CalendarSession } 
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { calendarStale, checkCardVersion, checkEditorVersion } from './calendar.version';
 import type { CalendarCardDto } from './dtos/calendar.card.dto';
+import { ChargedPostsService, stillFollows } from './charged.posts.service';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
 
 dayjs.extend(utc);
@@ -58,7 +59,8 @@ export class CalendarService {
   constructor(
     private _posts: PostsService,
     private _calendar: CalendarRepository,
-    private _plans: PlanService
+    private _plans: PlanService,
+    private _charged?: ChargedPostsService
   ) {}
 
   async getPostsByGroup(orgId: string, group: string, session: CalendarSession) {
@@ -71,6 +73,10 @@ export class CalendarService {
   }
 
   async createPost(orgId: string, body: CreatePostDto, session?: CalendarSession, raw?: CreatePostDto) {
+    // The editor offers whole days only.
+    if (body.inter && !(Number.isInteger(body.inter) && body.inter >= 1)) {
+      throw new BadRequestException({ statusCode: 400, message: 'A post repeats after a whole number of days.', calendarRefused: true });
+    }
     // The editor also assigns IDs to unsaved posts. Only a stored root
     // already queued on this channel is an edit of an existing schedule.
     const rootId = (post: Post) => post.value[0].id;
@@ -100,6 +106,27 @@ export class CalendarService {
     const pending = new Map<Post, UsageTicket>();
     // After the retry and stale-edit checks, before any reservation or write.
     assertFailedRetryChosen(body, existing);
+    // An update leaves a post that is out, or a draft, as it is. One that is
+    // out and was already repeating goes out again with the new words.
+    const kept = (post: Post) => {
+      const root = existing.get(rootId(post));
+      return body.type === 'update' && root && root.state !== 'QUEUE' ? root : undefined;
+    };
+    const again = (post: Post) => !!body.inter && !!kept(post)?.intervalInDays && kept(post).state !== 'DRAFT';
+    // Of any other that is out, only the replies still to come are sent.
+    const parts = (post: Post) => !kept(post) || again(post) ? post.value
+      : post.value.filter(({ id }) => stillFollows(kept(post), existing.get(id)));
+    await this._charged?.check(orgId, body.posts.filter((post) =>
+      body.type !== 'draft' && parts(post).length
+    ).map((post) => ({
+      integrationId: post.integration.id, id: rootId(post), texts: parts(post).map((part) => part.content),
+      date: body.type === 'now' ? new Date() : post.date || body.date, every: body.inter ? +body.inter : null, again: again(post),
+      waiting: !!kept(post) && !again(post),
+    }))).catch(async (error) => {
+      // A retry may have waited for its own first copy, which is saved by now.
+      if (requested.length) await this._calendar.assertUnsaved(orgId, requested);
+      throw error;
+    });
     try {
       // Reserve the entire request before starting any channel's workflow.
       for (const post of body.posts) {
@@ -174,6 +201,11 @@ export class CalendarService {
       // sends nothing and still moves. Upstream's getPostById includes the channel.
       if (post.state !== 'DRAFT' && (action === 'schedule' || post.state === 'QUEUE')) {
         assertChannelAvailable((post as { integration?: Parameters<typeof assertChannelAvailable>[0] }).integration);
+      }
+      if (post.state !== 'DRAFT' && (action === 'schedule' || post.state === 'QUEUE')) {
+        await this._charged?.check(orgId, [{
+          integrationId: post.integrationId, id: post.id, moved: true, texts: [post.content], date, every: post.intervalInDays,
+        }]);
       }
       // Dragging a draft leaves it a draft. Only a failed or published
       // post gets a new schedule here.

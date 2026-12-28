@@ -1,8 +1,11 @@
 // OURS (2026-12-17): DELETE can lose to dispatch or lose its reply after commit.
+import { capitalize } from 'lodash';
 import { holdCards, holdUntilReloaded } from './calendar.hold';
+import { channelLabel, NamedChannel } from '@gitroom/helpers/ours/channel.label';
+import { isSandboxChannel } from '@gitroom/frontend/ours/sandbox/sandbox.markers';
 type Target = { group?: string; id?: string };
 type Request = (path: string, options: RequestInit) => Promise<Response>;
-type Translate = (key: string, fallback: string) => string;
+type Translate = (key: string, fallback: string, options?: Record<string, unknown>) => string;
 type Outcome = 'deleted' | 'changed' | 'sending' | 'unknown';
 
 async function remove(fetch: Request, { group, id }: Target): Promise<Outcome> {
@@ -68,5 +71,36 @@ export function repeatingDeleteWarning(t: Translate, intervalInDays?: number | b
   return ' ' + t(
     'ours_delete_repeating_post_note',
     'This is a repeating post. Deleting it deletes the whole repeating post, with every occurrence, past and future, not just this one.'
+  );
+}
+
+// OURS (2026-12-27): the calendar's Delete Post asked about "this post" without
+// saying which, and cards sit close together on a phone. Names the platform (a
+// business's channels often share a name) and the channel, says a published
+// post stays live, and keeps the repeating post's warning.
+export function deletePostNote(
+  t: Translate,
+  post: { state?: string; intervalInDays?: number | null; integration?: { id: string; providerIdentifier?: string } | null },
+  integrations: readonly NamedChannel[]
+) {
+  const channel = integrations.find(({ id }) => id === post.integration?.id);
+  return (
+    (channel
+      ? ' ' +
+        t('ours_delete_post_channel', 'It’s the {{platform}} one, for {{name}}.', {
+          platform: capitalize(channel.identifier?.split('-')[0]),
+          name: channelLabel(integrations, channel),
+          // shown as typed, not HTML-escaped: React escapes it itself
+          interpolation: { escapeValue: false },
+        })
+      : '') +
+    repeatingDeleteWarning(t, post.intervalInDays) +
+    // a Sandbox post was never live, also once its channel has gone
+    (post.state !== 'PUBLISHED' || isSandboxChannel(post.integration?.providerIdentifier ?? channel?.identifier)
+      ? ''
+      : ' ' +
+        (post.intervalInDays
+          ? t('ours_delete_repeating_published_note', 'Anything already published stays live.')
+          : t('delete_this_published_post_note', 'It is removed from Postiz only and stays live where it was published.')))
   );
 }
