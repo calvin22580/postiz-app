@@ -64,7 +64,7 @@ export const OrganizationSelector: FC<{ asOpenSelect?: boolean }> = ({
                 />
               </svg>
               {!!current?.name && (
-                <div className="max-w-[240px] truncate mobile:max-w-[84px]">{current?.name}</div> // OURS (2026-12-28): phones too, or nobody in two businesses can tell which one they post for
+                <div className="max-w-[240px] truncate mobile:hidden">{current?.name}</div>
               )}
             </div>
           )}
