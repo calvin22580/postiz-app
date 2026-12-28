@@ -39,12 +39,11 @@ test('sandbox post is scheduled, sent by the scheduler and shown as a sandbox po
   const avatar = page.locator('img[src*="/icons/platforms/sandbox.png"]').first();
   await expect(avatar).toBeAttached();
   await page.waitForTimeout(1500);
-  await avatar.click({ force: true });
   await page.locator('[contenteditable=true]').first().click();
   const message = `Sandbox e2e ${Date.now()}`;
   await page.keyboard.type(message);
 
-  // Selecting the channel enables scheduling.
+  // The only channel starts picked, so it can be scheduled straight away.
   const scheduleButton = page.locator('button.btnSub').filter({ hasText: /^Schedule$/ });
   await expect(scheduleButton).toBeVisible();
   await expect(scheduleButton).toBeEnabled();

@@ -4,12 +4,13 @@ type Row = Record<string, any>;
 
 const matches = (row: Row, where: Row = {}): boolean => Object.entries(where).every(([key, wanted]) => {
   if (key === 'OR') return wanted.some((one: Row) => matches(row, one));
-  if (key === 'workflowId_postId') return matches(row, wanted);
+  if (key === 'workflowId_postId' || key === 'organizationId_period_metric') return matches(row, wanted);
   if (wanted === undefined) return true;
   const value = row[key] ?? null;
   if (wanted === null || typeof wanted !== 'object') return value === wanted;
   if (wanted instanceof Date) return +value === +wanted;
   if ('in' in wanted) return wanted.in.includes(value);
+  if ('lt' in wanted) return +value < +wanted.lt;
   if ('gt' in wanted) return +value > +wanted.gt;
   if ('lte' in wanted) return +value <= +wanted.lte;
   if ('not' in wanted) return value !== wanted.not;
@@ -18,7 +19,7 @@ const matches = (row: Row, where: Row = {}): boolean => Object.entries(where).ev
 
 export function sendStore(posts: Row[]) {
   const store = {
-    posts, owner: { timezoneName: null as string | null }, sends: [] as Row[], failures: [] as Row[],
+    posts, owner: { timezoneName: null as string | null }, sends: [] as Row[], counters: [] as Row[], failures: [] as Row[],
     $transaction: async (run: (tx: Row) => Promise<unknown>): Promise<any> => run(store),
     post: {
       findUnique: async ({ where }: Row) => posts.find(row => matches(row, where)) ?? null,
@@ -32,6 +33,19 @@ export function sendStore(posts: Row[]) {
     },
     userOrganization: { findFirst: async () => ({ user: store.owner }) },
     errors: { create: async ({ data }: Row) => { store.failures.push(data); return data; } },
+    oursUsageCounter: {
+      findUnique: async ({ where }: Row) => store.counters.find(row => matches(row, where)) ?? null,
+      createMany: async ({ data: [one] }: Row) => {
+        if (store.counters.some(row => matches(row, one))) return { count: 0 };
+        store.counters.push({ ...one, used: 0 });
+        return { count: 1 };
+      },
+      updateMany: async ({ where, data: { used } }: Row) => {
+        const found = store.counters.filter(row => matches(row, where));
+        found.forEach(row => { row.used += (used.increment ?? 0) - (used.decrement ?? 0); });
+        return { count: found.length };
+      },
+    },
     oursPostSend: {
       findFirst: async ({ where }: Row) => store.sends.find(row => matches(row, where)) ?? null,
       findUnique: async ({ where }: Row) => store.sends.find(row => matches(row, where)) ?? null,
@@ -43,7 +57,7 @@ export function sendStore(posts: Row[]) {
       },
       updateMany: async ({ where, data }: Row) => {
         const found = store.sends.filter(row => matches(row, where));
-        found.forEach(row => Object.assign(row, data, { updatedAt: new Date() }));
+        found.forEach(row => Object.assign(row, { updatedAt: new Date() }, data));
         return { count: found.length };
       },
       deleteMany: async ({ where }: Row) => {

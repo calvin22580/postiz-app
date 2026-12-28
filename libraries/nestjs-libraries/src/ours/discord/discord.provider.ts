@@ -8,12 +8,16 @@
 // our brand in the messages the owner sees. (Upstream's repository writes the
 // name only when a channel is first created, so a reconnect of an existing
 // channel updates its picture but keeps its name.) Connect, channels, posting and
-// refresh are upstream's DiscordProvider, unchanged. Registered in place of
+// refresh are upstream's DiscordProvider, unchanged. Names suggested after
+// an @ always come from the connected server. Registered in place of
 // upstream's provider by one marked line in integrations/integration.manager.ts.
 import { DiscordProvider } from '@gitroom/nestjs-libraries/integrations/social/discord.provider';
 import { rebrandText } from '@gitroom/nestjs-libraries/ours/brand/brand';
+import type { MentionNames } from '@gitroom/nestjs-libraries/ours/channels/mention.names';
 
-export class OursDiscordProvider extends DiscordProvider {
+export class OursDiscordProvider extends DiscordProvider implements MentionNames {
+  freshMentions = true;
+
   override async authenticate(params: {
     code: string;
     codeVerifier: string;

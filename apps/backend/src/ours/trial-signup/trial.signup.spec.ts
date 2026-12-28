@@ -57,7 +57,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AttributionService } from '@gitroom/nestjs-libraries/services/attribution/attribution.service';
 import { TrackService } from '@gitroom/nestjs-libraries/track/track.service';
 
-const redis = vi.hoisted(() => ({ status: 'ready', set: vi.fn(), del: vi.fn(), eval: vi.fn() }));
+const redis = vi.hoisted(() => ({ status: 'ready', set: vi.fn(), del: vi.fn(), get: vi.fn(), eval: vi.fn() }));
 vi.mock('@gitroom/nestjs-libraries/redis/redis.service', () => ({ ioRedis: redis }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/users/users.service', () => ({ UsersService: class {} }));
 vi.mock('@gitroom/nestjs-libraries/database/prisma/notifications/notification.service', () => ({ NotificationService: class {} }));
@@ -313,6 +313,7 @@ beforeEach(() => {
   forgetMailCheck();
   redis.status = 'ready';
   redis.eval.mockImplementation(modelRedis);
+  redis.get.mockImplementation(async (key: string) => (counters.has(key) ? String(counters.get(key)) : null));
   const firstLogins = new Set<string>();
   redis.set.mockImplementation(async (key: string) => { firstLogins.add(key); return 'OK'; });
   redis.del.mockImplementation(async (key: string) => Number(firstLogins.delete(key)));
@@ -946,7 +947,7 @@ describe('public trial sign-up', () => {
     const g = setup();
     await g.send({}, {}, '198.51.100.10');
     await g.send({ email: ' ' + g.email.toUpperCase() }, {}, '198.51.100.11');
-    await expect(g.send({}, {}, '198.51.100.12')).rejects.toThrow(ThrottlerException);
+    await expect(g.send({}, {}, '198.51.100.12')).rejects.toMatchObject({ status: 429 });
     expect(g.sendEmail).toHaveBeenCalledTimes(2);
     // Codes already sent still work once the sends are used up.
     await expect(g.complete({}, {}, '198.51.100.13')).resolves.toEqual({ created: true });
@@ -960,6 +961,36 @@ describe('public trial sign-up', () => {
     await expect(h.send({ email: address() }, {}, '198.51.100.22')).rejects.toThrow(ThrottlerException);
     expect(h.count.mock.calls.length).toBe(lookups);
     expect(h.sendEmail).toHaveBeenCalledTimes(2);
+  });
+
+  // OURS (2026-12-28): the page then says "tomorrow", not "a few minutes"
+  it('says when it is the address that has had its codes for the day, with or without an account', async () => {
+    quiet();
+    const refusal = (sent: Promise<unknown>) => sent.then(() => null, (e) => ({ status: e.getStatus(), body: e.getResponse() }));
+    const answers = [];
+    for (const existing of [false, true]) {
+      const f = setup();
+      if (existing) f.seed();
+      for (const from of ['198.51.100.1', '198.51.100.2', '198.51.100.3']) await f.send({}, {}, from);
+      answers.push(await refusal(f.send({}, {}, '198.51.100.4')));
+      // the reset link keeps its own answer
+      for (let i = 0; i < 3; i++) await f.forgot();
+      await expect(f.forgot()).rejects.toThrow(ThrottlerException);
+    }
+    expect(answers[0]).toMatchObject({ status: 429, body: { limit: 'address' } });
+    expect(answers[1]).toEqual(answers[0]);
+
+    // a busy network or service clears by itself, and so does any doubt
+    counters.clear();
+    vi.stubEnv('OURS_TRIAL_SOURCE_LIMIT', '1');
+    const g = setup();
+    await g.send({ email: address() });
+    expect(await refusal(g.send())).toMatchObject({ status: 429, body: expect.not.objectContaining({ limit: 'address' }) });
+    vi.stubEnv('OURS_TRIAL_EMAIL_LIMIT', '1');
+    const h = setup();
+    await h.send({}, {}, '198.51.100.30');
+    redis.get.mockRejectedValueOnce(new Error(h.email));
+    expect(await refusal(h.send({}, {}, '198.51.100.31'))).toMatchObject({ status: 429, body: expect.not.objectContaining({ limit: 'address' }) });
   });
 
   it('keys Redis by keyed digests, with tunable limits', async () => {
@@ -1199,7 +1230,7 @@ describe("upstream's password reset and activation resend", () => {
     await expect(f.resend(f.email, '198.51.100.6')).resolves.toEqual({ success: true });
     await expect(f.resend(f.email, '198.51.100.7')).rejects.toThrow(ThrottlerException);
     await expect(f.send({}, {}, '198.51.100.8')).resolves.toEqual({ sent: true });
-    await expect(f.send({}, {}, '198.51.100.9')).rejects.toThrow(ThrottlerException);
+    await expect(f.send({}, {}, '198.51.100.9')).rejects.toMatchObject({ status: 429 });
 
     vi.stubEnv('OURS_TRIAL_SOURCE_LIMIT', '1');
     const g = setup();

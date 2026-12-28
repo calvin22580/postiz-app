@@ -250,16 +250,49 @@ describe('a database that fails between the claim and the request', () => {
     expect(web).toHaveBeenCalledTimes(2);
   });
 
-  it('leaves it to the owner when the record can’t be put back either', async () => {
+  it.each([
+    ['is sent later when the record can be put back after a while', 4, 'sent', 1],
+    ['is left to the owner when the record can’t be put back', 6, 'unconfirmed', 0],
+  ])('%s', async (_, away, result, asked) => {
     failOnce();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     const { updateMany } = db.oursPostSend;
     db.oursPostSend.updateMany = async (args: any) => {
-      if (args.data.state === 'PREPARING') throw new Error('database unavailable');
+      if (args.data.state === 'PREPARING' && away-- > 0) throw new Error('database unavailable');
       return updateMany(args);
     };
-    expect(await outcome(send())).toBe('unconfirmed');
+    expect(await outcome(send())).toBe('database unavailable');
     expect(web).not.toHaveBeenCalled();
-  });
+    expect(await outcome(send())).toBe(result);
+    expect(web).toHaveBeenCalledTimes(asked);
+  }, 15000);
+
+  // the answer to the first try was lost, and a new activity sends meanwhile
+  it('never takes back what a later activity of the same run is sending', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { $transaction } = db;
+    let later: Promise<unknown> | undefined;
+    db.$transaction = async (run) => {
+      await $transaction(run);
+      db.$transaction = $transaction;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      const first = activity.context;
+      start();
+      later = send();
+      await vi.waitFor(() => expect(web).toHaveBeenCalledTimes(2));
+      activity.context = first;
+      throw new Error('connection closed');
+    };
+    let answer = () => {};
+    web.mockImplementationOnce(async () => new Response('{"error":"slow down"}', { status: 400 }))
+      .mockImplementationOnce(() => new Promise((resolve) => { answer = () => resolve(ok()); }));
+    expect(await outcome(send())).toBe('withdrawn');
+    expect(state()).toBe('SENDING');
+    answer();
+    expect(await later).toMatchObject([{ postId: 'live' }]);
+    expect(state()).toBe('SENT');
+    expect(web).toHaveBeenCalledTimes(2);
+  }, 15000);
 });
 
 describe('a post the platform gave no id for', () => {
