@@ -57,6 +57,14 @@ export class StartSubscriptionDto {
 }
 
 // OURS (2026-12-24): moving to another plan, first to see what it costs.
+// OURS (2026-12-28): true when they were told the plan ends now and nothing is
+// charged. Refused if their payment has gone through since.
+export class CancelSubscriptionDto {
+  @ValidateIf((_, value) => value !== undefined)
+  @IsBoolean()
+  endsNow?: boolean;
+}
+
 export class QuoteMoveDto {
   @IsIn(OFFERS.map((o) => o.id))
   plan: string;

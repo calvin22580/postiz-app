@@ -15,6 +15,8 @@ import { keyboardButton, keyboardChoice, keyboardPressed } from '@gitroom/fronte
 import { useOursPhoneSheetProps } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): the phone channel settings sheet takes focus and closes on Escape
 import { useOursLeaveGuard } from '@gitroom/frontend/ours/editor/leave.guard'; // OURS (2026-12-23): Back and reload ask before a post is lost
 import { POSTING_BLOCK_NOTE, PostingBlockNote, usePostingBlock } from '@gitroom/frontend/ours/editor/posting.block'; // OURS (2026-12-23): a channel's settings can grey out the post buttons
+import { useMatchingChannels } from '@gitroom/frontend/ours/calendar/use.matching.channels'; // OURS (2026-12-27)
+import { readyChannels } from '@gitroom/frontend/ours/editor/only.channel'; // OURS (2026-12-27)
 import { FailedPostNotice } from '@gitroom/frontend/ours/calendar/failed.post.notice'; // OURS (2026-12-23): the reason a post failed, in its editor
 import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
@@ -54,7 +56,7 @@ import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { capitalize, sortBy } from 'lodash';
 import { SelectCustomer } from '@gitroom/frontend/components/launches/select.customer';
-import { CopilotPopup } from '@copilotkit/react-ui';
+import { CopilotPopup } from '@gitroom/frontend/ours/ai/copilot'; // OURS (2026-12-27): the chat assistant's code is fetched only with OPENAI_API_KEY
 import { OursIfAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no chat assistant without OPENAI_API_KEY
 import { DummyCodeComponent } from '@gitroom/frontend/components/new-launch/dummy.code.component';
 import { CreationMethodBadge } from '@gitroom/frontend/components/launches/creation.method.badge';
@@ -397,6 +399,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
   }, [existingData, mutate, modal, integrations, date, channelDates, fetch, toaster, onClose, t, channelLabel]); // OURS (2026-12-21): channelLabel names the channels (QA R09-001)
 
   // OURS (2026-12-22): one retry history and submit lock per open editor.
+  const matching = useMatchingChannels(existingPosts, (id) => channelRow({ integration: id } as (typeof existingPosts)[number])); // OURS (2026-12-27): asks when only one channel of a post was changed
   const calendar = useCalendarSave(existingData, integrations, setLoading, mutate,
     () => ref.current.getAllValues(), !!props.onlyValues);
   const postingBlock = usePostingBlock((id) => !dummy && !existingData.siblings?.length && calendar.pending(id)); // OURS (2026-12-26): why a channel's settings stop this post, e.g. TikTok's unfinished disclosure; a post with several channels asks which to send first
@@ -760,6 +763,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         };
       });
 
+      if (!(await matching.match(posts, date.utc().format('YYYY-MM-DDTHH:mm:ss'), saveTypeOf))) return setLoading(false); // OURS (2026-12-27): the other channels can get the same change
       if (!dummy) {
         const validResponse = await fetch('/posts/valid', {
           method: 'POST',
@@ -862,16 +866,16 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           await fetch('/posts/should-shortlink', {
             method: 'POST',
             body: JSON.stringify({
-              messages: allValues
+              messages: posts // OURS (2026-12-28): as they will be saved, once the others got the same change
                 // platforms that remove links won't keep shortlinks either
                 .filter(
                   (p: any) =>
                     !(
-                      stripLinks[p.id] ??
-                      integrationById(p.id)?.integration?.stripLinks
+                      stripLinks[p.integration.id] ??
+                      integrationById(p.integration.id)?.integration?.stripLinks
                     )
                 )
-                .flatMap((p: any) => p.values.flatMap((a: any) => a.content)),
+                .flatMap((p: any) => p.value.flatMap((a: any) => a.content)),
             }),
           })
         ).json();
@@ -932,9 +936,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         if (!addEditSets) {
           mutate();
           toaster.show(
-            !existingData.integration
-              ? t('added_successfully', 'Added successfully')
-              : t('updated_successfully', 'Updated successfully')
+            matching.added(data, existingData.integration ? existingPosts.map((p) => ({ was: asItIs(p), now: saveTypeOf(p.integration) })) : []) // OURS (2026-12-27): says when and where it goes, was "Added successfully"
+              || (existingPosts.every((p) => saveTypeOf(p.integration) === asItIs(p)) && matching.saved(posts, data.date, saveTypeOf)) || t('updated_successfully', 'Updated successfully') // OURS (2026-12-27): names the channels when others stay as they were
           );
         }
         if (customClose) {
@@ -1006,6 +1009,20 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         },
       ];
 
+  // OURS (2026-12-27): what stands between the owner and posting
+  const ready = !!readyChannels(integrations).length;
+  const chooseLabel = ready ? t('ours_choose_channel', 'Choose a channel') : t('ours_connect_first', 'Connect a channel first');
+  const chooseAction: MobileTopBarAction[] = [
+    {
+      label: chooseLabel,
+      variant: 'primary',
+      onClick: () =>
+        ready
+          ? setMobileSheet('channels')
+          : toaster.show(t('ours_connect_first_how', 'Go back to Calendar to connect or reconnect a channel, then write your post.'), 'warning'),
+    },
+  ];
+
   // the settings sheet links to the channel settings only when there are any
   const hasChannelSettings = useMemo(() => {
     const identifiers =
@@ -1054,8 +1071,8 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       <div className="flex flex-1 min-w-0 bg-newBgColorInner rounded-[20px] mobile:rounded-none flex-col">
         <MobileTopBar
           onBack={askClose}
-          actions={mobileActions}
-          disabled={selectedIntegrations.length === 0 || loading || locked}
+          actions={selectedIntegrations.length ? mobileActions : chooseAction} // OURS (2026-12-27): leads to the channels instead of a grey Post
+          disabled={loading || locked} // OURS (2026-12-27)
           loading={loading}
         >
           <DatePicker
@@ -1077,7 +1094,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             )}
           >
             <div className="bg-newBgColor h-[65px] rounded-s-[20px] !rounded-b-[0] mobile:hidden flex items-center gap-[12px] px-[20px] text-[20px] font-[600]">
-              {t('create_post_title', 'Create Post')}
+              {existingData.integration ? t('top_title_edit_post', 'Edit Post') : t('create_post_title', 'Create Post')}{/* OURS (2026-12-27): an existing post was headed "Create Post" */}
               <CreationMethodBadge
                 creationMethod={existingData?.posts?.[0]?.creationMethod}
                 size="sm"
@@ -1344,7 +1361,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     )}
                   >
                     {selectedIntegrations.length === 0
-                      ? t('check_circles_above', 'Check the circles above')
+                      ? chooseLabel // OURS (2026-12-27): was "Check the circles above"
                       : scheduleLabel}
                   </div>
                   {!dummy && (

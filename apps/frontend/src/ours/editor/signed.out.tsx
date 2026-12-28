@@ -2,8 +2,9 @@
 // OURS (2026-12-21): upstream's afterRequest (layout.context.tsx) sends any
 // 401 straight to sign-in, so a post being written in the editor vanished.
 // When the open editor holds text, say the owner was signed out and show the
-// text to copy first. Nothing is stored or sent: the text only goes on screen
-// and, when the owner asks, on the clipboard.
+// text to copy first. Nothing is sent: the text goes on screen and, when the
+// owner asks, on the clipboard. A new post is also kept in this tab until they
+// are back (kept.post.ts).
 import { ReactNode, useRef, useState } from 'react';
 import { Button } from '@gitroom/react/form/button';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
@@ -120,11 +121,26 @@ const signIn = () => {
 // owner stays with their text: the request's caller gets the 401 and says the
 // save failed. False when they chose "Sign in again": we go to sign-in and
 // the caller waits, as upstream's other redirects do.
-export function afterSignedOut(response: Response, open: Inform) {
-  if (response.status !== 401) return Promise.resolve(undefined);
+// Someone removed from the only business they were in gets a page that says so
+// (refuseOutsideBusiness, the libraries' ours/team/team.membership.ts), or
+// reads it on the sign-in form after copying their text. Requests that follow
+// are answered as merely signed out, and mustn't send them elsewhere.
+let outside = false;
+let told: Promise<unknown> = Promise.resolve();
+export async function afterSignedOut(response: Response, open: Inform) {
+  if (response.status !== 401) return undefined;
+  // read even while they copy their text: it may be the only answer that says so
+  // (with those before it, so that a quicker answer without the reason waits)
+  const reason = response.clone().json().then(({ noBusiness }) => { outside ||= !!noBusiness; }).catch(() => undefined);
+  told = Promise.all([told, reason]);
   if (asking) return asking;
   const text = unsavedText(useLaunchStore.getState());
-  if (!text || !canAsk()) return Promise.resolve(undefined);
+  if (!text || !canAsk()) {
+    await told;
+    if (!outside) return undefined;
+    window.location.href = '/no-business.html';
+    return false;
+  }
   asking = open({
     title: 'You’ve been signed out',
     description: <SignedOutText text={text} />,

@@ -340,5 +340,6 @@ test('help pages and the stop link work signed out', async ({ page }) => {
 
   // a link from an email, opened signed out, comes back after signing in
   await page.goto('/first-week');
-  await page.waitForURL(/\/auth\/login\?returnUrl=%2Ffirst-week/);
+  // (the sign-in page soon keeps the address itself and shows ?resume= instead)
+  await page.waitForURL(/\/auth\/login\?(returnUrl=%2Ffirst-week|resume=)/);
 });
