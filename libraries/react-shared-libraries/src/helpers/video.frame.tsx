@@ -12,6 +12,8 @@ export const VideoFrame: FC<{
       src={url + '#t=0.1'}
       preload="metadata"
       autoPlay={!!props?.autoplay}
+      controls={!!props?.autoplay} // OURS (2026-12-27): iPhones don't start a video with sound by themselves
+      playsInline={true} // OURS (2026-12-27): iPhones play a video full screen without it
     />
   );
 };

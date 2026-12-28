@@ -284,7 +284,8 @@ export class AnthropicPhotoPostsMaker implements PhotoPostsMaker {
       stream = this._client.beta.messages.stream(
         {
           model,
-          max_tokens: 16000,
+          // 20 photos on every channel are about 200 texts
+          max_tokens: 32000,
           ...(supportsFallback(model)
             ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
             : {}),

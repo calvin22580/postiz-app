@@ -36,7 +36,8 @@ const arg = (name: string, fallback: string) => {
 const root = path.resolve(arg('piles', ''));
 const only = arg('only', '').split(',').filter(Boolean);
 const reps = Math.max(1, Number.parseInt(arg('reps', '1'), 10) || 1);
-// a pile only starts when its worst case still fits
+// a pile only starts when what twenty photos should cost at most still fits.
+// One long answer can still go over it: the limit on the key is the hard one
 const maxUsd = Number(arg('max-usd', '1'));
 if (!process.argv.includes('--piles') || !(maxUsd > 0)) {
   console.error('Say where the piles are, and what to spend at most: --piles <folder> --max-usd 1');
@@ -67,7 +68,11 @@ const make = (pile: Pile) => {
   const storage = { read: async (file: string) => readFileSync(path.join(root, pile.name, file)) };
   const service = new PhotoPostsService(
     // no photo here has been posted before
-    { latest: async (): Promise<never[]> => [], queued: async (): Promise<never[]> => [], calendarPosts: async (): Promise<never[]> => [] } as never, integrations as never, profiles as never, memory as never, {} as never, usage as never,
+    {
+      withFiles: async (): Promise<never[]> => [], queued: async (): Promise<never[]> => [], calendarPosts: async (): Promise<never[]> => [],
+      savedAlready: async (): Promise<never[]> => [], beat: async () => true,
+    } as never,
+    integrations as never, profiles as never, memory as never, {} as never, usage as never,
     storage as never, {} as never, {} as never, {} as never, {} as never
   );
   const batch = {
@@ -102,6 +107,7 @@ const asText = (post: BatchPost) =>
 (async () => {
   console.log(`Writer: ${photoPostsMakerName()}, ${piles.length} piles, ${reps} time(s) each, at most $${maxUsd}`);
   let spent = 0;
+  let failed = 0;
   const rows: string[] = [];
   let report = '';
   for (let rep = 1; rep <= reps; rep++) {
@@ -119,6 +125,7 @@ const asText = (post: BatchPost) =>
         posts = (await write()).posts;
       } catch (e) {
         error = (e as Error)?.message || 'failed';
+        failed++;
       }
       const seconds = Math.round((Date.now() - from) / 1000);
       const usd = calls.reduce((sum, c) => sum + c.usd, 0);
@@ -140,5 +147,5 @@ const asText = (post: BatchPost) =>
   );
   console.log(`Spent $${spent.toFixed(3)}. Read ${path.join(runDir, 'summary.md')}`);
   // the app's modules keep timers and connections open
-  process.exit(0);
+  process.exit(failed ? 1 : 0);
 })();

@@ -145,7 +145,7 @@ describe('choosing photos', () => {
   const ready = async (n: number) => waitFor(() => expect(tiles('ready')).toHaveLength(n));
   const canPress = () => waitFor(() => expect((screen.getByTestId('photo-posts-create') as HTMLButtonElement).disabled).toBe(false));
 
-  it('opens the batch it already made when the answer was lost, whatever was changed since', async () => {
+  it('takes the place of the batch it already made when the answer was lost and the owner changed something since', async () => {
     let id = '';
     server.post = (_, body) => {
       id = body.id;
@@ -159,6 +159,78 @@ describe('choosing photos', () => {
     server.batches[id] = batch({ id, state: 'writing', posts: [] });
     await canPress();
     fireEvent.change(screen.getByTestId('photo-posts-note'), { target: { value: 'Mrs Lee’s bathroom' } });
+    // refused at first: the one before still stands, and is still replaced later
+    server.post = () => ({ status: 429, body: { message: 'Try again in a few minutes.' } });
+    create();
+    await screen.findByText(/Try again in a few minutes. Your first try still stands/);
+    await canPress();
+    server.post = (_, body) => ({ body: batch({ id: body.id, state: 'writing', posts: [] }) });
+    create();
+    await waitFor(() => expect(sent('/ours/photo-posts/')).toHaveLength(3));
+    const [first, second, third] = sent('/ours/photo-posts/');
+    expect(first).not.toHaveProperty('instead');
+    for (const again of [second, third]) expect(again).toMatchObject({ note: 'Mrs Lee’s bathroom', instead: first.id });
+    await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(`/photo-posts?batch=${third.id}`));
+  });
+
+  it.each(['failed', 'undone'] as const)('doesn’t say the first try still stands when it %s', async (state) => {
+    let id = '';
+    server.post = (_, body) => {
+      id = body.id;
+      throw new Error('connection lost');
+    };
+    show();
+    await choose('a.jpg');
+    await ready(1);
+    create();
+    await screen.findByText(/couldn’t reach Kanosena/);
+    server.batches[id] = batch({ id, state, posts: [] });
+    await canPress();
+    fireEvent.change(screen.getByTestId('photo-posts-note'), { target: { value: 'Mrs Lee’s bathroom' } });
+    server.post = () => ({ status: 429, body: { message: 'Try again in a few minutes.' } });
+    create();
+    await screen.findByText(/Try again in a few minutes/);
+    expect(document.body.textContent).not.toContain('still stands');
+  });
+
+  it.each([['a photo was taken out', 1], ['other photos were chosen', 2]])('after a lost answer, when %s, only what is chosen now counts', async (_, out) => {
+    let id = '';
+    server.post = (_url, body) => {
+      id = body.id;
+      throw new Error('connection lost');
+    };
+    show();
+    await choose('a.jpg', 'b.jpg');
+    await ready(2);
+    create();
+    await screen.findByText(/couldn’t reach Kanosena/);
+    server.batches[id] = batch({ id, state: 'writing', posts: [] });
+    await canPress();
+    for (let i = 0; i < out; i++) fireEvent.click(screen.getAllByLabelText(/Take out photo/)[0]);
+    if (out === 2) await choose('c.jpg');
+    await ready(1);
+    server.post = (_url, body) => ({ body: batch({ id: body.id, state: 'writing', posts: [] }) });
+    create();
+    await waitFor(() => expect(sent('/ours/photo-posts/')).toHaveLength(2));
+    const [first, second] = sent('/ours/photo-posts/');
+    // another pile leaves the first one alone
+    expect(second.instead).toBe(out === 1 ? first.id : undefined);
+    expect(sent(`/ours/photo-posts/${first.id}/undo`)).toHaveLength(0);
+  });
+
+  it('opens the batch it already made when only the answer was lost', async () => {
+    let id = '';
+    server.post = (_, body) => {
+      id = body.id;
+      throw new Error('connection lost');
+    };
+    show();
+    await choose('a.jpg');
+    await ready(1);
+    create();
+    await screen.findByText(/couldn’t reach Kanosena/);
+    server.batches[id] = batch({ id, state: 'writing', posts: [] });
+    await canPress();
     create();
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith(`/photo-posts?batch=${id}`));
     expect(sent('/ours/photo-posts/')).toHaveLength(1);
@@ -399,6 +471,36 @@ describe('choosing photos', () => {
       go(PhotoPostsPage);
       expect(await screen.findByText(/still writing your last photos/)).toBeTruthy();
       expect(tiles('ready')).toHaveLength(1);
+    });
+
+    it('keeps the note too when the owner only looked at other posts meanwhile', async () => {
+      server.batches['b-9'] = batch({ id: 'b-9' });
+      server.post = () => ({ status: 429, body: { message: 'We’re still writing your last photos. Try again in a few minutes.' } });
+      const go = app();
+      await choose('a.jpg');
+      fireEvent.change(screen.getByTestId('photo-posts-note'), { target: { value: 'Mrs Lee’s bathroom' } });
+      create();
+      mocks.search = 'batch=b-9';
+      go(PhotoPostsPage);
+      await screen.findByText('1 post is scheduled');
+      mocks.search = '';
+      go(PhotoPostsPage);
+      await screen.findByTestId('photo-posts-sending');
+      arrive(true);
+      expect(await screen.findByText(/still writing your last photos/)).toBeTruthy();
+      expect(tiles('ready')).toHaveLength(1);
+      expect((screen.getByTestId('photo-posts-note') as HTMLTextAreaElement).value).toBe('Mrs Lee’s bathroom');
+    });
+
+    it('takes no more photos once they are on their way', async () => {
+      app();
+      await choose('a.jpg');
+      create();
+      const file = new File(['b.jpg'], 'b.jpg', { type: 'image/jpeg' });
+      fireEvent.drop(screen.getByTestId('photo-posts-picked'), { dataTransfer: { types: ['Files'], files: [file] } });
+      expect(screen.getAllByTestId('photo-posts-tile')).toHaveLength(1);
+      arrive(true);
+      await waitFor(() => expect(sent('/ours/photo-posts/')).toMatchObject([{ media: [{ id: 'm-1' }] }]));
     });
 
     it('keeps the photos, the note and the choices for them when it didn’t work', async () => {
@@ -691,6 +793,18 @@ describe('the batch', () => {
     show();
     fireEvent.click(await screen.findByTestId('photo-posts-schedule'));
     expect(await screen.findByText('1 post is scheduled')).toBeTruthy();
+  });
+
+  it('says for which channel a post has gone, or was taken off the calendar', async () => {
+    const [fb] = post('p1').channels;
+    const ig = { ...fb, id: 'ig', identifier: 'instagram', date: '2026-12-28T18:30:00.000Z', text: 'Words for ig' };
+    server.batches['b-1'] = batch({ posts: [post('p1', { channels: [{ ...fb, state: 'sent' }, ig] }), post('p2', { channels: [{ ...fb, state: 'removed' }, ig] }), post('p3', { channels: [{ ...fb, state: 'removed' }, { ...ig, state: 'removed' }] })] });
+    show();
+    const [one, two, three] = await screen.findAllByTestId('photo-posts-post');
+    expect(one.textContent).toContain('Mon 28 Dec, 12:30 on Facebook, 18:30 on Instagram. Gone out on Facebook');
+    expect(two.textContent).toContain('18:30 on Instagram. Taken off your calendar for Facebook');
+    expect(two.textContent).toContain('Words for ig');
+    expect(three.textContent).toMatch(/18:30 on Instagram\. Taken off your calendar(?! for)/);
   });
 
   it('says what went wrong when nothing could be written', async () => {

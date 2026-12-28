@@ -11,7 +11,7 @@ import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/n
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { isPhotoPostsEnabled } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
 import { trialOnlyMode } from '../plans.config';
-import { appPage, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planIncludes, planPage, PlanSection, priceOf, refundAnswer, refundNotice } from './agreement';
+import { appPage, endedAnswer, losesTeam, MOVED_UP_REFUND, planDate, paymentReminder, planAgreement, planIncludes, planPage, PlanSection, priceOf, refundAnswer, refundNotice } from './agreement';
 import { EU_VAT } from './countries';
 import { biggerPlansOnSale, isMoveUp, offerOf, Offer, startsYear } from './offers';
 import { AutumnRepository, earlyReminder, firstPaid, firstPaidLate, inTrialPeriod, isNewPlan, movedPlan, paidSince, PlanMoment, reminderDays, reminderLead, reminderPayment, withTrialEnd } from './autumn.repository';
@@ -271,6 +271,11 @@ export class AutumnNotices {
   // Never throws: the request is already recorded, and support has been told.
   async refundAsked(organizationId: string, askedAt: Date, currency: string, offer?: Offer, paid?: number | null) {
     await this.tell(organizationId, () => ({ ...refundAnswer({ askedAt, currency, offer, paid }), email: true }));
+  }
+
+  // OURS (2026-12-28): or whose payment never went through, so nothing goes back.
+  async endedUnpaid(organizationId: string, askedAt: Date, offer: Offer) {
+    await this.tell(organizationId, () => ({ ...endedAnswer({ askedAt, offer }), email: true }));
   }
 
   // OURS (2026-12-24): never throws, as above: the move is already taken back.
