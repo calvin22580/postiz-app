@@ -142,7 +142,7 @@ describe('what needs the owner', () => {
     expect(note({}, 'Pie on Friday. The fair is on 6 January')).toContain('“Friday”');
     expect([note({}, 'Pie on Wednesday 6 January'), note({ date: '2027-01-06' })]).toEqual(['', '']);
     const beside = { channels: ['fb'], ask: 'when' as const, says: '04/01/2027', isBeside: true };
-    expect(looked(row('Soup', beside), at).problems).toEqual(['Your list says “04/01/2027”. Is that when it goes out?']);
+    expect(looked(row('Soup', beside), { timeOf: () => soon }).problems).toEqual(['Your list says “04/01/2027”. Is that when it goes out?']);
   });
   it('says how many posts, how often, and the first and last day', () => {
     const of = (...days: string[]) => spread(days.map((d, i) => ({ key: `${i}`, date: `${d}T09:00:00`, channels: [] })));
