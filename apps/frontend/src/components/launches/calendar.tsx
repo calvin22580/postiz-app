@@ -197,6 +197,7 @@ export const usePostActions = (
   onClose?: () => void
 ) => {
   const t = useT();
+  const { disableXAnalytics } = useVariables(); // OURS (2026-12-27)
   const fetch = useFetch();
   const modal = useModals();
   const toaster = useToaster();
@@ -240,7 +241,11 @@ export const usePostActions = (
         },
         children: (
           <ExistingData
-            value={withFailedReason(data, loadPost)} // OURS (2026-12-23): the editor says why a post failed
+            value={{ ...withFailedReason(data, loadPost), cardActions: { // OURS (2026-12-23): the editor says why a post failed
+              // OURS (2026-12-27): and one that has gone out offers what its card does (ours/calendar/sent.post.tsx)
+              see: openPost(loadPost), connect: openMissingRelease(loadPost.id), again: editPost(loadPost, true),
+              results: disableXAnalytics && loadPost.integration?.providerIdentifier === 'x' ? undefined : openStatistics(loadPost.id),
+            } }}
           >
             <AddEditModal
               {...(isDuplicate
