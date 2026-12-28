@@ -412,7 +412,7 @@ export const MediaBox: FC<{
           t(
             'are_you_sure_you_want_to_delete_the_image',
             'Are you sure you want to delete the image?'
-          )
+          ) + ` ${t('ours_media_delete_posts', 'Posts that already use it keep it and still go out with it.')}` // OURS (2026-12-28)
         ))
       ) {
         return;
@@ -432,7 +432,7 @@ export const MediaBox: FC<{
         t(
           'are_you_sure_you_want_to_delete_selected_media',
           'Are you sure you want to delete the selected media?'
-        )
+        ) + ` ${t('ours_media_delete_posts_many', 'Posts that already use them keep them and still go out with them.')}` // OURS (2026-12-28)
       ))
     ) {
       return;
