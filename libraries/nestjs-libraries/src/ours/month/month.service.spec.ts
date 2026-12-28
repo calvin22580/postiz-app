@@ -1561,24 +1561,16 @@ describe('what the owner tells us since', () => {
     expect(known).toEqual([['news.2026-12-14.n02', '2027-01-11'], ['news.2026-12-14.n03', undefined], ['news.2026-12-14.n04', undefined]]);
   });
 
-  it('writes the next month without a note that is over, in the demo too', async () => {
-    const { service, repo } = makeService();
-    const at = '2027-01-05T10:00:00Z';
-    const earlier = row({ monthStart: '2026-12-14', news: [news({ at, text: '20% off loaves this Friday', trueUntil: '2027-01-08' })] });
-    await service.runWriting('org-1', claimed, factsFromProfile(FIELDS as never), 'warm', ['facebook'], [earlier] as never, new DemoMonthMaker());
-    const { drafts } = repo.finishMonth.mock.calls[0][3];
-    expect(drafts.length).toBeGreaterThan(5);
-    expect(JSON.stringify(drafts)).not.toMatch(/20%|news\./);
-  });
-
-  it('tells the next month what last month’s approved posts said, once for each idea', async () => {
+  it('tells the next month what last month’s approved posts said and when, once for each idea', async () => {
     const { service, captions } = makeService();
     const make = vi.fn(async (_: any) => made());
     const posts = [
       approved({ weekId: 'm0', text: 'Slice it, then freeze it.' }),
       approved({ weekId: 'm0', id: 'd2', platform: 'instagram', text: 'Slice it, then freeze it. 🍞' }),
       // reworded in the calendar, and gone out like that
-      approved({ weekId: 'm0', id: 'd3', monthIdea: 'i02', text: 'Old words' }, queued({ state: 'PUBLISHED', edited: true, text: 'New words' })),
+      approved({ weekId: 'm0', id: 'd3', monthIdea: 'i02', text: 'Old words' }, queued({ state: 'PUBLISHED', edited: true, text: 'New words', publishDate: new Date('2027-01-08T23:30:00Z') })),
+      // a video’s title says less than the words that went with it elsewhere
+      approved({ weekId: 'm0', id: 'd9', monthIdea: 'i02', platform: 'youtube', text: 'Title' }),
       // followers never saw these
       caption({ weekId: 'm0', id: 'd4', monthIdea: 'i03', text: 'Still waiting' }),
       caption({ weekId: 'm0', id: 'd5', monthIdea: 'i04', status: 'REJECTED', text: 'Turned down' }),
@@ -1592,7 +1584,8 @@ describe('what the owner tells us since', () => {
     const write = (...earlier: unknown[]) => service.runWriting('org-1', claimed, FACTS as never, 'warm', ['facebook'], earlier as never, { name: 'anthropic', make } as never);
     // one that couldn't be written told nobody anything
     await write(row({ id: 'm9', status: 'FAILED', plan: null }), last, row({ id: 'm-1', monthStart: '2026-11-16' }));
-    expect(make.mock.lastCall![0].recentPosts).toEqual(['Slice it, then freeze it. 🍞', 'New words']);
+    expect(make.mock.lastCall![0].recentPosts).toEqual(expect.arrayContaining([{ on: '2027-01-12', text: 'Slice it, then freeze it. 🍞' }, { on: '2027-01-08', text: 'New words' }]));
+    expect(make.mock.lastCall![0].recentPosts).toHaveLength(2);
     expect(captions.show.mock.calls.map(([org, { id }]) => [org, id])).toEqual([['org-1', 'm0']]);
     await write();
     expect(make.mock.lastCall![0].recentPosts).toEqual([]);

@@ -1004,7 +1004,11 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     if (!last) return [];
     const { captions } = await this.posts(orgId, last);
     const told = captions.filter((post) => post.status === 'APPROVED' && (hasGone(post) || stillToCome(post)));
-    return [...new Map(told.map((post) => [post.monthIdea, wordsOf(post)])).values()];
+    // the longest one says the most: a video's title says next to nothing
+    const said = told
+      .map((post) => ({ idea: post.monthIdea, on: dayjs(goesOutAt(post)).tz(last.timezone).format('YYYY-MM-DD'), text: wordsOf(post) }))
+      .sort((a, b) => a.text.length - b.text.length);
+    return [...new Map(said.map(({ idea, ...post }) => [idea, post])).values()];
   }
 
   // Ideas are numbered from i01 in every month, so a later month's posts are
