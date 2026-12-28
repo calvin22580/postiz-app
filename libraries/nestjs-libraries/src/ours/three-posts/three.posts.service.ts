@@ -190,6 +190,14 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
     return this.shown(await this._repository.ofBusiness(orgId));
   }
 
+  // So that a post already in their calendar isn't offered as if it were new.
+  async saved(orgId: string, post: number) {
+    const row = await this._repository.ofBusiness(orgId);
+    const posts = (row?.posts || []) as unknown as ThreePost[];
+    if (!row || !posts[post]) return;
+    await this._repository.saved(row.id, orgId, posts.map((p, i) => (i === post ? { ...p, saved: true } : p)));
+  }
+
   private shown(row: Awaited<ReturnType<ThreePostsRepository['byToken']>>): ThreePosts {
     if (!row) return { state: 'gone' };
     const { id } = row;

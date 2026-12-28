@@ -25,6 +25,9 @@ const button = clsx(
 );
 const quiet = clsx('rounded-[4px] underline underline-offset-4 hover:text-[#FFE15A]', ring);
 const panel = 'rounded-[18px] border border-white/10 bg-[#1A1919] p-[24px]';
+// on a phone the form comes straight after the words, with the ticks under it
+const sides = 'grid items-start gap-x-[40px] gap-y-[28px] lg:grid-cols-[1.1fr_1fr] lg:grid-rows-[auto_1fr] lg:gap-y-[20px]';
+const formSide = 'flex min-w-0 flex-col gap-[16px] lg:col-start-2 lg:row-span-2 lg:row-start-1';
 const field =
   'mt-[8px] block min-h-[52px] w-full rounded-[10px] border border-white/20 bg-[#0E0E0E] px-[14px] text-[16px] text-white placeholder:text-[#9C9C9C] focus-visible:border-[#FFE15A] focus-visible:ring-2 focus-visible:ring-[#FFE15A]';
 
@@ -142,7 +145,15 @@ const Form: FC<{
   onStarted: (started: { id: string; token: string }) => void | Promise<void>;
 }> = ({ siteKey, problem, why, waiting, path, refused, button: label, small, children, ask, onStarted }) => {
   const fetch = useFetch();
-  const [error, setError] = useState(problem);
+  // a new object every time, so the same problem twice is shown twice
+  const [error, setError] = useState(problem && { problem });
+  const wrong = useRef<HTMLDivElement>(null);
+  // on a phone it can be out of sight, and look as if nothing happened
+  useEffect(() => {
+    if (!error) return;
+    wrong.current?.scrollIntoView({ block: 'center' });
+    wrong.current?.focus({ preventScroll: true });
+  }, [error]);
   const [busy, setBusy] = useState(false);
   const [check, setCheck] = useState<string>();
   // a new check for every try: each answer works once
@@ -152,15 +163,16 @@ const Form: FC<{
     event.preventDefault();
     if (busy || waiting) return;
     const body = ask(new FormData(event.currentTarget), check);
-    if (typeof body === 'string' && body in PROBLEMS) return setError(body as Problem);
+    if (typeof body === 'string' && body in PROBLEMS) return setError({ problem: body as Problem });
     setBusy(true);
     setError(undefined);
     try {
       const res = await fetch(path, { method: 'POST', body: body as BodyInit });
       if (res.ok) return await onStarted(await res.json());
-      setError(({ 400: refused, 403: 'person', 409: 'full', 413: 'file', 429: 'often', 503: 'busy' } as const)[res.status] || 'failed');
+      const problems = { 400: refused, 403: 'person', 409: 'full', 413: 'file', 429: 'often', 503: 'busy' } as const;
+      setError({ problem: problems[res.status as keyof typeof problems] || 'failed' });
     } catch {
-      setError('failed');
+      setError({ problem: 'failed' });
     }
     setBusy(false);
     setCheck(undefined);
@@ -171,11 +183,11 @@ const Form: FC<{
     <form noValidate onSubmit={submit} className={clsx(panel, 'flex min-w-0 flex-col gap-[18px]')}>
       {error && (
         <div
-          role="alert" data-testid="three-posts-problem"
-          className="flex flex-col gap-[10px] rounded-[10px] border border-amber-400/40 bg-amber-500/10 px-[16px] py-[12px] text-[15px] leading-[1.5] text-amber-100"
+          ref={wrong} tabIndex={-1} role="alert" data-testid="three-posts-problem"
+          className="flex flex-col gap-[10px] rounded-[10px] border border-amber-400/40 bg-amber-500/10 px-[16px] py-[12px] text-[15px] leading-[1.5] text-amber-100 outline-none"
         >
-          <p>{PROBLEMS[error]}</p>
-          {error === 'photos' && why}
+          <p>{PROBLEMS[error.problem]}</p>
+          {error.problem === 'photos' && why}
         </div>
       )}
       {children(busy)}
@@ -239,7 +251,7 @@ const FromPhotos: FC<StartProps & { kept: KeptPhoto[] }> = ({ siteKey, before, g
   };
 
   return (
-    <div className="grid items-start gap-[40px] lg:grid-cols-[1.1fr_1fr]">
+    <div className={sides}>
       <div className="flex flex-col gap-[20px]">
         <Heading>
           <Highlight>Your photos</Highlight> as posts, free
@@ -248,16 +260,8 @@ const FromPhotos: FC<StartProps & { kept: KeptPhoto[] }> = ({ siteKey, before, g
           Add one to three photos of your work. We’ll write the Facebook posts for them, the way the app does for Facebook and
           Instagram, so you can judge them before you sign up.
         </p>
-        <Lines
-          lines={[
-            'No account or card needed',
-            'We never store your photos. The AI service that reads them deletes them within 30 days, or later if the law or its usage policy needs it',
-            'We tell you if we spot a face, a child, a number plate or something unsafe',
-            'Nothing is posted anywhere. You decide what to do with them',
-          ]}
-        />
       </div>
-      <div className="flex min-w-0 flex-col gap-[16px]">
+      <div className={formSide}>
         <Form
           siteKey={siteKey} problem={gone ? 'gone' : before?.problem} waiting={opening}
           why={!!before?.notUsed?.length && <Why notUsed={before.notUsed} photos={kept} />}
@@ -337,13 +341,21 @@ const FromPhotos: FC<StartProps & { kept: KeptPhoto[] }> = ({ siteKey, before, g
           </button>
         )}
       </div>
+      <Lines
+        lines={[
+          'No account or card needed',
+          'We never store your photos. The AI service that reads them deletes them within 30 days, or later if the law or its usage policy needs it',
+          'We tell you if we spot a face, a child, a number plate or something unsafe',
+          'Nothing is posted anywhere. You decide what to do with them',
+        ]}
+      />
     </div>
   );
 };
 
 const FromWebsite: FC<StartProps> = ({ siteKey, before, gone, onOther, onStarted }) => (
   <div className="flex flex-col gap-[56px]">
-    <div className="grid items-start gap-[40px] lg:grid-cols-[1.1fr_1fr]">
+    <div className={sides}>
       <div className="flex flex-col gap-[20px]">
         <Heading>
           <Highlight>Three posts</Highlight> for your business, free
@@ -351,15 +363,8 @@ const FromWebsite: FC<StartProps> = ({ siteKey, before, gone, onOther, onStarted
         <p className="max-w-[520px] text-[18px] leading-[1.55] text-white/85">
           Give us your website’s address. We’ll read a few of its pages and write three Facebook posts from what it says.
         </p>
-        <Lines
-          lines={[
-            'No account or card needed',
-            'Every post shows which page it came from',
-            'Nothing is posted anywhere. You decide what to do with them',
-          ]}
-        />
       </div>
-      <div className="flex min-w-0 flex-col gap-[16px]">
+      <div className={formSide}>
         <Form
           siteKey={siteKey} problem={gone ? 'gone' : before?.problem}
           path="/ours/three-posts" refused="address" button="Write my three posts"
@@ -391,6 +396,13 @@ const FromWebsite: FC<StartProps> = ({ siteKey, before, gone, onOther, onStarted
           </button>
         )}
       </div>
+      <Lines
+        lines={[
+          'No account or card needed',
+          'Every post shows which page it came from',
+          'Nothing is posted anywhere. You decide what to do with them',
+        ]}
+      />
     </div>
     <Example />
   </div>

@@ -13,7 +13,7 @@ The photo way uses "Photos to posts" itself ([photo-posts.md](photo-posts.md)): 
    - From a website: each with the sentences it rests on and the page they came from. Posts our checks turn down are left out, and the page says so when there are fewer than three.
    - If nothing is left, it says so and why, and the form is still there.
 4. **An invitation to start the free trial**, with the price, the card and the refund next to the button. The refund sentence is the homepage's, word for word (a test compares them).
-5. After signing up, **Your first week** shows the posts in step 3, each with "Open in the editor". In the same browser the photos go into the media library and into the editor with the words. In another browser the words are there and the photos have to be added again. Nothing is scheduled until they do it.
+5. After signing up, **Your first week** shows the posts in step 3, each with "Open in the editor", which opens on the day the post was written for if that is still to come. One they have saved to their calendar says so. In the same browser the photos go into the media library and into the editor with the words. In another browser the words are there and the photos have to be added again. Nothing is scheduled until they do it.
 
 Under the invitation, the page says the app writes the next posts from photos too, or, with `OURS_PHOTO_POSTS` off, that these are a free sample and they write their own after that.
 
@@ -63,7 +63,7 @@ The day's and month's counts are in our database (`ours_usage_counter`, organisa
 
 ## Against misuse
 
-In this order, before a website is read or AI is called: a valid address, three previews at once at most, 5 a day from one network, Turnstile, 3 a day for one website and 30 an hour altogether, and room under the caps. The limits visitors share come after Turnstile, so a script can't use them up for everyone. They are kept in Redis. No Redis or no answer from Turnstile means no preview. For photos, the page's own address, the upload's size, "three at once" and the network's 5 a day are checked before any of the upload is read. The crawler refuses private addresses, and text hidden in a page that tries to give instructions is removed before AI sees it.
+In this order, before a website is read or AI is called: a valid address, three previews at once at most, 10 a day from one network, Turnstile, 3 a day for one website and 30 an hour altogether, and room under the caps. The limits visitors share come after Turnstile, so a script can't use them up for everyone. They are kept in Redis. No Redis or no answer from Turnstile means no preview. For photos, the page's own address, the upload's size, "three at once" and the network's 10 a day are checked before any of the upload is read. The crawler refuses private addresses, and text hidden in a page that tries to give instructions is removed before AI sees it.
 
 ## Switching it on
 
@@ -86,5 +86,5 @@ To switch it off, remove `OURS_THREE_POSTS`. The page is gone, unclaimed posts s
 ## Testing
 
 - `pnpm exec vitest run --config ours/vitest.config.mts three.posts`
-- In a browser: start the stack with `OURS_THREE_POSTS=demo OURS_PUBLIC_TRIALS=true DISABLE_REGISTRATION=true OURS_BILLING_MODE=autumn OURS_SIGNUP_SOURCE=true OURS_FIRST_WEEK_FROM=2026-12-01 OURS_CRAWLER_ALLOW_PRIVATE=true OURS_PHOTO_POSTS=true`, then `cd ours/e2e && E2E_THREE_POSTS=on pnpm exec playwright test three-posts`. One network gets 5 previews a day, so clear the Redis keys that start `ours:three-posts` between repeated runs. The day's 30 count too: after about six runs in a day, start the stack with `OURS_THREE_POSTS_DAILY=100`.
+- In a browser: start the stack with `OURS_THREE_POSTS=demo OURS_PUBLIC_TRIALS=true DISABLE_REGISTRATION=true OURS_BILLING_MODE=autumn OURS_SIGNUP_SOURCE=true OURS_FIRST_WEEK_FROM=2026-12-01 OURS_CRAWLER_ALLOW_PRIVATE=true OURS_PHOTO_POSTS=true`, then `cd ours/e2e && E2E_THREE_POSTS=on pnpm exec playwright test three-posts`. One network gets 10 tries a day, so clear the Redis keys that start `ours:three-posts` between repeated runs. The day's 30 count too: after about six runs in a day, start the stack with `OURS_THREE_POSTS_DAILY=100`.
 - Turnstile's test keys, which always pass: site key `1x00000000000000000000AA`, secret `1x0000000000000000000000000000000AA`. Use them to look at the page. Our server also checks the host name and the action in the answer, which a test answer may not match, so a preview may be refused with them. Not tried: this was built where Cloudflare couldn't be reached.

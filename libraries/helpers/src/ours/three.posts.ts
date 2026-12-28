@@ -67,6 +67,8 @@ export interface ThreePost {
   photos?: number[];
   // what the app would ask the owner before it let this one go out
   ask?: string;
+  // the owner who signed up has saved it to their calendar
+  saved?: boolean;
 }
 
 // What the visitor gave us: a website, or photos and a few words about what

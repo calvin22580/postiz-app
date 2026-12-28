@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { HttpException } from '@nestjs/common';
 import sharp from 'sharp';
 import { longDate } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
-import { THREE_POSTS_ABOUT_MAX, THREE_POSTS_TOKEN, threePostsCaps, threePostsMode } from '@gitroom/helpers/ours/three.posts';
+import { THREE_POSTS_ABOUT_MAX, THREE_POSTS_TOKEN, ThreePost, threePostsCaps, threePostsMode } from '@gitroom/helpers/ours/three.posts';
 
 const makeClient = vi.hoisted(() => vi.fn<(options?: unknown) => object>());
 vi.mock('@anthropic-ai/sdk', async (importOriginal) => {
@@ -601,6 +601,12 @@ describe('keeping them', () => {
     expect(await f.service.status(token)).toEqual({ state: 'gone' });
     expect(await f.service.ofBusiness('first')).toMatchObject({ state: 'ready' });
     expect(await f.service.ofBusiness('second')).toEqual({ state: 'gone' });
+    // the one they saved to their calendar says so, and only they can say it
+    await f.service.saved('second', 0);
+    await f.service.saved('first', 2);
+    await f.service.saved('first', 7);
+    const { posts } = (await f.service.ofBusiness('first')) as { posts: ThreePost[] };
+    expect(posts.map((p) => !!p.saved)).toEqual(posts.map((_, i) => i === 2));
     f.rows[0].createdAt = new Date(0);
     await f.service.sweep();
     expect(f.rows).toHaveLength(1);

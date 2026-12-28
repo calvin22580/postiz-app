@@ -295,6 +295,37 @@ test('the first post goes out through the scheduler and the page says so by itse
   await isDone(page, 4);
 });
 
+test('a free post opens on its own day, and isn’t offered as new once it is in the calendar', async ({ page }) => {
+  const orgId = await organisationOf(await signUp(page, /\/plan/));
+  await publicSignUp(orgId);
+  await startTrial(orgId);
+  await connectSandbox(orgId);
+  const day = (days: number) => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
+  await query(
+    `insert into ours_three_posts (id, "tokenHash", "organizationId", website, state, "businessName", posts)
+     values ($1, $1, $2, 'https://cafe.example/', 'READY', 'E2E Test Cafe', $3)`,
+    [randomUUID(), orgId, JSON.stringify([
+      { date: day(3), text: 'Fresh sourdough every morning.', from: [] }, { date: day(4), text: 'Cakes to order.', from: [] },
+    ])]
+  );
+  await page.goto('/first-week');
+  await page.getByRole('button', { name: /Open in the editor.*post 2/ }).click();
+  await expect(page.locator('.ProseMirror').first()).toContainText('Cakes to order.');
+  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await isDone(page, 3);
+  const [post] = await query<{ day: string }>(
+    `select to_char("publishDate", 'YYYY-MM-DD') as day from "Post" where "organizationId" = $1`, [orgId]
+  );
+  expect(post.day).toBe(day(4));
+
+  await page.goto('/first-week');
+  const free = step(page, 5).getByTestId('first-week-three-posts').getByRole('listitem');
+  await expect(free.nth(1)).toContainText('You’ve already saved this one to your calendar.');
+  await expect(free.nth(1).getByRole('button')).toContainText('Use it again');
+  await expect(free.nth(0)).not.toContainText('already saved');
+  await shoot(page, '2e-free-post-saved');
+});
+
 test('says what to do when something is in the way', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const orgId = await organisationOf(await signUp(page, /\/plan/));

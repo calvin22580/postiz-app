@@ -8,6 +8,7 @@ import { ThreePost, ThreePosts } from '@gitroom/helpers/ours/three.posts';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { editorContent } from '@gitroom/frontend/ours/first-week/first.week.content';
+import { useMyThreePosts } from './three.posts.hooks';
 import { useKeptPhotos } from './three.posts.photos';
 
 export interface FreePostImage {
@@ -19,10 +20,11 @@ export const FreePosts: FC<{
   free: Extract<ThreePosts, { state: 'ready' }>;
   busy: boolean;
   button: string;
-  onOpen: (content: string, image: FreePostImage[]) => void;
+  onOpen: (content: string, image: FreePostImage[], day: string, onSaved: () => void) => void;
 }> = ({ free, busy, button, onOpen }) => {
   const fetch = useFetch();
   const toaster = useToaster();
+  const { mutate } = useMyThreePosts();
   const photos = useKeptPhotos(free.about ? free.id : undefined);
   const [sending, setSending] = useState(false);
   // each photo goes to the media library once while this page is open, however
@@ -42,7 +44,13 @@ export const FreePosts: FC<{
     return sent.current.get(photo);
   };
 
-  const open = async (post: ThreePost) => {
+  // remembered with the posts, so it isn't scheduled twice by mistake
+  const saved = async (post: number) => {
+    await fetch('/ours/my-three-posts/saved', { method: 'POST', body: JSON.stringify({ post }) }).catch((): null => null);
+    await mutate();
+  };
+
+  const open = async (post: ThreePost, index: number) => {
     if (busy || sending) return;
     setSending(true);
     const image = (await Promise.all((post.photos || []).map(send))).filter((i): i is FreePostImage => !!i);
@@ -50,7 +58,7 @@ export const FreePosts: FC<{
     if (image.length < (post.photos || []).length) {
       toaster.show('We couldn’t add every photo. Please add them in the editor.', 'warning');
     }
-    onOpen(editorContent(post.text.split('\n')), image);
+    onOpen(editorContent(post.text.split('\n')), image, post.date, () => saved(index));
   };
 
   return (
@@ -78,8 +86,9 @@ export const FreePosts: FC<{
             )}
             {post.ask && <p className="text-[14px] font-[600] leading-[1.5]">{post.ask}</p>}
             <p className="whitespace-pre-line text-[15px] leading-[1.6] [overflow-wrap:anywhere]">{post.text}</p>
-            <button type="button" className={clsx(button, 'self-start')} disabled={busy || (!!free.about && !photos)} onClick={() => open(post)}>
-              {sending ? 'Opening…' : 'Open in the editor'}<span className="sr-only"> (post {index + 1})</span>
+            {post.saved && <p className="text-[14px] font-[600] leading-[1.5]">You’ve already saved this one to your calendar.</p>}
+            <button type="button" className={clsx(button, 'self-start')} disabled={busy || (!!free.about && !photos)} onClick={() => open(post, index)}>
+              {sending ? 'Opening…' : post.saved ? 'Use it again' : 'Open in the editor'}<span className="sr-only"> (post {index + 1})</span>
             </button>
           </li>
         ))}

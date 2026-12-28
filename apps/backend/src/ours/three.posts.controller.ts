@@ -10,7 +10,9 @@ import { Organization } from '@prisma/client';
 import { Request } from 'express';
 import { RealIP } from 'nestjs-real-ip';
 import { GetOrgFromRequest } from '@gitroom/nestjs-libraries/user/org.from.request';
-import { ThreePostsPhotosDto, ThreePostsStartDto, ThreePostsTokenDto } from '@gitroom/nestjs-libraries/ours/three-posts/three.posts.dto';
+import {
+  ThreePostsPhotosDto, ThreePostsSavedDto, ThreePostsStartDto, ThreePostsTokenDto,
+} from '@gitroom/nestjs-libraries/ours/three-posts/three.posts.dto';
 import { ThreePostsService } from '@gitroom/nestjs-libraries/ours/three-posts/three.posts.service';
 import { THREE_POSTS_PHOTO_BYTES, THREE_POSTS_PHOTOS } from '@gitroom/helpers/ours/three.posts';
 import { checkRequest } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
@@ -81,5 +83,12 @@ export class MyThreePostsController {
   @Get('/')
   mine(@GetOrgFromRequest() org: Organization) {
     return this._service.ofBusiness(org.id);
+  }
+
+  @Post('/saved')
+  @HttpCode(200)
+  async saved(@GetOrgFromRequest() org: Organization, @Body() body: ThreePostsSavedDto) {
+    await this._service.saved(org.id, body.post);
+    return { saved: true };
   }
 }

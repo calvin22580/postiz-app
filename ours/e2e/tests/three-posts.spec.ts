@@ -49,6 +49,8 @@ const walkPhotos = async (page: Page) => {
   });
   await page.goto('/three-posts?from=home');
   await expect(page.getByTestId('three-posts-heading')).toContainText('Your photos as posts, free');
+  // the way in is on the first screen, also on a small phone
+  await expect(page.getByTestId('three-posts-choose')).toBeInViewport({ ratio: 1 });
   await fitsAcross(page);
   await shoot(page, 'photos-1-start');
 
@@ -121,7 +123,7 @@ test('a visitor sees posts from their own photos, on a computer', async ({ page 
 });
 
 test('and from their own photos on a phone', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 390, height: 664 });
   await walkPhotos(page);
 });
 
@@ -200,14 +202,20 @@ test('and on a phone', async ({ page }) => {
 });
 
 test('a website that can’t be read is explained, and the form is still there', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
   await page.goto('/three-posts');
   await useWebsite(page);
   await page.getByLabel('Your website').fill('http://127.0.0.1:9/');
   await page.getByRole('checkbox').check();
   await page.getByRole('button', { name: 'Write my three posts' }).click();
   await expect(page.getByTestId('three-posts-problem')).toContainText('couldn’t open that address', { timeout: 60_000 });
+  // on a phone too: in sight, and read out
+  const problem = page.getByTestId('three-posts-problem');
+  await expect(problem).toBeInViewport({ ratio: 1 });
+  await expect(problem).toBeFocused();
   await expect(page.getByLabel('Your website')).toBeVisible();
   await page.goto('/three-posts#' + 'a'.repeat(43));
   await page.reload();
-  await expect(page.getByTestId('three-posts-problem')).toContainText('aren’t here any more');
+  await expect(problem).toContainText('aren’t here any more');
+  await expect(problem).toBeInViewport({ ratio: 1 });
 });

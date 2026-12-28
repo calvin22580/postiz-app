@@ -46,10 +46,10 @@ const PREVIEW = {
 export class ThreePostsRepository {
   constructor(private _previews: PrismaRepository<'oursThreePosts'>) {}
 
-  // Every try counts here. Room for an office or a family sharing one
-  // connection to try again.
+  // Every try counts here. Room for several people, as many phones on mobile
+  // data share one address, but never for all of a day's previews.
   fromNetwork(ip: string) {
-    return this.attempt([{ key: `network:${digest('network', trialSource(ip))}`, limit: 5, seconds: DAY }]);
+    return this.attempt([{ key: `network:${digest('network', trialSource(ip))}`, limit: 10, seconds: DAY }]);
   }
 
   // Limits visitors share, so only for a person: a script could otherwise use
@@ -121,6 +121,10 @@ export class ThreePostsRepository {
       orderBy: { createdAt: 'desc' },
       select: PREVIEW,
     });
+  }
+
+  async saved(id: string, orgId: string, posts: ThreePost[]) {
+    await this._previews.model.oursThreePosts.updateMany({ where: { id, organizationId: orgId }, data: { posts: json(posts) } });
   }
 
   // Nobody signed up from these within the week.

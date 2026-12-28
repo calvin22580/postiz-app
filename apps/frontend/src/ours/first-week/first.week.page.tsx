@@ -268,7 +268,7 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
     goTo('starter');
   };
 
-  const open = async (content?: string, image?: FreePostImage[]) => {
+  const open = async (content?: string, image?: FreePostImage[], day?: string, onUsed?: () => void) => {
     if (busy) return;
     const opener = document.activeElement as HTMLElement | null;
     // where to look next: after the first post, the step that says when it
@@ -282,6 +282,9 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
       toaster.show('We couldn’t open the editor. Please try again.', 'warning');
       return;
     }
+    const next = fromUtc(slot.date);
+    // a free post on the day it says it was written for, if that is still to come
+    const written = day && newDayjs(`${day}T${next.format('HH:mm')}`);
     modal.openModal({
       id: 'add-edit-modal',
       closeOnClickOutside: false,
@@ -297,14 +300,14 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
           integrations={integrations}
           selectedChannels={ready.slice(0, 1).map((c) => c.id)}
           {...(content ? { onlyValues: [{ content, image }] } : {})}
-          reopenModal={() => open(content, image)}
-          mutate={() => { saved = true; }}
+          reopenModal={() => open(content, image, day, onUsed)}
+          mutate={() => { saved = true; onUsed?.(); }}
           onClose={() => {
             modal.closeAll();
             if (saved) onSaved(step);
             else opener?.focus();
           }}
-          date={fromUtc(slot.date)}
+          date={written && written.isAfter(next) ? written : next}
         />
       ),
       size: '80%',

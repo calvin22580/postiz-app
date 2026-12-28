@@ -1,5 +1,5 @@
 // OURS (2026-12-27): what the free "three posts" routes accept.
-import { Equals, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { Equals, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { THREE_POSTS_ABOUT_MAX, THREE_POSTS_TOKEN } from '@gitroom/helpers/ours/three.posts';
 
 export class ThreePostsStartDto {
@@ -41,4 +41,12 @@ export class ThreePostsTokenDto {
   @IsString()
   @Matches(THREE_POSTS_TOKEN)
   token: string;
+}
+
+// Which of an owner's own free posts went to their calendar, the first being 0.
+export class ThreePostsSavedDto {
+  @IsInt()
+  @Min(0)
+  @Max(2)
+  post: number;
 }
