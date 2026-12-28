@@ -80,7 +80,7 @@ export function repeatingDeleteWarning(t: Translate, intervalInDays?: number | b
 // post stays live, and keeps the repeating post's warning.
 export function deletePostNote(
   t: Translate,
-  post: { state?: string; intervalInDays?: number | null; integration?: { id: string } | null },
+  post: { state?: string; intervalInDays?: number | null; integration?: { id: string; providerIdentifier?: string } | null },
   integrations: readonly NamedChannel[]
 ) {
   const channel = integrations.find(({ id }) => id === post.integration?.id);
@@ -95,8 +95,8 @@ export function deletePostNote(
         })
       : '') +
     repeatingDeleteWarning(t, post.intervalInDays) +
-    // a Sandbox post was never live
-    (post.state !== 'PUBLISHED' || isSandboxChannel(channel?.identifier)
+    // a Sandbox post was never live, also once its channel has gone
+    (post.state !== 'PUBLISHED' || isSandboxChannel(post.integration?.providerIdentifier ?? channel?.identifier)
       ? ''
       : ' ' +
         (post.intervalInDays

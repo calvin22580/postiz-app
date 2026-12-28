@@ -34,16 +34,19 @@ const words = (content?: string | null) =>
     : (content || '').split('\n').map((line) => `<p>${line}</p>`).join('')
   ).replace(/ dir="auto"/g, '');
 
-const says = (values: { content?: string | null; image?: unknown; delay?: number | null }[]) =>
+type Said = { content?: string | null; image?: unknown; delay?: number | null }[];
+const says = (values: Said) =>
   JSON.stringify(
-    values.map(({ content, image, delay }) => [
+    values.map(({ content, image }) => [
       words(content),
       (Array.isArray(image) ? (image as Media[]) : []).map(
         ({ path, alt, thumbnail, thumbnailTimestamp }) => [path, alt || '', thumbnail || '', thumbnailTimestamp ?? '']
       ),
-      delay || 0,
     ])
   );
+const delays = (values: Said) => values.map(({ delay }) => delay || 0).join();
+// a picture inside the text, which only some kinds of post can show
+const inline = (values: Said) => values.some(({ content }) => /<img\b/i.test(content || ''));
 
 const minute = (date?: Date | string) => dayjs.utc(date).format('YYYY-MM-DDTHH:mm');
 
@@ -67,6 +70,12 @@ const compare = (opened: Opened[], written: Written[], date: string, savedAs: Sa
         time,
         kept,
         text: says(post.value) !== said,
+        // the wait before a comment, which the question has no words for: it
+        // goes along with new text, but is never asked about by itself
+        delay: delays(was.posts),
+        delayed: delays(post.value) !== delays(was.posts),
+        // the others could be posts that would leave the picture out
+        pictured: inline(post.value) && !inline(was.posts),
         // a repeating post opens on one of its dates, not the one it began on
         moved: !first.intervalInDays && !kept && minute(post.date || date) !== time,
         // one that already went out, or failed, has nothing left to match
@@ -89,15 +98,15 @@ export const changedAlone = (
   savedAs: SavedAs
 ) => {
   const channels = compare(opened, written, date, savedAs);
-  const [one, ...more] = channels.filter((channel) => channel.text || channel.moved);
-  if (!one?.waits || more.length) return undefined;
+  const [one, ...more] = channels.filter((channel) => channel.text || channel.moved || channel.delayed);
+  if (!one?.waits || more.length || !(one.text || one.moved) || (one.text && one.pictured)) return undefined;
   // a time that has passed would send the others straight away
   if (one.moved && isPast(one.post, date)) return undefined;
   const others = channels.filter(
     (channel) =>
       channel !== one &&
       channel.waits &&
-      (!one.text || channel.said === one.said) &&
+      (!one.text || (channel.said === one.said && channel.delay === one.delay)) &&
       (!one.text || !tagged(one.post) || platform(channel.was.integration) === platform(one.was.integration)) &&
       (!one.moved || (channel.time === one.time && !channel.kept))
   );
