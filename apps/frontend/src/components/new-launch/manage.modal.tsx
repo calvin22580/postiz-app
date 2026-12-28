@@ -864,16 +864,16 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           await fetch('/posts/should-shortlink', {
             method: 'POST',
             body: JSON.stringify({
-              messages: allValues
+              messages: posts // OURS (2026-12-28): as they will be saved, once the others got the same change
                 // platforms that remove links won't keep shortlinks either
                 .filter(
                   (p: any) =>
                     !(
-                      stripLinks[p.id] ??
-                      integrationById(p.id)?.integration?.stripLinks
+                      stripLinks[p.integration.id] ??
+                      integrationById(p.integration.id)?.integration?.stripLinks
                     )
                 )
-                .flatMap((p: any) => p.values.flatMap((a: any) => a.content)),
+                .flatMap((p: any) => p.value.flatMap((a: any) => a.content)),
             }),
           })
         ).json();
