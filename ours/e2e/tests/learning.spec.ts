@@ -113,13 +113,18 @@ test('reads a whole website, then the owner says what is right', async ({ page }
     await confirmed.getByLabel('Last day it’s true').fill('2030-02-28');
     await confirmed.getByTestId('learning-edit').getByRole('button', { name: 'Save' }).click();
     await expect(offer).toContainText('Until 28/02/2030');
-    // or saying that it goes on
+    // or saying that it goes on, never by leaving it empty
     await offer.getByRole('button', { name: 'Change' }).click();
+    await confirmed.getByLabel('Last day it’s true').fill('');
+    await confirmed.getByTestId('learning-edit').getByRole('button', { name: 'Save' }).click();
+    await expect(confirmed.getByRole('alert')).toContainText('choose its last day');
     await confirmed.getByLabel('It doesn’t end').check();
     await confirmed.getByTestId('learning-edit').getByRole('button', { name: 'Save' }).click();
     await expect(offer).not.toContainText('Until');
     await offer.getByRole('button', { name: 'Change' }).click();
-    await expect(confirmed.getByLabel('It doesn’t end')).toBeChecked();
+    await confirmed.getByLabel('It doesn’t end').uncheck();
+    await confirmed.getByTestId('learning-edit').getByRole('button', { name: 'Save' }).click();
+    await expect(confirmed.getByRole('alert')).toContainText('choose its last day');
     await confirmed.getByRole('button', { name: 'Cancel' }).click();
     const past = await page.request.post(`${BACKEND}/ours/learning/facts`, {
       headers: { auth },
