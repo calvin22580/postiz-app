@@ -61,7 +61,7 @@ vi.mock('@gitroom/frontend/components/layout/set.timezone', () => ({}));
 vi.mock('@gitroom/frontend/components/ui/platform.icon.component', () => ({}));
 vi.mock('@gitroom/react/helpers/delete.dialog', () => ({}));
 vi.mock('@gitroom/react/helpers/safe.image', () => ({}));
-vi.mock('@gitroom/react/helpers/variable.context', () => ({}));
+vi.mock('@gitroom/react/helpers/variable.context', () => ({ useVariables: () => ({}) }));
 vi.mock('@gitroom/frontend/components/ui/icons', () => ({}));
 
 const original = '2030-01-10T10:00:00';
@@ -147,6 +147,11 @@ it('says why a drag was refused, in the words the server gives the editor', asyn
   // the calendar shows the post where it still is
   expect(ui.reload).toHaveBeenCalledOnce();
   expect(ui.move).not.toHaveBeenCalled();
+
+  const busy = 'We couldn’t save that. Please try again.';
+  ui.request.mockResolvedValue(new Response(JSON.stringify({ statusCode: 503, message: busy, calendarRefused: true }), { status: 503 }));
+  await ui.drop({ id: 'post' });
+  expect(ui.toast).toHaveBeenLastCalledWith(busy, 'warning');
 
   // any other answer is left as upstream handles it
   ui.toast.mockClear();
