@@ -781,12 +781,20 @@ const readOwn = (piece: string, byDay: boolean, monthFirst: boolean, today: stri
   return { post, weekday: head && byDay && !head.date && !head.time ? head.weekday : -1 };
 };
 
-// "Monday: New week, hot coffee", where every post starts with its day and no
-// line inside one does. "Monday: closed" and "Tuesday: 9 to 5" are a post's own
+// "Monday: New week, hot coffee": the day can go when each post is on its own
+// day and no line inside one starts with another. "Monday: closed" and
+// "Tuesday: 9 till 5" are a list's own words
 const ON_DAY = new RegExp(`^\\s*(?:[-*•]\\s+)?(${DAY_NAME})\\s*:\\s*(?=\\S)`, 'i');
-const HOURS = /^(?:we(?:(?:’|')re| are) )?closed\b|^(?:open )?(?:from )?\d{1,2}(?:[:.]\d\d)?\s*(?:am|pm|noon)?\s*(?:[-–—]|to\b|un?till?\b)\s*(?:\d|noon|late|midnight)/i;
-const isOnDays = (posts: ReadPost[]) =>
-  posts.length > 1 && posts.every((p) => ON_DAY.test(p.text) && !HOURS.test(p.text.replace(ON_DAY, '')) && !p.text.split('\n').slice(1).some((l) => ON_DAY.test(l)));
+const ANY_DAY = new RegExp(`^\\s*(?:[-*•]\\s+)?${DAY_NAME}\\b`, 'i');
+const SHUT = /^(?:we(?:(?:’|')re| are) )?(?:closed|shut)\b|^\d{1,2}(?:[:.]\d\d)?\s*(?:am|pm)?\s*(?:[-–—]|to\b|(?:un)?till?\b)\s*(?:\d|noon|late|midnight)/i;
+const HOURS = /^(?:\d{1,2}(?:[:.]\d\d)?(?:am|pm)?|am|pm|we(?:’|')re|we|are|open|closed|shut|from|to|(?:un)?till?|and|for|all|day|late|early|noon|midnight|kitchen|bar|shop|breakfast|lunch|dinner|by|appointment|only|as|usual|normal|hours)[.!]?$/i;
+const isHours = (text: string) => SHUT.test(text) || (/\d|open|closed|shut/i.test(text) && text.trim().split(/[\s,;&/–—-]+/).every((w) => HOURS.test(w)));
+const isOnItsDay = ({ text, date }: ReadPost) => {
+  const [first, ...rest] = text.split('\n');
+  const day = ON_DAY.exec(first);
+  if (!date || rest.some((l) => ANY_DAY.test(l)) || isHours(text.replace(ON_DAY, ''))) return false;
+  return day ? weekdayOf(day[1]) === dayjs(date).day() : !anyHead(first);
+};
 
 // The ways this text can be split into more than one post, likeliest first
 export const splitsOf = (pasted: string): Split[] => {
@@ -837,12 +845,15 @@ export const readPieces = (pasted: string, split: Split, usualMonthFirst: boolea
   let heading = '';
   let week = 0;
   let last = 0;
+  let yearEnd = 0;
   const read = parts.map((p) => {
     const top = p.trim().split('\n')[0];
     // "Week 3" after "Week 1", but "Week 1" after "Week 53" is the next one
     if (isWeek(top) && top !== heading) {
-      const number = Number(new RegExp(`^\\W*${WEEK_NUMBER}`, 'i').exec(top)?.[1] || last + 1);
-      [heading, week, last] = [top, week + Math.max(1, number - last), number];
+      const number = Number(new RegExp(`^\\W*${WEEK_NUMBER}`, 'i').exec(top)?.[1] || 0);
+      // a new year counts on from the last week of the old one
+      if (number && number < last && last >= 52) yearEnd = week;
+      [heading, week, last] = [top, Math.max(week + 1, yearEnd + number), number || last];
     }
     const named = Number(/^\W*week\s+(\d{1,2})\b/i.exec(headLine(p))?.[1] || 0);
     const own = theirs || !heading || !isWeek(top) ? p : p.trim().split('\n').slice(1).join('\n');
@@ -863,8 +874,11 @@ export const readPieces = (pasted: string, split: Split, usualMonthFirst: boolea
     startSooner(onDays, read.map((r) => r.post), pasted.split('\n'), today);
   }
   // the day is when it goes out, as a date is
-  if (!theirs && byDay && isOnDays(read.map((r) => r.post)) && read.every((r) => r.post.date)) {
-    read.forEach(({ post }) => Object.assign(post, { aside: ON_DAY.exec(post.text)![1], text: post.text.replace(ON_DAY, '') }));
+  if (!theirs && byDay && read.every((r) => isOnItsDay(r.post))) {
+    read.forEach(({ post }) => {
+      const day = ON_DAY.exec(post.text);
+      if (day) Object.assign(post, { aside: day[1], text: post.text.replace(ON_DAY, '') });
+    });
   }
   // "2 January: back open", more than once among posts without a date: only the
   // owner knows whether that is when it goes

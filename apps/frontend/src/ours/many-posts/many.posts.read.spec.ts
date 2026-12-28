@@ -276,19 +276,21 @@ describe('pasted lists', () => {
       ['2026-12-28', 'Monday', 'A'], ['2027-01-01', 'Friday', 'B'], ['2027-01-04', 'Monday', 'C\nAnd tea.'],
     ]);
     // opening hours, a day without words, a day inside a post, and one post of them all stay as typed
-    for (const text of ['Monday: closed\nTuesday: 9 to 5', 'Monday: 9am-5pm\nTuesday: open late', 'Monday: Soup\nTuesday - pie', 'Monday: Soup\nTuesday 5pm: pie']) {
+    for (const text of ['Monday: closed\nTuesday: 9 to 5', 'Monday: 9am-5pm\nTuesday: open late', 'Monday: 9 till 5\nTuesday: 10am til 4pm', 'Monday: Lunch 12-2, dinner 5-9\nTuesday: Open until 8pm', 'Monday: Soup\nTuesday - pie', 'Monday: Soup\nTuesday 5pm: pie']) {
       expect(read(text).map((p) => [p[1], p[2]])).toEqual(text.split('\n').map((l) => [undefined, l]));
     }
-    expect(read('Monday: Soup\nTuesday: Pie\n\nWednesday: Cake').map((p) => p[2])).toEqual(['Monday: Soup\nTuesday: Pie', 'Wednesday: Cake']);
+    for (const inside of ['Tuesday: Pie', 'Tuesday - Pie', 'Sat & Sun: Roast']) expect(read(`Monday: Soup\n${inside}\n\nWednesday: Cake`).map((p) => p[2])).toEqual([`Monday: Soup\n${inside}`, 'Wednesday: Cake']);
+    // 5 January is a Tuesday
+    expect(read('5 January\nMonday: Coffee\n\n6 January\nWednesday: Pie').map((p) => p[2])).toEqual(['Monday: Coffee', 'Wednesday: Pie']);
     expect(readPieces('Monday: Soup\nTuesday: Pie', 'one', false, TODAY).posts.map((p) => p.text)).toEqual(['Monday: Soup\nTuesday: Pie']);
   });
   it('takes a list’s days from its first full date', () => {
     expect(list('Monday 11 January\nBack open\n\nWednesday\nHalf price\n\nFriday\nLate night').map((p) => [p.date, p.text])).toEqual([
       ['2027-01-11', 'Back open'], ['2027-01-13', 'Half price'], ['2027-01-15', 'Late night'],
     ]);
-    // a day of the week stays in the words, a date is only for when it goes
+    // the day of one goes as the date of the other does
     expect(list('Monday 11 January: Back open\n\nWednesday: half price').map((p) => [p.date, p.text])).toEqual([
-      ['2027-01-11', 'Back open'], ['2027-01-13', 'Wednesday: half price'],
+      ['2027-01-11', 'Back open'], ['2027-01-13', 'half price'],
     ]);
   });
   it('finds the days under any opening, and keeps a post’s own paragraphs together', () => {
@@ -335,6 +337,8 @@ describe('pasted lists', () => {
     expect(dates('## Week 1\n**Monday:** A\n\n## Week 3\n**Monday:** B')).toEqual(['2026-12-28', '2027-01-11']);
     expect(dates('## Week 53\n**Monday:** A\n\n## Week 1\n**Monday:** B\n\n## Week 2\n**Monday:** C')).toEqual(['2026-12-28', '2027-01-04', '2027-01-11']);
     expect(dates('## Week 53\n**Monday:** A\n\n## Week 1\n**Monday:** B\n\n## Week 3\n**Monday:** C')).toEqual(['2026-12-28', '2027-01-04', '2027-01-18']);
+    expect(dates('## Week 52\n**Monday:** A\n\n## Week 2\n**Monday:** B')).toEqual(['2026-12-28', '2027-01-11']);
+    expect(dates('## Week 1 – Facebook\n**Monday:** A\n\n## Week 1 – Instagram\n**Monday:** B\n\n## Week 3\n**Monday:** C')).toEqual(['2026-12-28', '2027-01-04', '2027-01-11']);
     expect(dates('## Week 4–10 January\n**Monday:** A\n\n**Tuesday:** B')).toEqual(['2027-01-04', '2027-01-05']);
     expect(dates('## 3–9 January 2028\n**Monday:** A\n\n**Tuesday:** B')).toEqual(['2028-01-03', '2028-01-04']);
     expect(dates('**5 January:** A\n\n**Wednesday:** B\n\n**Friday:** C')).toEqual(['2027-01-05', '2027-01-06', '2027-01-08']);
