@@ -469,6 +469,7 @@ describe('cancelling when the first payment didn’t go through', () => {
       if (!waiting.length) waiting.push(...[1, 2, 3].map(() => customers.sync(org)));
     };
     // they buy again as soon as the first plan is saved as ended
+    // (their bank is still asking them to approve it, so Autumn lists no plan yet)
     const real = globalThis.fetch;
     let bought = false;
     vi.stubGlobal('fetch', vi.fn(async (url: string, options: never) => {
@@ -476,18 +477,44 @@ describe('cancelling when the first payment didn’t go through', () => {
       if (!bought && held.row.status === 'none') {
         bought = true;
         autumn.invoices.push(invoice({ id: 'inv_9', stripe_id: 'in_9', created_at: now + 5 * 60_000 }));
-        Object.assign(autumn.sub, { status: 'active', started_at: now + 5 * 60_000, past_due: true, canceled_at: null });
       }
       return real(url, options);
     }));
     const before = did.length;
     await customers.sync(org);
     await Promise.all(waiting);
+    // nobody looked again once it was saved, so there was nothing new to see
+    expect([bought, held.row.status]).toEqual([false, 'none']);
+    autumn.invoices.push(invoice({ id: 'inv_9', stripe_id: 'in_9', created_at: now + 5 * 60_000 }));
+    Object.assign(autumn.sub, { status: 'active', started_at: now + 5 * 60_000, past_due: true, canceled_at: null });
     await customers.sync(org);
-    expect([bought, held.row.planStartedAt, held.row.refundAskedAt]).toEqual([true, at(now + 5 * 60_000), null]);
+    expect([held.row.planStartedAt, held.row.refundAskedAt]).toEqual([at(now + 5 * 60_000), null]);
     expect(did.slice(before)).toEqual(['note cancelled-unpaid in_1']);
     // they hear that the new plan has started, and nothing about an end or a refund
     expect(told.map((t) => (t as unknown as { lines: string[] }).lines[0])).toEqual(['Your Standard plan has started.']);
+  });
+
+  it('looks again later when Autumn left the plan out for a moment', async () => {
+    const { did, held, autumn, customers, subscription } = setup();
+    autumn.voids = false;
+    await subscription.cancel(org, true, true);
+    vi.setSystemTime(now + 5 * 60_000);
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url: string, options: never) => {
+      vi.stubGlobal('fetch', real);
+      autumn.sub.status = 'expired';
+      const answer = await real(url, options);
+      autumn.sub.status = 'active';
+      return answer;
+    }));
+    const before = did.length;
+    await expect(customers.sync(org)).rejects.toMatchObject({ status: 503 });
+    expect(held.row.status).toBe('past_due');
+    vi.setSystemTime(now + 10 * 60_000);
+    autumn.sub.status = 'expired';
+    await customers.sync(org);
+    expect(did.slice(before)).toEqual(['note cancelled-unpaid in_1']);
+    expect(held.row.status).toBe('none');
   });
 
   it('asks support to void one that is still open when the plan has gone, once', async () => {
