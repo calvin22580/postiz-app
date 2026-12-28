@@ -42,7 +42,7 @@ const post = (key: string, over: Partial<PhotoBatchPost> = {}): PhotoBatchPost =
   ...over,
 });
 const batch = (over: Partial<PhotoBatch> = {}): PhotoBatch => ({
-  id: 'b-1', organizationId: 'org-1', state: 'done', reason: null, demo: false, photos: 2, first: null, posts: [post('p1')], replaces: null, again: [], ...over,
+  id: 'b-1', organizationId: 'org-1', state: 'done', reason: null, demo: false, photos: 2, first: null, posts: [post('p1')], replaces: null, again: [], unsaid: [], ...over,
 });
 
 let server: { overview: object; batches: Record<string, PhotoBatch>; post: (path: string, body?: any) => { status?: number; body: object } };
@@ -323,7 +323,7 @@ describe('the batch', () => {
   it('shows every photo and every word of a post before the owner says yes to it', async () => {
     const both = post('p2', {
       photos: ['a', 'b'].map((id) => ({ id, path: `https://media.test/${id}.jpg` })),
-      channels: ['fb', 'ig'].map((id) => ({ ...post('p2').channels[0], id, state: 'waiting' as const, date: null, text: `Words for ${id}` })),
+      channels: ['fb', 'ig'].map((id) => ({ ...post('p2').channels[0], id, identifier: id === 'fb' ? 'facebook' : 'instagram', state: 'waiting' as const, date: null, text: `Words for ${id}` })),
       held: { reason: 'Someone’s face can be seen.', question: false },
     });
     server.batches['b-1'] = batch({ posts: [both] });
@@ -331,7 +331,7 @@ describe('the batch', () => {
     const held = await screen.findByTestId('photo-posts-held');
     expect(within(held).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['https://media.test/a.jpg', 'https://media.test/b.jpg']);
     expect(within(held).queryByText('Words for ig')).toBeNull();
-    fireEvent.click(within(held).getByText('Read it in full'));
+    fireEvent.click(within(held).getByText('Read the words for Facebook and Instagram'));
     expect(within(held).getByText('Words for ig')).toBeTruthy();
   });
 
@@ -345,6 +345,19 @@ describe('the batch', () => {
     fireEvent.click(screen.getByText('Use it anyway'));
     expect(screen.getByTestId('photo-posts-held')).toBeTruthy();
     expect(screen.getByTestId('photo-posts-words')).toBeTruthy();
+    // it was only left out, so there may be nothing to add
+    expect((screen.getByTestId('photo-posts-schedule') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('says which day from the note no post has, and what a batch of one answer is', async () => {
+    server.batches['b-1'] = batch({ unsaid: ['Tuesday', '8pm'] });
+    show();
+    expect((await screen.findByTestId('photo-posts-unsaid')).textContent).toContain('None of these posts mentions “Tuesday” or “8pm”');
+    cleanup();
+    server.batches['b-1'] = batch({ replaces: 'b-0', posts: [post('p1', { held: { reason: 'A date.', question: false } })] });
+    show();
+    expect(await screen.findByText('This one isn’t scheduled yet')).toBeTruthy();
+    expect(screen.queryByTestId('photo-posts-unsaid')).toBeNull();
   });
 
   it('says when each platform’s goes out, and opens the calendar where they are', async () => {

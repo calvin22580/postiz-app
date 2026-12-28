@@ -10,6 +10,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import dayjs from 'dayjs';
 import sharp from 'sharp';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
+import { timer } from '@gitroom/helpers/utils/timer';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
 import { PostsService } from '@gitroom/nestjs-libraries/database/prisma/posts/posts.service';
@@ -68,6 +69,7 @@ import {
   USED_REASON,
   SPEND_DAYS,
   textProblem,
+  unsaid,
 } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
 
 export const PHOTO_POSTS_FEATURE = 'photo-posts';
@@ -89,6 +91,12 @@ const LOOK_BACK = 50;
 // large enough to read a number plate by, small enough to cost little: a 4:3
 // photo is 972 tokens
 const LOOK_SIDE = 1008;
+const LOOK_TOGETHER = 3;
+// batches written at once, all businesses together: the photos are in memory
+export const MOST_WRITING = 6;
+// a busy database refuses a save it would take a moment later
+const SAVE_TRIES = 3;
+const SAVE_AGAIN_MS = 500;
 
 const NO_TOKENS = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
 
@@ -119,6 +127,11 @@ const plain = (html: string) => stripHtmlValidation('normal', html || '', false,
 // as the calendar keeps it: it may change a space or a tag
 const sameWords = (a: string, b: string) => plain(a).replace(/\s+/g, ' ') === plain(b).replace(/\s+/g, ' ');
 
+// The calendar said no, in words for the owner. It answers 409 when a save
+// ran into another one or took too long, which says nothing about the post.
+const isRefusal = (e: unknown): e is HttpException =>
+  e instanceof HttpException && e.getStatus() < 500 && e.getStatus() !== 409;
+
 const idsOf = (posts: BatchPost[]) => posts.flatMap((p) => p.channels.flatMap((c) => (c.postId ? [c.postId] : [])));
 
 const requestOf = (body: PhotoPostsDto) =>
@@ -137,6 +150,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
   private _logger = new Logger(PhotoPostsService.name);
   private _timer?: NodeJS.Timeout;
   private _turns = new Map<string, Promise<unknown>>();
+  private _writing = 0;
+  private _toWrite: (() => void)[] = [];
 
   constructor(
     private _repository: PhotoPostsRepository,
@@ -172,6 +187,19 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     };
     void turn.then(done, done);
     return turn;
+  }
+
+  // At most MOST_WRITING at once, the others in the order they came.
+  private async whenFree<T>(work: () => Promise<T>): Promise<T> {
+    if (this._writing < MOST_WRITING) this._writing++;
+    else await new Promise<void>((free) => this._toWrite.push(free));
+    try {
+      return await work();
+    } finally {
+      const next = this._toWrite.shift();
+      if (next) next();
+      else this._writing--;
+    }
   }
 
   private assertOn() {
@@ -272,7 +300,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       approvedBy: userId,
       request,
       timezone: body.timezone,
-      note: (body.note || '').trim() || null,
+      // a photo used after all, with nothing more to say about it
+      note: (body.note || '').trim() || first?.note || null,
       about: known,
       everyDays: body.everyDays ?? first?.everyDays ?? 1,
       askPeople: body.askPeople ?? first?.askPeople ?? true,
@@ -427,7 +456,11 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       if (batch.state === OursPhotoBatchState.WRITING) {
         if (tooOld) throw new Error('it was left for too long');
         if (batch.attempts > MAX_TRIES) throw new Error('it stopped too many times');
-        const { posts, writer } = await this.write(batch);
+        const { posts, writer } = await this.whenFree(async () => {
+          // taken back while it waited: nothing to write, or to pay for
+          if (!(await this._repository.beat(orgId, id, runId))) throw new NotOurs();
+          return this.write(batch!);
+        });
         await this.saveRun(batch, runId, { state: OursPhotoBatchState.SCHEDULING, posts, media: batch.media, writer });
       }
       const ready = batch.posts.filter((p) => !p.held);
@@ -482,12 +515,17 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       this._brandMemoryService.brief(orgId),
       this.channels(orgId),
     ]);
-    const looked = await Promise.all(batch.media.map((m) => this.look(m)));
+    // a few at a time: a small file can open into hundreds of megabytes
+    const looked: Awaited<ReturnType<PhotoPostsService['look']>>[] = [];
+    for (let i = 0; i < batch.media.length; i += LOOK_TOGETHER) {
+      looked.push(...(await Promise.all(batch.media.slice(i, i + LOOK_TOGETHER).map((m) => this.look(m)))));
+    }
     looked.forEach(({ sum }, i) => sum && (batch.media[i].sum = sum));
     // photos sent again are ones the owner wants to use
     const used = batch.replaces ? new Set<string>() : await this.usedBefore(batch);
     const isUsed = (i: number) => used.has(batch.media[i].sum!);
     const photos = looked.map((l, i) => (isUsed(i) ? null : l.jpeg));
+    const days = await this.days(batch, photos.length);
     const going = channels.filter((c) => batch.channels.includes(c.id) && c.platform);
     const input: PhotoPostsInput = {
       photos,
@@ -498,9 +536,11 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       ],
       tone,
       platforms: [...new Set(going.map((c) => c.platform!.key))],
+      goOut: { first: longDate(days[0]), last: longDate(days[days.length - 1]) },
       ...(brief ? { brief } : {}),
       ...(batch.replaces ? { again: true, asked: await this.asked(batch) } : {}),
     };
+    const answered = batch.replaces ? { asked: input.asked || '', note: batch.note || '' } : undefined;
     const maker = createPhotoPostsMaker();
     // with no photo it could open there is nothing to ask, or pay, for
     const { raw, usages } = photos.some(Boolean)
@@ -537,7 +577,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const idOf = (photo: string) => batch.media[Number(photo) - 1].id;
     const posts: BatchPost[] = written.map((post) => {
       const enough = Object.keys(post.texts).length > 0;
-      const reason = enough ? holdFor(post.photos, looks, batch.askPeople) : GUESS_REASON;
+      const reason = enough ? holdFor(post.photos, looks, batch.askPeople, answered) : GUESS_REASON;
       return {
         key: post.key,
         photos: post.photos.map(idOf),
@@ -587,6 +627,19 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return first?.posts.find((p) => p.held && p.photos.length === media.length && media.every((m) => p.photos.includes(m.id)))?.held?.reason;
   }
 
+  // The next free days for this many posts, after the photo posts already in
+  // the calendar when the owner wants fewer than one a day.
+  private async days({ organizationId, channels, timezone, everyDays }: StoredBatch, count: number) {
+    const queued = await this._repository.queued(organizationId, channels, new Date());
+    const busy = new Set(queued.map((p) => dayIn(p.publishDate, timezone)));
+    const before = everyDays > 1 ? await this._repository.latest(organizationId, LOOK_BACK) : [];
+    const taken = (await this._repository.calendarPosts(organizationId, idsOf(before.flatMap((b) => b.posts))))
+      .filter((p) => !p.deletedAt)
+      .map((p) => dayIn(p.publishDate, timezone))
+      .sort();
+    return freeDays(count, everyDays, busy, timezone, new Date(), taken.at(-1));
+  }
+
   // Puts posts in the calendar, a day each, on the next days their channels
   // have free. Marks each channel as it goes and never throws for one the
   // calendar refuses.
@@ -595,15 +648,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const waiting = posts.filter((p) => p.channels.some((c) => !c.scheduled));
     if (!waiting.length) return batch.media;
     const channels = await this.channels(orgId);
-    const queued = await this._repository.queued(orgId, batch.channels, new Date());
-    const busy = new Set(queued.map((p) => dayIn(p.publishDate, batch.timezone)));
-    // the days these photos already have, answers to questions among them
-    const together = await this._repository.together(orgId, [batch.id, ...(batch.replaces ? [batch.replaces] : [])]);
-    const taken = (await this._repository.calendarPosts(orgId, idsOf([batch, ...together].flatMap((b) => b.posts))))
-      .filter((p) => !p.deletedAt)
-      .map((p) => dayIn(p.publishDate, batch.timezone))
-      .sort();
-    const days = freeDays(waiting.length, batch.everyDays, busy, batch.timezone, new Date(), taken.at(-1));
+    const days = await this.days(batch, waiting.length);
     for (const [i, post] of waiting.entries()) {
       for (const channel of post.channels) {
         if (channel.scheduled) continue;
@@ -615,11 +660,18 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
           }
           const image = await this.images(batch, post, info.platform?.maxPictures);
           const date = goesOutAt(days[i], channel.platform, batch.timezone);
-          channel.postId = await this.toCalendar(batch, post, channel, info.identifier, image, date);
-          channel.scheduled = true;
+          for (let tries = 1; !channel.scheduled; tries++) {
+            try {
+              channel.postId = await this.toCalendar(batch, post, channel, info.identifier, image, date);
+              channel.scheduled = true;
+            } catch (e) {
+              // the save id is the same each time, so it is never there twice
+              if (isRefusal(e) || tries === SAVE_TRIES) throw e;
+              await timer(tries * SAVE_AGAIN_MS);
+            }
+          }
         } catch (e) {
-          const refused = e instanceof HttpException && e.getStatus() < 500;
-          channel.problem = refused ? e.message : HELD_AGAIN;
+          channel.problem = isRefusal(e) ? e.message : HELD_AGAIN;
           this._logger.warn(`Photo posts batch=${batch.id} ${post.key} channel=${channel.id} not scheduled: ${(e as Error)?.message}`);
         }
         await saved?.();
@@ -920,6 +972,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       finishedAt: batch.finishedAt,
       first: dates[0] || null,
       posts,
+      // days and times in the owner's note that no post mentions
+      unsaid: finished && !undone && all.some((c) => c.text) ? unsaid(batch.note, all.map((c) => c.text)) : [],
       replaces: batch.replaces,
       again: answers.filter((b) => b.state !== OursPhotoBatchState.UNDONE).map((b) => b.id),
       // once undone: what had already gone out or was going out just then, and
