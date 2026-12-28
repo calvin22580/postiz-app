@@ -45,8 +45,6 @@ export const adverts = [
   },
   {
     slug: 'chatgpt',
-    // Its own words, kept apart from the shared ones while this page is rebuilt.
-    free: 'For Facebook and Instagram, yes, with Meta’s own Business Suite. Kanosena is for when you’d rather have one simple calendar, or you post in more places than those two.',
     notYet: (path) => `New accounts can’t connect LinkedIn, TikTok, X or Google Business Profile. See <a href="${path}">every account you can connect</a>.`,
     title: 'Turn your post ideas into a planned week',
     description: 'Paste in the posts you’ve worked out, add your own photos and choose when each one goes out on Facebook and Instagram.',
