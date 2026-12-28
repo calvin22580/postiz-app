@@ -1658,12 +1658,18 @@ it.skipIf(!socket)('PostgreSQL keeps consent, revocation and owner review scoped
   expect((await remove(id, updatedAt)).status).toBe(409);
   draft.signedIn.org = business;
   expect((await remove(id, new Date(0).toISOString())).status).toBe(409);
+  const about = { organizationId: business.id, postId: id };
+  await audit.comments.create({ data: { ...about, content, displayName: 'Sam', anchorQuote: content } });
+  await audit.errors.create({ data: { ...about, message: content, platform: channel.providerIdentifier, body: JSON.stringify([{ content }]) } });
   expect((await remove(id, updatedAt)).status).toBe(200);
   expect(await overview()).toMatchObject({ waitingTotal: 0, waiting: [] });
   expect((await check(business.id)).status).toBe(409);
   expect(await audit.post.count({
-    where: { id, organizationId: business.id, state: 'DRAFT', deletedAt: { not: null }, publishedAt: null },
+    where: { id, organizationId: business.id, state: 'DRAFT', deletedAt: { not: null }, publishedAt: null, content: '', settings: null, image: null },
   })).toBe(1);
+  expect(await audit.comments.findMany({ where: about, select: { content: true, displayName: true, anchorQuote: true } }))
+    .toEqual([{ content: '', displayName: null, anchorQuote: null }]);
+  expect(await audit.errors.count({ where: about })).toBe(0);
   expect(draft.workflow.start).not.toHaveBeenCalled();
   expect(draft.media.uploadFromUrl).not.toHaveBeenCalled();
 });
@@ -1985,8 +1991,9 @@ it.skipIf(!socket).each(['auto', 'legacy'] as const)(
         if (extras.allowDelete) expect(deleted).toEqual({ output: { postId: id } });
         if (access === 'draft') {
           expect(await options.model.post.count({ where: {
-            id, organizationId, integrationId, content, parentPostId: null, state: 'DRAFT', creationMethod: 'MCP',
-            publishedAt: null, deletedAt: extras.allowDelete ? { not: null } : null,
+            id, organizationId, integrationId, parentPostId: null, state: 'DRAFT', creationMethod: 'MCP', publishedAt: null,
+            // a deleted draft keeps an empty row and none of its words
+            ...(extras.allowDelete ? { deletedAt: { not: null }, content: '', settings: null, image: null } : { deletedAt: null, content }),
           } })).toBe(1);
         }
         const imported = await call('uploadFromUrlTool', { url: 'https://example.test/photo.jpg' }, extras.allowImport);

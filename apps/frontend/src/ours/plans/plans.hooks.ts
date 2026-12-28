@@ -278,6 +278,8 @@ export interface PlanFeatures {
   weeklyPosts: boolean;
   // filling in the business profile from the owner's website
   websiteReads: boolean;
+  // OURS (2026-12-27): the last payment didn't go through, so new work waits
+  paymentFailed?: boolean;
 }
 
 export const usePlanFeatures = (orgId: string | undefined) => {
@@ -294,6 +296,8 @@ export const usePlanFeatures = (orgId: string | undefined) => {
     {
       revalidateOnFocus: false,
       dedupingInterval: 60_000,
+      // the calendar's notice goes away by itself once the payment is through
+      refreshInterval: (latest) => (latest?.paymentFailed ? 61_000 : 0),
       shouldRetryOnError: (error) => !(error instanceof BusinessSwitchedError),
     }
   );

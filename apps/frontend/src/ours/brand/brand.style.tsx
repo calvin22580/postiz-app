@@ -109,6 +109,13 @@ export const storyLightCss = () =>
 export const focusRingCss = () =>
   `body :where(button, a[href], summary, select, input[type="checkbox"], input[type="radio"]):where(:not([class*="focus-visible:"])):focus-visible { outline: 2px solid var(--new-btn-text) !important; outline-offset: 2px !important; }`;
 
+// An iPhone zooms the page in when a field with letters under 16px is tapped,
+// and leaves it that way, with the buttons off the screen. Only iPhones and
+// iPads know -webkit-touch-callout, so nothing changes anywhere else. The design
+// tool's text box has the size of the letters in the design, so it keeps it.
+export const phoneFieldsCss = () =>
+  `@supports (-webkit-touch-callout: none) { body :is(input, select, textarea:not(.polotno-input), .ProseMirror) { font-size: 16px !important; } }`;
+
 // Fonts and status stickers. Stickers are statuses only, never decoration, and
 // never go on a customer's post or graphic.
 // Upstream also puts its font class on the app shell, so we override that too.
@@ -140,6 +147,7 @@ export const BrandStyle = () => (
         storyLightCss(),
         appLookCss(),
         focusRingCss(),
+        phoneFieldsCss(),
         storyCss({
           ui: instrumentSans.style.fontFamily,
           display: delaGothic.style.fontFamily,
