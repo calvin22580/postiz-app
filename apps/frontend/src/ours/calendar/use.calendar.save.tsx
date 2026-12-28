@@ -305,8 +305,10 @@ export function useCalendarSave(
 
   // A late answer that the save went through. It is kept whatever came since,
   // so no check or refusal takes these channels for unsaved again. A retry
-  // still waiting for its own answer says the rest.
+  // still waiting for its own answer says the rest, and one that has already
+  // said they were saved keeps its notice.
   function arrived(saved: [string, { type: Action; fingerprint: string } | null][]) {
+    if (saved.every(([id]) => edit.saved.has(id))) return;
     for (const [id, item] of saved) {
       if (!edit.saved.has(id)) edit.saved.set(id, item);
       edit.changed.delete(id);
