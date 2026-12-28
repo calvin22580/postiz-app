@@ -516,7 +516,7 @@ describe('late refunds', () => {
     await service.noteReview('autumn', { ...note, kind: 'closed-account', reference: `closed_${org}_1`, reason: 'paid-after-closing', advice: 'closed-account' });
     const closed = emails.sendEmail.mock.calls[1][2];
     expect(closed).toContain('end the plan (Immediately, No refund), then refund in full');
-    expect(closed).toContain('“A plan paid for after the account was deleted”');
+    expect(closed).toContain('“A plan on a deleted account”');
     expect(closed).not.toContain('Nothing more happens');
   });
 

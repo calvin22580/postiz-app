@@ -337,7 +337,7 @@ the log line are still there.
 | `refund-asked` | Autumn billing only: a customer cancelled within 14 days of their first payment. | Refund it in full and end the plan, as in `autumn-billing.md`, "A full refund in the first 14 days". |
 | `refund-late` | Autumn billing only: a week after a `refund-asked` entry, no full refund is recorded and that entry is still open. | Do the refund today, then close both entries. |
 | `cancelled-unpaid` | Autumn billing only: a customer cancelled a plan whose first payment, or one for a year, hadn't gone through. The entry holds the organisation id, not a `cus_…` id. | Check its invoice is void in Stripe and end the plan there, as in `autumn-billing.md`, "Cancelling a payment that didn't go through". |
-| `closed-account` | Autumn billing only: a plan was paid for on a page left open after its account was deleted, and it renews. | End the plan today, then refund it in full or void an unpaid invoice, as in `autumn-billing.md`, "A plan paid for after the account was deleted". The entry holds the organisation id, not a `cus_…` id. |
+| `closed-account` | Autumn billing only: a business that has closed has a running plan. | End the plan today, then refund it in full or void an unpaid invoice, as in `autumn-billing.md`, "A plan on a deleted account". The entry holds the organisation id, not a `cus_…` id. |
 | `two-plans` | Autumn billing only: Autumn lists Standard twice for one customer, so they would pay twice. | Follow `autumn-billing.md`, "Two plans on one customer", before ending or refunding anything. The entry holds the organisation id, not a `cus_…` id. |
 
 While Autumn bills (`OURS_BILLING_MODE=autumn`), refunds and disputes are

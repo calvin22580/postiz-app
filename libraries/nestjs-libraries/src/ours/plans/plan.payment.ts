@@ -59,7 +59,7 @@ export interface BillingReviewNote {
   // refund-late: a week later, that refund still isn't recorded.
   // cancelled-unpaid: they ended a plan whose payment hadn't gone through (autumn/customers.ts).
   // two-plans: Autumn lists Standard twice for one customer (autumn/customers.ts).
-  // closed-account: a plan was paid for after its account was deleted (autumn/customers.ts).
+  // closed-account: a business that has closed has a running plan (autumn/customers.ts).
   kind: 'invoice' | 'payment-unconfirmed' | 'refund' | 'partial-refund' | 'dispute' | 'dispute-inquiry' | 'dispute-won' |
     'unapplied' | 'renewal-not-stopped' | 'refund-asked' |
     'refund-late' | 'cancelled-unpaid' | 'two-plans' | 'closed-account';
