@@ -15,7 +15,7 @@ import {
 } from '@gitroom/nestjs-libraries/ours/photo-posts/makers/anthropic.photo.posts.maker';
 import { DemoPhotoPostsMaker } from '@gitroom/nestjs-libraries/ours/photo-posts/makers/demo.photo.posts.maker';
 import { RUNNING, StoredBatch } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
-import { PhotoPostsService } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.service';
+import { MOST_WRITING, PhotoPostsService } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.service';
 import {
   AGAIN_REASON,
   CHILD_REASON,
@@ -352,7 +352,7 @@ const world = async () => {
       const b = await service.get(org, id);
       if (b.state === 'writing') throw new Error('still writing');
       return b;
-    });
+    }, 5000);
   const make = async (more: Partial<PhotoPostsDto> = {}) => done((await service.start('org-a', 'user-a', body(more))).id);
   return { ...w, w, jpeg, service, repository, postsService, calendarService, body, done, make };
 };
@@ -887,6 +887,45 @@ describe('from photos to scheduled posts', () => {
       { state: 'scheduled' },
       { state: 'failed', problem: expect.not.stringContaining('database') },
     ]);
+  });
+
+  it('tries a save again when the calendar was only busy, and never saves it twice', async () => {
+    const t = await world();
+    const busy = new Set(['fb', 'ig']);
+    t.w.refuse = (id) => {
+      if (busy.delete(id)) throw new HttpException('This post changed. Refresh your calendar and try again.', 409);
+    };
+    const batch = await t.make({ media: [{ id: 'm1' }] });
+    expect(batch.posts[0]).toMatchObject({ held: null, channels: [{ state: 'scheduled' }, { state: 'scheduled' }] });
+    expect(t.calendar.size).toBe(2);
+    // the same save each time, so the calendar takes it once
+    const ids = t.calendarService.createPost.mock.calls.map(([, body]) => body.posts[0].calendarSaveId);
+    expect(ids).toEqual([ids[0], ids[0], ids[2], ids[2]]);
+  });
+
+  it('writes a few batches at a time, and none that was taken back while it waited', async () => {
+    const t = await world();
+    let open: () => void;
+    const gate = new Promise<void>((done) => (open = done));
+    let writing = 0;
+    let most = 0;
+    ai.write = vi.fn(async (input: PhotoPostsInput) => {
+      most = Math.max(most, ++writing);
+      await gate;
+      writing--;
+      return onePerPhoto(input);
+    });
+    const orgs = Array.from({ length: MOST_WRITING + 2 }, (_, i) => `org-${i}`);
+    orgs.forEach((org) => t.w.library.set(org, ['m1']));
+    const started: { id: string }[] = [];
+    for (const org of orgs) started.push(await t.service.start(org, 'user', t.body({ media: [{ id: 'm1' }] })));
+    await vi.waitFor(() => expect(ai.write).toHaveBeenCalledTimes(MOST_WRITING));
+    await t.service.undo(orgs[MOST_WRITING], started[MOST_WRITING].id);
+    open!();
+    const last = await t.done(started[MOST_WRITING + 1].id, orgs[MOST_WRITING + 1]);
+    expect(last.posts[0].channels).toMatchObject([{ state: 'scheduled' }, { state: 'scheduled' }]);
+    expect(most).toBe(MOST_WRITING);
+    expect(ai.write).toHaveBeenCalledTimes(MOST_WRITING + 1);
   });
 
   it('puts new posts on days that have none yet', async () => {

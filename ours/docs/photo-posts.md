@@ -25,7 +25,7 @@ A business we know nothing about is asked one question first: what it does.
 
 ## How it works
 
-`PhotoPostsService` (`libraries/nestjs-libraries/src/ours/photo-posts/`) saves the batch in `OursPhotoBatch` and answers at once. The run then writes, checks and schedules. It keeps a sign of life every minute. If the app restarts, another run picks the batch up within a few minutes and never schedules a post twice (`calendarSaveId`). Photos nobody finished within a day are not scheduled any more. An "Undo all" that was cut short is finished by the same sweep. When the answer to a question couldn't be written, the question is asked again. Deleting a business deletes its batches (`erasure.repository.ts`).
+`PhotoPostsService` (`libraries/nestjs-libraries/src/ours/photo-posts/`) saves the batch in `OursPhotoBatch` and answers at once. The run then writes, checks and schedules. At most six batches are written at the same time, all businesses together; the others wait their turn. A save the calendar was too busy to take is tried twice more. The run keeps a sign of life every minute. If the app restarts, another run picks the batch up within a few minutes and never schedules a post twice (`calendarSaveId`). Photos nobody finished within a day are not scheduled any more. An "Undo all" that was cut short is finished by the same sweep. When the answer to a question couldn't be written, the question is asked again. Deleting a business deletes its batches (`erasure.repository.ts`).
 
 ### The calls
 
