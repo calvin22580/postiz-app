@@ -4,7 +4,7 @@
 import { useDecisionModal } from '@gitroom/frontend/components/layout/new-modal';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
-import { labelText, platformName } from '@gitroom/helpers/ours/channel.label';
+import { nameApart } from '@gitroom/helpers/ours/channel.label';
 import { scheduledMessage } from '@gitroom/frontend/ours/calendar/scheduled.message';
 import { changedAlone, changedOnly, isPast, matchOthers, Opened, Written } from '@gitroom/frontend/ours/calendar/matching.channels';
 
@@ -19,19 +19,11 @@ export const useMatchingChannels = (
   const decision = useDecisionModal();
   const toaster = useToaster();
   const plain = { interpolation: { escapeValue: false } };
-  // among: every channel of the post. A Page and an Instagram account of the
-  // same name say which is which, as there is no logo in a sentence.
-  const namesAmong = (among: string[]) => {
-    const same = (name?: string) => among.filter((id) => channel(id).name === name).length > 1;
-    const label = (id: string) => {
-      const { name, identifier } = channel(id);
-      return name && same(name) ? labelText(name, platformName(identifier)) : name;
-    };
-    return (ids: string[]) =>
-      ids.length > NAMED
-        ? t('ours_channels_count', '{{count}} channels', { count: ids.length })
-        : ids.map(label).filter(Boolean).join(', ');
-  };
+  // among: every channel of the post
+  const namesAmong = (among: string[]) => (ids: string[]) =>
+    ids.length > NAMED
+      ? t('ours_channels_count', '{{count}} channels', { count: ids.length })
+      : ids.map((id) => nameApart(among.map(channel), channel(id))).filter(Boolean).join(', ');
   const names = namesAmong(opened.map(({ integration }) => integration));
 
   return {

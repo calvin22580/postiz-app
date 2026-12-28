@@ -5,41 +5,53 @@
 // word, and pressing it again said "Invalid request", though the first press
 // had connected the Page. Now it says what happened, and a second press that
 // is refused looks whether the first one worked.
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
-import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
-export const useConnectionLost = (logged: boolean) => {
+type Channel = { identifier: string; internalId: string; inBetweenSteps?: boolean };
+
+export const useConnectionLost = (logged: boolean, provider: string) => {
   const t = useT();
   const fetch = useFetch();
-  const toaster = useToaster();
   const unanswered = useRef(false);
+  // shown on the page itself, which has no place for the app's messages
+  const [note, setNote] = useState('');
 
   return {
-    lostMessage: t(
+    note,
+    signInLost: t(
       'ours_connect_lost',
-      'The connection dropped before the sign-in finished. Check your signal, then try again.'
+      'The connection dropped, so we’re not sure the sign-in finished. If the channel isn’t in your calendar, try again.'
     ),
     saveLost: () => {
       unanswered.current = true;
-      toaster.show(
+      setNote(
         t(
           'ours_connect_save_lost',
-          'We lost the connection, so we’re not sure that was saved. Check your signal, then press Save again.'
-        ),
-        'warning'
+          'The connection dropped, so we’re not sure that was saved. Check your signal, then press Save again.'
+        )
       );
     },
-    // only after an answer was lost, and only when the channel is there and
-    // has its Page: any other refusal is shown as it is
-    savedBefore: async (id: string) => {
+    // Only after an answer was lost: the Pages just chosen are channels of this
+    // business already. Matched by the account on its platform, as a Page that
+    // was a channel before keeps that channel.
+    savedBefore: async (data: any) => {
       if (!unanswered.current || !logged) return false;
       const list = await fetch('/integrations/list')
         .then((response) => response.json())
         .catch((): undefined => undefined);
-      const channel = list?.integrations?.find((p: { id: string }) => p.id === id);
-      return !!channel && !channel.inBetweenSteps;
+      const connected = (list?.integrations || [])
+        .filter((channel: Channel) => channel.identifier === provider && !channel.inBetweenSteps)
+        .map((channel: Channel) => channel.internalId);
+      return (data?.pages || [data]).every((page: object) =>
+        Object.values(page || {}).some((id) => connected.includes(String(id)))
+      );
     },
+    // a refusal that may only mean the save before it got through
+    refused: (message: string) =>
+      unanswered.current
+        ? t('ours_connect_maybe_saved', 'This may already be connected, as the connection dropped the first time. Look in the calendar before you try again.')
+        : message,
   };
 };

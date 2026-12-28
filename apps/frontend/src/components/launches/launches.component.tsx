@@ -512,7 +512,7 @@ export const LaunchesComponent = () => {
   const [channelsOpen, setChannelsOpen] = useState(false);
   const oursChannelsSheet = useOursPhoneSheetProps(channelsOpen, t('channels', 'Channels'), () => setChannelsOpen(false)); // OURS (2026-12-21): the phone Channels sheet's props, following the screen size
   const [mode] = useCookie('mode', 'dark');
-  const { isLoading, data: integrations, mutate } = useCalendarChannels(); // OURS (2026-12-21): a channel added at once shows without a reload
+  const { isLoading, data: integrations, mutate, error: notLoaded } = useCalendarChannels(); // OURS (2026-12-21): a channel added at once shows without a reload
 
   const totalNonDisabledChannels = useMemo(() => {
     return (
@@ -761,7 +761,7 @@ export const LaunchesComponent = () => {
               </div>
             </div>
             <div className="gap-[32px] flex flex-col select-none flex-1">
-              {sortedIntegrations.length === 0 &&
+              {sortedIntegrations.length === 0 && !notLoaded && // OURS (2026-12-28): notLoaded, as the calendar says they couldn't be loaded
                 (collapseMenu === '0' || channelsOpen) && (
                   <div className="flex-1 max-h-[500px] justify-center items-center flex">
                     <div className="flex flex-col gap-[12px] text-center">

@@ -64,7 +64,7 @@ describe('a time that has passed on a post for several channels', () => {
 
   it('says so, and which time the channels keep', () => {
     expect(say('2026-12-28T14:26:00.000Z', '2026-12-28T14:26:00.000Z')).toContain(
-      'That time has already passed. Channels you don’t tick stay scheduled for 28/12/2026 14:26.'
+      'That time has already passed. Scheduled channels you don’t tick stay scheduled for 28/12/2026 14:26.'
     );
     expect(say('2026-12-28T14:26:00.000Z', '2026-12-29T09:00:00.000Z')).toContain('stay scheduled for the time they had.');
   });

@@ -124,6 +124,16 @@ export const labelText = (name: string, suffix?: string | null, note?: string) =
   return extra ? `${(name || '').trim()} (${extra})` : name;
 };
 
+// For a sentence, which has no logo beside a name: a Page and an Instagram
+// account of the same name say which platform they are.
+export const nameApart = (
+  among: { name?: string; identifier?: string | null }[],
+  channel: { name?: string; identifier?: string | null }
+) =>
+  channel.name && among.filter(({ name }) => name === channel.name).length > 1
+    ? labelText(channel.name, platformName(channel.identifier))
+    : channel.name;
+
 export const channelLabels = (channels: readonly NamedChannel[] = []) => {
   const suffixes = channelSuffixes(channels);
   const labels = new Map<string, string>();

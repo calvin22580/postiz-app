@@ -5,7 +5,7 @@
 // says it couldn't be loaded, and that nothing is lost. SWR keeps trying by
 // itself, and the notice goes when an answer arrives.
 import { FC } from 'react';
-import useSWR from 'swr';
+import { useIntegrationList } from '@gitroom/frontend/components/launches/helpers/use.integration.list';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 
 // An error page is not an answer: SWR only tries again after a failure.
@@ -19,15 +19,13 @@ export const DidNotLoad: FC<{ what: 'posts' | 'media' }> = ({ what }) => {
   return (
     <div role="alert" className="mx-auto my-[12px] w-full max-w-[520px] rounded-[12px] bg-newColColor p-[16px] text-center text-[14px] leading-[1.6] text-newTextColor">
       {what === 'media'
-        ? t('ours_media_not_loaded', 'We couldn’t load your photos and videos. They’re safe. Check your connection: we’ll keep trying.')
-        : t('ours_calendar_not_loaded', 'We couldn’t load your calendar. Your posts and channels are safe, and scheduled posts still go out. Check your connection: we’ll keep trying.')}
+        ? t('ours_media_not_loaded', 'We couldn’t load your photos and videos. They’re safe. We’ll keep trying. If this doesn’t go away, check your connection.')
+        : t('ours_calendar_not_loaded', 'We couldn’t load your calendar. Your posts and channels are safe. We’ll keep trying. If this doesn’t go away, check your connection.')}
     </div>
   );
 };
 
-// The channel list is read by the page around the calendar: without a fetcher
-// this only looks at how that went.
 export const CalendarDidNotLoad: FC<{ failed: boolean }> = ({ failed }) => {
-  const { data, error } = useSWR('/integrations/list', null);
-  return failed || (error && !data) ? <DidNotLoad what="posts" /> : null;
+  const { data: channels, error } = useIntegrationList();
+  return failed || (error && !channels?.length) ? <DidNotLoad what="posts" /> : null;
 };

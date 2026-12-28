@@ -66,7 +66,7 @@ export const ContinueIntegration: FC<{
   const [successState, setSuccessState] = useState<SuccessState | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const connection = useConnectionLost(logged); // OURS (2026-12-28): what to say and do when an answer never arrives
+  const connection = useConnectionLost(logged, provider); // OURS (2026-12-28): what to say and do when an answer never arrives
   const started = useStartedHere(provider, searchParams); // OURS (2026-12-27): the sign-in this tab opened, for Try again
   const { data: self } = useSelf(logged);
   // loaded once the login's row exists, to tell it is in this workspace
@@ -262,7 +262,7 @@ export const ContinueIntegration: FC<{
         returnURL,
         'Channel Updated'
       );
-    })().catch(() => { setErrorMessage(connection.lostMessage); setError(true); }); // OURS (2026-12-28): the connection dropped, so it no longer waits for ever
+    })().catch(() => { setErrorMessage(connection.signInLost); setError(true); }); // OURS (2026-12-28): the connection dropped, so it no longer waits for ever
   }, []);
 
   useEffect(() => {
@@ -312,11 +312,11 @@ export const ContinueIntegration: FC<{
         if (
           response.status !== HttpStatusCode.Ok &&
           response.status !== HttpStatusCode.Created &&
-          !(await connection.savedBefore(twoStepState.integrationId)) // OURS (2026-12-28): the save before this one got through, only its answer was lost
+          !(await connection.savedBefore(data)) // OURS (2026-12-28): the save before this one got through, only its answer was lost
         ) {
           const errorData = await response.json().catch(() => ({}));
           setErrorMessage(
-            errorData.message || 'Failed to save channel configuration'
+            connection.refused(errorData.message || 'Failed to save channel configuration') // OURS (2026-12-28): was the message alone
           );
           setError(true);
           return;
@@ -603,6 +603,7 @@ export const ContinueIntegration: FC<{
               </p>
             </div>
 
+            {!!connection.note && <p role="alert" className="text-center text-[14px]">{connection.note}</p>}{/* OURS (2026-12-28) */}
             <IntegrationContext.Provider
               value={{
                 date: newDayjs(),

@@ -48,12 +48,12 @@ export const OursPastDateChannels: FC<{
       {times.length === 1
         ? t(
             'ours_post_date_passed_channels',
-            'That time has already passed. Channels you don’t tick stay scheduled for {{time}}.',
+            'That time has already passed. Scheduled channels you don’t tick stay scheduled for {{time}}.',
             { time: times[0], interpolation: { escapeValue: false } }
           )
         : t(
             'ours_post_date_passed_channels_each',
-            'That time has already passed. Channels you don’t tick stay scheduled for the time they had.'
+            'That time has already passed. Scheduled channels you don’t tick stay scheduled for the time they had.'
           )}
     </div>
   );
