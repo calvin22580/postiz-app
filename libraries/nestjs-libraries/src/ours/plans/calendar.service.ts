@@ -15,7 +15,7 @@ import { calendarGroup, checkedRoot, checkCalendarEdits, type CalendarSession } 
 import { CalendarRepository, savedRootId } from './calendar.repository';
 import { calendarStale, checkCardVersion, checkEditorVersion } from './calendar.version';
 import type { CalendarCardDto } from './dtos/calendar.card.dto';
-import { ChargedPostsService, repliesFollow } from './charged.posts.service';
+import { ChargedPostsService, stillFollows } from './charged.posts.service';
 import { PLAN_LIMIT_STATUS, PlanService, UsageTicket } from './plan.service';
 
 dayjs.extend(utc);
@@ -110,8 +110,8 @@ export class CalendarService {
     };
     const again = (post: Post) => !!body.inter && !!kept(post)?.intervalInDays && kept(post).state !== 'DRAFT';
     // Of any other that is out, only the replies still to come are sent.
-    const parts = (post: Post) => !kept(post) || again(post) ? post.value : post.value.filter(({ id }) =>
-      repliesFollow(kept(post)) && existing.get(id)?.state === 'QUEUE');
+    const parts = (post: Post) => !kept(post) || again(post) ? post.value
+      : post.value.filter(({ id }) => stillFollows(kept(post), existing.get(id)));
     await this._charged?.check(orgId, body.posts.filter((post) =>
       body.type !== 'draft' && parts(post).length
     ).map((post) => ({

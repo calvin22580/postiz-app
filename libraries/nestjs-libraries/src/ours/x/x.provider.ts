@@ -21,8 +21,9 @@ export const X_LINK_MESSAGE =
 export const X_ARTICLE_MESSAGE =
   'X articles aren’t available in Kanosena yet. Change this to an ordinary post to schedule it.';
 
-// The endings that twitter-text 3.1.0 doesn't know, out of all in the `tlds` list.
-const NEWER_ENDINGS = /(?<![\w@.-])(?:[\w-]+\.)+(?:amazon|kids|music|spa)(?![\w@-])/i;
+// The endings that twitter-text 3.1.0 doesn't know, out of all in the `tlds`
+// list, are read as one that it does.
+const known = (text: string) => text.replace(/\.(?:amazon|kids|music|spa)(?![\w@-])/gi, '.com');
 
 @Rules(
   [
@@ -40,7 +41,7 @@ export class OursXProvider extends XProvider {
     // without https://, and an email address isn't. Its list of endings is
     // older than a few, and a full address, or one with www., is always one.
     refuses: (text) =>
-      /(https?:\/\/|(?<![\w@])www\.)\S/i.test(text) || NEWER_ENDINGS.test(text) || twitter.extractUrls(text).length
+      /(https?:\/\/|(?<![\w@])www\.)\S/i.test(text) || twitter.extractUrls(known(text)).length
         ? X_LINK_MESSAGE : undefined,
     wording: ({ body }) => (body && JSON.parse(String(body)).text) || '',
   };

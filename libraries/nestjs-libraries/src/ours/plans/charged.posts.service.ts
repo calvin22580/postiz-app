@@ -56,12 +56,15 @@ const stopped = (root: Stored[number]) => root.state === 'ERROR' &&
   dayjs.utc(root.updatedAt).add((root.intervalInDays || 0) + 1, 'day').isBefore(dayjs.utc());
 
 // Under a post that is out, the replies still waiting usually follow within
-// hours. Those of one that failed stay in the queue, and don't go out.
-export const repliesFollow = ({ state, publishDate }: { state: string; publishDate: Date }) =>
-  state === 'PUBLISHED' && dayjs.utc(publishDate).add(2, 'day').isAfter(dayjs.utc());
+// hours. Those of one that failed stay in the queue, and don't go out, nor
+// does one that was added since (Post now is saved just after its own date).
+type Sent = { state: string; publishDate: Date; createdAt: Date };
+export const stillFollows = (root: Sent, reply?: Sent) =>
+  root.state === 'PUBLISHED' && dayjs.utc(root.publishDate).add(2, 'day').isAfter(dayjs.utc()) &&
+  reply?.state === 'QUEUE' && dayjs.utc(reply.createdAt).isBefore(dayjs.utc(root.publishDate).add(2, 'minute'));
 
-const replies = (thread: Stored, month: string) => repliesFollow(rootOf(thread)!) && month === chargedMonth()
-  ? thread.filter((row) => row.state === 'QUEUE').length : 0;
+const replies = (thread: Stored, month: string) =>
+  month === chargedMonth() ? thread.filter((row) => stillFollows(rootOf(thread)!, row)).length : 0;
 
 // What a stored thread still sends in this month.
 function left(thread: Stored, month: string) {

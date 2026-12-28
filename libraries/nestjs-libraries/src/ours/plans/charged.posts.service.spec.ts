@@ -23,7 +23,7 @@ const service = new ChargedPostsService(
   } as any
 );
 const row = (id: string, date: string, extra: Row = {}) => ({
-  id, parentPostId: null as string | null, group: id, integrationId: 'x-1', state: 'QUEUE', publishDate: new Date(date), updatedAt: new Date(date), intervalInDays: null as number | null, ...extra,
+  id, parentPostId: null as string | null, group: id, integrationId: 'x-1', state: 'QUEUE', publishDate: new Date(date), updatedAt: new Date(date), createdAt: new Date('2026-12-28T09:00:00Z'), intervalInDays: null as number | null, ...extra,
 });
 const rows = (count: number, date: string) => Array.from({ length: count }, (_, i) => row(`${date}-${i}`, date));
 const post = (date: string, extra: Partial<Wanted> = {}): Wanted => ({ integrationId: 'x-1', date, texts: ['Hello'], ...extra });
@@ -173,7 +173,10 @@ describe('the month', () => {
     const change = { id: 'weekly', every: 7, again: true };
     expect(await check(post('2027-01-15T09:00:00', { ...change, texts: ['Hello', 'A reply'] }))).toBe('fine');
     expect(await check(post('2027-01-15T09:00:00', { ...change, texts: ['Hello', 'A reply', 'Another'] }))).toBe(full('January', 'February'));
-    waiting[1].state = 'PUBLISHED';
+    // added after it went out, so it follows from the next date on
+    waiting[1].createdAt = new Date('2027-01-15T09:30:00Z');
+    expect(await check(post('2027-01-30T09:00:00'))).toBe('fine');
+    waiting[1] = { ...waiting[1], createdAt: new Date('2026-12-28T09:00:00Z'), state: 'PUBLISHED' };
     expect(await check(post('2027-01-30T09:00:00'))).toBe('fine');
   });
 
@@ -256,9 +259,10 @@ describe('the calendar', () => {
   it('asks about the replies still to come under a post that is out', async () => {
     const live = (date: string) => calendar([
       row('a', date, { state: 'PUBLISHED' }), row('b', date, { group: 'a', parentPostId: 'a' }), row('c', date, { group: 'a', parentPostId: 'b', state: 'PUBLISHED' }),
+      row('late', date, { group: 'a', parentPostId: 'c', createdAt: new Date('2027-01-15T09:30:00Z') }),
     ]);
     const thread = body('update');
-    thread.posts[0].value.push({ id: 'c', content: 'Out already' }, { id: 'new', content: 'Never sent' });
+    thread.posts[0].value.push({ id: 'c', content: 'Out already' }, { id: 'late', content: 'Added since' }, { id: 'new', content: 'Never sent' });
     const one = live('2027-01-15T09:00:00Z');
     await expect(one.service.createPost('org', thread)).rejects.toBe(refusal);
     expect(one.charged.check).toHaveBeenCalledWith('org', [expect.objectContaining({ id: 'a', texts: ['A reply'], again: false, waiting: true })]);

@@ -63,6 +63,8 @@ export class PostSend {
   // this activity asked the platform to publish / the platform said yes
   claimed = false;
   landed = false;
+  // taking the claim back failed, so what the record says isn't known
+  private unsettled = false;
   // finalizePost carries on from what its own run left behind
   private from: OursPostSendState = 'PREPARING';
   private resumed = false;
@@ -146,6 +148,8 @@ export class PostSend {
 
   // The last step before the platform is asked to publish.
   async claim() {
+    // Not again while the record may say that nothing is being sent.
+    if (this.unsettled) throw new PlatformBusy(this.identifier);
     if (this.claimed) return;
     const { runId } = this.subject;
     const { count } = await this.db.oursPostSend.updateMany({
@@ -210,7 +214,7 @@ export class PostSend {
   // The platform surely didn't publish it. The record and the month's place go
   // back in one step, which finds nothing left to do if it is repeated. It
   // doesn't throw, as the platform's own answer is what the owner needs. The
-  // claim is kept until it worked, so `failed` tries once more.
+  // claim is kept until it worked: `failed` tries again after such an answer.
   async release() {
     for (let tries = 0; this.claimed && !this.landed && tries < 3; tries++) {
       try {
@@ -221,9 +225,10 @@ export class PostSend {
           });
           if (count && this.place) await returnPlace(tx, this.place);
         });
-        this.claimed = false;
+        this.claimed = this.unsettled = false;
         this.place = undefined;
       } catch (err) {
+        this.unsettled = true;
         console.error(`Could not take back the send of post ${this.subject.postId}: ${(err as Error)?.message}`);
       }
     }

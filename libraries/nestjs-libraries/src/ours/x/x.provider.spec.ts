@@ -70,8 +70,8 @@ it('keeps upstream’s rule for which request publishes', () => {
 
 it.each([
   ['See https://kanosena.com/guides', true], ['See kanosena.com', true], ['Book at salon.london', true], ['bit.ly/abc', true], ['See https://glow.spa/book', true], ['See www.glow.spa', true],
-  ['Book at glow.spa', true], ['glow.spa/book, or call', true], ['Swim.kids.', true],
-  ['Email me@glow.spa', false], ['Email jo.music@shop.co.uk', false], ['A day at the spa. Music all night', false], ['See glow.spaces', false],
+  ['Book at glow.spa', true], ['glow.spa/book, or call', true], ['Swim.kids.', true], ['See café.spa', true],
+  ['Email me@glow.spa', false], ['Email jo.music@shop.co.uk', false], ['A day at the spa. Music all night', false], ['See glow.spaces', false], ['#glow.spa', false], ['jo.music+news@shop.com', false],
   ['Email hello@shop.co.uk', false], ['Email hello@www.shop.co.uk', false], ['Open 9.30am to 5pm, £4.50 each', false], ['With @bakery and #bread', false],
 ])('reads "%s" as X does', (text, link) => {
   expect(provider.sending.refuses!(text)).toBe(link ? X_LINK_MESSAGE : undefined);
@@ -184,6 +184,7 @@ describe('as it goes out', () => {
   ] as const)('gives the place back once when a write to %s fails for a moment', async (_, table) => {
     const refusal = async () => new Response('{"detail":"You are not permitted to perform this action"}', { status: 403 });
     const write = db[table].updateMany;
+    db.counters.push({ organizationId: 'org', period: '2027-01', metric: 'xPosts', used: 5 });
     // more failures than one release repeats
     let down = 0;
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -202,8 +203,26 @@ describe('as it goes out', () => {
     };
     expect(await failure(send('a'))).not.toContain('may already be live');
     expect(log).toHaveBeenCalledTimes(4);
-    expect(used()).toBe(0);
+    expect(used()).toBe(5);
     expect(db.sends[0].state).toBe('PREPARING');
+    log.mockRestore();
+  });
+
+  // the database did what it was asked, and its answer was lost
+  it.each([
+    ['once', 1, 2, 'sent', 6], ['for as long as it is tried', 3, 1, 'too busy', 5],
+  ])('takes a place back once, and never asks X on an unknown record, when the answer is lost %s', async (_, lost, asked, result, count) => {
+    db.counters.push({ organizationId: 'org', period: '2027-01', metric: 'xPosts', used: 5 });
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    db.$transaction = async (run) => {
+      await run(db);
+      if (lost-- > 0) throw new Error('connection closed');
+    };
+    web.mockImplementationOnce(async () => new Response('{"detail":"Too Many Requests"}', { status: 429 }));
+    expect(await failure(send('a'))).toContain(result);
+    expect(web).toHaveBeenCalledTimes(asked);
+    expect(used()).toBe(count);
+    expect(db.sends[0].state).toBe(count === 6 ? 'SENT' : 'PREPARING');
     log.mockRestore();
   });
 
