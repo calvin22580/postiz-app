@@ -269,8 +269,12 @@ interface End {
 }
 const NO_END: End = { last: '', never: false };
 const mustEnd = (category: FactCategory) => category === 'offer' || category === 'event';
-const endToSend = (category: FactCategory, { last, never }: End) =>
-  mustEnd(category) && !last && !never ? {} : { trueUntil: (!(mustEnd(category) && never) && last) || null };
+const endToSend = (category: FactCategory, { last, never }: End) => ({ trueUntil: (!(mustEnd(category) && never) && last) || null });
+// The server would take a missing one as "leave it as it was".
+const askItsEnd = (category: FactCategory, { last, never }: End) =>
+  mustEnd(category) && !last && !never
+    ? 'Please choose its last day, so posts know when to stop saying it. You can change it later. Or tick that it doesn’t end.'
+    : null;
 
 const LastDay: FC<{ category: FactCategory; end: End; onChange: (end: End) => void }> = ({ category, end, onChange }) => (
   <div className="flex flex-col gap-[10px]">
@@ -412,7 +416,7 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
       last: (fact.untilGiven && fact.trueUntil) || '',
       everyWeek: noDays,
     });
-    setEnd({ last: fact.trueUntil || '', never: !waiting && !fact.trueUntil });
+    setEnd({ last: fact.trueUntil || '', never: fact.status === 'confirmed' && !fact.trueUntil });
     setEditing(fact.wholePrice || fact.value);
   };
   const stopEditing = () => {
@@ -437,6 +441,8 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
           testId="learning-edit"
           onCancel={stopEditing}
           onSave={async (value) => {
+            const unsaid = askItsEnd(fact.category, end);
+            if (unsaid) return unsaid;
             const ends = closed ? daysToSend(days) : endToSend(fact.category, end);
             const { problem, insteadOf } = await act(`/facts/${fact.id}`, 'PUT', { value, ...ends, wholePrice }, true);
             if (!problem) {
@@ -711,6 +717,8 @@ const AddFact: FC<{ title: string; maxLength: number }> = ({ title, maxLength })
         placeholder={closed ? 'For example: We’re closed for a refit' : 'For example: We do free home visits across Leeds'}
         testId="learning-add-form"
         onSave={async (value) => {
+          const unsaid = askItsEnd(category, end);
+          if (unsaid) return unsaid;
           const { problem, insteadOf } = await act('/facts', 'POST', {
             category,
             value,
