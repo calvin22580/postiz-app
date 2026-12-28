@@ -70,7 +70,7 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
   approved. `--photos on --free-try on` builds it into a copy of `public`: links
   on the homepage, the trade guides that talk about photos and their index. It
   shows nothing while `LIVE_PHOTOS` is off. The page takes a set number of people
-  a day, so never say it is always open.
+  a day and a month, so never say it is always open.
 - **Price and trial (second part).** The words assume the trial charges by
   itself. The price, the short trial line and
   the "when your trial ends" notice each live once, in `PRICE`, `TRIAL_SHORT`
