@@ -1071,8 +1071,8 @@ const DAY_SIGNS = [
   /\b[A-Z][\w’']+ Day\b/g,
   // "07 / 01 / 2027", "0900: Soup", "half 6: Soup", "in two weeks"
   /\b\d{1,2} ?[/.-] ?\d{1,2} ?[/.-] ?\d{2,4}\b/g,
-  /(?:^|\n)\W{0,4}(?:(?:[01]\d|2[0-3])[0-5]\d(?: ?h(?:ou)?rs)?|(?:half|quarter) (?:past |to )?\w{1,6}|tea ?time|breakfast|brunch|dinner(?: ?time)?|(?:first|last) thing|later|then|next|after that)(?=\s*(?:[:|–—-]|\n|$))/gi,
-  /\b(?:start|beginning|middle|end) of (?:the |this |next )?(?:week|month|year)\b|\bin (?:an?|one|two|three|four|a few|\d{1,2}) (?:days?|weeks?|months?)\b|\b(?:no|which|what|any) (?:date|day|time)\b|\b(?:not sure|don(?:’|')?t know|unsure) (?:when|what day|which day)\b/gi,
+  /(?:^|\n)\W{0,4}(?:(?:[01]\d|2[0-3])[0-5]\d(?: ?h(?:ou)?rs)?|(?:half|quarter) (?:past |to )?\w{1,6}|tea ?time|breakfast|brunch|dinner(?: ?time)?|(?:first|last) thing|later|then|next|after that|pay ?day|whenever|any ?time|some ?time[^\n:.)]{0,20})(?=\s*(?:[:)|–—-]|\n|$))/gi,
+  /\b(?:days?|weeks?|months?) (?:later|after)\b|\b(?:start|beginning|middle|end) of (?:the |this |next )?(?:week|month|year)\b|\bin (?:an?|one|two|three|four|a few|\d{1,2}) (?:days?|weeks?|months?)\b|\b(?:no|which|what|any) (?:date|day|time)\b|\b(?:not sure|don(?:’|')?t know|unsure) (?:when|what day|which day)\b/gi,
   // "4.1 New soup"
   /(?:^|\n)\s*\d{1,2}\.\d{1,2}(?=\s+\p{L})/gu,
 ];
@@ -1092,18 +1092,19 @@ const daySigns = (text: string) => {
 // what an assistant, an email or a note to a colleague says, and what is left
 // of a list, on a line of a post
 const TALK_SIGNS = [
-  /\b(?:posts?|captions?|drafts?|versions?|options?|hashtags?|chat ?gpt|gemini|copilot|claude|tone|tweak|adapt(?:ed)?|wording|reworded?|characters|words?\)|copy|paste|schedule|approved?|(?:let|give|send|tell|want|ask) me|(?:would|do) you (?:like|want|need)|if you(?:(?:’|')?d| would) like|if you (?:want|need) (?:me|any|more)|feel free|happy to|i can|i could|i(?:’|')ve|i have|i left|i kept|(?:content|posting|social media) (?:plan|calendar|ideas)|shout|regards|speak soon|sent from|notes?|nb|to ?do|tb[ac]|reminder to|images?|visuals?|graphics?|carousel|reels?|photo (?:of|idea|from)|picture of|use the (?:photo|picture)|hook|cta|why (?:it|this) works|goal|theme|check important|any of these|these (?:will|should|would|work|are)|swap|don(?:’|')?t forget to add|your (?:own|business|audience|followers|page|brand|logo|booking link|café|cafe|shop|salon|pub|restaurant|team))\b|^\W*ask (?!us|for|about)/iu,
+  /\b(?:posts?|captions?|drafts?|versions?|options?|hashtags?|chat ?gpt|gemini|copilot|claude|tone|tweak|adapt(?:ed)?|wording|reworded?|characters|words?\)|copy|paste|schedule|approved?|(?:let|give|send|tell|want|ask) me|(?:would|do) you (?:like|want|need)|if you(?:(?:’|')?d| would) like|if you (?:want|need) (?:me|any|more)|feel free|happy to|i can|i could|i(?:’|')ve|i have|i left|i kept|(?:content|posting|social media) (?:plan|calendar|ideas)|shout|regards|speak soon|sent from|notes?|nb|to ?do|tb[ac]|reminder to|images?|visuals?|graphics?|carousel|reels?|photo (?:of|idea|from)|picture of|use the (?:photo|picture)|hook|cta|why (?:it|this) works|goal|theme|check important|any of these|these (?:will|should|would|work|are)|swap|don(?:’|')?t forget to add|your (?:own|business|audience|followers|page|brand|logo|booking link|café|cafe|shop|salon|pub|restaurant|team))\b|^\W*(?:ask (?!us|for|about)|only if|same time|(?:this|it) (?:one )?goes out)/iu,
   /^\W*(?:hi|hiya|hey|hello|dear|morning|good morning|afternoon|thanks|many thanks|cheers|best|tip|here (?:is|are)|here(?:’|')s|sure|of course|certainly|absolutely|great)\b[^.!?]{0,40}[,:.!]*$/i,
   /^\s*(?:\d\uFE0F?\u20E3|[-*•·▪◦–—]|\d{1,3}[.)]|#{1,6}|>)\s|\||\*\*|^\s*[[(].*[\])]\s*$|:\s*$/,
 ];
+const wordsIn = (line: string): string[] => line.match(/[\p{L}\d]+(?:[’'.@/-][\p{L}\d]+)*/gu) || [];
 const isOdd = (line: string, at: number) => {
-  const words = line.match(/[\p{L}\d]+(?:[’'.@/-][\p{L}\d]+)*/gu) || [];
+  const words = wordsIn(line);
   if (/^\s*[#@]/.test(line) && !/\s#+\s|^#+\s/.test(line)) return false;
   return !words.length ? !/\p{Extended_Pictographic}/u.test(line) : (words.length < (at ? 5 : 3) && !/[.!?)…]\W*$/.test(line)) || TALK_SIGNS.some((sign) => sign.test(line));
 };
 
 // "half 6: Soup" and "Teatime: Pie": what is before the colon isn't the words
-const LABEL = /^[^\p{L}\d]{0,4}[\p{L}\d][^\s:]{0,20}(?: [^\s:]{1,20}){0,2}:(?=\s*[^\s/])/u;
+const LABEL = /^(?=[^:\n]{0,70}\p{L})[^\p{L}\d]{0,4}[\p{L}\d][^\s:]{0,20}(?: [^\s:]{1,20}){0,2}:(?=\s*[^\s/])/u;
 
 // in the cell for the words: "tbc", "Rest day", "???"
 const NO_POST = /^[^\p{L}\n]+$|^\W*(?:\p{L}+|(?:rest|no|day|not|nothing|leave|to be|bank|ask) .{0,20})\W*$/iu;
@@ -1113,9 +1114,12 @@ const quoted = (said: string[]) => {
   return shown.length < 2 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
 };
 // A post on a date of its own says when by itself, unless a line further on
-// does too: that may be the next post's
-const hasOwnDay = (post: ReadPost) =>
-  (!!post.date && !post.isWorkedOut && !daySigns(post.text.split('\n').slice(1).join('\n')).length) || !!post.unread || post.ask === 'when';
+// does too, or a few words at its top do: those may be the next post's
+const hasOwnDay = (post: ReadPost) => {
+  if (post.unread || post.ask === 'when') return true;
+  const isTop = (line: string) => wordsIn(line).length < 7 && !/[.!…]\W*$/.test(line);
+  return !!post.date && !post.isWorkedOut && !daySigns(post.text.split('\n').filter((l, i) => i || isTop(l)).join('\n')).length;
+};
 
 const checked = (list: ReadList, whole: string, { beside = '', timed = '', isTheirs = false, isSheet = false } = {}): ReadList => {
   const days = daySigns(list.posts.every(hasOwnDay) ? beside : whole);
