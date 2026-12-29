@@ -74,8 +74,8 @@ it('keeps to what the places we advertise allow', () => {
     const source = read(path + 'index.html');
     // OpenAI turns down pages that link to Instagram or straight to a chat or group
     expect(source, path).not.toMatch(/href="[^"]*(?:instagram\.com|wa\.me|whatsapp|t\.me|m\.me|messenger|discord\.(?:gg|com))/i);
-    // no tracking, as our privacy policy promises: the only script is our own
-    const scripts = source.match(/<script(?! type="application\/ld\+json")[^>]*>/g) ?? [];
+    // the only scripts are our own: the page's, and the one that asks before it records anything (visitors.ts)
+    const scripts = (source.match(/<script(?! type="application\/ld\+json")[^>]*>/g) ?? []).filter((tag) => !tag.includes('src="/visitors/visitors.js"'));
     expect(scripts, path).toEqual(adverts.find(({ slug }) => path.endsWith(`/${slug}/`))!.paste ? ['<script defer src="/start.js">'] : []);
     expect(source, path).not.toContain('<iframe');
   }
@@ -101,11 +101,11 @@ it('puts a visitor’s own post in the week, and keeps their words on the page',
 
   words.dispatchEvent(new Event('input'));
   expect(get('said').textContent).toBe('');
-  // a whole week at once isn't something the app takes yet, so the page says so
+  // the box takes one post, and points to the app for a whole week
   for (const week of ['Here’s a week:\n\n**Monday:** Buns\n\n**Tuesday:** Soup', '1. Buns\n\n2. Soup', 'Mon: Buns\nTue: Soup', 'Caption 1: Buns\nCaption 2: Soup']) {
     words.value = week;
     get('put').click();
-    expect(get('said').textContent, week).toContain('one at a time');
+    expect(get('said').textContent, week).toContain('more than one post');
   }
   words.value = 'a'.repeat(2201);
   get('put').click();

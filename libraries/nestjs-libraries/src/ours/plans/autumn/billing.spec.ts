@@ -265,7 +265,8 @@ describe('AutumnCustomers', () => {
     const outbox = new AutumnOutbox(repository as never);
     const notices = { changed: vi.fn().mockResolvedValue(undefined) };
     const plans = { remindLateRefunds: vi.fn().mockResolvedValue(undefined), closeRefunded: vi.fn().mockResolvedValue(undefined), noteReview: vi.fn().mockResolvedValue(undefined) };
-    return { repository, notices, plans, customers: new AutumnCustomers(repository as never, outbox, notices as never, plans as never) };
+    const adResults = { planChanged: vi.fn().mockResolvedValue(undefined) };
+    return { repository, notices, adResults, plans, customers: new AutumnCustomers(repository as never, outbox, notices as never, plans as never, adResults as never) };
   };
 
   // OURS (2026-12-23)
@@ -1175,9 +1176,10 @@ describe('AutumnCustomers and a closed business', () => {
   const setup = () => {
     const repository = fakeRepository();
     const notices = { changed: vi.fn().mockResolvedValue(undefined) };
-    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), notices as never, {} as never);
+    const adResults = { planChanged: vi.fn().mockResolvedValue(undefined) };
+    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), notices as never, {} as never, adResults as never);
     const warn = vi.spyOn((customers as unknown as { logger: { warn: () => void } }).logger, 'warn').mockImplementation(() => undefined);
-    return { repository, notices, customers, warn };
+    return { adResults, repository, notices, customers, warn };
   };
 
   it('sends nothing to Autumn for a business that has closed, and sets it aside for good', async () => {
@@ -1242,16 +1244,19 @@ describe('AutumnCustomers and a closed business', () => {
   });
 
   it('tells the business when a read changes its plan, and not otherwise', async () => {
-    const { repository, customers, notices } = setup();
+    const { repository, customers, notices, adResults } = setup();
     const before = { status: 'active', ending: false, trialEndsAt: null, periodEnd: null };
     request.mockImplementation(async () => reply(customer([])));
     await customers.sync(org);
     expect(notices.changed).not.toHaveBeenCalled();
+    expect(adResults.planChanged).not.toHaveBeenCalled();
     repository.save.mockResolvedValueOnce(before);
     await customers.sync(org);
     expect(notices.changed).toHaveBeenCalledTimes(1);
     // with when Autumn was read, so the days told are the days saved
     expect(notices.changed).toHaveBeenCalledWith(org, before, expect.objectContaining({ status: 'none' }), repository.save.mock.lastCall?.[2]);
+    // OURS (2026-12-28): so does what an advert led to
+    expect(adResults.planChanged.mock.calls).toEqual(notices.changed.mock.calls);
   });
 
   // OURS (2026-12-23)
