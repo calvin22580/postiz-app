@@ -378,11 +378,14 @@ describe('Looking through a month', () => {
   });
 
   it('keeps the month on screen when only the business profile can’t be read', () => {
-    mocks.profile.mockReturnValue({ data: undefined, error: new Error('offline'), isLoading: false, mutate: vi.fn() });
-    show(makeMonth(), later);
-    expect(screen.queryByTestId('month-error')).toBeNull();
-    expect(idea('i01')).toBeTruthy();
-    cleanup();
+    // it is tried again on its own, and loading meanwhile
+    for (const isLoading of [true, false]) {
+      mocks.profile.mockReturnValue({ data: undefined, error: new Error('offline'), isLoading, mutate: vi.fn() });
+      show(makeMonth(), later);
+      expect(screen.queryByTestId('month-error')).toBeNull();
+      expect(idea('i01')).toBeTruthy();
+      cleanup();
+    }
     show(null);
     expect(screen.getByTestId('month-error')).toBeTruthy();
   });
