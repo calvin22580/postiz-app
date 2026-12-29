@@ -146,16 +146,16 @@ private fun Day(day: LocalDate, today: LocalDate, chosen: Boolean, outside: Bool
     val said = Words.daySaid(day, today, posts)
     Column(
         modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onClick).heightIn(min = 52.dp)
-            .semantics(mergeDescendants = true) { contentDescription = said; selected = chosen }.alpha(if (outside) 0.45f else 1f).padding(vertical = 4.dp),
+            .semantics(mergeDescendants = true) { contentDescription = said; selected = chosen }.padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(32.dp).clip(CircleShape).background(if (chosen) colours.violet else Color.Transparent), Alignment.Center) {
             TextAtMost(1.3f) { Text(
                 "${day.dayOfMonth}", style = if (day == today) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
-                color = if (chosen) Color.White else if (day == today) colours.violetText else colours.ink,
+                color = if (chosen) Color.White else if (day == today) colours.violetText else if (outside) colours.muted else colours.ink,
             ) }
         }
-        Row(Modifier.padding(top = 3.dp).heightIn(min = 12.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+        Row(Modifier.alpha(if (outside) 0.45f else 1f).padding(top = 3.dp).heightIn(min = 12.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
             if (posts.any { it.state == PostState.ERROR }) Icon(Icons.Alert, null, Modifier.size(12.dp), tint = colours.problem)
             posts.map { it.channel.identifier }.distinct().take(if (posts.any { it.state == PostState.ERROR }) 2 else 3).forEach { ChannelMark(null, it, 12.dp) }
         }

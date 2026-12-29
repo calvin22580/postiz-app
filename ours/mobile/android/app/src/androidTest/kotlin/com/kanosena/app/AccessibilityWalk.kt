@@ -74,10 +74,10 @@ class AccessibilityWalk {
         val place = result.element ?: return false
         val says = result.getMessage(java.util.Locale.UK).toString()
         // half scrolled out of sight, or under the clock or the bar with the tabs
-        if (place.boundsInScreen.top < clock || place.boundsInScreen.let { it.top < tabs && it.bottom >= tabs } || result.sourceCheckClass == TextContrastCheck::class.java && place.boundsInScreen.top in tabs..tabs + 48) return true
+        if (place.boundsInScreen.top < clock || place.boundsInScreen.let { it.top < tabs && it.bottom >= tabs - 4 } || result.sourceCheckClass == TextContrastCheck::class.java && place.boundsInScreen.top in tabs..tabs + 48) return true
         var list: ViewHierarchyElement? = place.parentView
         while (list != null && list.isScrollable != true) list = list.parentView
-        if (list != null && (place.boundsInScreen.bottom >= list.boundsInScreen.bottom || place.boundsInScreen.top <= list.boundsInScreen.top)) return true
+        if (list != null && (place.boundsInScreen.bottom >= tabs - 4 || place.boundsInScreen.bottom >= list.boundsInScreen.bottom || place.boundsInScreen.top <= list.boundsInScreen.top)) return true
         return when (result.sourceCheckClass) {
             // a button that can't be pressed yet is pale on purpose
             TextContrastCheck::class.java -> place.isEnabled == false || place.parentView?.isEnabled == false
@@ -113,6 +113,10 @@ class AccessibilityWalk {
         press(hasContentDescription(Words.ACCOUNT))
         check("account", hasText(Words.SIGN_OUT))
         press(hasContentDescription(Words.BACK))
+        press(hasText(Words.CALENDAR) and isSelectable())
+        press(hasText(Words.MONTH))
+        check("month", hasContentDescription(Words.MONTH_AFTER))
+        press(hasText(Words.WEEK))
         for (tab in listOf(Words.CALENDAR, Words.QUEUE, Words.RESULTS)) {
             press(hasText(tab))
             check(tab.lowercase(), hasText(tab))

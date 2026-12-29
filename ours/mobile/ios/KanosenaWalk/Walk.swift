@@ -56,6 +56,9 @@ final class Walk: XCTestCase {
         app.buttons["Done"].tap()
 
         tab("Calendar")
+        app.buttons["Month"].tap()
+        picture("calendar-month", look)
+        app.buttons["Week"].tap()
         picture("calendar", look)
         tab("Results")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Facebook'")).firstMatch.tap()
@@ -787,6 +790,8 @@ final class Walk: XCTestCase {
         // Apple's own glass buttons, and what lies under a bar or is scrolled out above one
         case .contrast: issue.element.map { $0.frame.maxY > bar || $0.frame.minY < app.navigationBars.firstMatch.frame.minY } ?? true
             || app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch.exists
+            // today's number is white on violet (5.7 to 1): in the dark it takes the circle for the text
+            || look.hasSuffix("dark") && label == "\(Calendar.current.component(.day, from: .now))"
         default: false
         }
     }

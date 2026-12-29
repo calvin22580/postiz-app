@@ -115,6 +115,7 @@ struct CalendarScreen: View {
         let calendar = when.calendar
         let chosen = calendar.isDate(day, inSameDayAs: model.calendarDay)
         let today = calendar.isDateInToday(day)
+        let outside = showsMonth && !calendar.isDate(day, equalTo: month, toGranularity: .month)
         let mine = posts.filter { calendar.isDate($0.date, inSameDayAs: day) }
         var kinds: [String] = []
         for post in mine where !kinds.contains(post.channel.kind) { kinds.append(post.channel.kind) }
@@ -124,7 +125,7 @@ struct CalendarScreen: View {
                 Text(when.dayNumber(day))
                     .font(.ui(.callout, today || chosen ? .bold : .regular))
                     .lineLimit(1).minimumScaleFactor(0.6)
-                    .foregroundStyle(chosen ? .white : today ? .violetText : .ink)
+                    .foregroundStyle(chosen ? .white : today ? .violetText : outside ? .muted : .ink)
                     .frame(width: 34, height: 34)
                     .background { if chosen { Circle().fill(.violet) } }
                 HStack(spacing: 2) {
@@ -132,9 +133,9 @@ struct CalendarScreen: View {
                     ForEach(kinds.prefix(failed ? 2 : 3), id: \.self) { ChannelBadge(kind: $0, size: 12) }
                 }
                 .frame(height: 14)
+                .opacity(outside ? 0.4 : 1)
             }
             .frame(maxWidth: .infinity, minHeight: 58)
-            .opacity(showsMonth && !calendar.isDate(day, equalTo: month, toGranularity: .month) ? 0.4 : 1)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
