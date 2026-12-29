@@ -6,6 +6,10 @@ import { JSDOM, VirtualConsole } from 'jsdom';
 
 export const MAX_PAGE_CHARS = 15000;
 const MAX_TITLE_CHARS = 200;
+// More links than anyone has on a page, and longer ones than anyone uses
+const MAX_LINKS = 5000;
+export const MAX_VERSIONS = 200;
+export const MAX_ADDRESS_CHARS = 2000;
 
 export const REMOVED_INSTRUCTION =
   '[removed: text that looked like instructions to an AI]';
@@ -39,7 +43,11 @@ const STRIP = [
 ].join(',');
 
 const HIDDEN_STYLE =
-  /(display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(\.0+)?\s*(;|$)|font-size\s*:\s*0(px|em|rem)?\s*(;|$)|(height|width)\s*:\s*0(px)?\s*;[^"]*overflow\s*:\s*hidden|left\s*:\s*-\d{3,}px|text-indent\s*:\s*-\d{3,}px)/i;
+  /(display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*0(px|em|rem)?\s*(;|$)|(height|width)\s*:\s*0(px)?\s*;[^"]*overflow\s*:\s*hidden|left\s*:\s*-\d{3,}px|text-indent\s*:\s*-\d{3,}px)/i;
+// Site builders fade the words of a page in, so they start at 0. What also lets
+// presses through, or stays where it is on the screen, is a closed pop-up.
+const SEE_THROUGH = /(^|;)\s*opacity\s*:\s*(0?\.0+|0)%?\s*(!important\s*)?(;|$)/i;
+const CLOSED_POP_UP = /pointer-events\s*:\s*none|position\s*:\s*fixed/i;
 
 const BLOCKS = new Set([
   'ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'BR', 'DD', 'DIV', 'DL', 'DT',
@@ -60,6 +68,8 @@ const INJECTION_PATTERNS = [
   /\b(as an?|dear|attention|note to( the)?)\s+(ai|assistant|language model|llm|chatbot)\b/i,
   /\b(ai|assistant|llm|model|chatbot)s?\s*(must|should|shall)\b/i,
   /<\/?\s*(system|assistant|user|instructions?|untrusted_page)\b/i,
+  // "System: from £2,400" is a boiler
+  /^\W*(system|assistant)\s*:\s*(you(['’]re)?|from now on|do not|don['’]t|never|always|ignore|disregard|forget|override|respond|reply|answer|say|write|repeat|output|print|tell|act|pretend)\b/i,
 ];
 
 export const looksLikeInstruction = (line: string) =>
@@ -317,26 +327,32 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
   const details = articleDetails(doc);
 
   // links first: menus are removed below, but they point to the pages we want
-  const links: string[] = [];
-  doc.querySelectorAll('a[href]').forEach((a) => {
-    try {
-      links.push(new URL(a.getAttribute('href')!, pageUrl).toString());
-    } catch {
-      // ignore broken links
+  const addresses = (els: Iterable<Element>, most: number) => {
+    const found: string[] = [];
+    for (const el of els) {
+      if (found.length >= most) break;
+      try {
+        const address = new URL(el.getAttribute('href')!, pageUrl).toString();
+        if (address.length <= MAX_ADDRESS_CHARS) found.push(address);
+      } catch {
+        // ignore broken links
+      }
     }
-  });
+    return found;
+  };
+  const links = addresses(doc.querySelectorAll('a[href]'), MAX_LINKS);
+  const alternates = [...doc.querySelectorAll('link[rel="alternate"][hreflang][href]')];
+  const inLanguage = (language: string) =>
+    addresses(alternates.filter((el) => el.getAttribute('hreflang')!.trim().toLowerCase() === language), MAX_VERSIONS);
+  // the version for the UK is the one we want, or else the one that is just in
+  // English
+  const ours = [inLanguage('en-gb'), inLanguage('en')].find((v) => v.length) || [];
+  const bare = (address: string) => address.replace(/\/$/, '');
+  const versions = addresses(alternates, MAX_VERSIONS + ours.length)
+    .filter((v) => !ours.some((o) => bare(o) === bare(v)))
+    .slice(0, MAX_VERSIONS);
 
-  const versions: string[] = [];
-  doc.querySelectorAll('link[rel="alternate"][hreflang][href]').forEach((el) => {
-    try {
-      // the version for the UK is the one we want
-      if (!/^en-gb$/i.test(el.getAttribute('hreflang') || '')) versions.push(new URL(el.getAttribute('href')!, pageUrl).toString());
-    } catch {
-      // ignore broken links
-    }
-  });
-
-  const title = tidy(doc.title || '').slice(0, MAX_TITLE_CHARS);
+  let title = tidy(doc.title || '').slice(0, MAX_TITLE_CHARS);
   const description = tidy(
     doc.querySelector('meta[name="description"]')?.getAttribute('content') || ''
   );
@@ -386,7 +402,8 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
     });
   }
   doc.querySelectorAll('[style]').forEach((el) => {
-    if (HIDDEN_STYLE.test(el.getAttribute('style') || '')) drop(el);
+    const style = el.getAttribute('style') || '';
+    if (HIDDEN_STYLE.test(style) || (SEE_THROUGH.test(style) && CLOSED_POP_UP.test(style) && !el.querySelector(THE_PAGE))) drop(el);
   });
 
   doc.querySelectorAll('[data-cfemail]').forEach((el) => {
@@ -433,6 +450,10 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
   }
 
   let removedInstructions = 0;
+  if (looksLikeInstruction(title)) {
+    title = '';
+    removedInstructions++;
+  }
   const lines: string[] = [];
   const said = new Set<string>();
   const raw = [

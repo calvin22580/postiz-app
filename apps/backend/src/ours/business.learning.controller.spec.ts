@@ -24,11 +24,12 @@ describe('/ours/learning', () => {
     const { controller, steps, facts, month } = make();
     // each says which of their answers it takes the place of
     expect(await controller.confirm(org, { ids: ['f1'] })).toEqual({ insteadOf: ['Cut £25'] });
-    expect(await controller.addFact(org, { category: 'closed', value: 'Closed for a funeral', trueUntil: '2027-01-14' } as never)).toEqual({ id: 'f1', insteadOf: [] });
-    expect(await controller.changeFact(org, 'f1', { value: 'Closed on Friday', trueUntil: '2027-01-15' } as never)).toEqual({ insteadOf: ['Cut £30'] });
+    expect(await controller.addFact(org, { category: 'closed', value: 'Closed for a funeral', trueFrom: '2027-01-13', trueUntil: '2027-01-14' } as never)).toEqual({ id: 'f1', insteadOf: [] });
+    expect(await controller.changeFact(org, 'f1', { value: 'Closed on Friday', trueFrom: '2027-01-15', trueUntil: '2027-01-15' } as never)).toEqual({ insteadOf: ['Cut £30'] });
     expect(steps).toEqual(['confirm', 'check', 'add', 'check', 'change', 'check']);
     expect(month.checkClosures.mock.calls).toEqual([['business-a'], ['business-a'], ['business-a']]);
-    expect(facts.change).toHaveBeenCalledWith('business-a', 'f1', 'Closed on Friday', '2027-01-15', undefined);
+    expect(facts.add).toHaveBeenCalledWith('business-a', 'closed', 'Closed for a funeral', '2027-01-14', '2027-01-13', undefined);
+    expect(facts.change).toHaveBeenCalledWith('business-a', 'f1', 'Closed on Friday', '2027-01-15', undefined, '2027-01-15', undefined);
   });
 
   it('leaves the month alone when the fact can’t be saved', async () => {

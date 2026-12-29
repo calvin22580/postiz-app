@@ -2,7 +2,7 @@
 // OURS (2026-12-22): "Your first week": five steps from a new account to a
 // full first week of posts (ours/docs/guided-first-week.md). A step is done
 // when it has really happened in the account; there is nothing to tick.
-import { FC, ReactNode, useEffect, useRef, useState } from 'react';
+import { FC, Fragment, ReactNode, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -21,10 +21,12 @@ import { BusinessSwitchedError } from '@gitroom/frontend/ours/profile/business.p
 import {
   CHANNEL_NEEDS, missingFields, Starter, starterContent, starterLines, STARTERS,
 } from '@gitroom/frontend/ours/first-week/first.week.content';
+import { Trade, tradeStarter, useTrades, withoutUnfinished } from '@gitroom/frontend/ours/first-week/trade.posts';
 import {
   FirstWeek, FirstWeekChannel, OfferedChannel, useFirstWeek, useFirstWeekActions, useOfferedChannels,
 } from '@gitroom/frontend/ours/first-week/first.week.hooks';
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
+import { PhotosFirst } from '@gitroom/frontend/ours/first-week/first.week.photos';
 import { rememberConnect } from '@gitroom/frontend/ours/first-week/first.week.return';
 import { MonthOffer } from '@gitroom/frontend/ours/month/month.offer';
 
@@ -243,8 +245,67 @@ const ConnectStep: FC<{ week: FirstWeek }> = ({ week }) => {
   );
 };
 
+// Which line of work they're in, for posts written for it. Kept by the page
+// only: nothing is saved about it.
+const TradePicker: FC<{ trades: Trade[]; trade: string; onChange: (slug: string) => void }> = ({ trades, trade, onChange }) => (
+  <label className="flex flex-col gap-[6px] text-[14px]">
+    <span className="font-[600]">What do you do?</span>
+    <select
+      value={trade} onChange={(event) => onChange(event.target.value)} data-testid="first-week-trade"
+      className={clsx('h-[44px] w-full max-w-[420px] rounded-[10px] border-[2px] border-newBorder bg-newBgColorInner px-[12px] text-[15px]', focusRing)}
+    >
+      <option value="">Choose your line of work</option>
+      {[...new Set(trades.map(({ group }) => group))].map((group) => (
+        <optgroup key={group} label={group}>
+          {trades.filter((t) => t.group === group).map((t) => <option key={t.slug} value={t.slug}>{t.name}</option>)}
+        </optgroup>
+      ))}
+    </select>
+  </label>
+);
+
+// A trade's post with a box in each gap, so the words around it say what goes
+// there.
+const FillIn: FC<{
+  starter: Starter; values: Record<string, string>; missing: string[]; onChange: (values: Record<string, string>) => void;
+}> = ({ starter, values, missing, onChange }) => (
+  <div className="rounded-[12px] border border-newBorder bg-newBgColorInner p-[16px] text-[15px] leading-[2.6]" data-testid="starter-fill-in">
+    {starter.sentences!.map((parts, s) => (
+      <span key={s} id={`starter-sentence-${s}`}>
+        {parts.map((part, i) => {
+          if (i % 2 === 0) return part;
+          const label = starter.fields.find(({ key }) => key === part)!.label;
+          return (
+            <input
+              key={part}
+              id={'starter-' + part}
+              value={values[part] || ''}
+              onChange={(event) => onChange({ ...values, [part]: event.target.value })}
+              maxLength={300}
+              placeholder={label}
+              aria-label={label}
+              // the same gap can come up twice: the words around it say which
+              aria-describedby={`starter-sentence-${s}`}
+              aria-required={true}
+              aria-invalid={missing.includes(part)}
+              // as wide as what is in it
+              style={{ width: `calc(${Math.max(label.length, (values[part] || '').length) + 1}ch + 24px)` }}
+              className={clsx(
+                'h-[36px] max-w-full rounded-[8px] border-[2px] bg-newBgColor px-[10px] text-[15px] placeholder:text-textColor placeholder:opacity-70', focusRing,
+                missing.includes(part) ? 'border-amber-500' : 'border-newBorder'
+              )}
+            />
+          );
+        })}{' '}
+      </span>
+    ))}
+  </div>
+);
+
 // Starter posts, then the usual editor with the owner's words in it.
-const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ week, onSaved }) => {
+const WriteStep: FC<{
+  week: FirstWeek; onSaved: (step?: number) => void; trade: string; onTrade: (slug: string) => void;
+}> = ({ week, onSaved, trade: slug, onTrade }) => {
   const fetch = useFetch();
   const modal = useModals();
   const toaster = useToaster();
@@ -254,7 +315,13 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
   const [values, setValues] = useState<Record<string, string>>({});
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
+  const trades = useTrades();
+  const trade = trades?.find((t) => t.slug === slug);
+  const starters = trade ? trade.posts.map((post) => tradeStarter(trade, post)) : STARTERS;
   const ready = week.channels.filter((c) => c.state === 'ready');
+  // every channel that takes an ordinary post, else the first of the others
+  const usual = ready.filter((c) => !CHANNEL_NEEDS[c.identifier]?.apart);
+  const chosen = usual.length ? usual : ready.slice(0, 1);
   const missing = starter && tried ? missingFields(starter, values) : [];
 
   const pick = (next: Starter) => {
@@ -292,10 +359,15 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
         <AddEditModal
           allIntegrations={integrations.map((p: any) => ({ ...p }))}
           integrations={integrations}
-          selectedChannels={ready.slice(0, 1).map((c) => c.id)}
+          selectedChannels={chosen.map((c) => c.id)}
           {...(content ? { onlyValues: [{ content }] } : {})}
           reopenModal={() => open(content)}
-          mutate={() => { saved = true; }}
+          // the editor also calls this when it can't tell whether a save went
+          // through, and again if the answer comes after it has closed
+          mutate={() => {
+            saved = true;
+            onSaved();
+          }}
           onClose={() => {
             modal.closeAll();
             if (saved) onSaved(step);
@@ -318,12 +390,24 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
     );
   }
 
-  const editor = CHANNEL_NEEDS[ready[0].identifier]?.editor;
+  const needs = [...new Set(chosen.flatMap((c) => CHANNEL_NEEDS[c.identifier]?.editor ?? []))];
+  // offered only when something of theirs would be left in it
+  const shorter = starter && missing.length ? withoutUnfinished(starter, missing) : null;
   return (
     <>
+      <PhotosFirst />
       <p className="text-[15px] leading-[1.6]">Pick a starter and fill in the gaps, or write your own.</p>
+      {trades && (
+        <TradePicker
+          trades={trades} trade={slug}
+          onChange={(next) => {
+            onTrade(next);
+            setStarter(null);
+          }}
+        />
+      )}
       <div role="group" aria-label="Choose a starter post" className="grid grid-cols-2 gap-[10px] mobile:grid-cols-1">
-        {STARTERS.map((s) => (
+        {starters.map((s) => (
           <button
             key={s.key}
             type="button"
@@ -351,7 +435,32 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
             else void open(starterContent(starter, values));
           }}
         >
-          {starter.fields.map((field) => (
+          {starter.sentences ? (
+            <>
+              <FillIn starter={starter} values={values} missing={missing} onChange={setValues} />
+              {!!missing.length && (
+                <p role="alert" className="text-[14px] leading-[1.6]">
+                  {missing.length === 1 ? 'One gap still needs' : `${missing.length} gaps still need`} your words.{' '}
+                  {!!shorter?.fields.length && (
+                    <>
+                      Or{' '}
+                      <button type="button" className={textLink} disabled={busy} onClick={() => open(starterContent(shorter, values))}>
+                        leave out the unfinished sentences
+                      </button>, then read it through before you schedule.
+                    </>
+                  )}
+                </p>
+              )}
+              <dl className="grid grid-cols-[auto_1fr] gap-x-[14px] gap-y-[6px] text-[14px] leading-[1.6]">
+                {[['Photo', starter.photo], ['When', starter.hint], ['Check', starter.check]].map(([name, advice]) => (
+                  <Fragment key={name}>
+                    <dt className="font-[600]">{name}</dt>
+                    <dd className="text-textItemBlur">{advice}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            </>
+          ) : starter.fields.map((field) => (
             <div key={field.key} className="flex flex-col gap-[6px] text-[14px]">
               <label htmlFor={'starter-' + field.key} className="font-[600]">{field.label}</label>
               <input
@@ -372,18 +481,25 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
               </span>
             </div>
           ))}
-          <div className="rounded-[12px] border border-newBorder bg-newBgColorInner p-[16px]" data-testid="starter-preview">
-            <p className="pb-[8px] text-[13px] text-textItemBlur">Your post so far</p>
-            {starterLines(starter, values).map((line, index) => (
-              <p key={index} className="text-[15px] leading-[1.6] [overflow-wrap:anywhere]">{line}</p>
-            ))}
-          </div>
-          {editor && <Notice testId="first-week-editor-needs">{editor}</Notice>}
+          {!starter.sentences && (
+            <div className="rounded-[12px] border border-newBorder bg-newBgColorInner p-[16px]" data-testid="starter-preview">
+              <p className="pb-[8px] text-[13px] text-textItemBlur">Your post so far</p>
+              {starterLines(starter, values).map((line, index) => (
+                <p key={index} className="text-[15px] leading-[1.6] [overflow-wrap:anywhere]">{line}</p>
+              ))}
+            </div>
+          )}
           <button type="submit" className={clsx(primaryButton, 'self-start')} disabled={busy}>
             {busy ? 'Opening…' : 'Open in the editor'}
           </button>
         </form>
       )}
+      {chosen.length > 1 && (
+        <p className="text-[14px] leading-[1.6]" data-testid="first-week-goes-to">
+          Your post is for these channels: {chosen.map((c) => c.label).join(', ')}. You can leave any of them out in the editor.
+        </p>
+      )}
+      {needs.map((need) => <Notice key={need} testId="first-week-editor-needs">{need}</Notice>)}
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
         In the editor, check the words, pick a day and time, then choose{' '}
         <span className="mobile:hidden">Schedule.</span>
@@ -394,19 +510,25 @@ const WriteStep: FC<{ week: FirstWeek; onSaved: (step: number) => void }> = ({ w
   );
 };
 
+// The calendar on the post's own day, not on today.
+const calendarOn = (at: string) => {
+  const day = newDayjs(at).format('YYYY-MM-DD');
+  return `/launches?display=day&startDate=${day}&endDate=${day}`;
+};
+
+const PostFailed: FC<{ channel: string; at: string }> = ({ channel, at }) => (
+  <Notice tone="attention" testId="first-week-post-failed">
+    Your post for {channel} didn’t go out, or we couldn’t confirm that it did.{' '}
+    <HelpLink href="/help-post-problem.html">See what to check</HelpLink>, then{' '}
+    <Link href={calendarOn(at)} className={textLink}>open it in your calendar</Link> to try again.
+  </Notice>
+);
+
 const PostStep: FC<{ week: FirstWeek }> = ({ week }) => {
   const { post } = week;
   if (!post) return <p className="text-[15px] leading-[1.6]">There’s no post waiting at the moment. Schedule another one and it shows here.</p>;
   const at = newDayjs(post.at);
-  if (post.state === 'failed') {
-    return (
-      <Notice tone="attention" testId="first-week-post-failed">
-        Your post for {post.channel} didn’t go out, or we couldn’t confirm that it did.{' '}
-        <HelpLink href="/help-post-problem.html">See what to check</HelpLink>, then{' '}
-        <Link href="/launches" className={textLink}>open it in your calendar</Link> to try again.
-      </Notice>
-    );
-  }
+  if (post.state === 'failed') return <PostFailed channel={post.channel} at={post.at} />;
   if (!post.channelReady) {
     return (
       <Notice tone="attention" testId="first-week-post-stuck">
@@ -420,7 +542,7 @@ const PostStep: FC<{ week: FirstWeek }> = ({ week }) => {
       {at.isBefore(newDayjs())
         ? <>Your post is on its way to {post.channel}. This page updates once it’s out.</>
         : <>Your post goes to {post.channel} on {at.format('DD/MM/YYYY')} at {at.format('HH:mm')}. You don’t need to be here.</>}{' '}
-      You can change or remove it in <Link href="/launches" className={textLink}>your calendar</Link>.
+      You can change or remove it in <Link href={calendarOn(post.at)} className={textLink}>your calendar</Link>.
     </p>
   );
 };
@@ -460,12 +582,13 @@ const Reminders: FC<{ week: FirstWeek }> = ({ week }) => {
   );
 };
 
-const Steps: FC<{ week: FirstWeek; problem: boolean; onSaved: (step: number) => void }> = ({ week, problem, onSaved }) => {
+const Steps: FC<{ week: FirstWeek; problem: boolean; onSaved: (step?: number) => void }> = ({ week, problem, onSaved }) => {
   const { steps, plan } = week;
   const [another, setAnother] = useState(false);
+  const [trade, setTrade] = useState('');
   // open again after the first channel too, while one still needs something
   const connecting = steps.trial && (another || problem || week.channels.some((c) => c.state === 'unfinished'));
-  const ready = week.channels.find((c: FirstWeekChannel) => c.state === 'ready');
+  const ready = week.channels.filter((c: FirstWeekChannel) => c.state === 'ready');
   const next = !steps.trial ? 1 : !steps.channel ? 2 : !steps.post ? 3 : !steps.published ? 4 : 5;
   const out = week.post?.state === 'published' ? week.post : null;
   return (
@@ -485,7 +608,7 @@ const Steps: FC<{ week: FirstWeek; problem: boolean; onSaved: (step: number) => 
       </Step>
       <Step
         number={2} title="Connect your first channel" done={steps.channel} open={next === 2 || connecting}
-        summary={steps.channel && ready ? ready.name : undefined}
+        summary={steps.channel && ready.length ? ready.map((c) => c.label).join(', ') : undefined}
         action={steps.trial && steps.channel && !connecting && (
           <button
             type="button" className={clsx(textLink, '-mb-[8px] min-h-[44px] self-start text-[14px]')}
@@ -501,25 +624,30 @@ const Steps: FC<{ week: FirstWeek; problem: boolean; onSaved: (step: number) => 
         <ConnectStep week={week} />
       </Step>
       <Step number={3} title="Write and schedule your first post" done={steps.post} open={next === 3}>
-        <WriteStep week={week} onSaved={onSaved} />
+        <WriteStep week={week} onSaved={onSaved} trade={trade} onTrade={setTrade} />
       </Step>
       <Step number={4} title="See it go out" done={steps.published} open={next === 4 || !!out}>
         {out ? (
-          <p className="text-[15px] leading-[1.6]" data-testid="first-week-post-out">
-            Your first post is on {out.channel}.{' '}
-            {out.url && <a href={out.url} target="_blank" rel="noopener noreferrer" className={textLink}>See it there</a>}
-          </p>
+          <>
+            <p className="text-[15px] leading-[1.6]" data-testid="first-week-post-out">
+              Your first post is on {out.channel}.{' '}
+              {out.url && <a href={out.url} target="_blank" rel="noopener noreferrer" className={textLink}>See it there</a>}
+            </p>
+            {out.refused && <PostFailed {...out.refused} />}
+          </>
         ) : <PostStep week={week} />}
       </Step>
       <Step
-        number={5} title="Plan the rest of your week" done={steps.week} open={steps.trial && steps.post && !steps.week}
+        number={5} title="Plan the rest of your week" done={steps.week} open={steps.trial && steps.post}
         summary={steps.trial && steps.post && !steps.week ? `${week.days} of ${week.daysNeeded} days have a post` : undefined}
       >
-        <p className="text-[15px] leading-[1.6]">
-          Posts on {week.daysNeeded} different days make a full first week. The editor suggests the next free time, which can be the
-          same day, so check the day before you schedule.
-        </p>
-        <WriteStep week={week} onSaved={onSaved} />
+        {!steps.week && (
+          <p className="text-[15px] leading-[1.6]">
+            Posts on {week.daysNeeded} different days make a full first week. The editor suggests the next free time, which can be the
+            same day, so check the day before you schedule.
+          </p>
+        )}
+        <WriteStep week={week} onSaved={onSaved} trade={trade} onTrade={setTrade} />
       </Step>
     </ol>
   );
@@ -559,16 +687,18 @@ export const FirstWeekPage: FC = () => {
   }, [off, router]);
 
   const week = data?.on ? data : null;
-  const saved = async (step: number) => {
-    await mutate();
-    goTo('first-week-' + step);
+  // Something may have been saved: ask the server, never the editor. Without a
+  // step they stay where they are.
+  const saved = async (step?: number) => {
+    const latest = await mutate();
+    if (step) goTo('first-week-' + (latest?.on && !latest.steps.post ? 3 : step));
   };
   const count = week ? Object.values(week.steps).filter(Boolean).length : 0;
   const total = 5;
   return (
     <Shell>
       <div className="flex flex-col gap-[6px]">
-        <h1 className="k-display text-[28px] leading-[1.15]" data-testid="first-week-heading">Your first week</h1>
+        <h1 className="k-display text-[28px] leading-[1.15] mobile:sr-only" data-testid="first-week-heading">Your first week</h1>
         <p className="text-[15px] leading-[1.6] text-textItemBlur">
           Five steps from a new account to your first week of posts. Nothing goes out until you schedule it.
         </p>

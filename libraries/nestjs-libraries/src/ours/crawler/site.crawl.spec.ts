@@ -14,6 +14,7 @@ import {
   SiteAddresses,
   usefulSitemaps,
 } from '@gitroom/nestjs-libraries/ours/crawler/site.pages';
+import { productPages } from '@gitroom/nestjs-libraries/ours/crawler/shop.products';
 import { CrawlError, CrawlProgress, PageSource, WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import { FirecrawlPageSource, firecrawlSource } from '@gitroom/nestjs-libraries/ours/crawler/firecrawl.page.source';
 import {
@@ -176,6 +177,14 @@ describe('what a page says about itself', () => {
 });
 
 describe('robots.txt for a whole site', () => {
+  it('knows a path however it is written', () => {
+    ['/café/', '/caf%C3%A9/', '/caf%c3%a9/', '/c%61f%C3%A9/'].forEach((rule) => {
+      const robots = parseRobots(`User-agent: *\nDisallow: ${rule}`, 'KanosenaBot/1.0');
+      expect([rule, robots.isAllowed('/caf%C3%A9/menu'), robots.isAllowed('/cafe/menu')]).toEqual([rule, false, true]);
+    });
+    expect(parseRobots('User-agent: *\nDisallow: /a%2Fb', 'KanosenaBot/1.0').isAllowed('/a/b')).toBe(true);
+  });
+
   it('passes on the sitemaps and the pause it asks for', () => {
     const robots = parseRobots(
       'Sitemap: https://a.example/one.xml\nUser-agent: *\nCrawl-delay: 2\nDisallow: /x\nSitemap: https://a.example/two.xml',
@@ -188,6 +197,15 @@ describe('robots.txt for a whole site', () => {
     // as before: a Sitemap line ends the list of readers above it
     const split = parseRobots('User-agent: *\nSitemap: https://a.example/s.xml\nUser-agent: OtherBot\nDisallow: /', 'OurReader/1.0');
     expect(split.isAllowed('/')).toBe(true);
+  });
+
+  it('follows the rules for readers called what we are called, and no other', () => {
+    const ours = 'KanosenaBot/1.0 (+https://github.com/calvin22580/postiz-app)';
+    const forName = (name: string) => parseRobots(`User-agent: ${name}\nDisallow: /\n\nUser-agent: *\nAllow: /`, ours).isAllowed('/');
+    expect(['kanosenabot', 'KanosenaBot/1.0'].map(forName)).toEqual([false, false]);
+    expect(['bot', 'app', 'http', ''].map(forName)).toEqual([true, true, true, true]);
+    // lines can end in the old way
+    expect(parseRobots('User-agent: *\rDisallow: /staff/\r', ours).isAllowed('/staff/rota')).toBe(false);
   });
 });
 
@@ -577,6 +595,55 @@ describe('reading a whole site', () => {
     expect((await read('1.17')).pages[1].text).not.toMatch(/£|3\.20/);
   });
 
+  it('reads the English part of a site in two languages', async () => {
+    const links = (...to: string[]) => to.map((t) => `<a href="${t}">${t}</a>`).join('');
+    const inOther = (...languages: string[]) => languages.map((l) => `<link rel="alternate" hreflang="${l.split(' ')[0]}" href="${l.split(' ')[1]}">`).join('');
+    const read = async (languages: string[]) =>
+      paths(
+        (
+          await start({
+            '/': `${inOther(...languages)}${text('home')}${links('/en/about', '/en-gb/about', '/cy/about')}`,
+            '/en/about': text('about'),
+            '/en-gb/about': text('here'),
+            '/cy/about': text('amdanom'),
+          })
+        ).pages
+      );
+    expect(await read(['en /en/', 'en-us /en/', 'cy /cy/', 'en-ie /en-gb/'])).toEqual(['/', '/en/about']);
+    expect(await read(['en /en/', 'x-default /en', 'cy /cy/', 'en-ie /en-gb'])).toEqual(['/', '/en/about']);
+    // a version for the UK goes first
+    expect(await read(['en /en/', 'EN-GB /en-gb/', 'x-default /en-gb/', 'cy /cy/'])).toEqual(['/', '/en-gb/about']);
+  });
+
+  it("isn't kept short by other sites' pages, and leaves a site alone that keeps ours waiting", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    const site = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`/page${i}`, text(`page${i}`)]));
+    const home = { '/': `${text('home')}${Object.keys(site).map((p) => `<a href="${p}">${p}</a>`).join('')}` };
+    const clean = vi.spyOn(PageCleaner.prototype, 'clean');
+    try {
+      // two minutes for each page
+      clean.mockImplementation(async (html, url, options, waited) => {
+        vi.setSystemTime(Date.now() + 120_000);
+        waited?.(120_000);
+        return cleanHtml(html, url, options);
+      });
+      expect((await start({ ...home, ...site })).pages).toHaveLength(9);
+      clean.mockImplementation(async (html, url, options) => {
+        vi.setSystemTime(Date.now() + 120_000);
+        return cleanHtml(html, url, options);
+      });
+      expect((await start({ ...home, ...site })).pages).toHaveLength(3);
+      clean.mockImplementation(async (html, url, options) => {
+        if (url.includes('page')) throw new Error('too much to read');
+        return cleanHtml(html, url, options);
+      });
+      expect((await start({ ...home, ...site })).skipped).toHaveLength(3);
+    } finally {
+      clean.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
   it('tries an empty homepage once more, and says when a page says too little', async () => {
     let asked = 0;
     const html = (body: string) => new Response(body, { headers: { 'content-type': 'text/html' } });
@@ -670,6 +737,7 @@ describe('reading a whole site', () => {
     await expect(start({ ...moved, 'https://a.other/robots.txt': 'User-agent: *\nDisallow: /' })).rejects.toThrow(/robots\.txt/);
     await expect(start({ '/': to('https://someone-else.example/'), 'https://someone-else.example/': text('x') })).rejects.toThrow(/someone-else\.example/);
     await expect(start({}, 'https://www.facebook.com/ourcafe')).rejects.toThrow(/social network/);
+    await expect(start({ '/': to('https://www.facebook.com/ourcafe'), 'https://www.facebook.com/ourcafe': text('x') })).rejects.toThrow(/social network/);
     // the name is all of it, not only how it starts
     const from = (there: string, here: string) => start({ [`https://${there}/`]: to(`https://${here}/`), [`https://${here}/`]: text('home') }, `https://${there}/`);
     for (const [there, here] of [['ourcafe.co.uk', 'www.ourcafe.com'], ['ourcafe.com', 'ourcafe.org.uk'], ['book.ourcafe.co.uk', 'book.ourcafe.com']]) {
@@ -707,6 +775,51 @@ describe('reading a whole site', () => {
       expect([address, (await start({ ...about, '/': to(address), [address]: front })).pages.length]).toEqual([address, 2]);
     }
     expect((await start({ ...about, '/': to('/welcome'), '/welcome': front })).pages).toHaveLength(2);
+  });
+
+  it('reads one page when it is named after the "?" or the "#"', async () => {
+    const about = { '/about': text('about'), '/sitemap.xml': '<urlset><url><loc>https://a.example/biz/mill-lane-bakery</loc></url></urlset>', '/biz/mill-lane-bakery': text('bakery') };
+    const joe = `${text('joe')}<a href="/about">About</a><a href="/biz.php?id=5">Another</a>`;
+    for (const address of ['/?shop=joes-cafe', '/index.php?biz=joes-cafe', '/biz.php?id=4', '/#/joes-cafe', '/#!/joes-cafe']) {
+      const { pages } = await start({ ...about, [address.split('#')[0]]: joe }, `https://a.example${address}`);
+      expect([address, pages.map((p) => p.text.includes('joe1'))]).toEqual([address, [true]]);
+    }
+    // unless that says something else
+    for (const address of ['/?utm_source=insta&fbclid=1', '/?gad_source=1&gbraid=x', '/?msclkid=x', '/?gclid=1&gclsrc=aw.ds', '/?s_kwcid=AL!1&ef_id=x', '/?lang=en', '/#contact', '/#/']) {
+      expect([address, (await start({ ...about, [address.split('#')[0]]: joe }, `https://a.example${address}`)).pages.length]).toEqual([address, 3]);
+    }
+    await expect(start({ ...about, '/?shop=gone': to('/en/'), '/en/': joe }, 'https://a.example/?shop=gone')).rejects.toThrow(/front page of a\.example/);
+  });
+
+  it('reads long lists of rules and addresses quickly', async () => {
+    const from = Date.now();
+    const long = 'a'.repeat(1900);
+    const rules = parseRobots(`User-agent: *\n${`Disallow: /*${long}b\n`.repeat(250)}Allow:${' '.repeat(100_000)}x\rx`, 'KanosenaBot');
+    expect(rules.isAllowed(`/${long}`)).toBe(true);
+    expect(rules.isAllowed(`/x${long}b`)).toBe(false);
+    const links = Array.from({ length: 12_000 }, (_, i) => `<a href="/${'/'.repeat(i < 200 ? 1900 : 0)}p${i}">x</a>`).join('');
+    const versions = Array.from({ length: 5000 }, (_, i) => `<link rel="alternate" hreflang="fr" href="/v${i}/">`).join('');
+    const page = cleanHtml(`${versions}<p>hi</p><a href="/${'a'.repeat(2000)}">x</a>${links}`, 'https://a.example/');
+    expect([page.links.length, page.versions.length]).toEqual([5000, 200]);
+    expect(page.links.every((l) => l.length <= 2000)).toBe(true);
+    const addresses = new SiteAddresses(new URL('https://a.example/'), page.versions);
+    page.links.forEach((l) => addresses.add(l));
+    for (let i = 0; i < 60; i++) addresses.next('page');
+    // however an address reached us
+    const endless = 'a'.repeat(1_900_000);
+    const before = addresses.waiting('page');
+    addresses.add(`https://a.example/${endless}`);
+    addresses.add(`https://a.example/${'é'.repeat(1900)}`);
+    addresses.add(`https://a.example/${'a/'.repeat(30)}`);
+    expect(addresses.waiting('page')).toBe(before);
+    expect(rules.isAllowed(`/${endless}`)).toBe(false);
+    const listed = ['a'.repeat(255), 'a'.repeat(256), endless].map((handle) => ({ title: 'Loaf', handle }));
+    expect(productPages(JSON.stringify({ products: listed })).size).toBe(1);
+    const many = parseRobots(`User-agent: *\n${Array.from({ length: 40_000 }, (_, i) => `allow:*a${i}`).join('\n')}`, 'KanosenaBot');
+    for (let i = 0; i < 10; i++) many.isAllowed(`/${long}`);
+    expect(Date.now() - from).toBeLessThan(5000);
+    // an address nobody would type isn't followed
+    await expect(start({ '/': to(`/${long}${long}`) })).rejects.toThrow(/could not open/);
   });
 
   it("doesn't count a site without words as read", async () => {
