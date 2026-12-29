@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useSWRConfig } from 'swr';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useToaster } from '@gitroom/react/toaster/toaster';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { isBusinessSwitchedRefusal, useCaptionChannels } from '@gitroom/frontend/ours/captions/captions.hooks';
 import {
@@ -241,10 +242,11 @@ const MonthPosts: FC<{
   const videos = kept.filter((idea) => idea.format === 'video').length;
   const platforms = Array.from(new Set(posts.map((p) => p.platform)));
   // An idea that needed a yes stays where it was until the page is next
-  // opened, so nothing moves away while the owner reads or types.
+  // opened, so nothing moves away while the owner reads or types. One that
+  // needs a yes since, because of their news, waits where it is meanwhile.
   const [asked, setAsked] = useState<string[]>([]);
   const newlyAsked = unsure.filter((idea) => !asked.includes(idea.id));
-  if (newlyAsked.length) setAsked([...asked, ...newlyAsked.map((idea) => idea.id)]);
+  if (newlyAsked.length && !review.typed) setAsked([...asked, ...newlyAsked.map((idea) => idea.id)]);
   const askedAbout = kept.filter((idea) => asked.includes(idea.id));
   const weeks = [0, 1, 2, 3]
     .map((w) => {
@@ -470,6 +472,8 @@ const StartMonth: FC<{ start: string; usesTemplates: boolean }> = ({ start, uses
   </div>
 );
 
+const UNSAVED = 'You’ve changed a post and not saved it yet. Save or cancel that first.';
+
 export const MonthPage: FC = () => {
   const profile = useBusinessProfile();
   const profileSwitched = profile.error instanceof BusinessSwitchedError;
@@ -481,7 +485,7 @@ export const MonthPage: FC = () => {
   // written while they look at this one. A read that fails leaves the page as
   // it is, with whatever they are typing.
   const writingNext = !!data?.others.some((other) => other.writing);
-  const readAgain = month?.status === 'READY' && (writingNext || month.news[0]?.status === 'WRITING');
+  const readAgain = month?.status === 'READY' && (writingNext || month.news[0]?.status === 'WRITING' || !!data?.others.some((other) => other.checking));
   const availability = useCaptionChannels(!profileSwitched && !error && month?.status === 'READY');
   const channelSwitched = availability.error instanceof BusinessSwitchedError;
   const switched = profileSwitched || error instanceof BusinessSwitchedError || channelSwitched;
@@ -496,6 +500,12 @@ export const MonthPage: FC = () => {
   // As on the weekly posts: after "Approve the month" the posts reload, and
   // words the owner typed stay on screen even if that fails.
   const typedOpen = useRef(0);
+  const toaster = useToaster();
+  // another month takes this one's place on the screen
+  const openMonth = (monthId: string) => {
+    if (typedOpen.current > 0) return toaster.show(UNSAVED, 'warning');
+    setOpened(monthId);
+  };
   const reload = useCallback(() => {
     void mutateAll(BRAND_KIT_KEY);
     return typedOpen.current > 0 ? loadLatest() : mutate();
@@ -531,7 +541,7 @@ export const MonthPage: FC = () => {
   const write = async () => {
     if (writing.current || !org) return;
     // the new month takes this one's place on the screen
-    if (typedOpen.current > 0) return setStartError({ org, text: 'You’ve changed a post and not saved it yet. Save or cancel that first.' });
+    if (typedOpen.current > 0) return setStartError({ org, text: UNSAVED });
     writing.current = true;
     setStarting(true);
     setStartError(null);
@@ -668,7 +678,7 @@ export const MonthPage: FC = () => {
           {month && other.monthStart < month.monthStart
             ? `Posts from ${shortDay(other.monthStart)} to ${shortDay(other.lastDay)} are still going out.`
             : `Your next month, from ${shortDay(other.monthStart)}, is ${other.writing ? 'being written' : 'here too'}.`}{' '}
-          <button type="button" className="underline" disabled={batch.busy} onClick={() => setOpened(other.id)}>Open that month</button>
+          <button type="button" className="underline" disabled={batch.busy} onClick={() => openMonth(other.id)}>Open that month</button>
         </p>
       ))}
       {month?.status === 'WRITING' && (
@@ -725,7 +735,7 @@ export const MonthPage: FC = () => {
             org={data.organizationId}
             now={data.others.find((other) => other.monthStart < month.monthStart)}
             writingNext={writingNext}
-            onShowMonth={setOpened}
+            onShowMonth={openMonth}
             availability={availability}
             batch={batch}
             onChanged={reloadForCard}

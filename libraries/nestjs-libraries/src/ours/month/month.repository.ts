@@ -256,9 +256,11 @@ export class MonthRepository {
   }
 
   // As finishMonth: only the news that is still being worked on may finish.
-  async finishNews(orgId: string, monthId: string, startedAt: Date, news: Prisma.InputJsonValue) {
+  // read: what a caller that isn't the one working on it saw, so it never
+  // writes over what has been saved since.
+  async finishNews(orgId: string, monthId: string, startedAt: Date, news: Prisma.InputJsonValue, read?: Prisma.InputJsonValue) {
     const { count } = await this._month.model.oursMonth.updateMany({
-      where: { organizationId: orgId, id: monthId, newsStartedAt: startedAt },
+      where: { organizationId: orgId, id: monthId, newsStartedAt: startedAt, ...(read && { news: { equals: read } }) },
       data: { news, newsStartedAt: null },
     });
     return count === 1;

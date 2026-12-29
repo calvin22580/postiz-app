@@ -359,11 +359,13 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       // the other month, while two overlap
       others: months
         .filter((m) => m !== shown && (going.includes(m) || m.status === OursMonthStatus.WRITING))
-        .map(({ id, monthStart, status }) => ({
+        .map(({ id, monthStart, status, newsStartedAt }) => ({
           id,
           monthStart,
           lastDay: dateOfDay(monthStart, MONTH_DAYS - 1),
           writing: status === OursMonthStatus.WRITING,
+          // what they told us there may make one of this month's posts wrong
+          checking: !!newsStartedAt,
         })),
       next: {
         start,
@@ -775,7 +777,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   // An approved post the news makes wrong comes off the calendar until the
   // owner has looked at it: they may not open this page before it is due. That
   // goes for one approved while we were working it out too, but not for one
-  // they have moved since. Each is noted as it comes off (newsWith): cut off
+  // they have moved or reworded since. Each is noted as it comes off (newsWith): cut off
   // here, we never take off again what they have put back.
   private async takeOff(orgId: string, months: StoredMonth[], clashes: MonthClash[], startedAt: Date, newsWith: (clashes: MonthClash[]) => Prisma.InputJsonValue) {
     if (!clashes.length) return clashes;
@@ -785,7 +787,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       for (const [n, clash] of clashes.entries()) {
         const post = now.find((p) => isAbout(clash, months[0], p.month, p.post))?.post;
         if (clash.gone || clash.kept || clash.off || post?.status !== 'APPROVED' || !stillToCome(post)) continue;
-        if (clash.goesOut && clash.goesOut !== goesOutAt(post).toISOString()) {
+        if (clash.goesOut && (clash.goesOut !== goesOutAt(post).toISOString() || wordsOf(post) !== (clash.words ?? post.text))) {
           looked[n] = { ...clash, kept: true };
           continue;
         }
@@ -830,16 +832,18 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     if (waiting) {
       const news = newsOf(waiting).map((n) => (n.status === 'WRITING' ? { ...n, status: 'FAILED' as const, errorMessage: NEWS_ERROR } : n));
+      let read: Prisma.InputJsonValue | undefined = waiting.news as Prisma.InputJsonValue;
       // saved, but cut off before every post it makes wrong was off the calendar
       const last = news[news.length - 1];
       if (last?.clashes.some((c) => c.off === false)) {
+        read = undefined;
         const later = months.filter((m) => m.status === OursMonthStatus.READY && m.monthStart > waiting.monthStart);
         last.clashes = await this.takeOff(
           orgId, [waiting, ...later], last.clashes, waiting.newsStartedAt!,
           (clashes) => [...news.slice(0, -1), { ...last, clashes }] as unknown as Prisma.InputJsonValue
         );
       }
-      await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue);
+      await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue, read);
     }
     const now = await this._monthRepository.getMonths(orgId, MONTHS_SHOWN);
     void this.checkClosures(orgId, now);
