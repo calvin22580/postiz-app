@@ -611,6 +611,23 @@ final class Walk: XCTestCase {
         picture("abroad-move", "light")
     }
 
+    /// The time of a new post is the business's too, wherever the phone is.
+    func testWriteAbroad() throws {
+        zone = "America/New_York"
+        open(["-appearance", "light"])
+        write("The kettle is on.", to: [])
+        let pick = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pick a time'")).firstMatch
+        XCTAssert(find(pick))
+        pick.tap()
+        XCTAssert(find(app.staticTexts["Times are UK time"].firstMatch))
+        picture("abroad-write", "light")
+        // nothing of this stays behind
+        app.buttons["More"].tap()
+        app.buttons["Throw away"].tap()
+        app.buttons["Throw away"].firstMatch.tap()
+        XCTAssert(app.tabBars.firstMatch.waitForExistence(timeout: 5))
+    }
+
     /// A long queue, down to its last post.
     func testLongQueue() throws {
         open(["-appearance", "light"])
