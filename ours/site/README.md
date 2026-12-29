@@ -359,8 +359,8 @@ be counted without a script or a cookie. Give another advert's page the same lin
 there and its buttons use it.
 
 The ChatGPT page opens on a box for one of the visitor's own posts
-(`public/start.js`). It takes one post at a time, as the app does: change that,
-its question and its test when the app takes a pasted week. Their words are never
+(`public/start.js`). It takes one post, and says that the app takes a whole list
+(`OURS_MANY_POSTS`, so release this page only once that is switched on). Their words are never
 stored or sent. With scripts off the page is whole and only the box is left
 out. The box must not look like a ChatGPT chat (OpenAI's advert rules).
 The pictures in `public/app-screens/` are phone screens cut from the café advert's
