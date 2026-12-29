@@ -18,13 +18,27 @@ const BODY_LENGTH = 180;
 const PLAN_PAGE = /(^|[.!?]\s+)[^.!?]*\bPlan and usage\b[^.!?]*[.:!?]?/g;
 
 // Notices are written for the bell and for emails: they can hold a little
-// HTML and a long web address, neither of which belongs on a lock screen.
+// HTML and a long web address, neither of which belongs on a lock screen. Nor
+// do the few words that only introduce the address.
+const ADDRESS = /https?:\/\/[^\s<"]+/.source;
+const ONLY_FOR_IT = new RegExp(`(^|[.!?]\\s+)(?:See them|[^.!?:]*\\bhere):\\s*${ADDRESS}`, 'g');
+
+// The page of our own app that a notice leads to, so a tap can open the same
+// thing there.
+const pageIn = (message: string) => {
+  const site = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+  const address = new RegExp(ADDRESS, 'g');
+  const own = site && (message.match(address) || []).find((x) => x.startsWith(`${site}/`));
+  return own ? own.slice(site.length).replace(/[.,;:!?)]+$/, '') : '';
+};
+
 export const phoneNotice = (orgId: string, subject: string, message: string, type: PhoneNoticeType): PhoneNotice => {
   const plain = (text: string) => text
-    .replace(/<[^>]*>/g, ' ').replace(/\s*(?:\bat\s+)?https?:\/\/\S+/g, '')
+    .replace(/<[^>]*>/g, ' ').replace(ONLY_FOR_IT, '$1').replace(/:\s*https?:\/\/\S+/g, '.').replace(/\s*(?:\bat\s+)?https?:\/\/\S+/g, '')
     .replace(/&nbsp;/g, ' ').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
     .replace(/\s+/g, ' ').trim();
   const title = plain(subject);
+  const page = pageIn(message);
   const body = plain(plain(message).replace(PLAN_PAGE, '$1')) || title;
   // whole characters: half an emoji isn't text
   const letters = [...body];
@@ -33,7 +47,7 @@ export const phoneNotice = (orgId: string, subject: string, message: string, typ
     title,
     // a published post's notice says the same thing twice
     body: body === title ? 'Tap to see it.' : letters.length > BODY_LENGTH ? letters.slice(0, BODY_LENGTH).join('').trimEnd() + '…' : body,
-    data: { type, organizationId: orgId },
+    data: { type, organizationId: orgId, ...(page ? { page } : {}) },
   };
 };
 

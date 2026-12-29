@@ -501,7 +501,8 @@ export class IntegrationService {
     await this._notificationService.inAppNotification(
       orgId,
       subject, // OURS (2026-12-27): as above
-      message // OURS (2026-12-27): as above; the email goes on its own below, with a link
+      message, // OURS (2026-12-27): as above; the email goes on its own below, with a link
+      false, false, 'info' // OURS (2026-12-29): the kind of news it is on a phone, not a post that went out
     );
     await this._notificationService.sendEmailsToOrg(orgId, subject, email, 'info'); // OURS (2026-12-27)
   }

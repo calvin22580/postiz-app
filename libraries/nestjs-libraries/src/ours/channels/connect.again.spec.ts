@@ -55,6 +55,6 @@ it('is what the app sends, as a notice and an email', async () => {
   const sendEmailsToOrg = vi.fn();
   const service = Object.assign(Object.create(IntegrationService.prototype), { _notificationService: { inAppNotification, sendEmailsToOrg } });
   await service.informAboutRefreshError('org', channel, 'Please re-authenticate your Facebook account');
-  expect(inAppNotification).toHaveBeenCalledWith('org', 'Connect Facebook again (Ferry Lane Bakery)', plain);
+  expect(inAppNotification).toHaveBeenCalledWith('org', 'Connect Facebook again (Ferry Lane Bakery)', plain, false, false, 'info');
   expect(sendEmailsToOrg).toHaveBeenCalledWith('org', 'Connect Facebook again (Ferry Lane Bakery)', connectAgain(channel).email, 'info');
 });

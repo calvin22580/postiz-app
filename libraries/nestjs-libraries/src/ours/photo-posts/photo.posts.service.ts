@@ -1286,7 +1286,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
 
   private async notify(orgId: string, subject: string, message: string) {
     if (!message) return;
-    await this._notificationService.inAppNotification(orgId, subject, message).catch((e) => {
+    // 'info': on a phone this isn't the news of a post that went out
+    await this._notificationService.inAppNotification(orgId, subject, message, false, false, 'info').catch((e) => {
       this._logger.error(`Could not tell org=${orgId} about their photo posts: ${(e as Error)?.message}`);
     });
   }
