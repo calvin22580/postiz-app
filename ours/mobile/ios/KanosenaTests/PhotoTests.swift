@@ -765,6 +765,25 @@ struct PhotoTests {
         #expect(desk[id]?.photos.count == 1 && desk.slow.isEmpty && desk[id].flatMap(desk.missing) == nil)
     }
 
+    @Test func moreCanBeAddedUntilTheButtonIsPressed() async throws {
+        let desk = await desk(), photos = try (0..<14).map { _ in try MediaTests.photo() }
+        let begun = desk.begin([{ photos[0] }])
+        let id = try #require(begun)
+        try await until { desk[id]?.sent == 1 }
+        desk.add([{ photos[1] }, { photos[2] }], to: id)
+        try await until { desk[id]?.sent == 3 }
+        #expect(desk[id].map(desk.room) == 7 && store.kept(id)?.photos.count == 3)
+        // no more than the server takes
+        desk.add(photos[3...].map { photo in { photo } }, to: id)
+        try await until { desk[id]?.sent == 10 }
+        #expect(desk[id]?.photos.count == 10 && desk[id].map(desk.room) == 0)
+        desk.remove(try #require(desk[id]?.photos.first?.id), from: id)
+        desk.press(id)
+        #expect(desk[id].map(desk.room) == 0)
+        desk.add([{ photos[13] }], to: id)
+        #expect(desk[id]?.photos.count == 9)
+    }
+
     // MARK: What the reviewers found
 
     @Test func anAnswerForOneBusinessIsNeverKeptUnderAnother() async throws {

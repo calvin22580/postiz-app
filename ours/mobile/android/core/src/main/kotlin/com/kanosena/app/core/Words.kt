@@ -363,6 +363,7 @@ object Words {
     const val PHOTOS_TEXT = "We write them and schedule them for you."
     const val PHOTOS_TEXT_ASK = "We write them, and you say yes to each."
     const val CHOOSE_PHOTOS = "Choose photos"
+    const val MORE_PHOTOS = "Add more photos"
     const val LAST_PHOTOS = "Your last photos"
     fun lastPhotos(waiting: Int) = if (waiting == 0) LAST_PHOTOS else "$LAST_PHOTOS: ${needYou(waiting)}"
     fun photos(count: Int) = if (count == 1) "1 photo" else "$count photos"

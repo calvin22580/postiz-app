@@ -1,6 +1,9 @@
 package com.kanosena.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -103,6 +106,10 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
                 batch.question?.let { Card(colour = colours.violetSoft) { Text(it, style = MaterialTheme.typography.titleSmall) } }
                 state.owner?.takeIf { it.several }?.let { Text(Words.forBusiness(it.business.name), style = MaterialTheme.typography.titleSmall) }
                 Tiles(model, batch, isWaiting = trouble !is Problem.Full) { photo -> without { desk.remove(photo, batch.id) } }
+                val room = state.room(batch)
+                // one alone has another picker
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(room.coerceIn(2, 100))) { model.addPhotos(it, batch.id) }
+                if (room > 0) TextButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly, isOrderedSelection = true)) }, Modifier.heightIn(min = 48.dp)) { Text(Words.MORE_PHOTOS) }
                 remark?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colours.muted) }
                 state.leftOut[batch.id]?.let { Text(Words.leftOut(it), style = MaterialTheme.typography.bodySmall, color = colours.problem) }
                 if (batch.id in state.slow) Card {

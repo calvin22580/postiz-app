@@ -1,3 +1,4 @@
+import PhotosUI
 import SwiftUI
 
 /// The photos, a word from the owner if they like, and one button. The app
@@ -9,7 +10,11 @@ struct PhotoSheet: View {
     var remark: String?
     /// Said where it isn't on the screen already.
     var business: String?
+    /// The share sheet has the photos that were shared, and no others.
+    var canAdd = false
     let close: () -> Void
+    @State private var adding = false
+    @State private var picks: [PhotosPickerItem] = []
     @State private var changing = false
     @State private var leaving = false
     @FocusState private var writing: Part?
@@ -119,6 +124,15 @@ struct PhotoSheet: View {
             }
             .scrollIndicators(.hidden)
             .padding(.horizontal, -Look.edge)
+            if canAdd, desk.room(in: batch) > 0 {
+                Button("Add more photos") { adding = true }.buttonStyle(.words)
+                    .photosPicker(isPresented: $adding, selection: $picks, maxSelectionCount: desk.room(in: batch), selectionBehavior: .ordered, matching: .images, preferredItemEncoding: .current)
+                    .onChange(of: picks) { _, items in
+                        guard !items.isEmpty else { return }
+                        picks = []
+                        desk.add(items.map { item in { try await item.loadTransferable(type: PickedFile.self)?.url } }, to: id)
+                    }
+            }
             if let remark { Text(remark).font(.ui(.footnote)).foregroundStyle(.muted) }
             if let count = desk.leftOut[id] { Text(PhotoWords.leftOut(count)).font(.ui(.footnote)).foregroundStyle(.problem) }
         }

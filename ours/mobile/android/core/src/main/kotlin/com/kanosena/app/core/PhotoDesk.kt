@@ -278,6 +278,20 @@ class PhotoDesk(
         }
     }
 
+    /** More for the same pile, after the ones it has. */
+    fun add(photos: List<suspend (File) -> Unit>, id: String) {
+        val batch = here.batch(id) ?: return
+        val new = photos.take(here.room(batch)).associateBy { PhotoBatch.Photo() }
+        if (new.isEmpty()) return
+        new.forEach { (photo, load) -> loads[photo.id] = load }
+        try {
+            write(id) { it.copy(photos = it.photos + new.keys, refusal = null) }
+        } catch (_: Problem.Full) {
+            return new.keys.forEach { loads.remove(it.id) }
+        }
+        start(id)
+    }
+
     fun remove(photo: String, id: String) {
         val gone = here.batch(id)?.takeIf { it.press == null }?.photos?.firstOrNull { it.id == photo } ?: return
         try {

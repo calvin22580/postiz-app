@@ -454,6 +454,26 @@ class PhotoTest {
         assertNull(desk.now.missing(desk.now.batch(id)!!))
     }
 
+    @Test fun `more can be added until the button is pressed`() = trying {
+        server.setup = server.setup.replace("\"most\":20", "\"most\":4")
+        val desk = desk()
+        val id = desk.begin(listOf(photo))!!
+        until { desk.now.batch(id)?.sent == 1 && desk.now.setup != null }
+        desk.add(listOf(photo, photo), id)
+        until { desk.now.batch(id)?.sent == 3 }
+        assertEquals(1, desk.now.room(desk.now.batch(id)!!))
+        assertEquals(3, store.all("me").single().photos.size)
+        // no more than the server takes
+        desk.add(listOf(photo, photo), id)
+        until { desk.now.batch(id)?.sent == 4 }
+        assertEquals(0, desk.now.room(desk.now.batch(id)!!))
+        desk.remove(desk.now.batch(id)!!.photos.first().id, id)
+        desk.press(id)
+        desk.add(listOf(photo), id)
+        until { server.sent.isNotEmpty() }
+        assertEquals(3, Regex("example.test/").findAll(server.sent.single().body).count())
+    }
+
     @Test fun `what the business does is asked when it isn't known`() = trying {
         server.setup = server.setup.replace(""""about":null""", """"about":{"question":"What does your business do?","max":300}""")
         val desk = desk()

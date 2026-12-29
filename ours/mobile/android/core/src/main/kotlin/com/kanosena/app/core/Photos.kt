@@ -439,6 +439,10 @@ data class PhotoState(
     val notice: String? = null,
 ) {
     fun batch(id: String) = batches.firstOrNull { it.id == id }
+
+    /** How many more fit. None in an answer: that is about the photos it asks about. */
+    fun room(batch: PhotoBatch) = if (batch.press == null && batch.question == null && batch.replaces == null) ((setup?.most ?: 0) - batch.photos.size).coerceAtLeast(0) else 0
+
     fun batchOf(answer: String) = batches.firstOrNull { it.landed && it.press?.id == answer }
 
     /** On the phone and not with the server yet, for the business that is open. */

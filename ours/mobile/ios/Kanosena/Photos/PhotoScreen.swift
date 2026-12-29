@@ -40,7 +40,7 @@ struct PhotoScreen: View {
                 case .some: if let result = desk.result(shown) { PhotoOutcome(result: result) { model.photoPage = $0 } }
                 }
             } else if case .phone(let id) = page, let batch = desk[id] {
-                if batch.press == nil { PhotoSheet(desk: desk, id: id) { dismiss() } } else { wait(batch) }
+                if batch.press == nil { PhotoSheet(desk: desk, id: id, canAdd: true) { dismiss() } } else { wait(batch) }
             }
         }
         .toolbar { if !isPushed, page == .past || sent != nil || isPressed { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }

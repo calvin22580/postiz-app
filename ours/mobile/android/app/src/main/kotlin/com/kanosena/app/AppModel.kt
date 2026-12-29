@@ -486,9 +486,13 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** Copied to this phone at once: another app may take them back. */
     fun choosePhotos(from: List<Uri>) {
         val most = photos.state.value.setup?.most ?: PhotoSetup().most
-        val id = photos.begin(from.take(most).map { photo -> { to: File -> app.uploads.fetch(photo, to) } }) ?: return
+        val id = photos.begin(from.take(most).map(::copying)) ?: return
         go(Page.Batch(id, Words.onlyFirst(most).takeIf { from.size > most }))
     }
+
+    fun addPhotos(from: List<Uri>, to: String) = photos.add(from.map(::copying), to)
+
+    private fun copying(photo: Uri): suspend (File) -> Unit = { to -> app.uploads.fetch(photo, to) }
 
     /** The server has them: from now on it is about what it made of them. */
     fun lead(from: Page.Batch, result: String) {

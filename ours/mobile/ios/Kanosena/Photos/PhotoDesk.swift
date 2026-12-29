@@ -335,6 +335,26 @@ final class PhotoDesk {
         try? write(id) { edit(&$0); $0.refusal = nil }
     }
 
+    /// How many more fit. None in an answer: that is about the photos it asks about.
+    func room(in batch: PhotoBatch) -> Int {
+        batch.press == nil && batch.question == nil && batch.replaces == nil ? max((setup?.most ?? 0) - batch.photos.count, 0) : 0
+    }
+
+    /// More for the same pile, after the ones it has.
+    func add(_ photos: [Load], to id: UUID) {
+        catchUp(id)
+        guard let batch = self[id] else { return }
+        let new = photos.prefix(room(in: batch)).map { (photo: PhotoBatch.Photo(), load: $0) }
+        guard let last = new.last?.photo else { return }
+        for one in new { loads[one.photo.id] = one.load }
+        change(id) { $0.photos += new.map(\.photo) }
+        guard self[id]?.photos.contains(where: { $0.id == last.id }) == true else {
+            for one in new { loads[one.photo.id] = nil }
+            return
+        }
+        start(id)
+    }
+
     func remove(_ photo: UUID, from id: UUID) {
         guard let batch = self[id], batch.press == nil, let gone = batch.photos.first(where: { $0.id == photo }) else { return }
         loads[photo] = nil
