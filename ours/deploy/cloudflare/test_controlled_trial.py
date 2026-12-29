@@ -20,7 +20,7 @@ COMMITTED = json.loads(re.sub(r"(?m)^[ \t]*//.*$", "", COMMITTED_SOURCE))
 # is in today. test_committed_config checks the file itself.
 CONFIG = {**COMMITTED, "vars": {**{k: v for k, v in COMMITTED["vars"].items() if k not in {
     "OURS_SCHEDULER_STANDARD_MODE", "OURS_STANDARD_TEST_SALES", "OURS_STANDARD_LIVE_SALES", "OURS_STRIPE_ALLOW_LIVE",
-    "OURS_TRIAL_CODE_CAP", "OURS_AUTUMN_ALLOW_LIVE"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0",
+    "OURS_TRIAL_CODE_CAP", "OURS_AUTUMN_ALLOW_LIVE", "OURS_PHOTO_POSTS"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0",
     "OURS_TRIAL_ONLY": "true", "OURS_BILLING_MODE": "stripe"}}
 SOURCE = json.dumps(CONFIG, indent=2)
 INVENTORY = [{"name": k, "type": "secret_text"} for k in CONFIG["secrets"]["required"]]
@@ -137,6 +137,16 @@ def autumn_stored(side):
 # free trial starts with a card (2026-12-22).
 AUTUMN_FIRST_FIVE = [("first-five+" + name, first_five(cfg), {**env, "FIRST_FIVE_CONFIRMED": "true"}, side)
                      for name, cfg, env, side in AUTUMN_STAGES if name == "autumn-live-sales"]
+
+
+# OURS (2026-12-27): photo posts beside any stage.
+PHOTO_POSTS_OK = {"PHOTO_POSTS_CONFIRMED": "true"}
+PHOTO_POSTS_KEY = [{"name": "ANTHROPIC_API_KEY"}]
+PHOTO_POSTS_UNCONFIRMED = re.compile(r"\ADeployment blocked\. PHOTO_POSTS_CONFIRMED=true is needed exactly when ")
+
+
+def photo_posts(cfg, **settings):
+    return {**cfg, "vars": {**cfg["vars"], "OURS_PHOTO_POSTS": "true", **settings}}
 
 
 class ReleaseTest(unittest.TestCase):
@@ -402,6 +412,39 @@ class ReleaseTest(unittest.TestCase):
                 self.check(config(), {**PUBLIC, **empty}, INVENTORY + [{"name": name}])
         self.check(SOURCE, {**CLOSED, **incoming}, "", "closed")
 
+    # OURS (2026-12-27): photo posts go on confirmed, with their key stored.
+    def test_photo_posts(self):
+        for name, cfg, env, side in [("autumn-live-sales", AUTUMN_LIVE_SALES, AUTUMN_LIVE_OK, "live"), *AUTUMN_FIRST_FIVE]:
+            on, sure, names = photo_posts(cfg), {**env, **PHOTO_POSTS_OK}, autumn_stored(side)
+            with self.subTest(stage=name):
+                self.check(on, sure, names + PHOTO_POSTS_KEY, name)
+                self.locks(on, sure, names + PHOTO_POSTS_KEY)
+                self.locks(on, sure, names, "Photo posts need ANTHROPIC_API_KEY stored")
+                self.check(on, {**sure, "OURS_DEPLOY_STAGE": name}, "", name, "--build")
+                # exactly as written, and confirmed exactly when it is on
+                for value in ["false", "TRUE", "1", ""]:
+                    self.check(photo_posts(cfg, OURS_PHOTO_POSTS=value), sure, names + PHOTO_POSTS_KEY)
+                self.check(on, env, names + PHOTO_POSTS_KEY, refused=PHOTO_POSTS_UNCONFIRMED)
+                self.check(cfg, sure, names, refused=PHOTO_POSTS_UNCONFIRMED)
+                self.check(on, {**env, "PHOTO_POSTS_CONFIRMED": "yes"}, names + PHOTO_POSTS_KEY, refused=PHOTO_POSTS_UNCONFIRMED)
+                # its settings are vars, never a stored secret or a workflow input
+                limits = {"OURS_PHOTO_POSTS_CUSTOMER_MAX_USD": "4", "OURS_PHOTO_POSTS_MODEL": "claude-opus-5-6",
+                          "OURS_PHOTO_POSTS_CHECK_MODEL": "claude-sonnet-5-6"}
+                self.check(photo_posts(cfg, **limits), sure, names + PHOTO_POSTS_KEY, name)
+                self.locks(photo_posts(cfg, **limits), sure, names + PHOTO_POSTS_KEY)
+                for setting in ["OURS_PHOTO_POSTS", *limits]:
+                    self.locks(cfg, env, names + [{"name": setting}], "Controlled trial configuration refused")
+                    self.locks(on, sure, names + PHOTO_POSTS_KEY + [{"name": setting}], "Controlled trial configuration refused")
+                    self.locks(cfg, {**env, "WORKER_" + setting: "true"}, names, "Controlled trial configuration refused")
+                self.check(on, {**sure, "WORKER_OURS_PHOTO_POSTS": "true"}, names + PHOTO_POSTS_KEY)
+        on, env = photo_posts(first_five(AUTUMN_LIVE_SALES)), {**AUTUMN_FIRST_FIVE[0][2], **PHOTO_POSTS_OK}
+        names = autumn_stored("live") + PHOTO_POSTS_KEY
+        self.check(photo_posts(on, ANTHROPIC_API_KEY="1"), env, names)
+        # only this key: every other paid one stays out while sign-up is open
+        for other in ["OPENAI_API_KEY", "FAL_KEY", "OURS_GEMINI_API_KEY"]:
+            self.check(on, env, names + [{"name": other}])
+        self.check(first_five(AUTUMN_LIVE_SALES), AUTUMN_FIRST_FIVE[0][2], names)
+
     def test_target_and_inventory(self):
         for change in [
             {"name": "other"}, {"keep_vars": True}, {"workers_dev": True}, {"env": {}},
@@ -597,12 +640,17 @@ esac
                 env, name = {**env, "FIRST_FIVE_CONFIRMED": "true"}, "first-five+" + name
                 if cap != "6":
                     env["TRIAL_PLACES_CONFIRMED"] = cap
+            names = autumn_stored("live")
+            # OURS (2026-12-27): with photo posts, once they are switched on
+            if "OURS_PHOTO_POSTS" in committed:
+                limits = {k: v for k, v in committed.items() if k.startswith("OURS_PHOTO_POSTS_")}
+                env, expected, names = {**env, **PHOTO_POSTS_OK}, photo_posts(expected, **limits), names + PHOTO_POSTS_KEY
             self.assertEqual(committed, expected["vars"])
-            self.check(COMMITTED_SOURCE, env, autumn_stored("live"), name)
-            self.locks(COMMITTED_SOURCE, env, autumn_stored("live"))
+            self.check(COMMITTED_SOURCE, env, names, name)
+            self.locks(COMMITTED_SOURCE, env, names)
             # the locks and keys of the test side, or of the old path
-            self.locks(COMMITTED_SOURCE, env, autumn_stored("test"), "does not match the lock")
-            self.locks(COMMITTED_SOURCE, env, stored("live"), "does not match the lock")
+            self.locks(COMMITTED_SOURCE, env, autumn_stored("test") + PHOTO_POSTS_KEY, "does not match the lock")
+            self.locks(COMMITTED_SOURCE, env, stored("live") + PHOTO_POSTS_KEY, "does not match the lock")
             return
         # OURS (2026-12-19): the rehearsal's first step commits admission
         # beside test recognition (stripe-rollout.md); otherwise it is closed.
@@ -1023,7 +1071,11 @@ esac
                                           # OURS (2026-12-21): more places, named on the command line
                                           ("first-five+autumn-live-sales", first_five(AUTUMN_LIVE_SALES, OURS_PUBLIC_TRIAL_CAP="50"),
                                            {"FIRST_FIVE_CONFIRMED": "true", "AUTUMN_LIVE_SALES_CONFIRMED": "true",
-                                            "TRIAL_PLACES_CONFIRMED": "50"}, autumn_stored("live"))]:
+                                            "TRIAL_PLACES_CONFIRMED": "50"}, autumn_stored("live")),
+                                          # OURS (2026-12-27): with photo posts
+                                          ("first-five+autumn-live-sales", photo_posts(first_five(AUTUMN_LIVE_SALES)),
+                                           {"FIRST_FIVE_CONFIRMED": "true", "AUTUMN_LIVE_SALES_CONFIRMED": "true", **PHOTO_POSTS_OK},
+                                           autumn_stored("live") + PHOTO_POSTS_KEY)]:
             with self.subTest(stage=name):
                 result = deploy(cfg, env, inventory)
                 self.assertEqual(result.returncode, 0, result.stderr)
@@ -1047,6 +1099,7 @@ esac
             (config("50", OURS_TRIAL_CODE_CAP="100"), PUBLIC, {}),
             (config("50", OURS_TRIAL_CODE_CAP="100"), PUBLIC, {"TRIAL_PLACES_CONFIRMED": "51"}),
             (SOURCE, CLOSED, {"TRIAL_PLACES_CONFIRMED": "50"}),
+            (photo_posts(CONFIG), CLOSED, {}), (SOURCE, CLOSED, PHOTO_POSTS_OK),
         ]):
             with self.subTest(refused=index):
                 result = deploy(cfg, env, stored("test"), **extra)

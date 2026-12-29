@@ -5,7 +5,8 @@
   const all = JSON.parse(get('trade-posts').content.textContent);
   const chips = Array.from(get('pick').children);
   const opened = document.querySelector('.opened article');
-  const desk = opened.closest('.desk');
+  // The part of the page that changes with the business.
+  const area = get('word').closest('.hero, section');
   const mocks = Array.from(document.querySelectorAll('.mock'));
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const key = new URLSearchParams(location.search).get('example');
@@ -98,7 +99,8 @@
     clearInterval(timer);
     left = turns;
     timer = setInterval(() => {
-      if (document.hidden || desk.getBoundingClientRect().bottom < 0) return;
+      const { top, bottom } = area.getBoundingClientRect();
+      if (document.hidden || bottom < 0 || top > innerHeight) return;
       left -= 1;
       if (left) load(all[(at + 2) % all.length]);
       show((at + 1) % all.length, false);
@@ -127,9 +129,8 @@
   get('pause').onclick = () => (timer ? stop() : play(all.length));
   get('try').addEventListener('click', stop);
   // Nothing should move under a finger, a pointer or the keyboard.
-  const hero = document.querySelector('.hero');
   for (const type of ['pointerdown', 'focusin']) {
-    hero.addEventListener(type, ({ target }) => { if (target !== get('pause')) stop(); });
+    area.addEventListener(type, ({ target }) => { if (target !== get('pause')) stop(); });
   }
   for (const part of [get('pick'), get('try'), document.querySelector('.opened')]) part.addEventListener('pointerenter', stop);
   calm.addEventListener('change', () => { if (calm.matches) stop(); });
