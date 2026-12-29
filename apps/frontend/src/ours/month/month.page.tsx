@@ -598,7 +598,8 @@ export const MonthPage: FC = () => {
     );
   }
 
-  if (isLoading || profile.isLoading) {
+  // the profile is only needed to start a first month
+  if (isLoading || (profile.isLoading && !month)) {
     return (
       <Shell>
         <LoadingState />
@@ -606,7 +607,6 @@ export const MonthPage: FC = () => {
     );
   }
 
-  // the profile is only needed to start a first month
   if (error || (profile.error && !month) || !data) {
     return (
       <Shell>
