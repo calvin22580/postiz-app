@@ -220,6 +220,9 @@ class Names(private val kinds: Map<String, String>, private val all: List<Spot>)
     fun of(spot: Spot) = kinds[spot.identifier]?.takeUnless { hasTwin(spot) } ?: spot.name
     fun of(spots: List<Spot>) = spots.map(::of).distinct()
 
+    /** Its kind too where the name alone doesn't say which one it is. */
+    fun label(spot: Spot) = Words.channel(kinds, spot.identifier, spot.name)
+
     /** Too many to name are counted. */
     fun listed(spots: List<Spot>) = if (spots.filter(::hasTwin).distinctBy { it.id }.size > 3) Words.channels(spots.distinctBy { it.id }.size) else Words.listed(of(spots))
 

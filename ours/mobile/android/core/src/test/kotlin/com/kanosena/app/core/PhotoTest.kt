@@ -584,8 +584,8 @@ class PhotoTest {
         assertEquals(listOf("2 pm"), result(batch("1", "At St Johns", said), batch("2", "Until 3\nJANUARY")).unsaid)
         assertEquals(listOf("3 January", "2 pm", "St John's"), result(batch("1", "Hello", said)).unsaid)
         assertTrue(result(batch("1", "Hello")).unsaid.isEmpty())
-        assertEquals("""None of these posts mentions "a", "b" or "c", which was in your note. If one should, change it in your calendar.""", Words.unsaid(listOf("a", "b", "c"), true))
-        assertEquals("""None of these posts mentions "2~pm", which was in your note. If one should, you can change it in your calendar once it’s scheduled.""".replace('~', '\u00a0'), Words.unsaid(listOf("2 pm"), false))
+        assertEquals("""None of these posts mentions “a”, “b” or “c”, which was in your note. If one should, change it in your calendar.""", Words.unsaid(listOf("a", "b", "c"), true))
+        assertEquals("""None of these posts mentions “2~pm”, which was in your note. If one should, you can change it in your calendar once it’s scheduled.""".replace('~', '\u00a0'), Words.unsaid(listOf("2 pm"), false))
     }
 
     @Test fun `a chosen channel that stopped working stays chosen`() = trying {
@@ -596,6 +596,9 @@ class PhotoTest {
         assertEquals(listOf("a", "c"), desk.now.channels(batch()))
         assertNull(desk.now.missing(batch()))
         assertEquals(listOf("These posts won’t go to C. It was disconnected."), desk.now.places(batch()).mapNotNull { place -> place.why?.let { Words.wontGo(place.name, it) } })
+        val names = mapOf("facebook" to "Facebook")
+        assertEquals("These posts won’t go to Bloom Hove on Facebook. Needs connecting again.", Words.wontGo(Names(names, emptyList()).label(PhotoPlace("a", "Bloom Hove", "facebook")), "Needs connecting again"))
+        assertEquals("Facebook", Words.channel(names, "facebook", "Facebook"))
         // with nothing else they are asked, and none is picked for them
         desk.change(id) { it.copy(channels = listOf("c")) }
         assertEquals(PhotoState.Missing.CHANNELS, desk.now.missing(batch()))

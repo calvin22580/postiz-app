@@ -216,7 +216,7 @@ private fun Going(model: AppModel, state: PhotoState, batch: PhotoBatch, onChang
         val today = now.atZone(model.zone).toLocalDate()
         Text(Words.often(state.everyDays(batch), state.from(batch, today), state.askAll(batch) == true, today), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
         if (channels.any { model.isTest(it.identifier) }) TestLabel(Modifier.padding(top = 8.dp))
-        off.forEach { Note(Words.wontGo(model.label(it.id), it.why.orEmpty()), modifier = Modifier.padding(top = 10.dp)) }
+        off.forEach { Note(Words.wontGo(names.label(it), it.why.orEmpty()), modifier = Modifier.padding(top = 10.dp)) }
         SoftButton(Words.CHANGE, Modifier.padding(top = 10.dp).semantics { contentDescription = "${Words.CHANGE}. ${Words.CHANGE_WHY}" }, onClick = onChange)
     }
 }

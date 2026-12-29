@@ -454,6 +454,8 @@ struct PhotoTests {
         func batch() throws -> PhotoBatch { try #require(desk[id]) }
         #expect(try desk.channels(of: batch()) == ["a", "b"] && desk.missing(batch()) == nil)
         #expect(PhotoWords.wontGo("B", "It was disconnected") == "These posts won’t go to B. It was disconnected.")
+        let shop = try #require(desk.setup?.channels.first), names = Names(kinds: [shop.identifier: "Facebook"], all: [])
+        #expect(PhotoWords.wontGo(names.label(shop), "Needs connecting again") == "These posts won’t go to \(shop.name) on Facebook. Needs connecting again.")
         // with nothing else they are asked, and none is picked for them
         desk.change(id) { $0.channels = ["b"] }
         #expect(try desk.missing(batch()) == .channels)
