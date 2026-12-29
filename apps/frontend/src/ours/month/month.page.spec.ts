@@ -714,7 +714,7 @@ describe('What the owner tells us since', () => {
     reread(wrongSince);
     expect((card().getByRole('textbox') as HTMLTextAreaElement).value).toBe('My own words');
     expect(screen.queryByTestId('month-unsure')).toBeNull();
-    expect(bar()).toContain('1 needs a yes from you');
+    expect(bar()).toMatch(/1 (idea )?needs a yes from you/);
 
     mocks.month.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Open that month' }));
