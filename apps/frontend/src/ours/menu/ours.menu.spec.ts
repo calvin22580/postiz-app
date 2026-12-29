@@ -26,6 +26,10 @@ vi.mock('@gitroom/frontend/ours/campaigns/campaigns.hooks', () => ({
   useCampaignsStatus: () => ({ data: { on: true } }),
 }));
 
+vi.mock('@gitroom/frontend/ours/brought/brought.hooks', () => ({
+  useBroughtStatus: () => ({ data: { on: true } }),
+}));
+
 const features = vi.hoisted(() => ({ value: undefined as { weeklyPosts: boolean } | undefined, error: undefined as Error | undefined }));
 vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
   usePlanFeatures: () => ({ data: features.value, error: features.error }),
@@ -52,6 +56,7 @@ it('labels our menu entries short enough for the rail, once each', () => {
     ['/captions', 'Weekly posts', 'Weekly posts'],
     ['/promote', 'Promote', 'Promote'],
     ['/results', 'What worked', 'What worked'],
+    ['/what-this-brought-you', 'Results', 'Results'],
     ['/connect-claude', 'AI assistants', 'AI assistants'],
     ['/settings', 'Settings', 'Settings'],
   ]);
@@ -63,6 +68,7 @@ it.each([
   ['/captions', 'Weekly posts'],
   ['/promote', 'Promote something'],
   ['/results', 'What worked'],
+  ['/what-this-brought-you', 'What this brought you'],
   ['/connect-claude', 'AI assistants'],
 ])('keeps the full page name in the header on %s', (path, title) => {
   state.path = path;

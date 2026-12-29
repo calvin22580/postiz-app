@@ -77,6 +77,14 @@ export class PerformanceRepository {
     });
   }
 
+  // Which of these calendar posts began as a post the owner approved.
+  approvedAmong(orgId: string, postIds: string[]) {
+    return this._draft.model.oursCaptionDraft.findMany({
+      where: { organizationId: orgId, status: OursCaptionStatus.APPROVED, postId: { in: postIds } },
+      select: { id: true, postId: true },
+    });
+  }
+
   // Nothing reported (yet): remember when we asked, keep any earlier numbers.
   markChecked(orgId: string, draftId: string, postId: string) {
     return this.write(orgId, draftId, { postId, checkedAt: new Date() });
