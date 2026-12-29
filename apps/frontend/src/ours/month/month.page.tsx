@@ -260,6 +260,7 @@ const MonthPosts: FC<{
   const newlyAsked = unsure.filter((idea) => !asked.includes(idea.id));
   if (newlyAsked.length && !review.typed) setAsked([...asked, ...newlyAsked.map((idea) => idea.id)]);
   const askedAbout = kept.filter((idea) => asked.includes(idea.id));
+  const unsureHere = askedAbout.filter((idea) => unsure.includes(idea)).length;
   const weeks = [0, 1, 2, 3]
     .map((w) => {
       const from = newDayjs(month.monthStart).add(w * 7, 'day').format('YYYY-MM-DD');
@@ -340,7 +341,7 @@ const MonthPosts: FC<{
       {askedAbout.length > 0 && (
         <section className="flex flex-col gap-[12px]" data-testid="month-unsure">
           <h2 className="text-[18px] font-[600]">
-            {!unsure.length ? 'You’ve looked at these' : unsure.length === 1 ? 'One needs a yes from you' : `${unsure.length} need a yes from you`}
+            {!unsureHere ? 'You’ve looked at these' : unsureHere === 1 ? 'One needs a yes from you' : `${unsureHere} need a yes from you`}
           </h2>
           {askedAbout.map(card)}
         </section>
@@ -525,11 +526,6 @@ export const MonthPage: FC = () => {
   // words the owner typed stay on screen even if that fails.
   const typedOpen = useRef(0);
   const toaster = useToaster();
-  // another month takes this one's place on the screen
-  const openMonth = (monthId: string) => {
-    if (typedOpen.current > 0) return toaster.show(UNSAVED, 'warning');
-    setOpened(monthId);
-  };
   const reload = useCallback(() => {
     void mutateAll(BRAND_KIT_KEY);
     return typedOpen.current > 0 ? loadLatest() : mutate();
@@ -540,6 +536,12 @@ export const MonthPage: FC = () => {
   }, [mutateAll, loadLatest]);
   const canReload = !switched && (isValidating || !error);
   const batch = useBatch(org, switched ? undefined : month?.id, isValidating, canReload ? reload : undefined, loaded, nextRead);
+  // another month takes this one's place on the screen
+  const openMonth = (monthId: string) => {
+    if (batch.busy) return toaster.show('We’re still approving your posts. Open the other month once that’s done.', 'warning');
+    if (typedOpen.current > 0) return toaster.show(UNSAVED, 'warning');
+    setOpened(monthId);
+  };
   // not while the month is being approved: posts leaving the list would stop it
   const polls = readAgain && !batch.busy;
   useEffect(() => {
