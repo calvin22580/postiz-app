@@ -10,7 +10,7 @@ Which of our pages or adverts each new account came from, so we can tell what br
 4. The server checks it against the same list and saves it in the transaction that creates the account: one `ours_usage_counter` row with period `signupSource` and the label as its metric. No allowance, trial or billing check reads that period.
 5. Erasing a deleted business deletes the row (`erasure.repository.ts`).
 
-We don't send it to Stripe, Autumn, PostHog or anyone else. Our host's request logs can hold the link, label included, for as long as they keep any address. Keep `STRIPE_PUBLISHABLE_KEY` unset, as `SOURCES.md` already says: it turns on upstream's Plausible, which could read the address before it is cleared. Facebook's and Google's click codes are ignored. The `/auth` address shows the same form but always saves `unknown`, so link to `/auth/trial`.
+We don't send it to Stripe, Autumn, PostHog or anyone else. Our host's request logs can hold the link, label included, for as long as they keep any address. Keep `STRIPE_PUBLISHABLE_KEY` unset, as `SOURCES.md` already says: it turns on upstream's Plausible, which could read the address before it is cleared. Facebook's and Google's click codes are ignored. OpenAI's is used only after a yes, and is kept apart from this label (`visitors.md`). The `/auth` address shows the same form but always saves `unknown`, so link to `/auth/trial`.
 
 Upstream used to keep the first page visited, the website that sent the visitor and any campaign tag in the browser. That has stopped, whether or not the label is on, and what an earlier visit left is removed (`marketing.storage.ts`).
 

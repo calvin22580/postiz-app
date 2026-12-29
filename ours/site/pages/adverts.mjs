@@ -13,11 +13,12 @@
 //   page here does.
 // - The pages are not for search engines and nothing links to them.
 // - `paste` puts a box for the visitor's own words at the top (public/start.js).
-//   It stays on their device, and takes one post. The app takes a whole list too.
+//   It stays on their device, and takes one post.
+// - `withList` holds what changes once the app takes a whole list (LIVE_LIST).
 
 import { faq, hero, onePost, steps } from './basics.mjs';
 import { COMPANY, notYetLine, promises } from './company.mjs';
-import { PHOTO_CHANNELS, PHOTO_LIMIT } from './photo-story.mjs';
+import { PHOTO_CHANNELS, PHOTO_LIMIT, advertJobs, storyStage, storySteps } from './photo-story.mjs';
 import { businesses } from './showcase.mjs';
 
 export const START_PATH = '/start/';
@@ -25,11 +26,15 @@ export const START_PATH = '/start/';
 const PASTE = ['Write or paste your posts', 'Choose Create Post and tick the accounts it’s for. Type your words or paste them in, then add a photo.'];
 const CONNECT = ['Connect your accounts', 'In Calendar, choose Add Channel. You sign in with Facebook itself, so we never see your password.'];
 const TIME = ['Pick the times', 'Check the preview, choose a day and time, then Schedule (on a phone, press Post first). You can change or cancel a post until it goes out.'];
+const CHECK = ['Check the words', 'Read each post as a customer would. Put right any price, date or claim before you use it.'];
+const NO_WRITING = 'No. You bring the words and check them. Kanosena puts them on your accounts at the times you pick.';
 const FREE = 'Yes. Meta’s own Business Suite is free, and may be all you need for one Page and one Instagram account. Kanosena is for when you want to plan months ahead, send one post to two or more Pages with different words on each, or set a post to repeat every week.';
 // The same three steps once owners can turn photos into posts (LIVE_PHOTOS in build-pages.mjs).
 const PILE = ['Choose your photos', 'Up to 20 at a time, from your phone or computer. Add a few words if you want to, then press Create and schedule. The first time, it may ask what your business does.'];
 const LIST = ['See what’s going out', 'A post a day, from your next free day. Read them, change one in your calendar or undo them all. Nothing goes out before tomorrow.'];
 const PHOTOS_FREE = 'Yes. Meta’s own Business Suite is free, and may be all you need for one Page and one Instagram account. Kanosena is for when you’d rather hand over your photos and have the posts written and scheduled, or you post in more places than those two.';
+
+const NOT_OPENAI = 'Kanosena is a separate service, run by Steady Lamp Ltd. It isn’t part of ChatGPT or connected with OpenAI.';
 
 export const adverts = [
   {
@@ -40,9 +45,11 @@ export const adverts = [
     lede: 'Pick a few photos off your phone and write a line for each. Kanosena puts them on your Facebook Page and Instagram through the week, at the times you choose.',
     steps: [CONNECT, PASTE, [TIME[0], `${TIME[1]} Something on every week? Set the post to repeat, and stop it whenever you like.`]],
     withPhotos: {
+      lean: 'photos',
+      title: 'Your photos, a week of posts',
       description: 'Choose photos of your work and press one button. Kanosena writes the posts and puts them on Facebook and Instagram, one a day. For UK small businesses.',
-      lede: 'Pick a few photos off your phone and press one button. Kanosena writes the posts and puts them on your Facebook Page and Instagram, one a day. Change or undo them any time before they go out.',
-      steps: [CONNECT, PILE, LIST],
+      h1Html: 'Your photos in. <span class="hl">A week of posts out</span>',
+      lede: 'Pick photos of your work and press one button. Kanosena writes the posts and puts them on your Facebook Page and Instagram, one a day. Nothing goes out before tomorrow, so you can read them first.',
     },
     month: ['tradespeople', 'heating engineer'],
     examples: ['tradespeople', 'restaurants-and-cafes', 'hair-and-beauty-salons'],
@@ -54,6 +61,11 @@ export const adverts = [
     h1Html: 'Schedule Facebook and Instagram posts <span class="hl">together</span>',
     lede: 'Write the post once, tick your Facebook Page and your Instagram account, and choose a time. It goes out on both, and you can see the whole month in one calendar.',
     steps: [CONNECT, PASTE, TIME],
+    withPhotos: {
+      lean: 'photos',
+      description: 'Choose photos of your work and Kanosena writes the posts for your Facebook Page and Instagram. Or write your own once, for both.',
+      lede: 'Choose photos of your work. Kanosena writes the posts and puts them on your Facebook Page and Instagram, one a day. Or write your own once, tick both and pick a time.',
+    },
   },
   {
     slug: 'chatgpt',
@@ -63,10 +75,11 @@ export const adverts = [
     h1Html: 'You’ve got the ideas. <span class="hl">Now plan the week</span>',
     lede: 'Paste in the posts you’ve worked out, add your own photos and choose the days. Kanosena puts them on your Facebook Page and Instagram at the times you pick.',
     steps: [
-      ['Check the words', 'Read each post as a customer would. Put right any price, date or claim before you use it.'],
-      ['Paste and add photos', 'Connect your accounts under Add Channel. Then choose Create Post, paste your words and add a photo. Got a whole list? Choose Add them all at once.'],
+      CHECK,
+      ['Paste and add photos', 'Connect your accounts under Add Channel. Then choose Create Post, tick where it’s going, paste your words and add a photo.'],
       TIME,
     ],
+    several: 'That looks like more than one post. You add them one at a time, so try the first. If it is one post, press the button again.',
     paste: true,
     need: 'To post to Facebook or Instagram, you need a Facebook Page, not only a personal profile. A Page is free to set up.',
     screens: [
@@ -82,12 +95,54 @@ export const adverts = [
     free: 'Often, yes. With one Page, one Instagram account and plans under a month ahead, Meta’s free tools may be all you need. Kanosena is for planning months ahead, posting to more places in one go, or changing the words for each one.',
     words: ['Yes, if you’ve got the words', 'From ChatGPT, a notebook or your own head. You add the photos, and Kanosena gets each post out on time.'],
     questions: [
-      ['Does Kanosena write the posts?', 'No. You bring the words and check them. Kanosena puts them on your accounts at the times you pick.'],
-      ['Can I paste the whole week in one go?', 'Yes. Paste the list, check every post and add your photos, then schedule them all together. Kanosena suggests the times, and you can change them.'],
+      ['Does Kanosena write the posts?', NO_WRITING],
+      ['Can I paste the whole week in one go?', 'No, you add one post at a time. Each has its own words, photo, day and time.'],
     ],
+    withList: {
+      several: 'That looks like more than one post. Try the first one here. In Kanosena you can paste the whole list. If it is one post, press the button again.',
+      steps: [
+        CHECK,
+        ['Paste and add photos', 'Connect your accounts under Add Channel. Then choose Create Post, paste your words and add a photo. Got a whole list? Choose Add them all at once.'],
+        TIME,
+      ],
+      questions: [
+        ['Does Kanosena write the posts?', NO_WRITING],
+        ['Can I paste the whole week in one go?', 'Yes. Paste the list, check every post and add your photos, then schedule them all together. Kanosena suggests the times, and you can change them.'],
+      ],
+    },
     // The first answer once owners can turn photos into posts.
     photoAnswers: { 'Does Kanosena write the posts?': 'It can, from photos of your work. If you’ve already got the words, as on this page, you check them and Kanosena puts them on your accounts at the times you pick.' },
-    note: 'Kanosena is a separate service, run by Steady Lamp Ltd. It isn’t part of ChatGPT or connected with OpenAI.',
+    note: NOT_OPENAI,
+    withPhotos: {
+      lean: 'paste',
+      title: 'Paste your posts and schedule the lot',
+      description: 'Paste a week of posts, from ChatGPT or your own notes. Kanosena gives each one a day and puts them on your Facebook Page and Instagram.',
+      h1Html: 'Paste a week of posts. <span class="hl">Schedule the lot</span>',
+      lede: 'From ChatGPT, or your own notes. Kanosena splits the list, gives each post a day and puts them out on your Facebook Page and Instagram.',
+      heading: 'From a list to <span class="hl">a planned week</span>',
+      steps: [
+        ['Paste the list', 'Days, dates and numbers are fine. Kanosena works out where each post starts.'],
+        ['Look through', 'Check the days and words, and add your photos. Kanosena asks about anything it isn’t sure of. Instagram needs a photo on every post.'],
+        ['Press Schedule', 'Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all while the page is open.'],
+      ],
+      questions: [
+        ['Does Kanosena write posts too?', 'Yes, from photos of your work. Choose them, press Create and schedule, and AI writes the posts and gives each one a day. We send every photo you choose to Anthropic, whose AI writes and checks the posts, so leave out any you wouldn’t want to share.'],
+        ['Can I paste a table?', 'Yes, copied straight from ChatGPT or a spreadsheet. If a row has a date, the post keeps it.'],
+      ],
+    },
+  },
+  {
+    // The second ChatGPT advert, to compare with the first. Only with photos on.
+    slug: 'chatgpt-photos',
+    label: 'ad-chatgpt-b',
+    onlyWithPhotos: true,
+    lean: 'photos',
+    title: 'Your photos, a week of posts',
+    description: 'Choose photos of your work and press one button. Kanosena writes the posts and puts them on Facebook and Instagram, one a day.',
+    h1Html: 'Your photos. <span class="hl">A week of posts</span>',
+    lede: 'Pick photos of your work and press one button. Kanosena writes the posts and puts them on your Facebook Page and Instagram, one a day. Already got posts from ChatGPT? You can use those instead.',
+    withList: { lede: 'Pick photos of your work and press one button. Kanosena writes the posts and puts them on your Facebook Page and Instagram, one a day. Already got posts from ChatGPT? Paste those in instead.' },
+    note: NOT_OPENAI,
   },
 ];
 
@@ -96,13 +151,13 @@ const icon = (name) => `<img src="/platforms/large/${name.toLowerCase()}.png" wi
 
 // A week with two of a made-up café's posts in it, and a box to add your own.
 // The box needs public/start.js. Without it, the week is a picture of the idea.
-const pasteBox = (esc) => {
+const pasteBox = (esc, several) => {
   const [buns, , evening] = businesses[0].posts;
   const planned = { 0: ['08:00', buns], 4: ['17:00', evening] };
   return `<div class="paste" id="try">
         <div class="words" hidden>
           <label for="words">Paste one of your posts</label>
-          <textarea id="words" rows="3" autocomplete="off" placeholder="Paste it here, or type a few words" aria-describedby="said"></textarea>
+          <textarea id="words" rows="3" autocomplete="off" placeholder="Paste it here, or type a few words" data-several="${esc(several)}" aria-describedby="said"></textarea>
           <fieldset><legend>Day</legend>${DAYS.map((day, i) => `<label><input type="radio" name="day" value="${i}"${i === 1 ? ' checked' : ''}><span aria-hidden="true">${day.slice(0, 3)}</span><span class="full">${day}</span></label>`).join('')}</fieldset>
           <div class="row"><label for="time">Time</label><input id="time" type="time" value="12:00" required><button class="btn" id="put">Add to week</button></div>
           <p class="cap" id="said" role="status"></p>
@@ -126,7 +181,136 @@ const example = (slug, esc) => {
   return `<li><img class="photo" src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt="${esc(alt)}"><h3>${esc(business)}</h3><p>${esc(copy)}</p></li>`;
 };
 
-export const advertPages = (esc, { accountsPath, price, trialDays, trialShort, trialExpiry, trialUrl, allPlans, tiers, photos, run }) => adverts.map((advert) => photos ? { ...advert, ...advert.withPhotos } : advert).map((advert) => ({
+// The list a visitor sees in the box, for the trade they pick. public/start-list.js does theirs.
+const WEEK = [['Mon', 'Monday'], ['Wed', 'Wednesday'], ['Fri', 'Friday']];
+const listOf = ({ posts }) => posts.slice(0, 3).map(([photo, , words], i) => [...WEEK[i], photo, words]);
+const upper = (word) => word[0].toUpperCase() + word.slice(1);
+const listBox = (esc) => {
+  const [first] = advertJobs;
+  return `<div class="paste listed" id="try">
+        <fieldset class="picks"><legend>Your work</legend>${advertJobs.map(({ word }, i) => `<label><input type="radio" name="job" value="${esc(word)}" autocomplete="off"${i ? '' : ' checked'}><span>${esc(upper(word))}</span></label>`).join('')}</fieldset>
+        <div class="words">
+          <label for="words">Paste your posts</label>
+          <textarea id="words" rows="7" autocomplete="off" spellcheck="false" readonly aria-describedby="said">${listOf(first).map(([, day, , words]) => `${day}: ${esc(words)}`).join('\n\n')}</textarea>
+          <button class="btn" id="put" hidden>Give each one a day</button>
+        </div>
+        <p class="found" id="said" role="status"><b>3 posts, ready to look through</b></p>
+        <ol class="queue" id="queue" role="list">
+          ${listOf(first).map(([day, , photo, words]) => `<li><img class="photo" src="/photos/${photo}.webp" width="840" height="600" alt=""><p><span><b>${day}</b> 09:20 ${icon('Facebook')}${icon('Instagram')}</span>${esc(words)}</p></li>`).join('\n          ')}
+        </ol>
+        <p class="cap" id="cap">An example for a made-up business. Simulation only.</p>
+        <script type="application/json" id="lists">${JSON.stringify(advertJobs.map(listOf)).replaceAll('<', '\\u003c')}</script>
+      </div>`;
+};
+
+// A short page: what it does, what it costs and when, then the questions people leave over.
+const leanPage = (esc, advert, { accountsPath, price, trialDays, trialUrl, tiers, list }) => {
+  const start = `Start a ${trialDays}-day trial for £0`;
+  return {
+    path: `${START_PATH}${advert.slug}/`,
+    name: advert.title,
+    title: `${advert.title} | Kanosena`,
+    description: advert.description,
+    look: ['photo-story', 'advert'],
+    scripts: [...(advert.lean === 'paste' ? ['start-list'] : []), 'start-trade'],
+    heroContent: hero(esc, {
+      h1Html: advert.h1Html,
+      lede: advert.lede,
+      ctas: `<a class="btn" href="${trialUrl}">${start}</a>`,
+      small: `${trialDays}-day free trial, then from ${price} a month unless you cancel. Card needed.`,
+    }) + `
+      <p class="small">After the trial your card is charged automatically. Cancel any time on the Plan and usage page.</p>`,
+    ...(advert.lean === 'photos' ? { stage: storyStage(esc, advertJobs, '. 1 photo needs you.') } : { panel: listBox(esc) }),
+    body: `<section id="how">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>${advert.heading ?? 'Three taps, <span class="hl">then back to work</span>'}</h2>
+      </div>
+      <div class="fors">${advertJobs.map((job) => `<div class="for">${advert.lean === 'paste' ? listSteps(esc, advert.steps, job) : storySteps(esc, job)}</div>`).join('\n      ')}</div>
+      <p class="fine">Drawings with a made-up business. It works in your web browser, on a phone or a computer.</p>
+    </div>
+  </section>
+${advert.lean === 'paste' ? `
+  <section id="photos">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>No words yet? <span class="hl">Your photos will do</span></h2>
+        <p>Choose photos of your work and press Create and schedule. Kanosena writes the posts and gives each one a day. Tell it what the photo can’t show, such as an offer or the places you have left.</p>
+      </div>
+      <ul class="trio">
+        ${[advertJobs[1].posts[0], advertJobs[2].posts[0], advertJobs[4].posts[0]].map(([photo, alt, words]) => `<li><img class="photo" src="/photos/${photo}.webp" width="840" height="600" loading="lazy" alt="${esc(alt)}"><p>${esc(words)}</p></li>`).join('\n        ')}
+      </ul>
+      <p class="fine">Examples for made-up businesses.</p>
+    </div>
+  </section>
+` : ''}
+  <section id="pricing" class="band butter">
+    <div class="wrap split">
+      <div>
+        <h2>${price} a month, after ${trialDays} days free</h2>
+        <p>That’s for up to 5 connected accounts. Need more? ${tiers.slice(1).map(([name, channels, month]) => `${name} is ${month} for ${channels}`).join(', ')}. We’re not registered for VAT, so none is added.</p>
+      </div>
+      <div class="say">
+        <ol class="bill" role="list">
+          <li><b>Today</b><span>£0. You add a card on Stripe’s secure page and see the date of your first payment before you start.</span></li>
+          <li><b>In the ${trialDays} days</b><span>Use all of it. We email you a reminder before the first payment. Cancel on the Plan and usage page before then and you pay nothing. Posts already scheduled still go out unless you cancel them.</span></li>
+          <li><b>After that</b><span>${price} a month, charged automatically until you cancel. Cancel within 14 days of your first payment and we refund it in full.</span></li>
+        </ol>
+        <p><b>Check your channels first.</b> ${notYetLine(accountsPath)}</p>
+        <p class="guide-link"><a class="btn" href="${trialUrl}">${start}</a></p>
+        <p class="fine">The ${trialDays}-day free trial becomes a paid plan by itself, on the plan you choose, unless you cancel. See our <a href="/terms/#fees">terms</a>. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:${COMPANY.email}">email us</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="fit">
+    <div class="wrap">
+      <h2>Check <span class="hl">before you start</span></h2>
+      <ul class="helps">
+        <li><b>You need a Facebook Page</b><span>Just a Page is fine. A personal profile or a group won’t work. A Page is free to set up.</span></li>
+        <li><b>For Instagram too</b><span>You need a business or creator account, linked to that Page. Not sure which you have? Instagram’s settings show it, and switching is free.</span></li>
+        <li><b>You can also connect</b><span>X, Bluesky, Telegram, Discord, Tumblr, and your own WordPress site.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  ${faq(esc, [
+    [`What does ${price} get me that free tools don’t?`, `Less of your time. ${advert.lean === 'paste' ? 'Paste the whole list once, or hand over photos and get the posts written, and every one has its day and time.' : 'You hand over the photos, and get posts that are written, each with its day and time.'} Free tools, Meta’s own included, schedule posts too, and some help with the words, but usually one post at a time.`],
+    ...(advert.lean === 'paste' ? advert.questions : [['What if I’ve already got the words?', list ? 'Paste them in, one post or a whole list. Add your photos and pick the times.' : 'Paste them in, one post at a time. Add your photos and pick the times.'], ['Will the posts be any good?', `Read them and see. AI writes them from what it can see in the photo, so tell it what it can’t: the job, the offer, the places you have left. Change any post before it goes out. If they’re not for you, cancel in the ${trialDays} days and pay nothing.`],
+      ['Can I use photos with people in them?', 'If they’ve said yes. We send every photo you choose to Anthropic, whose AI writes and checks the posts, so leave children out, and any photo you wouldn’t want to share. If it spots a face, a number plate or a house number, that post waits and asks you first. It can miss one, so look through them too.'],
+      ['Does it have to be a post a day?', 'No. Choose every day, every other day or once a week.']]),
+    ['Will anything go out without me?', `Only after you’ve pressed the button. After that posts go out by themselves, so read them first${advert.lean === 'photos' ? ', or tick “Ask me before every post” and each one waits for you' : ''}. You can change or cancel each one until it goes out.`],
+    ...(advert.lean === 'paste' ? [] : [['How many photos can I send?', PHOTO_LIMIT]]),
+    ['What if a post doesn’t go out?', 'If a post fails, or we can’t confirm it went out, we normally email you and leave a note in Kanosena.'],
+    ['Who runs Kanosena?', `${COMPANY.legalName}, a company registered in England and Wales, number ${COMPANY.number}, founded by ${COMPANY.founder}. We’re small and new. Email ${COMPANY.email} and we’ll help. Our Facebook and Instagram connection passed Meta’s App Review on 09/12/2026.`],
+  ])}
+${advert.note ? `
+  <section><div class="wrap"><p class="fine">${esc(advert.note)}</p></div></section>
+` : ''}`,
+  };
+};
+
+// The paste idea's three steps, drawn on the same phones as the photo ones.
+const listSteps = (esc, items, job) => {
+  const phone = (inside) => `<div class="handset" aria-hidden="true"><div>${inside}</div></div>`;
+  const listed = listOf(job);
+  const rows = `<ul>${listed.map(([day, , photo, words]) => `<li><img src="/photos/${photo}.webp" width="840" height="600" alt="" loading="lazy"><p><b>${day} 09:20</b>${esc(words)}</p></li>`).join('')}</ul>`;
+  const views = [
+    `<h4>Add many posts at once</h4><p class="box tall">${listed.map(([, day, , words]) => `<b>${day}:</b> ${esc(words)}`).join('<br><br>')}</p><span class="btn">Look through 3 posts</span>`,
+    `<h4>Look through 3 posts</h4>${rows}<span class="btn">Schedule 3 posts</span>`,
+    `<h4>3 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p>${rows}<p class="all">Undo all</p>`,
+  ];
+  return `<ol class="taps" role="list">
+        ${items.map(([h, p], i) => `<li><div><h3>${esc(h)}</h3><p>${esc(p)}</p></div>${phone(views[i])}</li>`).join('\n        ')}
+      </ol>`;
+};
+
+export const advertPages = (esc, { accountsPath, price, trialDays, trialShort, trialExpiry, trialUrl, allPlans, tiers, photos, list, run }) => adverts.filter((advert) => photos || !advert.onlyWithPhotos).map((advert) => ({
+  ...advert,
+  ...(list && advert.withList),
+  // the page about pasting a list waits for the list
+  ...(photos && (list || advert.withPhotos?.lean !== 'paste') && advert.withPhotos),
+})).map((advert) => advert.lean ? leanPage(esc, advert, { accountsPath, price, trialDays, trialUrl, tiers, list }) : ({
   path: `${START_PATH}${advert.slug}/`,
   name: advert.title,
   title: `${advert.title} | Kanosena`,
@@ -140,7 +324,7 @@ export const advertPages = (esc, { accountsPath, price, trialDays, trialShort, t
   }) + (advert.need ? `
       <p class="small">${esc(advert.need)}</p>` : ''),
   // The advert for two accounts at once shows that. The others show posts from a month.
-  panel: advert.paste ? pasteBox(esc) : advert.month ? `${run(advert.month[0])}
+  panel: advert.paste ? pasteBox(esc, advert.several) : advert.month ? `${run(advert.month[0])}
         <p class="note">Part of a month planned for a made-up ${esc(advert.month[1])}.</p>` : onePost,
   body: `<section id="how">
     <div class="wrap">
