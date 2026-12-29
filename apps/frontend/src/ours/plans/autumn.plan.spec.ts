@@ -370,6 +370,31 @@ describe('Autumn plan screen', () => {
     expect(screen.queryByTestId('plan-action-message')).toBeNull();
   });
 
+  it('says a refund or a new plan went through only when it is the one asked for', async () => {
+    const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+    const paid = { status: 'active', trialEndsAt: null, refundUntil: '2027-01-02', refundMinor: 2900 } as const;
+    const pro = { id: 'pro_month', name: 'Pro', interval: 'month', minor: 4900, channels: 30, agreement: plan().agreement } as never;
+    for (const [before, button, now, through] of [
+      [paid, 'plan-refund-cancel', { status: 'canceling', ending: true, over: true, refundBy: '2027-01-03' }, true],
+      // it had ended by then, with no request recorded
+      [paid, 'plan-refund-cancel', { status: 'none' }, false],
+      [{ ...none, offers: [pro] }, 'plan-start', { planId: 'pro_month', planName: 'Pro' }, true],
+      // somebody else in the team started another one
+      [{ ...none, offers: [pro] }, 'plan-start', {}, false],
+    ] as const) {
+      request.mockReset();
+      confirm.mockReset().mockResolvedValueOnce(true);
+      request.mockResolvedValueOnce(reply(plan(before))).mockImplementationOnce(lost).mockResolvedValueOnce(reply(plan(now)));
+      mount();
+      fireEvent.click(await screen.findByTestId(button));
+      await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(screen.getByTestId('plan-current-name').dataset.status).toBe('status' in now ? now.status : 'trialing'));
+      if (through) expect(screen.queryByTestId('plan-action-message')).toBeNull();
+      else expect(text(await screen.findByTestId('plan-action-message'))).toBe('We couldn’t update your plan. Please try again.');
+      cleanup();
+    }
+  });
+
   it('never follows a page that isn’t Stripe’s', async () => {
     request.mockResolvedValueOnce(reply(plan(none)));
     mount();
