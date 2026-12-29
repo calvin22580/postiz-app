@@ -749,6 +749,15 @@ class PhotoDesk(
         val api = api() ?: return
         val top = here.root(id)
         shown.update { it.copy(remarks = it.remarks - top) }
+        // they said yes to leaving out what isn't scheduled: by now one of them may be
+        if (what == "undo" && here.result(top)?.canLeaveAll == true) {
+            val lost = fetch(top, owner, api)
+            if (!isOpen(owner)) return
+            if (here.answers[top]?.state != BatchState.UNDONE && (lost != null || here.result(top)?.canLeaveAll != true)) {
+                shown.update { it.copy(remarks = it.remarks + (top to (lost?.let(Words::problem) ?: Words.CHANGED_MEANWHILE))) }
+                return
+            }
+        }
         var problem: Problem? = null
         try {
             val answer = api.decide(id, what)

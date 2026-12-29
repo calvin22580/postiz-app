@@ -946,6 +946,22 @@ class PhotoTest {
         assertEquals(2, desk.now.result(name)?.first?.gone)
     }
 
+    @Test fun `nothing is left out once one of them is scheduled`() = trying {
+        fun batch(more: String = "") = """{"id":"one","state":"done","photos":3,"again":[],"posts":[{"key":"p1","held":{"reason":"R"}},{"key":"p2","held":{"reason":"R"}}$more]}"""
+        server.ready["one"] = batch()
+        val desk = desk()
+        desk.reload("one")
+        assertEquals(true, desk.now.result("one")?.canLeaveAll)
+        // on the website, with the question open here
+        server.ready["one"] = batch(""",{"key":"p3","channels":[{"id":"a","postId":"1","state":"scheduled","text":"W"}]}""")
+        desk.act("one", "undo")
+        assertEquals(BatchState.DONE to Words.CHANGED_MEANWHILE, desk.now.answers["one"]?.state to desk.now.remarks["one"])
+        assertEquals(true, desk.now.result("one")?.canUndo)
+        // seen, and asked in its own words
+        desk.act("one", "undo")
+        assertEquals(BatchState.UNDONE to null, desk.now.answers["one"]?.state to desk.now.remarks["one"])
+    }
+
     @Test fun `a finished one is news until it is looked at`() {
         val row = """[{"id":"x1","state":"done","finishedAt":"${Instant.now().plusSeconds(5)}","photos":2,"posts":1,"needsYou":0}]"""
         server.ready["x1"] = """{"id":"x1","state":"done","photos":2,"posts":[]}"""

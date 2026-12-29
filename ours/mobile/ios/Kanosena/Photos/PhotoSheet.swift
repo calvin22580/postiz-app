@@ -443,6 +443,7 @@ enum PhotoWords {
         if result.canLeaveAll { return (String(localized: "Leave them all out"), String(localized: "Leave out all of these?"), String(localized: "Yes, leave them out")) }
         return (String(localized: "Undo all"), String(localized: "Take them all off your calendar?"), String(localized: "Yes, undo all"))
     }
+    static var changedMeanwhile: String { String(localized: "This changed since you opened it, so nothing was left out. Look at it again first.") }
     static func needYou(_ count: Int) -> String { count == 1 ? String(localized: "1 needs you") : String(localized: "\(count) need you") }
     static func gone(_ count: Int) -> String { count == 1 ? String(localized: "1 post had already gone out.") : String(localized: "\(count) posts had already gone out.") }
     static func still(_ count: Int) -> String { count == 1 ? String(localized: "1 post is still on your calendar. Press the button to try again.") : String(localized: "\(count) posts are still on your calendar. Press the button to try again.") }

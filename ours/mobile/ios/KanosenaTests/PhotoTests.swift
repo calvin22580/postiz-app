@@ -724,6 +724,22 @@ struct PhotoTests {
         #expect(desk.remarks[name] == nil && desk.result(name)?.still == 0 && desk.stuck.isEmpty)
     }
 
+    @Test func nothingIsLeftOutOnceOneOfThemIsScheduled() async throws {
+        let waits = #"{"key":"p1","photos":[],"channels":[],"held":{"reason":"R"}},{"key":"p2","photos":[],"channels":[],"held":{"reason":"R"}}"#
+        let batches = ["", "," + post("p3", place("a", "x", "scheduled"))].map { #"{"id":"one","state":"done","photos":3,"again":[],"posts":[\#(waits)\#($0)]}"# }
+        server.set { $0.ready["one"] = batches[0] }
+        let desk = await desk()
+        await desk.reload("one")
+        #expect(desk.result("one")?.canLeaveAll == true)
+        // on the website, with the question open here
+        server.set { $0.ready["one"] = batches[1] }
+        #expect(await desk.act("one", "undo") == .changed)
+        #expect(desk.answers["one"]?.state == .done && desk.result("one")?.canUndo == true && desk.remarks["one"] == PhotoWords.changedMeanwhile)
+        // seen, and asked in its own words
+        #expect(await desk.act("one", "undo") == nil)
+        #expect(desk.answers["one"]?.state == .undone && desk.remarks["one"] == nil)
+    }
+
     @Test func whenNothingCanBeWrittenItSaysSo() async throws {
         server.set { $0.refusal = (503, #"{"statusCode":503,"message":"We can’t write posts just now."}"#) }
         let desk = await desk()

@@ -67,8 +67,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.kanosena.app.AppModel
@@ -199,7 +202,8 @@ private fun Outcome(model: AppModel, result: PhotoResult, names: Names, remark: 
     var looking by remember { mutableStateOf<Media?>(null) }
     LaunchedEffect(result.id, result.answers.map { it.state }) { model.photos.look(result.id) }
     // one of them may have been moved, changed or deleted since
-    LaunchedEffect(model.changes) { model.photos.reload(result.id) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(model.changes) { owner.repeatOnLifecycle(Lifecycle.State.STARTED) { model.photos.reload(result.id) } }
 
     fun act(batch: String, what: String) {
         busy = "$batch/$what"

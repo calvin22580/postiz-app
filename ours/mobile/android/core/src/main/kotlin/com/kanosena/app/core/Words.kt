@@ -535,6 +535,7 @@ object Words {
     const val LEAVE_ALL = "Leave them all out"
     const val LEAVE_ALL_TITLE = "Leave out all of these?"
     const val LEAVE_ALL_YES = "Yes, leave them out"
+    const val CHANGED_MEANWHILE = "This changed since you opened it, so nothing was left out. Look at it again first."
     const val UNDO_ALL = "Undo all"
     const val UNDO_TITLE = "Take them all off your calendar?"
     const val UNDO_YES = "Yes, undo all"

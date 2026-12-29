@@ -128,6 +128,7 @@ private struct PhotoPast: View {
 struct PhotoOutcome: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.scenePhase) private var phase
     let result: PhotoResult
     let open: (PhotoPage) -> Void
     @State private var undoing = false
@@ -168,6 +169,7 @@ struct PhotoOutcome: View {
         .onChange(of: result.answers.map(\.state)) { model.photos.look(at: result.id) }
         // one of them may have been moved, changed or deleted since
         .task(id: model.changes) { await model.photos.reload(result.id) }
+        .onChange(of: phase) { old, new in if new == .active, old != .active { Task { await model.photos.reload(result.id) } } }
     }
 
     @ViewBuilder private var posts: some View {

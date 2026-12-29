@@ -846,6 +846,16 @@ final class PhotoDesk {
         guard let owner, let api else { return .signedOut }
         let top = root(of: id)
         remarks[top] = nil
+        // they said yes to leaving out what isn't scheduled: by now one of them may be
+        if what == "undo", result(top)?.canLeaveAll == true {
+            let lost = await fetch(top, owner, api)
+            guard isOpen(owner) else { return nil }
+            let isUndone = answers[top]?.state == .undone
+            if lost != nil || result(top)?.canLeaveAll != true, !isUndone {
+                remarks[top] = lost?.words ?? PhotoWords.changedMeanwhile
+                return lost ?? .changed
+            }
+        }
         var problem: Problem?
         do {
             let done = try await api.answer("POST", "ours/photo-posts/\(id)/\(what)")
