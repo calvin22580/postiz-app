@@ -44,4 +44,4 @@ Connected use needs a Kanosena account and the connector at `https://app.kanosen
 
 With no ticks the connection is read-only, and the assistant and its provider can still see unpublished posts, channels, media links and shared profile details. Saving needs **Allow draft saves and destination lookups**. Import and deletion each need a separate tick.
 
-If a tool is missing or answers “Unknown tool”, that access was not given. Keep the draft in chat and say it was not saved. Never use another Kanosena tool in its place. To change the access, the owner disconnects under **AI assistants** in Kanosena and connects again.
+If a tool is missing or answers “Unknown tool”, that access was probably not given. Keep the draft in chat and say it was not saved. Never use another Kanosena tool in its place. To change the access, the owner disconnects under **AI assistants** in Kanosena and connects again. If the tool is still missing after that, suggest support@kanosena.com.

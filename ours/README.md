@@ -641,7 +641,8 @@ The connector lives in
   remove a waiting draft saved by any assistant in this business, including
   past connections and replies. The words, links to media, settings,
   comments and any failed-send records are erased and an empty row stays.
-  Media files remain, and backups keep older copies until
+  Media files remain, as do redirects an earlier version made on a server with
+  a link shortener (hosted Kanosena has none), and backups keep older copies until
   they expire. The transaction checks that each row is still an unchanged
   draft at the write. It never cancels a workflow. Avoid deleting while someone has the editor
   open. A stale editor can still submit a save after a deletion.

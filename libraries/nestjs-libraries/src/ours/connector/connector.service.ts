@@ -266,10 +266,10 @@ export class ConnectorService {
     return new Map((await this._integrations.getIntegrationsList(orgId)).map((c) => [c.id, c.providerIdentifier]));
   }
 
-  // OURS (2026-12-29): a platform we don't offer has no rules to give, unless
-  // this business already has a channel on it.
+  // OURS (2026-12-29): a platform this business isn't offered has no rules to
+  // give, unless it already has a channel on it.
   async offersPlatform(orgId: string, platform: string) {
-    return !this._providers.isHiddenProvider(platform) ||
+    return (await this._trialChannels.available(orgId)).social.some((p) => p.identifier === platform) ||
       [...(await this.channelPlatforms(orgId)).values()].includes(platform);
   }
 

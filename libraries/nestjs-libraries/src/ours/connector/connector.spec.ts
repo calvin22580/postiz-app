@@ -710,11 +710,12 @@ describe('ConnectorService', () => {
 
   // OURS (2026-12-29)
   it('has rules only for a platform on offer or one this business already uses', async () => {
-    const { service, integrations, providers } = setup();
+    const { service, integrations, trialChannels } = setup();
+    trialChannels.available.mockResolvedValue({ social: [{ identifier: 'facebook', name: 'Facebook Page' }] });
     (integrations as any).getIntegrationsList = vi.fn(async () => [{ id: 'a', providerIdentifier: 'x' }]);
     expect(await service.offersPlatform('org-1', 'facebook')).toBe(true);
     expect((integrations as any).getIntegrationsList).not.toHaveBeenCalled();
-    providers.isHiddenProvider.mockReturnValue(true);
+    expect(trialChannels.available).toHaveBeenLastCalledWith('org-1');
     expect(await service.offersPlatform('org-1', 'x')).toBe(true);
     expect(await service.offersPlatform('org-1', 'tiktok-business')).toBe(false);
     expect((integrations as any).getIntegrationsList).toHaveBeenLastCalledWith('org-1');
