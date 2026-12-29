@@ -13,10 +13,14 @@ import { fromUtc, newDayjs } from '@gitroom/frontend/components/layout/set.timez
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { AddEditModal } from '@gitroom/frontend/components/new-launch/add.edit.modal';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
-import { dropKeptPost, KeptPost, keptPosts, putBack } from '@gitroom/frontend/ours/editor/kept.post';
+import { useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
+import { dropKeptPost, KeptPost, keptPosts, leftOut, putBack } from '@gitroom/frontend/ours/editor/kept.post';
 
 const button =
   'inline-flex min-h-[36px] items-center justify-center rounded-[8px] px-[12px] py-[6px] text-[13px] font-[500] mobile:min-h-[44px] mobile:flex-1';
+
+// React shows a name as it is, so "&" mustn't become "&amp;"
+const plain = { interpolation: { escapeValue: false } };
 
 // the first words of it, or of a channel's own version
 const firstWords = ({ global, internal }: KeptPost) =>
@@ -30,8 +34,15 @@ const Kept: FC<{ kept: KeptPost; onGone: () => void }> = ({ kept, onGone }) => {
   const modal = useModals();
   const toaster = useToaster();
   const { integrations, reloadCalendarView } = useCalendar();
+  const label = useChannelLabel(integrations);
   const [busy, setBusy] = useState(false);
   const words = firstWords(kept);
+  // one switched off or removed since can't be taken off in the editor
+  const left = leftOut(kept, integrations);
+  const named = (ids: string[]) =>
+    integrations.filter(({ id }) => ids.includes(id)).map((channel) => label(channel)).join(', ');
+  // one removed since has no name any more
+  const removed = (ids: string[]) => ids.some((id) => !integrations.some((channel) => channel.id === id));
   const offered = useRef(false);
   useEffect(() => {
     offered.current = true;
@@ -78,7 +89,7 @@ const Kept: FC<{ kept: KeptPost; onGone: () => void }> = ({ kept, onGone }) => {
         <AddEditModal
           allIntegrations={integrations.map((p) => ({ ...p }))}
           integrations={integrations}
-          selectedChannels={kept.channels}
+          selectedChannels={left.ticked}
           reopenModal={open}
           mutate={reloadCalendarView}
           date={fromUtc(date)}
@@ -94,7 +105,23 @@ const Kept: FC<{ kept: KeptPost; onGone: () => void }> = ({ kept, onGone }) => {
       title={t('ours_kept_post', 'You were writing a post')}
       description={
         (words ? `“${words.length > 80 ? words.slice(0, 80).trim() + '…' : words}” ` : '') +
-        t('ours_kept_post_text', 'It hasn’t been saved or scheduled. If you’d changed a channel’s settings, set them again.')
+        t('ours_kept_post_text', 'It hasn’t been saved or scheduled. If you’d changed a channel’s settings, set them again.') +
+        (left.channels.length
+          ? ' ' + (!removed(left.channels)
+              ? t('ours_kept_post_off', 'It can’t go to {{names}} now, so check where it goes.', { names: named(left.channels), ...plain })
+              : t('ours_kept_post_channels', 'It can’t go to every channel you’d chosen any more, so check where it goes.'))
+          : '') +
+        (left.words.length
+          ? ' ' + [
+              named(left.words) &&
+                t('ours_kept_post_words', 'The words you’d written only for {{names}} will be left out. To keep them, connect or turn on the channel again before you carry on.', { names: named(left.words), ...plain }),
+              removed(left.words) &&
+                t('ours_kept_post_words_gone', 'The words you’d written only for a channel you’ve removed will be left out.'),
+            ].filter(Boolean).join(' ')
+          : '') +
+        (fromUtc(kept.date).isAfter(newDayjs())
+          ? ''
+          : ' ' + t('ours_kept_post_time', 'The time you’d chosen has passed, so it opens at your next free time.'))
       }
     >
       <div className="flex gap-[8px]">

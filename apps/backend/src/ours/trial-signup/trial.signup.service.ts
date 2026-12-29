@@ -23,6 +23,7 @@ import { localOwnerReady, publicTrialsOn } from '@gitroom/nestjs-libraries/ours/
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { hostedStandardMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { TrialChannelRepository } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.repository';
+import { AdResultsService } from '@gitroom/nestjs-libraries/ours/ad-results/ad.results.service';
 import { timer as pause } from '@gitroom/helpers/utils/timer';
 import { signupSource, signupSourceOn } from '@gitroom/helpers/ours/signup.source';
 import { TrialCompleteDto } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.dto';
@@ -86,7 +87,8 @@ export class TrialSignupService {
     private organisations: OrganizationRepository,
     private mail: EmailService,
     private plans: PlanRepository,
-    private channels: TrialChannelRepository
+    private channels: TrialChannelRepository,
+    private adResults: AdResultsService
   ) {}
 
   private check(email: string | undefined, completing: boolean) {
@@ -262,6 +264,8 @@ export class TrialSignupService {
     }
     if (created.users[0]?.user.activated !== true) throw new ServiceUnavailableException();
     await this.trials.rememberTrialProfile(created.users[0].user.id);
+    // OURS (2026-12-28): an advert brought them, and they said yes to it. Never throws.
+    await this.adResults.signedUp(created.id, body.adClick);
     // No session: the page signs in through /auth/login.
     return { created: true };
   }
