@@ -158,6 +158,10 @@ describe('facts from a website', () => {
     ['We close on 20 December and are back on 4 January', 'Closing for Christmas, back on 4 January', 'We close for Christmas and reopen on 4 January', 'Closed for Christmas, open again from Monday 4 January'].forEach((value) =>
       expect([value, closed(value)]).toEqual([value, ['2027-01-03', false]])
     );
+    ['We are closed and reopen at 9am on 4 January', 'We are closed, back in the shop on 4 January', 'We are closed. Normal hours resume on 4 January', 'We are closed from 24 December and open again as usual on 4 January'].forEach((value) =>
+      expect([value, closed(value)]).toEqual([value, ['2027-01-03', false]])
+    );
+    expect(closed('We are closed, and not open on 4 January')).toEqual(['2027-01-04', false]);
   });
 
   it('never loses that the business is shut over how the AI puts it', () => {
@@ -332,7 +336,7 @@ describe('facts from a website', () => {
       // a price without a pound sign
       '£120 exc VAT', '£120 exc. VAT', '£120 ex-VAT', '£120 VAT excl.', '£120 (VAT not incl.)', '£120, VAT isn’t included', '£120 & VAT', '£120 plus parts, delivery and VAT', 'All prices exc. VAT. Boiler service £120', 'VAT isn’t included. Boiler service £120',
       // another thing that happens to cost a fifth more, or has no VAT on it
-      'Survey £100 + VAT, report £120 including VAT', 'Report £120 inc VAT, survey £100 + VAT',
+      'Survey £100 + VAT, report £120 including VAT', 'Report £120 inc VAT, survey £100 + VAT', '£100 + VAT per day, £120 inc VAT per person',
       'Labour 45/hr + VAT', 'Day rate 300 (+ VAT)', 'Commission 1.5 percent + VAT', 'Our selling fee is 1.5% + VAT', 'Full management for 12% plus VAT of the rent', 'Labour 45 per hour + VAT', 'Day rate 300 GBP + VAT',
     ].forEach((value) => expect([value, !!pricesBeforeVat(value).length, leavesOutVat({ value })]).toEqual([value, true, true]));
     // not sure, so the owner is asked
@@ -347,6 +351,12 @@ describe('facts from a website', () => {
       '£100 + VAT per hour, which is £120 including VAT', '£100 + VAT, so £120 inc VAT in total', 'We are not VAT registered. Cuts £20, colour £45', 'Cuts £20, colour £45, no VAT to pay',
       'Open since 1998. Our prices exclude VAT', '£60 a month for VAT returns', 'Bookkeeping from £29 a month, including your VAT return', '£45 a quarter, VAT returns and payroll included', '£99 VAT registration',
     ].forEach((value) => expect([value, leavesOutVat({ value })]).toEqual([value, false]));
+    // "no VAT" at the end doesn't go for a price that the page says it comes on top of
+    const hire = 'Labour £60 an hour + VAT, child seats £40 (no VAT)';
+    [[hire, false], ['Labour £60 an hour, child seats £40 (no VAT). VAT is added to labour.', true]].forEach(([quote, beforeVat]) => {
+      const [fact] = groundFacts([raw({ value: 'Labour £60 an hour, child seats £40 (no VAT)', quote: String(quote), beforeVat: !!beforeVat })], [page({ text: String(quote) })], NOW).facts;
+      expect([quote, leavesOutVat(fact)]).toEqual([quote, true]);
+    });
     const learned = (...found: Partial<RawFact>[]) => {
       const text = 'Classes cost £45 each. Room hire £80 + VAT. Classes: £54 including VAT. Dogs are welcome here. A trim is £25 including beard and VAT, a colour £60 plus VAT.';
       return groundFacts(found.map((f) => raw(f)), [page({ text })], NOW).facts.map((f) => f.value);
