@@ -46,6 +46,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +65,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import coil3.compose.AsyncImage
 import com.kanosena.app.AppModel
 import com.kanosena.app.Board
@@ -273,8 +277,24 @@ fun reducedMotion(): Boolean {
     return remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
 }
 
+/** The signal comes back while they look at it. */
+@Composable
+private fun AgainByItself(problem: Problem, onAgain: () -> Unit) {
+    val again by rememberUpdatedState(onAgain)
+    val owner = LocalLifecycleOwner.current
+    if (problem is Problem.Offline) LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(15_000)
+                again()
+            }
+        }
+    }
+}
+
 @Composable
 fun Trouble(problem: Problem, onAgain: () -> Unit) {
+    AgainByItself(problem, onAgain)
     Note(Words.problem(problem), danger = problem !is Problem.Offline) {
         SoftButton(Words.AGAIN, Modifier.padding(top = 10.dp), onClick = onAgain)
     }
@@ -291,6 +311,7 @@ fun Abroad(now: Instant, zone: ZoneId, modifier: Modifier = Modifier) {
 fun <T> Stale(board: Board<T>, model: AppModel, now: Instant, onAgain: () -> Unit) {
     val problem = board.problem ?: return
     val from = board.from?.let(Instant::ofEpochMilli)
+    AgainByItself(problem, onAgain)
     Note(if (from == null) Words.problem(problem) else Words.stale(problem, from, now, model.zone)) {
         TextButton(onAgain, Modifier.padding(start = 18.dp)) { Text(Words.AGAIN) }
     }

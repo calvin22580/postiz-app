@@ -355,6 +355,33 @@ struct ComposerTests {
         #expect(BusinessZone.shared.known == nil)
     }
 
+    /// The names and the practice channel are known from last time, before the server has said anything.
+    @Test(.timeLimit(.minutes(1))) func channelsHaveTheirNamesWhileTheServerIsSlow() async throws {
+        let (answers, go) = AsyncStream<Void>.makeStream(), slow = Mutex(false)
+        let server = PretendServer { request in
+            if slow.withLock({ $0 }) { for await _ in answers {} }
+            let path = request.url?.path() ?? ""
+            let body = path.hasSuffix("organizations") ? #"[{"id":"names","name":"Mine"}]"#
+                : path.hasSuffix("self") ? #"{"id":"u","email":"e","orgId":"names"}"#
+                : path.hasSuffix("ours/phone") ? #"{"on":true,"names":{"sandbox":"Test channel"},"channels":[{"providers":["sandbox"],"maxMedia":4,"video":"mixed","settings":{},"fields":[],"test":true}]}"# : "[]"
+            return Answer(status: 200, data: Data(body.utf8), headers: [:])
+        }
+        func made() throws -> AppModel {
+            UserDefaults.standard.set(true, forKey: "installed")
+            #expect(Keychain.session.save("t"))
+            return AppModel(carrier: server, drafts: DraftStore(root: folder), photos: PhotoStore(root: folder.appending(path: "photos")))
+        }
+        await try made().start()
+        slow.withLock { $0 = true }
+        let model = try made()
+        let opening = Task { await model.start() }
+        try await until { model.phase == .signedIn }
+        #expect(model.kindTitle("sandbox") == "Test channel" && model.isPractice("sandbox") && model.businesses.isEmpty)
+        go.finish()
+        await opening.value
+        model.signOut()
+    }
+
     /// iOS started the app for photos, and the server says they are signed out: straight away, or only when it comes to sending.
     @Test(.timeLimit(.minutes(1)), arguments: ["organizations", "photo-posts"])
     func photosThatWaitForSomeoneSignedOutAreToldOnce(_ closed: String) async throws {

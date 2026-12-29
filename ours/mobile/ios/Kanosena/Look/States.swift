@@ -19,6 +19,13 @@ struct ProblemBar: View {
         .foregroundStyle(problem == .offline ? Color.ink : .problem)
         .background(problem == .offline ? Color.violetSoft : .problemSoft, in: .rect(cornerRadius: Look.small))
         .accessibilityElement(children: .contain)
+        // the signal comes back while they look at it
+        .task(id: problem) {
+            while problem == .offline, (try? await Task.sleep(for: .seconds(15))) != nil {
+                // on its own: this line goes away before everything has loaded
+                await Task { await retry() }.value
+            }
+        }
     }
 
     private var words: String {

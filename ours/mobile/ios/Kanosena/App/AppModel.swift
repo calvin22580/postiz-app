@@ -87,6 +87,7 @@ final class AppModel {
             person = owner?.person
             BusinessZone.shared.use(BusinessZone.named(owner?.zone))
             choose(last)
+            showKept()
             phase = .signedIn
         }
         await load()
@@ -182,10 +183,15 @@ final class AppModel {
     /// When the app went out of sight.
     @ObservationIgnored var left: Date?
 
-    func loadChannels() async {
-        let api = api, cache = cache
+    /// The channels and their names from last time, until the server answers.
+    private func showKept() {
         if let kept = cache?.load("channels"), let list: ChannelList = try? API.read(kept.data) { channels.show(list.integrations, from: kept.date) }
         if overview == nil, let kept = cache?.load("phone") { overview = try? API.read(kept.data) }
+    }
+
+    func loadChannels() async {
+        let api = api, cache = cache
+        showKept()
         await channels.load {
             let data = try await api.data("integrations/list")
             let list: ChannelList = try API.read(data)
