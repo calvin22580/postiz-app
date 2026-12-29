@@ -35,12 +35,20 @@ sealed interface Saved {
  * connection. `keep` writes the draft to the phone: always before anything is
  * sent, so an app that is closed halfway still knows what may have been saved.
  */
-class Saver(private val send: suspend (JsonObject) -> Answer, private val keep: suspend (Draft) -> Unit) {
-    constructor(api: Api, keep: suspend (Draft) -> Unit) : this(api::save, keep)
+class Saver(
+    private val send: suspend (JsonObject) -> Answer, private val keep: suspend (Draft) -> Unit, private val confirmed: suspend () -> Unit = {},
+) {
+    constructor(api: Api, keep: suspend (Draft) -> Unit) : this(api::save, keep, api::confirmed)
 
     /** The first press. `Draft.missing` has to be empty. */
     suspend fun save(draft: Draft, kind: SaveAs, channels: List<Channel>, phone: PhoneInfo, now: Instant = Instant.now()): Pair<Draft, Saved> {
         if (draft.unsure != null) return again(draft)
+        try {
+            confirmed()
+        } catch (it: Problem) {
+            // nothing was sent, so there is nothing to be unsure about
+            return draft to Saved.No(Words.problem(it), signedOut = it is Problem.SignedOut)
+        }
         val named = draft.copy(saveIds = draft.channels.associateWith { UUID.randomUUID().toString() })
         return attempt(named.copy(unsure = Attempt(kind, named.channels, named.body(kind, channels, phone, now))), first = true)
     }

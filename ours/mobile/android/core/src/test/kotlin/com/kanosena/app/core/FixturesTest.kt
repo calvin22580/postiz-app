@@ -4,9 +4,11 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.ListSerializer
 
 /** The server's real answers are read whole. */
@@ -14,6 +16,16 @@ class FixturesTest {
     private val phone = fixture("phone", PhoneInfo.serializer())
     private val channels = fixture("channels", Channels.serializer()).integrations
     private val calendar = fixture("calendar", Calendar.serializer()).posts
+
+    @Test fun `what the server doesn't answer once isn't gone`() = runBlocking {
+        assertEquals("new", optional("before") { "new" })
+        assertEquals("before", optional("before") { throw Problem.Broken(500) })
+        // switched off for this business
+        assertNull(optional("before") { throw Problem.Broken(404) })
+        assertNull(optional("before") { throw Problem.Told("Not for you") })
+        assertFailsWith<Problem.Offline> { optional("before") { throw Problem.Offline() } }
+        Unit
+    }
 
     @Test fun `reads who and what`() {
         assertEquals("shop@example.test", fixture("user", User.serializer()).email)

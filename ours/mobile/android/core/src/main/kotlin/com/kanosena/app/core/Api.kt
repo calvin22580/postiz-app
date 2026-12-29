@@ -96,7 +96,7 @@ class Answer(val status: Int, val body: JsonElement?, val signedOut: Boolean = s
 class Held {
     @Volatile private var answer: Deferred<Problem?>? = null
 
-    /** What is sent waits for this: null lets it go, a problem stops it. */
+    /** What is sent waits for this: null lets it go. When there was no answer, whatever is sent next asks again first. */
     fun until(answer: Deferred<Problem?>) {
         this.answer = answer
     }
@@ -106,8 +106,12 @@ class Held {
         if (this.answer === answer) this.answer = null
     }
 
-    internal suspend fun pass() {
-        answer?.await()?.let { throw it }
+    internal suspend fun pass(ask: suspend () -> Unit) {
+        val asked = answer ?: return
+        val no = asked.await() ?: return
+        if (no is Problem.SignedOut || no is Problem.NotYours) throw no
+        ask()
+        free(asked)
     }
 }
 
@@ -313,7 +317,7 @@ class Api(
 
     /** Sends one photo or video. The answer goes into the post as it came. */
     suspend fun upload(name: String, type: String, size: Long, progress: (Float) -> Unit, open: () -> InputStream): JsonObject {
-        held.pass()
+        confirmed()
         val file = object : RequestBody() {
             override fun contentType() = type.toMediaType()
             override fun contentLength() = size
@@ -350,8 +354,11 @@ class Api(
         }
     }
 
+    /** Before anything is sent: the server has said that this business is theirs. */
+    suspend fun confirmed() = held.pass { session.business?.let { own -> if (businesses().none { it.id == own }) throw Problem.NotYours() } }
+
     private suspend fun send(method: String, path: String, body: JsonObject?): Answer {
-        held.pass()
+        confirmed()
         return client.newCall(request(path).method(method, body?.toString()?.toRequestBody(JSON)).build()).await(::answer)
     }
 

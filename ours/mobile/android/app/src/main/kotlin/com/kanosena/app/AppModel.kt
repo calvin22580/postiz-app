@@ -44,6 +44,7 @@ import com.kanosena.app.core.draftOf
 import com.kanosena.app.core.homeRange
 import com.kanosena.app.core.monthDays
 import com.kanosena.app.core.olderThan
+import com.kanosena.app.core.optional
 import com.kanosena.app.core.range
 import com.kanosena.app.core.startOver
 import com.kanosena.app.core.zoneOf
@@ -218,10 +219,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                     problem = it
                     if (stage != Stage.Ready) stage = Stage.Stuck
                 }
-                if (stage == Stage.Ready) no = null
+                no = it
             } finally {
                 answer.complete(no)
-                app.api.held.free(answer)
+                // nobody has said yet who this is: the next thing that is sent asks first
+                if (no == null || stage != Stage.Ready) app.api.held.free(answer)
             }
         }
     }
@@ -467,13 +469,14 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     inner class Boards(val business: String) {
         val api = app.api.under(business)
-        val home = Board(app.kept, "$business home", HomeData.serializer()) {
+        val home: Board<HomeData> = Board(app.kept, "$business home", HomeData.serializer()) {
             coroutineScope {
+                val before = home.value
                 val (from, to) = homeRange(Instant.now())
                 val calendar = async { api.calendar(from, to) }
                 // both can be switched off for a business
-                val waiting = async { optional<Waiting> { api.waiting() } }
-                val captions = async { optional<Captions> { api.captions() } }
+                val waiting = async { optional(before?.waiting) { api.waiting() } }
+                val captions = async { optional(before?.captions) { api.captions() } }
                 HomeData(calendar.await(), waiting.await(), captions.await())
             }
         }
@@ -502,12 +505,6 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 api.calendar(from, to)
             }
         }
-    }
-
-    private suspend fun <T> optional(load: suspend () -> T): T? = try {
-        load()
-    } catch (it: Problem) {
-        if (it is Problem.Told || it is Problem.Broken) null else throw it
     }
 
     // Pages
@@ -925,6 +922,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 if (writing?.id == kept.id) writing = kept
             }
             val (after, result) = try {
+                // it may first wait for the server to say who this is, and they may leave the editor meanwhile
+                if (!draft.asIs) withContext(disk) { keep(draft) }
                 saver.save(draft, kind, now.channels, now.phone)
             } finally {
                 saving = false

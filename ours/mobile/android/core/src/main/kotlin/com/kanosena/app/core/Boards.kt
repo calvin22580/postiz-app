@@ -43,6 +43,16 @@ fun homeOf(
     )
 }
 
+/**
+ * For something a screen can do without: nothing, when the server says no to it.
+ * A server that has a bad moment hasn't said so: then what it said before stays.
+ */
+suspend fun <T : Any> optional(before: T?, load: suspend () -> T): T? = try {
+    load()
+} catch (it: Problem) {
+    if (it is Problem.Broken && it.status >= 500) before else if (it is Problem.Told || it is Problem.Broken) null else throw it
+}
+
 fun failedPosts(calendar: List<PostRow>, now: Instant): List<PostRow> = calendar
     .filter { it.state == PostState.ERROR && it.at > now.minus(Duration.ofDays(30)) }
     .sortedByDescending { it.at }

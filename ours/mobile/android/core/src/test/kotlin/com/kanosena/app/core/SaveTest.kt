@@ -48,6 +48,13 @@ class SaveTest {
     private val sent = mutableListOf<JsonObject>()
     private val kept = mutableListOf<Draft>()
 
+    @Test fun `what was never sent isn't unsure`() = runBlocking {
+        val saver = Saver({ error("sent") }, { kept += it }, { throw Problem.NotYours() })
+        val (after, result) = saver.save(draft(shop), SaveAs.NOW, channels, phone, now)
+        assertEquals("You can’t open that business any more.", (result as Saved.No).reason)
+        assertTrue(after.unsure == null && kept.isEmpty())
+    }
+
     /** Each answer in turn. Null is a connection that was cut. */
     private fun saver(vararg answers: Answer?): Saver {
         val left = answers.toMutableList()

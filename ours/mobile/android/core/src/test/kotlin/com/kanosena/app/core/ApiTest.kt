@@ -82,6 +82,17 @@ class ApiTest {
         next(200, "[]")
         under.save(JsonObject(emptyMap()))
         assertEquals(3, server.requestCount)
+        server.takeRequest()
+        // there was no answer: the next thing that is sent asks first
+        api.held.until(CompletableDeferred(Problem.Offline()))
+        next(200, """[{"id":"other","name":"Other"}]""")
+        assertFailsWith<Problem.NotYours> { under.save(JsonObject(emptyMap())) }
+        assertEquals("/api/user/organizations", server.takeRequest().target)
+        next(200, """[{"id":"shop","name":"Shop"}]""")
+        repeat(2) { next(200, "[]") }
+        // and only once
+        repeat(2) { under.save(JsonObject(emptyMap())) }
+        assertEquals(listOf("/api/user/organizations", "/api/posts", "/api/posts"), List(3) { server.takeRequest().target })
     }
 
     @Test fun `a right password can ask for a code`() = runBlocking {

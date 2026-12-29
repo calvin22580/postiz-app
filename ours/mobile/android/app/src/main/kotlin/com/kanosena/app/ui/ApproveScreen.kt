@@ -62,9 +62,11 @@ fun ApproveScreen(model: AppModel, first: String?) {
         when {
             post != null -> key(post.id) { One(model, post.group, now, waiting.size > 1) { gone += post.id } }
             else -> Column(Modifier.padding(16.dp).readingWidth()) {
-                val problem = board.problem
-                if (board.value == null && problem != null) Trouble(problem) { scope.launch { model.refresh(board) } }
-                else if (board.value == null) Loading(1)
+                // without the list nobody can say that all of it is done
+                val unknown = board.value?.waiting == null
+                val problem = board.problem ?: Problem.Broken(500).takeIf { board.value != null }
+                if (unknown && problem != null) Trouble(problem) { scope.launch { model.refresh(board) } }
+                else if (unknown) Loading(1)
                 else Empty(Words.ALL_ANSWERED, Words.ALL_ANSWERED_TEXT, Icons.Check, Words.DONE, model::back)
             }
         }

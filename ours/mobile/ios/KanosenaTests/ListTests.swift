@@ -80,6 +80,11 @@ struct ListTests {
         #expect(await numbers.value == nil && server.asked.withLock(\.isEmpty))
         await numbers.read(Source(api: api(server), cache: cache), "numbers")
         #expect(await numbers.value == [2])
+        // a server with a bad moment hasn't said that there are none
+        let broken = Source(api: api(PretendServer(500, "")), cache: cache), no = Source(api: api(PretendServer(403, #"{"message":"Not for you"}"#)), cache: cache)
+        #expect(try await broken.optional("numbers") == [2])
+        #expect(try await broken.optional("never asked") == [Int]?.none)
+        #expect(try await no.optional("numbers") == [Int]?.none)
         let _: [Business] = try await online.get("user/organizations")
         let kept: [Business] = try await online.offline.get("user/organizations")
         #expect(kept.isEmpty)
