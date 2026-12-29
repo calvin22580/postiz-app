@@ -105,20 +105,20 @@ describe('the second half of a double-click', () => {
 describe('the Post Now menu', () => {
   // group-hover:flex is what brought it up under the mouse
   it('opens from its arrow, not from the mouse passing over Schedule', () => {
-    expect(postNow().classList).toContain('hidden');
+    // Tab can still reach it (ours/a11y)
+    expect(postNow().classList).toContain('pointer-events-none');
     expect(postNow().className).not.toContain('group-hover');
     fireEvent.click(arrow(), { detail: 1 });
-    expect(postNow().classList).toContain('flex');
-    expect(postNow().classList).not.toContain('hidden');
+    expect(postNow().classList).not.toContain('pointer-events-none');
     expect(run).not.toHaveBeenCalled();
     fireEvent.click(arrow(), { detail: 1 });
-    expect(postNow().classList).toContain('hidden');
+    expect(postNow().classList).toContain('pointer-events-none');
   });
 
   it('stays open when its arrow is double-clicked', () => {
     fireEvent.click(arrow(), { detail: 1 });
     fireEvent.click(arrow(), { detail: 2 });
-    expect(postNow().classList).toContain('flex');
+    expect(postNow().classList).not.toContain('pointer-events-none');
     expect(run).not.toHaveBeenCalled();
   });
 });

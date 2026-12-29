@@ -21,6 +21,9 @@ import { takeTrialReturn, keepTrialReturn, useAuthReturnLink } from '../sign-in/
 import { planPath } from '../sign-in/checkout.return';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
+import { agreedClick } from '@gitroom/frontend/ours/analytics/consent';
+import { recordStep } from '@gitroom/frontend/ours/analytics/posthog';
+import { forgetClick } from '@gitroom/helpers/ours/cookie.choice';
 import {
   classifyTrialCompleteResponse,
   classifyTrialStartResponse,
@@ -51,7 +54,7 @@ async function postTrial<T>(
   path: '/auth/trial' | '/auth/trial/complete' | '/auth/login',
   payload:
     | TrialStartPayload
-    | (TrialCompleteFormValues & { from?: string })
+    | (TrialCompleteFormValues & { from?: string; adClick?: string })
     | { email: string; password: string; provider: 'LOCAL'; providerToken: '' },
   classify: (response: Response) => Promise<T>
 ): Promise<T> {
@@ -308,6 +311,7 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
       }
 
       if (outcome.kind === 'sent') {
+        recordStep('sign_up_code_sent');
         enterCode(payload.email);
         return;
       }
@@ -436,10 +440,12 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
     try {
       clearPrivacyStorage();
 
+      const adClick = agreedClick();
       const outcome = await postTrial(
         fetch,
         '/auth/trial/complete',
-        source ? { ...validation.payload, from: source } : validation.payload,
+        // OURS (2026-12-28): the advert they clicked, only if they said yes to it
+        { ...validation.payload, ...(source && { from: source }), ...(adClick && { adClick }) },
         classifyTrialCompleteResponse
       );
       if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
@@ -447,6 +453,8 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
       }
 
       if (outcome.kind === 'created') {
+        recordStep('sign_up_completed');
+        forgetClick();
         clearPrivacyStorage();
         if (takesCard && (await signIn(requestedEmail, password))) {
           leaving = true;
