@@ -68,6 +68,8 @@ Still to come: those two lists, a reminder to answer the weekly question, pausin
 
 ## How a month is made
 
+Files whose path starts with `ours/month/` are in `libraries/nestjs-libraries/src/`.
+
 | Part | File | What it does |
 | --- | --- | --- |
 | The plan of a month | `ours/month/month.plan.ts` | Four weeks from a Monday, 14 ideas, 3 videos (6 when TikTok or YouTube is one of the channels), at most three channels. The caption platforms plus the video-only ones |
