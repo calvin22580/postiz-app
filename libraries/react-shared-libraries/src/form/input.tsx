@@ -11,7 +11,7 @@ import {
 import { clsx } from 'clsx';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { TranslatedLabel } from '../translation/translated-label';
-import { useFieldLabel } from '@gitroom/frontend/ours/a11y/field.label'; // OURS (2026-12-21): the visible label names the field
+import { useFieldError, useFieldLabel } from '@gitroom/frontend/ours/a11y/field.label'; // OURS (2026-12-21): the visible label names the field. OURS (2026-12-27): and an error is read out
 
 export const Input: FC<
   DetailedHTMLProps<InputHTMLAttributes<HTMLInputElement>, HTMLInputElement> & {
@@ -45,6 +45,7 @@ export const Input: FC<
     return form?.formState?.errors?.[props?.name!]?.message! as string;
   }, [form?.formState?.errors?.[props?.name!]?.message, error]);
   const named = useFieldLabel(label, rest); // OURS (2026-12-21): the visible label names the field
+  const wrong = useFieldError(!!err && !removeError); // OURS (2026-12-27): an error is read out
   const watch = customUpdate ? form?.watch(props.name) : null;
   useEffect(() => {
     if (customUpdate) {
@@ -76,11 +77,12 @@ export const Input: FC<
           )}
           {...(disableForm ? {} : form.register(props.name))}
           {...named.field} // OURS (2026-12-21): announced with its label
+          {...wrong.field} // OURS (2026-12-27): and with what's wrong with it
           {...rest}
         />
       </div>
       {!removeError && (
-        <div className="text-red-400 text-[12px]">{err || <>&nbsp;</>}</div>
+        <div {...wrong.error} className="text-red-700 dark:text-red-400 text-[12px]">{err || <>&nbsp;</>}</div> // OURS (2026-12-27): read out, and dark enough to read on white
       )}
     </div>
   );

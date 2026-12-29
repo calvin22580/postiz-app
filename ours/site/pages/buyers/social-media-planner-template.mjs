@@ -24,7 +24,7 @@ const aMonth = Math.round(slots / 12);
 const dates = months.flatMap((m) => m.dates).length;
 
 // OURS_MANY_POSTS reads this file. Set to true once it's on in ours/deploy/cloudflare/wrangler.jsonc.
-const READS_IT = false;
+const READS_IT = true;
 
 // March 2027 as the planner has it, drawn with the calendar guide's own classes.
 const march = `<div class="single" aria-hidden="true"><div class="month"><p>March<span>2027</span></p><ol>${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day) => `<li>${day}</li>`).join('')}${Array.from({ length: 31 }, (_, i) => i + 1).map((day) => `<li${[26, 29].includes(day) ? ' class="holiday"' : slot(2, day) ? ' class="date"' : ''}>${day}</li>`).join('')}</ol></div><p class="key"><span class="date">A post to plan</span><span class="holiday">And it’s a bank holiday</span></p></div>`;

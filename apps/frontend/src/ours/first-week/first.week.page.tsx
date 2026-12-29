@@ -103,6 +103,7 @@ const useConnect = () => {
   // a slow answer never gets in the way of what they went on to
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  const user = useUser();
   const connect = async (channel: OfferedChannel) => {
     pending.current?.abort();
     const { signal } = (pending.current = new AbortController());
@@ -139,7 +140,7 @@ const useConnect = () => {
     // never answers, so the button comes back by itself
     const again = setTimeout(() => setBusy(false), 10_000);
     const response = await fetch(`/integrations/social/${channel.identifier}?onboarding=true`, { signal }).catch(() => null);
-    const url = response && (await connectionLink(response));
+    const url = response && (await connectionLink(response, user?.orgId));
     if (signal.aborted) return;
     if (url) {
       rememberConnect(true);
