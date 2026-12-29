@@ -43,14 +43,17 @@ struct WriteScreen: View {
         .task(id: Words(composer.draft)) { await composer.checkLength() }
         .onChange(of: composer.done) { _, done in if done != nil { dismiss() } }
         .interactiveDismissDisabled(composer.step != .writing)
-        .confirmationDialog("Post now?", isPresented: $asksNow, titleVisibility: .visible) {
+        .alert("Post now?", isPresented: $asksNow) {
             Button("Post now") { Task { if composer.draft.unsure == nil { await composer.save(.now) } else { await composer.tryAgain() } } }
+            Button("Cancel", role: .cancel) {}
         } message: { Text("It goes out straight away on \(names).") }
-        .confirmationDialog("Throw this away?", isPresented: $asksAway, titleVisibility: .visible) {
+        .alert("Throw this away?", isPresented: $asksAway) {
             Button(composer.isEditing ? "Throw away my changes" : "Throw away", role: .destructive) { composer.throwAway() }
+            Button("Keep writing", role: .cancel) {}
         } message: { Text(composer.isEditing ? "The post itself stays as it was." : "What you wrote will be gone from this phone.") }
-        .confirmationDialog("Save it again?", isPresented: $asksOver, titleVisibility: .visible) {
+        .alert("Save it again?", isPresented: $asksOver) {
             Button(composer.draft.isTooLate() ? "It isn’t there, choose a new time" : "It isn’t there, save it again") { composer.startOver() }
+            Button("Cancel", role: .cancel) {}
         } message: { Text("Look in your queue first. If the post is already there, saving again would post it twice.") }
     }
 
@@ -90,7 +93,8 @@ struct WriteScreen: View {
             TextField("What do you want to say?", text: composer.binding(\.text), axis: .vertical)
                 .font(.ui()).lineLimit(5...).focused($isWriting)
                 .accessibilityLabel("Your post")
-            if let length = composer.length { LengthLine(length: length) }
+            // said once it starts to matter
+            if let length = composer.length, length.isOver || length.isNear { LengthLine(length: length) }
         }
         .card()
         .contentShape(.rect)

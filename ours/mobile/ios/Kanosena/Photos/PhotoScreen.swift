@@ -156,7 +156,7 @@ struct PhotoOutcome: View {
         .background(.cloud)
         .refreshable { await model.photos.reload(result.id) }
         .fullScreenCover(item: $looking) { WholePhoto(photo: $0) }
-        .confirmationDialog("Take them all off your calendar?", isPresented: $undoing, titleVisibility: .visible) {
+        .alert("Take them all off your calendar?", isPresented: $undoing) {
             Button("Yes, undo all", role: .destructive) { act(result.id, "undo") }
             Button("Keep them", role: .cancel) {}
         } message: {

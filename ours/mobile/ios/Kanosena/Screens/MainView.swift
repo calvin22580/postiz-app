@@ -19,6 +19,8 @@ struct MainView: View {
                 .font(.ui()).foregroundStyle(.ink)
                 // a post opened from here is changed on top of it
                 .fullScreenCover(item: $model.writing) { WriteScreen(composer: $0).id($0.id) }
+                // this lies over the one below
+                .overlay(alignment: .top) { ToastView() }
         }
         .sheet(item: $model.sheet) { sheet in
             switch sheet {

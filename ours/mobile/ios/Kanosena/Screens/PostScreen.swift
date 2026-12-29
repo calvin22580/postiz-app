@@ -29,7 +29,7 @@ struct PostScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if case .refused(_, 404)? = post.problem {
+                if isGone {
                     Nothing(title: "This post isn’t here any more", text: "It was changed or deleted since you opened the list.", symbol: "questionmark.folder") {
                         Button("Go back") { model.changed(); dismiss() }.buttonStyle(.quiet)
                     }
@@ -45,6 +45,7 @@ struct PostScreen: View {
             .padding(Look.edge)
         }
         .background(.cloud)
+        .safeAreaInset(edge: .bottom, spacing: 0) { if let shown = post.value, !isGone, shown.first.state != .sent { bar(shown) } }
         .navigationTitle("Post")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
@@ -65,8 +66,12 @@ struct PostScreen: View {
         }
     }
 
+    private var isGone: Bool { if case .refused(_, 404)? = post.problem { true } else { false } }
+
+    private func kind(_ post: PostGroup) -> String { post.settings["__type"]?.string ?? model.channel(post.channelId)?.kind ?? "" }
+
     @ViewBuilder private func content(_ post: PostGroup) -> some View {
-        let kind = post.settings["__type"]?.string ?? model.channel(post.channelId)?.kind ?? ""
+        let kind = kind(post)
         let channel = model.channel(post.channelId)
         StateBanner(post: post, reason: reason.map { ServerWords.named($0, model.overview?.names ?? [:]) })
 
@@ -127,39 +132,72 @@ struct PostScreen: View {
         }
     }
 
-    private func actions(_ post: PostGroup, _ kind: String) -> some View {
-        VStack(spacing: 10) {
+    /// What they most likely came for, always within reach of a thumb: the photo
+    /// above it can be taller than the screen.
+    @ViewBuilder private func bar(_ post: PostGroup) -> some View {
+        let kind = kind(post)
+        Group {
             if post.first.state == .failed, model.channel(post.channelId)?.needsConnecting == true {
                 Link("Connect \(model.kindName(kind)) on the website", destination: Site.website).buttonStyle(.main)
             } else if post.first.state == .failed {
-                Button("Try again") { asksNow = true }.buttonStyle(.main(busy: busy))
+                Button("Try again") { asksNow = true }.buttonStyle(.main(busy: busy)).modifier(AskNow(isAsked: $asksNow, name: model.kindName(kind)) { await send(post) })
             } else if post.first.state == .draft, post.byAssistant {
                 NavigationLink("Read and approve", value: ApproveRef(postId: post.first.id)).buttonStyle(.main)
-            }
-            if post.first.state != .sent {
-                if Draft(editing: post, business: "") != nil {
-                    Button("Edit", systemImage: "pencil") { model.edit(post) }.buttonStyle(.quiet(wide: true))
-                } else {
-                    Link(destination: Site.website) { Label("Edit on the website", systemImage: "arrow.up.right") }.buttonStyle(.quiet(wide: true))
+            } else {
+                // under each other where they don't fit
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { changes(post) }
+                    VStack(spacing: 10) { changes(post) }
                 }
             }
-            if post.first.state != .sent, !post.byAssistant, post.first.repeatsEveryDays == nil {
-                Button(post.first.state == .failed ? "Choose a new time" : "Move", systemImage: "calendar") { moving = true }.buttonStyle(.quiet(wide: true))
-            }
+        }
+        .disabled(busy)
+        .padding(.horizontal, Look.edge).padding(.vertical, 12)
+        .frame(maxWidth: .infinity)
+        .background(.cloud)
+        .overlay(alignment: .top) { Divider().overlay(.line) }
+    }
+
+    /// The bar has something of its own to press, and these come after the post.
+    private func hasMain(_ post: PostGroup) -> Bool { post.first.state == .failed || post.first.state == .draft && post.byAssistant }
+
+    @ViewBuilder private func changes(_ post: PostGroup) -> some View {
+        if Draft(editing: post, business: "") != nil {
+            Button("Edit", systemImage: "pencil") { model.edit(post) }.buttonStyle(.quiet(wide: true))
+        } else {
+            Link(destination: Site.website) { Label("Edit on the website", systemImage: "arrow.up.right") }.buttonStyle(.quiet(wide: true))
+        }
+        if !post.byAssistant, post.first.repeatsEveryDays == nil {
+            Button(post.first.state == .failed ? "Choose a new time" : "Move", systemImage: "calendar") { moving = true }.buttonStyle(.quiet(wide: true))
+        }
+    }
+
+    private func actions(_ post: PostGroup, _ kind: String) -> some View {
+        VStack(spacing: 10) {
+            if hasMain(post) { changes(post) }
             if post.first.state == .scheduled, post.first.repeatsEveryDays == nil {
-                Button("Post now", systemImage: "paperplane") { asksNow = true }.buttonStyle(.quiet(wide: true))
+                Button("Post now", systemImage: "paperplane") { asksNow = true }.buttonStyle(.quiet(wide: true)).modifier(AskNow(isAsked: $asksNow, name: model.kindName(kind)) { await send(post) })
             }
             Button("Delete", systemImage: "trash") { deleting = true }.buttonStyle(.words(.problem))
+                .alert("Delete this post?", isPresented: $deleting) {
+                    Button("Delete", role: .destructive) { Task { await delete(post) } }
+                    Button("Keep it", role: .cancel) {}
+                } message: { Text(warning(post, model.kindName(kind))) }
         }
-        .confirmationDialog("Post now?", isPresented: $asksNow, titleVisibility: .visible) {
-            Button("Post now") { Task { await send(post) } }
-        } message: { Text("It goes out straight away on \(model.kindName(kind)).") }
         .frame(maxWidth: .infinity)
         .disabled(busy)
         .sheet(isPresented: $moving) { MoveSheet(post: post.moveable) }
-        .confirmationDialog("Delete this post?", isPresented: $deleting, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { Task { await delete(post) } }
-        } message: { Text(warning(post, model.kindName(kind))) }
+    }
+
+    private struct AskNow: ViewModifier {
+        @Binding var isAsked: Bool
+        let name: String, send: () async -> Void
+        func body(content: Content) -> some View {
+            content.alert("Post now?", isPresented: $isAsked) {
+                Button("Post now") { Task { await send() } }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("It goes out straight away on \(name).") }
+        }
     }
 
     private func warning(_ post: PostGroup, _ name: String) -> String {

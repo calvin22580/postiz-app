@@ -3,12 +3,14 @@ package com.kanosena.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.kanosena.app.AppModel
@@ -44,6 +47,12 @@ fun PostGroup.row(model: AppModel, error: String?) = PostRow(
     repeatsEvery = first.intervalInDays, madeBy = first.creationMethod, error = error,
     channel = RowChannel(integration, first.integration?.providerIdentifier.orEmpty(), first.integration?.name.orEmpty(), first.integration?.picture),
 )
+
+/** An assistant wrote it, and it waits for the owner's yes. */
+private val PostGroup.isWaiting get() = first.state == PostState.DRAFT && calendarCheck != null
+
+/** One thing it is waiting for, before changing or moving it. */
+private val PostGroup.hasMain get() = first.state == PostState.DRAFT || first.state == PostState.ERROR
 
 /** Exactly how it reads: every part of it, with whole pictures. */
 @Composable
@@ -88,32 +97,21 @@ fun PostScreen(model: AppModel, group: String) {
             if (it is Problem.SignedOut || it is Problem.NotYours) model.failed(it)
         }
     }
+    fun edit() { if (post?.let(model::edit) != true) asking = "website" }
+    val loaded = post?.takeIf { it.posts.isNotEmpty() }
     Column {
         BackBar(Words.POST, model::back)
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(16.dp),
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.readingWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val loaded = post
-                if (loaded == null || loaded.posts.isEmpty()) {
+                if (loaded == null) {
                     problem?.let { Trouble(it) { again++ } } ?: Loading(1)
                     return@Column
                 }
                 val row = loaded.row(model, error)
                 val state = loaded.first.state
-                val name = model.label(loaded.integration)
-                fun send(kind: SaveAs, at: Instant?) {
-                    val same = sameAgain(loaded, model.opened?.business?.id ?: return) ?: return
-                    model.save(at?.let { same.copy(at = it.toEpochMilli()) } ?: same, kind) { result ->
-                        when (result) {
-                            is Saved.Yes -> Unit
-                            is Saved.No -> { saveProblem = Words.notSaved(result, model::label); if (result.changed) again++ }
-                            // it waits on Home, where trying again can't post it twice
-                            is Saved.Unsure -> model.close(Page.Post(group))
-                        }
-                    }
-                }
 
                 Row(Modifier.semantics(mergeDescendants = true) { }) {
                     Note(Words.line(row, now, model.zone), when (state) {
@@ -148,33 +146,60 @@ fun PostScreen(model: AppModel, group: String) {
                 }
 
                 val wide = Modifier.fillMaxWidth()
-                val waiting = state == PostState.DRAFT && loaded.calendarCheck != null
-                val busy = model.saving
                 if (state == PostState.PUBLISHED) {
                     loaded.first.releaseURL?.takeIf { it.startsWith("https://") }?.let { link ->
                         MainButton(Words.viewOn(model.opened?.phone?.names?.get(row.channel.identifier)), wide, Icons.Out) { context.website(link) }
                     }
                     SoftButton(Words.SEE_RESULTS, wide, Icons.Results) { model.pages.clear(); model.tab = com.kanosena.app.Tab.Results }
-                    SoftButton(Words.DELETE, wide, Icons.Bin, danger = true) { asking = "delete" }
                 } else {
-                    if (waiting) MainButton(Words.LOOK_AND_APPROVE, wide, Icons.Check) { model.go(Page.Approve(group)) }
-                    else if (state == PostState.ERROR) MainButton(Words.TRY_AGAIN_AT, wide, Icons.Repeat, busy = busy) { asking = "again" }
-                    else if (state == PostState.DRAFT) MainButton(Words.SCHEDULE_IT, wide, Icons.Clock, busy = busy) { asking = "again" }
-                    SoftButton(Words.EDIT, wide, Icons.Draft, enabled = !busy) { if (!model.edit(loaded)) asking = "website" }
-                    if (state == PostState.QUEUE && row.movable) SoftButton(Words.MOVE, wide, Icons.Calendar, enabled = !busy) { asking = "move" }
-                    if (!waiting) SoftButton(Words.POST_NOW, wide, Icons.Send, enabled = !busy) { asking = "now" }
-                    SoftButton(Words.DELETE, wide, Icons.Bin, danger = true, enabled = !busy) { asking = "delete" }
+                    if (loaded.hasMain) SoftButton(Words.EDIT, wide, Icons.Draft, enabled = !model.saving) { edit() }
+                    if (!loaded.isWaiting) SoftButton(Words.POST_NOW, wide, Icons.Send, enabled = !model.saving) { asking = "now" }
                 }
-
-                fun close() { asking = null }
-                when (asking) {
-                    "move" -> PickTime(row.at, model.zone, Words.MOVE, ::close) { close(); model.move(row, it) { model.close(Page.Post(group)) } }
-                    "again" -> PickTime(row.at, model.zone, Words.SCHEDULE, ::close) { close(); send(SaveAs.SCHEDULE, it) }
-                    "now" -> Ask(Words.NOW_TITLE, Words.nowText(listOf(name)), Words.POST_NOW, onClose = ::close) { send(SaveAs.NOW, null) }
-                    "delete" -> Ask(Words.DELETE_TITLE, Words.deleteText(name, row.repeats, state == PostState.PUBLISHED), Words.DELETE, danger = true, onClose = ::close) { model.delete(group) { model.close(Page.Post(group)) } }
-                    "website" -> Ask(Words.WEBSITE_TITLE, Words.WEBSITE_TEXT, Words.OPEN, onClose = ::close) { context.website("/launches") }
+                SoftButton(Words.DELETE, wide, Icons.Bin, danger = true, enabled = !model.saving) { asking = "delete" }
+                if (state == PostState.PUBLISHED) Spacer(Modifier.navigationBarsPadding())
+            }
+        }
+        // what they most likely came for, always within reach of a thumb: the photo above it can be taller than the screen
+        if (loaded != null && loaded.first.state != PostState.PUBLISHED) {
+            HorizontalDivider(color = colours.line)
+            Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
+                val wide = Modifier.fillMaxWidth()
+                val state = loaded.first.state
+                if (loaded.isWaiting) MainButton(Words.LOOK_AND_APPROVE, wide, Icons.Check) { model.go(Page.Approve(group)) }
+                else if (state == PostState.ERROR) MainButton(Words.TRY_AGAIN_AT, wide, Icons.Repeat, busy = model.saving) { asking = "again" }
+                else if (state == PostState.DRAFT) MainButton(Words.SCHEDULE_IT, wide, Icons.Clock, busy = model.saving) { asking = "again" }
+                else {
+                    val changes: @Composable (Modifier) -> Unit = { each ->
+                        SoftButton(Words.EDIT, each, Icons.Draft, enabled = !model.saving) { edit() }
+                        if (loaded.row(model, error).movable) SoftButton(Words.MOVE, each, Icons.Calendar, enabled = !model.saving) { asking = "move" }
+                    }
+                    if (LocalDensity.current.fontScale > 1.3f) changes(wide) else Row(wide, Arrangement.spacedBy(10.dp)) { changes(Modifier.weight(1f)) }
                 }
             }
+        }
+    }
+    if (loaded != null) {
+        val row = loaded.row(model, error)
+        val state = loaded.first.state
+        val name = model.label(loaded.integration)
+        fun send(kind: SaveAs, at: Instant?) {
+            val same = sameAgain(loaded, model.opened?.business?.id ?: return) ?: return
+            model.save(at?.let { same.copy(at = it.toEpochMilli()) } ?: same, kind) { result ->
+                when (result) {
+                    is Saved.Yes -> Unit
+                    is Saved.No -> { saveProblem = Words.notSaved(result, model::label); if (result.changed) again++ }
+                    // it waits on Home, where trying again can't post it twice
+                    is Saved.Unsure -> model.close(Page.Post(group))
+                }
+            }
+        }
+        fun close() { asking = null }
+        when (asking) {
+            "move" -> PickTime(row.at, model.zone, Words.MOVE, ::close) { close(); model.move(row, it) { model.close(Page.Post(group)) } }
+            "again" -> PickTime(row.at, model.zone, Words.SCHEDULE, ::close) { close(); send(SaveAs.SCHEDULE, it) }
+            "now" -> Ask(Words.NOW_TITLE, Words.nowText(listOf(name)), Words.POST_NOW, onClose = ::close) { send(SaveAs.NOW, null) }
+            "delete" -> Ask(Words.DELETE_TITLE, Words.deleteText(name, row.repeats, state == PostState.PUBLISHED), Words.DELETE, danger = true, onClose = ::close) { model.delete(group) { model.close(Page.Post(group)) } }
+            "website" -> Ask(Words.WEBSITE_TITLE, Words.WEBSITE_TEXT, Words.OPEN, onClose = ::close) { context.website("/launches") }
         }
     }
     playing?.let { Player(it) { playing = null } }

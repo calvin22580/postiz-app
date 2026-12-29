@@ -80,8 +80,9 @@ struct ApproveScreen: View {
         }
         .task(id: model.changes) { await load() }
         .task(id: showing) { await look() }
-        .confirmationDialog("Delete this draft?", isPresented: Binding { refusing != nil } set: { if !$0 { refusing = nil } }, titleVisibility: .visible, presenting: refusing) { post in
+        .alert("Delete this draft?", isPresented: Binding { refusing != nil } set: { if !$0 { refusing = nil } }, presenting: refusing) { post in
             Button("Delete", role: .destructive) { Task { await refuse(post) } }
+            Button("Keep it", role: .cancel) {}
         } message: { _ in Text("It won’t go out, and it’s removed from your drafts.") }
     }
 

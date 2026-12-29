@@ -49,8 +49,9 @@ struct AccountScreen: View {
                         link("Delete my account", Site.website.appending(path: "settings").appending(queryItems: [URLQueryItem(name: "tab", value: "global_settings")]))
                         Button("Sign out", role: .destructive) { leaving = true }
                             .foregroundStyle(.problem)
-                            .confirmationDialog("Sign out of Kanosena?", isPresented: $leaving, titleVisibility: .visible) {
+                            .alert("Sign out of Kanosena?", isPresented: $leaving) {
                                 Button("Sign out", role: .destructive) { model.signOut() }
+                                Button("Cancel", role: .cancel) {}
                             } message: { if hasDrafts { Text("The post you haven’t finished stays on this phone until you sign in again.") } }
                     } footer: {
                         VStack(alignment: .leading, spacing: 4) {

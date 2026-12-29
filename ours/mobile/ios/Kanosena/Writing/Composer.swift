@@ -293,14 +293,14 @@ final class Composer: Identifiable {
 
     // MARK: Checking the length while writing
 
-    struct Length: Equatable { let left: Int, channel: String, isOver: Bool }
+    struct Length: Equatable { let left: Int, channel: String, isOver: Bool, isNear: Bool }
 
     /// The strictest channel's room for more words.
     var length: Length? {
         let all = checks.compactMap { check -> Length? in
             guard let most = check.maximumCharacters, draft.channels.contains(check.id) else { return nil }
             let left = most - draft.words(for: check.id).count
-            return Length(left: left, channel: check.id, isOver: left < 0 || check.tooLong == true)
+            return Length(left: left, channel: check.id, isOver: left < 0 || check.tooLong == true, isNear: left < most * 3 / 10)
         }
         return all.first(where: \.isOver) ?? all.min { $0.left < $1.left }
     }
