@@ -101,11 +101,11 @@ it('puts a visitor’s own post in the week, and keeps their words on the page',
 
   words.dispatchEvent(new Event('input'));
   expect(get('said').textContent).toBe('');
-  // a whole week at once isn't something the app takes yet, so the page says so
+  // the box takes one post, and points to the app for a whole week
   for (const week of ['Here’s a week:\n\n**Monday:** Buns\n\n**Tuesday:** Soup', '1. Buns\n\n2. Soup', 'Mon: Buns\nTue: Soup', 'Caption 1: Buns\nCaption 2: Soup']) {
     words.value = week;
     get('put').click();
-    expect(get('said').textContent, week).toContain('one at a time');
+    expect(get('said').textContent, week).toContain('more than one post');
   }
   words.value = 'a'.repeat(2201);
   get('put').click();
