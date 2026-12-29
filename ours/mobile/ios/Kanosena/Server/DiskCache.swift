@@ -28,5 +28,7 @@ struct DiskCache: Sendable {
         return Saved(data: data, date: date)
     }
 
+    func forget(_ name: String) { try? FileManager.default.removeItem(at: file(name)) }
+
     static func clear() { try? FileManager.default.removeItem(at: root) }
 }

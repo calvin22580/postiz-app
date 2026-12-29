@@ -21,12 +21,14 @@ struct Source: Sendable {
 
     /// For something a screen can do without: nothing, when the server says
     /// no to it. Being offline or signed out still counts. A server that has a
-    /// bad moment hasn't said no: then what it said before stays, for a day.
-    func optional<Value: Decodable & Sendable>(_ path: String, keep name: String? = nil) async throws -> Value? {
+    /// bad moment hasn't said no: then what it said before stays, and what was
+    /// kept on the phone only when there is nothing on the screen, for a day.
+    func optional<Value: Decodable & Sendable>(_ path: String, before: Value? = nil, keep name: String? = nil) async throws -> Value? {
         do { return try await get(path, keep: name) } catch let problem as Problem {
             switch problem {
             case .refused: return nil
             case .unavailable:
+                if let before { return before }
                 guard let saved = cache?.load(name ?? path), saved.date > .now.addingTimeInterval(-86_400) else { return nil }
                 return try? API.read(saved.data)
             default: if kept { return nil } else { throw problem }

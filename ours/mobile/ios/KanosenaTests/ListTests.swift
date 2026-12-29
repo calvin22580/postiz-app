@@ -190,6 +190,33 @@ struct ListTests {
         #expect(try ServerDate.parse(#require(late.post).storedDate) == late.post?.date)
     }
 
+    /// The server can't say what waits, just after the owner has answered one.
+    @Test func anApprovedPostDoesNotComeBack() async throws {
+        let cache = DiskCache(business: "test-\(UUID())")
+        defer { DiskCache.clear() }
+        func waits(_ id: String) -> String { #"{"id":"\#(id)","group":"g","text":"","publishDate":"2026-12-28T09:00:00.000Z","channel":{"id":"c","name":"","identifier":"x","disabled":false}}"# }
+        let old = #"{"waiting":[\#(waits("1")),\#(waits("2"))],"waitingTotal":2}"#, none = try page([], page: 0, more: false)
+        let server = PretendServer { request in
+            switch request.url?.lastPathComponent {
+            case "connector", "captions": Answer(status: 502, data: Data(), headers: [:])
+            case "list": Answer(status: 200, data: Data(none.utf8), headers: [:])
+            default: Answer(status: 200, data: Data(#"{"p":[]}"#.utf8), headers: [:])
+            }
+        }
+        let source = Source(api: api(server), cache: cache)
+        cache.save(Data(old.utf8), as: "ours/connector")
+        // nothing on the screen yet: what was kept will do
+        var home = try await HomeData.load(source)
+        #expect(home.waiting.map(\.id) == ["1", "2"])
+        home.settle(Settled(id: "1"))
+        #expect(try await HomeData.load(source, before: home).waiting.map(\.id) == ["2"])
+        // answered while the list was on its way
+        home = try await HomeData.load(source, before: home, settled: [Settled(id: "1"), Settled(id: "2")])
+        #expect(home.waiting.isEmpty && home.waitingCount == 0)
+        cache.forget("ours/connector")
+        #expect(try await HomeData.load(source).assistant == nil)
+    }
+
     @Test func anApprovedPostNoLongerWaits() throws {
         func waits(_ id: String) -> Waiting.Post {
             Waiting.Post(id: id, group: "g" + id, text: "", image: nil, publishDate: .now, channel: .init(id: "c", name: "", identifier: "x", picture: nil, disabled: false))

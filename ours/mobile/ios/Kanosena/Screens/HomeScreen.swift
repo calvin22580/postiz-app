@@ -20,13 +20,17 @@ struct HomeData: Sendable {
         week.settle(news) { $0.date >= today && $0.date < end }
     }
 
-    static func load(_ source: Source, now: Date = .now) async throws -> HomeData {
+    /// `before` is what is on the screen, and `settled` what the owner has done since the app was opened.
+    static func load(_ source: Source, before: HomeData? = nil, settled: [Settled] = [], now: Date = .now) async throws -> HomeData {
         let when = When(now: now)
         let today = when.startOfDay(now)
+        var known = before?.assistant
+        for news in settled { known?.settle(news) }
+        let assistant = known
         async let week = source.calendar(from: today, to: when.adding(days: 7, to: today), keep: "home/week")
         async let scheduled = source.list("scheduled")
         async let failed = source.failed(now: now)
-        async let waiting: Waiting? = source.optional("ours/connector")
+        async let waiting: Waiting? = source.optional("ours/connector", before: assistant)
         async let captions: CaptionAnswer? = source.optional("ours/captions")
         return try await HomeData(
             failed: failed,
@@ -116,7 +120,8 @@ struct HomeScreen: View {
     private func load() async {
         let source = Source(api: model.api, cache: model.cache)
         if home.value == nil, let kept = try? await HomeData.load(source.offline), let date = model.cache?.load("home/week")?.date { home.show(kept, from: date) }
-        await home.load { try await HomeData.load(source) }
+        let before = home.value, settled = model.settled
+        await home.load { try await HomeData.load(source, before: before, settled: settled) }
         await model.countNotices()
         await model.photos.refresh()
         if home.problem == nil { await model.catchUp() }

@@ -315,6 +315,8 @@ final class AppModel {
     /// For every list straight away. `business` is the one it was done for: they may be in another by now.
     func changed(_ news: Settled, for business: String?) {
         if business == api.business { settled.append(news) }
+        // the copy on the phone may have it among those that wait for a yes
+        business.map(DiskCache.init(business:))?.forget("ours/connector")
         changed()
     }
 
