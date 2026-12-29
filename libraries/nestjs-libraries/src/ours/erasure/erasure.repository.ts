@@ -94,10 +94,10 @@ export class ErasureRepository {
       | 'oursFirstWeek'
       | 'oursFirstWeekAnswer'
       | 'oursPhoto'
-      | 'oursPhotoBatch'
       | 'oursBusinessReading'
       | 'oursBusinessFact'
       | 'oursWritingSample'
+      | 'oursPhotoBatch'
       | 'oursTeamInvite'
       | 'oursAutumnCustomer'
       | 'oursUsageCounter'
@@ -366,10 +366,10 @@ export class ErasureRepository {
     await this._ours.model.oursFirstWeek.deleteMany({ where: org });
     await this._ours.model.oursFirstWeekAnswer.deleteMany({ where: org });
     await this._ours.model.oursPhoto.deleteMany({ where: org });
-    await this._ours.model.oursPhotoBatch.deleteMany({ where: org });
     await this._ours.model.oursBusinessReading.deleteMany({ where: org });
     await this._ours.model.oursBusinessFact.deleteMany({ where: org });
     await this._ours.model.oursWritingSample.deleteMany({ where: org });
+    await this._ours.model.oursPhotoBatch.deleteMany({ where: org });
     await this._ours.model.oursTeamInvite.deleteMany({ where: org });
     // the billing row stays; the country only with a payment's tax records
     await this._ours.model.oursAutumnCustomer.updateMany({
