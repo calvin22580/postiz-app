@@ -18,8 +18,8 @@ export class RemindersDto extends FirstWeekDto {
 // No choice and no note: the owner skipped the question.
 export class FirstWeekAnswerDto extends FirstWeekDto {
   @IsString()
-  @IsIn(['start', 'stay', 'leave'])
-  question: 'start' | 'stay' | 'leave';
+  @IsIn(['heard', 'start', 'stay', 'leave'])
+  question: 'heard' | 'start' | 'stay' | 'leave';
 
   @IsOptional()
   @IsString()

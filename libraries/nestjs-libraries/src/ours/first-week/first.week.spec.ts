@@ -252,7 +252,7 @@ describe('what counts as done', () => {
   });
 });
 
-describe('the two questions', () => {
+describe('the short questions', () => {
   const question = async (given: object) => {
     const overview = await setup(given).service.overview(org, true);
     return overview.on && overview.question?.title;
@@ -283,6 +283,28 @@ describe('the two questions', () => {
     vi.stubEnv('OURS_FIRST_WEEK_QUESTIONS', '');
     expect(await question(started(4))).toBeUndefined();
     await expect(service.answer(org, true, { question: 'start', organizationId: org })).rejects.toBeInstanceOf(NotFoundException);
+  });
+  it('asks how they heard of us once they are set up, or the next day, until day three', async () => {
+    const heard = 'How did you hear about us?';
+    expect(await question(started(1))).toBeUndefined();
+    vi.stubEnv('OURS_FIRST_WEEK_HEARD', 'true');
+    // still setting up
+    expect(await question(started(0.5))).toBeUndefined();
+    expect(await question(started(0.5, { scheduledAt: at(-0.1) }))).toBe(heard);
+    expect(await question(started(1))).toBe(heard);
+    expect(await question(started(3))).toBe('What’s making it hard to get started?');
+    expect(await question({ ...started(1), plan: trial({ status: 'canceling' }) })).toBe('Why did you decide not to stay?');
+    const { service, repository } = setup(started(1));
+    await service.answer(org, true, { question: 'heard', choice: 'friend', note: ' A made-up café ', organizationId: org });
+    expect(repository.answer).toHaveBeenCalledWith(org, { question: 'heard', choice: 'friend', note: 'A made-up café' });
+    repository.answered.mockResolvedValue(['heard']);
+    expect(await service.overview(org, true)).toMatchObject({ question: null });
+    // and its answer doesn't stop the last question
+    const later = setup({ ...started(16, { paidAt: at(-1) }), plan: trial({ status: 'active' }) });
+    later.repository.answered.mockResolvedValue(['heard']);
+    expect(await later.service.overview(org, true)).toMatchObject({ question: { key: 'stay' } });
+    vi.stubEnv('OURS_FIRST_WEEK_HEARD', '');
+    await expect(service.answer(org, true, { question: 'heard', organizationId: org })).rejects.toBeInstanceOf(NotFoundException);
   });
   it('asks only one of the two at the end', async () => {
     const { service, repository } = setup({ ...started(16, { paidAt: at(-1) }), plan: trial({ status: 'canceling', trialEndsAt: at(-2) }) });

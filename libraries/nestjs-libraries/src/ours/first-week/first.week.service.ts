@@ -16,7 +16,7 @@ import { STANDARD_TRIAL_DAYS } from '@gitroom/nestjs-libraries/ours/plans/autumn
 import { platformName } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 import { FirstWeekAnswerDto, RemindersDto } from './dtos/first.week.dto';
 import {
-  DAY, firstWeekFrom, NOTE_LENGTH, QUESTIONS, questionsOn, QUIET_BEFORE_TRIAL_END, REMINDER_DAYS, REMINDER_HOURS, REMINDER_WORDING,
+  DAY, firstWeekFrom, heardOn, NOTE_LENGTH, QUESTIONS, questionsOn, QUIET_BEFORE_TRIAL_END, REMINDER_DAYS, REMINDER_HOURS, REMINDER_WORDING,
   reminderProvider,
   STILL_STARTING, VISIT_EVERY, WEEK_DAYS,
 } from './first.week.config';
@@ -213,7 +213,7 @@ export class FirstWeekService {
 
   async answer(orgId: string, isOwner: boolean, body: FirstWeekAnswerDto) {
     await this.ownWeek(orgId, isOwner, body.organizationId);
-    if (!questionsOn()) throw new NotFoundException();
+    if (!(body.question === 'heard' ? heardOn() : questionsOn())) throw new NotFoundException();
     if (body.choice && !QUESTIONS[body.question].choices.some((c) => c.key === body.choice)) throw new BadRequestException();
     await this._repository.answer(orgId, {
       question: body.question, choice: body.choice || null, note: body.note?.trim() || null,
@@ -284,18 +284,21 @@ export class FirstWeekService {
     return new Date(+opens + 2 * VISIT_EVERY);
   }
 
-  // The question to ask now, if any: one on day 3, one when they have paid
-  // or cancelled. Each is asked for a while, not for ever. Without a free
-  // trial there was no staying to decide.
+  // The question to ask now, if any: how they heard of us, until day 3 and
+  // not while they are still setting up on the first day; one on day 3; one
+  // when they have paid or cancelled. Each is asked for a while, not for
+  // ever. Without a free trial there was no staying to decide.
   private async question(row: OursFirstWeek, now: Date) {
     if (!questionsOn() || !row.startedAt) return null;
     const ended = row.leftAt ?? row.paidAt;
-    const key = row.leftAt ? 'leave' as const : ended ? 'stay' as const : 'start' as const;
-    const asks = ended ? +now < +ended + 30 * DAY && !!(row.leftAt || row.trialEndsAt) : +now >= +row.startedAt + 3 * DAY;
+    const early = +now < +row.startedAt + 3 * DAY;
+    const key = row.leftAt ? 'leave' as const : ended ? 'stay' as const : early ? 'heard' as const : 'start' as const;
+    const asks = ended ? +now < +ended + 30 * DAY && !!(row.leftAt || row.trialEndsAt)
+      : !early || (heardOn() && (!!row.scheduledAt || +now >= +row.startedAt + DAY));
     if (!asks) return null;
     const answered = await this._repository.answered(row.organizationId);
-    if (answered.includes(key) || (ended && answered.some((a) => a !== 'start'))) return null;
-    const { title, choices } = QUESTIONS[key];
-    return { key, title: key === 'start' && !row.publishedAt ? STILL_STARTING : title, choices, noteLength: NOTE_LENGTH };
+    if (answered.includes(key) || (ended && answered.some((a) => a === 'stay' || a === 'leave'))) return null;
+    const { title, noteLabel, choices } = QUESTIONS[key];
+    return { key, title: key === 'start' && !row.publishedAt ? STILL_STARTING : title, choices, noteLabel, noteLength: NOTE_LENGTH };
   }
 }

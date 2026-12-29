@@ -236,7 +236,7 @@ describe('on every other screen', () => {
     expect(screen.queryByTestId('first-week-prompt')).toBeNull();
   });
   it('sends an answer once, and lets them skip', async () => {
-    const question = { key: 'start', title: 'What nearly stopped you?', choices: [{ key: 'ideas', label: 'Ideas' }], noteLength: 500 };
+    const question = { key: 'start', title: 'What nearly stopped you?', noteLabel: 'Anything to add? (optional)', choices: [{ key: 'ideas', label: 'Ideas' }], noteLength: 500 };
     for (const [press, body] of [
       [['Ideas', 'Send'], { question: 'start', choice: 'ideas', note: '', organizationId: 'org-1' }],
       [['Skip'], { question: 'start', organizationId: 'org-1' }],
@@ -254,14 +254,26 @@ describe('on every other screen', () => {
   });
   it('does not ask over the plan screen', async () => {
     state.path = '/plan';
-    const question = { key: 'stay', title: 'Why did you stay?', choices: [], noteLength: 500 };
+    const question = { key: 'stay', title: 'Why did you stay?', noteLabel: 'Anything to add? (optional)', choices: [], noteLength: 500 };
     request.mockImplementation(async () => Response.json(overview({ question })));
     show();
     await screen.findByTestId('first-week-prompt');
     expect(screen.queryByTestId('first-week-question')).toBeNull();
   });
+  it('asks how they heard of us on the other screens, not over the guide', async () => {
+    const question = { key: 'heard', title: 'How did you hear about us?', noteLabel: 'Which business, website or place? (optional)', choices: [], noteLength: 500 };
+    request.mockImplementation(async () => Response.json(overview({ question })));
+    show();
+    expect(await screen.findByTestId('first-week-question')).toBeTruthy();
+    cleanup();
+    state.path = '/first-week';
+    show();
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByTestId('first-week-question')).toBeNull();
+  });
   it('keeps the question when an answer cannot be saved', async () => {
-    const question = { key: 'stay', title: 'Why did you stay?', choices: [{ key: 'time', label: 'Time' }], noteLength: 500 };
+    const question = { key: 'stay', title: 'Why did you stay?', noteLabel: 'Anything to add? (optional)', choices: [{ key: 'time', label: 'Time' }], noteLength: 500 };
     request.mockImplementation(async (_path: string, init?: RequestInit) =>
       init ? new Response('', { status: 500 }) : Response.json(overview({ question })));
     show();

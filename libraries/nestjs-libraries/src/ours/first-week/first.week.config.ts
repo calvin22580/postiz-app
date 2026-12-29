@@ -22,6 +22,10 @@ export const welcomeEmailOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS
 // The two short questions.
 export const questionsOn = (env: NodeJS.ProcessEnv = process.env) => env.OURS_FIRST_WEEK_QUESTIONS === 'true';
 
+// "How did you hear about us?", asked before the other two. It needs its own
+// privacy line first (heardQuestion in legal.defaults.json).
+export const heardOn = (env: NodeJS.ProcessEnv = process.env) => questionsOn(env) && env.OURS_FIRST_WEEK_HEARD === 'true';
+
 // The email provider that sends the reminders ("ses" or "resend"), or null
 // for no reminders. Named apart from EMAIL_PROVIDER on purpose: reminders
 // count as marketing, and the live app's own sender (Cloudflare Email
@@ -52,11 +56,26 @@ export const VISIT_EVERY = 30 * 60 * 1000;
 // What counts as a full first week.
 export const WEEK_DAYS = 3;
 
-// The two questions, by the key each answer is saved under. The second is
-// "stay" or "leave", never both.
+const ANYTHING_TO_ADD = 'Anything to add? (optional)';
+
+// The questions, by the key each answer is saved under. The last is "stay" or
+// "leave", never both.
 export const QUESTIONS = {
+  heard: {
+    title: 'How did you hear about us?',
+    noteLabel: 'Which business, website or place? (optional)',
+    choices: [
+      { key: 'friend', label: 'A friend or another business' },
+      { key: 'search', label: 'Google or another search' },
+      { key: 'social', label: 'Facebook, Instagram or other social media' },
+      { key: 'ai', label: 'ChatGPT or another AI assistant' },
+      { key: 'article', label: 'An article, video or review' },
+      { key: 'other', label: 'Somewhere else' },
+    ],
+  },
   start: {
     title: 'What nearly stopped you?',
+    noteLabel: ANYTHING_TO_ADD,
     choices: [
       { key: 'nothing', label: 'Nothing, it’s been easy' },
       { key: 'connecting', label: 'Connecting my channel' },
@@ -69,6 +88,7 @@ export const QUESTIONS = {
   },
   stay: {
     title: 'Why did you stay?',
+    noteLabel: ANYTHING_TO_ADD,
     choices: [
       { key: 'time', label: 'It saves me time' },
       { key: 'easy', label: 'It’s easy to use' },
@@ -79,6 +99,7 @@ export const QUESTIONS = {
   },
   leave: {
     title: 'Why did you decide not to stay?',
+    noteLabel: ANYTHING_TO_ADD,
     choices: [
       { key: 'unused', label: 'I didn’t use it enough' },
       { key: 'connecting', label: 'I couldn’t connect my channel' },

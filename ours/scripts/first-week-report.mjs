@@ -65,6 +65,7 @@ try {
       orderBy: { createdAt: 'asc' },
     });
     for (const [title, key] of [
+      ['How did you hear about us?', 'heard'],
       ['What nearly stopped you, or makes it hard to get started?', 'start'],
       ['Why did you stay?', 'stay'],
       ['Why did you decide not to stay?', 'leave'],

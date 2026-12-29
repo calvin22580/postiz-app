@@ -1,6 +1,6 @@
 'use client';
 // OURS (2026-12-22): the guided first week on every other screen: a quiet line
-// in the footer while it is under way, and one of the two short questions when
+// in the footer while it is under way, and one of the short questions when
 // it is time to ask. Rendered by OursFooter; nothing for anyone it isn't for.
 import { FC, useState } from 'react';
 import Link from 'next/link';
@@ -65,7 +65,7 @@ const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ questi
       {choice && (
         <>
           <label className="flex flex-col gap-[6px] text-[14px]">
-            Anything to add? (optional)
+            {question.noteLabel}
             <textarea
               value={note} onChange={(event) => setNote(event.target.value)} maxLength={question.noteLength} rows={2}
               className={clsx('resize-none rounded-[10px] border-[2px] border-newBorder bg-newBgColorInner px-[12px] py-[8px]', focusRing)}
@@ -98,8 +98,9 @@ export const FirstWeekPrompt: FC = () => {
           Continue your first week ({done} of {Object.keys(data.steps).length} done)
         </Link>
       )}
-      {/* not over the plan screen, where they may be deciding */}
-      {data.question && path !== '/plan' && <Question key={data.question.key} question={data.question} />}
+      {/* not over the plan screen, where they may be deciding, and how they
+          heard of us not over the guide, where they read that a post is on its way */}
+      {data.question && path !== '/plan' && !(data.question.key === 'heard' && path === '/first-week') && <Question key={data.question.key} question={data.question} />}
     </>
   );
 };
