@@ -53,6 +53,22 @@ struct PostSummary: Decodable, Identifiable, Hashable, Sendable {
         channel = try box.decode(Channel.self, forKey: .channel)
     }
 
+    /// A post the server has just moved or saved like this.
+    init(_ postId: String, group: String, content: String, date: Date, state: PostState, writtenBy: String?, channel: Channel) {
+        self.postId = postId
+        self.group = group
+        self.content = content
+        self.date = date
+        self.state = state
+        self.writtenBy = writtenBy
+        self.channel = channel
+        storedDate = date.ISO8601Format()
+        storedState = state.rawValue
+        link = nil
+        reason = nil
+        repeatsEveryDays = nil
+    }
+
     var id: String { "\(postId) \(date.timeIntervalSince1970)" }
     var text: String { PostText.reading(content) }
     /// Written by an AI assistant: it moves and goes out only once approved.
@@ -61,6 +77,25 @@ struct PostSummary: Decodable, Identifiable, Hashable, Sendable {
     /// its later ones too: those are still to come.
     func state(at now: Date) -> PostState { state == .sent && repeatsEveryDays != nil && date > now ? .scheduled : state }
     var canMove: Bool { !byAssistant && repeatsEveryDays == nil && state != .sent && state != .unknown }
+}
+
+/// What the server has just said yes to. Lists take a while to load again on
+/// a slow connection, so they follow this straight away.
+struct Settled: Equatable, Sendable {
+    let id: String
+    /// How it stands now, or nothing when it was deleted.
+    var post: PostSummary?
+    /// Its photos, when they were saved with it.
+    var media: [PostMedia]?
+}
+
+extension [PostSummary] {
+    /// `belongs` says whether this list is where the post is now.
+    mutating func settle(_ news: Settled, where belongs: (PostSummary) -> Bool = { _ in false }) {
+        removeAll { $0.postId == news.id }
+        guard let post = news.post, belongs(post) else { return }
+        insert(post, at: firstIndex { $0.date > post.date } ?? endIndex)
+    }
 }
 
 struct PostPage: Decodable, Sendable {
@@ -102,13 +137,13 @@ struct PostMedia: Codable, Equatable, Hashable, Identifiable, Sendable {
 struct PostGroup: Decodable, Identifiable, Sendable {
     struct Part: Decodable, Identifiable, Sendable {
         let id: String
-        let state: PostState
-        let storedState: String
-        let publishDate: Date
-        let storedDate: String
-        let content: String
+        private(set) var state: PostState
+        private(set) var storedState: String
+        private(set) var publishDate: Date
+        private(set) var storedDate: String
+        private(set) var content: String
         let delay: Int
-        let image: [PostMedia]
+        private(set) var image: [PostMedia]
         let link: String?
         let updatedAt: String
         let writtenBy: String?
@@ -138,10 +173,16 @@ struct PostGroup: Decodable, Identifiable, Sendable {
             repeatsEveryDays = try box.decodeIfPresent(Int.self, forKey: .repeatsEveryDays)
             tags = try box.decodeIfPresent([Tagged].self, forKey: .tags)?.map(\.tag.name) ?? []
         }
+
+        mutating func settle(_ news: Settled) {
+            guard let post = news.post, post.postId == id else { return }
+            (state, storedState, publishDate, storedDate, content) = (post.state, post.storedState, post.date, post.storedDate, post.content)
+            image = news.media ?? image
+        }
     }
 
     let group: String
-    let posts: [Part]
+    var posts: [Part]
     let channelId: String
     let settings: [String: JSONValue]
     let check: String?

@@ -33,7 +33,12 @@ struct CalendarScreen: View {
         .navigationTitle("Calendar")
         .refreshable { await load() }
         .task(id: Key(month: month, changes: model.changes)) { await load() }
-        .onChange(of: model.gone) { _, gone in for loader in months.values { loader.change { $0.removeAll { $0.postId == gone } } } }
+        .onChange(of: model.settled) { old, new in
+            for (month, loader) in months {
+                let days = Set(when.monthGrid(of: month))
+                for news in new.dropFirst(old.count) { loader.change { $0.settle(news) { days.contains(when.startOfDay($0.date)) } } }
+            }
+        }
         .toolbar {
             if !when.calendar.isDateInToday(model.calendarDay) {
                 ToolbarItem(placement: .topBarTrailing) { Button("Today") { model.calendarDay = .now } }
@@ -142,7 +147,7 @@ struct CalendarScreen: View {
         .buttonStyle(.plain)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityLabel(when.heading(day))
-        .accessibilityValue(mine.isEmpty ? String(localized: "Nothing planned") : failed ? String(localized: "\(mine.count) posts, one or more didn’t go out") : String(localized: "\(mine.count) posts"))
+        .accessibilityValue(loaded?.value == nil ? "" : mine.isEmpty ? String(localized: "Nothing planned") : failed ? String(localized: "\(mine.count) posts, one or more didn’t go out") : String(localized: "\(mine.count) posts"))
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 

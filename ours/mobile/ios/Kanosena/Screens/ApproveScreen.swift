@@ -80,6 +80,10 @@ struct ApproveScreen: View {
         }
         .task(id: model.changes) { await load() }
         .task(id: showing) { await look() }
+        .onChange(of: model.settled) { old, new in
+            for news in new.dropFirst(old.count) { list.change { $0.settle(news) } }
+            if follow() { Task { await loadPost() } }
+        }
         .alert("Delete this draft?", isPresented: Binding { refusing != nil } set: { if !$0 { refusing = nil } }, presenting: refusing) { post in
             Button("Delete", role: .destructive) { Task { await refuse(post) } }
             Button("Keep it", role: .cancel) {}
@@ -98,14 +102,21 @@ struct ApproveScreen: View {
     private func load() async {
         let api = model.api
         await list.load { try await api.get("ours/connector") }
-        guard !waiting.isEmpty else { return }
-        // when one is done, the next one takes its place
-        if let same = waiting.firstIndex(where: { $0.id == current }) { place = same } else {
-            place = min(place, waiting.count - 1)
-            current = waiting[place].id
-            post.forget()
-        }
+        follow()
         await loadPost()
+    }
+
+    /// When one is done, the next one takes its place.
+    @discardableResult private func follow() -> Bool {
+        guard !waiting.isEmpty else { return false }
+        if let same = waiting.firstIndex(where: { $0.id == current }) {
+            place = same
+            return false
+        }
+        place = min(place, waiting.count - 1)
+        current = waiting[place].id
+        post.forget()
+        return true
     }
 
     private func loadPost() async {

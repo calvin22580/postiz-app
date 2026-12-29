@@ -622,10 +622,11 @@ object Words {
     const val NOTHING_THEN_TEXT = "There were no posts on this day."
 
     /** For a screen reader: "Tuesday 29 December, 2 posts, 1 didn't go out". */
-    fun daySaid(day: LocalDate, today: LocalDate, posts: List<PostRow>): String {
-        val failed = posts.count { it.state == PostState.ERROR }
+    fun daySaid(day: LocalDate, today: LocalDate, posts: List<PostRow>?): String {
+        val failed = posts.orEmpty().count { it.state == PostState.ERROR }
         return listOfNotNull(
-            dayHeading(day, today), if (posts.isEmpty()) "no posts" else posts(posts.size), if (failed > 0) "$failed didn’t go out" else null,
+            // nothing yet while it loads
+            dayHeading(day, today), posts?.let { if (it.isEmpty()) "no posts" else posts(it.size) }, if (failed > 0) "$failed didn’t go out" else null,
         ).joinToString(", ")
     }
 

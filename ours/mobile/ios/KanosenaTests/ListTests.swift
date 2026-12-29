@@ -90,4 +90,38 @@ struct ListTests {
         #expect(kept.isEmpty)
         await #expect(throws: Problem.offline) { let _: [Business] = try await online.offline.get("something/else") }
     }
+
+    @Test func aListFollowsAMoveBeforeItIsLoadedAgain() throws {
+        let posts: PostPage = try API.read(Data(page([
+            post(1, "2026-12-28T09:00:00.000Z", "QUEUE"), post(2, "2026-12-29T09:00:00.000Z", "QUEUE"), post(3, "2026-12-30T09:00:00.000Z", "QUEUE"),
+        ], page: 0, more: true).utf8))
+        func moved(_ to: String, _ state: PostState = .scheduled) throws -> Settled {
+            let date = try #require(ServerDate.parse(to)), channel = posts.posts[0].channel
+            return Settled(id: "1", post: PostSummary("1", group: "g1", content: "<p>Hello</p>", date: date, state: state, writtenBy: nil, channel: channel))
+        }
+        func ids(_ news: Settled, in list: QueueList = .scheduled, next: Int? = 1) -> [String] {
+            var queue = QueuePosts(posts: posts.posts, next: next)
+            queue.settle(news, in: list)
+            return queue.posts.map(\.postId)
+        }
+        #expect(try ids(moved("2026-12-29T10:30:00.000Z")) == ["2", "1", "3"])
+        #expect(try ids(moved("2026-12-29T10:30:00.000Z", .draft)) == ["2", "3"])
+        #expect(try ids(moved("2026-12-29T10:30:00.000Z"), in: .sent) == ["2", "3"])
+        #expect(ids(Settled(id: "1")) == ["2", "3"])
+        // the end of a long list isn't known, so nothing is said to be there
+        let late = try moved("2027-02-01T09:00:00.000Z")
+        #expect(ids(late) == ["2", "3"] && ids(late, next: nil) == ["2", "3", "1"])
+        // it can be moved again at once: the server knows the time it is sent back with
+        #expect(try ServerDate.parse(#require(late.post).storedDate) == late.post?.date)
+    }
+
+    @Test func anApprovedPostNoLongerWaits() throws {
+        func waits(_ id: String) -> Waiting.Post {
+            Waiting.Post(id: id, group: "g" + id, text: "", image: nil, publishDate: .now, channel: .init(id: "c", name: "", identifier: "x", picture: nil, disabled: false))
+        }
+        var waiting = Waiting(waiting: [waits("1"), waits("2")], waitingTotal: 7)
+        waiting.settle(Settled(id: "1"))
+        waiting.settle(Settled(id: "gone"))
+        #expect(waiting.waiting?.map(\.id) == ["2"] && waiting.total == 6)
+    }
 }

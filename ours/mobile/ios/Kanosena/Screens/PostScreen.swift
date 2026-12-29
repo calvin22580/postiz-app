@@ -51,6 +51,7 @@ struct PostScreen: View {
         .toolbar(.hidden, for: .tabBar)
         .refreshable { await load() }
         .task(id: Key(group: group, changes: model.changes)) { await load() }
+        .onChange(of: model.settled) { old, new in for news in new.dropFirst(old.count) { post.change { $0.posts[0].settle(news) } } }
     }
 
     private struct Key: Equatable { let group: String, changes: Int }

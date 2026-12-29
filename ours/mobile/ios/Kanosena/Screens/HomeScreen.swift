@@ -2,14 +2,23 @@ import SwiftUI
 
 struct HomeData: Sendable {
     var failed: [PostSummary]
-    let assistant: [Waiting.Post]
-    /// How many there are: the server sends only the first ones.
-    let assistantTotal: Int
+    /// The posts of an AI assistant: the server sends only the first ones, and how many there are.
+    var assistant: Waiting?
     let captions: [CaptionAnswer.Caption]
-    var next: [PostSummary]
+    var scheduled: [PostSummary]
     var week: [PostSummary]
 
-    var waitingCount: Int { assistantTotal + captions.count }
+    var waiting: [Waiting.Post] { assistant?.waiting ?? [] }
+    var next: [PostSummary] { Self.next(scheduled, week, now: .now) }
+    var waitingCount: Int { (assistant?.total ?? 0) + captions.count }
+
+    mutating func settle(_ news: Settled, now: Date = .now) {
+        let when = When(now: now), today = when.startOfDay(now), end = when.adding(days: 7, to: today)
+        failed.settle(news)
+        assistant?.settle(news)
+        scheduled.settle(news) { $0.state == .scheduled }
+        week.settle(news) { $0.date >= today && $0.date < end }
+    }
 
     static func load(_ source: Source, now: Date = .now) async throws -> HomeData {
         let when = When(now: now)
@@ -21,10 +30,9 @@ struct HomeData: Sendable {
         async let captions: CaptionAnswer? = source.optional("ours/captions")
         return try await HomeData(
             failed: failed,
-            assistant: waiting?.waiting ?? [],
-            assistantTotal: waiting?.total ?? 0,
+            assistant: waiting,
             captions: captions?.waiting ?? [],
-            next: Self.next(scheduled.posts, week, now: now),
+            scheduled: scheduled.posts,
             week: week
         )
     }
@@ -72,13 +80,7 @@ struct HomeScreen: View {
         .navigationTitle(greeting)
         .refreshable { await load(); await model.loadChannels() }
         .task(id: model.changes) { await load() }
-        .onChange(of: model.gone) { _, gone in
-            home.change {
-                $0.failed.removeAll { $0.postId == gone }
-                $0.next.removeAll { $0.postId == gone }
-                $0.week.removeAll { $0.postId == gone }
-            }
-        }
+        .onChange(of: model.settled) { old, new in for news in new.dropFirst(old.count) { home.change { $0.settle(news) } } }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { model.sheet = .notices } label: {
@@ -165,17 +167,17 @@ struct HomeScreen: View {
     @ViewBuilder private func waiting(_ data: HomeData) -> some View {
         if data.waitingCount > 0 {
             Part(title: "Waiting for your yes", count: data.waitingCount) {
-                if !data.assistant.isEmpty { VStack(alignment: .leading, spacing: 0) {
-                    ForEach(data.assistant.prefix(3)) { post in
+                if !data.waiting.isEmpty { VStack(alignment: .leading, spacing: 0) {
+                    ForEach(data.waiting.prefix(3)) { post in
                         NavigationLink(value: ApproveRef(postId: post.id)) {
                             WaitingRow(kind: post.channel.identifier, picture: post.channel.picture, text: post.text, date: post.publishDate, image: post.image)
                         }
-                        if post.id != data.assistant.prefix(3).last?.id { Divider().overlay(.line).padding(.vertical, 12) }
+                        if post.id != data.waiting.prefix(3).last?.id { Divider().overlay(.line).padding(.vertical, 12) }
                     }
                 }
                 .buttonStyle(.plain)
                 .card() }
-                if let first = data.assistant.first { NavigationLink("Read and approve", value: ApproveRef(postId: first.id)).buttonStyle(.main) }
+                if let first = data.waiting.first { NavigationLink("Read and approve", value: ApproveRef(postId: first.id)).buttonStyle(.main) }
                 if !data.captions.isEmpty {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("\(data.captions.count) posts Kanosena wrote for your week").font(.ui(.callout, .semibold))

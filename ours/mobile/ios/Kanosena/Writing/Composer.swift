@@ -406,7 +406,8 @@ final class Composer: Identifiable {
             if waiting == nil, kind != .draft, (try? await api.signOff())?.holds(draft.original?.parts.first?.id) == true { waiting = true }
             guard !isOver else { return }
             finish(waiting == true ? .waiting : waiting == nil && goesOut ? .savedBefore : .saved(kind, date))
-            model.changed()
+            // one that waits for the owner, or repeats, is where the server says it is
+            if waiting == false, let news = settled(kind, date) { model.changed(news, for: api.business) } else { model.changed() }
             if kind == .schedule, waiting != true {
                 Task {
                     // after the screen it was written on has gone
@@ -424,6 +425,17 @@ final class Composer: Identifiable {
             }
         case .unsure: model.changed()
         }
+    }
+
+    /// A saved post as it stands now, for the lists that had it.
+    private func settled(_ kind: SaveKind, _ date: Date?) -> Settled? {
+        guard let old = draft.original, let part = old.parts.first, let channel = draft.channels.first, old.repeatsEveryDays == nil else { return nil }
+        let post = PostSummary(
+            part.id, group: old.group, content: draft.asItIs ? part.content : PostText.html(draft.words(for: channel)),
+            date: kind == .now ? .now : date ?? old.date, state: kind == .draft ? .draft : kind == .update ? old.state : .scheduled,
+            writtenBy: old.check == nil ? nil : "MCP", channel: model.summary(ofChannel: channel, kind: old.kind)
+        )
+        return Settled(id: part.id, post: post, media: draft.asItIs ? nil : draft.media.compactMap(\.uploaded))
     }
 
     private func refused(_ reason: String?, _ done: [String]) -> [String] {

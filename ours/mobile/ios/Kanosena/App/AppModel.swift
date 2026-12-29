@@ -19,8 +19,8 @@ final class AppModel {
     let channels = Loader<[Channel]>()
     /// Goes up after anything is saved, moved or deleted, so screens load again.
     private(set) var changes = 0
-    /// The post that was deleted last.
-    private(set) var gone: String?
+    /// What was moved, saved or deleted, in that order.
+    private(set) var settled: [Settled] = []
     /// Why the sign-in screen is showing, when it isn't the owner's doing.
     var signInNote: String?
     /// Waiting for a code. In memory only, so a closed app starts from the password again.
@@ -312,10 +312,18 @@ final class AppModel {
 
     func changed() { changes += 1 }
 
-    /// Off every list straight away: they take a while to load again on a slow connection.
-    func deleted(_ post: PostGroup) {
-        gone = post.first.id
+    /// For every list straight away. `business` is the one it was done for: they may be in another by now.
+    func changed(_ news: Settled, for business: String?) {
+        if business == api.business { settled.append(news) }
         changed()
+    }
+
+    func deleted(_ post: PostGroup) { changed(Settled(id: post.first.id), for: api.business) }
+
+    /// A channel as the lists have it.
+    func summary(ofChannel id: String, kind: String?) -> PostSummary.Channel {
+        let channel = channel(id)
+        return PostSummary.Channel(id: id, kind: kind ?? channel?.kind ?? "", name: channel?.name ?? "", picture: channel?.picture)
     }
 
     func countNotices() async {

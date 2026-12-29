@@ -64,9 +64,16 @@ struct Waiting: Decodable, Sendable {
         let channel: Channel
     }
     struct Channel: Decodable, Sendable { let id: String, name: String, identifier: String, picture: String?, disabled: Bool }
-    let waiting: [Post]?
-    let waitingTotal: Int?
+    var waiting: [Post]?
+    var waitingTotal: Int?
     var total: Int { max(waitingTotal ?? 0, waiting?.count ?? 0) }
+
+    /// Approved, changed or deleted: it doesn't wait any more.
+    mutating func settle(_ news: Settled) {
+        guard let place = waiting?.firstIndex(where: { $0.id == news.id }) else { return }
+        waitingTotal = total - 1
+        waiting?.remove(at: place)
+    }
 }
 
 /// The week of posts Kanosena wrote.

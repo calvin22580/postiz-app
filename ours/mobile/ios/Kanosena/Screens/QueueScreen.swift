@@ -17,6 +17,14 @@ extension QueueList {
         case .sent: ("Nothing has gone out yet", "Posts show up here once they’re out.", "paperplane")
         }
     }
+    /// The posts a move or a save can bring here.
+    var holds: PostState? {
+        switch self {
+        case .scheduled: .scheduled
+        case .drafts: .draft
+        case .attention, .sent: nil
+        }
+    }
     /// What the server calls the list. The failed ones are picked out of all.
     var state: String? {
         switch self {
@@ -43,6 +51,12 @@ struct QueuePosts: Sendable {
         let known = Set(posts.map(\.id))
         posts += more.posts.filter { !known.contains($0.id) }
         next = more.next
+    }
+
+    /// What comes after the last post isn't known until the next page is there.
+    mutating func settle(_ news: Settled, in list: QueueList) {
+        let last = next == nil ? .distantFuture : posts.last { $0.postId != news.id }?.date ?? .distantPast
+        posts.settle(news) { $0.state == list.holds && $0.date <= last }
     }
 
     func days(_ when: When) -> [(day: Date, posts: [PostSummary])] {
@@ -92,7 +106,9 @@ struct QueueScreen: View {
         .navigationTitle("Queue")
         .refreshable { await load() }
         .task(id: Key(list: list, changes: model.changes)) { await load() }
-        .onChange(of: model.gone) { _, gone in loader.change { $0.posts.removeAll { $0.postId == gone } } }
+        .onChange(of: model.settled) { old, new in
+            for (list, loader) in lists { for news in new.dropFirst(old.count) { loader.change { $0.settle(news, in: list) } } }
+        }
     }
 
     private struct Key: Equatable { let list: QueueList, changes: Int }

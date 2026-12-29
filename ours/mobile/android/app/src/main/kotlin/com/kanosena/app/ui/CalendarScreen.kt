@@ -115,7 +115,7 @@ fun CalendarScreen(model: AppModel, inside: PaddingValues) {
                     } }
                     Row {
                         week.forEach { day ->
-                            Day(day, today, day == model.day, whole && YearMonth.from(day) != month, byDay[day].orEmpty(), Modifier.weight(1f)) { model.day = day }
+                            Day(day, today, day == model.day, whole && YearMonth.from(day) != month, posts?.let { byDay[day].orEmpty() }, Modifier.weight(1f)) { model.day = day }
                         }
                     }
                 }
@@ -142,7 +142,7 @@ fun CalendarScreen(model: AppModel, inside: PaddingValues) {
 }
 
 @Composable
-private fun Day(day: LocalDate, today: LocalDate, chosen: Boolean, outside: Boolean, posts: List<PostRow>, modifier: Modifier, onClick: () -> Unit) {
+private fun Day(day: LocalDate, today: LocalDate, chosen: Boolean, outside: Boolean, posts: List<PostRow>?, modifier: Modifier, onClick: () -> Unit) {
     val said = Words.daySaid(day, today, posts)
     Column(
         modifier.clip(MaterialTheme.shapes.small).clickable(onClick = onClick).heightIn(min = 52.dp)
