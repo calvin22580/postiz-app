@@ -42,6 +42,25 @@ struct ServerTests {
         #expect(try await !api(PretendServer(404)).signOff().on)
     }
 
+    @Test func theServerSaysWhoseBusinessItIsBeforeAnythingIsSentForIt() async throws {
+        let server = PretendServer { Answer(status: 200, data: Data(($0.url?.path().hasSuffix("organizations") == true ? #"[{"id":"b","name":"B"}]"# : "[]").utf8), headers: [:]) }
+        func asked() -> [String] { server.asked.withLock { all in defer { all = [] }; return all.map { "\($0.httpMethod!) \($0.url!.lastPathComponent)" } } }
+        var api = api(server)
+        api.trust = Trust()
+        let told = Mutex<[Problem]>([])
+        api.onProblem = { problem, _ in told.withLock { $0.append(problem) } }
+        // looking is free
+        _ = try await api.data("posts")
+        #expect(asked() == ["GET posts"])
+        _ = try await api.save(Data())
+        _ = try await api.save(Data())
+        #expect(asked() == ["GET organizations", "POST posts", "POST posts"])
+        api.business = "gone"
+        await #expect(throws: Problem.businessGone) { try await api.send("DELETE", "posts/1") }
+        await #expect(throws: Unsent.self) { try await api.save(Data()) }
+        #expect(!asked().contains { !$0.hasPrefix("GET") } && told.withLock { $0 } == [.businessGone, .businessGone])
+    }
+
     @Test func sendsHeadersAndNoCookies() async throws {
         let server = PretendServer(200, "[]")
         let _: [Business] = try await api(server).get("posts/list", ["page": "0", "state": "all"])

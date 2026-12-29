@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import Synchronization
 import Testing
 @testable import Kanosena
@@ -120,6 +121,48 @@ struct SaveTests {
         let (_, second) = try await play.saver.save(kept, as: .schedule, known: [], overview: nil)
         #expect(second == .yes())
         #expect(try play.posts(0)[0]["calendarSaveId"] != play.posts(1)[0]["calendarSaveId"])
+    }
+
+    @Test func whatNeverLeftThePhoneCanBeChangedAgain() async throws {
+        let kept = Mutex<[Draft]>([])
+        let saver = Saver(send: { _ in throw Unsent(why: URLError(.notConnectedToInternet)) }, keep: { draft in kept.withLock { $0.append(draft) } })
+        await #expect { try await saver.save(draft(["a"]), as: .draft, known: [], overview: nil) } throws: { Problem($0) == .offline }
+        #expect(kept.withLock { $0.map { $0.unsure == nil } } == [false, true])
+        // it says nothing about an earlier press
+        var before = draft(["a"])
+        before.unsure = one
+        let (after, saved) = try await saver.again(before)
+        #expect(saved == .unsure && after.unsure != nil)
+    }
+
+    @Test func aSaveThatFindsNoServerNeverLeftThePhone() async throws {
+        // nobody listens there
+        let api = API(server: URL(string: "http://127.0.0.1:9")!, token: "t", business: "b")
+        await #expect(throws: Unsent.self) { try await api.save(Data("{}".utf8)) }
+    }
+
+    @Test(arguments: 1...20) func aSaveThatArrivedIsNeverTakenForUnsent(_: Int) async throws {
+        // reads all of it, then hangs up without a word
+        let listener = try NWListener(using: .tcp, on: .any)
+        let arrived = Mutex(false)
+        listener.newConnectionHandler = { connection in
+            @Sendable func read(_ before: Data) {
+                connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { data, _, isOver, _ in
+                    let all = before + (data ?? Data())
+                    if all.suffix(3) == Data("END".utf8) { arrived.withLock { $0 = true }; connection.forceCancel() } else if !isOver { read(all) }
+                }
+            }
+            connection.start(queue: .global())
+            read(Data())
+        }
+        let port = await withCheckedContinuation { (ready: CheckedContinuation<UInt16, Never>) in
+            listener.stateUpdateHandler = { if case .ready = $0 { ready.resume(returning: listener.port!.rawValue) } }
+            listener.start(queue: .global())
+        }
+        defer { listener.cancel() }
+        let api = API(server: URL(string: "http://127.0.0.1:\(port)")!, token: "t", business: "b")
+        do { _ = try await api.save(Data("a post END".utf8)); Issue.record("answered") } catch { #expect(!(error is Unsent)) }
+        #expect(arrived.withLock { $0 })
     }
 
     @Test func nothingIsSentWhenItCannotBeKept() async {

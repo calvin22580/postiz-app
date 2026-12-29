@@ -62,7 +62,7 @@ final class AppModel {
     init(carrier: any Carrier = WebCarrier.shared, drafts: DraftStore = .shared, photos: PhotoStore = .shared) {
         self.drafts = drafts
         self.photos = PhotoDesk(store: photos)
-        api = API(server: Site.server, carrier: carrier)
+        api = API(server: Site.server, carrier: carrier, trust: Trust())
         Notifier.shared.model = self
         self.photos.hold = { let time = BackgroundTime(); return { time.end() } }
         self.photos.changed = { [weak self] in self?.changed() }
@@ -135,6 +135,7 @@ final class AppModel {
             let (found, person, overview) = try await (list, me, phone)
             guard api.token == self.api.token else { return }
             businesses = found
+            if let token = api.token { await api.trust?.know(found.map(\.id), for: token) }
             email = person.email
             self.person = person.id
             self.overview = overview

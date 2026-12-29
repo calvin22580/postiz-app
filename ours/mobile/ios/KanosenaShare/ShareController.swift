@@ -111,7 +111,7 @@ struct ShareView: View {
     private func open() async {
         guard let owner = Owner.load(), let token = Keychain.session.load() else { step = .signedOut; return }
         BusinessZone.shared.use(BusinessZone.named(owner.zone))
-        desk.open(owner, api: API(server: Site.server, token: token, business: owner.business.id))
+        desk.open(owner, api: API(server: Site.server, token: token, business: owner.business.id, trust: Trust()))
         await desk.loadSetup()
         if desk.setupProblem == .signedOut { step = .signedOut; return }
         guard let setup = desk.setup else { if desk.setupProblem == nil { step = .off }; return }

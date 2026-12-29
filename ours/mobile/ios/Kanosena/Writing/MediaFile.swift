@@ -128,6 +128,7 @@ extension API {
         let whole = URL.temporaryDirectory.appending(path: line)
         defer { try? FileManager.default.removeItem(at: whole) }
         try Self.form(file, type: type, line: line, to: whole)
+        try await confirmed()
         var request = request("POST", "media/upload-simple")
         request.timeoutInterval = 120
         request.setValue("multipart/form-data; boundary=\(line)", forHTTPHeaderField: "content-type")
@@ -148,6 +149,7 @@ extension API {
 
     /// Longer than other calls: each channel is saved after the one before.
     func save(_ body: Data) async throws -> Answer {
+        do { try await confirmed() } catch { throw Unsent(why: error) }
         var request = request("POST", "posts")
         request.httpBody = body
         request.timeoutInterval = 90

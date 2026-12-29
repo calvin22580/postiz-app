@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 struct Answer: Sendable {
     let status: Int
@@ -12,6 +13,16 @@ protocol Carrier: Sendable {
     func upload(_ body: URL, with request: URLRequest, progress: @escaping @Sendable (Double) -> Void) async throws -> Answer
 }
 
+/// It never left this phone, so nothing can have come of it.
+struct Unsent: Error { let why: any Error }
+
+/// Which businesses the server has said are theirs, since the app was opened.
+actor Trust {
+    private var known: Set<[String]> = []
+    func know(_ businesses: [String], for token: String) { known.formUnion(businesses.map { [token, $0] }) }
+    func knows(_ business: String, for token: String) -> Bool { known.contains([token, business]) }
+}
+
 /// Every call to the server. Holds the session token and the chosen business
 /// and sends them as headers. Nothing here writes to a log.
 struct API: Sendable {
@@ -19,6 +30,9 @@ struct API: Sendable {
     var token: String?
     var business: String?
     var carrier: any Carrier = WebCarrier.shared
+    /// The business on the screen can be the one from last time. Before anything
+    /// is sent for it the server has said that it is theirs.
+    var trust: Trust?
     /// Told when the server says we're signed out or the business is gone, and
     /// for which session that was.
     var onProblem: @Sendable (Problem, API) -> Void = { _, _ in }
@@ -39,12 +53,23 @@ struct API: Sendable {
     /// The server's answer whatever its status, for calls that need to tell
     /// one refusal from another (saving a post).
     func answer(_ method: String, _ path: String, query: [String: String] = [:], body: Data? = nil) async throws -> Answer {
+        if method != "GET" { try await confirmed() }
         var request = request(method, path, query: query)
         if let body {
             request.httpBody = body
             request.setValue("application/json", forHTTPHeaderField: "content-type")
         }
         return try await carrier.carry(request)
+    }
+
+    func confirmed() async throws {
+        guard let trust, let token, let business, await !trust.knows(business, for: token) else { return }
+        let theirs: [Business] = try await get("user/organizations")
+        await trust.know(theirs.map(\.id), for: token)
+        guard theirs.contains(where: { $0.id == business }) else {
+            onProblem(.businessGone, self)
+            throw Problem.businessGone
+        }
     }
 
     func request(_ method: String, _ path: String, query: [String: String] = [:]) -> URLRequest {
@@ -116,7 +141,7 @@ struct API: Sendable {
 
 /// The real thing: no cookies, no cache on disk, and never sent on to
 /// another address (the token would go with it).
-final class WebCarrier: NSObject, Carrier, URLSessionTaskDelegate {
+final class WebCarrier: Carrier {
     static let shared = WebCarrier()
 
     let session: URLSession = {
@@ -130,13 +155,24 @@ final class WebCarrier: NSObject, Carrier, URLSessionTaskDelegate {
     }()
 
     func carry(_ request: URLRequest) async throws -> Answer {
-        let (data, response) = try await session.data(for: request, delegate: self)
-        return Self.answer(data, response)
+        let sending = Sending()
+        do {
+            let (data, response) = try await session.data(for: request, delegate: sending)
+            return Self.answer(data, response)
+        } catch where request.httpBody != nil && sending.isUnsent { throw Unsent(why: error) }
     }
 
     func upload(_ body: URL, with request: URLRequest, progress: @escaping @Sendable (Double) -> Void) async throws -> Answer {
         let (data, response) = try await session.upload(for: request, fromFile: body, delegate: Upload(progress))
         return Self.answer(data, response)
+    }
+
+    /// Knows whether any of the body has left the phone.
+    private final class Sending: NSObject, URLSessionTaskDelegate {
+        private let task = Mutex<URLSessionTask?>(nil)
+        var isUnsent: Bool { task.withLock { $0?.countOfBytesSent == 0 } }
+        func urlSession(_ session: URLSession, didCreateTask new: URLSessionTask) { task.withLock { $0 = new } }
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? { nil }
     }
 
     private final class Upload: NSObject, URLSessionTaskDelegate {
@@ -155,9 +191,5 @@ final class WebCarrier: NSObject, Carrier, URLSessionTaskDelegate {
             if let name = name as? String, let value = value as? String { headers[name.lowercased()] = value }
         }
         return Answer(status: response?.statusCode ?? 0, data: data, headers: headers)
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? {
-        nil
     }
 }

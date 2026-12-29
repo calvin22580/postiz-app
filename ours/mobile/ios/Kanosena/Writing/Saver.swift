@@ -44,7 +44,13 @@ struct Saver: Sendable {
         var draft = start, first = first
         while let tried = draft.unsure {
             try await keep(draft)
-            guard let answer = try? await send(Self.encoder.encode(tried.body)) else { return (draft, .unsure) }
+            let answer: Answer
+            do { answer = try await send(Self.encoder.encode(tried.body)) } catch let error as Unsent where first {
+                // as it was before the press: it never left this phone
+                draft.unsure = nil
+                try await keep(draft)
+                throw error
+            } catch { return (draft, .unsure) }
             switch Self.judge(answer, to: tried, original: draft.original?.parts.first?.id, first: first) {
             case .settled(let saved):
                 if case .no(let why, _) = saved {
