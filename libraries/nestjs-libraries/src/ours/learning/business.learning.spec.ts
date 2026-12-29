@@ -891,8 +891,11 @@ describe('the facts bank', () => {
       // days they chose are, also once it has started
       { key: 'b4:2027-01-10', saidAt: new Date('2027-01-05T09:00:00Z'), text: 'When we’re closed or booked up: Shut this week (only from 4 January 2027 until 10 January 2027)' },
     ]);
+    // whose months have to know, for our own check: only which businesses
+    expect(new Set((await service.withClosures()).map((b) => b.organizationId))).toEqual(new Set(['org', 'other']));
     vi.stubEnv('OURS_BUSINESS_LEARNING', '');
     expect(await service.closuresSince('org', since)).toEqual([]);
+    expect(await service.withClosures()).toEqual([]);
   });
 
   it('asks for the whole price before one without VAT can be used', async () => {

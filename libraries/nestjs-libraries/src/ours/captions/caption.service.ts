@@ -619,7 +619,7 @@ export class CaptionService {
   private async assertInTrialWeek(orgId: string, draft: { weekId: string; scheduledFor: Date }) {
     if (!firstWeekOnly(await this._planService.current(orgId))) return;
     const to = await this._monthMedia?.trialApprovesTo(orgId, draft.weekId);
-    if (to && dayjs(draft.scheduledFor).tz(captionTimezone()).format('YYYY-MM-DD') > to) {
+    if (to && dayjs(draft.scheduledFor).tz(to.timezone).format('YYYY-MM-DD') > to.day) {
       throw new HttpException('This post is for after your month’s first week. You can approve it once your paid plan has started.', 403);
     }
   }
