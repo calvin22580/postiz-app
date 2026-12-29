@@ -162,10 +162,9 @@ type Review = ReturnType<typeof useReview>;
 
 // Turning an idea down, or bringing it back, is the same for all its channels.
 // Until it's done, none of them can be approved with the rest.
-const useForAllPosts = (posts: MonthPost[], review: Review, onChanged: () => Promise<unknown>) => {
+const useForAllPosts = (posts: MonthPost[], review: Review, onChanged: () => Promise<unknown>, setError: (problem: string | null) => void) => {
   const fetch = useFetch();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const run = async (path: string, init: RequestInit) => {
     setBusy(true);
     setError(null);
@@ -186,7 +185,7 @@ const useForAllPosts = (posts: MonthPost[], review: Review, onChanged: () => Pro
       setBusy(false);
     }
   };
-  return { busy, error, run };
+  return { busy, run };
 };
 
 export const IdeaCard: FC<{
@@ -199,7 +198,10 @@ export const IdeaCard: FC<{
   checked: boolean;
   onChecked: (yes: boolean) => void;
   onChanged: () => Promise<unknown>;
-}> = ({ idea, week, review, inTime, checked, onChecked, onChanged }) => {
+  // why the last change to all its posts didn't work
+  problem?: string | null;
+  onProblem: (problem: string | null) => void;
+}> = ({ idea, week, review, inTime, checked, onChecked, onChanged, problem, onProblem }) => {
   const [open, setOpen] = useState(false);
   const lead = leadOf(idea);
   const waiting = waitingPosts(idea);
@@ -210,7 +212,7 @@ export const IdeaCard: FC<{
   const doubted = waiting.filter((p) => p.doubts.length);
   const wordings = doubted.length ? doubted : [lead];
   const canTurnDown = waiting.filter(inTime);
-  const turnDown = useForAllPosts(canTurnDown, review, onChanged);
+  const turnDown = useForAllPosts(canTurnDown, review, onChanged, onProblem);
   const cards = idea.posts.map((post) => ({ post, props: review.cardProps(post) }));
   const frozen = cards.some(({ props }) => props.approvingAll || props.locked);
   const inUse = idea.posts.some((p) => review.activity[p.id]);
@@ -303,7 +305,7 @@ export const IdeaCard: FC<{
           </SecondaryButton>
         )}
       </div>
-      {turnDown.error && <div role="alert" className="text-[14px]">{turnDown.error}</div>}
+      {problem && <div role="alert" className="text-[14px]">{problem}</div>}
       {open && cards.map(({ post, props }) => (
         <CaptionCard
           key={post.id}
@@ -325,8 +327,10 @@ export const TurnedDownIdea: FC<{
   review: Review;
   frozen: boolean;
   onChanged: () => Promise<unknown>;
-}> = ({ idea, review, frozen, onChanged }) => {
-  const { busy, error, run } = useForAllPosts(idea.posts, review, onChanged);
+  problem?: string | null;
+  onProblem: (problem: string | null) => void;
+}> = ({ idea, review, frozen, onChanged, problem, onProblem }) => {
+  const { busy, run } = useForAllPosts(idea.posts, review, onChanged, onProblem);
   return (
     <article
       id={ideaAnchor(idea)}
@@ -364,7 +368,7 @@ export const TurnedDownIdea: FC<{
           );
         })}
       </div>
-      {error && <div role="alert" className="text-[14px]">{error}</div>}
+      {problem && <div role="alert" className="text-[14px]">{problem}</div>}
     </article>
   );
 };
