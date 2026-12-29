@@ -145,8 +145,14 @@ const lastOpen = (before: string, named: RegExpMatchArray, after: string) => {
   const holiday = /^(?:25|26) 12$|^1 1$/.test(`${Number(named[1] || named[5])} ${monthNumber(named[2] || named[4])}`);
   return holiday || MORE_DAYS.test(after) || AFTER_A_DAY.test(before) ? null : 'maybe';
 };
-// "Closed, and we reopen on 5 January" is shut until the 4th
-const OPENS_ON = new RegExp(`\\b(?:re-?open(?:s|ing)?|(?:back|open(?:s|ing)?|return(?:s|ing)?)(?: (?:again|open|at work))?)(?: (?:on|from))?\\s+(?:${DAY_NAME},?\\s+)?(?:the\\s+)?$`, 'i');
+// "Closed, and we reopen on 5 January" is shut until the 4th, and so is "normal
+// hours resume at 9am on 5 January". Not one that is "not open on 5 January".
+const OPENS_ON = new RegExp(
+  "(?<!(?:\\bnot|\\bnever|n['’]t)(?: be)? )\\b(?:re-?open(?:s|ing)?|(?:back|open(?:s|ing)?|return(?:s|ing)?|resum(?:es?|ing))(?: (?:again|open|at work))?)" +
+    '(?: (?:as (?:usual|normal)|to normal|in the (?:clinic|garage|kitchen|office|salon|shop|store|studio|workshop)|at (?:\\d[\\d:.]*(?: ?[ap]m)?|noon|midday)))?' +
+    `(?: (?:on the morning of|on|from))?\\s+(?:${DAY_NAME},?\\s+)?(?:the\\s+)?$`,
+  'i'
+);
 const namedDay = (said: string, publishedOn: string | undefined, now: Date, closed = false) => {
   const value = closed ? daysInWords(said) : said;
   const opens = (m: RegExpMatchArray) => closed && OPENS_ON.test(value.slice(0, m.index));
@@ -642,7 +648,7 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
     // the AI read that VAT comes on top, or the quote says so of this price
     const has = numbers(raw.value);
     const before = f.beforeVat ? has.length : pricesBeforeVat(quote).some((s) => has.includes(numbers(s.match(NUMBER)![0])[0]));
-    if (before && !leavesOutVat(raw) && !saysWholePrice(raw.value)) {
+    if (before && !leavesOutVat(raw) && !saysWholePrice(raw.value, true)) {
       raw.value = `${raw.value.replace(/\.$/, '')} ${BEFORE_VAT}`;
     }
     const matchKey = factKey(raw.value);
