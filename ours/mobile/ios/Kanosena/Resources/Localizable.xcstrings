@@ -715,7 +715,6 @@
     "The photo you chose wasn’t kept, because Kanosena was closed too soon. Choose it again." : {},
     "The post itself stays as it was." : {},
     "The post keeps waiting for you." : {},
-    "The post you haven’t finished stays on this phone until you sign in again." : {},
     "The rest are off your calendar." : {},
     "Then, as a reply" : {},
     "There was no connection for over a day, so nothing was made. Do you still want these posts?" : {},
@@ -873,6 +872,8 @@
     "Your post for %@" : {},
     "Your posts" : {},
     "Your posts need somewhere to go. You connect your channels on the website, then they show up here." : {},
+    "Your scheduled posts still go out." : {},
+    "Your scheduled posts still go out. The post you haven’t finished stays on this phone until you sign in again." : {},
     "Your words are too long for %@. It takes %lld characters." : {
       "localizations" : {
         "en-GB" : {

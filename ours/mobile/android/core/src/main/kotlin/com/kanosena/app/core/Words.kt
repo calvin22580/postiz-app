@@ -809,6 +809,8 @@ object Words {
     const val LOOK_DARK = "Dark"
     const val MORE = "More"
     const val HELP = "Email us for help"
+    const val HELP_FIRST = "Help with your first post"
+    const val HELP_PROBLEM = "When a post doesn’t go out"
     const val PRIVACY = "Privacy"
     const val TERMS = "Terms"
     const val SOURCE = "Source code"

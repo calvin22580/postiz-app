@@ -115,11 +115,13 @@ fun AccountScreen(model: AppModel) {
                 }
                 Heading(Words.MORE)
                 Card {
+                    Go(Words.HELP_FIRST) { context.website("/help-first-post.html") }
+                    Go(Words.HELP_PROBLEM) { context.website("/help-post-problem.html") }
                     Go(Words.HELP) { context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:support@kanosena.com")), null)) }
                     Go(Words.PRIVACY) { context.website("/privacy.html") }
                     Go(Words.TERMS) { context.website("/terms.html") }
                     Go(Words.SOURCE) { context.website("https://github.com/calvin22580/postiz-app") }
-                    Go(Words.DELETE_ACCOUNT) { context.website("/settings") }
+                    Go(Words.DELETE_ACCOUNT) { context.website("/settings?tab=global_settings") }
                 }
                 SoftButton(Words.SIGN_OUT, Modifier.fillMaxWidth()) { leaving = true }
                 Text(Words.version(BuildConfig.VERSION_NAME), Modifier.align(Alignment.CenterHorizontally), style = MaterialTheme.typography.bodySmall, color = colours.muted)

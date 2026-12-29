@@ -52,7 +52,9 @@ struct AccountScreen: View {
                             .alert("Sign out of Kanosena?", isPresented: $leaving) {
                                 Button("Sign out", role: .destructive) { model.signOut() }
                                 Button("Cancel", role: .cancel) {}
-                            } message: { if hasDrafts { Text("The post you haven’t finished stays on this phone until you sign in again.") } }
+                            } message: {
+                                Text(hasDrafts ? "Your scheduled posts still go out. The post you haven’t finished stays on this phone until you sign in again." : "Your scheduled posts still go out.")
+                            }
                     } footer: {
                         VStack(alignment: .leading, spacing: 4) {
                             if let email = model.email { Text("Signed in as \(email)") }
