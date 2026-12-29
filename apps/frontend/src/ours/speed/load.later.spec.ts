@@ -2,13 +2,15 @@
 // OURS: parts of the app that are downloaded when they are needed.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement as h } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 
 vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, fallback: string) => fallback,
 }));
 
-import { DidNotLoad, part, tryAgain, whenQuiet } from '@gitroom/frontend/ours/speed/load.later';
+import { ASKED, DidNotLoad, part, siteAnswers, whenQuiet, windowPart } from '@gitroom/frontend/ours/speed/load.later';
+import { tryAgain } from '@gitroom/frontend/ours/speed/try.again';
+import { isHiddenPath } from '../../../../../ours/deploy/cloudflare/src/hidden.paths';
 
 const lost = () => Promise.reject(new Error('Failed to load chunk'));
 
@@ -50,12 +52,74 @@ describe('part', () => {
   });
 
   it('is a message with a way out when it never arrives', async () => {
+    vi.stubGlobal('fetch', vi.fn(lost));
     const got = part(lost as () => Promise<{ Editor: () => null }>, 'Editor');
     await vi.runAllTimersAsync();
     expect(await got).toBe(DidNotLoad);
-    render(h(DidNotLoad));
+    await act(async () => void render(h(DidNotLoad)));
     expect(screen.getByRole('alert').textContent).toContain('didn’t load');
     expect(screen.getByRole('button').textContent).toBe('Refresh the page');
+  });
+});
+
+describe('windowPart', () => {
+  it('tries again each time it is opened, until it arrives', async () => {
+    const real = async () => ({ Editor: ({ words }: { words: string }) => h('p', null, words) });
+    const load = vi.fn(real);
+    [1, 2, 3].forEach(() => load.mockImplementationOnce(lost));
+    const Editor = windowPart(load, 'Editor', ({ words }) => h('p', null, `no window for ${words}`));
+    const open = () => render(h(Editor, { words: 'Friday' }));
+
+    open();
+    await act(async () => void (await vi.runAllTimersAsync()));
+    expect(screen.getByText('no window for Friday')).toBeTruthy();
+    cleanup();
+
+    open();
+    await act(async () => void (await vi.runAllTimersAsync()));
+    expect(screen.getByText('Friday')).toBeTruthy();
+    cleanup();
+
+    open(); // there at once from now on
+    expect(screen.getByText('Friday')).toBeTruthy();
+    expect(load).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('siteAnswers', () => {
+  it('asks for something the Worker answers without the app', () => {
+    expect(isHiddenPath(new Request(`https://app.example.com${ASKED}`, { method: 'HEAD' }))).toBe(true);
+  });
+
+  it('takes no answer in five seconds for no connection', async () => {
+    vi.useRealTimers();
+    const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
+    vi.stubGlobal('fetch', vi.fn(async (_url: string, { signal }: RequestInit) => signal!.throwIfAborted()));
+    await expect(siteAnswers()).resolves.toBe(false);
+    expect(limit).toHaveBeenCalledWith(5000);
+    limit.mockRestore();
+  });
+});
+
+describe('DidNotLoad', () => {
+  it('says it is our side when our site answers, even with an error', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 502 })));
+    await act(async () => void render(h(DidNotLoad)));
+    expect(screen.getByRole('alert').textContent).toContain('a problem on our side');
+    expect(screen.getByRole('alert').textContent).not.toContain('connection');
+  });
+
+  it('asks to check the connection when nothing answers', async () => {
+    vi.stubGlobal('fetch', vi.fn(lost));
+    await act(async () => void render(h(DidNotLoad)));
+    expect(screen.getByRole('alert').textContent).toContain('Check your connection');
+    expect(screen.getByRole('alert').textContent).not.toContain('our side');
+  });
+
+  it('says nothing about the cause until it knows', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => undefined)));
+    await act(async () => void render(h(DidNotLoad)));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

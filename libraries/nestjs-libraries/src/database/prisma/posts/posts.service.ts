@@ -686,6 +686,7 @@ export class PostsService {
 
               // Use sharp to get the metadata of the image
               const buffer = await sharp(imageBuffer)
+                .flatten({ background: '#fff' }) // OURS (2026-12-28): see-through parts turn white, not black
                 .jpeg({ quality: 100 })
                 .toBuffer();
 

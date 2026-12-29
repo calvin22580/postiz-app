@@ -15,11 +15,11 @@ Same-origin JSON with exactly `{"email": "..."}` and nothing in the query. The a
 
 ## Step two: `POST /auth/trial/complete`
 
-Same-origin JSON with exactly `{"email", "code", "company", "password"}` and nothing in the query, plus an optional `from` (text of at most 64 characters, ignored unless `OURS_SIGNUP_SOURCE` is on; `signup-source.md`).
+Same-origin JSON with exactly `{"email", "code", "company", "password"}` and nothing in the query, plus an optional `from` (text of at most 64 characters, ignored unless `OURS_SIGNUP_SOURCE` is on; `signup-source.md`) and an optional `adClick` (text of at most 512 characters, ignored unless adverts are measured; `visitors.md`).
 
 - `email` as in step one. `code` is a string of exactly 8 digits, not trimmed. `company` is trimmed and must be 3–128 characters. `password` is not trimmed and must be a string of 12–64 characters, counted as the form counts them, and at most 72 bytes in UTF-8 (bcrypt ignores anything longer). So 6 two-byte letters (12 bytes) and 65 ASCII characters are both refused. The step-two DTO states all three password checks itself: class-validator drops a parent class's checks on a property once the subclass adds its own. Invalid details are refused before the code is checked or any attempt is counted, and do not use the code up.
 - The code is checked and spent in one Redis step, so of any simultaneous requests only one succeeds. Success spends every code sent to that address.
-- Then the server creates one local account that owns a new workspace, through upstream's own nested create. The account is stored activated in the same write. Nothing joins a team, sends an activation email, starts tracking or the newsletter, records attribution, or calls another service. No cookie, session or token is returned.
+- Then the server creates one local account that owns a new workspace, through upstream's own nested create. The account is stored activated in the same write. Nothing joins a team, sends an activation email, starts tracking or the newsletter, records attribution, or calls another service. The one exception is an advert's click, sent by the form only after a yes: it is saved beside the account, and a failure there never stops the sign-up. No cookie, session or token is returned.
 - Success is `200 {"created": true}`. The owner then chooses **Sign in** and uses the normal `POST /auth/login` flow with the same address and password.
 
 ## Channel access for new workspaces
