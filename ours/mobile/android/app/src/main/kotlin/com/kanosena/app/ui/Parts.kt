@@ -248,6 +248,21 @@ fun Empty(title: String, text: String, icon: ImageVector, action: String? = null
     }
 }
 
+/** Somebody new: before anything else, somewhere for their posts to go. */
+@Composable
+fun FirstChannel(model: AppModel) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Card {
+        Column(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Send, null, Modifier.size(36.dp), tint = colours.violetText)
+            Text(Words.CONNECT_TITLE, Modifier.padding(top = 12.dp), style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
+            Text(Words.CONNECT_TEXT, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = colours.muted, textAlign = TextAlign.Center)
+            MainButton(Words.CONNECT, Modifier.fillMaxWidth().padding(top = 16.dp)) { context.website("/launches") }
+            TextButton(model::changed, Modifier.padding(top = 4.dp).heightIn(min = 48.dp)) { Text(Words.CONNECTED) }
+        }
+    }
+}
+
 /** Grey shapes where the cards will be. */
 @Composable
 fun Loading(cards: Int = 3) {

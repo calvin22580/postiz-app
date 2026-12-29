@@ -11,7 +11,8 @@ struct PhotoCards: View {
 
     var body: some View {
         let desk = model.photos
-        if desk.setup?.on == true {
+        // somebody new connects a channel first: that is the one next step
+        if desk.setup?.on == true, model.channels.value?.isEmpty != true || desk.setup?.batches.isEmpty == false {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Turn your photos into posts").font(.ui(.title3, .bold)).accessibilityAddTraits(.isHeader)
                 let text = Text(desk.setup?.askAll == true ? "We write them, and you say yes to each." : "We write them and schedule them for you.").font(.ui(.callout))

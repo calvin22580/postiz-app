@@ -11,6 +11,9 @@ struct WriteScreen: View {
     @State private var isTyping = false
     @FocusState private var isWriting: Bool
 
+    /// Nothing connected yet, so there is nowhere to post to.
+    private var isNowhere: Bool { !composer.isEditing && model.channels.value?.isEmpty == true }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -18,11 +21,11 @@ struct WriteScreen: View {
                     if composer.draft.unsure != nil { unsure }
                     if composer.isStale, !composer.draft.asItIs { stale }
                     Group {
-                        if !composer.isEditing, model.channels.value?.isEmpty == true { FirstChannel() } else { ChannelRow(composer: composer) }
+                        if isNowhere { FirstChannel() } else { ChannelRow(composer: composer) }
                         words
                         MediaRow(composer: composer)
                         differentWords
-                        WhenCard(composer: composer)
+                        if !isNowhere { WhenCard(composer: composer) }
                         ForEach(composer.draft.channels, id: \.self) { ChannelNeeds(composer: composer, channel: $0) }
                     }
                     .disabled(composer.isLocked || composer.isStale)
@@ -157,6 +160,8 @@ struct WriteScreen: View {
                 }.buttonStyle(.main(busy: composer.step == .saving)).disabled(composer.step != .writing)
             } else if composer.draft.asItIs {
                 Button("Go back to the post") { composer.throwAway() }.buttonStyle(.main)
+            } else if isNowhere {
+                Text("Your words are kept on this phone until a channel is connected.").font(.ui(.footnote)).foregroundStyle(.muted)
             } else if !composer.isStale {
                 HStack(spacing: 10) {
                     if isTyping {

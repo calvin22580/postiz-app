@@ -80,7 +80,7 @@ private fun ChannelNumbers(model: AppModel, board: Board<Performance>, inside: P
     Refreshing(model, board, inside) {
         item("top") { ResultsTitle() }
         item("stale") { if (board.value != null) Stale(board, model, now) { again++; scope.launch { model.refresh(board) } } }
-        board.value?.let { item("best") { Best(it) } }
+        if (channel != null) board.value?.let { item("best") { Best(it) } }
         if (channel == null) item("none") { Empty(Words.NO_RESULTS, Words.NO_RESULTS_TEXT, Icons.Results, Words.CONNECT) { context.website("/launches") } }
         else {
             item("channels") {

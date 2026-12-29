@@ -105,9 +105,9 @@ fun HomeScreen(model: AppModel, inside: PaddingValues) {
         }
         if (home.noChannel) {
             item("connect") {
-                Empty(Words.CONNECT_TITLE, Words.CONNECT_TEXT, Icons.Send, Words.CONNECT) { context.website("/launches") }
-                TextButton(model::changed, Modifier.padding(top = 4.dp)) { Text(Words.CONNECTED) }
+                FirstChannel(model)
             }
+            unfinished(model) { throwing = it }
             return@Refreshing
         }
         unfinished(model) { throwing = it }

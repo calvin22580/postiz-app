@@ -81,7 +81,7 @@ fun AccountScreen(model: AppModel) {
                             }
                         }
                     }
-                    SoftButton(Words.MANAGE_CHANNELS, Modifier.padding(top = 8.dp), Icons.Out) { context.website("/launches") }
+                    SoftButton(if (opened.channels.isEmpty()) Words.CONNECT else Words.MANAGE_CHANNELS, Modifier.padding(top = 8.dp), Icons.Out) { context.website("/launches") }
                 }
                 if (model.canNotify) {
                     Heading(Words.NEWS)

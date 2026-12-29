@@ -64,11 +64,13 @@ fun WriteScreen(model: AppModel) {
     // a save that may have worked can only be sent again as it was
     val open = draft.unsure == null && !model.saving
     val main = draft.mainAction()
+    // nothing connected yet: the words are kept on this phone until there is
+    val nowhere = draft.editing == null && opened.channels.isEmpty()
 
     // the free time went by while the owner was writing
     LaunchedEffect(now) { if (open && draft.nextFree && draft.time?.isBefore(now) == true) model.findTimeAgain() }
     // nobody answered: a little later they may
-    val noTime = open && draft.nextFree && draft.time == null
+    val noTime = open && !nowhere && draft.nextFree && draft.time == null
     LaunchedEffect(noTime) {
         while (noTime) {
             delay(15_000)
@@ -98,7 +100,7 @@ fun WriteScreen(model: AppModel) {
         BackBar(if (draft.editing == null) Words.NEW_POST else Words.EDIT_POST, model::leaveWriting, close = true) {
             // a scheduled post stays scheduled, and an assistant's post stays waiting
             val state = draft.editing?.state
-            if (draft.editing?.waiting != true && (state == null || state == PostState.DRAFT)) {
+            if (!nowhere && draft.editing?.waiting != true && (state == null || state == PostState.DRAFT)) {
                 TextButton({ save(SaveAs.DRAFT) }, enabled = open) { Text(Words.button(SaveAs.DRAFT, null, now, model.zone)) }
             }
         }
@@ -107,7 +109,7 @@ fun WriteScreen(model: AppModel) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(Modifier.readingWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                ChooseChannels(model, draft, open)
+                if (nowhere) FirstChannel(model) else ChooseChannels(model, draft, open)
                 WordsBox(draft.text, Words.WRITE_HERE, open, tall = true) { words -> wrong = null; model.change { it.copy(text = words) } }
                 roomLeft(draft, checks)?.let { Count(it, model.kind(it.channel)) }
                 MediaRow(model, draft, open)
@@ -118,7 +120,7 @@ fun WriteScreen(model: AppModel) {
                     .filter { it is Missing.TooMany || it is Missing.VideoAlone || it is Missing.NoVideo }
                     .forEach { Note(Words.missing(it, model::label)) }
                 checks.orEmpty().filterNot { it.emptyContent }.mapNotNull { Words.check(it, model.label(it.id)) }.forEach { Note(it) }
-                When(model, draft, now, open) { picking = true }
+                if (!nowhere) When(model, draft, now, open) { picking = true }
             }
         }
         HorizontalDivider(color = colours.line)
@@ -134,7 +136,7 @@ fun WriteScreen(model: AppModel) {
                 // "Post now" was asked a while ago, so it is asked again
                 if (!late) MainButton(Words.AGAIN, Modifier.fillMaxWidth(), Icons.Repeat) { if (unsure.kind == SaveAs.NOW) asking = "now" else save(unsure.kind) }
                 TextButton({ asking = "over" }, Modifier.align(Alignment.CenterHorizontally)) { Text(Words.START_OVER) }
-            } else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            } else if (nowhere) Note(Words.KEPT_HERE) else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 MainButton(Words.button(main, draft.time, now, model.zone), Modifier.weight(1f), busy = model.saving) { save(main) }
             }
         }
@@ -207,9 +209,9 @@ private fun ChooseChannels(model: AppModel, draft: Draft, open: Boolean) {
                 )
             }
         }
-        if (possible.isEmpty()) Text(if (opened.channels.isEmpty()) Words.CONNECT_FIRST else Words.NO_CHANNEL, style = MaterialTheme.typography.bodyMedium)
+        if (possible.isEmpty()) Text(Words.NO_CHANNEL, style = MaterialTheme.typography.bodyMedium)
         if (possible.isEmpty() || others.isNotEmpty()) TextButton({ context.website("/launches") }) {
-            Text(if (opened.channels.isEmpty()) Words.CONNECT else if (others.isEmpty()) Words.ON_WEBSITE else Words.othersOnWebsite(others.map { model.label(it.id) }))
+            Text(if (others.isEmpty()) Words.ON_WEBSITE else Words.othersOnWebsite(others.map { model.label(it.id) }))
         }
         if (draft.channels.any { model.isTest(model.channel(it)?.identifier.orEmpty()) }) TestLabel()
     }

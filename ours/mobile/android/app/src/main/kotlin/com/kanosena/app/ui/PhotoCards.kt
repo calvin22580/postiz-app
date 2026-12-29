@@ -29,7 +29,8 @@ import java.time.Instant
 
 /** On Home, right under the greeting: turning photos into posts, and how the last ones are getting on. */
 fun LazyListScope.photoCards(model: AppModel, state: PhotoState, now: Instant, onChoose: () -> Unit) {
-    if (state.setup?.on == true) item("photos") {
+    // somebody new connects a channel first: that is the one next step
+    if (state.setup?.on == true && (model.opened?.channels?.isNotEmpty() == true || state.setup?.batches?.isNotEmpty() == true)) item("photos") {
         Card(colour = colours.butter) {
             Text(Words.PHOTOS_TITLE, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge, color = colours.onButter)
             Text(if (state.setup?.askAll == true) Words.PHOTOS_TEXT_ASK else Words.PHOTOS_TEXT, Modifier.padding(top = 4.dp, bottom = 14.dp), style = MaterialTheme.typography.bodyMedium, color = colours.onButter)
