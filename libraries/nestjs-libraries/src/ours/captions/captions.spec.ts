@@ -2031,9 +2031,10 @@ describe('owner signals (content engine E1)', () => {
     expect(signals.record).toHaveBeenCalledOnce();
     await service.setRejectReason('org-1', 'd1', 'salesy');
     expect(signals.record).toHaveBeenLastCalledWith('org-1', { kind: 'reject-reason', ...target, reason: 'salesy' });
-    // brought back: the first channel says it, the others only follow
+    // brought back: the last channel says it, on its own or after the others
     signals.record.mockClear();
     await service.restore('org-1', 'd1');
+    expect(signals.record).not.toHaveBeenCalled();
     repo.sameIdea.mockResolvedValue([{ status: 'PENDING_APPROVAL', rejectReason: null }]);
     await service.restore('org-1', 'd2');
     expect(signals.record.mock.calls).toEqual([['org-1', { kind: 'restored', ...target }]]);
