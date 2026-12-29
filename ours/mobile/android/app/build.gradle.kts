@@ -78,7 +78,12 @@ dependencies {
     // Google's accessibility checks, for AccessibilityWalk only
     androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
     androidTestImplementation("androidx.compose.ui:ui-test-junit4-accessibility")
+    // the one it brings along doesn't start on Android 16 and later
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 }
 
-// the checks bring newer fragments along than the app has, and use none
-configurations.androidTestImplementation { exclude("androidx.fragment") }
+// they bring newer versions along than the app has, and need neither
+configurations.androidTestImplementation {
+    exclude("androidx.fragment")
+    exclude("com.google.errorprone")
+}
