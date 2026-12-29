@@ -260,7 +260,7 @@ test('of two prices for one thing, the last one they gave us is used', async ({ 
   await services.getByRole('button', { name: 'Edit' }).click();
   await services.getByRole('textbox').fill('Cut and blow dry £35');
   await services.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('Your posts no longer use “A cut and blow dry is £32”')).toBeVisible();
+  await expect(page.getByText('New posts won’t use “A cut and blow dry is £32”')).toBeVisible();
   await page.goto('/learned');
   await expect(add).toBeVisible();
   await expect(confirmed).toHaveCount(0);

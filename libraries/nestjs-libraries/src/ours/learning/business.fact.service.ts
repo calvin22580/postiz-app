@@ -19,6 +19,7 @@ import {
   repeatsFact,
   repeatsPrice,
   SettledFact,
+  sameFact,
   similarFacts,
   today,
   withoutVat,
@@ -100,6 +101,8 @@ export class BusinessFactService {
   // new. A price they gave with nothing about VAT is asked about
   // again once the website says that VAT comes on top, and so is what they said
   // yes to once it has ended, in their words or not: the shop can be shut again.
+  // Being shut on other days than they said no to is new too, unless the page
+  // still says what it said then.
   async unanswered(orgId: string, found: FoundFact[]) {
     const day = today();
     const answered = (await this._businessFactRepository.list(orgId, ['confirmed', 'turned-down', 'replaced'])).map((f) => ({ ...f, otherValue: notPicked(f) }));
@@ -111,7 +114,7 @@ export class BusinessFactService {
           (a) =>
             !ended(a) &&
             (!leavesOutVat(f) || leavesOutVat(a) || (!!a.otherValue && leavesOutVat({ value: a.otherValue }))) &&
-            (similarFacts(a, f) ||
+            ((sameFact(a, f) && !(f.category === 'closed' && a.status === 'turned-down' && over(a, day))) ||
               (!!a.otherValue && similarFacts({ category: a.category, value: a.otherValue }, f)) ||
               (a.category === f.category && !!a.quote && normaliseForMatch(a.quote) === normaliseForMatch(f.quote) && repeatsPrice(a.value, f.value)))
         )
@@ -166,8 +169,10 @@ export class BusinessFactService {
     // they keep what they said yes to before
     const keepsOld = !!current.otherId && other;
     const asItWas = (keepsOld || same) && trueFrom === undefined && !everyWeek;
+    // they picked what their other page says, with the last day that page gives
+    const picked = !!current.otherUrl && other;
     // an offer without a last day only had none for good once they said yes
-    const lastDay = current.trueUntil || current.status === 'confirmed' ? current.trueUntil : undefined;
+    const lastDay = picked ? current.otherUntil ?? undefined : current.trueUntil || current.status === 'confirmed' ? current.trueUntil : undefined;
     const { from, until } = this.itsDays(
       {
         category: current.category,
@@ -192,8 +197,8 @@ export class BusinessFactService {
       await this._businessFactRepository.turnDown(orgId, id);
       return this.change(orgId, current.otherId!, text, trueUntil, wholePrice, trueFrom, everyWeek);
     }
-    // they picked what their other page says
-    const picked = !!current.otherUrl && other;
+    // a day that is only our estimate stays one until they change it
+    const estimate = until === current.otherUntil || (until === current.trueUntil && !current.untilGiven);
     const asFound = value === withoutNote(current.value) ? current.sourceUrl : null;
     const others = await this.atOtherPrices(orgId, { category: current.category, value, trueUntil: until });
     await this._businessFactRepository.saveOwnerFact(
@@ -203,7 +208,7 @@ export class BusinessFactService {
         value,
         trueUntil: until,
         trueFrom: from,
-        untilGiven: ownDays || (picked ? until !== current.otherUntil || namesLastDay(value, until || '') : current.untilGiven || until !== current.trueUntil),
+        untilGiven: ownDays || (picked ? !estimate || namesLastDay(value, until || '') : current.untilGiven || until !== current.trueUntil),
         sourceUrl: picked ? current.otherUrl : asFound,
       },
       [id],
