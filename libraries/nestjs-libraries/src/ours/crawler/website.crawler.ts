@@ -57,7 +57,7 @@ const SITE_TIME_MS = 5 * 60 * 1000;
 const MAX_SITEMAPS = 10;
 // How long a part of the site is left alone when it asks us to slow down
 // without saying for how long
-const REST_MS = 60_000;
+export const REST_MS = 60_000;
 // A site that keeps this many of its pages to itself isn't read much further
 const MAX_REFUSED = 500;
 // fewer characters than this is a page we couldn't really read
@@ -104,7 +104,7 @@ export interface CrawlResult {
 export class CrawlError extends Error {}
 
 // The site asked us to slow down (HTTP 429), and for how long.
-class SlowDownError extends CrawlError {
+export class SlowDownError extends CrawlError {
   constructor(readonly waitMs: number) {
     super('HTTP 429');
   }
@@ -441,6 +441,12 @@ export class WebsiteCrawler {
         });
         const own = page && (await clean(page));
         if (own && (own.text.length >= MIN_PAGE_CHARS || !sameSite(own.finalUrl, url))) return own;
+        if (own?.text) {
+          // the little that it says is better than nothing
+          const theirs = await source.open(new URL(page!.finalUrl)).then(clean).catch((): null => null);
+          return theirs && theirs.text.length > own.text.length ? theirs : own;
+        }
+        if (page) return clean(await source.open(new URL(page.finalUrl)));
       }
       return clean(await source.open(url));
     };
@@ -493,9 +499,9 @@ export class WebsiteCrawler {
     const addresses = new SiteAddresses(homeUrl, first.versions, ownPart(homeUrl, first.links), under || '');
     if (maxPages > 1) {
       await inParts(first.links, 50, (l) => addresses.add(l, { onHome: true }));
-      await this.sitemaps(homeUrl, robots, addresses, fetchImpl, allowPrivate, until);
+      await this.sitemaps(homeUrl, robots, addresses, fetchImpl, allowPrivate, paused);
     }
-    if (maxPages > 1 && first.country && robots.isAllowed(SHOP_PRODUCTS)) {
+    if (maxPages > 1 && first.country && robots.isAllowed(SHOP_PRODUCTS) && (await paused())) {
       const list = new URL(SHOP_PRODUCTS, homeUrl);
       products = await this.request(country ? forOurCountry(list) : list, fetchImpl, allowPrivate, 'application/json')
         .then(async (res) => (res.ok ? productPages(await this.readBody(res), first.currency) : products))
@@ -625,7 +631,7 @@ export class WebsiteCrawler {
     addresses: SiteAddresses,
     fetchImpl: FetchLike,
     allowPrivate: boolean,
-    until: number
+    paused: () => Promise<boolean>
   ) {
     const onSite = (link: string) => {
       try {
@@ -636,7 +642,7 @@ export class WebsiteCrawler {
       }
     };
     const read = async (link: string) => {
-      if (Date.now() > until) return null;
+      if (!(await paused())) return null;
       try {
         const res = await this.request(new URL(link, home), fetchImpl, allowPrivate, 'application/xml');
         return res.ok ? parseSitemap(await this.readBody(res)) : null;

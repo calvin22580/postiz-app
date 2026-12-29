@@ -121,6 +121,15 @@ describe('what a page says about itself', () => {
     expect(own('<p>We mend chairs</p><ul><li>Choosing a selection results in a full page refresh.</li><li>Opens in a new window.</li></ul><p>protected by reCAPTCHA</p>')).toBe('We mend chairs');
   });
 
+  it('keeps a price in one piece, and two links apart', () => {
+    const own = (html: string) => cleanHtml(`<p>${html}</p>`, 'https://a.example/', { ownWordsOnly: true }).text;
+    expect(own('<span>£19</span><span>.99</span>')).toBe('£19.99');
+    expect(own('<b>£1</b><b>,250</b> a year')).toBe('£1,250 a year');
+    // never one number that nobody gave
+    expect(own('<span>£19</span><span>99</span>')).toBe('£19 99');
+    expect(own('<a href="/a">Shipping</a><a href="/b">Returns</a>')).toBe('Shipping Returns');
+  });
+
   it("leaves out the next product's price, crossed-out prices and an empty basket", () => {
     const html = `<header><a href="/cart"><span>£0.00</span></a><div>0</div><div>Cart</div></header>
       <div class="wd-product-nav"><a href="/x">Next product</a><p>Lead</p><p>£8.99</p></div>
@@ -182,6 +191,13 @@ describe('what a page says about itself', () => {
 });
 
 describe('robots.txt for a whole site', () => {
+  it('follows every rule, or reads nothing', () => {
+    const rules = (n: number) => parseRobots(`User-agent: *\n${Array.from({ length: n }, (_, i) => `Disallow: /x${i}/`).join('\n')}`, 'KanosenaBot/1.0');
+    expect(rules(5000).isAllowed('/about')).toBe(true);
+    expect(rules(5000).isAllowed('/x4999/a')).toBe(false);
+    expect(rules(5001).isAllowed('/about')).toBe(false);
+  });
+
   it('knows a path however it is written', () => {
     ['/café/', '/caf%C3%A9/', '/caf%c3%a9/', '/c%61f%C3%A9/'].forEach((rule) => {
       const robots = parseRobots(`User-agent: *\nDisallow: ${rule}`, 'KanosenaBot/1.0');
@@ -478,6 +494,24 @@ describe('reading a whole site', () => {
   const to = (location: string) => new Response(null, { status: 302, headers: { location } });
   const start = (pages: Parameters<typeof site>[0], address = 'https://a.example/') =>
     crawler.crawlSite(new URL(address), { fetchImpl: site(pages), allowPrivate: true, pauseMs: 0 });
+
+  it('leaves the pause a site asks for between its lists of pages too', async () => {
+    const asked: number[] = [];
+    const answers = site({
+      '/robots.txt': 'User-agent: *\nCrawl-delay: 0.05\nSitemap: https://a.example/one.xml\nSitemap: https://a.example/two.xml',
+      '/': `<script>Shopify.country = "GB"; Shopify.currency = {"active":"GBP","rate":"1.0"};</script>${text('home')}<a href="/about">About</a>`,
+      '/one.xml': '<urlset><url><loc>https://a.example/about</loc></url></urlset>',
+      '/two.xml': '<urlset><url><loc>https://a.example/about</loc></url></urlset>',
+      '/products.json?limit=100': '{"products":[]}',
+      '/about': text('about'),
+    });
+    const fetchImpl = (url: string) => (asked.push(performance.now()), answers(url));
+    const { pages } = await crawler.crawlSite(new URL('https://a.example/'), { fetchImpl, allowPrivate: true, pauseMs: 0 });
+    expect(paths(pages)).toEqual(['/', '/about']);
+    // robots.txt, the homepage, two sitemaps, the products and one page
+    expect(asked).toHaveLength(6);
+    asked.slice(2).forEach((at, i) => expect(at - asked[i + 1]).toBeGreaterThan(45));
+  });
 
   it('finds posts kept outside a blog folder through the page that lists them', async () => {
     const posted = (day: string) => `<h4>${day} · Sam</h4>`;
@@ -895,6 +929,23 @@ describe('reading a whole site', () => {
     expect(pages.find((p) => p.url.endsWith('/prices'))?.text).toContain('Flat white £3.40.');
   });
 
+  it('keeps the little a page says when the other source finds no more on it', async () => {
+    const short = '<p>Ring the bell at the side door, we are open from Tuesday to Saturday.</p>';
+    const go = async (open: PageSource['open']) =>
+      (
+        await crawler.crawlSite(new URL('https://a.example/'), {
+          fetchImpl: site({ '/': `${text('home')}<a href="/visit">Visit</a>`, '/visit': short }),
+          allowPrivate: true,
+          pauseMs: 0,
+          source: { name: 'test', open },
+          sourceFor: 'empty',
+        })
+      ).pages[1].text;
+    expect(await go(async () => { throw new CrawlError('HTTP 500'); })).toContain('Ring the bell');
+    expect(await go(async (url) => ({ finalUrl: url.toString(), html: '<p></p>' }))).toContain('Ring the bell');
+    expect(await go(async (url) => ({ finalUrl: url.toString(), html: `${short}${text('visit')}` }))).toContain('visit39');
+  });
+
   it('opens a site our own connection fails on through the other source, by its robots.txt', async () => {
     const lost = vi.fn(async (): Promise<Response> => {
       throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'HPE_INVALID_HEADER_TOKEN' } });
@@ -991,6 +1042,9 @@ describe('Firecrawl as the page source', () => {
   it("passes on the page's own error", async () => {
     const gone = vi.fn(async () => answer({ success: true, data: { rawHtml: 'x', metadata: { statusCode: 404 } } }));
     await expect(new FirecrawlPageSource('fc-test', gone).open(page)).rejects.toThrow('HTTP 404');
+    // the site itself asks for a rest, so that part of it gets one
+    const slow = vi.fn(async () => answer({ success: true, data: { rawHtml: 'x', metadata: { statusCode: 429 } } }));
+    await expect(new FirecrawlPageSource('fc-test', slow).open(page)).rejects.toMatchObject({ message: 'HTTP 429', waitMs: 60_000 });
   });
 
   it('is off without both a key and a choice of pages', () => {
