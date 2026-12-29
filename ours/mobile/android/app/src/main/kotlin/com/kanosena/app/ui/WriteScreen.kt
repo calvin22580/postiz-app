@@ -33,6 +33,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.kanosena.app.AppModel
 import com.kanosena.app.core.Draft
 import com.kanosena.app.core.Missing
@@ -71,10 +74,13 @@ fun WriteScreen(model: AppModel) {
     LaunchedEffect(now) { if (open && draft.nextFree && draft.time?.isBefore(now) == true) model.findTimeAgain() }
     // nobody answered: a little later they may
     val noTime = open && !nowhere && draft.nextFree && draft.time == null
-    LaunchedEffect(noTime) {
-        while (noTime) {
-            delay(15_000)
-            model.findTimeAgain()
+    val owner = LocalLifecycleOwner.current
+    if (noTime) LaunchedEffect(owner) {
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay(15_000)
+                model.findTimeAgain()
+            }
         }
     }
 

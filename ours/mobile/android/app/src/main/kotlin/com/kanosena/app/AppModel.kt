@@ -844,11 +844,13 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         finding = app.scope.launch {
             val draft = writing ?: return@launch
             val business = opened?.business?.id
+            noTime = null
             try {
                 val time = api.freeTime(draft.channels.singleOrNull())
                 change { if (it.id == draft.id && it.nextFree) it.copy(at = time.toEpochMilli()) else it }
             } catch (it: Problem) {
                 // the owner can still pick one
+                noTime = it
                 if (it is Problem.SignedOut) failed(it, business)
             }
         }
@@ -856,9 +858,12 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     private var finding: Job? = null
 
-    /** Nobody answered. An answer can take a minute, so not while one may still come. */
+    /** Why the server gave no time. */
+    private var noTime: Problem? = null
+
+    /** An answer can take a minute, so not while one may still come. And a server that said no isn't asked over and over. */
     fun findTimeAgain() {
-        if (finding?.isActive != true) findTime()
+        if (finding?.isActive != true && (noTime == null || noTime is Problem.Offline)) findTime()
     }
 
     /**
