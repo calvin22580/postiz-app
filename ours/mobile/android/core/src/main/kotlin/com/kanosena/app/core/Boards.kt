@@ -68,18 +68,21 @@ fun byDay(posts: List<PostRow>, zone: ZoneId): List<Pair<LocalDate, List<PostRow
 /** The next page can repeat a post when one was added meanwhile. */
 fun joined(before: List<PostRow>, next: List<PostRow>): List<PostRow> = (before + next).distinctBy { it.key }
 
-/** A list once the server has moved, saved or deleted a post. `post` is null when it no longer belongs here. */
-fun List<PostRow>.settled(group: String, post: PostRow?): List<PostRow> {
-    val rest = filter { it.group != group }
+/**
+ * A list once the server has moved, saved or deleted a post. `post` is null when it no longer belongs here.
+ * By its id: the list may have its new group already, and the same line twice ends the app.
+ */
+fun List<PostRow>.settled(id: String, post: PostRow?): List<PostRow> {
+    val rest = filter { it.id != id }
     return if (post == null) rest else (rest + post).sortedBy { it.at }
 }
 
 /** What comes after the last line isn't known until the next page is there. */
-fun PostPage.settled(group: String, post: PostRow?) =
-    copy(posts = posts.settled(group, post?.takeIf { new -> !more || posts.any { it.group != group && it.at >= new.at } }))
+fun PostPage.settled(id: String, post: PostRow?) =
+    copy(posts = posts.settled(id, post?.takeIf { new -> !more || posts.any { it.id != id && it.at >= new.at } }))
 
-fun Waiting.without(group: String): Waiting {
-    val rest = waiting.filter { it.group != group }
+fun Waiting.without(id: String): Waiting {
+    val rest = waiting.filter { it.id != id }
     return copy(waiting = rest, waitingTotal = waitingTotal - (waiting.size - rest.size))
 }
 

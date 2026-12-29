@@ -510,17 +510,17 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         fun reason(group: String) = (home.value?.calendar.orEmpty() + months.values.flatMap { it.value.orEmpty() }).firstOrNull { it.group == group }?.error?.let { Words.named(Words.shown(it), opened?.phone?.names.orEmpty()) }
 
         /** A post as the lists have it. */
-        fun row(group: String) = (home.value?.calendar.orEmpty() + lists.values.flatMap { it.value?.posts.orEmpty() } + months.values.flatMap { it.value.orEmpty() })
-            .firstOrNull { it.group == group }
+        fun row(which: (PostRow) -> Boolean) = (home.value?.calendar.orEmpty() + lists.values.flatMap { it.value?.posts.orEmpty() } + months.values.flatMap { it.value.orEmpty() })
+            .firstOrNull(which)
 
         /**
          * The server has just moved, saved or deleted this post (then `post` is
          * null): the lists take a while to load again on a slow connection.
          */
-        fun settled(group: String, post: PostRow?) {
-            home.change { it.copy(calendar = it.calendar.settled(group, post), waiting = it.waiting?.without(group)) }
-            lists.forEach { (queue, list) -> list.change { it.settled(group, post?.takeIf { now -> now.state == queue.holds }) } }
-            months.forEach { (month, board) -> board.change { it.settled(group, post?.takeIf { now -> now.day(zone) in monthDays(month) }) } }
+        fun settled(id: String, post: PostRow?) {
+            home.change { it.copy(calendar = it.calendar.settled(id, post), waiting = it.waiting?.without(id)) }
+            lists.forEach { (queue, list) -> list.change { it.settled(id, post?.takeIf { now -> now.state == queue.holds }) } }
+            months.forEach { (month, board) -> board.change { it.settled(id, post?.takeIf { now -> now.day(zone) in monthDays(month) }) } }
         }
 
         fun month(month: YearMonth) = months.getOrPut(month) {
@@ -665,24 +665,24 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     // Changing posts
 
-    suspend fun load(group: String): PostGroup = api.post(group, boards?.row(group))
+    suspend fun load(group: String): PostGroup = api.post(group, boards?.row { it.group == group })
 
     fun move(post: PostRow, to: Instant, done: () -> Unit = {}) = act(done, api) {
         said = Words.MOVING
         it.move(post, to)
-        settled(it, post.group, post.moved(to))
+        settled(it, post.id, post.moved(to))
         Words.moved(to, Instant.now(), zone)
     }
 
     fun delete(post: PostRow, done: () -> Unit = {}) = act(done, api) {
         it.delete(post)
-        settled(it, post.group, null)
+        settled(it, post.id, null)
         Words.DELETED
     }
 
-    private fun settled(api: Api, group: String, post: PostRow?) {
+    private fun settled(api: Api, id: String, post: PostRow?) {
         // unless they went to another business meanwhile
-        boards?.takeIf { it.api === api }?.settled(group, post)
+        boards?.takeIf { it.api === api }?.settled(id, post)
     }
 
     /** A post is being moved or deleted. */
@@ -989,7 +989,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                     val sent = draft.unsure?.kind ?: kind
                     // one that repeats is on several days, and one that waits for the owner stays where it is
                     draft.editing?.takeIf { result.waiting == false && (it.repeatsEvery ?: 0) == 0 }?.let { old ->
-                        settled(api, old.group, after.unsure?.let { boards?.row(old.group)?.saved(it) })
+                        val id = old.parts.first().id
+                        settled(api, id, after.unsure?.let { boards?.row { row -> row.id == id }?.saved(it) })
                     }
                     // saved by an earlier press, and that answer doesn't say whether it waits for the owner
                     val waiting = result.waiting ?: if (sent == SaveAs.DRAFT) null else try {

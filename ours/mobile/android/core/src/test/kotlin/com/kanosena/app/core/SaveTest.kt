@@ -267,12 +267,14 @@ class SaveTest {
         val (a, b, c) = listOf(row("a", 1), row("b", 2), row("c", 3))
         val later = a.moved(Instant.parse("2027-01-02T10:30:00Z"))
         assertEquals("2027-01-02T10:30:00.000Z" to "ga", later.date to later.group)
-        assertEquals(listOf(b, later, c), listOf(a, b, c).settled("ga", later))
-        assertEquals(listOf(b, c), listOf(a, b, c).settled("ga", null))
+        assertEquals(listOf(b, later, c), listOf(a, b, c).settled("a", later))
+        assertEquals(listOf(b, c), listOf(a, b, c).settled("a", null))
+        // loaded again meanwhile, so it has its new group already: still one line
+        assertEquals(listOf(b, later, c), listOf(a.copy(group = "new"), b, c).settled("a", later))
         // the end of a long list isn't known, so nothing is said to be there
         val far = a.moved(Instant.parse("2027-02-01T09:00:00Z"))
-        assertEquals(listOf(b, c), PostPage(listOf(a, b, c), more = true).settled("ga", far).posts)
-        assertEquals(listOf(b, c, far), PostPage(listOf(a, b, c)).settled("ga", far).posts)
+        assertEquals(listOf(b, c), PostPage(listOf(a, b, c), more = true).settled("a", far).posts)
+        assertEquals(listOf(b, c, far), PostPage(listOf(a, b, c)).settled("a", far).posts)
 
         assertEquals(PostState.DRAFT, row("d", 4, PostState.DRAFT).moved(b.at).state)
         val failed = row("e", 1, PostState.ERROR)
@@ -284,6 +286,6 @@ class SaveTest {
         assertEquals(PostState.DRAFT, draft.saved(Attempt(SaveAs.UPDATE, listOf("c"), body)).state)
 
         fun waits(id: String) = WaitingPost(id, "g$id", publishDate = a.date, channel = WaitingChannel("c"))
-        assertEquals(Waiting(listOf(waits("b")), 6), Waiting(listOf(waits("a"), waits("b")), 7).without("ga").without("gone"))
+        assertEquals(Waiting(listOf(waits("b")), 6), Waiting(listOf(waits("a"), waits("b")), 7).without("a").without("gone"))
     }
 }
