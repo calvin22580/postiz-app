@@ -995,7 +995,7 @@ describe('CaptionService.approve', () => {
       createPost();
       await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
       expect(repo.setPostId).toHaveBeenCalledTimes(1);
-      expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', expect.any(String), false, false, tx);
+      expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', expect.any(String), false, false, tx, draft().updatedAt);
     });
 
     it('saves no calendar post for an approval that was put back meanwhile', async () => {
@@ -2031,6 +2031,13 @@ describe('owner signals (content engine E1)', () => {
     expect(signals.record).toHaveBeenCalledOnce();
     await service.setRejectReason('org-1', 'd1', 'salesy');
     expect(signals.record).toHaveBeenLastCalledWith('org-1', { kind: 'reject-reason', ...target, reason: 'salesy' });
+    // brought back: the last channel says it, on its own or after the others
+    signals.record.mockClear();
+    await service.restore('org-1', 'd1');
+    expect(signals.record).not.toHaveBeenCalled();
+    repo.sameIdea.mockResolvedValue([{ status: 'PENDING_APPROVAL', rejectReason: null }]);
+    await service.restore('org-1', 'd2');
+    expect(signals.record.mock.calls).toEqual([['org-1', { kind: 'restored', ...target }]]);
   });
 
   it('takes a reason only for a rejected post of this organisation', async () => {
@@ -2149,6 +2156,20 @@ describe('platforms in a week (Milestone 7)', () => {
     for (const p of CAPTION_PLATFORMS) {
       expect(all).toContain(`- ${p.label} ("${p.key}", ${p.time}, at most ${p.maxLength} characters): ${p.style}\n`);
     }
+  });
+
+  it('starts a week on what the owner confirmed alone only when the AI writes it', async () => {
+    const { service, repo, learned } = makeService();
+    const week = { id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', startedAt: new Date('2026-11-14T08:00:00Z') };
+    Object.assign(repo, { claimWeek: vi.fn(async () => week) });
+    const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    learned.forPosts.mockResolvedValue([FACTS[0], { id: 'learned.a', field: 'learned', value: 'Dog grooming in Leeds' }]);
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    await expect(service.startWriting('org-1')).rejects.toMatchObject({ status: 400 });
+    vi.stubEnv('ANTHROPIC_API_KEY', 'offline-fixture');
+    await service.startWriting('org-1');
+    expect(run).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
   });
 
   it('writes a one-platform plan’s week on its connected platform only', async () => {
@@ -3288,9 +3309,10 @@ describe('CaptionRepository keeps the version the owner saw', () => {
       data: { status: 'APPROVED', integrationId: 'fb', approvedAt: expect.any(Date), updatedAt: SAW },
     });
     const inStep = vi.fn(async () => ({ count: 1 }));
-    await repository.setPostId('org-1', 'd1', 'post-1', null, false, true, { oursCaptionDraft: { updateMany: inStep } } as never);
+    await repository.setPostId('org-1', 'd1', 'post-1', null, false, true, { oursCaptionDraft: { updateMany: inStep } } as never, SAW);
+    // an approval that was cut off can't name its post on a later version
     expect(inStep).toHaveBeenCalledWith({
-      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null },
+      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null, updatedAt: SAW },
       data: { postId: 'post-1', graphicPath: null, imageMadeWithAi: false },
     });
     expect(updateMany).toHaveBeenCalledTimes(1);

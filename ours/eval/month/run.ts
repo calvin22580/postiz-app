@@ -152,6 +152,9 @@ const recordedClient = () => {
 class WeeklyFourTimes implements Maker {
   readonly name = 'today';
   private _writer = new AnthropicCaptionWriter(new Anthropic());
+  // the most one week can cost: the longest answer its writer may give, after
+  // reading more facts than any business has
+  private _weekUsd = priced(this._writer.model, { inputTokens: 30_000, outputTokens: 16_000, cacheReadTokens: 0, cacheWriteTokens: 0 });
 
   async make(input: MonthMakerInput): Promise<MonthMakerOutput> {
     const channels = input.platforms.filter(isCaptionPlatform) as CaptionPlatform[];
@@ -159,11 +162,9 @@ class WeeklyFourTimes implements Maker {
     const dropped: MonthProblem[] = [];
     const ideas: unknown[] = [];
     const started = Date.now();
-    let dearest = 0;
     let extraCostUsd = 0;
     for (let week = 0; week < MONTH_DAYS / 7; week++) {
-      const before = tokensUsd(usages);
-      if (before + extraCostUsd + dearest > eachUsd) {
+      if (tokensUsd(usages) + extraCostUsd + this._weekUsd > eachUsd) {
         dropped.push({ key: `week ${week + 1}`, problem: 'not started: it could pass --each', hard: true });
         continue;
       }
@@ -173,13 +174,12 @@ class WeeklyFourTimes implements Maker {
         .write({ facts: facts as CaptionFact[], tone: input.tone, days: [...POSTING_DAYS], dates, platforms: channels })
         .catch((e) => {
           // the weeks already written are kept, and one that broke off counts
-          // as much as the dearest of them
-          if (!(e instanceof CaptionWriterWithUsageError)) extraCostUsd += dearest || eachUsd;
+          // as much as it can have cost
+          if (!(e instanceof CaptionWriterWithUsageError)) extraCostUsd += this._weekUsd;
           dropped.push({ key: `week ${week + 1}`, problem: `failed: ${e.message}`, hard: true });
           return { raw: {}, usages: e instanceof CaptionWriterWithUsageError ? e.usages : [] };
         });
       usages.push(...out.usages);
-      dearest = Math.max(dearest, tokensUsd(usages) - before);
       const { captions, reasons } = groundCaptions(out.raw, facts as CaptionFact[], POSTING_DAYS.length, channels);
       dropped.push(...reasons.map((problem) => ({ key: `week ${week + 1}`, problem, hard: true })));
       for (const [day] of POSTING_DAYS.entries()) {
@@ -238,8 +238,8 @@ class DrawnAgain implements Maker {
 }
 
 // What an owner says once their month is written (--news: for each business, a
-// list of { on, text }), one note at a time against the month an earlier run
-// saved. Its posts are the ones the notes became, and its doubts the posts to
+// list of { on, text }), one note at a time in date order, against the month an
+// earlier run saved and what the notes before it became. Its posts are the ones the notes became, and its doubts the posts to
 // come that each note makes wrong.
 class NewsAfterwards implements Maker {
   readonly name = 'news';
@@ -249,7 +249,7 @@ class NewsAfterwards implements Maker {
     const month = savedMonth(input, slug);
     const notes: { on: string; text: string }[] = JSON.parse(readFileSync(path.resolve(arg('news', 'ours/eval/month/news.json')!), 'utf8'))[slug] || [];
     const out: MonthMakerOutput = { month: { ...month, ideas: [], held: [], questions: [] }, doubts: [], dropped: [], usages: [], checkUsages: [], extraCostUsd: 0, steps: [] };
-    for (const [n, { on, text }] of notes.entries()) {
+    for (const [n, { on, text }] of [...notes].sort((a, b) => a.on.localeCompare(b.on)).entries()) {
       const id = `n${String(n + 1).padStart(2, '0')}`;
       // worded as the app words it, with posts possible from the next morning
       const news: MonthFact = { id, field: 'news', label: 'Your news', value: `Written by the owner on ${longDate(on)}: ${text}`, trueFrom: on };
@@ -418,10 +418,6 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       console.log(`${slug}: not started, $${spent.toFixed(2)} spent and it could take the run over $${capUsd}`);
       continue;
     }
-    if (paid && spentBefore() + eachUsd > totalUsd) {
-      console.log(`${slug}: not started, $${spentBefore().toFixed(2)} spent over all runs and it could take them over $${totalUsd}`);
-      continue;
-    }
     // a date is used on or before the day, so the month ends with its last post
     const dates = datesFor(slug, momentsForMonth(business.nation || 'england', from, dateOfDay(from, MONTH_DAYS - 1)), business.facts);
     const input: MonthMakerInput = {
@@ -439,16 +435,28 @@ const readable = (b: Business, month: Month, notes: string[]) =>
       from,
     };
     // a month is read again with the days and channels it was written for, and
-    // would lose its posts to any others
-    const was: MonthMakerInput | undefined = arg('months') && savedFile(slug).input;
-    if (was && (was.from !== from || String(was.platforms) !== String(input.platforms))) {
-      throw new Error(`${slug} was written for other days or channels: add --from ${was.from} --platforms ${was.platforms.join(',')}`);
+    // would lose its posts to any others. One we can't use never stops the rest
+    try {
+      const was: MonthMakerInput | undefined = arg('months') && savedFile(slug).input;
+      if (was && (was.from !== from || String(was.platforms) !== String(input.platforms))) {
+        throw new Error(`it was written for other days or channels: add --from ${was.from} --platforms ${was.platforms.join(',')}`);
+      }
+    } catch (e) {
+      rows.push(`| ${slug} | failed: ${(e as Error).message} | | | | | | 0 | 0.000 |`);
+      console.log(`${slug}: failed: ${(e as Error).message}`);
+      continue;
     }
     const started = Date.now();
     // counted in full before it starts and put right afterwards, so that a run
-    // that is cut off is never left out of the total
+    // that is cut off is never left out of the total. The total is read after
+    // that, so two runs at once each count what the other may spend
     const count = (usd: number) => paid && appendFileSync(tally, `${new Date().toISOString()},${maker.name},${slug},${usd.toFixed(4)}\n`);
     count(eachUsd);
+    if (paid && spentBefore() > totalUsd) {
+      count(-eachUsd);
+      console.log(`${slug}: not started, $${spentBefore().toFixed(2)} spent over all runs and it could take them over $${totalUsd}`);
+      continue;
+    }
     let cost = 0;
     let counted = 0;
     let note: string;

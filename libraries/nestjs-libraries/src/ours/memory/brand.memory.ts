@@ -50,6 +50,8 @@ export interface Lesson {
   evidence: string[];
   against: string[];
   source: LessonSource;
+  // a starting lesson's, for the owner's screen
+  examples?: StartingLesson['examples'] | null;
 }
 
 // Our code decides a lesson's status from its evidence, not the keeper: one

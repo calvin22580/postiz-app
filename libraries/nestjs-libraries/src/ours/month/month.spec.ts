@@ -1097,6 +1097,22 @@ describe('our own steps', () => {
     expect(out.doubts.map((d) => d.problem)).not.toContain(NOT_CHECKED);
   });
 
+  it('keeps what it knew about a post when nobody could check the change to it', async () => {
+    const found = {
+      problems: [{ key: 'i01:facebook', words: 'full', kind: 'unsupported', why: 'Not in the facts.' }],
+      outside: [{ key: 'i01:facebook', says: 'Green streaks are algae.' }],
+    };
+    const change = { changes: [{ key: 'i01:facebook', text: 'Green streaks mean your gutter is full.', cards: [] }] };
+    const { stream, client } = answers([plan, written('Green streaks mean it is full.'), found, change, new Error('socket hang up'), change, new Error('socket hang up')]);
+    const out = await new AnthropicMonthMaker(client).make(input);
+    // the editor is told again, and so is the owner
+    expect(stream.mock.calls[5][0].messages[0].content).toContain('i01:facebook: unsupported: "full"');
+    expect(out.doubts.filter((d) => d.hard).map((d) => d.key)).toEqual(['i01:facebook']);
+    expect(out.month.ideas[0].added).toEqual(['Green streaks are algae.']);
+    // and hears once that nobody has checked it since, though two checks failed
+    expect(out.doubts.filter((d) => d.problem === NOT_CHECKED_AGAIN)).toHaveLength(1);
+  });
+
   it('never loses a warning because its key is a little off', async () => {
     const warning = (key: string) => ({ key, words: 'full', kind: 'unsupported', why: 'Not in the facts.' });
     const { client } = answers([
@@ -1161,6 +1177,11 @@ describe('our own steps', () => {
     // two facts about one thing are two facts
     const about = ['The song was recorded in Berlin.', 'The song was recorded in 1977.', 'A song was recorded in Berlin.'].map((says) => ({ key: 'i01', says }));
     expect(withOutside(month(idea()), about).ideas[0].added).toEqual(about.slice(0, 2).map((o) => o.says));
+    // and one that says more than another takes its place
+    const more = { key: 'i01', says: 'The song was recorded in Berlin in 1977.' };
+    for (const all of [[...about, more], [more, ...about]]) {
+      expect(withOutside(month(idea()), all).ideas[0].added).toEqual([more.says]);
+    }
   });
 
   it('never starts a call its budget can’t pay for', async () => {
@@ -1342,6 +1363,20 @@ describe('the Managed Agents version', () => {
     expect(out.usages.length).toBe(2);
   });
 
+  it('stops waiting for a session that has finished when it can’t be read why, and takes only the month it handed in', async () => {
+    vi.useFakeTimers();
+    const lost = new Anthropic.APIConnectionError({ message: 'gone' });
+    const { client } = session({ events: { list: vi.fn(() => { throw lost; }), send: vi.fn() } });
+    const listed = (id: string, filename: string, hour: number) => ({ id, filename, downloadable: true, created_at: `2027-01-04T${hour}:00:00Z` });
+    client.beta.files.list.mockImplementation(async () => ({ data: [listed('file_old', 'previous-month.json', 11), listed('file_out', 'outputs/month.json', 10)] }));
+    const making = maker(client).make(input);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    const out = await making;
+    vi.useRealTimers();
+    expect(out.month.ideas.map((i) => i.id)).toEqual(['i01']);
+    expect(client.beta.files.download.mock.calls).toEqual([['file_out']]);
+  });
+
   it('counts the tokens of a model it has no price for once', async () => {
     vi.useFakeTimers();
     const { client } = session({
@@ -1494,10 +1529,10 @@ describe('the owner’s news', () => {
     expect(stream).toHaveBeenCalledOnce();
   });
 
-  it('says when a note was for us alone, never when it became a post', async () => {
+  it('says when a note was for us alone, and then has no post, even when one came with it', async () => {
     const { client } = answers([{ clashes: [], ideas: [], needs: '', forUs: true }, answer({}, { forUs: true }), { problems: [] }]);
     expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: null, needs: '', forUs: true });
-    expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: { id: 'n01' }, forUs: false });
+    expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: null, needs: '', doubts: [], forUs: true });
     // also when it only says so once its post was sent back
     const bad = answer({ posts: [{ platform: 'facebook', text: 'Closed Thursday, and £20 off on Friday.', factIds: [news.id] }] });
     const back = answers([bad, { problems: [] }, { clashes: [], ideas: [], needs: '', forUs: true }]);
@@ -1534,7 +1569,17 @@ describe('the owner’s news', () => {
     const { client } = answers([answer(), new Error('the Checker is down')]);
     const out = await new AnthropicMonthMaker(client).addNews(told);
     expect(out.idea?.id).toBe('n01');
-    expect(out.doubts).toEqual([{ key: 'n01', problem: NOT_CHECKED_NEWS, hard: false }]);
+    const unchecked = { key: 'n01', problem: NOT_CHECKED_NEWS, hard: false };
+    expect(out.doubts).toEqual([unchecked]);
+
+    // put right, and the check fails then: what it found before still counts
+    const found = { problems: [{ key: 'n01', words: 'Thursday', kind: 'wrong-time', why: 'Is it this Thursday?' }], outside: [{ key: 'n01', says: 'An MOT is a yearly test.' }] };
+    const again = await new AnthropicMonthMaker(answers([answer(), found, answer(), new Error('the Checker is down')]).client).addNews(told);
+    expect(again.doubts).toEqual([expect.objectContaining({ problem: expect.stringContaining('Is it this Thursday?') }), unchecked]);
+    expect(again.idea?.added).toEqual(['An MOT is a yearly test.']);
+    const bad = answer({ posts: [{ platform: 'facebook', text: 'Closed Thursday, and £20 off on Friday.', factIds: [news.id] }] });
+    const never = await new AnthropicMonthMaker(answers([bad, new Error('down'), answer(), new Error('down')]).client).addNews(told);
+    expect(never.doubts).toEqual([unchecked]);
   });
 
   it('is the owner’s own words in the demo, and finds the posts on a day they are closed', async () => {
@@ -1542,6 +1587,8 @@ describe('the owner’s news', () => {
     expect(out.idea).toMatchObject({ id: 'n01', day: 8, format: 'picture', picture: { words: 'We are closed on Thursday, the van is in for its MOT' } });
     expect(out.idea?.posts.map((p) => p.text)).toEqual(Array(2).fill('We are closed on Thursday, the van is in for its MOT'));
     expect(out.clashes.map((c) => c.key)).toEqual(['i05:facebook', 'i05:instagram']);
+    const small = await new DemoMonthMaker().addNews({ ...told, news: { ...news, value: news.value.toLowerCase() } });
+    expect(small.clashes).toEqual(out.clashes);
   });
 });
 

@@ -407,6 +407,8 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
   const inProfile = !!other && !fact.otherUrl && !fact.otherId;
   const used = 'We’ll use it in your posts';
   const closed = fact.category === 'closed';
+  // "yes" doesn't say whether this one ends
+  const endless = fact.status !== 'confirmed' && mustEnd(fact.category) && !fact.trueUntil;
 
   const edit = () => {
     const noDays = !fact.trueFrom && !fact.trueUntil;
@@ -508,11 +510,9 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                 : `${other ? 'The first one' : 'This'} is before VAT, so what does it come to with VAT?`}
             </p>
           )}
-          {waiting && mustEnd(fact.category) && !fact.trueUntil && (
+          {waiting && endless && (
             <p className="text-[13px] leading-[1.5] text-textItemBlur" data-testid="learning-no-day">
-              {fact.category === 'event'
-                ? 'If this is on a set day, press Change and add the date.'
-                : 'If this ends, press Change and add its last day.'}
+              We couldn’t see when this ends, and posts need to know when to stop saying it.
             </p>
           )}
           <div className={clsx('flex flex-wrap items-center gap-x-[18px] gap-y-[8px]', busy && 'opacity-60 pointer-events-none')}>
@@ -525,18 +525,35 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                   <button
                     type="button"
                     className={waiting ? outline : quiet}
-                    onClick={() =>
-                      run(
+                    onClick={() => {
+                      if (endless) {
+                        setWholePrice(true);
+                        return edit();
+                      }
+                      return run(
                         `/facts/${fact.id}`,
                         used,
                         { value: fact.wholePrice, wholePrice: true },
                         'PUT'
-                      )
-                    }
+                      );
+                    }}
                   >
                     No, that’s all a customer pays
                   </button>
                 )}
+              </>
+            ) : waiting && endless && !other ? (
+              <>
+                <button
+                  type="button"
+                  className={outline}
+                  onClick={() => run(`/facts/${fact.id}`, used, { value: fact.value, trueUntil: null }, 'PUT')}
+                >
+                  Yes, and it doesn’t end
+                </button>
+                <button type="button" className={outline} onClick={edit}>
+                  Yes, until a set day
+                </button>
               </>
             ) : (
               fact.status !== 'confirmed' &&
@@ -544,7 +561,7 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                 <button
                   type="button"
                   className={waiting ? outline : quiet}
-                  onClick={() => run('/facts/confirm', used, { ids: [fact.id] })}
+                  onClick={() => (endless ? edit() : run('/facts/confirm', used, { ids: [fact.id] }))}
                 >
                   {other ? 'The first one' : waiting ? 'Yes, that’s right' : 'It is right, use it'}
                 </button>
@@ -561,6 +578,11 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                   // we don't know the first day of that one
                   if (closed && fact.otherUrl) {
                     setDays({ ...NO_DAYS, last: (fact.otherUntilGiven && fact.otherUntil) || '' });
+                    return setEditing(other);
+                  }
+                  if (mustEnd(fact.category) && fact.otherUrl && !fact.otherUntil) {
+                    setEnd(NO_END);
+                    setWholePrice(true);
                     return setEditing(other);
                   }
                   return run(
@@ -634,7 +656,7 @@ const ToCheck: FC<{ facts: LearnedFact[]; pages: ReadPage[]; maxLength: number }
                   These go out of date or could mislead a customer, so please answer each one.
                 </p>
               )}
-              <ul className="flex flex-col divide-y divide-newBorder">
+              <ul className={clsx('flex flex-col divide-y divide-newBorder', busy && 'opacity-60 pointer-events-none')}>
                 {g.facts.map((f) => (
                   <FactRow key={f.id} fact={f} pages={pages} maxLength={maxLength} />
                 ))}

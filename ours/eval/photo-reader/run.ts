@@ -24,13 +24,24 @@ if (!folder) {
   process.exit(1);
 }
 const files = readdirSync(folder).filter((f) => /\.jpe?g$/i.test(f)).sort();
+if (!files.length) {
+  console.error(`No JPEG photos in ${folder}`);
+  process.exit(1);
+}
 const expected = (file: string) => PHOTO_LEFT_OUT.find((l) => file.startsWith(`${l.key}--`))?.key || 'used';
 
 // run from the repo root (run.sh does)
 const runDir = path.join(arg('out', path.join(process.cwd(), 'ours/eval/photo-reader/runs')), new Date().toISOString().replace(/[:.]/g, '-'));
 mkdirSync(runDir, { recursive: true });
 
-const cost = (usages: AiCallUsage[]) => usages.reduce((sum, u) => sum + (costUsd(u.model, u) || 0), 0);
+// models we have no price for, so the total never looks complete without them
+const unpriced = new Set<string>();
+const cost = (usages: AiCallUsage[]) =>
+  usages.reduce((sum, u) => {
+    const usd = costUsd(u.model, u);
+    if (usd === null) unpriced.add(u.model);
+    return sum + (usd || 0);
+  }, 0);
 
 (async () => {
   const reader = createPhotoReader();
@@ -61,7 +72,7 @@ const cost = (usages: AiCallUsage[]) => usages.reduce((sum, u) => sum + (costUsd
     `| | |\n| --- | --- |\n` +
     `| Used and left out as expected | ${rows.length - wrong.length} of ${rows.length} |\n` +
     `| Slowest (seconds) | ${Math.max(0, ...rows.map((r) => r.seconds)).toFixed(1)} |\n` +
-    `| Cost (USD) | ${total.toFixed(4)} |\n\n` +
+    `| Cost (USD) | ${total.toFixed(4)}${unpriced.size ? `, without ${[...unpriced].join(', ')}, which we have no price for` : ''} |\n\n` +
     `| Photo | Expected | Got | What it says is in it | Words | Model |\n| --- | --- | --- | --- | --- | --- |\n` +
     rows.map((r) => `| ${r.file} | ${r.expect} | ${r.got} | ${r.shows.replace(/\|/g, '/')} | ${r.shows.split(/\s+/).filter(Boolean).length} | ${r.model} |`).join('\n') +
     '\n';

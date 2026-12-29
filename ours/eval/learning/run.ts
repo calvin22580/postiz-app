@@ -32,6 +32,7 @@ const samplesFile = arg('samples');
 const out = arg('out');
 // "none" reads the website only
 const learnerName = arg('learner', process.env.ANTHROPIC_API_KEY ? 'anthropic' : 'demo')!;
+const LEARNERS = ['anthropic', 'demo', 'none'];
 // only the facts, to compare models for them without paying for the rest again
 const factsOnly = process.argv.includes('--facts-only');
 const maxPages = Math.min(MAX_SITE_PAGES, Number.parseInt(arg('max-pages', String(MAX_SITE_PAGES))!, 10));
@@ -55,7 +56,10 @@ const read = async () => {
   if (!url) throw new Error('Give a website with --url, or pages from an earlier run with --pages');
   const firecrawl = firecrawlFor ? firecrawlSource({ ...process.env, OURS_FIRECRAWL: firecrawlFor }) : null;
   if (firecrawlFor && !firecrawl) throw new Error('--firecrawl needs OURS_FIRECRAWL_API_KEY, and is when-empty or all');
-  const { pages, skipped } = await new WebsiteCrawler().crawlSite(normaliseWebsiteUrl(url), {
+  // "#/our-shop" is a page of its own, as in BusinessLearningService.start
+  const start = normaliseWebsiteUrl(url);
+  start.hash = url.match(/#!?\/.*/)?.[0].trim() || '';
+  const { pages, skipped } = await new WebsiteCrawler().crawlSite(start, {
     maxPages,
     ...firecrawl,
     onProgress: (p) => {
@@ -65,15 +69,15 @@ const read = async () => {
   return { pages, skipped, reader: firecrawl ? `firecrawl (${firecrawlFor})` : 'own', cost: firecrawl?.source.costUsd() || 0 };
 };
 
-// As many as the app takes, unless --max-samples says otherwise, each long
-// enough to learn from.
+// As many as the app takes, or fewer with --max-samples, each long enough to
+// learn from.
 const pastPosts = () => {
   if (!samplesFile) return [];
   const saved = JSON.parse(readFileSync(samplesFile, 'utf8'));
   return ((Array.isArray(saved) ? saved : saved.past) as (string | { text: string })[])
     .map((p) => (typeof p === 'string' ? p : p.text || '').trim())
     .filter((text) => text.length >= 20)
-    .slice(0, Number.parseInt(arg('max-samples', String(MAX_SAMPLES))!, 10));
+    .slice(0, Math.min(MAX_SAMPLES, Number.parseInt(arg('max-samples', String(MAX_SAMPLES))!, 10)));
 };
 
 // The business profile the app fills in from the same read: contact details and
@@ -90,12 +94,13 @@ const readProfile = async (pages: SitePage[]) => {
 };
 
 const main = async () => {
+  if (!LEARNERS.includes(learnerName)) throw new Error(`--learner is one of ${LEARNERS.join(', ')}`);
   const from = Date.now();
   const { pages, skipped, reader, cost: readingCost } = await read();
   const readIn = Date.now() - from;
   const posts = pages.filter((p) => p.kind === 'post');
   console.log(
-    `Read ${pages.length - posts.length} pages and ${posts.length} posts (${posts.filter((p) => p.publishedOn).length} dated), ${pages.reduce((n, p) => n + p.text.length, 0).toLocaleString('en-GB')} characters, in ${Math.round(readIn / 1000)}s with ${reader}. Skipped ${skipped.length}: ${counts(skipped.map((s) => s.reason))}`
+    `Read ${pages.length - posts.length} pages and ${posts.length} posts (${posts.filter((p) => p.publishedOn).length} dated), ${pages.reduce((n, p) => n + p.text.length, 0).toLocaleString('en-GB')} characters, in ${Math.round(readIn / 1000)}s with ${reader}${readingCost ? `, for $${readingCost.toFixed(4)}` : ''}. Skipped ${skipped.length}: ${counts(skipped.map((s) => s.reason))}`
   );
 
   let facts: object[] = [];
@@ -115,7 +120,8 @@ const main = async () => {
     profile = filled.profile;
     const grounded = groundFacts([...heard.facts, ...listed.facts], pages);
     const { found, usages } = await learner.lookOver(grounded.facts, []);
-    const toCheck = enough(lookedOver(grounded.facts, found));
+    const looked = lookedOver(grounded.facts, found);
+    const toCheck = enough(looked);
     learningCost = spent(listed.usages) + spent(heard.usages) + spent(usages) + filled.cost;
     const lessons = groundLessons(heard.lessons, samples);
     facts = toCheck.map(({ matchKey, ...f }) => ({
@@ -130,7 +136,7 @@ const main = async () => {
       examples: l.examples.map((e) => e.quote),
     }));
     console.log(
-      `Facts: kept ${facts.length} of ${heard.facts.length + listed.facts.length}. Dropped: ${counts(grounded.dropped)}, ${grounded.facts.length - toCheck.length} on a second look\n` +
+      `Facts: kept ${facts.length} of ${heard.facts.length + listed.facts.length}. Dropped: ${counts(grounded.dropped)}, ${grounded.facts.length - looked.length} on a second look, ${looked.length - toCheck.length} more than an owner will check\n` +
         `Voice: kept ${voice.length} of ${heard.lessons.length}. Dropped: ${counts(lessons.dropped)}\n` +
         `Learning took ${Math.round((Date.now() - from - readIn) / 1000)}s and cost $${learningCost.toFixed(4)} (facts $${spent(listed.usages).toFixed(4)}, voice $${spent(heard.usages).toFixed(4)}, second look $${spent(usages).toFixed(4)}, profile $${filled.cost.toFixed(4)})`
     );

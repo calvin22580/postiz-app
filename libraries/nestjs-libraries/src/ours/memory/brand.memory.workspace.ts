@@ -20,6 +20,7 @@ import {
   parseMemoryPath,
   similarLessons,
 } from '@gitroom/nestjs-libraries/ours/memory/brand.memory';
+import { normaliseForMatch } from '@gitroom/nestjs-libraries/ours/profile/profile.grounding';
 
 // A lesson the owner switched off or deleted: hidden from the keeper, and the
 // keeper may not write it again.
@@ -188,10 +189,10 @@ export class MemoryWorkspace {
       if (e instanceof LessonFileError) return this.refuse(command, path, e.message);
       throw e;
     }
-    // a starting lesson stays one while it says the same thing; reworded into
-    // something else, it needs evidence like any other
-    const starting = existing?.source === 'website' && similarLessons(existing.lesson, parsed.lesson);
-    const lesson: Lesson = { path, ...parsed, source: starting ? 'website' : 'keeper' };
+    // a starting lesson stays one while it keeps its wording; reworded, also with
+    // only a "never" more, it needs evidence like any other
+    const starting = existing?.source === 'website' && normaliseForMatch(existing.lesson) === normaliseForMatch(parsed.lesson);
+    const lesson: Lesson = { path, ...parsed, source: starting ? 'website' : 'keeper', ...(starting ? { examples: existing.examples } : {}) };
     this.checkLesson(command, path, lesson, !existing);
     this._lessons.set(path, lesson);
     this._touched.add(path);

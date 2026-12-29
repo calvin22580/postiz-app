@@ -38,6 +38,7 @@ import {
   captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
+  isLearnedFact,
   isRealChannelPostsEnabled,
   isSeasonalFact,
   longDate,
@@ -378,7 +379,8 @@ export class CaptionService {
     const weekStart = nextWeekStart(tz);
     const days = postingDates(weekStart);
     const facts = await this.factsFor(orgId, profile.fields, days[days.length - 1], days[0]);
-    if (!hasEnoughToWrite(facts)) {
+    // the demo writer only uses the profile
+    if (!hasEnoughToWrite(captionWriterName() === 'demo' ? facts.filter((f) => !isLearnedFact(f)) : facts)) {
       throw new HttpException(
         'Add your business name and what you do or offer to your profile first.',
         400
@@ -833,7 +835,7 @@ export class CaptionService {
                 // The draft says which post it became in the same step, so
                 // without one it has none, whatever stopped or was lost since.
                 if (id) {
-                  const { count } = await this._captionRepository.setPostId(orgId, draftId, id, graphicPath, madeWithAi, photoAttached, tx);
+                  const { count } = await this._captionRepository.setPostId(orgId, draftId, id, graphicPath, madeWithAi, photoAttached, tx, draft.updatedAt);
                   if (!count) throw new Error('the approval was cut off, and its post is waiting again');
                   linked = true;
                 }
@@ -1022,7 +1024,7 @@ export class CaptionService {
     return this.getWeek(orgId);
   }
 
-  // One tap turns a month's idea down, or says why, on every channel it goes
+  // One tap turns a month's idea down, says why or brings it back, on every channel it goes
   // to. It is kept as a signal once, so it can't count as more evidence.
   private async firstOfIdea(
     orgId: string,
@@ -1063,10 +1065,13 @@ export class CaptionService {
     if (!(await this._captionRepository.restore(orgId, draftId))) {
       throw new HttpException('Only a rejected post can be brought back.', 400);
     }
-    await this._brandSignalService.record(orgId, {
-      kind: 'restored',
-      ...signalTarget(draft),
-    });
+    // said by the last one back, so bringing back one of several counts too
+    if (await this.firstOfIdea(orgId, draft, (d) => d.status === OursCaptionStatus.REJECTED)) {
+      await this._brandSignalService.record(orgId, {
+        kind: 'restored',
+        ...signalTarget(draft),
+      });
+    }
     return this.getWeek(orgId);
   }
 

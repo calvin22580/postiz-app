@@ -145,21 +145,34 @@ const lastOpen = (before: string, named: RegExpMatchArray, after: string) => {
   const holiday = /^(?:25|26) 12$|^1 1$/.test(`${Number(named[1] || named[5])} ${monthNumber(named[2] || named[4])}`);
   return holiday || MORE_DAYS.test(after) || AFTER_A_DAY.test(before) ? null : 'maybe';
 };
+// "Closed, and we reopen on 5 January" is shut until the 4th, and so is "normal
+// hours resume at 9am on 5 January". Not one that is "not open on 5 January".
+const OPENS_ON = new RegExp(
+  "(?<!(?:\\bnot|\\bnever|n['’]t)(?: be)? )\\b(?:re-?open(?:s|ing)?|(?:back|open(?:s|ing)?|return(?:s|ing)?|resum(?:es?|ing))(?: (?:again|open|at work))?)" +
+    '(?: (?:as (?:usual|normal)|to normal|in the (?:clinic|garage|kitchen|office|salon|shop|store|studio|workshop)|at (?:\\d[\\d:.]*(?: ?[ap]m)?|noon|midday)))?' +
+    `(?: (?:on the morning of|on|from))?\\s+(?:${DAY_NAME},?\\s+)?(?:the\\s+)?$`,
+  'i'
+);
 const namedDay = (said: string, publishedOn: string | undefined, now: Date, closed = false) => {
   const value = closed ? daysInWords(said) : said;
+  const opens = (m: RegExpMatchArray) => closed && OPENS_ON.test(value.slice(0, m.index));
   const named = [...value.matchAll(DAY_AND_MONTH)]
-    .filter((m) => !STARTS.test(value.slice(0, m.index)) && !(closed && lastOpen(value.slice(0, m.index), m, value.slice(m.index! + m[0].length))))
-    .map((m) => (m[1] ? { day: m[1], month: m[2], year: m[3] } : { day: m[5], month: m[4], year: m[6] }))
+    .filter((m) => (opens(m) || !STARTS.test(value.slice(0, m.index))) && !(closed && lastOpen(value.slice(0, m.index), m, value.slice(m.index! + m[0].length))))
+    .map((m) => ({
+      ...(m[1] ? { day: m[1], month: m[2], year: m[3] } : { day: m[5], month: m[4], year: m[6] }),
+      before: opens(m) ? 1 : 0,
+    }))
     // "up to 6 may join"
     .filter((m) => m.month !== 'may');
   const from = dayjs(publishedOn || today(now));
   return named
-    .flatMap(({ day, month, year }) =>
+    .flatMap(({ day, month, year, before }) =>
       (year ? [Number(year)] : [-1, 0, 1].map((n) => from.year() + n))
         .map((y) => dayjs(new Date(y, monthNumber(month) - 1, Number(day))))
         .filter((d) => d.isValid())
         .sort((a, b) => Math.abs(a.diff(from)) - Math.abs(b.diff(from)))
         .slice(0, 1)
+        .map((d) => d.subtract(before, 'day'))
     )
     .map((d) => d.format('YYYY-MM-DD'))
     .sort()
@@ -208,18 +221,31 @@ const daysInWords = (words: string) => {
   return days.replace(BETWEEN, 'from $1 to ');
 };
 
-// Whether the words name the last day, or the one after it: "reopens on 4
-// January" can be true until the 3rd. Without it the day is our own estimate,
-// so a post may not name it.
-export const namesLastDay = (words: string, until: string) =>
-  [0, 1].some((n) => {
+// Where the words name the last day, or the one after it: "reopens on 4
+// January" can be true until the 3rd. With the year they give, if any, and
+// whether that is the right one.
+const timesNamed = (words: string, until: string) =>
+  [0, 1].flatMap((n) => {
     const last = dayjs(until).add(n, 'day');
     const [day, month] = [last.date(), last.month() + 1];
-    return (
-      [...daysInWords(words).matchAll(DAY_AND_MONTH)].some((m) => Number(m[1] || m[5]) === day && monthNumber(m[2] || m[4]) === month) ||
-      new RegExp(`(?<![\\d/.-])0?${day}[/.-]0?${month}\\b`).test(words)
-    );
+    return [
+      ...[...daysInWords(words).matchAll(DAY_AND_MONTH)]
+        .filter((m) => Number(m[1] || m[5]) === day && monthNumber(m[2] || m[4]) === month)
+        .map((m) => m[3] || m[6]),
+      ...[...words.matchAll(new RegExp(`(?<![\\d/.-])0?${day}[/.-]0?${month}\\b(?:[/.-](\\d{4}|\\d{2})\\b)?`, 'g'))].map((m) => m[1]),
+    ].map((year) => ({ year, right: !year || last.format('YYYY').endsWith(year) }));
   });
+// Without it the day is our own estimate, so a post may not name it.
+export const namesLastDay = (words: string, until: string) => timesNamed(words, until).some((t) => t.right);
+
+// The last day the AI read in the words, unless its year can't be right: "ends
+// 5 January" is the next one, never the one after.
+const readDay = (raw: unknown, quote: string, now: Date) => {
+  const until = lastDay(raw, now);
+  const named = until ? timesNamed(quote, until) : [];
+  const inAYear = dayjs(today(now)).add(1, 'year').format('YYYY-MM-DD');
+  return !named.length || named.some((t) => t.right && (t.year || until! <= inAYear)) ? until : undefined;
+};
 
 const EMAIL_OR_PHONE = /[^\s@]+@[^\s@]+\.[a-z]{2,}|\+?\d[\d\s().-]{8,}\d/i;
 // "24.12.2026" and "10.00-16.00" are no phone number
@@ -233,7 +259,8 @@ const numbers = (s: string): string[] =>
   (s.match(NUMBER) || []).map((n) => n.replace(/,(?=\d{3}(?!\d))/g, '').replace(/\.0+$/, '')).sort();
 const A_PRICE = '[£$€]\\s?\\d+(?:[.,]\\d+)*';
 const PRICE = new RegExp(A_PRICE, 'g');
-const prices = (s: string) => numbers((s.match(PRICE) || []).join(' '));
+// £45 is another price than €45
+const prices = (s: string) => (s.match(PRICE) || []).map((p) => `${p[0]}${numbers(p)[0]}`).sort();
 export const repeatsPrice = (line: string, value: string) => prices(value).every((p) => prices(line).includes(p));
 
 // "£120 + VAT" without a word about VAT
@@ -242,7 +269,7 @@ export const withoutVat = (value: string) => value.replace(/\(?(?:\+|\w+\.?)\s*V
 // The same price, once without VAT and once with nothing said about it. Only
 // the first is safe to ask about.
 const vatUnsaid = (f: { value: string }, other: { value: string }) => {
-  const [price, others] = [f, other].map(({ value }) => (prices(value).length ? prices(value) : numbers(value)).join(' '));
+  const [price, others] = [f, other].map(({ value }) => numbers(value.match(PRICE)?.join(' ') || value).join(' '));
   return !!price && price === others && !saysWholePrice(f.value) && !leavesOutVat(f) && leavesOutVat(other);
 };
 
@@ -253,6 +280,7 @@ const inBoth = (a: Set<string>, b: Set<string>) => [...a].filter((w) => b.has(w)
 // nothing the other doesn't: a repair and a service can both be "from £120".
 export const similarFacts = (a: { category: string; value: string }, b: { category: string; value: string }) => {
   if (numbers(a.value).join(' ') !== numbers(b.value).join(' ')) return false;
+  if (prices(a.value).length && prices(b.value).length && prices(a.value).join(' ') !== prices(b.value).join(' ')) return false;
   const wa = wordsOf(a.value);
   const wb = wordsOf(b.value);
   if (!wa.size || !wb.size) return false;
@@ -261,6 +289,13 @@ export const similarFacts = (a: { category: string; value: string }, b: { catego
   if (prices(a.value).length && both < few) return false;
   return both / (a.category === b.category ? few : many) >= 0.8;
 };
+
+// "Closed for a private event" on the 12th and on the 19th are two.
+type Days = Pick<FoundFact, 'trueFrom' | 'trueUntil'>;
+export const onSameDays = (a: Days, b: Days) =>
+  (a.trueFrom || '') <= (b.trueUntil || '9999') && (b.trueFrom || '') <= (a.trueUntil || '9999');
+export const sameFact = (a: { category: string; value: string } & Days, b: { category: string; value: string } & Days) =>
+  similarFacts(a, b) && (a.category !== 'closed' || b.category !== 'closed' || onSameDays(a, b));
 
 // Whether a line repeats something the owner told us isn't right: all of its
 // numbers and most of its words. What it says besides that doesn't save it.
@@ -604,8 +639,8 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
   for (const f of inTurns(found)) {
     // a day it can't be right about is treated as none given
     const page = byUrl.get(String(f?.url || ''));
-    const told = lastDay(f?.until, now);
     const [said, quote] = [f?.value, f?.quote].map((words) => String(words || '').replace(/\s+/g, ' ').trim());
+    const told = readDay(f?.until, quote, now);
     const shut = f?.category === 'closed' ? closure(f, said, quote, page, told, now) : undefined;
     const value = shut?.value ?? said;
     const until = shut?.until ?? told ?? endsBy(f?.category, value, page, now);
@@ -620,29 +655,30 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
     // the AI read that VAT comes on top, or the quote says so of this price
     const has = numbers(raw.value);
     const before = f.beforeVat ? has.length : pricesBeforeVat(quote).some((s) => has.includes(numbers(s.match(NUMBER)![0])[0]));
-    if (before && !leavesOutVat(raw) && !saysWholePrice(raw.value)) {
+    if (before && !leavesOutVat(raw) && !saysWholePrice(raw.value, true)) {
       raw.value = `${raw.value.replace(/\.$/, '')} ${BEFORE_VAT}`;
     }
-    const matchKey = factKey(raw.value);
-    if (facts.length >= MAX_TO_LOOK_OVER || [...facts, ...alike].some((k) => k.matchKey === matchKey)) {
+    const words = factKey(raw.value);
+    const days = { trueFrom: shut?.from ?? null, trueUntil: raw.until || null };
+    const inTheseWords = [...facts, ...alike].filter((k) => k.matchKey === words || (category === 'closed' && k.category === 'closed' && factKey(k.value) === words));
+    if (facts.length >= MAX_TO_LOOK_OVER || inTheseWords.some((k) => category !== 'closed' || onSameDays(k, days))) {
       dropped.push('already have it, or enough');
       continue;
     }
-    (facts.some((k) => similarFacts(k, { category, value: raw.value })) ? alike : facts).push({
+    (facts.some((k) => sameFact(k, { category, value: raw.value, ...days })) ? alike : facts).push({
       category,
       value: raw.value,
       sourceKind: page!.kind === 'post' ? 'blog' : 'website',
       sourceUrl: page!.url,
       quote: String(raw.quote).trim(),
       statedOn: page!.publishedOn || null,
-      trueUntil: raw.until || null,
+      ...days,
       untilGiven: !!told && namesLastDay(String(raw.quote), told),
-      trueFrom: shut?.from ?? null,
       otherValue: null,
       otherUrl: null,
       otherUntil: null,
       otherId: null,
-      matchKey,
+      matchKey: inTheseWords.length ? `${words} ${days.trueFrom || ''} ${days.trueUntil}` : words,
     });
   }
   // "£120" on one page is no whole price when another says "£120 + VAT"
@@ -659,7 +695,7 @@ export const enough = (facts: FoundFact[]) =>
   );
 
 // The same thing once, by its words alone: for when there is no second look.
-export const eachOnce = (facts: FoundFact[]) => facts.filter((f, i) => !facts.slice(0, i).some((k) => similarFacts(k, f)));
+export const eachOnce = (facts: FoundFact[]) => facts.filter((f, i) => !facts.slice(0, i).some((k) => sameFact(k, f)));
 
 // A second look at the facts, by their numbers in the list: the ones another
 // fact makes unnecessary, and the ones whose quote doesn't show them.
@@ -740,13 +776,17 @@ export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: 
   const byWords = facts.flatMap((_, i) =>
     told.flatMap((o, k) => (k > i && atOtherPrice(told[i], o) ? { fact: k + 1, keep: i + 1, disagree: true } : []))
   );
+  // "The same" at two prices isn't: the owner is asked
+  const differ = (a: number, b: number) =>
+    !!told[a - 1] && !!told[b - 1] && told[a - 1]!.beforeVat === told[b - 1]!.beforeVat &&
+    !repeatsPrice(all[a - 1].value, all[b - 1].value) && !repeatsPrice(all[b - 1].value, all[a - 1].value);
   // Of a new one and a settled one, the settled one is kept. What the owner
   // said yes to goes first, and then what two pages say: the profile can have
   // been filled in from one of those.
   const order = (n: number) => (isNew(n) ? 1 : inProfile(n) ? 2 : 0);
   const pairs = [...repeats, ...byWords]
     .flatMap(({ fact, keep, disagree }) =>
-      stands(fact) && stands(keep) ? [isNew(fact) ? { fact, keep, disagree } : { fact: keep, keep: fact, disagree }] : []
+      stands(fact) && stands(keep) ? [{ ...(isNew(fact) ? { fact, keep } : { fact: keep, keep: fact }), disagree: disagree || differ(fact, keep) }] : []
     )
     .filter((p) => isNew(p.fact))
     // a price that leaves out VAT is never dropped for one that doesn't say so

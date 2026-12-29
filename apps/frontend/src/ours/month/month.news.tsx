@@ -97,6 +97,8 @@ const Changed: FC<{ month: Month; onShowMonth: (monthId: string) => void }> = ({
   );
 };
 
+const UNCONFIRMED = 'We couldn’t confirm that we got this. Reload this page to check before you send it again.';
+
 export const NewsPanel: FC<{
   month: Month;
   org: string;
@@ -126,7 +128,7 @@ export const NewsPanel: FC<{
         <p className="text-[14px] leading-[1.6] text-textItemBlur">
           Tell us on the month that’s going out now, and we’ll check this one against it too.
         </p>
-        <SecondaryButton onClick={() => onShowMonth(now.id)}>Open the month going out now</SecondaryButton>
+        <SecondaryButton disabled={frozen} onClick={() => onShowMonth(now.id)}>Open the month going out now</SecondaryButton>
       </section>
     );
   }
@@ -145,7 +147,7 @@ export const NewsPanel: FC<{
       await onChanged();
     } catch {
       // it may have arrived: what is saved says so. Never sent twice
-      setError('We couldn’t confirm that we got this. Reload this page to check before you send it again.');
+      setError(UNCONFIRMED);
     } finally {
       setSending(false);
     }
@@ -162,7 +164,11 @@ export const NewsPanel: FC<{
           <textarea
             id="month-news-text"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              // sent, as far as we know: that still has to be looked at first
+              if (error !== UNCONFIRMED) setError(null);
+            }}
             maxLength={MONTH_NEWS_LENGTH}
             rows={2}
             readOnly={sending}

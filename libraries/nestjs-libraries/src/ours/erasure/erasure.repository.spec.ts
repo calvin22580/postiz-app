@@ -95,6 +95,8 @@ describe('a closed account', () => {
       }),
     });
     await new ErasureRepository({} as never, { model } as never, { model } as never).eraseOrganisation('o1');
+    // a website read that still runs has to find out before anything of its goes
+    expect(calls.find(([name]) => name.startsWith('ours'))?.slice(0, 2)).toEqual(['oursBusinessReading', 'deleteMany']);
     expect(calls.filter(([name]) => name === 'oursAutumnCustomer')).toEqual([
       ['oursAutumnCustomer', 'updateMany', { where: { organizationId: 'o1', paidFrom: null }, data: { country: null } }],
     ]);
@@ -116,5 +118,8 @@ describe('a deleted organisation', () => {
     for (const table of ['oursMonth', 'oursCaptionWeek', 'oursCaptionDraft', 'oursPhoto', 'oursBusinessProfile']) {
       expect(cleared[table]).toEqual({ organizationId: 'o1' });
     }
+    // a month still being written saves its posts only while its own row is there
+    const order = Object.keys(cleared);
+    expect(order.indexOf('oursMonth')).toBeLessThan(order.indexOf('oursCaptionDraft'));
   });
 });

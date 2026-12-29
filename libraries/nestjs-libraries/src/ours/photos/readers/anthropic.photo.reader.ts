@@ -95,13 +95,17 @@ export class AnthropicPhotoReader implements PhotoReader {
       .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text')
       .map((b) => b.text)
       .join('');
-    let read: { shows: string; leaveOut: string };
+    let shows: string;
+    let leaveOut: string;
     try {
-      read = JSON.parse(text);
+      const read: { shows: string; leaveOut: string } = JSON.parse(text);
+      shows = read.shows.replace(/\s+/g, ' ').trim().slice(0, SHOWS_MAX);
+      leaveOut = read.leaveOut;
     } catch {
       throw new PhotoReaderError('Photo reading returned something we could not read.', usages);
     }
-    const leftOut = PHOTO_LEFT_OUT.find((l) => l.key === read.leaveOut)?.key || null;
-    return { shows: leftOut ? '' : read.shows.replace(/\s+/g, ' ').trim().slice(0, SHOWS_MAX), leftOut, usages };
+    // nothing said about it is as good as not being able to make it out
+    const leftOut = PHOTO_LEFT_OUT.find((l) => l.key === leaveOut)?.key || (shows ? null : 'unclear');
+    return { shows: leftOut ? '' : shows, leftOut, usages };
   }
 }
