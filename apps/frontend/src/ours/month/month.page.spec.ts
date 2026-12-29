@@ -572,6 +572,8 @@ describe('What the owner tells us since', () => {
     mocks.serverFetch.mockRejectedValueOnce(new Error('offline'));
     await tell('Closed on Thursday');
     expect(within(screen.getByTestId('month-news')).getByRole('alert').textContent).toContain('Reload this page to check');
+    fireEvent.change(box(), { target: { value: 'Closed on Thursda' } });
+    expect(within(screen.getByTestId('month-news')).getByRole('alert').textContent).toContain('Reload this page to check');
     await tell('Closed on Thursday');
     expect(box().value).toBe('');
     expect(loadLatest).toHaveBeenCalled();
@@ -675,13 +677,17 @@ describe('What the owner tells us since', () => {
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
     let answer = (): void => undefined;
     mocks.serverFetch.mockImplementation(() => new Promise((resolve) => { answer = () => resolve(ok()); }));
-    const { loadLatest } = show(makeMonth(), { others: [{ id: 'month-2', monthStart: '2027-02-01', lastDay: '2027-02-28', writing: true, checking: false }] });
+    const { loadLatest } = show(makeMonth({ news: [news()], newsChanged: [change({ monthId: 'month-2' })] }), { others: [{ id: 'month-2', monthStart: '2027-02-01', lastDay: '2027-02-28', writing: true, checking: false }] });
     await act(async () => { vi.advanceTimersByTime(5000); });
     expect(loadLatest).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByTestId('captions-approve-all'));
     await act(async () => { fireEvent.click(screen.getByTestId('captions-approve-all-yes')); });
     await act(async () => { vi.advanceTimersByTime(30_000); });
     expect(loadLatest).toHaveBeenCalledTimes(1);
+    // nor opens the other month, for the same reason
+    fireEvent.click(within(screen.getByTestId('month-news-changed')).getByRole('button', { name: /Idea i02/ }));
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('still approving your posts'), 'warning');
+    expect(mocks.month).not.toHaveBeenCalledWith('month-2');
     await act(async () => { answer(); });
   });
 
