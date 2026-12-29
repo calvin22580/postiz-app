@@ -35,7 +35,10 @@ extension API {
         if answer.status == 403, let asked = try? JSONDecoder().decode(Asked.self, from: answer.data), asked.twoStep, !asked.ticket.isEmpty {
             return .code(Ticket(value: asked.ticket, offAt: asked.offAt.flatMap(ServerDate.parse)))
         }
-        return .session(try Self.session(answer))
+        do { return .session(try Self.session(answer)) } catch Problem.refused("Invalid user name or password", let status) {
+            // its own words for this are for a developer
+            throw Problem.refused(String(localized: "That email and password don’t match. Check them and try again."), status: status)
+        }
     }
 
     /// The second step: the six digits, or a recovery code.

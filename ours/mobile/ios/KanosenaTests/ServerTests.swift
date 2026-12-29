@@ -60,9 +60,12 @@ struct ServerTests {
     ] as [(String, String?)])
     func findsTheSession(cookies: String, token: String?) { #expect(API.sessionToken(cookies) == token) }
 
-    @Test func wrongPasswordShowsTheServersWords() async {
-        await #expect(throws: Problem.refused("Invalid user name or password", status: 400)) {
+    @Test func wrongPasswordIsSaidPlainly() async {
+        await #expect(throws: Problem.refused("That email and password don’t match. Check them and try again.", status: 400)) {
             try await api(PretendServer(400, "Invalid user name or password")).signIn(email: "a", password: "b")
+        }
+        await #expect(throws: Problem.refused("User is not activated", status: 400)) {
+            try await api(PretendServer(400, "User is not activated")).signIn(email: "a", password: "b")
         }
         await #expect(throws: Problem.tooMany) { try await api(PretendServer(429)).signIn(email: "a", password: "b") }
     }

@@ -369,14 +369,15 @@ final class PhotoDesk {
         store.remove(id)
     }
 
-    /// The app and the share sheet can have the same one open. A yes that was
-    /// given in the other, or that the server has it, is never written over,
-    /// and one that the other has finished and cleared up is over here too.
+    /// The app and the share sheet can have the same one open. Everything is on
+    /// the phone before it is in memory, so what is kept there is the newest: a
+    /// yes given or taken back in the other counts here too, and one that the
+    /// other has finished and cleared up is over.
     private func catchUp(_ id: UUID) {
         guard let place = batches.firstIndex(where: { $0.id == id }) else { return }
-        if saved.contains(id), !store.has(id) { return forget(id) }
-        guard let kept = store.kept(id) else { return }
-        if kept.press != nil && batches[place].press == nil || kept.landed && !batches[place].landed { batches[place] = kept }
+        guard saved.contains(id) else { return }
+        if !store.has(id) { return forget(id) }
+        if let kept = store.kept(id) { batches[place] = kept }
     }
 
     /// On the phone first. When that doesn't work nothing has changed, and it says so.
@@ -666,8 +667,17 @@ final class PhotoDesk {
         let isOld = now().timeIntervalSince(press.at) > Self.longestWait
         if press.tried || isOld {
             if let found = try await find(press.id, api) { return try land(batch.id, found) }
-            if isOld { return try await refuse(batch.id, String(localized: "There was no connection for over a day, so nothing was made. Do you still want these posts?"), instead: press.instead, api) }
+            if isOld {
+                let why = press.instead == nil
+                    ? String(localized: "There was no connection for over a day, so nothing was made. Do you still want these posts?")
+                    : String(localized: "There was no connection for over a day, so your changes weren’t sent. Do you still want them?")
+                return try await refuse(batch.id, why, instead: press.instead, api)
+            }
         }
+        // they can have taken it back while that was asked, also in the share sheet
+        try Task.checkCancellation()
+        catchUp(batch.id)
+        guard self[batch.id]?.press?.id == press.id else { return }
         press.tried = true
         try write(batch.id) { $0.press = press }
         var asked = batch

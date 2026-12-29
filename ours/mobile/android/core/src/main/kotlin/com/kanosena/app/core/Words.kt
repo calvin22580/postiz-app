@@ -158,6 +158,7 @@ object Words {
     /** The server's reasons don't all end in a full stop. */
     fun full(words: String) = if (words.isEmpty() || words.last() in ".!?") words else "$words."
     const val NOT_IN_PLAN = "This isn’t included in your plan just now."
+    const val WRONG_PASSWORD = "That email and password don’t match. Check them and try again."
     const val TOO_MANY_TRIES = "Too many tries. Wait a few minutes, then try again."
     const val OFFLINE = "You’re offline."
     const val BROKEN = "Something went wrong on our side. Try again in a moment."
@@ -426,11 +427,12 @@ object Words {
     const val STOPPING = "Stopping…"
 
     const val CHANGE_SOMETHING = "Change something"
-    const val MAY_STAND = "If your first try did reach us, its posts still stand: see \"Your last photos\"."
-    const val FIRST_STAYS = "Your first try still stands: see \"Your last photos\"."
+    const val MAY_STAND = "If your first try did reach us, its posts still stand: see “Your last photos”."
+    const val FIRST_STAYS = "Your first try still stands: see “Your last photos”."
     const val PHOTOS_NOT_SENT = "These photos couldn’t be sent. Press the button to start again."
     const val PHOTOS_STILL_HERE = "These photos couldn’t be sent. They’re still on this phone."
     const val PHOTOS_TOO_OLD = "There was no connection for over a day, so nothing was made. Do you still want these posts?"
+    const val CHANGES_TOO_OLD = "There was no connection for over a day, so your changes weren’t sent. Do you still want them?"
     const val FINE = "OK"
     const val PHOTO_GONE = "One of your photos isn’t on this phone any more. Press the button to go on without it."
     const val PHOTOS_NOT_YOURS = "These photos were for a business you no longer have access to, so nothing was made. You can use them for another one instead."
@@ -554,6 +556,7 @@ object Words {
         val trouble = state.troubles[batch.id]
         return title to when {
             batch.refusal != null -> batch.refusal
+            batch.press == null && batch.before != null -> MAY_STAND
             batch.press == null -> "${photos(batch.photos.size)}, nothing scheduled yet."
             trouble != null -> "$count. ${waitingToSend(trouble)}"
             resumed -> "Carrying on now: $count."
@@ -732,19 +735,29 @@ object Words {
     const val NO_NOTICES = "No news"
     const val NO_NOTICES_TEXT = "We’ll tell you here when a post goes out, or doesn’t."
     /** Without the web addresses in it, and what only led to them. `names` are what the channels are called: the server has `linkedin-page`. */
-    fun notice(content: String, names: Map<String, String> = emptyMap()) = named(
+    fun notice(content: String, names: Map<String, String> = emptyMap()): String {
+        // the owner's own words come last, and stay as they are
+        val (ours, post) = parts(content)
+        return "${named(cleaned(ours), names)} ${readable(post)}".trim()
+    }
+
+    private fun cleaned(content: String) =
         shown(
             readable(content.replace(Regex("""(?i)(^|[.!?:]\s+)(?:see(?: them:)?|[^.!?:]*\bhere:)\s*https?://[^\s<"]+"""), "$1"))
                 .replace(Regex("""(?i)\s*(?:\bat\s+)?https?://[^\s<"]+"""), "").replace(Regex("""\s+at (?:undefined|null)$"""), "")
                 .replace(Regex("\\s+"), " ").trim().replace(Regex(":$"), "."),
-        ),
-        names,
-    )
+        )
+
+    /** What the server says itself, and the owner's own words after that, if there are any. */
+    private fun parts(words: String): Pair<String, String> {
+        val end = words.indexOf("The post: “").takeIf { it >= 0 } ?: words.length
+        return words.take(end) to words.drop(end)
+    }
 
     /** Some of the server's sentences have a channel's own name for itself, as in "posting on linkedin-page". The owner's words after them stay as they are. */
     fun named(words: String, names: Map<String, String>): String {
-        val end = words.indexOf("The post: “").takeIf { it >= 0 } ?: words.length
-        return words.take(end).replace(CHANNEL_KIND) { it.groupValues[1] + (names[it.groupValues[2].lowercase()] ?: it.groupValues[2]) } + words.drop(end)
+        val (ours, post) = parts(words)
+        return ours.replace(CHANNEL_KIND) { it.groupValues[1] + (names[it.groupValues[2].lowercase()] ?: it.groupValues[2]) } + post
     }
     private val CHANNEL_KIND = Regex("""(?i)\b((?:post|posted|posting|comments|published|sent) (?:on|to) |refresh your )([a-z][a-z-]*)""")
     const val SEE_POST = "See the post"

@@ -491,9 +491,19 @@ class PhotoDesk(
                 source = "in-${photo.id}"
                 // on a full phone the batch has no folder yet
                 val part = store.file("$source.part", id).apply { parentFile?.mkdirs() }
-                fetchPhoto(photo.id, id, part)
-                if (!isWanted()) return
-                if (!part.renameTo(store.file(source, id))) throw IOException("Couldn't keep the photo")
+                val whole = store.file(source, id)
+                try {
+                    fetchPhoto(photo.id, id, part)
+                    if (!isWanted()) return
+                    if (!part.renameTo(whole)) throw IOException("Couldn't keep the photo")
+                } catch (it: CancellationException) {
+                    throw it
+                } catch (it: Exception) {
+                    // the gallery may not lend it twice. Only a copy that came in whole has this name
+                    if (whole.length() == 0L) throw it
+                    part.delete()
+                    if (!isWanted()) return
+                }
                 write(photo.id, id) { it.copy(source = source) }
             }
             val name = "${photo.id}.jpg"
@@ -577,7 +587,7 @@ class PhotoDesk(
         val isOld = now().toEpochMilli() - press.at > LONGEST_WAIT
         if (press.tried || isOld) {
             api.photoPosts(press.id)?.let { return land(batch.id, it) }
-            if (isOld) return refuse(batch.id, Words.PHOTOS_TOO_OLD + firstStays(press, api))
+            if (isOld) return refuse(batch.id, (if (press.instead == null) Words.PHOTOS_TOO_OLD else Words.CHANGES_TOO_OLD) + firstStays(press, api))
         }
         write(batch.id) { it.copy(press = press.copy(tried = true)) }
         val answer = api.makePosts(batch.copy(press = press).body())

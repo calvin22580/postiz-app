@@ -61,6 +61,14 @@
     "text": "An error occurred while posting on Facebook: The Page is restricted."
   },
   {
+    "content": "We couldn't post to facebook for Riverside Farm. Please try again. The post: “Book here: https://farm.example/eggs”",
+    "text": "We couldn't post to Facebook for Riverside Farm. Please try again. The post: “Book here: https://farm.example/eggs”"
+  },
+  {
+    "content": "An error occurred while posting on instagram: See https://help.example/9 The post: “New eggs in. Order here: https://farm.example/eggs before Friday”",
+    "text": "An error occurred while posting on Instagram. The post: “New eggs in. Order here: https://farm.example/eggs before Friday”"
+  },
+  {
     "content": "This post missed its time by more than two hours, so we didn’t send it late. If you haven’t already, choose a new time or use Post now. The post: “Eggs are back”",
     "text": "This post missed its time by more than two hours, so we didn’t send it late. If you haven’t already, choose a new time or use Post now. The post: “Eggs are back”"
   },

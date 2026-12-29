@@ -76,6 +76,7 @@ struct PhotoCards: View {
 
     private func text(_ batch: PhotoBatch) -> String {
         if let refusal = batch.refusal { return refusal }
+        if batch.press == nil, batch.before != nil { return PhotoWords.mayStand }
         if batch.press == nil { return String(localized: "\(PhotoWords.photos(batch.photos.count)), nothing scheduled yet.") }
         if let trouble = model.photos.troubles[batch.id] { return PhotoWords.sent(batch) + ". " + PhotoWords.waiting(trouble) }
         return model.photos.resumed.contains(batch.id) ? String(localized: "Carrying on now: \(PhotoWords.sent(batch)).") : PhotoWords.sent(batch)

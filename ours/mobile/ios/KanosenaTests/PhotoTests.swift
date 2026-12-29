@@ -25,6 +25,8 @@ private final class PhotoServer: Sendable {
         var unknown = false
         /// Answers wait until this is off again.
         var slow = false
+        /// Happens while a look is being answered.
+        var whileLooking: (@MainActor @Sendable () -> Void)?
         /// What an undo says instead of doing all of it.
         var stuck = false
         /// More of the overview, each with a comma behind it.
@@ -50,6 +52,7 @@ private final class PhotoServer: Sendable {
             func say(_ status: Int, _ text: String) -> Answer { Answer(status: status, data: Data(text.utf8), headers: [:]) }
             while state.withLock({ $0.slow }) { try await Task.sleep(for: .milliseconds(5)) }
             if state.withLock({ $0.gone.contains(business ?? "") }) { return Answer(status: 403, data: Data(), headers: ["reload": "true"]) }
+            if request.httpMethod == "GET", path.contains("/photo-posts/"), let happens = state.withLock({ $0.whileLooking }) { await happens() }
             return try state.withLock { state in
                 func batch(_ id: String) -> String { #"{"id":"\#(id)","state":"\#(state.known[id]!.state)","reason":null,"photos":2,"first":null,"posts":[],"again":[],"replaces":\#(state.known[id]!.replaces.map { "\"\($0)\"" } ?? "null")}"# }
                 if path.hasSuffix("upload-simple") {
@@ -953,6 +956,51 @@ struct PhotoTests {
         try store.take(try MediaTests.photo(), as: "in.jpg", for: id)
         try store.take(try MediaTests.photo(), as: "in.jpg", for: id)
         #expect(Problem(CocoaError(.fileWriteFileExists)) != .full && Problem(CocoaError(.fileWriteOutOfSpace)) == .full)
+    }
+
+    @Test func aYesTakenBackInTheOtherIsNeverSent() async throws {
+        server.set { $0.next = [.neverArrives]; $0.deaf = true }
+        let app = await desk(), sheet = await desk()
+        let id = try await ready(app)
+        sheet.carryOn()
+        app.press(id)
+        // no signal: it was tried once, and is being looked for
+        try await until { app.troubles[id] == .offline }
+        sheet.takeBack(id)
+        #expect(sheet[id]?.press == nil && sheet[id]?.before != nil)
+        server.set { $0.deaf = false }
+        try await until { app[id]?.press == nil }
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(server[\.sent.count] == 1 && server[\.known.count] == 0)
+        #expect(store.kept(id)?.press == nil && store.kept(id)?.before != nil)
+    }
+
+    @Test func aYesTakenBackWhileItIsLookedForIsNeverSent() async throws {
+        let desk = await desk()
+        server.set { $0.next = [.neverArrives]; $0.whileLooking = { [desk] in for batch in desk.unsent { desk.takeBack(batch.id) } } }
+        let id = try await ready(desk)
+        desk.press(id)
+        try await until { desk[id]?.press == nil && desk[id]?.before != nil }
+        try await Task.sleep(for: .milliseconds(60))
+        #expect(server[\.sent.count] == 1 && server[\.known.count] == 0)
+        #expect(desk[id]?.press == nil && store.kept(id)?.press == nil)
+    }
+
+    @Test func changesThatWaitedOverADaySayTheFirstTryStands() async throws {
+        let first = await desk()
+        let id = try await ready(first)
+        _ = try await unanswered(first, id, .lostAnswer)
+        first.change(id) { $0.note = "Two days" }
+        server.set { $0.deaf = true }
+        first.press(id)
+        try await until { first.troubles[id] == .offline }
+        first.close()
+        server.set { $0.deaf = false }
+        let second = await desk(at: .now.addingTimeInterval(25 * 3600))
+        await second.refresh()
+        try await until { second[id]?.refusal != nil }
+        #expect(second[id]?.refusal == "There was no connection for over a day, so your changes weren’t sent. Do you still want them? Your first try still stands: see “Your last photos”.")
+        #expect(server[\.sent.count] == 1)
     }
 
     @Test func whatTheAppSentCanBeStoppedInTheShareSheet() async throws {

@@ -667,6 +667,34 @@ class PhotoTest {
         assertEquals(2, server.sent.size)
     }
 
+    @Test fun `one that was changed says that its first try may stand`() = trying {
+        val desk = desk()
+        val (id) = unanswered(desk, PhotoServer.Trick.LostAnswer)
+        assertEquals("Carry on with your photos" to Words.MAY_STAND, Words.phoneCard(desk.now.batch(id)!!, desk.now))
+        val new = ready(desk)
+        assertEquals("2 photos, nothing scheduled yet.", Words.phoneCard(desk.now.batch(new)!!, desk.now).second)
+    }
+
+    @Test fun `changes that waited over a day say that the first try stands`() {
+        lateinit var id: String
+        trying {
+            val desk = desk()
+            id = unanswered(desk, PhotoServer.Trick.LostAnswer).first
+            desk.change(id) { it.copy(note = "Two days") }
+            server.deaf = true
+            desk.press(id)
+            until { desk.now.troubles[id] is Problem.Offline }
+        }
+        server.deaf = false
+        time += Duration.ofHours(25)
+        trying {
+            val desk = desk()
+            until { desk.now.batch(id)?.refusal != null }
+            assertEquals("${Words.CHANGES_TOO_OLD} ${Words.FIRST_STAYS}", desk.now.batch(id)!!.refusal)
+            assertEquals(1, server.sent.size)
+        }
+    }
+
     @Test fun `one that failed doesn't stand`() = trying {
         val desk = desk()
         val (id, name) = unanswered(desk, PhotoServer.Trick.LostAnswer)
@@ -952,6 +980,42 @@ class PhotoTest {
         desk.tryAgain(id)
         until { desk.now.batch(id)?.sent == 1 }
         assertNull(desk.now.leftOut[id])
+    }
+
+    @Test fun `a whole copy is used when the gallery won't lend the photo again`() = trying {
+        lateinit var blocked: File
+        var isFirst = true
+        val desk = PhotoDesk(store, this, { from, to ->
+            from.copyTo(to, overwrite = true)
+            if (isFirst) blocked.mkdirs()
+        }, now = { time }, pause = { delay(5) })
+        desk.open(owner, api)
+        val id = desk.begin(listOf({
+            if (!isFirst) throw SecurityException("no longer allowed")
+            blocked = File(it.parentFile, "batch.json.next")
+            it.writeText("a photo")
+        }))!!
+        until { desk.now.troubles[id] is Problem.Full }
+        isFirst = false
+        blocked.delete()
+        desk.tryAgain(id)
+        until { desk.now.batch(id)?.sent == 1 }
+        assertNull(desk.now.leftOut[id])
+    }
+
+    @Test fun `half a copy is never used`() = trying {
+        var isFirst = true
+        val desk = desk()
+        val id = desk.begin(listOf({
+            if (!isFirst) throw SecurityException("no longer allowed")
+            it.writeText("half a ph")
+            throw Problem.Full()
+        }))!!
+        until { desk.now.troubles[id] is Problem.Full }
+        isFirst = false
+        desk.tryAgain(id)
+        until { desk.now.leftOut[id] == 1 }
+        assertEquals(0, server.uploads)
     }
 
     @Test fun `photos chosen on a full phone are all there once it has room`() = trying {

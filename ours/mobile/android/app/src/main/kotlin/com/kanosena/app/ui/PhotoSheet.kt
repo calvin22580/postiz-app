@@ -81,6 +81,8 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
         desk.throwAway(batch.id)
         model.back()
     }
+    // without its last photo there is nothing left: that is closing it, and asked first where closing is
+    fun without(remove: () -> Unit) = if (batch.photos.size > 1) remove() else if (batch.isTyped || batch.before != null) leaving = true else leave()
     fun close() = if (batch.isTyped || batch.before != null) leaving = true else leave()
     BackHandler(onBack = ::close)
     // nothing chosen works, and only they can say where to instead
@@ -100,12 +102,12 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
                 if (trouble != null) SoftButton(Words.AGAIN) { desk.tryAgain(batch.id) }
                 batch.question?.let { Card(colour = colours.violetSoft) { Text(it, style = MaterialTheme.typography.titleSmall) } }
                 state.owner?.takeIf { it.several }?.let { Text(Words.forBusiness(it.business.name), style = MaterialTheme.typography.titleSmall) }
-                Tiles(model, batch, isWaiting = trouble !is Problem.Full)
+                Tiles(model, batch, isWaiting = trouble !is Problem.Full) { photo -> without { desk.remove(photo, batch.id) } }
                 remark?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colours.muted) }
                 state.leftOut[batch.id]?.let { Text(Words.leftOut(it), style = MaterialTheme.typography.bodySmall, color = colours.problem) }
                 if (batch.id in state.slow) Card {
                     Text(Words.SLOW_PHOTO, style = MaterialTheme.typography.bodyMedium)
-                    SoftButton(Words.WITHOUT_IT, Modifier.padding(top = 10.dp)) { desk.goOnWithoutSlow(batch.id) }
+                    SoftButton(Words.WITHOUT_IT, Modifier.padding(top = 10.dp)) { without { desk.goOnWithoutSlow(batch.id) } }
                 }
                 if (setup?.demo == true) ExampleLabel()
                 setup?.about?.let { ask -> Question(batch.id, ask.question, Words.ABOUT_LIKE, batch.about.orEmpty(), ask.max, about) { words -> desk.change(batch.id) { it.copy(about = words) } } }
@@ -150,7 +152,7 @@ private fun Afterwards(state: PhotoState, batch: PhotoBatch) = Text(Words.afterw
 fun ExampleLabel() = Card(colour = colours.butter) { Text(Words.EXAMPLES, style = MaterialTheme.typography.titleSmall, color = colours.onButter) }
 
 @Composable
-private fun Tiles(model: AppModel, batch: PhotoBatch, isWaiting: Boolean) {
+private fun Tiles(model: AppModel, batch: PhotoBatch, isWaiting: Boolean, onRemove: (String) -> Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         batch.photos.forEachIndexed { i, photo ->
             Box(Modifier.size(104.dp).clip(RoundedCornerShape(16.dp)).background(colours.line), Alignment.Center) {
@@ -158,7 +160,7 @@ private fun Tiles(model: AppModel, batch: PhotoBatch, isWaiting: Boolean) {
                 if (!photo.isReady && isWaiting) CircularProgressIndicator(Modifier.size(28.dp).clearAndSetSemantics { }, color = colours.violetText, strokeWidth = 3.dp)
                 if (batch.question == null) Box(
                     Modifier.align(Alignment.TopEnd).size(48.dp).clip(CircleShape)
-                        .clickable(role = Role.Button) { model.photos.remove(photo.id, batch.id) }
+                        .clickable(role = Role.Button) { onRemove(photo.id) }
                         .semantics { contentDescription = Words.takeOutPhoto(i + 1, batch.photos.size) },
                     Alignment.Center,
                 ) { Icon(Icons.Close, null, Modifier.size(26.dp).clip(CircleShape).background(Color(0xCC121212)).padding(6.dp), tint = Color.White) }

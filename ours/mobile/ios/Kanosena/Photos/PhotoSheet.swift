@@ -33,14 +33,14 @@ struct PhotoSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "xmark") { if batch.isTyped || batch.before != nil { leaving = true } else { leave() } }
+                    Button("Close", systemImage: "xmark") { close(batch) }
                 }
                 ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Hide the keyboard", systemImage: "keyboard.chevron.compact.down") { writing = nil } }
             }
-            .confirmationDialog("Throw this away?", isPresented: $leaving, titleVisibility: .visible) {
+            .alert("Throw this away?", isPresented: $leaving) {
                 Button("Throw away", role: .destructive, action: leave)
                 Button("Keep writing", role: .cancel) {}
-            } message: { if batch.before != nil { Text("If your first try did reach us, its posts still stand: see “Your last photos”.") } else if batch.question == nil { Text("Your photos stay in your photo library.") } else { Text("The post keeps waiting for you.") } }
+            } message: { if batch.before != nil { Text(PhotoWords.mayStand) } else if batch.question == nil { Text("Your photos stay in your photo library.") } else { Text("The post keeps waiting for you.") } }
             .sheet(isPresented: $changing) { PhotoChoices(desk: desk, id: id) }
             .interactiveDismissDisabled()
             .onChange(of: isNowhere, initial: true) { if isNowhere { changing = true } }
@@ -60,7 +60,7 @@ struct PhotoSheet: View {
         if desk.slow[id] != nil {
             VStack(alignment: .leading, spacing: 4) {
                 Text("One photo is taking a while to reach this phone.").font(.ui(.callout))
-                Button("Go on without it") { desk.goOnWithoutSlow(id) }.buttonStyle(.words)
+                Button("Go on without it") { without(batch) { desk.goOnWithoutSlow(id) } }.buttonStyle(.words)
             }
             .card()
         }
@@ -74,6 +74,16 @@ struct PhotoSheet: View {
             ProblemBar(problem: problem) { await desk.loadSetup() }
         } else { Loading(cards: 1) }
         if textSize.isAccessibilitySize { afterwards(batch) }
+    }
+
+    private func close(_ batch: PhotoBatch) {
+        if batch.isTyped || batch.before != nil { leaving = true } else { leave() }
+    }
+
+    /// Without its last photo there is nothing left: that is closing it, and
+    /// asked first where closing is. "Keep writing" keeps the photo.
+    private func without(_ batch: PhotoBatch, _ remove: () -> Void) {
+        if batch.photos.count > 1 { remove() } else { close(batch) }
     }
 
     private func leave() {
@@ -95,7 +105,7 @@ struct PhotoSheet: View {
                         PhotoTile(desk: desk, batch: batch, photo: photo)
                             .overlay(alignment: .topTrailing) {
                                 if batch.question == nil {
-                                    Button { desk.remove(photo.id, from: id) } label: {
+                                    Button { without(batch) { desk.remove(photo.id, from: id) } } label: {
                                         Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.white)
                                             .frame(width: 24, height: 24).background(.black.opacity(0.6), in: .circle)
                                             .frame(width: 44, height: 44, alignment: .topTrailing).padding(4).contentShape(.rect)
@@ -374,6 +384,7 @@ struct PhotoWait<Offer: View>: View {
 enum PhotoWords {
     static func photos(_ count: Int) -> String { count == 1 ? String(localized: "1 photo") : String(localized: "\(count) photos") }
     static func leftOut(_ count: Int) -> String { count == 1 ? String(localized: "1 photo couldn’t be opened, so it’s left out.") : String(localized: "\(count) photos couldn’t be opened, so they’re left out.") }
+    static var mayStand: String { String(localized: "If your first try did reach us, its posts still stand: see “Your last photos”.") }
     static var noneOpened: String { String(localized: "We couldn’t open any of these photos. Close this and choose them again.") }
     static func scheduled(_ count: Int) -> String { count == 1 ? String(localized: "1 post is scheduled") : String(localized: "\(count) posts are scheduled") }
     static func title(_ result: PhotoResult) -> String {

@@ -8,12 +8,15 @@ extension Notice {
     /// The words without the web address in them, which becomes a button.
     /// `names` are what the channels are called: the server has `linkedin-page`.
     func text(_ names: [String: String]) -> String {
+        // the owner's own words come last, and stay as they are
+        let (said, post) = ServerWords.parts(content)
         // words that only led to the address go with it
-        let only = content.replacing(/(?i)(^|[.!?:]\s+)(?:see(?: them:)?|[^.!?:]*\bhere:)\s*https?:\/\/[^\s<"]+/) { $0.1 }
+        let only = said.replacing(/(?i)(^|[.!?:]\s+)(?:see(?: them:)?|[^.!?:]*\bhere:)\s*https?:\/\/[^\s<"]+/) { $0.1 }
         let bare = only.replacing(/(?i)\s*(?:\bat\s+)?https?:\/\/[^\s<"]+/, with: "").replacing(/\s+at (?:undefined|null)$/, with: "")
         let text = ServerWords.shown(PostText.reading(bare).split(whereSeparator: \.isWhitespace).joined(separator: " "))
         // the colon was for the address
-        return ServerWords.named(text.hasSuffix(":") ? text.dropLast() + "." : text, names)
+        let ours = ServerWords.named(text.hasSuffix(":") ? text.dropLast() + "." : text, names)
+        return post.isEmpty ? ours : "\(ours) \(PostText.reading(post))".trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     func isPractice(_ practice: [String]) -> Bool {

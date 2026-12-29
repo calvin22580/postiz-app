@@ -40,7 +40,9 @@ class ApiTest {
         assertEquals("/api/auth/login", request.target)
         assertEquals("""{"provider":"LOCAL","email":"a@b.test","password":"pw"}""", request.body?.utf8())
         next(400, "Invalid user name or password")
-        assertEquals("Invalid user name or password", assertFailsWith<Problem.Told> { api.signIn("a", "b") }.message)
+        assertEquals("That email and password don’t match. Check them and try again.", assertFailsWith<Problem.Told> { api.signIn("a", "b") }.message)
+        next(400, "User is not activated")
+        assertEquals("User is not activated", assertFailsWith<Problem.Told> { api.signIn("a", "b") }.message)
         assertNull(server.takeRequest().headers["Cookie"])
         next(400, """{"message":["email must be an email"]}""")
         assertFailsWith<Problem.Broken> { api.signIn("a", "b") }

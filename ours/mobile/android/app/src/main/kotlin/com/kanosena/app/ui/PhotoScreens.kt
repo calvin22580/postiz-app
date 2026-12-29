@@ -56,6 +56,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -298,9 +299,8 @@ private fun Planned(
     onLook: (Media) -> Unit, onRead: () -> Unit, onAgain: () -> Unit,
 ) = Card {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (open) WholePhotos(post.photos, onLook) else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SmallPhoto(post)
-            Text(readable(post.channels.firstOrNull()?.text.orEmpty()).trim(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        if (open) WholePhotos(post.photos, onLook) else BesidePhoto(post) {
+            Text(readable(post.channels.firstOrNull()?.text.orEmpty()).trim(), it, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         if (byAi) WrittenByAi()
         post.channels.forEach { channel ->
@@ -315,6 +315,17 @@ private fun Planned(
         }
     }
 }
+
+/** Large text goes under the photo: beside it there is room for a word a line. */
+@Composable
+private fun BesidePhoto(post: PhotoPost, content: @Composable (Modifier) -> Unit) =
+    if (LocalDensity.current.fontScale > 1.3f) Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SmallPhoto(post)
+        content(Modifier.fillMaxWidth())
+    } else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        SmallPhoto(post)
+        content(Modifier.weight(1f))
+    }
 
 /** The first of its photos, and how many more there are. */
 @Composable
@@ -334,9 +345,8 @@ private fun SmallPhoto(post: PhotoPost) {
 /** Left out for a reason that needs no answer. */
 @Composable
 private fun NotUsed(post: PhotoPost, onUse: () -> Unit) = Card {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        SmallPhoto(post)
-        Column(Modifier.weight(1f)) {
+    BesidePhoto(post) {
+        Column(it) {
             Text(Words.shown(post.held?.reason.orEmpty()), style = MaterialTheme.typography.bodyMedium)
             TextButton(onUse, Modifier.offset(x = (-12).dp).heightIn(min = 48.dp)) { Text(Words.USE_ANYWAY) }
         }

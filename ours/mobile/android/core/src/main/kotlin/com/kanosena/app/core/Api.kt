@@ -137,6 +137,8 @@ class Api(private val address: String, private val session: Session, private val
                 response.isSuccessful -> SignedIn.Session(session(response))
                 response.code == 403 -> SignedIn.Code(ticket(text) ?: throw Problem.Broken(403))
                 response.code == 429 -> throw Problem.Told(Words.TOO_MANY_TRIES)
+                // its own words for this are for a developer
+                response.code == 400 && text.trim() == "Invalid user name or password" -> throw Problem.Told(Words.WRONG_PASSWORD)
                 // a plain sentence, not a page or a list of checks
                 response.code == 400 && text.length in 1..200 && text[0] !in "{[<" -> throw Problem.Told(Words.shown(text))
                 else -> throw Problem.Broken(response.code)
