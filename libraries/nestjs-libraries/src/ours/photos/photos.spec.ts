@@ -1395,5 +1395,6 @@ describe('erasing an organisation', () => {
     expect(await repo.storedFiles('org-1')).toEqual(['https://r2/a.jpeg', 'https://r2/b.jpeg']);
     await repo.eraseOrganisation('org-1');
     expect(deleted).toContain('oursPhoto');
+    expect(deleted).toContain('oursPhotoBatch');
   });
 });
