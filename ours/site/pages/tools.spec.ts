@@ -6,7 +6,8 @@ import { expect, it } from 'vitest';
 import { site } from './site';
 import { freeTools, toolFiles } from './tools.mjs';
 
-const read = (path: string) => readFileSync(join(site('open', 'all'), path), 'utf8');
+const root = site('open', 'all');
+const read = (path: string) => readFileSync(join(root, path), 'utf8');
 const html = (path: string) => new DOMParser().parseFromString(read(path + 'index.html'), 'text/html');
 
 it.each(freeTools.map((tool) => [tool.path, tool] as const))('publishes %s with its own search details, date and files', (path, { name, short }) => {
