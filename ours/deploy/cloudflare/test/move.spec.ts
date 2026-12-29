@@ -113,9 +113,9 @@ describe('database connections', () => {
   const url = (DATABASE_URL: string) =>
     execFileSync('bash', ['-c', `${fn}\nwith_connections 8`], { env: { ...process.env, DATABASE_URL } }).toString().trim();
 
-  it('adds the limit to the address, and leaves one already set', () => {
-    expect(url('postgresql://u:p@db/app')).toBe('postgresql://u:p@db/app?connection_limit=8');
-    expect(url('postgresql://u:p@db/app?sslmode=require')).toBe('postgresql://u:p@db/app?sslmode=require&connection_limit=8');
+  it('adds the limit and the wait to the address, and leaves one already set', () => {
+    expect(url('postgresql://u:p@db/app')).toBe('postgresql://u:p@db/app?connection_limit=8&pool_timeout=30');
+    expect(url('postgresql://u:p@db/app?sslmode=require')).toBe('postgresql://u:p@db/app?sslmode=require&connection_limit=8&pool_timeout=30');
     for (const set of ['?connection_limit=4', '?sslmode=require&connection_limit=4']) {
       expect(url(`postgresql://u:p@db/app${set}`)).toBe(`postgresql://u:p@db/app${set}`);
     }

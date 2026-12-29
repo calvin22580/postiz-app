@@ -693,6 +693,20 @@ describe('team invitation wording', () => {
   });
 });
 
+// OURS (2026-12-27): Photos to posts sends an owner's photos to Anthropic, and
+// one press is their approval. The policy says both before the live site does.
+describe('photos to posts wording', () => {
+  it('is published before the live site offers it', () => {
+    const html = render(PrivacyPolicy, legalFacts({})).replace(/\s+/g, ' ');
+    const published = [
+      'send the photos you choose, any note you add and what we know about your business to Anthropic',
+      'pressing &quot;Create and schedule&quot; is your approval',
+      'look at the photos you choose for Photos to posts',
+    ].every((text) => html.includes(text));
+    expect(published).toBe(true);
+  });
+});
+
 describe('wording for looking at the owner’s photos', () => {
   it('shows only once it is switched on, and before the live site does it', () => {
     const words = (on: string) => {
