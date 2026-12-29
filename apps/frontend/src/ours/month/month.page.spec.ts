@@ -687,6 +687,18 @@ describe('What the owner tells us since', () => {
     expect(within(latest()).getByRole('button', { name: 'Send it again' })).toBeTruthy();
   });
 
+  it('still says that their own news broke off, and sends that again, once a closure has been checked', async () => {
+    const own = news({ status: 'FAILED', errorMessage: 'We couldn’t finish that.' });
+    const closure = { id: 'n02', text: 'Closed over Easter', closure: true };
+    const { reread } = show(makeMonth({ news: [news({ ...closure, status: 'WRITING' }), own] }), later);
+    const again = () => within(latest()).getByRole('button', { name: 'Send it again' }) as HTMLButtonElement;
+    expect(latest().textContent).toContain('We couldn’t finish that.');
+    expect(again().disabled).toBe(true);
+    reread(makeMonth({ news: [news(closure), own] }));
+    await act(async () => { fireEvent.click(again()); });
+    expect(JSON.parse(mocks.serverFetch.mock.calls[0][1].body).text).toBe('We’re closed on Thursday');
+  });
+
   it('says of every post it makes wrong whether it still goes out', () => {
     const { reread } = show(makeMonth({
       news: [news()],

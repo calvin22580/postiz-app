@@ -94,7 +94,7 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
   const memory = { learn: vi.fn(async () => null), brief: vi.fn(async () => '') };
   const photos = { forMonth: vi.fn(async (..._: any[]): Promise<any[]> => []) };
   // Business learning: only the profile's facts unless a test adds some
-  const learned = { forPosts: vi.fn(async (_org: string, facts: any[], _goodUntil?: string | null): Promise<any[]> => facts), closuresSince: vi.fn(async (..._: any[]): Promise<{ key: string; text: string; saidAt: Date }[]> => []), overview: vi.fn(async (_org: string): Promise<{ confirmed: any[] }> => ({ confirmed: [] })) };
+  const learned = { forPosts: vi.fn(async (_org: string, facts: any[], _goodUntil?: string | null): Promise<any[]> => facts), closuresSince: vi.fn(async (..._: any[]): Promise<{ key: string; text: string; saidAt: Date }[]> => []), withClosures: vi.fn(async (): Promise<{ organizationId: string }[]> => []), overview: vi.fn(async (_org: string): Promise<{ confirmed: any[] }> => ({ confirmed: [] })) };
   const bell = { inAppNotification: vi.fn(async (..._: any[]) => undefined) };
   const service = new MonthService(
     repo as never, captions as never, { getProfile: async () => ({ profile }) } as never, usages as never, channels as never,
@@ -600,6 +600,12 @@ describe('a month’s pictures and videos', () => {
     expect(await render('i02')).toBeNull();
     expect(await render('i09')).toBeNull();
     expect(await render('i01', false, 'org-2')).toBeNull();
+  });
+
+  it('says which day a free trial can approve to, in the month’s own time zone', async () => {
+    const { media } = makeMedia([idea()]);
+    expect(await media.trialApprovesTo('org-1', 'm1')).toEqual({ day: '2027-01-17', timezone: 'Europe/London' });
+    expect(await media.trialApprovesTo('org-2', 'm1')).toBeNull();
   });
 
   it('uses the owner’s photos, says so when AI touched one up, and does without one that is gone', async () => {
@@ -1228,6 +1234,26 @@ describe('a closure told under “What we’ve learned”', () => {
     s.repo.getMonths.mockResolvedValueOnce([row({ news: [told({ status: 'FAILED' })] })] as never);
     await s.service.sweep();
     await vi.waitFor(() => expect(s.repo.startNews).toHaveBeenCalledExactlyOnceWith('org-1', 'm1', expect.any(Date), closure.text, closure.key));
+  });
+
+  it('is checked on the next sweep when it couldn’t be told at first, and only once', async () => {
+    const s = makeService([row()]);
+    s.learned.closuresSince.mockResolvedValue([closure]);
+    s.learned.withClosures.mockResolvedValue([{ organizationId: 'org-1' }]);
+    vi.spyOn(s.service, 'runNews').mockReturnValue(new Promise(() => undefined));
+    s.repo.startNews.mockRejectedValueOnce(new Error('database down'));
+    await s.service.checkClosures('org-1');
+    expect(s.service.runNews).not.toHaveBeenCalled();
+    await s.service.sweep();
+    expect(s.service.runNews).toHaveBeenCalledOnce();
+    s.repo.getMonths.mockResolvedValue([row({ news: [told()] })]);
+    await s.service.sweep();
+    expect(s.service.runNews).toHaveBeenCalledOnce();
+    // nor does it stop the rest of the sweep
+    s.learned.withClosures.mockRejectedValueOnce(new Error('database down'));
+    s.captions.finishCutOff.mockClear();
+    await s.service.sweep();
+    expect(s.captions.finishCutOff).toHaveBeenCalledOnce();
   });
 
   it('never stops the owner saving it when the check can’t start', async () => {
