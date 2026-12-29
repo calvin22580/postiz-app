@@ -160,17 +160,19 @@ needed (the editor soon after the page has opened), so the page opens first.
 - At an upstream sync, compare `continue.provider.tsx` and `language.tsx` with
   their originals: they repeat upstream's conditions for drawing anything. The
   build fails if an upstream file starts to import a name a stand-in lacks.
-- `load.later.tsx` tries a lost download twice more, then says so on screen.
+- `load.later.tsx` tries a lost download twice more, then says so on screen. The message asks our own address for an answer first, so it only sends owners to check their connection when nothing answers, and says "on our side" otherwise.
+  A window opened over unsaved work uses `windowPart`, not `next/dynamic`, which
+  remembers a failure until the page is refreshed.
 - `opening.tsx` is the app's outline, shown while the owner's details load. When
   upstream changes the menu's or top bar's size, change it here too.
 - `small.picture.ts` draws the media library from small copies made by Cloudflare.
-  Off until both are done: Transformations switched on for the zone in Cloudflare
-  (Images, Transformations), then `NEXT_PUBLIC_OURS_SMALL_PICTURES` set to the
-  uploads' address when the frontend is built. For the live site that is the
-  build line in `ours/deploy/cloudflare/Dockerfile`, beside
-  `NEXT_PUBLIC_SOURCE_COMMIT`: a `wrangler.jsonc` variable arrives too late. The
-  free plan makes 5,000 copies a month and never charges; after that, and for
-  pictures at any other address, the full pictures are shown.
+  It needs two things: `NEXT_PUBLIC_OURS_SMALL_PICTURES`, the uploads' address,
+  when the frontend is built (for the live site, the build line in
+  `ours/deploy/cloudflare/Dockerfile`: a `wrangler.jsonc` variable arrives too
+  late), and Transformations switched on for the zone in Cloudflare (Images,
+  Transformations). The free plan makes 5,000 copies a month and never charges.
+  After that, while Transformations is off, and for pictures at any other
+  address, the full pictures are shown.
 - Uploads (`ours/media`): `photo.size.ts` is how photos are shrunk before upload
   (never over 3.5 MB, since Facebook refuses more than 4),
   `file.hash.ts` the fingerprint of an uploaded file.
