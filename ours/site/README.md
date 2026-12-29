@@ -6,8 +6,10 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 
 - **What it is:** plain static files in `public/`, served by a Cloudflare
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
-  build step, no Worker code, no cookies, no analytics, no third-party
-  requests.
+  build step, no Worker code and no third-party requests. No cookies or
+  analytics either, until `LIVE_POSTHOG_KEY` or `LIVE_ADVERT_RESULTS` is on in
+  `build-pages.mjs`, and then only after a visitor says yes
+  (`ours/docs/visitors.md`).
 - **Design:** every page opens on near-black, with a big heading in Instrument
   Sans, one part of it in yellow, and a yellow button. A purple panel beside it
   carries the product: the calendar on the homepage, a post on each guide. The

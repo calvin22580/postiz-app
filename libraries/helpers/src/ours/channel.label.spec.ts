@@ -1,6 +1,6 @@
 // OURS (2026-12-21): channels that share a name are told apart (QA R08-003).
 import { describe, expect, it } from 'vitest';
-import { channelLabel, channelLabels, channelSuffixes, labelText } from './channel.label';
+import { channelLabel, channelLabels, channelSuffixes, labelText, nameApart, NamedChannel } from './channel.label';
 
 describe('channelLabels', () => {
   it('leaves a name no other channel shares as it is', () => {
@@ -132,5 +132,26 @@ describe('labelText', () => {
     expect(labelText('Fog Blue', '2')).toBe('Fog Blue (2)');
     expect(labelText('Fog Blue ', null, 'test only')).toBe('Fog Blue (test only)');
     expect(labelText('Fog Blue', '2', 'test only')).toBe('Fog Blue (2, test only)');
+  });
+});
+
+describe('nameApart', () => {
+  const named = (...channels: [string, string][]) => {
+    const list: NamedChannel[] = channels.map(([name, identifier], i) => ({ id: `${i}`, name, identifier }));
+    const shown = list.map((channel) => ({ ...channel, name: channelLabel(list, channel) }));
+    return shown.map((channel) => nameApart(shown, channel));
+  };
+
+  it('says the platform of channels called the same, whatever the capitals or a stray space', () => {
+    expect(named(['Fog Blue', 'facebook'], ['fog blue ', 'instagram'], ['Spindle', 'x'])).toEqual([
+      'Fog Blue (Facebook)', 'fog blue (Instagram)', 'Spindle',
+    ]);
+  });
+
+  it('says it beside the number of a second Page, only when another platform has the name', () => {
+    expect(named(['Fog Blue', 'facebook'], ['Fog Blue', 'facebook'], ['Fog Blue', 'instagram'])).toEqual([
+      'Fog Blue (Facebook)', 'Fog Blue (2, Facebook)', 'Fog Blue (Instagram)',
+    ]);
+    expect(named(['Fog Blue', 'facebook'], ['Fog Blue', 'facebook'])).toEqual(['Fog Blue', 'Fog Blue (2)']);
   });
 });

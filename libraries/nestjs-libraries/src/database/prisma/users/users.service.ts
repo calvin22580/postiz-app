@@ -134,6 +134,7 @@ export class UsersService {
     );
 
     return {
+      closesBusiness: !!ownedOrgs.length, // OURS (2026-12-28): when none closes, only the login goes
       hasSubscription: ownedOrgs.some((org) => !!org.subscription),
       hasAdditionalMembers: teams.some((team) =>
         team?.users?.some((member) => member.user.id !== userId)

@@ -35,6 +35,7 @@ import { START_PATH, advertPages, adverts } from './pages/adverts.mjs';
 import { cards } from './share-cards.mjs';
 import { roofers } from './pages/roofers.mjs';
 import { renderLegalPages } from './pages/legal.mjs';
+import { VISITORS_SCRIPT, buildVisitors } from './pages/visitors.bundle.mjs';
 
 const ORIGIN = 'https://kanosena.com';
 const ABOUT_PATH = '/about/';
@@ -105,6 +106,11 @@ const LIVE = 'open';
 // shows once sign-up is open.
 const LIVE_PLANS = 'all';
 const LIVE_TRIAL_POSTS = 0;
+// OURS (2026-12-28): PostHog's project key (public by design) and whether we
+// measure ChatGPT adverts. Both off: no cookie question and no script. The
+// privacy policy's words come first (ours/docs/visitors.md, "Switching on").
+const LIVE_POSTHOG_KEY = '';
+const LIVE_ADVERT_RESULTS = false;
 // OURS (2026-12-28): 'on' while owners can turn photos into scheduled posts in
 // the live app (pages/photo-story.mjs). Never release it before the app has it.
 const LIVE_PHOTOS = 'on';
@@ -117,8 +123,11 @@ const { values: options } = parseArgs({ options: {
   photos: { type: 'string', default: LIVE_PHOTOS },
   list: { type: 'string', default: LIVE_LIST },
   out: { type: 'string', default: PUBLIC },
+  'posthog-key': { type: 'string', default: LIVE_POSTHOG_KEY },
+  'advert-results': { type: 'boolean', default: LIVE_ADVERT_RESULTS },
 } });
-if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS || options.photos !== LIVE_PHOTOS || options.list !== LIVE_LIST) && resolve(options.out) === PUBLIC) {
+const VISITORS = !!options['posthog-key'] || options['advert-results'];
+if ((options['sign-up'] !== LIVE || options.plans !== LIVE_PLANS || Number(options['trial-posts']) !== LIVE_TRIAL_POSTS || options.photos !== LIVE_PHOTOS || options.list !== LIVE_LIST || options['posthog-key'] !== LIVE_POSTHOG_KEY || options['advert-results'] !== LIVE_ADVERT_RESULTS) && resolve(options.out) === PUBLIC) {
   throw new Error('public/ holds the part that is live. Build the other one elsewhere with --out.');
 }
 const OPEN = options['sign-up'] === 'open';
@@ -1155,7 +1164,9 @@ function trialLink(rel) {
 function write(rel, content) {
   const file = join(options.out, rel);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, content
+  // Not on the pages Google's review saw (REVIEWED): they ask and record nothing.
+  const visitors = VISITORS && rel.endsWith('.html') && !REVIEWED.includes(`/${dirname(rel)}/`);
+  writeFileSync(file, (visitors ? content.replace('</head>', () => `${VISITORS_SCRIPT}\n</head>`) : content)
     .replaceAll(`"${TRIAL_URL}"`, () => `"${trialLink(rel)}"`)
     .replaceAll(`"${TRIAL_URL}?plan=`, () => `"${TRIAL_URL}?from=${signUpLabel(rel)}&amp;plan=`));
   console.log('wrote', rel);
@@ -1216,6 +1227,8 @@ function template(file, path) {
     .replace('<!-- footer -->', () => footer);
 }
 
+rmSync(join(options.out, 'visitors'), { recursive: true, force: true });
+if (VISITORS) await buildVisitors({ out: options.out, posthogKey: options['posthog-key'], adverts: options['advert-results'] });
 write('index.html', template('home.html', '/'));
 write('examples.json', JSON.stringify(otherMonths(available)) + '\n');
 // OURS (2026-12-27): the app's First week offers the same posts to fill in (first-week/trade.posts.ts)
