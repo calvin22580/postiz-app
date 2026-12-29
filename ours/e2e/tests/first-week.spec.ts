@@ -70,12 +70,12 @@ const startTrial = (orgId: string, days = 0) => {
   );
 };
 
-const connectSandbox = async (orgId: string, fields: { inBetweenSteps?: boolean; refreshNeeded?: boolean } = {}) => {
+const connectSandbox = async (orgId: string, fields: { name?: string; inBetweenSteps?: boolean; refreshNeeded?: boolean } = {}) => {
   const id = randomUUID();
   await query(
     `insert into "Integration" (id, "internalId", "organizationId", name, "providerIdentifier", type, token, "refreshToken", profile, picture, "inBetweenSteps", "refreshNeeded", "postingTimes", "updatedAt")
-     values ($1, $1, $2, 'Test Page (sandbox)', 'sandbox', 'social', 'sandbox', 'sandbox', 'sandbox', '', $3, $4, '[{"time":560},{"time":850},{"time":1140}]', now())`,
-    [id, orgId, !!fields.inBetweenSteps, !!fields.refreshNeeded]
+     values ($1, $1, $2, $5, 'sandbox', 'social', 'sandbox', 'sandbox', 'sandbox', '', $3, $4, '[{"time":560},{"time":850},{"time":1140}]', now())`,
+    [id, orgId, !!fields.inBetweenSteps, !!fields.refreshNeeded, fields.name || 'Test Page (sandbox)']
   );
   return id;
 };
@@ -123,10 +123,22 @@ const walk = async (page: Page) => {
   await expect(step(page, 2)).toHaveAttribute('data-done', 'false');
   await query(`update "Integration" set "inBetweenSteps" = false where id = $1`, [channelId]);
 
+  await connectSandbox(orgId, { name: 'Second Page (sandbox)' });
   await page.goto('/first-week?added=sandbox');
   await expect(page.getByTestId('first-week-connected')).toBeVisible();
   await expect(page).toHaveURL(/\/first-week$/);
   await isDone(page, 2);
+  await expect(page.getByTestId('first-week-goes-to')).toContainText('Test Page (sandbox), Second Page (sandbox)');
+
+  // a post for their line of work: its gaps are filled in where they stand
+  await page.getByTestId('first-week-trade').selectOption({ label: 'Pubs' });
+  await step(page, 3).getByRole('group', { name: 'Choose a starter post' }).getByRole('button').first().click();
+  await expect(page.locator('#starter')).toBeFocused();
+  await page.getByRole('button', { name: 'Open in the editor' }).click();
+  await expect(page.getByTestId('starter-fill-in').getByRole('textbox').first()).toBeFocused();
+  await expect(page.getByRole('alert').filter({ hasText: 'your words' })).toBeVisible();
+  await shoot(page, '3-trade');
+  await page.getByTestId('first-week-trade').selectOption('');
 
   // OURS (2026-12-27): someone who came from the free "three posts" page finds
   // them here, and the editor opens with the words (ours/docs/three-posts.md)
@@ -207,7 +219,7 @@ const walk = async (page: Page) => {
   if (page.viewportSize()!.width < 700) await post.click();
   await page.getByRole('button', { name: 'Schedule', exact: true }).click();
   await isDone(page, 3);
-  await expect(page.getByTestId('first-week-post-waiting')).toContainText('Test Page (sandbox)');
+  await expect(page.getByTestId('first-week-post-waiting')).toContainText('goes to Test Page (sandbox) and Second Page (sandbox) on');
   // the page has moved on with them
   await expect(step(page, 4).getByRole('heading')).toBeFocused();
   await expect(step(page, 4)).toBeInViewport();
@@ -287,7 +299,8 @@ test('the first post goes out through the scheduler and the page says so by itse
   await page.keyboard.type('Our first post.');
   const schedule = page.getByRole('button', { name: 'Schedule', exact: true });
   await expect(schedule).toBeEnabled();
-  await schedule.hover();
+  // the arrow on Schedule opens it
+  await schedule.locator('.arrow-change').click();
   await page.getByRole('button', { name: /^post now$/i }).click();
   await isDone(page, 3);
   // the worker takes it from here
@@ -430,5 +443,6 @@ test('help pages and the stop link work signed out', async ({ page }) => {
 
   // a link from an email, opened signed out, comes back after signing in
   await page.goto('/first-week');
-  await page.waitForURL(/\/auth\/login\?returnUrl=%2Ffirst-week/);
+  // (the sign-in page soon keeps the address itself and shows ?resume= instead)
+  await page.waitForURL(/\/auth\/login\?(returnUrl=%2Ffirst-week|resume=)/);
 });

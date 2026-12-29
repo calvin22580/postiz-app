@@ -208,10 +208,62 @@ test('a lost connection and a failed try both keep the photos', async ({ page })
   await page.getByTestId('photo-posts-create').click();
   await expect(page.getByTestId('photo-posts-problem')).toContainText('nothing was scheduled');
   await page.getByTestId('photo-posts-again').click();
-  await page.getByTestId('photo-posts-note').fill('');
+  await expect(page.getByTestId('photo-posts-note')).toHaveValue('broken');
+  // other photos don't get the note of the ones taken out
+  await page.getByRole('button', { name: 'Take out photo 1' }).click();
+  await page.getByTestId('photo-posts-choose-input').setInputFiles(PHOTOS.slice(1, 2));
+  await expect(page.getByTestId('photo-posts-note')).toHaveValue('');
   await page.getByTestId('photo-posts-create').click();
   await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
   expect(await owner.queued()).toHaveLength(2);
+});
+
+test('photos and the note wait while the owner looks at earlier posts', async ({ page }) => {
+  await ownerWithChannels(page);
+  await create(page, PHOTOS.slice(0, 1));
+  await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
+  await page.goto('/photo-posts');
+  await page.getByRole('button', { name: /^1 photo/ }).click();
+  await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
+  await page.goBack();
+  await page.getByTestId('photo-posts-choose-input').setInputFiles(PHOTOS.slice(1));
+  await page.getByTestId('photo-posts-note').fill('Mrs Lee’s bathroom');
+  await page.getByTestId('photo-posts-change').click();
+  await page.getByLabel('A post a week').check();
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId('photo-posts-tile')).toHaveCount(2);
+  await expect(page.getByTestId('photo-posts-note')).toHaveValue('Mrs Lee’s bathroom');
+  await expect(page.getByTestId('photo-posts-summary')).toContainText('A post a week');
+  // other photos start with an empty note
+  for (const n of [2, 1]) await page.getByRole('button', { name: `Take out photo ${n}` }).click();
+  await page.getByTestId('photo-posts-choose-input').setInputFiles(PHOTOS.slice(1));
+  await expect(page.getByTestId('photo-posts-note')).toHaveValue('');
+});
+
+test('a photo chosen while others are being sent waits for its own press', async ({ page }) => {
+  const owner = await ownerWithChannels(page);
+  await create(page, PHOTOS.slice(0, 1));
+  await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
+  await page.goto('/photo-posts');
+  await page.getByRole('button', { name: /^1 photo/ }).click();
+  await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
+  await page.goBack();
+  await page.route('**/media/upload-simple', async (route) => {
+    await page.waitForTimeout(4000);
+    await route.continue();
+  });
+  await create(page, PHOTOS.slice(1, 2));
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
+  await page.getByTestId('photo-posts-new-input').setInputFiles(PHOTOS.slice(2));
+  await expect(page.getByTestId('photo-posts-rest')).toContainText('1 photo hasn’t been sent yet', { timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();
+  // two piles of one photo, on two channels
+  expect(await owner.queued()).toHaveLength(4);
+  await page.getByTestId('photo-posts-rest').getByRole('button').click();
+  await expect(page.getByTestId('photo-posts-tile')).toHaveCount(1);
 });
 
 test('photos carry on when the owner opens another page while they are being sent', async ({ page }) => {

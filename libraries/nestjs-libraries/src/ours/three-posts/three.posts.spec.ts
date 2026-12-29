@@ -636,7 +636,7 @@ describe('its words about the trial', () => {
     const refund = /<dd>(Cancel within 14 days.*?It’s all in our )<a href="\/terms\/#fees">/.exec(home)?.[1];
     expect(refund).toBeTruthy();
     expect(words).toContain(refund!.trim());
-    expect(home).toContain('Then from £29 a month unless you cancel.');
+    expect(home).toMatch(/Then from £29 a month(?: \(about £1 a day\))? unless you cancel\./);
     expect(home).toContain('Start a 7-day trial for £0');
     expect(words).toContain('7-day free trial, then from £29 a month');
   });

@@ -43,7 +43,7 @@ describe('legal facts', () => {
     expect(facts.reviewed).toBe(false);
     expect(facts.companyNumber).toBe('17533499');
     expect(facts.registeredAddress).toBe('128 City Road, London, EC1V 2NX');
-    expect(facts.lastUpdated).toBe('30/12/2026');
+    expect(facts.lastUpdated).toBe('29/12/2026');
     // paidPlans turns on with live sales (stripe-rollout.md), so follow the file
     expect(facts.paidPlans).toBe(defaults.paidPlans);
     expect(facts.effectiveDate).toBe('19/11/2026');
@@ -214,6 +214,8 @@ describe('legal pages', () => {
     expect(privacy).toContain('Information from X, Telegram, Discord and Mastodon');
     // X statistics are switched off (DISABLE_X_ANALYTICS), so we say we don't read them
     expect(privacy).toContain('We do not read your timeline, your followers, the posts you have liked or statistics about your posts.');
+    // looking up an account while a name is typed is switched off (ours/x/x.provider.ts)
+    expect(privacy).not.toContain('matching public X accounts');
     expect(privacy).toContain('We do not keep other messages from your chat.');
     expect(privacy).toContain('It does not read the messages in your server.');
     for (const url of [

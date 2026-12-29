@@ -33,12 +33,15 @@ import { TrialOnlyCheckoutGuard } from '@gitroom/backend/ours/trial.only.checkou
 import { OpenAiHelpersGuard } from '@gitroom/backend/ours/openai.helpers.guard';
 import { TeamInvitesGuard } from '@gitroom/backend/ours/team.invites.guard';
 import { TeamRolesGuard } from '@gitroom/backend/ours/team.roles.guard';
+import { DeveloperAppsGuard } from '@gitroom/backend/ours/developer.apps.guard';
 import { JoinTeamController, TeamInvitesController } from '@gitroom/backend/ours/team.invite.controller';
 import { TeamInviteService } from '@gitroom/nestjs-libraries/ours/team/team.invite.service';
 import { TeamInviteRepository } from '@gitroom/nestjs-libraries/ours/team/team.invite.repository';
 import { UnfinishedChannelController } from '@gitroom/backend/ours/unfinished.channel.controller';
 import { UnfinishedChannelService } from '@gitroom/nestjs-libraries/ours/channels/unfinished.channel.service';
 import { UnfinishedChannelRepository } from '@gitroom/nestjs-libraries/ours/channels/unfinished.channel.repository';
+import { ChargedPostsRepository } from '@gitroom/nestjs-libraries/ours/plans/charged.posts.repository';
+import { ChargedPostsService } from '@gitroom/nestjs-libraries/ours/plans/charged.posts.service';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
@@ -159,6 +162,8 @@ const publicController = [
     // with UsersService for account closure
     CalendarService,
     CalendarRepository,
+    ChargedPostsService,
+    ChargedPostsRepository,
     PerformanceService,
     PerformanceRepository,
     ErasureService,
@@ -244,6 +249,11 @@ const publicController = [
     {
       provide: APP_GUARD,
       useClass: TeamRolesGuard,
+    },
+    // OURS (2026-12-27): creating OAuth apps is one of the hidden developer tools
+    {
+      provide: APP_GUARD,
+      useClass: DeveloperAppsGuard,
     },
     // Pre-launch: erase the data upstream only marks as deleted, straight
     // after an account is deleted or a channel disconnected

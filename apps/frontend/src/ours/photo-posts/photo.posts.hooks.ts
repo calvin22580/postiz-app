@@ -400,10 +400,11 @@ export const usePickedPhotos = (most: number) => {
     },
     [work]
   );
-  // The photos, once none is still being sent.
-  const whenSent = useCallback(async () => {
-    while (list.current.some((p) => p.state === 'sending')) await sending.current;
-    return list.current;
+  // These photos, once none of them is still being sent.
+  const whenSent = useCallback(async (keys: string[]) => {
+    const these = () => list.current.filter((p) => keys.includes(p.key));
+    while (these().some((p) => p.state === 'sending')) await sending.current;
+    return these();
   }, []);
 
   // Answers how many didn't fit.

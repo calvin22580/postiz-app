@@ -265,3 +265,13 @@ describe('saving a post on a channel disabled or removed since it was chosen (R1
     expect(result).toMatchObject({ status: 'refused', message: channelDisabledMessage('Fog Blue') });
   });
 });
+
+it('hands a provider’s own check the words of a post and its replies (X refuses a link before any save)', async () => {
+  const { posts } = setup();
+  const checkValidity = vi.fn(async (_media, _settings, _additional, value) => value[1].content);
+  (posts as any)._integrationManager.getSocialIntegration = () => ({ checkValidity, maxLength: () => 280 });
+  const value = [{ content: '<p>Hot soup</p>' }, { content: '<p>Order at kanosena.com</p>' }];
+  const [answer] = await posts.validatePosts(ORG, [{ integration: { id: 'live' }, value }]);
+  expect(checkValidity).toHaveBeenCalledWith([[], []], {}, [], value);
+  expect(answer.errors).toBe('<p>Order at kanosena.com</p>');
+});
