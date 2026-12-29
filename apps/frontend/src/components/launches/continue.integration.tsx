@@ -13,6 +13,8 @@ import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { ToolTip } from '@gitroom/frontend/components/layout/top.tip';
 import { Row } from '@gitroom/frontend/components/launches/connect.link';
 import useSWR from 'swr';
+import { useConnectionLost } from '@gitroom/frontend/ours/channels/connection.lost'; // OURS (2026-12-28)
+import { ConnectFailed, useStartedHere } from '@gitroom/frontend/ours/channels/connect.failed'; // OURS (2026-12-27)
 
 interface TwoStepState {
   integrationId: string;
@@ -64,6 +66,8 @@ export const ContinueIntegration: FC<{
   const [successState, setSuccessState] = useState<SuccessState | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const connection = useConnectionLost(logged, provider); // OURS (2026-12-28): what to say and do when an answer never arrives
+  const started = useStartedHere(provider, searchParams); // OURS (2026-12-27): the sign-in this tab opened, for Try again
   const { data: self } = useSelf(logged);
   // loaded once the login's row exists, to tell it is in this workspace
   const { data: channels } = useChannelList(logged && !!twoStepState);
@@ -147,7 +151,7 @@ export const ContinueIntegration: FC<{
 
       // If public endpoint fails with specific errors, try authenticated endpoint
       if (data.status === HttpStatusCode.BadRequest) {
-        const errorData = await data.json().catch(() => ({}));
+        const errorData = await data.clone().json().catch(() => ({})); // OURS (2026-12-28): clone, so the reason can still be read below
         // "Invalid connection type" means this wasn't started as a public flow
         if (
           errorData.message?.includes('Invalid connection type') ||
@@ -258,7 +262,7 @@ export const ContinueIntegration: FC<{
         returnURL,
         'Channel Updated'
       );
-    })();
+    })().catch(() => { setErrorMessage(connection.signInLost); setError(true); }); // OURS (2026-12-28): the connection dropped, so it no longer waits for ever
   }, []);
 
   useEffect(() => {
@@ -307,11 +311,12 @@ export const ContinueIntegration: FC<{
 
         if (
           response.status !== HttpStatusCode.Ok &&
-          response.status !== HttpStatusCode.Created
+          response.status !== HttpStatusCode.Created &&
+          !(await connection.savedBefore(data)) // OURS (2026-12-28): the save before this one got through, only its answer was lost
         ) {
           const errorData = await response.json().catch(() => ({}));
           setErrorMessage(
-            errorData.message || 'Failed to save channel configuration'
+            connection.refused(errorData.message || 'Failed to save channel configuration') // OURS (2026-12-28): was the message alone
           );
           setError(true);
           return;
@@ -340,6 +345,8 @@ export const ContinueIntegration: FC<{
           twoStepState.returnURL,
           'Channel Added'
         );
+      } catch { // OURS (2026-12-28): the connection dropped, so the button came back without a word
+        connection.saveLost();
       } finally {
         setIsSaving(false);
       }
@@ -518,6 +525,8 @@ export const ContinueIntegration: FC<{
     );
   }
 
+  if (error && logged) return <ConnectFailed start={started} unfinished={twoStepState?.integrationId} query={searchParams} message={errorMessage} />; // OURS (2026-12-27): plain words and a way to try again
+
   if (error) {
     return (
       <div className="flex flex-1 items-center justify-center text-white relative overflow-hidden">
@@ -594,6 +603,7 @@ export const ContinueIntegration: FC<{
               </p>
             </div>
 
+            {!!connection.note && <p role="alert" className="text-center text-[14px]">{connection.note}</p>}{/* OURS (2026-12-28) */}
             <IntegrationContext.Provider
               value={{
                 date: newDayjs(),

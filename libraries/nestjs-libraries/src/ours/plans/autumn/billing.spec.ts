@@ -264,8 +264,9 @@ describe('AutumnCustomers', () => {
     const repository = fakeRepository();
     const outbox = new AutumnOutbox(repository as never);
     const notices = { changed: vi.fn().mockResolvedValue(undefined) };
-    const plans = { remindLateRefunds: vi.fn().mockResolvedValue(undefined), noteReview: vi.fn().mockResolvedValue(undefined) };
-    return { repository, notices, plans, customers: new AutumnCustomers(repository as never, outbox, notices as never, plans as never) };
+    const plans = { remindLateRefunds: vi.fn().mockResolvedValue(undefined), closeRefunded: vi.fn().mockResolvedValue(undefined), noteReview: vi.fn().mockResolvedValue(undefined) };
+    const adResults = { planChanged: vi.fn().mockResolvedValue(undefined) };
+    return { repository, notices, adResults, plans, customers: new AutumnCustomers(repository as never, outbox, notices as never, plans as never, adResults as never) };
   };
 
   // OURS (2026-12-23)
@@ -313,6 +314,10 @@ describe('AutumnCustomers', () => {
     await customers.sweep();
     expect(plans.remindLateRefunds).toHaveBeenCalledWith('autumn', new Date(now - 7 * day));
     plans.remindLateRefunds.mockRejectedValueOnce(new Error('database'));
+    await expect(customers.sweep()).resolves.toBeUndefined();
+    // and closes the ones that are finished, whatever happened to those
+    expect(plans.closeRefunded.mock.calls).toEqual([['autumn'], ['autumn']]);
+    plans.closeRefunded.mockRejectedValueOnce(new Error('database'));
     await expect(customers.sweep()).resolves.toBeUndefined();
   });
 
@@ -587,10 +592,34 @@ describe('AutumnRepository', () => {
     expect(reviews.count.mock.calls[0][0].where).toMatchObject({
       createdAt: { gte: at }, OR: [{ kind: 'dispute' }, { invoiceId: null }, { invoiceId: { notIn: ['in_first'] } }],
     });
-    // "Keep my plan" asks about every open entry
-    await repository.reversalHold('org-1');
-    expect(reviews.findMany).toHaveBeenCalledTimes(1);
-    expect(reviews.count.mock.calls[1][0].where).not.toHaveProperty('OR');
+    // "Keep my plan" and a change of plan also count what was noted before it, but
+    // never the refund of a payment they asked back on an earlier plan
+    await repository.reversalHold('org-1', at, true);
+    const { where } = reviews.count.mock.calls[1][0];
+    expect(where).not.toHaveProperty('createdAt');
+    expect(where).toMatchObject({
+      resolvedAt: null, kind: { in: ['refund', 'dispute'] }, OR: [{ kind: 'dispute' }, { invoiceId: null }, { invoiceId: { notIn: ['in_first'] } }],
+    });
+    // who stopped the renewal: also one that was only closed after it was stopped
+    const stoppedAt = new Date(+at + 1000);
+    await repository.reversalHold('org-1', at, stoppedAt);
+    const stopped = reviews.count.mock.calls[2][0].where;
+    expect(stopped).toMatchObject({ AND: [{ OR: [{ resolvedAt: null }, { resolvedAt: { gte: stoppedAt } }] }], OR: [{ kind: 'dispute' }, { invoiceId: null }, { invoiceId: { notIn: ['in_first'] } }] });
+    expect(['resolvedAt' in stopped, 'createdAt' in stopped]).toEqual([false, false]);
+    // with no start known, every open entry
+    await repository.reversalHold('org-1', null, true);
+    expect(reviews.findMany).toHaveBeenCalledTimes(3);
+    expect(reviews.count.mock.calls[3][0].where).not.toHaveProperty('OR');
+  });
+
+  it('knows which payments support was asked to refund when they cancelled, and none from before', async () => {
+    const { repository, reviews } = setup();
+    reviews.findMany.mockResolvedValue([{ invoiceId: 'in_1' }, { invoiceId: null }]);
+    expect(await repository.askedBack('org-1', at)).toEqual(['in_1', null]);
+    expect(reviews.findMany).toHaveBeenCalledWith({
+      where: { organizationId: 'org-1', paymentProvider: 'autumn', kind: 'refund-asked', createdAt: { gte: new Date(+at - 5 * 60_000) } },
+      select: { invoiceId: true },
+    });
   });
 
   // a stand-in for the row: find reads it, and updateMany writes only where
@@ -1147,9 +1176,10 @@ describe('AutumnCustomers and a closed business', () => {
   const setup = () => {
     const repository = fakeRepository();
     const notices = { changed: vi.fn().mockResolvedValue(undefined) };
-    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), notices as never, {} as never);
+    const adResults = { planChanged: vi.fn().mockResolvedValue(undefined) };
+    const customers = new AutumnCustomers(repository as never, new AutumnOutbox(repository as never), notices as never, {} as never, adResults as never);
     const warn = vi.spyOn((customers as unknown as { logger: { warn: () => void } }).logger, 'warn').mockImplementation(() => undefined);
-    return { repository, notices, customers, warn };
+    return { adResults, repository, notices, customers, warn };
   };
 
   it('sends nothing to Autumn for a business that has closed, and sets it aside for good', async () => {
@@ -1214,36 +1244,42 @@ describe('AutumnCustomers and a closed business', () => {
   });
 
   it('tells the business when a read changes its plan, and not otherwise', async () => {
-    const { repository, customers, notices } = setup();
+    const { repository, customers, notices, adResults } = setup();
     const before = { status: 'active', ending: false, trialEndsAt: null, periodEnd: null };
     request.mockImplementation(async () => reply(customer([])));
     await customers.sync(org);
     expect(notices.changed).not.toHaveBeenCalled();
+    expect(adResults.planChanged).not.toHaveBeenCalled();
     repository.save.mockResolvedValueOnce(before);
     await customers.sync(org);
     expect(notices.changed).toHaveBeenCalledTimes(1);
     // with when Autumn was read, so the days told are the days saved
     expect(notices.changed).toHaveBeenCalledWith(org, before, expect.objectContaining({ status: 'none' }), repository.save.mock.lastCall?.[2]);
+    // OURS (2026-12-28): so does what an advert led to
+    expect(adResults.planChanged.mock.calls).toEqual(notices.changed.mock.calls);
   });
 
   // OURS (2026-12-23)
   it('stops the renewal of a plan cancelled for a refund while Autumn was away', async () => {
     const { repository, customers, warn } = setup();
-    const row = { organizationId: org, planStartedAt: new Date(standard().started_at), refundAskedAt: new Date(now) };
+    const row = { organizationId: org, planStartedAt: new Date(standard().started_at), refundAskedAt: new Date(now), paidFrom: new Date(now) };
+    // and what they have paid or still owe is looked at each time
+    const invoices = { ...customer([]), payment_methods: [], invoices: [] };
+    Object.assign(repository, { askedBack: vi.fn().mockResolvedValue([]), refundedInvoices: vi.fn().mockResolvedValue([]) });
     repository.find.mockResolvedValue(row);
     const sub = standard({ trial_ends_at: null });
-    request.mockResolvedValueOnce(reply(customer([sub]))).mockResolvedValueOnce(reply({ customer_id: org }));
+    request.mockResolvedValueOnce(reply(customer([sub]))).mockResolvedValueOnce(reply({ customer_id: org })).mockResolvedValueOnce(reply(invoices));
     expect(await customers.sync(org)).toMatchObject({ status: 'canceling', ending: true });
     expect(calls()[1].body).toEqual({ customer_id: org, plan_id: 'standard', cancel_action: 'cancel_end_of_cycle' });
     // can't be yet: saved as it is, and tried at the next read
-    request.mockReset().mockResolvedValueOnce(reply(customer([sub]))).mockRejectedValueOnce(new Error('offline'));
+    request.mockReset().mockResolvedValueOnce(reply(customer([sub]))).mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(reply(invoices));
     expect(await customers.sync(org)).toMatchObject({ status: 'active' });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('still renews'));
     // already ending, or another plan since
-    for (const other of [standard({ trial_ends_at: null, canceled_at: now }), standard({ trial_ends_at: null, started_at: now + 1 })]) {
-      request.mockReset().mockResolvedValueOnce(reply(customer([other])));
+    for (const [other, reads] of [[standard({ trial_ends_at: null, canceled_at: now }), 2], [standard({ trial_ends_at: null, started_at: now + 1 }), 1]] as const) {
+      request.mockReset().mockResolvedValueOnce(reply(customer([other]))).mockResolvedValueOnce(reply(invoices));
       await customers.sync(org);
-      expect(request).toHaveBeenCalledTimes(1);
+      expect(calls().map((call) => call.method)).toEqual(Array(reads).fill('customers.get'));
     }
   });
 

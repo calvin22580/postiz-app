@@ -6,7 +6,7 @@
 // No invitations, payment, tracking, newsletter or session. Never change
 // an existing account or join a team.
 import {
-  BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
+  BadRequestException, ConflictException, ForbiddenException, HttpException, Injectable, NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ThrottlerException } from '@nestjs/throttler';
@@ -18,10 +18,13 @@ import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/us
 import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { brandName } from '@gitroom/nestjs-libraries/ours/brand/brand';
 import { oursEmailLayout } from '@gitroom/nestjs-libraries/ours/email/email.layout';
+import { canSendAgain, EMAIL_UNAVAILABLE, mailReady } from '@gitroom/nestjs-libraries/ours/email/mail.ready';
 import { localOwnerReady, publicTrialsOn } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.activation';
 import { PlanRepository } from '@gitroom/nestjs-libraries/ours/plans/plan.repository';
 import { hostedStandardMode } from '@gitroom/nestjs-libraries/ours/plans/plans.config';
 import { TrialChannelRepository } from '@gitroom/nestjs-libraries/ours/trial-channels/trial.channel.repository';
+import { AdResultsService } from '@gitroom/nestjs-libraries/ours/ad-results/ad.results.service';
+import { timer as pause } from '@gitroom/helpers/utils/timer';
 import { signupSource, signupSourceOn } from '@gitroom/helpers/ours/signup.source';
 import { TrialCompleteDto } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.dto';
 import {
@@ -30,6 +33,9 @@ import {
 
 export { TRIAL_CAP_COUNTER, TRIAL_CODE_COUNTER };
 const SEND_TIMEOUT = 10000;
+// OURS (2026-12-24): the visitor has been told that a code is on its way, and it
+// lasts ten minutes, so a short email outage is waited out.
+const LATER_TRIES = [5_000, 20_000, 60_000];
 
 // Prisma Int (PostgreSQL int4) upper bound, so used < cap and increment: 1
 // stay within 32-bit signed Int range.
@@ -81,7 +87,8 @@ export class TrialSignupService {
     private organisations: OrganizationRepository,
     private mail: EmailService,
     private plans: PlanRepository,
-    private channels: TrialChannelRepository
+    private channels: TrialChannelRepository,
+    private adResults: AdResultsService
   ) {}
 
   private check(email: string | undefined, completing: boolean) {
@@ -108,6 +115,10 @@ export class TrialSignupService {
   // Every request counts, whatever happens next.
   private async count(kind: TrialAttemptKind, source: string, email: string) {
     if (!(await this.trials.attempt(kind, source, email))) {
+      // OURS (2026-12-28): the page says "tomorrow" for this one, not "a few minutes"
+      if (kind === 'code' && (await this.trials.addressFull(kind, email))) {
+        throw new HttpException({ statusCode: 429, message: 'Too many attempts. Please try again later.', limit: 'address' }, 429);
+      }
       throw new ThrottlerException('Too many attempts. Please try again later.');
     }
   }
@@ -169,6 +180,10 @@ export class TrialSignupService {
     const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
     const admission = this.admission(normalizedEmail);
     const { cap, codeCap, checkSettings } = admission;
+    // OURS (2026-12-24): before anything counts. The answer below can't say
+    // later that the code was never sent, and is the same for every address.
+    if (!(await mailReady(this.mail.emailService))) throw new ServiceUnavailableException(EMAIL_UNAVAILABLE);
+    checkSettings();
     await this.count('code', source, normalizedEmail);
     checkSettings();
     if (cap !== null) {
@@ -181,7 +196,9 @@ export class TrialSignupService {
       // Acknowledge independently of address-specific work. Never replay.
       await this.reserveCapSlot(codeCap, TRIAL_CODE_COUNTER);
       checkSettings();
-      void this.issueIfNew(normalizedEmail, admission).catch(() => {});
+      // OURS (2026-12-24): an error can include the address, so only say that it failed.
+      void this.issueIfNew(normalizedEmail, admission, LATER_TRIES)
+        .catch(() => console.error('A sign-up code was asked for but could not be sent.'));
     } else {
       await this.issueIfNew(normalizedEmail, admission);
     }
@@ -190,7 +207,8 @@ export class TrialSignupService {
 
   private async issueIfNew(
     email: string,
-    { cap, codeCap, checkSettings }: ReturnType<TrialSignupService['admission']>
+    { cap, codeCap, checkSettings }: ReturnType<TrialSignupService['admission']>,
+    laterTries: number[] = []
   ) {
     const exists = await this.hasAccount(email);
     checkSettings();
@@ -205,7 +223,7 @@ export class TrialSignupService {
       await this.assertCapRoom(cap, codeCap, true);
       checkSettings();
     }
-    if (!(await this.deliver(email, code))) throw new ServiceUnavailableException();
+    if (!(await this.deliver(email, code, laterTries))) throw new ServiceUnavailableException();
   }
 
   // Step two. Spend the code first and never restore it.
@@ -246,6 +264,8 @@ export class TrialSignupService {
     }
     if (created.users[0]?.user.activated !== true) throw new ServiceUnavailableException();
     await this.trials.rememberTrialProfile(created.users[0].user.id);
+    // OURS (2026-12-28): an advert brought them, and they said yes to it. Never throws.
+    await this.adResults.signedUp(created.id, body.adClick);
     // No session: the page signs in through /auth/login.
     return { created: true };
   }
@@ -258,10 +278,10 @@ export class TrialSignupService {
     if (!localOwnerReady(this.mail)) throw new ServiceUnavailableException();
   }
 
-  // Not sendEmailSync: it retries for seconds and cannot tell its caller
-  // that delivery failed. The same provider, sender and frame, one attempt
-  // with a time limit, nothing logged, and no link to follow.
-  private async deliver(email: string, code: string) {
+  // Not sendEmailSync: it holds the visitor up for its own tries and logs the
+  // provider's error. The same provider, sender and frame, a time limit on
+  // each attempt, nothing logged, and no link to follow.
+  private async deliver(email: string, code: string, [wait, ...later]: number[] = []): Promise<boolean> {
     const env = process.env;
     const subject = `Your ${brandName()} verification code`;
     const html =
@@ -282,12 +302,15 @@ export class TrialSignupService {
         new Promise<never>((_, reject) => { timer = setTimeout(reject, SEND_TIMEOUT); }),
       ]);
       return true;
-    } catch {
+    } catch (err) {
       // Provider errors can include the address.
-      return false;
+      // A slow one may still arrive: never a second email for one code.
+      if (wait === undefined || !canSendAgain(err)) return false;
     } finally {
       clearTimeout(timer);
     }
+    await pause(wait);
+    return this.deliver(email, code, later);
   }
 
   // Only once the first workspace exists and upstream registration is

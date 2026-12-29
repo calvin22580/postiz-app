@@ -6,16 +6,24 @@
 // without collecting or storing a password or creating an account first.
 // Step 2 completes sign-up via POST /auth/trial/complete ({ email, code,
 // company, password }) and only shows confirmation on HTTP 200 { created: true }
-// with a manual Sign in link (/auth/login) and no automatic sign-in.
+// with a manual Sign in link (/auth/login).
+// OURS (2026-12-27): when the trial takes a card, the owner is then signed in with
+// the password they have just chosen (the code has proved the address), straight
+// to the plan page. The confirmation with its Sign in link is what they see if
+// that one attempt doesn't work.
 import { FormEvent, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { TrialEarlyAccess } from './trial.early.access';
-import { useAuthReturnLink } from '../sign-in/auth.return';
+import { takeTrialReturn, keepTrialReturn, useAuthReturnLink } from '../sign-in/auth.return';
+import { planPath } from '../sign-in/checkout.return';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
+import { agreedClick } from '@gitroom/frontend/ours/analytics/consent';
+import { recordStep } from '@gitroom/frontend/ours/analytics/posthog';
+import { forgetClick } from '@gitroom/helpers/ours/cookie.choice';
 import {
   classifyTrialCompleteResponse,
   classifyTrialStartResponse,
@@ -43,8 +51,11 @@ type SubmitError = {
 // cannot tell us whether the server accepted it. Never retry automatically.
 async function postTrial<T>(
   send: ReturnType<typeof useFetch>,
-  path: '/auth/trial' | '/auth/trial/complete',
-  payload: TrialStartPayload | (TrialCompleteFormValues & { from?: string }),
+  path: '/auth/trial' | '/auth/trial/complete' | '/auth/login',
+  payload:
+    | TrialStartPayload
+    | (TrialCompleteFormValues & { from?: string; adClick?: string })
+    | { email: string; password: string; provider: 'LOCAL'; providerToken: '' },
   classify: (response: Response) => Promise<T>
 ): Promise<T> {
   const controller = new AbortController();
@@ -105,17 +116,26 @@ const serverSnapshot = () => false;
 // account details and kept nowhere in the browser. Undefined while that is off.
 // closedInEurope (2026-12-24): the plan can't be bought there, said before an
 // account is made rather than after.
-export function TrialRegistration({ takesCard = false, closedInEurope = false, source }: {
-  takesCard?: boolean; closedInEurope?: boolean; source?: string;
+// plan (2026-12-27): the plan whose button they pressed, if any. The plan page opens on it.
+// photoPosts (2026-12-28): photos can be turned into posts, so say it here too.
+export function TrialRegistration({ takesCard = false, closedInEurope = false, source, plan, photoPosts = false }: {
+  takesCard?: boolean;
+  closedInEurope?: boolean;
+  source?: string;
+  plan?: { id: string; name: string; interval: 'month' | 'year' };
+  photoPosts?: boolean;
 }) {
   const fetch = useFetch();
   // OURS (2026-12-14): private refusals stay generic, even for the same 403.
   const { publicTrials } = useVariables();
   // OURS (2026-12-14): only an explicit return on /auth survives the query scrub.
-  const signInHref = useAuthReturnLink('/auth/login');
+  const returnHref = useAuthReturnLink('/auth/login');
+  const toPlan = '/auth/login?returnUrl=' + encodeURIComponent(planPath(plan?.id));
+  // someone who already has an account keeps the plan they pressed
+  const signInHref = takesCard && plan && returnHref === '/auth/login' ? toPlan : returnHref;
   // a new account goes on to start its free trial, unless it was already
   // on its way somewhere
-  const createdHref = takesCard && signInHref === '/auth/login' ? '/auth/login?returnUrl=%2Fplan' : signInHref;
+  const createdHref = takesCard && signInHref === '/auth/login' ? toPlan : signInHref;
 
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const [step, setStep] = useState<TrialStep>('email');
@@ -291,6 +311,7 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
       }
 
       if (outcome.kind === 'sent') {
+        recordStep('sign_up_code_sent');
         enterCode(payload.email);
         return;
       }
@@ -368,6 +389,20 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
     }
   }
 
+  // The layout reads the answer's headers and leaves for the plan page. The
+  // account's address is kept in lower case, whatever they typed.
+  async function signIn(email: string, newPassword: string) {
+    keepTrialReturn(planPath(plan?.id));
+    const signedIn = await postTrial(
+      fetch,
+      '/auth/login',
+      { email: email.toLowerCase(), password: newPassword, provider: 'LOCAL', providerToken: '' },
+      async (response) => response.ok
+    ).catch(() => false);
+    if (!signedIn) takeTrialReturn();
+    return signedIn;
+  }
+
   async function handleCompleteSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (
@@ -400,14 +435,17 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
     setCompleteFieldErrors({});
     setSubmitError(null);
     setResendStatus(null);
+    let leaving = false;
 
     try {
       clearPrivacyStorage();
 
+      const adClick = agreedClick();
       const outcome = await postTrial(
         fetch,
         '/auth/trial/complete',
-        source ? { ...validation.payload, from: source } : validation.payload,
+        // OURS (2026-12-28): the advert they clicked, only if they said yes to it
+        { ...validation.payload, ...(source && { from: source }), ...(adClick && { adClick }) },
         classifyTrialCompleteResponse
       );
       if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
@@ -415,7 +453,15 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
       }
 
       if (outcome.kind === 'created') {
+        recordStep('sign_up_completed');
+        forgetClick();
         clearPrivacyStorage();
+        if (takesCard && (await signIn(requestedEmail, password))) {
+          leaving = true;
+          setPassword(''); // Back can bring this page back as it was left
+          return;
+        }
+        if (!mountedRef.current) return;
         setCode('');
         setCompany('');
         setPassword('');
@@ -437,7 +483,7 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
         message: TRIAL_COMPLETE_ERROR_MESSAGES.network,
       });
     } finally {
-      if (mountedRef.current && flowIdRef.current === requestFlowId) {
+      if (!leaving && mountedRef.current && flowIdRef.current === requestFlowId) {
         submittingRef.current = false;
         setBusy(false);
       }
@@ -545,32 +591,6 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
             {resendStatus}
           </div>
         )}
-
-        <div
-          data-testid="trial-existing-owner"
-          className="flex flex-col gap-1 rounded-[12px] border border-white/15 bg-[#0E0E0E] px-4 py-3 text-sm leading-[1.5] text-white/85"
-        >
-          <p>
-            Already have a {brand.name} account with that address? You won’t
-            receive a trial code.
-          </p>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-            <Link
-              href={signInHref}
-              onClick={clearPrivacyStorage}
-              className={clsx('font-medium', touchLinkClass)}
-            >
-              Sign in
-            </Link>
-            <Link
-              href="/auth/forgot"
-              onClick={clearPrivacyStorage}
-              className={clsx('font-medium', touchLinkClass)}
-            >
-              Forgot password
-            </Link>
-          </div>
-        </div>
 
         <form
           method="post"
@@ -772,8 +792,7 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
               </button>
             </div>
             <p id="trial-password-hint" className="text-xs text-white/65">
-              12 to 64 characters. A short passphrase of a few
-              words works well.
+              12 to 64 characters. A few words together work well.
             </p>
             {completeFieldErrors.password && (
               <p id="trial-password-error" className="text-xs text-red-300">
@@ -826,6 +845,32 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
               : busy ? 'Creating your free trial…' : 'Start 14-day free trial'}
           </button>
         </form>
+
+        <div
+          data-testid="trial-existing-owner"
+          className="flex flex-col gap-1 rounded-[12px] border border-white/15 bg-[#0E0E0E] px-4 py-3 text-sm leading-[1.5] text-white/85"
+        >
+          <p>
+            Already have a {brand.name} account with that address? You won’t
+            receive a trial code.
+          </p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+            <Link
+              href={signInHref}
+              onClick={clearPrivacyStorage}
+              className={clsx('font-medium', touchLinkClass)}
+            >
+              Sign in
+            </Link>
+            <Link
+              href="/auth/forgot"
+              onClick={clearPrivacyStorage}
+              className={clsx('font-medium', touchLinkClass)}
+            >
+              Forgot password
+            </Link>
+          </div>
+        </div>
       </section>
     );
   }
@@ -847,10 +892,15 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
           Start your free trial
         </h1>
         <p className="text-[15px] leading-[1.55] text-white/80">
-          Plan your own posts in {brand.name} Calendar and schedule them on
+          {photoPosts ? 'Turn photos of your work into posts, or write your own,' : `Plan your own posts in ${brand.name} Calendar`} and schedule them on
           supported accounts you connect.{' '}
           Request an 8-digit code by email to get started.
         </p>
+        {plan && (
+          <p className="text-[15px] leading-[1.55] text-white" data-testid="trial-plan">
+            You chose {plan.name}, paid {plan.interval}ly. You can change this before your trial starts.
+          </p>
+        )}
         {takesCard && (
           <p className="text-[15px] leading-[1.55] text-white/80">
             You’ll need a card to start the trial. You pay nothing today.
