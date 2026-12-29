@@ -566,14 +566,15 @@ lifted there when the paid plan starts. The words are in the agreement
 A screen that takes a whole batch off the calendar ("Undo all") gives its posts
 back with `PlanService.giveBackUndone(orgId, postIds)`, called after they are
 removed, with the id of each channel's post. The method reads the posts itself:
-only one removed at least five minutes before its time, and that was never sent,
+only one removed more than five minutes before its time, and that was never sent,
 started or failed, comes back, once. (If the app stopped halfway through sending
 a post and the owner later moved it, no record of the sending is left, and it
 could come back too.) It adds a `posts_scheduled` row of -1 to the usage outbox.
 Autumn is told as well, unless the trial has a day or less left or the use has
 been waiting to be sent for an hour. Then the row is saved as sent, and
 Autumn's own count stays that much too high. It does nothing outside a trial with the limit. Deleting one
-post on the calendar gives nothing back.
+post on the calendar gives nothing back by itself; "Undo all" on the pasted list
+it came from still does, later.
 
 Connected channels are counted from the workspace’s own channels, not sent to Autumn.
 
