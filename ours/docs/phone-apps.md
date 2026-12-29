@@ -49,7 +49,7 @@ Apple and Google don't let an app send people somewhere else to buy. Many of our
 
 ## The calendar's routes the apps use
 
-Times are UTC. A date without a zone is UTC. Show them in the phone's own time zone, 24-hour clock, DD/MM/YYYY.
+Times are UTC. A date without a zone is UTC. Show, pick and send them in the time zone the website uses for this person, so that both name the same day and hour, also when the owner is away: `timezoneName` of `GET /user/self` (what they chose in Settings), else `timezone` of `GET /ours/phone`, else the phone's own. When the phone is in another zone, say once on the screens with times whose times these are ("Times are UK time"). 24-hour clock, DD/MM/YYYY.
 
 | For | Route |
 |---|---|
