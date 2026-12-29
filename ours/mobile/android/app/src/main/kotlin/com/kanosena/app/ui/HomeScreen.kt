@@ -146,7 +146,7 @@ private fun Top(model: AppModel, now: Instant) {
             Modifier.size(48.dp).clip(CircleShape).background(colours.butter).clickable(role = Role.Button, onClickLabel = Words.ACCOUNT) { model.go(Page.Account) }
                 .semantics { contentDescription = Words.ACCOUNT },
             Alignment.Center,
-        ) { Text(Words.initials(business), style = MaterialTheme.typography.labelMedium, color = colours.onButter) }
+        ) { TextAtMost(1.3f) { Text(Words.initials(business), style = MaterialTheme.typography.labelMedium, color = colours.onButter) } }
     }
 }
 
