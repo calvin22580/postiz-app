@@ -15,7 +15,7 @@ vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => i18n.t,
 }));
 
-import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question';
+import { OursPastDateChannels, OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 
 const ask = (publishDate?: string) =>
@@ -55,5 +55,21 @@ describe('past-date question for a scheduled post', () => {
     expect(modal).not.toContain("'post_date_passed_post_now_warning'");
     expect(modal).toMatch(/\{waits \? \(\s*<OursPastDateQuestion posts=\{republishing\} \/>/);
     expect(modal).toContain("'post_already_published_republish_warning'");
+  });
+});
+
+describe('a time that has passed on a post for several channels', () => {
+  const say = (...dates: string[]) =>
+    renderToStaticMarkup(createElement(OursPastDateChannels, { posts: dates.map((publishDate) => ({ posts: [{ publishDate }] })) }));
+
+  it('says so, and which time the channels keep', () => {
+    expect(say('2026-12-28T14:26:00.000Z', '2026-12-28T14:26:00.000Z')).toContain(
+      'That time has already passed. Scheduled channels you don’t tick stay scheduled for 28/12/2026 14:26.'
+    );
+    expect(say('2026-12-28T14:26:00.000Z', '2026-12-29T09:00:00.000Z')).toContain('stay scheduled for the time they had.');
+  });
+
+  it('says nothing when no channel waits for a time that has passed', () => {
+    expect(say()).toBe('');
   });
 });
