@@ -392,11 +392,13 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
       if (!el.querySelector(THE_PAGE)) drop(el);
     });
     doc.querySelectorAll(NOT_THIS_PRICE).forEach(drop);
-    // "Shipping" and "Returns" next to each other on the screen, not one word.
-    // The space goes inside: between them, it takes ages on a long page
+    // "Shipping" and "Returns" next to each other on the screen, not one word,
+    // but "£19" and ".99" are one price. The space goes inside: between them, it
+    // takes ages on a long page
     doc.querySelectorAll('a, span, strong, b, em').forEach((el) => {
       const next = el.nextSibling;
-      if (next?.nodeType === 1 && (el.textContent || '').length > 1 && (next.textContent || '').length > 1) el.append(' ');
+      const [here, after] = [el.textContent || '', (next?.nodeType === 1 && next.textContent) || ''];
+      if (here.length > 1 && after.length > 1 && !(/\d$/.test(here) && /^[.,]\d/.test(after))) el.append(' ');
     });
     doc.querySelectorAll('form').forEach((el) => {
       if (!el.querySelector(THE_PAGE)) drop(el);

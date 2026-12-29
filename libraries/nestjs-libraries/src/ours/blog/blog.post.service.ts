@@ -180,7 +180,11 @@ export class BlogPostService {
       this._businessProfileService.getProfile(orgId),
       this._planService.allowance(orgId, 'blogPosts'),
     ]);
-    const profileFacts = profile?.fields ? await this.factsFor(orgId, profile.fields as ProfileFields) : [];
+    // only for the reminders, so the posts still show when what they told us
+    // can't be looked up
+    const profileFacts = profile?.fields
+      ? await this.factsFor(orgId, profile.fields as ProfileFields).catch(() => factsFromProfile(profile.fields as ProfileFields))
+      : [];
     // the answer is offered again only to try once more: when this month's
     // latest post with it failed or was rejected. Once a post told the news,
     // the next one starts from a blank question.

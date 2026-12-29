@@ -8,8 +8,10 @@ import {
   factKey,
   FactStatus,
   FoundFact,
+  onSameDays,
   today,
 } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { asOneStep } from '@gitroom/nestjs-libraries/ours/publishing/post.send';
 
 const FACT_SELECT = {
   id: true,
@@ -46,11 +48,10 @@ export interface OwnerFact {
 }
 
 // Two facts of the same words that hold on some of the same days, or one that
-// has ended. "Closed for a private event" on the 12th and on the 19th are two.
+// has ended.
 type Days = Pick<OwnerFact, 'trueFrom' | 'trueUntil'>;
-const makesWayFor = (old: Days, now: Days) =>
-  (!!old.trueUntil && old.trueUntil < today()) ||
-  ((old.trueFrom || '') <= (now.trueUntil || '9999') && (now.trueFrom || '') <= (old.trueUntil || '9999'));
+const hasEnded = (f: Days) => !!f.trueUntil && f.trueUntil < today();
+const makesWayFor = (old: Days, now: Days) => hasEnded(old) || onSameDays(old, now);
 
 @Injectable()
 export class BusinessFactRepository {
@@ -91,14 +92,14 @@ export class BusinessFactRepository {
   // What a read found, in place of the suggestions of an earlier one the
   // owner never answered. Anything they did answer stays as it is, their own
   // words too, and the same words are never suggested twice, unless they had
-  // ended since.
+  // ended since or are about being shut on other days.
   async suggest(orgId: string, facts: FoundFact[]) {
     const now = Date.now();
     const ended = { status: { in: ['confirmed', 'replaced'] }, trueUntil: { lt: today() }, matchKey: { in: facts.map((f) => f.matchKey) } };
     await this._transaction.model.$transaction(async (tx) => {
       const against = await tx.oursBusinessFact.findMany({
         where: { organizationId: orgId, status: { in: ['confirmed', 'replaced', 'turned-down'] } },
-        select: FACT_SELECT,
+        select: { ...FACT_SELECT, matchKey: true },
       });
       // they can have changed or turned down what it is held against while the
       // website was still being read
@@ -111,10 +112,12 @@ export class BusinessFactRepository {
         const other = f.otherId ? nowSays(f.otherId) : null;
         return f.otherId ? { ...f, otherId: other?.id ?? null, otherValue: other?.value ?? null, otherUntil: other?.trueUntil ?? null } : f;
       };
+      const ownKey = (f: FoundFact) =>
+        f.category === 'closed' && against.some((a) => a.matchKey === f.matchKey && (hasEnded(a) || !onSameDays(a, f))) ? `${f.matchKey} ${randomUUID()}` : f.matchKey;
       await tx.oursBusinessFact.deleteMany({ where: { organizationId: orgId, OR: [{ status: 'suggested', sourceKind: { not: 'owner' } }, ended] } });
       await tx.oursBusinessFact.createMany({
         // a moment apart, so that they are shown in the order they came in
-        data: facts.map((f, i) => ({ organizationId: orgId, status: 'suggested', ...upToDate(f), createdAt: new Date(now + i) })),
+        data: facts.map((f, i) => ({ organizationId: orgId, status: 'suggested', ...upToDate(f), matchKey: ownKey(f), createdAt: new Date(now + i) })),
         skipDuplicates: true,
       });
     });
@@ -123,10 +126,11 @@ export class BusinessFactRepository {
   // Only facts still waiting for an answer, or, by itself, one turned down
   // before: "all of these are right" doesn't go over a no of a moment ago. One
   // that goes against what they said yes to earlier takes its place, and that of
-  // `replaces`.
+  // `replaces`. Both answers to one question at the same moment leave one of
+  // the two prices. Two that nobody has seen together yet can both stay.
   confirm(orgId: string, ids: string[], replaces: string[] = []) {
     const waiting = ids.length > 1 ? ['suggested'] : ['suggested', 'turned-down'];
-    return this._transaction.model.$transaction(async (tx) => {
+    return asOneStep(this._transaction.model, async (tx) => {
       // not one that something else took the place of a moment ago
       const facts = await tx.oursBusinessFact.findMany({
         where: { organizationId: orgId, id: { in: ids }, status: { in: ['confirmed', ...waiting] } },
@@ -190,7 +194,7 @@ export class BusinessFactRepository {
   // was held against. `replaces` were in use, and go against these words.
   async saveOwnerFact(orgId: string, fact: OwnerFact, changed: string[] = [], replaces: string[] = []) {
     const words = factKey(fact.value);
-    return this._transaction.model.$transaction(async (tx) => {
+    return asOneStep(this._transaction.model, async (tx) => {
       const there = await tx.oursBusinessFact.findMany({
         where: { organizationId: orgId, OR: [{ id: { in: changed } }, { matchKey: { startsWith: words } }] },
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
