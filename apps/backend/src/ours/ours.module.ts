@@ -80,6 +80,9 @@ import { PhotosController } from '@gitroom/backend/ours/photos.controller';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { PhotoRepository } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
+import { ManyPostsController } from '@gitroom/backend/ours/many.posts.controller';
+import { ManyPostsService } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.service';
+import { ManyPostsRepository } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.repository';
 import { PhotoPostsController } from '@gitroom/backend/ours/photo.posts.controller';
 import { PhotoPostsService } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.service';
 import { PhotoPostsRepository } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
@@ -117,6 +120,7 @@ const authenticatedController = [
   ConnectorController,
   FirstWeekController,
   PhotosController,
+  ManyPostsController,
   PhotoPostsController,
   TeamInvitesController,
   UnfinishedChannelController,
@@ -202,6 +206,9 @@ const publicController = [
     PhotoService,
     PhotoRepository,
     PhotoStorage,
+    // Many posts at once. Off unless OURS_MANY_POSTS=true
+    ManyPostsService,
+    ManyPostsRepository,
     // Photos into scheduled posts. Off unless OURS_PHOTO_POSTS=true
     PhotoPostsService,
     PhotoPostsRepository,
