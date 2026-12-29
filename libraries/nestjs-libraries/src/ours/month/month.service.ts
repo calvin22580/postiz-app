@@ -333,6 +333,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     } catch (e) {
       this._logger.error(`Could not finish the months a restart cut off: ${(e as Error)?.message}`);
     }
+    await this.checkAllClosures();
     await this._captionService.finishCutOff();
     this._sweeping = false;
     // on its own: a slow email never keeps the next sweep from what was cut off
@@ -865,7 +866,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   // When the owner says under "What we've learned" that they are closed, the
   // month already written doesn't know. It is told as news, so approved posts
   // that are wrong now come off the calendar. One at a time: called again when
-  // a month or a piece of news is finished, or was cut off.
+  // a month or a piece of news is finished, or was cut off, and on every sweep.
   async checkClosures(orgId: string, months?: StoredMonth[]) {
     if (!isMonthEnabled()) return;
     try {
@@ -875,7 +876,21 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       if (!next || months[0].status === OursMonthStatus.WRITING || going[0].newsStartedAt) return;
       await this.startNews(orgId, going, earliestSlot(orgId, going[0].monthStart, going[0].timezone)!, next.text, next.key);
     } catch (e) {
+      // an ended plan or a limit reached stays so for a while, and the screen
+      // says that we couldn't check: not for the log on every sweep
+      if (e instanceof HttpException && e.getStatus() < 500) return;
       this._logger.error(`Could not check the month against a closure for org=${orgId}: ${(e as Error)?.message}`);
+    }
+  }
+
+  // A closure whose check never started (the database was away, or a restart)
+  // is told here, without the owner doing anything: until then a post it makes
+  // wrong still goes out. Never throws.
+  private async checkAllClosures() {
+    try {
+      for (const { organizationId } of (await this._businessFactService?.withClosures()) || []) await this.checkClosures(organizationId);
+    } catch (e) {
+      this._logger.error(`Could not look for closures no month was checked against: ${(e as Error)?.message}`);
     }
   }
 
