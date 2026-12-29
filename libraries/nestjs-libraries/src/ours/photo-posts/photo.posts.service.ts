@@ -906,7 +906,6 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return waited;
   }
 
-  // Has a channel these are for had this photo? Another Page never showed it.
   // What the owner's month says with each of these photos. The photos carry on
   // without it when that can't be read.
   private inMonths(orgId: string, photos: (Buffer | string | null)[]): Promise<string[][]> {
@@ -916,6 +915,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     });
   }
 
+  // Has a channel these are for had this photo? Another Page never showed it.
   private isOn(channels: string[], used: UsedPhotos, sum?: string) {
     return !!used.get(sum || '')?.on.some((id) => channels.includes(id));
   }
