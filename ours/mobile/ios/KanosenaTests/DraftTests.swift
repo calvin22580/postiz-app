@@ -84,6 +84,17 @@ struct DraftTests {
         #expect(store.all(business: "b", person: "me").isEmpty)
     }
 
+    @Test func saysWhatIsThereWithoutWords() {
+        var draft = Draft(business: "b")
+        #expect(draft.unwritten == "No words yet")
+        draft.media = [DraftMedia(uploaded: PostMedia(id: "1", path: "a.jpg"))]
+        #expect(draft.unwritten == "1 photo, no words yet")
+        draft.media.append(DraftMedia(uploaded: PostMedia(id: "2", path: "b.jpg")))
+        #expect(draft.unwritten == "2 photos, no words yet")
+        draft.media.append(DraftMedia(isVideo: true, uploaded: PostMedia(id: "3", path: "c.mp4")))
+        #expect(draft.unwritten == "No words yet")
+    }
+
     @Test func isReadFromDiskOnlyAfterAChange() throws {
         let store = DraftStore(root: URL.temporaryDirectory.appending(path: UUID().uuidString))
         defer { try? FileManager.default.removeItem(at: store.root) }

@@ -643,6 +643,12 @@ object Words {
 
     const val POST = "Post"
     const val NO_WORDS = "No words"
+
+    /** An unfinished post without any: what there is of it. */
+    fun unwritten(draft: Draft): String {
+        val count = draft.media.size
+        return if (count == 0 || draft.media.any { it.video }) "No words yet" else "${photos(count)}, no words yet"
+    }
     const val PHOTO = "Photo"
     const val VIDEO = "Video"
     const val PLAY = "Play"

@@ -13,6 +13,14 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 
 class WordsTest {
+    @Test fun `an unfinished post without words says what there is of it`() {
+        val photo = DraftMedia(file = "a.jpg")
+        assertEquals("No words yet", Words.unwritten(Draft(business = "b")))
+        assertEquals("1 photo, no words yet", Words.unwritten(Draft(business = "b", media = listOf(photo))))
+        assertEquals("2 photos, no words yet", Words.unwritten(Draft(business = "b", media = listOf(photo, photo))))
+        assertEquals("No words yet", Words.unwritten(Draft(business = "b", media = listOf(photo, DraftMedia(video = true)))))
+    }
+
     @Test fun `a post that failed may be there already`() {
         assertEquals("Check it isn’t on Facebook already. If it is, this posts it twice.", Words.againText(null, "Facebook"))
         assertEquals(Words.checkFirst("Facebook"), Words.againText(" ", "Facebook"))

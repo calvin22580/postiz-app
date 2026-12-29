@@ -149,7 +149,7 @@ private fun LazyListScope.unfinished(model: AppModel, onThrow: (Draft) -> Unit) 
     item("unfinished") { Heading(Words.UNFINISHED) }
     items(model.unfinished, { "draft ${it.id}" }) { draft ->
         Card(onClick = { model.resume(draft) }) {
-            Text(draft.text.ifBlank { Words.NO_WORDS }, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+            Text(draft.text.ifBlank { Words.unwritten(draft) }, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
             if (draft.unsure != null) Text(Words.UNSURE_SHORT, Modifier.padding(top = 6.dp), color = colours.problem, style = MaterialTheme.typography.bodySmall)
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SoftButton(Words.CARRY_ON) { model.resume(draft) }

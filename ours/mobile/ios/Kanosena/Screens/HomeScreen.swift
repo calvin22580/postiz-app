@@ -124,7 +124,7 @@ struct HomeScreen: View {
                     Button { model.open(draft) } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(draft.unsure == nil ? "Finish your post" : "We couldn’t confirm this saved").font(.ui(.callout, .semibold))
-                            Text(draft.text.isBlank ? String(localized: "No words yet") : draft.text).font(.ui(.callout)).lineLimit(2).multilineTextAlignment(.leading)
+                            Text(draft.text.isBlank ? draft.unwritten : draft.text).font(.ui(.callout)).lineLimit(2).multilineTextAlignment(.leading)
                             Text(draft.unsure == nil ? "Only on this phone" : "Open it to try again. It can’t be posted twice.").font(.ui(.footnote)).foregroundStyle(.muted)
                         }
                         .card(fill: .violetSoft)
@@ -318,5 +318,13 @@ struct WeekGlance: View {
         .frame(maxWidth: .infinity, minHeight: 44)
         .padding(.vertical, 6)
         .contentShape(.rect)
+    }
+}
+
+extension Draft {
+    /// An unfinished post without any words: what there is of it.
+    var unwritten: String {
+        if media.isEmpty || media.contains(where: \.isVideo) { return String(localized: "No words yet") }
+        return media.count == 1 ? String(localized: "1 photo, no words yet") : String(localized: "\(media.count) photos, no words yet")
     }
 }

@@ -158,6 +158,7 @@
     },
     "%lld photos" : {},
     "%lld photos couldn’t be opened, so they’re left out." : {},
+    "%lld photos, no words yet" : {},
     "%lld posts" : {
       "localizations" : {
         "en-GB" : {
@@ -230,6 +231,7 @@
     "1 needs you" : {},
     "1 photo" : {},
     "1 photo couldn’t be opened, so it’s left out." : {},
+    "1 photo, no words yet" : {},
     "1 post" : {},
     "1 post had already gone out." : {},
     "1 post has gone out" : {},
