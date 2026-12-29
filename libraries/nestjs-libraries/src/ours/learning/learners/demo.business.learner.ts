@@ -27,7 +27,8 @@ const sentences = (text: string) =>
   text
     .split('\n')
     .filter((l) => !/^(?:##|-|\[|Page description:)/.test(l.trim()))
-    .flatMap((l) => l.match(/[^.!?]+[.!?]+/g) || [])
+    // "£45.50" is no end of a sentence
+    .flatMap((l) => l.match(/(?:[^.!?]|[.!?](?=\d))+[.!?]+(?!\d)/g) || [])
     .map((s) => s.trim())
     .filter((s) => s.length >= 20 && s.length <= 200);
 

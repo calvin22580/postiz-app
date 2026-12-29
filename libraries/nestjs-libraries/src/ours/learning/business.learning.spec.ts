@@ -153,8 +153,10 @@ describe('facts from a website', () => {
     ['We are closed as of 20 December', 'We close for Christmas on 20 December', 'We close at 3.30pm on 20 December', 'We shut on 20 December', 'Last orders 5pm on 20 December, then we are away until the new year'].forEach((value) =>
       expect([value, closed(value)]).toEqual([value, ['2027-02-20', false]])
     );
-    ['We close on 20 December and are back on 4 January', 'Closing for Christmas, back on 4 January', 'We close for Christmas and reopen on 4 January', 'Shut 1, 2 and 4 January'].forEach((value) =>
-      expect([value, closed(value)]).toEqual([value, ['2027-01-04', false]])
+    ['Shut 1, 2 and 4 January', 'Closed until 4 January'].forEach((value) => expect([value, closed(value)]).toEqual([value, ['2027-01-04', false]]));
+    // and the day it opens again isn't either
+    ['We close on 20 December and are back on 4 January', 'Closing for Christmas, back on 4 January', 'We close for Christmas and reopen on 4 January', 'Closed for Christmas, open again from Monday 4 January'].forEach((value) =>
+      expect([value, closed(value)]).toEqual([value, ['2027-01-03', false]])
     );
   });
 
@@ -329,10 +331,12 @@ describe('facts from a website', () => {
       'Service £120. None of our prices include VAT', 'Excluding VAT, a day costs £300', '£120. Prices are subject to VAT', '£120 (no VAT included)',
       // a price without a pound sign
       '£120 exc VAT', '£120 exc. VAT', '£120 ex-VAT', '£120 VAT excl.', '£120 (VAT not incl.)', '£120, VAT isn’t included', '£120 & VAT', '£120 plus parts, delivery and VAT', 'All prices exc. VAT. Boiler service £120', 'VAT isn’t included. Boiler service £120',
+      // another thing that happens to cost a fifth more, or has no VAT on it
+      'Survey £100 + VAT, report £120 including VAT', 'Report £120 inc VAT, survey £100 + VAT',
       'Labour 45/hr + VAT', 'Day rate 300 (+ VAT)', 'Commission 1.5 percent + VAT', 'Our selling fee is 1.5% + VAT', 'Full management for 12% plus VAT of the rent', 'Labour 45 per hour + VAT', 'Day rate 300 GBP + VAT',
     ].forEach((value) => expect([value, !!pricesBeforeVat(value).length, leavesOutVat({ value })]).toEqual([value, true, true]));
     // not sure, so the owner is asked
-    ['£95 a month: bookkeeping, payroll and VAT', '£50 a quarter for VAT', '£995 with VAT relief', 'Over £90,000 you must register for VAT'].forEach((value) =>
+    ['Books £10 no VAT; repairs £100 VAT at 20%', '£95 a month: bookkeeping, payroll and VAT', '£50 a quarter for VAT', '£995 with VAT relief', 'Over £90,000 you must register for VAT'].forEach((value) =>
       expect([value, !!pricesBeforeVat(value).length, leavesOutVat({ value })]).toEqual([value, false, true])
     );
     [
@@ -340,6 +344,7 @@ describe('facts from a website', () => {
       'Our prices exclude VAT', 'VAT returns from £60', 'Boiler service £120',
       'Van hire £95 a day, fuel not included, inc VAT', 'Room £144 (breakfast not included), including VAT', '£144. Don’t worry, that includes VAT', 'Full management 10% + VAT (12% inc VAT)', '£144 inc VAT, £120 ex VAT', '20% off everything',
       '£50 ex VAT / £60 inc VAT', '£180 including parts, labour and VAT', '£25 (VAT incl.)', '£25 VAT inc', '£25. We are not registered for VAT', '£25. We aren’t currently VAT registered', '£120. We do not currently charge VAT', '£120, VAT doesn’t apply', '£120, not subject to VAT',
+      '£100 + VAT per hour, which is £120 including VAT', '£100 + VAT, so £120 inc VAT in total', 'We are not VAT registered. Cuts £20, colour £45', 'Cuts £20, colour £45, no VAT to pay',
       'Open since 1998. Our prices exclude VAT', '£60 a month for VAT returns', 'Bookkeeping from £29 a month, including your VAT return', '£45 a quarter, VAT returns and payroll included', '£99 VAT registration',
     ].forEach((value) => expect([value, leavesOutVat({ value })]).toEqual([value, false]));
     const learned = (...found: Partial<RawFact>[]) => {
@@ -403,6 +408,14 @@ describe('facts from a website', () => {
     const show = 'A new exhibition about hedges is open in the hall';
     expect(event(show, { kind: 'post', publishedOn: '2026-12-01' }).facts[0].trueUntil).toBe('2027-01-30');
     expect(event(show, { kind: 'post', publishedOn: '2026-02-13' }).dropped).toEqual(['over']);
+    // the AI's year can't be another one than the page's, or the one after
+    // next: then the owner is asked
+    const ends = (text: string, until: string) => groundFacts([raw({ category: 'offer', value: text, quote: text, until })], [page({ text })], NOW).facts.map((f) => [f.trueUntil, f.untilGiven]);
+    expect(ends('Half price until 5 January 2027', '2028-01-05')).toEqual([[null, false]]);
+    expect(ends('Half price until 5 January', '2028-01-05')).toEqual([[null, false]]);
+    expect(ends('Half price until 5 January', '2027-01-05')).toEqual([['2027-01-05', true]]);
+    expect(ends('Half price until 5 January 2028', '2028-01-05')).toEqual([['2028-01-05', true]]);
+    expect(ends('Half price until 05/01/27', '2027-01-05')).toEqual([['2027-01-05', true]]);
     ['Toddler group every Friday at 10am', 'Book club: 12 novels a year', 'Up to 6 may join each class', '6 decorating classes'].forEach((text) =>
       expect([text, event(text).facts[0]?.trueUntil]).toEqual([text, null])
     );
@@ -423,6 +436,9 @@ describe('facts from a website', () => {
     expect(enough(Array.from({ length: 100 }, (_, i) => many(1, `kind ${i}`)).flat())).toHaveLength(80);
     expect(factKey('Classes  cost £45 each.')).toBe(factKey('classes cost £45 each'));
     expect(similarFacts({ category: 'price', value: 'Classes cost £45' }, { category: 'price', value: 'Classes cost £50' })).toBe(false);
+    // £45 is another price than €45
+    expect(similarFacts({ category: 'price', value: 'Classes cost £45' }, { category: 'price', value: 'Classes cost €45' })).toBe(false);
+    expect(similarFacts({ category: 'price', value: 'Classes cost £45' }, { category: 'price', value: 'Classes cost £45.00' })).toBe(true);
     // two services at one price are two facts
     const boiler = (what: string) => ({ category: 'price', value: `Boiler ${what} from £120 + VAT.` });
     expect(similarFacts(boiler('servicing'), boiler('repairs'))).toBe(false);
@@ -487,7 +503,9 @@ describe('facts from a website', () => {
     expect(lookedOver(news, { repeats: [{ fact: 2, keep: 1, disagree: true }] })[0].otherValue).toBe(lines[1]);
 
     // what the owner said yes to is number 5 here
-    expect(left([[1, 5], [5, 4]], settled)).toEqual([[2, null, null], [3, null, null]]);
+    expect(left([[1, 5], [5, 4]], [{ ...settled[0], value: 'A loaf costs £4' }])).toEqual([[2, null, null], [3, null, null]]);
+    // "the same" at another price isn't, whatever the look says
+    expect(left([[1, 5], [2, 3]], settled)).toEqual([[1, 0, 'old'], [3, 2, null], [4, null, null]]);
     expect(left([[5, 1, true]], settled)[0]).toEqual([1, 0, 'old']);
     // it is asked about before two new ones are put side by side
     expect(left([[1, 2, true], [1, 5, true], [2, 5, true]], settled).slice(0, 2)).toEqual([[1, 0, 'old'], [2, 0, 'old']]);
@@ -792,8 +810,9 @@ describe('the facts bank', () => {
       stored({ id: 'c', status: 'turned-down', value: 'Turned down' }),
     ]);
     expect(await service.forPosts('org', profile)).toEqual([...profile, { id: 'learned.a', field: 'learned', value: 'Dogs are welcome' }]);
+    // the profile alone can still say what they told us is wrong
     table.findMany.mockRejectedValueOnce(new Error('database is away'));
-    expect(await service.forPosts('org', profile)).toEqual(profile);
+    await expect(service.forPosts('org', profile)).rejects.toThrow(/couldn’t check what you’ve told us/);
     vi.stubEnv('OURS_BUSINESS_LEARNING', '');
     expect(await service.forPosts('org', profile)).toEqual(profile);
   });
@@ -1016,12 +1035,17 @@ describe('the facts bank', () => {
     expect(row('10% off for students')).toMatchObject({ status: 'confirmed', trueUntil: null });
     await service.add('org', 'news', 'We moved to Hill Street in January');
     expect(row('We moved to Hill Street in January').trueUntil).toBeNull();
-    // the website's words aren't asked about as they are, and what they said
+    // a yes to the website's words doesn't say so either, and what they said
     // yes to stays as it was
-    const read = bank([stored({ category: 'offer', value: '10% off in January' })]);
+    const read = bank([stored({ category: 'offer', value: '10% off in January' }), stored({ id: 'f2', category: 'event', value: 'Open day', trueUntil: '2027-01-09' })]);
     await expect(read.service.change('org', 'f1', '15% off in January')).rejects.toThrow(/choose its last day/);
-    await read.service.change('org', 'f1', '10% off in January');
-    expect(read.row('10% off in January').status).toBe('confirmed');
+    await expect(read.service.change('org', 'f1', '10% off in January')).rejects.toThrow(/choose its last day/);
+    await expect(read.service.confirm('org', ['f1'])).rejects.toThrow(/choose its last day/);
+    expect(read.row('10% off in January').status).toBe('suggested');
+    await read.service.change('org', 'f1', '10% off in January', null);
+    await read.service.confirm('org', ['f2']);
+    expect([read.row('10% off in January'), read.row('Open day')]).toMatchObject([{ status: 'confirmed', trueUntil: null }, { status: 'confirmed', trueUntil: '2027-01-09' }]);
+    await read.service.confirm('org', ['f1']);
     await read.service.change('org', 'f1', '15% off in January');
     expect(read.row('15% off in January')).toMatchObject({ status: 'confirmed', trueUntil: null });
   });
@@ -1504,6 +1528,38 @@ describe('the facts bank', () => {
     expect(await wrong(AddSampleDto, { text: `Hello${' '.repeat(60)}` })).toEqual(['text']);
   });
 
+  it('still asks about another price in a sentence they answered about', async () => {
+    const quote = 'A trim is £25 and a colour is £60';
+    const { service } = bank([stored({ category: 'price', value: 'A trim is £25', quote, status: 'confirmed' })]);
+    const found = (value: string) => ({ category: 'price', value, quote, url: 'https://a.example/' }) as never;
+    expect((await service.unanswered('org', [found('A colour is £60'), found('It costs £25 for a trim')])).unanswered).toEqual([found('A colour is £60')]);
+  });
+
+  it('lets a no of a moment ago stand when they say yes to all of them', async () => {
+    const { service, table, row } = bank([stored({ id: 'a' }), stored({ id: 'b', value: 'Dogs are welcome' })]);
+    const read = table.findMany.getMockImplementation()!;
+    // turned down on another screen, after this one had looked
+    table.findMany.mockImplementationOnce(async (args) => {
+      const rows = await read(args);
+      await service.turnDown('org', 'b');
+      return rows;
+    });
+    await service.confirm('org', ['a', 'b']);
+    expect([row('Latte art classes').status, row('Dogs are welcome').status]).toEqual(['confirmed', 'turned-down']);
+    await service.confirm('org', ['b']);
+    expect(row('Dogs are welcome').status).toBe('confirmed');
+  });
+
+  it('takes the last day that the other page gives with its words, and asks when it gives none', async () => {
+    vi.useFakeTimers({ now: NOW });
+    const asked = { category: 'offer', value: 'Half price on Mondays', trueUntil: '2027-01-31', otherValue: 'Half price on Tuesdays', otherUrl: 'https://a.example/offers' };
+    const dated = bank([stored({ ...asked, otherUntil: '2027-02-28' })]);
+    await dated.service.change('org', 'f1', 'Half price on Tuesdays');
+    expect(dated.row('Half price on Tuesdays')).toMatchObject({ status: 'confirmed', trueUntil: '2027-01-31' });
+    const { service } = bank([stored({ ...asked, trueUntil: null })]);
+    await expect(service.change('org', 'f1', 'Half price on Tuesdays')).rejects.toThrow(/choose its last day/);
+  });
+
   it('keeps the page of the one the owner picked', async () => {
     const asked = { category: 'price', value: 'Cuts from £20', otherValue: 'Cuts from £25', otherUrl: 'https://a.example/prices' };
     const { service, row } = bank([stored(asked)]);
@@ -1765,6 +1821,7 @@ describe('a whole read', () => {
 
   it('saves nothing once it was ended by someone else, right up to the last moment', async () => {
     const t = setUp();
+    t.readings.get.mockResolvedValue({ status: 'READING' });
     t.readings.progress.mockImplementation(async (_org, _at, _status, p) => ({ count: p.stage === 'saving' ? 0 : 1 }));
     await t.run();
     expect(t.readings.progress).toHaveBeenCalledWith('org', t.startedAt, 'LEARNING', expect.objectContaining({ stage: 'saving' }));
@@ -1773,6 +1830,15 @@ describe('a whole read', () => {
     expect(t.readings.finish).not.toHaveBeenCalled();
     expect(t.readings.fail).not.toHaveBeenCalled();
     // whoever ended it gave the allowance back: twice would be one too many
+    expect(t.plans.giveBack).not.toHaveBeenCalled();
+  });
+
+  it('keeps nothing of an account that was erased while it was read', async () => {
+    const t = setUp();
+    t.readings.finish.mockResolvedValue({ count: 0 });
+    await t.run();
+    expect(t.facts.suggest).toHaveBeenLastCalledWith('org', []);
+    expect(t.memory.startWith).toHaveBeenLastCalledWith('org', []);
     expect(t.plans.giveBack).not.toHaveBeenCalled();
   });
 
@@ -1795,6 +1861,7 @@ describe('a whole read', () => {
     after = 0;
     t.usage.logCall.mockClear();
     t.facts.suggest.mockClear();
+    t.readings.get.mockResolvedValue({ status: 'READING' });
     t.usage.logCall.mockImplementation(async () => {
       t.readings.progress.mockResolvedValue({ count: 0 });
       return null;
@@ -1857,6 +1924,13 @@ describe('a whole read', () => {
     t.readings.get.mockResolvedValue({ status: 'FAILED', finishedAt: null, startedAt: new Date(), updatedAt: new Date() });
     await start();
     expect(run).toHaveBeenCalledTimes(2);
+    // and not with a model whose cost we can't count
+    vi.stubEnv('ANTHROPIC_API_KEY', 'key');
+    vi.stubEnv('OURS_AI_LEARNING_FACTS_MODEL', 'claude-of-tomorrow');
+    await expect(start()).rejects.toMatchObject({ status: 503 });
+    vi.stubEnv('OURS_AI_LEARNING_FACTS_MODEL', '');
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    expect(run).toHaveBeenCalledTimes(2);
     t.usage.spentUsd.mockResolvedValue(2);
     await expect(start()).rejects.toMatchObject({ status: 403 });
     // what reading the profile on the way cost counts too
@@ -1888,6 +1962,8 @@ describe('a whole read', () => {
     t.plans.allowance.mockClear();
     expect(await t.service.overview('org')).toMatchObject({ on: true, reading: { status: 'FAILED' } });
     expect(t.plans.giveBack).toHaveBeenCalledWith('org', { metric: 'profileBuilds', period: '2026-12' });
+    // only if it still hasn't moved
+    expect(t.readings.fail).toHaveBeenCalledWith('org', cutOff.startedAt, expect.any(String), cutOff.updatedAt);
     // and the screen shows it at once
     expect(t.plans.giveBack.mock.invocationCallOrder[0]).toBeLessThan(t.plans.allowance.mock.invocationCallOrder[0]);
     // two screens asking at once: only the one that ended it gives it back

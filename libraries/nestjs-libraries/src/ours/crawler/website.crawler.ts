@@ -49,7 +49,8 @@ const BODY_TIMEOUT_MS = 20_000;
 const SITE_TIMEOUT_MS = 25_000;
 const MAX_REDIRECTS = 5;
 // Reading a whole site: a pause between pages, at least this long and longer
-// when the site's robots.txt asks for it, and a limit on the whole read
+// when the site's robots.txt asks for it or when it says that it is too busy (at
+// most ten seconds then), and a limit on the whole read
 const PAUSE_MS = 250;
 const MAX_PAUSE_MS = 10_000;
 const SITE_TIME_MS = 5 * 60 * 1000;
@@ -478,7 +479,13 @@ export class WebsiteCrawler {
     if (isWholeSite(homeUrl) && !wholeSite) {
       throw new CrawlError(`That address takes visitors to the front page of ${siteKey(homeUrl.hostname)}. If that whole website is yours, give us that address instead.`);
     }
-    let pause = Math.min(MAX_PAUSE_MS, Math.max(options.pauseMs ?? PAUSE_MS, robots.crawlDelay * 1000));
+    let pause = Math.max(options.pauseMs ?? PAUSE_MS, robots.crawlDelay * 1000);
+    // whether there was still time for it
+    const paused = async () => {
+      if (Date.now() + pause > until) return false;
+      await sleep(pause);
+      return true;
+    };
 
     // a front page can also be kept elsewhere: / takes visitors to /welcome
     const under = wholeSite ? '' : onlyUnder(homeUrl);
@@ -493,7 +500,7 @@ export class WebsiteCrawler {
       products = await this.request(country ? forOurCountry(list) : list, fetchImpl, allowPrivate, 'application/json')
         .then(async (res) => (res.ok ? productPages(await this.readBody(res), first.currency) : products))
         .catch(() => products);
-      products.forEach((_, path) => addresses.add(new URL(path, homeUrl).toString(), { inHand: true }));
+      products.forEach((_, path) => addresses.add(new URL(decodeURI(path), homeUrl).toString(), { inHand: true }));
     }
 
     const pages: SitePage[] = [{ ...pageOnly(first), url: canonical(homeUrl), kind: 'page' }];
@@ -537,7 +544,7 @@ export class WebsiteCrawler {
         await sleep(0);
         continue;
       }
-      if (!products.has(url.pathname.toLowerCase())) await sleep(pause);
+      if (!products.has(url.pathname.toLowerCase()) && !(await paused())) break;
       try {
         const page = await open(url);
         if (!sameSite(page.finalUrl, homeUrl)) {
@@ -552,8 +559,7 @@ export class WebsiteCrawler {
           let links = page.links;
           for (let n = 2; n <= MAX_LIST_PAGES && Date.now() < until; n++) {
             const more = laterPage(page.finalUrl, links, n);
-            if (!more || !robots.isAllowed(more.pathname + more.search)) break;
-            await sleep(pause);
+            if (!more || !robots.isAllowed(more.pathname + more.search) || !(await paused())) break;
             links = await open(more).then((p) => p.links, () => []);
             await inParts(links, 50, (l) => addresses.add(l, { posts: 'linked' }));
           }
@@ -574,6 +580,11 @@ export class WebsiteCrawler {
           skipped.push({ url: target.url, reason: 'over' });
           continue;
         }
+        // it didn't look like one before it was opened
+        if (kind === 'post' && count('post') >= MAX_SITE_POSTS) {
+          skipped.push({ url: target.url, reason: 'enough posts' });
+          continue;
+        }
         const same = pages.find((p) => saysTheSame(page.text, p.text));
         if (same) {
           addresses.copies(same.url, key);
@@ -584,7 +595,7 @@ export class WebsiteCrawler {
       } catch (e) {
         if (e instanceof SlowDownError) {
           addresses.rest(target, e.waitMs);
-          pause = Math.min(MAX_PAUSE_MS, pause * 2);
+          pause = Math.max(pause, Math.min(MAX_PAUSE_MS, pause * 2));
         }
         if (/^HTTP (404|410)$/.test((e as Error).message)) addresses.missing(target.url);
         skipped.push({ url: target.url, reason: (e as Error).message });
@@ -769,7 +780,11 @@ export class WebsiteCrawler {
     if (!res.body) return '';
     const reader = res.body.getReader();
     // a page that trickles in for ever is cut off with what it sent so far
-    const timer = setTimeout(() => reader.cancel().catch(() => undefined), BODY_TIMEOUT_MS);
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      reader.cancel().catch(() => undefined);
+    }, BODY_TIMEOUT_MS);
     const chunks: Uint8Array[] = [];
     let size = 0;
     try {
@@ -789,6 +804,8 @@ export class WebsiteCrawler {
     } finally {
       clearTimeout(timer);
     }
+    // not the same as an empty page
+    if (late && !chunks.length) throw new CrawlError('sent nothing in time');
     return decode(Buffer.concat(chunks), res.headers.get('content-type') || '');
   }
 }

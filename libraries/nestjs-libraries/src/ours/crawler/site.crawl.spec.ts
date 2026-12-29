@@ -7,6 +7,7 @@ import { parseRobots } from '@gitroom/nestjs-libraries/ours/crawler/robots';
 import {
   dropRepeatedLines,
   looksLikePost,
+  MAX_SITE_POSTS,
   neverPost,
   ownPart,
   parseSitemap,
@@ -47,6 +48,10 @@ describe('what a page says about itself', () => {
         'https://a.example/x'
       )
     ).toMatchObject({ article: false, publishedOn: '2011-12-07' });
+    // the day of a review on it isn't the day of the page
+    const review = '<script type="application/ld+json">{"@type":"Product","review":{"@type":"Review","datePublished":"2019-04-01"}}</script><script type="application/ld+json">{"@type":"Review","datePublished":"2019-04-01"}</script>';
+    expect(cleanHtml(`<html><head>${review}</head><body><article><time datetime="2026-05-06">6 May</time></article></body></html>`, 'https://a.example/x').publishedOn).toBe('2026-05-06');
+    expect(cleanHtml(`<html><head>${review}</head><body>x</body></html>`, 'https://a.example/x').publishedOn).toBeUndefined();
   });
 
   it('reads the day a post shows its readers, when it is written out in full', () => {
@@ -263,6 +268,9 @@ describe('choosing pages', () => {
     expect(saysTheSame('Open every day\nFlat white £3.40, made with beans we roast ourselves', area('Leith'))).toBe(false);
     // nothing of its own beyond the menu and the footer
     expect(saysTheSame('Open every day', area('Leith'))).toBe(true);
+    // but a price of its own is
+    expect(saysTheSame(`${area('Leith')}\nFrom £95`, `${area('Morningside')}\nFrom £80`)).toBe(false);
+    expect(saysTheSame(`${area('Leith')}\nFrom £80`, `${area('Morningside')}\nFrom £80`)).toBe(true);
   });
 
   it("doesn't let one big folder crowd out the rest", () => {
@@ -517,6 +525,44 @@ describe('reading a whole site', () => {
     expect(asked).toBe(2);
   });
 
+  it('waits as long between pages as the site asks, and stops when there is no time left for that', async () => {
+    const pages = { '/': `${text('home')}<a href="/about">About</a><a href="/gallery">Gallery</a>`, '/about': text('about'), '/gallery': text('gallery') };
+    const read = async (seconds: number) => {
+      const from = Date.now();
+      const found = await start({ ...pages, '/robots.txt': `User-agent: *\nCrawl-delay: ${seconds}` });
+      return [paths(found.pages), Date.now() - from] as const;
+    };
+    const [two, took] = await read(0.3);
+    expect(two).toHaveLength(3);
+    expect(took).toBeGreaterThan(550);
+    expect((await read(3600))[0]).toEqual(['/']);
+  });
+
+  it('takes no more posts than it may, also when it only sees that they are posts once open', async () => {
+    const names = Array.from({ length: MAX_SITE_POSTS + 3 }, (_, i) => `/story-${i}`);
+    const { pages, skipped } = await start({
+      '/': `${text('home')}<a href="/blog">Blog</a>`,
+      '/blog': `${text('blog')}${names.map((n) => `<a href="${n}">${n}</a>`).join('')}`,
+      ...Object.fromEntries(names.map((n) => [n, `<h4>12 October 2026 · Sam</h4>${text(n.slice(1).replace('-', 'x') + 'x')}`])),
+    });
+    expect(pages.filter((p) => p.kind === 'post').length).toBeLessThanOrEqual(MAX_SITE_POSTS);
+    expect(pages.length + skipped.length).toBeGreaterThan(MAX_SITE_POSTS);
+  });
+
+  it('says so when a page sends nothing in time, and reads the others', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const silent = () => new Response(new ReadableStream(), { headers: { 'content-type': 'text/html' } });
+      const read = start({ '/': `${text('home')}<a href="/about">About</a><a href="/gallery">Gallery</a>`, '/about': silent, '/gallery': text('gallery') });
+      for (let n = 0; n < 60; n++) await vi.advanceTimersByTimeAsync(1000);
+      const { pages, skipped } = await read;
+      expect(paths(pages)).toEqual(['/', '/gallery']);
+      expect(skipped).toContainEqual({ url: 'https://a.example/about', reason: 'sent nothing in time' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('leaves a part alone when it asks for longer than we have', async () => {
     const slow = vi.fn(() => new Response('slow', { status: 429, headers: { 'retry-after': '3600' } }));
     const { pages } = await start({ '/': `${text('home')}<a href="/products/one">1</a><a href="/gallery/room">Room</a>`, '/gallery/room': text('room'), '/products/one': slow });
@@ -569,6 +615,7 @@ describe('reading a whole site', () => {
     const list = {
       products: [
         { title: 'Leith Lager <b>', handle: 'leith-lager', body_html: '<p>A crisp lager with a lemon finish.</p><script>x()</script>', variants: [{ price: '3.20' }, { price: '36.00' }] },
+        { title: 'Café au lait', handle: 'Café-au-lait', body_html: '<p>Beans for a milky coffee at home.</p>', variants: [{ price: '8.00' }] },
         { title: 'Tour', handle: 'tour', body_html: '<p>An hour round the brewery with four tastings.</p>', variants: [{ price: '25.00' }] },
         { title: 'Odd', handle: '../admin' },
         null,
@@ -576,7 +623,7 @@ describe('reading a whole site', () => {
     };
     const shop = (currency: string) =>
       site({
-        '/': `<script>Shopify.country = "GB"; Shopify.currency = {"active":"GBP","rate":"${currency}"};</script>${text('home')}<a href="/products/leith-lager">Lager</a><a href="/products/unlisted">New</a>`,
+        '/': `<script>Shopify.country = "GB"; Shopify.currency = {"active":"GBP","rate":"${currency}"};</script>${text('home')}<a href="/products/leith-lager">Lager</a><a href="/products/café-au-lait">Coffee</a><a href="/products/unlisted">New</a>`,
         '/products.json?limit=100': () => new Response(JSON.stringify(list), { headers: { 'content-type': 'application/json' } }),
         '/products/leith-lager': () => new Response('slow', { status: 429 }),
         '/products/unlisted': () => new Response('slow', { status: 429, headers: { 'retry-after': '0.01' } }),
@@ -584,12 +631,12 @@ describe('reading a whole site', () => {
     const read = (currency: string) =>
       crawler.crawlSite(new URL('https://a.example/'), { fetchImpl: (url) => (seen.push(url), shop(currency)(url)), allowPrivate: true, pauseMs: 0 });
     const { pages, skipped } = await read('1.0');
-    expect(paths(pages)).toEqual(['/', '/products/leith-lager', '/products/tour']);
+    expect(paths(pages)).toEqual(['/', '/products/leith-lager', '/products/caf%C3%A9-au-lait', '/products/tour']);
     expect(pages[1].title).toBe('Leith Lager <b>');
     expect(pages[1].text).toContain('£3.20 to £36.00\nA crisp lager with a lemon finish.');
-    expect(pages[2].text).toContain('£25.00');
+    expect(pages[3].text).toContain('£25.00');
     // the list is in hand, so the others don't wait for the one it left out
-    expect(skipped.every((s) => s.url.endsWith('/products/unlisted'))).toBe(true);
+    expect(skipped.filter((s) => !s.url.endsWith('/products/unlisted'))).toEqual([]);
     expect(seen.filter((u) => u.includes('/products/') && !u.includes('unlisted'))).toEqual([]);
     // shown in another country's money: the list's own prices would be wrong
     expect((await read('1.17')).pages[1].text).not.toMatch(/£|3\.20/);
