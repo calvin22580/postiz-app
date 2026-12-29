@@ -419,6 +419,23 @@ struct PhotoTests {
         #expect(all.map(PhotoWords.asks) == all.map(PhotoWords.title) && all.allSatisfy(\.noneYet))
     }
 
+    @Test func onlyWhatWasNeverScheduledIsLeftOutAllAtOnce() throws {
+        func offers(_ result: PhotoResult, leaves: Bool, undoes: Bool) -> Bool { result.canLeaveAll == leaves && result.canUndo == undoes }
+        #expect(try offers(asked(true, true), leaves: true, undoes: false))
+        #expect(try offers(asked(true, false), leaves: true, undoes: false))
+        // that one has a button of its own
+        #expect(try offers(asked(true), leaves: false, undoes: false))
+        let scheduled = try asked(true, true, more: post("p", place("a", "x", "scheduled")))
+        #expect(offers(scheduled, leaves: false, undoes: true))
+        // it may go out again
+        for state in ["sent", "removed"] { #expect(try offers(asked(true, true, more: post("p", place("a", "x", state))), leaves: false, undoes: false), "\(state)") }
+        // an answer that didn't load may be scheduled
+        #expect(try offers(asked(true, true, again: #""2""#), leaves: false, undoes: true))
+        let leave = PhotoWords.undo(try asked(true, true)), undo = PhotoWords.undo(scheduled)
+        #expect([leave.button, leave.title, leave.yes] == ["Leave them all out", "Leave out all of these?", "Yes, leave them out"])
+        #expect([undo.button, undo.title, undo.yes] == ["Undo all", "Take them all off your calendar?", "Yes, undo all"])
+    }
+
     @Test func thePostOfAnAnswerWaitsForAYes() throws {
         let both = try result(
             #"{"id":"1","state":"done","again":["2"],"posts":[]}"#,

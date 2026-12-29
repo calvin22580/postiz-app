@@ -187,6 +187,9 @@ private fun Outcome(model: AppModel, result: PhotoResult, names: Names, remark: 
     val scope = rememberCoroutineScope()
     var pulled by remember { mutableStateOf(false) }
     var undoing by remember { mutableStateOf(false) }
+    val leaves = result.canLeaveAll
+    // what they were asked is no longer what it would do
+    LaunchedEffect(leaves) { undoing = false }
     // the ones being read in full
     var reading by rememberSaveable { mutableStateOf(emptySet<String>()) }
     // tried once more, and what was left out and is wanted after all
@@ -262,7 +265,7 @@ private fun Outcome(model: AppModel, result: PhotoResult, names: Names, remark: 
                         result.needsYou.forEachIndexed { i, piece -> held(piece, piece.post.held?.reason != result.needsYou.getOrNull(i - 1)?.post?.held?.reason) }
                         if (result.unused.isNotEmpty()) Heading(Words.NOT_USED)
                         result.unused.forEach { piece -> if (piece.id in wanted) held(piece, true) else NotUsed(piece.post) { wanted += piece.id } }
-                        if (result.canUndo) SoftButton(Words.UNDO_ALL, Modifier.fillMaxWidth().padding(top = 8.dp), danger = true, enabled = busy == null) { undoing = true }
+                        if (leaves || result.canUndo) SoftButton(if (leaves) Words.LEAVE_ALL else Words.UNDO_ALL, Modifier.fillMaxWidth().padding(top = 8.dp), danger = true, enabled = busy == null) { undoing = true }
                     }
                 }
             }
@@ -270,7 +273,8 @@ private fun Outcome(model: AppModel, result: PhotoResult, names: Names, remark: 
     }
     looking?.let { WholePhoto(it) { looking = null } }
     if (undoing) Ask(
-        Words.UNDO_TITLE, if (result.goneOut > 0) Words.goneAlready(result.goneOut) else Words.NOTHING_GOES, Words.UNDO_YES,
+        if (leaves) Words.LEAVE_ALL_TITLE else Words.UNDO_TITLE, if (result.goneOut > 0) Words.goneAlready(result.goneOut) else Words.NOTHING_GOES,
+        if (leaves) Words.LEAVE_ALL_YES else Words.UNDO_YES,
         danger = true, no = Words.UNDO_NO, onClose = { undoing = false },
     ) { act(result.id, "undo") }
 }

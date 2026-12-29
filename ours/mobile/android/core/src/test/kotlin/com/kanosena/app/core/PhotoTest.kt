@@ -562,6 +562,22 @@ class PhotoTest {
         assertEquals("1 post needs a quick look", words(asked(false)))
     }
 
+    @Test fun `only what was never scheduled is left out all at once`() {
+        fun post(state: String) = """{"key":"p","channels":[{"id":"a","postId":"1","state":"$state","text":"W"}]}"""
+        fun offered(result: PhotoResult) = result.canLeaveAll to result.canUndo
+        assertEquals(true to false, offered(asked(true, true)))
+        assertEquals(true to false, offered(asked(true, false)))
+        // that one has a button of its own
+        assertEquals(false to false, offered(asked(true)))
+        assertEquals(false to true, offered(asked(true, true, more = post("scheduled"))))
+        // it may go out again
+        assertEquals(false to false, offered(asked(true, true, more = post("sent"))))
+        assertEquals(false to false, offered(asked(true, true, more = post("removed"))))
+        // an answer that didn't load may be scheduled
+        assertEquals(false to true, offered(asked(true, true, again = "\"2\"")))
+        assertEquals(Triple("Leave them all out", "Leave out all of these?", "Yes, leave them out"), Triple(Words.LEAVE_ALL, Words.LEAVE_ALL_TITLE, Words.LEAVE_ALL_YES))
+    }
+
     @Test fun `the post of an answer waits for a yes`() {
         val result = result(
             """{"id":"1","state":"done","again":["2"],"posts":[]}""",

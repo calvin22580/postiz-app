@@ -205,7 +205,8 @@ data class PhotoResult(val answers: List<PhotoAnswer>) {
     val writing = answers.drop(1).count { it.state == BatchState.WRITING }
     val failures = answers.drop(1).filter { it.state == BatchState.FAILED }
     val goneOut = pieces.count { piece -> piece.post.channels.any { it.state == PlacedState.SENT } }
-    val canUndo = state == BatchState.DONE && (writing > 0 || pieces.any { piece -> piece.post.channels.any { it.state == PlacedState.SCHEDULED } })
+    val canLeaveAll = noneYet && needsYou.size > 1
+    val canUndo = state == BatchState.DONE && (first.again.isNotEmpty() || pieces.any { piece -> piece.post.channels.any { it.state == PlacedState.SCHEDULED } })
 
     /** Undone, and yet these are still to go out. */
     val still = if (state == BatchState.UNDONE) first.still ?: 0 else 0

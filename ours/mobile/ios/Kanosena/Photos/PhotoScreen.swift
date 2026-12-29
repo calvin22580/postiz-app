@@ -156,12 +156,14 @@ struct PhotoOutcome: View {
         .background(.cloud)
         .refreshable { await model.photos.reload(result.id) }
         .fullScreenCover(item: $looking) { WholePhoto(photo: $0) }
-        .alert("Take them all off your calendar?", isPresented: $undoing) {
-            Button("Yes, undo all", role: .destructive) { act(result.id, "undo") }
+        .alert(PhotoWords.undo(result).title, isPresented: $undoing) {
+            Button(PhotoWords.undo(result).yes, role: .destructive) { act(result.id, "undo") }
             Button("Keep them", role: .cancel) {}
         } message: {
             if result.goneOut > 0 { Text(PhotoWords.gone(result.goneOut)) }
         }
+        // what they were asked is no longer what it would do
+        .onChange(of: result.canLeaveAll) { undoing = false }
         .onAppear { model.photos.look(at: result.id) }
         .onChange(of: result.answers.map(\.state)) { model.photos.look(at: result.id) }
         // one of them may have been moved, changed or deleted since
@@ -204,8 +206,8 @@ struct PhotoOutcome: View {
         if !unused.isEmpty {
             Part(title: "Not used") { ForEach(unused) { if wanted.contains($0.id) { held($0, names, says: true) } else { notUsed($0) } } }
         }
-        if result.canUndo {
-            Button("Undo all") { undoing = true }.buttonStyle(.quiet(wide: true, tint: .problem)).disabled(busy != nil)
+        if result.canLeaveAll || result.canUndo {
+            Button(PhotoWords.undo(result).button) { undoing = true }.buttonStyle(.quiet(wide: true, tint: .problem)).disabled(busy != nil)
         }
     }
 

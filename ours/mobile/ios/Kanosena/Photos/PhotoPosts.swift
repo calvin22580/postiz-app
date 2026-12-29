@@ -198,7 +198,8 @@ struct PhotoResult: Identifiable, Sendable {
     var writing: Int { answers.dropFirst().count { $0.state == .writing } }
     var failures: [PhotoAnswer] { answers.dropFirst().filter { $0.state == .failed } }
     var goneOut: Int { pieces.count { $0.post.channels.contains { $0.state == .sent } } }
-    var canUndo: Bool { state == .done && (writing > 0 || pieces.contains { $0.post.channels.contains { $0.state == .scheduled } }) }
+    var canLeaveAll: Bool { noneYet && needsYou.count > 1 }
+    var canUndo: Bool { state == .done && (!first.again.isEmpty || pieces.contains { $0.post.channels.contains { $0.state == .scheduled } }) }
     /// Undone, and yet these are still to go out.
     var still: Int { state == .undone ? first.still ?? 0 : 0 }
     var firstDate: Date? { answers.compactMap(\.first).min() }

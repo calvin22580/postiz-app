@@ -438,6 +438,11 @@ enum PhotoWords {
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
     static func lost(_ count: Int) -> String { count == 1 ? String(localized: "The photo you chose wasn’t kept, because Kanosena was closed too soon. Choose it again.") : String(localized: "The \(count) photos you chose weren’t kept, because Kanosena was closed too soon. Choose them again.") }
+    /// The button that takes all of it back, what is asked first, and the yes.
+    static func undo(_ result: PhotoResult) -> (button: String, title: String, yes: String) {
+        if result.canLeaveAll { return (String(localized: "Leave them all out"), String(localized: "Leave out all of these?"), String(localized: "Yes, leave them out")) }
+        return (String(localized: "Undo all"), String(localized: "Take them all off your calendar?"), String(localized: "Yes, undo all"))
+    }
     static func needYou(_ count: Int) -> String { count == 1 ? String(localized: "1 needs you") : String(localized: "\(count) need you") }
     static func gone(_ count: Int) -> String { count == 1 ? String(localized: "1 post had already gone out.") : String(localized: "\(count) posts had already gone out.") }
     static func still(_ count: Int) -> String { count == 1 ? String(localized: "1 post is still on your calendar. Press the button to try again.") : String(localized: "\(count) posts are still on your calendar. Press the button to try again.") }
