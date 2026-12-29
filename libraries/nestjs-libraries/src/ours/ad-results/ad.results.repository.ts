@@ -11,6 +11,7 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 // How long a click reference and what it led to are kept.
 const KEPT_DAYS = 30;
+const oldest = (now = new Date()) => new Date(+now - KEPT_DAYS * DAY);
 const LEASE = 2 * MINUTE;
 
 export type NewResult = Pick<AdResult, 'type' | 'happenedAt'> & Partial<Pick<AdResult, 'planId' | 'amount' | 'currency'>> & {
@@ -48,7 +49,7 @@ export class AdResultsRepository {
     if (!(await this.clickId(orgId))) return;
     await this.whileOpen(orgId, async (tx) => {
       const click = await tx.oursAdClick.findUnique({
-        where: { organizationId: orgId, createdAt: { gt: new Date(Date.now() - KEPT_DAYS * DAY) } }, select: { organizationId: true },
+        where: { organizationId: orgId, createdAt: { gt: oldest() } }, select: { organizationId: true },
       });
       if (!click) return;
       if (planSince) {
@@ -84,9 +85,12 @@ export class AdResultsRepository {
     return count === 1 ? lease : null;
   }
 
-  // Read just before it is sent: null once the owner has changed their mind.
+  // Read just before it is sent: null once the owner has changed their mind,
+  // or it is too old to use, even if the sweep hasn't got to it yet.
   async clickId(orgId: string) {
-    const click = await this._clicks.model.oursAdClick.findUnique({ where: { organizationId: orgId }, select: { clickId: true } });
+    const click = await this._clicks.model.oursAdClick.findUnique({
+      where: { organizationId: orgId, createdAt: { gt: oldest() } }, select: { clickId: true },
+    });
     return click?.clickId ?? null;
   }
 
@@ -118,7 +122,7 @@ export class AdResultsRepository {
   // The results go with their click, so neither outlives what we promise.
   async forgetOld(now = new Date()) {
     const old = await this._clicks.model.oursAdClick.findMany({
-      where: { createdAt: { lte: new Date(+now - KEPT_DAYS * DAY) } }, select: { organizationId: true }, take: 100,
+      where: { createdAt: { lte: oldest(now) } }, select: { organizationId: true }, take: 100,
     });
     for (const { organizationId } of old) {
       await this._results.model.oursAdResult.deleteMany({ where: { organizationId } });

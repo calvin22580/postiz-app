@@ -227,8 +227,9 @@ const loadPosthog = () =>
 export const startAnalytics = (key: string, visitor: Visitor) => {
   const mine = (wanted = { visitor });
   return loadPosthog().then((posthog) => {
-    // A "No thanks", or a later call, came in while the code was loading.
-    if (!posthog || wanted !== mine) return null;
+    // A "No thanks", or a later call, came in while the code was loading. The
+    // saved answer also knows about a no this page hasn't heard of yet.
+    if (!posthog || wanted !== mine || readChoice().analytics !== 'yes') return null;
     if (!instance) {
       // An earlier "No thanks" leaves only PostHog's opt-out marker behind.
       removeStored((key) => key.startsWith(OPT_OUT_MARKER));

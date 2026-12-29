@@ -13,6 +13,7 @@ import {
   posthogKey,
   posthogOptions,
   settleVisitor,
+  startAnalytics,
 } from './posthog';
 
 const APP = 'https://app.kanosena.com';
@@ -288,5 +289,22 @@ describe('identifyOwner', () => {
       settleVisitor(posthog as unknown as PostHog, visitor);
       expect(posthog.reset).not.toHaveBeenCalled();
     }
+  });
+});
+
+describe('startAnalytics', () => {
+  it('stays off when the answer became a no elsewhere while the code was loading', async () => {
+    const init = vi.fn();
+    vi.doMock('posthog-js', () => ({ default: { init } }));
+    saveChoice({ analytics: 'yes' });
+    const late = startAnalytics(KEY, null);
+    saveChoice({ analytics: 'no' }); // this page hasn't heard yet: nothing called stopAnalytics
+    expect(await late).toBeNull();
+    expect(init).not.toHaveBeenCalled();
+
+    saveChoice({ analytics: 'yes' });
+    expect(await startAnalytics(KEY, null)).not.toBeNull();
+    expect(init).toHaveBeenCalledOnce();
+    vi.doUnmock('posthog-js');
   });
 });

@@ -128,6 +128,8 @@ describe.skipIf(!onThisMachine(url))('advert results on PostgreSQL', () => {
     await repositories[0].forgetOld();
     expect(await results()).toHaveLength(1);
     await db.oursAdClick.update({ where: { organizationId: org }, data: { createdAt: new Date(Date.now() - 30 * DAY) } });
+    // too old to send with, even before the sweep gets to it
+    expect(await repositories[0].clickId(org)).toBeNull();
     await repositories[0].record(org, { type: 'checkout_started', happenedAt: new Date() });
     await repositories[0].forgetOld();
     expect(await results()).toHaveLength(0);
