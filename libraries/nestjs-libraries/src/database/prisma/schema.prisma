@@ -2221,7 +2221,8 @@ model OursUsageCounter {
   id             String   @id @default(uuid())
   organizationId String
   // the allowance period: "trial", or the first day of a billing month
-  // (YYYY-MM-DD; rows before 21/11/2026 used the calendar month, YYYY-MM)
+  // (YYYY-MM-DD). The calendar month (YYYY-MM) for posts a platform charges us
+  // for (publishing/charged.posts.ts), and in rows before 21/11/2026
   period         String
   metric         String
   used           Int      @default(0)
@@ -3136,6 +3137,90 @@ model OursInvitedAccount {
 
   @@index([leftAt])
   @@map("ours_invited_account")
+}
+
+// OURS (2026-12-28): the click reference of the advert that brought a business
+// (ours/ad-results, ours/docs/visitors.md). Only for an owner who came from
+// one and said yes to it. Deleted after 30 days, when they change their mind,
+// and with the business.
+model OursAdClick {
+  organizationId String   @id
+  clickId        String
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("ours_ad_click")
+}
+
+// OURS (2026-12-28): what that advert led to, each kind once, until the place
+// it ran has accepted it. Deleted with its click.
+model OursAdResult {
+  id             String    @id @default(uuid())
+  organizationId String
+  // registration_completed, checkout_started, trial_started or subscription_created
+  type           String
+  happenedAt     DateTime
+  planId         String?
+  // the plan's price in minor units, for a payment
+  amount         Int?
+  currency       String?
+  sentAt         DateTime?
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+
+  @@unique([organizationId, type])
+  @@index([sentAt, nextAttemptAt])
+  @@map("ours_ad_result")
+}
+
+// OURS (2026-12-27): a pile of photos an owner turned into posts with one
+// button (ours/photo-posts, OURS_PHOTO_POSTS). The id is made by the app that
+// sent it, so sending it again never makes the posts twice. `posts` holds each
+// post's words only until it is in the calendar. Erased with the organisation.
+enum OursPhotoBatchState {
+  WRITING
+  SCHEDULING
+  DONE
+  FAILED
+  UNDONE
+}
+
+model OursPhotoBatch {
+  id             String              @id
+  organizationId String
+  // who pressed the button, which is the owner's yes to these posts
+  approvedBy     String
+  // a digest of what was asked, so an id is never used for something else
+  request        String
+  state          OursPhotoBatchState @default(WRITING)
+  timezone       String
+  note           String?
+  about          String?
+  everyDays      Int
+  askPeople      Boolean
+  // every post waits for the owner, not only the doubtful ones
+  askAll         Boolean             @default(false)
+  // the channels chosen, by id
+  channels       Json
+  media          Json
+  posts          Json                @default("[]")
+  // the batch whose question the owner answered with this one, by id
+  replaces       String?
+  writer         String?
+  // the run that is working on it now. One that stopped (a restart) is taken
+  // over once runAt is a few minutes old
+  runId          String
+  runAt          DateTime            @default(now())
+  attempts       Int                 @default(1)
+  version        Int                 @default(0)
+  finishedAt     DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@index([state, runAt])
+  @@map("ours_photo_batch")
 }
 
 // OURS (2026-12-27): a phone signed in to our iPhone or Android app, for

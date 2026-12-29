@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 // OURS: when a retry is refused after expiry, tell the owner and allow
 // the calendar to finish refreshing its saved dates.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +31,7 @@ describe('Calendar and channel plan messages', () => {
   });
 
   it('links to the plan only when the owner asks', async () => {
-    const location = { href: '/launches' };
+    const location = { href: '/launches', pathname: '/launches' };
     vi.stubGlobal('window', { location });
     try {
       vi.mocked(deleteDialog).mockResolvedValueOnce(true);
@@ -46,6 +47,19 @@ describe('Calendar and channel plan messages', () => {
     expect(deleteDialog).toHaveBeenCalledOnce();
     // true of a first channel as well as one too many
     expect(vi.mocked(deleteDialog).mock.calls[0][2]).toBe('Can’t connect this channel');
+  });
+
+  // that page has no dialogs, so its Save button turned for ever
+  it.each([403, 503])('leaves the page chooser to show a refusal itself (%s)', async (status) => {
+    const inform = vi.fn().mockResolvedValue(true);
+    const response = Object.defineProperty(
+      new Response(JSON.stringify({ message, planLimit: 'channels' }), { status }),
+      'url', { value: 'https://example.invalid/api/integrations/provider/x/connect' }
+    );
+    expect(await showChannelLimit(response, inform)).toBe(false);
+    expect(await response.json()).toMatchObject({ message });
+    expect(deleteDialog).not.toHaveBeenCalled();
+    expect(inform).not.toHaveBeenCalled();
   });
 
   it('explains a channel outage without suggesting a purchase or hiding unrelated errors', async () => {
@@ -86,6 +100,13 @@ describe('Calendar and channel plan messages', () => {
       expect(open).not.toHaveBeenCalled();
     }
   );
+
+  it('leaves a new try from the platform’s reply to that page too', async () => {
+    window.history.replaceState({}, '', '/integrations/social/facebook');
+    expect(await showChannelLimit(refusal('channels'))).toBe(false);
+    window.history.replaceState({}, '', '/launches');
+    expect(deleteDialog).not.toHaveBeenCalled();
+  });
 
   it('leaves ordinary editor errors and successful requests alone', async () => {
     expect(await showChannelLimit(new Response(JSON.stringify({ message }), { status: 403 }))).toBe(false);

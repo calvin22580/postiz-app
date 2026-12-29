@@ -74,7 +74,7 @@ describe('repeatingDeleteWarning', () => {
 });
 
 describe("a calendar card's Delete Post (R11-002)", () => {
-  const ask = async (post: Record<string, unknown>) => {
+  const ask = async (post: Record<string, unknown>, integrations: unknown[] = []) => {
     const Card = () => {
       const { deletePost } = usePostActions();
       useEffect(() => { deletePost(post)(); }, []);
@@ -82,7 +82,7 @@ describe("a calendar card's Delete Post (R11-002)", () => {
     };
     await act(async () => {
       render(h(CalendarContext.Provider, {
-        value: { integrations: [], reloadCalendarView: vi.fn() } as any,
+        value: { integrations: [], allIntegrations: integrations, reloadCalendarView: vi.fn() } as any,
         children: h(Card),
       }));
     });
@@ -101,6 +101,35 @@ describe("a calendar card's Delete Post (R11-002)", () => {
   it("keeps upstream's question for a post that doesn't repeat", async () => {
     expect(await ask({ id: 'p2', group: 'g2', intervalInDays: null })).toBe('Are you sure you want to delete this post?');
   });
+
+  it('names the platform and the channel', async () => {
+    const question = await ask({ id: 'p3', group: 'g3', integration: { id: 'c1' } }, [
+      { id: 'c2', name: 'D & S Pipes', identifier: 'instagram' },
+      { id: 'c1', name: 'D & S Pipes', identifier: 'facebook' },
+    ]);
+    expect(question).toBe('Are you sure you want to delete this post? It’s the Facebook one, for D & S Pipes.');
+  });
+
+  it('says a published post stays live', async () => {
+    expect(await ask({ id: 'p4', group: 'g4', state: 'PUBLISHED' })).toMatch(/stays live where it was published\.$/);
+  });
+
+  it('says it of what a repeating post has already sent', async () => {
+    const question = await ask({ id: 'p5', group: 'g5', state: 'PUBLISHED', intervalInDays: 7 });
+    expect(question).toMatch(/not just this one\. Anything already published stays live\.$/);
+  });
+
+  it('never calls a Sandbox post live once its channel has gone', async () => {
+    const integration = { id: 'c4', providerIdentifier: 'sandbox' };
+    expect(await ask({ id: 'p7', group: 'g7', state: 'PUBLISHED', integration })).toBe('Are you sure you want to delete this post?');
+  });
+
+  it('never calls a Sandbox post live', async () => {
+    const question = await ask({ id: 'p6', group: 'g6', state: 'PUBLISHED', integration: { id: 'c3' } }, [
+      { id: 'c3', name: 'Sandbox', identifier: 'sandbox' },
+    ]);
+    expect(question).not.toContain('live');
+  });
 });
 
 // The editor and its preview delete through upstream's manage modal, which
@@ -109,8 +138,8 @@ describe("a calendar card's Delete Post (R11-002)", () => {
 describe("the editor's Delete Post (R11-002)", () => {
   const modal = readFileSync(join(__dirname, '../../components/new-launch/manage.modal.tsx'), 'utf8');
 
-  it('adds the warning to the one-channel question', () => {
-    expect(modal).toContain("+ repeatingDeleteWarning(t, existingData.posts?.[0]?.intervalInDays)");
+  it('asks the one-channel question as the calendar does', () => {
+    expect(modal).toContain('deletePostNote(t, { ...existingData.posts?.[0], integration: { id: existingData.integration } }, integrations)');
   });
 
   it('adds the warning to the choose-channels question when any of them repeats', () => {

@@ -10,7 +10,7 @@ Which of our pages or adverts each new account came from, so we can tell what br
 4. The server checks it against the same list and saves it in the transaction that creates the account: one `ours_usage_counter` row with period `signupSource` and the label as its metric. No allowance, trial or billing check reads that period.
 5. Erasing a deleted business deletes the row (`erasure.repository.ts`).
 
-We don't send it to Stripe, Autumn, PostHog or anyone else. Our host's request logs can hold the link, label included, for as long as they keep any address. Keep `STRIPE_PUBLISHABLE_KEY` unset, as `SOURCES.md` already says: it turns on upstream's Plausible, which could read the address before it is cleared. Facebook's and Google's click codes are ignored. The `/auth` address shows the same form but always saves `unknown`, so link to `/auth/trial`.
+We don't send it to Stripe, Autumn, PostHog or anyone else. Our host's request logs can hold the link, label included, for as long as they keep any address. Keep `STRIPE_PUBLISHABLE_KEY` unset, as `SOURCES.md` already says: it turns on upstream's Plausible, which could read the address before it is cleared. Facebook's and Google's click codes are ignored. OpenAI's is used only after a yes, and is kept apart from this label (`visitors.md`). The `/auth` address shows the same form but always saves `unknown`, so link to `/auth/trial`.
 
 Upstream used to keep the first page visited, the website that sent the visitor and any campaign tag in the browser. That has stopped, whether or not the label is on, and what an earlier visit left is removed (`marketing.storage.ts`).
 
@@ -28,9 +28,11 @@ To switch off, remove the setting. Rows already saved stay until their business 
 
 ## Labels
 
-Each page and each advert has its own. The site's build makes a page's label from its address (`signUpLabel` in `ours/site/build-pages.mjs`), so `/social-media-for/pubs/` becomes `trade-pubs`. The buttons only exist in the part of the site that goes live when sign-up opens. A test fails if a page has no label on the list, or the list has a label for a page that isn't there. To add a page or advert, add its label to `SIGNUP_SOURCES` and release the app before the page or advert that uses it.
+Each page and each advert has its own. The site's build makes a page's label from its address (`signUpLabel` in `ours/site/build-pages.mjs`), so `/social-media-for/pubs/` becomes `trade-pubs` and `/start/google/` becomes `ad-google-a`. The buttons only exist in the part of the site that goes live when sign-up opens. A test fails if a page has no label on the list, or the list has a label for a page that isn't there (`ad-` labels can wait for their page). To add a page or advert, add its label to `SIGNUP_SOURCES` and release the app before the page or advert that uses it.
 
-The label names the page with the button they pressed. **Free trial** at the top of each page goes to the price on the homepage, so someone who read a guide, went there and started from the homepage counts as `home`.
+The label names the page with the button they pressed. **Free trial** at the top of each page goes to the price on the homepage, so someone who read a guide, went there and started from the homepage counts as `home`. The pages adverts open (`/start/…`, words in `ours/site/pages/adverts.mjs`) have the price on the page and send **Free trial** there, so the advert keeps the count. Someone who leaves an advert's page for another of ours still counts as that other page.
+
+An advert's label names the place we advertise and a version, `a` or `b`. It never says who the advert was aimed at.
 
 ## The report
 

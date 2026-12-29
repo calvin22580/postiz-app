@@ -13,9 +13,11 @@ const setup = (rows: (typeof root)[]) => {
     findMany: vi.fn(async () => rows),
     updateMany: vi.fn(async () => ({ count: rows.length })),
   };
-  const transaction = { model: { $transaction: (run: (tx: { post: typeof post }) => unknown) => run({ post }) } };
+  const comments = { updateMany: vi.fn() };
+  const errors = { deleteMany: vi.fn() };
+  const transaction = { model: { $transaction: (run: (tx: object) => unknown) => run({ post, comments, errors }) } };
   const repo = new ConnectorRepository(null as never, null as never, transaction as never);
-  return { post, repo, remove: () => repo.deleteDraft(scope.organizationId, scope.group) };
+  return { post, comments, errors, repo, remove: () => repo.deleteDraft(scope.organizationId, scope.group) };
 };
 
 describe('assistant drafts', () => {
@@ -57,7 +59,7 @@ describe('assistant drafts', () => {
   });
 
   it('scopes the read and pins the assistant draft and its existing replies at the write', async () => {
-    const { post, remove } = setup([reply, root]);
+    const { post, comments, errors, remove } = setup([reply, root]);
     expect(await remove()).toEqual({ id: root.id });
     expect(post.findMany).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ where: scope }));
     expect(post.updateMany).toHaveBeenCalledExactlyOnceWith({
@@ -67,7 +69,16 @@ describe('assistant drafts', () => {
           id, parentPostId, updatedAt, creationMethod,
         })),
       },
-      data: { deletedAt: expect.any(Date) },
+      data: {
+        deletedAt: expect.any(Date), content: '', title: null, description: null, settings: null, image: null, note: null, error: null,
+      },
+    });
+    expect(comments.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { organizationId: scope.organizationId, postId: { in: [reply.id, root.id] } },
+      data: { deletedAt: expect.any(Date), content: '', displayName: null, anchorQuote: null },
+    });
+    expect(errors.deleteMany).toHaveBeenCalledExactlyOnceWith({
+      where: { organizationId: scope.organizationId, postId: { in: [reply.id, root.id] } },
     });
   });
 
@@ -94,9 +105,11 @@ describe('assistant drafts', () => {
 
   it('aborts the transaction if the main post or a reply changes while deleting', async () => {
     for (const rows of [[root], [root, reply]]) {
-      const { post, remove } = setup(rows);
+      const { post, comments, errors, remove } = setup(rows);
       post.updateMany.mockResolvedValue({ count: rows.length - 1 });
       await expect(remove()).rejects.toMatchObject({ status: 409 });
+      expect(comments.updateMany).not.toHaveBeenCalled();
+      expect(errors.deleteMany).not.toHaveBeenCalled();
     }
   });
 });
@@ -137,9 +150,19 @@ describe('connection receipts', () => {
       },
     }));
     for (const result of rows) {
-      expect(Object.keys(result).sort()).toEqual(['choice', 'createdAt', 'id', 'name']);
+      expect(Object.keys(result).sort()).toEqual(['choice', 'createdAt', 'destinationLookups', 'id', 'name']);
     }
     expect(rows.map(r => r.choice)).toEqual(['read', null, null, null, null, null]);
+    // OURS (2026-12-22): the receipt shows what this connection has, not what is on offer now.
+    const offer = (...lookups: string[]) => ({ ...catalogue, draft: ['integrationList', ...lookups, 'saveDraftsForReview'] });
+    for (const [approved, now, shown] of [
+      [offer(), offer('listPinterestBoards'), false], [offer('listDiscordChannels'), offer('listDiscordChannels', 'listPinterestBoards'), true],
+      [offer('listDiscordChannels'), offer(), false],
+    ] as const) {
+      const saver = connectorExchange(connectorCode('draft', approved), { resource: backend + '/connector' }, () => approved);
+      findMany.mockResolvedValueOnce([row('saver', AuthService.fixedEncryption(bindMembership(saver.token, 'member')))]);
+      expect(await repo.connections('business', 'owner', now)).toMatchObject([{ choice: 'draft', destinationLookups: shown }]);
+    }
     for (const tools of [undefined, { read: ['integrationList', 'businessProfileTool'] }]) {
       expect((await repo.connections('business', 'owner', tools)).every(r => r.choice === null)).toBe(true);
     }

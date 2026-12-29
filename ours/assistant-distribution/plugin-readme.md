@@ -8,7 +8,7 @@ The **kanosena-start** skill helps you write posts and save the drafts you confi
 
 ## If you want to connect
 
-Use a Kanosena account with AI assistants enabled. Check privately for an existing connection first. Stop on conflicting addresses or requests for client credentials. Sign in yourself. Check the domain, requesting app, return address, account and business. Only accept a local return if you just started connecting from that app on this computer. Keep confirmation prompts on. Never send passwords, keys, codes, tokens or settings to an assistant.
+Use your Kanosena account. Check privately for an existing connection first. Stop on conflicting addresses or requests for client credentials. Sign in yourself. Check the domain, requesting app, return address, account and business. Only accept a local return if you just started connecting from that app on this computer. Keep confirmation prompts on. Never send passwords, keys, codes, tokens or settings to an assistant.
 
 Your assistant may request read and write access together. You choose what this connection gets. Check **Your choice** before you approve.
 

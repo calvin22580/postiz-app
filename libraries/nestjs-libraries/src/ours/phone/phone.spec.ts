@@ -11,6 +11,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { decode, verify } from 'jsonwebtoken';
 import { allProviders } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/all.providers.settings';
+import { connectAgain } from '@gitroom/nestjs-libraries/ours/channels/connect.again';
 import { PhoneDto } from './dtos/phone.dto';
 import { appleKeys, googleKeys, phoneAppsOn } from './phone.config';
 import { PHONE_CHANNEL_NAMES, PHONE_CHANNELS, phoneChannel } from './phone.channels';
@@ -84,6 +85,23 @@ describe('the words of a notification', () => {
       id: expect.stringMatching(/^[0-9a-f]{32}$/), title: subject, body: 'Tap to see it.', data: { type: 'success', organizationId: 'o1' },
     });
     expect(phoneNotice('o1', 'A <b>note</b>', 'Fish &amp; chips<br/>today', 'info')).toMatchObject({ title: 'A note', body: 'Fish & chips today' });
+  });
+
+  it('says which page of ours it is about, and drops the words that only introduced it', () => {
+    vi.stubEnv('FRONTEND_URL', 'https://app.example.com');
+    const notice = (message: string) => phoneNotice('o1', 'a', message, 'info');
+    const batch = 'https://app.example.com/photo-posts?batch=9b2f';
+    expect(notice(`5 posts are scheduled from your photos. See them: ${batch}`)).toMatchObject({
+      body: '5 posts are scheduled from your photos.', data: { type: 'info', organizationId: 'o1', page: '/photo-posts?batch=9b2f' },
+    });
+    expect(notice(`2 posts need a quick look from you first: ${batch}`).body).toBe('2 posts need a quick look from you first.');
+    const again = connectAgain({ name: 'Ferry Lane Bakery', providerIdentifier: 'facebook' });
+    expect(phoneNotice('o1', again.subject, again.message, 'info')).toMatchObject({
+      body: 'Your Facebook channel Ferry Lane Bakery needs connecting again. Posts to it may not go out until you do.', data: { page: '/launches' },
+    });
+    // another website is no page of ours
+    expect(notice('Published at https://app.example.com.evil.test/x').data).toEqual({ type: 'info', organizationId: 'o1' });
+    vi.unstubAllEnvs();
   });
 
   it('never sends an owner to our plan page, which the stores don’t allow', () => {

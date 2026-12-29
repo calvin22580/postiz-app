@@ -74,16 +74,16 @@ export async function recheckDropDate(
 }
 
 // OURS (2026-12-22): QA R13-003. A drag the server refuses (a channel
-// disabled since, or a time that has passed) left the card where it was with
-// no word of why. The calendar cell's move (useCalendarMove) goes through
-// this, so a refusal meant for the owner (calendarRefused, the editor's own
+// disabled since, a time that has passed, or a busy database) left the card
+// where it was with no word of why. The calendar cell's move (useCalendarMove)
+// goes through this, so a refusal meant for the owner (calendarRefused, the editor's own
 // words) is shown.
 export function useShownRefusals<F extends (...args: any[]) => Promise<Response>>(fetch: F): F {
   const { show } = useToaster(); // a new object every render; show is the same
   return useCallback(
     (async (...args: Parameters<F>) => {
       const response = await fetch(...args);
-      if (response.status === 400) {
+      if ([400, 503].includes(response.status)) {
         const body = await response.clone().json().catch(() => null);
         if (body?.calendarRefused && typeof body.message === 'string') show(body.message, 'warning');
       }

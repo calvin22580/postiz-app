@@ -2,7 +2,7 @@
 // OURS (2026-12-22): the guided first week on every other screen: a quiet line
 // in the footer while it is under way, and one of the two short questions when
 // it is time to ask. Rendered by OursFooter; nothing for anyone it isn't for.
-import { FC, useState } from 'react';
+import { FC, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { usePathname } from 'next/navigation';
@@ -13,7 +13,7 @@ export const focusRing =
   'focus-visible:ring-2 focus-visible:ring-btnPrimary focus-visible:ring-offset-2 focus-visible:ring-offset-newBgColorInner';
 
 // One question, a few answers to tap and room for a line of text. Skipping it
-// is an answer too: it never comes back.
+// is an answer too: it never comes back. It sits above the Help button.
 const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ question }) => {
   const { answer } = useFirstWeekActions();
   const toaster = useToaster();
@@ -31,14 +31,14 @@ const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ questi
     }
     if (!skip) toaster.show('Thank you. That helps us make it better.', 'success');
     // the button that was pressed is gone with the question
-    document.getElementById('first-week-help')?.focus({ preventScroll: true });
+    document.getElementById('ours-support-button')?.focus({ preventScroll: true });
   };
 
   return (
     <section
       aria-labelledby="first-week-question"
       data-testid="first-week-question"
-      className="fixed bottom-[20px] end-[20px] z-[100] flex max-h-[calc(100dvh-40px)] w-[360px] max-w-[calc(100vw-24px)] flex-col gap-[14px] overflow-y-auto rounded-[18px] border border-newBorder bg-newBgColorInner p-[20px] text-newTextColor shadow-menu mobile:bottom-[12px] mobile:end-[12px]"
+      className="fixed bottom-[76px] end-[20px] z-[100] flex max-h-[calc(100dvh-96px)] w-[360px] max-w-[calc(100vw-24px)] flex-col gap-[14px] overflow-y-auto rounded-[18px] border border-newBorder bg-newBgColorInner p-[20px] text-newTextColor shadow-menu mobile:bottom-[68px] mobile:end-[12px]"
     >
       <div className="flex items-start justify-between gap-[12px]">
         <h2 id="first-week-question" className="text-[17px] font-[600] leading-[1.35]">{question.title}</h2>
@@ -54,7 +54,7 @@ const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ questi
           <button
             key={c.key} type="button" aria-pressed={choice === c.key} onClick={() => setChoice(c.key)}
             className={clsx(
-              'min-h-[36px] rounded-full border-[2px] px-[14px] text-[14px]', focusRing,
+              'min-h-[36px] rounded-[10px] border-[2px] px-[14px] text-[14px]', focusRing,
               choice === c.key ? 'border-btnPrimary font-[600]' : 'border-newBorder hover:bg-newBgLineColor'
             )}
           >
@@ -73,7 +73,7 @@ const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ questi
           </label>
           <button
             type="button" disabled={busy} onClick={() => send(false)}
-            className={clsx('min-h-[40px] self-start rounded-full bg-btnPrimary px-[20px] text-[14px] font-[600] text-white disabled:opacity-60', focusRing)}
+            className={clsx('min-h-[40px] self-start rounded-[10px] bg-btnPrimary px-[20px] text-[14px] font-[600] text-white disabled:opacity-60', focusRing)}
           >
             Send
           </button>
@@ -85,26 +85,28 @@ const Question: FC<{ question: NonNullable<FirstWeek['question']> }> = ({ questi
 
 export const FirstWeekPrompt: FC = () => {
   const path = usePathname();
-  const { data } = useFirstWeek();
+  const { data, mutate } = useFirstWeek();
+  // the trial starts on the plan screen, so look again on the way out of it
+  const waiting = !!data?.on && data.active && data.plan === 'none';
+  const from = useRef(path);
+  useEffect(() => {
+    if (from.current === path) return;
+    from.current = path;
+    if (waiting) void mutate();
+  }, [path, waiting, mutate]);
   if (!data?.on) return null;
   const done = Object.values(data.steps).filter(Boolean).length;
   return (
     <>
-      {data.active && path !== '/first-week' && (
+      {/* OURS (2026-12-28): nothing to continue before the free trial has started; the menu has the guide */}
+      {data.active && data.plan !== 'none' && path !== '/first-week' && (
         <Link
           href="/first-week" data-testid="first-week-prompt"
-          className={clsx('me-auto rounded-[4px] text-[13px] text-newTextColor underline underline-offset-4', focusRing)}
+          className={clsx('me-auto mobile:basis-full rounded-[4px] text-[13px] text-newTextColor underline underline-offset-4', focusRing)}
         >
           Continue your first week ({done} of {Object.keys(data.steps).length} done)
         </Link>
       )}
-      <a
-        id="first-week-help" href="/help.html" target="_blank" rel="noopener"
-        className={clsx('me-[16px] rounded-[4px] hover:text-newTextColor hover:underline', focusRing)}
-      >
-        Help
-        <span className="sr-only"> (opens in a new tab)</span>
-      </a>
       {/* not over the plan screen, where they may be deciding */}
       {data.question && path !== '/plan' && <Question key={data.question.key} question={data.question} />}
     </>

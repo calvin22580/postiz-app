@@ -3,6 +3,8 @@
 // An empty value is shown on the page as a visible [FILL IN] marker, never
 // guessed. The optional ICO number is left out of the page while empty. See ours/README.md ("Legal pages").
 import defaults from './legal.defaults.json';
+import supportDefaults from '@gitroom/frontend/ours/support/support.defaults.json';
+import { chatId } from '@gitroom/frontend/ours/support/support';
 
 export type LegalFacts = {
   companyName: string;
@@ -29,10 +31,20 @@ export type LegalFacts = {
   // questions and sends the reminders they ask for. While false, the pages
   // don't mention it. Turn on before it (ours/docs/guided-first-week.md).
   firstWeek: boolean;
+  // Customers can open a live chat. The privacy policy says what that shares
+  // only while this is on: it follows the chat the Help button uses.
+  liveChat: boolean;
   // Owners can invite people by email (OURS_TEAM_INVITES). While false, the
   // privacy policy doesn't say how long an invitation is kept. Turn on before
   // the switch, never after (ours/README.md, "Team invitations").
   teamInvites: boolean;
+  // PostHog shows us how people use the website and app, after a yes. While
+  // false, the privacy policy says we use no third-party analytics. Turn on
+  // before OURS_POSTHOG_KEY, never after (ours/docs/visitors.md).
+  visitorAnalytics: boolean;
+  // We tell OpenAI what our ChatGPT adverts led to, after a yes. Turn on
+  // before OURS_OPENAI_ADS_PIXEL_ID, never after (ours/docs/visitors.md).
+  advertResults: boolean;
   // A solicitor has reviewed the pages. A record only; nothing on the pages
   // depends on it.
   reviewed: boolean;
@@ -65,8 +77,15 @@ export const legalFacts = (
   firstWeek:
     (env.NEXT_PUBLIC_LEGAL_FIRST_WEEK || String(defaults.firstWeek)) ===
     'true',
+  liveChat: !!chatId(env.NEXT_PUBLIC_SUPPORT_CHAT || supportDefaults.chat),
   teamInvites:
     (env.NEXT_PUBLIC_LEGAL_TEAM_INVITES || String(defaults.teamInvites)) ===
+    'true',
+  visitorAnalytics:
+    (env.NEXT_PUBLIC_LEGAL_VISITOR_ANALYTICS || String(defaults.visitorAnalytics)) ===
+    'true',
+  advertResults:
+    (env.NEXT_PUBLIC_LEGAL_ADVERT_RESULTS || String(defaults.advertResults)) ===
     'true',
   reviewed:
     (env.NEXT_PUBLIC_LEGAL_REVIEWED || String(defaults.reviewed)) === 'true',

@@ -16,6 +16,7 @@ import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { Post } from '@prisma/client';
+import { onlyChannel } from '@gitroom/frontend/ours/editor/only.channel'; // OURS (2026-12-27)
 
 export interface AddEditModalProps {
   dummy?: boolean;
@@ -138,6 +139,8 @@ export const AddEditModalInner: FC<AddEditModalProps> = (props) => {
         }
       }
     }
+    const only = onlyChannel(props, existingData.integration, integrations); // OURS (2026-12-27): an owner's only channel starts picked
+    if (only) addOrRemoveSelectedIntegration(only, {}); // OURS (2026-12-27)
   }, []);
 
   if (existingData.integration && selectedIntegrations.length === 0) {

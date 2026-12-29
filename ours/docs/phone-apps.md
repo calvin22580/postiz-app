@@ -31,7 +31,7 @@ Before switching on: privacy words about notifications (Apple and Google carry e
 
 Every notice in the app's bell also goes to the phones of the people in that business, as far as each phone's choices allow (`NotificationService.inAppNotification` → `PhoneService.notify`). It is sent straight to Apple and Google. A push service that is slow or down never holds up a post. A phone hears nothing once it has told us it is signing out (the app tries `/stop` first, and keeps trying when it is offline), after the person leaves the business, after a new password until they sign in again, once its account is deleted, and a year after the app was last opened.
 
-What arrives: a title, a short text without web addresses, and `type` (`success`, `fail`, `info`) and `organizationId`. Apple gets the last two beside `aps`, Google in `data`. The same notice sent twice replaces itself on the phone. Billing news is `info`, without the sentence that names Plan and usage (below). Tapping it switches to that business and opens: `success` → Queue, "Sent"; `fail` → Queue, "Needs attention"; `info` → Notifications. On Android the channel ids are the three types.
+What arrives: a title, a short text without web addresses, and `type` (`success`, `fail`, `info`) and `organizationId`. When the notice has a link to our own app there is also `page`, its path (`/photo-posts?batch=…`, `/launches`). Apple gets these beside `aps`, Google in `data`. The same notice sent twice replaces itself on the phone. Billing news is `info`, without the sentence that names Plan and usage (below). Tapping it switches to that business and opens: `success` → Queue, "Sent"; `fail` → Queue, "Needs attention"; `info` → Notifications. A `page` that the app has a screen for comes first: `/photo-posts?batch=…` opens those photos. The app never opens the website for any other. On Android the channel ids are the three types.
 
 ## Signing in
 
@@ -49,7 +49,7 @@ Apple and Google don't let an app send people somewhere else to buy. Many of our
 
 ## The calendar's routes the apps use
 
-Times are UTC. A date without a zone is UTC. Show them in the phone's own time zone, 24-hour clock, DD/MM/YYYY.
+Times are UTC. A date without a zone is UTC. Show, pick and send them in the time zone the website uses for this person, so that both name the same day and hour, also when the owner is away: `timezoneName` of `GET /user/self` (what they chose in Settings), else `timezone` of `GET /ours/phone`, else the phone's own. When the phone is in another zone, say once on the screens with times whose times these are ("Times are UK time"). 24-hour clock, DD/MM/YYYY.
 
 | For | Route |
 |---|---|

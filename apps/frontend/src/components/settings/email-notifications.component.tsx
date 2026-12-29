@@ -156,7 +156,7 @@ const EmailNotificationsComponent = () => {
           fill={true}
         />
       </div>
-      <div className="flex items-center justify-between">
+      {false && <div className="flex items-center justify-between">{/* OURS (2026-12-27): no streak emails (email.activity.ts), so no switch; the saved choice stays as it is */}
         <div className="flex flex-col">
           <div className="text-[14px]">
             {t('streak_emails', 'Streak Reminder Emails')}
@@ -174,7 +174,7 @@ const EmailNotificationsComponent = () => {
           label={t('streak_emails', 'Streak Reminder Emails')} // OURS (2026-12-21): the switch is named after its row (QA R05-003)
           fill={true}
         />
-      </div>
+      </div>}
       <div className="flex items-center justify-between">
         <div className="flex flex-col">
           <div className="text-[14px]">

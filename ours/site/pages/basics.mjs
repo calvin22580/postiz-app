@@ -270,6 +270,15 @@ export const answers = (esc, items, note = '') => `<dl class="answers">
         <p>${esc(note)}</p>`}
       </dl>`;
 
+// One post on its way to two accounts.
+export const onePost = `<figure class="single planned">
+        <figcaption>One post, two accounts<small>Drawing with a made-up café</small></figcaption>
+        <ul>${['Facebook', 'Instagram'].map((name) => `<li><img src="/platforms/large/${name.toLowerCase()}.png" width="28" height="28" alt="">${name}</li>`).join('')}</ul>
+        <img src="/photos/evening.webp" width="840" height="600" alt="Café windows lit up in the evening">
+        <p>We are open until 9pm every Friday.</p>
+        <p class="at"><span>Fri 5 February, 17:00</span><b>Schedule</b></p>
+      </figure>`;
+
 // One month as a grid, with the days in the list picked out. The list beside it says the same in words.
 const grid = ({ name, dates }) => {
   const number = new Date(name + ' 1, 2027').getMonth();
@@ -356,7 +365,7 @@ function calendarPage(esc, { hubPath }) {
   };
 }
 
-function schedulePage(esc, { accountsPath, access, compared }) {
+function schedulePage(esc, { accountsPath, access, compared, photos }) {
   return {
     path: SCHEDULE_PATH,
     name: 'How to schedule Facebook and Instagram posts',
@@ -369,13 +378,7 @@ function schedulePage(esc, { accountsPath, access, compared }) {
         <a class="btn btn-ghost" href="#compare">Compare the options</a>`,
       small: `Steps and limits checked on ${BASICS_CHECKED}. Meta moves its menus often.`,
     })}`,
-    panel: `<figure class="single planned">
-        <figcaption>One post, two accounts<small>Drawing with a made-up café</small></figcaption>
-        <ul>${['Facebook', 'Instagram'].map((name) => `<li><img src="/platforms/large/${name.toLowerCase()}.png" width="28" height="28" alt="">${name}</li>`).join('')}</ul>
-        <img src="/photos/evening.webp" width="840" height="600" alt="Café windows lit up in the evening">
-        <p>We are open until 9pm every Friday.</p>
-        <p class="at"><span>Fri 5 February, 17:00</span><b>Schedule</b></p>
-      </figure>`,
+    panel: onePost,
     body: `<section id="compare">
     <div class="wrap">
       <div class="section-head">
@@ -447,7 +450,7 @@ function schedulePage(esc, { accountsPath, access, compared }) {
       <h2>Do you need a scheduling tool?</h2>
       <div class="say">
       <p>Maybe not. If you only post to one Page and one Instagram account, Meta’s free tools may be all you need.${compared ? ` If they aren’t, we’ve <a href="${BASICS_PATH}free-social-media-schedulers/">compared six free schedulers</a>.` : ''}</p>
-      <p>A separate calendar helps when you want to see the whole week in one place, use other platforms too, or plan with someone else. That’s what Kanosena is for. ${esc(access)} Check <a href="${accountsPath}">which accounts you can connect</a> first. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
+      <p>A separate calendar helps when you want to see the whole week in one place, use other platforms too, or plan with someone else. That’s what Kanosena is for.${photos ? ' It can also write the posts for you, from photos of your work.' : ''} ${esc(access)} Check <a href="${accountsPath}">which accounts you can connect</a> first. You can <a href="/#try">try the calendar demo</a> without signing up.</p>
       <p>Next, see the <a href="${TIMES_PATH}">best time to post in the UK</a> or fill your diary from the <a href="${CALENDAR_PATH}">UK social media calendar for 2027</a>.</p>
       </div>
     </div>
