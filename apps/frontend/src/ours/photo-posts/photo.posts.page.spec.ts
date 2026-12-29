@@ -657,12 +657,37 @@ describe('the batch', () => {
     fireEvent.click(screen.getByTestId('photo-posts-undo-yes'));
     expect((await screen.findByTestId('photo-posts-undone')).textContent).toBe('Nothing from these photos will go out.');
     expect(mocks.fetch).toHaveBeenCalledWith('/ours/photo-posts/b-1/undo', expect.anything());
-    // one that is scheduled is never called left out
-    cleanup();
-    server.batches['b-1'] = batch({ posts: [post('p0'), ask('p1'), ask('p2')] });
+  });
+
+  it('never calls it leaving out when something may be on the calendar', async () => {
+    const ask = (key: string) => post(key, { channels: [], held: { reason: 'What does this photo show?', question: true } });
+    const gone = post('p0', { channels: [{ ...post('p0').channels[0], state: 'sent' }] });
+    for (const [given, undo] of [
+      [{ posts: [post('p0'), ask('p1'), ask('p2')] }, 'Undo all'],
+      // it may go out again
+      [{ posts: [gone, ask('p1'), ask('p2')] }, undefined],
+      // an answer that won't load may be scheduled
+      [{ posts: [ask('p1'), ask('p2')], again: ['b-2'] }, 'Undo all'],
+    ] as const) {
+      server.batches['b-1'] = batch(given as Partial<PhotoBatch>);
+      const { unmount } = show();
+      await screen.findByText('Needs you');
+      expect(screen.queryByTestId('photo-posts-undo')?.textContent).toBe(undo);
+      expect(screen.queryByText('Nothing is scheduled yet.')).toBeNull();
+      unmount();
+    }
+  });
+
+  it('asks again when one of them was scheduled since it asked', async () => {
+    const face = (key: string) => post(key, { held: { reason: 'Someone’s face can be seen.', question: false } });
+    server.batches['b-1'] = batch({ posts: [face('p1'), face('p2')] });
+    server.post = () => ({ body: batch({ posts: [post('p1'), face('p2')] }) });
     show();
-    expect(await screen.findByRole('heading', { level: 1, name: '1 post is scheduled' })).toBeTruthy();
-    expect(screen.queryByText('Nothing is scheduled yet.')).toBeNull();
+    fireEvent.click(await screen.findByTestId('photo-posts-undo'));
+    expect(screen.getByText('Leave out all of these?')).toBeTruthy();
+    fireEvent.click(screen.getAllByTestId('photo-posts-schedule')[0]);
+    expect(await screen.findByText('1 post is scheduled')).toBeTruthy();
+    expect(screen.queryByTestId('photo-posts-undo-yes')).toBeNull();
     expect(screen.getByTestId('photo-posts-undo').textContent).toBe('Undo all');
   });
 

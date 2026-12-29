@@ -652,7 +652,11 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
   const waiting = everyone.filter((p) => p.channels.some((c) => c.state === 'scheduled'));
   // also those the owner has answered, which come back written
   const asked = all.flatMap((b) => b.posts.filter((p) => p.held && !p.held.unused));
-  const noneYet = !waiting.length && asked.length > 1;
+  // for certain: one that has gone out may repeat, and an answer still loading may be scheduled
+  const noneYet = !everyone.length && !batch.again.length && asked.length > 0;
+  const leaveAll = noneYet && asked.length > 1;
+  // what they were asked is no longer what it would do
+  useEffect(() => setSure(false), [leaveAll]);
   const { data: usual } = usePhotoPosts();
   const on = everyone.flatMap((p) => p.channels.filter((c) => c.date && c.state !== 'removed'));
   const places = placesOf(on, [...(usual?.on ? usual.channels : []), ...on]);
@@ -684,7 +688,7 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
                       ? count(asked.length, 'post needs a quick answer', 'posts need a quick answer')
                       : count(asked.length, 'post needs a quick look', 'posts need a quick look')}
         </Heading>
-        {!everyone.length && !batch.replaces && asked.length > 0 && <p className="text-[16px] text-textItemBlur">Nothing is scheduled yet.</p>}
+        {noneYet && !batch.replaces && <p className="text-[16px] text-textItemBlur">Nothing is scheduled yet.</p>}
         {places && <p className="text-[16px] text-textItemBlur [overflow-wrap:anywhere]">{`On ${places}`}</p>}
       </div>
       {unsaid.length > 0 && (
@@ -747,12 +751,12 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
         ) : (
           <span />
         )}
-        {(waiting.length > 0 || batch.again.length > 0 || noneYet) &&
+        {(waiting.length > 0 || batch.again.length > 0 || leaveAll) &&
           (sure ? (
             <span ref={intoView} className="flex flex-wrap items-center gap-[16px]">
-              {noneYet ? 'Leave out all of these?' : 'Take them all off your calendar?'}
+              {leaveAll ? 'Leave out all of these?' : 'Take them all off your calendar?'}
               <button type="button" className={clsx(textLink, 'font-[600]')} disabled={busy} onClick={undoAll} data-testid="photo-posts-undo-yes">
-                {busy ? (noneYet ? 'One moment' : 'Undoing') : noneYet ? 'Yes, leave them out' : 'Yes, undo all'}
+                {busy ? (leaveAll ? 'One moment' : 'Undoing') : leaveAll ? 'Yes, leave them out' : 'Yes, undo all'}
               </button>
               <button type="button" className={textLink} disabled={busy} onClick={() => setSure(false)}>
                 Keep them
@@ -760,7 +764,7 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
             </span>
           ) : (
             <button type="button" className={clsx(textLink, 'font-[600]')} onClick={() => setSure(true)} data-testid="photo-posts-undo">
-              {noneYet ? 'Leave them all out' : 'Undo all'}
+              {leaveAll ? 'Leave them all out' : 'Undo all'}
             </button>
           ))}
       </div>
