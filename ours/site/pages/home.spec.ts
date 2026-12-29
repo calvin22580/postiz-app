@@ -458,11 +458,11 @@ describe('your business', () => {
     expect(JSON.stringify([said, regulated.map(({ slug }) => months[slug])])).not.toMatch(/£|%|\b(rates?|returns?|invest\w*|loans?|mortgages?|savings?|interest|guarantee\w*|win|won|compensation)\b/i);
   });
 
-  it('reads as one plain headline, without the crossed-out word', () => {
+  it('reads as one plain headline, for everyone until they pick their work', () => {
     const heading = page().querySelector('h1')!;
-    expect(heading.textContent!.replace(/\s+/g, ' ')).toBe(
-      'Kanosena Stay in front of customers all month with social posts for cafés');
-    expect(heading.querySelector('.was')?.getAttribute('aria-hidden')).toBe('true');
+    for (const job of heading.querySelectorAll('.job')) job.remove();
+    expect(heading.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      'Kanosena Photos in. Posts scheduled. Made for small businesses');
   });
 
   it('changes the headline, posts, previews, guide and calendar to the trade picked, then stays there', async () => {
@@ -567,6 +567,17 @@ describe('your business', () => {
     get('pick').dispatchEvent(new Event('pointerdown', { bubbles: true }));
     await vi.advanceTimersByTimeAsync(10_000);
     expect(word()).toBe('cafés');
+  });
+
+  it('waits until its part of the page is in view', async () => {
+    await start();
+    const area = get('word').closest('.hero, section')!;
+    const place = vi.spyOn(area, 'getBoundingClientRect').mockReturnValue({ top: innerHeight + 1, bottom: innerHeight + 900 } as DOMRect);
+    await vi.advanceTimersByTimeAsync(10_500);
+    expect(word()).toBe('cafés');
+    place.mockRestore();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(word()).toBe('law firms');
   });
 
   it('stays still for a visitor who asked for less motion', async () => {
