@@ -407,16 +407,17 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
       `<posts_still_to_come>\n${monthBlock(month, input) || 'none'}\n</posts_still_to_come>\n\n${newsBrief(input)}`;
     const write = (step: string, more = '') =>
       ask<News>(step, NEWS_PROMPT, `${content}${more}`, newsSchema, undefined, NEWS_TOKENS);
-    const check = async (own: Month): Promise<MonthChecked> => {
+    // found: what an earlier check said, kept when the next one can't be made
+    const check = async (own: Month, found?: MonthChecked): Promise<MonthChecked> => {
       if (!own.ideas.length) return { doubts: [], outside: [] };
       try {
-        const found = await timed('check', () => checkMonth(this._client, spend, this.checkModel, input, own));
+        const now = await timed('check', () => checkMonth(this._client, spend, this.checkModel, input, own));
         // there is one post here, so whatever the check named is about it
         const here = <T extends { key: string }>(list: T[]) => list.map((x) => (x.key === 'month' ? { ...x, key: input.id } : x));
-        return { doubts: here(found.doubts), outside: here(found.outside) };
+        return { doubts: here(now.doubts), outside: here(now.outside) };
       } catch (e) {
         logger.error(`The owner's news goes on unchecked: ${(e as Error).message}`);
-        return { doubts: [{ key: input.id, problem: NOT_CHECKED_NEWS, hard: false }], outside: [] };
+        return { doubts: [...(found?.doubts || []).filter((d) => d.problem !== NOT_CHECKED_NEWS), { key: input.id, problem: NOT_CHECKED_NEWS, hard: false }], outside: found?.outside || [] };
       }
     };
     // what one post does to the balance of a month isn't its problem
@@ -440,7 +441,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
         needs = again?.needs || '';
         forUs ||= !!again?.forUs;
         trueUntil ||= heldUntil(again, input);
-        ({ doubts, outside } = await check(own));
+        ({ doubts, outside } = await check(own, { doubts, outside }));
       } catch (e) {
         logger.error(`The owner's news stays as it was first written: ${(e as Error).message}`);
       }
@@ -449,7 +450,9 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
     return {
       idea: idea || null,
       needs: idea ? '' : cutTo(needs.trim(), 400),
-      forUs: !idea && forUs,
+      // also when it became a post: they say yes to that one, and the rest of
+      // the note still goes no further
+      forUs,
       trueUntil,
       clashes: clashesIn(month, first?.clashes),
       doubts: idea ? doubts : [],

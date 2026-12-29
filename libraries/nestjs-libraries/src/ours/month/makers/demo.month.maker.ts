@@ -57,7 +57,7 @@ export class DemoMonthMaker implements MonthMaker, MonthNewsWriter {
     );
     // "closed on Tuesday, back on 13 January" isn't about the 13th
     const [, closed] = said.match(/\b(?:closed|shut)\b(.*?)(?:[,.;]|\b(?:back|open)|$)/i) || [];
-    const weekday = closed !== undefined ? WEEKDAYS.findIndex((name) => said.includes(name)) : -1;
+    const weekday = closed !== undefined ? WEEKDAYS.findIndex((name) => said.toLowerCase().includes(name.toLowerCase())) : -1;
     const next = weekday < 0 ? -1 : earliest.day + ((weekday - (earliest.day % 7) + 7) % 7);
     const [, date, monthName] = closed?.match(DATE) || [];
     // the months can run into the next one, which is written too

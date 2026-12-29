@@ -1314,10 +1314,12 @@ describe('what the owner tells us since', () => {
 
     // the screen shows the latest, and the other when it's asked for
     const shown = await s.service.getMonth('org-1');
-    expect([shown.month!.id, shown.month!.canAddNews, shown.others]).toEqual(['m2', false, [{ id: 'm1', monthStart: '2026-12-14', lastDay: '2027-01-10', writing: false }]]);
+    expect([shown.month!.id, shown.month!.canAddNews, shown.others]).toEqual(['m2', false, [{ id: 'm1', monthStart: '2026-12-14', lastDay: '2027-01-10', writing: false, checking: false }]]);
     const now = await s.service.getMonth('org-1', 'm1');
     expect([now.month!.id, now.month!.canAddNews, now.others.map((m) => m.id)]).toEqual(['m1', true, ['m2']]);
     expect((await writing.service.getMonth('org-1', 'm1')).others).toEqual([expect.objectContaining({ id: 'm2', writing: true })]);
+    const checking = makeService([both()[0], { ...both()[1], newsStartedAt: NOW, news: [news({ status: 'WRITING' })] }]);
+    expect((await checking.service.getMonth('org-1')).others).toEqual([expect.objectContaining({ id: 'm1', writing: false, checking: true })]);
     // never one that isn't theirs, or that is over
     expect((await s.service.getMonth('org-1', 'someone-elses')).month!.id).toBe('m2');
   });
@@ -1569,6 +1571,8 @@ describe('what the owner tells us since', () => {
     const lost = makeService([row({ newsStartedAt: new Date(NOW.getTime() - 11 * 60 * 1000), news: [news(), news({ id: 'n02', status: 'WRITING' })] })]);
     await lost.service.getMonth('org-1');
     expect(lost.repo.finishNews.mock.calls[0][3].map((n: any) => n.status)).toEqual(['READY', 'FAILED']);
+    // only while it still says what we read: it may be saved this very moment
+    expect(lost.repo.finishNews.mock.calls[0][4]).toEqual([news(), news({ id: 'n02', status: 'WRITING' })]);
     expect(lost.repo.failMonth).not.toHaveBeenCalled();
     // saved, but still taking posts off the calendar
     const saved = makeService([row({ newsStartedAt: NOW, news: [news(), news({ id: 'n02' })] })]);
@@ -1591,17 +1595,20 @@ describe('what the owner tells us since', () => {
     expect(s.repo.finishNews).toHaveBeenCalledOnce();
   });
 
-  it('never takes off again, after a restart, what the owner has put back or moved', async () => {
-    const all = ['i01', 'i02', 'i03'];
+  it('never takes off again, after a restart, what the owner has put back, moved or reworded', async () => {
+    const all = ['i01', 'i02', 'i03', 'i04', 'i05'];
     const cutOff = (clashes: MonthClash[]) => row({ plan: month({ ideas: all.map((id) => idea({ id })) }), newsStartedAt: new Date(NOW.getTime() - 11 * 60 * 1000), news: [news({ clashes })] });
-    const s = makeService([cutOff([clash('i01:facebook', { off: true, goesOut: DUE }), clash('i02:facebook', { off: false, goesOut: DUE }), clash('i03:facebook', { off: false, goesOut: DUE })])]);
-    showing(s.captions, approved(), approved({ id: 'd2', monthIdea: 'i02' }, queued({ publishDate: new Date('2027-01-13T12:15:00Z') })), approved({ id: 'd3', monthIdea: 'i03' }));
+    const s = makeService([cutOff([clash('i01:facebook', { off: true, goesOut: DUE }), clash('i02:facebook', { off: false, goesOut: DUE }), clash('i03:facebook', { off: false, goesOut: DUE }), clash('i04:facebook', { off: false, goesOut: DUE }), clash('i05:facebook', { off: false, goesOut: DUE, words: 'Theirs' })])]);
+    showing(s.captions, approved(), approved({ id: 'd2', monthIdea: 'i02' }, queued({ publishDate: new Date('2027-01-13T12:15:00Z') })), approved({ id: 'd3', monthIdea: 'i03' }),
+      approved({ id: 'd4', monthIdea: 'i04' }, queued({ edited: true, text: 'Put right' })), approved({ id: 'd5', monthIdea: 'i05' }, queued({ edited: true, text: 'Theirs' })));
     s.repo.cutOff.mockResolvedValueOnce([{ organizationId: 'org-1' }]);
     await s.service.sweep();
-    expect(s.captions.takeOffCalendar.mock.calls).toEqual([['org-1', 'd3']]);
-    const looked = [clash('i01:facebook', { off: true, goesOut: DUE }), clash('i02:facebook', { off: false, goesOut: DUE, kept: true }), clash('i03:facebook', { off: true, goesOut: DUE })];
+    expect(s.captions.takeOffCalendar.mock.calls).toEqual([['org-1', 'd3'], ['org-1', 'd5']]);
+    const looked = [clash('i01:facebook', { off: true, goesOut: DUE }), clash('i02:facebook', { off: false, goesOut: DUE, kept: true }), clash('i03:facebook', { off: true, goesOut: DUE }),
+      clash('i04:facebook', { off: false, goesOut: DUE, kept: true }), clash('i05:facebook', { off: true, goesOut: DUE, words: 'Theirs' })];
     // noted as it came off, and once more at the end
-    expect(s.repo.saveNews).toHaveBeenCalledExactlyOnceWith('org-1', 'm1', expect.any(Date), { news: [news({ clashes: looked })], drafts: [], wrongIds: [] });
+    expect(s.repo.saveNews).toHaveBeenCalledTimes(2);
+    expect(s.repo.saveNews).toHaveBeenLastCalledWith('org-1', 'm1', expect.any(Date), { news: [news({ clashes: looked })], drafts: [], wrongIds: [] });
     expect(s.repo.finishNews.mock.calls[0][3]).toEqual([news({ clashes: looked })]);
   });
 
@@ -1807,6 +1814,8 @@ describe('MonthRepository', () => {
     });
     expect(await repo.finishNews('org-1', 'm1', NOW, [])).toBe(true);
     expect(db.oursMonth.updateMany.mock.calls.slice(-1)[0][0]).toEqual({ where: mine, data: { news: [], newsStartedAt: null } });
+    expect(await repo.finishNews('org-1', 'm1', NOW, [], [news() as never])).toBe(true);
+    expect(db.oursMonth.updateMany.mock.calls.slice(-1)[0][0].where).toEqual({ ...mine, news: { equals: [news()] } });
     db.oursMonth.updateMany.mockResolvedValue({ count: 0 });
     expect(await repo.saveNews('org-1', 'm1', NOW, saved)).toBe(false);
     expect(await repo.finishNews('org-1', 'm1', NOW, [])).toBe(false);
