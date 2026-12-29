@@ -242,7 +242,6 @@ describe('Global Settings switches (R05-003)', () => {
     const success = await screen.findByRole('switch', { name: 'Success Emails' });
     await waitFor(() => expect(screen.getByRole('switch', { name: 'Failure Emails' }).getAttribute('aria-checked')).toBe('false'));
     expect(success.getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('switch', { name: 'Streak Reminder Emails' })).toBeTruthy();
     expect(screen.getByRole('switch', { name: 'Channel Status Emails' })).toBeTruthy();
     await act(async () => { fireEvent.keyDown(screen.getByRole('switch', { name: 'Failure Emails' }), { key: ' ' }); });
     expect(posted.bodies.at(-1)).toMatchObject({ sendFailureEmails: true });

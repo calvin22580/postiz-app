@@ -5,16 +5,15 @@
 // plain words, and stays until they choose to try again or go back. Try again
 // repeats the request this tab began with (connection.link.ts). Without one,
 // there is only the way back: a sign-in begun elsewhere may be for another
-// business, and starting it here would add the channel to this one.
-import { FC, useEffect, useRef, useState } from 'react';
+// business, and starting it here would add the channel to this one. The same
+// goes for one begun before another tab switched business.
+import { FC, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { Button } from '@gitroom/react/form/button';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
-import { rememberConnect, rememberedConnect } from '@gitroom/frontend/ours/first-week/first.week.return';
-import { removeUnfinished } from '@gitroom/frontend/ours/channels/no.pages';
-import { connectionLink, forgetStart, startedHere } from '@gitroom/frontend/ours/onboarding/connection.link';
+import { useSignInAgain } from '@gitroom/frontend/ours/channels/no.pages';
+import { forgetStart, startedHere } from '@gitroom/frontend/ours/onboarding/connection.link';
 
 // What platforms add to the address when the person stops the sign-in:
 // OAuth's error=access_denied, LinkedIn's user_cancelled_login and the like,
@@ -36,45 +35,18 @@ export const useStartedHere = (provider: string, query: Record<string, string | 
 };
 
 export const ConnectFailed: FC<{
-  start?: string;
+  start?: ReturnType<typeof startedHere>;
   // the channel the sign-in left behind when saving its Page then failed
   unfinished?: string;
   query: Record<string, string | string[] | undefined>;
   message: unknown;
 }> = ({ start, unfinished, query, message }) => {
   const t = useT();
-  const fetch = useFetch();
   const { push } = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState(false);
-  const pending = useRef<AbortController | null>(null);
-  useEffect(() => () => pending.current?.abort(), []);
+  const { busy, said, again } = useSignInAgain(start?.path, start?.business, unfinished);
   const cancelled = stopped(query);
-
-  const again = async () => {
-    // the keyboard still reaches a button that is loading
-    if (busy || !start) return;
-    pending.current?.abort();
-    const { signal } = (pending.current = new AbortController());
-    setBusy(true);
-    setProblem(false);
-    // useFetch opens its own message for a refusal (a limit, say) and then
-    // never answers, so the button comes back by itself
-    const timer = setTimeout(() => setBusy(false), 10_000);
-    if (unfinished) await removeUnfinished(fetch, unfinished, signal);
-    const response = await fetch(start, { signal }).catch(() => null);
-    const url = response && (await connectionLink(response));
-    clearTimeout(timer);
-    if (signal.aborted) return;
-    if (url) {
-      // back to the guide afterwards, when they came from it
-      if (rememberedConnect()) rememberConnect(true);
-      window.location.href = url;
-      return;
-    }
-    setBusy(false);
-    setProblem(true);
-  };
+  // Back or a reload brings a finished sign-in here a second time
+  const used = !cancelled && typeof message === 'string' && /already used/i.test(message);
 
   return (
     <div className="flex flex-1 items-center justify-center p-[16px] text-white">
@@ -85,15 +57,19 @@ export const ConnectFailed: FC<{
         <h1 className="text-[22px] font-[600]">
           {cancelled
             ? t('ours_connect_stopped', 'Nothing was connected')
+            : used
+            ? t('ours_connect_used', 'This sign-in is over')
             : t('ours_connect_failed', 'We couldn’t connect that channel')}
         </h1>
         <p>
           {cancelled
             ? t('ours_connect_stopped_text', 'You stopped before the sign-in was finished. You can try again whenever you’re ready. Connecting a channel doesn’t post anything.')
+            : used
+            ? t('ours_connect_used_text', 'It was already used, or it’s too old. Your channel may be connected: look in your calendar before you add it again.')
             : reason(message) ||
               t('ours_connect_failed_text', 'The sign-in didn’t finish. Trying again usually works. If it doesn’t, email support and we’ll help.')}
         </p>
-        {problem && <p role="alert">{t('ours_connect_again_problem', 'We couldn’t open the sign-in. Please try again in a minute.')}</p>}
+        {said && <p role="alert">{said}</p>}
         <div className="flex flex-wrap items-center gap-[12px]">
           {!!start && <Button type="button" loading={busy} onClick={again}>{t('ours_try_again', 'Try again')}</Button>}
           <Button type="button" secondary={!!start} onClick={() => push('/launches')}>

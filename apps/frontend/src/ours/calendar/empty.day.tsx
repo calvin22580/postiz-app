@@ -6,13 +6,16 @@ import { FC } from 'react';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useCalendar } from '@gitroom/frontend/components/launches/calendar.context';
 import { useAddProvider } from '@gitroom/frontend/components/launches/add.provider.component';
+import { useDidNotLoad } from '@gitroom/frontend/ours/calendar/did.not.load';
 
 export const EmptyDay: FC = () => {
   const t = useT();
   const { integrations, loading } = useCalendar();
   const addChannel = useAddProvider();
   const none = !integrations.length;
-  if (loading && !none) return null; // its posts may be on their way
+  const didNotLoad = useDidNotLoad();
+  // its posts may be on their way, or CalendarDidNotLoad says why there are none
+  if ((loading && !none) || didNotLoad) return null;
   return (
     <div
       className="flex flex-1 flex-col items-center justify-center gap-[8px] px-[16px] py-[32px] text-center"
