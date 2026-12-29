@@ -357,9 +357,10 @@ export class ErasureRepository {
     await this._ours.model.oursBrandSignal.deleteMany({ where: org });
     await this._ours.model.oursBrandMemory.deleteMany({ where: org });
     await this._ours.model.oursBrandMemoryRun.deleteMany({ where: org });
+    // the month before its posts, so that one still being written saves none
+    await this._ours.model.oursMonth.deleteMany({ where: org });
     await this._ours.model.oursCaptionDraft.deleteMany({ where: org });
     await this._ours.model.oursCaptionWeek.deleteMany({ where: org });
-    await this._ours.model.oursMonth.deleteMany({ where: org });
     await this._ours.model.oursBlogPost.deleteMany({ where: org });
     await this._ours.model.oursBusinessProfile.deleteMany({ where: org });
     await this._ours.model.oursBrandKit.deleteMany({ where: org });

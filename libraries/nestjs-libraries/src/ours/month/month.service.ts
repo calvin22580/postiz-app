@@ -742,7 +742,7 @@ export class MonthService {
           // what the owner checks before saying yes to the month: prices,
           // news and dates, advice given in their name, and facts we added
           prices: linesNaming(PRICE, texts),
-          dates: idea.shape === 'notice' ? [idea.title] : linesNaming(DATE, texts),
+          dates: idea.shape === 'notice' ? [...new Set([idea.title, ...linesNaming(DATE, [idea.title, ...texts])])] : linesNaming(DATE, texts),
           advice: idea.advice,
           added: idea.added || [],
           // the Checker's, which it wants a yes to before that idea goes out
@@ -772,7 +772,7 @@ const linesNaming = (what: RegExp, texts: string[]) => {
   return texts.flatMap((text) => {
     const lines = text
       .split(/(?<=[.!?])\s+|\n+/)
-      .map((line) => ({ line, found: line.match(what) || [], about: line.toLowerCase().match(/\b(?!(?:each|only|just|from)\b)\p{L}{4,}/gu) || [] }))
+      .map((line) => ({ line, found: line.match(what) || [], about: line.toLowerCase().match(/\b(?!(?:each|only|just|from|with|costs?|pric(?:es?|ed))\b)\p{L}{4,}/gu) || [] }))
       .filter(({ found, about }) => found.some((x) => !named.some((n) => n.x === x && sameSubject(n.about, about))));
     lines.forEach(({ found, about }) => found.forEach((x) => named.push({ x, about })));
     return [...new Set(lines.map(({ line }) => line))];

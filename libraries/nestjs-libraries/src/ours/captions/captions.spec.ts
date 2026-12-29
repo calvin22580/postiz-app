@@ -994,7 +994,7 @@ describe('CaptionService.approve', () => {
       createPost();
       await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
       expect(repo.setPostId).toHaveBeenCalledTimes(1);
-      expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', expect.any(String), false, false, tx);
+      expect(repo.setPostId).toHaveBeenCalledWith('org-1', 'd1', 'post-1', expect.any(String), false, false, tx, draft().updatedAt);
     });
 
     it('saves no calendar post for an approval that was put back meanwhile', async () => {
@@ -2012,6 +2012,12 @@ describe('owner signals (content engine E1)', () => {
     expect(signals.record).toHaveBeenCalledOnce();
     await service.setRejectReason('org-1', 'd1', 'salesy');
     expect(signals.record).toHaveBeenLastCalledWith('org-1', { kind: 'reject-reason', ...target, reason: 'salesy' });
+    // brought back: the first channel says it, the others only follow
+    signals.record.mockClear();
+    await service.restore('org-1', 'd1');
+    repo.sameIdea.mockResolvedValue([{ status: 'PENDING_APPROVAL', rejectReason: null }]);
+    await service.restore('org-1', 'd2');
+    expect(signals.record.mock.calls).toEqual([['org-1', { kind: 'restored', ...target }]]);
   });
 
   it('takes a reason only for a rejected post of this organisation', async () => {
@@ -3283,9 +3289,10 @@ describe('CaptionRepository keeps the version the owner saw', () => {
       data: { status: 'APPROVED', integrationId: 'fb', approvedAt: expect.any(Date), updatedAt: SAW },
     });
     const inStep = vi.fn(async () => ({ count: 1 }));
-    await repository.setPostId('org-1', 'd1', 'post-1', null, false, true, { oursCaptionDraft: { updateMany: inStep } } as never);
+    await repository.setPostId('org-1', 'd1', 'post-1', null, false, true, { oursCaptionDraft: { updateMany: inStep } } as never, SAW);
+    // an approval that was cut off can't name its post on a later version
     expect(inStep).toHaveBeenCalledWith({
-      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null },
+      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null, updatedAt: SAW },
       data: { postId: 'post-1', graphicPath: null, imageMadeWithAi: false },
     });
     expect(updateMany).toHaveBeenCalledTimes(1);
