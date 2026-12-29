@@ -1218,6 +1218,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     </div>
                     <div
                       onClick={() => setShowSettings(!showSettings)}
+                      {...keyboardButton({ inset: true, ringColor: '#fff' })} aria-expanded={showSettings} // OURS (2026-12-27): the channel's settings open with Tab and Enter
                       className={clsx(
                         'bg-[#612BD3] rounded-[12px] flex items-center gap-[8px] cursor-pointer p-[12px] mobile:hidden',
                         showSettings ? '!rounded-b-none' : ''
@@ -1270,7 +1271,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             <div className="bg-newBgColor h-[65px] rounded-e-[20px] !rounded-b-[0] mobile:hidden flex items-center px-[20px] text-[20px] font-[600]">
               <div className="flex-1">{t('post_preview', 'Post Preview')}</div>
               <div className="cursor-pointer mobile:hidden">
-                <CloseIcon onClick={askClose} className="text-[#A3A3A3]" />
+                <CloseIcon onClick={askClose} {...keyboardButton({ label: t('close', 'Close') })} className="text-[#A3A3A3]" />{/* OURS (2026-12-27): reachable with Tab */}
               </div>
             </div>
             <div className="flex-1 relative">
@@ -1396,7 +1397,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     aria-describedby={postingBlock && POSTING_BLOCK_NOTE} // OURS (2026-12-26)
                     className={clsx(
                       'rounded-[8px] z-[300] disabled:cursor-not-allowed disabled:opacity-80 absolute bottom-[100%] -left-[12px] p-[12px] w-[206px] bg-newBgColorInner',
-                      showPostNow ? 'flex' : 'hidden' // OURS (2026-12-27): only its arrow opens it, it came up under the mouse on the way to Schedule
+                      'flex', !showPostNow && 'opacity-0 pointer-events-none group-has-[:focus-visible]:opacity-100' // OURS (2026-12-27): its arrow opens it, or Tab, which can't move to a button that is display: none. Not the mouse on its way to Schedule
                     )}
                   >
                     <div className="text-white rounded-[8px] bg-[#D82D7E] h-[44px] w-full flex justify-center items-center post-now">
