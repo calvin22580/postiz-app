@@ -379,7 +379,7 @@ export class BusinessFactService {
     }));
   }
 
-  async withClosures() {
+  async withClosures(): Promise<{ organizationId: string }[]> {
     return businessLearningOn() ? this._businessFactRepository.withClosures() : [];
   }
 
