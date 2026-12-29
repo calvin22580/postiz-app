@@ -304,6 +304,15 @@ struct ComposerTests {
         model.calendarDay = yesterday
         await model.catchUp()
         #expect(model.changes == changes + 1 && Calendar.current.isDateInToday(model.calendarDay) && model.left == nil)
+        // Write starts a new post, and the unfinished one stays as it was
+        model.write()
+        let first = try #require(model.writing)
+        first.change { $0.text = "Half a post" }
+        model.writing = nil
+        model.write(on: .now)
+        let second = try #require(model.writing)
+        #expect(second !== first && second.draft.text.isEmpty && model.myDrafts.contains { $0.text == "Half a post" })
+        model.writing = nil
         // a business that isn't theirs any more
         model.open(try #require(Tap(["type": "info", "organizationId": "gone", "page": "/photo-posts?batch=p-2"])))
         try await Task.sleep(for: .milliseconds(900))

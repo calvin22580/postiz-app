@@ -362,11 +362,9 @@ final class AppModel {
     /// Kept on this phone by whoever is signed in, for this business.
     var myDrafts: [Draft] { business.map { drafts.all(business: $0.id, person: person) } ?? [] }
 
-    /// Opens the post they were writing, or a new one (for the day they pressed).
+    /// Opens a new post (for the day they pressed). Unfinished ones wait on Home.
     func write(on day: Date? = nil) {
-        guard let business else { return }
-        let draft = myDrafts.first { $0.original == nil } ?? Draft(business: business.id)
-        guard let composer = composer(for: draft) else { return }
+        guard let business, let composer = composer(for: Draft(business: business.id)) else { return }
         if let day {
             let calendar = When().calendar
             let morning = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day

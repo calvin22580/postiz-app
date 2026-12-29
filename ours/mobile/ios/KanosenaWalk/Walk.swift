@@ -621,6 +621,18 @@ final class Walk: XCTestCase {
         pick.tap()
         XCTAssert(find(app.staticTexts["Times are UK time"].firstMatch))
         picture("abroad-write", "light")
+        // the next one starts empty, and this one waits on Home
+        app.buttons["Close"].tap()
+        tab("Write")
+        XCTAssert(app.buttons["Close"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'The kettle is on.'")).firstMatch.exists)
+        picture("write-anew", "light")
+        app.buttons["Close"].tap()
+        tab("Home")
+        let kept = app.buttons.matching(NSPredicate(format: "label CONTAINS 'The kettle is on.'")).firstMatch
+        XCTAssert(find(kept))
+        picture("write-kept", "light")
+        kept.tap()
         // nothing of this stays behind
         app.buttons["More"].tap()
         app.buttons["Throw away"].tap()
