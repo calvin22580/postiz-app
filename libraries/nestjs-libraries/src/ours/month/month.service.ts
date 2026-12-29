@@ -1400,10 +1400,13 @@ const linesNaming = (what: RegExp, texts: string[]) => {
   return texts.flatMap((text) => {
     const lines = text
       .split(/(?<=[.!?])\s+|\n+/)
-      .map((line) => ({ line, found: line.match(what) || [], about: line.toLowerCase().match(/\b(?!(?:each|only|just|from|with|costs?|pric(?:es?|ed))\b)\p{L}{4,}/gu) || [] }))
+      .map((line) => ({ line, found: line.match(what) || [], about: line.toLowerCase().match(/\b(?!(?:each|only|just|from)\b)\p{L}{4,}/gu) || [] }))
       .filter(({ found, about }) => found.some((x) => !named.some((n) => n.x === x && sameSubject(n.about, about))));
     lines.forEach(({ found, about }) => found.forEach((x) => named.push({ x, about })));
     return [...new Set(lines.map(({ line }) => line))];
   });
 };
-const sameSubject = (a: string[], b: string[]) => !a.length || !b.length || a.some((x) => b.some((y) => x.startsWith(y) || y.startsWith(x)));
+// said of any price, so no sign that two lines are about the same thing
+const OF_ANY_PRICE = /^(?:with|costs?|pric(?:es?|ed))$/;
+const sameSubject = (a: string[], b: string[]) =>
+  !a.length || !b.length || a.some((x) => !OF_ANY_PRICE.test(x) && b.some((y) => x.startsWith(y) || y.startsWith(x)));
