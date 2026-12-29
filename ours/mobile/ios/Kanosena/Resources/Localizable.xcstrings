@@ -39,6 +39,16 @@
         }
       }
     },
+    "%@ on %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ on %2$@"
+          }
+        }
+      }
+    },
     "%@ posts" : {},
     "%@ shares" : {},
     "%@ takes %lld photos or videos at most." : {
@@ -87,9 +97,30 @@
     },
     "%@, at the end." : {},
     "%@, draft" : {},
+    "%@, from %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, from %2$@"
+          }
+        }
+      }
+    },
+    "%@, from %@, once you’ve said yes to each" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, from %2$@, once you’ve said yes to each"
+          }
+        }
+      }
+    },
     "%@, nothing scheduled yet." : {},
     "%@, waiting for your yes" : {},
     "%lld are back in drafts" : {},
+    "%lld channels" : {},
     "%lld couldn’t be scheduled" : {},
     "%lld days" : {},
     "%lld didn’t go out" : {},
@@ -151,7 +182,18 @@
     },
     "%lld posts are scheduled" : {},
     "%lld posts are still on your calendar. Press the button to try again." : {},
+    "%lld posts aren’t scheduled %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld posts aren’t scheduled %2$@"
+          }
+        }
+      }
+    },
     "%lld posts had already gone out." : {},
+    "%lld posts have gone out" : {},
     "%lld posts Kanosena wrote for your week" : {
       "localizations" : {
         "en-GB" : {
@@ -178,6 +220,7 @@
     "%lld to look at in the calendar" : {},
     "%lld went out" : {},
     "+%lld" : {},
+    "1 channel" : {},
     "1 click" : {},
     "1 comment" : {},
     "1 couldn’t be scheduled" : {},
@@ -189,8 +232,10 @@
     "1 photo couldn’t be opened, so it’s left out." : {},
     "1 post" : {},
     "1 post had already gone out." : {},
+    "1 post has gone out" : {},
     "1 post is scheduled" : {},
     "1 post is still on your calendar. Press the button to try again." : {},
+    "1 post isn’t scheduled %@" : {},
     "1 share" : {},
     "1 to look at in the calendar" : {},
     "1 view" : {},
@@ -198,12 +243,13 @@
     "A channel you chose isn’t connected any more, so it’s no longer on this post." : {},
     "A draft for %@. It won’t go out until you schedule it." : {},
     "A few words about it" : {},
+    "A few words about it. You can leave this empty." : {},
     "A photo or video didn’t upload. Try it again, or remove it." : {},
     "A photo or video wasn’t ready before the app closed. Add it again." : {},
-    "A post a day, from your next free day" : {},
-    "A post a week, from your next free day" : {},
-    "A post every %lld days, from your next free day" : {},
-    "A post every 2 days, from your next free day" : {},
+    "A post a day" : {},
+    "A post a week" : {},
+    "A post every %lld days" : {},
+    "A post every other day" : {},
     "A repeating post counts once, with its latest numbers, so we can’t compare with the %lld days before." : {},
     "A tray of brown eggs on the counter" : {},
     "About" : {},
@@ -224,10 +270,11 @@
     "Appearance" : {},
     "Approve" : {},
     "As my phone" : {},
+    "Ask me before every post" : {},
     "Ask me first when someone’s face can be seen" : {},
     "Back in drafts" : {},
     "Back to sign in" : {},
-    "Back to work. We’ll tell you when they’re scheduled." : {},
+    "Back to work. We’ll tell you when they’re ready." : {},
     "Back to work. You’ll find them on Home when they’re ready." : {},
     "Best first" : {},
     "Best is the most likes, comments and shares together." : {},
@@ -239,6 +286,7 @@
     "Carrying on now: %@." : {},
     "Change" : {},
     "Change it just for %@" : {},
+    "Change something" : {},
     "Changes saved" : {},
     "Changes the channels and how often" : {},
     "Channel" : {},
@@ -247,9 +295,9 @@
     "Choose a new time" : {},
     "Choose a time" : {},
     "Choose another day or time" : {},
-    "Choose at least one channel." : {},
     "Choose photos" : {},
     "Choose when it goes out." : {},
+    "Choose where these go" : {},
     "Choose where to post it." : {},
     "Clicks" : {},
     "Close" : {},
@@ -263,6 +311,7 @@
     "Connect your first channel" : {},
     "Couldn’t refresh. Last updated %@." : {},
     "Create and schedule" : {},
+    "Create my posts" : {},
     "Dark" : {},
     "Day" : {},
     "Day and time" : {},
@@ -351,6 +400,7 @@
     "I’ve read the new one" : {},
     "If a post doesn’t go out, you’ll see it here with the reason." : {},
     "If you approve, it goes out %@." : {},
+    "If your first try did reach us, its posts still stand: see “Your last photos”." : {},
     "It didn’t say why." : {},
     "It doesn’t share them with other apps. You can see them in its own app." : {},
     "It goes out straight away on %@." : {},
@@ -419,6 +469,7 @@
     "Loading more" : {},
     "Look again" : {},
     "Look at %lld days" : {},
+    "Look at them" : {},
     "Look in the queue" : {},
     "Look in your queue first. If the post is already there, saving again would post it twice." : {},
     "Made-up results from your test channel" : {},
@@ -450,22 +501,27 @@
     "No words" : {},
     "No words yet" : {},
     "No words, only pictures" : {},
+    "None of these posts mentions %@, which was in your note. If one should, change it in your calendar." : {},
+    "None of these posts mentions %@, which was in your note. If one should, you can change it in your calendar once it’s scheduled." : {},
     "None of your channels can be used for this yet." : {},
     "Not all undone yet" : {},
     "Not every picture could be loaded, so you can’t approve it yet." : {},
     "Not now" : {},
-    "Not scheduled here. %@" : {},
+    "Not scheduled %@" : {},
+    "Not scheduled here" : {},
     "Not this one" : {},
+    "Not used" : {},
     "Nothing from these photos will go out." : {},
     "Nothing goes out before tomorrow, and you can undo it before then." : {},
     "Nothing has gone out yet" : {},
     "Nothing here yet" : {},
     "Nothing is scheduled" : {},
+    "Nothing is scheduled now" : {},
+    "Nothing is scheduled until you’ve read it and pressed Schedule." : {},
     "Nothing is scheduled yet" : {},
     "Nothing is scheduled yet." : {},
     "Nothing is waiting for your yes." : {},
     "Nothing left to schedule" : {},
-    "Nothing more is scheduled" : {},
     "Nothing new" : {},
     "Nothing planned" : {},
     "Nothing to show yet" : {},
@@ -480,6 +536,17 @@
     "OK" : {},
     "On %@" : {},
     "On %@, a video goes on its own, without other photos or videos." : {},
+    "on %@." : {},
+    "on %@. %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "on %1$@. %2$@"
+          }
+        }
+      }
+    },
     "On its way" : {},
     "On Kanosena" : {},
     "Once a post has gone out, you’ll see here how many people saw it, liked it and commented." : {},
@@ -548,6 +615,8 @@
     "Queue" : {},
     "Read and approve" : {},
     "Read it in full" : {},
+    "Read the words for %@" : {},
+    "Read the words for each" : {},
     "Read them and choose their pictures on the website." : {},
     "Recovery code" : {},
     "Refresh" : {},
@@ -609,6 +678,7 @@
     "Sort by" : {},
     "Sorted by: %@" : {},
     "Source code" : {},
+    "Still not scheduled %@" : {},
     "Stop, and schedule nothing" : {},
     "Stopping…" : {},
     "Switched off" : {},
@@ -650,13 +720,24 @@
     "There’s no connection right now. Your photos are safe on this phone, and go by themselves when Kanosena is open and there’s a signal." : {},
     "These photos couldn’t be sent. Press the button to start again." : {},
     "These photos couldn’t be sent. They’re still on this phone." : {},
-    "These photos were for a business you no longer have access to, so nothing was made. You can use them for this one instead." : {},
+    "These photos were for a business you no longer have access to, so nothing was made. You can use them for another one instead." : {},
+    "These posts won’t go to %@. %@" : {
+      "localizations" : {
+        "en-GB" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "These posts won’t go to %1$@. %2$@"
+          }
+        }
+      }
+    },
     "They’re turned off for Kanosena in your phone’s settings." : {},
     "this channel" : {},
     "This channel needs connecting again on the website first." : {},
     "This file couldn’t be opened. Try another one." : {},
     "This isn’t included in your plan just now." : {},
     "This isn’t switched on yet" : {},
+    "This one isn’t scheduled yet" : {},
     "This only removes it from Kanosena. It stays on %@." : {},
     "This phone couldn’t store it. Free up some space, then try again." : {},
     "This phone couldn’t store your post, so nothing was sent. Free up some space, then try again." : {},
@@ -683,6 +764,7 @@
     "Tomorrow, %@" : {},
     "Too long for %@" : {},
     "Too many tries. Wait a few minutes, then try again." : {},
+    "Try %@ again" : {},
     "Try again" : {},
     "Turn on notifications" : {},
     "Turn your photos into posts" : {},
@@ -703,6 +785,7 @@
     "Up from %@" : {},
     "Uploading, %lld per cent" : {},
     "Use a recovery code" : {},
+    "Use it anyway" : {},
     "Use my authenticator app" : {},
     "Use the account you made on kanosena.com." : {},
     "Use the same words" : {},
@@ -728,6 +811,7 @@
     "We don’t know the views" : {},
     "We fit kitchens and bathrooms around Hove" : {},
     "We write them and schedule them for you." : {},
+    "We write them, and you say yes to each." : {},
     "We’re still getting some of your numbers. They’ll appear here by themselves." : {},
     "Week" : {},
     "Welcome back" : {},
@@ -742,6 +826,7 @@
     "Where" : {},
     "Write" : {},
     "Write a post" : {},
+    "Write my post" : {},
     "Write something for %@, or add a photo." : {},
     "Write something, or add a photo." : {},
     "Writes a post for this day" : {},
@@ -760,12 +845,17 @@
     "You can write a post in the Kanosena app in the meantime." : {},
     "You no longer have access to this business." : {},
     "You’ll hear when a post goes out, and straight away if one doesn’t." : {},
+    "You’ll read every post before it is scheduled." : {},
+    "You’ll read it before it is scheduled." : {},
     "You’ll see here when posts go out, or don’t." : {},
     "You’re offline, so nothing was sent. Your post is safe on this phone." : {},
     "You’re offline. Check your connection, then try again." : {},
     "You’ve been signed out. Sign in again to carry on." : {},
     "Your answer was for a business you no longer have access to, so nothing was made." : {},
+    "Your first try still stands: see “Your last photos”." : {},
     "Your last photos" : {},
+    "Your last photos: %@" : {},
+    "your next free day" : {},
     "Your photos and videos are still uploading." : {},
     "Your photos didn’t turn into posts" : {},
     "Your photos stay in your photo library." : {},
@@ -785,7 +875,8 @@
           }
         }
       }
-    }
+    },
+    "Your yes" : {}
   },
   "version" : "1.0"
 }

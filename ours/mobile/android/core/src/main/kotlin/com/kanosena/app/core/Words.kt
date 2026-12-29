@@ -494,7 +494,8 @@ object Words {
     const val NOT_SHOWN = "We can't show this just now. Try again in a moment."
     const val BY_AI = "Written by AI"
     const val READ_IN_FULL = "Read it in full"
-    fun readFor(places: List<String>) = "Read the words for ${listed(places)}"
+    /** With long names there is no room for them on a button. */
+    fun readFor(places: List<String>) = "Read the words for ${listed(places)}".takeIf { it.length <= 45 } ?: "Read the words for each"
     const val SHOW_LESS = "Show less"
     const val ADD_WORDS = "Add a few words"
     const val LEAVE_OUT = "Leave it out"

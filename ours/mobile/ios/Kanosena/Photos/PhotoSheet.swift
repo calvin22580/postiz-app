@@ -430,7 +430,11 @@ enum PhotoWords {
     static func notScheduled(_ place: String) -> String { String(localized: "Not scheduled \(place)") }
     static func stillNotScheduled(_ place: String) -> String { String(localized: "Still not scheduled \(place)") }
     static func tryAgain(on places: [String]) -> String { String(localized: "Try \(listed(places)) again") }
-    static func read(for places: [String]) -> String { String(localized: "Read the words for \(listed(places))") }
+    /// With long names there is no room for them on a button.
+    static func read(for places: [String]) -> String {
+        let named = String(localized: "Read the words for \(listed(places))")
+        return named.count > 45 ? String(localized: "Read the words for each") : named
+    }
     /// What was in their note and is in none of the posts.
     static func unsaid(_ words: [String], anyScheduled: Bool) -> String {
         // "2 pm" stays on one line

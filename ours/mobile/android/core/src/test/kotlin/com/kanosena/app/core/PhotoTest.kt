@@ -774,6 +774,7 @@ class PhotoTest {
         assertEquals("Read it in full" to "Read it in full", names.more(result.planned[0].post) to names.more(result.planned[1].post))
         val own = json.decodeFromString(PhotoPost.serializer(), post("a", place("a", "x", "scheduled", text = "One"), place("b", "y", "scheduled", text = "Two")))
         assertEquals("Read the words for Facebook and Instagram", names().more(own))
+        assertEquals("Read the words for each", Words.readFor(listOf("Harbour Plumbing", "Harbour Plumbing Showroom")))
         val many = (1..4).map { PhotoPlace("$it", "Page $it", "x") }
         assertEquals("4 channels" to "Page 1 and Page 2", names(*many.toTypedArray()).run { listed(many) to listed(many.take(2)) })
         assertEquals("Facebook", names(many[0]).listed(many.take(1)))

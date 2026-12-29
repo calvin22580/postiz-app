@@ -127,6 +127,7 @@ private struct PhotoPast: View {
 /// What became of the photos, and what still needs the owner.
 struct PhotoOutcome: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var type
     let result: PhotoResult
     let open: (PhotoPage) -> Void
     @State private var undoing = false
@@ -223,7 +224,7 @@ struct PhotoOutcome: View {
             // under each other where there is no room
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 20) { actions(piece, names, isOpen) }
-                VStack(alignment: .leading, spacing: 4) { actions(piece, names, isOpen) }
+                VStack(alignment: .leading, spacing: 12) { actions(piece, names, isOpen) }
             }
         }
         .card()
@@ -243,7 +244,7 @@ struct PhotoOutcome: View {
 
     /// Left out for a reason that needs no answer.
     private func notUsed(_ piece: PhotoResult.Piece) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        beside {
             small(piece.post)
             VStack(alignment: .leading, spacing: 4) {
                 Text(piece.post.held?.reason ?? "").font(.ui(.callout))
@@ -258,10 +259,16 @@ struct PhotoOutcome: View {
     private func isByAI(_ post: PhotoAnswer.Post) -> Bool { !result.first.demo && post.channels.contains { $0.text?.isBlank == false } }
 
     private func top(_ post: PhotoAnswer.Post) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        beside {
             small(post)
             if let words = post.channels.first?.text, !words.isBlank { Text(PostText.reading(words)).font(.ui(.callout)).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading) }
         }
+    }
+
+    /// A small photo and what is said about it: above each other when the
+    /// text is so large that little of it fits on a line.
+    private var beside: AnyLayout {
+        type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
     }
 
     /// The first of its photos, and how many more there are.
@@ -354,6 +361,7 @@ private struct WrittenByAI: View {
 /// Where one of them goes, and when.
 private struct PhotoChannelRow: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var type
     let channel: PhotoAnswer.Channel, name: String
 
     var body: some View {
@@ -364,7 +372,7 @@ private struct PhotoChannelRow: View {
 
     private func row(chevron: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
+            HStack(alignment: type.isAccessibilitySize ? .top : .center, spacing: 10) {
                 ChannelBadge(kind: channel.identifier, picture: channel.picture, size: 28)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(name).font(.ui(.subheadline, .semibold))

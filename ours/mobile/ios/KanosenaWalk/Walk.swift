@@ -118,7 +118,7 @@ final class Walk: XCTestCase {
         XCTAssert(app.staticTexts["4 posts are scheduled"].waitForExistence(timeout: 10))
         picture("photos-result", look)
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label == 'Written by AI'")).firstMatch.exists)
-        app.buttons["Read it in full"].firstMatch.tap()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Read '")).firstMatch.tap()
         picture("photos-full", look)
         XCTAssert(find(app.buttons["Add a few words"].firstMatch))
         picture("photos-needs", look)

@@ -611,6 +611,7 @@ struct PhotoTests {
         #expect(posts.map(names.more) == ["Read it in full", "Read it in full"])
         let own = try self.result(#"{"id":"1","state":"done","posts":[\#(post("a", place("a", "x", "scheduled", text: "One"), place("b", "y", "scheduled", text: "Two")))]}"#)
         #expect(self.names([]).more(own.first.posts[0]) == "Read the words for Facebook and Instagram")
+        #expect(PhotoWords.read(for: ["Harbour Plumbing", "Harbour Plumbing Showroom"]) == "Read the words for each")
         let many = try self.result(#"{"id":"1","state":"done","posts":[\#(post("a", place("1", "x", "sent"), place("2", "x", "sent"), place("3", "x", "sent"), place("4", "x", "sent")))]}"#).first.posts[0].channels
         #expect(self.names(many).listed(many) == "4 channels" && self.names(many).listed(Array(many.prefix(2))) == "Page 1 and Page 2")
         #expect(self.names([many[0]]).listed([many[0]]) == "Facebook" && names.label(many[0]) == "Page 1 on Facebook")
