@@ -32,6 +32,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
 | `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
+| `ours/docs/photo-posts.md` | Photos into scheduled posts: the owner's journey, the rules, the calls, settings, cost and switching on. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `hands-off-month.md`, `assistant-directories.md` | AI writing, its cost, a month of posts at a time, and the assistant connector listings. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
 
@@ -145,6 +146,37 @@ How it works, without editing upstream screens one by one:
   privacy pages. The loader points them at `NEXT_PUBLIC_TERMS_URL` and
   `NEXT_PUBLIC_PRIVACY_URL`, or at our own pages (below).
 
+### Code fetched later (`apps/frontend/src/ours/speed`)
+
+Upstream put the post editor, charts, media library, chat assistant and staff
+tools in the first download of every page. They are now fetched when they are
+needed (the editor soon after the page has opened), so the page opens first.
+
+- `fetchedLater` in `ours/next/with-ours.mjs` lists the upstream modules swapped
+  for a stand-in in `ours/speed`. Turbopack only: a Webpack build still works, with
+  the larger downloads.
+- `ours/ai/copilot.tsx` holds CopilotKit's names, and fetches it only with
+  `OPENAI_API_KEY`. Upstream files that import it do so from there.
+- At an upstream sync, compare `continue.provider.tsx` and `language.tsx` with
+  their originals: they repeat upstream's conditions for drawing anything. The
+  build fails if an upstream file starts to import a name a stand-in lacks.
+- `load.later.tsx` tries a lost download twice more, then says so on screen.
+- `opening.tsx` is the app's outline, shown while the owner's details load. When
+  upstream changes the menu's or top bar's size, change it here too.
+- `small.picture.ts` draws the media library from small copies made by Cloudflare.
+  Off until both are done: Transformations switched on for the zone in Cloudflare
+  (Images, Transformations), then `NEXT_PUBLIC_OURS_SMALL_PICTURES` set to the
+  uploads' address when the frontend is built. For the live site that is the
+  build line in `ours/deploy/cloudflare/Dockerfile`, beside
+  `NEXT_PUBLIC_SOURCE_COMMIT`: a `wrangler.jsonc` variable arrives too late. The
+  free plan makes 5,000 copies a month and never charges; after that, and for
+  pictures at any other address, the full pictures are shown.
+- Uploads (`ours/media`): `photo.size.ts` is how photos are shrunk before upload
+  (never over 3.5 MB, since Facebook refuses more than 4),
+  `file.hash.ts` the fingerprint of an uploaded file.
+- `/icons` is kept by the browser for a day (`headers` in `with-ours.mjs`), so a
+  changed icon can take up to two days to reach everyone. Give ours a new name.
+
 ## Legal pages
 
 Public pages, no sign-in needed: `/about.html` (what the service does and what
@@ -198,7 +230,9 @@ footer, so not while connecting a channel or approving an assistant
 changes; upstream's own Discord button stays off while
 `NEXT_PUBLIC_DISCORD_SUPPORT` is empty). It opens the ways to reach a person:
 live chat once it is set up, email always, and the help pages for an owner who
-has the guided first week.
+has the guided first week. On a phone or tablet it waits at the end of the plan
+screen until it's opened, so it doesn't lie over the button that starts the free
+trial.
 
 The chat is Crisp's own page in a frame. It loads only when the customer presses
 "Chat with us", so there is no script or cookie from Crisp before that, and its
@@ -294,6 +328,36 @@ database restart of a second signs out everyone who is using the app.
   not available right now. Please try again in a few minutes." when a
   database or network error stops them. Refusals written in words, such as a
   wrong password, read as before.
+- A backend started while the database is away ends itself, and PM2 starts it
+  again until the database answers.
+
+## When email is down
+
+`ours/email/mail.ready.ts` (`libraries/nestjs-libraries/src`) asks the SMTP
+server whether it is there, at most every 15 to 30 seconds however many ask:
+
+- Sign-up codes, "Forgot password" and the activation email answer 503 "We
+  can't send emails right now. Please try again in a few minutes." instead of
+  "sent". It is the same for every address, and nothing is counted.
+  Nobody is refused until the check has worked once since the app started, so
+  a check that never works can't close sign-up. The log then says "The email
+  provider check worked for the first time since the app started".
+- With a code allowance (`OURS_TRIAL_CODE_CAP`, or the first-five wave), a
+  sign-up code that fails after that is sent again after 5, 20 and 60 seconds,
+  unless it may have arrived.
+- The scheduler keeps every other email and tries again for 24 hours, after 1
+  minute at first and then up to every 15 (`email.delivery.ts` in
+  `apps/orchestrator/src/ours`). That is only when the email was certainly
+  not taken. After the three quick tries it gives up, as before, if any of them
+  was refused for good (SMTP 550 to 559) or lost its connection halfway, and
+  with Resend and SES, whose errors don't say.
+
+A mail server that lets us sign in but refuses every email (such as over a
+daily limit) counts as there, so those screens still say "sent".
+
+Nobody is emailed about an email outage, of course: look for "The email
+provider can't be reached" in the backend's log, or "check has not worked
+since the app started", such as with a wrong password from the start.
 
 ## Team invitations (off by default)
 
@@ -429,9 +493,11 @@ connectors, so customers do not see them:
   programme) is gone. The redirects are in `proxy.ts`, so a bookmark lands on our screen.
 
 Set `NEXT_PUBLIC_SHOW_DEVELOPER_TOOLS=true` to show them again. Nothing is
-deleted, and the backend public API, MCP server and OAuth apps are unchanged
-(hiding the screens does not switch those off; our own assistant connector,
-below, switches upstream's MCP routes off while it is on).
+deleted, and the backend public API, MCP server and existing OAuth apps are
+unchanged (hiding the screens does not switch those off; our own assistant
+connector, below, switches upstream's MCP routes off while it is on). While they
+are hidden, the backend refuses to create a new OAuth app
+(`apps/backend/src/ours/developer.apps.guard.ts`). Assistants still connect.
 
 ## Assistant connector (Claude, ChatGPT), off by default
 
@@ -570,9 +636,11 @@ The connector lives in
 - **Delete an assistant draft.** The separately authorised
   `deleteWaitingAssistantDraft` and the signed-in screen can permanently
   remove a waiting draft saved by any assistant in this business, including
-  past connections and replies. Media and shortened links remain. The
-  transaction checks that each row is still an unchanged draft at the write.
-  It never cancels a workflow. Avoid deleting while someone has the editor
+  past connections and replies. The words, links to media, settings,
+  comments and any failed-send records are erased and an empty row stays.
+  Media files and shortened links remain, and backups keep older copies until
+  they expire. The transaction checks that each row is still an unchanged
+  draft at the write. It never cancels a workflow. Avoid deleting while someone has the editor
   open. A stale editor can still submit a save after a deletion.
 - **Disconnecting.** Cancel leaves existing access unchanged. To stop it,
   disconnect under **AI assistants → Connected apps** in the right business.
@@ -599,6 +667,9 @@ The connector lives in
   `focusRingCss` (`ours/brand/brand.style.tsx`) gives one back to buttons,
   links, tick boxes and lists, only when they are reached from the keyboard;
   the clickable `div`s get theirs from `ours/a11y/keyboard.choice.ts`.
+- **No zooming on iPhones.** An iPhone zooms the page when a field under 16px is
+  tapped. `phoneFieldsCss` (same file) makes fields and the post editor 16px on
+  iPhones and iPads only.
 - **Back doesn't lose a post.** While the post editor is open, the browser's or
   phone's Back closes what is on top (a sheet, a picker), and for the editor
   itself asks first, as its own close button does. Reloading or closing the tab
@@ -1693,6 +1764,13 @@ Takes a new owner from sign-up to a first published post: five steps at
 short questions. Settings (`OURS_FIRST_WEEK_*`), rules and how to switch it on:
 `ours/docs/guided-first-week.md`. Who gets how far:
 `DATABASE_URL="…" node ours/scripts/first-week-report.mjs`.
+
+## Photos into posts (off by default)
+
+An owner chooses photos, presses "Create and schedule", and gets a post a day
+on their own channels, from the next day at the earliest. Settings
+(`OURS_PHOTO_POSTS*`), rules, cost, the calls the phone apps make too, and how
+to switch it on: `ours/docs/photo-posts.md`.
 
 ## Deleting data (pre-launch)
 

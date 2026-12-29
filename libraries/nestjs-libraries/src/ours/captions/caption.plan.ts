@@ -41,6 +41,8 @@ export interface CaptionPlatformInfo {
   postSettings?: Readonly<Record<string, string | boolean>>;
   // its posts must carry a picture (the post's graphic)
   needsPicture?: boolean;
+  // the most pictures one post takes there, where that is under four
+  maxPictures?: number;
   // something the owner picks for each channel before approving, from the
   // channel's own list (an upstream provider function), sent as this setting
   choose?: { setting: string; list: string; label: string };
@@ -123,6 +125,7 @@ const PLATFORM_LIST = [
     maxHashtags: 0,
     noLinks: true,
     noContactDetails: true,
+    maxPictures: 1,
     postSettings: { topicType: 'STANDARD' },
   },
   {
