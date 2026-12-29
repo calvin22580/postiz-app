@@ -69,6 +69,7 @@ export const WordsEditor: FC<{
       {children}
       <textarea
         autoFocus={!!onCancel}
+        readOnly={saving}
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {

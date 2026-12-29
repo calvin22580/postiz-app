@@ -11,6 +11,7 @@ import {
   parseMemoryPath,
 } from './brand.memory';
 import { MemoryRefusedError, MemoryWorkspace } from './brand.memory.workspace';
+import { BrandMemoryRepository } from './brand.memory.repository';
 import { BrandMemoryService, createMemoryKeeper, ownerLessonFolder } from './brand.memory.service';
 import { AnthropicMemoryKeeper } from './keepers/anthropic.memory.keeper';
 import { PlainMemoryKeeper } from './keepers/plain.memory.keeper';
@@ -598,8 +599,21 @@ describe('starting lessons from the owner’s website', () => {
     w.create('/memories/voice/start-short.md', file('Keep sentences short and plain.', '', 'aaaa1111'));
     expect(w.changes().saved).toEqual([expect.objectContaining({ source: 'website', evidence: [], against: ['aaaa1111'] })]);
     expect(refused(() => w.create('/memories/voice/start-short.md', file('Use long, flowing storytelling.', '')))).toMatch(/evidence/i);
+    expect(refused(() => w.create('/memories/voice/start-short.md', file('Never keep sentences short and plain.', '')))).toMatch(/evidence/i);
     w.create('/memories/voice/start-short.md', file('Use long, flowing storytelling.', 'aaaa1111, bbbb2222'));
     expect(w.changes().saved).toEqual([expect.objectContaining({ source: 'keeper', lesson: 'Use long, flowing storytelling.' })]);
+  });
+
+  it('takes the place of the earlier ones in one go, each in a file of its own', async () => {
+    const rows = { deleteMany: vi.fn((args: object) => args), createMany: vi.fn((args: { data: { path: string }[] }) => args) };
+    const all = vi.fn(async (_work: object[]) => []);
+    const repo = new BrandMemoryRepository({ model: { oursBrandMemory: rows } } as never, { model: { $transaction: all } } as never);
+    const long = 'Open with what the customer gets out of it, in one short and friendly sentence, ';
+    await repo.saveStartingLessons('org-1', [`${long}then the price.`, `${long}then the place.`].map((text) => ({ folder: 'voice' as const, lesson: text, examples: [] })));
+    expect(all.mock.calls[0][0]).toHaveLength(2);
+    const files = rows.createMany.mock.calls[0][0].data.map((d) => d.path);
+    expect(new Set(files).size).toBe(2);
+    files.forEach((path) => expect(parseMemoryPath(path)).toBeTruthy());
   });
 
   it('never suggests again what the owner has already decided', async () => {

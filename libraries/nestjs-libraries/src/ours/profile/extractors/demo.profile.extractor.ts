@@ -39,13 +39,17 @@ export class DemoProfileExtractor implements ProfileExtractor {
     };
     const home = pages[0];
 
-    // name: the first heading, or the title before any separator
+    // name: the first heading, or the part of the title that is in the address,
+    // or else its first part
     const heading = home && lines(home).find((l) => l.startsWith('## ') && !NOT_A_NAME.test(l));
     if (heading) {
       const name = heading.replace(/^## /, '');
       add('businessName', claim(name, home.url, name));
     } else if (home?.title) {
-      const name = home.title.split(/\s[|–—-]\s/)[0].trim();
+      const parts = home.title.split(/\s[|–—-]\s/).map((part) => part.trim());
+      const address = new URL(home.url).hostname.replace(/-/g, '');
+      const inAddress = (part: string) => address.includes(part.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '') || ' ');
+      const name = parts.find(inAddress) || parts[0];
       if (name) add('businessName', claim(name, home.url, name));
     }
 

@@ -77,7 +77,8 @@ export class BusinessFactService {
   // What a read of the website found that the owner hasn't answered yet, and
   // what they have said yes to. A fact much like an answered one, or read from
   // the same words, isn't asked again. Asked which of two is right, they
-  // answered for both. A price they gave with nothing about VAT is asked about
+  // answered for both. One sentence can give two prices, so another one in it is
+  // new. A price they gave with nothing about VAT is asked about
   // again once the website says that VAT comes on top, and so is what they said
   // yes to once it has ended, in their words or not: the shop can be shut again.
   async unanswered(orgId: string, found: FoundFact[]) {
@@ -93,7 +94,7 @@ export class BusinessFactService {
             (!leavesOutVat(f) || leavesOutVat(a) || (!!a.otherValue && leavesOutVat({ value: a.otherValue }))) &&
             (similarFacts(a, f) ||
               (!!a.otherValue && similarFacts({ category: a.category, value: a.otherValue }, f)) ||
-              (a.category === f.category && !!a.quote && normaliseForMatch(a.quote) === normaliseForMatch(f.quote)))
+              (a.category === f.category && !!a.quote && normaliseForMatch(a.quote) === normaliseForMatch(f.quote) && repeatsPrice(a.value, f.value)))
         )
     );
     return { unanswered, settled: answered.filter((a) => a.status === 'confirmed' && !over(a, day)) };
@@ -117,6 +118,8 @@ export class BusinessFactService {
     facts.forEach((f) => {
       this.assertWholePrice(f.value, !asksForVat(f));
       this.assertNotOver(f.trueUntil, f.category);
+      // "yes" doesn't say whether it ends
+      if (f.status !== 'confirmed' && f.category !== 'closed') this.itsDays({ category: f.category, trueUntil: f.trueUntil ?? undefined }, false);
     });
     const others = facts.length === 1 ? await this.atOtherPrices(orgId, facts[0]) : [];
     await this._businessFactRepository.confirm(orgId, ids, others.map((f) => f.id));
@@ -150,10 +153,10 @@ export class BusinessFactService {
       {
         category: current.category,
         trueFrom: !asItWas ? trueFrom : keepsOld ? null : current.trueFrom,
-        trueUntil: trueUntil === undefined ? lastDay : trueUntil,
+        trueUntil: trueUntil !== undefined ? trueUntil : keepsOld ? current.otherUntil : lastDay,
       },
       everyWeek,
-      asItWas || (other && current.category !== 'closed')
+      asItWas
     );
     if (until !== current.trueUntil || current.status !== 'confirmed') this.assertNotOver(until, current.category);
     this.assertWholePrice(value, wholePrice || (!asksForVat(current) && (same || !leavesOutVat({ value }))), asksForVat(current));
@@ -223,11 +226,11 @@ export class BusinessFactService {
   // would "sale ends Sunday". They choose the first and the last day of being
   // shut, or say that it is every week, and the last day of an offer or an event,
   // or say that it doesn't end.
-  // settled: words that stay as they were, or are their website's.
+  // settled: days of being shut that stay as they were.
   private itsDays(fact: { category: string; trueFrom?: string | null; trueUntil?: string | null }, everyWeek: boolean, settled = false) {
     const { category, trueFrom = null, trueUntil = null } = fact;
     if (category !== 'closed') {
-      if (fact.trueUntil === undefined && !settled && ['offer', 'event'].includes(category)) {
+      if (fact.trueUntil === undefined && ['offer', 'event'].includes(category)) {
         throw new HttpException('Please choose its last day, so posts know when to stop saying it. You can change it later. Or tick that it doesn’t end.', 400);
       }
       return { from: null, until: trueUntil };
@@ -294,8 +297,8 @@ export class BusinessFactService {
   // `from` to then is one of those. It comes with its days: posts for the other
   // ones need to know. Null is for writing that stays up, such as a blog post: it
   // gets nothing that ends.
-  // While learning is off, or if this fails, posts are written from the profile
-  // alone.
+  // While learning is off, posts are written from the profile alone. If this
+  // fails nothing is written: the profile can still say what they told us is wrong.
   async forPosts(orgId: string, profileFacts: CaptionFact[], goodUntil: string | null = today(), from = today()): Promise<CaptionFact[]> {
     if (!businessLearningOn()) return profileFacts;
     try {
@@ -351,7 +354,7 @@ export class BusinessFactService {
       ];
     } catch (e) {
       this._logger.error(`Could not read learned facts for org=${orgId}: ${(e as Error)?.message}`);
-      return profileFacts;
+      throw new HttpException('We couldn’t check what you’ve told us about your business. Please try again.', 503);
     }
   }
 
