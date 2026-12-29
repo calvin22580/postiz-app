@@ -440,23 +440,24 @@ export class ErasureRepository {
     return used;
   }
 
-  // The notices that name this channel, unless a connected channel of the same
-  // platform has the same name: they can be about that one.
+  // The notices that name this channel, unless they can be read as naming a
+  // connected channel of the same platform: they can be about that one.
   private async eraseNamedNotices(
     orgId: string,
     { name, providerIdentifier }: Pick<DisconnectedChannel, 'name' | 'providerIdentifier'>
   ) {
-    const sameName = await this._upstream.model.integration.findMany({
-      where: { organizationId: orgId, deletedAt: null, name },
-      select: { providerIdentifier: true },
-    });
-    if (
-      sameName.some(
-        (channel) => platformName(channel.providerIdentifier) === platformName(providerIdentifier)
-      )
-    ) {
-      return;
-    }
+    const connected = (
+      await this._upstream.model.integration.findMany({
+        where: { organizationId: orgId, deletedAt: null },
+        select: { name: true, providerIdentifier: true },
+      })
+    ).filter(
+      (channel) => platformName(channel.providerIdentifier) === platformName(providerIdentifier)
+    );
+    const names = (content: string, channel: { name: string; providerIdentifier: string }) =>
+      namedInNotices(channel.providerIdentifier).some(([before, after]) =>
+        content.startsWith(before + channel.name + after)
+      );
     const named = namedInNotices(providerIdentifier);
     // the name is compared here, because "_" and "%" mean something else there
     const notices = await this._upstream.model.notifications.findMany({
@@ -467,8 +468,10 @@ export class ErasureRepository {
       select: { id: true, content: true },
     });
     const ids = notices
-      .filter(({ content }) =>
-        named.some(([before, after]) => content.startsWith(before + name + after))
+      .filter(
+        ({ content }) =>
+          names(content, { name, providerIdentifier }) &&
+          !connected.some((channel) => names(content, channel))
       )
       .map((notice) => notice.id);
     for (let i = 0; i < ids.length; i += PAGE) {

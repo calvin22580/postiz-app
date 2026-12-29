@@ -143,6 +143,19 @@ describe.skipIf(!onThisMachine(url))('a disconnected channel, on PostgreSQL', ()
     expect(await notices(org)).toEqual([unconfirmed('Instagram', 'Joe')]);
   });
 
+  it('keeps the notices of a connected channel whose name goes on after its name', async () => {
+    const org = await business();
+    const again = (name: string) =>
+      `Your Tiktok channel ${name} needs connecting again. Posts to it may not go out until you do.`;
+    const longer = 'Joe needs connecting again. Support';
+    await channel(org, 'tiktok', 'Joe', true);
+    await channel(org, 'tiktok', longer);
+    await notice(org, again('Joe'), again(longer));
+
+    await service.sweep(org);
+    expect(await notices(org)).toEqual([again(longer)]);
+  });
+
   it('takes the notices of a channel erased before, once no channel of its platform is connected', async () => {
     const org = await business();
     await channel(org, 'x', 'Joe', true);
