@@ -1756,7 +1756,9 @@ spreadsheet, looks through every post, and schedules them with one press. Code:
   one column for all of them, so the last step has to be read. A channel that is
   connected again while the page is open is only used after a reload. A look at
   the calendar that never gets an answer leaves "0 of 3 done" until the browser
-  gives up.
+  gives up, and another tab with the same list goes on without it after nearly
+  four minutes, so both could save. Sheets named "Week 1", "Week 2" with one
+  "Friday" each all take the same Friday.
 
 API: `GET /ours/many-posts`, `POST /ours/many-posts/{times,check,picture,find,undo}`.
 Browser tests: `cd ours/e2e && E2E_MANY_POSTS=on pnpm exec playwright test many-posts`
