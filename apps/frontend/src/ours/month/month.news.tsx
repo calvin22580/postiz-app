@@ -153,6 +153,17 @@ export const NewsPanel: FC<{
     }
   };
 
+  const failed = (news: MonthNews) => (
+    <Notice testId="month-news-failed">
+      {news.errorMessage}{' '}
+      {(month.canAddNews || news.closure) && (
+        <button type="button" className="underline" disabled={sending || frozen || working} onClick={() => void tell(news.text)}>
+          Send it again
+        </button>
+      )}
+    </Notice>
+  );
+
   return (
     <section className="flex flex-col gap-[12px] rounded-[18px] border border-newBorder p-[20px] mobile:p-[16px]" data-testid="month-news">
       {heading}
@@ -192,10 +203,10 @@ export const NewsPanel: FC<{
       {error && <div role="alert"><Notice><PlanMessage text={error} /></Notice></div>}
       {latest && (
         <div className="flex flex-col gap-[12px]" aria-live="polite" data-testid="month-news-latest">
-          {ownNews?.status === 'READY' && (
+          {ownNews && ownNews.status !== 'WRITING' && (
             <>
               <Told news={ownNews} />
-              <Reply month={month} news={ownNews} />
+              {ownNews.status === 'FAILED' ? failed(ownNews) : <Reply month={month} news={ownNews} />}
             </>
           )}
           <Told news={latest} />
@@ -205,16 +216,7 @@ export const NewsPanel: FC<{
               Writing about it and checking your other posts. It takes a minute or two, and you can leave this page.
             </p>
           )}
-          {latest.status === 'FAILED' && (
-            <Notice testId="month-news-failed">
-              {latest.errorMessage}{' '}
-              {(month.canAddNews || latest.closure) && (
-                <button type="button" className="underline" disabled={sending || frozen} onClick={() => void tell(latest.text)}>
-                  Send it again
-                </button>
-              )}
-            </Notice>
-          )}
+          {latest.status === 'FAILED' && failed(latest)}
           {latest.status === 'READY' && <Reply month={month} news={latest} />}
           {(latest.status === 'READY' || month.newsChanged.length > 0) && <Changed month={month} onShowMonth={onShowMonth} />}
         </div>

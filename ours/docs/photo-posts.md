@@ -94,9 +94,9 @@ Take three photos of your own, with no people: something you made or did, almost
 
 **Switch it off again if** a post is dated today, the number plate post is scheduled by itself, a post is scheduled twice or on a channel that wasn't ticked, "Undo all" leaves a post in the calendar or takes one that isn't from the photos, words name a price, a customer or a fact nobody gave, or the page says "Example posts". Words that are only dull, or "We couldn't write your posts, so nothing was scheduled" once, are not reasons: try again first.
 
-**The quickest stop** is to switch the live key off in Anthropic's console: no new photos are looked at or written about, and no deploy is needed. Posts written already can still be scheduled: a pile that is past its writing carries on, and an owner can still press "Schedule" on one that waits. Then go back properly:
+**The quickest stop** is to switch the live key off in Anthropic's console: no new photos are looked at or written about, and no deploy is needed. The month of posts uses the same key, so it stops too while it is on: a day an owner says they are closed is then not checked against their approved posts. Posts written already can still be scheduled: a pile that is past its writing carries on, and an owner can still press "Schedule" on one that waits. Then go back properly:
 
-**Going back:** take the setting out and delete the key (`wrangler secret delete ANTHROPIC_API_KEY`), then deploy without the confirmation. Posts already scheduled stay in the calendar and still go out.
+**Going back:** take the setting out and delete the key (`wrangler secret delete ANTHROPIC_API_KEY`), then deploy without the confirmation. Leave the key where it is if the month of posts (`OURS_MONTH`) stays on: it uses the same one. Posts already scheduled stay in the calendar and still go out.
 
 ## Trying it without paid AI
 

@@ -702,7 +702,7 @@ esac
             # OURS (2026-12-24): with the month of posts, once it is switched on
             if "OURS_MONTH" in committed:
                 photos = {k: v for k, v in committed.items() if k == "OURS_PHOTO_EDITS"}
-                env, expected, names = {**env, **MONTH_OK}, month(expected, **photos), names + MONTH_KEY
+                env, expected, names = {**env, **MONTH_OK}, month(expected, **photos), names + [k for k in MONTH_KEY if k not in names]
             self.assertEqual(committed, expected["vars"])
             self.check(COMMITTED_SOURCE, env, names, name)
             self.locks(COMMITTED_SOURCE, env, names)
