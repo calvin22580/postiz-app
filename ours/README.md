@@ -1878,7 +1878,13 @@ channel as deleted. Ours then erases the data, so the data deletion page is true
   its stored picture is removed from storage (unless another channel or the
   media library still uses the same file), its provider settings are emptied, and its posts
   (upstream deletes them with the channel) lose their links on the platform
-  and their results. Connecting the same account again makes a fresh channel.
+  and their results. The log of its failed posts goes, and so do the notices in
+  the bell with a link to one of its posts or with its name (since 29/12/2026;
+  a daily sweep also takes those of channels disconnected before then, once no
+  channel of that platform is connected). Two kinds of notice wait for that
+  as well: with a name the channel had earlier, or with an earlier link of a
+  repeating post that was saved again. Connecting the same account again makes
+  a fresh channel.
   Only the login id is kept, as the md5 hash upstream itself keeps for deleted
   accounts, so upstream's free-trial check still recognises it. Channels
   erased before 11/12/2026 (which kept the name and account id) are erased
