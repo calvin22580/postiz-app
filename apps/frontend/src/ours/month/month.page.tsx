@@ -225,6 +225,13 @@ const MonthPosts: FC<{
   // they saw: a change since, or news that makes it wrong, asks again
   const [right, setRight] = useState<Record<string, string | null>>({});
   const seen = (p: MonthPost) => [p.version, ...p.madeWrong].join('\n');
+  // what went wrong with an idea, kept here because turning it down or bringing
+  // it back moves it to its other card
+  const [problems, setProblems] = useState<Record<string, string | null>>({});
+  const problemOf = (idea: MonthIdea) => ({
+    problem: problems[idea.id],
+    onProblem: (problem: string | null) => setProblems((all) => ({ ...all, [idea.id]: problem })),
+  });
   const saidRight = (idea: MonthIdea) => waitingPosts(idea).every((p) => right[p.id] === seen(p));
 
   const inTime = (p: { scheduledFor: string }) => new Date(p.scheduledFor).getTime() > Date.now() + month.minLeadMs;
@@ -284,6 +291,7 @@ const MonthPosts: FC<{
       }
       afterTrial={afterTrial(idea)}
       onChanged={onChanged}
+      {...problemOf(idea)}
     />
   );
 
@@ -353,7 +361,7 @@ const MonthPosts: FC<{
         <section className="flex flex-col gap-[12px]" data-testid="month-turned-down-list">
           <h2 className="text-[18px] font-[600]">Turned down</h2>
           {turnedDown.map((idea) => (
-            <TurnedDownIdea key={idea.id} idea={idea} review={review} frozen={batch.busy || batch.reloadFailed} onChanged={onChanged} />
+            <TurnedDownIdea key={idea.id} idea={idea} review={review} frozen={batch.busy || batch.reloadFailed} onChanged={onChanged} {...problemOf(idea)} />
           ))}
         </section>
       )}
@@ -534,10 +542,11 @@ export const MonthPage: FC = () => {
   // the month is written with the photos that are there when it starts
   const [addingPhotos, setAddingPhotos] = useState(false);
 
-  // what the owner picked, while those channels are still connected
+  // what the owner picked, while there are still channels to choose between
   const [pickedFor, setPickedFor] = useState<{ org: string; platforms: MonthChannels['chosen'] } | null>(null);
   const channels = data?.next?.channels;
-  const picked = (channels && pickedFor?.org === org && pickedFor?.platforms.filter((p) => channels.connected.includes(p))) || channels?.chosen || [];
+  const choosing = channels && channels.connected.length > channels.atMost && pickedFor?.org === org;
+  const picked = (choosing && pickedFor?.platforms.filter((p) => channels.connected.includes(p))) || channels?.chosen || [];
 
   // one start at a time, even from a quick double click
   const writing = useRef(false);
@@ -597,7 +606,8 @@ export const MonthPage: FC = () => {
     );
   }
 
-  if (error || profile.error || !data) {
+  // the profile is only needed to start a first month
+  if (error || (profile.error && !month) || !data) {
     return (
       <Shell>
         <div role="alert" className="flex flex-col items-start gap-[12px] rounded-[18px] border border-newBorder p-[24px]" data-testid="month-error">

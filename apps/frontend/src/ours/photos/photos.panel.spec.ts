@@ -48,9 +48,10 @@ it('adds the good ones, names the ones it couldn’t, and stays open to say so',
   render(createElement(PhotosPanel, { forMonth: 'this' }));
   // touch-ups come later, once a photo is opened
   expect(screen.queryByTestId('photos-allowance')).toBeNull();
-  await choose(file('door.jpg'), file('leaflet.jpg'), file('huge.jpg', 1024 * 1024 + 1), file('loaf.jpg'), file('one-too-many.jpg'));
-  expect(serverFetch).toHaveBeenCalledTimes(3);
-  expect(screen.getAllByTestId('photo-tile')).toHaveLength(2);
+  await choose(file('door.jpg'), file('leaflet.jpg'), file('huge.jpg', 1024 * 1024 + 1), file('loaf.jpg'), file('van.jpg'), file('shop.jpg'), file('one-too-many.jpg'));
+  // the two that couldn't be added took no space
+  expect(serverFetch).toHaveBeenCalledTimes(5);
+  expect(screen.getAllByTestId('photo-tile')).toHaveLength(4);
   expect(screen.getByRole('alert').textContent).toBe(
     'leaflet.jpg: Choose a JPEG, PNG or WebP photo.' + 'huge.jpg: This photo is too big. Use one under 1 MB.' + 'You can keep 4 photos, so we left out the last 1.'
   );
