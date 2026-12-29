@@ -238,8 +238,8 @@ class DrawnAgain implements Maker {
 }
 
 // What an owner says once their month is written (--news: for each business, a
-// list of { on, text }), one note at a time against the month an earlier run
-// saved. Its posts are the ones the notes became, and its doubts the posts to
+// list of { on, text }), one note at a time in date order, against the month an
+// earlier run saved and what the notes before it became. Its posts are the ones the notes became, and its doubts the posts to
 // come that each note makes wrong.
 class NewsAfterwards implements Maker {
   readonly name = 'news';
@@ -249,7 +249,7 @@ class NewsAfterwards implements Maker {
     const month = savedMonth(input, slug);
     const notes: { on: string; text: string }[] = JSON.parse(readFileSync(path.resolve(arg('news', 'ours/eval/month/news.json')!), 'utf8'))[slug] || [];
     const out: MonthMakerOutput = { month: { ...month, ideas: [], held: [], questions: [] }, doubts: [], dropped: [], usages: [], checkUsages: [], extraCostUsd: 0, steps: [] };
-    for (const [n, { on, text }] of notes.entries()) {
+    for (const [n, { on, text }] of [...notes].sort((a, b) => a.on.localeCompare(b.on)).entries()) {
       const id = `n${String(n + 1).padStart(2, '0')}`;
       // worded as the app words it, with posts possible from the next morning
       const news: MonthFact = { id, field: 'news', label: 'Your news', value: `Written by the owner on ${longDate(on)}: ${text}`, trueFrom: on };
