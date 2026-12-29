@@ -436,6 +436,7 @@ const world = async () => {
       return [{ postId: id }];
     }),
   };
+  const learned = { forPosts: vi.fn(async (_org: string, facts: PhotoPostsInput['facts'], _goodUntil?: string | null) => facts) };
   const service = new PhotoPostsService(
     repository as never,
     { getIntegrationsList: async () => w.channels } as never,
@@ -454,7 +455,8 @@ const world = async () => {
     } as never,
     calendarService as never,
     postsService as never,
-    { inAppNotification: async (_: string, __: string, message: string) => void w.said.push(message) } as never
+    { inAppNotification: async (_: string, __: string, message: string) => void w.said.push(message) } as never,
+    learned as never
   );
   const body = (more: Partial<PhotoPostsDto> = {}): PhotoPostsDto => ({
     id: randomUUID(), media: [{ id: 'm1' }, { id: 'm2' }], timezone: LONDON, ...more,
@@ -472,7 +474,7 @@ const world = async () => {
     expect(written.posts[0].held).toMatchObject({ reason: expect.stringContaining(READY_REASON), question: false });
     return service.schedule('org-a', written.id, written.posts[0].key);
   };
-  return { ...w, w, jpeg, service, repository, postsService, calendarService, body, done, make, answer };
+  return { ...w, w, jpeg, service, repository, learned, postsService, calendarService, body, done, make, answer };
 };
 
 const passAll = async ({ photos }: PhotoPostsInput, posts: any[]) => ({
@@ -499,6 +501,18 @@ describe('from photos to scheduled posts', () => {
   afterEach(() => {
     process.env = { ...env };
     vi.restoreAllMocks();
+  });
+
+  it('writes from what the owner confirmed, without what they turned down or what ends', async () => {
+    const t = await world();
+    const dogs = { id: 'learned.0', field: 'learned' as const, value: 'Dogs are welcome in the showroom' };
+    t.learned.forPosts.mockImplementation(async (_org, facts) => [...facts.filter((f) => f.field !== 'whatTheyDo'), dogs]);
+    await t.make();
+    for (const call of [ai.write, ai.check]) {
+      const { facts } = call.mock.calls[0][0] as PhotoPostsInput;
+      expect(facts.map((f) => f.value)).toEqual(['Harbour Plumbing', dogs.value]);
+    }
+    expect(t.learned.forPosts.mock.calls.every(([org, , goodUntil]) => org === 'org-a' && goodUntil === null)).toBe(true);
   });
 
   it('answers at once, then schedules a post a day on every channel, from tomorrow', async () => {

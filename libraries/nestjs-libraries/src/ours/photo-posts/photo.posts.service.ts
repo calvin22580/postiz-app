@@ -29,6 +29,7 @@ import {
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { captionToHtml } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import { GraphicService } from '@gitroom/nestjs-libraries/ours/graphics/graphic.service';
+import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { cleanUpload, fitForPost } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { PHOTO_MAX_PIXELS, PHOTO_MIN_SIDE } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
@@ -195,7 +196,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     private _graphicService: GraphicService,
     private _calendarService: CalendarService,
     private _postsService: PostsService,
-    private _notificationService: NotificationService
+    private _notificationService: NotificationService,
+    private _businessFactService?: BusinessFactService
   ) {}
 
   onApplicationBootstrap() {
@@ -1153,10 +1155,14 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return (last ? channels.filter((c) => c.platform && last.includes(c.id)) : real.length ? real : usable).map((c) => c.id);
   }
 
+  // The profile's facts and, with business learning, what the owner confirmed
+  // or turned down. These posts go out over weeks, and one that waited for the
+  // owner later still, so nothing that ends.
   private async business(orgId: string): Promise<{ facts: CaptionFact[]; tone: string }> {
     const { profile } = await this._businessProfileService.getProfile(orgId);
     const fields = profile?.fields || {};
-    return { facts: factsFromProfile(fields as never), tone: toneFromProfile(fields as never) };
+    const facts = factsFromProfile(fields as never);
+    return { facts: (await this._businessFactService?.forPosts(orgId, facts, null)) ?? facts, tone: toneFromProfile(fields as never) };
   }
 
   private async assertCanSpend(orgId: string, answer: boolean) {
