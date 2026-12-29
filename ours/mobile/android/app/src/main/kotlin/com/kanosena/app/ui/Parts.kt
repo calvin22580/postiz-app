@@ -292,12 +292,12 @@ fun reducedMotion(): Boolean {
     return remember { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }
 }
 
-/** The signal comes back while they look at it. */
+/** The signal comes back while they look at it. Not while a try is still on its way (`busy`): on a slow connection none would ever arrive. */
 @Composable
-private fun AgainByItself(problem: Problem, onAgain: () -> Unit) {
+private fun AgainByItself(problem: Problem, busy: Boolean, onAgain: () -> Unit) {
     val again by rememberUpdatedState(onAgain)
     val owner = LocalLifecycleOwner.current
-    if (problem is Problem.Offline) LaunchedEffect(owner) {
+    if (problem is Problem.Offline && !busy) LaunchedEffect(owner) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 delay(15_000)
@@ -308,8 +308,8 @@ private fun AgainByItself(problem: Problem, onAgain: () -> Unit) {
 }
 
 @Composable
-fun Trouble(problem: Problem, onAgain: () -> Unit) {
-    AgainByItself(problem, onAgain)
+fun Trouble(problem: Problem, busy: Boolean = false, onAgain: () -> Unit) {
+    AgainByItself(problem, busy, onAgain)
     Note(Words.problem(problem), danger = problem !is Problem.Offline) {
         SoftButton(Words.AGAIN, Modifier.padding(top = 10.dp), onClick = onAgain)
     }
@@ -326,7 +326,7 @@ fun Abroad(now: Instant, zone: ZoneId, modifier: Modifier = Modifier) {
 fun <T> Stale(board: Board<T>, model: AppModel, now: Instant, onAgain: () -> Unit) {
     val problem = board.problem ?: return
     val from = board.from?.let(Instant::ofEpochMilli)
-    AgainByItself(problem, onAgain)
+    AgainByItself(problem, board.loading, onAgain)
     Note(if (from == null) Words.problem(problem) else Words.stale(problem, from, now, model.zone)) {
         TextButton(onAgain, Modifier.padding(start = 18.dp)) { Text(Words.AGAIN) }
     }

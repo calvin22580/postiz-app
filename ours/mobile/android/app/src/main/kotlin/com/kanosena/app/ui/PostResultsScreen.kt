@@ -93,13 +93,13 @@ fun PostResultsScreen(model: AppModel, feed: ResultsFeed, performance: Board<Per
         item("top") { ResultsTitle() }
         val data = state.data
         if (data == null) {
-            item("wait") { state.problem?.let { Trouble(it) { again++ } } ?: Loading() }
+            item("wait") { state.problem?.let { Trouble(it, state.asking) { again++ } } ?: Loading() }
             return@Refreshing
         }
         item("choices") { Choices(model, data, choice, feed::choose) }
         // what is on screen belongs to another choice
         if (!state.isCurrent) state.problem?.let { problem ->
-            item("trouble") { Trouble(problem) { again++ } }
+            item("trouble") { Trouble(problem, state.asking) { again++ } }
             return@Refreshing
         }
         state.problem?.let { problem -> item("stale") { Note(Words.problem(problem)) { TextButton({ again++ }, Modifier.padding(start = 18.dp)) { Text(Words.AGAIN) } } } }

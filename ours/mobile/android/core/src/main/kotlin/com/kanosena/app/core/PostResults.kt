@@ -103,6 +103,8 @@ class ResultsFeed(private val ask: suspend (choice: ResultsChoice, offset: Int, 
         val shown: ResultsChoice? = null,
         val data: PostResults? = null,
         val problem: Problem? = null,
+        /** An answer is on its way. */
+        val asking: Boolean = false,
         val loadingMore: Boolean = false,
         val problemMore: Problem? = null,
         internal val next: Int = 0,
@@ -120,11 +122,14 @@ class ResultsFeed(private val ask: suspend (choice: ResultsChoice, offset: Int, 
         while (true) {
             val choice = now.value.choice
             val limit = now.value.takeIf { it.isCurrent }?.data?.list.orEmpty().size.coerceIn(PAGE, MOST)
+            now.update { it.copy(asking = true) }
             val answer = try {
                 ask(choice, 0, limit)
             } catch (it: Problem) {
                 now.update { old -> if (old.choice == choice) old.copy(problem = it) else old }
                 return
+            } finally {
+                now.update { it.copy(asking = false) }
             }
             now.update { if (it.choice == choice) it.with(answer, limit) else it }
             delay((answer.checking.again ?: return).coerceAtLeast(2) * 1000L)

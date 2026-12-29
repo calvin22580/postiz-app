@@ -140,7 +140,7 @@ fun Numbers(model: AppModel, channel: Channel, days: Int, again: Int = 0, isSaid
         val shown = board.value?.filter { it.total != null }
         if (shown != null && !isSaid) Stale(board, model, now, ::again)
         when {
-            shown == null -> board.problem?.let { Trouble(it, ::again) } ?: Loading(2)
+            shown == null -> board.problem?.let { Trouble(it, board.loading, ::again) } ?: Loading(2)
             shown.isEmpty() -> Empty(Words.NO_NUMBERS, Words.NO_NUMBERS_TEXT, Icons.Results)
             else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), maxItemsInEachRow = 2) {
                 shown.forEach { metric ->

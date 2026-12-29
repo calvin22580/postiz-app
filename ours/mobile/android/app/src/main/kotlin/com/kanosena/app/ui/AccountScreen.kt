@@ -166,7 +166,7 @@ fun NoticesScreen(model: AppModel) {
         Refreshing(model, board, PaddingValues()) {
             val value = board.value
             item("stale") { if (value != null) Stale(board, model, now) { scope.launch { model.refresh(board) } } }
-            if (value == null) item("wait") { board.problem?.let { Trouble(it) { scope.launch { model.refresh(board) } } } ?: Loading() }
+            if (value == null) item("wait") { board.problem?.let { Trouble(it, board.loading) { scope.launch { model.refresh(board) } } } ?: Loading() }
             else if (value.notifications.isEmpty()) item("none") { Empty(Words.NO_NOTICES, Words.NO_NOTICES_TEXT, Icons.Bell) }
             else items(value.notifications) { notice ->
                 val photos = notice.photos

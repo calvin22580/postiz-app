@@ -76,7 +76,7 @@ private fun <T> QueueList(model: AppModel, board: Board<T>, inside: PaddingValue
         val value = board.value
         item("stale") { if (value != null) Stale(board, model, now) { scope.launch { model.refresh(board) } } }
         if (value == null) {
-            item("wait") { board.problem?.let { Trouble(it) { scope.launch { model.refresh(board) } } } ?: Loading() }
+            item("wait") { board.problem?.let { Trouble(it, board.loading) { scope.launch { model.refresh(board) } } } ?: Loading() }
             return@Refreshing
         }
         val rows = posts(value)

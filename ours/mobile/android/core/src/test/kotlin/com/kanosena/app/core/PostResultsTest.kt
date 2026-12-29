@@ -97,11 +97,15 @@ class PostResultsTest {
     }
 
     @Test fun `a late answer never lands under another choice`() = runBlocking {
+        var asking = { true }
         val feed = ResultsFeed { choice, _, _ ->
+            assertTrue(asking())
             if (choice.channel == null) delay(50)
             if (choice.channel == "down") throw Problem.Offline()
             answer(if (choice.channel == null) 0..4 else 5..6, 7, channel = choice.channel.takeIf { it != "gone" })
         }
+        asking = { feed.state.value.asking }
+        assertFalse(asking())
         val slow = launch { feed.watch() }
         delay(10)
         feed.choose(ResultsChoice(channel = "a"))
@@ -112,7 +116,7 @@ class PostResultsTest {
         // the old numbers stay, but aren't said to be this channel's
         feed.choose(ResultsChoice(channel = "down"))
         feed.watch()
-        assertTrue(feed.state.value.problem is Problem.Offline && !feed.state.value.isCurrent)
+        assertTrue(feed.state.value.problem is Problem.Offline && !feed.state.value.isCurrent && !asking())
         feed.choose(ResultsChoice(channel = "gone"))
         feed.watch()
         assertNull(feed.state.value.choice.channel)

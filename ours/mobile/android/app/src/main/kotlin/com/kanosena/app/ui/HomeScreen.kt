@@ -105,7 +105,7 @@ fun HomeScreen(model: AppModel, inside: PaddingValues) {
         photoCards(model, photos, now) { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly, isOrderedSelection = true)) }
         item("stale") { if (home != null) Stale(board, model, now) { scope.launch { model.refresh(board) } } }
         if (home == null) {
-            item("wait") { board.problem?.let { Trouble(it) { scope.launch { model.refresh(board) } } } ?: Loading() }
+            item("wait") { board.problem?.let { Trouble(it, board.loading) { scope.launch { model.refresh(board) } } } ?: Loading() }
             return@Refreshing
         }
         if (home.noChannel) {

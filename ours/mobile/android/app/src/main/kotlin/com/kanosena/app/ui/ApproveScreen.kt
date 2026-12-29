@@ -65,7 +65,7 @@ fun ApproveScreen(model: AppModel, first: String?) {
                 // without the list nobody can say that all of it is done
                 val unknown = board.value?.waiting == null
                 val problem = board.problem ?: Problem.Broken(500).takeIf { board.value != null }
-                if (unknown && problem != null) Trouble(problem) { scope.launch { model.refresh(board) } }
+                if (unknown && problem != null) Trouble(problem, board.loading) { scope.launch { model.refresh(board) } }
                 else if (unknown) Loading(1)
                 else Empty(Words.ALL_ANSWERED, Words.ALL_ANSWERED_TEXT, Icons.Check, Words.DONE, model::back)
             }

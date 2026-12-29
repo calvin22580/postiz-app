@@ -76,6 +76,7 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
     val scope = rememberCoroutineScope()
     var changing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    var looking by remember { mutableStateOf(false) }
     val about = remember { FocusRequester() }
     val note = remember { FocusRequester() }
     val large = LocalDensity.current.fontScale > 1.3f
@@ -127,7 +128,7 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
                     batch.id, if (batch.question == null) Words.PHOTO_NOTE else if (batch.isOptional) Words.PHOTO_WORDS_OPTIONAL else Words.PHOTO_WORDS, Words.PHOTO_NOTE_LIKE, batch.note, setup?.noteMax ?: 500, note,
                 ) { words -> desk.change(batch.id) { it.copy(note = words) } }
                 if (setup != null) Going(model, state, batch) { changing = true }
-                else state.setupProblem?.let { Trouble(it) { scope.launch { desk.loadSetup() } } } ?: Loading(1)
+                else state.setupProblem?.let { Trouble(it, looking) { scope.launch { looking = true; desk.loadSetup(); looking = false } } } ?: Loading(1)
                 if (large) Afterwards(state, batch)
             }
         }
