@@ -24,6 +24,7 @@ import {
   CaptionPlatform,
   factsFromProfile,
   hasEnoughToWrite,
+  isLearnedFact,
   longDate,
   toneFromProfile,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
@@ -138,6 +139,10 @@ class NotOurs extends Error {}
 
 // By the file itself
 type UsedPhotos = Map<string, { on: string[]; words: string[] }>;
+
+// "We fitted" needs to know the work: a learned fact such as "Dogs are welcome"
+// doesn't say what it is.
+const knowsTheirWork = (facts: CaptionFact[]) => hasEnoughToWrite(facts.filter((f) => !isLearnedFact(f)));
 
 // A channel of the owner's, and in `why` what keeps it from being used
 interface OwnChannel {
@@ -283,7 +288,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       demo: photoPostsMakerName() === 'demo',
       most: MAX_BATCH_PHOTOS,
       noteMax: NOTE_MAX,
-      about: hasEnoughToWrite(facts) || about ? null : { question: 'What does your business do?', max: ABOUT_MAX },
+      about: knowsTheirWork(facts) || about ? null : { question: 'What does your business do?', max: ABOUT_MAX },
       channels: channels.map(({ id, name, identifier, picture, why }) => ({
         id, name, identifier, picture, why, chosen: chosen.includes(id),
         // their last posts were for it, and these can't go there now
@@ -360,7 +365,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const [{ facts }, recent] = await Promise.all([this.business(orgId), this._repository.latest(orgId, RECENT)]);
     // said once, and then remembered
     const known = about || recent.find((b) => b.about)?.about || null;
-    if (!known && !hasEnoughToWrite(facts)) {
+    if (!known && !knowsTheirWork(facts)) {
       throw new HttpException('Tell us what your business does first, in a few words.', 400);
     }
     const ids = [...new Set(body.media.map((m) => m.id))];
@@ -762,10 +767,13 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const { written, left } = readPosts(
       raw, photos.length, input.platforms, photos.flatMap((photo, i) => (photo ? [] : [String(i + 1)]))
     );
+    // a post doesn't say which learned fact it uses, so a price or claim that
+    // only one of those has could be about something else
+    const backing = input.facts.filter((f) => !isLearnedFact(f));
     const problemsIn = (texts: typeof written) =>
       texts.flatMap((post) =>
         input.platforms.flatMap((platform) => {
-          const problem = textProblem(platform, post.texts[platform] || '', input.facts);
+          const problem = textProblem(platform, post.texts[platform] || '', backing);
           return problem ? [{ key: post.key, platform, problem }] : [];
         })
       );
