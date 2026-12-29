@@ -78,6 +78,9 @@ import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storag
 import { IdeasController, SavedWordsController } from '@gitroom/backend/ours/ideas.controller';
 import { IdeaService } from '@gitroom/nestjs-libraries/ours/ideas/idea.service';
 import { IdeaRepository } from '@gitroom/nestjs-libraries/ours/ideas/idea.repository';
+import { ManyPostsController } from '@gitroom/backend/ours/many.posts.controller';
+import { ManyPostsService } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.service';
+import { ManyPostsRepository } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.repository';
 import { PhotoPostsController } from '@gitroom/backend/ours/photo.posts.controller';
 import { PhotoPostsService } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.service';
 import { PhotoPostsRepository } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
@@ -115,6 +118,7 @@ const authenticatedController = [
   PhotosController,
   IdeasController,
   SavedWordsController,
+  ManyPostsController,
   PhotoPostsController,
   TeamInvitesController,
   UnfinishedChannelController,
@@ -197,6 +201,9 @@ const publicController = [
     // Ideas, saved captions and hashtags. Off unless OURS_IDEAS=true
     IdeaService,
     IdeaRepository,
+    // Many posts at once. Off unless OURS_MANY_POSTS=true
+    ManyPostsService,
+    ManyPostsRepository,
     // Photos into scheduled posts. Off unless OURS_PHOTO_POSTS=true
     PhotoPostsService,
     PhotoPostsRepository,

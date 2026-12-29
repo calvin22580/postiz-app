@@ -13,7 +13,7 @@
 //   page here does.
 // - The pages are not for search engines and nothing links to them.
 // - `paste` puts a box for the visitor's own words at the top (public/start.js).
-//   It stays on their device, and one post goes in at a time, as in the app.
+//   It stays on their device, and takes one post. The app takes a whole list too.
 
 import { faq, hero, onePost, steps } from './basics.mjs';
 import { COMPANY, notYetLine, promises } from './company.mjs';
@@ -64,7 +64,7 @@ export const adverts = [
     lede: 'Paste in the posts you’ve worked out, add your own photos and choose the days. Kanosena puts them on your Facebook Page and Instagram at the times you pick.',
     steps: [
       ['Check the words', 'Read each post as a customer would. Put right any price, date or claim before you use it.'],
-      ['Paste and add photos', 'Connect your accounts under Add Channel. Then choose Create Post, tick where it’s going, paste your words and add a photo.'],
+      ['Paste and add photos', 'Connect your accounts under Add Channel. Then choose Create Post, paste your words and add a photo. Got a whole list? Choose Add them all at once.'],
       TIME,
     ],
     paste: true,
@@ -83,7 +83,7 @@ export const adverts = [
     words: ['Yes, if you’ve got the words', 'From ChatGPT, a notebook or your own head. You add the photos, and Kanosena gets each post out on time.'],
     questions: [
       ['Does Kanosena write the posts?', 'No. You bring the words and check them. Kanosena puts them on your accounts at the times you pick.'],
-      ['Can I paste the whole week in one go?', 'No, you add one post at a time. Each has its own words, photo, day and time.'],
+      ['Can I paste the whole week in one go?', 'Yes. Paste the list, check every post and add your photos, then schedule them all together. Kanosena suggests the times, and you can change them.'],
     ],
     // The first answer once owners can turn photos into posts.
     photoAnswers: { 'Does Kanosena write the posts?': 'It can, from photos of your work. If you’ve already got the words, as on this page, you check them and Kanosena puts them on your accounts at the times you pick.' },
