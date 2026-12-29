@@ -248,12 +248,12 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     // every link to sign-up says beside it what it costs, that it charges by
     // itself, how to stop that and that a card is needed
     for (const link of Array.from(page.querySelectorAll('a[href*="/auth/trial"], a[href$="/go"]'))) {
-      const beside = link.closest('section')?.textContent;
+      const beside = link.closest('section, .hero')?.textContent;
       expect(beside, path).toContain(`${TRIAL_DAYS}-day free trial`);
       expect(beside, path).toContain(`£${STANDARD_MONTHLY} a month`);
       expect(beside, path).toMatch(new RegExp(`(?:charged|charge your card £${STANDARD_MONTHLY}) automatically`));
-      expect(beside, path).toMatch(/(?:need|add) a card/);
-      expect(beside, path).toMatch(/cancel.*Plan and usage page/);
+      expect(beside, path).toMatch(/(?:need|add) a card|Card needed/);
+      expect(beside, path).toMatch(/[Cc]ancel.*Plan and usage page/);
     }
     expect(source, path).not.toMatch(
       /by invitation|for an invitation|\binvited\b|if (?:we offer|offered, the)|request early access|(?:no|without a|n[’']t need a|not need a) (?:payment )?card|no automatic charge|(?:not|not be|won[’']t|won[’']t be) charged? (?:you )?automatically|(?:3|three) channel|15 (?:new )?(?:posts|schedules)|first checks your plan|checkout is not open|depends on your workspace|var(?:y|ies) by workspace|sign up now|request (?:a|my|your own) sample|email us your web/i,

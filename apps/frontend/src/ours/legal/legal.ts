@@ -42,6 +42,13 @@ export type LegalFacts = {
   // page mentions it. Turn on before the switch, never after (ours/README.md,
   // "Link page").
   linkPage: boolean;
+  // PostHog shows us how people use the website and app, after a yes. While
+  // false, the privacy policy says we use no third-party analytics. Turn on
+  // before OURS_POSTHOG_KEY, never after (ours/docs/visitors.md).
+  visitorAnalytics: boolean;
+  // We tell OpenAI what our ChatGPT adverts led to, after a yes. Turn on
+  // before OURS_OPENAI_ADS_PIXEL_ID, never after (ours/docs/visitors.md).
+  advertResults: boolean;
   // A solicitor has reviewed the pages. A record only; nothing on the pages
   // depends on it.
   reviewed: boolean;
@@ -80,6 +87,12 @@ export const legalFacts = (
     'true',
   linkPage:
     (env.NEXT_PUBLIC_LEGAL_LINK_PAGE || String(defaults.linkPage)) === 'true',
+  visitorAnalytics:
+    (env.NEXT_PUBLIC_LEGAL_VISITOR_ANALYTICS || String(defaults.visitorAnalytics)) ===
+    'true',
+  advertResults:
+    (env.NEXT_PUBLIC_LEGAL_ADVERT_RESULTS || String(defaults.advertResults)) ===
+    'true',
   reviewed:
     (env.NEXT_PUBLIC_LEGAL_REVIEWED || String(defaults.reviewed)) === 'true',
 });

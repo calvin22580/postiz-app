@@ -3168,6 +3168,41 @@ model OursLinkPage {
   @@map("ours_link_page")
 }
 
+// OURS (2026-12-28): the click reference of the advert that brought a business
+// (ours/ad-results, ours/docs/visitors.md). Only for an owner who came from
+// one and said yes to it. Deleted after 30 days, when they change their mind,
+// and with the business.
+model OursAdClick {
+  organizationId String   @id
+  clickId        String
+  createdAt      DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("ours_ad_click")
+}
+
+// OURS (2026-12-28): what that advert led to, each kind once, until the place
+// it ran has accepted it. Deleted with its click.
+model OursAdResult {
+  id             String    @id @default(uuid())
+  organizationId String
+  // registration_completed, checkout_started, trial_started or subscription_created
+  type           String
+  happenedAt     DateTime
+  planId         String?
+  // the plan's price in minor units, for a payment
+  amount         Int?
+  currency       String?
+  sentAt         DateTime?
+  attempts       Int       @default(0)
+  nextAttemptAt  DateTime  @default(now())
+  createdAt      DateTime  @default(now())
+
+  @@unique([organizationId, type])
+  @@index([sentAt, nextAttemptAt])
+  @@map("ours_ad_result")
+}
+
 // OURS (2026-12-27): a pile of photos an owner turned into posts with one
 // button (ours/photo-posts, OURS_PHOTO_POSTS). The id is made by the app that
 // sent it, so sending it again never makes the posts twice. `posts` holds each

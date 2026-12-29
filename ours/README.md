@@ -31,6 +31,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/go-live.md` | The order for switching on live payments through Autumn, how to go back, what only the owner can do, and what isn't proven. |
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
+| `ours/docs/visitors.md` | The cookie question, PostHog, and telling OpenAI what our ChatGPT adverts led to: how they work, switching on, checking. |
 | `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
 | `ours/docs/photo-posts.md` | Photos into scheduled posts: the owner's journey, the rules, the calls, settings, cost and switching on. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
@@ -160,17 +161,19 @@ needed (the editor soon after the page has opened), so the page opens first.
 - At an upstream sync, compare `continue.provider.tsx` and `language.tsx` with
   their originals: they repeat upstream's conditions for drawing anything. The
   build fails if an upstream file starts to import a name a stand-in lacks.
-- `load.later.tsx` tries a lost download twice more, then says so on screen.
+- `load.later.tsx` tries a lost download twice more, then says so on screen. The message asks our own address for an answer first, so it only sends owners to check their connection when nothing answers, and says "on our side" otherwise.
+  A window opened over unsaved work uses `windowPart`, not `next/dynamic`, which
+  remembers a failure until the page is refreshed.
 - `opening.tsx` is the app's outline, shown while the owner's details load. When
   upstream changes the menu's or top bar's size, change it here too.
 - `small.picture.ts` draws the media library from small copies made by Cloudflare.
-  Off until both are done: Transformations switched on for the zone in Cloudflare
-  (Images, Transformations), then `NEXT_PUBLIC_OURS_SMALL_PICTURES` set to the
-  uploads' address when the frontend is built. For the live site that is the
-  build line in `ours/deploy/cloudflare/Dockerfile`, beside
-  `NEXT_PUBLIC_SOURCE_COMMIT`: a `wrangler.jsonc` variable arrives too late. The
-  free plan makes 5,000 copies a month and never charges; after that, and for
-  pictures at any other address, the full pictures are shown.
+  It needs two things: `NEXT_PUBLIC_OURS_SMALL_PICTURES`, the uploads' address,
+  when the frontend is built (for the live site, the build line in
+  `ours/deploy/cloudflare/Dockerfile`: a `wrangler.jsonc` variable arrives too
+  late), and Transformations switched on for the zone in Cloudflare (Images,
+  Transformations). The free plan makes 5,000 copies a month and never charges.
+  After that, while Transformations is off, and for pictures at any other
+  address, the full pictures are shown.
 - Uploads (`ours/media`): `photo.size.ts` is how photos are shrunk before upload
   (never over 3.5 MB, since Facebook refuses more than 4),
   `file.hash.ts` the fingerprint of an uploaded file.
@@ -215,6 +218,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
 | `NEXT_PUBLIC_LEGAL_TEAM_INVITES` | `false`; `true` shows the privacy wording for team invitations. Change `teamInvites` in `legal.defaults.json`, before `OURS_TEAM_INVITES` is on ("Team invitations") |
 | `NEXT_PUBLIC_LEGAL_LINK_PAGE` | `false`; `true` shows the privacy, terms and deletion wording for public link pages. Change `linkPage` in `legal.defaults.json`, not only the variable, and rebuild the site, before `OURS_LINK_PAGE` is on ("Link page") |
+| `NEXT_PUBLIC_LEGAL_VISITOR_ANALYTICS`, `NEXT_PUBLIC_LEGAL_ADVERT_RESULTS` | `false`; `true` shows the privacy wording for PostHog, and for what our ChatGPT adverts led to. Change `visitorAnalytics` and `advertResults` in `legal.defaults.json`, before the settings they describe (`ours/docs/visitors.md`) |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 
 Provider names and regions in the privacy policy (hosting, email, R2

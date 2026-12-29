@@ -14,5 +14,7 @@
   "firstWeek": true,
   "teamInvites": true,
   "linkPage": false,
+  "visitorAnalytics": false,
+  "advertResults": false,
   "reviewed": false
 }

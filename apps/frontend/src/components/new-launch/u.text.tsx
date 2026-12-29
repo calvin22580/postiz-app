@@ -3,6 +3,7 @@
 import { FC, useCallback } from 'react';
 import { Editor, Transforms } from 'slate';
 import { ReactEditor } from 'slate-react';
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-27): reachable with Tab
 const underlineMap = {
   a: 'a̲',
   b: 'b̲',
@@ -84,6 +85,7 @@ export const UText: FC<{
       data-tooltip-id="tooltip"
       data-tooltip-content="Underline"
       onClick={mark}
+      {...keyboardButton({ label: 'Underline' })} // OURS (2026-12-27): reachable with Tab
       className="select-none cursor-pointer rounded-[6px] mobile:rounded-[8px] w-[30px] h-[30px] mobile:w-[40px] mobile:h-[40px] bg-newColColor mobile:bg-newSettings flex justify-center items-center"
     >
       <svg
