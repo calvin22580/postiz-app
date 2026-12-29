@@ -19,12 +19,13 @@ import { MAX_SAMPLE_LENGTH } from '@gitroom/nestjs-libraries/ours/learning/dtos/
 import { eachOnce, enough, FoundFact, groundFacts, lookedOver, MAX_FACT_LENGTH, profileLine, SettledFact } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import { BusinessReadingRepository, StoredReading } from '@gitroom/nestjs-libraries/ours/learning/business.reading.repository';
 import { groundLessons, MAX_SAMPLES, voiceSamples } from '@gitroom/nestjs-libraries/ours/learning/business.voice';
-import { AnthropicBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
+import { AnthropicBusinessLearner, learningFactsModel } from '@gitroom/nestjs-libraries/ours/learning/learners/anthropic.business.learner';
 import { BusinessLearner, LearnerError } from '@gitroom/nestjs-libraries/ours/learning/learners/business.learner';
 import { DemoBusinessLearner } from '@gitroom/nestjs-libraries/ours/learning/learners/demo.business.learner';
 import { BrandMemoryService, brandMemoryOn } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { BusinessProfileService, PROFILE_FEATURE } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
+import { profileModel } from '@gitroom/nestjs-libraries/ours/profile/extractors/anthropic.profile.extractor';
 
 export const LEARNING_FACTS_FEATURE = 'learning-facts';
 export const LEARNING_VOICE_FEATURE = 'learning-voice';
@@ -38,6 +39,7 @@ const firstReadOn = () => process.env.OURS_LEARNING_FIRST_READ === 'true';
 // It costs us about a dollar. Tries that fail part-way stop here, so they
 // can't go on for ever.
 const FIRST_READ_MAX_USD = 2;
+const NO_TOKENS = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 };
 // What listing the facts of one website may cost. No more pages are given to
 // the AI after that, and the owner gets the facts found so far.
 const FACTS_MAX_USD = 1.5;
@@ -134,7 +136,7 @@ export class BusinessLearningService {
     if (!reading || !isRunning(reading) || Date.now() - reading.updatedAt.getTime() <= STALE_AFTER_MS) {
       return reading;
     }
-    const { count } = await this._businessReadingRepository.fail(orgId, reading.startedAt, TOO_LONG);
+    const { count } = await this._businessReadingRepository.fail(orgId, reading.startedAt, TOO_LONG, reading.updatedAt);
     if (count) {
       const released = await this._planService.releaseStale?.(orgId, 'profileBuilds', reading.startedAt.toISOString());
       if (!released && reading.allowance) {
@@ -168,7 +170,14 @@ export class BusinessLearningService {
     if (first?.used) {
       throw new HttpException('You’ve used the website read that comes with your plan. You can still tell us about your business yourself.', 403);
     }
-    if (first) await this._planService.assertActive(orgId);
+    if (first) {
+      // without a price the limit for tries that fail would never be reached
+      if (process.env.ANTHROPIC_API_KEY && [learningFactsModel(), profileModel()].some((model) => costUsd(model, NO_TOKENS) === null)) {
+        this._logger.error('Business learning is set to a model without a price (ai.pricing.ts)');
+        throw new HttpException('We can’t read websites just now. You can still tell us about your business yourself.', 503);
+      }
+      await this._planService.assertActive(orgId);
+    }
     const ticket = first ? null : await this._planService.claim(orgId, 'profileBuilds');
     let started: StoredReading | null = null;
     try {
@@ -238,6 +247,7 @@ export class BusinessLearningService {
       if (e instanceof ReadingReplacedError) {
         // whoever ended it gave the allowance back (settle)
         this._logger.log(`Learning for org=${orgId} was replaced before it finished`);
+        await this.forgetErased(orgId, startedAt);
         return;
       }
       const known = e instanceof CrawlError || e instanceof UnsafeUrlError || e instanceof LearnerError;
@@ -249,7 +259,17 @@ export class BusinessLearningService {
       );
       // a read that taught us nothing doesn't count towards the plan
       if (count) await this._planService.giveBack(orgId, ticket);
+      else await this.forgetErased(orgId, startedAt);
     }
+  }
+
+  // A read that is gone altogether: the account was erased, and with it goes
+  // what we may have saved since.
+  private async forgetErased(orgId: string, startedAt: Date) {
+    if (await this._businessReadingRepository.get(orgId)) return;
+    await this._businessFactService.suggest(orgId, []);
+    await this._brandMemoryService.startWith(orgId, []);
+    await this._businessProfileService.forgetBuild(orgId, startedAt);
   }
 
   private async readSite(orgId: string, url: URL, onProgress: Parameters<WebsiteCrawler['crawlSite']>[1]['onProgress']) {

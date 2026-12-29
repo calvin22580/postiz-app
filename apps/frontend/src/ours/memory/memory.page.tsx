@@ -80,8 +80,8 @@ const useLessonAction = () => {
     const res = await fetch(`/ours/brand-memory${path}`, {
       method,
       ...(body ? { body: JSON.stringify(body) } : {}),
-    });
-    if (!res.ok) return (await readError(res)) || 'We couldn’t save that. Please try again.';
+    }).catch(() => null);
+    if (!res?.ok) return (res && (await readError(res))) || 'We couldn’t save that. Please try again.';
     await mutate();
     return null;
   };

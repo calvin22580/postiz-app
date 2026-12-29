@@ -307,7 +307,9 @@ const articleDetails = (doc: Document) => {
       // ignore broken structured data
     }
   });
-  const posting = nodes.find((n) => [n['@type']].flat().some((t) => typeof t === 'string' && ARTICLE_TYPE.test(t)));
+  const is = (n: Record<string, unknown>, type: RegExp) => [n['@type']].flat().some((t) => typeof t === 'string' && type.test(t));
+  const dated = (which: (n: Record<string, unknown>) => boolean) => nodes.find((n) => pageDate(n.datePublished) && which(n));
+  const posting = nodes.find((n) => is(n, ARTICLE_TYPE));
   const meta = (name: string) => doc.querySelector(`meta[property="${name}"]`)?.getAttribute('content');
   const published = pageDate(meta('article:published_time'));
   return {
@@ -315,8 +317,10 @@ const articleDetails = (doc: Document) => {
     publishedOn:
       pageDate(posting?.datePublished) ||
       published ||
-      pageDate(nodes.find((n) => pageDate(n.datePublished))?.datePublished) ||
-      pageDate(doc.querySelector('article time[datetime]')?.getAttribute('datetime')),
+      pageDate(dated((n) => is(n, /Page$/))?.datePublished) ||
+      pageDate(doc.querySelector('article time[datetime]')?.getAttribute('datetime')) ||
+      // a recipe, say, but not what somebody else wrote about it
+      pageDate(dated((n) => !is(n, /Review|Comment|Rating$/))?.datePublished),
   };
 };
 
@@ -388,11 +392,13 @@ export const cleanHtml = (html: string, pageUrl: string, options: CleanOptions =
       if (!el.querySelector(THE_PAGE)) drop(el);
     });
     doc.querySelectorAll(NOT_THIS_PRICE).forEach(drop);
-    // "Shipping" and "Returns" next to each other on the screen, not one word.
-    // The space goes inside: between them, it takes ages on a long page
+    // "Shipping" and "Returns" next to each other on the screen, not one word,
+    // but "£19" and ".99" are one price. The space goes inside: between them, it
+    // takes ages on a long page
     doc.querySelectorAll('a, span, strong, b, em').forEach((el) => {
       const next = el.nextSibling;
-      if (next?.nodeType === 1 && (el.textContent || '').length > 1 && (next.textContent || '').length > 1) el.append(' ');
+      const [here, after] = [el.textContent || '', (next?.nodeType === 1 && next.textContent) || ''];
+      if (here.length > 1 && after.length > 1 && !(/\d$/.test(here) && /^[.,]\d/.test(after))) el.append(' ');
     });
     doc.querySelectorAll('form').forEach((el) => {
       if (!el.querySelector(THE_PAGE)) drop(el);

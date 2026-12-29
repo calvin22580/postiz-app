@@ -97,6 +97,8 @@ const Changed: FC<{ month: Month; onShowMonth: (monthId: string) => void }> = ({
   );
 };
 
+const UNCONFIRMED = 'We couldn’t confirm that we got this. Reload this page to check before you send it again.';
+
 export const NewsPanel: FC<{
   month: Month;
   org: string;
@@ -126,7 +128,7 @@ export const NewsPanel: FC<{
         <p className="text-[14px] leading-[1.6] text-textItemBlur">
           Tell us on the month that’s going out now, and we’ll check this one against it too.
         </p>
-        <SecondaryButton onClick={() => onShowMonth(now.id)}>Open the month going out now</SecondaryButton>
+        <SecondaryButton disabled={frozen} onClick={() => onShowMonth(now.id)}>Open the month going out now</SecondaryButton>
       </section>
     );
   }
@@ -145,11 +147,22 @@ export const NewsPanel: FC<{
       await onChanged();
     } catch {
       // it may have arrived: what is saved says so. Never sent twice
-      setError('We couldn’t confirm that we got this. Reload this page to check before you send it again.');
+      setError(UNCONFIRMED);
     } finally {
       setSending(false);
     }
   };
+
+  const failed = (news: MonthNews) => (
+    <Notice testId="month-news-failed">
+      {news.errorMessage}{' '}
+      {(month.canAddNews || news.closure) && (
+        <button type="button" className="underline" disabled={sending || frozen || working} onClick={() => void tell(news.text)}>
+          Send it again
+        </button>
+      )}
+    </Notice>
+  );
 
   return (
     <section className="flex flex-col gap-[12px] rounded-[18px] border border-newBorder p-[20px] mobile:p-[16px]" data-testid="month-news">
@@ -162,7 +175,11 @@ export const NewsPanel: FC<{
           <textarea
             id="month-news-text"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              // sent, as far as we know: that still has to be looked at first
+              if (error !== UNCONFIRMED) setError(null);
+            }}
             maxLength={MONTH_NEWS_LENGTH}
             rows={2}
             readOnly={sending}
@@ -186,10 +203,10 @@ export const NewsPanel: FC<{
       {error && <div role="alert"><Notice><PlanMessage text={error} /></Notice></div>}
       {latest && (
         <div className="flex flex-col gap-[12px]" aria-live="polite" data-testid="month-news-latest">
-          {ownNews?.status === 'READY' && (
+          {ownNews && ownNews.status !== 'WRITING' && (
             <>
               <Told news={ownNews} />
-              <Reply month={month} news={ownNews} />
+              {ownNews.status === 'FAILED' ? failed(ownNews) : <Reply month={month} news={ownNews} />}
             </>
           )}
           <Told news={latest} />
@@ -199,16 +216,7 @@ export const NewsPanel: FC<{
               Writing about it and checking your other posts. It takes a minute or two, and you can leave this page.
             </p>
           )}
-          {latest.status === 'FAILED' && (
-            <Notice testId="month-news-failed">
-              {latest.errorMessage}{' '}
-              {(month.canAddNews || latest.closure) && (
-                <button type="button" className="underline" disabled={sending || frozen} onClick={() => void tell(latest.text)}>
-                  Send it again
-                </button>
-              )}
-            </Notice>
-          )}
+          {latest.status === 'FAILED' && failed(latest)}
           {latest.status === 'READY' && <Reply month={month} news={latest} />}
           {(latest.status === 'READY' || month.newsChanged.length > 0) && <Changed month={month} onShowMonth={onShowMonth} />}
         </div>

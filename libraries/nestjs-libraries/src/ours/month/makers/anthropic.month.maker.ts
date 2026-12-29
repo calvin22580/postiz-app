@@ -326,13 +326,21 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
     );
 
     // From here on there is a written month that has been paid for, so no step
-    // that fails may lose it.
+    // that fails may lose it. A check of the changes that fails leaves what the
+    // last one found about them: a doubt too many is safer than one lost.
+    let { doubts, outside }: MonthChecked = { doubts: [], outside: [] };
     const check = (only?: Set<string>) =>
       attempt(
         only ? NOT_CHECKED_AGAIN : NOT_CHECKED,
         () => timed(only ? 'check changes' : 'check', () => checkMonth(this._client, spend, this.checkModel, input, month, only)),
-        // only the pieces that changed are left in doubt
-        { doubts: [...(only || [])].map((key) => ({ key, problem: NOT_CHECKED_AGAIN, hard: false })), outside: [] } as MonthChecked,
+        // only the pieces that changed are left in doubt, with what was found about them before
+        {
+          doubts: [
+            ...doubts.filter((p) => only?.has(p.key) && p.problem !== NOT_CHECKED_AGAIN),
+            ...[...(only || [])].map((key) => ({ key, problem: NOT_CHECKED_AGAIN, hard: false })),
+          ],
+          outside: outside.filter((o) => only?.has(o.key)),
+        },
         !only
       );
     const edit = (step: string, problems: MonthProblem[], instruction: string) =>
@@ -353,7 +361,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
         new Set<string>()
       );
 
-    let { doubts, outside } = await check();
+    ({ doubts, outside } = await check());
     // a doubt the editor was told about and left alone is still a doubt
     const recheck = async (changed: Set<string>) => {
       const now = changed.size ? await check(changed) : { doubts: [], outside: [] };
@@ -390,16 +398,17 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
       `<posts_still_to_come>\n${monthBlock(month, input) || 'none'}\n</posts_still_to_come>\n\n${newsBrief(input)}`;
     const write = (step: string, more = '') =>
       ask<News>(step, NEWS_PROMPT, `${content}${more}`, newsSchema, undefined, NEWS_TOKENS);
-    const check = async (own: Month): Promise<MonthChecked> => {
+    // found: what an earlier check said, kept when the next one can't be made
+    const check = async (own: Month, found?: MonthChecked): Promise<MonthChecked> => {
       if (!own.ideas.length) return { doubts: [], outside: [] };
       try {
-        const found = await timed('check', () => checkMonth(this._client, spend, this.checkModel, input, own));
+        const now = await timed('check', () => checkMonth(this._client, spend, this.checkModel, input, own));
         // there is one post here, so whatever the check named is about it
         const here = <T extends { key: string }>(list: T[]) => list.map((x) => (x.key === 'month' ? { ...x, key: input.id } : x));
-        return { doubts: here(found.doubts), outside: here(found.outside) };
+        return { doubts: here(now.doubts), outside: here(now.outside) };
       } catch (e) {
         logger.error(`The owner's news goes on unchecked: ${(e as Error).message}`);
-        return { doubts: [{ key: input.id, problem: NOT_CHECKED_NEWS, hard: false }], outside: [] };
+        return { doubts: [...(found?.doubts || []).filter((d) => d.problem !== NOT_CHECKED_NEWS), { key: input.id, problem: NOT_CHECKED_NEWS, hard: false }], outside: found?.outside || [] };
       }
     };
     // what one post does to the balance of a month isn't its problem
@@ -421,16 +430,17 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
         own = newsMonth(again, input);
         needs = again?.needs || '';
         forUs ||= !!again?.forUs;
-        ({ doubts, outside } = await check(own));
+        ({ doubts, outside } = await check(own, { doubts, outside }));
       } catch (e) {
         logger.error(`The owner's news stays as it was first written: ${(e as Error).message}`);
       }
     }
-    const [idea] = withOutside(withoutPieces(own, new Set(broken(own).map((p) => p.key)), input), outside).ideas;
+    // a note for us alone never becomes a post, even when one came with it
+    const [idea] = forUs ? [] : withOutside(withoutPieces(own, new Set(broken(own).map((p) => p.key)), input), outside).ideas;
     return {
       idea: idea || null,
       needs: idea ? '' : needs.trim().slice(0, 400),
-      forUs: !idea && forUs,
+      forUs,
       clashes: clashesIn(month, first?.clashes),
       doubts: idea ? doubts : [],
       usages: spend.usages,

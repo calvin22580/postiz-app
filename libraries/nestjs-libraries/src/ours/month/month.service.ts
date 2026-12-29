@@ -318,6 +318,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     } catch (e) {
       this._logger.error(`Could not finish the months a restart cut off: ${(e as Error)?.message}`);
     }
+    await this.checkAllClosures();
     await this._captionService.finishCutOff();
     this._sweeping = false;
     // on its own: a slow email never keeps the next sweep from what was cut off
@@ -354,7 +355,11 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         // one wrong or old answer stays in our copy until the daily check, so
         // Autumn is asked again before they are let go
         if (plan.row?.billedBy) await this._autumnCustomers?.sync(orgId);
-        if (!isOver(await this._planService.current(orgId))) return;
+        if (!isOver(await this._planService.current(orgId))) {
+          // counted again from the next time it is over
+          await this._monthRepository.setPlanOver(orgId, monthId, null);
+          return;
+        }
         await this._monthRepository.forgetAhead(orgId, monthId);
         return;
       }
@@ -643,11 +648,13 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       // the other month, while two overlap
       others: months
         .filter((m) => m !== shown && (going.includes(m) || m.status === OursMonthStatus.WRITING))
-        .map(({ id, monthStart, status }) => ({
+        .map(({ id, monthStart, status, newsStartedAt }) => ({
           id,
           monthStart,
           lastDay: dateOfDay(monthStart, MONTH_DAYS - 1),
           writing: status === OursMonthStatus.WRITING,
+          // what they told us there may make one of this month's posts wrong
+          checking: !!newsStartedAt,
         })),
       next: {
         start,
@@ -831,12 +838,14 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     await this._planService.assertCanWriteMonth(orgId);
     await this.assertRoomFor(orgId, NEWS_BUDGET_USD);
+    // read before it is started, so nothing is left waiting when this fails
+    const facts = await this.factsFor(orgId, profile.fields as ProfileFields, now.monthStart);
     const started = await this._monthRepository.startNews(orgId, now.id, new Date(), text, closure);
     if (!started) {
       throw new HttpException('We’re still working on the last thing you told us. Give it a minute, then try again.', 409);
     }
     // background, as for a month: the screen polls
-    this.runNews(orgId, [started, ...later], earliest, await this.factsFor(orgId, profile.fields as ProfileFields, now.monthStart), toneFromProfile(profile.fields))
+    this.runNews(orgId, [started, ...later], earliest, facts, toneFromProfile(profile.fields))
       .then(() => this.checkClosures(orgId))
       .catch((e) => this._logger.error(`Month news crashed for org=${orgId}: ${e?.message}`));
   }
@@ -844,7 +853,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   // When the owner says under "What we've learned" that they are closed, the
   // month already written doesn't know. It is told as news, so approved posts
   // that are wrong now come off the calendar. One at a time: called again when
-  // a month or a piece of news is finished, or was cut off.
+  // a month or a piece of news is finished, or was cut off, and on every sweep.
   async checkClosures(orgId: string, months?: StoredMonth[]) {
     if (!isMonthEnabled()) return;
     try {
@@ -854,7 +863,21 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       if (!next || months[0].status === OursMonthStatus.WRITING || going[0].newsStartedAt) return;
       await this.startNews(orgId, going, earliestSlot(orgId, going[0].monthStart, going[0].timezone)!, next.text, next.key);
     } catch (e) {
+      // an ended plan or a limit reached stays so for a while, and the screen
+      // says that we couldn't check: not for the log on every sweep
+      if (e instanceof HttpException && e.getStatus() < 500) return;
       this._logger.error(`Could not check the month against a closure for org=${orgId}: ${(e as Error)?.message}`);
+    }
+  }
+
+  // A closure whose check never started (the database was away, or a restart)
+  // is told here, without the owner doing anything: until then a post it makes
+  // wrong still goes out. Never throws.
+  private async checkAllClosures() {
+    try {
+      for (const { organizationId } of (await this._businessFactService?.withClosures()) || []) await this.checkClosures(organizationId);
+    } catch (e) {
+      this._logger.error(`Could not look for closures no month was checked against: ${(e as Error)?.message}`);
     }
   }
 
@@ -1059,7 +1082,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   // An approved post the news makes wrong comes off the calendar until the
   // owner has looked at it: they may not open this page before it is due. That
   // goes for one approved while we were working it out too, but not for one
-  // they have moved since. Each is noted as it comes off (newsWith): cut off
+  // they have moved or reworded since. Each is noted as it comes off (newsWith): cut off
   // here, we never take off again what they have put back.
   private async takeOff(orgId: string, months: StoredMonth[], clashes: MonthClash[], startedAt: Date, newsWith: (clashes: MonthClash[]) => Prisma.InputJsonValue) {
     if (!clashes.length) return clashes;
@@ -1069,7 +1092,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       for (const [n, clash] of clashes.entries()) {
         const post = now.find((p) => isAbout(clash, months[0], p.month, p.post))?.post;
         if (clash.gone || clash.kept || clash.off || post?.status !== 'APPROVED' || !stillToCome(post)) continue;
-        if (clash.goesOut && clash.goesOut !== goesOutAt(post).toISOString()) {
+        if (clash.goesOut && (clash.goesOut !== goesOutAt(post).toISOString() || wordsOf(post) !== (clash.words ?? post.text))) {
           looked[n] = { ...clash, kept: true };
           continue;
         }
@@ -1114,16 +1137,18 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     if (waiting) {
       const news = newsOf(waiting).map((n) => (n.status === 'WRITING' ? { ...n, status: 'FAILED' as const, errorMessage: NEWS_ERROR } : n));
+      let read: Prisma.InputJsonValue | undefined = waiting.news as Prisma.InputJsonValue;
       // saved, but cut off before every post it makes wrong was off the calendar
       const last = news[news.length - 1];
       if (last?.clashes.some((c) => c.off === false)) {
+        read = undefined;
         const later = months.filter((m) => m.status === OursMonthStatus.READY && m.monthStart > waiting.monthStart);
         last.clashes = await this.takeOff(
           orgId, [waiting, ...later], last.clashes, waiting.newsStartedAt!,
           (clashes) => [...news.slice(0, -1), { ...last, clashes }] as unknown as Prisma.InputJsonValue
         );
       }
-      await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue);
+      await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue, read);
     }
     const now = await this._monthRepository.getMonths(orgId, MONTHS_SHOWN);
     void this.checkClosures(orgId, now);
@@ -1289,7 +1314,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
           // what the owner checks before saying yes to the month: prices,
           // news and dates, advice given in their name, and facts we added
           prices: linesNaming(PRICE, texts),
-          dates: idea.shape === 'notice' ? [idea.title] : linesNaming(DATE, texts),
+          dates: idea.shape === 'notice' ? [...new Set([idea.title, ...linesNaming(DATE, [idea.title, ...texts])])] : linesNaming(DATE, texts),
           advice: idea.advice,
           added: idea.added || [],
           // the Checker's, which it wants a yes to before that idea goes out
@@ -1325,4 +1350,7 @@ const linesNaming = (what: RegExp, texts: string[]) => {
     return [...new Set(lines.map(({ line }) => line))];
   });
 };
-const sameSubject = (a: string[], b: string[]) => !a.length || !b.length || a.some((x) => b.some((y) => x.startsWith(y) || y.startsWith(x)));
+// said of any price, so no sign that two lines are about the same thing
+const OF_ANY_PRICE = /^(?:with|costs?|pric(?:es?|ed))$/;
+const sameSubject = (a: string[], b: string[]) =>
+  !a.length || !b.length || a.some((x) => !OF_ANY_PRICE.test(x) && b.some((y) => x.startsWith(y) || y.startsWith(x)));

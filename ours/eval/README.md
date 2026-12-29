@@ -178,7 +178,7 @@ ANTHROPIC_API_KEY=… ours/eval/month/run.sh --maker managed --cap 6 --only the-
 - `--from`: the first Monday (default 04/01/2027). `--platforms`: up to three channels (default Facebook, Instagram and TikTok).
 - `--maker file --months <folder>`: checks months somebody has already written (`<slug>.json`, in the shape `managed` is asked for, with its `followedFor` and each idea's `gives`) and saves them like any other run. Free.
 - `--maker draw --months <a run's folder>`: draws the small drawings of months an earlier run wrote, and leaves their words alone, so the words aren't paid for twice. `--draw-model` (default Sonnet 5.6) and `--draw-effort` (default `medium`) choose who draws, here and with `--maker code`; the model that writes still looks at how the drawings came out.
-- `--maker news --months <a run's folder>`: what the owner says once their month is written. `news.json` (or another file with `--news`) gives each business a list of `{ "on": "2027-01-05", "text": "…" }`, and each note is tried on its own against the month that run saved. The month it writes is the posts the notes became; under "Doubts" are the posts to come that each makes wrong, and under the questions the notes that became no post. All of a business's notes share `--each`.
+- `--maker news --months <a run's folder>`: what the owner says once their month is written. `news.json` (or another file with `--news`) gives each business a list of `{ "on": "2027-01-05", "text": "…" }`, and the notes are tried in date order against the month that run saved: the writer knows the notes before each one and the posts they became, as in the app. The month it writes is the posts the notes became; under "Doubts" are the posts to come that each makes wrong, and under the questions the notes that became no post. All of a business's notes share `--each`.
 - `--businesses`: another file of the same shape. It may also give each business's earlier posts (`pastPosts`, a list of `{ "text", "platform" }`), posts its owner turned down (`refused`, a list of `{ "text", "why" }`) and posts that went down well (`liked`, a list of texts). Months about real companies must be written outside the repository with `--out`.
 - `--agent` and `--environment`: reuse the ones an earlier `managed` run printed. `--iterations`: how often the grader may send a month back (default 3).
 
@@ -223,7 +223,7 @@ ANTHROPIC_API_KEY=… ours/eval/learning/run.sh --pages /tmp/bakery.json --out /
 
 - `--learner`: `anthropic` (the default with a key), `demo` (free) or `none` (read the website only).
 - `--pages`: learn again from an earlier run's pages, without reading the website again.
-- `--samples`: earlier posts by the business, as an owner would paste them in, to learn the voice from. A JSON list of texts, or of objects with a `text`, the newest first. The app takes 10; `--max-samples N` tries another number.
+- `--samples`: earlier posts by the business, as an owner would paste them in, to learn the voice from. A JSON list of texts, or of objects with a `text`, the newest first. The app takes 10; `--max-samples N` tries fewer.
 - `--facts-only`: leave out the voice and the profile, to compare models for the facts (`OURS_AI_LEARNING_FACTS_MODEL`) without paying for the rest each time.
 - `--max-pages N`: at most 60, the app's own limit.
 - `--firecrawl when-empty|all`: open pages through Firecrawl (1 credit a page), with `OURS_FIRECRAWL_API_KEY` set.

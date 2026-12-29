@@ -7,7 +7,7 @@
 // reading of it. Nothing is kept in Firecrawl's shared cache, and its
 // proxies for getting past a site's defences are not used.
 import { MAX_ADDRESS_CHARS } from '@gitroom/nestjs-libraries/ours/crawler/html.cleaner';
-import { CrawlError, MAX_BYTES, PageSource } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
+import { CrawlError, MAX_BYTES, PageSource, REST_MS, SlowDownError } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 
 const API = 'https://api.firecrawl.dev/v2/scrape';
 const PAGE_TIMEOUT_MS = 30_000;
@@ -53,6 +53,8 @@ export class FirecrawlPageSource implements PageSource {
     const status = data?.metadata?.statusCode;
     // pages that answer 401, 403 or 429 aren't charged for
     if (data && ![401, 403, 429].includes(status || 0)) this._pages++;
+    // for how long isn't passed on
+    if (status === 429) throw new SlowDownError(REST_MS);
     if (status && status >= 400) throw new CrawlError(`HTTP ${status}`);
     if (!data?.rawHtml) throw new CrawlError('not a web page');
     const finalUrl = data.metadata?.url || data.metadata?.sourceURL || url.toString();

@@ -76,6 +76,7 @@ const fakeTable = () => {
       if (want && typeof want === 'object' && Array.isArray(want.in)) {
         return want.in.includes(row[key]);
       }
+      if (want?.gte instanceof Date) return row[key] >= want.gte;
       return row[key] === want;
     });
   const write = (row: any, data: Record<string, any>) => {
@@ -124,6 +125,12 @@ const fakeTable = () => {
       const row = rows.get(where.organizationId);
       if (!row || !matches(row, where)) return { count: 0 };
       write(row, data);
+      return { count: 1 };
+    },
+    deleteMany: async ({ where }: any) => {
+      const row = rows.get(where.organizationId);
+      if (!row || !matches(row, where)) return { count: 0 };
+      rows.delete(where.organizationId);
       return { count: 1 };
     },
     updateManyAndReturn: async ({ where, data }: any) => {
@@ -691,6 +698,16 @@ describe('a profile from pages that were already read', () => {
     expect(values(stored(table).fields.services).length).toBeGreaterThan(0);
     expect(crawler.crawl).not.toHaveBeenCalled();
     expect(plans.claim).not.toHaveBeenCalled();
+  });
+
+  it('goes again with an erased account, and never one from before that read', async () => {
+    const { table, service } = setup();
+    const since = new Date();
+    await service.buildFromPages('org-1', url, await readPages());
+    await service.forgetBuild('org-1', new Date(Date.now() + 60_000));
+    expect(stored(table)).toBeTruthy();
+    await service.forgetBuild('org-1', since);
+    expect(stored(table)).toBeUndefined();
   });
 
   it('leaves a profile the owner already has alone', async () => {
