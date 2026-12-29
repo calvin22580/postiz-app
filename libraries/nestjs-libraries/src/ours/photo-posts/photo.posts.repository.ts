@@ -233,6 +233,21 @@ export class PhotoPostsRepository {
     });
   }
 
+  // The photos of the last batches that are in a post in the calendar, sent,
+  // waiting or a draft, and what those posts say.
+  async photosInCalendar(orgId: string, take: number) {
+    const batches = await this.latest(orgId, take);
+    const ids = batches.flatMap((b) => b.posts.flatMap((p) => p.channels.flatMap((c) => (c.postId ? [c.postId] : []))));
+    const inCalendar = new Map((await this.calendarPosts(orgId, ids)).filter((p) => !p.deletedAt).map((p) => [p.id, p.content]));
+    return batches.flatMap((batch) =>
+      batch.posts.flatMap((post) => {
+        const contents = post.channels.flatMap((c) => inCalendar.get(c.postId!) ?? []);
+        if (!contents.length) return [];
+        return batch.media.filter((m) => post.photos.includes(m.id)).map(({ path, sum }) => ({ batchId: batch.id, path, sum, contents }));
+      })
+    );
+  }
+
   // The copies of one post, one for each channel, as the calendar keeps those
   // of a post made there, so changing one asks about the others.
   joinCopies(orgId: string, ids: string[], batchId: string) {

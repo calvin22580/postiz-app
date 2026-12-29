@@ -33,6 +33,7 @@ import { MonthMakerError, MonthMakerInput } from './makers/month.maker';
 import { MonthMediaService, VideoNotReady } from './month.media.service';
 import { Month, MonthClash, MonthIdea, timesFor } from './month.plan';
 import { MonthRepository } from './month.repository';
+import { LOOK_BACK } from '../photo-posts/photo.posts.plan';
 import { earliestSlot, MONTH_ATTEMPTS, MonthService, nextMonthStart } from './month.service';
 
 dayjs.extend(utc);
@@ -80,6 +81,7 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
     approvedAhead: vi.fn(async (..._: any[]): Promise<{ id: string; status?: string }[]> => []),
     scheduledAhead: vi.fn(async (..._: any[]) => 0),
     forgetAhead: vi.fn(async (..._: any[]) => ({ count: 0 })),
+    notOnCalendar: vi.fn(async (..._: any[]): Promise<any[]> => []),
     startedBetween: vi.fn(async (..._: any[]): Promise<{ id: string; organizationId: string; monthStart: string }[]> => []),
     waitingSoon: vi.fn(async (..._: any[]): Promise<{ weekId: string; organizationId: string }[]> => []),
     forReminder: vi.fn(async (..._: any[]): Promise<any> => null),
@@ -107,7 +109,11 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
   const seasonal = { factsForMonth: vi.fn(async (..._: any[]): Promise<any[]> => []) };
   const plans = { assertCanWriteMonth: vi.fn(async () => undefined), current: vi.fn(async (): Promise<any> => ({ status: 'active' })) };
   const memory = { learn: vi.fn(async () => null), brief: vi.fn(async () => ''), recentEdits: vi.fn(async (): Promise<{ before: string; after: string }[]> => []) };
-  const photos = { forMonth: vi.fn(async (..._: any[]): Promise<any[]> => []) };
+  const photos = {
+    forMonth: vi.fn(async (..._: any[]): Promise<any[]> => []),
+    among: vi.fn(async (_org: string, images: unknown[]) => images.map((): string[] => [])),
+  };
+  const photoPosts = { photosInCalendar: vi.fn(async (..._: any[]): Promise<{ path: string }[]> => []) };
   // Business learning: only the profile's facts unless a test adds some
   const learned = { forPosts: vi.fn(async (_org: string, facts: any[], _goodUntil?: string | null): Promise<any[]> => facts), closuresSince: vi.fn(async (..._: any[]): Promise<{ key: string; text: string; saidAt: Date }[]> => []), overview: vi.fn(async (_org: string): Promise<{ confirmed: any[] }> => ({ confirmed: [] })) };
   const bell = { inAppNotification: vi.fn(async (..._: any[]) => undefined) };
@@ -116,9 +122,9 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
   const mail = { hasProvider: () => true, sendEmailSync: vi.fn(async (..._: any[]): Promise<true | undefined> => true) };
   const service = new MonthService(
     repo as never, captions as never, { getProfile: async () => ({ profile }) } as never, usages as never, channels as never,
-    { getBrandKit: async () => ({ colour: '#8F3B2E' }) } as never, seasonal as never, plans as never, memory as never, photos as never, learned as never, bell as never, autumn as never, mail as never, billing as never
+    { getBrandKit: async () => ({ colour: '#8F3B2E' }) } as never, seasonal as never, plans as never, memory as never, photos as never, learned as never, bell as never, autumn as never, mail as never, billing as never, photoPosts as never
   );
-  return { service, bell, autumn, billing, mail, repo, captions, usages, channels, seasonal, plans, memory, photos, learned };
+  return { service, photoPosts, bell, autumn, billing, mail, repo, captions, usages, channels, seasonal, plans, memory, photos, learned };
 };
 // posts approved in a trial, each until it is scheduled or its yes is let go of
 const keepsYes = ({ repo, captions }: Pick<ReturnType<typeof makeService>, 'repo' | 'captions'>, ...ids: string[]) => {
@@ -983,6 +989,16 @@ describe('writing a month', () => {
     expect(plan.ideas.flatMap((i: MonthIdea) => i.picture?.photoId || [])).toEqual(['p2', 'p1']);
   });
 
+  it('gives the maker the photos a photo post used last too', async () => {
+    const { service, photos, photoPosts } = makeService();
+    photoPosts.photosInCalendar.mockResolvedValue([{ path: 'a.jpg' }, { path: 'b.jpg' }, { path: 'a.jpg' }]);
+    photos.among.mockResolvedValue([['p3'], []]);
+    await service.runWriting('org-1', claimed, factsFromProfile(FIELDS as never), 'warm', ['facebook'], [], new DemoMonthMaker());
+    expect(photoPosts.photosInCalendar).toHaveBeenCalledWith('org-1', LOOK_BACK);
+    expect(photos.among).toHaveBeenCalledWith('org-1', ['a.jpg', 'b.jpg']);
+    expect(photos.forMonth).toHaveBeenCalledWith('org-1', ['p3']);
+  });
+
   it('writes on when the UK dates can’t be read', async () => {
     const { service, repo, seasonal } = makeService();
     seasonal.factsForMonth.mockRejectedValue(new Error('no dates'));
@@ -1647,6 +1663,54 @@ describe('what a customer has cost', () => {
   });
 });
 
+describe('what photo posts ask', () => {
+  const due = (day: string, over: Record<string, unknown> = {}) => ({ platform: 'facebook', scheduledFor: new Date(day), integrationId: null, approvedAhead: null, ...over });
+
+  it('says when posts that aren’t on the calendar yet are due on their channels', async () => {
+    const { service, repo } = makeService([row()]);
+    const [first, instagram, ahead, approving] = [
+      due('2027-01-12T12:15:00Z'), due('2027-01-13T12:15:00Z', { platform: 'instagram' }),
+      due('2027-01-19T12:15:00Z', { approvedAhead: { channelId: 'fb-2' } }), due('2027-01-14T12:15:00Z', { integrationId: 'fb-2' }),
+    ];
+    repo.notOnCalendar.mockResolvedValue([first, instagram, ahead, approving]);
+    const on = async (...channels: [string, string][]) => (await service.dueOn('org-1', channels.map(([id, identifier]) => ({ id, identifier })))).map((d) => d.toISOString().slice(8, 10));
+    expect(await on(['fb', 'facebook'])).toEqual(['12']);
+    expect(repo.notOnCalendar).toHaveBeenCalledWith('org-1', NOW);
+    // the channel they said yes to, or are being approved on, and no other
+    expect(await on(['fb-2', 'facebook'])).toEqual(['12', '19', '14']);
+    expect(await on(['ig', 'instagram-standalone'], ['li', 'linkedin'])).toEqual(['13']);
+    expect(await on(['test', 'sandbox'])).toEqual(['12', '13']);
+    // a month nobody can approve holds no days
+    vi.stubEnv('OURS_MONTH', undefined);
+    expect(await on(['fb', 'facebook'])).toEqual([]);
+  });
+
+  it('says what the posts with a photo say, while they are out, on the calendar or still to come', async () => {
+    const card = (photoId: string) => ({ words: '', points: [], ordered: false, art: '', photoId });
+    const ideas = ['p1', 'p2', 'p3', 'p4'].map((photoId, i) => idea({ id: `i0${i + 1}`, picture: card(photoId) }));
+    const { service, captions, photos } = makeService([row({ plan: month({ ideas }) }), row({ id: 'm0', status: 'FAILED', plan: null })]);
+    const post = (n: number, over: Record<string, unknown> = {}) => ({
+      id: `d${n}`, platform: 'facebook', monthIdea: `i0${n}`, status: 'PENDING_APPROVAL', text: `Post ${n}`, scheduledFor: new Date('2027-01-12T12:15:00Z'), calendar: null, graphic: { photo: null }, ...over,
+    });
+    const calendar = (over: Record<string, unknown>) => ({ status: 'APPROVED', calendar: { state: 'PUBLISHED', deleted: false, edited: false, text: '', publishDate: new Date('2027-01-05T12:15:00Z'), ...over } });
+    photos.among.mockImplementation(async (_org, images) => images.map((image) => (image ? [String(image)] : [])));
+    const words = async (...posts: unknown[]) => {
+      captions.show.mockResolvedValue({ captions: posts, status: 'READY', errorMessage: null, demo: false, minLeadMs: 1 });
+      return service.wordsWith('org-1', [...['p1', 'p2', 'p3', 'p4', 'own'].map((id) => Buffer.from(id)), null]);
+    };
+    expect(await words(post(1), post(1, { platform: 'instagram', text: 'Post 1, shorter' }), post(2, calendar({})), post(3, calendar({ state: 'DRAFT', edited: true, text: 'Reworded' })))).toEqual(
+      [['Post 1', 'Post 1, shorter'], ['Post 2'], ['Reworded'], [], [], []]
+    );
+    // the owner's own choice goes out in place of the idea's
+    expect(await words(post(4, { graphic: { photo: { id: 'own' } } }))).toEqual([[], [], [], [], ['Post 4'], []]);
+    expect(photos.among).toHaveBeenCalledWith('org-1', expect.any(Array));
+    photos.among.mockClear();
+    // turned down, taken off the calendar, or its time passed without a yes
+    expect(await words(post(1, { status: 'REJECTED' }), post(2, calendar({ deleted: true })), post(3, { scheduledFor: new Date('2027-01-05T12:15:00Z') }))).toEqual(Array(6).fill([]));
+    expect(photos.among).not.toHaveBeenCalled();
+  });
+});
+
 describe('MonthRepository', () => {
   const makeRepo = () => {
     const db = {
@@ -1679,6 +1743,14 @@ describe('MonthRepository', () => {
     expect(await repo.claimMonth('org-1', '2027-01-11', 'Europe/London', 3, NOW)).toBeNull();
     db.oursMonth.create.mockRejectedValueOnce(new Error('database down'));
     await expect(repo.claimMonth('org-1', '2027-01-11', 'Europe/London', 3, NOW)).rejects.toThrow('database down');
+  });
+
+  it('finds the business’s own posts that aren’t on the calendar yet, without those turned down', async () => {
+    const { repo, db } = makeRepo();
+    await repo.notOnCalendar('org-1', NOW);
+    expect(db.oursCaptionDraft.findMany.mock.calls[0][0].where).toEqual({
+      organizationId: 'org-1', monthIdea: { not: null }, status: { not: 'REJECTED' }, postId: null, scheduledFor: { gt: NOW },
+    });
   });
 
   it('saves posts only for the attempt that is still writing', async () => {

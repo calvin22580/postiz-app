@@ -102,6 +102,25 @@ export const looksUnchanged = async (before: Buffer, after: Buffer) => {
   return most / (COMPARE_BLOCK * COMPARE_BLOCK * 3) < CHANGED_LEVELS;
 };
 
+// A photo added in two places is saved twice, made smaller and compressed
+// another way each time, so its files differ. It is told by a tiny copy of it:
+// in 148 photos (28/12/2026) the same one differed by at most 17 levels of 255
+// in any dot, whichever way it was saved, and two different ones by at least 100
+// in some dot.
+const TINY_SIDE = 16;
+const SAME_LEVELS = 30;
+
+export const tinyCopy = (image: Buffer) =>
+  read(image)
+    .rotate()
+    .resize({ width: TINY_SIDE, height: TINY_SIDE, fit: 'fill' })
+    .flatten({ background: '#FFFFFF' })
+    .toColourspace('srgb')
+    .raw()
+    .toBuffer();
+
+export const isSamePhoto = (a: Buffer, b: Buffer) => a.every((level, i) => Math.abs(level - b[i]) <= SAME_LEVELS);
+
 // Feeds take photos between 4:5 (portrait) and 1.91:1 (landscape); Instagram
 // refuses anything outside that. A photo outside the range is cropped evenly
 // from both sides, never squashed.

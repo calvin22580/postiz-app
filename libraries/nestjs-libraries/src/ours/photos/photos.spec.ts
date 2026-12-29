@@ -3,6 +3,8 @@
 // editor.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
+import { readFile } from 'fs/promises';
+import { join } from 'path';
 import { Readable } from 'stream';
 import { AuthService } from '@gitroom/helpers/auth/auth.service';
 import { ApiError, Background, FinishReason, ImageTask, MediaModality } from '@google/genai';
@@ -19,6 +21,7 @@ import {
   EDIT_STALE_AFTER_MS,
   EDIT_TIMEOUT_MS,
   MAX_EDITS_PER_PHOTO,
+  MAX_PHOTOS,
   PHOTO_LEFT_OUT,
   PHOTO_WORDS_MAX,
   PHOTOS_READ_AT_ONCE,
@@ -29,7 +32,7 @@ import {
   REMOVE_NOTE_MAX,
   REQUEST_CHECK_TIMEOUT_MS,
 } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
-import { cleanResult, cleanUpload, fitForPost, looksUnchanged, postCrop } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
+import { cleanResult, cleanUpload, fitForPost, isSamePhoto, looksUnchanged, postCrop, tinyCopy } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { ASK_KEEPS_IT_TRUE, editInstruction, IT_ALL_STAYS, KEEP_IT_TRUE, PhotoEditorError } from '@gitroom/nestjs-libraries/ours/photos/editors/photo.editor';
 import { finalImage, GeminiPhotoEditor, geminiUsage } from '@gitroom/nestjs-libraries/ours/photos/editors/gemini.photo.editor';
 import { DemoPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/demo.photo.editor';
@@ -171,6 +174,27 @@ describe('looksUnchanged', () => {
     const grey = await sharp(await photo(800, 600, '#808080')).greyscale().jpeg().toBuffer();
     expect(await looksUnchanged(grey, grey)).toBe(true);
     expect(await looksUnchanged(grey, await photo(800, 600))).toBe(false);
+  });
+});
+
+describe('isSamePhoto', () => {
+  const SITE = join(__dirname, '../../../../../ours/site/public/photos');
+  const same = async (a: Buffer, b: Buffer) => isSamePhoto(await tinyCopy(a), await tinyCopy(b));
+
+  it('knows a photo that was saved again smaller, on its side or as another kind of file, from any other', async () => {
+    const [sink, tools, bath, shower] = await Promise.all(
+      ['sink', 'tools', 'kitchen-and-bathroom-showrooms-1', 'kitchen-and-bathroom-showrooms-3'].map((name) => readFile(join(SITE, `${name}.webp`)))
+    );
+    const { jpeg } = await cleanUpload(sink);
+    expect(await same(jpeg, await sharp(sink).resize(600).jpeg({ quality: 70 }).toBuffer())).toBe(true);
+    expect(await same(jpeg, await sharp(sink).rotate(270).withMetadata({ orientation: 6 }).jpeg().toBuffer())).toBe(true);
+    expect(await same(jpeg, await sharp(sink).ensureAlpha().png().toBuffer())).toBe(true);
+    for (const other of [tools, bath, shower]) expect(await same(jpeg, other)).toBe(false);
+    expect(await same(bath, shower)).toBe(false);
+    // black and white photos have one channel, not three
+    const grey = await sharp(sink).greyscale().jpeg().toBuffer();
+    expect(await same(grey, grey)).toBe(true);
+    expect(await same(grey, tools)).toBe(false);
   });
 });
 
@@ -1134,6 +1158,22 @@ describe('photos for a hands-off month', () => {
     const none = readerOf();
     await service.forMonth('org-1', [], none);
     expect(none.read).not.toHaveBeenCalled();
+  });
+
+  it('knows which of the owner’s photos were sent for photo posts too, by how they look as they were added', async () => {
+    const { service, repo, files, rows } = makeService();
+    for (const colour of ['#C04A2B', '#2B4AC0', '#2BC04A']) await service.upload('org-1', dataUrl(await photo(800, 600, colour)), 'org-1');
+    const [red, blue, green] = [...rows.keys()];
+    // touched up since: still the photo they added
+    files.set('edited', await photo(800, 600, '#FFFFFF'));
+    Object.assign(rows.get(red), { editedPath: 'edited', useEdited: true });
+    files.set('sent', await photo(640, 480, '#C04A2B'));
+    files.delete(rows.get(green).originalPath);
+    const sent = ['sent', await photo(400, 300, '#2B4AC0'), await photo(400, 300, '#2BC04A'), null, 'gone', Buffer.from('not a photo')];
+    expect(await service.among('org-1', sent)).toEqual([[red], [blue], [], [], [], []]);
+    expect(repo.latest).toHaveBeenLastCalledWith('org-1', MAX_PHOTOS);
+    delete process.env.OURS_PHOTO_EDITS;
+    expect(await service.among('org-1', ['sent'])).toEqual([[]]);
   });
 
   it('loses only the photo it couldn’t read, and tries that one again next time', async () => {

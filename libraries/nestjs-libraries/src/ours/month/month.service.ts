@@ -28,6 +28,7 @@ import {
   weekPlatforms,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
+  ApprovedAhead,
   CaptionService,
   captionWriterName,
   MIN_LEAD_MS,
@@ -35,6 +36,7 @@ import {
 } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import { GraphicService } from '@gitroom/nestjs-libraries/ours/graphics/graphic.service';
 import { NO_GRAPHIC } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
+import { SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
 import { brandColour, escapeHtml } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
@@ -46,6 +48,8 @@ import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/bus
 import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
+import { LOOK_BACK } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
+import { PhotoPostsRepository } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
 import { MonthDraft, MonthRepository, StoredMonth } from '@gitroom/nestjs-libraries/ours/month/month.repository';
 import {
   cardsOf,
@@ -218,6 +222,10 @@ const stillToCome = (post: ShownPost) =>
   (!post.calendar || (post.calendar.state === 'QUEUE' && !post.calendar.deleted)) &&
   goesOutAt(post).getTime() > Date.now();
 
+// its photo is in a post: in the calendar, sent or a draft there included, or
+// waiting for a yes that can still be given
+const isInUse = (post: ShownPost) => (post.calendar ? !post.calendar.deleted : stillToCome(post));
+
 const hasGone = (post: ShownPost) =>
   !!post.calendar && !post.calendar.deleted && ['QUEUE', 'PUBLISHED'].includes(post.calendar.state) && !stillToCome(post);
 
@@ -295,7 +303,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     private _notificationService?: NotificationService,
     private _autumnRepository?: AutumnRepository,
     private _emailService?: EmailService,
-    private _autumnCustomers?: AutumnCustomers
+    private _autumnCustomers?: AutumnCustomers,
+    private _photoPostsRepository?: PhotoPostsRepository
   ) {}
 
   onApplicationBootstrap() {
@@ -750,7 +759,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       const facts = [...known, ...(await this.seasonalFacts(orgId, month.monthStart, known))];
       const brief = await this._brandMemoryService.brief(orgId);
       const kit = await this._graphicService.getBrandKit(orgId);
-      const photos = await this._photoService.forMonth(orgId, earlier.flatMap((m) => planOf(m)?.ideas.flatMap(cardsOf).map((c) => c.photoId) || []));
+      const photos = await this.photosFor(orgId, earlier);
       let output: MonthMakerOutput;
       try {
         output = await maker.make({
@@ -956,7 +965,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
           edits: await this._brandMemoryService.recentEdits(orgId),
           // what has gone out or been turned down isn't written again
           recentTitles: plan.ideas.filter((i) => !coming.ideas.some((x) => x.id === i.id)).map((i) => i.title),
-          photos: await this._photoService.forMonth(orgId, months.flatMap((m) => planOf(m)!.ideas).flatMap(cardsOf).map((c) => c.photoId)),
+          photos: await this.photosFor(orgId, months),
           platforms: [...new Set(plan.ideas.flatMap((i) => i.platforms))],
           from: month.monthStart,
           onCall: costs.onCall,
@@ -999,6 +1008,49 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     const clashes = await this.takeOff(orgId, months, found.clashes, startedAt, (clashes) => newsWith({ ...found, clashes }));
     this._logger.log(`News for org=${orgId}: ${clashes.length} posts it makes wrong, ${clashes.filter((c) => c.off).length} taken off the calendar`);
     await finish({ ...found, clashes });
+  }
+
+  // The owner's photos for the maker, those an earlier month or a photo post
+  // used last.
+  private async photosFor(orgId: string, months: StoredMonth[]) {
+    const inMonths = months.flatMap((m) => planOf(m)?.ideas.flatMap(cardsOf).map((c) => c.photoId) || []);
+    const inPosts = (await this._photoPostsRepository?.photosInCalendar(orgId, LOOK_BACK)) || [];
+    const again = await this._photoService.among(orgId, [...new Set(inPosts.map((p) => p.path))]);
+    return this._photoService.forMonth(orgId, [...inMonths, ...again.flat()]);
+  }
+
+  // For photo posts, which take days of their own: when a month's posts that
+  // aren't on the calendar yet are due on these channels. One said yes to ahead
+  // of the paid plan has its channel already.
+  async dueOn(orgId: string, channels: { id: string; identifier: string }[]) {
+    if (!isMonthEnabled()) return [];
+    const posts = await this._monthRepository.notOnCalendar(orgId, new Date());
+    return posts
+      .filter(({ platform, integrationId, approvedAhead }) => {
+        const chosen = integrationId || (approvedAhead as unknown as ApprovedAhead | null)?.channelId;
+        return channels.some(({ id, identifier }) =>
+          // the Sandbox takes any platform's post
+          chosen ? id === chosen : identifier === SANDBOX_IDENTIFIER || platformForProvider(identifier)?.key === platform
+        );
+      })
+      .map((p) => p.scheduledFor);
+  }
+
+  // For photo posts too: what the latest months' posts with each of these
+  // photos say, nothing for one that isn't in any.
+  async wordsWith(orgId: string, photos: (Buffer | null)[]): Promise<string[][]> {
+    const none = photos.map((): string[] => []);
+    if (!isMonthEnabled()) return none;
+    const months = (await this._monthRepository.getMonths(orgId, MONTHS_SHOWN)).filter((m) => m.status === OursMonthStatus.READY);
+    const words = new Map<string, string[]>();
+    for (const { month, post } of await this.postsIn(orgId, months)) {
+      if (!isInUse(post)) continue;
+      const idea = planOf(month)?.ideas.find((i) => i.id === post.monthIdea);
+      const used = post.graphic.photo ? [post.graphic.photo.id] : idea ? cardsOf(idea).map((c) => c.photoId) : [];
+      for (const id of new Set(used.filter(Boolean))) words.set(id, [...(words.get(id) || []), wordsOf(post)]);
+    }
+    if (!words.size) return none;
+    return (await this._photoService.among(orgId, photos)).map((ids) => ids.flatMap((id) => words.get(id) || []));
   }
 
   private posts(orgId: string, month: StoredMonth) {
