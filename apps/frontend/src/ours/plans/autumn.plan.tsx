@@ -129,16 +129,17 @@ const Country: FC<{ data: AutumnPlan; plan: string; value: string; onChange: (co
 };
 
 type Action = 'start' | 'cancel' | 'refund' | 'resume' | 'billing' | 'move' | 'stay';
-// the plan they had then, and the one asked for (move)
+// the plan they had then, and the one asked for (move, and start when there is a choice)
 type Asked = { from: string | null; to?: string };
 // OURS (2026-12-28): whether the plan shows that an action went through, when its
 // answer was lost. Only what was asked for counts: the plan may have changed otherwise.
 const wentThrough = (action: Action, plan: AutumnPlan, { from, to }: Asked) => {
   const over = plan.over || !['trialing', 'active', 'past_due', 'canceling'].includes(plan.status);
   switch (action) {
-    case 'start': return ['trialing', 'active', 'past_due'].includes(plan.status);
+    case 'start': return ['trialing', 'active', 'past_due'].includes(plan.status) && (!to || plan.planId === to);
     case 'cancel': return plan.ending || over;
-    case 'refund': return over;
+    // only once the request is recorded: a plan can end without one
+    case 'refund': return plan.over;
     case 'resume': return !plan.ending && !over;
     case 'move': return !!to && (plan.planId === to || plan.next?.id === to);
     case 'stay': return plan.planId === from && !plan.next && !plan.ending && !over;

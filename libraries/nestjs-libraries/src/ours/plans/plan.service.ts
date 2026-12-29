@@ -87,7 +87,7 @@ const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = 
     'Plan and usage can’t show their plan. Follow the steps in ours/docs/autumn-billing.md, “Two plans on one customer”, before you ' +
     'end or refund anything.',
   'closed-account': 'This customer deleted their account, and a plan was paid for afterwards. It renews until a person ends it, ' +
-    'and they can’t sign in to cancel. Today, in Stripe: end the plan (Immediately, No refund), ' +
+    'and they can’t sign in to cancel. Today: if a move to another plan is booked, take it back in Autumn’s dashboard first. Then, in Stripe, end the plan (Immediately, No refund), ' +
     'then refund in full what was paid after the account was deleted, or void an invoice that is still unpaid (ours/docs/autumn-billing.md, “A plan on a deleted account”).',
 };
 

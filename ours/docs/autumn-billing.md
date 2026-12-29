@@ -438,11 +438,14 @@ When a read finds a running plan on a business that has closed, the app adds one
 
 1. Finds the Stripe customer whose `autumn_id` is the organisation in the email, and
    checks when they paid against when the account was deleted.
-2. Ends the plan there: **Immediately**, **No refund** (the next step does that).
+2. If a move to another plan is still booked, takes it back first: uncancels the plan in
+   Autumn's dashboard, as in "Ending access by hand". Then ends the plan in Stripe:
+   **Immediately**, **No refund** (the next step does that).
 3. With Calvin's word, refunds in full what was paid after the account was deleted. An
    invoice that is still unpaid is voided instead.
-4. Writes to the customer at the address Stripe has, to say the plan has ended and what
-   was refunded, if anything was.
+4. Checks that Autumn lists no plan for them, running or booked. Writes to the customer
+   at the address Stripe has, to say the plan has ended and what was refunded, if
+   anything was.
 5. Closes the `closed-account` entry, and any `refund`, `refund-asked` or
    `renewal-not-stopped` one for the same plan.
 
