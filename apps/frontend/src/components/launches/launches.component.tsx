@@ -52,6 +52,7 @@ import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; //
 import { NextPostNote } from '@gitroom/frontend/ours/calendar/next.post.note'; // OURS (2026-12-28): when the next post is due, over an empty day or week
 import { useCalendarChannels } from '@gitroom/frontend/ours/calendar/calendar.channels'; // OURS (2026-12-21): channel list read again after a channel is added
 import { PhotoPostsBar } from '@gitroom/frontend/ours/photo-posts/photo.posts.picker'; // OURS (2026-12-27): photos into posts, above the calendar
+import { ManyPostsLink } from '@gitroom/frontend/ours/many-posts/many.posts.link'; // OURS (2026-12-27): many posts at once, above the calendar
 
 export const SVGLine = () => {
   return (
@@ -514,7 +515,7 @@ export const LaunchesComponent = () => {
   const [channelsOpen, setChannelsOpen] = useState(false);
   const oursChannelsSheet = useOursPhoneSheetProps(channelsOpen, t('channels', 'Channels'), () => setChannelsOpen(false)); // OURS (2026-12-21): the phone Channels sheet's props, following the screen size
   const [mode] = useCookie('mode', 'dark');
-  const { isLoading, data: integrations, mutate } = useCalendarChannels(); // OURS (2026-12-21): a channel added at once shows without a reload
+  const { isLoading, data: integrations, mutate, error: notLoaded } = useCalendarChannels(); // OURS (2026-12-21): a channel added at once shows without a reload
 
   const totalNonDisabledChannels = useMemo(() => {
     return (
@@ -763,7 +764,7 @@ export const LaunchesComponent = () => {
               </div>
             </div>
             <div className="gap-[32px] flex flex-col select-none flex-1">
-              {sortedIntegrations.length === 0 &&
+              {sortedIntegrations.length === 0 && !notLoaded && // OURS (2026-12-28): notLoaded, as the calendar says they couldn't be loaded
                 (collapseMenu === '0' || channelsOpen) && (
                   <div className="flex-1 max-h-[500px] justify-center items-center flex">
                     <div className="flex flex-col gap-[12px] text-center">
@@ -848,6 +849,7 @@ export const LaunchesComponent = () => {
           </div>
           <CalendarNotices channels={sortedIntegrations} reconnect={refreshChannel} />{/* OURS (2026-12-27): a failed payment, and channels to connect again */}
           <PhotoPostsBar /> {/* OURS (2026-12-27): photos into posts, nothing while it is off */}
+          <ManyPostsLink /> {/* OURS (2026-12-27): many posts at once, nothing while it is off */}
           <ReviewAskBanner />
           <Filters />
           <NextPostNote /> {/* OURS (2026-12-28): when the next post is due, over an empty day or week */}

@@ -1,6 +1,6 @@
 // OURS: what the browser test (ours/e2e/tests/uploads.spec.ts) can't bring about.
 import { expect, it, vi } from 'vitest';
-import { shrinkPhoto } from '@gitroom/frontend/ours/media/photo.size';
+import { photoSize, shrinkPhoto, withoutWebp } from '@gitroom/frontend/ours/media/photo.size';
 
 const png = (size: number) => new Blob([new Uint8Array(size)], { type: 'image/png' });
 
@@ -28,4 +28,14 @@ it.each([
   const shrink = vi.fn(async () => small);
   await expect(shrinkPhoto(picked, shrink)).resolves.toBe(shrunk ? small : picked);
   expect(shrink).toHaveBeenCalledTimes(shrunk ? 1 : 0);
+});
+
+it('makes a JPEG of a WebP of any size, and leaves the other pictures’ rule as it was', () => {
+  const compressor = { opts: { ...photoSize } };
+  const limit = (type: string) => withoutWebp(compressor, new Blob(['a'], { type }), () => compressor.opts.convertSize);
+  expect(limit('image/webp')).toBe(0);
+  expect(limit('image/png')).toBe(Infinity);
+  expect(limit('image/jpeg')).toBe(Infinity);
+  expect(() => withoutWebp(compressor, new Blob([], { type: 'image/webp' }), () => { throw new Error('unreadable'); })).toThrow('unreadable');
+  expect(limit('image/png')).toBe(Infinity);
 });

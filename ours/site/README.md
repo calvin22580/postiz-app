@@ -6,8 +6,10 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 
 - **What it is:** plain static files in `public/`, served by a Cloudflare
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
-  build step, no Worker code, no cookies, no analytics, no third-party
-  requests.
+  build step, no Worker code and no third-party requests. No cookies or
+  analytics either, until `LIVE_POSTHOG_KEY` or `LIVE_ADVERT_RESULTS` is on in
+  `build-pages.mjs`, and then only after a visitor says yes
+  (`ours/docs/visitors.md`).
 - **Design:** every page opens on near-black, with a big heading in Instrument
   Sans, one part of it in yellow, and a yellow button. A purple panel beside it
   carries the product: the calendar on the homepage, a post on each guide. The
@@ -357,8 +359,8 @@ be counted without a script or a cookie. Give another advert's page the same lin
 there and its buttons use it.
 
 The ChatGPT page opens on a box for one of the visitor's own posts
-(`public/start.js`). It takes one post at a time, as the app does: change that,
-its question and its test when the app takes a pasted week. Their words are never
+(`public/start.js`). It takes one post, and says that the app takes a whole list
+(`OURS_MANY_POSTS`, so release this page only once that is switched on). Their words are never
 stored or sent. With scripts off the page is whole and only the box is left
 out. The box must not look like a ChatGPT chat (OpenAI's advert rules).
 The pictures in `public/app-screens/` are phone screens cut from the café advert's

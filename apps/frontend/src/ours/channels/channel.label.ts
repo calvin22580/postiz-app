@@ -12,6 +12,7 @@ export {
   channelLabel,
   channelLabels,
   labelText,
+  nameApart,
 } from '@gitroom/helpers/ours/channel.label';
 export type { NamedChannel } from '@gitroom/helpers/ours/channel.label';
 

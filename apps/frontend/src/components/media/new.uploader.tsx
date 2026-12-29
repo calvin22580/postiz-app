@@ -16,11 +16,11 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { refusedFile } from '@gitroom/frontend/ours/media/phone.video'; // OURS (2026-12-24): plain words for a file that can't be used
-import { photoSize, shrinkPhoto } from '@gitroom/frontend/ours/media/photo.size'; // OURS (2026-12-27): sharper and lighter photos
+import { photoSize, shrinkPhoto, withoutWebp } from '@gitroom/frontend/ours/media/photo.size'; // OURS (2026-12-27): sharper and lighter photos
 
 export class CompressionWrapper<M = any, B = any> extends Compressor<any, any> {
-  // OURS (2026-12-28): never too heavy for Facebook
-  override async compress(blob: Blob) { return shrinkPhoto(blob, (photo) => super.compress(photo)); }
+  // OURS (2026-12-28): never too heavy for Facebook, and no still WebP, which Instagram doesn't take
+  override async compress(blob: Blob) { return shrinkPhoto(blob, (photo) => withoutWebp(this, photo, () => super.compress(photo))); }
 
   override async prepareUpload(fileIDs: string[]) {
     const { files } = this.uppy.getState();

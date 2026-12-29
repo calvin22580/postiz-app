@@ -50,6 +50,22 @@ describe('account deletion billing help', () => {
     expect(confirm).not.toHaveBeenCalled();
   });
 
+  // OURS (2026-12-28): the words said the business's posts and channels go too
+  it('tells a team member that only their login goes', async () => {
+    request.mockImplementation(async () => Response.json({ closesBusiness: false, hasSubscription: false, hasAdditionalMembers: false }));
+    mount();
+    expect(await screen.findByText('Only your login will be deleted. Your team keeps its posts and channels.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Account' }));
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalled());
+    expect(confirm.mock.calls[0][0]).toMatch(/^Your login will be deleted\. Your team keeps/);
+    cleanup();
+    request.mockImplementation(async () => Response.json({ closesBusiness: true, hasSubscription: false, hasAdditionalMembers: false }));
+    mount();
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Account' }));
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
+    expect(confirm.mock.calls[1][0]).toMatch(/organizations, channels and posts will be deleted/);
+  });
+
   it('offers the configured support address', async () => {
     process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL = 'billing-help@example.test';
     request.mockResolvedValueOnce(blocked());
