@@ -4,6 +4,7 @@
 // the library actually builds, and that it only ever talks to the EU host.
 import type { CaptureResult } from 'posthog-js';
 import { expect, it, vi } from 'vitest';
+import { saveChoice } from '@gitroom/helpers/ours/cookie.choice';
 
 const KEY = 'phc_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8s9T0';
 
@@ -53,7 +54,8 @@ it('sends page views, clicks and the ids only, and only to the EU host', async (
   button.className = 'btn-primary';
   document.body.appendChild(button);
 
-  const { POSTHOG_HOST, identifyOwner, posthogOptions } = await import('./posthog');
+  saveChoice({ analytics: 'yes' });
+  const { POSTHOG_HOST, clearPosthogStorage, identifyOwner, posthogOptions, settleVisitor } = await import('./posthog');
   const { default: posthog } = await import('posthog-js');
   // Loading the code alone stores and sends nothing.
   expect(storedKeys()).toEqual([]);
@@ -104,7 +106,14 @@ it('sends page views, clicks and the ids only, and only to the EU host', async (
     expect(kept).not.toContain(secret);
   }
 
-  // "No thanks": nothing more is sent, and the stored identity is gone.
+  // Signed out: the next events carry neither id.
+  settleVisitor(posthog, 'signed out');
+  sent.length = 0;
+  posthog.capture('sign_up_code_sent');
+  expect(sent).toHaveLength(1);
+  expect(JSON.stringify(sent)).not.toMatch(/user-1|org-1/);
+
+  // A no: nothing more is sent, and the stored identity is gone.
   posthog.reset();
   posthog.opt_out_capturing();
   const before = requests.length;
@@ -113,4 +122,14 @@ it('sends page views, clicks and the ids only, and only to the EU host', async (
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(requests.length).toBe(before);
   expect(storedKeys().filter((key) => key?.startsWith('ph_'))).toEqual([]);
+
+  // Another tab opened after the no: this one still sends nothing, even if
+  // PostHog's own marker is gone.
+  saveChoice({ analytics: 'no' });
+  clearPosthogStorage();
+  posthog.capture('anything');
+  localStorage.clear();
+  posthog.capture('anything');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(requests.length).toBe(before);
 });

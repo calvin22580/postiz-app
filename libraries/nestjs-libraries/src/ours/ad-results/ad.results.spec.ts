@@ -109,7 +109,7 @@ describe('what is recorded', () => {
     await f.service.planChanged(org, trial as never, paid as never, readAt);
     expect(f.repository.record.mock.calls).toEqual([[org, {
       type: 'subscription_created', happenedAt: readAt, planId: 'standard', amount: 2900, currency: 'gbp',
-      sendAt: new Date(+readAt + 3 * HOUR),
+      sendAt: new Date(+readAt + 3 * HOUR), planSince: now,
     }]]);
   });
 
@@ -175,6 +175,19 @@ describe('the sweep', () => {
     await f.service.sweep();
     expect(f.repository.drop).toHaveBeenCalledTimes(2);
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('sends nothing once a no has been taken in while the payment was being checked', async () => {
+    const f = setup();
+    f.repository.due.mockResolvedValue([row({ type: 'subscription_created' })]);
+    f.repository.paying.mockImplementation(async () => {
+      f.repository.clickId.mockResolvedValue(null); // forgotten meanwhile
+      return true;
+    });
+    await f.service.sweep();
+    expect(f.repository.paying).toHaveBeenCalledWith(org, now);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(f.repository.drop).toHaveBeenCalledWith(org, 'event-1');
   });
 
   it('still removes old references while it is off, and sends nothing', async () => {

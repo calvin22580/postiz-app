@@ -16,6 +16,8 @@ const LEASE = 2 * MINUTE;
 export type NewResult = Pick<AdResult, 'type' | 'happenedAt'> & Partial<Pick<AdResult, 'planId' | 'amount' | 'currency'>> & {
   // when to send it, if not straight away
   sendAt?: Date;
+  // when the plan it is about began: a result still waiting from the plan before it goes
+  planSince?: Date | null;
 };
 
 @Injectable()
@@ -42,13 +44,16 @@ export class AdResultsRepository {
   }
 
   // Each kind once for a business, and only for one an advert brought.
-  async record(orgId: string, { sendAt, ...result }: NewResult) {
+  async record(orgId: string, { sendAt, planSince, ...result }: NewResult) {
     if (!(await this.clickId(orgId))) return;
     await this.whileOpen(orgId, async (tx) => {
       const click = await tx.oursAdClick.findUnique({
         where: { organizationId: orgId, createdAt: { gt: new Date(Date.now() - KEPT_DAYS * DAY) } }, select: { organizationId: true },
       });
       if (!click) return;
+      if (planSince) {
+        await tx.oursAdResult.deleteMany({ where: { organizationId: orgId, type: result.type, sentAt: null, happenedAt: { lt: planSince } } });
+      }
       await tx.oursAdResult.createMany({
         data: { organizationId: orgId, ...result, ...(sendAt && { nextAttemptAt: sendAt }) }, skipDuplicates: true,
       });
@@ -86,10 +91,11 @@ export class AdResultsRepository {
   }
 
   // Not once a refund is asked for. That is also set when they cancel after a
-  // payment that failed, and Autumn then calls the plan active again.
-  async paying(orgId: string) {
+  // payment that failed, and Autumn then calls the plan active again. Nor for a
+  // plan bought after that payment (a minute for clocks that differ).
+  async paying(orgId: string, paidAt: Date) {
     const plan = await this._plans.model.oursAutumnCustomer.findUnique({
-      where: { organizationId: orgId, refundAskedAt: null }, select: { status: true },
+      where: { organizationId: orgId, refundAskedAt: null, OR: [{ planStartedAt: null }, { planStartedAt: { lte: new Date(+paidAt + MINUTE) } }] }, select: { status: true },
     });
     return ['active', 'canceling'].includes(plan?.status ?? '');
   }

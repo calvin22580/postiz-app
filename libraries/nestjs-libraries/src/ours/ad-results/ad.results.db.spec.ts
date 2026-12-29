@@ -90,14 +90,25 @@ describe.skipIf(!onThisMachine(url))('advert results on PostgreSQL', () => {
   });
 
   it('knows who is paying', async () => {
-    expect(await repositories[0].paying(org)).toBe(false);
+    expect(await repositories[0].paying(org, new Date())).toBe(false);
     await db.oursAutumnCustomer.create({ data: { organizationId: org, status: 'active' } });
-    expect(await repositories[0].paying(org)).toBe(true);
+    expect(await repositories[0].paying(org, new Date())).toBe(true);
     await db.oursAutumnCustomer.update({ where: { organizationId: org }, data: { status: 'past_due' } });
-    expect(await repositories[0].paying(org)).toBe(false);
+    expect(await repositories[0].paying(org, new Date())).toBe(false);
     // cancelled after a failed payment, or a refund on its way
     await db.oursAutumnCustomer.update({ where: { organizationId: org }, data: { status: 'canceling', refundAskedAt: new Date() } });
-    expect(await repositories[0].paying(org)).toBe(false);
+    expect(await repositories[0].paying(org, new Date())).toBe(false);
+  });
+
+  it('reports the plan they kept, not the one they were refunded', async () => {
+    const type = 'subscription_created' as const;
+    const [first, second] = [new Date(Date.now() - 2 * HOUR), new Date(Date.now() - HOUR)];
+    await repositories[0].record(org, { type, happenedAt: first, amount: 2900, planSince: first });
+    await db.oursAutumnCustomer.create({ data: { organizationId: org, status: 'active', planStartedAt: second } });
+    expect(await repositories[0].paying(org, first)).toBe(false);
+    expect(await repositories[0].paying(org, second)).toBe(true);
+    for (let i = 0; i < 2; i++) await repositories[0].record(org, { type, happenedAt: second, amount: 5900, planSince: second });
+    expect(await results()).toMatchObject([{ amount: 5900 }]);
   });
 
   it('forgets a business that withdraws, and records nothing after', async () => {

@@ -3,6 +3,7 @@
 // a no clears it.
 import type { CaptureResult, PostHog } from 'posthog-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { saveChoice } from '@gitroom/helpers/ours/cookie.choice';
 import {
   POSTHOG_HOST,
   cleanEvent,
@@ -11,6 +12,7 @@ import {
   identifyOwner,
   posthogKey,
   posthogOptions,
+  settleVisitor,
 } from './posthog';
 
 const APP = 'https://app.kanosena.com';
@@ -212,12 +214,18 @@ describe('posthogOptions', () => {
       save_campaign_params: false,
     });
     expect(POSTHOG_HOST).toBe('https://eu.i.posthog.com');
-    const sent = (options.before_send as (e: CaptureResult) => CaptureResult)({
+    const send = () => (options.before_send as (e: CaptureResult) => CaptureResult | null)({
       uuid: '3',
       event: '$pageview',
       properties: { $current_url: `${APP}/launches?code=abc`, $title: 'x' },
     } as unknown as CaptureResult);
-    expect(sent.properties).toEqual({ $current_url: `${APP}/launches` });
+    // only while the saved answer is a yes, whichever tab or site it was given in
+    expect(send()).toBeNull();
+    saveChoice({ analytics: 'yes' });
+    const sent = send();
+    saveChoice({ analytics: 'no' });
+    expect(send()).toBeNull();
+    expect(sent?.properties).toEqual({ $current_url: `${APP}/launches` });
   });
 });
 
@@ -229,12 +237,13 @@ describe('clearPosthogStorage', () => {
     localStorage.setItem('returnUrl', '/launches');
     document.cookie = 'ph_analytics=x; path=/';
     document.cookie = 'mode=dark; path=/';
-    clearPosthogStorage(true);
+    localStorage.setItem('__ph_other', 'x');
+    clearPosthogStorage();
+    // the marker stays, for a tab whose PostHog is still loaded
     expect(keys(localStorage)).toEqual([`__ph_opt_in_out_${KEY}`, 'returnUrl']);
     expect(keys(sessionStorage)).toEqual([]);
-    expect(document.cookie).toBe('mode=dark');
-    clearPosthogStorage();
-    expect(keys(localStorage)).toEqual(['returnUrl']);
+    expect(document.cookie).not.toContain('ph_');
+    expect(document.cookie).toContain('mode=dark');
   });
 });
 
@@ -268,5 +277,16 @@ describe('identifyOwner', () => {
     expect(posthog.reset).not.toHaveBeenCalled();
     expect(posthog.identify).not.toHaveBeenCalled();
     expect(posthog.register.mock.calls).toEqual([[{ organisation_id: 'org-2' }]]);
+  });
+
+  it('counts nothing as theirs once they have signed out', () => {
+    const owner = fake('user-1', 'identified');
+    settleVisitor(owner as unknown as PostHog, 'signed out');
+    expect(owner.reset).toHaveBeenCalledOnce();
+    // someone new keeps the visit they began on the website, which can't tell who is signed in
+    for (const [posthog, visitor] of [[fake('anon-1', 'anonymous'), 'signed out'], [fake('user-1', 'identified'), null]] as const) {
+      settleVisitor(posthog as unknown as PostHog, visitor);
+      expect(posthog.reset).not.toHaveBeenCalled();
+    }
   });
 });

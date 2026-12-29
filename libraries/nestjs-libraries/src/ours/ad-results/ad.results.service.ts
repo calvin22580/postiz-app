@@ -65,6 +65,7 @@ export class AdResultsService implements OnApplicationBootstrap, OnModuleDestroy
       await this.record(orgId, {
         type: 'subscription_created', happenedAt: readAt, planId,
         amount: offerOf(planId).minor, currency: plan.currency || 'gbp', sendAt: new Date(+readAt + PAYMENT_SETTLES),
+        planSince: plan.startedAt,
       });
     }
   }
@@ -101,9 +102,11 @@ export class AdResultsService implements OnApplicationBootstrap, OnModuleDestroy
         const { id, organizationId: orgId, attempts } = row;
         const lease = await this._repository.claim(id);
         if (!lease) continue;
-        const clickId = await this._repository.clickId(orgId);
         // The first payment failed after all: it is recorded again once paid.
-        if (!clickId || (row.type === 'subscription_created' && !(await this._repository.paying(orgId)))) {
+        const stands = row.type !== 'subscription_created' || (await this._repository.paying(orgId, row.happenedAt));
+        // read last, so a no given up to here is kept to
+        const clickId = stands && (await this._repository.clickId(orgId));
+        if (!clickId) {
           await this._repository.drop(orgId, id);
           continue;
         }

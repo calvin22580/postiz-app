@@ -5,7 +5,7 @@
 // every event is decided and tested once: no page or button text, no query
 // strings or ids in addresses, no page titles.
 import type { CaptureResult, PostHog, PostHogConfig, Properties } from 'posthog-js';
-import { CLICK_PARAM, siteOf } from '@gitroom/helpers/ours/cookie.choice';
+import { CLICK_PARAM, readChoice, siteOf } from '@gitroom/helpers/ours/cookie.choice';
 
 type Env = Record<string, string | undefined>;
 
@@ -155,7 +155,9 @@ export const posthogOptions = (appOrigin: string): Partial<PostHogConfig> => ({
   disable_external_dependency_loading: true,
   advanced_disable_flags: true,
   opt_in_site_apps: false,
-  before_send: (event) => cleanEvent(event, appOrigin),
+  // The saved answer has the last word on every event, so a no given in another
+  // tab, or on the other site, counts here at once.
+  before_send: (event) => (readChoice().analytics === 'yes' ? cleanEvent(event, appOrigin) : null),
 });
 
 // Events belong to the signed-in user's id and their organisation's id, never
@@ -170,6 +172,16 @@ export const identifyOwner = (posthog: Identity, owner: Owner) => {
   posthog.register({ organisation_id: owner.orgId });
 };
 
+// Whose events they are: the signed-in owner's, those of someone who is signed
+// out, or null on the website, which can't tell. After signing out, nothing
+// more is counted as the owner who was here.
+export type Visitor = Owner | 'signed out' | null;
+export const settleVisitor = (posthog: Identity, visitor: Visitor) => {
+  if (visitor === 'signed out') {
+    if (posthog.get_property('$user_state') === 'identified') posthog.reset();
+  } else if (visitor) identifyOwner(posthog, visitor);
+};
+
 // PostHog's own browser storage: ph_analytics in local storage, its window
 // keys in session storage and its opt-out marker (__ph_opt_in_out_<key>).
 const OPT_OUT_MARKER = '__ph_opt_in_out_';
@@ -182,10 +194,10 @@ const removeStored = (remove: (key: string) => boolean) => {
   }
 };
 
-// While PostHog is loaded the opt-out marker must stay: without it, the
-// loaded copy would count the owner as opted in again.
-export const clearPosthogStorage = (keepOptOut = false) => {
-  removeStored((key) => key.startsWith('ph_') || (key.startsWith('__ph_') && !keepOptOut));
+// The opt-out marker stays: without it, a PostHog already loaded here or in
+// another tab would count them as opted in again.
+export const clearPosthogStorage = () => {
+  removeStored((key) => key.startsWith('ph_') || (key.startsWith('__ph_') && !key.startsWith(OPT_OUT_MARKER)));
   if (typeof document === 'undefined') return;
   for (const cookie of document.cookie.split(';')) {
     const name = cookie.split('=')[0].trim();
@@ -197,9 +209,8 @@ export const clearPosthogStorage = (keepOptOut = false) => {
 
 let library: Promise<PostHog | null> | null = null;
 let instance: PostHog | null = null;
-// Who this page wants analytics for right now: a signed-in owner, or a visitor
-// we don't know. Null once they said no.
-let wanted: { owner: Owner | null } | null = null;
+// Who this page wants analytics for right now. Null once they said no.
+let wanted: { visitor: Visitor } | null = null;
 // Whether this page's PostHog has been told no. Kept here rather than read
 // from PostHog, whose opt-out marker is shared with the site's other tabs.
 let optedOut = false;
@@ -213,8 +224,8 @@ const loadPosthog = () =>
       return null;
     }));
 
-export const startAnalytics = (key: string, owner: Owner | null) => {
-  const mine = (wanted = { owner });
+export const startAnalytics = (key: string, visitor: Visitor) => {
+  const mine = (wanted = { visitor });
   return loadPosthog().then((posthog) => {
     // A "No thanks", or a later call, came in while the code was loading.
     if (!posthog || wanted !== mine) return null;
@@ -223,7 +234,7 @@ export const startAnalytics = (key: string, owner: Owner | null) => {
       removeStored((key) => key.startsWith(OPT_OUT_MARKER));
       posthog.init(key, {
         ...posthogOptions(window.location.origin),
-        loaded: (ph: Identity) => owner && identifyOwner(ph, owner),
+        loaded: (ph: Identity) => settleVisitor(ph, visitor),
       });
       instance = posthog;
       optedOut = false;
@@ -233,7 +244,7 @@ export const startAnalytics = (key: string, owner: Owner | null) => {
       posthog.opt_in_capturing({ captureEventName: false });
       optedOut = false;
     }
-    if (owner) identifyOwner(posthog, owner);
+    settleVisitor(posthog, visitor);
     return posthog;
   });
 };
@@ -255,5 +266,5 @@ export const stopAnalytics = () => {
     instance.opt_out_capturing();
     optedOut = true;
   }
-  clearPosthogStorage(!!instance);
+  clearPosthogStorage();
 };

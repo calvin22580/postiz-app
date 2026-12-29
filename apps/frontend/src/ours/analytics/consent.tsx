@@ -91,7 +91,7 @@ export const CookieChoice: FC<{ posthogKey: string; adverts: boolean }> = ({ pos
   const { userId, orgId } = owner ?? {};
   useEffect(() => {
     if (!here || !posthogKey) return;
-    if (choice.analytics === 'yes') startAnalytics(posthogKey, userId ? { userId, orgId: orgId! } : null);
+    if (choice.analytics === 'yes') startAnalytics(posthogKey, userId ? { userId, orgId: orgId! } : 'signed out');
     else stopAnalytics();
   }, [here, posthogKey, choice.analytics, userId, orgId]);
 
@@ -106,7 +106,7 @@ export const CookieChoice: FC<{ posthogKey: string; adverts: boolean }> = ({ pos
     fetch('/ours/ad-results/forget', { method: 'POST' })
       .then((response) => response?.ok && withdrawalTold())
       .catch(() => {}); // tried again on the next page
-  }, [tell, fetch]);
+  }, [tell, fetch, pathname]);
 
   const on = { analytics: !!posthogKey, adverts };
   const shown = toChange(on);

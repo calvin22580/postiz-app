@@ -1205,7 +1205,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               ? [
                   [
                     'The advert reference and what it led to, if you said yes',
-                    '30 days. Deleted sooner if you change your mind or close your account. OpenAI keeps what we have already sent it for as long as its own policy says',
+                    '30 days. Deleted sooner if you change your mind or close your account. If you change your mind while signed out, that happens the next time you sign in to our app in the same browser. OpenAI keeps what we have already sent it for as long as its own policy says',
                   ],
                 ]
               : []),

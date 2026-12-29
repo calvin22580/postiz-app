@@ -698,6 +698,10 @@ describe('visitor analytics and advert wording', () => {
       expect(live('OURS_OPENAI_ADS_PIXEL_ID') ?? '').toBe('');
       expect(website).toContain('const LIVE_ADVERT_RESULTS = false;');
     }
+    // The policy's "Cookie settings" link opens kanosena.com's, so what the app
+    // has on, the website has too.
+    expect(/^const LIVE_POSTHOG_KEY = '([^']*)';$/m.exec(website)?.[1]).toBe(live('OURS_POSTHOG_KEY') ?? '');
+    expect(/^const LIVE_ADVERT_RESULTS = (\w+);$/m.exec(website)?.[1]).toBe(String(!!live('OURS_OPENAI_ADS_PIXEL_ID')));
     // a secret, never a setting in the public repository
     expect(wrangler).not.toMatch(/"OURS_OPENAI_ADS_API_KEY"\s*:/);
   });

@@ -19,8 +19,9 @@ import { readChoice, saveChoice } from '@gitroom/helpers/ours/cookie.choice';
 import { AnalyticsOwner, CookieChoice, CookieSettings, agreedClick } from './consent';
 
 const KEY = 'phc_key';
-const show = (posthogKey = KEY, adverts = true) =>
-  render(h('div', null, h(CookieChoice, { posthogKey, adverts }), h(CookieSettings), h(AnalyticsOwner)));
+const page = (posthogKey = KEY, adverts = true) =>
+  h('div', null, h(CookieChoice, { posthogKey, adverts }), h(CookieSettings), h(AnalyticsOwner));
+const show = (posthogKey = KEY, adverts = true) => render(page(posthogKey, adverts));
 const box = () => screen.queryByTestId('cookie-choice');
 // jsdom has no showModal; it is opened by hand, and must not be opened twice
 const showModal = vi.fn(function (this: HTMLDialogElement) { this.open = true; });
@@ -70,7 +71,7 @@ it('starts both after Allow all', async () => {
   await press('Allow all');
   expect(box()).toBeNull();
   expect(readChoice()).toEqual({ analytics: 'yes', adverts: 'yes' });
-  expect(mock.start.mock.calls).toEqual([[KEY, null]]);
+  expect(mock.start.mock.calls).toEqual([[KEY, 'signed out']]);
   expect(agreedClick()).toBe('click-1');
 });
 
@@ -150,12 +151,17 @@ it('has our server forget the click once the owner takes back their yes', async 
   saveChoice({ analytics: 'no', adverts: 'yes' });
   saveChoice({ adverts: 'no' });
   mock.fetch.mockResolvedValueOnce({ ok: false });
-  await act(async () => { show(); });
+  let view!: ReturnType<typeof show>;
+  await act(async () => { view = show(); });
   expect(mock.fetch.mock.calls).toEqual([['/ours/ad-results/forget', { method: 'POST' }]]);
   expect(readChoice().adverts).toBe('withdrawn');
-  cleanup();
-  await act(async () => { show(); });
+  // tried again on the next page, and then no more
+  for (const path of ['/media', '/plan']) {
+    mock.path = path;
+    await act(async () => { view.rerender(page()); });
+  }
   expect(readChoice().adverts).toBe('no');
+  expect(mock.fetch).toHaveBeenCalledTimes(2);
 });
 
 it('leaves that to the owner, not to their team', async () => {
