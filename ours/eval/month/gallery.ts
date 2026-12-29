@@ -1,6 +1,7 @@
 // OURS: draws every picture and video of a month a run saved, and a page to
 // look through it the way its owner would. Free: no AI is called.
 //   ours/eval/month/run.sh gallery ours/eval/month/runs/<time>-code/the-crooked-marrow.json --colour "#6B3F2A"
+// --colour <hex>: a brand colour other than the one the month was written with
 // --photos <folder>: the owner's photos, named <photo id>.jpg, or
 //   <photo id>.ai.jpg for one an AI has changed, which the page then says
 // --clips <folder>: short clips made from them, named <photo id>.mp4
@@ -25,9 +26,9 @@ const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').repla
   const { input, output } = JSON.parse(readFileSync(file, 'utf8'));
   const month = readMonth(output.month, input);
   const name = input.facts.find((f: { field: string }) => f.field === 'businessName')?.value || path.basename(file, '.json');
-  const brand = { name, colour: arg('colour', DEFAULT_BRAND_COLOUR) };
+  const brand = { name, colour: arg('colour', input.colour || DEFAULT_BRAND_COLOUR) };
   const filesIn = (folder: string) => (folder && existsSync(folder) ? readdirSync(folder).filter((f) => !f.startsWith('.')).map((f) => path.join(folder, f)) : []);
-  const idOf = (f: string) => path.basename(f).split('.')[0];
+  const idOf = (f: string) => path.basename(f).replace(/(\.ai)?\.\w+$/, '');
   const photos = new Map(filesIn(arg('photos')).map((f) => [idOf(f), readFileSync(f)]));
   const clips = new Map(filesIn(arg('clips')).map((f) => [idOf(f), readFileSync(f)]));
   const changed = new Set(filesIn(arg('photos')).filter((f) => /\.ai\.\w+$/.test(f)).map(idOf));

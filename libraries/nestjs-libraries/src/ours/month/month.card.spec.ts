@@ -95,6 +95,15 @@ describe('cards', () => {
     expect(drawn.layers.map((l) => l.role)).toEqual(['words']);
   });
 
+  it('shows a list rather than the photo when a card has both', async () => {
+    const photo = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#88AA66' } }).jpeg().toBuffer();
+    for (const shape of [size, VIDEO_SIZE]) {
+      const drawn = await drawCard({ card: { ...card, points: ['Selected boots only'], photoId: 'p1' }, brand, ...shape, photo });
+      expect(drawn.layers.map((l) => l.role)).toEqual(['words', 'point', 'name']);
+      expect(drawn.photo).toBeUndefined();
+    }
+  });
+
   it('keeps the words off the owner’s photo in a video, and shows more of a wide one', async () => {
     const shown = async (width: number, height: number) => {
       const photo = await sharp({ create: { width, height, channels: 3, background: '#88AA66' } }).jpeg().toBuffer();
