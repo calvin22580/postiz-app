@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { FC, useCallback, useEffect } from 'react';
-import { takeLoginReturn } from '@gitroom/frontend/ours/sign-in/auth.return'; // OURS (2026-12-14): tab-scoped login return
+import { takeLoginReturn, takeTrialReturn } from '@gitroom/frontend/ours/sign-in/auth.return'; // OURS (2026-12-27): tab-scoped returns
 import { useVariables } from '@gitroom/react/helpers/variable.context'; // OURS (2026-12-14): distinguish the public trial form
 
 // Only an address on this app, so signing in can never send someone to
@@ -42,6 +42,7 @@ export const useReturnUrl = () => {
   return {
     getAndClear: useCallback(() => {
       if (window.location.pathname === '/auth/login') return takeLoginReturn(); // OURS (2026-12-14): only the current sign-in
+      const trial = takeTrialReturn(); if (trial) return trial; // OURS (2026-12-27): an account signed in as it was created
       const data = localStorage.getItem('returnUrl');
       localStorage.removeItem('returnUrl');
       // also on read: localStorage can hold a value saved before this check

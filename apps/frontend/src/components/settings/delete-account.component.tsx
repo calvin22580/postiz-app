@@ -101,7 +101,7 @@ const DeleteAccountComponent: FC<{ isLink?: boolean }> = ({ isLink }) => {
       if (!isSecured) {
         setCookie('auth', '', -10);
       }
-      window.location.href = '/';
+      window.location.href = '/account-deleted.html'; // OURS (2026-12-27): says it's done, was the sign-in page
     } finally {
       setLoading(false);
     }
@@ -159,7 +159,7 @@ const DeleteAccountComponent: FC<{ isLink?: boolean }> = ({ isLink }) => {
           </div>
         </div>
         <Button
-          className="!bg-red-800"
+          className="!bg-red-800 mobile:!h-auto mobile:min-h-[40px]" // OURS (2026-12-27): on phones the label takes two lines
           loading={loading}
           onClick={deleteAccount}
         >

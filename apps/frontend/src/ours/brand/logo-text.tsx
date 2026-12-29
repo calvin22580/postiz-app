@@ -14,7 +14,7 @@ export const LogoTextComponent = () => {
   return (
     <div className="flex items-center gap-[10px] h-[33px] select-none">
       <StickerK size={34} />
-      <span className="k-display text-[23px]">{brand.name}</span>
+      <span className="k-name text-[23px]">{brand.name}</span>
     </div>
   );
 };
