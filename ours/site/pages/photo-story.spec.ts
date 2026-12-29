@@ -66,8 +66,8 @@ describe('the photos story', () => {
     ['connected-accounts', 'AI writes the posts from your photos'],
     ['updates', 'Choose your photos, and Kanosena writes the posts'],
     ['start/facebook', 'Kanosena writes the posts and puts them on your Facebook Page'],
-    ['start/google', 'turn your photos into posts'],
-    ['start/chatgpt', 'turn your photos into posts'],
+    ['start/google', 'Kanosena writes the posts and puts them on your Facebook Page'],
+    ['start/chatgpt', 'from photos of your work'],
     ['social-media-for', 'choose photos of your work and press Create and schedule'],
     ['social-media-for/pubs', 'Kanosena can write posts from your photos'],
     ['guides/free-social-media-schedulers', 'writes posts from your photos'],
@@ -105,10 +105,10 @@ describe('the photos story', () => {
 
   // The app's own page for it (pull request 308) has to be live first.
   it('links to trying it with your own photos only once that is switched on', () => {
-    for (const off of [PUBLIC, root, site('invitation', undefined, undefined, undefined, 'on'), site(undefined, undefined, undefined, 'off', 'on')]) {
+    for (const off of [PUBLIC, root, site('invitation', undefined, undefined, undefined, undefined, 'on'), site(undefined, undefined, undefined, 'off', undefined, 'on')]) {
       for (const path of ['', 'social-media-for', 'social-media-for/pubs']) expect(page(join(off, path)).querySelector('a[href*="three-posts"]')).toBeNull();
     }
-    const on = site(undefined, undefined, undefined, undefined, 'on');
+    const on = site(undefined, undefined, undefined, undefined, undefined, 'on');
     const links = (path: string) => [...page(join(on, path)).querySelectorAll('a[href*="three-posts"]')].map((link) => link.getAttribute('href'));
     expect(links('')).toEqual(Array(3).fill('https://app.kanosena.com/three-posts?from=home'));
     expect(links('social-media-for')).toEqual(['https://app.kanosena.com/three-posts?from=trades']);

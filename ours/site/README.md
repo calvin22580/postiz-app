@@ -6,8 +6,10 @@ The app itself stays at `https://app.kanosena.com` (`ours/deploy/cloudflare`).
 
 - **What it is:** plain static files in `public/`, served by a Cloudflare
   Worker with static assets (`wrangler.jsonc`, Worker `kanosena-site`). No
-  build step, no Worker code, no cookies, no analytics, no third-party
-  requests.
+  build step, no Worker code and no third-party requests. No cookies or
+  analytics either, until `LIVE_POSTHOG_KEY` or `LIVE_ADVERT_RESULTS` is on in
+  `build-pages.mjs`, and then only after a visitor says yes
+  (`ours/docs/visitors.md`).
 - **Design:** every page opens on near-black, with a big heading in Instrument
   Sans, one part of it in yellow, and a yellow button. A purple panel beside it
   carries the product: the calendar on the homepage, a post on each guide. The
@@ -365,14 +367,35 @@ be counted without a script or a cookie. Give another advert's page the same lin
 there and its buttons use it.
 
 The ChatGPT page opens on a box for one of the visitor's own posts
-(`public/start.js`). It takes one post at a time, as the app does: change that,
-its question and its test when the app takes a pasted week. Their words are never
+(`public/start.js`). It takes one post at a time. Until the app takes a whole list
+(`OURS_MANY_POSTS`) the page says the same: set `LIVE_LIST` in `build-pages.mjs` to `on`
+only in the release that switches that on, or after it. Their words are never
 stored or sent. With scripts off the page is whole and only the box is left
 out. The box must not look like a ChatGPT chat (OpenAI's advert rules).
 The pictures in `public/app-screens/` are phone screens cut from the café advert's
 film, recorded in the real app on 27/12/2026 with a made-up business. Take them
 again when the app's post box changes. Don't use a film here: Workers static
 assets ignore range requests, and Safari needs those to play one.
+
+**With photos on** (`--photos on`), the same addresses get shorter pages
+(`leanPage`, `withPhotos` in `pages/adverts.mjs`) and `/start/chatgpt-photos/`
+is built too, for the second ChatGPT advert (label `ad-chatgpt-b`).
+
+- Release them only once photos into posts is on in the app. The page about pasting
+  a list (`lean: 'paste'`) also waits for `LIVE_LIST`: until then `/start/chatgpt/`
+  keeps its longer page. Build everything with `--photos on --list on`.
+- Each page has an example for every trade in `advertJobs`
+  (`pages/photo-story.mjs`), and follows the one picked. A new trade needs its
+  own number in the two lists in `public/advert.css`; a test checks.
+- An advert for one trade opens on its example with `?for=` and the trade's
+  name, such as `/start/facebook/?for=salons` or `?for=guest%20houses`
+  (`public/start-trade.js`). A name it doesn't know opens on the first.
+- The box on `/start/chatgpt/` splits a pasted list with the app's own reader.
+  Edit `pages/start-list.ts`, never `public/start-list.js`, and run
+  `node ours/site/build-start-list.mjs` after changing it or `many.posts.read.ts`.
+  A test fails while the built file is older. Nothing pasted is stored or sent.
+- The times in the drawings are the app's usual ones: 12:30 for Facebook and
+  18:30 for Instagram (photos), 09:20 for a pasted list.
 
 ## Company pages (About us, Connected accounts, Updates)
 

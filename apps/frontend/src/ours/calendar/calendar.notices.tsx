@@ -9,7 +9,8 @@ import { capitalize } from 'lodash';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { ReconnectBanner, ReconnectChannel } from '@gitroom/frontend/components/launches/reconnect.suggested';
-import { useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
+import { nameApart, useChannelLabel } from '@gitroom/frontend/ours/channels/channel.label';
+import { CalendarDidNotLoad } from '@gitroom/frontend/ours/calendar/did.not.load';
 import { KeptPostNotice } from '@gitroom/frontend/ours/editor/kept.post.notice';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 
@@ -71,7 +72,7 @@ const ConnectAgain: FC<{
           <button key={channel.id} type="button" className={button} onClick={reconnect(channel)}>
             <span className="truncate">
               {stopped.length > 1
-                ? t('ours_connect_name_again', 'Connect {{name}} again', { name: label(channel), ...plain })
+                ? t('ours_connect_name_again', 'Connect {{name}} again', { name: nameApart(stopped.map((one) => ({ ...one, name: label(one) })), { ...channel, name: label(channel) }), ...plain })
                 : t('ours_connect_again', 'Connect again')}
             </span>
           </button>
@@ -83,6 +84,7 @@ const ConnectAgain: FC<{
 
 export const CalendarNotices: typeof ConnectAgain = (props) => (
   <>
+    <CalendarDidNotLoad />
     <KeptPostNotice />
     <PaymentFailed />
     <ConnectAgain {...props} />
