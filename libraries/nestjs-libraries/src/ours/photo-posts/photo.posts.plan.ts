@@ -16,6 +16,7 @@ import {
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { platformProblem, unsupportedDetails } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
 import { SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
+import type { PhotoPostsInput, PhotoPostsMaker } from '@gitroom/nestjs-libraries/ours/photo-posts/makers/photo.posts.maker';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -298,6 +299,73 @@ export const readPosts = (raw: RawPhotoPosts, count: number, platforms: CaptionP
       return { photo: p, reason: question || USE_REASONS[use], unused: UNUSED.includes(use) };
     });
   return { written, left };
+};
+
+// The posts for some photos: written, checked by the second model, and passed
+// by our own rules. Both the app and the free page before sign-up
+// (ours/three-posts) come through here, so neither can show words or a photo
+// the other would have stopped. problems: why a photo couldn't be opened, in
+// the photos' order.
+export const postsFromPhotos = async (
+  maker: Pick<PhotoPostsMaker, 'write' | 'check'>,
+  input: PhotoPostsInput,
+  { askPeople, asked, waitedFor, problems = [], leftOut }: {
+    askPeople: boolean;
+    // photos sent again: what the owner was asked about them, the last question first
+    asked?: string[];
+    // why these photos waited in earlier piles, where nobody said yes to them
+    waitedFor?: (photos: string[]) => string[];
+    problems?: (string | undefined)[];
+    // a post our own rules took out, for the log
+    leftOut?: (key: string, platform: CaptionPlatform, problem: string) => void;
+  }
+) => {
+  const { photos, platforms, facts } = input;
+  // with no photo it could open there is nothing to ask, or pay, for
+  const raw = photos.some(Boolean) ? (await maker.write(input)).raw : {};
+  const { written, left } = readPosts(
+    raw, photos.length, platforms, photos.flatMap((photo, i) => (photo ? [] : [String(i + 1)]))
+  );
+  const problemsIn = (texts: typeof written) =>
+    texts.flatMap((post) =>
+      platforms.flatMap((platform) => {
+        const problem = textProblem(platform, post.texts[platform] || '', facts);
+        return problem ? [{ key: post.key, platform, problem }] : [];
+      })
+    );
+  const looks: SeenPhoto[][] = [raw.photos || []];
+  if (written.length) {
+    const { checked } = await maker.check(input, written, problemsIn(written));
+    looks.push(checked.photos || []);
+    // only words the checker passed go out: one it left out isn't passed
+    for (const post of written) {
+      for (const platform of platforms) {
+        const answers = (checked.texts || []).filter((t) => t.key === post.key && t.platform === platform);
+        post.texts[platform] = answers.every((t) => t.ok) ? String(answers[0]?.text || '').trim() : '';
+      }
+    }
+    for (const { key, platform, problem } of problemsIn(written)) {
+      delete written.find((p) => p.key === key)!.texts[platform];
+      leftOut?.(key, platform, problem);
+    }
+  }
+  return {
+    // reason: why it waits for the owner. guess: there are no words to show
+    posts: written.map((post) => {
+      const guess = !Object.keys(post.texts).length;
+      const reason = guess
+        ? [alsoSeen(post.photos, looks, askPeople, waitedFor?.(post.photos)), GUESS_REASON].filter(Boolean).join(' ')
+        : holdFor(post.photos, looks, askPeople, asked, waitedFor?.(post.photos));
+      return { ...post, guess, reason };
+    }),
+    left: left.map(({ photo, reason, unused }) => {
+      const problem = problems[Number(photo) - 1];
+      // photos sent again are ones the owner wants to use
+      const quiet = unused && !problem && !input.again;
+      const also = problem ? '' : alsoSeen([photo], looks, askPeople, waitedFor?.([photo]));
+      return { photo, reason: problem || [also, reason].filter(Boolean).join(' '), unused: quiet };
+    }),
+  };
 };
 
 // The days, months and times in the owner's note that no post has, so that the

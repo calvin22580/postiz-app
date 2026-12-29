@@ -213,8 +213,9 @@ it('says on every trial button which page it is on, with a label the app knows',
     expect(links[0], path).toContain(TRIAL_URL + '?from=');
     return links[0].split('?from=')[1];
   });
-  // one for each page, and none on the list for a page that isn't there (adverts.spec.ts checks the adverts' own)
-  expect([...labels, ...COMING].sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
+  // one for each page, and none on the list for a page that isn't there (adverts.spec.ts checks the adverts' own;
+  // three-posts is a page of the app)
+  expect([...labels, ...COMING].sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-') && source !== 'three-posts').sort());
 });
 
 it('offers the same trial on every marketing page, with its price, and no old promise', () => {

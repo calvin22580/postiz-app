@@ -21,6 +21,7 @@ import { takeTrialReturn, keepTrialReturn, useAuthReturnLink } from '../sign-in/
 import { planPath } from '../sign-in/checkout.return';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalPaths } from '@gitroom/frontend/ours/legal/legal';
+import { useLinkToken } from '@gitroom/frontend/ours/three-posts/three.posts.hooks';
 import {
   classifyTrialCompleteResponse,
   classifyTrialStartResponse,
@@ -51,7 +52,7 @@ async function postTrial<T>(
   path: '/auth/trial' | '/auth/trial/complete' | '/auth/login',
   payload:
     | TrialStartPayload
-    | (TrialCompleteFormValues & { from?: string })
+    | (TrialCompleteFormValues & { from?: string; posts?: string })
     | { email: string; password: string; provider: 'LOCAL'; providerToken: '' },
   classify: (response: Response) => Promise<T>
 ): Promise<T> {
@@ -133,6 +134,10 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
   // a new account goes on to start its free trial, unless it was already
   // on its way somewhere
   const createdHref = takesCard && signInHref === '/auth/login' ? toPlan : signInHref;
+
+  // OURS (2026-12-27): the free posts they come from, if they do, sent once
+  // with the account details (ours/docs/three-posts.md)
+  const { token: posts } = useLinkToken('posts=');
 
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot);
   const [step, setStep] = useState<TrialStep>('email');
@@ -439,7 +444,7 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
       const outcome = await postTrial(
         fetch,
         '/auth/trial/complete',
-        source ? { ...validation.payload, from: source } : validation.payload,
+        { ...validation.payload, ...(source ? { from: source } : {}), ...(posts ? { posts } : {}) },
         classifyTrialCompleteResponse
       );
       if (!mountedRef.current || flowIdRef.current !== requestFlowId) {
@@ -891,6 +896,11 @@ export function TrialRegistration({ takesCard = false, closedInEurope = false, s
         {plan && (
           <p className="text-[15px] leading-[1.55] text-white" data-testid="trial-plan">
             You chose {plan.name}, paid {plan.interval}ly. You can change this before your trial starts.
+          </p>
+        )}
+        {posts && (
+          <p className="text-[15px] leading-[1.55] text-white/80" data-testid="trial-three-posts">
+            Your free posts will be waiting in your account. Finish signing up on this page to keep them.
           </p>
         )}
         {takesCard && (

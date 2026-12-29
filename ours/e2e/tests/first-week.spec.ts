@@ -140,6 +140,66 @@ const walk = async (page: Page) => {
   await shoot(page, '3-trade');
   await page.getByTestId('first-week-trade').selectOption('');
 
+  // OURS (2026-12-27): someone who came from the free "three posts" page finds
+  // them here, and the editor opens with the words (ours/docs/three-posts.md)
+  const text = 'Fresh sourdough every morning.\n\nCome and say hello to Jo & <b>Sam</b>.';
+  await query(
+    `insert into ours_three_posts (id, "tokenHash", "organizationId", website, state, "businessName", posts)
+     values ($1, $1, $2, 'https://cafe.example/', 'READY', 'E2E Test Cafe', $3)`,
+    [randomUUID(), orgId, JSON.stringify([{ date: '2027-01-04', text, from: [] }])]
+  );
+  await page.goto('/first-week');
+  await expect(page.getByTestId('first-week-three-posts-waiting')).toBeVisible();
+  await expect(page.getByTestId('first-week-three-posts')).toContainText('Written for Monday 04/01/2027');
+  await shoot(page, '2b-free-posts');
+  await page.getByRole('button', { name: /Open in the editor.*post 1/ }).click();
+  await expect(page.locator('.ProseMirror').first()).toContainText('Come and say hello to Jo & <b>Sam</b>.');
+  await query('delete from ours_three_posts where "organizationId" = $1', [orgId]);
+
+  // and someone who came with photos finds them too, from their own browser
+  const preview = randomUUID();
+  await query(
+    `insert into ours_three_posts (id, "tokenHash", "organizationId", about, state, posts)
+     values ($1, $1, $2, 'Plumber in Exampletown', 'READY', $3)`,
+    [preview, orgId, JSON.stringify([
+      { date: '2027-01-04', text: 'New tap in, and no drips.', from: [], photos: [2] },
+      { date: '2027-01-05', text: 'All hands on deck.', from: [], photos: [1], ask: 'A face can be seen. Only post this if they’re happy with it.' },
+    ])]
+  );
+  await page.goto('/first-week');
+  await expect(page.getByTestId('first-week-no-photos')).toBeVisible();
+  await page.evaluate(async (id) => {
+    const photos = await Promise.all(['teal', 'navy'].map((colour) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 600, height: 400 });
+      const pen = canvas.getContext('2d')!;
+      pen.fillStyle = colour;
+      pen.fillRect(0, 0, 600, 400);
+      return new Promise((done) => canvas.toBlob(done, 'image/jpeg'));
+    }));
+    await new Promise<void>((done, failed) => {
+      const asked = indexedDB.open('ours-three-posts', 1);
+      asked.onerror = () => failed(asked.error);
+      asked.onsuccess = () => {
+        const change = asked.result.transaction('photos', 'readwrite');
+        change.objectStore('photos').put({ id, photos, at: Date.now() });
+        change.oncomplete = () => { asked.result.close(); done(); };
+      };
+    });
+  }, preview);
+  await page.reload();
+  const free = page.getByTestId('first-week-three-posts');
+  await expect(free.getByRole('img')).toHaveCount(2);
+  await expect(free).toContainText('A face can be seen');
+  await shoot(page, '2c-free-posts-photos');
+  await page.getByRole('button', { name: /Open in the editor.*post 1/ }).click();
+  await expect(page.locator('.ProseMirror').first()).toContainText('New tap in, and no drips.');
+  await shoot(page, '2d-free-post-editor');
+  const media = await query<{ path: string }>('select path from "Media" where "organizationId" = $1', [orgId]);
+  expect(media).toHaveLength(1);
+  await expect(page.locator(`img[src*="${media[0].path.split('/').pop()}"]`).first()).toBeVisible();
+  await query('delete from ours_three_posts where "organizationId" = $1', [orgId]);
+  await page.goto('/first-week');
+
   // the starter: gaps first, then the owner's own words in the usual editor
   await step(page, 3).getByRole('button', { name: /Say hello/ }).click();
   // the page moves to the form just after the press
@@ -246,6 +306,50 @@ test('the first post goes out through the scheduler and the page says so by itse
   // the worker takes it from here
   await expect(page.getByTestId('first-week-post-out')).toContainText('Your first post is on Test Page (sandbox)', { timeout: 120_000 });
   await isDone(page, 4);
+});
+
+test('a free post opens on its own day, and isn’t offered as new once it is in the calendar', async ({ page }) => {
+  const orgId = await organisationOf(await signUp(page, /\/plan/));
+  await publicSignUp(orgId);
+  await startTrial(orgId);
+  await connectSandbox(orgId);
+  const day = (days: number) => new Date(Date.now() + days * DAY).toISOString().slice(0, 10);
+  await query(
+    `insert into ours_three_posts (id, "tokenHash", "organizationId", website, state, "businessName", posts)
+     values ($1, $1, $2, 'https://cafe.example/', 'READY', 'E2E Test Cafe', $3)`,
+    [randomUUID(), orgId, JSON.stringify([
+      { date: day(3), text: 'Fresh sourdough every morning.', from: [] }, { date: day(4), text: 'Cakes to order.', from: [] },
+    ])]
+  );
+  // when the days before it are full, the next free time is a later day
+  await page.route('**/posts/find-slot', (route) => route.fulfill({ json: { date: `${day(6)}T09:00:00` } }));
+  await page.goto('/first-week');
+  const open = page.getByRole('button', { name: /Open in the editor.*post 2/ });
+  await open.click();
+  await expect(page.locator('.ProseMirror').first()).toContainText('Cakes to order.');
+  // no answer to the save, so nobody can say it is in the calendar
+  await page.route(/\/posts$/, (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Unconfirmed' })).toBeVisible();
+  await page.unroute(/\/posts$/);
+  await page.reload();
+  await expect(open).toBeVisible();
+  await expect(page.getByText('already saved this one')).toHaveCount(0);
+
+  await open.click();
+  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await isDone(page, 3);
+  const [post] = await query<{ day: string }>(
+    `select to_char("publishDate", 'YYYY-MM-DD') as day from "Post" where "organizationId" = $1`, [orgId]
+  );
+  expect(post.day).toBe(day(4));
+
+  await page.goto('/first-week');
+  const free = step(page, 5).getByTestId('first-week-three-posts').getByRole('listitem');
+  await expect(free.nth(1)).toContainText('You’ve already saved this one to your calendar.');
+  await expect(free.nth(1).getByRole('button')).toContainText('Use it again');
+  await expect(free.nth(0)).not.toContainText('already saved');
+  await shoot(page, '2e-free-post-saved');
 });
 
 test('says what to do when something is in the way', async ({ page }) => {

@@ -31,6 +31,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/go-live.md` | The order for switching on live payments through Autumn, how to go back, what only the owner can do, and what isn't proven. |
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
+| `ours/docs/three-posts.md` | The free posts page (from photos or a website) for people without an account: how it works, its caps, its cost and how to switch it on. |
 | `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
 | `ours/docs/photo-posts.md` | Photos into scheduled posts: the owner's journey, the rules, the calls, settings, cost and switching on. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
@@ -214,6 +215,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE` | `false`; `true` describes the sign-up source label in the privacy policy. Change `signupSource` in `legal.defaults.json`, not only the variable, and rebuild the site (`ours/docs/signup-source.md`) |
 | `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
 | `NEXT_PUBLIC_LEGAL_TEAM_INVITES` | `false`; `true` shows the privacy wording for team invitations. Change `teamInvites` in `legal.defaults.json`, before `OURS_TEAM_INVITES` is on ("Team invitations") |
+| `NEXT_PUBLIC_LEGAL_THREE_POSTS` | `false`; `true` shows the privacy wording for the free three posts page. Change `threePosts` in `legal.defaults.json`, before `OURS_THREE_POSTS` is on (`ours/docs/three-posts.md`) |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 
 Provider names and regions in the privacy policy (hosting, email, R2

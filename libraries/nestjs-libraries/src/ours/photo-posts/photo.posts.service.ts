@@ -30,8 +30,7 @@ import {
 import { captionToHtml } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import { GraphicService } from '@gitroom/nestjs-libraries/ours/graphics/graphic.service';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
-import { cleanUpload, fitForPost } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
-import { PHOTO_MAX_PIXELS, PHOTO_MIN_SIDE } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
+import { cleanUpload, fitForPost, smallCopy } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { PLAN_LIMIT_STATUS, PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
@@ -46,7 +45,6 @@ import {
   ABOUT_MAX,
   ASKED_REASON,
   AGAIN_REASON,
-  alsoSeen,
   BATCH_USD,
   BatchPhoto,
   BatchPost,
@@ -66,13 +64,11 @@ import {
   photoPostsCheckModel,
   photoPostsModel,
   platformOfChannel,
-  readPosts,
-  SeenPhoto,
+  postsFromPhotos,
   SMALL_REASON,
   USE_REASONS,
   USED_REASON,
   SPEND_DAYS,
-  textProblem,
   toldIn,
   unsaid,
 } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
@@ -105,9 +101,6 @@ const PICTURE = /\.(?:jpe?g|png|webp)$/i;
 const LOOK_BACK = 50;
 // posts that repeat may put these off by this many days, and no longer
 const MOST_WAIT = 28;
-// large enough to read a number plate by, small enough to cost little: a 4:3
-// photo is 972 tokens
-const LOOK_SIDE = 1008;
 const LOOK_TOGETHER = 3;
 // batches written at once, all businesses together: the photos are in memory
 export const MOST_WRITING = 6;
@@ -751,52 +744,34 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
           }
         : {}),
     };
-    const maker = createPhotoPostsMaker();
-    // with no photo it could open there is nothing to ask, or pay, for
-    const { raw, usages } = photos.some(Boolean)
-      ? await this.billed(orgId, PHOTO_POSTS_FEATURE, () => maker.write(input))
-      : { raw: {}, usages: [] };
-    await this.logUsages(orgId, PHOTO_POSTS_FEATURE, usages);
-    const { written, left } = readPosts(
-      raw, photos.length, input.platforms, photos.flatMap((photo, i) => (photo ? [] : [String(i + 1)]))
+    const ai = createPhotoPostsMaker();
+    const made = await postsFromPhotos(
+      {
+        write: (...sent) => this.billed(orgId, PHOTO_POSTS_FEATURE, () => ai.write(...sent)),
+        check: async (...sent) => {
+          // taken back meanwhile: the check would be paid for and thrown away
+          if (!(await this._repository.beat(orgId, batch.id, batch.runId))) throw new NotOurs();
+          return this.billed(orgId, PHOTO_POSTS_CHECK_FEATURE, () => ai.check(...sent));
+        },
+      },
+      input,
+      {
+        askPeople: batch.askPeople,
+        asked,
+        waitedFor,
+        problems: looked.map((l) => l.problem),
+        leftOut: (key, platform, problem) =>
+          this._logger.warn(`Photo posts batch=${batch.id} ${key} ${platform} left out: ${problem}`),
+      }
     );
-    const problemsIn = (texts: typeof written) =>
-      texts.flatMap((post) =>
-        input.platforms.flatMap((platform) => {
-          const problem = textProblem(platform, post.texts[platform] || '', input.facts);
-          return problem ? [{ key: post.key, platform, problem }] : [];
-        })
-      );
-    const looks: SeenPhoto[][] = [raw.photos || []];
-    if (written.length) {
-      // taken back meanwhile: the check would be paid for and thrown away
-      if (!(await this._repository.beat(orgId, batch.id, batch.runId))) throw new NotOurs();
-      const check = await this.billed(orgId, PHOTO_POSTS_CHECK_FEATURE, () => maker.check(input, written, problemsIn(written)));
-      await this.logUsages(orgId, PHOTO_POSTS_CHECK_FEATURE, check.usages);
-      looks.push(check.checked.photos || []);
-      // only words the checker passed go out: one it left out isn't passed
-      for (const post of written) {
-        for (const platform of input.platforms) {
-          const answers = (check.checked.texts || []).filter((t) => t.key === post.key && t.platform === platform);
-          post.texts[platform] = answers.every((t) => t.ok) ? String(answers[0]?.text || '').trim() : '';
-        }
-      }
-      for (const { key, platform, problem } of problemsIn(written)) {
-        delete written.find((p) => p.key === key)!.texts[platform];
-        this._logger.warn(`Photo posts batch=${batch.id} ${key} ${platform} left out: ${problem}`);
-      }
-    }
     const idOf = (photo: string) => batch.media[Number(photo) - 1].id;
-    const posts: BatchPost[] = written.map((post) => {
-      const enough = Object.keys(post.texts).length > 0;
-      const reason = enough
-        ? holdFor(post.photos, looks, batch.askPeople, asked, waitedFor(post.photos)) || (batch.askAll ? ASKED_REASON : null)
-        : [alsoSeen(post.photos, looks, batch.askPeople, waitedFor(post.photos)), GUESS_REASON].filter(Boolean).join(' ');
+    const posts: BatchPost[] = made.posts.map((post) => {
+      const reason = post.reason || (batch.askAll ? ASKED_REASON : null);
       return {
         key: post.key,
         photos: post.photos.map(idOf),
         texts: post.texts,
-        channels: (enough ? going : []).map((c) => ({
+        channels: (post.guess ? [] : going).map((c) => ({
           id: c.id,
           platform: c.platform!.key,
           saveId: randomUUID(),
@@ -804,23 +779,21 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
           scheduled: false,
           ...(post.texts[c.platform!.key] ? {} : { problem: NO_WORDS }),
         })),
-        held: reason ? { reason, question: !enough } : null,
+        held: reason ? { reason, question: post.guess } : null,
       };
     });
-    left.forEach(({ photo, reason, unused }, i) => {
+    made.left.forEach(({ photo, reason, unused }, i) => {
       const { problem } = looked[Number(photo) - 1];
-      const again = (isUsed(Number(photo) - 1) && USED_REASON) || (isTwin(Number(photo) - 1) && USE_REASONS.duplicate);
-      const quiet = (unused || again) && !problem && !batch.replaces;
-      const also = problem ? '' : alsoSeen([photo], looks, batch.askPeople, waitedFor([photo]));
+      const again = !problem && ((isUsed(Number(photo) - 1) && USED_REASON) || (isTwin(Number(photo) - 1) && USE_REASONS.duplicate));
       posts.push({
-        key: `p${written.length + i + 1}`,
+        key: `p${made.posts.length + i + 1}`,
         photos: [idOf(photo)],
         texts: {},
         channels: [],
-        held: { reason: problem || again || [also, reason].filter(Boolean).join(' '), question: true, ...(quiet ? { unused: true } : {}) },
+        held: { reason: again || reason, question: true, ...(unused || (again && !batch.replaces) ? { unused: true } : {}) },
       });
     });
-    return { posts, writer: maker.name };
+    return { posts, writer: ai.name };
   }
 
   // The other batches with a photo of this one, by the file itself.
@@ -1102,15 +1075,8 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
   private async look({ id, path }: BatchPhoto): Promise<{ jpeg: Buffer | null; problem?: string; sum?: string }> {
     try {
       const original = await this._photoStorage.read(path);
-      const image = sharp(original, { limitInputPixels: PHOTO_MAX_PIXELS });
-      const { width = 0, height = 0 } = await image.metadata();
-      if (Math.min(width, height) < PHOTO_MIN_SIDE) return { jpeg: null, problem: SMALL_REASON };
-      const jpeg = await image
-        .rotate()
-        .resize({ width: LOOK_SIDE, height: LOOK_SIDE, fit: 'inside', withoutEnlargement: true })
-        .flatten({ background: '#FFFFFF' })
-        .jpeg({ quality: 80 })
-        .toBuffer();
+      const jpeg = await smallCopy(original);
+      if (!jpeg) return { jpeg: null, problem: SMALL_REASON };
       // in the shape it goes out in, so nobody writes about what is cut off
       return { jpeg: (await fitForPost(jpeg)).jpeg, sum: createHash('sha256').update(original).digest('hex') };
     } catch (e) {
@@ -1182,10 +1148,12 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     }
   }
 
-  // A call that was billed but failed is still logged.
-  private async billed<T>(orgId: string, feature: string, call: () => Promise<T>) {
+  // What each call cost, also when it was billed but failed.
+  private async billed<T extends { usages: AiCallUsage[] }>(orgId: string, feature: string, call: () => Promise<T>) {
     try {
-      return await call();
+      const answer = await call();
+      await this.logUsages(orgId, feature, answer.usages);
+      return answer;
     } catch (e) {
       if (e instanceof PhotoPostsMakerError) await this.logUsages(orgId, feature, e.usages);
       throw e;

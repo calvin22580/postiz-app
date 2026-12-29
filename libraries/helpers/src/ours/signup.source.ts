@@ -110,9 +110,13 @@ export const SIGNUP_SOURCES = [
   'trade-kitchen-and-bathroom-showrooms',
   'trade-bed-and-furniture-shops',
   'trade-hauliers-and-couriers',
+  // the free page on app.kanosena.com (ours/docs/three-posts.md)
+  'three-posts',
   // adverts: the place we advertise and a version (pages: ours/site/pages/adverts.mjs)
   'ad-facebook-a',
   'ad-facebook-b',
+  // goes to the three posts page
+  'ad-facebook-c',
   'ad-instagram-a',
   'ad-instagram-b',
   'ad-google-a',

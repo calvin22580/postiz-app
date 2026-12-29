@@ -169,6 +169,19 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           from. If your website names people, such as staff, their names may
           appear in the text we read.
         </p>
+        {facts.threePosts && (
+          <p>
+            <strong>Our free posts page:</strong> you can use it without an
+            account. We keep the website address you give us and your
+            business&apos;s name from it, or what you tell us your business
+            does, the posts AI writes, and the sentences and pages they rest
+            on. If you add photos, your browser takes out
+            details such as where they were taken before it sends them. We use
+            them to write the posts and never store them, but we do keep a note
+            of anything you should check in one, such as a face or a number
+            plate. Your own browser keeps a copy (see section 11).
+          </p>
+        )}
 
         <p className="font-[600]">
           Information from Facebook, Instagram, LinkedIn, Google and TikTok
@@ -506,6 +519,18 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Read your website and build your business profile',
               'Contract, because you asked us to. For other people named on your website: our legitimate interest in describing you or your business accurately',
             ],
+            ...(facts.threePosts
+              ? [
+                  [
+                    'Write the free posts you ask for on our free posts page, without an account',
+                    'Legitimate interests: giving you what you asked for and showing you what we do. The same goes for other people named on the website or seen in the photos',
+                  ],
+                  [
+                    'Check that a person is using that page, and limit how often it is used',
+                    'Legitimate interests: stopping misuse, which would cost us money and use up the free posts',
+                  ],
+                ]
+              : []),
             [
               'Draft posts and blog posts with AI from your business profile, and check drafts against it',
               'Contract',
@@ -613,6 +638,13 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             photos for faces, children, number plates, addresses and private
             documents.
           </li>
+          {facts.threePosts && (
+            <li>
+              <strong>Our free posts page.</strong> The website text we read,
+              or the photos you add and what you tell us your business does,
+              go to Anthropic in the same way, before you have an account.
+            </li>
+          )}
           <li>
             Drafts use facts from your business profile only: things your
             website says, or things you have told us. We do not ask the AI to
@@ -1000,7 +1032,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             ],
             [
               'Anthropic, PBC',
-              'AI models that read website text, draft posts and blog posts, check drafts and learn your writing style, and look at the photos you choose for Photos to posts',
+              `AI models that read website text, draft posts and blog posts, check drafts and learn your writing style, and look at the photos you choose for Photos to posts${facts.threePosts ? ' or add on our free posts page' : ''}`,
               'United States',
             ],
             [
@@ -1033,6 +1065,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Sends service emails, such as account activation, password resets and notices about your account',
               "Cloudflare's network",
             ],
+            ...(facts.threePosts
+              ? [
+                  [
+                    'Cloudflare, Inc. (Turnstile)',
+                    'Checks that a person is using our free posts page. It looks at your connection and browser, such as your IP address and browser type, not at what you type. Cloudflare also uses this, as a controller, to improve the check',
+                    "Cloudflare's network",
+                  ],
+                ]
+              : []),
             ...(facts.firstWeek
               ? [
                   [
@@ -1127,6 +1168,22 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               'Counts of recent sign-in attempts, kept to stop password guessing. They hold only one-way codes made from the email address and network tried, never the address or IP address itself',
               '15 minutes',
             ],
+            ...(facts.threePosts
+              ? [
+                  [
+                    'Free posts from our free posts page, your business’s name, the website address or few words they were written from, and our notes on any photos',
+                    '7 days. If you start a free trial with them, they go into your account and are deleted with it',
+                  ],
+                  [
+                    'Photos you add on that page',
+                    'Not stored by us. Anthropic deletes what we send within 30 days, unless it has to keep it longer to enforce its usage policy or by law',
+                  ],
+                  [
+                    'Counts of recent tries on that page. They hold only one-way codes made from the network and website address tried',
+                    '24 hours',
+                  ],
+                ]
+              : []),
             [
               'AI assistant apps you connected, and the permissions and access codes you gave them',
               "While the account is open. Disconnecting an app, or leaving or closing your own login, stops its access straight away. Its access codes are deleted when the account is closed",
@@ -1278,6 +1335,15 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               `Remembers your time zone, display preferences and where to return after signing in${facts.signupSource ? '' : ', and the sign-up source described in section 2'}`,
               'Until you clear your browser data',
             ],
+            ...(facts.threePosts
+              ? [
+                  [
+                    'ours-three-posts (browser storage)',
+                    'The photos you added on our free posts page, so that you see them with your posts and can use them if you start a trial. We can’t see this copy',
+                    '7 days, then removed the next time that page is open in the same browser. Sooner if you press “Try other photos”',
+                  ],
+                ]
+              : []),
             ...(facts.liveChat
               ? [
                   [

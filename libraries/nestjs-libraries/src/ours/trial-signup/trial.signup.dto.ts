@@ -2,6 +2,7 @@
 // only an address (OwnerEmailDto). Everything else arrives with the emailed
 // code, so nothing is stored before the address is proved.
 import { IsByteLength, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
+import { THREE_POSTS_TOKEN } from '@gitroom/helpers/ours/three.posts';
 import { LocalOwnerDto } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.dto';
 
 export class TrialCompleteDto extends LocalOwnerDto {
@@ -28,4 +29,11 @@ export class TrialCompleteDto extends LocalOwnerDto {
   @IsString()
   @MaxLength(64)
   from?: string;
+
+  // OURS (2026-12-27): the free posts they signed up from, kept for their new
+  // business (ours/three-posts).
+  @IsOptional()
+  @IsString()
+  @Matches(THREE_POSTS_TOKEN)
+  posts?: string;
 }

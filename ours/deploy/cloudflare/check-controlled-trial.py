@@ -66,10 +66,21 @@ PHOTO_POSTS = "OURS_PHOTO_POSTS"
 PHOTO_POSTS_LIMITS = {"OURS_PHOTO_POSTS_CUSTOMER_MAX_USD", "OURS_PHOTO_POSTS_MODEL", "OURS_PHOTO_POSTS_CHECK_MODEL"}
 PHOTO_POSTS_CONFIRMED = "PHOTO_POSTS_CONFIRMED"
 PHOTO_POSTS_KEY = "ANTHROPIC_API_KEY"
+# OURS (2026-12-27): the free posts page (ours/docs/three-posts.md, "Switching
+# it on"). Anybody can use it and we pay, so it needs a key of its own, the
+# robot check, and the deploy's word. "demo" is for tests and never goes live.
+THREE_POSTS = "OURS_THREE_POSTS"
+THREE_POSTS_LIMITS = {"OURS_THREE_POSTS_DAILY", "OURS_THREE_POSTS_MONTHLY"}
+THREE_POSTS_CONFIRMED = "THREE_POSTS_CONFIRMED"
+THREE_POSTS_KEY = "OURS_THREE_POSTS_ANTHROPIC_KEY"
+TURNSTILE_SITE = "OURS_TURNSTILE_SITE_KEY"
+TURNSTILE_SECRET = "OURS_TURNSTILE_SECRET_KEY"
+LEGAL = "../../../apps/frontend/src/ours/legal/legal.defaults.json"
 # A stored Worker secret must never stand in for one of these vars.
 # OURS (2026-12-22): and OURS_PHOTO_EDITS, which a stored secret would switch on at any stage.
 SHADOWED = STANDARD_SETTINGS | AUTUMN_SETTINGS | NEVER | {"OURS_TRIAL_ONLY", "OURS_BILLING_MODE", "FRONTEND_URL",
-                                                         "OURS_PHOTO_EDITS", PHOTO_POSTS, *PHOTO_POSTS_LIMITS}
+                                                         "OURS_PHOTO_EDITS", PHOTO_POSTS, *PHOTO_POSTS_LIMITS,
+                                                         THREE_POSTS, *THREE_POSTS_LIMITS, TURNSTILE_SITE}
 # OURS (2026-12-19): sign-up is closed ("false", "0") or open ("true", and a
 # lifetime number of places). The private stages (caps 1 and 2) are retired.
 # OURS (2026-12-21): six places, or more when the deploy names the same number
@@ -92,6 +103,8 @@ PAID_PROVIDER_BINDINGS = {
     "OURS_DATAFORSEO_LOGIN", "OURS_DATAFORSEO_PASSWORD",
     # OURS (2026-12-22): photo touch-ups (Google Gemini) are not approved for this wave either.
     "OURS_GEMINI_API_KEY",
+    # OURS (2026-12-27): nor the free posts page's, unless it is switched on.
+    THREE_POSTS_KEY,
 }
 
 def refuse():
@@ -173,6 +186,25 @@ def photo_posts_settings(settings):
                  "photo posts on, and refused otherwise. See ours/docs/photo-posts.md.")
     return {PHOTO_POSTS} if on else set()
 
+# OURS (2026-12-27): exactly "ai", with the robot check, its privacy words on,
+# and confirmed. The robot check's secret is never a var.
+def three_posts_settings(settings):
+    on = THREE_POSTS in settings
+    if TURNSTILE_SECRET in settings or (on and (settings[THREE_POSTS] != "ai" or not settings.get(TURNSTILE_SITE))):
+        refuse()
+    confirmed = os.environ.get(THREE_POSTS_CONFIRMED, "false")
+    if confirmed not in {"true", "false"} or (confirmed == "true") != on:
+        sys.exit(f"Deployment blocked. {THREE_POSTS_CONFIRMED}=true is needed exactly when the settings switch "
+                 "the free posts page on, and refused otherwise. See ours/docs/three-posts.md.")
+    if on and json.loads(pathlib.Path(LEGAL).read_text(encoding="utf-8")).get("threePosts") is not True:
+        sys.exit("Deployment blocked. The free posts page needs its privacy words: set threePosts in "
+                 "legal.defaults.json. See ours/docs/three-posts.md.")
+    return {THREE_POSTS} if on else set()
+
+# The paid keys a setting that is on may have stored.
+def paid_keys(settings):
+    return {key for setting, key in [(PHOTO_POSTS, PHOTO_POSTS_KEY), (THREE_POSTS, THREE_POSTS_KEY)] if setting in settings}
+
 # OURS (2026-12-19): the stored secret names, on every stage and both paths.
 def check_locks(settings):
     stored = set(read_inventory())
@@ -186,6 +218,9 @@ def check_locks(settings):
     if PHOTO_POSTS in settings and PHOTO_POSTS_KEY not in stored:
         sys.exit(f"Deployment blocked. Photo posts need {PHOTO_POSTS_KEY} stored on the Worker: without it, "
                  "customers can't use them. See ours/docs/photo-posts.md.")
+    if THREE_POSTS in settings and not {THREE_POSTS_KEY, TURNSTILE_SECRET} <= stored:
+        sys.exit(f"Deployment blocked. The free posts page needs {THREE_POSTS_KEY} and {TURNSTILE_SECRET} stored on "
+                 "the Worker: without them it isn't found. See ours/docs/three-posts.md.")
     mode = settings.get(STANDARD)
     held = {m for m, lock in LOCKS.items() if lock in stored}
     if held != ({mode} if mode else set()):
@@ -257,8 +292,9 @@ def check_budgeted_bindings(cfg, forbidden, standard=frozenset()):
             or len(set(required)) != len(required)):
         refuse()
     # The workflow omits exactly empty inputs. They never clear retained bindings.
-    # OURS (2026-12-27): photo posts' own key may be stored or sent, never a var.
-    refused = PAID_PROVIDER_BINDINGS - ({PHOTO_POSTS_KEY} if PHOTO_POSTS in settings else set())
+    # OURS (2026-12-27): photo posts' own key may be stored or sent, never a var,
+    # and the same for the free posts page's.
+    refused = PAID_PROVIDER_BINDINGS - paid_keys(settings)
     if (PAID_PROVIDER_BINDINGS.intersection(settings)
             or PAID_PROVIDER_BINDINGS.intersection(required)
             or any(os.environ.get("WORKER_" + k) for k in refused)):
@@ -318,9 +354,9 @@ try:
         "OURS_TRIAL_TEST_EMAIL_SHA256", "OURS_TRIAL_TEST_EMAIL",
         "OURS_TRIAL_SOURCE_LIMIT", "OURS_TRIAL_EMAIL_LIMIT", "OURS_TRIAL_HOURLY_LIMIT",
         TEST_SALES, LIVE_SALES, *NEVER, *LOCKS.values(), *RETIRED,
-        *AUTUMN_SETTINGS, *AUTUMN_LOCKS.values(), PHOTO_POSTS,
+        *AUTUMN_SETTINGS, *AUTUMN_LOCKS.values(), PHOTO_POSTS, THREE_POSTS,
     }
-    forbidden -= photo_posts_settings(settings)
+    forbidden -= photo_posts_settings(settings) | three_posts_settings(settings)
     # Standard and Autumn settings are allowed only in the exact stages below.
     if ((forbidden - STANDARD_SETTINGS - AUTUMN_SETTINGS).intersection(settings)
             or any(k.startswith(PRIVATE_PREFIXES) for k in settings)):

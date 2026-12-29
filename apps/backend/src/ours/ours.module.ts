@@ -96,6 +96,10 @@ import { LoginLimitRepository } from '@gitroom/nestjs-libraries/ours/sign-in/log
 import { ResetPasswordRuleInterceptor } from '@gitroom/backend/ours/sign-in/reset.password.interceptor';
 import { ClientRegistrationInterceptor } from '@gitroom/backend/ours/oauth/client.registration.interceptor';
 import { ClientRegistrationLimitRepository, ClientRegistrationLimitService } from '@gitroom/nestjs-libraries/ours/oauth/client.registration.limit';
+import { MyThreePostsController, ThreePostsController } from '@gitroom/backend/ours/three.posts.controller';
+import { ThreePostsService } from '@gitroom/nestjs-libraries/ours/three-posts/three.posts.service';
+import { ThreePostsRepository } from '@gitroom/nestjs-libraries/ours/three-posts/three.posts.repository';
+import { threePostsMode } from '@gitroom/helpers/ours/three.posts';
 import { HealthController } from '@gitroom/backend/ours/health.controller';
 import { HealthService } from '@gitroom/nestjs-libraries/ours/health/health.service';
 import { HealthRepository } from '@gitroom/nestjs-libraries/ours/health/health.repository';
@@ -116,6 +120,7 @@ const authenticatedController = [
   ManyPostsController,
   PhotoPostsController,
   TeamInvitesController,
+  MyThreePostsController,
   UnfinishedChannelController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
@@ -132,6 +137,7 @@ const publicController = [
   JoinTeamController,
   ...(ownerInvitesOn() ? [OwnerRegistrationController] : []),
   ...(publicTrialsOn() ? [TrialSignupController] : []),
+  ...(threePostsMode() ? [ThreePostsController] : []),
 ];
 
 @Global()
@@ -202,6 +208,10 @@ const publicController = [
     // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
     TeamInviteService,
     TeamInviteRepository,
+    // The free "three posts" page. Off without OURS_THREE_POSTS; previews still
+    // run out on time, and an owner keeps the ones they signed up from
+    ThreePostsService,
+    ThreePostsRepository,
     // Removing a channel nobody finished connecting, whatever that setting says
     UnfinishedChannelService,
     UnfinishedChannelRepository,

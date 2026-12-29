@@ -28,6 +28,8 @@ import {
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { PhotosFirst } from '@gitroom/frontend/ours/first-week/first.week.photos';
 import { rememberConnect } from '@gitroom/frontend/ours/first-week/first.week.return';
+import { FreePostImage, FreePosts } from '@gitroom/frontend/ours/three-posts/free.posts';
+import { useMyThreePosts } from '@gitroom/frontend/ours/three-posts/three.posts.hooks';
 
 const primaryButton = clsx(
   'inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-btnPrimary px-[22px] text-[15px] font-[600] text-white disabled:opacity-60', focusRing
@@ -310,6 +312,8 @@ const WriteStep: FC<{
   const toaster = useToaster();
   const user = useUser();
   const { data: integrations } = useIntegrationList();
+  // OURS (2026-12-27): the free posts they signed up from
+  const { data: free } = useMyThreePosts();
   const [starter, setStarter] = useState<Starter | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [tried, setTried] = useState(false);
@@ -331,13 +335,14 @@ const WriteStep: FC<{
     goTo('starter');
   };
 
-  const open = async (content?: string) => {
+  const open = async (content?: string, image?: FreePostImage[], day?: string, onUsed?: () => void) => {
     if (busy) return;
     const opener = document.activeElement as HTMLElement | null;
     // where to look next: after the first post, the step that says when it
     // goes out; after another one, how many days are planned
     const step = week.steps.post ? 5 : 4;
     let saved = false;
+    let closing = false;
     setBusy(true);
     const slot = await fetch('/posts/find-slot').then((res) => (res.ok ? res.json() : null)).catch(() => null);
     setBusy(false);
@@ -345,6 +350,9 @@ const WriteStep: FC<{
       toaster.show('We couldn’t open the editor. Please try again.', 'warning');
       return;
     }
+    const next = fromUtc(slot.date);
+    // a free post on the day it says it was written for, if that is still to come
+    const written = day && newDayjs(`${day}T${next.format('HH:mm')}`);
     modal.openModal({
       id: 'add-edit-modal',
       closeOnClickOutside: false,
@@ -359,20 +367,24 @@ const WriteStep: FC<{
           allIntegrations={integrations.map((p: any) => ({ ...p }))}
           integrations={integrations}
           selectedChannels={chosen.map((c) => c.id)}
-          {...(content ? { onlyValues: [{ content }] } : {})}
-          reopenModal={() => open(content)}
+          {...(content ? { onlyValues: [{ content, image }] } : {})}
+          reopenModal={() => open(content, image, day, onUsed)}
           // the editor also calls this when it can't tell whether a save went
           // through, and again if the answer comes after it has closed
           mutate={() => {
             saved = true;
+            // a save that went through closes the editor straight after
+            closing = true;
+            setTimeout(() => (closing = false));
             onSaved();
           }}
           onClose={() => {
+            if (closing) onUsed?.();
             modal.closeAll();
             if (saved) onSaved(step);
             else opener?.focus();
           }}
-          date={fromUtc(slot.date)}
+          date={written && written.isAfter(newDayjs()) ? written : next}
         />
       ),
       size: '80%',
@@ -394,8 +406,11 @@ const WriteStep: FC<{
   const shorter = starter && missing.length ? withoutUnfinished(starter, missing) : null;
   return (
     <>
+      {free?.state === 'ready' && <FreePosts free={free} busy={busy} button={plainButton} onOpen={open} />}
       <PhotosFirst />
-      <p className="text-[15px] leading-[1.6]">Pick a starter and fill in the gaps, or write your own.</p>
+      <p className="text-[15px] leading-[1.6]">
+        {free?.state === 'ready' ? 'Or pick a starter' : 'Pick a starter'} and fill in the gaps, or write your own.
+      </p>
       {trades && (
         <TradePicker
           trades={trades} trade={slug}
@@ -660,6 +675,7 @@ export const FirstWeekPage: FC = () => {
   const { data, error, mutate } = useFirstWeek(true);
   const { mutate: reloadChannels } = useIntegrationList();
   const { dismiss } = useFirstWeekActions();
+  const { data: free } = useMyThreePosts();
   const [arrived, setArrived] = useState<{ added: string | null; problem: boolean } | null>(null);
 
   // Back from connecting a channel. The address is cleared, so a reload
@@ -726,6 +742,9 @@ export const FirstWeekPage: FC = () => {
           )}
           {arrived?.added && !week.steps.post && week.channels.some((c) => c.identifier === arrived.added && c.state === 'ready') && (
             <Notice testId="first-week-connected">Your channel is connected. Next, write your first post.</Notice>
+          )}
+          {free?.state === 'ready' && !week.steps.post && (
+            <Notice testId="first-week-three-posts-waiting">Your free posts are waiting for you in step 3.</Notice>
           )}
           {count === total ? (
             <Notice testId="first-week-done">

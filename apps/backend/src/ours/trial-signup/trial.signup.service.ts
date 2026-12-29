@@ -26,6 +26,7 @@ import { TrialChannelRepository } from '@gitroom/nestjs-libraries/ours/trial-cha
 import { timer as pause } from '@gitroom/helpers/utils/timer';
 import { signupSource, signupSourceOn } from '@gitroom/helpers/ours/signup.source';
 import { TrialCompleteDto } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.dto';
+import { ThreePostsRepository } from '@gitroom/nestjs-libraries/ours/three-posts/three.posts.repository';
 import {
   TRIAL_CAP_COUNTER, TRIAL_CODE_COUNTER, TRIAL_CODE_MINUTES, TrialAttemptKind, TrialSignupRepository,
 } from '@gitroom/nestjs-libraries/ours/trial-signup/trial.signup.repository';
@@ -86,7 +87,8 @@ export class TrialSignupService {
     private organisations: OrganizationRepository,
     private mail: EmailService,
     private plans: PlanRepository,
-    private channels: TrialChannelRepository
+    private channels: TrialChannelRepository,
+    private threePosts: ThreePostsRepository
   ) {}
 
   private check(email: string | undefined, completing: boolean) {
@@ -262,6 +264,9 @@ export class TrialSignupService {
     }
     if (created.users[0]?.user.activated !== true) throw new ServiceUnavailableException();
     await this.trials.rememberTrialProfile(created.users[0].user.id);
+    // OURS (2026-12-27): the free posts they signed up from. The account is
+    // already made: never turn a missed one into a sign-up failure.
+    if (body.posts) await this.threePosts.claim(body.posts, created.id).catch(() => {});
     // No session: the page signs in through /auth/login.
     return { created: true };
   }

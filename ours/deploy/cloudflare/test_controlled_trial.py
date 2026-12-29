@@ -20,7 +20,8 @@ COMMITTED = json.loads(re.sub(r"(?m)^[ \t]*//.*$", "", COMMITTED_SOURCE))
 # is in today. test_committed_config checks the file itself.
 CONFIG = {**COMMITTED, "vars": {**{k: v for k, v in COMMITTED["vars"].items() if k not in {
     "OURS_SCHEDULER_STANDARD_MODE", "OURS_STANDARD_TEST_SALES", "OURS_STANDARD_LIVE_SALES", "OURS_STRIPE_ALLOW_LIVE",
-    "OURS_TRIAL_CODE_CAP", "OURS_AUTUMN_ALLOW_LIVE", "OURS_PHOTO_POSTS"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0",
+    "OURS_TRIAL_CODE_CAP", "OURS_AUTUMN_ALLOW_LIVE", "OURS_PHOTO_POSTS",
+    "OURS_THREE_POSTS", "OURS_THREE_POSTS_DAILY", "OURS_THREE_POSTS_MONTHLY", "OURS_TURNSTILE_SITE_KEY"}}, "OURS_PUBLIC_TRIALS": "false", "OURS_PUBLIC_TRIAL_CAP": "0",
     "OURS_TRIAL_ONLY": "true", "OURS_BILLING_MODE": "stripe"}}
 SOURCE = json.dumps(CONFIG, indent=2)
 INVENTORY = [{"name": k, "type": "secret_text"} for k in CONFIG["secrets"]["required"]]
@@ -149,6 +150,11 @@ def photo_posts(cfg, **settings):
     return {**cfg, "vars": {**cfg["vars"], "OURS_PHOTO_POSTS": "true", **settings}}
 
 
+# OURS (2026-12-27): the free posts page, with its own key and the robot check.
+THREE_POSTS_OK = {"THREE_POSTS_CONFIRMED": "true"}
+THREE_POSTS_KEYS = [{"name": "OURS_THREE_POSTS_ANTHROPIC_KEY"}, {"name": "OURS_TURNSTILE_SECRET_KEY"}]
+
+
 class ReleaseTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -156,6 +162,17 @@ class ReleaseTest(unittest.TestCase):
         self.root = Path(folder.name)
         self.source = self.root / "wrangler.jsonc"
         shutil.copy(HERE / "check-controlled-trial.py", self.root)
+
+    # The check reads the app's own legal settings, so it runs where it lives.
+    def beside_legal(self):
+        folder = self.root / "ours/deploy/cloudflare"
+        folder.mkdir(parents=True)
+        shutil.copy(HERE / "check-controlled-trial.py", folder)
+        legal = self.root / "apps/frontend/src/ours/legal/legal.defaults.json"
+        legal.parent.mkdir(parents=True)
+        shutil.copy(HERE.parents[2] / legal.relative_to(self.root), legal)
+        self.root, self.source = folder, folder / "wrangler.jsonc"
+        return legal
 
     def run_check(self, cfg, env, inventory=INVENTORY, *args):
         self.source.write_text(cfg if isinstance(cfg, str) else json.dumps(cfg))
@@ -385,6 +402,7 @@ class ReleaseTest(unittest.TestCase):
             "POSTIZ_GENERIC_OAUTH", "POSTIZ_OAUTH_CLIENT_ID",
             "OURS_PUBLIC_TRIAL_X", "OURS_CAPTION_WEEK_BUDGET",
             "COPILOTKIT_TELEMETRY_DISABLED", "MASTRA_TELEMETRY_DISABLED", "OURS_PHOTO_EDITS",
+            "OURS_THREE_POSTS",
         ]:
             with self.subTest(name=name):
                 self.check(config(**{name: ""}))
@@ -398,6 +416,7 @@ class ReleaseTest(unittest.TestCase):
             "OPENAI_API_KEY", "TAVILY_API_KEY", "FAL_KEY", "EVOLINK_API_KEY",
             "ELEVENSLABS_API_KEY", "RUNPOD_API_KEY", "DEEPGRAM_API_KEY",
             "OURS_DATAFORSEO_LOGIN", "OURS_DATAFORSEO_PASSWORD", "OURS_GEMINI_API_KEY",
+            "OURS_THREE_POSTS_ANTHROPIC_KEY",
         ]
         empty = {"WORKER_" + k: "" for k in names}
         incoming = dict.fromkeys(empty, "1")
@@ -443,6 +462,44 @@ class ReleaseTest(unittest.TestCase):
         for other in ["OPENAI_API_KEY", "FAL_KEY", "OURS_GEMINI_API_KEY"]:
             self.check(on, env, names + [{"name": other}])
         self.check(first_five(AUTUMN_LIVE_SALES), AUTUMN_FIRST_FIVE[0][2], names)
+
+    # OURS (2026-12-27): the free posts page goes on confirmed, with its own key
+    # and the robot check.
+    def test_three_posts(self):
+        word, stored = THREE_POSTS_OK, THREE_POSTS_KEYS
+        site = {"OURS_THREE_POSTS": "ai", "OURS_TURNSTILE_SITE_KEY": "0x4"}
+        unsure = re.compile(r"\ADeployment blocked\. THREE_POSTS_CONFIRMED=true is needed exactly when ")
+        legal = self.beside_legal()
+        legal.write_text('{"threePosts": true}')
+        for name, cfg, env, side in AUTUMN_FIRST_FIVE:
+            def page(**settings):
+                return {**cfg, "vars": {**cfg["vars"], **site, **settings}}
+            on, sure, names = page(), {**env, **word}, autumn_stored(side)
+            with self.subTest(stage=name):
+                self.check(on, sure, names + stored, name)
+                self.locks(on, sure, names + stored)
+                for missing in stored:
+                    self.locks(on, sure, names + [n for n in stored if n != missing], "The free posts page needs")
+                for value in ["demo", "true", ""]:
+                    self.check(page(OURS_THREE_POSTS=value), sure, names + stored)
+                self.check(page(OURS_TURNSTILE_SITE_KEY=""), sure, names + stored)
+                self.check(on, env, names + stored, refused=unsure)
+                self.check(cfg, sure, names, refused=unsure)
+                self.check(on, {**env, "THREE_POSTS_CONFIRMED": "yes"}, names + stored, refused=unsure)
+                # the keys are secrets, the rest are vars
+                self.check(page(OURS_TURNSTILE_SECRET_KEY="1"), sure, names + stored)
+                self.check(page(OURS_THREE_POSTS_ANTHROPIC_KEY="1"), sure, names + stored)
+                self.check(page(OURS_THREE_POSTS_DAILY="10", OURS_THREE_POSTS_MONTHLY="100"), sure, names + stored, name)
+                for setting in ["OURS_THREE_POSTS", "OURS_THREE_POSTS_DAILY", "OURS_THREE_POSTS_MONTHLY", "OURS_TURNSTILE_SITE_KEY"]:
+                    self.locks(on, sure, names + stored + [{"name": setting}], "Controlled trial configuration refused")
+                # its key opens nothing else, and photo posts' key isn't let in by it
+                self.check(cfg, env, names + stored)
+                self.check(on, sure, names + stored + PHOTO_POSTS_KEY)
+                legal.write_text('{"threePosts": false}')
+                self.check(on, sure, names + stored, refused=re.compile(r"\ADeployment blocked\. The free posts page needs its privacy words"))
+                legal.write_text('{"threePosts": true}')
+                both = photo_posts(on)
+                self.check(both, {**sure, **PHOTO_POSTS_OK}, names + stored + PHOTO_POSTS_KEY, name)
 
     def test_target_and_inventory(self):
         for change in [
@@ -609,6 +666,8 @@ esac
         self.locks(SOURCE, CLOSED, INVENTORY)
         self.locks(SOURCE, CLOSED, INVENTORY + STRIPE)
         self.locks(SOURCE, CLOSED, INVENTORY + [{"name": "OURS_PHOTO_EDITS"}], "Controlled trial configuration refused")
+        # OURS (2026-12-27): nor would a stored OURS_THREE_POSTS switch the free page on
+        self.locks(SOURCE, CLOSED, INVENTORY + [{"name": "OURS_THREE_POSTS"}], "Controlled trial configuration refused")
         self.check(SOURCE, {**CLOSED, "OURS_DEPLOY_STAGE": "closed"}, "", "closed", "--build")
 
     # OURS (2026-12-19): upstream's AI helper must not report usage to
@@ -644,12 +703,19 @@ esac
             if "OURS_PHOTO_POSTS" in committed:
                 limits = {k: v for k, v in committed.items() if k.startswith("OURS_PHOTO_POSTS_")}
                 env, expected, names = {**env, **PHOTO_POSTS_OK}, photo_posts(expected, **limits), names + PHOTO_POSTS_KEY
+            # OURS (2026-12-29): with the free posts page, once it is switched on
+            keys = []
+            if "OURS_THREE_POSTS" in committed:
+                self.beside_legal()
+                site = {k: v for k, v in committed.items() if k.startswith(("OURS_THREE_POSTS", "OURS_TURNSTILE_SITE_KEY"))}
+                env, expected, keys = {**env, **THREE_POSTS_OK}, {**expected, "vars": {**expected["vars"], **site}}, THREE_POSTS_KEYS
+            names = names + keys
             self.assertEqual(committed, expected["vars"])
             self.check(COMMITTED_SOURCE, env, names, name)
             self.locks(COMMITTED_SOURCE, env, names)
             # the locks and keys of the test side, or of the old path
-            self.locks(COMMITTED_SOURCE, env, autumn_stored("test") + PHOTO_POSTS_KEY, "does not match the lock")
-            self.locks(COMMITTED_SOURCE, env, stored("live") + PHOTO_POSTS_KEY, "does not match the lock")
+            self.locks(COMMITTED_SOURCE, env, autumn_stored("test") + PHOTO_POSTS_KEY + keys, "does not match the lock")
+            self.locks(COMMITTED_SOURCE, env, stored("live") + PHOTO_POSTS_KEY + keys, "does not match the lock")
             return
         # OURS (2026-12-19): the rehearsal's first step commits admission
         # beside test recognition (stripe-rollout.md); otherwise it is closed.
