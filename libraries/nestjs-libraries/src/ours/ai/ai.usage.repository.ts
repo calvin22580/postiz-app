@@ -74,6 +74,14 @@ export class AiUsageRepository {
     return Number(_sum.costUsd || 0);
   }
 
+  // The calls in that time whose price we don't know.
+  unpriced(orgId: string, features: string[], from: Date) {
+    return this._aiUsage.model.oursAiUsage.findMany({
+      where: { organizationId: orgId, feature: { in: features }, createdAt: { gte: from }, costUsd: null },
+      select: { inputTokens: true, outputTokens: true, cacheReadTokens: true, cacheWriteTokens: true, imageOutputTokens: true },
+    });
+  }
+
   async logUsage(
     orgId: string,
     body: TokenUsage & {

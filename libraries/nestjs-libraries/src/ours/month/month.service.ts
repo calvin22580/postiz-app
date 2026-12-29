@@ -4,19 +4,22 @@
 // approval. The posts are caption drafts, so the owner edits, turns down and
 // approves them through CaptionService, and nothing is scheduled before that.
 // Off unless OURS_MONTH=true.
-import { HttpException, Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
 import { OursMonthStatus, Prisma } from '@prisma/client';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
-import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
+import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
+import { AiCallUsage, AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import {
   CAPTION_PLATFORMS,
+  CaptionFact,
   captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
+  LEARNED_FIELD,
   longDate,
   nextWeekStart,
   platformForProvider,
@@ -33,6 +36,9 @@ import { NO_GRAPHIC } from '@gitroom/nestjs-libraries/ours/graphics/graphic.cont
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
+import { today } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
+import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
+import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { MonthDraft, MonthRepository, StoredMonth } from '@gitroom/nestjs-libraries/ours/month/month.repository';
@@ -40,6 +46,7 @@ import {
   cardsOf,
   dateOfDay,
   dayOfDate,
+  firstWeekOnly,
   isMonthEnabled,
   Month,
   MONTH_DAYS,
@@ -55,6 +62,7 @@ import {
   pieceKey,
   timeOfPost,
   timesFor,
+  trialApprovesTo,
   VIDEO_KEY,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { VideoNotReady } from '@gitroom/nestjs-libraries/ours/month/month.media.service';
@@ -85,6 +93,9 @@ const goesUsed = (months: StoredMonth[]) =>
 export const MONTH_WRITE_AHEAD_DAYS = 10;
 // News takes a minute or two.
 const NEWS_STALE_AFTER_MS = 10 * 60 * 1000;
+const SWEEP_MS = 5 * 60 * 1000;
+// a check that broke off is tried once more, then the owner is told
+const CLOSURE_TRIES = 2;
 // how long the owner has to say yes to a post about it before it is due
 const NEWS_LEAD_MINUTES = 60;
 // what they told us within this many days before a month starts, it knows too
@@ -99,10 +110,23 @@ const BUSINESS_SWITCHED =
 const REFUSED_SHOWN = 20;
 const MONTHS_SHOWN = 3;
 
+// a limit from the settings: 0 stops all spending, and only one that isn't
+// set, or isn't a number, is left at what we chose
+const limitUsd = (setting: string | undefined, otherwise: number) =>
+  setting?.trim() && Number(setting) >= 0 ? Number(setting) : otherwise;
 // the most one month may cost us, in US dollars
-const monthBudgetUsd = () => Number(process.env.OURS_MONTH_MAX_USD) || 3;
+const monthBudgetUsd = () => limitUsd(process.env.OURS_MONTH_MAX_USD, 3);
 // and one piece of news
 const NEWS_BUDGET_USD = 1;
+// The most one customer's months and news may cost us in four weeks, in US
+// dollars. The £29 plan has no AI limit of its own, so this is what stops it:
+// nothing starts unless all it may cost still fits. Two good months written
+// inside four weeks, with all their news, stay well under it.
+const customerBudgetUsd = () => limitUsd(process.env.OURS_MONTH_CUSTOMER_MAX_USD, 8);
+const NO_ROOM = 'We’ve written as much for you as we can for now. Please get in touch and we’ll sort it out. You can still write your own posts in the calendar.';
+// Whether the free trial comes with a month too, or it waits for the paid plan.
+const isMonthInTrial = () => process.env.OURS_MONTH_IN_TRIAL === 'true';
+const AFTER_TRIAL = 'You can have your month of posts written once your free trial has become a paid plan. Until then, you can write and schedule your own posts in the calendar.';
 
 export const createMonthMaker = (budgetUsd = monthBudgetUsd()): MonthMaker & MonthNewsWriter =>
   captionWriterName() === 'anthropic'
@@ -111,6 +135,9 @@ export const createMonthMaker = (budgetUsd = monthBudgetUsd()): MonthMaker & Mon
 
 const planOf = (month: StoredMonth) => month.plan as unknown as Month | null;
 const newsOf = (month: StoredMonth) => month.news as unknown as MonthNews[];
+// what the owner told us on this screen, without the closures from "What we've
+// learned": those are facts, which posts get as they stand today
+const ownNews = (month: StoredMonth) => newsOf(month).filter((n) => !n.closure);
 
 // The owner's news as a fact, in their own words and with the day they said it.
 const newsFact = (month: Pick<StoredMonth, 'monthStart'>, { id, text, at, forUs }: MonthNews, tz: string): MonthFact => ({
@@ -164,6 +191,9 @@ const isStillWrong = ({ off, goesOut, words, gone }: MonthClash, { at, checkedAt
   if (post.calendar?.state === 'DRAFT' && !post.calendar.deleted) return off !== undefined;
   return off === false && stillToCome(post) && wordsOf(post) === (words ?? post.text) && (!goesOut || goesOut === goesOutAt(post).toISOString());
 };
+// or the owner changed it without knowing, so they are asked to look again
+const needsLook = (clash: MonthClash, news: MonthNews, post: ShownPost) =>
+  (!!clash.kept && stillToCome(post)) || isStillWrong(clash, news, post);
 const madeWrong = (months: StoredMonth[], month: StoredMonth, post: ShownPost) =>
   months.flatMap((told) =>
     newsOf(told).flatMap((news) =>
@@ -198,8 +228,10 @@ export const nextMonthStart = (tz: string, written?: Pick<StoredMonth, 'monthSta
 };
 
 @Injectable()
-export class MonthService {
+export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private _logger = new Logger(MonthService.name);
+  private _timer?: NodeJS.Timeout;
+  private _sweeping = false;
 
   constructor(
     private _monthRepository: MonthRepository,
@@ -211,15 +243,108 @@ export class MonthService {
     private _seasonalService: SeasonalService,
     private _planService: PlanService,
     private _brandMemoryService: BrandMemoryService,
-    private _photoService: PhotoService
+    private _photoService: PhotoService,
+    private _businessFactService?: BusinessFactService,
+    private _notificationService?: NotificationService
   ) {}
+
+  onApplicationBootstrap() {
+    if (!isMonthEnabled()) return;
+    this._timer = setInterval(() => void this.sweep(), SWEEP_MS);
+    this._timer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this._timer) clearInterval(this._timer);
+  }
+
+  // Finishes what a restart cut off, whether or not the owner comes back to
+  // look: posts it was taking off the calendar would go out otherwise. Never
+  // throws.
+  async sweep() {
+    if (this._sweeping) return;
+    this._sweeping = true;
+    try {
+      const cutOff = await this._monthRepository.cutOff(new Date(Date.now() - STALE_AFTER_MS), new Date(Date.now() - NEWS_STALE_AFTER_MS));
+      for (const { organizationId } of cutOff) {
+        // one business's trouble never keeps the others waiting
+        await this.months(organizationId).catch((e) => this._logger.error(`Could not finish what a restart cut off for org=${organizationId}: ${e?.message}`));
+      }
+    } catch (e) {
+      this._logger.error(`Could not finish the months a restart cut off: ${(e as Error)?.message}`);
+    }
+    await this.checkAllClosures();
+    await this._captionService.finishCutOff();
+    await this.tellNewPayers();
+    this._sweeping = false;
+  }
+
+  // In a free trial only a month's first week can be approved. Once the paid
+  // plan has started, the bell says, once, that the rest is waiting. No email.
+  // Never throws.
+  private async tellNewPayers() {
+    try {
+      const months = await this._monthRepository.waitingForPlan(dayjs().subtract(MONTH_DAYS, 'day').format('YYYY-MM-DD'));
+      for (const { id, organizationId } of months) await this.tellNewPayer(organizationId, id);
+    } catch (e) {
+      this._logger.error(`Could not look for months waiting for a paid plan: ${(e as Error)?.message}`);
+    }
+  }
+
+  private async tellNewPayer(orgId: string, monthId: string) {
+    let told = false;
+    try {
+      const plan = await this._planService.current(orgId);
+      if (plan.status !== 'active' || firstWeekOnly(plan)) return;
+      const waiting = await this._monthRepository.waitingPosts(orgId, monthId, new Date());
+      told = await this._monthRepository.setWaitsForPlan(orgId, monthId, false);
+      if (!told || !waiting) return;
+      await this._notificationService?.inAppNotification(
+        orgId,
+        'The rest of your month is ready',
+        `Your paid plan has started, so you can approve the rest of your month. ${waiting === 1 ? '1 post is' : `${waiting} posts are`} waiting for your yes: ${process.env.FRONTEND_URL}/month`
+      );
+    } catch (e) {
+      this._logger.error(`Could not say that a month is waiting, org=${orgId}: ${(e as Error)?.message}`);
+      // tried again on the next sweep
+      if (told) await this._monthRepository.setWaitsForPlan(orgId, monthId, true).catch(() => undefined);
+    }
+  }
+
+  // The profile's facts, and the learned ones the owner said yes to that hold
+  // for the whole month, or for what is left of it (business learning). One
+  // that ends before that comes with its last day, so no later post uses it. One
+  // thing has one price: a line of the profile that such a one goes against when
+  // the month starts isn't used in any of it.
+  private async factsFor(orgId: string, fields: ProfileFields, monthStart: string): Promise<MonthFact[]> {
+    const facts = factsFromProfile(fields);
+    const from = [monthStart, today()].sort().pop();
+    const lastDay = dateOfDay(monthStart, MONTH_DAYS - 1);
+    const whole = (await this._businessFactService?.forPosts(orgId, facts, lastDay, from)) ?? facts;
+    const now = (await this._businessFactService?.forPosts(orgId, facts, from, from)) ?? facts;
+    return [...whole.filter((f) => !facts.includes(f) || now.includes(f)), ...(await this.endingFacts(orgId, whole, now, lastDay))];
+  }
+
+  // Never one whose last day is only our estimate: a post would state it.
+  private async endingFacts(orgId: string, whole: MonthFact[], now: MonthFact[], lastDay: string): Promise<MonthFact[]> {
+    try {
+      const ending = ((await this._businessFactService?.overview(orgId))?.confirmed || []).filter((f) => f.untilGiven && f.trueUntil && f.trueUntil < lastDay);
+      return now.flatMap((fact) => {
+        const until = ending.find((f) => fact.id === `${LEARNED_FIELD}.${f.id.slice(0, 8)}`)?.trueUntil;
+        return until && !whole.some((f) => f.id === fact.id) ? [{ ...fact, trueUntil: until }] : [];
+      });
+    } catch (e) {
+      this._logger.error(`Could not read facts that end during the month for org=${orgId}: ${(e as Error)?.message}`);
+      return [];
+    }
+  }
 
   // The month screen: the latest month (or another whose posts are still going
   // out, when the owner asks for it), which business it belongs to, and when
   // the next one can be written.
   async getMonth(orgId: string, monthId?: string) {
     if (!isMonthEnabled()) {
-      return { enabled: false, organizationId: orgId, month: null, others: [], next: null, usesTemplates: false };
+      return { enabled: false, organizationId: orgId, month: null, others: [], next: null, usesTemplates: false, afterTrial: false };
     }
     const months = await this.months(orgId);
     const ready = months.find((m) => m.status === OursMonthStatus.READY);
@@ -251,6 +376,7 @@ export class MonthService {
         channels: { ...(await this.channels(orgId, ready)), atMost: MONTH_MAX_PLATFORMS },
       },
       usesTemplates: captionWriterName() === 'demo',
+      afterTrial: await this.waitsForPaidPlan(orgId),
     };
   }
 
@@ -267,11 +393,11 @@ export class MonthService {
     if (!profile || profile.status !== 'READY') {
       throw new HttpException('Set up your business profile first, so we know what to write about.', 400);
     }
-    const facts = factsFromProfile(profile.fields);
-    if (!hasEnoughToWrite(facts)) {
-      throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
-    }
     await this._planService.assertCanWriteMonth(orgId);
+    const inTrial = firstWeekOnly(await this._planService.current(orgId));
+    if (inTrial && !isMonthInTrial()) {
+      throw new HttpException(AFTER_TRIAL, 403);
+    }
 
     const tz = captionTimezone();
     const months = await this.months(orgId);
@@ -288,6 +414,10 @@ export class MonthService {
     if (from.format('YYYY-MM-DD') > dayjs().tz(tz).format('YYYY-MM-DD')) {
       throw new HttpException(`Your next month can be written from ${from.format('DD/MM/YYYY')}.`, 400);
     }
+    const facts = await this.factsFor(orgId, profile.fields as ProfileFields, start);
+    if (!hasEnoughToWrite(facts as CaptionFact[])) {
+      throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
+    }
     if (goesUsed(months)) {
       throw new HttpException('We’ve tried this month a few times and it isn’t working. Please get in touch and we’ll sort it out.', 400);
     }
@@ -296,14 +426,15 @@ export class MonthService {
     if (!platforms.length) {
       throw new HttpException('Pick at least one connected channel for your month.', 400);
     }
-    const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS, goesCountFrom());
+    await this.assertRoomFor(orgId, monthBudgetUsd());
+    const month = await this._monthRepository.claimMonth(orgId, start, tz, MONTH_ATTEMPTS, goesCountFrom(), inTrial);
     if (!month) {
       return this.getMonth(orgId);
     }
     // background: the request returns now, the screen polls for progress
-    this.runWriting(orgId, month, facts, toneFromProfile(profile.fields), platforms, months).catch((e) =>
-      this._logger.error(`Month writing crashed for org=${orgId}: ${e?.message}`)
-    );
+    this.runWriting(orgId, month, facts, toneFromProfile(profile.fields), platforms, months)
+      .then(() => this.checkClosures(orgId))
+      .catch((e) => this._logger.error(`Month writing crashed for org=${orgId}: ${e?.message}`));
     return this.getMonth(orgId);
   }
 
@@ -316,6 +447,7 @@ export class MonthService {
     earlier: StoredMonth[] = [],
     maker?: MonthMaker
   ) {
+    const costs = this.costsFor(orgId);
     try {
       maker ??= createMonthMaker();
       await this._brandMemoryService.learn(orgId);
@@ -323,7 +455,7 @@ export class MonthService {
         ...profileFacts,
         // told once already, so it only counts for what still holds
         ...earlier.flatMap((m) =>
-          newsOf(m)
+          ownNews(m)
             .filter((n) => n.status === 'READY' && !n.forUs && dayjs(month.monthStart).diff(n.at, 'day') <= NEWS_KNOWN_DAYS)
             .map((n) => newsFact(m, n, month.timezone))
         ),
@@ -345,12 +477,13 @@ export class MonthService {
           platforms,
           photos,
           from: month.monthStart,
+          onCall: costs.onCall,
         });
       } catch (e) {
-        if (e instanceof MonthMakerError) await this.logCosts(orgId, e);
+        if (e instanceof MonthMakerError) await costs.logRest(e);
         throw e;
       }
-      await this.logCosts(orgId, output);
+      await costs.logRest(output);
       const drafts = output.month.ideas.flatMap((idea) => draftsOf(orgId, month, idea, facts));
       this._logger.log(`Month for org=${orgId} (${maker.name}): ${output.month.ideas.length} ideas, ${drafts.length} posts, left out ${output.dropped.length}, doubts ${output.doubts.length}`);
       if (!drafts.length) {
@@ -396,27 +529,117 @@ export class MonthService {
     if (months[0].status === OursMonthStatus.WRITING) {
       throw new HttpException('We’re writing your next month. Tell us once it’s ready, so we can check that one too.', 409);
     }
-    const [now, ...later] = stillGoing(orgId, months);
-    if (now !== month) {
+    const going = stillGoing(orgId, months);
+    if (going[0] !== month) {
       throw new HttpException('Tell us on the month that’s going out now, and we’ll check this one too.', 400);
     }
-    if (newsOf(month).length >= MONTH_NEWS) {
+    // a closure we couldn't check, sent again, is still that check
+    const closure = newsOf(month).find((n) => n.status === 'FAILED' && n.text === text)?.closure;
+    if (!closure && ownNews(month).length >= MONTH_NEWS) {
       throw new HttpException('That’s all the news one month can take. You can still write your own posts in the calendar.', 400);
     }
+    await this.startNews(orgId, going, earliest, text, closure);
+    return this.getMonth(orgId);
+  }
+
+  private async startNews(orgId: string, [now, ...later]: StoredMonth[], earliest: Pick<MonthIdea, 'day' | 'time'>, text: string, closure?: string) {
     const { profile } = await this._businessProfileService.getProfile(orgId);
     if (!profile || profile.status !== 'READY') {
       throw new HttpException('Set up your business profile first, so we know what to write about.', 400);
     }
     await this._planService.assertCanWriteMonth(orgId);
-    const started = await this._monthRepository.startNews(orgId, monthId, new Date(), text);
+    await this.assertRoomFor(orgId, NEWS_BUDGET_USD);
+    // read before it is started, so nothing is left waiting when this fails
+    const facts = await this.factsFor(orgId, profile.fields as ProfileFields, now.monthStart);
+    const started = await this._monthRepository.startNews(orgId, now.id, new Date(), text, closure);
     if (!started) {
       throw new HttpException('We’re still working on the last thing you told us. Give it a minute, then try again.', 409);
     }
     // background, as for a month: the screen polls
-    this.runNews(orgId, [started, ...later], earliest, factsFromProfile(profile.fields), toneFromProfile(profile.fields)).catch((e) =>
-      this._logger.error(`Month news crashed for org=${orgId}: ${e?.message}`)
-    );
-    return this.getMonth(orgId);
+    this.runNews(orgId, [started, ...later], earliest, facts, toneFromProfile(profile.fields))
+      .then(() => this.checkClosures(orgId))
+      .catch((e) => this._logger.error(`Month news crashed for org=${orgId}: ${e?.message}`));
+  }
+
+  // When the owner says under "What we've learned" that they are closed, the
+  // month already written doesn't know. It is told as news, so approved posts
+  // that are wrong now come off the calendar. One at a time: called again when
+  // a month or a piece of news is finished, or was cut off, and on every sweep.
+  async checkClosures(orgId: string, months?: StoredMonth[]) {
+    if (!isMonthEnabled()) return;
+    try {
+      months ??= await this.months(orgId);
+      const going = stillGoing(orgId, months);
+      const next = (await this.closures(orgId, months)).find((c) => c.state === 'untold');
+      if (!next || months[0].status === OursMonthStatus.WRITING || going[0].newsStartedAt) return;
+      await this.startNews(orgId, going, earliestSlot(orgId, going[0].monthStart, going[0].timezone)!, next.text, next.key);
+    } catch (e) {
+      // an ended plan or a limit reached stays so for a while, and the screen
+      // says that we couldn't check: not for the log on every sweep
+      if (e instanceof HttpException && e.getStatus() < 500) return;
+      this._logger.error(`Could not check the month against a closure for org=${orgId}: ${(e as Error)?.message}`);
+    }
+  }
+
+  // A closure whose check never started (the database was away, or a restart)
+  // is told here, without the owner doing anything: until then a post it makes
+  // wrong still goes out. Never throws.
+  private async checkAllClosures() {
+    try {
+      for (const { organizationId } of (await this._businessFactService?.withClosures()) || []) await this.checkClosures(organizationId);
+    } catch (e) {
+      this._logger.error(`Could not look for closures no month was checked against: ${(e as Error)?.message}`);
+    }
+  }
+
+  // What came of that, for the "What we've learned" screen, which never fails
+  // because of it: the posts that need another look, those still going out
+  // because we couldn't take them off first, and those left off by a closure
+  // that no longer holds.
+  async closureCheck(orgId: string): Promise<{ status: 'checking' | 'unchecked' | 'going-out' | 'changed' | 'left-off'; posts: number } | null> {
+    if (!isMonthEnabled()) return null;
+    try {
+      const months = await this.months(orgId);
+      const going = stillGoing(orgId, months);
+      if (!going.length) return null;
+      const closures = await this.closures(orgId, months);
+      const busy = months[0].status === OursMonthStatus.WRITING || !!going[0].newsStartedAt;
+      if (closures.some((c) => c.state === 'checking' || (c.state === 'untold' && busy))) return { status: 'checking', posts: 0 };
+      if (closures.some((c) => c.state !== 'checked')) return { status: 'unchecked', posts: 0 };
+      const wrong = (await this.postsIn(orgId, going)).flatMap(({ month, post }) => {
+        const because = months.flatMap((told) =>
+          newsOf(told).filter((news) => news.closure && news.clashes.some((c) => isAbout(c, told, month, post) && needsLook(c, news, post)))
+        );
+        return because.length && goesOutAt(post).getTime() > Date.now() ? [{ post, holds: because.some((news) => closures.some((c) => c.told.includes(news))) }] : [];
+      });
+      const goingOut = wrong.filter(({ post, holds }) => holds && post.status === 'APPROVED' && stillToCome(post));
+      const held = wrong.filter(({ holds }) => holds);
+      const leftOff = wrong.filter(({ post, holds }) => !holds && post.calendar?.state === 'DRAFT');
+      if (goingOut.length) return { status: 'going-out', posts: goingOut.length };
+      if (held.length) return { status: 'changed', posts: held.length };
+      return leftOff.length ? { status: 'left-off', posts: leftOff.length } : null;
+    } catch (e) {
+      this._logger.error(`Could not say whether the month fits a closure for org=${orgId}: ${(e as Error)?.message}`);
+      return null;
+    }
+  }
+
+  // The closures told since the month going out now was started, and whether
+  // it has been checked against each as it stands now.
+  private async closures(orgId: string, months: StoredMonth[]) {
+    const [now] = stillGoing(orgId, months);
+    const closures = (now && (await this._businessFactService?.closuresSince(orgId, now.startedAt))) || [];
+    return closures.map((closure) => {
+      const told = months.flatMap(newsOf).filter((n) => n.closure === closure.key && new Date(n.at) >= closure.saidAt);
+      const state = told.some((n) => n.status === 'READY')
+        ? 'checked'
+        : told.some((n) => n.status === 'WRITING')
+          ? 'checking'
+          : told.length < CLOSURE_TRIES
+            ? 'untold'
+            : 'failed';
+      return { ...closure, told, state };
+    });
   }
 
   // months: the one the owner told us in, then any later one already written.
@@ -434,12 +657,13 @@ export class MonthService {
     const newsWith = (changes: Partial<MonthNews>) =>
       [...newsOf(month).slice(0, -1), { ...told, ...changes }] as unknown as Prisma.InputJsonValue;
     const finish = (changes: Partial<MonthNews>) => this._monthRepository.finishNews(orgId, month.id, startedAt, newsWith(changes));
+    const costs = this.costsFor(orgId);
     let found: Partial<MonthNews> & Pick<MonthNews, 'clashes'>;
     try {
       maker ??= createMonthMaker(NEWS_BUDGET_USD);
       const plan = planOf(month)!;
       const news = { ...newsFact(month, told, month.timezone), trueFrom: dayjs(told.at).tz(month.timezone).format('YYYY-MM-DD') };
-      const known = [...profileFacts, ...newsOf(month).slice(0, -1).filter((n) => n.status === 'READY').map((n) => newsFact(month, n, month.timezone)), news];
+      const known = [...profileFacts, ...ownNews(month).filter((n) => n.id !== told.id && n.status === 'READY').map((n) => newsFact(month, n, month.timezone)), news];
       const facts = [...known, ...(await this.seasonalFacts(orgId, month.monthStart, known))];
       const brief = await this._brandMemoryService.brief(orgId);
       const before = await this.postsIn(orgId, months);
@@ -461,12 +685,13 @@ export class MonthService {
           photos: await this._photoService.forMonth(orgId, months.flatMap((m) => planOf(m)!.ideas).flatMap(cardsOf).map((c) => c.photoId)),
           platforms: [...new Set(plan.ideas.flatMap((i) => i.platforms))],
           from: month.monthStart,
+          onCall: costs.onCall,
         });
       } catch (e) {
-        if (e instanceof MonthMakerError) await this.logCosts(orgId, e);
+        if (e instanceof MonthMakerError) await costs.logRest(e);
         throw e;
       }
-      await this.logCosts(orgId, { ...output, extraCostUsd: 0 });
+      await costs.logRest({ ...output, extraCostUsd: 0 });
       const { idea, needs, forUs, doubts } = output;
       const wrong = this.wrongNow(output.clashes, before, await this.postsIn(orgId, months));
       found = {
@@ -496,7 +721,7 @@ export class MonthService {
     }
     // Why each post is wrong is saved by now, so if this breaks off half-way
     // the screen says which are still going out.
-    const clashes = await this.takeOff(orgId, months, found.clashes);
+    const clashes = await this.takeOff(orgId, months, found.clashes, startedAt, (clashes) => newsWith({ ...found, clashes }));
     this._logger.log(`News for org=${orgId}: ${clashes.length} posts it makes wrong, ${clashes.filter((c) => c.off).length} taken off the calendar`);
     await finish({ ...found, clashes });
   }
@@ -566,22 +791,28 @@ export class MonthService {
 
   // An approved post the news makes wrong comes off the calendar until the
   // owner has looked at it: they may not open this page before it is due. That
-  // goes for one approved while we were working it out too.
-  private async takeOff(orgId: string, months: StoredMonth[], clashes: MonthClash[]) {
+  // goes for one approved while we were working it out too, but not for one
+  // they have moved or reworded since. Each is noted as it comes off (newsWith): cut off
+  // here, we never take off again what they have put back.
+  private async takeOff(orgId: string, months: StoredMonth[], clashes: MonthClash[], startedAt: Date, newsWith: (clashes: MonthClash[]) => Prisma.InputJsonValue) {
     if (!clashes.length) return clashes;
+    const looked = [...clashes];
     try {
       const now = await this.postsIn(orgId, months);
-      const looked: MonthClash[] = [];
-      for (const clash of clashes) {
+      for (const [n, clash] of clashes.entries()) {
         const post = now.find((p) => isAbout(clash, months[0], p.month, p.post))?.post;
-        const going = !clash.gone && !clash.kept && post?.status === 'APPROVED' && stillToCome(post);
-        looked.push(going ? { ...clash, off: await this._captionService.takeOffCalendar(orgId, post.id) } : clash);
+        if (clash.gone || clash.kept || clash.off || post?.status !== 'APPROVED' || !stillToCome(post)) continue;
+        if (clash.goesOut && (clash.goesOut !== goesOutAt(post).toISOString() || wordsOf(post) !== (clash.words ?? post.text))) {
+          looked[n] = { ...clash, kept: true };
+          continue;
+        }
+        looked[n] = { ...clash, off: await this._captionService.takeOffCalendar(orgId, post.id) };
+        await this._monthRepository.saveNews(orgId, months[0].id, startedAt, { news: newsWith(looked), drafts: [], wrongIds: [] });
       }
-      return looked;
     } catch (e) {
       this._logger.error(`Could not take posts off the calendar for org=${orgId}: ${(e as Error)?.stack}`);
-      return clashes;
     }
+    return looked;
   }
 
   // The finished video of one of the month's posts, made when it is asked for.
@@ -615,10 +846,37 @@ export class MonthService {
       await this._monthRepository.failMonth(orgId, stuck.id, stuck.startedAt, 'Writing your month took too long. Please try again.');
     }
     if (waiting) {
-      const news = newsOf(waiting).map((n) => (n.status === 'WRITING' ? { ...n, status: 'FAILED', errorMessage: NEWS_ERROR } : n));
-      await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue, waiting.news as Prisma.InputJsonValue);
+      const news = newsOf(waiting).map((n) => (n.status === 'WRITING' ? { ...n, status: 'FAILED' as const, errorMessage: NEWS_ERROR } : n));
+      let read: Prisma.InputJsonValue | undefined = waiting.news as Prisma.InputJsonValue;
+      // saved, but cut off before every post it makes wrong was off the calendar
+      const last = news[news.length - 1];
+      if (last?.clashes.some((c) => c.off === false)) {
+        read = undefined;
+        const later = months.filter((m) => m.status === OursMonthStatus.READY && m.monthStart > waiting.monthStart);
+        last.clashes = await this.takeOff(
+          orgId, [waiting, ...later], last.clashes, waiting.newsStartedAt!,
+          (clashes) => [...news.slice(0, -1), { ...last, clashes }] as unknown as Prisma.InputJsonValue
+        );
+      }
+      await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue, read);
     }
-    return this._monthRepository.getMonths(orgId, MONTHS_SHOWN);
+    const now = await this._monthRepository.getMonths(orgId, MONTHS_SHOWN);
+    void this.checkClosures(orgId, now);
+    return now;
+  }
+
+  private async waitsForPaidPlan(orgId: string) {
+    return !isMonthInTrial() && firstWeekOnly(await this._planService.current(orgId));
+  }
+
+  // Before anything is paid for: everything it may cost has to fit in what is
+  // left for this customer.
+  private async assertRoomFor(orgId: string, costUsd: number) {
+    const spent = await this._aiUsageService.spentUsd(orgId, [MONTH_FEATURE, MONTH_CHECK_FEATURE], dayjs().subtract(MONTH_DAYS, 'day').toDate());
+    if (spent + costUsd > customerBudgetUsd()) {
+      this._logger.warn(`Spending limit for months reached, org=${orgId}: ${spent} USD`);
+      throw new HttpException(NO_ROOM, 403);
+    }
   }
 
   // The channels the business has connected that a post can be approved onto,
@@ -661,29 +919,44 @@ export class MonthService {
     }
   }
 
-  private async logCosts(orgId: string, { usages, checkUsages, extraCostUsd }: Pick<MonthMakerOutput, 'usages' | 'checkUsages' | 'extraCostUsd'>) {
-    for (const usage of usages) await this._aiUsageService.logCall(orgId, MONTH_FEATURE, usage);
-    for (const usage of checkUsages) await this._aiUsageService.logCall(orgId, MONTH_CHECK_FEATURE, usage);
-    if (extraCostUsd) {
-      await this._aiUsageService.logDataCall(orgId, MONTH_FEATURE, { provider: 'anthropic', endpoint: 'managed-agents-session', costUsd: extraCostUsd });
-    }
+  // Each call is logged as it is billed, so a restart half-way doesn't hide it
+  // from the customer's limit; what a maker only tells us at the end, then.
+  private costsFor(orgId: string) {
+    const logged: { usage: AiCallUsage; feature: string; saved: Promise<unknown> }[] = [];
+    const onCall = (usage: AiCallUsage, checking: boolean) => {
+      const feature = checking ? MONTH_CHECK_FEATURE : MONTH_FEATURE;
+      if (logged.some((l) => l.usage === usage && l.feature === feature)) return;
+      logged.push({ usage, feature, saved: this._aiUsageService.logCall(orgId, feature, usage) });
+    };
+    const logRest = async ({ usages, checkUsages, extraCostUsd }: Pick<MonthMakerOutput, 'usages' | 'checkUsages' | 'extraCostUsd'>) => {
+      usages.forEach((usage) => onCall(usage, false));
+      checkUsages.forEach((usage) => onCall(usage, true));
+      await Promise.all(logged.map((l) => l.saved));
+      if (extraCostUsd) {
+        await this._aiUsageService.logDataCall(orgId, MONTH_FEATURE, { provider: 'anthropic', endpoint: 'managed-agents-session', costUsd: extraCostUsd });
+      }
+    };
+    return { onCall, logRest };
   }
 
   // The posts the last thing they told us makes wrong, an idea at a time, in
-  // whichever month they are.
+  // whichever month they are. A closure told on another screen since doesn't
+  // hide what came of their own news.
   private async changedBy(orgId: string, told: StoredMonth, months: StoredMonth[]) {
-    const news = newsOf(told).slice(-1)[0];
-    if (!news?.clashes.length) return [];
-    const about = months.filter(({ monthStart }) => news.clashes.some((c) => (c.monthStart || told.monthStart) === monthStart));
+    const last = newsOf(told).slice(-1);
+    const recent = last[0]?.closure ? [...ownNews(told).slice(-1), ...last] : last;
+    const clashes = recent.flatMap((news) => news.clashes.map((clash) => ({ clash, news })));
+    if (!clashes.length) return [];
+    const about = months.filter(({ monthStart }) => clashes.some(({ clash }) => (clash.monthStart || told.monthStart) === monthStart));
     const posts = await this.postsIn(orgId, about);
     return about.flatMap((month) =>
       planOf(month)!.ideas.flatMap((idea) => {
         const wrong = posts
           .filter((p) => p.month === month && p.post.monthIdea === idea.id)
           .flatMap(({ post }) =>
-            news.clashes
-              .filter((c) => isAbout(c, told, month, post) && (c.gone || (c.kept && stillToCome(post)) || isStillWrong(c, news, post)))
-              .map((clash) => ({ clash, post }))
+            clashes
+              .filter(({ clash, news }) => isAbout(clash, told, month, post) && (clash.gone || needsLook(clash, news, post)))
+              .map(({ clash }) => ({ clash, post }))
           );
         if (!wrong.length) return [];
         const [{ post }] = wrong;
@@ -704,6 +977,7 @@ export class MonthService {
 
   private async present(orgId: string, month: StoredMonth, months: StoredMonth[]) {
     const { captions, status, errorMessage, demo, minLeadMs } = await this.posts(orgId, month);
+    const inTrial = firstWeekOnly(await this._planService.current(orgId));
     const plan = planOf(month);
     const doubts = (month.doubts || []) as unknown as MonthProblem[];
     const about = (...keys: string[]) => doubts.filter((d) => keys.includes(d.key)).map((d) => doubtForOwner(d.problem));
@@ -717,18 +991,21 @@ export class MonthService {
       demo,
       droppedCount: month.droppedCount,
       minLeadMs,
+      // the last day that can be approved in a free trial, or null
+      approveTo: inTrial ? trialApprovesTo(month.monthStart) : null,
       // what we couldn't use yet, and the one thing each is waiting for
       held: plan?.held || [],
       questions: plan?.questions || [],
       doubts: about('month'),
       // what they have told us since, newest first
       news: newsOf(month)
-        .map(({ id, text, at, status, errorMessage, needs, forUs }) => ({ id, text, at, status, errorMessage, needs, forUs: !!forUs }))
+        .map(({ id, text, at, status, errorMessage, needs, forUs, closure }) => ({ id, text, at, status, errorMessage, needs, forUs: !!forUs, closure: !!closure }))
         // saved, but its posts are still being taken off the calendar
         .map((n, i, { length }) => (i === length - 1 && month.newsStartedAt ? { ...n, status: 'WRITING' as const } : n))
         .reverse(),
       newsChanged: await this.changedBy(orgId, month, months),
-      canAddNews: stillGoing(orgId, months)[0] === month && newsOf(month).length < MONTH_NEWS && months[0].status !== OursMonthStatus.WRITING,
+      newsFull: ownNews(month).length >= MONTH_NEWS,
+      canAddNews: stillGoing(orgId, months)[0] === month && ownNews(month).length < MONTH_NEWS && months[0].status !== OursMonthStatus.WRITING,
       ideas: (plan?.ideas || []).map((idea) => {
         const posts = captions
           .filter((c) => c.monthIdea === idea.id)

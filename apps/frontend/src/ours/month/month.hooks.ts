@@ -43,6 +43,8 @@ export interface MonthNews {
   needs: string;
   // it was for us alone, so there is no post about it
   forUs: boolean;
+  // a closure they told us under "What we've learned", not here
+  closure: boolean;
 }
 
 // An idea the last thing they told us makes wrong, in this month or the other
@@ -71,6 +73,9 @@ export interface Month {
   droppedCount: number;
   // posts closer than this to their time can't be approved any more
   minLeadMs: number;
+  // in a free trial, the last day whose posts can be approved: the rest waits
+  // for the paid plan
+  approveTo: string | null;
   // what didn't go in, and the one thing each is waiting for
   held: { what: string; needs: string }[];
   questions: string[];
@@ -81,6 +86,8 @@ export interface Month {
   news: MonthNews[];
   newsChanged: NewsChange[];
   canAddNews: boolean;
+  // they have told us as much as one month takes
+  newsFull: boolean;
 }
 
 // The channels a month can be written for, and the ones it is for unless the
@@ -104,6 +111,8 @@ export interface MonthResponse {
   // there is a go left, why the last one stopped, and what it can be for
   next: { start: string; from: string; canWrite: boolean; errorMessage: string | null; channels: MonthChannels } | null;
   usesTemplates: boolean;
+  // on a free trial that doesn't come with one: written once they pay
+  afterTrial: boolean;
 }
 
 export const monthKey = (orgId: string, monthId = '') => `ours-month:${orgId}:${monthId}`;

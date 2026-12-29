@@ -938,6 +938,13 @@ describe('the demo month', () => {
     expect(made.ideas.filter((i) => i.format === 'video').length).toBe(6);
     expect(hard(made, full)).toEqual([]);
     expect(usages).toEqual([]);
+    // a fact that ends during the month is used in the weeks before that alone
+    const ending = { ...full, facts: full.facts.map((f) => ({ ...f, ...(f.field === 'services' && { trueUntil: '2027-01-12' }) })) };
+    const { month: early, dropped } = await new DemoMonthMaker().make(ending);
+    expect(dropped).toEqual([]);
+    const using = early.ideas.filter((i) => i.posts.some((p) => p.factIds.some((id) => id.startsWith('services')))).map((i) => i.day);
+    expect(using.length).toBeGreaterThan(0);
+    expect(Math.max(...using)).toBeLessThan(7);
     const { month: tall } = await new DemoMonthMaker().make({ ...full, platforms: ['tiktok'] });
     expect(tall.ideas.map((i) => i.posts.length + i.format)).toEqual(NAMES.map(() => '1video'));
   });
@@ -1207,7 +1214,12 @@ describe('our own steps', () => {
 
   it('counts an answer that broke off as all it could have been', async () => {
     const { client } = answers([plan, written('Green streaks mean it is full.'), { problems: [] }, new Anthropic.APIConnectionError({ message: 'gone' })]);
-    const out = await new AnthropicMonthMaker(client, 'claude-opus-5-6', 'claude-sonnet-5-6', 1).make(input);
+    const billed: { usage: unknown; checking: boolean }[] = [];
+    const onCall = (usage: unknown, checking: boolean) => void billed.push({ usage, checking });
+    const out = await new AnthropicMonthMaker(client, 'claude-opus-5-6', 'claude-sonnet-5-6', 1).make({ ...input, onCall });
+    // each told as it happened, the writer's and the Checker's apart
+    expect(billed.filter((b) => !b.checking).map((b) => b.usage)).toEqual(out.usages);
+    expect(billed.filter((b) => b.checking).map((b) => b.usage)).toEqual(out.checkUsages);
     expect(out.month.ideas.length).toBe(1);
     expect(out.usages[2].outputTokens).toBeGreaterThan(20_000);
     const spent = [...out.usages, ...out.checkUsages].reduce((sum, u) => sum + costUsd(u.model, u)!, 0);

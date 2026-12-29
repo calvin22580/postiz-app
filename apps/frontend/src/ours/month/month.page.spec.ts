@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   channels: vi.fn(),
   toast: vi.fn(),
   adding: (_adding: boolean): void => undefined,
+  features: vi.fn(() => ({ data: { websiteReads: true } })),
   film: vi.fn((_id: string, _version: string | null): { data?: string | null; error?: Error; mutate?: () => void } => ({})),
 }));
 
@@ -36,6 +37,10 @@ vi.mock('@gitroom/frontend/ours/month/month.hooks', async (importOriginal) => ({
 vi.mock('@gitroom/frontend/ours/profile/business.profile.hooks', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@gitroom/frontend/ours/profile/business.profile.hooks')>()),
   useBusinessProfile: () => mocks.profile(),
+}));
+vi.mock('@gitroom/frontend/ours/plans/plans.hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@gitroom/frontend/ours/plans/plans.hooks')>()),
+  usePlanFeatures: () => mocks.features(),
 }));
 vi.mock('@gitroom/frontend/ours/graphics/graphics.hooks', () => ({
   BRAND_KIT_KEY: 'ours-brand-kit',
@@ -119,6 +124,7 @@ const makeMonth = (over: Partial<Month> = {}): Month => ({
   demo: false,
   droppedCount: 0,
   minLeadMs: 300_000,
+  approveTo: null,
   held: [],
   questions: [],
   doubts: [],
@@ -126,13 +132,14 @@ const makeMonth = (over: Partial<Month> = {}): Month => ({
   news: [],
   newsChanged: [],
   canAddNews: true,
+  newsFull: false,
   ...over,
 });
 const TWO: MonthResponse['next']['channels'] = { connected: ['facebook', 'instagram'], chosen: ['facebook', 'instagram'], atMost: 3 };
 const next = (start: string, from: string, over: Partial<MonthResponse['next']> = {}) => ({ start, from, canWrite: true, errorMessage: null, channels: TWO, ...over });
 const show = (month: Month | null, over: Partial<MonthResponse> = {}, hook: Record<string, unknown> = {}) => {
   const hooks = {
-    data: { enabled: true, organizationId: ORG, month, others: [], next: next('2027-01-04', '2026-12-20'), usesTemplates: false, ...over },
+    data: { enabled: true, organizationId: ORG, month, others: [], next: next('2027-01-04', '2026-12-20'), usesTemplates: false, afterTrial: false, ...over },
     error: undefined, isLoading: false, isValidating: false, loaded: 1, nextRead: () => 0,
     mutate: vi.fn(async (): Promise<void> => undefined),
     loadLatest: vi.fn(async (): Promise<void> => undefined),
@@ -174,6 +181,19 @@ describe('Before there is a month', () => {
     mocks.profile.mockReturnValue({ data: { profile: null }, isLoading: false, mutate: vi.fn() });
     show(null);
     expect(screen.getByRole('link', { name: 'Tell us about your business' }).getAttribute('href')).toBe('/business-profile');
+    expect(screen.queryByRole('button', { name: 'Write my month' })).toBeNull();
+    expect(screen.getByTestId('month-not-yet').textContent).toContain('Your website’s address is enough to start.');
+    cleanup();
+    // their plan doesn't read websites, so they aren't told that it does
+    mocks.features.mockReturnValueOnce({ data: { websiteReads: false } });
+    show(null);
+    expect(screen.getByTestId('month-not-yet').textContent).not.toContain('website');
+  });
+
+  it('says that a free trial’s month waits for the paid plan', () => {
+    show(null, { afterTrial: true });
+    expect(screen.getByTestId('month-after-trial').textContent).toContain('once your free trial has become a paid plan');
+    expect(screen.getByRole('link', { name: 'Open the calendar' }).getAttribute('href')).toBe('/launches');
     expect(screen.queryByRole('button', { name: 'Write my month' })).toBeNull();
   });
 
@@ -453,6 +473,28 @@ describe('One approval', () => {
     ],
   });
 
+  it('approves the first week in a free trial, and keeps the rest for the paid plan', () => {
+    const { reread } = show(makeMonth({ approveTo: '2027-01-10' }));
+    expect(screen.getByTestId('month-trial').textContent).toContain('up to 10/01/2027');
+    expect(bar()).toContain('2 ready');
+    expect(screen.getByRole('button', { name: 'Approve 2 posts' })).toBeTruthy();
+    // the whole month is there to look through
+    expect(idea('i02')).toBeTruthy();
+    fireEvent.click(within(idea('i02')).getByTestId('month-idea-open'));
+    expect(within(idea('i02')).getAllByTestId('caption-approve-later')[0].textContent).toContain('once your paid plan has started');
+    expect(within(idea('i02')).queryByTestId('caption-approve')).toBeNull();
+    fireEvent.click(within(idea('i01')).getByTestId('month-idea-open'));
+    expect(within(idea('i01')).getAllByTestId('caption-approve').length).toBeGreaterThan(0);
+    const [first, second] = [makeIdea('i01', '2027-01-05'), makeIdea('i02', '2027-01-14')];
+    first.posts = first.posts.map((p) => ({ ...p, status: 'APPROVED' as const }));
+    reread(makeMonth({ approveTo: '2027-01-10', ideas: [first, second] }));
+    expect(bar()).toContain('That’s your first week. 2 posts approved.');
+    // paid
+    reread(makeMonth({ ideas: [first, second] }));
+    expect(screen.queryByTestId('month-trial')).toBeNull();
+    expect(bar()).toContain('2 approved · 2 ready');
+  });
+
   it('leaves out what we weren’t sure about until the owner says it is right', async () => {
     show(unsure(), later);
     expect(within(screen.getByTestId('month-unsure')).getByText(/12 mugs/)).toBeTruthy();
@@ -509,6 +551,14 @@ describe('One approval', () => {
     expect(screen.getByTestId('captions-channel-note').compareDocumentPosition(idea('i01'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
+  it('never asks for a channel the owner has when posts can’t go onto real ones yet', () => {
+    mocks.channels.mockReturnValue({ data: { sandboxEnabled: true, realEnabled: false, channels: [] } });
+    show(makeMonth(), later);
+    expect(screen.getByTestId('month-cant-schedule').textContent).toContain('You can’t schedule these from here yet');
+    expect(screen.queryByRole('link', { name: 'Connect your channels to schedule them' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Approve/ })).toBeNull();
+  });
+
   it('leaves out posts whose time has passed, and says so', () => {
     vi.setSystemTime(new Date('2027-01-08T12:00:00.000Z'));
     show(makeMonth(), later);
@@ -542,7 +592,7 @@ describe('One approval', () => {
 
 describe('What the owner tells us since', () => {
   const news = (over: Partial<MonthNews> = {}): MonthNews => ({
-    id: 'n01', text: 'We’re closed on Thursday', at: '2026-12-22T09:00:00.000Z', status: 'READY', errorMessage: null, needs: '', ...over,
+    id: 'n01', text: 'We’re closed on Thursday', at: '2026-12-22T09:00:00.000Z', status: 'READY', errorMessage: null, needs: '', forUs: false, closure: false, ...over,
   });
   const change = (over: Partial<NewsChange> = {}): NewsChange => ({
     monthId: 'month-1', id: 'i02', title: 'Idea i02', date: '2027-01-14', why: ['You’re closed that day.'], off: false, goingOut: false, gone: false, kept: false, ...over,
@@ -625,6 +675,28 @@ describe('What the owner tells us since', () => {
     reread(makeMonth({ news: [news({ forUs: true, needs: 'Would you like nothing to go out for a few days?' })] }));
     expect(latest().textContent).toContain('Would you like nothing to go out for a few days? This one stays between us, so there’s no post about it.');
     expect(latest().textContent).not.toContain('Before we can post about it');
+  });
+
+  it('doesn’t hide what came of their own news behind a closure told on another screen', () => {
+    const own = news({ needs: 'What’s the offer?' });
+    const closure = news({ id: 'n02', text: 'Closed over Easter', closure: true, status: 'FAILED', errorMessage: 'That broke off.' });
+    show(makeMonth({ canAddNews: false, newsFull: true, news: [closure, own] }), later);
+    expect(latest().textContent).toContain('tell us one more thing: What’s the offer?');
+    expect(latest().textContent).toContain('Closed over Easter');
+    // sent again even when a month's own news is used up
+    expect(within(latest()).getByRole('button', { name: 'Send it again' })).toBeTruthy();
+  });
+
+  it('still says that their own news broke off, and sends that again, once a closure has been checked', async () => {
+    const own = news({ status: 'FAILED', errorMessage: 'We couldn’t finish that.' });
+    const closure = { id: 'n02', text: 'Closed over Easter', closure: true };
+    const { reread } = show(makeMonth({ news: [news({ ...closure, status: 'WRITING' }), own] }), later);
+    const again = () => within(latest()).getByRole('button', { name: 'Send it again' }) as HTMLButtonElement;
+    expect(latest().textContent).toContain('We couldn’t finish that.');
+    expect(again().disabled).toBe(true);
+    reread(makeMonth({ news: [news(closure), own] }));
+    await act(async () => { fireEvent.click(again()); });
+    expect(JSON.parse(mocks.serverFetch.mock.calls[0][1].body).text).toBe('We’re closed on Thursday');
   });
 
   it('says of every post it makes wrong whether it still goes out', () => {
@@ -747,7 +819,7 @@ describe('What the owner tells us since', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send it again' })); });
     expect(JSON.parse(mocks.serverFetch.mock.calls[0][1].body).text).toBe('We’re closed on Thursday');
     cleanup();
-    show(makeMonth({ canAddNews: false, news: Array.from({ length: 12 }, (_, i) => news({ id: `n${i}` })) }), later);
+    show(makeMonth({ canAddNews: false, newsFull: true, news: Array.from({ length: 12 }, (_, i) => news({ id: `n${i}` })) }), later);
     expect(screen.getByTestId('month-news').textContent).toContain('all the news one month can take');
     expect(screen.queryByTestId('month-news-send')).toBeNull();
   });

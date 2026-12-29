@@ -37,6 +37,25 @@ const over = (f: Pick<StoredFact, 'trueUntil'>, day: string) => !!f.trueUntil &&
 // profile says wrong, or what they had told us before.
 const notPicked = (f: StoredFact) => (f.status === 'turned-down' && f.wasInUse && !f.otherUrl ? null : f.otherValue);
 const inWords = (day: string) => dayjs(day).format('D MMMM YYYY');
+// its last day open counts as naming the first one shut
+const names = (words: string | null, first: string) => namesLastDay(words || '', dayjs(first).subtract(1, 'day').format('YYYY-MM-DD'));
+const guessed = (f: StoredFact) => !!f.trueFrom && !!f.quote && !names(f.value, f.trueFrom) && !names(f.quote, f.trueFrom);
+// A fact for posts from one day to another, with its own days when it starts
+// or ends among them. Never a last day that is only our estimate.
+const withDays = (f: StoredFact, from: string, goodUntil: string | null) => {
+  const last = f.trueUntil && f.untilGiven ? inWords(f.trueUntil) : '';
+  // it can be closed on the 25th and the 1st, and open in between
+  const days = f.trueFrom && names(f.value, f.trueFrom) ? 'on the days it gives, ' : '';
+  // days they chose always go with their words, which can say "next week"
+  if (!goodUntil || !f.trueFrom || (f.trueFrom <= from && f.quote)) {
+    return last && goodUntil && over(f, goodUntil) ? `${f.value} (only ${days}until ${last})` : f.value;
+  }
+  const first = inWords(f.trueFrom);
+  if (guessed(f)) {
+    return `${f.value} (not before ${first}, which is our own guess, so never name that day${last ? `; only until ${last}` : ''})`;
+  }
+  return `${f.value} (only ${first === last ? `on ${first}` : `${days}from ${first}${last ? ` until ${last}` : ''}`})`;
+};
 const withoutNote = (value: string) => value.replace(` ${BEFORE_VAT}`, '');
 // Once they have said yes, that is the whole price.
 const asksForVat = (f: Pick<StoredFact, 'status' | 'value'>) => f.status !== 'confirmed' && leavesOutVat(f);
@@ -310,23 +329,6 @@ export class BusinessFactService {
       // over by then, or not yet
       const ended = (f: StoredFact) =>
         goodUntil ? over(f, f.category === 'closed' ? from : goodUntil) || (!!f.trueFrom && f.trueFrom > goodUntil) : !!f.trueUntil || !!f.trueFrom;
-      // its last day open counts as naming the first one shut
-      const names = (words: string | null, first: string) => namesLastDay(words || '', dayjs(first).subtract(1, 'day').format('YYYY-MM-DD'));
-      const said = (f: StoredFact) => {
-        const last = f.trueUntil && f.untilGiven ? inWords(f.trueUntil) : '';
-        // it can be closed on the 25th and the 1st, and open in between
-        const days = f.trueFrom && names(f.value, f.trueFrom) ? 'on the days it gives, ' : '';
-        // days they chose always go with their words, which can say "next week"
-        const chosen = !f.quote;
-        if (!goodUntil || !f.trueFrom || (f.trueFrom <= from && !chosen)) {
-          return last && goodUntil && over(f, goodUntil) ? `${f.value} (only ${days}until ${last})` : f.value;
-        }
-        const first = inWords(f.trueFrom);
-        if (!days && !chosen && !names(f.quote, f.trueFrom)) {
-          return `${f.value} (not before ${first}, which is our own guess, so never name that day${last ? `; only until ${last}` : ''})`;
-        }
-        return `${f.value} (only ${first === last ? `on ${first}` : `${days}from ${first}${last ? ` until ${last}` : ''}`})`;
-      };
       const facts = await this._businessFactRepository.list(orgId, ['suggested', 'confirmed', 'turned-down', 'replaced']);
       // a price that waits for its VAT, also when they said yes to it before
       // the website mentioned any
@@ -355,12 +357,30 @@ export class BusinessFactService {
         ...profileFacts.filter((p) => p.field === 'businessName' || stands(p)),
         ...inUse
           .sort((a, b) => Number(b.category === 'closed') - Number(a.category === 'closed'))
-          .map((f) => ({ id: `${LEARNED_FIELD}.${f.id.slice(0, 8)}`, field: LEARNED_FIELD, value: said(f) }) as const),
+          .map((f) => ({ id: `${LEARNED_FIELD}.${f.id.slice(0, 8)}`, field: LEARNED_FIELD, value: withDays(f, from, goodUntil) }) as const),
       ];
     } catch (e) {
       this._logger.error(`Could not read learned facts for org=${orgId}: ${(e as Error)?.message}`);
       throw new HttpException('We couldn’t check what you’ve told us about your business. Please try again.', 503);
     }
+  }
+
+  // When they are closed or booked up, said or changed since then: posts
+  // written before don't know. A fact only changes when the owner decides
+  // something about it, so that is when they said it. The owner reads these
+  // words, so a first day we only worked out isn't in them.
+  async closuresSince(orgId: string, since: Date) {
+    if (!businessLearningOn()) return [];
+    const facts = await this._businessFactRepository.closuresSince(orgId, since);
+    return facts.map((f) => ({
+      key: `${f.id}:${f.trueUntil || ''}`,
+      saidAt: f.updatedAt,
+      text: `When we’re closed or booked up: ${withDays(guessed(f) ? { ...f, trueFrom: null } : f, today(), '9999-12-31')}`,
+    }));
+  }
+
+  async withClosures() {
+    return businessLearningOn() ? this._businessFactRepository.withClosures() : [];
   }
 
   private clean(text: string) {

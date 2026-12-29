@@ -78,6 +78,7 @@ export interface MonthSpend {
   // the most the month may cost, in USD: a call never gets more room than is
   // left, and isn't made when too little is
   budgetUsd?: number;
+  onCall?: MonthMakerInput['onCall'];
 }
 
 // more than twice what any step has needed, so that an answer lost halfway,
@@ -133,6 +134,10 @@ export const askMonthModel = async <Answer>(
 ): Promise<Answer | null> => {
   const { step, model, effort, system, content, schema, atMost = MAX_TOKENS, bill } = request;
   const failed = (message: string, ownerMessage = message) => new MonthMakerError(message, spend.usages, spend.checkUsages, 0, ownerMessage);
+  const billed = (...usages: AiCallUsage[]) => {
+    bill.push(...usages);
+    usages.forEach((usage) => spend.onCall?.(usage, bill === spend.checkUsages));
+  };
   const read = readTokens(system, content);
   // Structured output can end without matching the schema. The same request
   // again can succeed, so it is asked once more before giving up.
@@ -179,7 +184,7 @@ export const askMonthModel = async <Answer>(
         // an answer that broke off is still charged for, and nobody says how
         // much, so it counts as all it could have been
         if (status === 'network') {
-          bill.push({ provider: 'anthropic', model, inputTokens: read, outputTokens: maxTokens, cacheReadTokens: 0, cacheWriteTokens: 0 });
+          billed({ provider: 'anthropic', model, inputTokens: read, outputTokens: maxTokens, cacheReadTokens: 0, cacheWriteTokens: 0 });
         }
         logger.error(`Month step "${step}" failed (${status}): ${e.message}`);
         // a dropped connection is worth another try, when what's left of the
@@ -193,7 +198,7 @@ export const askMonthModel = async <Answer>(
       }
       throw e;
     }
-    bill.push(...usagesFrom(message));
+    billed(...usagesFrom(message));
     if (message.stop_reason === 'refusal') {
       throw failed('The AI declined to write this month. Please try again.');
     }

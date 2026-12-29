@@ -4,7 +4,7 @@
 // own charge, so one place holds what each organisation costs us.
 import { Injectable, Logger } from '@nestjs/common';
 import { AiUsageRepository } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.repository';
-import { costUsd, TokenUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
+import { costUsd, dearestUsd, TokenUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.pricing';
 
 export interface AiCallUsage extends TokenUsage {
   provider: string;
@@ -53,8 +53,9 @@ export class AiUsageService {
   }
 
   // What one feature or more has cost for an organisation since then.
-  spentUsd(orgId: string, features: string[], from: Date) {
-    return this._aiUsageRepository.spentUsd(orgId, features, from);
+  async spentUsd(orgId: string, features: string[], from: Date) {
+    const unpriced = await this._aiUsageRepository.unpriced(orgId, features, from);
+    return unpriced.reduce((sum, usage) => sum + dearestUsd(usage), await this._aiUsageRepository.spentUsd(orgId, features, from));
   }
 
   // A paid data call priced by the provider per request, not per token.

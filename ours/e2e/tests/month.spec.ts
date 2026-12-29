@@ -1,7 +1,7 @@
 // OURS: a hands-off month. The owner presses one button, looks through four
 // weeks of posts, turns one idea down, plays a video and approves the rest
 // together on the Sandbox channel, then tells us about a day they are closed. Needs the stack running with
-// OURS_MONTH=true, SANDBOX_CHANNEL_ENABLED=true, OURS_BILLING_MODE=test,
+// OURS_MONTH=true, OURS_MONTH_IN_TRIAL=true, SANDBOX_CHANNEL_ENABLED=true, OURS_BILLING_MODE=test,
 // OURS_CRAWLER_ALLOW_PRIVATE=true, ffmpeg installed and no ANTHROPIC_API_KEY
 // (sample posts, no AI cost). Skips itself when the month is off. See
 // ours/README.md.
@@ -64,16 +64,21 @@ test('writes a month of posts and schedules what the owner approves together', a
     await card.getByRole('button', { name: /^Play/ }).click();
     await expect(card.locator('video')).toBeVisible({ timeout: 90_000 });
 
-    // one approval for what is left, as far as the free trial goes
+    // one approval for the first week, which is what a free trial can approve
+    const { approveTo } = (await read()).month;
+    await expect(page.getByTestId('month-trial')).toContainText('you can approve the first week');
+    const inTrial = (await posts()).filter((p: any) => p.status === 'PENDING_APPROVAL' && p.scheduledFor.slice(0, 10) <= approveTo).length;
+    expect(inTrial).toBeGreaterThan(1);
     const bar = page.getByTestId('month-bar');
     await bar.getByRole('button', { name: /^Approve/ }).click();
     await expect(page.getByTestId('captions-approve-all-confirm')).toContainText('Month Bakery');
     await page.getByTestId('captions-approve-all-yes').click();
-    await expect(page.getByTestId('captions-approve-all-result')).toContainText('Approved and scheduled 15 posts', { timeout: 180_000 });
-    await expect(page.getByTestId('captions-approve-all-result')).toContainText('You’ve used all 15 scheduled posts');
+    await expect(page.getByTestId('captions-approve-all-result')).toContainText(`Approved and scheduled ${inTrial} posts`, { timeout: 180_000 });
+    await expect(page.getByTestId('month-bar')).toContainText('That’s your first week');
 
     const approved = (await posts()).filter((p: any) => p.status === 'APPROVED');
-    expect(approved).toHaveLength(15);
+    expect(approved).toHaveLength(inTrial);
+    expect(approved.every((p: any) => p.scheduledFor.slice(0, 10) <= approveTo)).toBe(true);
     for (const post of approved) {
       expect(post.calendar).toMatchObject({ state: 'QUEUE' });
       expect(new Date(post.calendar.publishDate)).toEqual(new Date(post.scheduledFor));

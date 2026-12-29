@@ -6,13 +6,13 @@
 import { FC, ReactNode, useState } from 'react';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
-import { MONTH_NEWS, MONTH_NEWS_LENGTH } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { MONTH_NEWS_LENGTH } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { isBusinessSwitchedRefusal } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { Notice } from '@gitroom/frontend/ours/captions/captions.page';
 import { PrimarySmallButton, SecondaryButton } from '@gitroom/frontend/ours/captions/caption.card';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
-import { type Month, type MonthIdea, type MonthResponse, type NewsChange } from '@gitroom/frontend/ours/month/month.hooks';
+import { type Month, type MonthIdea, type MonthNews, type MonthResponse, type NewsChange } from '@gitroom/frontend/ours/month/month.hooks';
 import { ideaAnchor, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
 
 // One idea on the panel's lists. One in the other month opens that month.
@@ -44,50 +44,56 @@ const stateOf = ({ off, goingOut, gone, kept }: NewsChange) =>
     .filter(Boolean)
     .join(' ');
 
-// What came of the last thing they told us.
-const Outcome: FC<{ month: Month; onShowMonth: (monthId: string) => void }> = ({ month, onShowMonth }) => {
-  const [latest] = month.news;
-  const idea = month.ideas.find((i) => i.id === latest.id);
+// What came of something they told us.
+const Reply: FC<{ month: Month; news: MonthNews }> = ({ month, news }) => {
+  const idea = month.ideas.find((i) => i.id === news.id);
+  return idea && idea.posts.some((p) => p.status !== 'REJECTED') ? (
+    <div className="flex flex-col gap-[2px]">
+      <span className="text-[14px] font-[600]">
+        {waitingPosts(idea).some((p) => new Date(p.scheduledFor).getTime() > Date.now() + month.minLeadMs) ? 'We’ve written a post about it, waiting for your yes' : 'Your post about it'}
+      </span>
+      <ul><IdeaRow idea={idea} /></ul>
+    </div>
+  ) : (
+    <p className="text-[14px] leading-[1.6]">
+      {idea
+        ? 'You turned down the post about it.'
+        : news.forUs
+          ? `${news.needs ? `${news.needs} ` : ''}This one stays between us, so there’s no post about it.${news.needs ? '' : ' We’ve checked it against the posts we’ve written that are still to come.'}`
+          : news.needs
+            ? <>Before we can post about it, tell us one more thing: <strong>{news.needs}</strong></>
+            : 'We didn’t write a post about this one, but we’ve checked it against the posts we’ve written that are still to come.'}
+    </p>
+  );
+};
+
+const Told: FC<{ news: MonthNews }> = ({ news }) => (
+  <p className="border-s-[3px] border-newBorder ps-[12px] text-[14px] leading-[1.6] [overflow-wrap:anywhere]">
+    {news.text}
+    <span className="block text-[13px] text-textItemBlur">You told us on {newDayjs(news.at).format('ddd DD/MM')}</span>
+  </p>
+);
+
+// The posts it makes wrong.
+const Changed: FC<{ month: Month; onShowMonth: (monthId: string) => void }> = ({ month, onShowMonth }) => {
   const changed = month.newsChanged;
-  return (
-    <>
-      {idea && idea.posts.some((p) => p.status !== 'REJECTED') ? (
-        <div className="flex flex-col gap-[2px]">
-          <span className="text-[14px] font-[600]">
-            {waitingPosts(idea).some((p) => new Date(p.scheduledFor).getTime() > Date.now() + month.minLeadMs) ? 'We’ve written a post about it, waiting for your yes' : 'Your post about it'}
-          </span>
-          <ul><IdeaRow idea={idea} /></ul>
-        </div>
-      ) : (
-        <p className="text-[14px] leading-[1.6]">
-          {idea
-            ? 'You turned down the post about it.'
-            : latest.forUs
-              ? `${latest.needs ? `${latest.needs} ` : ''}This one stays between us, so there’s no post about it.${latest.needs ? '' : ' We’ve checked it against the posts we’ve written that are still to come.'}`
-              : latest.needs
-                ? <>Before we can post about it, tell us one more thing: <strong>{latest.needs}</strong></>
-                : 'We didn’t write a post about this one, but we’ve checked it against the posts we’ve written that are still to come.'}
-        </p>
-      )}
-      {changed.length > 0 ? (
-        <div className="flex flex-col gap-[2px]" data-testid="month-news-changed">
-          <span className="text-[14px] font-[600]">{changed.length === 1 ? 'One post needs' : `${changed.length} posts need`} another look because of it</span>
-          <ul>
-            {changed.map((change) => (
-              <IdeaRow
-                key={`${change.monthId}:${change.id}`}
-                idea={change}
-                onOpen={change.monthId === month.id ? undefined : () => onShowMonth(change.monthId)}
-              >
-                {[...change.why, stateOf(change)].filter(Boolean).join(' ')}
-              </IdeaRow>
-            ))}
-          </ul>
-        </div>
-      ) : (
-        <p className="text-[14px] leading-[1.6] text-textItemBlur">None of the other posts we’ve written needs to change.</p>
-      )}
-    </>
+  return changed.length > 0 ? (
+    <div className="flex flex-col gap-[2px]" data-testid="month-news-changed">
+      <span className="text-[14px] font-[600]">{changed.length === 1 ? 'One post needs' : `${changed.length} posts need`} another look because of it</span>
+      <ul>
+        {changed.map((change) => (
+          <IdeaRow
+            key={`${change.monthId}:${change.id}`}
+            idea={change}
+            onOpen={change.monthId === month.id ? undefined : () => onShowMonth(change.monthId)}
+          >
+            {[...change.why, stateOf(change)].filter(Boolean).join(' ')}
+          </IdeaRow>
+        ))}
+      </ul>
+    </div>
+  ) : (
+    <p className="text-[14px] leading-[1.6] text-textItemBlur">None of the other posts we’ve written needs to change.</p>
   );
 };
 
@@ -112,6 +118,8 @@ export const NewsPanel: FC<{
   const [error, setError] = useState<string | null>(null);
   const latest = month.news[0];
   const working = latest?.status === 'WRITING';
+  // a closure told on another screen since doesn't hide what came of their own
+  const ownNews = latest?.closure ? month.news.find((n) => !n.closure) : undefined;
   const heading = <h2 className="text-[18px] font-[600]">Anything happened this week?</h2>;
   if (now) {
     return (
@@ -145,6 +153,17 @@ export const NewsPanel: FC<{
     }
   };
 
+  const failed = (news: MonthNews) => (
+    <Notice testId="month-news-failed">
+      {news.errorMessage}{' '}
+      {(month.canAddNews || news.closure) && (
+        <button type="button" className="underline" disabled={sending || frozen || working} onClick={() => void tell(news.text)}>
+          Send it again
+        </button>
+      )}
+    </Notice>
+  );
+
   return (
     <section className="flex flex-col gap-[12px] rounded-[18px] border border-newBorder p-[20px] mobile:p-[16px]" data-testid="month-news">
       {heading}
@@ -171,7 +190,7 @@ export const NewsPanel: FC<{
           </PrimarySmallButton>
         </div>
       )}
-      {month.news.length >= MONTH_NEWS && !working && (
+      {month.newsFull && !working && (
         <p className="text-[14px] leading-[1.6] text-textItemBlur">
           That’s all the news one month can take. You can still write your own posts in the calendar.
         </p>
@@ -184,27 +203,22 @@ export const NewsPanel: FC<{
       {error && <div role="alert"><Notice><PlanMessage text={error} /></Notice></div>}
       {latest && (
         <div className="flex flex-col gap-[12px]" aria-live="polite" data-testid="month-news-latest">
-          <p className="border-s-[3px] border-newBorder ps-[12px] text-[14px] leading-[1.6] [overflow-wrap:anywhere]">
-            {latest.text}
-            <span className="block text-[13px] text-textItemBlur">You told us on {newDayjs(latest.at).format('ddd DD/MM')}</span>
-          </p>
+          {ownNews && ownNews.status !== 'WRITING' && (
+            <>
+              <Told news={ownNews} />
+              {ownNews.status === 'FAILED' ? failed(ownNews) : <Reply month={month} news={ownNews} />}
+            </>
+          )}
+          <Told news={latest} />
           {working && (
             <p className="flex items-center gap-[12px] text-[14px] leading-[1.6]">
               <span className="h-[10px] w-[10px] shrink-0 animate-pulse rounded-full bg-btnPrimary" />
               Writing about it and checking your other posts. It takes a minute or two, and you can leave this page.
             </p>
           )}
-          {latest.status === 'FAILED' && (
-            <Notice testId="month-news-failed">
-              {latest.errorMessage}{' '}
-              {month.canAddNews && (
-                <button type="button" className="underline" disabled={sending || frozen} onClick={() => void tell(latest.text)}>
-                  Send it again
-                </button>
-              )}
-            </Notice>
-          )}
-          {latest.status === 'READY' && <Outcome month={month} onShowMonth={onShowMonth} />}
+          {latest.status === 'FAILED' && failed(latest)}
+          {latest.status === 'READY' && <Reply month={month} news={latest} />}
+          {(latest.status === 'READY' || month.newsChanged.length > 0) && <Changed month={month} onShowMonth={onShowMonth} />}
         </div>
       )}
     </section>

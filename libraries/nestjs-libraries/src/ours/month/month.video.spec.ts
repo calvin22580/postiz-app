@@ -24,7 +24,7 @@ const month = { voice: [], questions: [], ideas: [idea], drawings: [{ shows: 'a 
 const brand = { name: 'Ninepenny Glass Rounds', colour: '#1F6F8B' };
 
 describe('a finished video', () => {
-  // needs ffmpeg, which the live container and some laptops don't have
+  // needs ffmpeg, which some laptops don't have
   it.skipIf(!has('ffmpeg') || !has('ffprobe'))('is a tall MP4 of the right length, with a silent sound track', async () => {
     const file = path.join(mkdtempSync(path.join(tmpdir(), 'ours-month-spec-')), 'v.mp4');
     writeFileSync(file, (await ideaVideo({ month, idea, brand }))!);

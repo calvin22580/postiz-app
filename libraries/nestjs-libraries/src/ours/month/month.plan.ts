@@ -255,6 +255,8 @@ export interface MonthNews {
   // the posts it makes wrong, by piece, as they stood when we checked them
   clashes: MonthClash[];
   checkedAt?: string;
+  // for a closure told under "What we've learned": which one, and its last day
+  closure?: string;
 }
 
 export interface MonthClash {
@@ -286,6 +288,16 @@ export const dateOfDay = (from: string, day: number) =>
 // The other way round. Two plain dates, so a change of the clocks between them
 // doesn't cost a day.
 export const dayOfDate = (from: string, date: string) => dayjs(date).diff(dayjs(from), 'day');
+
+// In a free trial that comes with a month, the owner can approve its first
+// week. The rest is written and waits for the paid plan.
+export const trialApprovesTo = (monthStart: string) => dateOfDay(monthStart, 6);
+// Also just after the trial: its first payment is taken up to an hour later,
+// and the plan reads as paid until one fails (ours/docs/autumn-billing.md).
+const FIRST_PAYMENT_HOURS = 2;
+export const firstWeekOnly = ({ status, row }: { status: string; row?: { trialEndsAt?: Date | null } }, now: Date = new Date()) =>
+  status === 'trial' ||
+  (status === 'active' && !!row?.trialEndsAt && row.trialEndsAt <= now && dayjs(now).diff(row.trialEndsAt, 'hour', true) < FIRST_PAYMENT_HOURS);
 
 // A number for one business and one choice, the same every time it is asked.
 // Pages written by the same hand give themselves away side by side, so what

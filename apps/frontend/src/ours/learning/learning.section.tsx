@@ -851,6 +851,33 @@ const Learned: FC<{ data: LearningOn; reading: BusinessReading }> = ({ data, rea
   );
 };
 
+// Their month was written before they told us when they are closed, so it is
+// checked against that, and whatever is wrong comes off their calendar.
+const monthChecked = ({ status, posts }: NonNullable<LearningOn['month']>) => {
+  const some = count(posts, 'post', 'posts');
+  const one = posts === 1;
+  switch (status) {
+    case 'checking':
+      return 'We’re checking your month of posts against when you’re closed. It takes a minute or two, and you can leave this page.';
+    case 'unchecked':
+      return 'We couldn’t check your month of posts against when you’re closed, so please look through it yourself.';
+    case 'going-out':
+      return `${some} in your month ${one ? 'doesn’t' : 'don’t'} fit with when you’re closed, and ${one ? 'is' : 'are'} still going out: we couldn’t take ${one ? 'it' : 'them'} off your calendar. Please change ${one ? 'it' : 'them'} there.`;
+    case 'changed':
+      return `${some} in your month ${one ? 'doesn’t' : 'don’t'} fit with when you’re closed. ${one ? 'It won’t' : 'None of them will'} go out until you’ve had a look.`;
+    case 'left-off':
+      return `${some} we took off your calendar, because you were going to be closed, ${one ? 'is' : 'are'} still off it. If that has changed, you can put ${one ? 'it' : 'them'} back.`;
+  }
+};
+export const MonthChecked: FC<{ month: NonNullable<LearningOn['month']> }> = ({ month }) => (
+  <Notice tone="attention" testId="learning-month">
+    {monthChecked(month)}{' '}
+    <Link href="/month" className="underline">
+      Look at your month
+    </Link>
+  </Notice>
+);
+
 export const LearningFacts: FC = () => {
   const { data, error, mutate } = useBusinessLearning();
   const { mutate: reloadLessons } = useBrandMemory();
@@ -884,6 +911,7 @@ export const LearningFacts: FC = () => {
 
   return (
     <>
+      {data.month && <MonthChecked month={data.month} />}
       {running && reading ? (
         <Reading reading={reading} />
       ) : reading?.status === 'READY' ? (

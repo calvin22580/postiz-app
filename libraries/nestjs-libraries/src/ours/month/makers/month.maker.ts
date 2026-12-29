@@ -34,6 +34,9 @@ export interface MonthMakerInput {
   platforms: MonthPlatform[];
   // the month's first Monday, YYYY-MM-DD
   from: string;
+  // told of each call as it is billed, so its cost is known even when a
+  // restart cuts the month off
+  onCall?: (usage: AiCallUsage, checking: boolean) => void;
 }
 
 export interface MonthMakerOutput {

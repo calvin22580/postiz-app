@@ -44,6 +44,10 @@ export type LegalFacts = {
   // privacy policy doesn't say how long an invitation is kept. Turn on before
   // the switch, never after (ours/README.md, "Team invitations").
   teamInvites: boolean;
+  // Claude looks at the photos an owner adds for their month of posts. While
+  // false, the pages don't say so. Turn on before OURS_PHOTO_EDITS runs beside
+  // OURS_MONTH (ours/docs/hands-off-month.md).
+  photoReading: boolean;
   // A solicitor has reviewed the pages. A record only; nothing on the pages
   // depends on it.
   reviewed: boolean;
@@ -84,6 +88,9 @@ export const legalFacts = (
   liveChat: !!chatId(env.NEXT_PUBLIC_SUPPORT_CHAT || supportDefaults.chat),
   teamInvites:
     (env.NEXT_PUBLIC_LEGAL_TEAM_INVITES || String(defaults.teamInvites)) ===
+    'true',
+  photoReading:
+    (env.NEXT_PUBLIC_LEGAL_PHOTO_READING || String(defaults.photoReading)) ===
     'true',
   reviewed:
     (env.NEXT_PUBLIC_LEGAL_REVIEWED || String(defaults.reviewed)) === 'true',

@@ -497,6 +497,7 @@ const makeService = () => {
   const monthMedia = {
     render: vi.fn(async (_org: string, _draft: unknown, still: boolean): Promise<any> => ({ image: Buffer.from(still ? 'png' : 'mp4'), mime: still ? 'image/png' : 'video/mp4', drawnFrom: DRAWN, madeWithAi: false })),
     photoStamps: vi.fn(async (): Promise<Map<string, string>> => new Map()),
+    trialApprovesTo: vi.fn(async (): Promise<{ day: string; timezone: string } | null> => null),
   };
   const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never, photos as never, undefined, learned as never, monthMedia as never);
   return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory, photos, learned, monthMedia };
@@ -1284,6 +1285,27 @@ describe('CaptionService with a hands-off month', () => {
     // never one of the week's graphics as well
     expect(graphics.render).not.toHaveBeenCalled();
     expect((posts.createPost.mock.calls[0] as unknown as [string, any])[1].posts[0].value[0].image).toHaveLength(1);
+  });
+
+  it('approves only a month’s first week in a free trial', async () => {
+    const { service, repo, plans, monthMedia } = makeService();
+    monthMedia.trialApprovesTo.mockResolvedValue({ day: '2030-01-13', timezone: 'Europe/London' });
+    plans.current.mockResolvedValue({ status: 'trial' } as never);
+    // the last day ends at midnight in London, and the next one waits
+    repo.getDraft.mockResolvedValue(draft({ scheduledFor: new Date('2030-01-14T00:05:00Z') }));
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toMatchObject({ status: 403, message: expect.stringContaining('once your paid plan has started') });
+    expect(plans.claim).not.toHaveBeenCalled();
+    repo.getDraft.mockResolvedValue(draft({ scheduledFor: new Date('2030-01-13T23:55:00Z') }));
+    await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+    expect(repo.claimForApproval).toHaveBeenCalledOnce();
+    // by the time zone the month was planned in, whatever the setting says now
+    monthMedia.trialApprovesTo.mockResolvedValue({ day: '2030-01-13', timezone: 'Asia/Tokyo' });
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toMatchObject({ status: 403 });
+    // once they pay, any of them
+    plans.current.mockResolvedValue({ status: 'active' } as never);
+    repo.getDraft.mockResolvedValue(draft({ scheduledFor: new Date('2030-01-30T10:00:00Z') }));
+    await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+    expect(repo.claimForApproval).toHaveBeenCalledTimes(2);
   });
 
   it('approves only the version of the owner’s photo that was seen, and asks for the AI label when it was touched up', async () => {

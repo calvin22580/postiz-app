@@ -3284,6 +3284,9 @@ model OursMonth {
   news           Json            @default("[]")
   // set while a piece of news is being worked on, one at a time
   newsStartedAt  DateTime?
+  // written in a free trial, until the owner has been told that the paid plan
+  // lets them approve the rest
+  waitsForPlan   Boolean         @default(false)
   startedAt      DateTime        @default(now())
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt

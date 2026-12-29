@@ -131,6 +131,8 @@ on `main`).
    force-push `main`.
 3. Deploy `main` from a Mac with Docker and a Wrangler login, with no
    confirmation variable: `cd ours/deploy/cloudflare && pnpm install && pnpm run deploy`.
+   If the month of posts is on, take it out the way "Going back" in
+   `ours/docs/hands-off-month.md` says, or the release check refuses.
    (GitHub Actions has been disabled for this fork since 18/12/2026. When it
    works, "Deploy to Cloudflare (ours)" on `main` with every confirmation
    unticked does the same; the workflow file is the previous release's again,

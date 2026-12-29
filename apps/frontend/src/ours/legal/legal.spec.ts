@@ -706,3 +706,16 @@ describe('photos to posts wording', () => {
     expect(published).toBe(true);
   });
 });
+
+describe('wording for looking at the owner’s photos', () => {
+  it('shows only once it is switched on, and before the live site does it', () => {
+    const words = (on: string) => {
+      const html = render(PrivacyPolicy, legalFacts({ NEXT_PUBLIC_LEGAL_PHOTO_READING: on }));
+      return ['Photos you add for your posts:', 'Choosing your photos.', 'look at the photos you add for your posts'].map((text) => html.includes(text));
+    };
+    expect(words('false')).not.toContain(true);
+    expect(words('true')).not.toContain(false);
+    const wrangler = readFileSync(new URL('../../../../../ours/deploy/cloudflare/wrangler.jsonc', import.meta.url), 'utf8');
+    if (!defaults.photoReading) expect(wrangler).not.toMatch(/^\s*"OURS_PHOTO_EDITS"/m);
+  });
+});

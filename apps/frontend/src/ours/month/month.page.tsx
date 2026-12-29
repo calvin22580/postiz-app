@@ -37,6 +37,7 @@ import { BrandKitPanel } from '@gitroom/frontend/ours/graphics/brand.kit.panel';
 import { PhotosPanel } from '@gitroom/frontend/ours/photos/photos.panel';
 import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
+import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
 import { isMonthResponse, type Month, MONTH_POLL_MS, type MonthChannels, type MonthIdea, monthKey, type MonthPost, type MonthResponse, useMonth } from '@gitroom/frontend/ours/month/month.hooks';
 import { doubtsOf, IdeaCard, ideaAnchor, isOffCalendar, MonthThumb, offLabel, TurnedDownIdea, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
@@ -100,7 +101,7 @@ const CHECKS: { title: string; of: (idea: MonthIdea) => string[]; named?: boolea
   { title: 'Advice in your name', of: (idea) => (idea.advice ? [idea.advice] : []) },
 ];
 
-const QuickCheck: FC<{ ideas: MonthIdea[] }> = ({ ideas }) => {
+const QuickCheck: FC<{ ideas: MonthIdea[]; firstWeekOnly: boolean }> = ({ ideas, firstWeekOnly }) => {
   const lists = CHECKS.map(({ title, of, named }) => ({
     title,
     named,
@@ -110,7 +111,8 @@ const QuickCheck: FC<{ ideas: MonthIdea[] }> = ({ ideas }) => {
   return (
     <Card title="Run your eye over these" testId="month-quick-check">
       <p className="text-[14px] leading-[1.6] text-textItemBlur">
-        These are the likeliest to be out of date, or they didn’t come from you. One yes at the end covers them and everything else.
+        These are the likeliest to be out of date, or they didn’t come from you.{' '}
+        {firstWeekOnly ? 'One yes at the end covers your first week. The rest waits for your paid plan.' : 'One yes at the end covers them and everything else.'}
       </p>
       {lists.map(({ title, named, lines }) => (
         <div key={title} className="flex flex-col gap-[6px]">
@@ -228,7 +230,10 @@ const MonthPosts: FC<{
   const shown = month.ideas.filter((idea) => idea.posts.length);
   const kept = shown.filter((idea) => idea.posts.some((p) => p.status !== 'REJECTED'));
   const turnedDown = shown.filter((idea) => !kept.includes(idea));
-  const waiting = kept.filter((idea) => waitingIn(idea).length);
+  const allWaiting = kept.filter((idea) => waitingIn(idea).length);
+  // in a free trial, the ideas after the first week wait for the paid plan
+  const waiting = allWaiting.filter((idea) => !month.approveTo || idea.date <= month.approveTo);
+  const forPaidPlan = allWaiting.length - waiting.length;
   const unsure = waiting.filter((idea) => doubtsOf(idea).length && !saidRight(idea));
   const ready = waiting.filter((idea) => !unsure.includes(idea)).flatMap(waitingIn);
   const offCalendar = kept.filter((idea) => idea.posts.some(isOffCalendar));
@@ -270,7 +275,13 @@ const MonthPosts: FC<{
       checked={saidRight(idea)}
       onChecked={(yes) =>
         setRight((all) => ({ ...all, ...Object.fromEntries(waitingPosts(idea).map((p) => [p.id, yes ? seen(p) : null])) }))}
-      approveLater={checkingNews ? 'We’re checking this against what you told us. You can approve it in a minute or two.' : undefined}
+      approveLater={
+        checkingNews
+          ? 'We’re checking this against what you told us. You can approve it in a minute or two.'
+          : month.approveTo && idea.date > month.approveTo
+            ? 'You can approve this one once your paid plan has started.'
+            : undefined
+      }
       onChanged={onChanged}
       {...problemOf(idea)}
     />
@@ -292,6 +303,12 @@ const MonthPosts: FC<{
           {month.doubts.map((doubt) => <p key={doubt}>{doubt}</p>)}
         </Notice>
       )}
+      {month.approveTo && forPaidPlan > 0 && (
+        <Notice tone="demo" testId="month-trial">
+          Your whole month is written. In your free trial you can approve the first week, up to {shortDay(month.approveTo)}. The rest waits here, and you
+          can approve it once your paid plan has started.
+        </Notice>
+      )}
       <MonthAtAGlance month={month} brandVersion={review.brandVersion} />
       <NewsPanel month={month} org={org} now={now} onShowMonth={onShowMonth} frozen={batch.busy || batch.reloadFailed} writingNext={writingNext} onChanged={onChanged} onSwitched={onSwitched} />
       {availability.error && (
@@ -303,7 +320,7 @@ const MonthPosts: FC<{
         </Notice>
       )}
       {channelsFirst && where}
-      <QuickCheck ideas={waiting} />
+      <QuickCheck ideas={allWaiting} firstWeekOnly={forPaidPlan > 0} />
       {askedAbout.length > 0 && (
         <section className="flex flex-col gap-[12px]" data-testid="month-unsure">
           <h2 className="text-[18px] font-[600]">
@@ -342,7 +359,7 @@ const MonthPosts: FC<{
           {waiting.length
             ? [approved > 0 && `${approved} approved`, ready.length > 0 && `${ready.length} ready`].filter(Boolean).join(' · ')
             : approved
-              ? `That’s your month. ${count(approved, 'post')} approved.`
+              ? `${forPaidPlan ? 'That’s your first week' : 'That’s your month'}. ${count(approved, 'post')} approved.`
               : 'Nothing is waiting for you.'}
           {unsure.length > 0 && (
             <>
@@ -358,7 +375,9 @@ const MonthPosts: FC<{
           )}
         </span>
         {batch.progress && <span className="text-[14px]">Keep this page open until it’s done. A post with a video takes a little longer.</span>}
-        {review.channels && review.manualOnly && ready.length > 0 ? (
+        {review.channels && review.manualOnly && ready.length > 0 && !review.channels.realEnabled ? (
+          <span className="text-[14px]" data-testid="month-cant-schedule">You can’t schedule these from here yet. Copy any you like into a new post in your calendar.</span>
+        ) : review.channels && review.manualOnly && ready.length > 0 ? (
           <Link href="/launches" className="flex min-h-[38px] items-center self-start rounded-[10px] bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white">
             Connect your channels to schedule them
           </Link>
@@ -474,6 +493,7 @@ export const MonthPage: FC = () => {
   const fetch = useFetch();
   const { mutate: mutateAll } = useSWRConfig();
   const org = data?.organizationId;
+  const { data: features } = usePlanFeatures(org);
   useEffect(() => {
     if (channelSwitched && org) markSwitched(org);
   }, [channelSwitched, org, markSwitched]);
@@ -595,13 +615,32 @@ export const MonthPage: FC = () => {
     );
   }
 
+  // decided for the free trial by OURS_MONTH_IN_TRIAL
+  if (data.enabled && data.afterTrial && !month) {
+    return (
+      <Shell>
+        {heading}
+        <p className="text-[16px] leading-[1.6] text-textItemBlur" data-testid="month-after-trial">
+          Four weeks of posts, written for you from what you tell us about your business. You can have your first one written once your free trial has become a paid plan. Until then, you can write and schedule your own posts in the calendar.
+        </p>
+        <Link
+          href="/launches"
+          className="flex h-[44px] items-center self-start rounded-[10px] bg-btnPrimary px-[20px] text-[15px] font-[500] text-white"
+        >
+          Open the calendar
+        </Link>
+      </Shell>
+    );
+  }
+
   if (!data.enabled || (profile.data?.profile?.status !== 'READY' && !month)) {
     return (
       <Shell>
         {data.enabled ? heading : <h1 className="k-display text-[28px] leading-[1.15]">This isn’t open yet</h1>}
         <p className="text-[16px] leading-[1.6] text-textItemBlur" data-testid="month-not-yet">
           {data.enabled
-            ? 'We write it from your business profile, so tell us about your business first. Your website’s address is enough to start.'
+            ? 'We write it from your business profile, so tell us about your business first.' +
+              (features?.websiteReads ? ' Your website’s address is enough to start.' : ' It takes a few minutes, and you only do it once.')
             : 'You can write and schedule your own posts in the calendar.'}
         </p>
         <Link

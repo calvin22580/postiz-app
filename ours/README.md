@@ -213,6 +213,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_PAID_PLANS` | `false`; `true` shows the terms' paid-plan section (renewal, cancelling, refunds, price changes). Turn it on with live sales, never before, by changing `paidPlans` in `legal.defaults.json` (not only the variable: the kanosena.com copies are built from the defaults) and rebuilding the site (`ours/docs/stripe-rollout.md`) |
 | `NEXT_PUBLIC_LEGAL_BIGGER_PLANS` | `false`; `true` adds paying by the year and changing plan to the terms and the help pages. Change `biggerPlans` in `legal.defaults.json`, before `OURS_BIGGER_PLANS` (`ours/docs/autumn-billing.md`, "The bigger plans") |
 | `NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE` | `false`; `true` describes the sign-up source label in the privacy policy. Change `signupSource` in `legal.defaults.json`, not only the variable, and rebuild the site (`ours/docs/signup-source.md`) |
+| `NEXT_PUBLIC_LEGAL_PHOTO_READING` | `false`; `true` shows the privacy wording for Claude looking at the photos an owner adds. Change `photoReading` in `legal.defaults.json`, before `OURS_PHOTO_EDITS` runs beside `OURS_MONTH` (`ours/docs/hands-off-month.md`) |
 | `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
 | `NEXT_PUBLIC_LEGAL_TEAM_INVITES` | `false`; `true` shows the privacy wording for team invitations. Change `teamInvites` in `legal.defaults.json`, before `OURS_TEAM_INVITES` is on ("Team invitations") |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
@@ -1130,12 +1131,15 @@ Writes four weeks of posts, pictures and videos for the owner to approve in
 one go, on the screen "Your month" (`/month`). It is built and off
 (`libraries/nestjs-libraries/src/ours/month`). How it works and what is left: [`docs/hands-off-month.md`](docs/hands-off-month.md).
 Trying it on made-up businesses: `ours/eval/README.md`, "A hands-off month".
-Browser test: `ours/e2e/tests/month.spec.ts`.
+Browser tests: `ours/e2e/tests/month.spec.ts`, and `month-standard.spec.ts` for a
+£29 customer with a channel of their own (its own settings, in `FORK_RULES.md`).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `OURS_MONTH` | off | `true` switches the feature on: the menu entry, the screen and writing a month |
 | `OURS_MONTH_MAX_USD` | `3` | the most one month may cost to write; it stops there. Real ones have cost $1.45 to $2.22 |
+| `OURS_MONTH_CUSTOMER_MAX_USD` | `8` | the most one customer's months and news may cost in any four weeks. Nothing starts unless all it may cost still fits |
+| `OURS_MONTH_IN_TRIAL` | off | `true` gives a free trial a month too: all of it is written, and its first week can be approved until the paid plan starts. Off, the screen says it comes once the trial is a paid plan |
 | `OURS_AI_MONTH_MODEL` | `claude-opus-5-6` | plans, writes and edits the month, and looks at how its drawings came out |
 | `OURS_AI_MONTH_CHECK_MODEL` | `claude-sonnet-5-6` | checks every claim against the business's facts, and says what the owner's photos show |
 | `OURS_AI_MONTH_DRAW_MODEL` | `claude-sonnet-5-6` | draws the month's small drawings |
