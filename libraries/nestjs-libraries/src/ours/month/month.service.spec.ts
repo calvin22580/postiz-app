@@ -851,10 +851,10 @@ describe('saying that the next month can be written', () => {
   // a Sunday, a week before the last day of the month from 04/01/2027
   const day = new Date('2027-01-24T12:00:00Z');
   const ago = (n: number) => new Date(+day - n * 60 * 60_000);
-  const ending = (over = {}, months = [row({ monthStart: '2027-01-04' })]) => {
+  const ending = (over = {}, months = [row({ monthStart: '2027-01-04' })], profile?: unknown) => {
     vi.setSystemTime(day);
     vi.stubEnv('FRONTEND_URL', 'https://app.example');
-    const made = makeService(months);
+    const made = makeService(months, profile);
     made.repo.startedBetween.mockResolvedValue([{ id: 'm1', organizationId: 'org-1', monthStart: '2027-01-04' }]);
     made.repo.forReminder.mockResolvedValue({ monthStart: '2027-01-04', newsStartedAt: null, updatedAt: ago(90), posts: [{ status: 'APPROVED', updatedAt: ago(90) }, { status: 'REJECTED', updatedAt: ago(90) }], ...over });
     made.channels.getIntegrationsList.mockResolvedValue([{ providerIdentifier: 'facebook' }]);
@@ -928,6 +928,41 @@ describe('saying that the next month can be written', () => {
       quiet(s);
       expect(s.repo.claimReminder).not.toHaveBeenCalled();
     }
+  });
+
+  it('says it when the next one failed and can be tried again, until the goes are used up', async () => {
+    const failed = (attempts: number) => ending({}, [row({ id: 'm2', monthStart: '2027-02-01', status: 'FAILED', startedAt: ago(5), attempts }), row({ monthStart: '2027-01-04' })]);
+    const once = failed(1);
+    await once.service.sweep();
+    expect(once.bell.inAppNotification).toHaveBeenCalledOnce();
+    const usedUp = failed(3);
+    await usedUp.service.sweep();
+    quiet(usedUp);
+  });
+
+  it('goes by what the next month would be written from, learned facts too', async () => {
+    const thin = () => ending({}, undefined, { status: 'READY', fields: { businessName: FIELDS.businessName }, updatedAt: NOW });
+    const unknown = thin();
+    await unknown.service.sweep();
+    quiet(unknown);
+    const told = thin();
+    const services = factsFromProfile({ services: FIELDS.services } as never);
+    told.learned.forPosts.mockImplementation(async (_org, facts) => [...facts, ...services]);
+    await told.service.sweep();
+    expect(told.bell.inAppNotification).toHaveBeenCalledOnce();
+    expect(told.learned.forPosts).toHaveBeenCalledWith('org-1', expect.any(Array), '2027-02-28', '2027-02-01');
+  });
+
+  it('leaves the rest for tomorrow when closing time comes on the way', async () => {
+    const s = ending();
+    vi.setSystemTime(new Date('2027-01-24T18:59:00Z'));
+    s.repo.startedBetween.mockResolvedValue(['org-1', 'org-2'].map((organizationId) => ({ id: 'm1', organizationId, monthStart: '2027-01-04' })));
+    s.mail.sendEmailSync.mockImplementation(async () => {
+      vi.setSystemTime(new Date('2027-01-24T19:00:00Z'));
+      return true;
+    });
+    await s.service.sweep();
+    expect(s.bell.inAppNotification.mock.calls.map(([org]) => org)).toEqual(['org-1']);
   });
 });
 
