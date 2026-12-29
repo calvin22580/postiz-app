@@ -151,11 +151,12 @@ export async function sendChannels(
       // OURS (2026-12-22): so does a 402, from PoliciesGuard before the route
       // runs, and a 406, upstream's trial gate, which no save raises itself.
       // The server marks a refusal made before any write (a time that has
-      // passed), which is safe to retry for any number of channels.
+      // passed, or a busy database), which is safe to retry for any number of
+      // channels.
       const signedOut = response.status === 401;
       const refused = signedOut || [402, 406].includes(response.status) ||
         (channels.length === 1 && [400, 402, 403, 404, 422].includes(response.status)) ||
-        (response.status === 400 && result?.calendarRefused === true);
+        ([400, 503].includes(response.status) && result?.calendarRefused === true);
       return {
         status: refused ? 'refused' : 'uncertain',
         message: typeof result?.message === 'string' ? result.message : '',
@@ -172,7 +173,8 @@ export async function sendChannels(
           return typeof receipt?.postId === 'string' && !!receipt.postId &&
             (!original || receipt.postId === original);
         })) {
-      return { status: 'saved' } as const;
+      // which posts they became, for a screen that can take them back (ours/many-posts)
+      return { status: 'saved', posts: result.map(row => row.postId as string) } as const;
     }
   } catch {
     // Transport loss or unreadable response, possibly after a commit.
