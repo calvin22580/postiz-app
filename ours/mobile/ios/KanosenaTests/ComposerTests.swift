@@ -294,6 +294,16 @@ struct ComposerTests {
         try await until { model.photoPage == .server("p-1") }
         #expect(model.business == mine && model.sheet == nil)
         model.photoPage = nil
+        // back after a moment nothing is asked for again, after a while everything on the screen is
+        let changes = model.changes
+        model.left = .now
+        await model.catchUp()
+        #expect(model.changes == changes)
+        let yesterday = Date.now.addingTimeInterval(-86_400)
+        model.left = yesterday
+        model.calendarDay = yesterday
+        await model.catchUp()
+        #expect(model.changes == changes + 1 && Calendar.current.isDateInToday(model.calendarDay) && model.left == nil)
         // a business that isn't theirs any more
         model.open(try #require(Tap(["type": "info", "organizationId": "gone", "page": "/photo-posts?batch=p-2"])))
         try await Task.sleep(for: .milliseconds(900))

@@ -21,6 +21,9 @@ final class BusinessZone: Observable, Sendable {
         registrar.withMutation(of: self, keyPath: \.known) { chosen.withLock { $0 = zone } }
     }
 
+    /// Time went on: whatever was said about it ("tomorrow at 12:30") is said anew.
+    func tick() { use(chosen.withLock { $0 }) }
+
     /// The first of these names that is a real zone.
     static func named(_ names: String?...) -> TimeZone? {
         names.lazy.compactMap(\.self).filter { !$0.isBlank }.compactMap(TimeZone.init(identifier:)).first

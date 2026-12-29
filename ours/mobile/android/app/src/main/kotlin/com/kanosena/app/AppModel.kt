@@ -358,6 +358,25 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         changes++
     }
 
+    private var today: LocalDate? = null
+
+    /** The app goes out of sight. */
+    fun left() {
+        today = LocalDate.now(zone)
+    }
+
+    /** Back again. The calendar goes along with the day, and another time zone may have been chosen on the website. */
+    fun returned() {
+        if (day == today) day = LocalDate.now(zone)
+        changed()
+        val now = opened ?: return
+        viewModelScope.launch {
+            val chosen = try { app.api.user().timezoneName } catch (_: Problem) { return@launch }
+            // someone else, or another business, meanwhile
+            opened?.takeIf { it.person == now.person && it.chosen != chosen }?.let { show(it.copy(chosen = chosen)) }
+        }
+    }
+
     suspend fun refresh(board: Board<*>) {
         board.refresh()?.let(::failed)
     }

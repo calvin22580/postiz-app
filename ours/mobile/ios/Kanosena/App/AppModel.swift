@@ -168,8 +168,19 @@ final class AppModel {
     /// After opening offline there are businesses and notifications still to
     /// catch up with, as soon as anything gets through.
     func catchUp() async {
-        if phase == .signedIn, businesses.isEmpty, !isLoading { await load() }
+        let away = left
+        left = nil
+        guard phase == .signedIn, !isLoading else { return }
+        if businesses.isEmpty { await load() } else if let away, away.distance(to: .now) > 20 {
+            // back from the website, or after a while: the lists may be old
+            if When().calendar.isDate(calendarDay, inSameDayAs: away) { calendarDay = .now }
+            changed()
+            await loadChannels()
+        }
     }
+
+    /// When the app went out of sight.
+    @ObservationIgnored var left: Date?
 
     func loadChannels() async {
         let api = api, cache = cache

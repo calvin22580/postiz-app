@@ -60,13 +60,14 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         model.photos.isVisible = false
+        model.left()
     }
 
     override fun onStart() {
         super.onStart()
         model.photos.isVisible = true
         // back from the website or after a while: the lists may be old
-        model.changed()
+        model.returned()
         model.refreshPush()
     }
 

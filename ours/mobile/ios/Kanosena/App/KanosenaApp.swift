@@ -27,6 +27,12 @@ struct KanosenaApp: App {
                 .font(.ui())
                 .foregroundStyle(.ink)
                 .tint(.violetText)
+                .task(id: scene) {
+                    while scene == .active, !Task.isCancelled {
+                        BusinessZone.shared.tick()
+                        try? await Task.sleep(for: .seconds(20))
+                    }
+                }
                 .task {
                     (UserDefaults.standard.string(forKey: Appearance.key).flatMap(Appearance.init) ?? .phone).apply()
                     await model.start()
@@ -34,6 +40,7 @@ struct KanosenaApp: App {
                 .onChange(of: scene, initial: true) { _, scene in
                     if scene != .inactive { model.photos.isVisible = scene == .active }
                     if scene == .active { Task { await model.catchUp(); await Notifier.shared.opened(); await model.photos.refresh() } }
+                    if scene == .background { model.left = .now }
                     if scene == .background, model.photos.canGoOn { Self.wakeForPhotos() }
                 }
         }
