@@ -29,6 +29,7 @@ final class Walk: XCTestCase {
 
     private func walk(_ look: String, _ arguments: [String]) throws {
         open(arguments)
+        be("Brook Lane Farm Shop (example)", "shop@example.test")
         picture("home", look)
         app.buttons["Notifications"].tap()
         XCTAssert(app.staticTexts["Notifications"].waitForExistence(timeout: 5))
