@@ -126,7 +126,7 @@ export const NewsPanel: FC<{
         <p className="text-[14px] leading-[1.6] text-textItemBlur">
           Tell us on the month that’s going out now, and we’ll check this one against it too.
         </p>
-        <SecondaryButton onClick={() => onShowMonth(now.id)}>Open the month going out now</SecondaryButton>
+        <SecondaryButton disabled={frozen} onClick={() => onShowMonth(now.id)}>Open the month going out now</SecondaryButton>
       </section>
     );
   }
@@ -162,7 +162,10 @@ export const NewsPanel: FC<{
           <textarea
             id="month-news-text"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              setError(null);
+            }}
             maxLength={MONTH_NEWS_LENGTH}
             rows={2}
             readOnly={sending}
