@@ -564,7 +564,7 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<s
       add(part, `a list on a card has at most ${POINTS_MAX} lines of ${POINT_LENGTH_MAX} characters`, true);
     }
     if (cards.some((c) => c.photoId && c.points.length)) {
-      add(part, 'has a card with a photo and a list, and the list is not shown', false);
+      add(part, 'has a card with a photo and a list, and the photo is not shown', false);
     }
   };
 
@@ -891,10 +891,11 @@ export const withoutPieces = (month: Month, keys: Set<string>, rules: MonthRules
     .filter((idea) => idea.posts.length),
 });
 
-// One says no more than the other: "in Berlin" and "in 1977" are two facts.
-const sameFact = (a: string, b: string) => {
-  const [x, y] = [a, b].map((s) => new Set(wordsOf(s).filter((w) => !['a', 'an', 'the'].includes(w))));
-  return [...x].every((w) => y.has(w)) || [...y].every((w) => x.has(w));
+// The first says no more than the second: "in Berlin" and "in 1977" are two
+// facts, and "in Berlin in 1977" says them both.
+const saidIn = (says: string, by: string) => {
+  const [x, y] = [says, by].map((s) => new Set(wordsOf(s).filter((w) => !['a', 'an', 'the'].includes(w))));
+  return [...x].every((w) => y.has(w));
 };
 
 // What the posts say that the business never told us goes with their idea, once
@@ -906,7 +907,10 @@ export const withOutside = (month: Month, outside: MonthOutside[]): Month => ({
     added: outside
       .filter((o) => o.key === idea.id || o.key.startsWith(`${idea.id}:`))
       .map((o) => o.says.trim())
-      .reduce<string[]>((said, says) => (!says || [idea.advice, ...said].some((x) => x && sameFact(says, x)) ? said : [...said, says]), []),
+      .reduce<string[]>(
+        (said, says) => ([idea.advice, ...said].some((x) => saidIn(says, x)) ? said : [...said.filter((x) => !saidIn(x, says)), says]),
+        []
+      ),
   })),
 });
 

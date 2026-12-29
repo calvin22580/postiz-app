@@ -6,6 +6,8 @@ An owner asks for a month, and gets four weeks of posts for their text and video
 
 ## How a month is made
 
+Files whose path starts with `ours/month/` are in `libraries/nestjs-libraries/src/`.
+
 | Part | File | What it does |
 | --- | --- | --- |
 | The plan of a month | `ours/month/month.plan.ts` | Four weeks from a Monday, 14 ideas, 3 videos (6 when TikTok or YouTube is one of the channels), at most three channels. The caption platforms plus the video-only ones |

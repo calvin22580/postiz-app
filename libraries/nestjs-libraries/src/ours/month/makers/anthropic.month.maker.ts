@@ -256,12 +256,14 @@ export class AnthropicMonthMaker implements MonthMaker {
     );
 
     // From here on there is a written month that has been paid for, so no step
-    // that fails may lose it.
+    // that fails may lose it. A check of the changes that fails leaves what the
+    // last one found about them: a doubt too many is safer than one lost.
+    let { doubts, outside }: MonthChecked = { doubts: [], outside: [] };
     const check = (only?: Set<string>) =>
       attempt(
         only ? `nobody has checked these against the facts since they were changed: ${[...only].join(', ')}` : 'nobody has checked this month against the facts',
         () => timed(only ? 'check changes' : 'check', () => checkMonth(this._client, spend, this.checkModel, input, month, only)),
-        { doubts: [], outside: [] } as MonthChecked
+        { doubts: doubts.filter((p) => only?.has(p.key)), outside: outside.filter((o) => only?.has(o.key)) }
       );
     const edit = (step: string, problems: MonthProblem[], instruction: string) =>
       attempt(
@@ -281,7 +283,7 @@ export class AnthropicMonthMaker implements MonthMaker {
         new Set<string>()
       );
 
-    let { doubts, outside } = await check();
+    ({ doubts, outside } = await check());
     // a doubt the editor was told about and left alone is still a doubt
     const recheck = async (changed: Set<string>) => {
       const now = changed.size ? await check(changed) : { doubts: [], outside: [] };

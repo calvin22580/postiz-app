@@ -150,7 +150,9 @@ const opened = async (image?: Buffer | null) => {
 
 export const drawCard = async (o: CardOptions): Promise<DrawnCard> => {
   const { card, brand, width: W, height: H } = o;
-  const [ownPhoto, logo] = [await opened(o.photo), await opened(brand.logo)];
+  // there is no room for a list beside a photo, and the list may hold what the
+  // words depend on ("Selected boots only")
+  const [ownPhoto, logo] = [await opened(card.points.length ? null : o.photo), await opened(brand.logo)];
   const s = W / 1080;
   const pad = Math.round(84 * s);
   const tall = H / W > 1.5;
