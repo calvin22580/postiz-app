@@ -15,6 +15,7 @@
 // - British English, DD/MM/YYYY. Field text is plain (escaped by the build).
 import { BASICS_PATH, CALENDAR_PATH, SCHEDULE_PATH, answers, faq, hero, sourceList, steps, table } from './basics.mjs';
 import { list, notYet } from './company.mjs';
+import { PHOTO_CHANNELS } from './photo-story.mjs';
 
 export const COMPARE_CHECKED = '27/12/2026';
 export const FREE_PATH = BASICS_PATH + 'free-social-media-schedulers/';
@@ -514,7 +515,7 @@ function aiToolsPage(esc, { hubPath, price, allPlans, photos }) {
       <h2>Where Kanosena fits</h2>
       <div class="say">
         <p>${photos
-          ? `Kanosena is a scheduling tool ${allPlans ? 'that costs from' : 'at'} ${esc(price)} a month. Choose photos of your work and it writes the posts and schedules them, or write your own. One press schedules them all, and nothing goes out before the next day, so you can read each one in the calendar first. It starts from your photos, so if you want a tool to come up with posts without them, one of the others here is a better choice.`
+          ? `Kanosena is a scheduling tool ${allPlans ? 'that costs from' : 'at'} ${esc(price)} a month. Choose photos of your work and it writes the posts and schedules them, or write your own. One press schedules the posts from your photos, and any it isn’t sure about wait for you. None goes out before the next day. After that they go out by themselves, so read them in the calendar first, or tick “Ask me before every post”. Posts from photos can go to ${PHOTO_CHANNELS}. It starts from your photos, so if you want a tool to come up with posts without them, one of the others here is a better choice.`
           : `Kanosena is a calendar for posts you write yourself, ${allPlans ? 'from' : 'at'} ${esc(price)} a month. It doesn’t write posts for new accounts. If you want a tool to come up with the words, one of the others here is a better choice.`}</p>
         <p>${photos ? 'It suits you if you take photos as you work and have no time to write about them' : 'It suits you if you already know what to say, or draft it with a chatbot, and want it to go out on time'}. You can <a href="/#try">try the calendar demo</a> without signing up, or see <a href="/#pricing">what’s included and how the trial works</a>.</p>
       </div>

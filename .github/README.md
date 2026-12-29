@@ -8,9 +8,10 @@
 
 This is the source code of [Kanosena](https://kanosena.com). Choose photos of
 your work and Kanosena writes the posts and schedules them, or write your own,
-tick the accounts it's for and pick a time. It works with Facebook Pages,
+tick the accounts it's for and pick a time. You can connect Facebook Pages,
 Instagram professional accounts, Bluesky, X, Telegram, Discord servers, Tumblr,
-WordPress and Listmonk.
+WordPress and Listmonk. Posts from photos go to Facebook, Instagram, X, Bluesky,
+Telegram and Tumblr.
 
 - Website: [kanosena.com](https://kanosena.com)
 - App: [app.kanosena.com](https://app.kanosena.com)
