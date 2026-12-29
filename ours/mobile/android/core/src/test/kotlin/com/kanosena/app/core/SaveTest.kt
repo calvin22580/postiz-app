@@ -297,5 +297,8 @@ class SaveTest {
 
         fun waits(id: String) = WaitingPost(id, "g$id", publishDate = a.date, channel = WaitingChannel("c"))
         assertEquals(Waiting(listOf(waits("b")), 6), Waiting(listOf(waits("a"), waits("b")), 7).without("a").without("gone"))
+        // the last of the first ones isn't the last
+        assertEquals(1, Waiting(listOf(waits("a")), 2).without("a").total)
+        assertEquals(0, Waiting(listOf(waits("a")), 1).without("a").total)
     }
 }

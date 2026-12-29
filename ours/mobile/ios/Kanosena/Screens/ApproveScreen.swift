@@ -51,8 +51,9 @@ struct ApproveScreen: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                if let problem = list.problem, list.value != nil { ProblemBar(problem: problem, updated: list.updated, retry: load) }
-                if list.value != nil, waiting.isEmpty {
+                if let problem = list.problem, !waiting.isEmpty { ProblemBar(problem: problem, updated: list.updated, retry: load) }
+                // the server sends only the first ones, so more may be on their way
+                if list.value?.total == 0 {
                     Nothing(title: "All done", text: "Nothing is waiting for your yes.", symbol: "checkmark.circle") {
                         Button("Go back") { dismiss() }.buttonStyle(.quiet)
                     }

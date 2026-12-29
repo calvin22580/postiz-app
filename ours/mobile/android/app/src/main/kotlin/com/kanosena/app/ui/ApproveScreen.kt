@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -40,6 +41,7 @@ import com.kanosena.app.core.Words
 import com.kanosena.app.core.sameAgain
 import java.time.Instant
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** One waiting post at a time, with all of it on screen before the owner can say yes. */
@@ -56,6 +58,16 @@ fun ApproveScreen(model: AppModel, first: String?) {
     val post = waiting.firstOrNull { it.id == reading } ?: waiting.firstOrNull { it.group == first } ?: waiting.firstOrNull()
     LaunchedEffect(post?.id) { reading = post?.id }
     LaunchedEffect(model.changes) { model.refresh(board) }
+    // the server sends only the first ones, and some may have been put off
+    val more = post == null && (board.value?.waiting?.total ?: 0) > 0
+    LaunchedEffect(more) {
+        if (!more) return@LaunchedEffect
+        model.refresh(board)
+        // a later refresh may have the answer
+        snapshotFlow { board.loading }.first { !it }
+        // those that were put off come round again
+        if (board.problem == null && board.value?.waiting?.waiting.orEmpty().all { it.id in gone }) gone.clear()
+    }
 
     Column {
         BackBar(if (waiting.size > 1) Words.waitingLeft(waiting.size) else Words.APPROVE_TITLE, model::back)
@@ -64,9 +76,9 @@ fun ApproveScreen(model: AppModel, first: String?) {
             else -> Column(Modifier.padding(16.dp).readingWidth()) {
                 // without the list nobody can say that all of it is done
                 val unknown = board.value?.waiting == null
-                val problem = board.problem ?: Problem.Broken(500).takeIf { board.value != null }
-                if (unknown && problem != null) Trouble(problem, board.loading) { scope.launch { model.refresh(board) } }
-                else if (unknown) Loading(1)
+                val problem = board.problem ?: Problem.Broken(500).takeIf { board.value != null && unknown }
+                if ((unknown || more) && problem != null) Trouble(problem, board.loading) { scope.launch { model.refresh(board) } }
+                else if (unknown || more) Loading(1)
                 else Empty(Words.ALL_ANSWERED, Words.ALL_ANSWERED_TEXT, Icons.Check, Words.DONE, model::back)
             }
         }

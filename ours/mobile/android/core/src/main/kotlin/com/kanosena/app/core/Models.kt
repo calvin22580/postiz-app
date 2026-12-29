@@ -201,7 +201,10 @@ data class Notice(val createdAt: String, val content: String) {
 
 /** Drafts an AI assistant left for the owner. */
 @Serializable
-data class Waiting(val waiting: List<WaitingPost> = emptyList(), val waitingTotal: Int = 0)
+data class Waiting(val waiting: List<WaitingPost> = emptyList(), val waitingTotal: Int = 0) {
+    /** The server sends only the first ones. */
+    val total get() = maxOf(waitingTotal, waiting.size)
+}
 
 /** The owner looks at this person's posts first, and which ones wait for that. */
 @Serializable
