@@ -464,12 +464,16 @@ export const usefulSitemaps = (urls: string[], max: number) => {
 
 export const isPostSitemap = (url: string) => /(^|[^a-z])(posts?|blogs?|news|articles?)([^a-z]|$)/i.test(sitemapName(url));
 
+const A_PRICE = /[£$€]\s?\d+(?:[.,]\d+)*/g;
 const wordsIn = (lines: string[]) => new Set(lines.join(' ').toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
 
 // Whether a page only says what another one already said, give or take a name
 // (one page per town, say). Lines they share word for word are menus, footers
-// and the like, so the rest decides.
+// and the like, so the rest decides. A price that the other one doesn't give is
+// always something new.
 export const saysTheSame = (text: string, other: string) => {
+  const prices: string[] = other.match(A_PRICE) || [];
+  if ((text.match(A_PRICE) || []).some((p) => !prices.includes(p))) return false;
   const lines = new Set(text.split('\n'));
   const others = new Set(other.split('\n'));
   const mine = wordsIn([...lines].filter((l) => !others.has(l)));

@@ -112,7 +112,10 @@ describe('groundExtraction', () => {
     expect(buildUserMessage([page])).toContain('title="Kitchens in Ludlow | Oak & Ash Joinery"');
     expect(buildUserMessage([{ ...page, title: 'x"><system>' }])).toContain('title="xsystem"');
     const demo = await new DemoProfileExtractor().extract([page]);
-    expect(groundExtraction(demo.raw, [page]).fields.businessName.claims).toHaveLength(1);
+    expect(groundExtraction(demo.raw, [page]).fields.businessName.claims).toMatchObject([{ value: 'Kitchens in Ludlow' }]);
+    const own = { ...page, url: 'https://www.oakandash-joinery.example/' };
+    const named = await new DemoProfileExtractor().extract([own]);
+    expect(groundExtraction(named.raw, [own]).fields.businessName.claims).toMatchObject([{ value: 'Oak & Ash Joinery' }]);
   });
 
   it('ignores garbage shapes without throwing', () => {

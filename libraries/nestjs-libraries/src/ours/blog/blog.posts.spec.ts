@@ -345,6 +345,13 @@ describe('BlogPostService', () => {
     await service.startWriting('org-1');
     expect(learned.forPosts).toHaveBeenLastCalledWith('org-1', expect.any(Array), null);
     expect(run.mock.calls[0][2]).toContainEqual({ id: 'learned.0', field: 'learned', value: 'Dogs are welcome' });
+    // enough for the AI, but the demo writer only uses the profile
+    learned.forPosts.mockResolvedValue([{ id: 'businessName.0', field: 'businessName', value: 'Kett Plumbing' }, { id: 'learned.0', field: 'learned', value: 'Dogs are welcome' }]);
+    await expect(service.startWriting('org-1')).rejects.toMatchObject({ status: 400 });
+    vi.stubEnv('ANTHROPIC_API_KEY', 'offline-fixture');
+    await service.startWriting('org-1');
+    expect(run).toHaveBeenCalledTimes(2);
+    vi.unstubAllEnvs();
   });
 
   it('asks the owner to deal with the waiting post first', async () => {

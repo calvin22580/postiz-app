@@ -55,7 +55,10 @@ const read = async () => {
   if (!url) throw new Error('Give a website with --url, or pages from an earlier run with --pages');
   const firecrawl = firecrawlFor ? firecrawlSource({ ...process.env, OURS_FIRECRAWL: firecrawlFor }) : null;
   if (firecrawlFor && !firecrawl) throw new Error('--firecrawl needs OURS_FIRECRAWL_API_KEY, and is when-empty or all');
-  const { pages, skipped } = await new WebsiteCrawler().crawlSite(normaliseWebsiteUrl(url), {
+  // "#/our-shop" is a page of its own, as in BusinessLearningService.start
+  const start = normaliseWebsiteUrl(url);
+  start.hash = url.match(/#!?\/.*/)?.[0].trim() || '';
+  const { pages, skipped } = await new WebsiteCrawler().crawlSite(start, {
     maxPages,
     ...firecrawl,
     onProgress: (p) => {
@@ -65,15 +68,15 @@ const read = async () => {
   return { pages, skipped, reader: firecrawl ? `firecrawl (${firecrawlFor})` : 'own', cost: firecrawl?.source.costUsd() || 0 };
 };
 
-// As many as the app takes, unless --max-samples says otherwise, each long
-// enough to learn from.
+// As many as the app takes, or fewer with --max-samples, each long enough to
+// learn from.
 const pastPosts = () => {
   if (!samplesFile) return [];
   const saved = JSON.parse(readFileSync(samplesFile, 'utf8'));
   return ((Array.isArray(saved) ? saved : saved.past) as (string | { text: string })[])
     .map((p) => (typeof p === 'string' ? p : p.text || '').trim())
     .filter((text) => text.length >= 20)
-    .slice(0, Number.parseInt(arg('max-samples', String(MAX_SAMPLES))!, 10));
+    .slice(0, Math.min(MAX_SAMPLES, Number.parseInt(arg('max-samples', String(MAX_SAMPLES))!, 10)));
 };
 
 // The business profile the app fills in from the same read: contact details and
