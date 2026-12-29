@@ -104,22 +104,27 @@ export const AddPhoto: FC<{
     const chosen = Array.from(e.target.files || []);
     e.target.value = '';
     if (!chosen.length) return;
-    const files = chosen.slice(0, data.maxPhotos - data.photos.length);
+    const room = data.maxPhotos - data.photos.length;
     const problems: string[] = [];
     const say = (file: File, problem: string) => problems.push(chosen.length > 1 ? `${file.name}: ${problem}` : problem);
     const added: PhotosOverview[] = [];
     // not about one photo, so the others would fail too
     const stopped = (i: number) => {
-      if (i + 1 < files.length) problems.push(`We stopped there. Not added: ${files.slice(i + 1).map((f) => f.name).join(', ')}.`);
+      if (i + 1 < chosen.length) problems.push(`We stopped there. Not added: ${chosen.slice(i + 1).map((f) => f.name).join(', ')}.`);
     };
     setError(null);
     setSaid('');
-    for (const [i, file] of files.entries()) {
+    for (const [i, file] of chosen.entries()) {
+      // one that couldn't be added takes no space
+      if (added.length >= room) {
+        problems.push(`You can keep ${data.maxPhotos} photos, so we left out the last ${chosen.length - i}.`);
+        break;
+      }
       if (file.size > data.maxBytes) {
         say(file, `This photo is too big. Use one under ${maxMb} MB.`);
         continue;
       }
-      show(files.length > 1 ? `Adding ${i + 1} of ${files.length}…` : 'Adding…');
+      show(chosen.length > 1 ? `Adding ${i + 1} of ${chosen.length}…` : 'Adding…');
       const dataUrl = await readAsDataUrl(file).catch((): null => null);
       if (!dataUrl) {
         say(file, 'We couldn’t open this file. Please try a JPEG or PNG.');
@@ -143,9 +148,6 @@ export const AddPhoto: FC<{
       break;
     }
     show(null);
-    if (chosen.length > files.length) {
-      problems.push(`You can keep ${data.maxPhotos} photos, so we left out the last ${chosen.length - files.length}.`);
-    }
     if (problems.length) setError(problems);
     // whatever is added next needs its own yes
     if (!problems.length) setOwnPhoto(false);

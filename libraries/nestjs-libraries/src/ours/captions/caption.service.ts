@@ -857,7 +857,7 @@ export class CaptionService {
                 // The draft says which post it became in the same step, so
                 // without one it has none, whatever stopped or was lost since.
                 if (id) {
-                  const { count } = await this._captionRepository.setPostId(orgId, draftId, id, graphicPath, madeWithAi, photoAttached, tx);
+                  const { count } = await this._captionRepository.setPostId(orgId, draftId, id, graphicPath, madeWithAi, photoAttached, tx, draft.updatedAt);
                   if (!count) throw new Error('the approval was cut off, and its post is waiting again');
                   linked = true;
                 }
@@ -1083,7 +1083,7 @@ export class CaptionService {
     return this.getWeek(orgId);
   }
 
-  // One tap turns a month's idea down, or says why, on every channel it goes
+  // One tap turns a month's idea down, says why or brings it back, on every channel it goes
   // to. It is kept as a signal once, so it can't count as more evidence.
   private async firstOfIdea(
     orgId: string,
@@ -1124,10 +1124,12 @@ export class CaptionService {
     if (!(await this._captionRepository.restore(orgId, draftId))) {
       throw new HttpException('Only a rejected post can be brought back.', 400);
     }
-    await this._brandSignalService.record(orgId, {
-      kind: 'restored',
-      ...signalTarget(draft),
-    });
+    if (await this.firstOfIdea(orgId, draft, (d) => d.status !== OursCaptionStatus.REJECTED)) {
+      await this._brandSignalService.record(orgId, {
+        kind: 'restored',
+        ...signalTarget(draft),
+      });
+    }
     return this.getWeek(orgId);
   }
 

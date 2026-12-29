@@ -1148,6 +1148,17 @@ describe('photos for a hands-off month', () => {
     expect(await service.forMonth('org-1', [], again)).toEqual([{ id: ids[0], shows: 'Two loaves.' }, { id: ids[1], shows: 'A shop door.' }]);
   });
 
+  it('goes on past photos it can’t open, and leaves out one that is changed while it is read', async () => {
+    const { service, files, rows, repo } = await three();
+    for (let i = 0; i < PHOTOS_READ_AT_ONCE; i++) await service.upload('org-1', dataUrl(await photo(400, 400)), 'org-1');
+    const ids = (await service['_photoRepository'].latest('org-1', 24)).map((p: any) => p.id);
+    for (const id of ids.slice(0, PHOTOS_READ_AT_ONCE)) files.delete(rows.get(id).originalPath);
+    const reader = readerOf({ 400: 'A van.', 600: 'Two loaves.', 800: 'A shop door.', 1024: 'A shop.' });
+    repo.setShows.mockResolvedValueOnce(false);
+    expect(await service.forMonth('org-1', [], reader)).toHaveLength(2);
+    expect(reader.read).toHaveBeenCalledTimes(3);
+  });
+
   it('gives up when nothing can be read, gives none when photos are off, and keeps nothing the demo reader said', async () => {
     const { service, repo } = await three();
     for (let i = 0; i < 4; i++) await service.upload('org-1', dataUrl(await photo(400, 400)), 'org-1');
@@ -1202,6 +1213,13 @@ describe('photos for a hands-off month', () => {
     expect(await answering({}, 'refusal').reader.read(Buffer.from('a'))).toMatchObject({ shows: '', leftOut: 'refused', usages: [{ inputTokens: 2000 }] });
     for (const stop of ['max_tokens', 'schema_enforcement_failed']) {
       const error = await answering({ shows: 'x', leaveOut: 'no' }, stop).reader.read(Buffer.from('a')).catch((e) => e);
+      expect(error).toBeInstanceOf(PhotoReaderError);
+      expect(error.usages).toHaveLength(1);
+    }
+    // nothing said about it is a reason of its own, and a wrong shape still costs
+    expect(await answering({ shows: '  ', leaveOut: 'no' }).reader.read(Buffer.from('a'))).toMatchObject({ shows: '', leftOut: 'unclear' });
+    for (const wrong of [null, {}]) {
+      const error = await answering(wrong).reader.read(Buffer.from('a')).catch((e) => e);
       expect(error).toBeInstanceOf(PhotoReaderError);
       expect(error.usages).toHaveLength(1);
     }
