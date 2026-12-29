@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kanosena.app.AppModel
 import com.kanosena.app.Board
 import com.kanosena.app.Page
+import com.kanosena.app.Queue
 import com.kanosena.app.Tab
 import com.kanosena.app.core.Draft
 import com.kanosena.app.core.Home
@@ -120,6 +121,7 @@ fun HomeScreen(model: AppModel, inside: PaddingValues) {
         if (home.next.isNotEmpty()) {
             item("next") { Heading(Words.NEXT) }
             items(home.next, { "next ${it.key}" }) { post -> PostCard(post, model, now) { model.go(Page.Post(post.group)) } }
+            item("all next") { SeeAll(model, Queue.Scheduled) }
         }
         item("week") { Week(model, home, now) }
     }
@@ -167,9 +169,16 @@ private fun LazyListScope.unfinished(model: AppModel, onThrow: (Draft) -> Unit) 
 private fun LazyListScope.attention(model: AppModel, home: Home, now: Instant, connect: () -> Unit) {
     if (home.attention == 0) return
     item("attention") { Heading(Words.ATTENTION) }
-    items(home.failed, { "failed ${it.key}" }) { post -> PostCard(post, model, now) { model.go(Page.Post(post.group)) } }
+    items(home.failed.take(3), { "failed ${it.key}" }) { post -> PostCard(post, model, now) { model.go(Page.Post(post.group)) } }
+    if (home.failed.size > 3) item("all failed") { SeeAll(model, Queue.Attention, home.failed.size) }
     items(home.reconnect, { "channel ${it.id}" }) { channel -> Reconnect(model.label(channel.id), channel.picture, channel.identifier, connect) }
 }
+
+@Composable
+private fun SeeAll(model: AppModel, queue: Queue, count: Int? = null) = TextButton({
+    model.queue = queue
+    model.tab = Tab.Queue
+}) { Text(Words.seeAll(count)) }
 
 @Composable
 fun Reconnect(name: String, picture: String?, identifier: String, connect: () -> Unit) = Card {

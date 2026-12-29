@@ -633,6 +633,7 @@ object Words {
     }
 
     fun queue(list: Int) = listOf("Scheduled", ATTENTION, "Drafts", "Sent")[list]
+    fun seeAll(count: Int?) = if (count == null) "See all" else "See all $count"
     const val NO_SCHEDULED = "Nothing scheduled"
     const val NO_SCHEDULED_TEXT = "Posts you schedule wait here until they go out."
     const val NO_ATTENTION = "All good"
