@@ -112,7 +112,8 @@ export class BusinessFactRepository {
   // Only facts still waiting for an answer, or, by itself, one turned down
   // before: "all of these are right" doesn't go over a no of a moment ago. One
   // that goes against what they said yes to earlier takes its place, and that of
-  // `replaces`. Two at the same moment, at two prices, go one after the other.
+  // `replaces`. Both answers to one question at the same moment leave one of
+  // the two prices. Two that nobody has seen together yet can both stay.
   confirm(orgId: string, ids: string[], replaces: string[] = []) {
     const waiting = ids.length > 1 ? ['suggested'] : ['suggested', 'turned-down'];
     return asOneStep(this._transaction.model, async (tx) => {

@@ -487,8 +487,8 @@ export class WebsiteCrawler {
     }
     let pause = Math.max(options.pauseMs ?? PAUSE_MS, robots.crawlDelay * 1000);
     // whether there was still time for it
-    const paused = async () => {
-      if (Date.now() + pause > until) return false;
+    const paused = async (before = until) => {
+      if (Date.now() + pause > before) return false;
       await sleep(pause);
       return true;
     };
@@ -499,7 +499,10 @@ export class WebsiteCrawler {
     const addresses = new SiteAddresses(homeUrl, first.versions, ownPart(homeUrl, first.links), under || '');
     if (maxPages > 1) {
       await inParts(first.links, 50, (l) => addresses.add(l, { onHome: true }));
-      await this.sitemaps(homeUrl, robots, addresses, fetchImpl, allowPrivate, paused);
+      // a quarter of the time at most, and none that the pages we already know need
+      const known = addresses.waiting('page') + addresses.waiting('post');
+      const listsUntil = until - Math.max(SITE_TIME_MS * 0.75, Math.min(known, maxPages) * pause);
+      await this.sitemaps(homeUrl, robots, addresses, fetchImpl, allowPrivate, () => paused(listsUntil));
     }
     if (maxPages > 1 && first.country && robots.isAllowed(SHOP_PRODUCTS) && (await paused())) {
       const list = new URL(SHOP_PRODUCTS, homeUrl);

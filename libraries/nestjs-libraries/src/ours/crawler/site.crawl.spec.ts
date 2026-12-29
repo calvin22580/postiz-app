@@ -513,6 +513,58 @@ describe('reading a whole site', () => {
     asked.slice(2).forEach((at, i) => expect(at - asked[i + 1]).toBeGreaterThan(45));
   });
 
+  it('leaves most of the time for the pages of a site that asks for long pauses', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const linked = ['/about', '/prices', '/contact', '/services', '/hours'];
+      const lists = ['page', 'post', 'product', 'service', 'project', 'team'].map((n) => `/${n}-sitemap.xml`);
+      const listed = lists.flatMap((l) => [1, 2, 3, 4].map((n) => l.replace('-sitemap.xml', `-x${n}`)));
+      const read = async (seconds: number) => {
+        const asked: string[] = [];
+        const answers = site({
+          '/robots.txt': `User-agent: *\nCrawl-delay: ${seconds}\nSitemap: https://a.example/all.xml`,
+          '/': `${text('home')}${linked.map((p) => `<a href="${p}">${p}</a>`).join('')}`,
+          '/all.xml': `<sitemapindex>${lists.map((l) => `<sitemap><loc>https://a.example${l}</loc></sitemap>`).join('')}</sitemapindex>`,
+          ...Object.fromEntries(lists.map((l, i) => [l, `<urlset>${listed.slice(i * 4, i * 4 + 4).map((p) => `<url><loc>https://a.example${p}</loc></url>`).join('')}</urlset>`])),
+          ...Object.fromEntries([...linked, ...listed].map((p) => [p, text(p.slice(1).replace('-', 'x') + 'x')])),
+        });
+        const fetchImpl = (url: string) => (asked.push(new URL(url).pathname), answers(url));
+        let found: { pages: { url: string }[] } | undefined;
+        const reading = crawler.crawlSite(new URL('https://a.example/'), { fetchImpl, allowPrivate: true, pauseMs: 0 }).then((r) => (found = r));
+        while (!found) {
+          await vi.advanceTimersByTimeAsync(1000);
+          await new Promise((next) => setImmediate(next));
+        }
+        await reading;
+        return { found: paths(found.pages), lists: asked.filter((p) => p.endsWith('.xml')).length };
+      };
+      const ten = await read(10);
+      expect(ten.lists).toBe(7);
+      expect(ten.found.length).toBeGreaterThan(20);
+      const thirty = await read(30);
+      expect(thirty.lists).toBe(2);
+      expect(thirty.found.slice(0, 6).sort()).toEqual(['/', ...linked].sort());
+      // the pages its homepage leads to fill the time
+      const sixty = await read(60);
+      expect(sixty.lists).toBe(0);
+      expect(sixty.found.length).toBeGreaterThan(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('still opens the lists of a shop with very many links on its homepage', async () => {
+    const list = vi.fn(() => new Response('<urlset></urlset>', { headers: { 'content-type': 'application/xml' } }));
+    const things = Array.from({ length: 1300 }, (_, i) => `/thing-${i}`);
+    const fetchImpl = site({
+      '/': `${text('home')}${things.map((t) => `<a href="${t}">${t}</a>`).join('')}`,
+      '/sitemap.xml': list,
+      ...Object.fromEntries(things.map((t) => [t, text('thing')])),
+    });
+    await crawler.crawlSite(new URL('https://a.example/'), { fetchImpl, allowPrivate: true, maxPages: 2 });
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+
   it('finds posts kept outside a blog folder through the page that lists them', async () => {
     const posted = (day: string) => `<h4>${day} · Sam</h4>`;
     const { pages } = await start({
