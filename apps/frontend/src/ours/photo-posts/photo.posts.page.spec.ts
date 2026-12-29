@@ -356,7 +356,7 @@ describe('choosing photos', () => {
     show();
     await choose('a.jpg');
     expect(screen.getByTestId('photo-posts-where').textContent).toBe('Choose where these go');
-    expect(screen.getByTestId('photo-posts-missing').textContent).toContain('These posts won’t go to Bloom Hove. Needs connecting again.');
+    expect(screen.getByTestId('photo-posts-missing').textContent).toContain('These posts won’t go to Bloom Hove on Facebook. Needs connecting again.');
     expect(within(screen.getByTestId('photo-posts-choices')).getAllByRole('checkbox').slice(0, 2).map((b) => (b as HTMLInputElement).checked)).toEqual([true, false]);
     create();
     expect(await screen.findByText('Choose at least one channel.')).toBeTruthy();
@@ -681,9 +681,9 @@ describe('the batch', () => {
   });
 
   it('says which day from the note no post has, and what a batch of one answer is', async () => {
-    server.batches['b-1'] = batch({ unsaid: ['Tuesday', '8pm'] });
+    server.batches['b-1'] = batch({ unsaid: ['Tuesday', 'Santa and elves', '8 pm'] });
     show();
-    expect((await screen.findByTestId('photo-posts-unsaid')).textContent).toContain('None of these posts mentions “Tuesday” or “8pm”');
+    expect((await screen.findByTestId('photo-posts-unsaid')).textContent).toContain('None of these posts mentions “Tuesday”, “Santa and elves” or “8 pm”, which');
     cleanup();
     server.batches['b-1'] = batch({ replaces: 'b-0', posts: [post('p1', { held: { reason: 'A date.', question: false } })] });
     show();

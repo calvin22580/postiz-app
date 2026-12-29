@@ -48,9 +48,8 @@ const field = clsx(
 );
 
 const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
-const list = (names: string[]) =>
-  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-const either = (words: string[]) => list(words).replace(/ and (?=[^ ]+$)/, ' or ');
+const list = (names: string[], last = 'and') =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`;
 const platformName = (identifier: string) => {
   const platform = platformForProvider(identifier);
   return platform ? PLATFORMS[platform.key].label : isSandboxChannel(identifier) ? 'the Sandbox' : '';
@@ -152,7 +151,10 @@ const Choices: FC<{
         </button>
       </div>
       {missing.map((c) => (
-        <Notice key={c.id} tone="attention" testId="photo-posts-missing">{`These posts won’t go to ${c.name}. ${c.why}.`}</Notice>
+        <Notice key={c.id} tone="attention" testId="photo-posts-missing">
+          {/* a business often has the same name on each platform */}
+          {`These posts won’t go to ${[c.name, platformName(c.identifier)].filter(Boolean).join(' on ')}. ${c.why}.`}
+        </Notice>
       ))}
       {open && (
         <div className="flex flex-col gap-[18px] border-t border-newBorder pt-[16px] text-[15px]" data-testid="photo-posts-choices">
@@ -685,7 +687,7 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
       </div>
       {unsaid.length > 0 && (
         <Notice testId="photo-posts-unsaid">
-          {`None of these posts mentions ${either(unsaid.map((word) => `“${word}”`))}, which was in your note. If one should, ${
+          {`None of these posts mentions ${list(unsaid.map((word) => `“${word}”`), 'or')}, which was in your note. If one should, ${
             waiting.length ? 'change it in your calendar' : 'you can change it in your calendar once it’s scheduled'
           }.`}
         </Notice>
