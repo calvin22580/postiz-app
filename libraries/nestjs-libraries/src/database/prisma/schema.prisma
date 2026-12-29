@@ -3279,6 +3279,11 @@ model OursMonth {
   // what the checks still doubt, by piece ("i03:facebook")
   doubts         Json            @default("[]")
   droppedCount   Int             @default(0)
+  // what the owner has told us since, and what each piece of news changed
+  // (MonthNews in month.plan.ts)
+  news           Json            @default("[]")
+  // set while a piece of news is being worked on, one at a time
+  newsStartedAt  DateTime?
   startedAt      DateTime        @default(now())
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt

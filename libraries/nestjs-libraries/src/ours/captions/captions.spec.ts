@@ -457,6 +457,7 @@ const makeService = () => {
     }),
     validatePosts: vi.fn(async () => [{ valid: true, errors: true, tooLong: false, emptyContent: false }]),
     createPost: vi.fn(async () => [{ postId: 'post-1', integration: 'sbx' }]),
+    changePostStatus: vi.fn(async (..._: any[]) => ({ id: 'post-1', state: 'DRAFT' })),
   };
   const graphics = {
     // no graphic unless a test draws one
@@ -2223,6 +2224,30 @@ describe('CaptionService current week and the calendar', () => {
     expect(shown!.captions[1].calendar).toBeNull();
   });
 
+  // Hands-off month: the owner's news made an approved post wrong.
+  it('takes an approved post off the calendar only while it is waiting there', async () => {
+    const { service, repo, posts, performance } = makeService();
+    const off = (state: string, over: Record<string, unknown> = {}, post: Record<string, unknown> = {}) => {
+      repo.getDraft.mockResolvedValueOnce(draft(over) as never);
+      performance.calendarPosts.mockResolvedValueOnce(new Map([['post-1', { publishDate: new Date('2030-01-03T14:44:00Z'), state, deleted: false, sandbox: true, text: '', ...post }]]));
+      return service.takeOffCalendar('org-1', 'd1');
+    };
+    expect(await off('PUBLISHED')).toBe(false);
+    expect(await off('QUEUE', {}, { deleted: true })).toBe(false);
+    expect(await off('QUEUE', {}, { publishDate: new Date('2020-01-03T14:44:00Z') })).toBe(false);
+    expect(posts.changePostStatus).not.toHaveBeenCalled();
+    expect(await off('QUEUE')).toBe(true);
+    expect(posts.changePostStatus).toHaveBeenCalledWith('org-1', 'post-1', 'draft');
+    // being sent right now, or a Page only the calendar may change
+    posts.changePostStatus.mockRejectedValueOnce(new Error('conflict'));
+    expect(await off('QUEUE')).toBe(false);
+    repo.getDraft.mockResolvedValueOnce(draft({ status: 'PENDING_APPROVAL', postId: null }) as never);
+    expect(await service.takeOffCalendar('org-1', 'd1')).toBe(false);
+    // being approved at that moment: its post is waited for
+    repo.getDraft.mockResolvedValueOnce(draft({ postId: null }) as never);
+    expect(await off('QUEUE')).toBe(true);
+  });
+
   // QA R12-004: edited in the calendar after approval, the card still showed
   // the approved words as "Approved and scheduled".
   it('says when the wording was changed in the calendar, and what it is now', async () => {
@@ -3241,11 +3266,19 @@ describe('CaptionRepository keeps the version the owner saw', () => {
   };
 
   it('puts a claimed post back with its updatedAt', async () => {
-    const { repository, updateMany } = setup();
+    const { repository, updateMany } = setup([1, 0, 1]);
     await repository.releaseApproval('org-1', 'd1', SAW);
+    expect(updateMany).toHaveBeenCalledTimes(1);
     expect(updateMany).toHaveBeenCalledWith({
-      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null },
+      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null, updatedAt: SAW },
       data: { status: 'PENDING_APPROVAL', integrationId: null, approvedAt: null, updatedAt: SAW },
+    });
+    // a month's news made it wrong meanwhile: that version is a new one, so
+    // the yes to the old one no longer counts
+    await repository.releaseApproval('org-1', 'd1', SAW);
+    expect(updateMany).toHaveBeenLastCalledWith({
+      where: { organizationId: 'org-1', id: 'd1', status: 'APPROVED', postId: null },
+      data: { status: 'PENDING_APPROVAL', integrationId: null, approvedAt: null },
     });
   });
 

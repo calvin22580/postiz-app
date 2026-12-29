@@ -8,6 +8,8 @@ import { toDataUrl } from '@gitroom/frontend/ours/graphics/graphics.hooks';
 export type MonthPost = Caption & {
   // what our fact check wasn't sure about in this wording
   doubts: string[];
+  // why something they told us since makes it wrong, until they've dealt with it
+  madeWrong: string[];
 };
 
 export interface MonthIdea {
@@ -29,6 +31,35 @@ export interface MonthIdea {
   posts: MonthPost[];
 }
 
+// Something the owner told us since the month was written. The post about it,
+// if any, is the idea with the same id.
+export interface MonthNews {
+  id: string;
+  text: string;
+  at: string;
+  status: 'WRITING' | 'READY' | 'FAILED';
+  errorMessage: string | null;
+  // what we have to ask before it can be a post
+  needs: string;
+  // it was for us alone, so there is no post about it
+  forUs: boolean;
+}
+
+// An idea the last thing they told us makes wrong, in this month or the other
+// one: off our calendar, still going out, already gone, or waiting for a yes.
+export interface NewsChange {
+  monthId: string;
+  id: string;
+  title: string;
+  date: string;
+  why: string[];
+  off: boolean;
+  goingOut: boolean;
+  gone: boolean;
+  // they changed it while we were checking, so it's still on their calendar
+  kept: boolean;
+}
+
 export interface Month {
   id: string;
   monthStart: string;
@@ -46,6 +77,10 @@ export interface Month {
   // about the whole month
   doubts: string[];
   ideas: MonthIdea[];
+  // newest first
+  news: MonthNews[];
+  newsChanged: NewsChange[];
+  canAddNews: boolean;
 }
 
 // The channels a month can be written for, and the ones it is for unless the
@@ -62,13 +97,16 @@ export interface MonthResponse {
   enabled: boolean;
   organizationId: string;
   month: Month | null;
+  // the other month, while two overlap: the next one can be written before
+  // this one ends
+  others: (Pick<Month, 'id' | 'monthStart' | 'lastDay'> & { writing: boolean; checking: boolean })[];
   // when the next month starts, the day it can be written from, whether
   // there is a go left, why the last one stopped, and what it can be for
   next: { start: string; from: string; canWrite: boolean; errorMessage: string | null; channels: MonthChannels } | null;
   usesTemplates: boolean;
 }
 
-export const monthKey = (orgId: string) => `ours-month:${orgId}`;
+export const monthKey = (orgId: string, monthId = '') => `ours-month:${orgId}:${monthId}`;
 
 export const isMonthResponse = (body: unknown): body is MonthResponse => {
   if (!body || typeof body !== 'object') return false;
@@ -77,15 +115,23 @@ export const isMonthResponse = (body: unknown): body is MonthResponse => {
     typeof enabled === 'boolean' &&
     typeof organizationId === 'string' &&
     !!organizationId &&
-    (month === null || (!!month && Array.isArray(month.ideas)))
+    (month === null || (!!month && Array.isArray(month.ideas) && Array.isArray(month.news)))
   );
 };
 
-// a month takes minutes, not seconds
-const pollMonth = (data: MonthResponse) => (data.month?.status === 'WRITING' ? 5000 : 0);
+// a month takes minutes, not seconds, and so does a piece of news
+export const MONTH_POLL_MS = 5000;
+const pollMonth = (data: MonthResponse) => (data.month?.status === 'WRITING' ? MONTH_POLL_MS : 0);
 
-export const useMonth = (enabled = true) =>
-  usePostsToReview({ enabled, key: monthKey, path: '/ours/month', valid: isMonthResponse, pollEvery: pollMonth });
+// The latest month, or the one asked for by its id.
+export const useMonth = (enabled = true, monthId?: string) =>
+  usePostsToReview({
+    enabled,
+    key: (orgId) => monthKey(orgId, monthId),
+    path: `/ours/month${monthId ? `?month=${encodeURIComponent(monthId)}` : ''}`,
+    valid: isMonthResponse,
+    pollEvery: pollMonth,
+  });
 
 // A post's finished video, which is made when it is first asked for: null
 // while that goes on, so it is asked for again. One that couldn't be made

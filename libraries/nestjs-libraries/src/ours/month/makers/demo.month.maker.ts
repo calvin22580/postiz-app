@@ -9,12 +9,15 @@ import {
   POSTING_DAYS,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
-import { dateOfDay, MONTH_IDEAS, MONTH_SHAPES, MONTH_TIMES, monthPlatform, videosFor } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { dateOfDay, MONTH_IDEAS, MONTH_SHAPES, MONTH_TIMES, monthPlatform, pieceKey, videosFor } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { monthProblems, readMonth, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import {
   MonthMaker,
   MonthMakerInput,
   MonthMakerOutput,
+  MonthNewsInput,
+  MonthNewsOutput,
+  MonthNewsWriter,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 
 // the weekdays used in each of the four weeks: fourteen ideas in all
@@ -25,9 +28,44 @@ const WEEKS = [
   [0, 2, 4],
 ];
 
-export class DemoMonthMaker implements MonthMaker {
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+
+export class DemoMonthMaker implements MonthMaker, MonthNewsWriter {
   readonly name = 'demo' as const;
   private _writer = new DemoCaptionWriter();
+
+  // The owner's own words, as they typed them, and the posts on the next day
+  // they say they are closed.
+  async addNews(input: MonthNewsInput): Promise<MonthNewsOutput> {
+    const { id, news, month, earliest } = input;
+    const said = news.value.replace(/^[^:]*: /, '');
+    const words = said.split(/(?<=[.!?])\s+/)[0];
+    const fits = words.length <= 60;
+    const { ideas } = readMonth(
+      {
+        ...month,
+        ideas: [{
+          id, ...earliest, kind: 'people', shape: 'plain', title: fits ? words.replace(/\.$/, '') : 'Your news', format: fits ? 'picture' : 'text', factIds: [news.id],
+          angle: 'Demo idea: your news', picture: { words },
+          posts: input.platforms.map((platform) => ({ platform, text: said, factIds: [news.id] })),
+        }],
+      },
+      input
+    );
+    const closedOn = /\b(?:closed|shut)\b/i.test(said) ? WEEKDAYS.findIndex((day) => said.toLowerCase().includes(day.toLowerCase())) : -1;
+    const day = closedOn < 0 ? -1 : earliest.day + ((closedOn - (earliest.day % 7) + 7) % 7);
+    return {
+      idea: ideas.find((idea) => idea.posts.length) || null,
+      needs: '',
+      forUs: false,
+      clashes: month.ideas
+        .filter((idea) => idea.day === day)
+        .flatMap((idea) => idea.posts.map((p) => ({ key: pieceKey(idea, p.platform), why: `It goes out on ${WEEKDAYS[closedOn]}, when you’re closed.` }))),
+      doubts: [],
+      usages: [],
+      checkUsages: [],
+    };
+  }
 
   async make(input: MonthMakerInput): Promise<MonthMakerOutput> {
     const videos = videosFor(input.platforms);

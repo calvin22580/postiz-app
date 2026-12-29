@@ -26,6 +26,7 @@ const DOUBTS: Record<string, string> = {
 };
 export const NOT_CHECKED = 'We couldn’t check this month against your profile this time, so please read it closely.';
 export const NOT_CHECKED_AGAIN = 'We changed this and couldn’t check it again.';
+export const NOT_CHECKED_NEWS = 'We couldn’t check this against your profile this time, so please read it closely.';
 export const doubtForOwner = (problem: string) =>
   problem.replace(/^([a-z-]+)(?=: ")/, (kind) => DOUBTS[kind] || 'Please check this');
 

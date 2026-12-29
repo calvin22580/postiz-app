@@ -20,6 +20,7 @@ import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/in
 import { CreatePostDto } from '@gitroom/nestjs-libraries/dtos/posts/create.post.dto';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { countLength } from '@gitroom/helpers/utils/count.length';
+import { timer } from '@gitroom/helpers/utils/timer';
 import { channelSuffixes, labelText } from '@gitroom/helpers/ours/channel.label';
 import { approvalChannelDisabledMessage } from '@gitroom/nestjs-libraries/ours/publishing/channel.availability';
 import { AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
@@ -114,6 +115,9 @@ const BUSINESS_SWITCHED =
   'You switched to another business in another tab or window, so nothing was started. Reload this page before making any changes.';
 // Leave the scheduler a little time to pick a post up.
 const MIN_LEAD_MS = 5 * 60 * 1000;
+// The most seconds an approval takes from claiming a post to having it in the
+// calendar (its picture is already drawn, a month's video already made).
+const BEING_APPROVED_S = 20;
 // An approval takes seconds. One that has had no calendar post for this long
 // was cut off by a restart.
 const CUT_OFF_AFTER_MS = 10 * 60 * 1000;
@@ -891,6 +895,33 @@ export class CaptionService {
       edited: !!draft.editedAt,
     });
     return this.getWeek(orgId);
+  }
+
+  // Takes an approved post off the calendar and back into its drafts, as the
+  // owner can there: something they told us made it wrong (month.service.ts).
+  // False when it can't be: it has gone out, is going out now, or its channel
+  // is one only the calendar may change.
+  async takeOffCalendar(orgId: string, draftId: string) {
+    let draft = await this._captionRepository.getDraft(orgId, draftId);
+    // being approved at this moment: its post is on its way to the calendar
+    for (let i = 0; i < BEING_APPROVED_S && draft?.status === OursCaptionStatus.APPROVED && !draft.postId; i++) {
+      await timer(1000);
+      draft = await this._captionRepository.getDraft(orgId, draftId);
+    }
+    if (draft?.status !== OursCaptionStatus.APPROVED || !draft.postId) {
+      return false;
+    }
+    const post = (await this._performanceService.calendarPosts(orgId, [draft.postId])).get(draft.postId);
+    if (post?.state !== 'QUEUE' || post.deleted || post.publishDate.getTime() <= Date.now()) {
+      return false;
+    }
+    try {
+      await this._postsService.changePostStatus(orgId, draft.postId, 'draft');
+      return true;
+    } catch (e) {
+      this._logger.error(`Could not take post=${draft.postId} off the calendar for org=${orgId}: ${(e as Error)?.message}`);
+      return false;
+    }
   }
 
   // Approvals that a restart cut off: the post counts as approved, and nothing

@@ -1,6 +1,6 @@
 // OURS: a hands-off month. The owner presses one button, looks through four
 // weeks of posts, turns one idea down, plays a video and approves the rest
-// together on the Sandbox channel. Needs the stack running with
+// together on the Sandbox channel, then tells us about a day they are closed. Needs the stack running with
 // OURS_MONTH=true, SANDBOX_CHANNEL_ENABLED=true, OURS_BILLING_MODE=test,
 // OURS_CRAWLER_ALLOW_PRIVATE=true, ffmpeg installed and no ANTHROPIC_API_KEY
 // (sample posts, no AI cost). Skips itself when the month is off. See
@@ -79,6 +79,25 @@ test('writes a month of posts and schedules what the owner approves together', a
       expect(new Date(post.calendar.publishDate)).toEqual(new Date(post.scheduledFor));
     }
     expect((await posts()).filter((p: any) => p.status !== 'APPROVED').every((p: any) => p.postId === null)).toBe(true);
+
+    // something happens: the approved posts it makes wrong come off the
+    // calendar, and a post about it waits for a yes
+    const [wrong] = approved;
+    const day = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'Europe/London' }).format(new Date(wrong.scheduledFor));
+    const news = page.getByTestId('month-news');
+    await news.getByRole('textbox').fill(`We’re closed on ${day}, the oven is being mended.`);
+    await page.getByTestId('month-news-send').click();
+    await expect(page.getByTestId('month-news-changed')).toContainText('Off your calendar until you’ve looked', { timeout: 60_000 });
+    await expect(news).toContainText('We’ve written a post about it, waiting for your yes');
+    const now = await posts();
+    for (const { id } of approved.filter((p: any) => p.monthIdea === wrong.monthIdea)) {
+      const post = now.find((p: any) => p.id === id);
+      expect(post.status).toBe('APPROVED');
+      expect(post.calendar).toMatchObject({ state: 'DRAFT' });
+      expect(post.madeWrong).toHaveLength(1);
+    }
+    expect(now.filter((p: any) => p.calendar?.state === 'QUEUE').length).toBeGreaterThan(0);
+    expect(now.filter((p: any) => p.monthIdea === 'n01').every((p: any) => p.status === 'PENDING_APPROVAL')).toBe(true);
   } finally {
     await site.close();
   }

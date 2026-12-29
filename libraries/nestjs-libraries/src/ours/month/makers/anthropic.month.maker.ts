@@ -17,6 +17,8 @@ import {
   MONTH_PLATFORMS,
   MONTH_SHAPES,
   MONTH_TIMES,
+  MonthIdea,
+  MonthClash,
   MonthPost,
   MonthScene,
   PICTURE_KEY,
@@ -33,6 +35,9 @@ import {
   MonthMakerInput,
   MonthMakerOutput,
   monthModel,
+  MonthNewsInput,
+  MonthNewsOutput,
+  MonthNewsWriter,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 import {
   askMonthModel,
@@ -43,6 +48,7 @@ import {
   MonthSpend,
   NOT_CHECKED,
   NOT_CHECKED_AGAIN,
+  NOT_CHECKED_NEWS,
 } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
 import {
   businessBlock,
@@ -51,6 +57,8 @@ import {
   EDIT_PROMPT,
   heldBlock,
   monthBlock,
+  NEWS_PROMPT,
+  newsBrief,
   planBlock,
   PLAN_PROMPT,
   planBrief,
@@ -69,14 +77,18 @@ const listOf = (properties: Record<string, unknown>) => ({ type: 'array', items:
 const card = { words: string, points: strings, ordered: { type: 'boolean' }, art: string, photoId: string };
 const cards = listOf({ seconds: { type: 'integer' }, ...card });
 
+const kindShapeTime = {
+  kind: { type: 'string', enum: MONTH_KINDS.map((k) => k.key) },
+  shape: { type: 'string', enum: MONTH_SHAPES.map((s) => s.key) },
+  time: { type: 'string', enum: MONTH_TIMES.map((t) => t.key) },
+};
+
 export const planSchema = object({
   followedFor: { type: 'string', enum: MONTH_FOLLOWED.map((f) => f.key) },
   voice: strings,
   ideas: listOf({
     day: { type: 'integer', description: 'Days after the first Monday, from 0.' },
-    kind: { type: 'string', enum: MONTH_KINDS.map((k) => k.key) },
-    shape: { type: 'string', enum: MONTH_SHAPES.map((s) => s.key) },
-    time: { type: 'string', enum: MONTH_TIMES.map((t) => t.key) },
+    ...kindShapeTime,
     like: { type: 'integer', description: 'The number of the earlier post it is typed like, or 0 when there are none.' },
     title: string,
     format: { type: 'string', enum: [...MONTH_FORMATS] },
@@ -110,6 +122,25 @@ export const drawSchema = object({
   drawings: listOf({ number: { type: 'integer' }, svg: string }),
 });
 
+export const newsSchema = object({
+  clashes: listOf({ key: string, why: string }),
+  ideas: listOf({
+    day: { type: 'integer' },
+    ...kindShapeTime,
+    title: string,
+    format: { type: 'string', enum: ['text', 'picture'] },
+    platforms: { type: 'array', items: { type: 'string', enum: MONTH_PLATFORMS.map((p) => p.key) } },
+    factIds: strings,
+    angle: string,
+    gives: string,
+    advice: { type: 'string', description: 'The general advice it gives that no fact says, in full, or an empty string.' },
+    picture: object(card),
+    posts: listOf({ platform: { type: 'string', enum: MONTH_PLATFORMS.map((p) => p.key) }, text: string, factIds: strings }),
+  }),
+  needs: string,
+  forUs: { type: 'boolean' },
+});
+
 // What the steps answer, in the shape of their schemas.
 interface Draft {
   posts?: (MonthPost & { idea: string })[];
@@ -122,6 +153,12 @@ interface Change {
   text?: string;
   cards?: MonthScene[];
 }
+interface News {
+  clashes?: MonthClash[];
+  ideas?: Partial<MonthIdea>[];
+  needs?: string;
+  forUs?: boolean;
+}
 interface Drawn {
   drawings?: { number: number; svg: string }[];
 }
@@ -131,6 +168,8 @@ const logger = new Logger('MonthMaker');
 // how many drawings one answer holds, and the most it may take
 const DRAWN_AT_ONCE = 9;
 const DRAW_TOKENS = 20_000;
+// one post, and the thinking before it
+const NEWS_TOKENS = 16_000;
 
 export interface MonthDrawing {
   model: string;
@@ -178,7 +217,36 @@ const problemLines = (problems: MonthProblem[]) =>
     .map((p) => `- ${escapeText(`${p.key}: ${p.problem}`.replace(/\s+/g, ' '))}${p.hard ? ' (must be put right)' : ''}`)
     .join('\n');
 
-export class AnthropicMonthMaker implements MonthMaker {
+// The post written from the owner's news, in a month of its own, and never
+// before one can still go out.
+const newsMonth = (answer: News | null, input: MonthNewsInput): Month => {
+  const slot = (x: Partial<Pick<MonthIdea, 'day' | 'time'>>) => Number(x.day) * MONTH_TIMES.length + MONTH_TIMES.findIndex((t) => t.key === x.time);
+  const ideas = (answer?.ideas || [])
+    .slice(0, 1)
+    .map((idea) => ({ ...idea, ...(slot(idea) < slot(input.earliest) ? input.earliest : {}), id: input.id }));
+  const month = readMonth({ ...input.month, ideas }, input);
+  return { ...month, ideas: month.ideas.filter((idea) => idea.posts.length) };
+};
+
+// The posts it says the news makes wrong. One named by its idea alone, or by
+// its picture, or with a channel it doesn't go to, is every channel's version.
+const clashesIn = (month: Month, clashes: MonthClash[] = []) => {
+  const pieces = new Set(month.ideas.flatMap((idea) => idea.posts.map((p) => pieceKey(idea, p.platform).toLowerCase())));
+  const named = clashes.map((c) => ({ key: String(c?.key || '').trim().toLowerCase(), why: String(c?.why || '').trim().slice(0, 300) }));
+  const about = (idea: MonthIdea, { key }: MonthClash) =>
+    !pieces.has(key) && (key === idea.id.toLowerCase() || key.startsWith(`${idea.id.toLowerCase()}:`));
+  const lost = named.filter((c) => !pieces.has(c.key) && !month.ideas.some((idea) => about(idea, c)));
+  if (lost.length) logger.warn(`The owner's news changes posts we don't have: ${lost.map((c) => c.key).join(', ')}`);
+  return month.ideas.flatMap((idea) =>
+    idea.posts.flatMap((post) => {
+      const key = pieceKey(idea, post.platform);
+      const clash = named.find((c) => c.key === key.toLowerCase() || about(idea, c));
+      return clash ? [{ key, why: clash.why }] : [];
+    })
+  );
+};
+
+export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
   readonly name = 'anthropic' as const;
 
   constructor(
@@ -317,6 +385,67 @@ export class AnthropicMonthMaker implements MonthMaker {
     month = await this.withDrawings(month, input, begun);
     logger.log(`Month of ${month.ideas.length} ideas, ${doubts.length} doubts, ${dropped.length} pieces left out`);
     return { month, doubts: [...unfinished, ...doubtsLeft(month, gone, doubts, outside)], dropped, usages: spend.usages, checkUsages: spend.checkUsages, extraCostUsd: 0, steps };
+  }
+
+  // Something the owner told us once the month was written: the posts it makes
+  // wrong, and one of its own when it makes a good one.
+  async addNews(input: MonthNewsInput): Promise<MonthNewsOutput> {
+    const { spend, timed, ask } = this.begin();
+    const { month } = input;
+    const content =
+      `${businessBlock(input)}${channelsBlock(input)}\n\n` +
+      `People follow this business for: ${month.followedFor}\n\nHow this business sounds:\n${month.voice.map((v) => `- ${v}`).join('\n')}\n\n` +
+      `<posts_still_to_come>\n${monthBlock(month, input) || 'none'}\n</posts_still_to_come>\n\n${newsBrief(input)}`;
+    const write = (step: string, more = '') =>
+      ask<News>(step, NEWS_PROMPT, `${content}${more}`, newsSchema, undefined, NEWS_TOKENS);
+    // found: what an earlier check said, kept when the next one can't be made
+    const check = async (own: Month, found?: MonthChecked): Promise<MonthChecked> => {
+      if (!own.ideas.length) return { doubts: [], outside: [] };
+      try {
+        const now = await timed('check', () => checkMonth(this._client, spend, this.checkModel, input, own));
+        // there is one post here, so whatever the check named is about it
+        const here = <T extends { key: string }>(list: T[]) => list.map((x) => (x.key === 'month' ? { ...x, key: input.id } : x));
+        return { doubts: here(now.doubts), outside: here(now.outside) };
+      } catch (e) {
+        logger.error(`The owner's news goes on unchecked: ${(e as Error).message}`);
+        return { doubts: [...(found?.doubts || []).filter((d) => d.problem !== NOT_CHECKED_NEWS), { key: input.id, problem: NOT_CHECKED_NEWS, hard: false }], outside: found?.outside || [] };
+      }
+    };
+    // what one post does to the balance of a month isn't its problem
+    const broken = (own: Month) => monthProblems(own, input).filter((p) => p.hard && p.key !== 'month');
+
+    const first = await write('news');
+    let own = newsMonth(first, input);
+    let needs = first?.needs || '';
+    let forUs = !!first?.forUs;
+    let { doubts, outside } = await check(own);
+    const wrong = [...broken(own), ...doubts.filter((d) => d.hard)];
+    if (wrong.length) {
+      try {
+        const again = await write(
+          'put right',
+          `\n\n<your_post>\n${monthBlock(own, input)}\n</your_post>\n\n<problems_found>\n${problemLines(wrong)}\n</problems_found>\n\n` +
+            'Your post has these problems. Return it put right, with nothing else about it changed, or return none and ask for what is missing in "needs".'
+        );
+        own = newsMonth(again, input);
+        needs = again?.needs || '';
+        forUs ||= !!again?.forUs;
+        ({ doubts, outside } = await check(own, { doubts, outside }));
+      } catch (e) {
+        logger.error(`The owner's news stays as it was first written: ${(e as Error).message}`);
+      }
+    }
+    // a note for us alone never becomes a post, even when one came with it
+    const [idea] = forUs ? [] : withOutside(withoutPieces(own, new Set(broken(own).map((p) => p.key)), input), outside).ideas;
+    return {
+      idea: idea || null,
+      needs: idea ? '' : needs.trim().slice(0, 400),
+      forUs,
+      clashes: clashesIn(month, first?.clashes),
+      doubts: idea ? doubts : [],
+      usages: spend.usages,
+      checkUsages: spend.checkUsages,
+    };
   }
 
   // The drawings alone, for a month that is already written.

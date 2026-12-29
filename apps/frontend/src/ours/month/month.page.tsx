@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useSWRConfig } from 'swr';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
+import { useToaster } from '@gitroom/react/toaster/toaster';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { isBusinessSwitchedRefusal, useCaptionChannels } from '@gitroom/frontend/ours/captions/captions.hooks';
 import {
@@ -37,8 +38,9 @@ import { PhotosPanel } from '@gitroom/frontend/ours/photos/photos.panel';
 import { UkDatesPanel } from '@gitroom/frontend/ours/seasonal/uk.dates.panel';
 import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
-import { isMonthResponse, type Month, type MonthChannels, type MonthIdea, monthKey, useMonth } from '@gitroom/frontend/ours/month/month.hooks';
-import { doubtsOf, IdeaCard, ideaAnchor, MonthThumb, TurnedDownIdea, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
+import { isMonthResponse, type Month, MONTH_POLL_MS, type MonthChannels, type MonthIdea, monthKey, type MonthPost, type MonthResponse, useMonth } from '@gitroom/frontend/ours/month/month.hooks';
+import { doubtsOf, IdeaCard, ideaAnchor, isOffCalendar, MonthThumb, offLabel, TurnedDownIdea, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
+import { NewsPanel } from '@gitroom/frontend/ours/month/month.news';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -69,7 +71,7 @@ const MonthAtAGlance: FC<{ month: Month; brandVersion: string | null }> = ({ mon
           <span key={i} className="flex min-w-0 flex-col gap-[4px]" aria-hidden={!ideas.length}>
             {label}
             {ideas.map((idea) => {
-              const approved = idea.posts.every((p) => p.status !== 'PENDING_APPROVAL');
+              const approved = idea.posts.every((p) => p.status !== 'PENDING_APPROVAL' && !isOffCalendar(p));
               return (
                 <a
                   key={idea.id}
@@ -193,18 +195,25 @@ const HeldBack: FC<{ month: Month }> = ({ month }) => {
 
 const MonthPosts: FC<{
   month: Month;
+  org: string;
+  now?: MonthResponse['others'][number];
+  writingNext: boolean;
+  onShowMonth: (monthId: string) => void;
   availability: ReturnType<typeof useCaptionChannels>;
   batch: ReturnType<typeof useBatch>;
   onChanged: () => Promise<unknown>;
+  onSwitched: () => void;
   typedOpen: { current: number };
   onBarHeight: (height: number) => void;
   onAddingPhotos: (adding: boolean) => void;
-}> = ({ month, availability, batch, onChanged, typedOpen, onBarHeight, onAddingPhotos }) => {
+}> = ({ month, org, now, writingNext, onShowMonth, availability, batch, onChanged, onSwitched, typedOpen, onBarHeight, onAddingPhotos }) => {
   const posts = month.ideas.flatMap((idea) => idea.posts);
+  const checkingNews = month.news[0]?.status === 'WRITING';
   const review = useReview({ captions: posts, availability, batch, typedOpen });
   // posts we weren't sure about that the owner says are right, by the version
-  // they saw: a change since asks again
+  // they saw: a change since, or news that makes it wrong, asks again
   const [right, setRight] = useState<Record<string, string | null>>({});
+  const seen = (p: MonthPost) => [p.version, ...p.madeWrong].join('\n');
   // what went wrong with an idea, kept here because turning it down or bringing
   // it back moves it to its other card
   const [problems, setProblems] = useState<Record<string, string | null>>({});
@@ -212,7 +221,7 @@ const MonthPosts: FC<{
     problem: problems[idea.id],
     onProblem: (problem: string | null) => setProblems((all) => ({ ...all, [idea.id]: problem })),
   });
-  const saidRight = (idea: MonthIdea) => waitingPosts(idea).every((p) => right[p.id] === p.version);
+  const saidRight = (idea: MonthIdea) => waitingPosts(idea).every((p) => right[p.id] === seen(p));
 
   const inTime = (p: { scheduledFor: string }) => new Date(p.scheduledFor).getTime() > Date.now() + month.minLeadMs;
   const waitingIn = (idea: MonthIdea) => waitingPosts(idea).filter(inTime);
@@ -222,16 +231,19 @@ const MonthPosts: FC<{
   const waiting = kept.filter((idea) => waitingIn(idea).length);
   const unsure = waiting.filter((idea) => doubtsOf(idea).length && !saidRight(idea));
   const ready = waiting.filter((idea) => !unsure.includes(idea)).flatMap(waitingIn);
-  const approved = posts.filter((p) => p.status === 'APPROVED').length;
+  const offCalendar = kept.filter((idea) => idea.posts.some(isOffCalendar));
+  const approved = posts.filter((p) => p.status === 'APPROVED' && !isOffCalendar(p)).length;
   const late = posts.filter((p) => p.status === 'PENDING_APPROVAL' && !inTime(p)).length;
   const videos = kept.filter((idea) => idea.format === 'video').length;
   const platforms = Array.from(new Set(posts.map((p) => p.platform)));
   // An idea that needed a yes stays where it was until the page is next
-  // opened, so nothing moves away while the owner reads or types.
+  // opened, so nothing moves away while the owner reads or types. One that
+  // needs a yes since, because of their news, waits where it is meanwhile.
   const [asked, setAsked] = useState<string[]>([]);
   const newlyAsked = unsure.filter((idea) => !asked.includes(idea.id));
-  if (newlyAsked.length) setAsked([...asked, ...newlyAsked.map((idea) => idea.id)]);
+  if (newlyAsked.length && !review.typed) setAsked([...asked, ...newlyAsked.map((idea) => idea.id)]);
   const askedAbout = kept.filter((idea) => asked.includes(idea.id));
+  const unsureHere = askedAbout.filter((idea) => unsure.includes(idea)).length;
   const weeks = [0, 1, 2, 3]
     .map((w) => {
       const from = newDayjs(month.monthStart).add(w * 7, 'day').format('YYYY-MM-DD');
@@ -257,7 +269,8 @@ const MonthPosts: FC<{
       inTime={inTime}
       checked={saidRight(idea)}
       onChecked={(yes) =>
-        setRight((all) => ({ ...all, ...Object.fromEntries(waitingPosts(idea).map((p) => [p.id, yes ? p.version : null])) }))}
+        setRight((all) => ({ ...all, ...Object.fromEntries(waitingPosts(idea).map((p) => [p.id, yes ? seen(p) : null])) }))}
+      approveLater={checkingNews ? 'We’re checking this against what you told us. You can approve it in a minute or two.' : undefined}
       onChanged={onChanged}
       {...problemOf(idea)}
     />
@@ -280,6 +293,7 @@ const MonthPosts: FC<{
         </Notice>
       )}
       <MonthAtAGlance month={month} brandVersion={review.brandVersion} />
+      <NewsPanel month={month} org={org} now={now} onShowMonth={onShowMonth} frozen={batch.busy || batch.reloadFailed} writingNext={writingNext} onChanged={onChanged} onSwitched={onSwitched} />
       {availability.error && (
         <Notice testId="month-channels-error">
           We couldn’t check your channels. You can still look through and edit your month.{' '}
@@ -293,7 +307,7 @@ const MonthPosts: FC<{
       {askedAbout.length > 0 && (
         <section className="flex flex-col gap-[12px]" data-testid="month-unsure">
           <h2 className="text-[18px] font-[600]">
-            {!unsure.length ? 'You’ve looked at these' : unsure.length === 1 ? 'One needs a yes from you' : `${unsure.length} need a yes from you`}
+            {!unsureHere ? 'You’ve looked at these' : unsureHere === 1 ? 'One needs a yes from you' : `${unsureHere} need a yes from you`}
           </h2>
           {askedAbout.map(card)}
         </section>
@@ -336,12 +350,20 @@ const MonthPosts: FC<{
               <a href={`#${ideaAnchor(unsure[0])}`} className="underline">{unsure.length} {unsure.length === 1 ? 'needs' : 'need'} a yes from you</a>
             </>
           )}
+          {offCalendar.length > 0 && (
+            <>
+              {waiting.length ? ' · ' : ' '}
+              <a href={`#${ideaAnchor(offCalendar[0])}`} className="underline">{offCalendar.length} {offLabel(offCalendar.flatMap((idea) => idea.posts.filter(isOffCalendar)))}</a>
+            </>
+          )}
         </span>
         {batch.progress && <span className="text-[14px]">Keep this page open until it’s done. A post with a video takes a little longer.</span>}
         {review.channels && review.manualOnly && ready.length > 0 ? (
           <Link href="/launches" className="flex min-h-[38px] items-center self-start rounded-[10px] bg-btnPrimary px-[18px] py-[6px] text-[14px] font-[600] text-white">
             Connect your channels to schedule them
           </Link>
+        ) : checkingNews ? (
+          <span className="text-[14px]">Checking them against what you told us. You can approve them in a minute or two.</span>
         ) : (
           <ApproveAll
             batch={batch}
@@ -432,11 +454,20 @@ const StartMonth: FC<{ start: string; usesTemplates: boolean }> = ({ start, uses
   </div>
 );
 
+const UNSAVED = 'You’ve changed a post and not saved it yet. Save or cancel that first.';
+
 export const MonthPage: FC = () => {
   const profile = useBusinessProfile();
   const profileSwitched = profile.error instanceof BusinessSwitchedError;
-  const { data, error, isLoading, isValidating, mutate, markSwitched, loadLatest, loaded, nextRead } = useMonth(!profileSwitched);
+  // another month than the latest, when the owner opened it
+  const [opened, setOpened] = useState<string | undefined>();
+  const { data, error, isLoading, isValidating, mutate, markSwitched, loadLatest, loaded, nextRead } = useMonth(!profileSwitched, opened);
   const month = data?.month;
+  // Read again while their news is being worked on, or the next month is being
+  // written while they look at this one. A read that fails leaves the page as
+  // it is, with whatever they are typing.
+  const writingNext = !!data?.others.some((other) => other.writing);
+  const readAgain = month?.status === 'READY' && (writingNext || month.news[0]?.status === 'WRITING' || !!data?.others.some((other) => other.checking));
   const availability = useCaptionChannels(!profileSwitched && !error && month?.status === 'READY');
   const channelSwitched = availability.error instanceof BusinessSwitchedError;
   const switched = profileSwitched || error instanceof BusinessSwitchedError || channelSwitched;
@@ -450,6 +481,7 @@ export const MonthPage: FC = () => {
   // As on the weekly posts: after "Approve the month" the posts reload, and
   // words the owner typed stay on screen even if that fails.
   const typedOpen = useRef(0);
+  const toaster = useToaster();
   const reload = useCallback(() => {
     void mutateAll(BRAND_KIT_KEY);
     return typedOpen.current > 0 ? loadLatest() : mutate();
@@ -460,6 +492,19 @@ export const MonthPage: FC = () => {
   }, [mutateAll, loadLatest]);
   const canReload = !switched && (isValidating || !error);
   const batch = useBatch(org, switched ? undefined : month?.id, isValidating, canReload ? reload : undefined, loaded, nextRead);
+  // another month takes this one's place on the screen
+  const openMonth = (monthId: string) => {
+    if (batch.busy) return toaster.show('We’re still approving your posts. Open the other month once that’s done.', 'warning');
+    if (typedOpen.current > 0) return toaster.show(UNSAVED, 'warning');
+    setOpened(monthId);
+  };
+  // not while the month is being approved: posts leaving the list would stop it
+  const polls = readAgain && !batch.busy;
+  useEffect(() => {
+    if (!polls) return;
+    const timer = setInterval(() => void loadLatest().catch(() => undefined), MONTH_POLL_MS);
+    return () => clearInterval(timer);
+  }, [polls, loadLatest]);
 
   const [barHeight, setBarHeight] = useState(0);
   // the month is written with the photos that are there when it starts
@@ -478,7 +523,7 @@ export const MonthPage: FC = () => {
   const write = async () => {
     if (writing.current || !org) return;
     // the new month takes this one's place on the screen
-    if (typedOpen.current > 0) return setStartError({ org, text: 'You’ve changed a post and not saved it yet. Save or cancel that first.' });
+    if (typedOpen.current > 0) return setStartError({ org, text: UNSAVED });
     writing.current = true;
     setStarting(true);
     setStartError(null);
@@ -491,6 +536,7 @@ export const MonthPage: FC = () => {
       const body = await res.json();
       if (!isMonthResponse(body)) throw new Error('load failed');
       if (body.organizationId !== org) return markSwitched(org);
+      setOpened(undefined);
       void mutateAll(monthKey(org), body, { revalidate: false });
     } catch {
       // it may have started: what is saved says so. Never sent twice
@@ -590,6 +636,14 @@ export const MonthPage: FC = () => {
   return (
     <Shell foot={month?.status === 'READY' ? barHeight : 0}>
       {heading}
+      {data.others.map((other) => (
+        <p key={other.id} className="text-[14px] leading-[1.6]" data-testid="month-other">
+          {month && other.monthStart < month.monthStart
+            ? `Posts from ${shortDay(other.monthStart)} to ${shortDay(other.lastDay)} are still going out.`
+            : `Your next month, from ${shortDay(other.monthStart)}, is ${other.writing ? 'being written' : 'here too'}.`}{' '}
+          <button type="button" className="underline" disabled={batch.busy} onClick={() => openMonth(other.id)}>Open that month</button>
+        </p>
+      ))}
       {month?.status === 'WRITING' && (
         <div className="flex items-center gap-[14px] rounded-[18px] border border-newBorder p-[28px]" data-testid="month-writing" aria-live="polite">
           <span className="h-[10px] w-[10px] shrink-0 animate-pulse rounded-full bg-btnPrimary" />
@@ -631,7 +685,7 @@ export const MonthPage: FC = () => {
               )}
               <span className="text-[15px] leading-[1.6]">
                 Your next month starts on {longDay(data.next.start)}.
-                {month.ideas.some((idea) => idea.posts.some((p) => p.status === 'PENDING_APPROVAL')) && ' Approve what you still want from this one first, because it will take its place here.'}
+                {month.ideas.some((idea) => idea.posts.some((p) => p.status === 'PENDING_APPROVAL')) && ' You can still approve posts from this one until it ends.'}
               </span>
               {isFor}
               {problem}
@@ -641,9 +695,14 @@ export const MonthPage: FC = () => {
           <MonthPosts
             key={`${org}:${month.id}`}
             month={month}
+            org={data.organizationId}
+            now={data.others.find((other) => other.monthStart < month.monthStart)}
+            writingNext={writingNext}
+            onShowMonth={openMonth}
             availability={availability}
             batch={batch}
             onChanged={reloadForCard}
+            onSwitched={() => markSwitched(data.organizationId)}
             typedOpen={typedOpen}
             onBarHeight={setBarHeight}
             onAddingPhotos={setAddingPhotos}

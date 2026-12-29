@@ -26,7 +26,7 @@ import {
   videosFor,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { habitsOf, ideasPerModel, modelsOf } from '@gitroom/nestjs-libraries/ours/month/month.check';
-import { MonthMakerInput } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
+import { MonthMakerInput, MonthNewsInput } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 
 const followed = (key: MonthFollowed) => MONTH_FOLLOWED.find((f) => f.key === key)!.hint;
 
@@ -129,6 +129,14 @@ export const DRAWING = `Write each drawing as the inside of an SVG with viewBox=
 
 const kinds = MONTH_KINDS.map((k) => `"${k.key}" (${k.hint})`).join('; ');
 
+// What to do with something the owner has told us, whenever they told us.
+const NOTES = `Ask three things of every note before you use it. Will it still be true at the hour the post goes out? Would a stranger understand it? Does it lean on a photo you haven't got? If it fails one, leave it out and ask the owner. For what happened:
+- tell it on the first day it can be used or the one after, or not at all: old news is worse than none. Keep the part that sounds like them as they typed it, even where it breaks a rule about openings, capitals or asking people for something, and don't explain it, tidy the joke out of it or add a lesson. Then give it one thing their note didn't have: the time it matters, a detail from the facts, or a line of your own. Word for word is for a note that is a whole post already. Make it no bigger than it was, and never add what happened next;
+- when it is small, it goes out once, on the one channel it suits best, and the idea is for that channel only. When people will really want to know (a prize, a new guide, a new face, shut for a week), every channel gets it, closest to their words on one and told your way on the others, and it can be a video;
+- when it says something is going to happen, come back on that day. Something that's over by the time a post goes out belongs the day before. When something they told you about happens on one day, that day has no other post;
+- a plain one stays plain, and says what to do about it. "Card machine's broken, please bring cash" is a good post;
+- what they add for you alone, such as "she's fine with the photo" or "don't post this bit", is never repeated or hinted at.`;
+
 // The job, in the numbers of this month.
 export const planBrief = (input: MonthMakerInput) => {
   const videos = videosFor(input.platforms);
@@ -142,12 +150,7 @@ Start with the calendar. For each of the four weeks, work out what this business
 
 Then the owner's own news, which is every fact with a first-usable-on day. Something that happened (an odd request, a prize, the shutters stuck) is the best thing on the page. Something to sell or announce (an offer, a vacancy, a new service) is a fact like any other: one post, from the customer's side, a reminder before its last day if it has one, and never the story of the week.
 
-Ask three things of every note before you use it. Will it still be true at the hour the post goes out? Would a stranger understand it? Does it lean on a photo you haven't got? If it fails one, leave it out and ask the owner. For what happened:
-- tell it on the first day it can be used or the one after, or not at all: old news is worse than none. Keep the part that sounds like them as they typed it, even where it breaks a rule about openings, capitals or asking people for something, and don't explain it, tidy the joke out of it or add a lesson. Then give it one thing their note didn't have: the time it matters, a detail from the facts, or a line of your own. Word for word is for a note that is a whole post already. Make it no bigger than it was, and never add what happened next;
-- when it is small, it goes out once, on the one channel it suits best, and the idea is for that channel only. When people will really want to know (a prize, a new guide, a new face, shut for a week), every channel gets it, closest to their words on one and told your way on the others, and it can be a video;
-- when it says something is going to happen, come back on that day. Something that's over by the time a post goes out belongs the day before. When something they told you about happens on one day, that day has no other post;
-- a plain one stays plain, and says what to do about it. "Card machine's broken, please bring cash" is a good post;
-- what they add for you alone, such as "she's fine with the photo" or "don't post this bit", is never repeated or hinted at.
+${NOTES}
 Then tick off every detail in every note: what, who, how much, the pay, the discount, the date, how to act on it. Each one is in a post, or in "held" with what you need before you can use it. Nothing is dropped in silence.
 When there is no such news, leave the page quieter rather than filling the gap with something that sounds like news.
 
@@ -235,7 +238,7 @@ export const monthBlock = (month: Month, { from, business }: Pick<MonthMakerInpu
         (i.scenes.length
           ? `<piece key="${i.id}:video">\n${i.scenes.map((s) => `${s.seconds}s | ${cardLine(s)}`).join('\n')}\n</piece>\n`
           : '') +
-        i.posts.map((p) => `<piece key="${i.id}:${p.platform}" goes-out="${timeOfPost(i, p.platform, business)}">\n${escapeText(p.text)}\n</piece>`).join('\n') +
+        i.posts.map((p) => `<piece key="${i.id}:${p.platform}" goes-out="${p.goesOut || timeOfPost(i, p.platform, business)}">\n${escapeText(p.text)}\n</piece>`).join('\n') +
         `\n</idea>`
     )
     .join('\n\n');
@@ -307,6 +310,41 @@ ${PICTURES}
 4. Then find the weakest posts in the month, the ones people would scroll past, that could be any business's, or that sound like the website, and rewrite them so they earn their place. The one or two that people would send to a friend are the last you would cut. Expect to change about a third. Leave good posts exactly as they are.
 
 Return only the pieces you changed, each with its key, the ids of the facts it now uses and the full new version. For a post give "text" and leave "cards" empty. For a picture give its one card in "cards". For a video give every scene in "cards", changed or not. Leave "text" empty for both, and give a picture's card 0 seconds.`;
+
+// The owner's news, once the month is written.
+export const newsBrief = (input: MonthNewsInput) => {
+  const { earliest, month, news } = input;
+  const own = timesFor(input.business);
+  const times = (from = 0) => own.slice(from).map((t) => `"${t.key}" (about ${t.time})`).join(', ');
+  const taken = [...new Set(month.ideas.map((i) => i.day))].filter((day) => day < MONTH_DAYS);
+  return (
+    `The owner's note is the fact "${attr(news.id)}": ${escapeText(news.value)}\n\n` +
+    `Day 0 is ${longDate(input.from)}. The first a post can go out is day ${earliest.day} (${longDate(dateOfDay(input.from, earliest.day))}), ${times(own.findIndex((t) => t.key === earliest.time))}. ` +
+    `After that any day to day ${MONTH_DAYS - 1} (${longDate(dateOfDay(input.from, MONTH_DAYS - 1))}) will do: ${times()}. ` +
+    (taken.length ? `Days that already have a post: ${taken.join(', ')}.` : 'No other day has a post.') +
+    (month.ideas.some((i) => i.day >= MONTH_DAYS) ? ' The posts after that are the next month’s, which is written too. The note can make those wrong as well.' : '')
+  );
+};
+
+export const NEWS_PROMPT = `A small UK business has its month of social media posts written, and most of it is approved and waiting in its calendar. The owner has just sent you one note. Work out which posts it makes wrong, and whether it makes a good post itself.
+
+${TRUTH}
+
+${CRAFT}
+
+What it says about a whole month has been done already. Use it to write one more post that sounds like the rest.
+
+# The owner's note
+
+${NOTES}
+
+# What to return
+
+- clashes: the posts still to come that the note makes untrue, or that would send a customer the wrong way: to a closed door, for something that has run out, to someone who has left, at the old price. Read each one as a customer would on the day it goes out. "key" is the post's key, one entry for every channel's version that is wrong, and "why" is one short sentence to the owner about that post, in plain words ("It asks people to pop in on Thursday, when you're closed."). Each of these comes off the calendar until the owner has looked at it, so list only what the note really makes wrong. A post that is still true isn't one, however badly it suits the mood. Often there are none. The one exception: when the owner asks for nothing to go out for a while, every post in that time is one, and "why" says only that they asked ("You asked for nothing to go out this week."). If they give no end, take it as seven days.
+- ideas: one post about the note, or none. None when the note is for you alone, when a stranger wouldn't care and nobody needs to know, when it would point to a customer, or when another post already says it. None, too, when it can't go out until the owner has told you something: ask for that in "needs". What people need to know goes on every channel that takes it, on the first day it can. Something small that happened goes on the one channel it suits best, when the people there will be reading. Leave alone a day that already has a post, unless the note is about that day. It never gives a tip, a question or a joke that another post this month gives, gone out or still to come, never mentions what an earlier note says has stopped, and never falls in a time an earlier note asked to be quiet: it waits for the day after, and isn't written when it would be old by then. Only what customers would have a wasted trip without knowing goes out all the same.
+- Its format is "picture" or "text". A picture is one card, which our own code draws in the business's colours: "words" (the line people read first, 60 characters at most, never the post's first line again), "points" (up to five lines of 48 characters, or empty), "ordered" (true when they are steps in order), and "photoId", one of the owner's photos when its note shows what this news is about, or empty. No photo stands in for one you haven't got. Leave "art" empty.
+- needs: the one question that stands between the note and a post, answerable in a sentence ("What's the last day of the offer?"). When they tell you of a death or a serious illness, open with one short, kind line of your own ("We're so sorry about your dad."). Then ask whether they'd like nothing to go out for a few days, or stop there when they have said. Otherwise empty when there is a post, or when there shouldn't be one.
+- forUs: true when the note is for you alone (how the week went, something private) or can't be told without pointing to a customer, so that whoever writes the next month never hears of it.`;
 
 export const DRAW_PROMPT = `You draw the small illustrations on a UK business's social media cards. Each one is described in a few words, and people will see it for two seconds on a phone, so they must know at once what it is. When you are shown how your drawings came out, look at each one as a stranger would, before you read what it was meant to be.
 

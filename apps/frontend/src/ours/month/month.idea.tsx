@@ -3,12 +3,14 @@
 // what the owner can do with it. Each channel's own version opens underneath
 // as the same card the weekly posts use.
 import { FC, useState } from 'react';
+import Link from 'next/link';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
 import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import { readError } from '@gitroom/frontend/ours/profile/business.profile.hooks';
 import { useCaptionGraphic } from '@gitroom/frontend/ours/graphics/graphics.hooks';
+import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
 import { approvedState, approvedWording, type CaptionWeek } from '@gitroom/frontend/ours/captions/captions.hooks';
 import type { useReview } from '@gitroom/frontend/ours/captions/captions.page';
 import {
@@ -19,11 +21,24 @@ import {
 } from '@gitroom/frontend/ours/captions/caption.card';
 import { type MonthIdea, type MonthPost, useMonthVideo } from '@gitroom/frontend/ours/month/month.hooks';
 
-export const ideaAnchor = (idea: MonthIdea) => `month-${idea.id}`;
+export const ideaAnchor = (idea: Pick<MonthIdea, 'id'>) => `month-${idea.id}`;
 export const waitingPosts = (idea: MonthIdea) => idea.posts.filter((p) => p.status === 'PENDING_APPROVAL');
+// approved, and since then back in the calendar's drafts, deleted there (its
+// channel may have been removed) or failed: it won't go out
+const OFF = {
+  draft: { title: 'This is back in your drafts', detail: 'It won’t go out unless you schedule it again. ', link: 'Change it in your calendar' },
+  failed: { title: 'Didn’t go out', detail: 'Something went wrong when it was due. ', link: 'Open it in your calendar' },
+  deleted: { title: 'Deleted in your calendar', detail: 'It won’t go out.', link: '' },
+};
+const offAs = (post: MonthPost) =>
+  post.status === 'APPROVED' ? (Object.keys(OFF) as (keyof typeof OFF)[]).find((state) => approvedState(post).state === state) : undefined;
+export const isOffCalendar = (post: MonthPost) => !!offAs(post);
+// how a number of them is put
+export const offLabel = (posts: MonthPost[]) => (posts.every((p) => offAs(p) === 'failed') ? 'didn’t go out' : 'off your calendar');
 // one about a channel's own wording says which channel
 export const doubtsOf = (idea: MonthIdea) => [
   ...new Set([
+    ...waitingPosts(idea).flatMap((p) => p.madeWrong),
     ...idea.doubts,
     ...waitingPosts(idea).flatMap((p) => p.doubts.map((d) => (idea.posts.length > 1 ? `${PLATFORMS[p.platform].label}: ${d}` : d))),
   ]),
@@ -197,11 +212,13 @@ export const IdeaCard: FC<{
   // the owner looked at what we weren't sure about, and said yes
   checked: boolean;
   onChecked: (yes: boolean) => void;
+  // why none of its posts can be approved yet
+  approveLater?: string;
   onChanged: () => Promise<unknown>;
   // why the last change to all its posts didn't work
   problem?: string | null;
   onProblem: (problem: string | null) => void;
-}> = ({ idea, week, review, inTime, checked, onChecked, onChanged, problem, onProblem }) => {
+}> = ({ idea, week, review, inTime, checked, onChecked, approveLater, onChanged, problem, onProblem }) => {
   const [open, setOpen] = useState(false);
   const lead = leadOf(idea);
   const waiting = waitingPosts(idea);
@@ -209,7 +226,7 @@ export const IdeaCard: FC<{
   const going = waiting.length + approved;
   const doubts = waiting.length ? doubtsOf(idea) : [];
   // the words shown are the ones we weren't sure about, when that's the doubt
-  const doubted = waiting.filter((p) => p.doubts.length);
+  const doubted = waiting.filter((p) => p.doubts.length || p.madeWrong.length);
   const wordings = doubted.length ? doubted : [lead];
   const canTurnDown = waiting.filter(inTime);
   const turnDown = useForAllPosts(canTurnDown, review, onChanged, onProblem);
@@ -218,6 +235,14 @@ export const IdeaCard: FC<{
   const inUse = idea.posts.some((p) => review.activity[p.id]);
   const at = newDayjs(lead.status === 'APPROVED' ? approvedState(lead).at : lead.scheduledFor);
   const shown = idea.posts.filter((p) => p.status !== 'REJECTED');
+  const offPosts = idea.posts.filter(isOffCalendar);
+  const off = offPosts.length;
+  // approved ones that something they told us since makes wrong
+  const approvedWrong = idea.posts.filter((p) => p.status === 'APPROVED' && p.madeWrong.length);
+  const wrong = [...new Set(approvedWrong.flatMap((p) => p.madeWrong))];
+  const goingOut = approvedWrong.filter((p) => !isOffCalendar(p));
+  // the one there is something to do about comes first
+  const offWords = OFF[(['draft', 'failed'] as const).find((state) => offPosts.some((p) => offAs(p) === state)) || 'deleted'];
 
   return (
     <article
@@ -233,7 +258,11 @@ export const IdeaCard: FC<{
           {at.format('dddd DD/MM/YYYY')}
           <span className="ms-[8px] text-[14px] font-[400] text-textItemBlur">{at.format('HH:mm')}</span>
         </h3>
-        {approved > 0 ? (
+        {off > 0 ? (
+          <span className="k-sticker k-sticker-wait" data-testid="month-idea-status">
+            {off !== going ? `${off} of ${going} ${offLabel(offPosts)}` : offLabel(offPosts) === 'didn’t go out' ? 'Didn’t go out' : 'Off your calendar'}
+          </span>
+        ) : approved > 0 ? (
           <span className="k-sticker k-sticker-ok" data-testid="month-idea-status">
             {approved === going ? 'Approved' : `${approved} of ${going} approved`}
           </span>
@@ -260,12 +289,33 @@ export const IdeaCard: FC<{
               {approvedWording(post).text}
             </p>
           ))}
+          {(off > 0 || wrong.length > 0) && (
+            <div
+              data-testid="month-idea-off"
+              className="flex clear-both flex-col items-start gap-[10px] rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[10px] text-[14px] leading-[1.5]"
+            >
+              <span className="font-[600]">
+                {goingOut.length
+                  ? `What you told us makes this wrong, and it’s still going out${off ? ` on ${listOf(goingOut.map((p) => PLATFORMS[p.platform].label))}` : ''}`
+                  : wrong.length ? 'We took this off your calendar' : offWords.title}
+              </span>
+              {wrong.map((why) => <p key={why}>{why}</p>)}
+              <span>
+                {goingOut.length ? 'We couldn’t take it off for you. ' : offWords.detail}
+                {(goingOut.length > 0 || offWords.link) && (
+                  <Link href="/launches" className="underline">{goingOut.length ? 'Change or remove it in your calendar' : offWords.link}</Link>
+                )}
+              </span>
+            </div>
+          )}
           {doubts.length > 0 && (
             <div
               data-testid="month-idea-doubts"
               className="flex clear-both flex-col items-start gap-[10px] rounded-[8px] border border-amber-500/40 bg-amber-500/10 px-[12px] py-[10px] text-[14px] leading-[1.5]"
             >
-              <span className="font-[600]">We weren’t sure about this one</span>
+              <span className="font-[600]">
+                {waiting.some((p) => p.madeWrong.length) ? 'What you told us changes this one' : 'We weren’t sure about this one'}
+              </span>
               <ul className="flex list-disc flex-col gap-[4px] ps-[18px]">
                 {doubts.map((doubt) => <li key={doubt}>{doubt}</li>)}
               </ul>
@@ -312,6 +362,7 @@ export const IdeaCard: FC<{
           week={week}
           {...props}
           locked={props.locked || turnDown.busy}
+          approveLater={approveLater}
           media={<MonthMedia idea={idea} post={post} brandVersion={review.brandVersion} />}
           onChanged={onChanged}
         />

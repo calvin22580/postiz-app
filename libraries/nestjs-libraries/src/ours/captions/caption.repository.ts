@@ -333,18 +333,14 @@ export class CaptionRepository {
 
   // Back to waiting, exactly as it was. QA R11-003: with the version the
   // owner saw (updatedAt, as read before the claim), so their retry isn't
-  // refused as a change. Nothing can change a claimed post in between: every
-  // other write needs it waiting or rejected.
-  releaseApproval(orgId: string, id: string, updatedAt: Date) {
-    return this._draft.model.oursCaptionDraft.updateMany({
-      where: { organizationId: orgId, id, status: OursCaptionStatus.APPROVED, postId: null },
-      data: {
-        status: OursCaptionStatus.PENDING_APPROVAL,
-        integrationId: null,
-        approvedAt: null,
-        updatedAt,
-      },
-    });
+  // refused as a change. Only a month's news gives a claimed post a new version
+  // meanwhile (month.repository.ts), and it keeps that one.
+  async releaseApproval(orgId: string, id: string, updatedAt: Date) {
+    const where: Prisma.OursCaptionDraftWhereInput = { organizationId: orgId, id, status: OursCaptionStatus.APPROVED, postId: null };
+    const data: Prisma.OursCaptionDraftUpdateManyMutationInput = { status: OursCaptionStatus.PENDING_APPROVAL, integrationId: null, approvedAt: null };
+    const kept = await this._draft.model.oursCaptionDraft.updateMany({ where: { ...where, updatedAt }, data: { ...data, updatedAt } });
+    if (kept.count) return kept;
+    return this._draft.model.oursCaptionDraft.updateMany({ where, data });
   }
 
   // Posts approved before then that have no calendar post.

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@prisma/client';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
 import sharp from 'sharp';
 
 // Upstream modules open database and Temporal connections when loaded.
@@ -24,9 +26,11 @@ import { ApproveCaptionDto } from '../captions/dtos/caption.dto';
 import { DemoMonthMaker } from './makers/demo.month.maker';
 import { MonthMakerError, MonthMakerInput } from './makers/month.maker';
 import { MonthMediaService, VideoNotReady } from './month.media.service';
-import { Month, MonthIdea } from './month.plan';
+import { Month, MonthIdea, timesFor } from './month.plan';
 import { MonthRepository } from './month.repository';
-import { MONTH_ATTEMPTS, MonthService, nextMonthStart } from './month.service';
+import { earliestSlot, MONTH_ATTEMPTS, MonthService, nextMonthStart } from './month.service';
+
+dayjs.extend(utc);
 
 const claims = (...values: string[]) => ({ claims: values.map((value) => ({ value })) });
 const FIELDS = {
@@ -52,8 +56,10 @@ const made = (over: Partial<Month> = {}, doubts: { key: string; problem: string 
 });
 const row = (over: Record<string, unknown> = {}) => ({
   id: 'm1', monthStart: '2027-01-11', timezone: 'Europe/London', status: 'READY', errorMessage: null, writer: 'anthropic', attempts: 1,
-  plan: month(), doubts: [], droppedCount: 0, startedAt: NOW, ...over,
+  plan: month(), doubts: [], droppedCount: 0, news: [], newsStartedAt: null, startedAt: NOW, ...over,
 });
+
+const news = (over: Record<string, unknown> = {}) => ({ id: 'n01', text: 'We’re closed on Thursday', at: NOW.toISOString(), status: 'READY', errorMessage: null, needs: '', clashes: [], ...over });
 
 const makeService = (months: Record<string, unknown>[] = [], profile: unknown = { status: 'READY', fields: FIELDS, updatedAt: NOW }) => {
   const repo = {
@@ -62,9 +68,16 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
     claimMonth: vi.fn(async (_org: string, monthStart: string, timezone: string): Promise<any> => ({ ...row({ monthStart, timezone, status: 'WRITING' }) })),
     finishMonth: vi.fn(async (..._: any[]) => true),
     failMonth: vi.fn(async (..._: any[]) => ({ count: 1 })),
+    getMonth: vi.fn(async (..._: any[]): Promise<any> => months[0] || null),
+    startNews: vi.fn(async (_org: string, _id: string, startedAt: Date, text: string): Promise<any> => ({
+      ...months[0], newsStartedAt: startedAt, news: [...((months[0]?.news as any[]) || []), news({ text, at: startedAt.toISOString(), status: 'WRITING' })],
+    })),
+    saveNews: vi.fn(async (..._: any[]) => true),
+    finishNews: vi.fn(async (..._: any[]) => true),
   };
   const captions = {
     show: vi.fn(async (_org: string, week: any): Promise<any> => ({ captions: [], status: week.status, errorMessage: week.errorMessage, demo: false, minLeadMs: 1 })),
+    takeOffCalendar: vi.fn(async (..._: any[]) => true),
     getGraphic: vi.fn(async (_org: string, _id: string, _still: boolean) => ({ image: Buffer.from('mp4'), mime: 'video/mp4' })),
   };
   const usages = { logCall: vi.fn(async () => null), logDataCall: vi.fn(async () => null) };
@@ -98,7 +111,7 @@ describe('starting a month', () => {
   it('says it is off, and starts nothing, until it is switched on', async () => {
     vi.stubEnv('OURS_MONTH', undefined);
     const { service, repo } = makeService();
-    expect(await service.getMonth('org-1')).toEqual({ enabled: false, organizationId: 'org-1', month: null, next: null, usesTemplates: false });
+    expect(await service.getMonth('org-1')).toEqual({ enabled: false, organizationId: 'org-1', month: null, others: [], next: null, usesTemplates: false });
     await expect(service.startWriting('org-1', 'org-1')).rejects.toMatchObject({ status: 404 });
     expect(repo.getMonths).not.toHaveBeenCalled();
   });
@@ -482,6 +495,315 @@ describe('a month’s pictures and videos', () => {
   });
 });
 
+describe('what the owner tells us since', () => {
+  const caption = (over: Record<string, unknown> = {}) => ({
+    id: 'd1', platform: 'facebook', monthIdea: 'i01', status: 'PENDING_APPROVAL', text: 'Cut side down on the board.', theme: '', scheduledFor: new Date('2027-01-12T12:15:00Z'),
+    calendar: null, postId: null, editedAt: null, approvedAt: null, graphic: {}, ...over,
+  });
+  const queued = (over: Record<string, unknown> = {}) => ({ state: 'QUEUE', deleted: false, edited: false, text: '', publishDate: new Date('2027-01-12T12:15:00Z'), ...over });
+  const approved = (over: Record<string, unknown> = {}, calendar = queued()) => caption({ status: 'APPROVED', postId: 'p1', calendar, ...over });
+  const showing = (captions: ReturnType<typeof makeService>['captions'], ...posts: unknown[]) =>
+    captions.show.mockImplementation(async (_org: string, week: any) => ({
+      captions: posts.filter((p: any) => (p.weekId || 'm1') === week.id), status: week.status, errorMessage: null, demo: false, minLeadMs: 1,
+    }));
+  const output = (over: Record<string, unknown> = {}) => ({ idea: null, needs: '', forUs: false, clashes: [], doubts: [], usages: [usage], checkUsages: [], ...over });
+  const working = (over: Record<string, unknown> = {}) => row({ newsStartedAt: NOW, news: [news({ status: 'WRITING' })], ...over }) as never;
+  const clash = (key: string, over: Record<string, unknown> = {}) => ({ key, why: 'You’re closed that day.', ...over });
+  const checked = { checkedAt: NOW.toISOString(), forUs: false };
+  const slot = { day: 0, time: 'morning' } as const;
+  // when a queued post goes out
+  const DUE = '2027-01-12T12:15:00.000Z';
+
+  it('finds the first time a new post can still go out', () => {
+    const at = (now: string) => earliestSlot('org-1', '2027-01-11', 'Europe/London', new Date(now));
+    // the owner needs an hour to look at it before it goes out
+    const midday = dayjs.utc(`2027-01-13T${timesFor('org-1').find((t) => t.key === 'midday')!.time}`);
+    expect(at('2027-01-06T10:00:00Z')).toEqual({ day: 0, time: 'morning' });
+    expect(at(midday.subtract(61, 'minute').toISOString())).toEqual({ day: 2, time: 'midday' });
+    // too late to be looked at first
+    expect(at(midday.subtract(60, 'minute').toISOString())).toEqual({ day: 2, time: 'teatime' });
+    expect(at('2027-01-13T23:30:00Z')).toEqual({ day: 3, time: 'morning' });
+    expect(at('2027-02-07T21:00:00Z')).toBeNull();
+    // after the clocks have gone forward
+    expect(earliestSlot('org-1', '2027-03-15', 'Europe/London', new Date('2027-03-31T23:30:00Z'))).toEqual({ day: 17, time: 'morning' });
+  });
+
+  it('takes it only for the business on screen, a written month that isn’t over, and one thing at a time', async () => {
+    const tell = (s: ReturnType<typeof makeService>, org = 'org-1') => s.service.addNews('org-1', org, 'm1', 'We’re closed on Thursday');
+    vi.stubEnv('OURS_MONTH', undefined);
+    await expect(tell(makeService([row()]))).rejects.toMatchObject({ status: 404 });
+    vi.stubEnv('OURS_MONTH', 'true');
+    await expect(tell(makeService([row()]), 'org-2')).rejects.toMatchObject({ status: 409 });
+    await expect(tell(makeService())).rejects.toMatchObject({ status: 404 });
+    await expect(tell(makeService([row({ status: 'WRITING' })]))).rejects.toMatchObject({ status: 404 });
+    await expect(tell(makeService([row({ monthStart: '2026-11-30' })]))).rejects.toThrow('This month is over');
+    await expect(tell(makeService([row({ news: Array(12).fill(news()) })]))).rejects.toThrow('all the news one month can take');
+    const busy = makeService([row()]);
+    busy.repo.startNews.mockResolvedValueOnce(null);
+    await expect(tell(busy)).rejects.toThrow('still working on the last thing');
+    const s = makeService([row()]);
+    vi.spyOn(s.service, 'runNews').mockResolvedValue(undefined);
+    await tell(s);
+    expect(s.repo.startNews).toHaveBeenCalledWith('org-1', 'm1', NOW, 'We’re closed on Thursday');
+    expect(s.service.runNews).toHaveBeenCalledWith('org-1', [expect.objectContaining({ newsStartedAt: NOW })], slot, expect.any(Array), expect.any(String));
+  });
+
+  it('goes to the month going out now, and is checked against the next one too', async () => {
+    const both = () => [row({ id: 'm2', monthStart: '2027-01-11' }), row({ id: 'm1', monthStart: '2026-12-14' })];
+    const s = makeService(both());
+    vi.spyOn(s.service, 'runNews').mockResolvedValue(undefined);
+    await expect(s.service.addNews('org-1', 'org-1', 'm2', 'Hm')).rejects.toThrow('the month that’s going out now');
+    s.repo.startNews.mockResolvedValueOnce({ id: 'm1' });
+    await s.service.addNews('org-1', 'org-1', 'm1', 'Hm');
+    expect(vi.mocked(s.service.runNews).mock.calls[0][1].map((m) => m.id)).toEqual(['m1', 'm2']);
+    const writing = makeService([row({ id: 'm2', status: 'WRITING' }), both()[1]]);
+    await expect(writing.service.addNews('org-1', 'org-1', 'm1', 'Hm')).rejects.toThrow('writing your next month');
+
+    // the screen shows the latest, and the other when it's asked for
+    const shown = await s.service.getMonth('org-1');
+    expect([shown.month!.id, shown.month!.canAddNews, shown.others]).toEqual(['m2', false, [{ id: 'm1', monthStart: '2026-12-14', lastDay: '2027-01-10', writing: false, checking: false }]]);
+    const now = await s.service.getMonth('org-1', 'm1');
+    expect([now.month!.id, now.month!.canAddNews, now.others.map((m) => m.id)]).toEqual(['m1', true, ['m2']]);
+    expect((await writing.service.getMonth('org-1', 'm1')).others).toEqual([expect.objectContaining({ id: 'm2', writing: true })]);
+    const checking = makeService([both()[0], { ...both()[1], newsStartedAt: NOW, news: [news({ status: 'WRITING' })] }]);
+    expect((await checking.service.getMonth('org-1')).others).toEqual([expect.objectContaining({ id: 'm1', writing: false, checking: true })]);
+    // never one that isn't theirs, or that is over
+    expect((await s.service.getMonth('org-1', 'someone-elses')).month!.id).toBe('m2');
+  });
+
+  it('finds what is wrong in the next month, and says so on both screens', async () => {
+    const first = working({ id: 'm1', monthStart: '2026-12-14' });
+    const next = row({ id: 'm2', monthStart: '2027-01-11' });
+    const s = makeService([next, first]);
+    showing(s.captions, caption({ weekId: 'm1' }), approved({ id: 'd2', weekId: 'm2' }));
+    const addNews = vi.fn(async (_: any) => output({ clashes: [clash('2027-01-11.i01:facebook')] }));
+    await s.service.runNews('org-1', [first, next] as never, slot, FACTS as never, 'warm', { addNews } as never);
+    // one plan, counted from the first month's Monday, with no two ideas alike
+    expect(addNews.mock.calls[0][0].month.ideas.map((i: any) => [i.id, i.day])).toEqual([['i01', 29], ['2027-01-11.i01', 29]]);
+    expect(s.captions.takeOffCalendar.mock.calls).toEqual([['org-1', 'd2']]);
+    const [told] = s.repo.finishNews.mock.calls[0][3];
+    expect(told.clashes).toEqual([clash('i01:facebook', { monthStart: '2027-01-11', off: true, goesOut: DUE })]);
+
+    const after = makeService([next, { ...(first as any), newsStartedAt: null, news: [told] }]);
+    showing(after.captions, caption({ weekId: 'm1' }), approved({ id: 'd2', weekId: 'm2' }, queued({ state: 'DRAFT' })));
+    expect((await after.service.getMonth('org-1', 'm2')).month!.ideas[0].posts[0].madeWrong).toEqual(['You’re closed that day.']);
+    const now = (await after.service.getMonth('org-1', 'm1')).month!;
+    expect(now.ideas[0].posts[0].madeWrong).toEqual([]);
+    expect(now.newsChanged).toEqual([
+      { monthId: 'm2', id: 'i01', title: 'Keep a loaf', date: '2027-01-12', why: ['You’re closed that day.'], gone: false, kept: false, off: true, goingOut: false },
+    ]);
+  });
+
+  it('gives the maker their words with the day they said them, and the posts as they stand now', async () => {
+    const plan = month({ ideas: [
+      idea({ posts: [{ platform: 'facebook', text: 'Old words', factIds: [] }, { platform: 'instagram', text: 'Turned down', factIds: [] }], platforms: ['facebook', 'instagram'] }),
+      idea({ id: 'i02', day: 3, title: 'Gone out' }), idea({ id: 'i03', day: 4, title: 'Said no' }),
+    ] });
+    const { service, repo, captions } = makeService();
+    showing(
+      captions,
+      approved({}, queued({ edited: true, text: 'New words', publishDate: new Date('2027-01-15T00:30:00Z') })),
+      caption({ id: 'd2', platform: 'instagram', status: 'REJECTED' }),
+      approved({ id: 'd3', monthIdea: 'i02' }, queued({ state: 'PUBLISHED' })),
+      caption({ id: 'd4', monthIdea: 'i03', status: 'REJECTED' })
+    );
+    const addNews = vi.fn(async (_: any) => output({ needs: 'Until what time?' }));
+    await service.runNews('org-1', [working({ plan })], slot, FACTS as never, 'warm', { addNews } as never);
+    const told = addNews.mock.calls[0][0];
+    expect(told.month.ideas).toMatchObject([
+      { id: 'i01', day: 4, posts: [{ platform: 'facebook', text: 'New words', goesOut: 'Friday 15 January 2027, 00:30' }] },
+    ]);
+    expect(told.recentTitles).toEqual(['Gone out', 'Said no']);
+    expect(told.news).toEqual({ id: 'news.2027-01-11.n01', field: 'news', label: 'Your news', value: 'Written by the owner on Wednesday 6 January 2027: We’re closed on Thursday', trueFrom: '2027-01-06' });
+    expect(told.facts).toEqual([...FACTS, told.news]);
+    expect(told.platforms).toEqual(['facebook', 'instagram']);
+    // nothing to add to the plan, and nothing to post
+    const saved = [news({ needs: 'Until what time?', ...checked })];
+    expect(repo.saveNews).toHaveBeenCalledWith('org-1', 'm1', NOW, { news: saved, drafts: [], wrongIds: [] });
+    expect(repo.finishNews).toHaveBeenCalledWith('org-1', 'm1', NOW, saved);
+  });
+
+  it('gives each channel its own day, on the right side of a change of the clocks', async () => {
+    const { service, captions } = makeService();
+    const plan = month({ ideas: [idea({ day: 17, platforms: ['facebook', 'instagram'], posts: ['facebook', 'instagram'].map((platform) => ({ platform, text: 'Hi', factIds: [] })) as never })] });
+    showing(
+      captions,
+      approved({}, queued({ publishDate: new Date('2027-04-01T11:15:00Z') })),
+      approved({ id: 'd2', platform: 'instagram' }, queued({ publishDate: new Date('2027-04-03T08:00:00Z') }))
+    );
+    const addNews = vi.fn(async (_: any) => output());
+    await service.runNews('org-1', [working({ plan, monthStart: '2027-03-15' })], slot, FACTS as never, 'warm', { addNews } as never);
+    const [shown] = addNews.mock.calls[0][0].month.ideas;
+    expect([shown.day, ...shown.posts.map((p: any) => p.goesOut)]).toEqual([17, 'Thursday 1 April 2027, 12:15', 'Saturday 3 April 2027, 09:00']);
+  });
+
+  it('saves the new post for a yes, and takes only approved posts it makes wrong off the calendar', async () => {
+    const plan = month({ ideas: [idea(), idea({ id: 'i02', day: 3 })] });
+    const { service, repo, captions, usages } = makeService();
+    showing(captions, approved(), caption({ id: 'd2', monthIdea: 'i02' }));
+    const own = idea({ id: 'n01', day: 0, title: 'Closed Thursday', factIds: ['news.2027-01-11.n01'], posts: [{ platform: 'facebook', text: 'Closed Thursday.', factIds: ['news.2027-01-11.n01'] }] });
+    const addNews = vi.fn(async () => output({ idea: own, clashes: ['i01:facebook', 'i02:facebook'].map((key) => clash(key)), doubts: [{ key: 'n01', problem: 'Hm.', hard: false }] }));
+    repo.saveNews.mockImplementationOnce(async () => {
+      // the reasons are saved before anything comes off the calendar
+      expect(captions.takeOffCalendar).not.toHaveBeenCalled();
+      return true;
+    });
+    await service.runNews('org-1', [working({ plan, doubts: [{ key: 'month', problem: 'Old.', hard: false }] })], slot, FACTS as never, 'warm', { addNews } as never);
+    const saved = repo.saveNews.mock.calls[0][3];
+    expect(saved.news).toEqual([news({ ...checked, clashes: [clash('i01:facebook', { off: false, goesOut: DUE }), clash('i02:facebook')] })]);
+    expect(saved.wrongIds).toEqual(['d1', 'd2']);
+    expect(saved.plan.ideas.map((i: MonthIdea) => i.id)).toEqual(['n01', 'i01', 'i02']);
+    expect(saved.doubts.map((d: any) => d.key)).toEqual(['month', 'n01']);
+    expect(saved.drafts).toEqual([expect.objectContaining({ monthIdea: 'n01', platform: 'facebook', text: 'Closed Thursday.', facts: [expect.objectContaining({ field: 'news' })] })]);
+    expect(captions.takeOffCalendar.mock.calls).toEqual([['org-1', 'd1']]);
+    expect(repo.finishNews.mock.calls[0][3]).toEqual([news({ ...checked, clashes: [clash('i01:facebook', { off: true, goesOut: DUE }), clash('i02:facebook')] })]);
+    expect(usages.logCall).toHaveBeenCalledOnce();
+  });
+
+  it('leaves alone what the owner has dealt with meanwhile, and sees what has gone out or been approved', async () => {
+    const ids = ['i01', 'i02', 'i03', 'i04', 'i05', 'i06'];
+    const { service, repo, captions } = makeService();
+    const post = (n: number, over: Record<string, unknown> = {}, calendar = queued()) => approved({ id: `d${n}`, monthIdea: `i0${n}`, ...over }, calendar);
+    const waiting = caption({ id: 'd6', monthIdea: 'i06' });
+    showing(captions, ...[1, 2, 3, 4, 5].map((n) => post(n)), waiting);
+    const addNews = vi.fn(async () => {
+      showing(
+        captions, post(1), post(2, {}, queued({ publishDate: new Date('2027-01-13T12:15:00Z') })), post(3, {}, queued({ edited: true, text: 'Reworded' })),
+        post(4, {}, queued({ state: 'DRAFT' })), post(5, {}, queued({ state: 'PUBLISHED' })), waiting
+      );
+      return output({ clashes: ids.map((id) => clash(`${id}:facebook`)) });
+    });
+    // and the last is approved from another tab as the reasons are saved
+    repo.saveNews.mockImplementationOnce(async () => (showing(captions, post(1), post(5, {}, queued({ state: 'PUBLISHED' })), post(6)), true));
+    captions.takeOffCalendar.mockResolvedValueOnce(false);
+    await service.runNews('org-1', [working({ plan: month({ ideas: ids.map((id) => idea({ id })) }) })], slot, FACTS as never, 'warm', { addNews } as never);
+    expect(captions.takeOffCalendar.mock.calls).toEqual([['org-1', 'd1'], ['org-1', 'd6']]);
+    expect(repo.finishNews.mock.calls[0][3][0].clashes).toEqual([
+      clash('i01:facebook', { off: false, goesOut: DUE }),
+      // moved, and reworded, before they could know: left there, and they are told
+      clash('i02:facebook', { kept: true }), clash('i03:facebook', { kept: true }),
+      clash('i05:facebook', { gone: true }), clash('i06:facebook', { off: true }),
+    ]);
+  });
+
+  it('changes nothing on the calendar once it has been given up on, and keeps the reasons when that breaks off', async () => {
+    const late = makeService();
+    showing(late.captions, approved());
+    late.repo.saveNews.mockResolvedValueOnce(false);
+    const addNews = async () => output({ clashes: [clash('i01:facebook')] });
+    await late.service.runNews('org-1', [working()], slot, FACTS as never, 'warm', { addNews } as never);
+    expect(late.captions.takeOffCalendar).not.toHaveBeenCalled();
+    expect(late.repo.finishNews).not.toHaveBeenCalled();
+
+    const broken = makeService();
+    showing(broken.captions, approved());
+    broken.repo.saveNews.mockImplementationOnce(async () => (broken.captions.show.mockRejectedValue(new Error('database down')), true));
+    await broken.service.runNews('org-1', [working()], slot, FACTS as never, 'warm', { addNews } as never);
+    expect(broken.repo.finishNews.mock.calls[0][3]).toEqual([news({ ...checked, clashes: [clash('i01:facebook', { off: false, goesOut: DUE })] })]);
+  });
+
+  it('notes the words of one the owner had reworded in the calendar before', async () => {
+    const { service, repo, captions } = makeService();
+    showing(captions, approved({}, queued({ edited: true, text: 'Theirs' })));
+    captions.takeOffCalendar.mockResolvedValueOnce(false);
+    await service.runNews('org-1', [working()], slot, FACTS as never, 'warm', { addNews: async () => output({ clashes: [clash('i01:facebook')] }) } as never);
+    expect(repo.finishNews.mock.calls[0][3][0].clashes).toEqual([clash('i01:facebook', { off: false, goesOut: DUE, words: 'Theirs' })]);
+  });
+
+  it('asks again about a waiting post reworded meanwhile, and tells later notes only what was finished', async () => {
+    const { service, repo, captions } = makeService();
+    showing(captions, caption());
+    const addNews = vi.fn(async (_: any) => {
+      showing(captions, caption({ text: 'A typo put right', editedAt: NOW }));
+      return output({ clashes: [clash('i01:facebook')] });
+    });
+    const told = [
+      news({ text: 'Mrs R is 91' , forUs: true }), news({ id: 'n02', status: 'FAILED', text: 'Lost' }), news({ id: 'n03', status: 'WRITING' }),
+    ];
+    await service.runNews('org-1', [working({ news: told })], slot, FACTS as never, 'warm', { addNews } as never);
+    expect(repo.saveNews.mock.calls[0][3]).toMatchObject({ wrongIds: ['d1'] });
+    const known = addNews.mock.calls[0][0].facts.filter((f: any) => f.field === 'news').map((f: any) => f.value);
+    expect(known).toEqual([
+      'Written by the owner on Wednesday 6 January 2027, for us alone, so never mentioned in a post: Mrs R is 91',
+      'Written by the owner on Wednesday 6 January 2027: We’re closed on Thursday',
+    ]);
+  });
+
+  it('says on the panel when the owner changed an approved one before they could know', async () => {
+    const shownAs = async (post: unknown) => {
+      const s = makeService([row({ news: [news({ clashes: [clash('i01:facebook', { kept: true })] })] })]);
+      showing(s.captions, post);
+      return (await s.service.getMonth('org-1')).month!;
+    };
+    const kept = await shownAs(approved());
+    expect(kept.newsChanged).toMatchObject([{ id: 'i01', kept: true, goingOut: false, off: false }]);
+    expect(kept.ideas[0].posts[0].madeWrong).toEqual([]);
+    expect((await shownAs(approved({}, queued({ state: 'PUBLISHED' })))).newsChanged).toEqual([]);
+  });
+
+  it('waits with the next month until what they told us has been dealt with', async () => {
+    const { service, repo } = makeService([row({ monthStart: '2026-12-14', newsStartedAt: NOW, news: [news({ status: 'WRITING' })] })]);
+    await expect(service.startWriting('org-1', 'org-1')).rejects.toMatchObject({ status: 409 });
+    expect(repo.claimMonth).not.toHaveBeenCalled();
+  });
+
+  it('says why a post is wrong until the owner has dealt with it', async () => {
+    const shownAs = async (post: unknown, off?: boolean, goesOut?: string, words?: string) => {
+      const s = makeService([row({ news: [news({ clashes: [{ key: 'i01:facebook', why: 'You’re closed.', ...(off === undefined ? {} : { off, goesOut, words }) }] })] })]);
+      showing(s.captions, post);
+      return (await s.service.getMonth('org-1')).month!.ideas[0].posts[0].madeWrong;
+    };
+    const why = ['You’re closed.'];
+    expect(await shownAs(caption())).toEqual(why);
+    expect(await shownAs(caption({ editedAt: new Date('2027-01-05T10:00:00Z') }))).toEqual(why);
+    expect(await shownAs(caption({ editedAt: new Date('2027-01-07T10:00:00Z') }))).toEqual([]);
+    // approved after they were told
+    expect(await shownAs(approved())).toEqual([]);
+    // taken off, then put back
+    expect(await shownAs(approved({}, queued({ state: 'DRAFT' })), true)).toEqual(why);
+    expect(await shownAs(approved(), true)).toEqual([]);
+    // we couldn't take it off: said until it's changed there
+    expect(await shownAs(approved(), false)).toEqual(why);
+    expect(await shownAs(approved({}, queued({ edited: true })), false)).toEqual([]);
+    // or moved
+    expect(await shownAs(approved(), false, DUE)).toEqual(why);
+    expect(await shownAs(approved({}, queued({ publishDate: new Date('2027-01-13T12:15:00Z') })), false, DUE)).toEqual([]);
+    // reworded there before we told them, which was no answer to it
+    const reworded = (text: string) => approved({}, queued({ edited: true, text }));
+    expect(await shownAs(reworded('Theirs'), false, DUE, 'Theirs')).toEqual(why);
+    expect(await shownAs(reworded('Theirs, put right'), false, DUE, 'Theirs')).toEqual([]);
+    // it came off, but we broke off before noting it
+    expect(await shownAs(approved({}, queued({ state: 'DRAFT' })), false)).toEqual(why);
+  });
+
+  it('says so when it fails or is lost in a restart, and keeps the month', async () => {
+    const { service, repo } = makeService();
+    await service.runNews('org-1', [working()], slot, [], 'warm', { addNews: async () => { throw new Error('socket hang up'); } } as never);
+    expect(repo.finishNews.mock.calls[0][3]).toEqual([expect.objectContaining({ status: 'FAILED', errorMessage: expect.stringContaining('tell us again') })]);
+    const lost = makeService([row({ newsStartedAt: new Date(NOW.getTime() - 11 * 60 * 1000), news: [news(), news({ id: 'n02', status: 'WRITING' })] })]);
+    await lost.service.getMonth('org-1');
+    expect(lost.repo.finishNews.mock.calls[0][3].map((n: any) => n.status)).toEqual(['READY', 'FAILED']);
+    // only while it still says what we read: it may be saved this very moment
+    expect(lost.repo.finishNews.mock.calls[0][4]).toEqual([news(), news({ id: 'n02', status: 'WRITING' })]);
+    expect(lost.repo.failMonth).not.toHaveBeenCalled();
+    // saved, but still taking posts off the calendar
+    const saved = makeService([row({ newsStartedAt: NOW, news: [news(), news({ id: 'n02' })] })]);
+    expect((await saved.service.getMonth('org-1')).month!.news.map((n) => n.status)).toEqual(['WRITING', 'READY']);
+  });
+
+  it('is known to the next month, as something already told', async () => {
+    const { service } = makeService();
+    const make = vi.fn(async (_: any) => made());
+    const earlier = row({ monthStart: '2026-12-14', news: [news({ at: '2026-12-20T10:00:00Z' }), news({ id: 'n02', at: '2026-11-01T10:00:00Z' }),
+      // what was for us alone, and what we never dealt with
+      news({ id: 'n03', at: '2026-12-21T10:00:00Z', forUs: true }), news({ id: 'n04', at: '2026-12-21T10:00:00Z', status: 'FAILED' })] });
+    await service.runWriting('org-1', claimed, FACTS as never, 'warm', ['facebook'], [earlier] as never, { name: 'anthropic', make } as never);
+    const told = make.mock.calls[0][0].facts.filter((f: any) => f.field === 'news');
+    expect(told).toEqual([expect.objectContaining({ id: 'news.2026-12-14.n01', value: expect.stringContaining('Sunday 20 December 2026: We’re closed') })]);
+    expect(told[0].trueFrom).toBeUndefined();
+  });
+});
+
 describe('MonthRepository', () => {
   const makeRepo = () => {
     const db = {
@@ -489,8 +811,9 @@ describe('MonthRepository', () => {
         updateManyAndReturn: vi.fn(async (_: any): Promise<any[]> => []),
         create: vi.fn(async (_: any): Promise<any> => ({ id: 'm1' })),
         updateMany: vi.fn(async (_: any) => ({ count: 1 })),
+        findFirst: vi.fn(async (_: any): Promise<any> => row({ news: [news()] })),
       },
-      oursCaptionDraft: { createMany: vi.fn(async (_: any) => ({ count: 1 })), findMany: vi.fn(async (_: any): Promise<any[]> => []) },
+      oursCaptionDraft: { updateMany: vi.fn(async (_: any) => ({ count: 1 })), createMany: vi.fn(async (_: any) => ({ count: 1 })), findMany: vi.fn(async (_: any): Promise<any[]> => []) },
     };
     const repo = new MonthRepository({ model: db } as never, { model: db } as never, { model: { $transaction: (run: (tx: typeof db) => unknown) => run(db) } } as never);
     return { repo, db };
@@ -520,6 +843,35 @@ describe('MonthRepository', () => {
     expect(db.oursCaptionDraft.createMany.mock.calls[0][0].data[0]).toMatchObject({ organizationId: 'org-1', weekId: 'm1', status: 'PENDING_APPROVAL', monthIdea: 'i01' });
     db.oursMonth.updateMany.mockResolvedValueOnce({ count: 0 });
     expect(await repo.finishMonth('org-1', 'm1', NOW, body)).toBe(false);
+    expect(db.oursCaptionDraft.createMany).toHaveBeenCalledOnce();
+  });
+
+  it('works on one piece of news at a time, and keeps the ones before it', async () => {
+    const { repo, db } = makeRepo();
+    const started = await repo.startNews('org-1', 'm1', NOW, 'Back open');
+    expect(db.oursMonth.updateMany.mock.calls[0][0]).toEqual({ where: { organizationId: 'org-1', id: 'm1', status: 'READY', newsStartedAt: null }, data: { newsStartedAt: NOW } });
+    expect((started!.news as any[]).map((n) => [n.id, n.text, n.status])).toEqual([['n01', 'We’re closed on Thursday', 'READY'], ['n02', 'Back open', 'WRITING']]);
+    db.oursMonth.updateMany.mockResolvedValueOnce({ count: 0 });
+    expect(await repo.startNews('org-1', 'm1', NOW, 'And again')).toBeNull();
+
+    const mine = { organizationId: 'org-1', id: 'm1', newsStartedAt: NOW };
+    const saved = { news: [], drafts: body.drafts, wrongIds: ['d1'] };
+    expect(await repo.saveNews('org-1', 'm1', NOW, saved)).toBe(true);
+    // still being worked on: only finishNews lets the next one start
+    expect(db.oursMonth.updateMany.mock.calls.slice(-1)[0][0]).toEqual({ where: mine, data: { news: [] } });
+    // a screen that hasn't shown why they are wrong has an old version
+    expect(db.oursCaptionDraft.updateMany.mock.calls[0][0]).toEqual({
+      where: { organizationId: 'org-1', id: { in: ['d1'] }, OR: [{ status: 'PENDING_APPROVAL' }, { status: 'APPROVED', postId: null }] },
+      data: { updatedAt: NOW },
+    });
+    expect(await repo.finishNews('org-1', 'm1', NOW, [])).toBe(true);
+    expect(db.oursMonth.updateMany.mock.calls.slice(-1)[0][0]).toEqual({ where: mine, data: { news: [], newsStartedAt: null } });
+    expect(await repo.finishNews('org-1', 'm1', NOW, [], [news() as never])).toBe(true);
+    expect(db.oursMonth.updateMany.mock.calls.slice(-1)[0][0].where).toEqual({ ...mine, news: { equals: [news()] } });
+    db.oursMonth.updateMany.mockResolvedValue({ count: 0 });
+    expect(await repo.saveNews('org-1', 'm1', NOW, saved)).toBe(false);
+    expect(await repo.finishNews('org-1', 'm1', NOW, [])).toBe(false);
+    expect(db.oursCaptionDraft.updateMany).toHaveBeenCalledOnce();
     expect(db.oursCaptionDraft.createMany).toHaveBeenCalledOnce();
   });
 
