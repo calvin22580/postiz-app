@@ -55,7 +55,7 @@ import { autumnSandbox, type AutumnHold, type AutumnSnapshot } from './autumn';
 // OURS (2026-12-21): the local copy of each workspace's Autumn plan (step 7)
 import { AutumnRepository } from './autumn/autumn.repository';
 import { biggerPlansOnSale, offersOnSale } from './autumn/offers';
-import { type AutumnAccess, autumnPlan, autumnStopped } from './autumn/access';
+import { type AutumnAccess, autumnPlan, autumnStopped, paymentFailed } from './autumn/access';
 import { features, hasFeature } from './autumn/validation';
 
 dayjs.extend(utc);
@@ -80,6 +80,9 @@ const REVIEW_ADVICE: Record<NonNullable<BillingReviewNote['advice']>, string> = 
   'refund-late': 'This customer cancelled for a full refund a week ago, and we have no record of it being sent. The law gives us 14 days ' +
     'from when they asked, so do it today: refund the amount below in Stripe, with anything else they were emailed about, and end their plan there (ours/docs/autumn-billing.md, ' +
     '“A full refund in the first 14 days”).',
+  'cancelled-unpaid': 'This customer cancelled a plan whose payment hadn’t gone through, so they owe nothing. First check the entry is still open: if it is closed, the payment went through and there is nothing to do. In Stripe, check the invoice below is void ' +
+    '(void it if it is still open), then end their plan there today if you can: Immediately, No refund. Until then they can’t choose a plan again. ' +
+    'If the invoice says paid, refund it in full first (ours/docs/autumn-billing.md, “Cancelling a payment that didn’t go through”).',
   'two-plans': 'This customer has two plans, and both carry on until a person ends one. Until then they could pay twice, and ' +
     'Plan and usage can’t show their plan. Follow the steps in ours/docs/autumn-billing.md, “Two plans on one customer”, before you ' +
     'end or refund anything.',
@@ -485,12 +488,16 @@ export class PlanService {
     if (autumnSandboxMode()) return { weeklyPosts: true, websiteReads: true };
     // in Autumn, or brought over at the next plan check: our scheduler
     // plans are the only ones there
-    const inAutumn = autumnMode() && !!this._autumn &&
-      (!!(await this._autumn.find(orgId)) || (await this._autumn.importable(orgId)));
+    const copy = autumnMode() && this._autumn ? await this._autumn.find(orgId) : null;
+    const inAutumn = !!copy || (autumnMode() && !!this._autumn && (await this._autumn.importable(orgId)));
     const plan = inAutumn
       ? SCHEDULER_STANDARD
       : (await this.planFor(orgId, (await this._planRepository.getPlan(orgId))?.plan ?? TRIAL_PLAN_KEY)).plan;
-    return { weeklyPosts: plan.limits.captionWeeks > 0, websiteReads: plan.limits.profileBuilds > 0 };
+    return {
+      weeklyPosts: plan.limits.captionWeeks > 0, websiteReads: plan.limits.profileBuilds > 0,
+      // OURS (2026-12-27): only sent while it is true, for the calendar's notice
+      ...(copy && paymentFailed(autumnPlan(copy, new Date()).row.billedBy) && { paymentFailed: true }),
+    };
   }
 
   // Takes one unit of a monthly allowance, or explains in plain words why
@@ -617,6 +624,15 @@ export class PlanService {
     const { row, plan } = await this.current(orgId, now);
     if (row.billedBy) {
       if (!hasFeature(metric)) return { used: 0, limit: 0, resetsOn: null };
+      // a free trial's own limit on posts is the one people reach
+      const trial = metric === 'postsScheduled' ? row.billedBy.trialPosts : undefined;
+      if (trial) {
+        return {
+          used: await this._autumn!.usedSince(orgId, features[metric], trial.since),
+          limit: trial.limit,
+          resetsOn: trial.paidFrom ? dayjs(trial.paidFrom).tz(captionTimezone()).format('YYYY-MM-DD') : null,
+        };
+      }
       const balance = row.billedBy.balances[features[metric]];
       return {
         used: balance ? Math.max(0, balance.granted - balance.remaining) : 0,
@@ -1122,6 +1138,12 @@ export class PlanService {
         invoiceId: invoiceId ?? undefined, amount: amount ?? undefined, currency: currency ?? undefined, advice: 'refund-late',
       });
     }
+  }
+
+  // OURS (2026-12-27): see closeRefunded in plan.repository.ts
+  async closeRefunded(providerName: string) {
+    const closed = await this._planRepository.closeRefunded(providerName);
+    if (closed) this._logger.log(`${closed} ${providerName} billing review entries closed: refunded, and the plan has ended.`);
   }
 
   // Never throws: it runs inside payment webhooks, after the entry is saved.

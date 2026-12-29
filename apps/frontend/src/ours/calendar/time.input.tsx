@@ -31,14 +31,12 @@
 // themselves, rather than the times Mantine reported, also covers edits
 // Mantine shows without reporting.
 //
-// Clicking a field that already has focus selects all of it, so the next two
-// digits replace it. Mantine selects the field on click, but when the click
-// lands inside text that is already selected (as after typing the hour, when
-// focus moves on to the minutes), the browser places the caret after the
-// click and undoes that: typing 45 then gave 59. Upstream's plain Mantine box
-// does the same. Keeping the browser from moving the caret on such a click
-// leaves Mantine's selection in place; a click on a field without focus is
-// left alone, so it still takes focus as before.
+// Clicking a field selects all of it, so the next two digits replace it.
+// Mantine does that on click, but Chrome puts the caret where the click landed
+// once the button is let go over text that was already selected: a second
+// click, a double click, or the minutes after typing the hour. Typing 14 into
+// 18 then gave 23, and 45 gave 59. Upstream's plain Mantine box does the same.
+// Stopping the browser's own step on letting go leaves the field selected.
 import {
   FC,
   FocusEvent,
@@ -182,15 +180,8 @@ export const TimeInput: FC<Omit<TimeInputProps, 'value'>> = ({
   return (
     <div
       ref={box}
-      onMouseDown={(event: MouseEvent<HTMLDivElement>) => {
-        const field = event.target;
-        if (
-          field instanceof HTMLInputElement &&
-          field === field.ownerDocument.activeElement
-        ) {
-          event.preventDefault();
-          field.select();
-        }
+      onMouseUp={(event: MouseEvent<HTMLDivElement>) => {
+        if (event.target instanceof HTMLInputElement) event.preventDefault();
       }}
       onFocus={() => setTyping(true)}
       onBlur={(event: FocusEvent<HTMLDivElement>) => {

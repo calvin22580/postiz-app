@@ -144,6 +144,17 @@ describe('PlanService with Autumn', () => {
       expect(autumn.giveBackUndone).not.toHaveBeenCalled();
     });
 
+    it('is the allowance the screens show, until the trial ends', async () => {
+      const { service, autumn } = setup(limited());
+      autumn.usedSince.mockResolvedValue(140);
+      expect(await service.allowance(org, 'postsScheduled')).toEqual({ used: 140, limit: 150, resetsOn: '2026-12-31' });
+      expect(autumn.usedSince).toHaveBeenCalledWith(org, 'posts_scheduled', at(-4 * day));
+      const cancelled = setup(limited({ status: 'canceling' }));
+      expect(await cancelled.service.allowance(org, 'postsScheduled')).toMatchObject({ limit: 150, resetsOn: null });
+      const paid = setup(limited({ status: 'active', trialEndsAt: at(-day), periodEnd: at(29 * day) }));
+      expect(await paid.service.allowance(org, 'postsScheduled')).toMatchObject({ limit: 1_000_000 });
+    });
+
     it('gives undone posts back, and a failure there never fails the undo', async () => {
       const { service, autumn } = setup(limited());
       expect(await service.giveBackUndone(org, ['p1', 'p2'])).toBe(2);
@@ -247,7 +258,7 @@ describe('PlanService with Autumn', () => {
         .toContain('Your last payment didn’t go through');
     }
     // cancelled for a full refund: over at once
-    expect(await refusal(setup(copy({ status: 'canceling', refundAskedAt: at(-1) })).service.assertActive(org)))
+    expect(await refusal(setup(copy({ status: 'canceling', refundAskedAt: at(-1), paidFrom: at(-1) })).service.assertActive(org)))
       .toBe('You’ve cancelled for a full refund, so new work is paused. You can choose a plan again once the refund is done.');
     expect(await refusal(setup(copy({ status: 'none', refundAskedAt: at(-1) })).service.assertActive(org))).toBe(ended);
     // cancelled while unpaid, and its period is over
