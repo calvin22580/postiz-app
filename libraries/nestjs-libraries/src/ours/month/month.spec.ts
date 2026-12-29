@@ -1592,6 +1592,7 @@ describe('the owner’s news', () => {
     // a closure with a date is about that day, not the next such weekday
     const closed = (said: string) => new DemoMonthMaker().addNews({ ...told, news: { ...news, value: `Written by the owner on Tuesday 12 January 2027: ${said}` } });
     expect((await closed('We are closed on Thursday 21 January')).clashes).toEqual([]);
+    expect((await closed('we are closed on thursday 21 january')).clashes).toEqual([]);
     expect((await closed('We are closed on 14th January')).clashes).toEqual([
       { key: 'i05:facebook', why: 'It goes out on Thursday, when you’re closed.' },
       { key: 'i05:instagram', why: 'It goes out on Thursday, when you’re closed.' },
