@@ -21,6 +21,7 @@ export const deletionBlockedMessage = (reason: Block) => HELP[reason] || HELP.un
 
 // OURS (2026-12-27): said before the last question. The terms say to ask
 // us for a copy before the account goes: nothing comes back afterwards.
+// Left out when only a login goes, as the posts stay with the team.
 export const copyFirst = () =>
   `If you want a copy of your posts and photos, email ${process.env.NEXT_PUBLIC_LEGAL_CONTACT_EMAIL || legalFacts().contactEmail} and wait for it before you delete your account.`;
 
@@ -28,8 +29,13 @@ export const copyFirst = () =>
 const REFUSALS: Block[] = ['subscription', 'pending', 'owner'];
 
 export type DeleteAccountInfo =
-  | { hasSubscription: boolean; hasAdditionalMembers: boolean }
+  | { hasSubscription: boolean; hasAdditionalMembers: boolean; closesBusiness?: boolean }
   | { deletionBlocked: Block };
+
+// OURS (2026-12-28): someone whose businesses all go on, such as a team member, loses
+// only their login.
+// Upstream's words said the business's posts and channels go too.
+export const onlyLoginGoes = (info?: DeleteAccountInfo) => !!info && 'closesBusiness' in info && info.closesBusiness === false;
 
 // A failed refresh must replace any earlier "safe to delete" result in SWR.
 export const readDeletionInfo = async (request: Response | Promise<Response>): Promise<DeleteAccountInfo> => {
@@ -48,7 +54,10 @@ export const readDeletionInfo = async (request: Response | Promise<Response>): P
       typeof info.hasSubscription === 'boolean' &&
       typeof info.hasAdditionalMembers === 'boolean'
     ) {
-      return { hasSubscription: info.hasSubscription, hasAdditionalMembers: info.hasAdditionalMembers };
+      return {
+        hasSubscription: info.hasSubscription, hasAdditionalMembers: info.hasAdditionalMembers,
+        ...(info.closesBusiness === false && { closesBusiness: false }),
+      };
     }
   } catch {
     // Network errors and unreadable replies need the same safe way out.

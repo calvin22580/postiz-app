@@ -231,6 +231,40 @@ describe('on every other screen', () => {
     await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
     expect(screen.queryByTestId('first-week-prompt')).toBeNull();
   });
+  it('waits for the free trial to start', async () => {
+    const steps = { trial: false, channel: false, post: false, published: false, week: false };
+    request.mockImplementation(async () => Response.json(overview({ plan: 'none', steps })));
+    show();
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(screen.queryByTestId('first-week-prompt')).toBeNull();
+    cleanup();
+    // a trial that ended, or a payment that failed, still has a week to finish
+    for (const plan of ['over', 'unpaid']) {
+      request.mockImplementation(async () => Response.json(overview({ plan, steps })));
+      show();
+      expect(await screen.findByTestId('first-week-prompt')).toBeTruthy();
+      cleanup();
+    }
+  });
+  it('shows on the next screen after the free trial has started', async () => {
+    state.path = '/plan';
+    const steps = { trial: false, channel: false, post: false, published: false, week: false };
+    request.mockImplementation(async () => Response.json(overview({ plan: 'none', steps })));
+    const { rerender } = show();
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(request).toHaveBeenCalledTimes(1);
+    request.mockImplementation(async () => Response.json(overview({ plan: 'on', steps: { ...steps, trial: true } })));
+    state.path = '/media';
+    rerender(createElement(FirstWeekPrompt));
+    expect((await screen.findByTestId('first-week-prompt')).textContent).toBe('Continue your first week (1 of 5 done)');
+    // nothing more to look for once it has
+    state.path = '/settings';
+    rerender(createElement(FirstWeekPrompt));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(request).toHaveBeenCalledTimes(2);
+  });
   it('shows nothing about another business', async () => {
     request.mockImplementation(async () => Response.json(overview({ organizationId: 'org-2' })));
     show();
