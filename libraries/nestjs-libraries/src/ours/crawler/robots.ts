@@ -83,7 +83,9 @@ export const parseRobots = (body: string, userAgent: string) => {
   const nameIn = (agent: string) => agent.toLowerCase().split(/[/\s]/)[0];
   const mine = groups.filter((g) => g.agents.some((a) => nameIn(a) === nameIn(userAgent)));
   const followed = mine.length ? mine : groups.filter((g) => g.agents.includes('*'));
-  const rules = followed.flatMap((g) => g.rules).slice(0, MAX_RULES);
+  const rules = followed.flatMap((g) => g.rules);
+  // too many to go through: then nothing is read
+  const tooMany = rules.length > MAX_RULES;
 
   return {
     sitemaps,
@@ -91,7 +93,7 @@ export const parseRobots = (body: string, userAgent: string) => {
     crawlDelay: Math.max(0, ...followed.map((g) => g.crawlDelay || 0)),
     // an address as long as that is never read
     isAllowed(pathWithQuery: string) {
-      if (pathWithQuery.length > MAX_ADDRESS_CHARS) return false;
+      if (tooMany || pathWithQuery.length > MAX_ADDRESS_CHARS) return false;
       const path = inOneWay(pathWithQuery);
       let best: Rule | null = null;
       for (const rule of rules) {

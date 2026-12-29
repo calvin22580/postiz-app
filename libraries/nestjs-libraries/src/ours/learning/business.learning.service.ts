@@ -247,12 +247,7 @@ export class BusinessLearningService {
       if (e instanceof ReadingReplacedError) {
         // whoever ended it gave the allowance back (settle)
         this._logger.log(`Learning for org=${orgId} was replaced before it finished`);
-        // gone altogether: the account was erased, and with it goes what we
-        // may have saved since
-        if (!(await this._businessReadingRepository.get(orgId))) {
-          await this._businessFactService.suggest(orgId, []);
-          await this._brandMemoryService.startWith(orgId, []);
-        }
+        await this.forgetErased(orgId, startedAt);
         return;
       }
       const known = e instanceof CrawlError || e instanceof UnsafeUrlError || e instanceof LearnerError;
@@ -264,7 +259,17 @@ export class BusinessLearningService {
       );
       // a read that taught us nothing doesn't count towards the plan
       if (count) await this._planService.giveBack(orgId, ticket);
+      else await this.forgetErased(orgId, startedAt);
     }
+  }
+
+  // A read that is gone altogether: the account was erased, and with it goes
+  // what we may have saved since.
+  private async forgetErased(orgId: string, startedAt: Date) {
+    if (await this._businessReadingRepository.get(orgId)) return;
+    await this._businessFactService.suggest(orgId, []);
+    await this._brandMemoryService.startWith(orgId, []);
+    await this._businessProfileService.forgetBuild(orgId, startedAt);
   }
 
   private async readSite(orgId: string, url: URL, onProgress: Parameters<WebsiteCrawler['crawlSite']>[1]['onProgress']) {

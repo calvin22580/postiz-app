@@ -94,6 +94,13 @@ export class BusinessProfileRepository {
     return started || null;
   }
 
+  // Only a profile that a read made since then.
+  removeBuild(orgId: string, since: Date) {
+    return this._profile.model.oursBusinessProfile.deleteMany({
+      where: { organizationId: orgId, buildStartedAt: { gte: since } },
+    });
+  }
+
   updateProgress(
     orgId: string,
     status: OursProfileStatus,

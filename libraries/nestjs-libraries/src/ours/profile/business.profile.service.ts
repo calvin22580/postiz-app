@@ -291,6 +291,11 @@ export class BusinessProfileService {
     await this.runBuild(orgId, url, null, undefined, undefined, started.buildStartedAt, pages);
   }
 
+  // The account was erased while that was on its way.
+  async forgetBuild(orgId: string, since: Date) {
+    await this._businessProfileRepository.removeBuild(orgId, since);
+  }
+
   async runBuild(
     orgId: string,
     url: URL,
