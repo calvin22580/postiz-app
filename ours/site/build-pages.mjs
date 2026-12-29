@@ -32,7 +32,7 @@ import { SAFE_PATH, howtos, howtosPages } from './pages/howtos.mjs';
 import { facebookGuides, facebookPages } from './pages/facebook.mjs';
 import { QR_PATH, reviewGuides, reviewPages } from './pages/reviews.mjs';
 import { AWARENESS_FILE, awarenessDays, awarenessGuides, awarenessPages } from './pages/awareness.mjs';
-import { HUB_PATH, NO_PHOTOS, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
+import { HUB_PATH, ROOFERS_PATH, guideMain, hubMain } from './pages/guide.mjs';
 import { INDUSTRIES_CHECKED, industries } from './pages/industries.mjs';
 import { comparePages, comparisons } from './pages/compare.mjs';
 import { CALCULATOR_PATH, buyerGuides, buyerPages } from './pages/buyers.mjs';
@@ -66,7 +66,7 @@ const lastModified = (path) => ({
   ...Object.fromEntries(adverts.map(({ slug }) => [`${START_PATH}${slug}/`, '2026-12-29'])),
   [ACCOUNTS_PATH]: '2026-12-29',
   [UPDATES_PATH]: '2026-12-29',
-  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', NO_PHOTOS.includes(t.slug) ? '2026-12-27' : '2026-12-30'])),
+  ...Object.fromEntries(trades.map(t => [HUB_PATH + t.slug + '/', '2026-12-30'])),
   [HUB_PATH + 'vets/']: '2026-12-30',
   [HUB_PATH + 'electricians/']: '2026-12-30',
   [HUB_PATH + 'tradespeople/']: '2026-12-30',
