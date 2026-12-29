@@ -243,7 +243,7 @@ function clientPage(guide) {
         ${address()}
         <details class="help"><summary>Trouble connecting?</summary><p>${guide.trouble}</p></details>
         <details class="help"><summary>Connected, but can’t save?</summary>
-          <p><b>No save tool, or “Unknown tool”?</b> You probably didn’t tick that access when you signed in. <a href="#connections">Disconnect and connect again</a> to tick it. If it’s still missing, <a href="mailto:support@kanosena.com">contact support</a>.</p>
+          <p><b>No save tool, or “Unknown tool”?</b> You probably didn’t tick that access when you signed in. <a href="#connections">Disconnect and connect again</a> to tick it. If it’s still missing, check that your assistant’s workspace allows it, or <a href="mailto:support@kanosena.com">contact support</a>.</p>
           <p><b>Saving refused?</b> The message gives the reason, such as no active plan or trial. The post is still in your chat.</p>
           <p><b>Asked to sign in again?</b> You may have disconnected the app, or your access in Kanosena changed. Sign in and choose the access again.</p>
         </details>
