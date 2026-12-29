@@ -433,7 +433,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     suspend fun refresh(board: Board<*>) {
+        val wasOffline = board.problem is Problem.Offline
         board.refresh()?.let(::failed)
+        // the signal is back: the rest may be old too
+        if (wasOffline && board.problem == null) returned()
     }
 
     suspend fun refreshChannels() {
