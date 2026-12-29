@@ -109,7 +109,7 @@ const LIVE_TRIAL_POSTS = 0;
 // the live app (pages/photo-story.mjs). Never release it before the app has it.
 const LIVE_PHOTOS = 'on';
 // Whether the app takes a whole list of posts at once (OURS_MANY_POSTS). The adverts' pages say so only then.
-const LIVE_LIST = 'off';
+const LIVE_LIST = 'on';
 const { values: options } = parseArgs({ options: {
   'sign-up': { type: 'string', default: LIVE },
   plans: { type: 'string', default: LIVE_PLANS },
