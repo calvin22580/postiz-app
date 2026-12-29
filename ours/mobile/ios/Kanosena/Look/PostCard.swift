@@ -57,7 +57,7 @@ struct PostCard: View {
                 .lineLimit(size.isAccessibilitySize ? 8 : 3).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if post.state == .failed {
-                Text(post.reason ?? String(localized: "It didn’t say why.")).font(.ui(.footnote)).foregroundStyle(.problem)
+                Text(post.reason.map { ServerWords.named($0, model.overview?.names ?? [:]) } ?? String(localized: "It didn’t say why.")).font(.ui(.footnote)).foregroundStyle(.problem)
             }
             if model.isPractice(post.channel.kind) { PracticeLabel() }
         }

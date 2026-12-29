@@ -179,7 +179,7 @@ for (const [i, content] of [
   'Your post has been published on Facebook at https://example.com/post/1',
   'Your post has been published on Instagram at https://example.com/post/2',
   'Your post didn’t go out. The channel needs to be reconnected. The post: “Fresh eggs back on the shelf from tomorrow morning.”',
-  'Could not refresh your linkedin-page channel. Please go back to the system and connect it again',
+  `Your LinkedIn channel Brook Lane Farm Shop needs connecting again. Posts to it won’t go out until you do. Connect it again here: ${process.env.FRONTEND_URL || 'http://localhost:4200'}/launches`,
 ].entries()) await db.notifications.create({ data: { ...org, content, createdAt: new Date(Date.now() - (4 - i) * DAY) } });
 
 await db.oursCaptionWeek.create({ data: { ...org, weekStart: at(7, '00:00').toISOString().slice(0, 10), timezone: 'Europe/London', status: 'READY', writer: 'demo' } });

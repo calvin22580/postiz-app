@@ -9,6 +9,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 
 class WordsTest {
     @Test fun `only six digits send themselves`() {
@@ -115,6 +117,29 @@ class WordsTest {
         val photos = Notice("2026-12-28T23:06:36.327Z", "1 post needs a quick look from you first: https://app.example.com/photo-posts?batch=740c1b06-31cc")
         assertEquals("1 post needs a quick look from you first." to "740c1b06-31cc", Words.notice(photos.content) to photos.photos)
         assertNull(photos.copy(content = "Out at https://example.com/p/1").photos)
+    }
+
+    @Serializable
+    data class Said(val content: String, val text: String, val post: String? = null, val leads: String? = null)
+
+    @Test fun `the server's own sentences read well and lead to the right place`() {
+        val phone = fixture("phone", PhoneInfo.serializer())
+        val all = fixture("notices-read", ListSerializer(Said.serializer()))
+        assertTrue(all.size > 20)
+        for (said in all) {
+            val notice = Notice("2026-12-28T23:06:36.327Z", said.content)
+            assertEquals(said.text, Words.notice(said.content, phone.names))
+            assertEquals(said.post, notice.post(phone.test), said.content)
+            assertEquals(said.leads == "practice", notice.isTest(phone.test), said.content)
+            assertEquals(said.leads == "website", notice.connects, said.content)
+            assertEquals("740c1b06-31cc".takeIf { said.leads == "photos" }, notice.photos, said.content)
+        }
+    }
+
+    @Test fun `a notification opens no page but photos`() {
+        assertEquals("740c1b06-31cc", Notice.photosOf("/photo-posts?batch=740c1b06-31cc"))
+        for (page in listOf(null, "", "/launches", "/photo-posts", "/photo-posts?batch=", "/photo-posts?batch=a/../b", "/photo-posts?batch=a&b=c", "https://example.com/photo-posts?batch=a"))
+            assertNull(Notice.photosOf(page), page)
     }
 
     @Test fun `the server's checks become sentences`() {

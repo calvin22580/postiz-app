@@ -1,17 +1,31 @@
 import SwiftUI
 
 extension Notice {
+    /// Where it leads: photos the app can show itself, a post that went out,
+    /// or the website, to connect a channel there. Never the page about plans.
+    enum Lead: Equatable { case photos(String), post(URL), website }
+
     /// The words without the web address in them, which becomes a button.
-    var reading: (text: String, link: URL?) {
-        let address = /(?i)\s*(?:\bat\s+)?(https?:\/\/[^\s<"]+)/
-        let link = content.firstMatch(of: address).flatMap { URL(string: String($0.1)) }
-        let text = PostText.reading(content.replacing(address, with: "")).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    /// `names` are what the channels are called: the server has `linkedin-page`.
+    func text(_ names: [String: String]) -> String {
+        // words that only led to the address go with it
+        let only = content.replacing(/(?i)(^|[.!?:]\s+)(?:see(?: them:)?|[^.!?:]*\bhere:)\s*https?:\/\/[^\s<"]+/) { $0.1 }
+        let bare = only.replacing(/(?i)\s*(?:\bat\s+)?https?:\/\/[^\s<"]+/, with: "").replacing(/\s+at (?:undefined|null)$/, with: "")
+        let text = ServerWords.shown(PostText.reading(bare).split(whereSeparator: \.isWhitespace).joined(separator: " "))
         // the colon was for the address
-        return (text.hasSuffix(":") ? text.dropLast() + "." : text, link)
+        return ServerWords.named(text.hasSuffix(":") ? text.dropLast() + "." : text, names)
     }
 
-    /// The photos that this is about, which the app can show itself.
-    var photos: String? { content.firstMatch(of: /\/photo-posts\?batch=([\w-]+)/).map { String($0.1) } }
+    func isPractice(_ practice: [String]) -> Bool {
+        content.firstMatch(of: /^Your post has been published on (\S+)/).map { practice.contains($0.1.lowercased()) } ?? false
+    }
+
+    func lead(_ practice: [String]) -> Lead? {
+        if let photos = content.firstMatch(of: /\/photo-posts\?batch=([A-Za-z0-9-]+)/) { return .photos(String(photos.1)) }
+        if content.contains(/needs connecting again\..*\/launches\s*$/) { return .website }
+        guard !isPractice(practice), let link = content.firstMatch(of: /^Your post has been published on .* at (https?:\/\/[^\s<"]+)/) else { return nil }
+        return URL(string: String(link.1)).map(Lead.post)
+    }
 }
 
 struct NoticesScreen: View {
@@ -44,13 +58,19 @@ struct NoticesScreen: View {
     }
 
     private func row(_ notice: Notice, isNew: Bool) -> some View {
-        let (text, link) = notice.reading
+        let practice = model.overview?.practice ?? []
         return VStack(alignment: .leading, spacing: 6) {
-            Text(text).font(.ui(.callout, isNew ? .semibold : .regular))
+            Text(notice.text(model.overview?.names ?? [:])).font(.ui(.callout, isNew ? .semibold : .regular))
+            if notice.isPractice(practice) { PracticeLabel() }
             HStack {
                 Text(isNew ? "New, \(When().near(notice.createdAt))" : When().near(notice.createdAt).capitalisedFirst).font(.ui(.footnote)).foregroundStyle(.muted)
                 Spacer()
-                if let photos = notice.photos { Button("Look at them") { model.show(photos: photos) }.buttonStyle(.words) } else if let link { Link("See the post", destination: link).buttonStyle(.words) }
+                switch notice.lead(practice) {
+                case .photos(let id): Button("Look at them") { model.show(photos: id) }.buttonStyle(.words)
+                case .post(let link): Link("See the post", destination: link).buttonStyle(.words)
+                case .website: Link("Connect on the website", destination: Site.website).buttonStyle(.words)
+                case nil: EmptyView()
+                }
             }
         }
         .card(fill: isNew ? .violetSoft : .card)

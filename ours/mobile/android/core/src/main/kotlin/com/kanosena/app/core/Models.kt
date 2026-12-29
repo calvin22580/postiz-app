@@ -177,7 +177,19 @@ data class Notice(val createdAt: String, val content: String) {
     val at: Instant get() = instant(createdAt)
 
     /** The photos that this is about, which the app can show itself. */
-    val photos get() = Regex("""/photo-posts\?batch=([\w-]+)""").find(content)?.groupValues?.get(1)
+    val photos get() = Regex("""/photo-posts\?batch=([A-Za-z0-9-]+)""").find(content)?.groupValues?.get(1)
+
+    /** Where a post that went out is, unless it only went to a test channel. */
+    fun post(test: Collection<String>) = Regex("""^Your post has been published on .* at (https?://[^\s<"]+)""").find(content)?.groupValues?.get(1)?.takeUnless { isTest(test) }
+    fun isTest(test: Collection<String>) = Regex("""^Your post has been published on (\S+)""").find(content)?.let { it.groupValues[1].lowercase() in test } == true
+
+    /** Channels are connected on the website. Its page about plans is never led to. */
+    val connects get() = Regex("""needs connecting again\..*/launches\s*$""").containsMatchIn(content)
+
+    companion object {
+        /** The photos in the `page` a notification came with. No other page is opened, and never the website. */
+        fun photosOf(page: String?) = page?.let { Regex("""/photo-posts\?batch=([A-Za-z0-9-]+)""").matchEntire(it) }?.groupValues?.get(1)
+    }
 }
 
 /** Drafts an AI assistant left for the owner. */
@@ -240,6 +252,9 @@ data class PhoneInfo(
     val channels: List<PhoneChannel> = emptyList(),
     val names: Map<String, String> = emptyMap(),
 ) {
+    /** The kinds that send nothing anywhere. */
+    val test get() = channels.filter { it.test }.flatMap { it.providers }
+
     /** Null means that kind of channel is written for on the website. */
     fun about(identifier: String) = channels.firstOrNull { identifier in it.providers }
 }

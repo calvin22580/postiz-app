@@ -1,0 +1,97 @@
+[
+  {
+    "content": "Your post has been published on Facebook at https://www.facebook.com/1_2",
+    "text": "Your post has been published on Facebook",
+    "post": "https://www.facebook.com/1_2"
+  },
+  {
+    "content": "Your post has been published on Linkedin-page at https://www.linkedin.com/feed/update/urn:li:share:7",
+    "text": "Your post has been published on LinkedIn",
+    "post": "https://www.linkedin.com/feed/update/urn:li:share:7"
+  },
+  {
+    "content": "Your post has been published on Instagram-standalone at undefined",
+    "text": "Your post has been published on Instagram"
+  },
+  {
+    "content": "Your post has been published on Sandbox at https://app.example.com/p/cmy5r9",
+    "text": "Your post has been published on Test channel",
+    "leads": "practice"
+  },
+  {
+    "content": "Your LinkedIn channel Riverside Farm needs connecting again. Posts to it won’t go out until you do. Connect it again here: https://app.example.com/launches",
+    "text": "Your LinkedIn channel Riverside Farm needs connecting again. Posts to it won’t go out until you do.",
+    "leads": "website"
+  },
+  {
+    "content": "Your Facebook channel Riverside Farm needs connecting again. The Page is restricted. Posts to it won’t go out until you do. Connect it again here: https://app.example.com/launches",
+    "text": "Your Facebook channel Riverside Farm needs connecting again. The Page is restricted. Posts to it won’t go out until you do.",
+    "leads": "website"
+  },
+  {
+    "content": "Could not refresh your linkedin-page channel. Please go back to the system and connect it again",
+    "text": "Could not refresh your LinkedIn channel. Please go back to the system and connect it again"
+  },
+  {
+    "content": "We couldn't post to linkedin-page for Riverside Farm because you need to reconnect it. Please enable it and try again. The post: “We posted to facebook too”",
+    "text": "We couldn't post to LinkedIn for Riverside Farm because you need to reconnect it. Please enable it and try again. The post: “We posted to facebook too”"
+  },
+  {
+    "content": "We couldn't post to x for Riverside Farm because it's disabled. Please enable it and try again.",
+    "text": "We couldn't post to X for Riverside Farm because it's disabled. Please enable it and try again."
+  },
+  {
+    "content": "Your post was sent to Linkedin-page, but we couldn't confirm it was published. Please check your Riverside Farm account before posting again to avoid duplicates.",
+    "text": "Your post was sent to LinkedIn, but we couldn't confirm it was published. Please check your Riverside Farm account before posting again to avoid duplicates."
+  },
+  {
+    "content": "Check Calendar and the Facebook Page before posting again to avoid a duplicate.",
+    "text": "Check Calendar and the Facebook Page before posting again to avoid a duplicate."
+  },
+  {
+    "content": "An error occurred while posting on tiktok: The video is too short. The post: “Eggs are back”",
+    "text": "An error occurred while posting on TikTok: The video is too short. The post: “Eggs are back”"
+  },
+  {
+    "content": "An error occurred while posting comments on facebook: See https://developers.facebook.com/docs/",
+    "text": "An error occurred while posting comments on Facebook."
+  },
+  {
+    "content": "An error occurred while posting on facebook: The Page is restricted. Read more here: https://www.facebook.com/help/1",
+    "text": "An error occurred while posting on Facebook: The Page is restricted."
+  },
+  {
+    "content": "This post missed its time by more than two hours, so we didn’t send it late. If you haven’t already, choose a new time or use Post now. The post: “Eggs are back”",
+    "text": "This post missed its time by more than two hours, so we didn’t send it late. If you haven’t already, choose a new time or use Post now. The post: “Eggs are back”"
+  },
+  {
+    "content": "It couldn’t go out on time and was more than two hours late, so we skipped it. The next one goes out as planned.",
+    "text": "It couldn’t go out on time and was more than two hours late, so we skipped it. The next one goes out as planned."
+  },
+  {
+    "content": "An automation failed on Riverside Farm: The comment was deleted",
+    "text": "An automation failed on Riverside Farm: The comment was deleted"
+  },
+  {
+    "content": "4 posts are scheduled from your photos. The first goes out on Monday 4 January at 09:00. See them: https://app.example.com/photo-posts?batch=740c1b06-31cc",
+    "text": "4 posts are scheduled from your photos. The first goes out on Monday 4 January at 09:00.",
+    "leads": "photos"
+  },
+  {
+    "content": "1 post is scheduled from your photos. The first goes out on Monday 4 January at 09:00. 2 posts need a quick look from you first: https://app.example.com/photo-posts?batch=740c1b06-31cc",
+    "text": "1 post is scheduled from your photos. The first goes out on Monday 4 January at 09:00. 2 posts need a quick look from you first.",
+    "leads": "photos"
+  },
+  {
+    "content": "Your free trial of Standard has started. Your first payment is on 05/01/2027 unless you cancel before then. Connect your channels, then turn photos of your work into posts, or write your own, and schedule them here: https://app.example.com/launches See or cancel your plan on Plan and usage: https://app.example.com/plan",
+    "text": "Your free trial of Standard has started. Your first payment is on 05/01/2027 unless you cancel before then."
+  },
+  {
+    "content": "Your free trial has ended. New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already scheduled unless you cancel them. To carry on, choose a plan on Plan and usage: https://app.example.com/plan",
+    "text": "Your free trial has ended. New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already scheduled unless you cancel them."
+  },
+  {
+    "content": "Your last payment for Standard didn’t go through, so new scheduling and channel connections are paused. Check your card on Plan and usage: https://app.example.com/plan",
+    "text": "Your last payment for Standard didn’t go through, so new scheduling and channel connections are paused."
+  }
+]

@@ -289,6 +289,15 @@ struct ComposerTests {
         model.open(try #require(Tap(["type": "fail", "organizationId": "other"])))
         try await until { model.business == other && model.queueList == .attention && model.tab == .queue }
         #expect(model.businesses.count == 2)
+        // the photos it is about, with their business
+        model.open(try #require(Tap(["type": "info", "organizationId": "b", "page": "/photo-posts?batch=p-1"])))
+        try await until { model.photoPage == .server("p-1") }
+        #expect(model.business == mine && model.sheet == nil)
+        model.photoPage = nil
+        // a business that isn't theirs any more
+        model.open(try #require(Tap(["type": "info", "organizationId": "gone", "page": "/photo-posts?batch=p-2"])))
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(model.photoPage == nil && model.business == mine)
         model.signOut()
     }
 

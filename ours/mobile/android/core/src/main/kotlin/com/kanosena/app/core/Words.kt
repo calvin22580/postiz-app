@@ -369,6 +369,7 @@ object Words {
     fun forBusiness(name: String) = "For $name"
     fun takeOutPhoto(at: Int, of: Int) = "Take out photo $at of $of"
     fun leftOut(count: Int) = if (count == 1) "1 photo couldn't be opened, so it's left out." else "$count photos couldn't be opened, so they're left out."
+    const val NONE_OPENED = "We couldn't open any of these photos. Close this and choose them again."
     const val SLOW_PHOTO = "One photo is taking a while to reach this phone."
     const val WITHOUT_IT = "Go on without it"
     const val PHOTO_NOTE = "Anything to add? You can leave this empty."
@@ -730,9 +731,23 @@ object Words {
     const val NOTICES = "Notifications"
     const val NO_NOTICES = "No news"
     const val NO_NOTICES_TEXT = "We'll tell you here when a post goes out, or doesn't."
-    /** Without the web addresses in it, or the colon before them. */
-    fun notice(content: String) =
-        shown(readable(content).replace(Regex("(?i)\\s*(?:\\bat\\s+)?https?://[^\\s<\"]+"), "").replace(Regex("\\s+"), " ").trim().replace(Regex(":$"), "."))
+    /** Without the web addresses in it, and what only led to them. `names` are what the channels are called: the server has `linkedin-page`. */
+    fun notice(content: String, names: Map<String, String> = emptyMap()) = named(
+        shown(
+            readable(content.replace(Regex("""(?i)(^|[.!?:]\s+)(?:see(?: them:)?|[^.!?:]*\bhere:)\s*https?://[^\s<"]+"""), "$1"))
+                .replace(Regex("""(?i)\s*(?:\bat\s+)?https?://[^\s<"]+"""), "").replace(Regex("""\s+at (?:undefined|null)$"""), "")
+                .replace(Regex("\\s+"), " ").trim().replace(Regex(":$"), "."),
+        ),
+        names,
+    )
+
+    /** Some of the server's sentences have a channel's own name for itself, as in "posting on linkedin-page". The owner's words after them stay as they are. */
+    fun named(words: String, names: Map<String, String>): String {
+        val end = words.indexOf("The post: “").takeIf { it >= 0 } ?: words.length
+        return words.take(end).replace(CHANNEL_KIND) { it.groupValues[1] + (names[it.groupValues[2].lowercase()] ?: it.groupValues[2]) } + words.drop(end)
+    }
+    private val CHANNEL_KIND = Regex("""(?i)\b((?:post|posted|posting|comments|published|sent) (?:on|to) |refresh your )([a-z][a-z-]*)""")
+    const val SEE_POST = "See the post"
     const val SEE_PHOTOS = "Look at them"
     const val NEWS = "Tell me when"
     const val NEWS_FAILED = "A post didn't go out"

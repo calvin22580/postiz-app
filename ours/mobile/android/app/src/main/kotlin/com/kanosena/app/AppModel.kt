@@ -393,7 +393,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         private val months = mutableMapOf<YearMonth, Board<List<PostRow>>>()
 
         /** Why a post didn't go out, in the server's words for owners: only the lists have them. */
-        fun reason(group: String) = (home.value?.calendar.orEmpty() + months.values.flatMap { it.value.orEmpty() }).firstOrNull { it.group == group }?.error?.let(Words::shown)
+        fun reason(group: String) = (home.value?.calendar.orEmpty() + months.values.flatMap { it.value.orEmpty() }).firstOrNull { it.group == group }?.error?.let { Words.named(Words.shown(it), opened?.phone?.names.orEmpty()) }
 
         fun month(month: YearMonth) = months.getOrPut(month) {
             Board(app.kept, "$business $month", ListSerializer(PostRow.serializer())) {
@@ -425,7 +425,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         pages.remove(page)
     }
 
-    fun arrivedFrom(type: String, business: String?) {
+    fun arrivedFrom(type: String, business: String?, photos: String? = null) {
         val now = opened
         // the app has only just been opened: it opens with this business
         if (now == null && business != null && business != app.vault.business) {
@@ -439,7 +439,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             putAway()
             pages.clear()
         }
-        when (type) {
+        if (photos != null) {
+            tab = Tab.Home
+            photosWanted = photos to business
+            if (opened != null) app.scope.launch { showNews() }
+        } else when (type) {
             "success" -> { tab = Tab.Queue; queue = Queue.Sent }
             "fail" -> { tab = Tab.Queue; queue = Queue.Attention }
             // Home shows them, with why
@@ -504,9 +508,17 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     // tapped when the app wasn't ready yet
     private var newsWanted = false
+    /** These photos, and whose they are. */
+    private var photosWanted: Pair<String, String?>? = null
 
     /** "Your posts are ready" doesn't say which: it is the newest one that wasn't looked at. */
     private suspend fun showNews() {
+        photosWanted?.let { (batch, business) ->
+            photosWanted = null
+            // not one of theirs any more: nothing of it to show
+            if (pages.isEmpty() && (business == null || business == opened?.business?.id)) go(Page.Photos(batch))
+            return
+        }
         if (!newsWanted) return
         newsWanted = false
         withTimeoutOrNull(6_000) { photos.refresh() }

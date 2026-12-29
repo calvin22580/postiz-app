@@ -13,6 +13,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.core.content.IntentCompat
 import androidx.core.os.BundleCompat
+import com.kanosena.app.core.Notice
 import com.kanosena.app.ui.KanosenaTheme
 import com.kanosena.app.ui.Shell
 
@@ -74,7 +75,7 @@ class MainActivity : ComponentActivity() {
         val photos = shared(intent)
         if (photos.isNotEmpty()) return model.share(photos)
         val type = intent.getStringExtra("type") ?: return
-        model.arrivedFrom(type, intent.getStringExtra("organizationId"))
+        model.arrivedFrom(type, intent.getStringExtra("organizationId"), Notice.photosOf(intent.getStringExtra("page")))
     }
 
     private companion object {

@@ -23,21 +23,38 @@ struct ResultsTests {
     }
 
     @Test func takesTheAddressOutOfANotice() {
-        let sent = Notice(content: "Your post has been published on Facebook at https://example.com/post/1", createdAt: .now).reading
-        #expect(sent.text == "Your post has been published on Facebook")
-        #expect(sent.link?.absoluteString == "https://example.com/post/1")
-        #expect(Notice(content: "Nothing to see here", createdAt: .now).reading.link == nil)
-        #expect(Notice(content: "Meet us at noon", createdAt: .now).reading.text == "Meet us at noon")
-        #expect(Notice(content: #"<b>Bread &amp; cakes</b>: <a href="https://example.com/a">see it here</a>"#, createdAt: .now).reading.text == "Bread & cakes: see it here")
-        #expect(Notice(content: "Out on two: https://example.com/1 https://example.com/2", createdAt: .now).reading.text == "Out on two.")
-        let photos = Notice(content: "1 post needs a quick look from you first: https://app.example.com/photo-posts?batch=740c1b06-31cc", createdAt: .now)
-        #expect(photos.reading.text == "1 post needs a quick look from you first." && photos.photos == "740c1b06-31cc" && sent.link != nil)
-        #expect(Notice(content: "Out at https://example.com/p/1", createdAt: .now).photos == nil)
+        func text(_ content: String) -> String { Notice(content: content, createdAt: .now).text([:]) }
+        #expect(text("Meet us at noon") == "Meet us at noon")
+        #expect(text(#"<b>Bread &amp; cakes</b>: <a href="https://example.com/a">see it here</a>"#) == "Bread & cakes: see it here")
+        #expect(text("Out on two: https://example.com/1 https://example.com/2") == "Out on two.")
+    }
+
+    /// The server's own sentences, with what is read and where it leads.
+    @Test func readsWhatTheServerSays() throws {
+        struct Said: Decodable { let content, text: String, post, leads: String? }
+        let overview: PhoneOverview = try read("phone")
+        let all = try JSONDecoder().decode([Said].self, from: fixture("notices-read"))
+        #expect(all.count > 20)
+        for said in all {
+            let notice = Notice(content: said.content, createdAt: .now)
+            #expect(notice.text(overview.names) == said.text)
+            #expect(notice.isPractice(overview.practice) == (said.leads == "practice"))
+            let lead: Notice.Lead? = switch said.leads {
+            case "photos": .photos("740c1b06-31cc")
+            case "website": .website
+            default: said.post.flatMap(URL.init).map(Notice.Lead.post)
+            }
+            #expect(notice.lead(overview.practice) == lead, "\(said.content)")
+        }
     }
 
     @Test func readsWhereANotificationLeads() {
         #expect(Tap(["type": "fail", "organizationId": "o", "aps": [:]])?.business == "o")
         #expect(Tap(["aps": [:]]) == nil)
+        func photos(_ page: Any) -> String? { Tap(["type": "info", "page": page])?.photos }
+        #expect(photos("/photo-posts?batch=740c1b06-31cc") == "740c1b06-31cc")
+        for page in ["/launches", "/photo-posts", "/photo-posts?batch=", "/photo-posts?batch=a/../b", "/photo-posts?batch=a&b=c", "https://example.com/photo-posts?batch=a", ""] { #expect(photos(page) == nil) }
+        #expect(photos(3) == nil)
     }
 }
 

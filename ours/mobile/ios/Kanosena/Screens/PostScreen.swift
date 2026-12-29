@@ -68,7 +68,7 @@ struct PostScreen: View {
     @ViewBuilder private func content(_ post: PostGroup) -> some View {
         let kind = post.settings["__type"]?.string ?? model.channel(post.channelId)?.kind ?? ""
         let channel = model.channel(post.channelId)
-        StateBanner(post: post, reason: reason)
+        StateBanner(post: post, reason: reason.map { ServerWords.named($0, model.overview?.names ?? [:]) })
 
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {

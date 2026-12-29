@@ -179,7 +179,7 @@ final class AppModel {
     /// Tells the photos and the share sheet who is signed in, for which business.
     func openPhotos() {
         guard let person, let business else { return }
-        let owner = Owner(person: person, business: business, practice: overview?.channels.filter { $0.test == true }.flatMap(\.providers) ?? [], names: overview?.names ?? [:], willHear: Notifier.shared.willHear)
+        let owner = Owner(person: person, business: business, practice: overview?.practice ?? [], names: overview?.names ?? [:], willHear: Notifier.shared.willHear)
         owner.keep()
         photos.open(owner, api: api, cache: cache)
     }
@@ -303,6 +303,10 @@ final class AppModel {
         sheet = nil
         photoPage = nil
         changed()
+        if let photos = tap.photos {
+            tab = .home
+            return show(photos: photos)
+        }
         switch tap.type {
         case "success": queueList = .sent; tab = .queue
         case "fail": queueList = .attention; tab = .queue

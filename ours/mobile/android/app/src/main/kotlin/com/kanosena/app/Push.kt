@@ -92,7 +92,7 @@ class PushService : FirebaseMessagingService() {
         val kind = message.data["type"].takeIf { it in listOf("fail", "success") } ?: "info"
         val open = PendingIntent.getActivity(
             this, message.data.hashCode(),
-            Intent(this, MainActivity::class.java).putExtra("type", kind).putExtra("organizationId", message.data["organizationId"]),
+            Intent(this, MainActivity::class.java).putExtra("type", kind).putExtra("organizationId", message.data["organizationId"]).putExtra("page", message.data["page"]),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         if (!Push.allowed(this) || (application as KanosenaApp).vault.token == null) return

@@ -156,6 +156,7 @@ private fun Go(name: String, onClick: () -> Unit) {
 @Composable
 fun NoticesScreen(model: AppModel) {
     val board = model.boards?.notices ?: return
+    val context = LocalContext.current
     val now = rememberNow()
     val scope = rememberCoroutineScope()
     Column {
@@ -168,8 +169,13 @@ fun NoticesScreen(model: AppModel) {
             else items(value.notifications) { notice ->
                 val photos = notice.photos
                 Card(onClick = photos?.let { { model.go(Page.Photos(it)) } }) {
-                    Text(Words.notice(notice.content), style = MaterialTheme.typography.bodyMedium)
+                    val phone = model.opened?.phone
+                    val post = notice.post(phone?.test.orEmpty())
+                    Text(Words.notice(notice.content, phone?.names.orEmpty()), style = MaterialTheme.typography.bodyMedium)
+                    if (notice.isTest(phone?.test.orEmpty())) TestLabel(Modifier.padding(top = 8.dp))
                     Text(Words.stamp(notice.at, now, model.zone), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = colours.muted)
+                    if (post != null) SoftButton(Words.SEE_POST, Modifier.padding(top = 10.dp), Icons.Out) { context.website(post) }
+                    if (notice.connects) SoftButton(Words.ON_WEBSITE, Modifier.padding(top = 10.dp), Icons.Out) { context.website() }
                     if (photos != null) Text(Words.SEE_PHOTOS, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge, color = colours.violetText)
                 }
             }

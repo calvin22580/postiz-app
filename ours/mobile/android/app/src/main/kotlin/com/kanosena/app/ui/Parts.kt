@@ -91,7 +91,7 @@ fun rememberNow(): Instant {
 }
 
 fun Context.website(path: String = "/") {
-    val link = if (path.startsWith("https://")) path else BuildConfig.SITE + path
+    val link = if (path.startsWith("https://") || path.startsWith("http://")) path else BuildConfig.SITE + path
     try {
         startActivity(Intent(Intent.ACTION_VIEW, link.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     } catch (_: ActivityNotFoundException) {
@@ -207,7 +207,7 @@ fun PostCard(post: PostRow, model: AppModel, now: Instant, onMove: (() -> Unit)?
             words.ifEmpty { Words.NO_WORDS }, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium,
             color = if (words.isEmpty()) colours.muted else colours.ink, maxLines = 3, overflow = TextOverflow.Ellipsis,
         )
-        if (failed) Text(post.error?.let(Words::shown) ?: Words.NO_REASON, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = colours.problem)
+        if (failed) Text(post.error?.let { Words.named(Words.shown(it), model.opened?.phone?.names.orEmpty()) } ?: Words.NO_REASON, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = colours.problem)
         if (model.isTest(post.channel.identifier)) TestLabel(Modifier.padding(top = 8.dp))
     }
 }

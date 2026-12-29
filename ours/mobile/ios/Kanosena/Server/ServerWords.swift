@@ -22,6 +22,15 @@ struct ServerWords: Decodable, Hashable, Sendable {
         return rest.isEmpty ? String(localized: "This isn’t included in your plan just now.") : rest
     }
 
+    /// Some of its sentences have a channel's own name for itself, as in "posting on linkedin-page". The owner's words after them stay as they are.
+    static func named(_ text: String, _ names: [String: String]) -> String {
+        let end = text.range(of: "The post: “")?.lowerBound ?? text.endIndex
+        let said = text[..<end].replacing(/(?i)\b((?:post|posted|posting|comments|published|sent) (?:on|to) |refresh your )([a-z][a-z-]*)/) { found in
+            found.1 + (names[found.2.lowercased()] ?? String(found.2))
+        }
+        return String(said + text[end...])
+    }
+
     /// The server's reasons don't all end in a full stop.
     static func full(_ text: String) -> String { text.isEmpty || ".!?".contains(text.last!) ? text : text + "." }
 }

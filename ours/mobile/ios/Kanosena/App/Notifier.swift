@@ -12,11 +12,14 @@ struct NoticeChoices: Codable, Equatable, Sendable {
 struct Tap: Equatable, Sendable {
     let type: String
     let business: String?
+    /// The photos it is about. No other `page` is opened, and never the website.
+    let photos: String?
 
     init?(_ payload: [AnyHashable: Any]) {
         guard let type = payload["type"] as? String else { return nil }
         self.type = type
         business = payload["organizationId"] as? String
+        photos = (payload["page"] as? String)?.wholeMatch(of: /\/photo-posts\?batch=([A-Za-z0-9-]+)/).map { String($0.1) }
     }
 }
 

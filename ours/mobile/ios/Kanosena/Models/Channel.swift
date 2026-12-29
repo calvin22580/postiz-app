@@ -67,6 +67,8 @@ struct PhoneOverview: Decodable, Sendable {
     let on: Bool
     let oldest: String?
     let notifications: Notifications?
+    /// The kinds that send nothing anywhere.
+    var practice: [String] { channels.filter { $0.test == true }.flatMap(\.providers) }
     let channels: [Kind]
     /// What to call each kind of channel in a sentence.
     let names: [String: String]
