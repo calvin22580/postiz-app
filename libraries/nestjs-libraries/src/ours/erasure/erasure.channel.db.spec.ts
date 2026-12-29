@@ -117,6 +117,22 @@ describe.skipIf(!onThisMachine(url))('a disconnected channel, on PostgreSQL', ()
     expect(await notices(org)).toEqual([...kept].sort());
   });
 
+  it('keeps the notices with a link that a connected channel has too', async () => {
+    const org = await business();
+    const gone = await channel(org, 'x', 'Joe', true);
+    const stays = await channel(org, 'x', 'Ann');
+    // not a post's own address: the platform gave none
+    const [drafts, earlier] = ['https://x.com/i/articles', 'https://x.com/i/earlier'];
+    await post(org, gone.id, drafts);
+    await sent(org, (await post(org, gone.id, null)).id, earlier);
+    await post(org, stays.id, drafts);
+    await sent(org, (await post(org, stays.id, null)).id, earlier);
+    await notice(org, published('X', drafts), published('X', earlier));
+
+    await service.sweep(org);
+    expect(await notices(org)).toEqual([published('X', drafts), published('X', earlier)].sort());
+  });
+
   it('keeps the notices with its name when a connected channel is called the same', async () => {
     const org = await business();
     await channel(org, 'instagram', 'Joe', true);

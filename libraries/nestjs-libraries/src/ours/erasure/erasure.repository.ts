@@ -360,12 +360,22 @@ export class ErasureRepository {
 
   // The notices in the bell with a link to one of these posts: it can hold the
   // account's name. A repeating post keeps only its last link, and the record
-  // of each time it was sent has the others.
+  // of each time it was sent has the others. Some links aren't one post's own
+  // (a platform that gave none, two channels of one account), so one that a
+  // connected channel has too stays.
   private async eraseLinkedNotices(
     orgId: string,
     identifier: string,
     postIds: string[]
   ) {
+    const connected = (
+      await this._upstream.model.integration.findMany({
+        where: { organizationId: orgId, deletedAt: null },
+        select: { id: true, providerIdentifier: true },
+      })
+    )
+      .filter((channel) => platformName(channel.providerIdentifier) === platformName(identifier))
+      .map((channel) => channel.id);
     for (let i = 0; i < postIds.length; i += PAGE) {
       const ids = postIds.slice(i, i + PAGE);
       const [posts, sends] = await Promise.all([
@@ -378,7 +388,9 @@ export class ErasureRepository {
           select: { releaseURL: true },
         }),
       ]);
-      const links = [...new Set([...posts, ...sends].map((item) => item.releaseURL!))];
+      const found = [...new Set([...posts, ...sends].map((item) => item.releaseURL!))];
+      const used = await this.linksOfChannels(orgId, connected, found);
+      const links = found.filter((link) => !used.has(link));
       for (let j = 0; j < links.length; j += PAGE) {
         await this._upstream.model.notifications.deleteMany({
           where: {
@@ -392,6 +404,40 @@ export class ErasureRepository {
         });
       }
     }
+  }
+
+  // Which of these links belong to a post on one of these channels.
+  private async linksOfChannels(orgId: string, channelIds: string[], links: string[]) {
+    const used = new Set<string>();
+    if (!channelIds.length) {
+      return used;
+    }
+    const channels = { organizationId: orgId, integrationId: { in: channelIds } };
+    for (let i = 0; i < links.length; i += PAGE) {
+      const releaseURL = { in: links.slice(i, i + PAGE) };
+      const posts = await this._upstream.model.post.findMany({
+        where: { ...channels, releaseURL },
+        select: { releaseURL: true },
+        distinct: ['releaseURL'],
+      });
+      posts.forEach((post) => used.add(post.releaseURL!));
+      const sends = await this._ours.model.oursPostSend.findMany({
+        where: { organizationId: orgId, releaseURL },
+        select: { postId: true, releaseURL: true },
+      });
+      for (let j = 0; j < sends.length; j += PAGE) {
+        const page = sends.slice(j, j + PAGE);
+        const sent = await this._upstream.model.post.findMany({
+          where: { ...channels, id: { in: page.map((send) => send.postId) } },
+          select: { id: true },
+        });
+        const ids = new Set(sent.map((post) => post.id));
+        page
+          .filter((send) => ids.has(send.postId))
+          .forEach((send) => used.add(send.releaseURL!));
+      }
+    }
+    return used;
   }
 
   // The notices that name this channel, unless a connected channel of the same
