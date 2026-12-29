@@ -19,6 +19,8 @@ final class AppModel {
     let channels = Loader<[Channel]>()
     /// Goes up after anything is saved, moved or deleted, so screens load again.
     private(set) var changes = 0
+    /// The post that was deleted last.
+    private(set) var gone: String?
     /// Why the sign-in screen is showing, when it isn't the owner's doing.
     var signInNote: String?
     /// Waiting for a code. In memory only, so a closed app starts from the password again.
@@ -309,6 +311,12 @@ final class AppModel {
     // MARK: Shared by the screens
 
     func changed() { changes += 1 }
+
+    /// Off every list straight away: they take a while to load again on a slow connection.
+    func deleted(_ post: PostGroup) {
+        gone = post.first.id
+        changed()
+    }
 
     func countNotices() async {
         if let count: NoticeCount = try? await api.get("notifications") { unread = count.total }

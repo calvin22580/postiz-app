@@ -227,7 +227,7 @@ struct PostScreen: View {
             try await model.api.delete(group: post.group)
             model.say(String(localized: "Deleted"))
             dismiss()
-            model.changed()
+            model.deleted(post)
         } catch {
             let found = Problem(error)
             problem = found == .offline ? String(localized: "We couldn’t confirm it was deleted. Check your connection, then try again.") : found.words

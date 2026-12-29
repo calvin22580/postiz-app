@@ -206,7 +206,7 @@ struct ApproveScreen: View {
         do {
             try await model.api.delete(group: post.group)
             model.say(String(localized: "Deleted"))
-            model.changed()
+            model.deleted(post)
         } catch {
             problems = [Problem(error).words]
             if Problem(error) == .changed { model.changed() }

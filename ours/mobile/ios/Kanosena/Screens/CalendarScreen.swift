@@ -33,6 +33,7 @@ struct CalendarScreen: View {
         .navigationTitle("Calendar")
         .refreshable { await load() }
         .task(id: Key(month: month, changes: model.changes)) { await load() }
+        .onChange(of: model.gone) { _, gone in for loader in months.values { loader.change { $0.removeAll { $0.postId == gone } } } }
         .toolbar {
             if !when.calendar.isDateInToday(model.calendarDay) {
                 ToolbarItem(placement: .topBarTrailing) { Button("Today") { model.calendarDay = .now } }

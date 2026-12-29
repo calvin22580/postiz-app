@@ -85,6 +85,7 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
     var wrong by remember { mutableStateOf<String?>(null) }
     var playing by remember { mutableStateOf<Media?>(null) }
     var changed by remember { mutableStateOf(false) }
+    val busy = model.saving || model.acting
     // the next post never appears under a finger that is still pressing
     var settled by remember { mutableStateOf(false) }
     // which pictures are really on screen: true, or false when one didn't load
@@ -143,8 +144,8 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
                 // side by side whatever the size of the words, without breaking one in two
                 val large = LocalDensity.current.fontScale > 1.3f
                 TextAtMost(1.3f) { Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SoftButton(Words.EDIT, Modifier.weight(1f).fillMaxHeight(), Icons.Draft.takeUnless { large }, enabled = !model.saving) { if (!model.edit(loaded)) website = true }
-                    MainButton(Words.APPROVE, Modifier.weight(1f).fillMaxHeight(), Icons.Check.takeUnless { large }, enabled = time > now && needed.all { shown[it.path] == true } && !changed && settled, busy = model.saving) {
+                    SoftButton(Words.EDIT, Modifier.weight(1f).fillMaxHeight(), Icons.Draft.takeUnless { large }, enabled = !busy) { if (!model.edit(loaded)) website = true }
+                    MainButton(Words.APPROVE, Modifier.weight(1f).fillMaxHeight(), Icons.Check.takeUnless { large }, enabled = time > now && needed.all { shown[it.path] == true } && !changed && settled, busy = busy) {
                         val business = model.opened?.business?.id ?: return@MainButton
                         val same = sameAgain(loaded, business)?.copy(at = time.toEpochMilli()) ?: return@MainButton
                         wrong = null
@@ -158,7 +159,7 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
                     }
                 } }
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    TextButton({ asking = true }, enabled = !model.saving) { Text(Words.NOT_THIS_ONE, color = colours.problem) }
+                    TextButton({ asking = true }, enabled = !busy) { Text(Words.NOT_THIS_ONE, color = colours.problem) }
                     if (more) TextButton(onGone) { Text(Words.LATER) }
                 }
             }

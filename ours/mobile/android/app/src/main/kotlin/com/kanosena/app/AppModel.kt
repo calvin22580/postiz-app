@@ -501,6 +501,14 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         /** Why a post didn't go out, in the server's words for owners: only the lists have them. */
         fun reason(group: String) = (home.value?.calendar.orEmpty() + months.values.flatMap { it.value.orEmpty() }).firstOrNull { it.group == group }?.error?.let { Words.named(Words.shown(it), opened?.phone?.names.orEmpty()) }
 
+        /** A post that was deleted. */
+        fun without(group: String) {
+            fun List<PostRow>.rest() = filter { it.group != group }
+            home.change { it.copy(calendar = it.calendar.rest()) }
+            lists.values.forEach { list -> list.change { it.copy(posts = it.posts.rest()) } }
+            months.values.forEach { month -> month.change { it.rest() } }
+        }
+
         fun month(month: YearMonth) = months.getOrPut(month) {
             Board(app.kept, "$business $month", ListSerializer(PostRow.serializer())) {
                 val days = monthDays(month)
@@ -652,17 +660,26 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     fun delete(group: String, done: () -> Unit = {}) = act(done, api) {
         it.delete(group)
+        // the lists take a while to load again on a slow connection
+        boards?.takeIf { now -> now.api === it }?.without(group)
         Words.DELETED
     }
 
+    /** A post is being moved or deleted. */
+    var acting by mutableStateOf(false)
+        private set
+
     private fun act(done: () -> Unit, api: Api, work: suspend (Api) -> String) {
         val business = opened?.business?.id
+        acting = true
         app.scope.launch {
             try {
                 said = work(api)
                 done()
             } catch (it: Problem) {
                 failed(it, business)
+            } finally {
+                acting = false
             }
             changed()
         }

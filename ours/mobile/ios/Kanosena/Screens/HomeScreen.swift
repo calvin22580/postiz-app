@@ -1,13 +1,13 @@
 import SwiftUI
 
 struct HomeData: Sendable {
-    let failed: [PostSummary]
+    var failed: [PostSummary]
     let assistant: [Waiting.Post]
     /// How many there are: the server sends only the first ones.
     let assistantTotal: Int
     let captions: [CaptionAnswer.Caption]
-    let next: [PostSummary]
-    let week: [PostSummary]
+    var next: [PostSummary]
+    var week: [PostSummary]
 
     var waitingCount: Int { assistantTotal + captions.count }
 
@@ -72,6 +72,13 @@ struct HomeScreen: View {
         .navigationTitle(greeting)
         .refreshable { await load(); await model.loadChannels() }
         .task(id: model.changes) { await load() }
+        .onChange(of: model.gone) { _, gone in
+            home.change {
+                $0.failed.removeAll { $0.postId == gone }
+                $0.next.removeAll { $0.postId == gone }
+                $0.week.removeAll { $0.postId == gone }
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button { model.sheet = .notices } label: {

@@ -92,6 +92,7 @@ struct QueueScreen: View {
         .navigationTitle("Queue")
         .refreshable { await load() }
         .task(id: Key(list: list, changes: model.changes)) { await load() }
+        .onChange(of: model.gone) { _, gone in loader.change { $0.posts.removeAll { $0.postId == gone } } }
     }
 
     private struct Key: Equatable { let list: QueueList, changes: Int }
