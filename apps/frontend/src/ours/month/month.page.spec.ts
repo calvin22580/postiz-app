@@ -250,6 +250,21 @@ describe('Before there is a month', () => {
     expect(mocks.serverFetch).toHaveBeenLastCalledWith('/ours/month/write', { method: 'POST', body: JSON.stringify({ organizationId: ORG, platforms: ['facebook', 'bluesky'] }) });
   });
 
+  it('forgets a choice of channels once there is nothing left to choose', async () => {
+    const channels = (connected: MonthResponse['next']['channels']['connected'], chosen = connected) =>
+      ({ next: next('2027-01-04', '2026-12-20', { channels: { connected, chosen, atMost: 3 } }) });
+    show(null, channels(['facebook', 'instagram', 'linkedin', 'bluesky'], ['facebook', 'instagram', 'linkedin']));
+    ['Instagram', 'LinkedIn'].forEach((name) => fireEvent.click(screen.getByRole('button', { name })));
+    const { data } = mocks.month();
+    mocks.month.mockReturnValue({ ...mocks.month(), data: { ...data, ...channels(['facebook', 'instagram', 'linkedin']) } });
+    // anything that draws the page again
+    act(() => mocks.adding(true));
+    act(() => mocks.adding(false));
+    expect(screen.getByTestId('month-for').textContent).toBe('It will be for Facebook, Instagram and LinkedIn.');
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Write my month' })); });
+    expect(JSON.parse(mocks.serverFetch.mock.lastCall![1].body).platforms).toEqual(['facebook', 'instagram', 'linkedin']);
+  });
+
   it('shows why a month was refused', async () => {
     mocks.serverFetch.mockResolvedValue({
       ok: false, status: 400, json: async () => ({ message: 'Add a price first.' }), text: async () => JSON.stringify({ message: 'Add a price first.' }),
@@ -369,6 +384,27 @@ describe('Looking through a month', () => {
       '/ours/captions/i02-li/reject-reason', '/ours/captions/i02-ig/reject-reason',
       '/ours/captions/i02-li/restore', '/ours/captions/i02-ig/restore',
     ]);
+  });
+
+  it('still says what went wrong when only some of its posts came back', async () => {
+    const down = makeIdea('i02', '2027-01-14');
+    down.posts = down.posts.map((p) => ({ ...p, status: 'REJECTED' as const }));
+    const { reread } = show(makeMonth({ ideas: [makeIdea('i01', '2027-01-05'), down] }), later);
+    mocks.serverFetch.mockResolvedValueOnce(ok()).mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { fireEvent.click(screen.getByTestId('month-idea-back')); });
+    reread(makeMonth({ ideas: [makeIdea('i01', '2027-01-05'), { ...down, posts: [{ ...down.posts[0], status: 'PENDING_APPROVAL' }, down.posts[1]] }] }));
+    expect(screen.queryByTestId('month-turned-down')).toBeNull();
+    expect(within(idea('i02')).getByRole('alert').textContent).toContain('We couldn’t confirm the change.');
+  });
+
+  it('keeps the month on screen when only the business profile can’t be read', () => {
+    mocks.profile.mockReturnValue({ data: undefined, error: new Error('offline'), isLoading: false, mutate: vi.fn() });
+    show(makeMonth(), later);
+    expect(screen.queryByTestId('month-error')).toBeNull();
+    expect(idea('i01')).toBeTruthy();
+    cleanup();
+    show(null);
+    expect(screen.getByTestId('month-error')).toBeTruthy();
   });
 });
 
