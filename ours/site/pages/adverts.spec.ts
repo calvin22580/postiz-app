@@ -74,8 +74,8 @@ it('keeps to what the places we advertise allow', () => {
     const source = read(path + 'index.html');
     // OpenAI turns down pages that link to Instagram or straight to a chat or group
     expect(source, path).not.toMatch(/href="[^"]*(?:instagram\.com|wa\.me|whatsapp|t\.me|m\.me|messenger|discord\.(?:gg|com))/i);
-    // no tracking, as our privacy policy promises: the only script is our own
-    const scripts = source.match(/<script(?! type="application\/ld\+json")[^>]*>/g) ?? [];
+    // the only scripts are our own: the page's, and the one that asks before it records anything (visitors.ts)
+    const scripts = (source.match(/<script(?! type="application\/ld\+json")[^>]*>/g) ?? []).filter((tag) => !tag.includes('src="/visitors/visitors.js"'));
     expect(scripts, path).toEqual(adverts.find(({ slug }) => path.endsWith(`/${slug}/`))!.paste ? ['<script defer src="/start.js">'] : []);
     expect(source, path).not.toContain('<iframe');
   }
