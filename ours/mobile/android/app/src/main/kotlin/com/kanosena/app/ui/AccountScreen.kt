@@ -75,7 +75,7 @@ fun AccountScreen(model: AppModel) {
                         Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                             ChannelMark(channel.picture, channel.identifier, 32.dp)
                             Column(Modifier.padding(start = 12.dp)) {
-                                Text(model.label(channel.id), style = MaterialTheme.typography.titleSmall)
+                                Text(model.fullLabel(channel.id), style = MaterialTheme.typography.titleSmall)
                                 val state = if (channel.disabled) Words.PAUSED else if (channel.needsConnecting) Words.RECONNECT else Words.CONNECTED_NOW
                                 Text(state, style = MaterialTheme.typography.bodySmall, color = if (channel.works) colours.muted else colours.problem)
                             }

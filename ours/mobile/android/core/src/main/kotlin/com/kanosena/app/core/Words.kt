@@ -4,6 +4,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 
 /** Everything the app says, in one place, so that other languages can follow. */
 object Words {
@@ -21,7 +23,7 @@ object Words {
     fun weekdayShort(day: LocalDate) = weekday(day).take(3)
     fun month(month: YearMonth) = "${MONTHS[month.monthValue - 1]} ${month.year}"
 
-    /** "Tuesday 29 December", with the year only when it's another one. */
+    /** "Tuesday 29 December", with the year only when it could be mistaken for another one. */
     fun longDay(day: LocalDate, today: LocalDate) =
         "${weekday(day)} ${day.dayOfMonth} ${MONTHS[day.monthValue - 1]}" + year(day, today)
 
@@ -29,7 +31,7 @@ object Words {
     fun shortDay(day: LocalDate, today: LocalDate) =
         "${weekdayShort(day)} ${day.dayOfMonth} ${MONTHS[day.monthValue - 1].take(3)}" + year(day, today)
 
-    private fun year(day: LocalDate, today: LocalDate) = if (day.year == today.year || near(day, today) != null) "" else " ${day.year}"
+    private fun year(day: LocalDate, today: LocalDate) = if (day.year == today.year || abs(ChronoUnit.DAYS.between(today, day)) < 180) "" else " ${day.year}"
 
     private fun near(day: LocalDate, today: LocalDate) = when (day) {
         today -> "today"
@@ -66,6 +68,16 @@ object Words {
         PostState.PUBLISHED -> "Went out ${at(post.at, now, zone)}"
         PostState.ERROR -> "Didn’t go out ${at(post.at, now, zone)}"
         PostState.DRAFT -> if (post.madeBy == "MCP") "Waiting for your yes, planned for ${at(post.at, now, zone)}" else "Draft for ${at(post.at, now, zone)}"
+    }
+
+    /** The same under a heading that names the day. */
+    fun lineThatDay(post: PostRow, now: Instant, zone: ZoneId): String = time(post.at, zone).let { time ->
+        when (post.stateAt(now)) {
+            PostState.QUEUE -> if (post.at > now) time else "Going out now"
+            PostState.PUBLISHED -> "Went out at $time"
+            PostState.ERROR -> "Didn’t go out at $time"
+            PostState.DRAFT -> if (post.madeBy == "MCP") "$time, waiting for your yes" else "$time, draft"
+        }
     }
 
     fun state(state: PostState) = when (state) {
@@ -642,7 +654,8 @@ object Words {
     const val SCHEDULE = "Schedule"
     const val SCHEDULE_IT = "Schedule it"
     const val POST_NOW = "Post now"
-    const val TRY_AGAIN_AT = "Choose a new time"
+    const val NEW_TIME = "Choose a new time"
+    fun connect(name: String) = "Connect $name on the website"
     const val LOOK_AND_APPROVE = "Look and approve"
     const val SEE_RESULTS = "See your results"
     fun moved(to: Instant, now: Instant, zone: ZoneId) = "Moved to ${at(to, now, zone)}"
@@ -674,7 +687,7 @@ object Words {
     const val NO_CHANNEL = "None of your channels can be written for here yet."
     fun othersOnWebsite(labels: List<String>) = "Write for ${listed(labels)} on the website"
     const val WRITE_HERE = "What do you want to say?"
-    fun count(length: Int, most: Int) = "${number(length.toDouble())} of ${number(most.toDouble())}"
+    fun left(room: Room, name: String) = if (room.over) "Too long for $name" else "${number(room.left.toDouble())} left for $name"
     fun justFor(label: String) = "Change it just for $label"
     fun wordsFor(label: String) = "Just for $label"
     const val SAME_WORDS = "Use the same words again"

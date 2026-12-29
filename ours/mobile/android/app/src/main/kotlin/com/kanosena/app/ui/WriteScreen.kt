@@ -39,12 +39,14 @@ import com.kanosena.app.core.Missing
 import com.kanosena.app.core.PostCheck
 import com.kanosena.app.core.PostState
 import com.kanosena.app.core.Problem
+import com.kanosena.app.core.Room
 import com.kanosena.app.core.SaveAs
 import com.kanosena.app.core.Saved
 import com.kanosena.app.core.Words
 import com.kanosena.app.core.body
 import com.kanosena.app.core.mainAction
 import com.kanosena.app.core.missing
+import com.kanosena.app.core.roomLeft
 import java.time.Instant
 import kotlinx.coroutines.delay
 
@@ -99,7 +101,7 @@ fun WriteScreen(model: AppModel) {
             Column(Modifier.readingWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 ChooseChannels(model, draft, open)
                 WordsBox(draft.text, Words.WRITE_HERE, open, tall = true) { words -> wrong = null; model.change { it.copy(text = words) } }
-                Count(draft, checks)
+                roomLeft(draft, checks)?.let { Count(it, model.kind(it.channel)) }
                 MediaRow(model, draft, open)
                 if (draft.channels.size > 1 || draft.channels.any { it in draft.textFor }) OtherWords(model, draft, open)
                 draft.channels.forEach { id -> Fields(model, draft, id, open) }
@@ -211,14 +213,9 @@ private fun WordsBox(text: String, hint: String, open: Boolean, tall: Boolean = 
     )
 }
 
-/** For the strictest channel. The server counts, so it is right for each kind. */
 @Composable
-private fun Count(draft: Draft, checks: List<PostCheck>?) {
-    val strictest = checks?.filter { it.maximumCharacters != null }?.minByOrNull { it.maximumCharacters!! } ?: return
-    val length = draft.textOn(strictest.id).length
-    val most = strictest.maximumCharacters!!
-    if (length < most * 0.7 && !strictest.tooLong) return
-    Text(Words.count(length, most), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = if (strictest.tooLong) colours.problem else colours.muted, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+private fun Count(room: Room, name: String) {
+    Text(Words.left(room, name), Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = if (room.over) colours.problem else colours.muted, textAlign = androidx.compose.ui.text.style.TextAlign.End)
 }
 
 @Composable

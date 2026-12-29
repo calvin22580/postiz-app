@@ -13,6 +13,23 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 
 class SaveTest {
+    @Test fun `the letters left are for the channel with the least room, and only once they matter`() {
+        fun checks(tooLong: Boolean = false) = listOf(PostCheck(shop, maximumCharacters = 100), PostCheck(other, maximumCharacters = 50, tooLong = tooLong))
+        val both = draft(shop, other)
+        assertNull(roomLeft(both.copy(text = "a".repeat(35)), checks()))
+        assertEquals(Room(14, other, false), roomLeft(both.copy(text = "a".repeat(36)), checks()))
+        assertEquals("14 left for X", Words.left(Room(14, other, false), "X"))
+        assertEquals("Too long for X", Words.left(Room(-1, other, true), "X"))
+        // words of its own on the one with the higher limit
+        assertEquals(Room(-1, shop, true), roomLeft(both.copy(text = "short", textFor = mapOf(shop to "a".repeat(101))), checks()))
+        // the server knows better, as when a link counts for less or more
+        assertEquals(Room(40, other, true), roomLeft(both.copy(text = "a".repeat(10)), checks(tooLong = true)))
+        // an emoji is two, as the server counts it
+        assertEquals(Room(10, other, false), roomLeft(both.copy(text = "🔧".repeat(20)), checks()))
+        assertNull(roomLeft(draft(shop).copy(text = "a".repeat(49)), checks()))
+        assertNull(roomLeft(both, null))
+    }
+
     @Test fun `a photo fits every channel, and is never made larger`() {
         assertEquals(1080 to 810, photoSize(4032, 3024))
         assertEquals(1080 to 1440, photoSize(3024, 4032))

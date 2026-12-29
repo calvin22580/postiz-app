@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -109,7 +110,7 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
                 val room = state.room(batch)
                 // one alone has another picker
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(room.coerceIn(2, 100))) { model.addPhotos(it, batch.id) }
-                if (room > 0) TextButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly, isOrderedSelection = true)) }, Modifier.heightIn(min = 48.dp)) { Text(Words.MORE_PHOTOS) }
+                if (room > 0) TextButton({ picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly, isOrderedSelection = true)) }, Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(end = 12.dp)) { Text(Words.MORE_PHOTOS) }
                 remark?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colours.muted) }
                 state.leftOut[batch.id]?.let { Text(Words.leftOut(it), style = MaterialTheme.typography.bodySmall, color = colours.problem) }
                 if (batch.id in state.slow) Card {

@@ -129,7 +129,7 @@ fun CalendarScreen(model: AppModel, inside: PaddingValues) {
             else Empty(Words.NOTHING_PLANNED, Words.NOTHING_PLANNED_TEXT, Icons.Calendar, Words.WRITE) { model.write(model.day) }
         }
         items(shown, { it.key }) { post ->
-            PostCard(post, model, now, if (post.movable) ({ moving = post }) else null) { model.go(Page.Post(post.group)) }
+            PostCard(post, model, now, underDay = true, onMove = if (post.movable) ({ moving = post }) else null) { model.go(Page.Post(post.group)) }
         }
     }
     moving?.let { post ->

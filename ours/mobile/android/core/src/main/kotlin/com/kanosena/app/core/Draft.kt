@@ -196,6 +196,20 @@ fun Draft.missing(kind: SaveAs, channels: List<Channel>, phone: PhoneInfo, now: 
 fun Draft.settingsOn(channel: String, about: PhoneChannel?): JsonObject =
     JsonObject((if (editing == null) about?.settings.orEmpty() else editing.settings) + settings[channel].orEmpty())
 
+/** How much more can be written for one channel, counted as the server does. */
+data class Room(val left: Int, val channel: String, val over: Boolean)
+
+/** The channel with the least room, once it matters. */
+fun roomLeft(draft: Draft, checks: List<PostCheck>?): Room? {
+    val all = checks.orEmpty().filter { it.id in draft.channels }.mapNotNull { check ->
+        val most = check.maximumCharacters ?: return@mapNotNull null
+        val left = most - draft.textOn(check.id).length
+        Room(left, check.id, left < 0 || check.tooLong) to (left < most * 3 / 10)
+    }
+    val (room, near) = all.firstOrNull { it.first.over } ?: all.minByOrNull { it.first.left } ?: return null
+    return room.takeIf { it.over || near }
+}
+
 /** What the main button does. An update keeps the time, so a new time is a new schedule. */
 fun Draft.mainAction(): SaveAs =
     if (editing?.state == PostState.QUEUE && editing.at == at) SaveAs.UPDATE else SaveAs.SCHEDULE

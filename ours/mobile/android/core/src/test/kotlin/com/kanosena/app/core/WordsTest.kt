@@ -39,12 +39,35 @@ class WordsTest {
         assertEquals("tomorrow at 09:00", at("2026-12-28T09:00:00Z"))
         assertEquals("yesterday at 23:59", at("2026-12-26T23:59:00Z"))
         assertEquals("Wed 30 Dec at 09:05", at("2026-12-30T09:05:00Z"))
-        assertEquals("Mon 4 Jan 2027 at 09:00", at("2027-01-04T09:00:00Z"))
+        assertEquals("Mon 4 Jan at 09:00", at("2027-01-04T09:00:00Z"))
         assertEquals("Tomorrow, Monday 28 December", Words.dayHeading(LocalDate.of(2026, 12, 28), LocalDate.of(2026, 12, 27)))
         assertEquals("Schedule for tomorrow, 09:00", Words.button(SaveAs.SCHEDULE, Instant.parse("2026-12-28T09:00:00Z"), now, london))
         assertEquals("Schedule for Tue 29 Dec, 09:00", Words.button(SaveAs.SCHEDULE, Instant.parse("2026-12-29T09:00:00Z"), now, london))
         // summer time
-        assertEquals("Tue 1 Jun 2027 at 10:00", at("2027-06-01T09:00:00Z"))
+        assertEquals("Tue 1 Jun at 10:00", at("2027-06-01T09:00:00Z"))
+    }
+
+    @Test fun `the year is said once it could be mistaken`() {
+        assertEquals("Thu 24 Jun 2027 at 10:00", Words.at(Instant.parse("2027-06-25T09:00:00Z").minusSeconds(86400), Instant.parse("2026-12-26T12:00:00Z"), london))
+        assertEquals("Fri 26 Dec 2025 at 09:00", Words.at(Instant.parse("2025-12-26T09:00:00Z"), now, london))
+    }
+
+    @Test fun `under a day's own heading only the time is said`() {
+        fun line(state: PostState, at: String, by: String? = null) = Words.lineThatDay(PostRow("p", date = at, state = state, group = "g", madeBy = by, channel = RowChannel("c")), now, london)
+        assertEquals("12:30", line(PostState.QUEUE, "2026-12-30T12:30:00.000Z"))
+        assertEquals("Going out now", line(PostState.QUEUE, "2026-12-20T12:30:00.000Z"))
+        assertEquals("Went out at 12:30", line(PostState.PUBLISHED, "2026-12-20T12:30:00.000Z"))
+        assertEquals("Didn’t go out at 12:30", line(PostState.ERROR, "2026-12-20T12:30:00.000Z"))
+        assertEquals("12:30, draft", line(PostState.DRAFT, "2026-12-30T12:30:00.000Z"))
+        assertEquals("12:30, waiting for your yes", line(PostState.DRAFT, "2026-12-30T12:30:00.000Z", "MCP"))
+    }
+
+    @Test fun `a channel is called by its kind until there are two`() {
+        val names = mapOf("facebook" to "Facebook", "x" to "X")
+        val one = Channel("a", "Shop", "facebook"); val two = Channel("b", "Café", "facebook"); val other = Channel("c", "Shop", "x")
+        assertEquals(mapOf("a" to "Facebook", "c" to "X"), channelTitles(listOf(one, other), names))
+        assertEquals(mapOf("a" to "Shop on Facebook", "b" to "Café on Facebook", "c" to "X"), channelTitles(listOf(one, two, other), names))
+        assertEquals(mapOf("d" to "Shop"), channelTitles(listOf(Channel("d", "Shop", "unheard-of")), names))
     }
 
     @Test fun `the server's times are UTC`() {

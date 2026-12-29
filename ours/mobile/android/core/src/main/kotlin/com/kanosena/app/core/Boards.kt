@@ -88,6 +88,16 @@ fun channelLabels(channels: List<Channel>, names: Map<String, String>): Map<Stri
     return labels
 }
 
+/** "Facebook" while it is the only one of its kind, "Kanosena Farm Shop on Facebook" when there are more. */
+fun channelTitles(channels: List<Channel>, names: Map<String, String>): Map<String, String> {
+    val labels = channelLabels(channels, names)
+    return channels.associate { channel ->
+        val kind = names[channel.identifier]
+        val alone = kind != null && channels.count { names[it.identifier] == kind } == 1
+        channel.id to if (alone) kind else Words.channel(names, channel.identifier, labels[channel.id] ?: channel.name)
+    }
+}
+
 /** "1.2.0" is older than "1.10". */
 fun olderThan(version: String, oldest: String): Boolean {
     fun parts(text: String) = text.split('.').map { part -> part.takeWhile(Char::isDigit).toIntOrNull() ?: 0 }

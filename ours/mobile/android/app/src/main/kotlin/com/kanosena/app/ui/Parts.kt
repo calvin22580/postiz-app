@@ -187,17 +187,17 @@ fun StateMark(state: PostState, modifier: Modifier = Modifier) {
 
 /** One post in a list: channel, when, the first words, and why it didn't go out. */
 @Composable
-fun PostCard(post: PostRow, model: AppModel, now: Instant, onMove: (() -> Unit)? = null, onClick: () -> Unit) {
+fun PostCard(post: PostRow, model: AppModel, now: Instant, underDay: Boolean = false, onMove: (() -> Unit)? = null, onClick: () -> Unit) {
     val names = model.opened?.phone?.names.orEmpty()
     val failed = post.state == PostState.ERROR
     Card(Modifier.semantics(mergeDescendants = true) { }, onClick, onMove = onMove) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ChannelMark(post.channel.picture, post.channel.identifier)
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(Words.channel(names, post.channel.identifier, model.labels[post.channel.id] ?: post.channel.name), style = MaterialTheme.typography.titleSmall)
+                Text(if (model.channel(post.channel.id) != null) model.label(post.channel.id) else Words.channel(names, post.channel.identifier, post.channel.name), style = MaterialTheme.typography.titleSmall)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     StateMark(post.stateAt(now))
-                    Text(Words.line(post, now, model.zone), style = MaterialTheme.typography.bodySmall, color = if (failed) colours.problem else colours.muted)
+                    Text(if (underDay) Words.lineThatDay(post, now, model.zone) else Words.line(post, now, model.zone), style = MaterialTheme.typography.bodySmall, color = if (failed) colours.problem else colours.muted)
                 }
             }
             Icon(Icons.Next, null, Modifier.size(20.dp), tint = colours.muted)

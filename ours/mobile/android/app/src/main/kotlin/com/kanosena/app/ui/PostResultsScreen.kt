@@ -137,7 +137,7 @@ private fun Choices(model: AppModel, data: PostResults, choice: ResultsChoice, o
     if (data.channels.size > 1) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(choice.channel == null, { onChoose(choice.copy(channel = null)) }, { Text(Words.ALL_CHANNELS) })
         data.channels.forEach {
-            FilterChip(choice.channel == it.id, { onChoose(choice.copy(channel = it.id)) }, { Text(model.labels[it.id] ?: it.name) }, leadingIcon = { ChannelMark(it.picture, it.identifier, 22.dp) })
+            FilterChip(choice.channel == it.id, { onChoose(choice.copy(channel = it.id)) }, { Text(model.label(it.id)) }, leadingIcon = { ChannelMark(it.picture, it.identifier, 22.dp) })
         }
     }
     HowFarBack(PERIODS, choice.days) { onChoose(choice.copy(days = it)) }
@@ -213,7 +213,7 @@ private fun PostNumbers(model: AppModel, post: PostResult, channel: ChannelResul
             Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (channel != null) ChannelMark(null, channel.identifier, 16.dp)
                 Text(
-                    listOfNotNull(channel?.let { model.labels[it.id] ?: it.name }, Words.stamp(instant(post.at), now, model.zone)).joinToString(" · "),
+                    listOfNotNull(channel?.let { model.label(it.id) }, Words.stamp(instant(post.at), now, model.zone)).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = colours.muted,
                 )
             }

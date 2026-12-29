@@ -38,6 +38,7 @@ import com.kanosena.app.core.Ticket
 import com.kanosena.app.core.Waiting
 import com.kanosena.app.core.Words
 import com.kanosena.app.core.channelLabels
+import com.kanosena.app.core.channelTitles
 import com.kanosena.app.core.draftOf
 import com.kanosena.app.core.homeRange
 import com.kanosena.app.core.monthDays
@@ -121,6 +122,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         private set
     var labels by mutableStateOf<Map<String, String>>(emptyMap())
         private set
+    private var titles by mutableStateOf<Map<String, String>>(emptyMap())
     var unread by mutableStateOf(0)
         private set
 
@@ -198,6 +200,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         if (boards?.business != now.business.id) boards = Boards(now.business.id)
         opened = now
         labels = channelLabels(now.channels, now.phone.names)
+        titles = channelTitles(now.channels, now.phone.names)
         problem = null
         if (now.person.isNotEmpty()) photos.open(Owner(now.person, now.business, now.businesses.size > 1), api)
         stage = Stage.Ready
@@ -350,6 +353,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             if (opened?.business?.id != business) return
             opened = opened?.copy(channels = channels)
             labels = channelLabels(channels, opened?.phone?.names.orEmpty())
+            titles = channelTitles(channels, opened?.phone?.names.orEmpty())
         } catch (it: Problem.SignedOut) {
             failed(it)
         } catch (_: Problem) {
@@ -366,7 +370,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     fun isTest(identifier: String) = opened?.phone?.about(identifier)?.test == true
 
     fun channel(id: String) = opened?.channels?.firstOrNull { it.id == id }
-    fun label(id: String) = channel(id)?.let { Words.channel(opened?.phone?.names.orEmpty(), it.identifier, labels[id] ?: it.name) } ?: Words.A_CHANNEL
+    fun label(id: String) = titles[id] ?: Words.A_CHANNEL
+    fun fullLabel(id: String) = channel(id)?.let { Words.channel(opened?.phone?.names.orEmpty(), it.identifier, labels[id] ?: it.name) } ?: Words.A_CHANNEL
     fun kind(id: String) = channel(id)?.let { opened?.phone?.names?.get(it.identifier) } ?: Words.THIS_CHANNEL
 
     // Lists

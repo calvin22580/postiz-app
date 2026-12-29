@@ -1,7 +1,9 @@
 package com.kanosena.app
 
 import android.content.ContentResolver
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -16,9 +18,16 @@ import androidx.core.os.BundleCompat
 import com.kanosena.app.core.Notice
 import com.kanosena.app.ui.KanosenaTheme
 import com.kanosena.app.ui.Shell
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
     private val model: AppModel by viewModels()
+
+    /** The calendar and clock come with Android's own words: in the language of the rest, whatever the phone's is. */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        applyOverrideConfiguration(Configuration().apply { setLocale(Locale.UK) })
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

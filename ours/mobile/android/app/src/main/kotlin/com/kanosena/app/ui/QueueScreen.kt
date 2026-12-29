@@ -88,7 +88,7 @@ private fun <T> QueueList(model: AppModel, board: Board<T>, inside: PaddingValue
         }
         byDay(rows, model.zone).forEach { (day, those) ->
             item("day $day") { Heading(Words.dayHeading(day, today)) }
-            items(those, { it.key }) { post -> PostCard(post, model, now) { model.go(Page.Post(post.group)) } }
+            items(those, { it.key }) { post -> PostCard(post, model, now, underDay = true) { model.go(Page.Post(post.group)) } }
         }
         after(value)
     }

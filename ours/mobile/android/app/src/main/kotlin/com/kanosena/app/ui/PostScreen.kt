@@ -153,7 +153,8 @@ fun PostScreen(model: AppModel, group: String) {
                     SoftButton(Words.SEE_RESULTS, wide, Icons.Results) { model.pages.clear(); model.tab = com.kanosena.app.Tab.Results }
                 } else {
                     if (loaded.hasMain) SoftButton(Words.EDIT, wide, Icons.Draft, enabled = !model.saving) { edit() }
-                    if (!loaded.isWaiting) SoftButton(Words.POST_NOW, wide, Icons.Send, enabled = !model.saving) { asking = "now" }
+                    if (state == PostState.ERROR) { if (row.movable) SoftButton(Words.NEW_TIME, wide, Icons.Calendar, enabled = !model.saving) { asking = "again" } }
+                    else if (!loaded.isWaiting) SoftButton(Words.POST_NOW, wide, Icons.Send, enabled = !model.saving) { asking = "now" }
                 }
                 SoftButton(Words.DELETE, wide, Icons.Bin, danger = true, enabled = !model.saving) { asking = "delete" }
                 if (state == PostState.PUBLISHED) Spacer(Modifier.navigationBarsPadding())
@@ -166,7 +167,8 @@ fun PostScreen(model: AppModel, group: String) {
                 val wide = Modifier.fillMaxWidth()
                 val state = loaded.first.state
                 if (loaded.isWaiting) MainButton(Words.LOOK_AND_APPROVE, wide, Icons.Check) { model.go(Page.Approve(group)) }
-                else if (state == PostState.ERROR) MainButton(Words.TRY_AGAIN_AT, wide, Icons.Repeat, busy = model.saving) { asking = "again" }
+                else if (state == PostState.ERROR && model.channel(loaded.integration)?.needsConnecting == true) MainButton(Words.connect(model.kind(loaded.integration)), wide, Icons.Out) { context.website("/launches") }
+                else if (state == PostState.ERROR) MainButton(Words.AGAIN, wide, Icons.Repeat, busy = model.saving) { asking = "now" }
                 else if (state == PostState.DRAFT) MainButton(Words.SCHEDULE_IT, wide, Icons.Clock, busy = model.saving) { asking = "again" }
                 else {
                     val changes: @Composable (Modifier) -> Unit = { each ->
