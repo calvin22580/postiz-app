@@ -154,10 +154,8 @@ struct PhotoSheet: View {
                 if channels.isEmpty {
                     Text(desk.setup?.channels.contains { $0.why == nil } == true ? "Choose where these go" : "None of your channels can be used for this yet.").font(.ui(.callout, .semibold))
                 } else {
-                    HStack(spacing: 6) { ForEach(channels.prefix(6)) { KindMark(kind: $0.identifier, name: $0.name, size: 28) } }
-                        .accessibilityElement().accessibilityLabel(names.listed(channels))
-                    // two Pages have the same logo
-                    if channels.contains(where: names.hasTwin) { Text("On \(names.listed(channels))").font(.ui(.callout, .semibold)).accessibilityHidden(true) }
+                    Text("On \(names.listed(channels))").font(.ui(.callout, .semibold))
+                    HStack(spacing: 6) { ForEach(channels.prefix(6)) { KindMark(kind: $0.identifier, name: $0.name, size: 28) } }.accessibilityHidden(true)
                 }
                 Text(PhotoWords.often(desk.everyDays(of: batch), from: desk.from(batch), askAll: desk.askAll(of: batch) == true)).font(.ui(.callout))
                 if channels.contains(where: { desk.owner?.practice.contains($0.identifier) == true }) { PracticeLabel() }

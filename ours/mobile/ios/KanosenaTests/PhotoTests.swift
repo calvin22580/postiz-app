@@ -383,6 +383,12 @@ struct PhotoTests {
     nonisolated private static let first = #"{"id":"old","state":"done","photos":2,"again":[],"posts":[{"key":"p1","photos":[],"channels":[{"id":"a","name":"A","identifier":"x","postId":"1","date":"2027-01-02T09:00:00Z","state":"scheduled"}]},{"key":"p2","photos":[],"channels":[],"held":{"reason":"What is it?","question":true}}]}"#
     private static let ninth = PostMedia(id: "m9", path: "https://example.test/9.jpg")
 
+    @Test func everyChannelIsNamedBeforeTheFirstPress() throws {
+        let channels = try result(#"{"id":"1","state":"done","posts":[\#(post("p", place("a", "x", "waiting"), place("b", "y", "waiting"), place("c", "t", "waiting")))]}"#).first.posts[0].channels
+        let names = Names(kinds: ["x": "Facebook", "y": "Instagram", "t": "Telegram"], all: channels)
+        #expect(names.listed(channels) == "Facebook, Instagram and Telegram" && names.listed([channels[0]]) == "Facebook")
+    }
+
     @Test func whatWasLeftOutIsNoQuestion() async throws {
         let held = #""photos":[],"channels":[],"held":"#
         let both = try result(

@@ -519,6 +519,13 @@ class PhotoTest {
     private fun names(vararg all: Spot) = Names(mapOf("x" to "Facebook", "y" to "Instagram"), all.toList())
     private val today = LocalDate.of(2026, 12, 28)
 
+    @Test fun `every channel is named before the first press`() {
+        val spots = listOf("x", "y", "t").map { PhotoChannel(it, "Bloom", it) }
+        val names = Names(mapOf("x" to "Facebook", "y" to "Instagram", "t" to "Telegram"), spots)
+        assertEquals("On Facebook, Instagram and Telegram", Words.on(names.listed(spots)))
+        assertEquals("On Facebook", Words.on(names.listed(spots.take(1))))
+    }
+
     @Test fun `what was left out is no question`() = trying {
         val held = """"photos":[],"channels":[],"held":"""
         val result = result(

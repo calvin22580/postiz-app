@@ -208,11 +208,10 @@ private fun Going(model: AppModel, state: PhotoState, batch: PhotoBatch, onChang
     Card {
         if (channels.isEmpty()) Text(if (all.any { it.why == null }) Words.CHOOSE_WHERE else Words.NO_PHOTO_CHANNEL, style = MaterialTheme.typography.titleSmall)
         else {
-            Row(Modifier.clearAndSetSemantics { contentDescription = names.listed(channels) }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(Words.on(names.listed(channels)), style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.padding(top = 10.dp).clearAndSetSemantics { }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 channels.take(6).forEach { ChannelMark(null, it.identifier, 28.dp) }
             }
-            // two Pages have the same logo
-            if (channels.any(names::hasTwin)) Text(Words.on(names.listed(channels)), Modifier.padding(top = 10.dp).clearAndSetSemantics { }, style = MaterialTheme.typography.titleSmall)
         }
         val today = now.atZone(model.zone).toLocalDate()
         Text(Words.often(state.everyDays(batch), state.from(batch, today), state.askAll(batch) == true, today), Modifier.padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium)
