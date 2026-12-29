@@ -39,6 +39,8 @@ Four tabs and one button: **Home**, **Calendar**, **Write** (the large button in
 
 Each screen has four states: loading (grey shapes in the layout, not a spinner on white), empty (one sentence and one thing to do), problem (what happened, Try again, and the last loaded content kept on screen), and content.
 
+Times are always the business's own, wherever the phone is: the time zone the person chose on the website, else the server's, and only then the phone's. While the phone's clock says something else, a line says "Times are UK time". Only the greeting goes by the phone.
+
 Offline: the last loaded calendar and queue can still be read, with "Offline. Last updated 14:05". Writing works. Saving waits for the owner to press again: nothing is ever sent later by surprise. The one exception is "Create and schedule", because a job site often has no signal: what was on the screen is written down with its own id when the owner presses it, and goes by itself within a day. The server makes one set of posts for one id, however often it hears it. After a day the app asks again instead.
 
 ## Look

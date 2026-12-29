@@ -23,10 +23,16 @@ final class Walk: XCTestCase {
     func testAuditDark() throws { try audit(["-appearance", "dark"]) { try walk("audit-dark", $0) } }
     func testAuditLargestText() throws { try audit(Self.largest) { try walk("audit-large", $0) } }
     func testPhotosAudit() throws { try audit(["-appearance", "light"]) { try photos("audit", $0) } }
-    func testPhotosAuditDark() throws { try audit(["-appearance", "dark"]) { try photos("audit-dark", $0) } }
+    func testPhotosAuditDark() throws {
+        zone = "America/New_York"
+        try audit(["-appearance", "dark"]) { try photos("audit-dark", $0) }
+    }
     func testPhotosAuditLargestText() throws { try audit(Self.largest) { try photos("audit-large", $0) } }
 
     private static let largest = ["-appearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+
+    /// The phone's. The business's stays what the server says.
+    private var zone = "Europe/London"
 
     private func audit(_ arguments: [String], _ walk: ([String]) throws -> Void) throws {
         audits = true
@@ -574,10 +580,15 @@ final class Walk: XCTestCase {
 
     // MARK: Many posts
 
-    /// New Year’s Eve with ten posts, one of them at 23:30, and the change of year.
+    /// New Year’s Eve with ten posts, one of them at 23:30, and the change of year, on a phone in another country.
     /// The posts themselves come from a database of your own.
     func testBusyWeek() throws {
+        zone = "America/New_York"
         open(["-appearance", "light"])
+        XCTAssert(app.staticTexts["Times are UK time"].waitForExistence(timeout: 15))
+        picture("abroad-home", "light")
+        tab("Queue")
+        picture("abroad-queue", "light")
         tab("Calendar")
         let eve = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thursday 31 December'")).firstMatch
         XCTAssert(eve.waitForExistence(timeout: 8))
@@ -592,6 +603,12 @@ final class Walk: XCTestCase {
         picture("busy-month", "light")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next'")).firstMatch.tap()
         picture("busy-next-month", "light")
+        let post = app.buttons.matching(NSPredicate(format: "label CONTAINS 'post number'")).firstMatch
+        XCTAssert(find(post))
+        post.press(forDuration: 1)
+        app.buttons["Move"].tap()
+        XCTAssert(app.datePickers.firstMatch.waitForExistence(timeout: 5))
+        picture("abroad-move", "light")
     }
 
     /// A long queue, down to its last post.
@@ -627,7 +644,7 @@ final class Walk: XCTestCase {
 
     // MARK: Helpers
 
-    private func open(_ arguments: [String], clear: Bool = true, zone: String = "Europe/London") {
+    private func open(_ arguments: [String], clear: Bool = true) {
         app = XCUIApplication()
         app.launchArguments = arguments
         app.launchEnvironment["TZ"] = zone

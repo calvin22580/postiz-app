@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -70,6 +71,7 @@ private fun <T> QueueList(model: AppModel, board: Board<T>, inside: PaddingValue
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Queue.entries.forEach { FilterChip(model.queue == it, { model.queue = it }, { Text(Words.queue(it.ordinal)) }, Modifier.shownWhen(model.queue == it)) }
             }
+            Abroad(now, model.zone, Modifier.padding(top = 8.dp))
         }
         val value = board.value
         item("stale") { if (value != null) Stale(board, model, now) { scope.launch { model.refresh(board) } } }

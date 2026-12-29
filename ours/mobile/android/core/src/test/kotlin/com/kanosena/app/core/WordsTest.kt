@@ -47,6 +47,37 @@ class WordsTest {
         assertEquals("Tue 1 Jun at 10:00", at("2027-06-01T09:00:00Z"))
     }
 
+    /** The phone is in New York, the business in London. */
+    @Test fun `abroad a post keeps the day and time of the business`() {
+        // still the 30th in New York
+        val now = Instant.parse("2026-12-31T02:00:00Z")
+        val eve = PostRow("eve", date = "2026-12-31T08:00:00.000Z", state = PostState.QUEUE, group = "g", channel = RowChannel("c"))
+        val newYear = eve.copy(id = "new year", date = "2027-01-01T00:15:00.000Z")
+        assertEquals("today at 08:00", Words.at(eve.at, now, london))
+        assertEquals("tomorrow at 00:15", Words.at(newYear.at, now, london))
+        assertEquals(listOf(LocalDate.of(2026, 12, 31), LocalDate.of(2027, 1, 1)), byDay(listOf(eve, newYear), london).map { it.first })
+        assertEquals(Instant.parse("2027-01-01T00:00:00Z"), range(LocalDate.of(2027, 1, 1), LocalDate.of(2027, 1, 31), london).first)
+        // clocks go from 01:00 to 02:00 on 28 March 2027: a time that isn't there is the hour after
+        val picked = LocalDate.of(2027, 3, 28).atTime(1, 30).atZone(london).toInstant()
+        assertEquals(Instant.parse("2027-03-28T01:30:00Z"), picked)
+        assertEquals("Sun 28 Mar at 02:30", Words.at(picked, now, london))
+    }
+
+    @Test fun `it says whose times they are only when the clocks differ`() {
+        fun words(zone: String, phone: String, at: Instant = now) = Words.abroad(at, ZoneId.of(zone), ZoneId.of(phone))
+        assertEquals("Times are UK time", words("Europe/London", "America/New_York"))
+        assertEquals("Times are for New York", words("America/New_York", "Europe/London"))
+        for (same in listOf("Europe/London", "Europe/Lisbon", "Atlantic/Reykjavik")) assertNull(words("Europe/London", same))
+        // Reykjavik has no summer time
+        assertEquals("Times are UK time", words("Europe/London", "Atlantic/Reykjavik", Instant.parse("2027-07-01T12:00:00Z")))
+    }
+
+    @Test fun `their own choice comes first, and a name that is no zone is passed over`() {
+        assertEquals("America/New_York", zoneOf("America/New_York", "Europe/London")?.id)
+        for (none in listOf(null, "", " ", "Mars/Olympus")) assertEquals(london, zoneOf(none, "Europe/London"))
+        assertNull(zoneOf("", null))
+    }
+
     @Test fun `the year is said once it could be mistaken`() {
         assertEquals("Thu 24 Jun 2027 at 10:00", Words.at(Instant.parse("2027-06-25T09:00:00Z").minusSeconds(86400), Instant.parse("2026-12-26T12:00:00Z"), london))
         assertEquals("Fri 26 Dec 2025 at 09:00", Words.at(Instant.parse("2025-12-26T09:00:00Z"), now, london))

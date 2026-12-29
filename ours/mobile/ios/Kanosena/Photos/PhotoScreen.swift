@@ -176,6 +176,7 @@ struct PhotoOutcome: View {
             Text(PhotoWords.title(result)).font(.display(26)).accessibilityAddTraits(.isHeader)
             if let others = PhotoWords.others(result) { Text(others).font(.ui(.callout, .semibold)) }
             if !places.isEmpty { Text("On \(places)").font(.ui(.callout)).foregroundStyle(.muted) }
+            if !places.isEmpty { AbroadLine() }
             if !planned.isEmpty, !needs.isEmpty { Text("\(PhotoWords.needYou(needs.count)), at the end.").font(.ui(.callout)).foregroundStyle(.muted) }
         }
         if !unsaid.isEmpty { Trouble(words: PhotoWords.unsaid(unsaid, anyScheduled: result.count(.scheduled) > 0), isCalm: true) }

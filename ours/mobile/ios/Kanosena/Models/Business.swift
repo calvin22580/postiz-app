@@ -11,6 +11,8 @@ struct Me: Decodable, Sendable {
     let id: String
     let email: String
     let orgId: String
+    /// What they chose in Settings on the website, if anything.
+    let timezoneName: String?
 }
 
 struct Notice: Decodable, Sendable {

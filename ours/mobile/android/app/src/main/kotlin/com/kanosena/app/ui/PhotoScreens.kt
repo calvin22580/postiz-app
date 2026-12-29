@@ -88,6 +88,7 @@ import com.kanosena.app.core.Words
 import com.kanosena.app.core.instant
 import com.kanosena.app.core.readable
 import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.launch
 
 /** One batch of this phone, from its photos until the server has it. */
@@ -228,7 +229,7 @@ private fun Outcome(model: AppModel, result: PhotoResult, names: Names, remark: 
                     BatchState.UNDONE -> Undone(result, busy != null) { act(result.id, "undo") }
                     BatchState.FAILED -> Failed(model, result)
                     else -> {
-                        Top(result, names)
+                        Top(result, names, now, model.zone)
                         if (result.unsaid.isNotEmpty()) Note(Words.unsaid(result.unsaid, result.count(Fate.SCHEDULED) > 0))
                         if (result.first.demo) ExampleLabel()
                         val told = names.told(result)
@@ -282,13 +283,14 @@ private fun isByAi(result: PhotoResult, post: PhotoPost) = !result.first.demo &&
 private fun WrittenByAi(modifier: Modifier = Modifier) = Text(Words.BY_AI, modifier, style = MaterialTheme.typography.bodySmall, color = colours.muted)
 
 @Composable
-private fun Top(result: PhotoResult, names: Names) {
+private fun Top(result: PhotoResult, names: Names, now: Instant, zone: ZoneId) {
     val planned = result.planned
     val places = names.listed(planned.flatMap { it.post.channels }.filter { it.date != null && it.state != PlacedState.REMOVED })
     Column {
         Text(Words.title(result), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
         Words.others(result)?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleSmall) }
         if (places.isNotEmpty()) Text(Words.on(places), Modifier.padding(top = 4.dp), color = colours.muted, style = MaterialTheme.typography.bodyMedium)
+        if (places.isNotEmpty()) Abroad(now, zone, Modifier.padding(top = 4.dp))
         if (planned.isNotEmpty() && result.needsYou.isNotEmpty()) Text(Words.atTheEnd(result.needsYou.size), color = colours.muted, style = MaterialTheme.typography.bodyMedium)
     }
 }

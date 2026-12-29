@@ -357,7 +357,7 @@ class PhotoDesk(
         // an answer goes where, and as often as, the first batch did
         val isFirst = batch.replaces == null
         val new = PhotoBatch.Press(
-            id = UUID.randomUUID().toString(), at = now().toEpochMilli(), zone = ZoneId.systemDefault().id, about = state.about(batch)?.trim(),
+            id = UUID.randomUUID().toString(), at = now().toEpochMilli(), zone = here.owner?.zone ?: ZoneId.systemDefault().id, about = state.about(batch)?.trim(),
             channels = if (isFirst) state.channels(batch) else null,
             everyDays = if (isFirst) state.everyDays(batch) else null,
             askPeople = if (isFirst) state.askPeople(batch) else null,

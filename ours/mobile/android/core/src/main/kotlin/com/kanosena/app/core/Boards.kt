@@ -65,7 +65,10 @@ fun monthDays(month: YearMonth): List<LocalDate> {
 
 fun weekOf(day: LocalDate): List<LocalDate> = (0L..6L).map { day.minusDays(day.dayOfWeek.value - 1L).plusDays(it) }
 
-/** From the start of the first day to the end of the last, in the phone's time zone. */
+/** The first of these names that is a real time zone. */
+fun zoneOf(vararg names: String?): ZoneId? = names.firstOrNull { it in ZoneId.getAvailableZoneIds() }?.let(ZoneId::of)
+
+/** From the start of the first day to the end of the last, in the business's time zone. */
 fun range(from: LocalDate, to: LocalDate, zone: ZoneId): Pair<Instant, Instant> =
     from.atStartOfDay(zone).toInstant() to to.plusDays(1).atStartOfDay(zone).toInstant().minusMillis(1)
 

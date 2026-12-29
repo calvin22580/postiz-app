@@ -333,6 +333,14 @@ object Words {
 
     // Home
 
+    /** "Times are UK time", only while the phone's own clock says something else. */
+    fun abroad(now: Instant, zone: ZoneId, phone: ZoneId = ZoneId.systemDefault()) = when {
+        zone.rules.getOffset(now) == phone.rules.getOffset(now) -> null
+        zone.id == "Europe/London" -> "Times are UK time"
+        else -> "Times are for ${zone.id.substringAfterLast('/').replace('_', ' ')}"
+    }
+
+    /** By the clock where they are, not where the business is. */
     fun greeting(now: Instant, zone: ZoneId) = when (now.atZone(zone).hour) {
         in 4..11 -> "Good morning"
         in 12..17 -> "Good afternoon"

@@ -75,6 +75,7 @@ import com.kanosena.app.core.Problem
 import com.kanosena.app.core.Words
 import com.kanosena.app.core.readable
 import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.delay
 
 /** The time on the phone, a few times a minute, so "Goes out" becomes "Went out". */
@@ -277,6 +278,12 @@ fun Trouble(problem: Problem, onAgain: () -> Unit) {
     Note(Words.problem(problem), danger = problem !is Problem.Offline) {
         SoftButton(Words.AGAIN, Modifier.padding(top = 10.dp), onClick = onAgain)
     }
+}
+
+/** Said once on a screen with times, while the phone's own clock says something else. */
+@Composable
+fun Abroad(now: Instant, zone: ZoneId, modifier: Modifier = Modifier) {
+    Words.abroad(now, zone)?.let { Text(it, modifier, color = colours.muted, style = MaterialTheme.typography.bodySmall) }
 }
 
 /** Above a list that couldn't be refreshed: what is wrong, and how old it is. */

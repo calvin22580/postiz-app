@@ -212,6 +212,7 @@ struct PhotoTests {
     @Test func goesOnAfterTheAppWasClosed() async throws {
         server.set { $0.next = Array(repeating: .neverArrives, count: 500) }
         let first = await desk()
+        first.zone = { TimeZone(identifier: "Europe/London")! }
         let id = try await ready(first)
         first.press(id)
         try await until { first.troubles[id] == .offline }
@@ -220,9 +221,12 @@ struct PhotoTests {
         server.set { $0.next = [] }
 
         let second = await desk()
+        second.zone = { TimeZone(identifier: "America/New_York")! }
         await second.refresh()
         #expect(second.resumed.contains(id) || second[id]?.landed == true)
         try await until { second[id]?.landed == true }
+        // the time zone it was pressed in stays with it
+        #expect(second[id]?.press?.zone == "Europe/London" && server.state.withLock { $0.sent.allSatisfy { $0.body.contains(#""timezone":"Europe\/London""#) || $0.body.contains(#""timezone":"Europe/London""#) } })
         // the photos that were there already weren't sent again
         #expect(server[\.uploads] == 2 && server.state.withLock { Array($0.known.keys) } == [name])
     }

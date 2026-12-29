@@ -69,6 +69,7 @@ struct QueueScreen: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 QueuePicker(choice: $model.queueList)
+                AbroadLine()
                 if let problem = loader.problem, loader.value != nil { ProblemBar(problem: problem, updated: loader.updated, retry: load) }
                 if let value = loader.value {
                     if value.posts.isEmpty {

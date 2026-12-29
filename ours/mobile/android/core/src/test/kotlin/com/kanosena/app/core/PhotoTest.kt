@@ -268,7 +268,7 @@ class PhotoTest {
         lateinit var name: String
         trying {
             server.tricks += PhotoServer.Trick.NeverArrives
-            val desk = desk()
+            val desk = desk(owner.copy(zone = "Asia/Tokyo"))
             id = ready(desk)
             desk.press(id)
             name = desk.now.batch(id)!!.press!!.id
@@ -277,8 +277,11 @@ class PhotoTest {
         server.tricks.clear()
         trying {
             assertTrue(store.all("me").single().press != null)
-            val desk = desk()
+            val desk = desk(owner.copy(zone = "America/New_York"))
             until { desk.now.batch(id)?.landed == true }
+            // the time zone it was pressed in stays with it
+            assertEquals("Asia/Tokyo", desk.now.batch(id)?.press?.zone)
+            assertTrue(server.sent.all { "\"timezone\":\"Asia/Tokyo\"" in it.body })
             assertEquals(name, server.known.keys.single())
             assertEquals(2, server.uploads, "photos that are there don't go up again")
             // the second time it opens it is only followed

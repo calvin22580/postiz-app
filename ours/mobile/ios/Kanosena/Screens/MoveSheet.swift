@@ -34,8 +34,9 @@ struct MoveSheet: View {
                 VStack(spacing: 16) {
                     DatePicker("Day and time", selection: $date, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
                         .datePickerStyle(.graphical).tint(.violet)
-                        .environment(\.calendar, When().calendar)
+                        .environment(\.calendar, When().calendar).environment(\.timeZone, When().zone)
                         .card(padding: 8)
+                    AbroadLine()
                     if post.state == .failed {
                         Text("It will go out at the new time.").font(.ui(.callout)).foregroundStyle(.muted)
                     }

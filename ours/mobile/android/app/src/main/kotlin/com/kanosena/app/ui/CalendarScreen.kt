@@ -121,6 +121,7 @@ fun CalendarScreen(model: AppModel, inside: PaddingValues) {
                 }
             }
         }
+        if (Words.abroad(now, model.zone) != null) item("abroad") { Abroad(now, model.zone) }
         item("stale") { if (posts != null) Stale(board, model, now) { scope.launch { model.refresh(board) } } }
         item("day") { Heading(Words.dayHeading(model.day, today)) }
         if (posts == null) item("wait") { board.problem?.let { Trouble(it) { scope.launch { model.refresh(board) } } } ?: Loading(2) }

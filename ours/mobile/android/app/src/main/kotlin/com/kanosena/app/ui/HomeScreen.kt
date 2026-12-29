@@ -54,6 +54,7 @@ import com.kanosena.app.core.Home
 import com.kanosena.app.core.Words
 import com.kanosena.app.core.homeOf
 import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.launch
 
 /** Pull to refresh, and a refresh after every change, for one list. */
@@ -126,8 +127,9 @@ private fun Top(model: AppModel, now: Instant) {
     val business = model.opened?.business?.name.orEmpty()
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            TextAtMost(1.3f) { Text(Words.greeting(now, model.zone), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
+            TextAtMost(1.3f) { Text(Words.greeting(now, ZoneId.systemDefault()), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge) }
             Text(business, Modifier.padding(top = 2.dp), color = colours.muted, style = MaterialTheme.typography.bodyMedium)
+            Abroad(now, model.zone, Modifier.padding(top = 4.dp))
         }
         IconButton({ model.go(Page.Notices) }, Modifier.size(48.dp)) {
             BadgedBox({ if (model.unread > 0) TextAtMost(1.2f) { Badge(containerColor = colours.problem, contentColor = colours.card) { Text(if (model.unread > 9) "9+" else "${model.unread}") } } }) {

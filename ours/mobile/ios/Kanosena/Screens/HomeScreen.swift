@@ -45,7 +45,11 @@ struct HomeScreen: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
-                if let name = model.business?.name { Text(name).font(.ui(.callout, .medium)).foregroundStyle(.muted).padding(.top, -8) }
+                VStack(alignment: .leading, spacing: 6) {
+                    if let name = model.business?.name { Text(name).font(.ui(.callout, .medium)).foregroundStyle(.muted) }
+                    AbroadLine()
+                }
+                .padding(.top, -8)
                 if let problem = home.problem, home.value != nil { ProblemBar(problem: problem, updated: home.updated, retry: load) }
                 if model.photos.setup?.on == true || !model.photos.unsent.isEmpty { VStack(spacing: Look.gap) { PhotoCards() } }
                 kept
@@ -90,7 +94,8 @@ struct HomeScreen: View {
     }
 
     private var greeting: LocalizedStringKey {
-        switch When().calendar.component(.hour, from: .now) {
+        // where they are, not where the business is
+        switch Calendar.autoupdatingCurrent.component(.hour, from: .now) {
         case 5..<12: "Good morning"
         case 12..<18: "Good afternoon"
         default: "Good evening"

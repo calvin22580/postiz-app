@@ -1,9 +1,45 @@
 import Foundation
+import Observation
+import Synchronization
+
+/// The time zone the business works in, wherever the phone is: the same as on
+/// the website. Screens that say a time follow it by themselves.
+final class BusinessZone: Observable, Sendable {
+    static let shared = BusinessZone()
+    private let registrar = ObservationRegistrar()
+    private let chosen = Mutex<TimeZone?>(nil)
+
+    /// The phone's own until we know better.
+    var zone: TimeZone { known ?? .autoupdatingCurrent }
+
+    var known: TimeZone? {
+        registrar.access(self, keyPath: \.known)
+        return chosen.withLock { $0 }
+    }
+
+    func use(_ zone: TimeZone?) {
+        registrar.withMutation(of: self, keyPath: \.known) { chosen.withLock { $0 = zone } }
+    }
+
+    /// The first of these names that is a real zone.
+    static func named(_ names: String?...) -> TimeZone? {
+        names.lazy.compactMap(\.self).filter { !$0.isBlank }.compactMap(TimeZone.init(identifier:)).first
+    }
+}
 
 /// Dates and times as a person says them: "today at 12:30", "Tue 29 Dec, 09:00".
 struct When: Sendable {
     var now: Date = .now
-    var zone: TimeZone = .autoupdatingCurrent
+    var zone: TimeZone = BusinessZone.shared.zone
+    var phone: TimeZone = .autoupdatingCurrent
+
+    /// "Times are UK time", only while the phone's own clock says something else.
+    var abroad: String? {
+        guard zone.secondsFromGMT(for: now) != phone.secondsFromGMT(for: now) else { return nil }
+        if zone.identifier == "Europe/London" { return String(localized: "Times are UK time") }
+        let city = zone.identifier.split(separator: "/").last.map { String($0).replacing("_", with: " ") } ?? zone.identifier
+        return String(localized: "Times are for \(city)")
+    }
 
     var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)

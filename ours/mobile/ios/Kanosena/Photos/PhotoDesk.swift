@@ -53,6 +53,7 @@ final class PhotoDesk {
     /// The server said no to what the owner had said yes to.
     @ObservationIgnored var refused: (PhotoBatch) -> Void = { _ in }
     @ObservationIgnored var now: () -> Date = { .now }
+    @ObservationIgnored var zone: () -> TimeZone = { BusinessZone.shared.zone }
     @ObservationIgnored var pause: (Double) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }
 
     static let longestWait: TimeInterval = 24 * 60 * 60
@@ -462,7 +463,7 @@ final class PhotoDesk {
         // an answer goes where, and as often as, the first batch did
         let isFirst = batch.replaces == nil
         var press = PhotoBatch.Press(
-            id: UUID().uuidString.lowercased(), at: now(), zone: TimeZone.autoupdatingCurrent.identifier,
+            id: UUID().uuidString.lowercased(), at: now(), zone: zone().identifier,
             about: about(of: batch)?.trimmingCharacters(in: .whitespacesAndNewlines),
             channels: isFirst ? channels(of: batch) : nil, everyDays: isFirst ? everyDays(of: batch) : nil, askPeople: isFirst ? askPeople(of: batch) : nil,
             askAll: isFirst ? askAll(of: batch) : nil)

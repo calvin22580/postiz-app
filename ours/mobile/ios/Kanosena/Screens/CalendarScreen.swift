@@ -23,6 +23,7 @@ struct CalendarScreen: View {
                 }
                 .pickerStyle(.segmented)
                 strip
+                AbroadLine()
                 if let problem = loaded?.problem, loaded?.value != nil { ProblemBar(problem: problem, updated: loaded?.updated, retry: load) }
                 day
             }

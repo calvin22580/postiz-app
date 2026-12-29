@@ -30,6 +30,15 @@ struct ProblemBar: View {
     }
 }
 
+/// Said once on a screen with times, while the phone's own clock says something else.
+struct AbroadLine: View {
+    var body: some View {
+        if let words = When().abroad {
+            Label(words, systemImage: "globe").font(.ui(.footnote, .medium)).foregroundStyle(.muted).frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 /// A whole screen with nothing to show: one sentence and one thing to do.
 struct Nothing<Action: View>: View {
     let title: LocalizedStringKey

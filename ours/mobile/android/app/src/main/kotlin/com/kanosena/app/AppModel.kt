@@ -46,6 +46,7 @@ import com.kanosena.app.core.monthDays
 import com.kanosena.app.core.olderThan
 import com.kanosena.app.core.range
 import com.kanosena.app.core.startOver
+import com.kanosena.app.core.zoneOf
 import java.io.File
 import java.io.IOException
 import java.time.Instant
@@ -97,7 +98,11 @@ data class Opened(
     val phone: PhoneInfo,
     val channels: List<Channel>,
     val person: String = "",
-)
+    /** The time zone they chose on the website. */
+    val chosen: String? = null,
+) {
+    val zone: ZoneId? get() = zoneOf(chosen, phone.timezone)
+}
 
 data class Sending(val progress: Float = 0f, val failed: Boolean = false)
 
@@ -111,7 +116,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** What the channels are called where photos become posts. `also` has some that may be gone from the business. */
     fun names(state: PhotoState, also: List<Spot> = emptyList()) = Names(opened?.phone?.names.orEmpty(), state.setup?.channels.orEmpty() + also)
     val photos get() = app.photos
-    val zone: ZoneId get() = ZoneId.systemDefault()
+
+    /** The time zone the business works in, wherever the phone is: the same as on the website. */
+    val zone: ZoneId get() = opened?.zone ?: ZoneId.systemDefault()
 
     var stage by mutableStateOf(Stage.Opening)
         private set
@@ -193,17 +200,19 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         val wanted = app.vault.business ?: user.await().orgId
         val business = businesses.firstOrNull { it.id == wanted } ?: businesses.firstOrNull() ?: throw Problem.Broken(200)
         app.vault.choose(business.id)
-        Opened(user.await().email, businesses, business, phone, api.under(business.id).channels(), user.await().id)
+        Opened(user.await().email, businesses, business, phone, api.under(business.id).channels(), user.await().id, user.await().timezoneName)
     }
 
     private suspend fun ready(now: Opened?) {
         if (now == null) return
-        if (boards?.business != now.business.id) boards = Boards(now.business.id)
+        val before = zone
         opened = now
+        if (zone != before) day = LocalDate.now(zone)
+        if (boards?.business != now.business.id || zone != before) boards = Boards(now.business.id)
         labels = channelLabels(now.channels, now.phone.names)
         titles = channelTitles(now.channels, now.phone.names)
         problem = null
-        if (now.person.isNotEmpty()) photos.open(Owner(now.person, now.business, now.businesses.size > 1), api)
+        if (now.person.isNotEmpty()) photos.open(Owner(now.person, now.business, now.businesses.size > 1, now.zone?.id), api)
         stage = Stage.Ready
         withContext(Dispatchers.IO) {
             app.kept.save("opened", Opened.serializer(), now)

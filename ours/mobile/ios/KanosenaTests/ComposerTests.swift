@@ -301,6 +301,41 @@ struct ComposerTests {
         model.signOut()
     }
 
+    /// What they chose on the website, else the server's own, and it is still known with no signal.
+    @Test func postsAreInTheBusinessesTimeZone() async throws {
+        let answer = Mutex((name: #""Asia/Tokyo""#, online: true))
+        let server = PretendServer { request in
+            let (name, online) = answer.withLock { $0 }
+            guard online else { throw URLError(.notConnectedToInternet) }
+            let path = request.url?.path() ?? ""
+            let body = path.hasSuffix("organizations") ? #"[{"id":"b","name":"Mine"}]"#
+                : path.hasSuffix("self") ? #"{"id":"u","email":"e","orgId":"b","timezoneName":\#(name)}"#
+                : path.hasSuffix("ours/phone") ? #"{"on":true,"timezone":"Europe/Athens"}"# : "[]"
+            return Answer(status: 200, data: Data(body.utf8), headers: [:])
+        }
+        func opened() async throws -> AppModel {
+            let model = AppModel(carrier: server, drafts: DraftStore(root: folder), photos: PhotoStore(root: folder.appending(path: "photos")))
+            UserDefaults.standard.set(true, forKey: "installed")
+            #expect(Keychain.session.save("t"))
+            await model.start()
+            return model
+        }
+        _ = try await opened()
+        #expect(When().zone.identifier == "Asia/Tokyo")
+        answer.withLock { $0.online = false }
+        BusinessZone.shared.use(nil)
+        let model = try await opened()
+        #expect(model.phase == .signedIn && When().zone.identifier == "Asia/Tokyo" && model.photos.zone().identifier == "Asia/Tokyo")
+        for name in ["null", #""""#, #""Mars/Olympus""#] {
+            answer.withLock { $0 = (name, true) }
+            BusinessZone.shared.use(nil)
+            await model.load()
+            #expect(When().zone.identifier == "Europe/Athens")
+        }
+        model.signOut()
+        #expect(BusinessZone.shared.known == nil)
+    }
+
     /// iOS started the app for photos, and the server says they are signed out: straight away, or only when it comes to sending.
     @Test(.timeLimit(.minutes(1)), arguments: ["organizations", "photo-posts"])
     func photosThatWaitForSomeoneSignedOutAreToldOnce(_ closed: String) async throws {

@@ -66,6 +66,7 @@ struct PhoneOverview: Decodable, Sendable {
 
     let on: Bool
     let oldest: String?
+    let timezone: String?
     let notifications: Notifications?
     /// The kinds that send nothing anywhere.
     var practice: [String] { channels.filter { $0.test == true }.flatMap(\.providers) }
@@ -73,12 +74,13 @@ struct PhoneOverview: Decodable, Sendable {
     /// What to call each kind of channel in a sentence.
     let names: [String: String]
 
-    enum CodingKeys: String, CodingKey { case on, oldest, notifications, channels, names }
+    enum CodingKeys: String, CodingKey { case on, oldest, timezone, notifications, channels, names }
 
     init(from decoder: any Decoder) throws {
         let box = try decoder.container(keyedBy: CodingKeys.self)
         on = try box.decode(Bool.self, forKey: .on)
         oldest = try box.decodeIfPresent(String.self, forKey: .oldest)
+        timezone = try box.decodeIfPresent(String.self, forKey: .timezone)
         notifications = try box.decodeIfPresent(Notifications.self, forKey: .notifications)
         // a kind of channel this version can't read is written for on the
         // website, like one that isn't listed

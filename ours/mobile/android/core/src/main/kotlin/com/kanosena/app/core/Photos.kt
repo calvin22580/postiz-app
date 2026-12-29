@@ -246,6 +246,8 @@ data class Owner(
     val business: Business,
     /** This person has more than one business, so it matters which one this is. */
     val several: Boolean = false,
+    /** The business's time zone, which its posts are planned in. The phone's own when unknown. */
+    val zone: String? = null,
 )
 
 /** Photos on their way to becoming posts. It is on the phone before anything is sent, and stays until the server has answered. */

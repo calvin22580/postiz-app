@@ -83,7 +83,9 @@ final class AppModel {
         guard let token = Keychain.session.load() else { phase = .signedOut; return }
         api.token = token
         if let data = UserDefaults.standard.data(forKey: Kept.business), let last = try? JSONDecoder().decode(Business.self, from: data) {
-            person = Owner.load()?.person
+            let owner = Owner.load()
+            person = owner?.person
+            BusinessZone.shared.use(BusinessZone.named(owner?.zone))
             choose(last)
             phase = .signedIn
         }
@@ -133,6 +135,7 @@ final class AppModel {
             email = person.email
             self.person = person.id
             self.overview = overview
+            settleZone(person)
             guard overview.on else { phase = .off; return }
             guard overview.allows(version: Site.version) else { phase = .oldVersion; return }
             if business.map({ mine in !found.contains { $0.id == mine.id } }) ?? true,
@@ -151,6 +154,15 @@ final class AppModel {
             if problem == .signedOut || problem == .businessGone { return }
             if phase == .starting { startProblem = problem } else { await loadChannels() }
         }
+    }
+
+    /// Posts are planned in the business's time, wherever the phone is.
+    private func settleZone(_ me: Me) {
+        let zone = BusinessZone.named(me.timezoneName, overview?.timezone)
+        guard zone != BusinessZone.shared.known else { return }
+        BusinessZone.shared.use(zone)
+        calendarDay = .now
+        changed()
     }
 
     /// After opening offline there are businesses and notifications still to
@@ -172,6 +184,8 @@ final class AppModel {
         if let data = try? await api.data("ours/phone"), let new: PhoneOverview = try? API.read(data) {
             overview = new
             cache?.save(data, as: "phone")
+            // they can choose another time zone on the website at any time
+            if let me: Me = try? await api.get("user/self"), api.token == self.api.token { settleZone(me) }
         }
         openPhotos()
     }
@@ -179,7 +193,7 @@ final class AppModel {
     /// Tells the photos and the share sheet who is signed in, for which business.
     func openPhotos() {
         guard let person, let business else { return }
-        let owner = Owner(person: person, business: business, practice: overview?.practice ?? [], names: overview?.names ?? [:], willHear: Notifier.shared.willHear)
+        let owner = Owner(person: person, business: business, practice: overview?.practice ?? [], names: overview?.names ?? [:], willHear: Notifier.shared.willHear, zone: BusinessZone.shared.known?.identifier)
         owner.keep()
         photos.open(owner, api: api, cache: cache)
     }
@@ -260,6 +274,7 @@ final class AppModel {
         email = nil
         person = nil
         Owner.forget()
+        BusinessZone.shared.use(nil)
         photos.close()
         photoPage = nil
         overview = nil

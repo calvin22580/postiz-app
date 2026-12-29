@@ -152,6 +152,8 @@ struct Owner: Codable, Equatable, Sendable {
     var names: [String: String] = [:]
     /// Whether this phone would say that the posts are ready.
     var willHear = false
+    /// The business's time zone, for opening with no signal and for the share sheet.
+    var zone: String?
 
     private static let file = Shared.folder.appending(path: "owner.json")
 

@@ -407,7 +407,8 @@ private struct WhenCard: View {
                 DatePicker("Day and time", selection: Binding { draft.date ?? MoveSheet.nextHour } set: { date in composer.change { $0.date = date } },
                            in: min(draft.date ?? .now, .now)..., displayedComponents: [.date, .hourAndMinute])
                     .labelsHidden().tint(.violet).padding(.leading, 34).padding(.bottom, 8)
-                    .environment(\.locale, When.locale)
+                    .environment(\.locale, When.locale).environment(\.calendar, When().calendar).environment(\.timeZone, When().zone)
+                AbroadLine().padding(.leading, 34).padding(.bottom, 8)
             }
             option(.now, "Now")
         }

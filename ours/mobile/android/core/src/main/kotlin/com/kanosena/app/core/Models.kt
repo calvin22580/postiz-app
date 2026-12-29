@@ -24,7 +24,11 @@ val json = Json {
 }
 
 @Serializable
-data class User(val id: String, val email: String = "", val name: String? = null, val orgId: String? = null)
+data class User(
+    val id: String, val email: String = "", val name: String? = null, val orgId: String? = null,
+    /** What they chose in Settings on the website, if anything. */
+    val timezoneName: String? = null,
+)
 
 @Serializable
 data class Business(val id: String, val name: String)

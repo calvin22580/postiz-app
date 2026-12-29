@@ -40,7 +40,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-/** The day, then the time, in the phone's own time zone. Only times to come. */
+/** The day, then the time, in the business's time zone. Only times to come. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PickTime(from: Instant?, zone: ZoneId, action: String, onClose: () -> Unit, onPick: (Instant) -> Unit) {
@@ -86,6 +86,7 @@ fun PickTime(from: Instant?, zone: ZoneId, action: String, onClose: () -> Unit, 
                     // the clock face needs room that a small phone or large words don't leave
                     val here = LocalConfiguration.current
                     TextAtMost(1.2f) { if (here.fontScale > 1.3f || here.screenHeightDp < 600) TimeInput(state) else TimePicker(state) }
+                    Abroad(rememberNow(), zone, Modifier.padding(top = 4.dp))
                     if (past) Text(Words.PAST, Modifier.padding(top = 4.dp), color = colours.problem)
                 }
             },
