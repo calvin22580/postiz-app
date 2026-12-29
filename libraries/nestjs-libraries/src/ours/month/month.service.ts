@@ -130,6 +130,10 @@ const MONTHS_SHOWN = 3;
 // the month has been left alone for a few hours (the owner may be on the
 // screen), nor within a day of being told that the paid plan has started.
 const REMIND = { from: 12, until: 48, quiet: 3, apart: 24, opens: 8, closes: 19 };
+const isDaytime = () => {
+  const hour = dayjs().tz(captionTimezone()).hour();
+  return hour >= REMIND.opens && hour < REMIND.closes;
+};
 // The next month is offered once, a week before the last day of the one going
 // out. Not after a few days more: the calendar is then about to say so itself.
 const OFFER_NEXT = { fromDay: 20, untilDay: 24 };
@@ -514,11 +518,15 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   // say that the next month can be, while there is a week left. Never throws.
   private async offerNextMonths() {
     try {
+      if (!isDaytime()) return;
       const today = dayjs().tz(captionTimezone());
-      if (today.hour() < REMIND.opens || today.hour() >= REMIND.closes) return;
       const started = (day: number) => today.subtract(day, 'day').format('YYYY-MM-DD');
       const months = await this._monthRepository.startedBetween(started(OFFER_NEXT.untilDay), started(OFFER_NEXT.fromDay));
-      for (const { id, organizationId, monthStart } of months) await this.offerNextMonth(organizationId, id, monthStart);
+      for (const { id, organizationId, monthStart } of months) {
+        // a slow email can take the rest past closing time: they get it tomorrow
+        if (!isDaytime()) return;
+        await this.offerNextMonth(organizationId, id, monthStart);
+      }
     } catch (e) {
       this._logger.error(`Could not look for months that are nearly over: ${(e as Error)?.message}`);
     }
@@ -534,13 +542,14 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       // one they never said yes to a post of isn't missed
       if (!month || month.newsStartedAt || !month.posts.some((p) => p.status === 'APPROVED')) return;
       if ([month, ...month.posts].some(({ updatedAt }) => now.diff(updatedAt, 'hour', true) < REMIND.quiet)) return;
-      // written, or being written, already
-      const [latest] = await this._monthRepository.getMonths(orgId, 1);
-      if (latest?.id !== monthId) return;
+      // written, or being written, already; one that failed can be tried again
+      const months = await this._monthRepository.getMonths(orgId, MONTHS_SHOWN);
+      const ready = months.find((m) => m.status === OursMonthStatus.READY);
+      if (ready?.id !== monthId || months.some((m) => m.status === OursMonthStatus.WRITING) || goesUsed(months)) return;
       const plan = await this._planService.current(orgId);
       if (plan.status !== 'active' || plan.row?.billedBy?.status === 'canceling') return;
       const { channels } = await this._captionService.getChannels(orgId);
-      if (!channels.length || !(await this.ownerOf(orgId)) || !(await this.hasRoomToWrite(orgId))) return;
+      if (!channels.length || !(await this.ownerOf(orgId)) || !(await this.hasRoomToWrite(orgId, nextMonthStart(captionTimezone(), ready)))) return;
       // another message about their posts comes first, and this one another day
       const earlier = now.subtract(REMIND.apart, 'hour').toDate();
       if ((await this._monthRepository.told(orgId, [inYourMonth(monthStart)], earlier)) || (await this._monthRepository.told(orgId, [PLAN_STARTED], earlier))) return;
@@ -557,9 +566,9 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
 
   // Whether startWriting would take it: a profile to write from, and room
   // within the plan's limits and what may be spent on this customer.
-  private async hasRoomToWrite(orgId: string) {
+  private async hasRoomToWrite(orgId: string, start: string) {
     const { profile } = await this._businessProfileService.getProfile(orgId);
-    if (profile?.status !== 'READY' || !hasEnoughToWrite(factsFromProfile(profile.fields))) return false;
+    if (profile?.status !== 'READY' || !hasEnoughToWrite((await this.factsFor(orgId, profile.fields as ProfileFields, start)) as CaptionFact[])) return false;
     try {
       await this._planService.assertCanWriteMonth(orgId);
       await this.assertRoomFor(orgId, monthBudgetUsd());
