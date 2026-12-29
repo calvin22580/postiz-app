@@ -500,7 +500,7 @@ const makeService = () => {
   const monthMedia = {
     render: vi.fn(async (_org: string, _draft: unknown, still: boolean): Promise<any> => ({ image: Buffer.from(still ? 'png' : 'mp4'), mime: still ? 'image/png' : 'video/mp4', drawnFrom: DRAWN, madeWithAi: false })),
     photoStamps: vi.fn(async (): Promise<Map<string, string>> => new Map()),
-    trialApprovesTo: vi.fn(async (): Promise<string | null> => null),
+    trialApprovesTo: vi.fn(async (): Promise<{ day: string; timezone: string } | null> => null),
   };
   const service = new CaptionService(repo as never, profiles as never, usage as never, integrations as never, posts as never, graphics as never, seasonal as never, plans as never, performance as never, signals as never, memory as never, photos as never, undefined, learned as never, monthMedia as never);
   return { service, repo, usage, integrations, posts, graphics, profiles, seasonal, plans, performance, signals, memory, photos, learned, monthMedia };
@@ -1292,7 +1292,7 @@ describe('CaptionService with a hands-off month', () => {
 
   it('schedules only a month’s first week in a free trial, and keeps the yes to the rest', async () => {
     const { service, repo, plans, monthMedia, posts } = makeService();
-    monthMedia.trialApprovesTo.mockResolvedValue('2030-01-13');
+    monthMedia.trialApprovesTo.mockResolvedValue({ day: '2030-01-13', timezone: 'Europe/London' });
     plans.current.mockResolvedValue({ status: 'trial' } as never);
     // the last day ends at midnight in London, and the next one waits
     repo.getDraft.mockResolvedValue(draft({ scheduledFor: new Date('2030-01-14T00:05:00Z') }));
@@ -1310,6 +1310,11 @@ describe('CaptionService with a hands-off month', () => {
     await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toMatchObject({ status: 409 });
     repo.getDraft.mockResolvedValue(draft({ scheduledFor: new Date('2030-01-13T23:55:00Z') }));
     await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+    expect(repo.claimForApproval).toHaveBeenCalledOnce();
+    // by the time zone the month was planned in, whatever the setting says now
+    monthMedia.trialApprovesTo.mockResolvedValue({ day: '2030-01-13', timezone: 'Asia/Tokyo' });
+    await service.approve('org-1', 'd1', 'sbx', undefined, SEEN);
+    expect(repo.setApprovedAhead).toHaveBeenCalledTimes(3);
     expect(repo.claimForApproval).toHaveBeenCalledOnce();
     // once they pay, any of them
     plans.current.mockResolvedValue({ status: 'active' } as never);
@@ -1375,7 +1380,7 @@ describe('CaptionService with a hands-off month', () => {
 
   it('keeps no yes for later when the paid plan starts while the video is made', async () => {
     const { service, repo, plans, monthMedia, posts } = makeService();
-    monthMedia.trialApprovesTo.mockResolvedValue('2030-01-13');
+    monthMedia.trialApprovesTo.mockResolvedValue({ day: '2030-01-13', timezone: 'Europe/London' });
     repo.getDraft.mockResolvedValue(draft({ scheduledFor: new Date('2030-01-14T09:00:00Z') }));
     plans.current.mockResolvedValue({ status: 'trial' } as never);
     monthMedia.render.mockImplementationOnce(async () => {

@@ -630,7 +630,7 @@ export class CaptionService {
   private async isForPaidPlan(orgId: string, draft: { weekId: string; scheduledFor: Date }) {
     if (!firstWeekOnly(await this._planService.current(orgId))) return false;
     const to = await this._monthMedia?.trialApprovesTo(orgId, draft.weekId);
-    return !!to && dayjs(draft.scheduledFor).tz(captionTimezone()).format('YYYY-MM-DD') > to;
+    return !!to && dayjs(draft.scheduledFor).tz(to.timezone).format('YYYY-MM-DD') > to.day;
   }
 
   // choice: what the owner picked from the channel's own list, for platforms

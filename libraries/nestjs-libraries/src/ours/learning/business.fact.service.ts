@@ -379,6 +379,10 @@ export class BusinessFactService {
     }));
   }
 
+  async withClosures() {
+    return businessLearningOn() ? this._businessFactRepository.withClosures() : [];
+  }
+
   private clean(text: string) {
     return text.replace(/\s+/g, ' ').trim();
   }

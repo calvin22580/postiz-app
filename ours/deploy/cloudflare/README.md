@@ -187,7 +187,7 @@ Beside any stage above, `OURS_PHOTO_POSTS=true` lets owners turn photos into sch
 
 - Exactly `true`, in `vars` only: a stored secret or a `WORKER_*` input of this name is refused on every stage. So is one of `OURS_PHOTO_POSTS_CUSTOMER_MAX_USD`, `OURS_PHOTO_POSTS_MODEL` and `OURS_PHOTO_POSTS_CHECK_MODEL`, which decide what it costs us.
 - `PHOTO_POSTS_CONFIRMED=true` on the deploy command exactly when it is set. The workflow has no box for it, so only `pnpm run deploy` can switch it on.
-- `ANTHROPIC_API_KEY` stored on the Worker. While photo posts are on, this one key is allowed beside open sign-up; every other project-funded key is still refused there. Taking photo posts out while sign-up is open means deleting the key first.
+- `ANTHROPIC_API_KEY` stored on the Worker. While photo posts are on, this one key is allowed beside open sign-up; every other project-funded key is still refused there. Taking photo posts out while sign-up is open means deleting the key first, unless the month of posts stays on: it uses the same key.
 
 <!-- OURS (2026-12-24): the month of posts. -->
 ### The month of posts
@@ -196,7 +196,7 @@ Beside any stage above, `OURS_MONTH` and `OURS_REAL_CHANNEL_POSTS` (both `true`)
 
 - Both settings or neither, exactly as written, in `vars` only: a stored secret or a `WORKER_*` input of these names is refused on every stage. So is one of `OURS_MONTH_MAX_USD`, `OURS_MONTH_CUSTOMER_MAX_USD`, `OURS_MONTH_IN_TRIAL`, `OURS_BUSINESS_LEARNING` and `OURS_LEARNING_FIRST_READ`, which decide what it costs us and who gets it.
 - `MONTH_CONFIRMED=true` on the deploy command exactly when they are set. The workflow has no box for it, so only `pnpm run deploy` can switch the month on.
-- `ANTHROPIC_API_KEY` stored on the Worker, or customers would get the demo's posts. While the month is on, this one key is allowed beside open sign-up; every other project-funded key is still refused there. Taking the month out while sign-up is open means deleting the key first.
+- `ANTHROPIC_API_KEY` stored on the Worker, or customers would get the demo's posts. While the month is on, this one key is allowed beside open sign-up; every other project-funded key is still refused there. Taking the month out while sign-up is open means deleting the key first, unless photo posts stay on: they use the same key.
 
 Limits of the gate:
 

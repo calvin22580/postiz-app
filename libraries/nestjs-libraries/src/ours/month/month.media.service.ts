@@ -68,10 +68,11 @@ export class MonthMediaService {
     return new Map(ideas.map((idea) => [idea.id, photoStamp(idea, photos)]));
   }
 
-  // The last day whose posts can be approved in a free trial.
+  // The last day whose posts can be approved in a free trial, in the time zone
+  // the month was planned in.
   async trialApprovesTo(orgId: string, monthId: string) {
     const month = await this._monthRepository.getMonth(orgId, monthId);
-    return month && trialApprovesTo(month.monthStart);
+    return month && { day: trialApprovesTo(month.monthStart), timezone: month.timezone };
   }
 
   // still: a video's first scene, for a list of posts. Null for a post of
