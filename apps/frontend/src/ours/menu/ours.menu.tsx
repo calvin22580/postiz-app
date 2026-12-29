@@ -7,6 +7,7 @@ import { useCampaignsStatus } from '@gitroom/frontend/ours/campaigns/campaigns.h
 import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
 import { useFirstWeek } from '@gitroom/frontend/ours/first-week/first.week.hooks';
 import { usePhotoPosts } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
+import { useRepliesStatus } from '@gitroom/frontend/ours/replies/replies.hooks';
 import { useUser } from '@gitroom/frontend/components/layout/user.context';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 
@@ -60,6 +61,8 @@ export const useOursFirstMenu = (
   // "Promote" (one offer or event, a whole campaign) shows only while
   // campaigns are switched on
   const { data: campaigns } = useCampaignsStatus();
+  // "Replies" shows only while drafted replies are switched on
+  const { data: replies } = useRepliesStatus();
   // "First week" shows only to a new owner, until it is done or put away
   const { data: firstWeek } = useFirstWeek();
   // "Photo posts" shows only while photos into posts is on
@@ -188,6 +191,31 @@ export const useOursFirstMenu = (
               </svg>
             ),
             path: '/promote',
+          },
+        ]
+      : []),
+    ...(replies?.on
+      ? [
+          {
+            name: t('ours_menu_replies', 'Replies'),
+            icon: (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <path
+                  d="M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-5 4v-4H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1ZM8 9.5h8M8 13h5"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ),
+            path: '/replies',
           },
         ]
       : []),

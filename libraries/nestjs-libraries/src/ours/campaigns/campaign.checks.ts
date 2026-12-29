@@ -272,7 +272,7 @@ export const falseHurry = (piece: string, facts: Pick<CampaignFact, 'value'>[], 
 };
 
 // [Your name], {offer}: a gap nobody filled
-const GAP = /\[[^\]]*\]|\{[^}]*\}|\bxx+\b|\blorem\b/i;
+export const GAP = /\[[^\]]*\]|\{[^}]*\}|\bxx+\b|\blorem\b/i;
 
 // Every rule that holds for every piece. '' when it may be used.
 const pieceProblem = (said: string, b: CampaignBrief, given: CampaignFact[], lastCall = false) => {

@@ -1042,6 +1042,53 @@ Before it is turned on: decide which plans include campaigns. Today any
 usable plan has them, and a free trial has one. Then try the writer with a
 real key on a few made-up businesses.
 
+## Replies to comments and reviews (off by default)
+
+With `OURS_REPLIES=true`, the menu gets "Replies" (`/replies`). The owner
+pastes in a comment or a review from anywhere, says how many stars it had and
+anything we should know, and gets a reply in the business's own voice to
+change, copy and post themselves. Code:
+`libraries/nestjs-libraries/src/ours/replies/`,
+`apps/backend/src/ours/replies.controller.ts`,
+`apps/frontend/src/ours/replies/`.
+
+- **Nothing is read from a platform, sent or posted.** So it needs no new
+  permission, and it works for Google, Facebook, Instagram, Trustpilot and the
+  rest. Reading comments for the owner is a later step: our approved Meta
+  review text says we don't read or answer other people's comments
+  (`ours/docs/platform-review/meta.md`), Threads needs `threads_read_replies`,
+  and Google reviews need Business Profile access.
+- **Nothing is saved.** There is no table. What was pasted, the owner's note
+  and the reply are only on the screen, and are never logged. The cost of each
+  call is, under `reply`.
+- **What the person wrote is never a fact.** Only the profile and the owner's
+  note are. `replyProblems` in `reply.checks.ts` turns down figures, links and
+  weekdays that aren't in them, refunds and extras the owner didn't offer,
+  "we've spoken to the team" when the note doesn't say so, asking for a review
+  to be left or changed, money they owe, and hints that somebody is a patient
+  or client. It works by known phrases, so it catches the usual ways of saying
+  these, not every one: the owner reads each reply before posting it. The
+  writer gets one more try with the reasons; after that the owner is asked for
+  a little more detail.
+- **Some need a second thought**: someone hurt, the law, a member of staff, a
+  patient or client, or spam. The screen says so above the reply.
+
+Without `ANTHROPIC_API_KEY` a template writer runs and the screen says "Demo
+mode". API: `GET /ours/replies/status`, `GET /ours/replies`,
+`POST /ours/replies`. Browser test: `ours/e2e/tests/replies.spec.ts` (stack
+started with `OURS_REPLIES=true`).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_REPLIES` | off | `true` turns drafted replies on (menu, screen and API). |
+| `OURS_REPLIES_CUSTOMER_MAX_USD` | `3` | The most one business's replies may cost us in any 30 days, in US dollars. Nothing is written unless all it may cost still fits, so `0` stops them all. |
+
+Before it is turned on: the privacy policy has to say that comments pasted in
+are sent to our AI provider, decide which plans include it, and try it with a
+real key on a set of made-up reviews. If Sentry is ever switched on
+(`NEXT_PUBLIC_SENTRY_DSN`), leave the bodies of these requests out of it. The
+spending limit needs the model's price in `ai.pricing.ts`.
+
 ## Post graphics
 
 Every weekly post gets a graphic in the business's own colour and logo.
