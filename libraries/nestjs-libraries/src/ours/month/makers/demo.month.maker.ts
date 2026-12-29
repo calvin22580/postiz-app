@@ -31,7 +31,7 @@ const WEEKS = [
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 // "12 January" and "12th January", as longDate writes the month
-const DATE = /\b(\d{1,2})(?:st|nd|rd|th)? (January|February|March|April|May|June|July|August|September|October|November|December)\b/;
+const DATE = /\b(\d{1,2})(?:st|nd|rd|th)? (January|February|March|April|May|June|July|August|September|October|November|December)\b/i;
 
 export class DemoMonthMaker implements MonthMaker, MonthNewsWriter {
   readonly name = 'demo' as const;
@@ -62,7 +62,7 @@ export class DemoMonthMaker implements MonthMaker, MonthNewsWriter {
     const [, date, monthName] = closed?.match(DATE) || [];
     // the months can run into the next one, which is written too
     const day = date
-      ? [...Array(MONTH_DAYS * 2).keys()].find((d) => d >= earliest.day && longDate(dateOfDay(input.from, d)).includes(` ${Number(date)} ${monthName} `)) ?? -1
+      ? [...Array(MONTH_DAYS * 2).keys()].find((d) => d >= earliest.day && longDate(dateOfDay(input.from, d)).toLowerCase().includes(` ${Number(date)} ${monthName.toLowerCase()} `)) ?? -1
       : next;
     return {
       idea: ideas.find((idea) => idea.posts.length) || null,
