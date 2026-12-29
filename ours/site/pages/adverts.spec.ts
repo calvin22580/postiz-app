@@ -294,9 +294,19 @@ describe('with photos on', () => {
     // 2 January 2027 is a Saturday
     paste('Friday 2 January: Term starts\n\nMonday 4 January: First lesson');
     expect(rows().some((row) => row.startsWith('Check the date'))).toBe(true);
+    // a post without a day takes one the list leaves free, and a past day is said
+    paste('Date | Post\n30/12/2026 | One\n | Two\n31/12/2026 | Three\n01/12/2026 | Four'.replaceAll(' | ', '\t'));
+    expect(rows()).toEqual(['This day has passed: Tue 1 Dec Four', 'Tue 29 Dec 09:20 Two', 'Wed 30 Dec 09:20 One', 'Thu 31 Dec 09:20 Three']);
+    paste('Date | Platform | Post\n30/12/2026 | FB | One\n31/12/2026 | Facebook, IG | Two\n01/01/2027 | All | Three'.replaceAll(' | ', '\t'));
+    expect([...get('queue').children].map((li) => li.querySelectorAll('span img').length)).toEqual([1, 2, 2]);
+    paste('**Tuesday – Behind the Scenes**\nWe start at five.\n\n**Thursday – New Stock**\nMugs are in.');
+    expect(words(get('cap'))).toContain('Words left out of 2 posts: “Behind the Scenes”');
+    paste(Array.from({ length: 40 }, (_, i) => `${i + 1}. Buns, tray ${i + 1}`).join('\n\n'));
+    expect(words(get('said'))).toBe('40 posts, ready to look through');
+    expect(words(get('cap'))).toMatch(/^These are the first 31\./);
 
     salons.dispatchEvent(new Event('change'));
-    expect(box.value).toContain('Term starts');
+    expect(box.value).toContain('Buns, tray 40');
     vi.useRealTimers();
   });
 

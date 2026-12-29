@@ -24,6 +24,9 @@ const tell = (text: string) => {
   said.replaceChildren(b);
 };
 
+// as the app reads them (many.posts.look.ts)
+const ALSO: Record<string, string> = { fb: 'facebook', ig: 'instagram', insta: 'instagram' };
+
 const row = (day: string, time: string, text: string, photo?: string, channels = '') => {
   const li = oneRow.cloneNode(true) as HTMLElement;
   const picture = li.querySelector<HTMLImageElement>('.photo')!;
@@ -40,7 +43,8 @@ const row = (day: string, time: string, text: string, photo?: string, channels =
   // the time sits between the day and the channels' icons
   span.childNodes[1].textContent = ` ${time} `;
   // only where their list says it goes, or on both when it doesn't say
-  if (channels) span.querySelectorAll('img').forEach((icon) => channels.toLowerCase().includes(icon.alt.toLowerCase()) || icon.remove());
+  const named = channels.toLowerCase().split(/[^a-z]+/).map((name) => ALSO[name] ?? name);
+  if (channels && !named.some((name) => name === 'all' || name === 'both')) span.querySelectorAll('img').forEach((icon) => named.includes(icon.alt.toLowerCase()) || icon.remove());
   p.replaceChildren(span, text);
   return li;
 };
@@ -70,6 +74,8 @@ const read = (text: string, today: string) => {
   }
 };
 
+// enough to see how it goes, on a phone too
+const MOST = 31;
 const ASKS = {
   post: 'is this one of your posts?',
   ending: 'is the last line part of this post?',
@@ -90,19 +96,25 @@ put.onclick = () => {
   if (!posts.length) return tell('We couldn’t find any posts in that. Try pasting them one after another.');
   untouched = false;
   day.setHours(12, 0, 0, 0);
-  const rows = posts.slice(0, 31).map((post) => {
+  const dayOf = (at: Date) => at.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const taken = posts.map((post) => post.date && new Date(`${post.date}T12:00`).toDateString());
+  const rows = posts.slice(0, MOST).map((post) => {
     // what only its owner knows waits for them, as it does in the app
     if (post.ask) return { at: +day, li: row(post.ask === 'when' ? `${post.says}?` : `Kanosena asks: ${ASKS[post.ask]}`, '', post.text, undefined, post.channels) };
     // a date that can't be right waits for its owner, as it does in the app
     if (post.unread && !post.date) return { at: +day, li: row(`Check the date: ${post.unread}`, '', post.text, undefined, post.channels) };
-    // one without a date takes the next day
-    if (!post.date) day.setDate(day.getDate() + 1);
+    // one without a date takes the next day the list leaves free
+    if (!post.date) do day.setDate(day.getDate() + 1); while (taken.includes(day.toDateString()));
     const at = post.date ? new Date(`${post.date}T12:00`) : new Date(day);
-    return { at: +at, li: row(at.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }), post.time || '09:20', post.text, undefined, post.channels) };
+    if (post.date && post.date < today) return { at: +at, li: row(`This day has passed: ${dayOf(at)}`, '', post.text, undefined, post.channels) };
+    return { at: +at, li: row(dayOf(at), post.time || '09:20', post.text, undefined, post.channels) };
   });
   queue.replaceChildren(...rows.sort((a, b) => a.at - b.at).map(({ li }) => li));
   tell(posts.length === 1 ? '1 post, ready to look through' : `${posts.length} posts, ready to look through`);
   const times = posts.some((post) => post.ask === 'when') ? 'Kanosena asks if those days are when your posts go out. ' : posts.some((post) => post.check) ? 'Kanosena asks you to check the days and words before anything is scheduled. ' : '';
-  cap.textContent = times + 'Nothing you pasted left this page. In Kanosena, paste it once more, add your photos and press Schedule.';
+  // a day or date left out is on the row already
+  const aside = posts.filter((post) => /\p{L}{2}/u.test((post.aside ?? '').replace(/\b(?:(?:mon|tues?|wed(?:nes)?|thur?s?|fri|sat(?:ur)?|sun)(?:day)?|jan\w*|feb\w*|mar(?:ch)?|apr\w*|may|june?|july?|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*|\d+(?:st|nd|rd|th|am|pm)?)\b/gi, '')));
+  const left = aside.length ? `Words left out of ${aside.length === 1 ? '1 post' : `${aside.length} posts`}: “${aside[0].aside}”${aside.length > 1 ? ', for example' : ''}. Kanosena shows you each one. ` : '';
+  cap.textContent = (posts.length > MOST ? `These are the first ${MOST}. ` : '') + times + left + 'Nothing you pasted left this page. In Kanosena, paste it once more, add your photos and press Schedule.';
   show();
 };

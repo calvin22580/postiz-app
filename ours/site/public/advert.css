@@ -15,6 +15,7 @@
 .handset>div>.btn{width:100%;min-height:50px;margin-top:14px;border-radius:14px;font-size:16px;background:var(--k-violet);color:#fff}
 .handset h4+ul{margin-top:14px}
 #how .fine{margin-top:22px}
+main{padding-bottom:clamp(56px,7vw,96px)}
 .bill{display:grid;gap:18px}
 .bill li{display:grid;gap:3px;padding-left:20px;border-left:3px solid var(--k-ink)}
 .bill b{font-size:19px}

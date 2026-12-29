@@ -123,7 +123,7 @@ export const adverts = [
       steps: [
         ['Paste the list', 'Days, dates and numbers are fine. Kanosena works out where each post starts.'],
         ['Look through', 'Check the days and words, and add your photos. Kanosena asks about anything it isn’t sure of. Instagram needs a photo on every post.'],
-        ['Press Schedule', 'Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all.'],
+        ['Press Schedule', 'Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all while the page is open.'],
       ],
       questions: [
         ['Does Kanosena write posts too?', 'Yes, from photos of your work. Choose them, press Create and schedule, and AI writes the posts and gives each one a day. We send every photo you choose to Anthropic, whose AI writes and checks the posts, so leave out any you wouldn’t want to share.'],
@@ -188,7 +188,7 @@ const upper = (word) => word[0].toUpperCase() + word.slice(1);
 const listBox = (esc) => {
   const [first] = advertJobs;
   return `<div class="paste listed" id="try">
-        <fieldset class="picks"><legend>Your work</legend>${advertJobs.map(({ word }, i) => `<label><input type="radio" name="job" value="${esc(word)}"${i ? '' : ' checked'}><span>${esc(upper(word))}</span></label>`).join('')}</fieldset>
+        <fieldset class="picks"><legend>Your work</legend>${advertJobs.map(({ word }, i) => `<label><input type="radio" name="job" value="${esc(word)}" autocomplete="off"${i ? '' : ' checked'}><span>${esc(upper(word))}</span></label>`).join('')}</fieldset>
         <div class="words">
           <label for="words">Paste your posts</label>
           <textarea id="words" rows="7" autocomplete="off" spellcheck="false" readonly aria-describedby="said">${listOf(first).map(([, day, , words]) => `${day}: ${esc(words)}`).join('\n\n')}</textarea>
@@ -253,12 +253,12 @@ ${advert.lean === 'paste' ? `
       <div class="say">
         <ol class="bill" role="list">
           <li><b>Today</b><span>£0. You add a card on Stripe’s secure page and see the date of your first payment before you start.</span></li>
-          <li><b>In the ${trialDays} days</b><span>Use all of it. We email you a reminder before the first payment. Cancel on the Plan and usage page before then and you pay nothing.</span></li>
+          <li><b>In the ${trialDays} days</b><span>Use all of it. We email you a reminder before the first payment. Cancel on the Plan and usage page before then and you pay nothing. Posts already scheduled still go out unless you cancel them.</span></li>
           <li><b>After that</b><span>${price} a month, charged automatically until you cancel. Cancel within 14 days of your first payment and we refund it in full.</span></li>
         </ol>
         <p><b>Check your channels first.</b> ${notYetLine(accountsPath)}</p>
         <p class="guide-link"><a class="btn" href="${trialUrl}">${start}</a></p>
-        <p class="fine">The ${trialDays}-day free trial becomes a paid plan by itself, on the plan you choose, unless you cancel. See our <a href="/terms/#fees">terms</a>.</p>
+        <p class="fine">The ${trialDays}-day free trial becomes a paid plan by itself, on the plan you choose, unless you cancel. See our <a href="/terms/#fees">terms</a>. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:${COMPANY.email}">email us</a>.</p>
       </div>
     </div>
   </section>
@@ -275,7 +275,7 @@ ${advert.lean === 'paste' ? `
   </section>
 
   ${faq(esc, [
-    [`What does ${price} get me that free tools don’t?`, `The writing and the doing. ${advert.lean === 'paste' ? 'Paste the whole list once, or hand over photos and get the posts written, and every one has its day and time.' : 'You hand over the photos, and get posts that are written, each with its day and time.'} Free tools, Meta’s own included, will schedule posts once you’ve written them.`],
+    [`What does ${price} get me that free tools don’t?`, `Less of your time. ${advert.lean === 'paste' ? 'Paste the whole list once, or hand over photos and get the posts written, and every one has its day and time.' : 'You hand over the photos, and get posts that are written, each with its day and time.'} Free tools, Meta’s own included, schedule posts too, and some help with the words, but usually one post at a time.`],
     ...(advert.lean === 'paste' ? advert.questions : [['What if I’ve already got the words?', list ? 'Paste them in, one post or a whole list. Add your photos and pick the times.' : 'Paste them in, one post at a time. Add your photos and pick the times.'], ['Will the posts be any good?', `Read them and see. AI writes them from what it can see in the photo, so tell it what it can’t: the job, the offer, the places you have left. Change any post before it goes out. If they’re not for you, cancel in the ${trialDays} days and pay nothing.`],
       ['Can I use photos with people in them?', 'If they’ve said yes. We send every photo you choose to Anthropic, whose AI writes and checks the posts, so leave children out, and any photo you wouldn’t want to share. If it spots a face, a number plate or a house number, that post waits and asks you first. It can miss one, so look through them too.'],
       ['Does it have to be a post a day?', 'No. Choose every day, every other day or once a week.']]),
