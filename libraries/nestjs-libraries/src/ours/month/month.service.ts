@@ -358,7 +358,11 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         // one wrong or old answer stays in our copy until the daily check, so
         // Autumn is asked again before they are let go
         if (plan.row?.billedBy) await this._autumnCustomers?.sync(orgId);
-        if (!isOver(await this._planService.current(orgId))) return;
+        if (!isOver(await this._planService.current(orgId))) {
+          // counted again from the next time it is over
+          await this._monthRepository.setPlanOver(orgId, monthId, null);
+          return;
+        }
         await this._monthRepository.forgetAhead(orgId, monthId);
         return;
       }

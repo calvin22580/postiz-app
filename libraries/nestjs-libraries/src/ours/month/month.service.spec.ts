@@ -442,11 +442,15 @@ describe('starting a month', () => {
     expect(sync).not.toHaveBeenCalled();
     // Autumn is asked again first: it was our copy that was wrong, or it can't say
     await later(none, 49, { status: 'active' });
-    sync.mockRejectedValueOnce(new Error('Billing could not be reached'));
+    // and wrong again right after: a whole day from here
     await later(none, 49);
+    await later(none, 72);
+    expect(sync.mock.calls).toEqual([['org-1']]);
+    sync.mockRejectedValueOnce(new Error('Billing could not be reached'));
+    await later(none, 73);
     expect(sync.mock.calls).toEqual([['org-1'], ['org-1']]);
     expect(all.forgetAhead).not.toHaveBeenCalled();
-    await later(none, 49);
+    await later(none, 73);
     expect(all.forgetAhead.mock.calls).toEqual([['org-1', 'm1']]);
     // cancelled in the trial: counted from then, and let go only when it ends
     planOverSince = null;
