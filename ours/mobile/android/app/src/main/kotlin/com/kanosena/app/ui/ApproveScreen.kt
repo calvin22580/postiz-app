@@ -166,7 +166,7 @@ private fun One(model: AppModel, group: String, now: Instant, more: Boolean, onG
         }
     }
     if (picking && loaded != null) PickTime(time, model.zone, Words.CHOOSE, { picking = false }) { at = it; picking = false }
-    if (asking) Ask(Words.NOT_THIS_TITLE, Words.NOT_THIS_TEXT, Words.DELETE, danger = true, onClose = { asking = false }) { model.delete(post?.group ?: group, onGone) }
+    if (asking && loaded != null) Ask(Words.NOT_THIS_TITLE, Words.NOT_THIS_TEXT, Words.DELETE, danger = true, onClose = { asking = false }) { model.delete(loaded.row(model, null), onGone) }
     if (website) Ask(Words.WEBSITE_TITLE, Words.WEBSITE_TEXT, Words.OPEN, onClose = { website = false }) { context.website("/launches") }
     playing?.let { Player(it) { playing = null } }
 }

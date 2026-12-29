@@ -204,7 +204,7 @@ fun PostScreen(model: AppModel, group: String) {
             "again" -> PickTime(row.at, model.zone, Words.SCHEDULE, ::close, Words.checkFirst(platform).takeIf { state == PostState.ERROR }) { close(); send(SaveAs.SCHEDULE, it) }
             "now" -> if (state == PostState.ERROR) Ask(Words.AGAIN_TITLE, Words.againText(error, platform), Words.POST_NOW, onClose = ::close) { send(SaveAs.NOW, null) }
             else Ask(Words.NOW_TITLE, Words.nowText(listOf(name)), Words.POST_NOW, onClose = ::close) { send(SaveAs.NOW, null) }
-            "delete" -> Ask(Words.DELETE_TITLE, Words.deleteText(name, row.repeats, state == PostState.PUBLISHED), Words.DELETE, danger = true, onClose = ::close) { model.delete(loaded.group) { model.close(Page.Post(group)) } }
+            "delete" -> Ask(Words.DELETE_TITLE, Words.deleteText(name, row.repeats, state == PostState.PUBLISHED), Words.DELETE, danger = true, onClose = ::close) { model.delete(row) { model.close(Page.Post(group)) } }
             "website" -> Ask(Words.WEBSITE_TITLE, Words.WEBSITE_TEXT, Words.OPEN, onClose = ::close) { context.website("/launches") }
         }
     }

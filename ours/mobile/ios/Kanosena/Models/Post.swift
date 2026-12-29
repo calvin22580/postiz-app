@@ -222,3 +222,17 @@ struct PostGroup: Decodable, Identifiable, Sendable {
         posts.allSatisfy { PostText.editable($0.content) != nil }
     }
 }
+
+/// What a move needs to know about a post, from a list or from the post itself.
+struct Moveable: Equatable {
+    let id: String, group: String, storedDate: String, storedState: String
+    let date: Date, state: PostState, kind: String
+    let content: String, channelId: String
+}
+
+extension PostSummary {
+    var moveable: Moveable { Moveable(id: postId, group: group, storedDate: storedDate, storedState: storedState, date: date, state: state, kind: channel.kind, content: content, channelId: channel.id) }
+}
+extension PostGroup {
+    var moveable: Moveable { Moveable(id: first.id, group: group, storedDate: first.storedDate, storedState: first.storedState, date: first.publishDate, state: first.state, kind: settings["__type"]?.string ?? "", content: first.content, channelId: channelId) }
+}

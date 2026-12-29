@@ -196,10 +196,27 @@ class ApiTest {
 
     @Test fun `a post that was changed meanwhile isn't called deleted`() = runBlocking {
         next(200, """{"id":"p1"}""")
-        api.delete("g1")
+        api.delete(seen)
         next(200, """{"error":true}""")
-        assertFailsWith<Problem.Changed> { api.delete("g1") }
+        next(200, """{"p":[{"i":"p1","d":"${seen.date}","s":"QUEUE","g":"new","c":"No eggs","n":{"i":"c"}}]}""")
+        assertFailsWith<Problem.Changed> { api.delete(seen) }
         Unit
+    }
+
+    private val seen = PostRow("p1", content = "Eggs are in", date = "2026-12-28T12:30:00.000Z", state = PostState.QUEUE, group = "g1", channel = RowChannel("c"))
+
+    @Test fun `a post is moved or deleted right after their own save of it`() = runBlocking {
+        val list = """{"p":[{"i":"p1","d":"${seen.date}","s":"QUEUE","g":"new","c":"<p>Eggs are in</p>","n":{"i":"c"}}]}"""
+        next(409, """{"calendarStale":true,"message":"x"}""")
+        next(200, list)
+        next(200, "{}")
+        api.move(seen, Instant.parse("2026-12-29T09:00:00Z"))
+        repeat(2) { server.takeRequest() }
+        assertTrue(""""group":"new"""" in server.takeRequest().body!!.utf8())
+        next(200, """{"error":true}""")
+        next(200, list)
+        next(200, """{"id":"p1"}""")
+        api.delete(seen)
     }
 
     @Test fun `a post that was saved since the list was loaded is found again`() = runBlocking {
@@ -229,6 +246,7 @@ class ApiTest {
             request.body?.utf8(),
         )
         next(409, """{"calendarStale":true,"message":"x"}""")
+        next(200, """{"p":[]}""")
         assertFailsWith<Problem.Changed> { api.move(post, Instant.now()) }
         next(403, """{"calendarRefused":true,"message":"Open the post and send it again, so the owner can say yes."}""")
         assertEquals("Open the post and send it again, so the owner can say yes.", assertFailsWith<Problem.Told> { api.move(post, Instant.now()) }.message)

@@ -215,7 +215,7 @@ struct ApproveScreen: View {
         busy = true
         problems = []
         do {
-            try await model.api.delete(group: post.group)
+            try await model.api.delete(post.moveable)
             model.say(String(localized: "Deleted"))
             model.deleted(post)
         } catch {

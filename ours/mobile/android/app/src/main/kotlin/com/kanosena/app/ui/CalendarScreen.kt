@@ -156,8 +156,9 @@ private fun Day(day: LocalDate, today: LocalDate, chosen: Boolean, outside: Bool
             ) }
         }
         Row(Modifier.alpha(if (outside) 0.45f else 1f).padding(top = 3.dp).heightIn(min = 12.dp), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
-            if (posts.any { it.state == PostState.ERROR }) Icon(Icons.Alert, null, Modifier.size(12.dp), tint = colours.problem)
-            posts.map { it.channel.identifier }.distinct().take(if (posts.any { it.state == PostState.ERROR }) 2 else 3).forEach { ChannelMark(null, it, 12.dp) }
+            val failed = posts.orEmpty().any { it.state == PostState.ERROR }
+            if (failed) Icon(Icons.Alert, null, Modifier.size(12.dp), tint = colours.problem)
+            posts.orEmpty().map { it.channel.identifier }.distinct().take(if (failed) 2 else 3).forEach { ChannelMark(null, it, 12.dp) }
         }
     }
 }

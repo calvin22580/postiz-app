@@ -48,20 +48,41 @@ struct ListTests {
     @Test func aMoveTheOwnerHasToSeeFirstSaysWhy() async throws {
         let server = PretendServer(403, #"{"calendarRefused":true,"message":"Open the post and send it again, so the owner can say yes."}"#)
         await #expect(throws: Problem.refused("Open the post and send it again, so the owner can say yes.", status: 403)) {
-            try await api(server).move(post: "p", group: "g", storedDate: "2026-12-28T09:00:00.000Z", storedState: "QUEUE", to: .now)
+            try await api(server).move(seen, to: .now)
         }
+    }
+
+    private var seen: Moveable {
+        PostSummary("p", group: "g", content: "<p>Eggs are in</p>", date: Date(timeIntervalSince1970: 1_798_448_400), state: .scheduled, writtenBy: nil, channel: .init(id: "c", kind: "x", name: "", picture: nil)).moveable
+    }
+
+    /// Every save gives a post a new group, and the list has the old one for a moment.
+    @Test func movesAndDeletesAPostRightAfterTheirOwnSave() async throws {
+        func server(_ words: String) -> PretendServer {
+            PretendServer { request in
+                let path = request.url?.path() ?? "", isOld = path.hasSuffix("/g") || String(data: request.httpBody ?? Data(), encoding: .utf8)?.contains(#""group":"g""#) == true
+                if request.httpMethod == "GET" { return Answer(status: 200, data: Data(#"{"p":[{"i":"p","g":"new","d":"2026-12-28T09:00:00.000Z","s":"QUEUE","c":"\#(words)","n":{"i":"c","pi":"x","n":""}}]}"#.utf8), headers: [:]) }
+                if request.httpMethod == "DELETE" { return Answer(status: 200, data: Data((isOld ? #"{"error":true}"# : "{}").utf8), headers: [:]) }
+                return Answer(status: isOld ? 409 : 200, data: Data(#"{"message":"Someone changed this post"}"#.utf8), headers: [:])
+            }
+        }
+        try await api(server("<p>Eggs are in</p>")).move(seen, to: .now)
+        try await api(server("<p>Eggs are in</p>")).delete(seen)
+        // somebody else's change is theirs to read first
+        await #expect(throws: Problem.refused("Someone changed this post", status: 409)) { try await api(server("<p>No eggs</p>")).move(seen, to: .now) }
+        await #expect(throws: Problem.changed) { try await api(server("<p>No eggs</p>")).delete(seen) }
     }
 
     @Test func movesTheCopyTheOwnerSaw() async throws {
         let server = PretendServer(200, "{}")
-        try await api(server).move(post: "p", group: "g", storedDate: "2026-12-28T09:00:00.000Z", storedState: "QUEUE", to: try #require(ServerDate.parse("2026-12-30T10:00:00.000Z")))
+        try await api(server).move(seen, to: try #require(ServerDate.parse("2026-12-30T10:00:00.000Z")))
         let request = try #require(server.asked.withLock { $0.first })
         let sent = try #require(request.httpBody)
         let body = try #require(JSONSerialization.jsonObject(with: sent) as? [String: Any])
         let card = try #require(body["calendarCard"] as? [String: String])
         #expect(request.httpMethod == "PUT" && request.url?.path() == "/api/posts/p/date")
         #expect(body["action"] as? String == "schedule")
-        #expect(card == ["group": "g", "publishDate": "2026-12-28T09:00:00.000Z", "state": "QUEUE"])
+        #expect(card == ["group": "g", "publishDate": "2026-12-28T09:00:00Z", "state": "QUEUE"])
     }
 
     @Test func readsWhatWasKeptWhenOffline() async throws {

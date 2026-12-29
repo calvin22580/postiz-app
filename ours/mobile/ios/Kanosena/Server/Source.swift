@@ -82,16 +82,36 @@ extension API {
     }
 
     /// Moves a post, from the copy the owner is looking at.
-    func move(post id: String, group: String, storedDate: String, storedState: String, to date: Date) async throws {
-        try await send("PUT", "posts/\(id)/date", Move(date: ServerDate.wire(date), calendarCard: .init(group: group, publishDate: storedDate, state: storedState)))
+    func move(_ post: Moveable, to date: Date) async throws {
+        func move(_ group: String) async throws {
+            try await send("PUT", "posts/\(post.id)/date", Move(date: ServerDate.wire(date), calendarCard: .init(group: group, publishDate: post.storedDate, state: post.storedState)))
+        }
+        do { try await move(post.group) } catch Problem.refused(let words, 409) {
+            guard let now = try? await newGroup(of: post) else { throw Problem.refused(words, status: 409) }
+            try await move(now)
+        }
+    }
+
+    /// The owner's own last save gave the post a new group, and what they look at may still have the
+    /// one before. None when it reads differently now: someone else changed it.
+    func newGroup(of post: Moveable) async throws -> String? {
+        let near: CalendarAnswer = try await get("posts", ["startDate": post.date.addingTimeInterval(-3600).ISO8601Format(), "endDate": post.date.addingTimeInterval(3600).ISO8601Format()])
+        return near.posts.first {
+            $0.postId == post.id && $0.group != post.group && $0.date == post.date && $0.storedState == post.storedState
+                && PostText.reading($0.content) == PostText.reading(post.content)
+        }?.group
     }
 
     private struct Deleted: Decodable { let error: Bool? }
 
     /// The server says "yes" with an error inside when there is no such group
     /// any more: the post was saved again since, and is still there.
-    func delete(group: String) async throws {
-        let answer = try await send("DELETE", "posts/\(group)")
-        if (try? JSONDecoder().decode(Deleted.self, from: answer.data))?.error == true { throw Problem.changed }
+    func delete(_ post: Moveable) async throws {
+        func isDeleted(_ group: String) async throws -> Bool {
+            let answer = try await send("DELETE", "posts/\(group)")
+            return (try? JSONDecoder().decode(Deleted.self, from: answer.data))?.error != true
+        }
+        if try await isDeleted(post.group) { return }
+        guard let now = try? await newGroup(of: post), try await isDeleted(now) else { throw Problem.changed }
     }
 }

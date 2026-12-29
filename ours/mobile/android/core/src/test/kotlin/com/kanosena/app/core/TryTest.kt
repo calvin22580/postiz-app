@@ -65,7 +65,7 @@ class TryTest {
             // only a new post: the server lets a scheduled one go out at once
             val past = draft.copy(at = Instant.now().minusSeconds(7200).toEpochMilli())
             assertTrue(Saver(api) {}.save(past, SaveAs.SCHEDULE, channels, phone).second.let { it is Saved.No && it.reason != null })
-            api.delete(moved.group)
+            api.delete(moved)
             assertEquals(0, find().size)
 
             session.token = "wrong"

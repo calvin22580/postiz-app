@@ -16,6 +16,8 @@ struct PostScreen: View {
     @State private var busy = false
     @State private var problem: String?
     @State private var asksNow = false
+    /// Saved or moved a moment ago: the server takes a change only to the post as it is now.
+    @State private var isOld = false
 
     /// Which post this is, whatever group its last save gave it.
     @State private var postId: String?
@@ -51,20 +53,26 @@ struct PostScreen: View {
         .toolbar(.hidden, for: .tabBar)
         .refreshable { await load() }
         .task(id: Key(group: group, changes: model.changes)) { await load() }
-        .onChange(of: model.settled) { old, new in for news in new.dropFirst(old.count) { post.change { $0.posts[0].settle(news) } } }
+        .onChange(of: model.settled) { old, new in for news in new.dropFirst(old.count) where news.id == post.value?.first.id {
+            isOld = true
+            post.change { $0.posts[0].settle(news) }
+        } }
     }
 
     private struct Key: Equatable { let group: String, changes: Int }
 
     private func load() async {
         let api = model.api, group = group
-        let id = post.value?.first.id ?? postId
+        let seen = post.value?.moveable
+        let id = seen?.id ?? postId
         await post.load {
             do { return try await api.get("posts/group/\(group)") } catch Problem.refused(let words, 404) {
+                if let seen, let now = try await api.newGroup(of: seen) { return try await api.get("posts/group/\(now)") }
                 guard let id, let now = try await Source(api: api, cache: nil).group(ofPost: id), now != group else { throw Problem.refused(words, status: 404) }
                 return try await api.get("posts/group/\(now)")
             }
         }
+        if !Task.isCancelled, post.problem == nil { isOld = false }
     }
 
     private var isGone: Bool { if case .refused(_, 404)? = post.problem { true } else { false } }
@@ -165,7 +173,7 @@ struct PostScreen: View {
 
     @ViewBuilder private func changes(_ post: PostGroup) -> some View {
         if Draft(editing: post, business: "") != nil {
-            Button("Edit", systemImage: "pencil") { model.edit(post) }.buttonStyle(.quiet(wide: true))
+            Button("Edit", systemImage: "pencil") { model.edit(post) }.buttonStyle(.quiet(wide: true)).disabled(isOld)
         } else {
             Link(destination: Site.website) { Label("Edit on the website", systemImage: "arrow.up.right") }.buttonStyle(.quiet(wide: true))
         }
@@ -178,7 +186,7 @@ struct PostScreen: View {
         VStack(spacing: 10) {
             if hasMain(post) { changes(post) }
             if post.first.state == .scheduled, post.first.repeatsEveryDays == nil {
-                Button("Post now", systemImage: "paperplane") { asksNow = true }.buttonStyle(.quiet(wide: true)).modifier(AskNow(isAsked: $asksNow, name: model.kindName(kind)) { await send(post) })
+                Button("Post now", systemImage: "paperplane") { asksNow = true }.buttonStyle(.quiet(wide: true)).disabled(isOld).modifier(AskNow(isAsked: $asksNow, name: model.kindName(kind)) { await send(post) })
             }
             Button("Delete", systemImage: "trash") { deleting = true }.buttonStyle(.words(.problem))
                 .alert("Delete this post?", isPresented: $deleting) {
@@ -225,7 +233,7 @@ struct PostScreen: View {
         busy = true
         problem = nil
         do {
-            try await model.api.delete(group: post.group)
+            try await model.api.delete(post.moveable)
             model.say(String(localized: "Deleted"))
             dismiss()
             model.deleted(post)

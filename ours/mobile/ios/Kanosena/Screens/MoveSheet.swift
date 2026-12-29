@@ -1,12 +1,5 @@
 import SwiftUI
 
-/// What a move needs to know about a post, from a list or from the post itself.
-struct Moveable: Equatable {
-    let id: String, group: String, storedDate: String, storedState: String
-    let date: Date, state: PostState, kind: String
-    let content: String, channelId: String
-}
-
 /// Before a post that didn't go out is sent once more. It is also marked so
 /// when the platform's answer was lost, and nothing on the way stops a second one.
 enum Again {
@@ -14,13 +7,6 @@ enum Again {
     static func words(_ reason: String?, _ name: String) -> String {
         [reason.flatMap { $0.isBlank ? nil : $0 }, check(name)].compactMap(\.self).joined(separator: "\n\n")
     }
-}
-
-extension PostSummary {
-    var moveable: Moveable { Moveable(id: postId, group: group, storedDate: storedDate, storedState: storedState, date: date, state: state, kind: channel.kind, content: content, channelId: channel.id) }
-}
-extension PostGroup {
-    var moveable: Moveable { Moveable(id: first.id, group: group, storedDate: first.storedDate, storedState: first.storedState, date: first.publishDate, state: first.state, kind: settings["__type"]?.string ?? "", content: first.content, channelId: channelId) }
 }
 
 struct MoveSheet: View {
@@ -81,7 +67,7 @@ struct MoveSheet: View {
         problem = nil
         let api = model.api
         do {
-            try await api.move(post: post.id, group: post.group, storedDate: post.storedDate, storedState: post.storedState, to: date)
+            try await api.move(post, to: date)
             model.say(String(localized: "Moved to \(When().exact(date))"))
             let now = PostSummary(
                 post.id, group: post.group, content: post.content, date: date, state: post.state == .draft ? .draft : .scheduled,

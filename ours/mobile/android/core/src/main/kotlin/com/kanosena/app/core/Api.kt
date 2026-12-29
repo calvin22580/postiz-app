@@ -309,7 +309,20 @@ class Api(
     /** The bare answer: Saver decides what it means. */
     suspend fun save(body: JsonObject): Answer = send("POST", "posts", body)
 
-    suspend fun move(post: PostRow, to: Instant) {
+    /**
+     * The owner's own last save gave the post a new group, and what they look at may still have the one before.
+     * When it reads differently now, someone else changed it.
+     */
+    private suspend fun current(post: PostRow, work: suspend (PostRow) -> Unit) = try {
+        work(post)
+    } catch (it: Problem.Changed) {
+        val now = calendar(post.at.minusSeconds(3600), post.at.plusSeconds(3600)).firstOrNull { row ->
+            row.id == post.id && row.group != post.group && row.at == post.at && row.state == post.state && readable(row.content) == readable(post.content)
+        }
+        work(now ?: throw it)
+    }
+
+    suspend fun move(seen: PostRow, to: Instant) = current(seen) { post ->
         done(send("PUT", "posts/${post.id}/date", buildJsonObject {
             put("date", wireTime(to))
             // a draft that is moved stays a draft
@@ -322,9 +335,9 @@ class Api(
         }))
     }
 
-    suspend fun delete(group: String) {
+    suspend fun delete(seen: PostRow) = current(seen) { post ->
         // a group that is no longer there is a success that says so: the post itself may have a new one
-        if (done(send("DELETE", "posts/$group", null)).says("error")) throw Problem.Changed()
+        if (done(send("DELETE", "posts/${post.group}", null)).says("error")) throw Problem.Changed()
     }
 
     /** Sends one photo or video. The answer goes into the post as it came. */

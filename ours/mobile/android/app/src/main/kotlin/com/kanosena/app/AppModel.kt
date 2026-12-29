@@ -674,9 +674,9 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         Words.moved(to, Instant.now(), zone)
     }
 
-    fun delete(group: String, done: () -> Unit = {}) = act(done, api) {
-        it.delete(group)
-        settled(it, group, null)
+    fun delete(post: PostRow, done: () -> Unit = {}) = act(done, api) {
+        it.delete(post)
+        settled(it, post.group, null)
         Words.DELETED
     }
 

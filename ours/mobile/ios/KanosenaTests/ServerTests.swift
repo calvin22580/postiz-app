@@ -149,7 +149,8 @@ struct ServerTests {
     @Test func lostConnectionIsOffline() { #expect(Problem(URLError(.notConnectedToInternet)) == .offline) }
 
     @Test func aDeleteThatFoundNothingIsNotADelete() async throws {
-        await #expect(throws: Problem.changed) { try await api(PretendServer(200, #"{"error":true}"#)).delete(group: "g") }
-        try await api(PretendServer(200, #"{"id":"1"}"#)).delete(group: "g")
+        let post = PostSummary("p", group: "g", content: "", date: .now, state: .scheduled, writtenBy: nil, channel: .init(id: "c", kind: "x", name: "", picture: nil)).moveable
+        await #expect(throws: Problem.changed) { try await api(PretendServer(200, #"{"error":true}"#)).delete(post) }
+        try await api(PretendServer(200, #"{"id":"1"}"#)).delete(post)
     }
 }
