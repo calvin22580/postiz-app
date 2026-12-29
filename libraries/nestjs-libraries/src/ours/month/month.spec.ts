@@ -1681,6 +1681,9 @@ describe('the owner’s news', () => {
       { key: 'i05:instagram', why: 'It goes out on Thursday, when you’re closed.' },
     ]);
     expect((await closed('We are closed on Thursday 4 March 2027')).clashes).toEqual([]);
+    // another year's closure leaves this year's posts alone
+    expect((await closed('We are closed on 14 January 2028')).clashes).toEqual([]);
+    expect((await closed('We are closed on 14 January 2027')).clashes).toHaveLength(2);
     expect((await closed('Closed on Thursday, back on 15 January')).clashes.map((c) => c.key)).toEqual(['i05:facebook', 'i05:instagram']);
     const small = await new DemoMonthMaker().addNews({ ...told, news: { ...news, value: news.value.toLowerCase() } });
     expect(small.clashes).toEqual(out.clashes);
