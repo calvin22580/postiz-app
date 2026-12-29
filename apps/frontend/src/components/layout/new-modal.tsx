@@ -15,6 +15,7 @@ import { Button } from '@gitroom/react/form/button';
 import { useHotkeys } from 'react-hotkeys-hook';
 import clsx from 'clsx';
 import { EventEmitter } from 'events';
+import { nothingToLose } from '@gitroom/frontend/ours/editor/quiet.leave'; // OURS (2026-12-27)
 import { OursModalFocus } from '@gitroom/frontend/ours/modal/modal.focus'; // OURS (2026-12-21): keyboard focus in modals
 import { useT } from '@gitroom/react/translation/get.transation.service.client'; // OURS (2026-12-21): names the close button
 
@@ -107,7 +108,7 @@ export const Component: FC<{
   const decision = useDecisionModal();
   const t = useT(); // OURS (2026-12-21): names the close button
   const closeModalFunction = useCallback(async () => {
-    if (modal.askClose) {
+    if (modal.askClose && !(await nothingToLose(modal.id))) { // OURS (2026-12-27): a sent post that was only looked at closes without a question
       const open = await decision.open();
       if (!open) {
         return;
@@ -347,6 +348,8 @@ export const ModalManagerEmitter: FC = () => {
   return null;
 };
 
+const DECISION_BUTTON = 'mobile:!h-auto mobile:min-h-[40px] mobile:py-[4px]'; // OURS (2026-12-27): on phones a label on two lines spilled out of its button
+
 export const DecisionModal: FC<{
   description: string;
   approveLabel: string;
@@ -368,7 +371,7 @@ export const DecisionModal: FC<{
       <div className="max-w-[600px]">{description}</div>
       <div className="flex gap-[12px] mt-[16px]">
         <Button
-          className={destructive ? '!bg-red-800' : undefined}
+          className={clsx(DECISION_BUTTON, destructive && '!bg-red-800')} // OURS (2026-12-27)
           onClick={() => {
             resolution(true);
             closeCurrent();
@@ -378,6 +381,7 @@ export const DecisionModal: FC<{
         </Button>
         {!onlyApprove && (
           <Button
+            className={DECISION_BUTTON} // OURS (2026-12-27)
             onClick={() => {
               resolution(false);
               closeCurrent();

@@ -14,6 +14,8 @@ const TABLET = '@media (max-width: 1300px)';
 // A mouse and no touch screen: only here can something appear under the pointer
 // without a tap landing on it.
 const MOUSE = '@media (hover: hover) and (not (any-pointer: coarse))';
+// A phone or a tablet, where nothing ever hovers.
+const TOUCH = '@media (hover: none), (pointer: coarse)';
 
 const LINE = 'var(--new-table-border)';
 const PANEL = 'var(--new-bgColorInner)';
@@ -49,11 +51,15 @@ html:root .light .bg-newTableTextFocused.text-black { color: #fff; }`;
 // A post: one quiet card. A tag keeps its coloured header, and what happened to
 // the post is a small mark on the channel's picture instead of a thick outline.
 // Without a tag, the actions wait along the bottom until the mouse or the
-// keyboard is on the card. On a touch screen they keep upstream's place in the
-// header, in a pale tint, so a tap on the post's text always opens the post. The
-// header is also there while the card says "Saving…" or "Deleting…".
+// keyboard is on the card. On a computer with a touch screen they keep upstream's
+// place in the header, in a pale tint, so a tap on the post's text always opens
+// the post. On a phone or tablet they always show, along the bottom, large enough
+// to press; Month keeps them out, its cards have no room. The header is also there
+// while the card says "Saving…" or "Deleting…".
 const ACTIONS = '.k-card > .bg-btnPrimary:not([style]):not([role="status"])';
 const BODY = '.k-card > .bg-newColColor';
+const ROOMY = '.k-card:not(.k-card-month)';
+const BAR = `${ROOMY} > .bg-btnPrimary:not([role="status"])`;
 // The time beside the picture, then up to two lines of the post.
 const stacked = (at: string) => `${at} > .bg-newColColor { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 5px 7px; align-content: start; align-items: center; }
 ${at} .min-h-\\[40px\\] { grid-area: 2 / 1 / auto / -1; min-height: 36px; font-size: 13px; line-height: 18px; }
@@ -80,6 +86,19 @@ ${MOUSE} {
   ${ACTIONS} > * { pointer-events: auto; }
   .k-card-day > .bg-btnPrimary:not([style]):not([role="status"]) { inset-block: 0; inset-inline: auto 76px; margin-block: auto; width: auto; height: 28px; max-height: none; padding-inline: 10px; border-radius: 8px; }
   .k-card > [role="status"] ~ .bg-btnPrimary:not([style]) { position: static; width: 100%; height: 24px; margin: 0; }
+}
+${TOUCH} {
+  ${BAR} { order: 1; flex-wrap: wrap; gap: 0; height: auto; min-height: 36px; max-height: none; border-radius: 0 0 9px 9px; }
+  ${BAR} > .sr-only { position: static; display: flex; flex: 1 1 26px; align-items: center; justify-content: center; max-width: 64px; height: 36px; margin: 0; overflow: visible; clip: auto; }
+  ${BAR} > .sr-only > svg { width: 18px; height: 18px; }
+  ${BAR} > :first-child:not(.sr-only) { display: block; flex: 0 0 100%; padding-top: 6px; overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+  ${BAR} > :first-child:empty { display: none; }
+  ${BAR}:not([style]):not(.k-card:has(:focus-visible) > *) { background: var(--new-col-color); color: var(--new-btn-text); }
+  ${BAR}:not([style]):not(.k-card:has(:focus-visible) > *) > .text-red-500 { color: #DC2626; }
+  ${BAR}[style] > .text-red-500 { color: #fff; }
+  ${ROOMY} > :is(.bg-green-500, .bg-red-500) { top: 3px; }
+  ${ROOMY} > [role="status"] { position: static; order: 1; height: 36px; border-radius: 0 0 9px 9px; }
+  ${ROOMY} > [role="status"] ~ .bg-btnPrimary { display: none; }
 }
 ${stacked('.k-card-week')}
 ${WIDE} {
@@ -109,5 +128,40 @@ const media = `
 .truncate.absolute.bg-black\\/60 { inset-inline: 0; bottom: 0; padding: 5px 10px; border-radius: 0 0 6px 6px; font-size: 12px; text-align: start; }
 .truncate.absolute.bg-black\\/60:empty { display: none; }`;
 
+// The post editor (27/12/2026): the app's own font while writing, as on phones.
+// The general preview draws a "verified" tick beside every name, whether the
+// account has one or not, so it is left out.
+const editor = `
+html:root .ProseMirror { font-family: inherit; }
+[data-testid="icon-verified"] { display: none; }`;
+
+// Sign In, Forgot Password and the like: headings as on our own sign-up screens.
+const signIn = `
+h1.-tracking-\\[0\\.8px\\] { font-weight: 700; letter-spacing: -0.035em; }`;
+
+// Upstream's second button (Add comment, Post now): white on a pale tint could
+// not be read and looked switched off.
+const second = `
+html:root .bg-\\[\\#D82D7E\\] { background-color: ${PANEL} !important; box-shadow: inset 0 0 0 1px ${LINE}; }
+html:root .bg-\\[\\#D82D7E\\], html:root .bg-\\[\\#D82D7E\\] .\\!text-white { color: var(--new-btn-text) !important; }
+.bg-\\[\\#D82D7E\\] [stroke="white"] { stroke: currentColor; }
+.bg-\\[\\#D82D7E\\] [fill="white"] { fill: currentColor; }`;
+
+// Choosing a Page after connecting (integrations/social/layout.tsx): upstream
+// draws it dark whatever the app's mode, over two coloured glows.
+const connect = `
+.k-connect { background: var(--new-bgColor); }
+.k-connect > .text-white { color: var(--new-btn-text); }
+.k-connect .bg-\\[\\#1A1919\\] { background: ${PANEL}; border: 1px solid ${LINE}; }
+.k-connect .bg-seventh, .k-connect .hover\\:bg-seventh:hover { background: ${LINE}; }
+.k-connect .bg-seventh { box-shadow: 0 0 0 2px var(--new-btn-primary); }
+.k-connect button { border-radius: 10px; }
+.k-connect .text-gray-400 { color: ${MUTED}; }
+.k-connect .blur-\\[120px\\] { display: none; }`;
+
+// No channels yet: upstream's picture shows a platform we don't offer.
+const empty = `
+img[src^="/no-channels"] { display: none; }`;
+
 export const appLookCss = () =>
-  [menu, controls, calendar, card, settings, media].join('\n');
+  [menu, controls, calendar, card, settings, media, editor, signIn, second, connect, empty].join('\n');
