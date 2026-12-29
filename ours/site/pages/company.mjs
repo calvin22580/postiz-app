@@ -34,7 +34,7 @@ export const COMPANY = {
 export const promises = [
   ['Review before scheduling', 'Check each post, account and time before scheduling. You can change or cancel a scheduled post before it goes out.'],
   ['Your words, your call', 'Bring the copy you’ve written. Check prices, dates and any offers against your own records before sharing.'],
-  ['Your accounts stay yours', 'You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time.'],
+  ['Your accounts stay yours', 'You connect your accounts yourself, through each platform’s own sign-in where it has one, and you can disconnect them at any time. We never see your Facebook or Instagram password.'],
   ['Your data isn’t for sale', 'We never send private messages for you, and never use your platform data for advertising or to train AI models.'],
 ];
 
@@ -123,18 +123,19 @@ export const platforms = [
   },
   {
     name: 'X',
-    limitedAccess: true,
-    note: 'New Kanosena accounts can’t connect X. If your account is older, check Add Channel in your calendar to see whether you can.',
+    icon: 'x',
+    // X_POSTS_A_MONTH and the link rule: libraries/nestjs-libraries/src/ours/x/.
+    note: 'Up to 100 X posts a month, without links for now. Each reply you add counts as a post.',
     status: 'now',
     sees: 'Your X user ID, name, username and picture, and whether your account is verified.',
-    does: 'Publish the posts you approve, with any replies you wrote under them, and suggest public accounts when you type @ to mention one. We don’t read your timeline, your followers, the posts you’ve liked or statistics.',
+    does: 'Publish the posts you approve, with any replies you wrote under them. We don’t read your timeline, your followers, the posts you’ve liked or statistics.',
   },
   {
     name: 'Telegram channels and groups',
-    limitedAccess: true,
-    note: 'New Kanosena accounts can’t connect Telegram. If your account is older, check Add Channel in your calendar to see whether you can.',
+    icon: 'telegram',
+    note: 'You add our bot, @KanosenaBot, to a channel or group you run.',
     status: 'now',
-    sees: 'The name, ID, public username and picture of the channel or group you add our bot to.',
+    sees: 'The name, ID, public username and picture of the channel or group you add our bot to. In a group, also the Telegram ID of whoever posts the code, for up to an hour.',
     does: 'Publish the posts you approve there. While you connect, our bot looks for the code you post in the chat; we don’t keep other messages.',
   },
   {
@@ -217,9 +218,37 @@ export const platforms = [
   },
 ];
 
+// The accounts a new customer can connect today.
+export const connectable = platforms.filter((p) => p.status === 'now' && !p.limitedAccess);
+
+// The names people look for before they sign up. Each leaves these sentences by
+// itself once new customers can connect it.
+export const LOOKED_FOR = ['LinkedIn Pages', 'TikTok', 'YouTube', 'Pinterest', 'Threads', 'X', 'Google Business Profile'];
+export const notYet = LOOKED_FOR.filter((name) => !connectable.some((p) => p.name === name)).map((name) => name.replace(' Pages', ''));
+export const list = (names, type = 'disjunction') => new Intl.ListFormat('en-GB', { type }).format(names);
+export const notYetLine = (accountsPath) => `New accounts can’t connect ${list(notYet)}. See <a href="${accountsPath}">every account you can connect</a>.`;
+
 // Updates, newest first. Only things that have happened. date is DD/MM/YYYY,
 // iso the same date as YYYY-MM-DD.
 export const updates = [
+  {
+    date: '29/12/2026',
+    iso: '2026-12-29',
+    anchor: 'telegram',
+    title: 'Telegram is open to new accounts',
+    icons: ['telegram'],
+    bodyHtml:
+      'New accounts can now connect a Telegram channel or group they run. You add our bot as an admin and post a one-time code there. Kanosena then publishes the posts you approve. You write Telegram posts yourself and schedule them in your calendar.',
+  },
+  {
+    date: '29/12/2026',
+    iso: '2026-12-29',
+    anchor: 'x-new-accounts',
+    title: 'X is open to new accounts',
+    icons: ['x'],
+    bodyHtml:
+      'New accounts can now connect X. Every plan includes up to 100 X posts a month, and each reply you add counts as one. Links in X posts aren’t available yet, because X charges extra for them.',
+  },
   {
     date: '26/12/2026',
     iso: '2026-12-26',
@@ -242,7 +271,7 @@ export const updates = [
     title: 'Bluesky, WordPress and Listmonk are open',
     icons: ['bluesky', 'wordpress', 'listmonk'],
     bodyHtml:
-      'Businesses we work with can now connect their Bluesky account, their own WordPress site or their own Listmonk email server, and Kanosena publishes the posts, articles and email campaigns they approve. WordPress articles and Listmonk emails are ones you write yourself: our weekly drafts don’t include them.',
+      'You can now connect your Bluesky account, your own WordPress site or your own Listmonk email server, and Kanosena publishes the posts, articles and email campaigns you approve. WordPress articles and Listmonk emails are ones you write yourself: our weekly drafts don’t include them.',
   },
   {
     date: '12/12/2026',
@@ -257,7 +286,7 @@ export const updates = [
     title: 'Discord is open',
     icons: ['discord'],
     bodyHtml:
-      'Businesses we work with can now add the Kanosena bot to their Discord server, and Kanosena publishes the posts they approve to the channel they choose. The bot doesn’t read the messages in your server. You write Discord posts yourself and schedule them in your calendar.',
+      'You can now add the Kanosena bot to your Discord server, and Kanosena publishes the posts you approve to the channel you choose. The bot doesn’t read the messages in your server. You write Discord posts yourself and schedule them in your calendar.',
   },
   {
     date: '11/12/2026',
@@ -266,7 +295,7 @@ export const updates = [
     title: 'Tumblr is open',
     icons: ['tumblr'],
     bodyHtml:
-      'Businesses we work with can now connect their Tumblr blog, and Kanosena publishes the posts they approve there. You write Tumblr posts yourself and schedule them in your calendar. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr.',
+      'You can now connect your Tumblr blog, and Kanosena publishes the posts you approve there. You write Tumblr posts yourself and schedule them in your calendar. Kanosena uses the Tumblr API, but was not built or endorsed by Tumblr.',
   },
   {
     date: '11/12/2026',
@@ -274,7 +303,7 @@ export const updates = [
     anchor: 'x',
     title: 'X is open',
     bodyHtml:
-      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. You write X posts yourself and schedule them in your calendar. New accounts can’t connect X.',
+      'From today, businesses we work with can connect their X account, and Kanosena publishes the posts they approve there. You write X posts yourself and schedule them in your calendar.',
   },
   {
     date: '10/12/2026',

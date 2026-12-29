@@ -2224,7 +2224,8 @@ model OursUsageCounter {
   id             String   @id @default(uuid())
   organizationId String
   // the allowance period: "trial", or the first day of a billing month
-  // (YYYY-MM-DD; rows before 21/11/2026 used the calendar month, YYYY-MM)
+  // (YYYY-MM-DD). The calendar month (YYYY-MM) for posts a platform charges us
+  // for (publishing/charged.posts.ts), and in rows before 21/11/2026
   period         String
   metric         String
   used           Int      @default(0)
@@ -3169,6 +3170,8 @@ model OursBusinessFact {
   trueUntil      String?
   // false when that last day is our own estimate, which a post may not name
   untilGiven     Boolean   @default(true)
+  // being shut: the first day of that (YYYY-MM-DD), when it was still to come
+  trueFrom       String?
   // what another page says instead, when the two can't both be right. With an
   // id, it is what the owner said yes to before.
   otherValue     String?
@@ -3179,6 +3182,8 @@ model OursBusinessFact {
   status         String    @default("suggested")
   decidedAt      DateTime?
   replacedById   String?
+  // turned down or replaced after they had said yes to it
+  wasInUse       Boolean   @default(false)
   // lines the owner typed in their profile after this answer (as matchKey),
   // which it no longer counts against
   typedSince     String[]  @default([])
@@ -3289,4 +3294,53 @@ model OursMonth {
   @@unique([organizationId, monthStart])
   @@index([organizationId, startedAt])
   @@map("ours_month")
+}
+
+// OURS (2026-12-27): a pile of photos an owner turned into posts with one
+// button (ours/photo-posts, OURS_PHOTO_POSTS). The id is made by the app that
+// sent it, so sending it again never makes the posts twice. `posts` holds each
+// post's words only until it is in the calendar. Erased with the organisation.
+enum OursPhotoBatchState {
+  WRITING
+  SCHEDULING
+  DONE
+  FAILED
+  UNDONE
+}
+
+model OursPhotoBatch {
+  id             String              @id
+  organizationId String
+  // who pressed the button, which is the owner's yes to these posts
+  approvedBy     String
+  // a digest of what was asked, so an id is never used for something else
+  request        String
+  state          OursPhotoBatchState @default(WRITING)
+  timezone       String
+  note           String?
+  about          String?
+  everyDays      Int
+  askPeople      Boolean
+  // every post waits for the owner, not only the doubtful ones
+  askAll         Boolean             @default(false)
+  // the channels chosen, by id
+  channels       Json
+  media          Json
+  posts          Json                @default("[]")
+  // the batch whose question the owner answered with this one, by id
+  replaces       String?
+  writer         String?
+  // the run that is working on it now. One that stopped (a restart) is taken
+  // over once runAt is a few minutes old
+  runId          String
+  runAt          DateTime            @default(now())
+  attempts       Int                 @default(1)
+  version        Int                 @default(0)
+  finishedAt     DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([organizationId, createdAt])
+  @@index([state, runAt])
+  @@map("ours_photo_batch")
 }

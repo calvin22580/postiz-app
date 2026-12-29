@@ -3,7 +3,7 @@
 // us read their website, watches it being read, then checks what we learned
 // about the business. Every fact shows where it came from, and posts only use
 // the ones the owner says yes to.
-import { FC, FormEvent, useEffect, useRef, useState } from 'react';
+import { FC, FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import clsx from 'clsx';
 import { useToaster } from '@gitroom/react/toaster/toaster';
@@ -86,11 +86,18 @@ const outline =
   'h-[36px] px-[14px] rounded-[8px] border border-newBorder text-[14px] whitespace-nowrap hover:border-btnPrimary';
 
 // The address of one page, rather than of a website or of its part for one
-// country (/en-gb/)
+// country (/en-gb/). The reader goes by the same (crawler/site.pages.ts).
+const NOT_THE_PAGE = /^(utm_\w+|\w*clk?id|\w*braid|srsltid|_\w+|(mc|mtm|pk|gad|hsa|fb|li|y|trk|ref)_\w+|mkt_tok|dm_i|rwg_token|igshid|igsh|mibextid|sfnsn|epik|gclsrc|s_kwcid|ef_id|si|trk|ref|referrer|source|campaign|hl|lang|language|locale|country|currency)$/;
 const isOnePage = (url: string) => {
-  const [, ...path] = url.trim().toLowerCase().replace(/^https?:\/\//, '').split(/[?#]/)[0].split('/').filter(Boolean);
+  const [address, ...after] = url.trim().toLowerCase().replace(/^https?:\/\//, '').split('#');
+  const [place, ...query] = address.split('?');
+  const [, ...path] = place.split('/').filter(Boolean);
   const page = path.join('/').replace(/^(?:[a-z]{2}(?:[-_][a-z]{2})?(?:\/|$))+/, '');
-  return !!page && !/^(?:index|home|homepage|default)(?:\.\w+)?$/.test(page);
+  return (
+    (!!page && !/^(?:index|home|homepage|default)(?:\.\w+)?$/.test(page)) ||
+    [...new URLSearchParams(query.join('?')).keys()].some((k) => !NOT_THE_PAGE.test(k)) ||
+    /^!?\/+[^/]/.test(after.join('#'))
+  );
 };
 
 // ---- reading the website ----
@@ -239,27 +246,116 @@ const Reading: FC<{ reading: BusinessReading }> = ({ reading }) => {
 
 // ---- the facts ----
 
-// Offers and events end, and then posts stop using them.
-const LastDay: FC<{ value: string; onChange: (day: string) => void }> = ({ value, onChange }) => (
-  <label className="flex flex-wrap items-center gap-x-[10px] gap-y-[6px] text-[14px]">
-    Last day it’s true
+const Tick: FC<{ checked: boolean; onChange: (checked: boolean) => void; children: ReactNode }> = ({ checked, onChange, children }) => (
+  <label className="flex items-start gap-[10px] text-[14px] leading-[1.5] cursor-pointer">
     <input
-      type="date"
-      value={value}
-      min={newDayjs().format('YYYY-MM-DD')}
-      onChange={(e) => onChange(e.target.value)}
-      className="h-[42px] rounded-[8px] border border-newBorder bg-newBgColor px-[12px] text-[15px] outline-none focus:border-btnPrimary"
+      type="checkbox"
+      checked={checked}
+      onChange={(e) => onChange(e.target.checked)}
+      className="mt-[3px] h-[16px] w-[16px] shrink-0 accent-btnPrimary"
     />
-    <span className="text-[13px] text-textItemBlur">Leave it empty if it doesn’t end</span>
+    <span>{children}</span>
   </label>
 );
+
+const dayBox =
+  'h-[42px] rounded-[8px] border border-newBorder bg-newBgColor px-[12px] text-[15px] outline-none focus:border-btnPrimary';
+
+// Offers and events end, and then posts stop using them. So they give the last
+// day of one, or say that it doesn't end.
+interface End {
+  last: string;
+  never: boolean;
+}
+const NO_END: End = { last: '', never: false };
+const mustEnd = (category: FactCategory) => category === 'offer' || category === 'event';
+const endToSend = (category: FactCategory, { last, never }: End) => ({ trueUntil: (!(mustEnd(category) && never) && last) || null });
+// The server would take a missing one as "leave it as it was".
+const askItsEnd = (category: FactCategory, { last, never }: End) =>
+  mustEnd(category) && !last && !never
+    ? 'Please choose its last day, so posts know when to stop saying it. You can change it later. Or tick that it doesn’t end.'
+    : null;
+
+const LastDay: FC<{ category: FactCategory; end: End; onChange: (end: End) => void }> = ({ category, end, onChange }) => (
+  <div className="flex flex-col gap-[10px]">
+    {!(mustEnd(category) && end.never) && (
+      <label className="flex flex-wrap items-center gap-x-[10px] gap-y-[6px] text-[14px]">
+        Last day it’s true
+        <input
+          type="date"
+          value={end.last}
+          min={newDayjs().format('YYYY-MM-DD')}
+          onChange={(e) => onChange({ ...end, last: e.target.value })}
+          className={dayBox}
+        />
+        {!mustEnd(category) && <span className="text-[13px] text-textItemBlur">Leave it empty if it doesn’t end</span>}
+      </label>
+    )}
+    {mustEnd(category) && (
+      <Tick checked={end.never} onChange={(never) => onChange({ ...end, never })}>
+        It doesn’t end, such as {category === 'offer' ? 'a student discount' : 'a quiz every Thursday'}
+      </Tick>
+    )}
+  </div>
+);
+
+// The days of being closed. We never read them out of the owner's words: a
+// post that says it on the wrong day sends customers away.
+interface DaysClosed {
+  first: string;
+  last: string;
+  everyWeek: boolean;
+}
+const NO_DAYS: DaysClosed = { first: '', last: '', everyWeek: false };
+const daysToSend = ({ first, last, everyWeek }: DaysClosed) => ({
+  trueFrom: (!everyWeek && first) || null,
+  trueUntil: (!everyWeek && last) || null,
+  everyWeek,
+});
+
+const DaysClosedPicker: FC<{ days: DaysClosed; onChange: (days: DaysClosed) => void }> = ({ days, onChange }) => {
+  const today = newDayjs().format('YYYY-MM-DD');
+  return (
+    <div className="flex flex-col gap-[10px]" role="group" aria-label="When you’re closed or booked up" data-testid="learning-days-closed">
+      {!days.everyWeek && (
+        <>
+          <div className="flex flex-wrap gap-x-[16px] gap-y-[10px]">
+            <label className="flex flex-col gap-[6px] text-[14px]">
+              First day
+              <input type="date" value={days.first} onChange={(e) => onChange({ ...days, first: e.target.value })} className={dayBox} />
+            </label>
+            <label className="flex flex-col gap-[6px] text-[14px]">
+              Last day
+              <input
+                type="date"
+                value={days.last}
+                min={days.first > today ? days.first : today}
+                onChange={(e) => onChange({ ...days, last: e.target.value })}
+                className={dayBox}
+              />
+            </label>
+          </div>
+          <p className="text-[13px] leading-[1.5] text-textItemBlur">
+            Posts go by these days, not by your words. Not sure of the last one yet? Choose your best guess. You can
+            change it later.
+          </p>
+        </>
+      )}
+      <Tick checked={days.everyWeek} onChange={(everyWeek) => onChange({ ...days, everyWeek })}>
+        It’s every week, such as every Monday
+      </Tick>
+    </div>
+  );
+};
 
 const Source: FC<{ fact: LearnedFact; pages: ReadPage[] }> = ({ fact, pages }) => {
   const [open, setOpen] = useState(false);
   const details = [
+    fact.trueFrom && fact.trueFrom > newDayjs().format('YYYY-MM-DD') && `Starts on ${formatDate(fact.trueFrom)}`,
     fact.over && fact.trueUntil
       ? `Ended on ${formatDate(fact.trueUntil)}, so we no longer use it`
       : fact.trueUntil && `${fact.untilGiven ? 'Until' : 'We’ll stop using it after'} ${formatDate(fact.trueUntil)}`,
+    fact.category === 'closed' && !fact.quote && !fact.trueUntil && 'Every week',
   ].filter(Boolean);
   if (!fact.sourceUrl) {
     return (
@@ -298,9 +394,10 @@ const Source: FC<{ fact: LearnedFact; pages: ReadPage[] }> = ({ fact, pages }) =
 const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> = ({ fact, pages, maxLength }) => {
   const act = useLearningAction();
   const toaster = useToaster();
-  const [editing, setEditing] = useState(false);
-  // the last day, once they have touched it. Until then it stays as it is.
-  const [until, setUntil] = useState<string | null>(null);
+  // the words they start from
+  const [editing, setEditing] = useState<string | null>(null);
+  const [end, setEnd] = useState(NO_END);
+  const [days, setDays] = useState(NO_DAYS);
   const [wholePrice, setWholePrice] = useState(false);
   const [busy, setBusy] = useState(false);
   const waiting = fact.status === 'suggested';
@@ -309,7 +406,23 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
   const other = waiting ? fact.otherValue : null;
   const inProfile = !!other && !fact.otherUrl && !fact.otherId;
   const used = 'We’ll use it in your posts';
+  const closed = fact.category === 'closed';
 
+  const edit = () => {
+    const noDays = !fact.trueFrom && !fact.trueUntil;
+    setDays({
+      first: fact.trueFrom || (noDays ? '' : newDayjs().format('YYYY-MM-DD')),
+      // posts name the last day they choose, so not our own estimate
+      last: (fact.untilGiven && fact.trueUntil) || '',
+      everyWeek: noDays,
+    });
+    setEnd({ last: fact.trueUntil || '', never: fact.status === 'confirmed' && !fact.trueUntil });
+    setEditing(fact.wholePrice || fact.value);
+  };
+  const stopEditing = () => {
+    setEditing(null);
+    setWholePrice(false);
+  };
   const run = async (path: string, done: string, body?: object, method: 'POST' | 'PUT' = 'POST') => {
     setBusy(true);
     const { problem, insteadOf } = await act(path, method, body);
@@ -319,40 +432,35 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
 
   return (
     <li className="flex flex-col gap-[10px] py-[16px] first:pt-0 last:pb-0" data-testid="learning-fact" data-status={fact.status}>
-      {editing ? (
+      {editing !== null ? (
         <WordsEditor
-          initial={fact.wholePrice || fact.value}
+          initial={editing}
           label="Put this right"
           saveLabel="Save"
           maxLength={maxLength}
           testId="learning-edit"
-          onCancel={() => {
-            setEditing(false);
-            setUntil(null);
-            setWholePrice(false);
-          }}
+          onCancel={stopEditing}
           onSave={async (value) => {
-            const { problem, insteadOf } = await act(`/facts/${fact.id}`, 'PUT', { value, ...(until === null ? {} : { trueUntil: until || null }), wholePrice }, true);
+            const unsaid = askItsEnd(fact.category, end);
+            if (unsaid) return unsaid;
+            const ends = closed ? daysToSend(days) : endToSend(fact.category, end);
+            const { problem, insteadOf } = await act(`/facts/${fact.id}`, 'PUT', { value, ...ends, wholePrice }, true);
             if (!problem) {
               toaster.show(`Saved in your words${insteadOf}`, 'success');
-              setEditing(false);
-              setUntil(null);
-              setWholePrice(false);
+              stopEditing();
             }
             return problem;
           }}
         >
-          {(fact.needsOwnYes || fact.trueUntil) && <LastDay value={until ?? fact.trueUntil ?? ''} onChange={setUntil} />}
+          {closed ? (
+            <DaysClosedPicker days={days} onChange={setDays} />
+          ) : (
+            (fact.needsOwnYes || fact.trueUntil) && <LastDay category={fact.category} end={end} onChange={setEnd} />
+          )}
           {fact.leavesOutVat && (
-            <label className="flex items-start gap-[10px] text-[14px] leading-[1.5] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={wholePrice}
-                onChange={(e) => setWholePrice(e.target.checked)}
-                className="mt-[3px] h-[16px] w-[16px] shrink-0 accent-btnPrimary"
-              />
+            <Tick checked={wholePrice} onChange={setWholePrice}>
               This is all a customer pays, with any VAT in it
-            </label>
+            </Tick>
           )}
         </WordsEditor>
       ) : (
@@ -400,15 +508,17 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
                 : `${other ? 'The first one' : 'This'} is before VAT, so what does it come to with VAT?`}
             </p>
           )}
-          {waiting && fact.category === 'event' && !fact.trueUntil && (
+          {waiting && mustEnd(fact.category) && !fact.trueUntil && (
             <p className="text-[13px] leading-[1.5] text-textItemBlur" data-testid="learning-no-day">
-              If this is on a set day, press Change and add the date.
+              {fact.category === 'event'
+                ? 'If this is on a set day, press Change and add the date.'
+                : 'If this ends, press Change and add its last day.'}
             </p>
           )}
           <div className={clsx('flex flex-wrap items-center gap-x-[18px] gap-y-[8px]', busy && 'opacity-60 pointer-events-none')}>
             {fact.leavesOutVat ? (
               <>
-                <button type="button" className={waiting ? outline : quiet} onClick={() => setEditing(true)}>
+                <button type="button" className={waiting ? outline : quiet} onClick={edit}>
                   Give the whole price
                 </button>
                 {fact.wholePrice && (
@@ -444,22 +554,28 @@ const FactRow: FC<{ fact: LearnedFact; pages: ReadPage[]; maxLength: number }> =
               <button
                 type="button"
                 className={outline}
-                onClick={() =>
-                  inProfile
-                    ? run(`/facts/${fact.id}/turn-down`, 'We’ll keep using what your business profile says', { profileIsRight: true })
-                    : run(
-                        `/facts/${fact.id}`,
-                        fact.otherUrl ? used : 'We’ll keep using what you told us',
-                        { value: other, trueUntil: fact.otherUntil, wholePrice: true },
-                        'PUT'
-                      )
-                }
+                onClick={() => {
+                  if (inProfile) {
+                    return run(`/facts/${fact.id}/turn-down`, 'We’ll keep using what your business profile says', { profileIsRight: true });
+                  }
+                  // we don't know the first day of that one
+                  if (closed && fact.otherUrl) {
+                    setDays({ ...NO_DAYS, last: (fact.otherUntilGiven && fact.otherUntil) || '' });
+                    return setEditing(other);
+                  }
+                  return run(
+                    `/facts/${fact.id}`,
+                    fact.otherUrl ? used : 'We’ll keep using what you told us',
+                    { value: other, trueUntil: fact.otherUntil, wholePrice: true },
+                    'PUT'
+                  );
+                }}
               >
                 {fact.leavesOutVat ? 'The second one, that’s all a customer pays' : 'The second one'}
               </button>
             )}
             {!fact.leavesOutVat && (
-              <button type="button" className={quiet} onClick={() => setEditing(true)}>
+              <button type="button" className={quiet} onClick={edit}>
                 Change
               </button>
             )}
@@ -580,7 +696,9 @@ const AddFact: FC<{ title: string; maxLength: number }> = ({ title, maxLength })
   const act = useLearningAction();
   const toaster = useToaster();
   const [category, setCategory] = useState<FactCategory>('service');
-  const [until, setUntil] = useState('');
+  const [end, setEnd] = useState(NO_END);
+  const [days, setDays] = useState(NO_DAYS);
+  const closed = category === 'closed';
   const ends = GROUP_OF[category] === 'one-by-one';
   return (
     <Card testId="learning-add">
@@ -596,12 +714,19 @@ const AddFact: FC<{ title: string; maxLength: number }> = ({ title, maxLength })
         label="Something about your business"
         saveLabel="Add"
         maxLength={maxLength}
-        placeholder="For example: We do free home visits across Leeds"
+        placeholder={closed ? 'For example: We’re closed for a refit' : 'For example: We do free home visits across Leeds'}
         testId="learning-add-form"
         onSave={async (value) => {
-          const { problem, insteadOf } = await act('/facts', 'POST', { category, value, trueUntil: (ends && until) || null });
+          const unsaid = askItsEnd(category, end);
+          if (unsaid) return unsaid;
+          const { problem, insteadOf } = await act('/facts', 'POST', {
+            category,
+            value,
+            ...(closed ? daysToSend(days) : endToSend(category, ends ? end : NO_END)),
+          });
           if (!problem) {
-            setUntil('');
+            setEnd(NO_END);
+            setDays(NO_DAYS);
             toaster.show(`Added. We’ll use it in your posts${insteadOf}`, 'success');
           }
           return problem;
@@ -619,7 +744,7 @@ const AddFact: FC<{ title: string; maxLength: number }> = ({ title, maxLength })
             </option>
           ))}
         </select>
-        {ends && <LastDay value={until} onChange={setUntil} />}
+        {closed ? <DaysClosedPicker days={days} onChange={setDays} /> : ends && <LastDay category={category} end={end} onChange={setEnd} />}
       </WordsEditor>
     </Card>
   );

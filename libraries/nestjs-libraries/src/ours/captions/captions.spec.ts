@@ -639,6 +639,19 @@ describe('CaptionService.approve', () => {
     expect(posts.createPost).not.toHaveBeenCalled();
   });
 
+  it('asks about the month and the words before anything is claimed', async () => {
+    const { service, repo, posts, plans } = makeService();
+    const scheduledFor = new Date('2030-01-07T12:30:00Z');
+    repo.getDraft.mockResolvedValue(draft({ scheduledFor }));
+    const check = vi.fn(async () => { throw new Error('month is full'); });
+    Object.assign(service, { _charged: { check } });
+    await expect(service.approve('org-1', 'd1', 'sbx', undefined, SEEN)).rejects.toThrow('month is full');
+    expect(check).toHaveBeenCalledWith('org-1', [{ integrationId: 'sbx', date: scheduledFor, texts: ['Fresh bread & cakes\n<b>Harbour Lane</b>'] }]);
+    expect(plans.claim).not.toHaveBeenCalled();
+    expect(repo.claimForApproval).not.toHaveBeenCalled();
+    expect(posts.createPost).not.toHaveBeenCalled();
+  });
+
   it('refuses captions that are already approved, missing or past their time', async () => {
     const { service, repo, posts } = makeService();
     repo.getDraft.mockResolvedValueOnce(null);
@@ -1063,7 +1076,7 @@ describe('CaptionService.approve', () => {
     });
 
     const cutOff = (id: string) => ({
-      ...draft({ id }), organizationId: 'org-1', integrationId: 'sbx', approvedAt: new Date('2030-01-01T09:00:00.000Z'),
+      ...draft({ id }), organizationId: 'org-1', integrationId: 'sbx', approvedAt: new Date('2027-01-01T09:00:00.000Z'),
     });
 
     it('puts a cut-off post back to waiting, or gives it the calendar post it has', async () => {
@@ -1074,6 +1087,17 @@ describe('CaptionService.approve', () => {
       await service.finishCutOff();
       expect(repo.releaseApproval.mock.calls).toEqual([['org-1', 'd1', SAVED_AT]]);
       expect(repo.setPostId.mock.calls).toEqual([['org-1', 'd2', 'post-2', null, false, true]]);
+    });
+
+    it('never takes the owner’s own post for one whose draft would have been saved with it', async () => {
+      const { service, repo } = setup();
+      const savedFor = vi.fn(async () => 'their-own');
+      Object.assign((service as any)._performanceService, { savedFor });
+      Object.assign(repo, { cutOffApprovals: vi.fn(async () => [{ ...cutOff('d1'), approvedAt: new Date('2027-02-01T00:00:00Z') }]) });
+      await service.finishCutOff();
+      expect(savedFor).not.toHaveBeenCalled();
+      expect(repo.setPostId).not.toHaveBeenCalled();
+      expect(repo.releaseApproval).toHaveBeenCalledWith('org-1', 'd1', SAVED_AT);
     });
 
     it('puts back one whose time passed days ago too, and it can’t be approved any more', async () => {

@@ -50,13 +50,13 @@ vi.mock('@gitroom/nestjs-libraries/ours/crawler/url.safety', async (importOrigin
   >();
   return {
     ...actual,
-    assertPublicUrl: async (url: URL, allowPrivate?: boolean) => {
+    assertPublicSite: async (url: URL) => {
       if (dnsCheck.hook) {
         const run = dnsCheck.hook;
         dnsCheck.hook = null;
         return run(url);
       }
-      return actual.assertPublicUrl(url, allowPrivate);
+      return actual.assertPublicSite(url);
     },
   };
 });
@@ -507,18 +507,19 @@ describe('a website read the owner moved on from', () => {
 });
 
 describe('what the owner types, held against what they told us before', () => {
-  it('passes on only the words they typed, with what stood there, once they are saved', async () => {
+  it('passes on what the profile says there now, with what stood there, once it is saved', async () => {
     const { table, repo, usageRepo, crawler, plans } = setup();
     const saved: unknown[] = [];
-    const facts = { typedInProfile: vi.fn(async (orgId: string) => void saved.push(stored(table, orgId).fields)) };
+    const facts = { typedInProfile: vi.fn(async (orgId: string) => (saved.push(stored(table, orgId).fields), ['Classes cost £40'])) };
     const service = new BusinessProfileService(repo, new AiUsageService(usageRepo as never), crawler as never, plans as never, facts as never);
     await service.startFromOwner('org-1', 'Harbour Lane Bakery', 'Birthday cakes from £30', await contextFor(service));
     expect(facts.typedInProfile).toHaveBeenLastCalledWith('org-1', ['Birthday cakes from £30']);
-    await service.updateField('org-1', 'services', ['Birthday cakes from £30', 'Sourdough classes, £45']);
-    expect(facts.typedInProfile).toHaveBeenLastCalledWith('org-1', ['Sourdough classes, £45'], ['Birthday cakes from £30']);
+    // and tells them what it takes the place of
+    expect(await service.updateField('org-1', 'services', ['Birthday cakes from £30', 'Sourdough classes, £45'])).toMatchObject({ insteadOf: ['Classes cost £40'] });
+    expect(facts.typedInProfile).toHaveBeenLastCalledWith('org-1', ['Birthday cakes from £30', 'Sourdough classes, £45'], ['Birthday cakes from £30']);
     expect(JSON.stringify(saved[1])).toContain('£45');
     await service.updateField('org-1', 'services', ['Sourdough classes, £45']);
-    expect(facts.typedInProfile).toHaveBeenLastCalledWith('org-1', [], ['Birthday cakes from £30', 'Sourdough classes, £45']);
+    expect(facts.typedInProfile).toHaveBeenLastCalledWith('org-1', ['Sourdough classes, £45'], ['Birthday cakes from £30', 'Sourdough classes, £45']);
   });
 });
 

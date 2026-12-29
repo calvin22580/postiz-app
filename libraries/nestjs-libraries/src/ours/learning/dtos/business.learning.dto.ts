@@ -59,6 +59,16 @@ export class ChangeFactDto {
   @IsISO8601({ strict: true }, { message: 'Choose a date.' })
   trueUntil?: string | null;
 
+  // being shut: the first day of that, or that it is the same every week
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'Choose a date.' })
+  @IsISO8601({ strict: true }, { message: 'Choose a date.' })
+  trueFrom?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  everyWeek?: boolean;
+
   // the owner said that this is all a customer pays, VAT and all
   @IsOptional()
   @IsBoolean()
