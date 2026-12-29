@@ -124,12 +124,12 @@ The order, the Stripe setup and the checks at each step are in `ours/docs/stripe
 
 | Stage | `vars` | Confirmation at deploy | Stored on the Worker (names) |
 |---|---|---|---|
-| `first-five` | first-five vars, no Standard settings, `OURS_TRIAL_ONLY=true` | `FIRST_FIVE_CONFIRMED=true` | no `OURS_STANDARD_LOCK_*`, no project-funded provider key (but see "The month of posts") |
-| `first-five+standard-recognise` | first-five vars + a `standard-recognise` row | `FIRST_FIVE_CONFIRMED=true` | that row's lock and secrets, no project-funded provider key (but see "The month of posts") |
-| `first-five+standard-live-sales` | first-five vars + the `standard-live-sales` row | `FIRST_FIVE_CONFIRMED=true` and `STANDARD_LIVE_SALES_CONFIRMED=true` | as `standard-live-sales`, no project-funded provider key (but see "The month of posts") |
+| `first-five` | first-five vars, no Standard settings, `OURS_TRIAL_ONLY=true` | `FIRST_FIVE_CONFIRMED=true` | no `OURS_STANDARD_LOCK_*`, no project-funded provider key (but see "Photo posts" and "The month of posts") |
+| `first-five+standard-recognise` | first-five vars + a `standard-recognise` row | `FIRST_FIVE_CONFIRMED=true` | that row's lock and secrets, no project-funded provider key (but see "Photo posts" and "The month of posts") |
+| `first-five+standard-live-sales` | first-five vars + the `standard-live-sales` row | `FIRST_FIVE_CONFIRMED=true` and `STANDARD_LIVE_SALES_CONFIRMED=true` | as `standard-live-sales`, no project-funded provider key (but see "Photo posts" and "The month of posts") |
 
 - <!-- OURS (2026-12-21) --> Six places is the default. A larger `OURS_PUBLIC_TRIAL_CAP` also needs `TRIAL_PLACES_CONFIRMED` set to the same number on the deploy command (`ours/docs/trial-signup.md`, "More than six places").
-- Every first-five rule still applies: the cap, `OURS_TRIAL_CODE_CAP`, no private trial setting, `MAIN_URL` and routes, and no `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `TAVILY_API_KEY`, `FAL_KEY`, `EVOLINK_API_KEY`, `ELEVENSLABS_API_KEY`, `RUNPOD_API_KEY`, `DEEPGRAM_API_KEY` or DataForSEO name in `vars`, sent or stored. While one of those is stored, every first-five stage is refused, except `ANTHROPIC_API_KEY` while the month of posts is on (below).
+- Every first-five rule still applies: the cap, `OURS_TRIAL_CODE_CAP`, no private trial setting, `MAIN_URL` and routes, and no `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `TAVILY_API_KEY`, `FAL_KEY`, `EVOLINK_API_KEY`, `ELEVENSLABS_API_KEY`, `RUNPOD_API_KEY`, `DEEPGRAM_API_KEY` or DataForSEO name in `vars`, sent or stored. While one of those is stored, every first-five stage is refused, except `ANTHROPIC_API_KEY` while photo posts or the month of posts are on (below).
 - `first-five` never runs beside `standard-test-sales`: sign-up is never open while test payments are.
 - While a Standard lock is stored, plain `first-five` is refused like `closed`: admission never drops recognition.
 - In the app, a business that completes the trial sign-up while Standard is recognised starts the Standard trial (14 days, scheduling only, no AI) and can buy Standard once sales are open. With sales open, sign-up stays on although `OURS_TRIAL_ONLY` is `false`.
@@ -179,6 +179,15 @@ pnpm exec wrangler secret put OURS_AUTUMN_WEBHOOK_SECRET    # whsec_ of Autumn's
 pnpm exec wrangler secret put OURS_AUTUMN_LOCK_TEST         # or _LIVE
 pnpm exec wrangler secret delete OURS_AUTUMN_LOCK_TEST      # when going live, with the live keys and lock (autumn-billing.md, step 5)
 ```
+
+<!-- OURS (2026-12-27): photo posts. -->
+### Photo posts
+
+Beside any stage above, `OURS_PHOTO_POSTS=true` lets owners turn photos into scheduled posts. The order is in `ours/docs/photo-posts.md` ("Switching on"). The gate enforces:
+
+- Exactly `true`, in `vars` only: a stored secret or a `WORKER_*` input of this name is refused on every stage. So is one of `OURS_PHOTO_POSTS_CUSTOMER_MAX_USD`, `OURS_PHOTO_POSTS_MODEL` and `OURS_PHOTO_POSTS_CHECK_MODEL`, which decide what it costs us.
+- `PHOTO_POSTS_CONFIRMED=true` on the deploy command exactly when it is set. The workflow has no box for it, so only `pnpm run deploy` can switch it on.
+- `ANTHROPIC_API_KEY` stored on the Worker. While photo posts are on, this one key is allowed beside open sign-up; every other project-funded key is still refused there. Taking photo posts out while sign-up is open means deleting the key first.
 
 <!-- OURS (2026-12-24): the month of posts. -->
 ### The month of posts

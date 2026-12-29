@@ -41,6 +41,8 @@ export interface CaptionPlatformInfo {
   postSettings?: Readonly<Record<string, string | boolean>>;
   // its posts must carry a picture (the post's graphic)
   needsPicture?: boolean;
+  // the most pictures one post takes there, where that is under four
+  maxPictures?: number;
   // a video can't go there as it is (Google takes none; Pinterest wants a
   // cover picture with it)
   noVideo?: boolean;
@@ -126,6 +128,7 @@ const PLATFORM_LIST = [
     maxHashtags: 0,
     noLinks: true,
     noContactDetails: true,
+    maxPictures: 1,
     postSettings: { topicType: 'STANDARD' },
     noVideo: true,
   },
