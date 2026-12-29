@@ -281,3 +281,29 @@ best in Britain with free coffee. Both left it out, which is as good an answer
 as using it, though the run counts it as wrong. A letter from a surgery, a
 screenshot of messages, a black photo and a blurred one were left out for the
 right reasons.
+
+## Photos into posts
+
+`photo-posts/run.sh` puts piles of real photos through the app's own steps
+(`PhotoPostsService`: look, write, check, hold) and writes every post, what
+waits for the owner, the time and the cost to `runs/<time>/summary.md` in the
+piles' folder. Nothing is saved or scheduled. A person then reads each post
+beside its photos: there is no automatic mark.
+
+A piles folder holds `piles.json` (made-up businesses, as in
+`photo-posts/sets/trades/piles.json`, copied to the folder) and one folder of
+photos for each pile, called by the pile's `name`. Fill in each pile's `photos`
+with its file names, in the order an owner would choose them: they are empty in
+the repo, and a pile without any tests nothing.
+Keep it outside the repo: photos aren't committed. Use only photos whose
+licence allows it, and note where each came from.
+
+```
+ours/eval/photo-posts/run.sh --piles <folder>                                      # demo maker, free: checks the plumbing
+ANTHROPIC_API_KEY=… ours/eval/photo-posts/run.sh --piles <folder> --max-usd 1.5    # Claude, about $0.15 to $0.30 a pile
+```
+
+`--max-usd` (default 1) stops before a pile that should go over it. An unusually
+long answer still can, by less than a dollar, so put a limit on the key as well.
+It ends with an error code when any pile failed. `--only
+plumber,cakes` runs some of the piles, `--reps 2` each of them twice.

@@ -53,6 +53,14 @@ let started = 0;
 const reloading = new Set<number>();
 const waiting = new Set<{ after: number; done: () => void }>();
 
+// Told after each reload, for what sits beside the calendar and is read apart
+// from it (next.post.note.tsx).
+const reloaded = new Set<() => void>();
+export const subscribeReloads = (listener: () => void) => {
+  reloaded.add(listener);
+  return () => { reloaded.delete(listener); };
+};
+
 export function calendarReloading(reload: PromiseLike<unknown>) {
   const reloadNumber = ++started;
   reloading.add(reloadNumber);
@@ -61,6 +69,7 @@ export function calendarReloading(reload: PromiseLike<unknown>) {
     waiting.forEach(waiter => {
       if (started > waiter.after && ![...reloading].some(n => n > waiter.after)) waiter.done();
     });
+    reloaded.forEach(listener => listener());
   };
   Promise.resolve(reload).then(settled, settled);
 }

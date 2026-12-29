@@ -32,7 +32,7 @@ type Batch = Parameters<typeof sendChannels>[2];
 // a reload, is not one (QA R16-003). Text, media and settings come from
 // readValues, compared by sameEdits, which leaves out settings that appear
 // only after Update, such as late-loading internal plugs.
-const launchControls = (state: ReturnType<typeof useLaunchStore.getState>) =>
+export const launchControls = (state: ReturnType<typeof useLaunchStore.getState>) =>
   JSON.stringify([state.date, state.channelDates, state.tags, state.repeater]);
 
 export function useCalendarSave(
