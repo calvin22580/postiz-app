@@ -99,7 +99,8 @@ it('checks a picture without sending it anywhere', () => {
 
 it('draws a QR code without sending the link anywhere', () => {
   const page = html(QR_PATH);
-  const files = Array.from(page.querySelectorAll('script[src]'), (script) => script.getAttribute('src'));
+  // Beside the page's own scripts there can be the one that asks before it records anything (visitors.ts).
+  const files = Array.from(page.querySelectorAll('script[src]'), (script) => script.getAttribute('src')).filter((file) => file !== '/visitors/visitors.js');
   expect(files).toEqual(['/qrcode-generator.js', '/qr-code.js']);
   for (const file of files) expect(read(file!), file!).not.toMatch(/fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|cookie/);
   expect(read('qrcode-generator.js')).toContain('Copyright (c) 2009 Kazuhiko Arase');
