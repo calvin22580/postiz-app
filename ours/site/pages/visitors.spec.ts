@@ -11,7 +11,15 @@ import { site } from './site';
 const mock = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn(), fetch: vi.fn() }));
 vi.mock('@gitroom/frontend/ours/analytics/posthog', () => ({ startAnalytics: mock.start, stopAnalytics: mock.stop }));
 
+// A new page: the one before no longer listens.
+const listening: Parameters<typeof window.addEventListener>[] = [];
+const listen = window.addEventListener.bind(window);
+window.addEventListener = (...args: Parameters<typeof window.addEventListener>) => {
+  listening.push(args);
+  listen(...args);
+};
 const open = async (address: string, { key = 'phc_key', adverts = true } = {}) => {
+  for (const args of listening.splice(0)) window.removeEventListener(...args);
   vi.resetModules();
   window.history.replaceState({}, '', address);
   document.body.innerHTML = `<footer><nav></nav></footer>`;
@@ -26,7 +34,7 @@ const press = (text: string) =>
   Array.from(document.querySelectorAll('button')).find(({ textContent }) => textContent === text)!.click();
 beforeEach(() => {
   vi.clearAllMocks();
-  mock.fetch.mockResolvedValue({ type: 'opaque' });
+  mock.fetch.mockImplementation(async () => new Response('', { status: 401 }));
   for (const cookie of document.cookie.split('; ')) document.cookie = `${cookie.split('=')[0]}=; Max-Age=0; Path=/`;
 });
 
@@ -61,8 +69,10 @@ describe('the question', () => {
     await open('/start/chatgpt/?oppref=click-1');
     press('Decline optional');
     expect(document.cookie).toBe('ours_cookie_choice=1.nw');
-    expect(mock.fetch).not.toHaveBeenCalled();
+    // our server can't tell whose no it is, so the app asks once they sign in
+    await vi.waitFor(() => expect(document.cookie).toBe('ours_cookie_choice=1.nu'));
     await open('/start/chatgpt/?oppref=click-2');
+    expect(mock.fetch).toHaveBeenCalledTimes(1);
     expect(box()).toBeNull();
     expect(mock.start).not.toHaveBeenCalled();
   });
@@ -83,15 +93,62 @@ describe('the question', () => {
   });
 });
 
-it('has our server forget too when they take back their yes to adverts, whatever is on', async () => {
-  document.cookie = 'ours_cookie_choice=1.-y; Path=/';
-  await open('/#cookie-settings', { key: '' });
-  document.querySelector('input')!.click();
-  press('Save my choices');
-  expect(document.cookie).toBe('ours_cookie_choice=1.-w');
-  expect(mock.fetch.mock.calls).toEqual([
-    ['https://app.kanosena.com/api/ours/ad-results/forget', { method: 'POST', mode: 'no-cors', credentials: 'include', keepalive: true }],
-  ]);
+describe('taking back a yes to adverts', () => {
+  const FORGET = ['https://app.kanosena.com/api/ours/ad-results/forget', { method: 'POST', credentials: 'include', keepalive: true }];
+
+  it('has our server forget too, whatever is on', async () => {
+    document.cookie = 'ours_cookie_choice=1.-y; Path=/';
+    mock.fetch.mockResolvedValue(new Response('{"forgotten":true}'));
+    await open('/#cookie-settings', { key: '' });
+    document.querySelector('input')!.click();
+    press('Save my choices');
+    expect(document.cookie).toBe('ours_cookie_choice=1.-w');
+    await vi.waitFor(() => expect(document.cookie).toBe('ours_cookie_choice=1.-n'));
+    expect(mock.fetch.mock.calls).toEqual([FORGET]);
+  });
+
+  it('is asked again on the next page when it didn’t get through', async () => {
+    document.cookie = 'ours_cookie_choice=1.-w; Path=/';
+    mock.fetch.mockRejectedValueOnce(new TypeError('offline')).mockResolvedValue(new Response('{"forgotten":true}'));
+    await open('/');
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.cookie).toBe('ours_cookie_choice=1.-w');
+    await open('/pricing/');
+    await vi.waitFor(() => expect(document.cookie).toBe('ours_cookie_choice=1.-n'));
+    expect(mock.fetch.mock.calls).toEqual([FORGET, FORGET]);
+  });
+
+  it('is asked in one go at a time, and no more after a new yes', async () => {
+    vi.useFakeTimers();
+    document.cookie = 'ours_cookie_choice=1.-w; Path=/';
+    mock.fetch.mockRejectedValue(new TypeError('offline'));
+    await open('/', { key: '' });
+    for (let i = 0; i < 3; i++) window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect([mock.fetch.mock.calls.length, vi.getTimerCount()]).toEqual([1, 1]);
+    press('Cookie settings');
+    document.querySelector('input')!.click();
+    press('Save my choices');
+    expect(vi.getTimerCount()).toBe(0);
+    // and a no after that is told straight away
+    press('Cookie settings');
+    document.querySelector('input')!.click();
+    press('Save my choices');
+    expect(mock.fetch).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+});
+
+it('closes after an answer when the browser blocks cookies, with everything off', async () => {
+  const blocked = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => {});
+  for (const button of ['Allow all', 'Decline optional']) {
+    await open('/start/chatgpt/?oppref=click-1');
+    press(button);
+    window.dispatchEvent(new Event('focus'));
+    expect(box()).toBeNull();
+    expect(mock.start).not.toHaveBeenCalled();
+  }
+  blocked.mockRestore();
 });
 
 it('keeps the click once, not again when they come back to the page after signing up', async () => {

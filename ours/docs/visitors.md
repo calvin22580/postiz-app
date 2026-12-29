@@ -11,7 +11,7 @@ UK rules (PECR, and the ICO's guidance on storage and access) ask for a yes befo
 
 One pop-up for the website and the app, in the same words (`apps/frontend/src/ours/analytics/choice.words.ts`). It covers the page until someone presses **Decline optional** or **Allow all**, which sit side by side and are the same size (the owner chose this on 28/12/2026, after Facebook's). Escape and clicking outside do nothing. The privacy policy it links to never asks, so it can be read first. It names PostHog and OpenAI, because a yes only counts from someone who knows who gets what. **Cookie settings** has one tick box for each. Only what is switched on is named.
 
-- The answer is one cookie, `ours_cookie_choice`, shared by kanosena.com and app.kanosena.com for 6 months. `libraries/helpers/src/ours/cookie.choice.ts` holds the rules. Change its `VERSION` when what we ask changes, so that everyone is asked again. Safari is known to shorten cookies that a page's script sets to 7 days, so people there may be asked again sooner, and an advert click may be lost sooner.
+- The answer is one cookie, `ours_cookie_choice`, shared by kanosena.com and app.kanosena.com for 6 months. `libraries/helpers/src/ours/cookie.choice.ts` holds the rules. Change its `VERSION` when what we ask changes, so that everyone is asked again. Safari is known to shorten cookies that a page's script sets to 7 days, so people there may be asked again sooner, and an advert click may be lost sooner. A browser that blocks cookies can't keep an answer: the pop-up closes for the page that is open, everything optional stays off whatever they pressed, and the next page asks again.
 - "Cookie settings" at the bottom of the website, the sign-in screens and the app changes it, and shows everything that is on, so that a yes given in another browser can be taken back in this one. `https://kanosena.com/#cookie-settings` opens it too, which is where the privacy policy links.
 - The app asks on `/auth…` and on signed-in screens. Public post previews, the pop-ups that connect a channel and the four pages Google reviewed (`REVIEWED` in `build-pages.mjs`) never ask or record. Our own staff looking at a customer's account are never counted as them.
 
@@ -40,7 +40,13 @@ The sign-up form sends the reference once, as `adClick`. The server (`libraries/
 
 A sweep each minute sends them to OpenAI's Conversions API and tries again for up to 7 days, the oldest it accepts. OpenAI gets its own reference, the event, the time, and the plan and price. Never a name, email, IP address or anything a customer wrote. `opt_out` is always on, so it isn't used to choose adverts for that person.
 
-If the owner says no, the server deletes the reference and everything still waiting, for every business they own (`POST /ours/ad-results/forget`). The app asks it to, and so does kanosena.com when the answer is changed in Cookie settings there. Only a signed-in owner can be recognised: a no given while signed out reaches the server the next time they open the app in that browser. References are deleted after 30 days, and with the organisation (`erasure.repository.ts`). Nothing here can stop a sign-up, a payment or a webhook: every failure is caught and logged without details.
+If the owner says no, in the pop-up or in Cookie settings, the server deletes the reference and everything still waiting, for every business they own (`POST /ours/ad-results/forget`). The app asks it to, and so does kanosena.com, the one call our session check lets that site make (`websiteOrigins`).
+
+- **It can't be reached:** the page asks again after 5 seconds, then less and less often. So does every later page of kanosena.com that has our script, and the app while they are signed in, until it has answered. Until then the cookie says so (`w`). A no that never leaves their browser, because they went offline and never came back to either site, can't be known here: results that are already waiting could still go, for 7 days at most.
+- **They are signed out, or signed in as someone who owns no business:** the server can't tell whose no it is. The cookie remembers that (`u`), kanosena.com stops asking, and the app tells the server the next time someone signs in there in that browser.
+- **Our staff** looking at a customer's account are refused, so their own no is never the customer's.
+
+References are deleted after 30 days, and with the organisation (`erasure.repository.ts`). Nothing here can stop a sign-up, a payment or a webhook: every failure is caught and logged without details.
 
 ## Switching on
 
