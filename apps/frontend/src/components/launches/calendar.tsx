@@ -201,7 +201,7 @@ export const usePostActions = (
   const fetch = useFetch();
   const modal = useModals();
   const toaster = useToaster();
-  const { integrations, reloadCalendarView } = useCalendar();
+  const { allIntegrations: integrations, reloadCalendarView } = useCalendar(); // OURS (2026-12-28): was integrations, which in a Day view slot has only the slot's own channels, and the editor needs all of the post's
 
   const mutate = useCallback(() => {
     reloadCalendarView();
@@ -714,7 +714,7 @@ export const MonthView = () => {
 export const ListView = () => {
   const t = useT();
   const user = useUser();
-  const { integrations, loading, listPosts, listState } = useCalendar();
+  const { integrations, loading, listPosts, listState, failed } = useCalendar();
   const emptyMessage =
     listState === 'scheduled'
       ? t('no_upcoming_posts', 'No upcoming posts scheduled')
@@ -748,6 +748,7 @@ export const ListView = () => {
     );
   }
 
+  if (failed) return null; // OURS (2026-12-28): not "No posts", CalendarDidNotLoad says why
   if (listPosts.length === 0) {
     return (
       <div className="flex flex-col flex-1 items-center justify-center">

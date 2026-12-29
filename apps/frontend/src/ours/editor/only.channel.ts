@@ -12,13 +12,14 @@ export const readyChannels = (channels: Integrations[]) =>
 
 // The channel to pick for the owner in a new post. Picking a channel twice
 // drops it again, so not when the post brings its own: an existing post, a
-// set, or a channel chosen on the way in.
+// set, or channels chosen on the way in. None of those left is a choice too: a
+// post written for one shop must not start on another's.
 export const onlyChannel = (
   { dummy, addEditSets, set, selectedChannels }: Pick<AddEditModalProps, 'dummy' | 'addEditSets' | 'set' | 'selectedChannels'>,
   existing: string,
   channels: Integrations[]
 ) => {
-  if (existing || dummy || addEditSets || set || selectedChannels?.length) return undefined;
+  if (existing || dummy || addEditSets || set || selectedChannels) return undefined;
   const ready = readyChannels(channels);
   return ready.length === 1 ? ready[0] : undefined;
 };
