@@ -1,6 +1,6 @@
 # Visitors: the cookie question, PostHog and ChatGPT adverts
 
-Two things we do only for someone who says yes. **Both off by default**, and each can be on without the other.
+Two things we do only for someone who says yes. **Both off by default**, and each can be on without the other. On the live site advert results are on from 29/12/2026 (the owner's go) and PostHog waits for its data agreement.
 
 - **PostHog** shows us which pages people open and what they press, on kanosena.com, through sign-up and in the app.
 - **Advert results** tell OpenAI when a click on one of our ChatGPT adverts led to an account, a free trial or a payment, so it can learn who to show them to.

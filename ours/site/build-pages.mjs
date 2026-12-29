@@ -107,10 +107,11 @@ const LIVE = 'open';
 const LIVE_PLANS = 'all';
 const LIVE_TRIAL_POSTS = 0;
 // OURS (2026-12-28): PostHog's project key (public by design) and whether we
-// measure ChatGPT adverts. Both off: no cookie question and no script. The
-// privacy policy's words come first (ours/docs/visitors.md, "Switching on").
+// measure ChatGPT adverts. While both are off there is no cookie question and no
+// script. The privacy policy's words come first (ours/docs/visitors.md,
+// "Switching on"). Adverts on from 29/12/2026 (Calvin's go); PostHog waits.
 const LIVE_POSTHOG_KEY = '';
-const LIVE_ADVERT_RESULTS = false;
+const LIVE_ADVERT_RESULTS = true;
 // OURS (2026-12-28): 'on' while owners can turn photos into scheduled posts in
 // the live app (pages/photo-story.mjs). Never release it before the app has it.
 const LIVE_PHOTOS = 'on';
