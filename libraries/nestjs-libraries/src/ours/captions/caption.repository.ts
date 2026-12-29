@@ -297,7 +297,7 @@ export class CaptionRepository {
   // touch-ups switched off since) is let go of, so Results never counts the
   // post as one with the owner's photo.
   // tx: in the step that saves the calendar post, and only while the draft is
-  // still being approved.
+  // still being approved at the version that was claimed.
   setPostId(
     orgId: string,
     id: string,
@@ -305,10 +305,11 @@ export class CaptionRepository {
     graphicPath: string | null = null,
     imageMadeWithAi = false,
     photoAttached = false,
-    tx?: Prisma.TransactionClient
+    tx?: Prisma.TransactionClient,
+    updatedAt?: Date
   ) {
     return (tx ?? this._draft.model).oursCaptionDraft.updateMany({
-      where: { organizationId: orgId, id, ...(tx && { status: OursCaptionStatus.APPROVED, postId: null }) },
+      where: { organizationId: orgId, id, ...(tx && { status: OursCaptionStatus.APPROVED, postId: null, updatedAt }) },
       data: { postId, graphicPath, imageMadeWithAi, ...(photoAttached ? {} : { photoId: null }) },
     });
   }

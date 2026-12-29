@@ -636,8 +636,8 @@ export class PhotoService {
     for (let i = 0; i < unread.length; i += PHOTOS_READ_AT_ONCE) {
       const some = unread.slice(i, i + PHOTOS_READ_AT_ONCE);
       const read = await Promise.all(some.map((p) => this.readPhoto(orgId, p, reader)));
-      some.forEach((p, n) => shows.set(p.id, read[n]));
-      // none of them: the rest would fail the same way
+      some.forEach((p, n) => shows.set(p.id, read[n] || ''));
+      // the reader read none of them: the rest would fail the same way
       if (read.every((text) => text === null)) break;
     }
     return [...photos]
@@ -645,15 +645,24 @@ export class PhotoService {
       .flatMap((p) => (shows.get(p.id) ? [{ id: p.id, shows: shows.get(p.id)! }] : []));
   }
 
-  // null when it couldn't be read, so the next month tries again
-  private async readPhoto(orgId: string, photo: StoredPhoto, reader: PhotoReader) {
+  // null when the reader failed, and nothing when it's only this photo: its
+  // file can't be opened, or it was changed meanwhile. The next month tries
+  // both again.
+  private async readPhoto(orgId: string, photo: StoredPhoto, reader: PhotoReader): Promise<string | null | undefined> {
+    const { path } = chosenVersion(photo);
+    let jpeg: Buffer;
     try {
-      const { path } = chosenVersion(photo);
-      const { shows, leftOut, usages } = await reader.read(await forReading(await this._photoStorage.read(path)));
+      jpeg = await forReading(await this._photoStorage.read(path));
+    } catch (e) {
+      this._logger.error(`Could not open photo ${photo.id} for org=${orgId}: ${(e as Error)?.message}`);
+      return undefined;
+    }
+    try {
+      const { shows, leftOut, usages } = await reader.read(jpeg);
       await this.logUsages(orgId, usages, PHOTO_READ_FEATURE);
       // what the demo reader says is forgotten, so Claude reads it later
-      if (reader.name !== 'demo') await this._photoRepository.setShows(orgId, photo, { shows, leftOut, showsPath: path });
-      return shows;
+      if (reader.name === 'demo') return shows;
+      return (await this._photoRepository.setShows(orgId, photo, { shows, leftOut, showsPath: path })) ? shows : undefined;
     } catch (e) {
       this._logger.error(`Could not read photo ${photo.id} for org=${orgId}: ${(e as Error)?.message}`);
       if (e instanceof PhotoReaderError) await this.logUsages(orgId, e.usages, PHOTO_READ_FEATURE);
