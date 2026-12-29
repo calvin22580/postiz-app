@@ -7,6 +7,19 @@
 // that was picked, not at the one that is saved. lightPhoto does it instead.
 export const photoSize = { maxWidth: 1080, maxHeight: 1920, quality: 0.9, convertSize: Infinity };
 
+// Instagram takes no WebP, which is what pictures saved from a website often
+// are, so one of any size becomes a JPEG, on white where it was see-through.
+// The compressor reads its options as it starts on a picture.
+export const withoutWebp = <T>(compressor: { opts: any }, picture: Blob, compress: () => T): T => {
+  const { opts } = compressor;
+  if (picture.type === 'image/webp') compressor.opts = { ...opts, convertSize: 0 };
+  try {
+    return compress();
+  } finally {
+    compressor.opts = opts;
+  }
+};
+
 // Facebook refuses photos over 4 MB, and a PNG keeps its weight whatever the
 // quality. One with few colours even grows when it is shrunk.
 export const heavy = 3_500_000;
