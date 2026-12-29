@@ -263,8 +263,10 @@ export class AnthropicBusinessLearner implements BusinessLearner {
     const read: { from: number; pages: number; facts: RawFact[] }[] = [];
     const usages: AiCallUsage[] = [];
     let lastError = '';
+    // no new calls, also not for the halves of one still under way
+    let halted = false;
     const worker = async () => {
-      while (batches.length) {
+      while (batches.length && !halted) {
         const { batch, halved } = batches.shift()!;
         let paid: AiCallUsage[];
         try {
@@ -301,11 +303,11 @@ export class AnthropicBusinessLearner implements BusinessLearner {
           }
         }
         usages.push(...paid);
-        if (onCall && !(await onCall(paid))) batches.length = 0;
+        if (onCall && !(await onCall(paid))) halted = true;
       }
     };
     const stop = (e: unknown) => {
-      batches.length = 0;
+      halted = true;
       throw e;
     };
     await Promise.all(Array.from({ length: Math.min(CALLS_AT_ONCE, batches.length) }, () => worker().catch(stop)));

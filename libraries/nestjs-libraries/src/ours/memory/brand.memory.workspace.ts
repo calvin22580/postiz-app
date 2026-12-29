@@ -192,7 +192,7 @@ export class MemoryWorkspace {
     // a starting lesson stays one while it keeps its wording; reworded, also with
     // only a "never" more, it needs evidence like any other
     const starting = existing?.source === 'website' && normaliseForMatch(existing.lesson) === normaliseForMatch(parsed.lesson);
-    const lesson: Lesson = { path, ...parsed, source: starting ? 'website' : 'keeper' };
+    const lesson: Lesson = { path, ...parsed, source: starting ? 'website' : 'keeper', ...(starting ? { examples: existing.examples } : {}) };
     this.checkLesson(command, path, lesson, !existing);
     this._lessons.set(path, lesson);
     this._touched.add(path);

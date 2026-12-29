@@ -173,7 +173,7 @@ export const ProfileFieldCard: FC<{
     setEditing(false);
     const { insteadOf = [] } = result.saved;
     toaster.show(
-      `${label} saved${insteadOf.length ? `. Your posts no longer use “${insteadOf.join('” or “')}”` : ''}`,
+      `${label} saved${insteadOf.length ? `. New posts won’t use “${insteadOf.join('” or “')}”` : ''}`,
       'success'
     );
   };

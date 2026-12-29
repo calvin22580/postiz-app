@@ -1,6 +1,7 @@
 // OURS: blog posts (B1) use only facts from the business profile and the
 // owner's own news, wait for the owner's approval, count towards the plan's
 // monthly blog posts, and log the cost of every AI call.
+import { HttpException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyFields, ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { factsFromProfile } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
@@ -336,6 +337,14 @@ describe('BlogPostService', () => {
     expect(facts.find((f) => f.field === 'news')?.value).toBe('We now fit smart thermostats.');
     expect(tone).toBe('plain and friendly');
     expect(titles).toEqual(['An earlier post']);
+  });
+
+  it('still shows the posts, and writes nothing new, when what the owner told us can’t be looked up', async () => {
+    const { service, learned, plans } = makeService();
+    learned.forPosts.mockRejectedValue(new HttpException('We couldn’t check what you’ve told us about your business. Please try again.', 503));
+    expect(await service.overview('org-1')).toMatchObject({ on: true });
+    await expect(service.startWriting('org-1')).rejects.toMatchObject({ status: 503 });
+    expect(plans.claim).not.toHaveBeenCalled();
   });
 
   it('writes from what the owner confirmed, and nothing that ends, because a blog post stays up', async () => {

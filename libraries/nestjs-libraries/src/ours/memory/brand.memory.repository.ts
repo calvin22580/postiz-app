@@ -41,10 +41,10 @@ export class BrandMemoryRepository {
   async lessons(orgId: string): Promise<Lesson[]> {
     const rows = await this._ours.model.oursBrandMemory.findMany({
       where: { organizationId: orgId, offAt: null, status: { not: 'retired' } },
-      select: lessonFields,
+      select: { ...lessonFields, examples: true },
       orderBy: { path: 'asc' },
     });
-    return rows.map((r) => ({ ...r, source: r.source as LessonSource }));
+    return rows.map((r) => ({ ...r, source: r.source as LessonSource, examples: r.examples as unknown as Lesson['examples'] }));
   }
 
   async switchedOff(orgId: string): Promise<SwitchedOffLesson[]> {
@@ -100,6 +100,8 @@ export class BrandMemoryRepository {
         against: l.against,
         status: lessonStatus(l),
         source: l.source,
+        // renamed, it still shows why we think so
+        ...(l.source === 'website' && l.examples ? { examples: l.examples as unknown as Prisma.InputJsonValue } : {}),
       };
       await this._ours.model.oursBrandMemory.upsert({
         where: { organizationId_path: { organizationId: orgId, path: l.path } },
