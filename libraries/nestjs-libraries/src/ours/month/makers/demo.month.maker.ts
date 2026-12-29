@@ -30,8 +30,8 @@ const WEEKS = [
 ];
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-// "12 January" and "12th January", as longDate writes the month
-const DATE = /\b(\d{1,2})(?:st|nd|rd|th)? (January|February|March|April|May|June|July|August|September|October|November|December)\b/i;
+// "12 January", "12th January" and "12 January 2027", as longDate writes them
+const DATE = /\b(\d{1,2})(?:st|nd|rd|th)? (January|February|March|April|May|June|July|August|September|October|November|December)\b(?: (\d{4})\b)?/i;
 
 export class DemoMonthMaker implements MonthMaker, MonthNewsWriter {
   readonly name = 'demo' as const;
@@ -59,10 +59,10 @@ export class DemoMonthMaker implements MonthMaker, MonthNewsWriter {
     const [, closed] = said.match(/\b(?:closed|shut)\b(.*?)(?:[,.;]|\b(?:back|open)|$)/i) || [];
     const weekday = closed !== undefined ? WEEKDAYS.findIndex((name) => said.toLowerCase().includes(name.toLowerCase())) : -1;
     const next = weekday < 0 ? -1 : earliest.day + ((weekday - (earliest.day % 7) + 7) % 7);
-    const [, date, monthName] = closed?.match(DATE) || [];
+    const [, date, monthName, year] = closed?.match(DATE) || [];
     // the months can run into the next one, which is written too
     const day = date
-      ? [...Array(MONTH_DAYS * 2).keys()].find((d) => d >= earliest.day && longDate(dateOfDay(input.from, d)).toLowerCase().includes(` ${Number(date)} ${monthName.toLowerCase()} `)) ?? -1
+      ? [...Array(MONTH_DAYS * 2).keys()].find((d) => d >= earliest.day && longDate(dateOfDay(input.from, d)).toLowerCase().includes(` ${Number(date)} ${monthName.toLowerCase()} ${year || ''}`)) ?? -1
       : next;
     return {
       idea: ideas.find((idea) => idea.posts.length) || null,
