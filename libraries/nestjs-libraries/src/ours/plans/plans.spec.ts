@@ -382,6 +382,13 @@ describe('PlanService', () => {
     });
   });
 
+  it('stops a hands-off month at the fair-use cap', async () => {
+    await expect(makeService({ plan: active('starter'), spent: 8 }).service.assertCanWriteMonth('org-1')).rejects.toThrow('fair-use limit for AI writing');
+    await expect(makeService({ plan: active('starter') }).service.assertCanWriteMonth('org-1')).resolves.toBeUndefined();
+    const ended = { plan: 'trial', trialEndsAt: new Date('2026-01-01'), paymentProvider: 'none', startedAt: new Date('2025-12-18') };
+    await expect(makeService({ plan: ended }).service.assertCanWriteMonth('org-1')).rejects.toThrow('free trial ended');
+  });
+
   it('stops AI work at the fair-use cap, but still lets approved posts through', async () => {
     const { service } = makeService({ plan: active('starter'), spent: 8 });
     for (const metric of AI_METRICS) {

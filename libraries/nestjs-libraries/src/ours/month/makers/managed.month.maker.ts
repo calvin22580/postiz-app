@@ -17,6 +17,7 @@ import {
   MonthMakerInput,
   MonthMakerOutput,
   monthModel,
+  NOT_WRITTEN,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.maker';
 import {
   businessBlock,
@@ -27,7 +28,7 @@ import {
   planBrief,
   TRUTH,
 } from '@gitroom/nestjs-libraries/ours/month/makers/month.prompts';
-import { checkMonth, MonthChecked, MonthSpend, priced } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
+import { checkMonth, MonthChecked, MonthSpend, NOT_CHECKED, priced } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
 import { AiCallUsage } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { timer } from '@gitroom/helpers/utils/timer';
 
@@ -44,8 +45,6 @@ const STOP_MS = 2 * 60_000;
 // finishes, and then the Checker reads the month
 const KEPT_BACK_USD = 1;
 const TITLE = 'Hands-off month';
-// for the owner; the reason is for us
-const NOT_WRITTEN = 'This month couldn’t be written. Please try again.';
 
 export const PRODUCER_PROMPT = `You are the head of marketing for a small UK business, and you hand in a finished month of social media posts. The owner approves the whole month with one press, so it has to be ready to go out as it is. You work alone: nobody answers questions while you work.
 
@@ -300,7 +299,7 @@ export class ManagedMonthMaker implements MonthMaker {
       found = await checkMonth(this._client, spend, this.checkModel, input, month);
     } catch (e) {
       if (!(e instanceof MonthMakerError)) throw e;
-      found = { doubts: [{ key: 'month', problem: 'nobody has checked this month against the facts', hard: false }], outside: [] };
+      found = { doubts: [{ key: 'month', problem: NOT_CHECKED, hard: false }], outside: [] };
     }
     const dropped = monthProblems(month, input).filter((p) => p.hard);
     const gone = new Set(dropped.map((p) => p.key));

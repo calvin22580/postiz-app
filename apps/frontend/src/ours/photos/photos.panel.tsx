@@ -49,14 +49,14 @@ const Notice: FC<{ children: React.ReactNode; tone?: 'plain' | 'demo'; testId?: 
   </div>
 );
 
-const Tile: FC<{ photo: Photo; selected: boolean; onSelect: () => void }> = ({ photo, selected, onSelect }) => {
+const Tile: FC<{ photo: Photo; selected: boolean; leftOut: boolean; onSelect: () => void }> = ({ photo, selected, leftOut, onSelect }) => {
   const editing = photo.edit?.status === 'EDITING';
   return (
     <button
       type="button"
       onClick={onSelect}
       aria-pressed={selected}
-      aria-label={`Photo added ${newDayjs(photo.createdAt).format('DD/MM/YYYY')}${photo.useEdited ? ', touched up' : ''}`}
+      aria-label={`Photo added ${newDayjs(photo.createdAt).format('DD/MM/YYYY')}${photo.useEdited ? ', touched up' : ''}${leftOut ? ', not used in your months' : ''}`}
       data-testid="photo-tile"
       className={clsx(
         'relative h-[92px] w-[92px] shrink-0 overflow-hidden rounded-[12px] border bg-newBgColorInner',
@@ -64,9 +64,9 @@ const Tile: FC<{ photo: Photo; selected: boolean; onSelect: () => void }> = ({ p
       )}
     >
       <img src={photoShown(photo)} alt="" className="h-full w-full object-cover" />
-      {photo.useEdited && (
+      {(leftOut || photo.useEdited) && (
         <span className="absolute bottom-[4px] left-[4px] rounded-full bg-black/70 px-[7px] py-[1px] text-[11px] text-white">
-          Touched up
+          {leftOut ? 'Not used' : 'Touched up'}
         </span>
       )}
       {editing && <span className="absolute inset-0 bg-white/50 animate-pulse" aria-hidden="true" />}
@@ -74,81 +74,126 @@ const Tile: FC<{ photo: Photo; selected: boolean; onSelect: () => void }> = ({ p
   );
 };
 
-const AddPhoto: FC<{ data: Ready; onAdded: (next: PhotosOverview) => void }> = ({ data, onAdded }) => {
+// open: closed, it stays where it is, so photos on their way still arrive and
+// what went wrong is still said.
+// finished: every photo chosen was added, so there is nothing more to say
+const AddPhoto: FC<{
+  data: Ready;
+  open: boolean;
+  onBusy: (busy: string | null) => void;
+  onDone: (next: PhotosOverview | undefined, count: number, finished: boolean) => void;
+}> = ({ data, open, onBusy, onDone }) => {
   const fetch = useFetch();
   const input = useRef<HTMLInputElement>(null);
   const [ownPhoto, setOwnPhoto] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string[] | null>(null);
+  const [said, setSaid] = useState('');
   const full = data.photos.length >= data.maxPhotos;
   const maxMb = Math.round(data.maxBytes / 1024 / 1024);
 
+  const show = (text: string | null) => {
+    setBusy(text);
+    onBusy(text);
+  };
+
+  // one after another, so one that can't be used never holds up the rest
   const upload = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const chosen = Array.from(e.target.files || []);
     e.target.value = '';
-    if (!file) return;
-    if (file.size > data.maxBytes) {
-      setError(`This photo is too big. Use one under ${maxMb} MB.`);
-      return;
-    }
-    setBusy(true);
+    if (!chosen.length) return;
+    const room = data.maxPhotos - data.photos.length;
+    const problems: string[] = [];
+    const say = (file: File, problem: string) => problems.push(chosen.length > 1 ? `${file.name}: ${problem}` : problem);
+    const added: PhotosOverview[] = [];
+    // not about one photo, so the others would fail too
+    const stopped = (i: number) => {
+      if (i + 1 < chosen.length) problems.push(`We stopped there. Not added: ${chosen.slice(i + 1).map((f) => f.name).join(', ')}.`);
+    };
     setError(null);
-    const fallback = 'We couldn’t add that photo. Please try a JPEG or PNG.';
-    try {
-      const res = await fetch('/ours/photos', {
-        method: 'POST',
-        body: JSON.stringify({ dataUrl: await readAsDataUrl(file), ownPhoto, organizationId: data.organizationId }),
-      });
-      if (!res.ok) {
-        setError((await readError(res)) || fallback);
-        return;
+    setSaid('');
+    for (const [i, file] of chosen.entries()) {
+      // one that couldn't be added takes no space
+      if (added.length >= room) {
+        problems.push(`You can keep ${data.maxPhotos} photos, so we left out the last ${chosen.length - i}.`);
+        break;
       }
-      onAdded(await res.json());
-    } catch {
-      // the file couldn't be read, or the connection dropped
-      setError(fallback);
-    } finally {
-      setBusy(false);
+      if (file.size > data.maxBytes) {
+        say(file, `This photo is too big. Use one under ${maxMb} MB.`);
+        continue;
+      }
+      show(chosen.length > 1 ? `Adding ${i + 1} of ${chosen.length}…` : 'Adding…');
+      const dataUrl = await readAsDataUrl(file).catch((): null => null);
+      if (!dataUrl) {
+        say(file, 'We couldn’t open this file. Please try a JPEG or PNG.');
+        continue;
+      }
+      try {
+        const res = await fetch('/ours/photos', {
+          method: 'POST',
+          body: JSON.stringify({ dataUrl, ownPhoto, organizationId: data.organizationId }),
+        });
+        if (res.ok) {
+          added.push(await res.json());
+          continue;
+        }
+        say(file, (await readError(res)) || 'We couldn’t add this photo. Please try again.');
+        if (res.status === 400) continue;
+      } catch {
+        say(file, 'The connection dropped. Check it, then try again.');
+      }
+      stopped(i);
+      break;
     }
+    show(null);
+    if (problems.length) setError(problems);
+    // whatever is added next needs its own yes
+    if (!problems.length) setOwnPhoto(false);
+    setSaid(added.length ? `${added.length} ${added.length === 1 ? 'photo' : 'photos'} added.` : '');
+    onDone(added[added.length - 1], added.length, !problems.length);
   };
 
   return (
-    <div className="flex flex-col gap-[10px]" data-testid="photo-add">
-      <label className="flex items-start gap-[10px] text-[14px] leading-[1.5]">
-        <input
-          type="checkbox"
-          checked={ownPhoto}
-          onChange={(e) => setOwnPhoto(e.target.checked)}
-          className="mt-[3px] h-[16px] w-[16px] shrink-0 accent-btnPrimary"
-          data-testid="photo-own-checkbox"
-        />
-        <span>This is my photo to use, and anyone in it is happy for it to be posted.</span>
-      </label>
-      <div className="flex flex-wrap items-center gap-[12px]">
-        <input
-          ref={input}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          className="hidden"
-          aria-label="Choose a photo"
-          data-testid="photo-input"
-          onChange={upload}
-        />
-        <SecondaryButton onClick={() => input.current?.click()} disabled={!ownPhoto || busy || full} testId="photo-add-button">
-          {busy ? 'Adding…' : 'Add a photo'}
-        </SecondaryButton>
-        <span className="text-[13px] text-textItemBlur">
-          {full
-            ? `You have ${data.maxPhotos} photos. Delete one to add another.`
-            : `JPEG, PNG or WebP, up to ${maxMb} MB. We remove location and camera details.`}
-        </span>
-      </div>
-      {error && (
-        <div role="alert" className="text-[14px]">
-          {error}
+    <>
+      <span role="status" className="sr-only">{busy || said}</span>
+      <div className={clsx('flex-col gap-[10px]', open ? 'flex' : 'hidden')} data-testid="photo-add">
+        <label className="flex items-start gap-[10px] text-[14px] leading-[1.5]">
+          <input
+            type="checkbox"
+            checked={ownPhoto}
+            onChange={(e) => setOwnPhoto(e.target.checked)}
+            className="mt-[3px] h-[16px] w-[16px] shrink-0 accent-btnPrimary"
+            data-testid="photo-own-checkbox"
+          />
+          <span>These are my photos to use, and anyone in them is happy for them to be posted.</span>
+        </label>
+        <div className="flex flex-wrap items-center gap-[12px]">
+          <input
+            ref={input}
+            type="file"
+            multiple
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            aria-label="Choose photos"
+            data-testid="photo-input"
+            onChange={upload}
+          />
+          <SecondaryButton onClick={() => input.current?.click()} disabled={!ownPhoto || !!busy || full} testId="photo-add-button">
+            {busy || 'Choose photos'}
+          </SecondaryButton>
+          <span className="text-[13px] text-textItemBlur">
+            {full
+              ? `You have ${data.maxPhotos} photos. Delete one to add another.`
+              : `JPEG, PNG or WebP, up to ${maxMb} MB. We remove location and camera details.`}
+          </span>
         </div>
-      )}
-    </div>
+        {error && (
+          <div role="alert" className="flex flex-col gap-[4px] text-[14px]">
+            {error.map((problem) => <span key={problem}>{problem}</span>)}
+          </div>
+        )}
+      </div>
+    </>
   );
 };
 
@@ -156,7 +201,7 @@ const Version: FC<{
   title: string;
   src: string | null;
   badge?: string;
-  used: boolean;
+  used: string | false;
   onUse?: () => void;
   busy?: boolean;
   testId: string;
@@ -178,7 +223,7 @@ const Version: FC<{
       {src &&
         (used ? (
           <span className="text-[13px] text-textItemBlur" data-testid={`${testId}-used`}>
-            Used in your posts
+            {used}
           </span>
         ) : onUse ? (
           <button type="button" className="text-[13px] underline disabled:opacity-60" onClick={onUse} disabled={busy} data-testid={`${testId}-use`}>
@@ -189,9 +234,10 @@ const Version: FC<{
   </figure>
 );
 
-const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOverview) => void }> = ({
+const PhotoDetail: FC<{ photo: Photo; data: Ready; forMonth: boolean; onChanged: (next?: PhotosOverview) => void }> = ({
   photo,
   data,
+  forMonth,
   onChanged,
 }) => {
   const fetch = useFetch();
@@ -209,6 +255,7 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
   // "Ask for a change" may have been switched off since it was last used
   const chosen = data.kinds.find((k) => k.key === kind) || data.kinds[0];
   const allowanceUsed = data.allowance.used >= data.allowance.limit;
+  const usedIn = forMonth && photo.leftOut ? 'Not used in your months' : 'Used in your posts';
 
   const send = async (path: string, init: RequestInit, fallback: string) => {
     setBusy(true);
@@ -258,11 +305,14 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
 
   return (
     <div className="flex flex-col gap-[16px] border-t border-newBorder pt-[16px]" data-testid="photo-detail">
+      {forMonth && photo.leftOut && (
+        <Notice testId="photo-left-out">We leave this photo out of your months, because {photo.leftOut}</Notice>
+      )}
       <div className="flex flex-wrap gap-[16px]">
         <Version
           title="Your photo"
           src={photo.originalPath}
-          used={!photo.useEdited}
+          used={!photo.useEdited && usedIn}
           onUse={photo.edit?.path ? () => use('original') : undefined}
           busy={busy}
           testId="photo-original"
@@ -271,7 +321,7 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
           title="Touched up"
           src={photo.edit?.path || null}
           badge={photo.edit?.path ? `${photo.edit.pathLabel}. ${editedLabel(photo.edit.demo)}` : undefined}
-          used={photo.useEdited}
+          used={photo.useEdited && usedIn}
           onUse={() => use('edited')}
           busy={busy}
           testId="photo-edited"
@@ -430,7 +480,8 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
         </p>
       </div>
 
-      {data.words && (
+      {/* a month's pictures bring their own words */}
+      {data.words && !forMonth && (
         <PhotoWordsForm photo={photo} options={data.words} brandColour={data.brandColour} busy={busy} send={send} />
       )}
 
@@ -443,7 +494,9 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
       <div className="flex flex-wrap items-center gap-[12px]">
         {confirmDelete ? (
           <>
-            <span className="text-[14px]">Delete this photo? Posts waiting for approval go back to their graphic.</span>
+            <span className="text-[14px]">
+              Delete this photo? {forMonth ? 'Posts waiting for approval will go without it.' : 'Posts waiting for approval go back to their graphic.'}
+            </span>
             <SecondaryButton onClick={remove} disabled={busy} testId="photo-delete-confirm">
               Delete
             </SecondaryButton>
@@ -461,13 +514,22 @@ const PhotoDetail: FC<{ photo: Photo; data: Ready; onChanged: (next?: PhotosOver
   );
 };
 
-// onChanged: the weekly posts reload, as after a change on one post
-export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChanged }) => {
+// onChanged: the posts on the page reload, as after a change on one post
+// forMonth: on the month screen we choose where the photos go, so adding them
+// comes first and touch-ups wait until one is opened. "next": this one is
+// written, so what is added now is for the one after
+// onAdding: photos are on their way
+export const PhotosPanel: FC<{
+  onChanged?: () => Promise<unknown>;
+  forMonth?: 'this' | 'next';
+  onAdding?: (adding: boolean) => void;
+}> = ({ onChanged, forMonth, onAdding }) => {
   const { data, error, mutate } = usePhotos();
   const user = useUser();
   const orgId = typeof user?.orgId === 'string' ? user.orgId : '';
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [onTheWay, setOnTheWay] = useState<string | null>(null);
   const previous = useRef<string>('');
 
   // posts using a photo redraw their preview when it changes. If they can't be
@@ -476,7 +538,7 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
   const fingerprint = data?.on ? data.photos.map((p) => `${p.id}:${p.version}`).join(',') : '';
   useEffect(() => {
     if (previous.current && previous.current !== fingerprint) {
-      onChanged().catch((): undefined => undefined);
+      onChanged?.().catch((): undefined => undefined);
     }
     previous.current = fingerprint;
   }, [fingerprint]);
@@ -505,6 +567,7 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
   if (!data?.on) return null;
 
   const selected = data.photos.find((p) => p.id === selectedId) || null;
+  const touchUps = !forMonth || !!selected;
   const changed = (next?: PhotosOverview) => {
     // a change answered for another business is never kept as this one's:
     // reading the photos again shows the switch
@@ -524,17 +587,20 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
         <div className="flex max-w-[620px] flex-col gap-[4px]">
           <h2 className="text-[17px] font-[600]">Your photos</h2>
           <p className="text-[14px] leading-[1.6] text-textItemBlur">
-            Use your own photos in your posts. You can ask for a touch-up: we only ever improve the photo you took,
-            we never make one up.
+            {forMonth
+              ? `${forMonth === 'next' ? 'Photos you add now go into your next month. ' : ''}We put your own photos on the posts they fit, because nothing we draw looks as much like you. Our AI looks at each one to see what it shows. You see every post before it goes out.`
+              : 'Use your own photos in your posts. You can ask for a touch-up: we only ever improve the photo you took, we never make one up.'}
           </p>
         </div>
-        <span className="text-[13px] text-textItemBlur" data-testid="photos-allowance">
-          {data.allowance.used} of {data.allowance.limit} touch-ups used{' '}
-          {data.allowance.resetsOn ? 'this month' : 'in your free trial'}
-        </span>
+        {touchUps && (
+          <span className="text-[13px] text-textItemBlur" data-testid="photos-allowance">
+            {data.allowance.used} of {data.allowance.limit} touch-ups used{' '}
+            {data.allowance.resetsOn ? 'this month' : 'in your free trial'}
+          </span>
+        )}
       </div>
 
-      {data.demo && (
+      {data.demo && touchUps && (
         <Notice tone="demo" testId="photos-demo-notice">
           Demo mode: no AI photo service is connected, so touch-ups are simple adjustments made without AI, and{' '}
           {data.kinds.some((k) => k.key === 'ask')
@@ -550,6 +616,7 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
               key={p.id}
               photo={p}
               selected={p.id === selectedId}
+              leftOut={!!forMonth && !!p.leftOut}
               onSelect={() => {
                 setAdding(false);
                 setSelectedId(p.id === selectedId ? null : p.id);
@@ -569,27 +636,33 @@ export const PhotosPanel: FC<{ onChanged: () => Promise<unknown> }> = ({ onChang
             <span className="text-[22px] leading-none" aria-hidden="true">
               +
             </span>
-            Add a photo
+            {onTheWay || 'Add photos'}
           </button>
         </div>
       ) : (
         <p className="text-[14px] leading-[1.6]" data-testid="photos-empty">
-          No photos yet. Add one of your work, your premises or your team, then choose it for any post below.
+          {forMonth
+            ? `Add as many as you like, up to ${data.maxPhotos}: your work, your place, your team, what you sell. Ordinary phone photos are fine.`
+            : 'No photos yet. Add one of your work, your premises or your team, then choose it for any post below.'}
         </p>
       )}
 
-      {(adding || !data.photos.length) && (
-        <AddPhoto
-          data={data}
-          onAdded={(next) => {
-            changed(next);
-            setAdding(false);
-            if (next.on && next.photos[0]) setSelectedId(next.photos[0].id);
-          }}
-        />
-      )}
+      <AddPhoto
+        data={data}
+        open={adding || !data.photos.length}
+        onBusy={(text) => {
+          setOnTheWay(text);
+          onAdding?.(!!text);
+        }}
+        onDone={(next, count, finished) => {
+          if (next) changed(next);
+          setAdding(!finished);
+          // one on its own opens, ready for a touch-up
+          if (finished && count === 1 && next?.on && next.photos[0]) setSelectedId((open) => open ?? next.photos[0].id);
+        }}
+      />
 
-      {selected && <PhotoDetail key={selected.id} photo={selected} data={data} onChanged={changed} />}
+      {selected && <PhotoDetail key={selected.id} photo={selected} data={data} forMonth={!!forMonth} onChanged={changed} />}
     </section>
   );
 };

@@ -41,6 +41,8 @@ import {
   MonthChecked,
   MonthContent,
   MonthSpend,
+  NOT_CHECKED,
+  NOT_CHECKED_AGAIN,
 } from '@gitroom/nestjs-libraries/ours/month/checkers/anthropic.month.checker';
 import {
   businessBlock,
@@ -217,12 +219,12 @@ export class AnthropicMonthMaker implements MonthMaker {
     const note = (what: string) => {
       if (!unfinished.some((u) => u.problem === what)) unfinished.push({ key: 'month', problem: what, hard: false });
     };
-    const attempt = async <T>(what: string, run: () => Promise<T>, otherwise: T): Promise<T> => {
+    const attempt = async <T>(what: string, run: () => Promise<T>, otherwise: T, aboutAll = true): Promise<T> => {
       try {
         return await run();
       } catch (e) {
         logger.error(`The month goes on without this: ${what} (${(e as Error).message})`);
-        note(what);
+        if (aboutAll) note(what);
         return otherwise;
       }
     };
@@ -261,13 +263,21 @@ export class AnthropicMonthMaker implements MonthMaker {
     let { doubts, outside }: MonthChecked = { doubts: [], outside: [] };
     const check = (only?: Set<string>) =>
       attempt(
-        only ? `nobody has checked these against the facts since they were changed: ${[...only].join(', ')}` : 'nobody has checked this month against the facts',
+        only ? NOT_CHECKED_AGAIN : NOT_CHECKED,
         () => timed(only ? 'check changes' : 'check', () => checkMonth(this._client, spend, this.checkModel, input, month, only)),
-        { doubts: doubts.filter((p) => only?.has(p.key)), outside: outside.filter((o) => only?.has(o.key)) }
+        // only the pieces that changed are left in doubt, with what was found about them before
+        {
+          doubts: [
+            ...doubts.filter((p) => only?.has(p.key) && p.problem !== NOT_CHECKED_AGAIN),
+            ...[...(only || [])].map((key) => ({ key, problem: NOT_CHECKED_AGAIN, hard: false })),
+          ],
+          outside: outside.filter((o) => only?.has(o.key)),
+        },
+        !only
       );
     const edit = (step: string, problems: MonthProblem[], instruction: string) =>
       attempt(
-        `the step "${step}" didn’t finish`,
+        'Our last read-through of this month didn’t finish.',
         async () => {
           const answer = await ask<{ changes?: Change[] }>(
             step,
@@ -321,7 +331,7 @@ export class AnthropicMonthMaker implements MonthMaker {
   // one that fails or runs out of budget never takes the finished ones with it.
   // A card without its drawing is still a good card.
   private async withDrawings(month: Month, input: MonthMakerInput, { ask, note, attempt }: Begun): Promise<Month> {
-    const without = 'some of its cards have words and no drawing';
+    const without = 'Some of the pictures have words and no drawing this time.';
     const wanted = drawingsNamed(month);
     let drawings: Month['drawings'] = [];
     for (let n = 0; n < wanted.length; n += DRAWN_AT_ONCE) {

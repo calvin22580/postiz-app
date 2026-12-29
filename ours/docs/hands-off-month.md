@@ -2,7 +2,45 @@
 
 An owner asks for a month, and gets four weeks of posts for their text and video channels, with every picture and video finished, ready to approve in one go. Decided by the owner of Kanosena on 22/12/2026: one month at a time is part of the £29 plan, and it should need as little as possible from the customer.
 
-**State:** the parts that write, check and draw a month are built and off. Nothing in the app calls them yet. The screen, the tables and the approval come next, in their own pull requests. `OURS_MONTH=true` will switch the feature on; until then nothing changes for customers.
+**State:** built and off, the screen included. `OURS_MONTH=true` switches the feature on; until then the menu has no entry, `/month` says it isn't open, and nothing changes for customers.
+
+## In the app
+
+| Part | File | What it does |
+| --- | --- | --- |
+| Tables | `OursMonth`, and `monthIdea` on `OursCaptionDraft` | One row for each month: its status, its plan (ideas, cards, scenes, drawings, what is held back) and what the Checker still doubts. Its posts are ordinary caption drafts, so editing, turning down, limits, approval and erasure are the ones the weekly posts already have |
+| Service | `ours/month/month.service.ts` | Starts a month for the next free Monday, writes it in the background, saves it whole or not at all, and says what the owner has to look at. The next month opens ten days before this one ends. One that fails leaves this month on the screen, and three failed goes in a week stop there. On a plan with a fair-use AI limit no month is started once that limit is used up |
+| Pictures and videos | `ours/month/month.media.service.ts` | Draws a post's card when it is looked at. A video is made the first time it is played or approved, one at a time, and kept for the idea's other channels. A request waits 40 seconds at most: the video goes on being made, and the screen asks again |
+| Endpoints | `apps/backend/src/ours/month.controller.ts` | `GET /ours/month`, `POST /ours/month/write`, `GET /ours/month/posts/:id/video`. Approving, editing and turning down go through `/ours/captions` |
+| Screen | `apps/frontend/src/ours/month/` | "Your month" (`/month`), on the parts the weekly posts' screen shares (`useReview`, `ApproveAll`, `CaptionCard`) |
+
+A month is for at most three channels. With more connected, the owner picks before it is written, starting from the ones their last month was for; with three or fewer it is for all of them, and the page says which.
+
+What the owner sees, in this order: the whole month at a glance; one list of the prices, dates and advice to run an eye over; the ideas the Checker wasn't sure about; every idea by week, one version of its words with each channel's own underneath; and what was held back and why. A bar at the bottom of the screen approves everything together.
+
+- Only a Checker doubt keeps an idea out of the one approval, until the owner presses "It looks right". Most ideas name a price, a date or some advice, so asking about each would put the work back on the owner. They go on the one list instead.
+- "It looks right" is about the words the owner saw: the card shows the channel's own wording that was in doubt. If they change, it asks again. The idea stays where it is until the page is next opened, so nothing moves while somebody reads or types.
+- "Approve the month" confirms the channels first, then approves one post at a time, each at the version on the screen. A post's picture or video is made before the post counts as approved, so a restart meanwhile leaves it waiting. The page has to stay open meanwhile. A post with a video that nobody has played yet takes 15 to 20 seconds.
+- A plan's limit on scheduled posts still counts. A free trial with fewer posts than the month has gets as far as it can, and the bar says how many are left and why.
+
+- Turning an idea down, and saying why, counts once towards what the brand memory learns, however many channels it was for.
+- "What worked" leaves a month's own pictures out of the comparison of graphic layouts.
+
+### The owner's own photos
+
+With photos switched on (`OURS_PHOTO_EDITS`), "Your photos" is on the month screen, before "Write my month" and under a finished month, where new ones are for the next. Owners can add several at once, and "Write my month" waits until they are in.
+
+- Before a month is written, Claude looks at each photo it hasn't seen, one a call, and writes one or two sentences on what can be seen in it (`photos/readers/`, cost feature `photo-read`). The note is kept with the photo, so each version is read once: a new touch-up, or going back to the original, is read again. The makers get the notes, never the photos.
+- A photo that shouldn't be posted is left out: a child's face, somebody's private details, something embarrassing, a screenshot, one too dark to make out, or one Claude won't describe. The owner sees "Not used" on it and why (`PHOTO_LEFT_OUT`). Owners confirm, when they add photos, that anyone in them agreed to be shown. The writer never says who they are.
+- Photos an earlier month used are listed last, so new ones are picked first.
+- A photo that couldn't be read is left out of this month only, and never stops the month or the other photos. The next month tries it again.
+- A post's version includes a short stamp of the photos it uses (`photoStamp`). If one is swapped for its touch-up, or deleted, after the owner looked, that post has to be looked at again, and only that one. The whole version has to stay within the 64 characters the approval request takes. A deleted photo leaves the card's words, or the business's name.
+- A photo AI has touched up asks for the platform's AI label, in a picture or a video.
+- Words the owner has put on a photo ("Words on your photo") aren't drawn in a month, because its cards bring their own.
+
+The app doesn't yet give the maker the business's earlier posts (`pastPosts`) or the ones that did well (`liked`). Only the test runner does. What it does pass on is what the owner turned down.
+
+Still to come: those two lists, the weekly question, pausing everything, holding posts when a fact changes, TikTok's choices for each post, rewriting a month's post with AI, changing the words on a card, and "more like this".
 
 ## How a month is made
 
@@ -21,7 +59,7 @@ The three makers get the same facts, the same rules on truth and the same notes 
 
 - **`anthropic`** (`anthropic.month.maker.ts`, `--maker code` in the test runner): our own fixed steps on the Messages API. Plan, write, check every claim, edit the month as a whole, check what changed, draw a few at a time, then look at those and redraw the ones that failed. One retry to put a broken rule right, then the piece is left out. Once the posts are written and paid for, a later step that fails (the fact check, an edit, the drawings) never loses them: the month goes on and says what wasn't done, as a doubt for the owner. A month with nothing left in it is an error.
 - **`managed`** (`managed.month.maker.ts`): one Claude Managed Agents session. The agent decides how to work, runs our checks itself as a program in its sandbox (`ours/eval/month/check.ts`, which also lays out its drawings, cards and video scenes for it to look at), and is sent back by a separate grader until the month meets a rubric. It has file and shell tools only: no internet, no tool of ours, no helpers, and a hard budget. What it hands in goes through our checks and the Checker like any other month. The session and its files are deleted afterwards, because Anthropic keeps them until they are. The one exception is a month we couldn't read: that session is kept, and its id is in the error.
-- **`demo`**: free and labelled, for local work and tests. The app will use it when there is no key.
+- **`demo`**: free and labelled, for local work and tests. The app uses it when there is no key.
 
 Neither AI version can approve, schedule or publish. That stays with the owner.
 
@@ -138,18 +176,22 @@ The numbers are the checks' job, not the writer's: writers told to keep ten coun
 - The hard rules run last, whoever wrote the month. The Checker's doubts are shown to the owner; they don't delete a post by themselves. Something we added that it couldn't tie to a post is shown with them.
 - Pictures are drawn cards or the owner's own photos. No realistic AI pictures of work that didn't happen.
 - The AI describes a drawing as SVG. We rebuild it from an allowed list of shapes, numbers and colour names, so nothing else in it is ever drawn or served.
-- A photo is left out when its note mentions a customer's face, name, number or screen.
+- A photo is left out when it shows a child's face, or something that may be somebody's private business: a home address, a number plate, a letter, a screen. What a firm puts on its own sign, van or menu isn't private.
 - When the facts don't say something a customer needs (order ahead? what time?), the post says to ask first, and the owner is asked.
 - Every month works with nothing more from the owner. Photos make it better; their absence never leaves a gap.
 
 ## What it can cost
 
-Both AI versions take a limit in US dollars for one month. Our own steps give each call only as much room as the money left can pay for, and don't start one that would have too little. A Managed Agents session has it as its budget, less a dollar, because the request that crosses a budget still finishes and our own fact check comes after it. A call that broke off counts as all it could have cost, and is asked again when the money left can pay for it. A session is asked for once only, so a lost reply can't start a second one. A model without a known price counts as the dearest one we know. Every maker returns what it spent whether it worked or not: the writer's calls, the Checker's calls and what a session costs beyond its tokens. The service that will call it logs each of them against the organisation, as `month` and `month-check`.
+Both AI versions take a limit in US dollars for one month. Our own steps give each call only as much room as the money left can pay for, and don't start one that would have too little. A Managed Agents session has it as its budget, less a dollar, because the request that crosses a budget still finishes and our own fact check comes after it. A call that broke off counts as all it could have cost, and is asked again when the money left can pay for it. A session is asked for once only, so a lost reply can't start a second one. A model without a known price counts as the dearest one we know. Every maker returns what it spent whether it worked or not: the writer's calls, the Checker's calls and what a session costs beyond its tokens. `month.service.ts` logs each of them against the organisation, as `month` and `month-check`.
+
+Looking at the owner's photos comes on top of that limit, as `photo-read`: under half a penny each (measured), once for each version, and at most 24 photos.
 
 Sonnet 5.6 makes the small drawings (`OURS_AI_MONTH_DRAW_MODEL`) and the model that writes looks at how they came out. On the first paid month's 27 drawings (23/12/2026) Sonnet's looked as good as Opus 5.6's side by side, for $0.19 against $0.59 of drawing. Our reader turned all of Haiku 5.5's away, before it took attributes in single quotes, so Haiku hasn't had a fair try.
 
 ## Before it can be switched on
 
-- The live container has no ffmpeg. Add it to `ours/deploy/cloudflare/Dockerfile`, or set `OURS_FFMPEG_PATH`, and look at the memory: making a 19-second video took 393 MB for ffmpeg and about 120 MB for Node on 23/12/2026, and about as many seconds as it runs. Make one at a time.
+- The live container has no ffmpeg. Add it to `ours/deploy/cloudflare/Dockerfile`, or set `OURS_FFMPEG_PATH`, and look at the memory: making a 20-second video took about 350 MB for ffmpeg and up to 160 MB for Node on 23/12/2026. On one processor a 20-second video took 12 seconds with words only, and 24 with five of the owner's photos. Make one at a time.
+- Say in the privacy policy that owners' photos go to Anthropic to be described, before both this and photos are on.
+- The Standard plan has no photo touch-up allowance yet, and "Your photos" needs one (see "Photo touch-ups" in `ours/README.md`).
 - Opus 5.6 and Sonnet 5.6 need Anthropic's 30-day data retention, and Managed Agents keeps sessions until they are deleted. Check the privacy policy covers whichever version is used.
 - Compare the versions on the test set (`ours/eval/README.md`, "A hands-off month") and with real brands, blind.

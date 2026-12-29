@@ -200,6 +200,19 @@ describe('SeasonalService', () => {
     ).toEqual([]);
   });
 
+  it('gives a month every big date, and a shopping or national day only to some businesses or when their facts name it', async () => {
+    const { service } = makeService({ nation: 'scotland', enabled: true, skippedKeys: [] });
+    const month = async (orgId: string, facts: { value: string }[] = []) =>
+      (await service.factsForMonth(orgId, '2027-01-04', '2027-01-31', facts)).map((f) => f.label);
+    const orgs = Array.from({ length: 60 }, (_, n) => `org-${n}`);
+    const burns = (await Promise.all(orgs.map((org) => month(org)))).filter((names) => names.includes('Burns Night')).length;
+    expect(burns).toBeGreaterThan(8);
+    expect(burns).toBeLessThan(32);
+    for (const org of orgs) expect(await month(org, [{ value: 'Burns night supper, £24' }])).toContain('Burns Night');
+    // the second of January, on the day it is taken
+    for (const org of orgs) expect(await month(org)).toContain('2nd January bank holiday (substitute day)');
+  });
+
   it('offers at most a few dates a week', async () => {
     // the week before Christmas 2026 in Scotland is crowded
     const facts = await makeService({ nation: 'scotland', enabled: true, skippedKeys: [] }).service.factsForWeek('org-1', '2026-12-21');

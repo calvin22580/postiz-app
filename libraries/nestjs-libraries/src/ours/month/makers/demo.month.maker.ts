@@ -52,6 +52,8 @@ export class DemoMonthMaker implements MonthMaker {
         const factIds = post.captions?.[0]?.factIds || [];
         const values = input.facts.filter((f) => factIds.includes(f.id)).map((f) => f.value);
         const title = post.theme || '';
+        // the owner's photos, one each, on the first pictures
+        const photo = input.photos?.[ideas.filter((i) => i.format === 'picture').length];
         ideas.push({
           day: week * 7 + day,
           kind: 'service',
@@ -61,7 +63,7 @@ export class DemoMonthMaker implements MonthMaker {
           angle: `Demo idea: ${title}`,
           format: isVideo ? 'video' : 'picture',
           factIds,
-          picture: { words: title.length <= 60 ? title : '', points: [], ordered: false, art: '', photoId: '' },
+          picture: { words: title.length <= 60 ? title : '', points: [], ordered: false, art: '', photoId: photo?.id || '' },
           scenes: [title, ...values, ...values, title].slice(0, 4).map((words) => ({
             seconds: Math.min(8, Math.max(3, Math.ceil(words.split(/\s+/).length / 3))),
             words,

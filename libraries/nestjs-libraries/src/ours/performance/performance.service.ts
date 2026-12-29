@@ -150,6 +150,11 @@ export class PerformanceService {
     }
   }
 
+  // the calendar post of an approval that a restart cut off, if it was saved
+  savedFor(...asked: Parameters<PerformanceRepository['savedFor']>) {
+    return this._performanceRepository.savedFor(...asked);
+  }
+
   // When an approved post goes (or went) out: its calendar time, which the
   // owner may have changed since approving, or the planned time.
   private postedAt(p: ApprovedPost, calendar: Map<string, CalendarPost>) {
@@ -279,6 +284,7 @@ export class PerformanceService {
           facts: (p.facts || []) as { field?: string }[],
           graphicLayout: p.graphicLayout,
           hadGraphic: !!p.graphicPath,
+          monthIdea: p.monthIdea,
           hadPhoto: !!p.graphicPath && !!p.photoId,
           reach: r.reach,
           interactions: r.interactions,

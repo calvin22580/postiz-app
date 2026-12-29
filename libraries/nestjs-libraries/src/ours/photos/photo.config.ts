@@ -183,11 +183,29 @@ export const EDIT_TIMEOUT_MS = 120 * 1000;
 // and for Claude to check an "ask" request first: a few words take seconds.
 // Together they stay well inside EDIT_STALE_AFTER_MS.
 export const REQUEST_CHECK_TIMEOUT_MS = 45 * 1000;
+// for Claude to say what one photo shows, for a hands-off month, and how many
+// are read at once
+export const PHOTO_READ_TIMEOUT_MS = 45 * 1000;
+export const PHOTOS_READ_AT_ONCE = 4;
+
+// Why a photo is left out of a hands-off month, as the owner reads it after
+// "We leave this photo out of your months, because".
+export const PHOTO_LEFT_OUT = [
+  { key: 'child', why: 'a child’s face can be seen in it.' },
+  { key: 'private', why: 'something private can be read in it, such as a number plate, an address or a screen.' },
+  { key: 'awkward', why: 'it could embarrass somebody.' },
+  { key: 'not-a-photo', why: 'it looks like a screenshot, a leaflet or a logo.' },
+  { key: 'unclear', why: 'it’s too dark or blurred to make out.' },
+  { key: 'refused', why: 'our AI wouldn’t describe it.' },
+] as const;
+export type PhotoLeftOut = (typeof PHOTO_LEFT_OUT)[number]['key'];
 
 // cost feature name in ours_ai_usage
 export const PHOTO_EDIT_FEATURE = 'photo-edit';
 // and for Claude's check of an "ask" request
 export const PHOTO_REQUEST_CHECK_FEATURE = 'photo-request-check';
+// and for Claude reading what a photo shows
+export const PHOTO_READ_FEATURE = 'photo-read';
 
 // The post setting upstream's Facebook, Instagram and Threads providers read
 // to ask the platform for its "AI info" label (dtos/posts/providers-settings).

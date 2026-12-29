@@ -41,6 +41,9 @@ import {
   PHOTO_BACKGROUNDS,
   PHOTO_EDIT_FEATURE,
   PHOTO_EDIT_KINDS,
+  PHOTO_LEFT_OUT,
+  PHOTO_READ_FEATURE,
+  PHOTOS_READ_AT_ONCE,
   PhotoBackground,
   PhotoEditKind,
   photoEditModel,
@@ -54,7 +57,7 @@ import {
   PhotoWordsStyle,
   REMOVE_NOTE_MAX,
 } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
-import { cleanResult, cleanUpload, fitForPost, looksUnchanged, PhotoImageError } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
+import { cleanResult, cleanUpload, fitForPost, forReading, looksUnchanged, PhotoImageError } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { PhotoEditor, PhotoEditorError } from '@gitroom/nestjs-libraries/ours/photos/editors/photo.editor';
 import { GeminiPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/gemini.photo.editor';
 import { DemoPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/demo.photo.editor';
@@ -65,6 +68,9 @@ import {
 } from '@gitroom/nestjs-libraries/ours/photos/checkers/photo.request.checker';
 import { AnthropicPhotoRequestChecker } from '@gitroom/nestjs-libraries/ours/photos/checkers/anthropic.photo.request.checker';
 import { DemoPhotoRequestChecker } from '@gitroom/nestjs-libraries/ours/photos/checkers/demo.photo.request.checker';
+import { PhotoReader, PhotoReaderError } from '@gitroom/nestjs-libraries/ours/photos/readers/photo.reader';
+import { AnthropicPhotoReader } from '@gitroom/nestjs-libraries/ours/photos/readers/anthropic.photo.reader';
+import { DemoPhotoReader } from '@gitroom/nestjs-libraries/ours/photos/readers/demo.photo.reader';
 
 export const photoEditorName = (): PhotoEditor['name'] => (geminiApiKey() ? 'gemini' : 'demo');
 
@@ -75,6 +81,19 @@ export const createPhotoEditor = (): PhotoEditor => {
 
 export const createPhotoRequestChecker = (): PhotoRequestChecker =>
   process.env.ANTHROPIC_API_KEY ? new AnthropicPhotoRequestChecker() : new DemoPhotoRequestChecker();
+
+export const createPhotoReader = (): PhotoReader =>
+  process.env.ANTHROPIC_API_KEY ? new AnthropicPhotoReader() : new DemoPhotoReader();
+
+// the file of the version posts get, and whether AI touched it up (a demo
+// touch-up uses none, so it asks for no "made with AI" label)
+const chosenVersion = (p: Pick<StoredPhoto, 'useEdited' | 'editedPath' | 'originalPath' | 'editProvider'>) =>
+  p.useEdited && p.editedPath
+    ? { path: p.editedPath, madeWithAi: p.editProvider !== 'demo' }
+    : { path: p.originalPath, madeWithAi: false };
+
+// whether what the photo shows was read from that version
+const isRead = (p: StoredPhoto) => p.showsPath === chosenVersion(p).path;
 
 const WHITE = '#FFFFFF';
 const BUSINESS_SWITCHED =
@@ -233,6 +252,8 @@ export class PhotoService {
       // what a post gets: the touch-up or the original
       useEdited: p.useEdited && !!p.editedPath,
       words,
+      // why a hands-off month doesn't use it, once it has been read
+      leftOut: (isRead(p) && PHOTO_LEFT_OUT.find((l) => l.key === p.leftOut)?.why) || null,
       // updatedAt changes with every touch-up, choice and change of words, so
       // previews redraw. With words on, the brand kit's changes count too.
       version: words ? wordsVersion(p.updatedAt, brandKitUpdatedAt) : p.updatedAt.getTime(),
@@ -260,7 +281,8 @@ export class PhotoService {
       throw new HttpException(`This photo is too big. Use one under ${MAX_PHOTO_BYTES / 1024 / 1024} MB.`, 400);
     }
     if ((await this._photoRepository.latest(orgId, MAX_PHOTOS)).length >= MAX_PHOTOS) {
-      throw new HttpException(`You have ${MAX_PHOTOS} photos. Delete one you no longer need to add another.`, 400);
+      // not 400: the screen then sends no more of the photos chosen with it
+      throw new HttpException(`You have ${MAX_PHOTOS} photos. Delete one you no longer need to add another.`, 409);
     }
     let clean;
     try {
@@ -575,10 +597,8 @@ export class PhotoService {
     if (!isPhotoEditingEnabled()) return null;
     const photo = await this._photoRepository.getPhoto(orgId, photoId);
     if (!photo) return null;
-    const edited = photo.useEdited && !!photo.editedPath;
-    const fitted = await fitForPost(await this._photoStorage.read(edited ? photo.editedPath! : photo.originalPath));
-    // a demo touch-up uses no AI, so it asks for no "made with AI" label
-    const madeWithAi = edited && photo.editProvider !== 'demo';
+    const { path, madeWithAi } = chosenVersion(photo);
+    const fitted = await fitForPost(await this._photoStorage.read(path));
     const words = this.wordsOn(photo);
     if (!words) {
       return { ...fitted, madeWithAi, version: this.present(photo).version };
@@ -601,6 +621,64 @@ export class PhotoService {
       throw new HttpException('Photo not found', 404);
     }
     return photo.jpeg;
+  }
+
+  // For the writer of a hands-off month: the photos it may use and what each
+  // one shows, with any an earlier month used last. Each version of a photo is
+  // read once. A photo that can't be read is left out this time, and never
+  // stops the month or the other photos.
+  async forMonth(orgId: string, usedBefore: string[] = [], reader: PhotoReader = createPhotoReader()) {
+    if (!isPhotoEditingEnabled()) return [];
+    const photos = await this._photoRepository.latest(orgId, MAX_PHOTOS);
+    const shows = new Map(photos.filter(isRead).map((p) => [p.id, p.shows]));
+    const unread = photos.filter((p) => !isRead(p));
+    for (let i = 0; i < unread.length; i += PHOTOS_READ_AT_ONCE) {
+      const some = unread.slice(i, i + PHOTOS_READ_AT_ONCE);
+      const read = await Promise.all(some.map((p) => this.readPhoto(orgId, p, reader)));
+      some.forEach((p, n) => shows.set(p.id, read[n] || ''));
+      // the reader read none of them: the rest would fail the same way
+      if (read.every((text) => text === null)) break;
+    }
+    return [...photos]
+      .sort((a, b) => Number(usedBefore.includes(a.id)) - Number(usedBefore.includes(b.id)))
+      .flatMap((p) => (shows.get(p.id) ? [{ id: p.id, shows: shows.get(p.id)! }] : []));
+  }
+
+  // null when the reader failed, and nothing when it's only this photo: its
+  // file can't be opened, or it was changed meanwhile. The next month tries
+  // both again.
+  private async readPhoto(orgId: string, photo: StoredPhoto, reader: PhotoReader): Promise<string | null | undefined> {
+    const { path } = chosenVersion(photo);
+    let jpeg: Buffer;
+    try {
+      jpeg = await forReading(await this._photoStorage.read(path));
+    } catch (e) {
+      this._logger.error(`Could not open photo ${photo.id} for org=${orgId}: ${(e as Error)?.message}`);
+      return undefined;
+    }
+    try {
+      const { shows, leftOut, usages } = await reader.read(jpeg);
+      await this.logUsages(orgId, usages, PHOTO_READ_FEATURE);
+      // what the demo reader says is forgotten, so Claude reads it later
+      if (reader.name === 'demo') return shows;
+      return (await this._photoRepository.setShows(orgId, photo, { shows, leftOut, showsPath: path })) ? shows : undefined;
+    } catch (e) {
+      this._logger.error(`Could not read photo ${photo.id} for org=${orgId}: ${(e as Error)?.message}`);
+      if (e instanceof PhotoReaderError) await this.logUsages(orgId, e.usages, PHOTO_READ_FEATURE);
+      return null;
+    }
+  }
+
+  // For the pictures and videos of a hands-off month: these photos in the
+  // version posts get, without any words drawn on, because the month brings
+  // its own. One that is gone isn't in the list.
+  async chosen(orgId: string, photoIds: string[]) {
+    if (!isPhotoEditingEnabled() || !photoIds.length) return [];
+    const photos = await this._photoRepository.byIds(orgId, photoIds);
+    return photos.map((p) => {
+      const { path, madeWithAi } = chosenVersion(p);
+      return { id: p.id, version: path, madeWithAi, read: () => this._photoStorage.read(path) };
+    });
   }
 
   private async logUsages(orgId: string, usages: AiCallUsage[], feature = PHOTO_EDIT_FEATURE) {

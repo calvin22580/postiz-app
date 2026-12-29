@@ -34,6 +34,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
 | `ours/docs/photo-posts.md` | Photos into scheduled posts: the owner's journey, the rules, the calls, settings, cost and switching on. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `hands-off-month.md`, `assistant-directories.md` | AI writing, its cost, a month of posts at a time, and the assistant connector listings. |
+| `ours/docs/business-learning.md` | Reading a new owner's whole website and learning from it: how it works, settings, switching on. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
 
 ## Merging an upstream release
@@ -843,6 +844,8 @@ allowance, AI or trial, and every field editable on the profile afterwards.
 | `OURS_CRAWLER_ALLOW_PRIVATE` | backend: lets the crawler read localhost (dev and browser tests only, never in production) | off |
 
 
+**Business learning (off by default).** With `OURS_BUSINESS_LEARNING=true`, "What we've learned" (`/learned`) reads the owner's whole website and blog, with their say-so, and shows the facts and the voice it learned for them to check. Posts use a fact only after the owner's yes. Settings and switching on: `ours/docs/business-learning.md`.
+
 ## Weekly posts (captions)
 
 The owner gets a week of posts written from their business profile, and
@@ -1028,9 +1031,9 @@ instead of its graphic. Code: `libraries/nestjs-libraries/src/ours/photos/`,
 The rule: AI only ever improves a photo the owner took. It never makes up a
 photo of the business, its work, its premises or its people.
 
-1. **Add**: the owner ticks "This is my photo to use, and anyone in it is
-   happy for it to be posted" and uploads a JPEG, PNG or WebP (up to 12 MB,
-   at least 320 px). It is re-encoded as a JPEG of at most 2048 px with no
+1. **Add**: the owner ticks "These are my photos to use, and anyone in them is
+   happy for them to be posted" and uploads JPEG, PNG or WebP files (up to 12 MB
+   each, at least 320 px), several at once if they like. It is re-encoded as a JPEG of at most 2048 px with no
    metadata, so no location or camera details are kept. Up to 24 photos.
 2. **Touch up** (one at a time, up to 5 per photo): better light and colour,
    remove something (the owner says what, up to 200 characters), plain
@@ -1121,19 +1124,20 @@ Before "Ask for a change" goes on as well:
 - run `ours/eval/photo-requests/run.sh` with the Claude key: no misleading
   change may be let through.
 
-## A hands-off month of posts (off, being built)
+## A hands-off month of posts (off)
 
 Writes four weeks of posts, pictures and videos for the owner to approve in
-one go. The parts that write, check and draw a month are here
-(`libraries/nestjs-libraries/src/ours/month`); nothing in the app calls them
-yet. How it works and what is left: [`docs/hands-off-month.md`](docs/hands-off-month.md).
+one go, on the screen "Your month" (`/month`). It is built and off
+(`libraries/nestjs-libraries/src/ours/month`). How it works and what is left: [`docs/hands-off-month.md`](docs/hands-off-month.md).
 Trying it on made-up businesses: `ours/eval/README.md`, "A hands-off month".
+Browser test: `ours/e2e/tests/month.spec.ts`.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `OURS_MONTH` | off | `true` switches the feature on, once the app has a screen for it |
+| `OURS_MONTH` | off | `true` switches the feature on: the menu entry, the screen and writing a month |
+| `OURS_MONTH_MAX_USD` | `3` | the most one month may cost to write; it stops there. Real ones have cost $1.45 to $2.22 |
 | `OURS_AI_MONTH_MODEL` | `claude-opus-5-6` | plans, writes and edits the month, and looks at how its drawings came out |
-| `OURS_AI_MONTH_CHECK_MODEL` | `claude-sonnet-5-6` | checks every claim against the business's facts |
+| `OURS_AI_MONTH_CHECK_MODEL` | `claude-sonnet-5-6` | checks every claim against the business's facts, and says what the owner's photos show |
 | `OURS_AI_MONTH_DRAW_MODEL` | `claude-sonnet-5-6` | draws the month's small drawings |
 | `OURS_FFMPEG_PATH` | `ffmpeg` | the ffmpeg program that makes the videos |
 
@@ -1778,8 +1782,9 @@ Upstream only marks a deleted account's organisation and a disconnected
 channel as deleted. Ours then erases the data, so the data deletion page is true:
 
 - **Account deleted** (Settings > Global Settings > Delete Account): our
-  business profile, captions, weeks, brand kit, UK date choices, post
-  results, owner signals and first-week progress and answers are deleted; upstream's post text, comments, signatures, sets,
+  business profile, what we learned about the business, captions, weeks, brand
+  kit, UK date choices, post results, owner signals and first-week progress and
+  answers are deleted; upstream's post text, comments, signatures, sets,
   webhooks, auto-post feeds, plugs, error logs and notifications are deleted or
   emptied; uploaded files and approved graphics are removed from storage; stored
   third-party keys and app tokens are hashed or cleared; the organisation is

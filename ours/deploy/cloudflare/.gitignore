@@ -4,3 +4,5 @@ node_modules
 worker-configuration.d.ts
 # Written by deploy.sh for the image (the commit being deployed).
 source-commit.txt
+# Compiled by the Python tests.
+__pycache__

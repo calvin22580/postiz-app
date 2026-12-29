@@ -29,6 +29,7 @@ import {
   POSTING_DAYS,
   SEASONAL_FIELD,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { datesFor } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -246,6 +247,18 @@ export class SeasonalService {
     return momentsForWeek(settings.nation, weekStart)
       .filter((m) => m.usedInPosts && !settings.skippedKeys.includes(m.key))
       .slice(0, MAX_MOMENTS_PER_WEEK)
+      .map(momentToFact);
+  }
+
+  // The facts for a hands-off month, from its first Monday to its last day:
+  // the dates this business is given, with any that its own facts name.
+  async factsForMonth(orgId: string, from: string, lastDay: string, facts: Pick<CaptionFact, 'value'>[]): Promise<CaptionFact[]> {
+    const settings = await this.getSettings(orgId);
+    if (!settings.enabled) {
+      return [];
+    }
+    return datesFor(orgId, momentsForMonth(settings.nation, from, lastDay), facts)
+      .filter((m) => !settings.skippedKeys.includes(m.key))
       .map(momentToFact);
   }
 }

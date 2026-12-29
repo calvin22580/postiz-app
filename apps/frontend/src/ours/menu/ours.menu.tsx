@@ -3,6 +3,7 @@
 // logged line in components/layout/top.menu.tsx (called inside upstream's
 // useMenuItem hook, so this is a hook too).
 import { ReactNode } from 'react';
+import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useConnectorStatus } from '@gitroom/frontend/ours/connector/connector.hooks';
 import { useFirstWeek } from '@gitroom/frontend/ours/first-week/first.week.hooks';
 import { usePhotoPosts } from '@gitroom/frontend/ours/photo-posts/photo.posts.hooks';
@@ -50,6 +51,8 @@ export const useOursFirstMenu = (
   // "AI assistants" (Use Kanosena in Claude and ChatGPT) shows only while the
   // assistant connector is on
   const { data: connector } = useConnectorStatus();
+  // "Your month" shows only while OURS_MONTH is on
+  const { handsOffMonth } = useVariables();
   // "First week" shows only to a new owner, until it is done or put away
   const { data: firstWeek } = useFirstWeek();
   // "Photo posts" shows only while photos into posts is on
@@ -156,6 +159,31 @@ export const useOursFirstMenu = (
       path: '/captions',
       hide,
     },
+    ...(handsOffMonth
+      ? [
+          {
+            name: t('ours_your_month', 'Your month'),
+            icon: (
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <path
+                  d="M4 5h4v4H4zM10 5h4v4h-4zM16 5h4v4h-4zM4 11h4v4H4zM10 11h4v4h-4zM16 11h4v4h-4zM4 17h4v3H4zM10 17h4v3h-4z"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ),
+            path: '/month',
+          },
+        ]
+      : []),
     {
       name: t('ours_what_worked', 'What worked'),
       icon: (

@@ -198,6 +198,12 @@ describe('the summary', () => {
     expect(layouts.find((g) => g.key === 'photo')).toMatchObject({ label: 'Your photo', posts: 4 });
     expect(layouts.reduce((n, g) => n + g.posts, 0)).toBe(30);
   });
+
+  it('leaves a hands-off month’s own pictures out of the layouts', () => {
+    const list = posts(30).map((p, i) => (i < 4 ? { ...p, monthIdea: 'i01' } : p));
+    const layouts = summarise(list, 'Europe/London').dimensions.find((d) => d.key === 'layout')!.groups;
+    expect(layouts.reduce((n, g) => n + g.posts, 0)).toBe(26);
+  });
 });
 
 describe('PerformanceService', () => {
@@ -631,6 +637,22 @@ describe('PerformanceService and the calendar', () => {
     // the root post's own wording, and nothing that holds credentials (QA R12-004)
     expect(query.select.content).toBe(true);
     expect(Object.keys(query.select).sort()).toEqual(['content', 'deletedAt', 'id', 'integration', 'publishDate', 'state']);
+  });
+
+  it('finds the calendar post a cut-off approval saved, and never another draft’s', async () => {
+    const findMany = vi.fn(async () => [{ id: 'p1' }, { id: 'p2' }]);
+    const drafts = vi.fn(async () => [{ postId: 'p1' }]);
+    const repo = new PerformanceRepository({} as never, { model: { oursCaptionDraft: { findMany: drafts } } } as never, { model: { post: { findMany } } } as never);
+    const approved = { integrationId: 'fb', approvedAt: new Date('2026-12-10T09:00:00Z'), scheduledFor: new Date('2026-12-14T12:30:00Z') };
+    expect(await repo.savedFor('org-1', approved, '<p>Words</p>')).toBe('p2');
+    expect((findMany.mock.calls[0] as any[])[0].where).toEqual({
+      organizationId: 'org-1', integrationId: 'fb', parentPostId: null,
+      createdAt: { gte: new Date('2026-12-10T08:59:00Z'), lt: new Date('2026-12-10T09:10:00Z') },
+      OR: [{ publishDate: approved.scheduledFor }, { content: '<p>Words</p>' }],
+    });
+    expect((drafts.mock.calls[0] as any[])[0].where).toEqual({ organizationId: 'org-1', postId: { in: ['p1', 'p2'] } });
+    findMany.mockResolvedValueOnce([]);
+    expect(await repo.savedFor('org-1', approved, '<p>Words</p>')).toBeNull();
   });
 
   it('reads what became of each post', async () => {

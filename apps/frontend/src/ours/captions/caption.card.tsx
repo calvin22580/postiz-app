@@ -19,7 +19,7 @@ import {
   CHANGED_SINCE_SEEN_RELOAD,
   CHANGED_WHILE_EDITING,
   CHANGED_WHILE_EDITING_RELOAD,
-  isCaptionWeekResponse,
+  captionsIn,
   isChangedSinceSeen,
 } from '@gitroom/frontend/ours/captions/captions.hooks';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
@@ -30,6 +30,7 @@ import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.sign
 
 // The sticker on an approved post's card, by where it stands.
 const APPROVED_STICKER: Record<ApprovedState, string> = {
+  approved: 'Approved',
   scheduled: 'Approved and scheduled',
   edited: 'Edited in your calendar',
   sent: 'Gone out',
@@ -158,6 +159,9 @@ export const CaptionCard: FC<{
   // QA R15-004: a change elsewhere on the page that changes this post's
   // version (the brand kit) is saving, so approving waits for it
   held?: boolean;
+  // the picture or video of a post in a hands-off month, which has no
+  // layouts to choose from
+  media?: React.ReactNode;
   // OURS (2026-12-23): false when the plan has no weekly posts: a draft
   // written before can still be edited and approved, not written again
   covered?: boolean;
@@ -168,7 +172,7 @@ export const CaptionCard: FC<{
   onActivity?: (id: string, activity: CardActivity | null) => void;
 }> = ({
   caption, week, destination, canConnect, manualOnly = false, approvingAll = false, locked = false,
-  held = false, covered = true, brandVersion, latestCopy, onChanged, onActivity,
+  held = false, media, covered = true, brandVersion, latestCopy, onChanged, onActivity,
 }) => {
   const fetch = useFetch();
   const t = useT();
@@ -372,9 +376,9 @@ export const CaptionCard: FC<{
   // returns, or as shown once reloaded. null: it couldn't be loaded.
   const reloadPost = async (): Promise<Caption | null> => {
     try {
-      const result = await onChanged();
-      if (!isCaptionWeekResponse(result)) return latestCaption.current;
-      return result.week?.captions.find((c) => c.id === caption.id) ?? null;
+      const captions = captionsIn(await onChanged());
+      if (!captions) return latestCaption.current;
+      return captions.find((c) => c.id === caption.id) ?? null;
     } catch {
       return null;
     }
@@ -698,7 +702,8 @@ export const CaptionCard: FC<{
           )}
           {profileFacts.length > 0 && mode !== 'edit' && (
             <p className="text-[13px] leading-[1.5] text-textItemBlur">
-              {caption.editedAt || wording.edited ? 'Original idea from your profile: ' : 'Based on your profile: '}
+              {caption.editedAt || wording.edited ? 'Original idea from ' : 'Based on '}
+              {profileFacts.some((f) => f.field === 'learned') ? 'what we know about you: ' : 'your profile: '}
               {profileFacts.map((f) => f.value).join(' · ')}
             </p>
           )}
@@ -750,13 +755,15 @@ export const CaptionCard: FC<{
             <div className="flex flex-wrap items-center gap-[10px]">{manualCopy}</div>
           )}
         </div>
-        <CaptionGraphic
-          caption={caption}
-          brandVersion={brandVersion}
-          onChanged={onChanged}
-          disabled={!!busy || frozen}
-          onSaving={setGraphicSaving}
-        />
+        {caption.monthIdea ? media : (
+          <CaptionGraphic
+            caption={caption}
+            brandVersion={brandVersion}
+            onChanged={onChanged}
+            disabled={!!busy || frozen}
+            onSaving={setGraphicSaving}
+          />
+        )}
       </div>
 
       {mode === 'rewrite' && (
@@ -861,7 +868,8 @@ export const CaptionCard: FC<{
             >
               Edit
             </SecondaryButton>
-            {covered && (
+            {/* a month's posts can't be rewritten by AI yet */}
+            {covered && !caption.monthIdea && (
               <SecondaryButton
                 testId="caption-rewrite"
                 disabled={saving || frozen || !canRewrite}
@@ -937,6 +945,7 @@ const CopyNote: FC<{
 // made in the calendar.
 const ApprovedLine: FC<{ state: ApprovedState; when: string; sandbox: boolean }> = ({ state, when, sandbox }) => {
   const line = {
+    approved: 'Not on your calendar yet',
     scheduled: `Goes out ${when}`,
     edited: `Goes out ${when}`,
     sent: `Went out ${when}`,
@@ -948,6 +957,7 @@ const ApprovedLine: FC<{ state: ApprovedState; when: string; sandbox: boolean }>
     ? 'Scheduled on a Sandbox channel (test only). It will not be published to any real account.'
     : 'You can still change or cancel it in your calendar before then.';
   const detail = {
+    approved: 'It’s on its way there. Reload this page in a few minutes to check.',
     scheduled,
     edited: scheduled,
     sent: sandbox

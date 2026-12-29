@@ -83,6 +83,7 @@ export class ErasureRepository {
       | 'oursPostSend'
       | 'oursCaptionDraft'
       | 'oursCaptionWeek'
+      | 'oursMonth'
       | 'oursSeasonalSettings'
       | 'oursPostPerformance'
       | 'oursBrandSignal'
@@ -93,6 +94,9 @@ export class ErasureRepository {
       | 'oursFirstWeek'
       | 'oursFirstWeekAnswer'
       | 'oursPhoto'
+      | 'oursBusinessReading'
+      | 'oursBusinessFact'
+      | 'oursWritingSample'
       | 'oursPhotoBatch'
       | 'oursTeamInvite'
       | 'oursAutumnCustomer'
@@ -344,13 +348,17 @@ export class ErasureRepository {
     const org = { organizationId: orgId };
     const now = new Date();
 
-    // our own rows
+    // our own rows. The website read goes first: one that still runs then
+    // knows that it may keep nothing
+    await this._ours.model.oursBusinessReading.deleteMany({ where: org });
     await this._ours.model.oursCalendarSave.deleteMany({ where: org });
     await this._ours.model.oursPostSend.deleteMany({ where: org });
     await this._ours.model.oursPostPerformance.deleteMany({ where: org });
     await this._ours.model.oursBrandSignal.deleteMany({ where: org });
     await this._ours.model.oursBrandMemory.deleteMany({ where: org });
     await this._ours.model.oursBrandMemoryRun.deleteMany({ where: org });
+    // the month before its posts, so that one still being written saves none
+    await this._ours.model.oursMonth.deleteMany({ where: org });
     await this._ours.model.oursCaptionDraft.deleteMany({ where: org });
     await this._ours.model.oursCaptionWeek.deleteMany({ where: org });
     await this._ours.model.oursBlogPost.deleteMany({ where: org });
@@ -361,6 +369,8 @@ export class ErasureRepository {
     await this._ours.model.oursFirstWeek.deleteMany({ where: org });
     await this._ours.model.oursFirstWeekAnswer.deleteMany({ where: org });
     await this._ours.model.oursPhoto.deleteMany({ where: org });
+    await this._ours.model.oursBusinessFact.deleteMany({ where: org });
+    await this._ours.model.oursWritingSample.deleteMany({ where: org });
     await this._ours.model.oursPhotoBatch.deleteMany({ where: org });
     await this._ours.model.oursTeamInvite.deleteMany({ where: org });
     // the billing row stays; the country only with a payment's tax records

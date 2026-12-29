@@ -30,6 +30,8 @@ export interface Caption {
     | 'discord';
   scheduledFor: string;
   theme: string;
+  // which of a hands-off month's ideas it belongs to; none for a weekly post
+  monthIdea?: string | null;
   text: string;
   // a fact with the field "seasonal" is a UK date, with where it was checked
   facts: { field: string; value: string; label?: string; source?: { name: string; url: string } }[];
@@ -74,6 +76,8 @@ export interface Caption {
     // QA R11-003: when the brand kit it is drawn with last changed, as of
     // this version of the post (null: none chosen)
     brandVersion: number | null;
+    // the same for the owner's photos in a month's picture or video
+    photosVersion?: string | null;
     // photo touch-ups: the owner's photo this post uses instead of a graphic
     photo: { id: string; edited: boolean; demo: boolean; version: number } | null;
     // the attached image was touched up with AI (the post asked for the label)
@@ -106,14 +110,15 @@ export interface CaptionWeek {
 
 // Where an approved post stands, from its calendar post (the calendar has the
 // last word: the owner may have moved, sent back or deleted it there) or, if
-// that can't be read, the time it was planned for.
-export type ApprovedState = 'scheduled' | 'edited' | 'sent' | 'failed' | 'draft' | 'deleted';
+// that can't be read, the time it was planned for. One whose calendar post isn't
+// saved yet is only approved.
+export type ApprovedState = 'approved' | 'scheduled' | 'edited' | 'sent' | 'failed' | 'draft' | 'deleted';
 
 export const approvedState = (
-  caption: Pick<Caption, 'scheduledFor' | 'calendar'>
+  caption: Pick<Caption, 'scheduledFor' | 'calendar'> & Partial<Pick<Caption, 'postId'>>
 ): { state: ApprovedState; at: string } => {
   const calendar = caption.calendar;
-  if (!calendar) return { state: 'scheduled', at: caption.scheduledFor };
+  if (!calendar) return { state: caption.postId === null ? 'approved' : 'scheduled', at: caption.scheduledFor };
   const at = calendar.publishDate;
   if (calendar.deleted) return { state: 'deleted', at };
   if (calendar.state === 'PUBLISHED') return { state: 'sent', at };
@@ -157,6 +162,13 @@ export const isCaptionWeekResponse = (body: unknown): body is CaptionWeekRespons
     typeof candidate.nextWeekStart === 'string' &&
     (candidate.week === null || (!!candidate.week && typeof candidate.week === 'object'))
   );
+};
+
+// The posts in what a reload answered: a week's, or a hands-off month's.
+export const captionsIn = (body: unknown): Caption[] | null => {
+  if (isCaptionWeekResponse(body)) return body.week?.captions || [];
+  const month = (body as { month?: { ideas?: { posts: Caption[] }[] } | null } | undefined)?.month;
+  return month?.ideas ? month.ideas.flatMap((idea) => idea.posts) : null;
 };
 
 // A refusal to start a week because the session is on another business
@@ -209,14 +221,22 @@ const SWITCHED_ERROR = new BusinessSwitchedError();
 // screen) never counts. As the number differs, a read that found nothing
 // new still replaces the week held.
 let weekReads = 0;
-export type LoadedWeek = CaptionWeekResponse & { read?: number };
+export type Loaded<T> = T & { read?: number };
 // the number the next read of the week will get
 const nextWeekRead = () => weekReads + 1;
 
-// The week of the business this page is on (the user's orgId). An answer for
-// another business is never shown or kept as this one's: the page asks for
-// a reload instead, as the profile screen does.
-export const useCaptionWeek = (enabled = true) => {
+// The posts of the business this page is on (the user's orgId): a week of
+// them, or a hands-off month (month.hooks.ts). An answer for another business
+// is never shown or kept as this one's: the page asks for a reload instead,
+// as the profile screen does.
+export const usePostsToReview = <T extends { organizationId: string }>({ enabled, key, path, valid, pollEvery }: {
+  enabled: boolean;
+  key: (orgId: string) => string;
+  path: string;
+  valid: (body: unknown) => body is T;
+  // how soon to read again, in milliseconds, while posts are being written
+  pollEvery: (data: T) => number;
+}) => {
   const fetch = useFetch();
   const user = useUser();
   const orgId =
@@ -227,17 +247,17 @@ export const useCaptionWeek = (enabled = true) => {
   }, [orgId]);
   const [switchedOrg, setSwitchedOrg] = useState<string | null>(null);
   const switched = !!orgId && switchedOrg === orgId;
-  const load = useCallback(async (): Promise<LoadedWeek> => {
+  const load = useCallback(async (): Promise<Loaded<T>> => {
     const read = ++weekReads;
-    const res = await fetch('/ours/captions');
+    const res = await fetch(path);
     if (!res.ok) throw new Error('load failed');
     const body = await res.json();
-    if (!isCaptionWeekResponse(body)) throw new Error('load failed');
+    if (!valid(body)) throw new Error('load failed');
     if (body.organizationId !== orgId) throw new BusinessSwitchedError();
     return { ...body, read };
-  }, [fetch, orgId]);
-  const swr = useSWR<LoadedWeek>(
-    enabled && orgId && !switched ? captionWeekKey(orgId) : null,
+  }, [fetch, orgId, path, valid]);
+  const swr = useSWR<Loaded<T>>(
+    enabled && orgId && !switched ? key(orgId) : null,
     load,
     {
       onError: (error) => {
@@ -251,10 +271,7 @@ export const useCaptionWeek = (enabled = true) => {
       },
       refreshInterval:
         enabled && !switched
-          ? (data?: CaptionWeekResponse) =>
-              data?.week?.status === 'WRITING' && data.organizationId === orgId
-                ? 1500
-                : 0
+          ? (data?: T) => (data?.organizationId === orgId ? pollEvery(data) : 0)
           : 0,
       revalidateOnFocus: false,
     }
@@ -288,6 +305,11 @@ export const useCaptionWeek = (enabled = true) => {
     nextRead: nextWeekRead,
   };
 };
+
+const pollWeek = (data: CaptionWeekResponse) => (data.week?.status === 'WRITING' ? 1500 : 0);
+
+export const useCaptionWeek = (enabled = true) =>
+  usePostsToReview({ enabled, key: captionWeekKey, path: '/ours/captions', valid: isCaptionWeekResponse, pollEvery: pollWeek });
 
 // A channel a post can be approved onto
 export interface CaptionChannel {

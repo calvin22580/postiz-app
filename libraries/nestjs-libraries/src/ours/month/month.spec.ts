@@ -5,12 +5,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { costUsd } from '../ai/ai.pricing';
 import { datesFor, Month, MONTH_FOLLOWED, MONTH_HELD, MONTH_TIMES, MonthCard, MonthFact, MonthIdea, MonthPlatform, isMonthEnabled, platformsFor, timeOfPost, timesFor, videosFor } from './month.plan';
 import { habitsOf, modelsOf, monthProblems, MonthRules, readMonth, undrawn, withoutPieces, withOutside } from './month.check';
-import { MonthMakerError, MonthMakerInput, MonthMakerOutput } from './makers/month.maker';
+import { MonthMakerError, MonthMakerInput, MonthMakerOutput, NOT_WRITTEN } from './makers/month.maker';
 import { AnthropicMonthMaker, applyChanges, planSchema } from './makers/anthropic.month.maker';
 import { DemoMonthMaker } from './makers/demo.month.maker';
 import { ManagedMonthMaker, producerAgent, PRODUCER_PROMPT, PRODUCER_RUBRIC } from './makers/managed.month.maker';
 import { CHECK_PROMPT, EDIT_PROMPT, PLAN_PROMPT, WRITE_PROMPT, businessBlock, planBrief } from './makers/month.prompts';
-import { checkSchema } from './checkers/anthropic.month.checker';
+import { checkSchema, NOT_CHECKED, NOT_CHECKED_AGAIN } from './checkers/anthropic.month.checker';
 
 const facts: MonthFact[] = [
   { id: 'businessName.0', field: 'businessName', label: 'Name', value: 'Ninepenny Glass Rounds' },
@@ -1048,7 +1048,7 @@ describe('our own steps', () => {
     const out = await new AnthropicMonthMaker(client).make(input);
     expect(out.month.drawings.map((d) => d.shows)).toEqual(ids.slice(0, 9).map((id) => `gutter ${id}`));
     expect(undrawn(out.month)).toEqual(['gutter i10', 'gutter i11']);
-    expect(out.doubts.map((d) => d.problem)).toEqual(['some of its cards have words and no drawing']);
+    expect(out.doubts.map((d) => d.problem)).toEqual(['Some of the pictures have words and no drawing this time.']);
     // so are ones that came back with nothing in them we can draw
     const empty = answers([many, posts, { problems: [] }, { changes: [] }, ...Array.from({ length: 4 }, () => ({ drawings: [{ number: 1, svg: '<text>gutter</text>' }] }))]);
     expect((await new AnthropicMonthMaker(empty.client).make(input)).doubts).toEqual(out.doubts);
@@ -1074,7 +1074,20 @@ describe('our own steps', () => {
     const { client } = answers([plan, written('Green streaks mean it is full.'), new Error('socket hang up')]);
     const out = await new AnthropicMonthMaker(client).make(input);
     expect(out.month.ideas[0].posts[0].text).toBe('Green streaks mean it is full.');
-    expect(out.doubts.map((d) => d.problem)).toContain('nobody has checked this month against the facts');
+    expect(out.doubts.map((d) => d.problem)).toContain(NOT_CHECKED);
+  });
+
+  it('leaves only the changed pieces in doubt when they can’t be checked again', async () => {
+    const { client } = answers([
+      plan,
+      written('Dave cleared one like this on Tuesday.'),
+      { problems: [{ key: 'i01:facebook', words: 'Dave', kind: 'unsupported', why: 'Nobody called Dave is in the facts.' }] },
+      { changes: [{ key: 'i01:facebook', text: 'Green streaks mean it is full.', cards: [] }] },
+      new Error('socket hang up'),
+    ]);
+    const out = await new AnthropicMonthMaker(client).make(input);
+    expect(out.doubts.filter((d) => d.problem === NOT_CHECKED_AGAIN).map((d) => d.key)).toEqual(['i01:facebook']);
+    expect(out.doubts.map((d) => d.problem)).not.toContain(NOT_CHECKED);
   });
 
   it('keeps what it knew about a post when nobody could check the change to it', async () => {
@@ -1089,6 +1102,8 @@ describe('our own steps', () => {
     expect(stream.mock.calls[5][0].messages[0].content).toContain('i01:facebook: unsupported: "full"');
     expect(out.doubts.filter((d) => d.hard).map((d) => d.key)).toEqual(['i01:facebook']);
     expect(out.month.ideas[0].added).toEqual(['Green streaks are algae.']);
+    // and hears once that nobody has checked it since, though two checks failed
+    expect(out.doubts.filter((d) => d.problem === NOT_CHECKED_AGAIN)).toHaveLength(1);
   });
 
   it('never loses a warning because its key is a little off', async () => {
@@ -1165,7 +1180,8 @@ describe('our own steps', () => {
   it('never starts a call its budget can’t pay for', async () => {
     const { stream, client } = answers([plan, written('Green streaks mean it is full.')]);
     const make = (budgetUsd: number) => new AnthropicMonthMaker(client, 'claude-opus-5-6', 'claude-sonnet-5-6', budgetUsd).make(input);
-    await expect(make(0.1)).rejects.toThrow(/budget/);
+    // the reason is for us, not for the owner
+    await expect(make(0.1)).rejects.toMatchObject({ message: expect.stringMatching(/budget/), ownerMessage: NOT_WRITTEN });
     expect(stream).not.toHaveBeenCalled();
     await make(1);
     // $1 buys 50,000 tokens of writing, less a share kept back
@@ -1314,7 +1330,7 @@ describe('the Managed Agents version', () => {
     expect(client.beta.sessions.events.send).toHaveBeenCalledWith('sesn_1', { events: [{ type: 'user.interrupt' }] });
     expect(out.extraCostUsd).toBe(2.5);
     // nothing is left for the Checker, and the month says so
-    expect(out.doubts.map((d) => d.problem)).toEqual(['nobody has checked this month against the facts']);
+    expect(out.doubts.map((d) => d.problem)).toEqual([NOT_CHECKED]);
     expect(deleted[0]).toBe('sesn_1');
   });
 

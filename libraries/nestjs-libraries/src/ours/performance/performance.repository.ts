@@ -1,6 +1,7 @@
 // OURS: Milestone 8. Results of approved posts, one row per caption draft.
 // Every query is scoped by organizationId.
 import { Injectable } from '@nestjs/common';
+import dayjs from 'dayjs';
 import { OursCaptionStatus, Prisma } from '@prisma/client';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 
@@ -46,6 +47,7 @@ export class PerformanceRepository {
         graphicLayout: true,
         graphicPath: true,
         photoId: true,
+        monthIdea: true,
       },
     });
   }
@@ -68,6 +70,31 @@ export class PerformanceRepository {
         integration: { select: { providerIdentifier: true } },
       },
     });
+  }
+
+  // The calendar post an approval saved without its draft knowing: made on that
+  // channel in the minutes after it, at its time or in its words, and not
+  // another draft's. A deleted one too: the owner has seen it.
+  async savedFor(
+    orgId: string,
+    { integrationId, approvedAt, scheduledFor }: { integrationId: string | null; approvedAt: Date | null; scheduledFor: Date },
+    content: string
+  ) {
+    const made = await this._post.model.post.findMany({
+      where: {
+        organizationId: orgId,
+        integrationId: integrationId!,
+        parentPostId: null,
+        createdAt: { gte: dayjs(approvedAt).subtract(1, 'minute').toDate(), lt: dayjs(approvedAt).add(10, 'minute').toDate() },
+        OR: [{ publishDate: scheduledFor }, { content }],
+      },
+      select: { id: true },
+    });
+    const others = await this._draft.model.oursCaptionDraft.findMany({
+      where: { organizationId: orgId, postId: { in: made.map((p) => p.id) } },
+      select: { postId: true },
+    });
+    return made.find((p) => !others.some((o) => o.postId === p.id))?.id ?? null;
   }
 
   results(orgId: string, draftIds: string[]) {

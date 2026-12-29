@@ -24,6 +24,9 @@ const PHOTO_SELECT = {
   wordsPlace: true,
   wordsStyle: true,
   wordsLogo: true,
+  shows: true,
+  leftOut: true,
+  showsPath: true,
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.OursPhotoSelect;
@@ -175,6 +178,16 @@ export class PhotoRepository {
         wordsStyle: words?.style ?? null,
         wordsLogo: !!words?.logo,
       },
+    });
+    return count === 1;
+  }
+
+  // What can be seen in a photo, unless it has changed since it was read. The
+  // photo itself is as it was, so its version stays the same.
+  async setShows(orgId: string, photo: Pick<StoredPhoto, 'id' | 'updatedAt'>, body: { shows: string; leftOut: string | null; showsPath: string }) {
+    const { count } = await this._photo.model.oursPhoto.updateMany({
+      where: { organizationId: orgId, id: photo.id, updatedAt: photo.updatedAt },
+      data: { ...body, updatedAt: photo.updatedAt },
     });
     return count === 1;
   }

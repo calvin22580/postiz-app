@@ -37,6 +37,7 @@ import {
   captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
+  isLearnedFact,
   isRealChannelPostsEnabled,
   isSeasonalFact,
   longDate,
@@ -82,6 +83,7 @@ import {
   NO_GRAPHIC,
 } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
+import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { PlanService, UsageTicket } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { ChargedPostsService } from '@gitroom/nestjs-libraries/ours/plans/charged.posts.service';
 import { CalendarRepository, savedRootId } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
@@ -92,6 +94,7 @@ import { RejectReason } from '@gitroom/nestjs-libraries/ours/memory/brand.signal
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { isPhotoEditingEnabled, MADE_WITH_AI_SETTING } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
+import { MonthMediaService } from '@gitroom/nestjs-libraries/ours/month/month.media.service';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -111,21 +114,33 @@ const BUSINESS_SWITCHED =
   'You switched to another business in another tab or window, so nothing was started. Reload this page before making any changes.';
 // Leave the scheduler a little time to pick a post up.
 const MIN_LEAD_MS = 5 * 60 * 1000;
+// An approval takes seconds. One that has had no calendar post for this long
+// was cut off by a restart.
+const CUT_OFF_AFTER_MS = 10 * 60 * 1000;
+// Approved before this, a post can be on the calendar without its draft saying
+// so. Since the January 2027 release the two are saved together, so a draft
+// without one has none, and a post the owner made for the same minute is never
+// taken for it. Later than that release on purpose: sooner could post twice.
+const SAVED_APART_UNTIL = new Date('2027-02-01T00:00:00Z');
 // QA R11-003: what a post's graphic is drawn from when it is approved: when
 // the business profile and the brand kit last changed (null: there is none).
+// A month's posts also use the owner's photos: which versions, by idea.
 export interface GraphicSource {
   profile: Date | string | null;
   brandKit: Date | string | null;
+  photos?: Map<string, string>;
 }
 const stamp = (at: Date | string | null) => (at ? new Date(at).getTime() : '-');
+const photosOfIdea = (d: { monthIdea?: string | null }, drawnFrom: GraphicSource | null) =>
+  (d.monthIdea && drawnFrom?.photos?.get(d.monthIdea)) || null;
 // QA R11-003: a post's version, as the screen shows it and an approval sends
 // it back. Any change to the post (an edit, a rewrite, its layout) makes a
 // new one. For a post with a graphic, so does a change to the profile or
 // brand kit it is drawn from: the approved post never carries a picture that
 // differs from the one shown.
-export const captionVersion = (d: { updatedAt: Date }, drawnFrom?: GraphicSource | null) =>
+export const captionVersion = (d: { updatedAt: Date; monthIdea?: string | null }, drawnFrom?: GraphicSource | null) =>
   drawnFrom
-    ? `${d.updatedAt.toISOString()}~${stamp(drawnFrom.profile)}~${stamp(drawnFrom.brandKit)}`
+    ? [d.updatedAt.toISOString(), stamp(drawnFrom.profile), stamp(drawnFrom.brandKit), photosOfIdea(d, drawnFrom)].filter(Boolean).join('~')
     : d.updatedAt.toISOString();
 // QA R13-001: whether a version the screen showed is still the post's own
 // (its updatedAt). Saving an edit replaces only the words, so a change to the
@@ -158,6 +173,8 @@ const CHANGED_WHILE_EDITING =
 // photo touch-ups: another picture was chosen for the post meanwhile
 const PICTURE_CHANGED =
   'This post’s picture was changed somewhere else a moment ago, so your choice wasn’t saved. Check the latest version first.';
+// approved in another tab, or changed, between the check and the write
+const JUST_CHANGED = 'This post was approved or changed a moment ago. Please check it and try again.';
 // changedSinceSeen tells the screen to reload the posts and say why (and
 // "Approve all" to stop)
 const changedSinceSeen = (message = CHANGED_SINCE_SEEN) =>
@@ -202,7 +219,7 @@ export const calendarWording = (approved: string, post: CalendarPost) => ({
 
 // What a draft keeps of each fact it used: a UK date keeps its source, so the
 // screen can link to it.
-const storedFact = (f: CaptionFact) => ({
+export const storedFact = (f: Omit<CaptionFact, 'field'> & { field: string }) => ({
   id: f.id,
   field: f.field,
   value: f.value,
@@ -253,6 +270,8 @@ export class CaptionService {
     private _brandMemoryService: BrandMemoryService,
     private _photoService: PhotoService,
     private _calendar?: CalendarRepository,
+    private _businessFactService?: BusinessFactService,
+    private _monthMedia?: MonthMediaService,
     private _charged?: ChargedPostsService
   ) {}
 
@@ -281,25 +300,34 @@ export class CaptionService {
         }
       }
     }
-    const drafts =
+    return { week: await this.show(orgId, week), nextWeekStart: nextWeek };
+  }
+
+  // A week and its posts, as the screen shows them. A hands-off month's posts
+  // are drafts too, so its screen gets them from here, with the same versions.
+  // lastDay: the last day it was written for, when it isn't a week.
+  async show(orgId: string, week: StoredCaptionWeek, lastDay = postingDates(week.weekStart).pop()!) {
+    let drafts =
       week.status === OursCaptionWeekStatus.READY
         ? await this._captionRepository.getDrafts(orgId, week.id)
         : [];
+    // never shown as scheduled when a restart kept it off the calendar
+    if (drafts.some((d) => d.status === OursCaptionStatus.APPROVED && d.postId === null && d.approvedAt && Date.now() - d.approvedAt.getTime() > CUT_OFF_AFTER_MS)) {
+      await this.finishCutOff(orgId);
+      drafts = await this._captionRepository.getDrafts(orgId, week.id);
+    }
     // graphics fall back to a layout the profile can fill, so show that one
     const profile = drafts.length
       ? (await this._businessProfileService.getProfile(orgId)).profile
       : null;
     // QA R11-003: part of the version of each post with a graphic
-    const drawnFrom = drafts.length ? await this.drawnFrom(orgId, profile) : null;
+    const drawnFrom = drafts.length ? await this.drawnFrom(orgId, drafts[0], profile) : null;
     // approved posts as they are in the calendar now (moved, sent, deleted)
     const calendar = await this._performanceService.calendarPosts(
       orgId,
       drafts.flatMap((d) => (d.postId ? [d.postId] : []))
     );
-    return {
-      week: this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts)),
-      nextWeekStart: nextWeek,
-    };
+    return this.present(week, drafts, profile, calendar, drawnFrom, await this.photosOf(orgId, drafts), await this.factsToCheck(orgId, week, lastDay, drafts, profile?.fields as ProfileFields | undefined));
   }
 
   // The weekly screen: the week, and which business it belongs to, so the
@@ -342,16 +370,18 @@ export class CaptionService {
         400
       );
     }
-    const facts = factsFromProfile(profile.fields);
-    if (!hasEnoughToWrite(facts)) {
+    const tz = captionTimezone();
+    const weekStart = nextWeekStart(tz);
+    const days = postingDates(weekStart);
+    const facts = await this.factsFor(orgId, profile.fields, days[days.length - 1], days[0]);
+    // the demo writer only uses the profile
+    if (!hasEnoughToWrite(captionWriterName() === 'demo' ? facts.filter((f) => !isLearnedFact(f)) : facts)) {
       throw new HttpException(
         'Add your business name and what you do or offer to your profile first.',
         400
       );
     }
 
-    const tz = captionTimezone();
-    const weekStart = nextWeekStart(tz);
     // OURS (2026-12-14): refuse an out-of-scope week before taking a plan unit.
     if (captionBudgetOn()) {
       try {
@@ -605,12 +635,16 @@ export class CaptionService {
     }
     // The version first, so a tab showing an older one (even of a post since
     // approved or rejected elsewhere) reloads, and "Approve all" stops.
-    const drawnFrom = await this.drawnFrom(orgId);
+    const drawnFrom = await this.drawnFrom(orgId, draft);
     if (!version || version !== this.versionOf(draft, drawnFrom)) {
       throw changedSinceSeen();
     }
     if (draft.status === OursCaptionStatus.REJECTED) {
       throw new HttpException('This post was rejected. Bring it back first.', 400);
+    }
+    // being approved at this moment, in another tab: the screen reloads
+    if (draft.status === OursCaptionStatus.APPROVED && draft.postId === null) {
+      throw changedSinceSeen();
     }
     if (draft.status !== OursCaptionStatus.PENDING_APPROVAL) {
       throw new HttpException('This caption is already approved.', 400);
@@ -683,21 +717,20 @@ export class CaptionService {
     // claimed (it is read again, and checked again, when it is attached)
     await this.checkPhotoSeen(orgId, draft, photoVersion ?? null);
     await this._charged?.check(orgId, [{ integrationId: channel.id, date: draft.scheduledFor, texts: [draft.text] }]);
+    // A month's video takes a while, so it is made (and kept for the post)
+    // before anything is claimed: a restart meanwhile leaves the post waiting,
+    // not approved and never sent.
+    if (draft.monthIdea) {
+      try {
+        await this.draftImage(orgId, draft, photoVersion ?? null);
+      } catch (e) {
+        if (e instanceof HttpException) throw e;
+        this._logger.error(`Media for org=${orgId} draft=${draftId} failed: ${(e as Error)?.message}`);
+        throw new HttpException('We couldn’t make this post’s picture or video. Please try again.', 400);
+      }
+    }
     // Milestone 7: one scheduled post from the plan's monthly allowance
     const ticket = await this._planService.claim(orgId, 'postsScheduled');
-    let claimed: boolean;
-    try {
-      // the version checked above, in the write itself: a change since fails it
-      claimed = await this._captionRepository.claimForApproval(orgId, draftId, channel.id, draft.text, draft.updatedAt);
-    } catch (error) {
-      if (ticket.period === null) await this._planService.giveBack(orgId, ticket);
-      throw error;
-    }
-    if (!claimed) {
-      await this._planService.giveBack(orgId, ticket);
-      // the screen reloads the post, and "Approve all" stops
-      throw changedSinceSeen('This post was approved or changed a moment ago. Please check it and try again.');
-    }
 
     let postId: string | undefined;
     let graphicPath: string | null = null;
@@ -709,7 +742,13 @@ export class CaptionService {
     let refused = '';
     // QA R11-003: the profile or brand kit changed while this was approved
     let changed = false;
+    // the post counts as approved from here on, so a failure puts it back
+    let claimed = false;
+    // its draft already says which calendar post it became
+    let linked = false;
     try {
+      // everything slow comes before the claim, so a restart meanwhile leaves
+      // the post waiting
       // the graphic is drawn now, from the profile and brand kit as they are
       // (or the owner's photo is read, in the version they chose), and saved
       // to the media library so the post carries its own copy
@@ -722,7 +761,7 @@ export class CaptionService {
       // with the owner's photo draws nothing from them.
       const used =
         picture?.drawnFrom ??
-        (!picture && this.graphicLayoutFor(draft) && !this.usesPhoto(draft) ? await this.drawnFrom(orgId) : null);
+        (!picture && this.graphicLayoutFor(draft) && !this.usesPhoto(draft) ? await this.drawnFrom(orgId, draft) : null);
       if (used && this.versionOf(draft, used) !== this.versionOf(draft, drawnFrom)) {
         changed = true;
         throw new Error('the profile or brand kit changed after the version was checked');
@@ -764,12 +803,29 @@ export class CaptionService {
           (validation?.tooLong ? 'it is too long for this channel' : '');
         throw new Error(`post validation failed: ${refused || validation?.errors}`);
       }
+      // the version checked above, in the write itself: a change since fails it
+      claimed = await this._captionRepository.claimForApproval(orgId, draftId, channel.id, draft.text, draft.updatedAt);
+      if (!claimed) {
+        // the screen reloads the post, and "Approve all" stops
+        throw changedSinceSeen(JUST_CHANGED);
+      }
       // OURS (2026-12-17): roll back if rendering outlives the paid period.
-      const [created] = ticket.period === null || ticket.standardReservation
+      const [created] = this._calendar
         ? await this._postsService.createPost(orgId, body, CreationMethod.WEB, false, async (_, write) => {
             // A later workflow error must not reopen approval of a saved post.
             const result = await this._calendar.save(
-              orgId, undefined, write, undefined, undefined, ticket.standardReservation, ticket.schedulerHold, ticket.track
+              orgId, undefined, async (tx) => {
+                const saved = await write(tx);
+                const id = savedRootId(saved);
+                // The draft says which post it became in the same step, so
+                // without one it has none, whatever stopped or was lost since.
+                if (id) {
+                  const { count } = await this._captionRepository.setPostId(orgId, draftId, id, graphicPath, madeWithAi, photoAttached, tx, draft.updatedAt);
+                  if (!count) throw new Error('the approval was cut off, and its post is waiting again');
+                  linked = true;
+                }
+                return saved;
+              }, undefined, undefined, ticket.standardReservation, ticket.schedulerHold, ticket.track
             );
             postId = savedRootId(result);
             return result;
@@ -784,18 +840,27 @@ export class CaptionService {
         `Scheduling approved caption failed for org=${orgId} draft=${draftId}: ${(e as Error)?.message}`
       );
       if (!postId) {
-        // No post carries the graphic. Release the hold even if cleanup fails.
+        // Release the hold even if cleanup fails.
         if (ticket.period === null) await this._planService.giveBack(orgId, ticket);
+        // back as it was, at the version the owner saw, so a retry works. Not
+        // when the post was saved and only the answer was lost: then it is on
+        // the calendar, and upstream's hourly search for posts that nothing is
+        // sending sends it.
+        if (claimed && !(await this._captionRepository.releaseApproval(orgId, draftId, draft.updatedAt)).count) {
+          postId = (await this._captionRepository.getDraft(orgId, draftId))?.postId ?? undefined;
+          linked = !!postId;
+        }
+      }
+      if (!postId) {
+        // No post carries the graphic.
         if (mediaId) {
           await this._graphicService.removeFromMediaLibrary(orgId, mediaId);
         }
-        // back as it was, at the version the owner saw, so a retry works
-        await this._captionRepository.releaseApproval(orgId, draftId, draft.updatedAt);
         if (ticket.period !== null) await this._planService.giveBack(orgId, ticket);
         // the screen reloads the post with its new graphic, and "Approve all" stops
         if (changed) throw changedSinceSeen();
         // a deleted or changed photo is something the owner can fix: say so
-        if (e instanceof HttpException && (e.message === PHOTO_GONE || e.message === PHOTO_CHANGED)) {
+        if (e instanceof HttpException && [PHOTO_GONE, PHOTO_CHANGED, JUST_CHANGED].includes(e.message)) {
           // deleted while this was approved: the post goes back to its graphic
           if (e.message === PHOTO_GONE && draft.photoId) await this.letGoOfPhoto(orgId, draftId, draft.photoId);
           throw e;
@@ -812,7 +877,7 @@ export class CaptionService {
     // the post exists now: never put the caption back to waiting, or a retry
     // would schedule it twice
     try {
-      await this._captionRepository.setPostId(orgId, draftId, postId, graphicPath, madeWithAi, photoAttached);
+      if (!linked) await this._captionRepository.setPostId(orgId, draftId, postId, graphicPath, madeWithAi, photoAttached);
     } catch (e) {
       this._logger.error(
         `Could not link post=${postId} to caption draft=${draftId} for org=${orgId}: ${(e as Error)?.message}`
@@ -826,6 +891,31 @@ export class CaptionService {
       edited: !!draft.editedAt,
     });
     return this.getWeek(orgId);
+  }
+
+  // Approvals that a restart cut off: the post counts as approved, and nothing
+  // is on the calendar. It goes back to waiting as it was, unless its calendar
+  // post was saved after all (approvals from before a draft was saved with it).
+  // For one business, or all of them. Never throws.
+  async finishCutOff(orgId?: string) {
+    try {
+      for (const draft of await this._captionRepository.cutOffApprovals(new Date(Date.now() - CUT_OFF_AFTER_MS), orgId)) {
+        // one post's trouble never keeps the others waiting
+        await this.finishApproval(draft).catch((e) => this._logger.error(`Could not finish the approval of draft=${draft.id} for org=${draft.organizationId}: ${e?.message}`));
+      }
+    } catch (e) {
+      this._logger.error(`Could not look for approvals a restart cut off: ${(e as Error)?.message}`);
+    }
+  }
+
+  private async finishApproval(draft: Awaited<ReturnType<CaptionRepository['cutOffApprovals']>>[number]) {
+    const { organizationId, id } = draft;
+    const postId = draft.approvedAt! < SAVED_APART_UNTIL
+      ? await this._performanceService.savedFor(organizationId, draft, captionToHtml(draft.text))
+      : null;
+    this._logger.warn(`The approval of draft=${id} for org=${organizationId} was cut off: ${postId ? `it is post=${postId}` : 'it waits again'}`);
+    if (postId) await this._captionRepository.setPostId(organizationId, id, postId, null, false, true);
+    else await this._captionRepository.releaseApproval(organizationId, id, draft.updatedAt);
   }
 
   // Milestone 5: the owner rewrites a caption in their own words. It is their
@@ -881,13 +971,25 @@ export class CaptionService {
     if (!(await this._captionRepository.reject(orgId, draftId))) {
       throw new HttpException('This post can only be rejected while it is waiting for your approval.', 400);
     }
-    await this._brandSignalService.record(orgId, {
-      kind: 'rejected',
-      ...signalTarget(draft),
-      before: draft.text,
-      edited: !!draft.editedAt,
-    });
+    if (await this.firstOfIdea(orgId, draft, (d) => d.status === OursCaptionStatus.REJECTED)) {
+      await this._brandSignalService.record(orgId, {
+        kind: 'rejected',
+        ...signalTarget(draft),
+        before: draft.text,
+        edited: !!draft.editedAt,
+      });
+    }
     return this.getWeek(orgId);
+  }
+
+  // One tap turns a month's idea down, says why or brings it back, on every channel it goes
+  // to. It is kept as a signal once, so it can't count as more evidence.
+  private async firstOfIdea(
+    orgId: string,
+    draft: StoredCaptionDraft,
+    said: (other: { status: OursCaptionStatus; rejectReason: string | null }) => boolean
+  ) {
+    return !draft.monthIdea || !(await this._captionRepository.sameIdea(orgId, draft)).some(said);
   }
 
   // Content engine E1: the owner's optional one-tap reason, given after
@@ -903,7 +1005,7 @@ export class CaptionService {
     if (!saved) {
       throw new HttpException('You can only say why for a post you rejected.', 400);
     }
-    if (saved === 'changed') {
+    if (saved === 'changed' && (await this.firstOfIdea(orgId, draft, (d) => d.rejectReason === reason))) {
       await this._brandSignalService.record(orgId, {
         kind: 'reject-reason',
         ...signalTarget(draft),
@@ -921,10 +1023,13 @@ export class CaptionService {
     if (!(await this._captionRepository.restore(orgId, draftId))) {
       throw new HttpException('Only a rejected post can be brought back.', 400);
     }
-    await this._brandSignalService.record(orgId, {
-      kind: 'restored',
-      ...signalTarget(draft),
-    });
+    // said by the last one back, so bringing back one of several counts too
+    if (await this.firstOfIdea(orgId, draft, (d) => d.status === OursCaptionStatus.REJECTED)) {
+      await this._brandSignalService.record(orgId, {
+        kind: 'restored',
+        ...signalTarget(draft),
+      });
+    }
     return this.getWeek(orgId);
   }
 
@@ -948,7 +1053,7 @@ export class CaptionService {
     const week = await this._captionRepository.getWeek(orgId, draft.weekId);
     const local = dayjs(draft.scheduledFor).tz(week?.timezone || captionTimezone());
     const facts = [
-      ...factsFromProfile(fields),
+      ...(await this.factsFor(orgId, fields, local.format('YYYY-MM-DD'), local.format('YYYY-MM-DD'))),
       ...(week ? await this.seasonalFacts(orgId, week.weekStart) : []),
     ];
     // Milestone 7: one rewrite from the plan's monthly allowance, on top of
@@ -1105,10 +1210,11 @@ export class CaptionService {
     return layoutForDay(draft.graphicLayout, (weekday + 6) % 7);
   }
 
-  // QA R11-003: what graphics are drawn from now. getWeek passes the profile
-  // it has already read.
+  // QA R11-003: what graphics are drawn from now, for this post and the rest
+  // of its week or month. getWeek passes the profile it has already read.
   private async drawnFrom(
     orgId: string,
+    { weekId, monthIdea }: Pick<StoredCaptionDraft, 'weekId' | 'monthIdea'>,
     profile?: { updatedAt: Date | string } | null
   ): Promise<GraphicSource> {
     const current =
@@ -1116,13 +1222,14 @@ export class CaptionService {
     return {
       profile: current?.updatedAt ?? null,
       brandKit: await this._graphicService.brandKitUpdatedAt(orgId),
+      ...(monthIdea ? { photos: await this._monthMedia?.photoStamps(orgId, weekId) } : {}),
     };
   }
 
   // QA R11-003: a post's version. Only a post with a graphic depends on the
   // profile and brand kit.
   private versionOf(
-    d: Pick<StoredCaptionDraft, 'updatedAt' | 'graphicLayout' | 'scheduledFor' | 'photoId'>,
+    d: Pick<StoredCaptionDraft, 'updatedAt' | 'graphicLayout' | 'scheduledFor' | 'photoId' | 'monthIdea'>,
     drawnFrom: GraphicSource | null
   ) {
     return captionVersion(d, this.graphicLayoutFor(d) && !this.usesPhoto(d) ? drawnFrom : null);
@@ -1133,16 +1240,22 @@ export class CaptionService {
     return !!d.photoId && isPhotoEditingEnabled();
   }
 
-  private renderDraftGraphic(orgId: string, draft: StoredCaptionDraft) {
+  // still: one picture for a video, when it is only being looked at
+  private async renderDraftGraphic(orgId: string, draft: StoredCaptionDraft, still: boolean) {
     const layout = this.graphicLayoutFor(draft);
     if (!layout) {
-      return Promise.resolve(null);
+      return null;
     }
-    return this._graphicService.render(orgId, {
+    // a month's posts have pictures and videos of their own
+    if (draft.monthIdea) {
+      return (await this._monthMedia?.render(orgId, draft, still)) || null;
+    }
+    const graphic = await this._graphicService.render(orgId, {
       platform: draft.platform as CaptionPlatform,
       layout,
       facts: (draft.facts || []) as { field: string; value: string }[],
     });
+    return graphic && { image: graphic.png, mime: 'image/png', drawnFrom: graphic.drawnFrom, madeWithAi: false };
   }
 
   // The picture a post gets: the owner's photo when they chose one (photo
@@ -1150,7 +1263,7 @@ export class CaptionService {
   // fails rather than quietly posting something else.
   // photoVersion: undefined for a preview; for an approval, the photo
   // version the owner saw, or null when they saw no photo
-  private async draftImage(orgId: string, draft: StoredCaptionDraft, photoVersion?: number | null) {
+  private async draftImage(orgId: string, draft: StoredCaptionDraft, photoVersion?: number | null, still = false) {
     if (draft.photoId && isPhotoEditingEnabled()) {
       const photo = await this._photoService.photoForPost(orgId, draft.photoId);
       if (!photo) {
@@ -1166,10 +1279,8 @@ export class CaptionService {
       // photo touch-ups switched off since)
       throw changedSinceSeen(PHOTO_CHANGED);
     }
-    const graphic = await this.renderDraftGraphic(orgId, draft);
-    return graphic
-      ? { image: graphic.png, mime: 'image/png', madeWithAi: false, drawnFrom: graphic.drawnFrom, photo: false }
-      : null;
+    const graphic = await this.renderDraftGraphic(orgId, draft, still);
+    return graphic ? { ...graphic, photo: false } : null;
   }
 
   // Photo touch-ups: before an approval claims anything, the post's photo is
@@ -1199,13 +1310,14 @@ export class CaptionService {
   }
 
   // A preview of a caption's picture (graphic or photo), made now. Once
-  // approved, the screen shows the image that was attached instead.
-  async getGraphic(orgId: string, draftId: string) {
+  // approved, the screen shows the image that was attached instead. A month's
+  // video is shown as one still unless the video itself is asked for.
+  async getGraphic(orgId: string, draftId: string, still = true) {
     const draft = await this._captionRepository.getDraft(orgId, draftId);
     if (!draft) {
       throw new HttpException('Caption not found', 404);
     }
-    const picture = await this.draftImage(orgId, draft);
+    const picture = await this.draftImage(orgId, draft, undefined, still);
     if (!picture) {
       throw new HttpException('This post has no graphic', 404);
     }
@@ -1272,6 +1384,30 @@ export class CaptionService {
     }
   }
 
+  // The profile's facts and, with business learning, what the owner confirmed
+  // or turned down, for posts from one day until another.
+  private async factsFor(orgId: string, fields: ProfileFields, goodUntil?: string, from?: string): Promise<CaptionFact[]> {
+    const facts = factsFromProfile(fields);
+    return (await this._businessFactService?.forPosts(orgId, facts, goodUntil, from)) ?? facts;
+  }
+
+  // What each post the owner edited is checked against: the facts for its own
+  // day, and those its week (or month) was written from, which say how long a
+  // closure lasts.
+  private async factsToCheck(orgId: string, week: StoredCaptionWeek, lastDay: string, drafts: StoredCaptionDraft[], fields?: ProfileFields) {
+    const facts = new Map<string, CaptionFact[]>();
+    const edited = drafts.filter((d) => d.editedAt);
+    if (!fields || !edited.length) return facts;
+    const ofWeek = await this.factsFor(orgId, fields, lastDay, week.weekStart);
+    const ofDay = new Map<string, CaptionFact[]>();
+    for (const d of edited) {
+      const day = dayjs(d.scheduledFor).tz(week.timezone || captionTimezone()).format('YYYY-MM-DD');
+      if (!ofDay.has(day)) ofDay.set(day, await this.factsFor(orgId, fields, day, day));
+      facts.set(d.id, [...ofWeek, ...ofDay.get(day)!]);
+    }
+    return facts;
+  }
+
   // Content engine E2: the Checker passes, fixes or drops each caption before
   // the hard rules. If the check itself fails, the captions go on to the hard
   // rules unchanged: those still run, and the owner still approves each post.
@@ -1325,10 +1461,10 @@ export class CaptionService {
     profile?: { fields: unknown; updatedAt: Date | string } | null,
     calendar: Map<string, CalendarPost> = new Map(),
     drawnFrom: GraphicSource | null = null,
-    photos: Map<string, Awaited<ReturnType<PhotoService['summaries']>>[number]> = new Map()
+    photos: Map<string, Awaited<ReturnType<PhotoService['summaries']>>[number]> = new Map(),
+    factsToCheck: Map<string, CaptionFact[]> = new Map()
   ) {
     const fields = profile?.fields as ProfileFields | undefined;
-    const profileFacts = fields ? factsFromProfile(fields) : [];
     // OURS (2026-12-14): the supervised writing budget never permits rewrites.
     const maxRewrites = captionBudgetOn() ? 0 : MAX_REWRITES;
     const photoOf = (d: StoredCaptionDraft) => (d.photoId ? photos.get(d.photoId) || null : null);
@@ -1337,7 +1473,7 @@ export class CaptionService {
       return p ? { id: p.id, edited: p.useEdited, demo: !!(p.useEdited && p.edit?.demo), version: p.version } : null;
     };
     const drawnLayout = (d: StoredCaptionDraft) => {
-      if (photoOf(d)) return null;
+      if (photoOf(d) || d.monthIdea) return null;
       const wanted = this.graphicLayoutFor(d);
       if (!wanted || !fields) return null;
       return graphicContent(wanted, (d.facts || []) as { field: string; value: string }[], fields)?.layout || null;
@@ -1364,6 +1500,7 @@ export class CaptionService {
         platform: d.platform,
         scheduledFor: d.scheduledFor,
         theme: d.theme,
+        monthIdea: d.monthIdea,
         text: d.text,
         facts: (d.facts || []) as Pick<CaptionFact, 'field' | 'value' | 'label' | 'source'>[],
         status: d.status,
@@ -1386,7 +1523,7 @@ export class CaptionService {
           d.editedAt && fields
             ? unsupportedDetails(
                 withoutCitedDates(d.text, ((d.facts || []) as unknown as CaptionFact[]).filter(isSeasonalFact)),
-                profileFacts
+                factsToCheck.get(d.id) || []
               )
             : [],
         graphic: {
@@ -1404,6 +1541,8 @@ export class CaptionService {
           // QA R11-003: the same for the brand kit, so a reload that brings a
           // new version always brings the picture it was drawn with
           brandVersion: drawnFrom?.brandKit ? new Date(drawnFrom.brandKit).getTime() : null,
+          // the same for the owner's photos in a month's picture or video
+          photosVersion: photosOfIdea(d, drawnFrom),
         },
       })),
     };

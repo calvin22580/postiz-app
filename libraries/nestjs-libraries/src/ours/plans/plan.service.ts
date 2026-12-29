@@ -748,6 +748,23 @@ export class PlanService {
     }
   }
 
+  // Before a hands-off month is written: the plan must be usable. A plan with
+  // a fair-use AI limit stops there; on Standard (no limit of that kind) a
+  // month is part of the plan.
+  async assertCanWriteMonth(orgId: string, now: Date = new Date()) {
+    await this.assertActive(orgId, now);
+    const { row, plan } = await this.current(orgId, now);
+    if (selected(orgId) || plan.limits.aiSpendUsd === 0) {
+      return;
+    }
+    const period = allowancePeriod(row, now);
+    const spent = await this._planRepository.aiSpendUsd(orgId, period.spendFrom, now);
+    if (spent >= plan.limits.aiSpendUsd) {
+      this._logger.warn(`Fair-use limit reached for a month, org=${orgId}: ${spent} USD`);
+      throw new HttpException(fairUseMessage(plan, period.end), PLAN_LIMIT_STATUS);
+    }
+  }
+
   // OURS (2026-12-19): country: the visitor's, which can pick the currency
   // Standard is offered in (standardOffer)
   async overview(orgId: string, canManage: boolean, country?: string) {

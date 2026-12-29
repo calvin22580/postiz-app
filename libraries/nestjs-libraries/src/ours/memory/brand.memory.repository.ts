@@ -1,12 +1,17 @@
 // OURS: content engine E4. Stores brand memory lessons and the Memory
 // keeper's runs. Every query is scoped to the organisation.
+import { createHash } from 'crypto';
 import { Injectable } from '@nestjs/common';
-import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
+import { Prisma } from '@prisma/client';
+import { PrismaRepository, PrismaTransaction } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import {
   Lesson,
   LessonSource,
+  lessonSlug,
   lessonStatus,
+  MEMORY_ROOT,
   SIGNAL_REF_LENGTH,
+  StartingLesson,
 } from '@gitroom/nestjs-libraries/ours/memory/brand.memory';
 import { MemoryRefusal, SwitchedOffLesson } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.workspace';
 
@@ -28,17 +33,18 @@ export interface MemoryRunLog {
 @Injectable()
 export class BrandMemoryRepository {
   constructor(
-    private _ours: PrismaRepository<'oursBrandMemory' | 'oursBrandMemoryRun' | 'oursBrandSignal'>
+    private _ours: PrismaRepository<'oursBrandMemory' | 'oursBrandMemoryRun' | 'oursBrandSignal'>,
+    private _transaction: PrismaTransaction
   ) {}
 
   // The lessons in use or being tried: not switched off, not retired.
   async lessons(orgId: string): Promise<Lesson[]> {
     const rows = await this._ours.model.oursBrandMemory.findMany({
       where: { organizationId: orgId, offAt: null, status: { not: 'retired' } },
-      select: lessonFields,
+      select: { ...lessonFields, examples: true },
       orderBy: { path: 'asc' },
     });
-    return rows.map((r) => ({ ...r, source: r.source as LessonSource }));
+    return rows.map((r) => ({ ...r, source: r.source as LessonSource, examples: r.examples as unknown as Lesson['examples'] }));
   }
 
   async switchedOff(orgId: string): Promise<SwitchedOffLesson[]> {
@@ -94,6 +100,8 @@ export class BrandMemoryRepository {
         against: l.against,
         status: lessonStatus(l),
         source: l.source,
+        // renamed, it still shows why we think so
+        ...(l.source === 'website' && l.examples ? { examples: l.examples as unknown as Prisma.InputJsonValue } : {}),
       };
       await this._ours.model.oursBrandMemory.upsert({
         where: { organizationId_path: { organizationId: orgId, path: l.path } },
@@ -104,10 +112,53 @@ export class BrandMemoryRepository {
     }
     if (removed.length) {
       await this._ours.model.oursBrandMemory.updateMany({
-        where: { organizationId: orgId, path: { in: removed }, source: 'keeper', offAt: null },
+        where: { organizationId: orgId, path: { in: removed }, source: { not: 'owner' }, offAt: null },
         data: { status: 'retired' },
       });
     }
+  }
+
+  // Business learning: every lesson the owner has had a say in, also starting
+  // lessons their own posts went against until they were dropped.
+  decided(orgId: string) {
+    return this._ours.model.oursBrandMemory.findMany({
+      where: {
+        organizationId: orgId,
+        OR: [
+          { offAt: { not: null } },
+          { source: { not: 'website' }, status: { not: 'retired' } },
+          { source: 'website', evidence: { isEmpty: false } },
+          { source: 'website', against: { isEmpty: false } },
+        ],
+      },
+      orderBy: { createdAt: 'asc' },
+      select: { lesson: true, status: true, offAt: true },
+    });
+  }
+
+  // Business learning: the starting lessons, in place of the ones from an
+  // earlier read that no owner action has touched yet.
+  async saveStartingLessons(orgId: string, lessons: StartingLesson[]) {
+    // two lessons can start with the same words, and each has its own file
+    const own = (lesson: string) => createHash('sha256').update(lesson).digest('hex').slice(0, 6);
+    await this._transaction.model.$transaction([
+      this._ours.model.oursBrandMemory.deleteMany({
+        where: { organizationId: orgId, source: 'website', offAt: null, evidence: { isEmpty: true }, against: { isEmpty: true } },
+      }),
+      this._ours.model.oursBrandMemory.createMany({
+        data: lessons.map((l) => ({
+          organizationId: orgId,
+          path: `${MEMORY_ROOT}/${l.folder}/start-${lessonSlug(l.lesson)}-${own(l.lesson)}.md`,
+          lesson: l.lesson,
+          evidence: [],
+          against: [],
+          status: 'active',
+          source: 'website',
+          examples: l.examples as unknown as Prisma.InputJsonValue,
+        })),
+        skipDuplicates: true,
+      }),
+    ]);
   }
 
   // E5: everything the owner sees on the "What we've learned" screen: the
@@ -117,7 +168,7 @@ export class BrandMemoryRepository {
     const [lessons, lastRun] = await Promise.all([
       this._ours.model.oursBrandMemory.findMany({
         where: { organizationId: orgId, deletedAt: null, OR: [{ offAt: { not: null } }, { status: { not: 'retired' } }] },
-        select: { id: true, ...lessonFields, offAt: true, updatedAt: true },
+        select: { id: true, ...lessonFields, examples: true, offAt: true, updatedAt: true },
         orderBy: { createdAt: 'asc' },
       }),
       this._ours.model.oursBrandMemoryRun.findFirst({

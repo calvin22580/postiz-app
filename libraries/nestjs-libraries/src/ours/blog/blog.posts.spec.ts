@@ -1,6 +1,7 @@
 // OURS: blog posts (B1) use only facts from the business profile and the
 // owner's own news, wait for the owner's approval, count towards the plan's
 // monthly blog posts, and log the cost of every AI call.
+import { HttpException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyFields, ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { factsFromProfile } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
@@ -300,8 +301,10 @@ const makeService = () => {
   };
   const signals = { record: vi.fn(async () => null) };
   const memory = { brief: vi.fn(async () => '') };
-  const service = new BlogPostService(repo as never, profiles as never, usage as never, plans as never, signals as never, memory as never);
-  return { service, repo, profiles, usage, plans, signals, memory };
+  // Business learning: only the profile's facts unless a test adds some
+  const learned = { forPosts: vi.fn(async (_org: string, facts: object[], _goodUntil?: string | null) => facts) };
+  const service = new BlogPostService(repo as never, profiles as never, usage as never, plans as never, signals as never, memory as never, learned as never);
+  return { service, repo, profiles, usage, plans, signals, memory, learned };
 };
 
 const anthropicUsage = { provider: 'anthropic', model: 'claude-opus-5-5', inputTokens: 10, outputTokens: 20, cacheReadTokens: 0, cacheWriteTokens: 0 };
@@ -334,6 +337,30 @@ describe('BlogPostService', () => {
     expect(facts.find((f) => f.field === 'news')?.value).toBe('We now fit smart thermostats.');
     expect(tone).toBe('plain and friendly');
     expect(titles).toEqual(['An earlier post']);
+  });
+
+  it('still shows the posts, and writes nothing new, when what the owner told us can’t be looked up', async () => {
+    const { service, learned, plans } = makeService();
+    learned.forPosts.mockRejectedValue(new HttpException('We couldn’t check what you’ve told us about your business. Please try again.', 503));
+    expect(await service.overview('org-1')).toMatchObject({ on: true });
+    await expect(service.startWriting('org-1')).rejects.toMatchObject({ status: 503 });
+    expect(plans.claim).not.toHaveBeenCalled();
+  });
+
+  it('writes from what the owner confirmed, and nothing that ends, because a blog post stays up', async () => {
+    const { service, learned } = makeService();
+    const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    learned.forPosts.mockImplementation(async (_org, facts) => [...facts, { id: 'learned.0', field: 'learned', value: 'Dogs are welcome' }]);
+    await service.startWriting('org-1');
+    expect(learned.forPosts).toHaveBeenLastCalledWith('org-1', expect.any(Array), null);
+    expect(run.mock.calls[0][2]).toContainEqual({ id: 'learned.0', field: 'learned', value: 'Dogs are welcome' });
+    // enough for the AI, but the demo writer only uses the profile
+    learned.forPosts.mockResolvedValue([{ id: 'businessName.0', field: 'businessName', value: 'Kett Plumbing' }, { id: 'learned.0', field: 'learned', value: 'Dogs are welcome' }]);
+    await expect(service.startWriting('org-1')).rejects.toMatchObject({ status: 400 });
+    vi.stubEnv('ANTHROPIC_API_KEY', 'offline-fixture');
+    await service.startWriting('org-1');
+    expect(run).toHaveBeenCalledTimes(2);
+    vi.unstubAllEnvs();
   });
 
   it('asks the owner to deal with the waiting post first', async () => {

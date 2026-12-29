@@ -46,6 +46,7 @@ const DRAFT_SELECT = {
   previousEditedAt: true,
   photoId: true,
   imageMadeWithAi: true,
+  monthIdea: true,
   // QA R11-003: the version the screen shows, so an approval can say which
   // one the owner saw
   updatedAt: true,
@@ -109,7 +110,7 @@ export class CaptionRepository {
       where: { organizationId: orgId, id: { in: ids } },
       // with what decides whether each has a graphic (part of its version),
       // a chosen photo included
-      select: { id: true, status: true, updatedAt: true, graphicLayout: true, scheduledFor: true, photoId: true },
+      select: { id: true, status: true, updatedAt: true, graphicLayout: true, scheduledFor: true, photoId: true, monthIdea: true },
     });
   }
 
@@ -256,6 +257,8 @@ export class CaptionRepository {
   // the text the post is built from (an edit or rewrite in between makes the
   // claim fail rather than schedule the old wording), at the version the
   // owner saw (QA R11-003: any change since, in another tab, fails it too).
+  // That version stays until its calendar post is saved, so an approval that
+  // comes to nothing leaves the post as they saw it.
   async claimForApproval(orgId: string, id: string, integrationId: string, text: string, updatedAt: Date) {
     const { count } = await this._draft.model.oursCaptionDraft.updateMany({
       where: {
@@ -269,6 +272,7 @@ export class CaptionRepository {
         status: OursCaptionStatus.APPROVED,
         integrationId,
         approvedAt: new Date(),
+        updatedAt,
       },
     });
     return count === 1;
@@ -279,16 +283,20 @@ export class CaptionRepository {
   // it was the owner's photo. A photo chosen but not attached (photo
   // touch-ups switched off since) is let go of, so Results never counts the
   // post as one with the owner's photo.
+  // tx: in the step that saves the calendar post, and only while the draft is
+  // still being approved at the version that was claimed.
   setPostId(
     orgId: string,
     id: string,
     postId: string,
     graphicPath: string | null = null,
     imageMadeWithAi = false,
-    photoAttached = false
+    photoAttached = false,
+    tx?: Prisma.TransactionClient,
+    updatedAt?: Date
   ) {
-    return this._draft.model.oursCaptionDraft.updateMany({
-      where: { organizationId: orgId, id },
+    return (tx ?? this._draft.model).oursCaptionDraft.updateMany({
+      where: { organizationId: orgId, id, ...(tx && { status: OursCaptionStatus.APPROVED, postId: null, updatedAt }) },
       data: { postId, graphicPath, imageMadeWithAi, ...(photoAttached ? {} : { photoId: null }) },
     });
   }
@@ -339,6 +347,19 @@ export class CaptionRepository {
     });
   }
 
+  // Posts approved before then that have no calendar post.
+  cutOffApprovals(approvedBefore: Date, orgId?: string) {
+    return this._draft.model.oursCaptionDraft.findMany({
+      where: {
+        ...(orgId && { organizationId: orgId }),
+        status: OursCaptionStatus.APPROVED,
+        postId: null,
+        approvedAt: { lt: approvedBefore },
+      },
+      select: { id: true, organizationId: true, integrationId: true, approvedAt: true, scheduledFor: true, text: true, updatedAt: true },
+    });
+  }
+
   // Milestone 5: review. Every change below only applies while the caption is
   // still waiting (or, for restore, rejected), so an approved caption, whose
   // post already exists, can never change underneath it.
@@ -383,6 +404,14 @@ export class CaptionRepository {
     return this.whileStatus(orgId, id, OursCaptionStatus.PENDING_APPROVAL, {
       status: OursCaptionStatus.REJECTED,
       rejectedAt: new Date(),
+    });
+  }
+
+  // the posts a hands-off month's idea has on its other channels
+  sameIdea(orgId: string, draft: Pick<StoredCaptionDraft, 'id' | 'weekId' | 'monthIdea'>) {
+    return this._draft.model.oursCaptionDraft.findMany({
+      where: { organizationId: orgId, weekId: draft.weekId, monthIdea: draft.monthIdea, id: { not: draft.id } },
+      select: { status: true, rejectReason: true },
     });
   }
 

@@ -11,6 +11,7 @@ import {
   parseMemoryPath,
 } from './brand.memory';
 import { MemoryRefusedError, MemoryWorkspace } from './brand.memory.workspace';
+import { BrandMemoryRepository } from './brand.memory.repository';
 import { BrandMemoryService, createMemoryKeeper, ownerLessonFolder } from './brand.memory.service';
 import { AnthropicMemoryKeeper } from './keepers/anthropic.memory.keeper';
 import { PlainMemoryKeeper } from './keepers/plain.memory.keeper';
@@ -575,6 +576,79 @@ describe('"What we\'ve learned" (E5)', () => {
     expect(repo.deleteLesson).toHaveBeenCalledWith('org-1', 'l1');
     await expect(service.switchLesson('org-1', 'someone-elses', true)).rejects.toThrow('That lesson no longer exists.');
     expect(repo.setOff).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Business learning: how the business already sounds, before there are any
+// owner actions to learn from.
+describe('starting lessons from the owner’s website', () => {
+  const start = (over: Partial<Lesson> = {}) =>
+    lesson({ path: '/memories/voice/start-short.md', lesson: 'Keep sentences short and plain.', source: 'website', evidence: [], ...over });
+
+  it('is in use from the first week, until the owner’s own actions go against it', () => {
+    expect(lessonStatus(start())).toBe('active');
+    expect(brandBrief([start()])).toBe('How posts should sound:\n- Keep sentences short and plain.');
+    expect(lessonStatus(start({ against: ['aaaa1111'] }))).toBe('tentative');
+    expect(brandBrief([start({ against: ['aaaa1111'] })])).toBe('');
+    expect(lessonStatus(start({ against: ['aaaa1111', 'bbbb2222'] }))).toBe('retired');
+    expect(lessonStatus(start({ evidence: ['cccc3333'], against: ['aaaa1111'] }))).toBe('active');
+  });
+
+  it('can be answered by the keeper with owner actions, but not reworded without them', () => {
+    const w = new MemoryWorkspace([start()], [], known);
+    w.create('/memories/voice/start-short.md', file('Keep sentences short and plain.', '', 'aaaa1111'));
+    expect(w.changes().saved).toEqual([expect.objectContaining({ source: 'website', evidence: [], against: ['aaaa1111'] })]);
+    expect(refused(() => w.create('/memories/voice/start-short.md', file('Use long, flowing storytelling.', '')))).toMatch(/evidence/i);
+    expect(refused(() => w.create('/memories/voice/start-short.md', file('Never keep sentences short and plain.', '')))).toMatch(/evidence/i);
+    w.create('/memories/voice/start-short.md', file('Use long, flowing storytelling.', 'aaaa1111, bbbb2222'));
+    expect(w.changes().saved).toEqual([expect.objectContaining({ source: 'keeper', lesson: 'Use long, flowing storytelling.' })]);
+  });
+
+  it('keeps showing why we think so when the keeper moves it', async () => {
+    const examples = [{ quote: 'We mend it. You ride it.' }];
+    const w = new MemoryWorkspace([start({ examples })], [], known);
+    w.rename('/memories/voice/start-short.md', '/memories/voice/short-and-plain.md');
+    w.create('/memories/voice/short-and-plain.md', file('Keep sentences short and plain.', 'aaaa1111'));
+    const upsert = vi.fn(async (_args: { create: object }) => ({ id: 'l1' }));
+    const repo = new BrandMemoryRepository({ model: { oursBrandMemory: { upsert, updateMany: vi.fn() } } } as never, {} as never);
+    const { saved, removed } = w.changes();
+    await repo.saveChanges('org-1', saved, removed);
+    expect(removed).toEqual(['/memories/voice/start-short.md']);
+    expect(upsert.mock.calls[0][0].create).toMatchObject({ path: '/memories/voice/short-and-plain.md', source: 'website', examples });
+  });
+
+  it('takes the place of the earlier ones in one go, each in a file of its own', async () => {
+    const rows = { deleteMany: vi.fn((args: object) => args), createMany: vi.fn((args: { data: { path: string }[] }) => args) };
+    const all = vi.fn(async (_work: object[]) => []);
+    const repo = new BrandMemoryRepository({ model: { oursBrandMemory: rows } } as never, { model: { $transaction: all } } as never);
+    const long = 'Open with what the customer gets out of it, in one short and friendly sentence, ';
+    await repo.saveStartingLessons('org-1', [`${long}then the price.`, `${long}then the place.`].map((text) => ({ folder: 'voice' as const, lesson: text, examples: [] })));
+    expect(all.mock.calls[0][0]).toHaveLength(2);
+    const files = rows.createMany.mock.calls[0][0].data.map((d) => d.path);
+    expect(new Set(files).size).toBe(2);
+    files.forEach((path) => expect(parseMemoryPath(path)).toBeTruthy());
+  });
+
+  it('never suggests again what the owner has already decided', async () => {
+    const repo = {
+      decided: vi.fn(async () => [
+        { lesson: 'Never use exclamation marks.', status: 'active', offAt: null as Date | null },
+        { lesson: 'Open with a question.', status: 'active', offAt: new Date() },
+        { lesson: 'Keep sentences short and plain.', status: 'retired', offAt: null as Date | null },
+      ]),
+      saveStartingLessons: vi.fn(async () => undefined),
+    };
+    const service = new BrandMemoryService(repo as never, {} as never);
+    expect(await service.settled('org-1')).toEqual([
+      { lesson: 'Never use exclamation marks.', off: false },
+      { lesson: 'Open with a question.', off: true },
+      { lesson: 'Keep sentences short and plain.', off: true },
+    ]);
+    const found = ['Open posts with a question.', 'Keep sentences short and plain, like speech.', 'Call customers neighbours.'].map(
+      (text) => ({ folder: 'voice' as const, lesson: text, examples: [{ quote: 'a' }, { quote: 'b' }] })
+    );
+    expect(await service.startWith('org-1', found)).toBe(1);
+    expect(repo.saveStartingLessons).toHaveBeenCalledWith('org-1', [found[2]]);
   });
 });
 

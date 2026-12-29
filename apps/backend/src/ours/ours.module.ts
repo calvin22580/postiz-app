@@ -14,6 +14,7 @@ import { CaptionRepository } from '@gitroom/nestjs-libraries/ours/captions/capti
 import { WebsiteCrawler } from '@gitroom/nestjs-libraries/ours/crawler/website.crawler';
 import { BrandKitController } from '@gitroom/backend/ours/brand.kit.controller';
 import { BrandMemoryController } from '@gitroom/backend/ours/brand.memory.controller';
+import { BusinessLearningController } from '@gitroom/backend/ours/business.learning.controller';
 import { GraphicService } from '@gitroom/nestjs-libraries/ours/graphics/graphic.service';
 import { BrandKitRepository } from '@gitroom/nestjs-libraries/ours/graphics/brand.kit.repository';
 import { SeasonalController } from '@gitroom/backend/ours/seasonal.controller';
@@ -57,6 +58,10 @@ import { BrandSignalService } from '@gitroom/nestjs-libraries/ours/memory/brand.
 import { BrandSignalRepository } from '@gitroom/nestjs-libraries/ours/memory/brand.signal.repository';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { BrandMemoryRepository } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.repository';
+import { BusinessFactRepository } from '@gitroom/nestjs-libraries/ours/learning/business.fact.repository';
+import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
+import { BusinessLearningService } from '@gitroom/nestjs-libraries/ours/learning/business.learning.service';
+import { BusinessReadingRepository } from '@gitroom/nestjs-libraries/ours/learning/business.reading.repository';
 import { FirstWeekController, StopRemindersController } from '@gitroom/backend/ours/first.week.controller';
 import { FirstWeekEmails } from '@gitroom/nestjs-libraries/ours/first-week/first.week.emails';
 import { FirstWeekRepository } from '@gitroom/nestjs-libraries/ours/first-week/first.week.repository';
@@ -71,6 +76,10 @@ import { SearchRepository } from '@gitroom/nestjs-libraries/ours/search/search.r
 import { ConnectorController } from '@gitroom/backend/ours/connector.controller';
 import { ConnectorService } from '@gitroom/nestjs-libraries/ours/connector/connector.service';
 import { ConnectorRepository } from '@gitroom/nestjs-libraries/ours/connector/connector.repository';
+import { MonthController } from '@gitroom/backend/ours/month.controller';
+import { MonthService } from '@gitroom/nestjs-libraries/ours/month/month.service';
+import { MonthMediaService } from '@gitroom/nestjs-libraries/ours/month/month.media.service';
+import { MonthRepository } from '@gitroom/nestjs-libraries/ours/month/month.repository';
 import { PhotosController } from '@gitroom/backend/ours/photos.controller';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { PhotoRepository } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
@@ -102,6 +111,7 @@ const authenticatedController = [
   CaptionsController,
   BrandKitController,
   BrandMemoryController,
+  BusinessLearningController,
   SeasonalController,
   PlanController,
   PerformanceController,
@@ -112,6 +122,7 @@ const authenticatedController = [
   PhotosController,
   PhotoPostsController,
   TeamInvitesController,
+  MonthController,
   UnfinishedChannelController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
@@ -147,6 +158,9 @@ const publicController = [
     WebsiteCrawler,
     CaptionService,
     CaptionRepository,
+    MonthService,
+    MonthMediaService,
+    MonthRepository,
     GraphicService,
     BrandKitRepository,
     SeasonalService,
@@ -179,6 +193,10 @@ const publicController = [
     BrandSignalRepository,
     BrandMemoryService,
     BrandMemoryRepository,
+    BusinessLearningService,
+    BusinessReadingRepository,
+    BusinessFactService,
+    BusinessFactRepository,
     BlogPostService,
     BlogPostRepository,
     SearchService,

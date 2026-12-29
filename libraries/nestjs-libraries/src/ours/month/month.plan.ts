@@ -279,15 +279,17 @@ export const datesFor = <T extends { id: string; name: string; kind: string }>(b
   );
 
 // The channels an idea is posted to: a video-only channel takes only videos,
-// and a post of words alone can't go where a picture is needed.
+// some take none, and a post of words alone can't go where a picture is needed.
 export const platformsFor = (format: MonthFormat, platforms: readonly MonthPlatform[]) =>
   platforms.filter((p) => {
     const info = monthPlatform(p);
-    return format === 'video' || (!info?.videoOnly && !(format === 'text' && info?.needsPicture));
+    if (format === 'video') return !info?.noVideo;
+    return !info?.videoOnly && !(format === 'text' && info?.needsPicture);
   });
 
 // All of them when nothing else could go out.
 export const videosFor = (platforms: readonly MonthPlatform[]) => {
+  if (!platformsFor('video', platforms).length) return 0;
   const videoOnly = platforms.filter((p) => monthPlatform(p)?.videoOnly).length;
   return !videoOnly ? MONTH_VIDEOS : videoOnly < platforms.length ? MONTH_VIDEOS_WITH_VIDEO_CHANNEL : MONTH_IDEAS;
 };

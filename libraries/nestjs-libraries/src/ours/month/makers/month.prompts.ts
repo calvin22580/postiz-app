@@ -108,7 +108,7 @@ Our own code draws every picture as a card in the business's colours, with its n
 - "points": a short list under it, up to five lines of 48 characters, or empty. A long email or web address goes in the post, not on a card, where it comes out tiny: "email us" is enough;
 - "ordered": true when that list is steps in order. Our code then numbers its lines, and puts dots by them when it is false, so write neither;
 - "art": what the small drawing shows, or empty for words alone. It is drawn in flat shapes, like a road sign or a good children's book, so choose one clear thing or a simple diagram: "a blocked gutter with drips under it", "two calves, one with a tight band". No writing in it, no people's faces (an animal has its eyes), and nothing too fine to read on a phone. It has the business's own colour, one accent, black and white, so leave out things people only know by another colour;
-- "photoId": one of the owner's photos to use instead of a drawing, or empty. Use a photo wherever one fits, because real photos beat drawings, but no photo more than twice in the month, and leave "points" empty beside one: a list isn't shown there. A photo shows only what its note says: claim nothing more about it.
+- "photoId": one of the owner's photos to use instead of a drawing, or empty. Use a photo wherever one fits, because real photos beat drawings, but no photo more than twice in the month, and leave "points" empty beside one: a list isn't shown there. A photo shows only what its note says: claim nothing more about it. Anyone in one has agreed to be shown, but never say who they are, what they do or that they are a customer.
 
 The shape belongs to the post, so a card may carry a short list whatever the shape is.
 
@@ -196,7 +196,7 @@ export const channelsBlock = (input: MonthMakerInput) =>
   `Channels (name, limits: style). The limits always hold. Where a style and the business's own earlier posts on that channel differ on hashtags, emoji, length or how a post starts, go by the posts. On a channel with none of their posts, their voice goes with them and the length goes by the style:\n` +
   input.platforms
     .map((key) => monthPlatform(key)!)
-    .map((p) => `- ${p.label} ("${p.key}", at most ${p.maxLength} characters${p.maxHashtags === undefined ? '' : ` and ${p.maxHashtags || 'no'} hashtags`}${p.videoOnly ? ', videos only' : p.needsPicture ? ', needs a picture or a video' : ''}): ${p.style}`)
+    .map((p) => `- ${p.label} ("${p.key}", at most ${p.maxLength} characters${p.maxHashtags === undefined ? '' : ` and ${p.maxHashtags || 'no'} hashtags`}${p.videoOnly ? ', videos only' : p.needsPicture ? `, needs a picture${p.noVideo ? '' : ' or a video'}` : ''}${p.noVideo ? ', takes no videos' : ''}): ${p.style}`)
     .join('\n');
 
 // What nobody may put in a post yet, for the steps after the plan.

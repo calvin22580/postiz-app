@@ -49,6 +49,8 @@ export interface MonthProblem {
   problem: string;
   // true when the piece can't go out like this
   hard: boolean;
+  // the posts that go with it when it is left out: a video takes all of its own
+  posts?: string[];
 }
 
 // Something a piece says that came from neither the business nor its plan: a
@@ -499,7 +501,10 @@ const vatProblems = (text: string, rules: MonthRules): string[] => {
 const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<string>; problem: string; never: boolean }[]): MonthProblem[] => {
   const problems: MonthProblem[] = [];
   const add = (part: string, problem: string, hard: boolean) =>
-    problems.push({ key: pieceKey(idea, part), problem, hard });
+    problems.push({
+      key: pieceKey(idea, part), problem, hard,
+      ...(part === VIDEO_KEY && { posts: idea.posts.map((p) => pieceKey(idea, p.platform)) }),
+    });
 
   // half the words of an earlier post is a second try at it, and nearly all of
   // them is the same post, which can't go out when it was turned down
@@ -531,6 +536,8 @@ const pieceProblems = (idea: MonthIdea, rules: MonthRules, before: { said: Set<s
       ? 'platform not in this month'
       : info.videoOnly && idea.format !== 'video'
       ? 'this platform only takes videos'
+      : info.noVideo && idea.format === 'video'
+      ? 'this platform takes no videos'
       : info.needsPicture && idea.format === 'text'
       ? 'this platform needs a picture'
       : platformRulesProblem(info, post.text);
