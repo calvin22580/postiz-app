@@ -212,6 +212,12 @@ for (const [device, viewport] of [
     await page.goto('/launches');
     const question = page.getByTestId('first-week-question');
     await expect(question).toContainText('What nearly stopped you?');
+    // a phone starts with one line
+    if (device === 'phone') {
+      await expect(question.getByRole('button', { name: 'Knowing what to post' })).toBeHidden();
+      await shoot(page, '9-question-line');
+      await question.getByRole('button', { name: 'Answer' }).click();
+    }
     await question.getByRole('button', { name: 'Knowing what to post' }).click();
     await question.getByLabel(/Anything to add/).fill('More ideas please');
     await shoot(page, '9-question');
