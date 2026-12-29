@@ -272,7 +272,7 @@ struct StateBanner: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title(state, time)).font(.ui(.callout, .semibold))
                 if state == .failed {
-                    Text(reason ?? String(localized: "It didn’t say why.")).font(.ui(.callout))
+                    Text(reason ?? String(localized: "No reason was given.")).font(.ui(.callout))
                 }
                 if let days = post.first.repeatsEveryDays { Text("Repeats every \(days) days").font(.ui(.footnote)) }
             }

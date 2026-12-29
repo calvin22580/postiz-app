@@ -28,7 +28,7 @@ enum Problem: Error, Equatable, Sendable {
         case .unreadable: String(localized: "This file couldn’t be opened. Try another one.")
         case .full: String(localized: "This phone couldn’t store it. Free up some space, then try again.")
         case .changed: String(localized: "This post was changed since you opened it. Read it again first.")
-        case .unavailable: String(localized: "Kanosena isn’t answering properly right now. Try again in a moment.")
+        case .unavailable: String(localized: "Something went wrong on our side. Try again in a moment.")
         }
     }
 

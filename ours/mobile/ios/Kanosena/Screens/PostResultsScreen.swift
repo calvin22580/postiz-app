@@ -86,7 +86,7 @@ struct PostResultsScreen: View {
 
     @ViewBuilder private func content(_ data: PostResults) -> some View {
         let channel = data.channels.first { $0.id == data.channel }
-        if data.simulated { Label("Made-up results from your test channel", systemImage: "testtube.2").font(.ui(.footnote, .medium)).foregroundStyle(.muted) }
+        if data.simulated { Label("Made-up numbers from your test channel", systemImage: "testtube.2").font(.ui(.footnote, .medium)).foregroundStyle(.muted) }
         if data.checking.left > 0 {
             Label("We’re still getting some of your numbers. They’ll appear here by themselves.", systemImage: "clock").font(.ui(.footnote, .medium)).foregroundStyle(.muted)
         }

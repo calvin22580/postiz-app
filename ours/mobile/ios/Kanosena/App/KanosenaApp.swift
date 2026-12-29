@@ -71,12 +71,12 @@ struct RootView: View {
             case .signedOut: SignInScreen()
             case .signedIn: MainView().id(model.business?.id)
             case .off:
-                Nothing(title: "The phone app isn’t switched on yet", text: "You can do everything on the website in the meantime.", symbol: "iphone.slash") {
+                Nothing(title: "The phone app isn’t switched on yet", text: "Everything still works on the website.", symbol: "iphone.slash") {
                     Link("Open Kanosena", destination: Site.website).buttonStyle(.quiet)
                     Button("Sign out") { model.signOut() }.buttonStyle(.words)
                 }
             case .oldVersion:
-                Nothing(title: "It’s time for an update", text: "This version of the app is too old to use safely. Get the newest one from the App Store.", symbol: "arrow.down.circle") {
+                Nothing(title: "Time for an update", text: "This version of the app is too old to work with Kanosena. Update it in the App Store.", symbol: "arrow.down.circle") {
                     Link("Open the App Store", destination: URL(string: "https://apps.apple.com/")!).buttonStyle(.main)
                     Button("Look again") { Task { await model.load() } }.buttonStyle(.words)
                 }

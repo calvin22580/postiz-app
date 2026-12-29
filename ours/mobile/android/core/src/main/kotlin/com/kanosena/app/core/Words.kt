@@ -93,7 +93,7 @@ object Words {
         else -> "Repeats every $days days"
     }
 
-    const val NO_REASON = "It didn’t say why."
+    const val NO_REASON = "No reason was given."
     const val TEST_CHANNEL = "Test channel, not a real post"
     fun viewOn(kind: String?) = if (kind == null) "View the post" else "View on $kind"
 
@@ -125,7 +125,7 @@ object Words {
 
     const val UNSURE = "We couldn’t confirm it saved. Try again: it can’t be posted twice."
     const val START_OVER = "It isn’t in my queue. Save it as a new post"
-    const val CHANGED = "This post was changed somewhere else since you opened it. Open it again to see the latest version."
+    const val CHANGED = "This post was changed since you opened it. Open it again to see the latest version."
     const val UNSURE_PAST = "We couldn’t confirm it saved, and its time has passed. Look in Queue and Calendar. If it isn’t there, save it again with a new time."
     const val FULL = "This phone is full, so what you write can’t be kept. Make some room, then try again."
     const val NOT_SAVED = "It wasn’t saved. Try again."
@@ -272,7 +272,7 @@ object Words {
     const val EACH_CHANNEL = "Each channel"
     fun days(count: Int) = "$count days"
     const val NO_RESULTS = "No results yet"
-    const val NO_RESULTS_TEXT = "Your numbers show here once a channel that shares them is connected."
+    const val NO_RESULTS_TEXT = "Connect a channel on the website first. Its numbers show up here once your posts are out."
     const val NO_NUMBERS = "No numbers for these days"
     const val NO_NUMBERS_TEXT = "They show up a day or two after your first posts go out."
 
@@ -301,8 +301,8 @@ object Words {
 
     const val OLD_TITLE = "Time for an update"
     const val OLD_TEXT = "This version of the app is too old to work with Kanosena. Update it in the Play Store."
-    const val OFF_TITLE = "Not open yet"
-    const val OFF_TEXT = "The app isn’t switched on for your account. Everything still works on the website."
+    const val OFF_TITLE = "The phone app isn’t switched on yet"
+    const val OFF_TEXT = "Everything still works on the website."
     const val STUCK_TITLE = "We can’t open your account"
 
     // Signing in
@@ -726,7 +726,7 @@ object Words {
     const val NEW_POST = "New post"
     const val EDIT_POST = "Edit post"
     const val POST_TO = "Post to"
-    const val NO_CHANNEL = "None of your channels can be written for here yet."
+    const val NO_CHANNEL = "You can’t write for any of your channels in the app yet."
     fun othersOnWebsite(labels: List<String>) = "Write for ${listed(labels)} on the website"
     const val WRITE_HERE = "What do you want to say?"
     fun left(room: Room, name: String) = if (room.over) "Too long for $name" else "${number(room.left.toDouble())} left for $name"

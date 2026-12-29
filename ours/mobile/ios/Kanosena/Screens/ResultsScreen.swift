@@ -99,7 +99,7 @@ struct ChannelResultsScreen: View {
             if model.isPractice(channel.kind) {
                 Nothing(title: "No numbers for a test channel", text: "Its posts never leave Kanosena, so nobody sees them.", symbol: "testtube.2")
             } else {
-                Nothing(title: "No numbers for this channel", text: "It doesn’t share them with other apps. You can see them in its own app.", symbol: "chart.bar")
+                Nothing(title: "No numbers for this channel", text: "This platform doesn’t share them with us. You can see them in its own app.", symbol: "chart.bar")
             }
         } else {
             Picker("How far back", selection: $days) {
@@ -126,7 +126,7 @@ struct Findings: View {
             Text("What does well").font(.ui(.headline, .semibold)).accessibilityAddTraits(.isHeader)
             ForEach(found.findings, id: \.self) { Text($0).font(.ui(.callout)) }
             if found.isSimulated {
-                Label("Made-up results from your test channel", systemImage: "testtube.2").font(.ui(.footnote, .medium)).foregroundStyle(.muted)
+                Label("Made-up numbers from your test channel", systemImage: "testtube.2").font(.ui(.footnote, .medium)).foregroundStyle(.muted)
             }
         }
         .card()

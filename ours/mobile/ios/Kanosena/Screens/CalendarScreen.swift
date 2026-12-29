@@ -74,7 +74,7 @@ struct CalendarScreen: View {
         } label: {
             Image(systemName: only == nil ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
         }
-        .accessibilityLabel("Filter by channel")
+        .accessibilityLabel("Show one channel")
         .accessibilityValue(only.flatMap(model.channel).map { model.kindTitle($0.kind) } ?? String(localized: "All channels"))
     }
 
