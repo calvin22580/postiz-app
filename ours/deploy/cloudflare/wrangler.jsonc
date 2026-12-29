@@ -88,6 +88,10 @@
     // OURS (2026-12-24): keeps which campaign a sign-up came from
     // (ours/docs/signup-source.md).
     "OURS_SIGNUP_SOURCE": "true",
+    // OURS (2026-12-27): many posts at once: a line above the calendar opens
+    // /many-posts (ours/README.md, "Many posts at once"). To switch it off, take
+    // this line out and deploy: posts already scheduled stay in the calendar.
+    "OURS_MANY_POSTS": "true",
     // OURS (2026-12-19): Standard in each customer's currency (29 GBP, EUR or
     // USD, from the Stripe price's currency options). Roll forward only: to
     // stop offering GBP or EUR set "usd", never remove this line once anyone

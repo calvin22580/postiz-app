@@ -52,6 +52,7 @@ import { channelLabel } from '@gitroom/frontend/ours/channels/channel.label'; //
 import { NextPostNote } from '@gitroom/frontend/ours/calendar/next.post.note'; // OURS (2026-12-28): when the next post is due, over an empty day or week
 import { useCalendarChannels } from '@gitroom/frontend/ours/calendar/calendar.channels'; // OURS (2026-12-21): channel list read again after a channel is added
 import { PhotoPostsBar } from '@gitroom/frontend/ours/photo-posts/photo.posts.picker'; // OURS (2026-12-27): photos into posts, above the calendar
+import { ManyPostsLink } from '@gitroom/frontend/ours/many-posts/many.posts.link'; // OURS (2026-12-27): many posts at once, above the calendar
 
 export const SVGLine = () => {
   return (
@@ -848,6 +849,7 @@ export const LaunchesComponent = () => {
           </div>
           <CalendarNotices channels={sortedIntegrations} reconnect={refreshChannel} />{/* OURS (2026-12-27): a failed payment, and channels to connect again */}
           <PhotoPostsBar /> {/* OURS (2026-12-27): photos into posts, nothing while it is off */}
+          <ManyPostsLink /> {/* OURS (2026-12-27): many posts at once, nothing while it is off */}
           <ReviewAskBanner />
           <Filters />
           <NextPostNote /> {/* OURS (2026-12-28): when the next post is due, over an empty day or week */}
