@@ -235,11 +235,13 @@ export class MonthService {
       // the other month, while two overlap
       others: months
         .filter((m) => m !== shown && (going.includes(m) || m.status === OursMonthStatus.WRITING))
-        .map(({ id, monthStart, status }) => ({
+        .map(({ id, monthStart, status, newsStartedAt }) => ({
           id,
           monthStart,
           lastDay: dateOfDay(monthStart, MONTH_DAYS - 1),
           writing: status === OursMonthStatus.WRITING,
+          // what they told us there may make one of this month's posts wrong
+          checking: !!newsStartedAt,
         })),
       next: {
         start,
@@ -614,7 +616,7 @@ export class MonthService {
     }
     if (waiting) {
       const news = newsOf(waiting).map((n) => (n.status === 'WRITING' ? { ...n, status: 'FAILED', errorMessage: NEWS_ERROR } : n));
-      await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue);
+      await this._monthRepository.finishNews(orgId, waiting.id, waiting.newsStartedAt!, news as unknown as Prisma.InputJsonValue, waiting.news as Prisma.InputJsonValue);
     }
     return this._monthRepository.getMonths(orgId, MONTHS_SHOWN);
   }

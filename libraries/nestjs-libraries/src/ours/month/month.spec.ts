@@ -1517,10 +1517,10 @@ describe('the owner’s news', () => {
     expect(stream).toHaveBeenCalledOnce();
   });
 
-  it('says when a note was for us alone, never when it became a post', async () => {
+  it('says when a note was for us alone, also when it became a post', async () => {
     const { client } = answers([{ clashes: [], ideas: [], needs: '', forUs: true }, answer({}, { forUs: true }), { problems: [] }]);
     expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: null, needs: '', forUs: true });
-    expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: { id: 'n01' }, forUs: false });
+    expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: { id: 'n01' }, forUs: true });
     // also when it only says so once its post was sent back
     const bad = answer({ posts: [{ platform: 'facebook', text: 'Closed Thursday, and £20 off on Friday.', factIds: [news.id] }] });
     const back = answers([bad, { problems: [] }, { clashes: [], ideas: [], needs: '', forUs: true }]);
@@ -1557,7 +1557,17 @@ describe('the owner’s news', () => {
     const { client } = answers([answer(), new Error('the Checker is down')]);
     const out = await new AnthropicMonthMaker(client).addNews(told);
     expect(out.idea?.id).toBe('n01');
-    expect(out.doubts).toEqual([{ key: 'n01', problem: NOT_CHECKED_NEWS, hard: false }]);
+    const unchecked = { key: 'n01', problem: NOT_CHECKED_NEWS, hard: false };
+    expect(out.doubts).toEqual([unchecked]);
+
+    // put right, and the check fails then: what it found before still counts
+    const found = { problems: [{ key: 'n01', words: 'Thursday', kind: 'wrong-time', why: 'Is it this Thursday?' }], outside: [{ key: 'n01', says: 'An MOT is a yearly test.' }] };
+    const again = await new AnthropicMonthMaker(answers([answer(), found, answer(), new Error('the Checker is down')]).client).addNews(told);
+    expect(again.doubts).toEqual([expect.objectContaining({ problem: expect.stringContaining('Is it this Thursday?') }), unchecked]);
+    expect(again.idea?.added).toEqual(['An MOT is a yearly test.']);
+    const bad = answer({ posts: [{ platform: 'facebook', text: 'Closed Thursday, and £20 off on Friday.', factIds: [news.id] }] });
+    const never = await new AnthropicMonthMaker(answers([bad, new Error('down'), answer(), new Error('down')]).client).addNews(told);
+    expect(never.doubts).toEqual([unchecked]);
   });
 
   it('is the owner’s own words in the demo, and finds the posts on a day they are closed', async () => {
@@ -1565,6 +1575,8 @@ describe('the owner’s news', () => {
     expect(out.idea).toMatchObject({ id: 'n01', day: 8, format: 'picture', picture: { words: 'We are closed on Thursday, the van is in for its MOT' } });
     expect(out.idea?.posts.map((p) => p.text)).toEqual(Array(2).fill('We are closed on Thursday, the van is in for its MOT'));
     expect(out.clashes.map((c) => c.key)).toEqual(['i05:facebook', 'i05:instagram']);
+    const small = await new DemoMonthMaker().addNews({ ...told, news: { ...news, value: news.value.toLowerCase() } });
+    expect(small.clashes).toEqual(out.clashes);
   });
 });
 

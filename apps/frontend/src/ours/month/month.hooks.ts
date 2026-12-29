@@ -99,7 +99,7 @@ export interface MonthResponse {
   month: Month | null;
   // the other month, while two overlap: the next one can be written before
   // this one ends
-  others: (Pick<Month, 'id' | 'monthStart' | 'lastDay'> & { writing: boolean })[];
+  others: (Pick<Month, 'id' | 'monthStart' | 'lastDay'> & { writing: boolean; checking: boolean })[];
   // when the next month starts, the day it can be written from, whether
   // there is a go left, why the last one stopped, and what it can be for
   next: { start: string; from: string; canWrite: boolean; errorMessage: string | null; channels: MonthChannels } | null;

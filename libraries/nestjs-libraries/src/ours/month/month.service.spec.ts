@@ -561,10 +561,12 @@ describe('what the owner tells us since', () => {
 
     // the screen shows the latest, and the other when it's asked for
     const shown = await s.service.getMonth('org-1');
-    expect([shown.month!.id, shown.month!.canAddNews, shown.others]).toEqual(['m2', false, [{ id: 'm1', monthStart: '2026-12-14', lastDay: '2027-01-10', writing: false }]]);
+    expect([shown.month!.id, shown.month!.canAddNews, shown.others]).toEqual(['m2', false, [{ id: 'm1', monthStart: '2026-12-14', lastDay: '2027-01-10', writing: false, checking: false }]]);
     const now = await s.service.getMonth('org-1', 'm1');
     expect([now.month!.id, now.month!.canAddNews, now.others.map((m) => m.id)]).toEqual(['m1', true, ['m2']]);
     expect((await writing.service.getMonth('org-1', 'm1')).others).toEqual([expect.objectContaining({ id: 'm2', writing: true })]);
+    const checking = makeService([both()[0], { ...both()[1], newsStartedAt: NOW, news: [news({ status: 'WRITING' })] }]);
+    expect((await checking.service.getMonth('org-1')).others).toEqual([expect.objectContaining({ id: 'm1', writing: false, checking: true })]);
     // never one that isn't theirs, or that is over
     expect((await s.service.getMonth('org-1', 'someone-elses')).month!.id).toBe('m2');
   });
@@ -781,6 +783,8 @@ describe('what the owner tells us since', () => {
     const lost = makeService([row({ newsStartedAt: new Date(NOW.getTime() - 11 * 60 * 1000), news: [news(), news({ id: 'n02', status: 'WRITING' })] })]);
     await lost.service.getMonth('org-1');
     expect(lost.repo.finishNews.mock.calls[0][3].map((n: any) => n.status)).toEqual(['READY', 'FAILED']);
+    // only while it still says what we read: it may be saved this very moment
+    expect(lost.repo.finishNews.mock.calls[0][4]).toEqual([news(), news({ id: 'n02', status: 'WRITING' })]);
     expect(lost.repo.failMonth).not.toHaveBeenCalled();
     // saved, but still taking posts off the calendar
     const saved = makeService([row({ newsStartedAt: NOW, news: [news(), news({ id: 'n02' })] })]);
@@ -862,6 +866,8 @@ describe('MonthRepository', () => {
     });
     expect(await repo.finishNews('org-1', 'm1', NOW, [])).toBe(true);
     expect(db.oursMonth.updateMany.mock.calls.slice(-1)[0][0]).toEqual({ where: mine, data: { news: [], newsStartedAt: null } });
+    expect(await repo.finishNews('org-1', 'm1', NOW, [], [news() as never])).toBe(true);
+    expect(db.oursMonth.updateMany.mock.calls.slice(-1)[0][0].where).toEqual({ ...mine, news: { equals: [news()] } });
     db.oursMonth.updateMany.mockResolvedValue({ count: 0 });
     expect(await repo.saveNews('org-1', 'm1', NOW, saved)).toBe(false);
     expect(await repo.finishNews('org-1', 'm1', NOW, [])).toBe(false);

@@ -52,7 +52,7 @@ export class DemoMonthMaker implements MonthMaker, MonthNewsWriter {
       },
       input
     );
-    const closedOn = /\b(?:closed|shut)\b/i.test(said) ? WEEKDAYS.findIndex((day) => said.includes(day)) : -1;
+    const closedOn = /\b(?:closed|shut)\b/i.test(said) ? WEEKDAYS.findIndex((day) => said.toLowerCase().includes(day.toLowerCase())) : -1;
     const day = closedOn < 0 ? -1 : earliest.day + ((closedOn - (earliest.day % 7) + 7) % 7);
     return {
       idea: ideas.find((idea) => idea.posts.length) || null,

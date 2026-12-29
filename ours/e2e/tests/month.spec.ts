@@ -90,7 +90,9 @@ test('writes a month of posts and schedules what the owner approves together', a
     await expect(page.getByTestId('month-news-changed')).toContainText('Off your calendar until you’ve looked', { timeout: 60_000 });
     await expect(news).toContainText('We’ve written a post about it, waiting for your yes');
     const now = await posts();
-    for (const post of now.filter((p: any) => p.monthIdea === wrong.monthIdea && p.status === 'APPROVED')) {
+    for (const { id } of approved.filter((p: any) => p.monthIdea === wrong.monthIdea)) {
+      const post = now.find((p: any) => p.id === id);
+      expect(post.status).toBe('APPROVED');
       expect(post.calendar).toMatchObject({ state: 'DRAFT' });
       expect(post.madeWrong).toHaveLength(1);
     }
