@@ -101,8 +101,9 @@ class Held {
         this.answer = answer
     }
 
-    fun free() {
-        answer = null
+    /** The question is over. Another one may have been asked since. */
+    fun free(answer: Deferred<Problem?>) {
+        if (this.answer === answer) this.answer = null
     }
 
     internal suspend fun pass() {

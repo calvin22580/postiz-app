@@ -72,10 +72,13 @@ class ApiTest {
         assertTrue(saving.await().isSuccess)
         assertEquals("/api/posts", server.takeRequest().target)
         // it is someone else's now: what waited is never sent
-        api.held.until(CompletableDeferred(Problem.NotYours()))
+        val no = CompletableDeferred<Problem?>(Problem.NotYours())
+        api.held.until(no)
+        // that question is over, and this one isn't
+        api.held.free(answer)
         assertFailsWith<Problem.NotYours> { under.save(JsonObject(emptyMap())) }
         assertEquals(2, server.requestCount)
-        api.held.free()
+        api.held.free(no)
         next(200, "[]")
         under.save(JsonObject(emptyMap()))
         assertEquals(3, server.requestCount)

@@ -60,6 +60,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -162,8 +164,12 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** Only the last one counts: an older one could put one business's name above another's posts. */
     private var opening: Job? = null
 
+    /** What waited for a business to be on the screen, being done for the one that is. */
+    private var begun: Job? = null
+
     fun open() {
         opening?.cancel()
+        begun?.cancel()
         if (app.vault.token == null) {
             stage = Stage.SignedOut
             return
@@ -177,13 +183,12 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             // anything pressed meanwhile is sent once the server has said who this is
             val answer = CompletableDeferred<Problem?>()
             var no: Problem? = Problem.Offline()
-            var begun: Job? = null
+            app.api.held.until(answer)
             if (before != null) {
-                app.api.held.until(answer)
                 tidy()
                 show(before)
                 begun = app.scope.launch { begin() }
-            } else app.api.held.free()
+            }
             try {
                 val now = load()
                 // the business on the screen isn't theirs any more, and they have another
@@ -191,7 +196,6 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 if (moved) {
                     begun?.cancelAndJoin()
                     answer.complete(Problem.NotYours())
-                    app.api.held.free()
                     leave()
                 }
                 if (now != null) no = null
@@ -213,9 +217,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 if (before == null) {
                     problem = it
                     if (stage != Stage.Ready) stage = Stage.Stuck
-                } else no = null
+                }
+                if (stage == Stage.Ready) no = null
             } finally {
                 answer.complete(no)
+                app.api.held.free(answer)
             }
         }
     }
@@ -262,6 +268,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     /** Before anything can be pressed: a photo that is just being made ready isn't in any draft yet. */
     private suspend fun tidy() = withContext(Dispatchers.IO) {
+        if (writing != null || sending.isNotEmpty()) return@withContext
         val drafts = app.drafts.all()
         if (writing == null && sending.isEmpty()) app.uploads.tidy(drafts.flatMap { it.media }.mapNotNull { it.file }.toSet() + listOfNotNull(choices.camera?.substringAfter(' ')))
     }
@@ -333,6 +340,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     /** The unfinished posts stay on the phone for the next time. */
     private fun forget() {
         opening?.cancel()
+        begun?.cancel()
         putAway()
         app.signedOut()
         opened = null
@@ -561,7 +569,16 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun takeShared() {
         if (waitingPhotos.isEmpty()) return
-        if (photos.state.value.setup == null) photos.loadSetup()
+        // what was known last time will do, and the question goes on behind it
+        if (photos.state.value.setup == null) {
+            val asked = app.scope.launch { photos.loadSetup() }
+            val known = app.scope.launch { photos.state.first { it.setup?.on == true } }
+            select {
+                asked.onJoin { }
+                known.onJoin { }
+            }
+            known.cancel()
+        }
         // two may have waited for that
         val from = waitingPhotos.ifEmpty { return }
         waitingPhotos = emptyList()
