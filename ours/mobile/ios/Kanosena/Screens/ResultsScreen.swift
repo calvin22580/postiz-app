@@ -31,6 +31,7 @@ struct ChannelResultsScreen: View {
     @State private var well = Loader<Performance>()
     @AppStorage("results.channel") private var chosen: String?
     @State private var days = 30
+    @State private var shown: Key?
 
     private var channels: [Channel] { model.channels.value ?? [] }
     private var channel: Channel? {
@@ -56,14 +57,17 @@ struct ChannelResultsScreen: View {
         }
         .background(.cloud)
         .refreshable { await load() }
-        .task(id: Key(channel: channel?.id, days: days)) {
-            results.forget()
+        .task(id: Key(channel: channel?.id, days: days, changes: model.changes)) {
+            let choice = Key(channel: channel?.id, days: days, changes: 0)
+            // asked again for the same choice, what is there stays until the answer
+            if shown != choice { results.forget() }
+            shown = choice
             await load()
         }
-        .task { await well.read(Source(api: model.api, cache: model.cache), "ours/performance") }
+        .task(id: model.changes) { await well.read(Source(api: model.api, cache: model.cache), "ours/performance") }
     }
 
-    private struct Key: Equatable { let channel: String?, days: Int }
+    private struct Key: Equatable { let channel: String?, days: Int, changes: Int }
 
     private func load() async {
         guard let channel, let first = channel.analyticsDays.first, !channel.needsConnecting else { return }

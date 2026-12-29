@@ -43,10 +43,10 @@ struct WriteScreen: View {
         .task(id: Words(composer.draft)) { await composer.checkLength() }
         .onChange(of: composer.done) { _, done in if done != nil { dismiss() } }
         .interactiveDismissDisabled(composer.step != .writing)
-        .alert("Post now?", isPresented: $asksNow) {
+        .alert(isAgain ? "Post it again now?" : "Post now?", isPresented: $asksNow) {
             Button("Post now") { Task { if composer.draft.unsure == nil { await composer.save(.now) } else { await composer.tryAgain() } } }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("It goes out straight away on \(names).") }
+        } message: { if isAgain { Text(Again.check(names)) } else { Text("It goes out straight away on \(names).") } }
         .alert("Throw this away?", isPresented: $asksAway) {
             Button(composer.isEditing ? "Throw away my changes" : "Throw away", role: .destructive) { composer.throwAway() }
             Button("Keep writing", role: .cancel) {}
@@ -65,6 +65,8 @@ struct WriteScreen: View {
         let text: String, textFor: [String: String], channels: [String]
         init(_ draft: Draft) { text = draft.text; textFor = draft.textFor; channels = draft.channels }
     }
+
+    private var isAgain: Bool { composer.draft.original?.state == .failed }
 
     private var names: String {
         composer.draft.channels.compactMap { model.channel($0).map { model.kindName($0.kind) } }.formatted(.list(type: .and).locale(When.locale))

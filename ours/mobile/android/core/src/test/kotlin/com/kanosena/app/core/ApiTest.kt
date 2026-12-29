@@ -12,6 +12,9 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import mockwebserver3.MockResponse
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import mockwebserver3.MockWebServer
 import mockwebserver3.SocketEffect
 
@@ -51,6 +54,31 @@ class ApiTest {
         next(200, "<html>")
         assertFailsWith<Problem.Broken> { api.signIn("a", "b") }
         Unit
+    }
+
+    @Test fun `nothing is sent until the server has said who this is`() = runBlocking {
+        val under = api.under("shop")
+        val answer = CompletableDeferred<Problem?>()
+        api.held.until(answer)
+        next(200, """{"total":2}""")
+        // looking is fine
+        assertEquals(2, under.unread())
+        server.takeRequest()
+        val saving = async { runCatching { under.save(JsonObject(emptyMap())) } }
+        delay(200)
+        assertEquals(1, server.requestCount)
+        next(200, "[]")
+        answer.complete(null)
+        assertTrue(saving.await().isSuccess)
+        assertEquals("/api/posts", server.takeRequest().target)
+        // it is someone else's now: what waited is never sent
+        api.held.until(CompletableDeferred(Problem.NotYours()))
+        assertFailsWith<Problem.NotYours> { under.save(JsonObject(emptyMap())) }
+        assertEquals(2, server.requestCount)
+        api.held.free()
+        next(200, "[]")
+        under.save(JsonObject(emptyMap()))
+        assertEquals(3, server.requestCount)
     }
 
     @Test fun `a right password can ask for a code`() = runBlocking {

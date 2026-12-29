@@ -134,7 +134,7 @@ fun CalendarScreen(model: AppModel, inside: PaddingValues) {
         }
     }
     moving?.let { post ->
-        PickTime(post.at, model.zone, Words.MOVE, { moving = null }) { to ->
+        PickTime(post.at, model.zone, Words.MOVE, { moving = null }, Words.checkFirst(model.kind(post.channel.id)).takeIf { post.state == PostState.ERROR }) { to ->
             moving = null
             model.move(post, to)
         }

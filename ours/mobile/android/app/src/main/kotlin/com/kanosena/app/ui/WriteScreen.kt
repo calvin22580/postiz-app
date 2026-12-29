@@ -138,7 +138,10 @@ fun WriteScreen(model: AppModel) {
         model.change { it.copy(at = at.toEpochMilli(), nextFree = false) }
     }
     when (asking) {
-        "now" -> Ask(Words.NOW_TITLE, Words.nowText(draft.channels.map(model::label)), Words.POST_NOW, onClose = ::close) { save(SaveAs.NOW) }
+        "now" -> {
+            val again = draft.editing?.takeIf { it.state == PostState.ERROR }
+            Ask(if (again != null) Words.AGAIN_TITLE else Words.NOW_TITLE, again?.let { Words.checkFirst(model.kind(it.channel)) } ?: Words.nowText(draft.channels.map(model::label)), Words.POST_NOW, onClose = ::close) { save(SaveAs.NOW) }
+        }
         "over" -> Ask(Words.START_OVER_TITLE, Words.START_OVER_TEXT, Words.START_OVER_YES, onClose = ::close, onYes = model::startOver)
         "discard" -> Ask(Words.DROP_TITLE, Words.DROP_TEXT, Words.DROP_CHANGES, danger = true, onClose = ::close) { model.discard(draft) }
     }

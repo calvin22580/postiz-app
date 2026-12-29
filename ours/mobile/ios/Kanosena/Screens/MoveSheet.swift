@@ -3,14 +3,23 @@ import SwiftUI
 /// What a move needs to know about a post, from a list or from the post itself.
 struct Moveable: Equatable {
     let id: String, group: String, storedDate: String, storedState: String
-    let date: Date, state: PostState
+    let date: Date, state: PostState, kind: String
+}
+
+/// Before a post that didn't go out is sent once more. It is also marked so
+/// when the platform's answer was lost, and nothing on the way stops a second one.
+enum Again {
+    static func check(_ name: String) -> String { String(localized: "Check it isn’t on \(name) already. If it is, this posts it twice.") }
+    static func words(_ reason: String?, _ name: String) -> String {
+        [reason.flatMap { $0.isBlank ? nil : $0 }, check(name)].compactMap(\.self).joined(separator: "\n\n")
+    }
 }
 
 extension PostSummary {
-    var moveable: Moveable { Moveable(id: postId, group: group, storedDate: storedDate, storedState: storedState, date: date, state: state) }
+    var moveable: Moveable { Moveable(id: postId, group: group, storedDate: storedDate, storedState: storedState, date: date, state: state, kind: channel.kind) }
 }
 extension PostGroup {
-    var moveable: Moveable { Moveable(id: first.id, group: group, storedDate: first.storedDate, storedState: first.storedState, date: first.publishDate, state: first.state) }
+    var moveable: Moveable { Moveable(id: first.id, group: group, storedDate: first.storedDate, storedState: first.storedState, date: first.publishDate, state: first.state, kind: settings["__type"]?.string ?? "") }
 }
 
 struct MoveSheet: View {
@@ -38,7 +47,11 @@ struct MoveSheet: View {
                         .card(padding: 8)
                     AbroadLine()
                     if post.state == .failed {
-                        Text("It will go out at the new time.").font(.ui(.callout)).foregroundStyle(.muted)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("It will go out at the new time.")
+                            Text(Again.check(model.kindName(post.kind)))
+                        }
+                        .font(.ui(.callout)).foregroundStyle(.ink).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if let problem {
                         Label(problem, systemImage: "exclamationmark.circle").font(.ui(.callout, .medium)).foregroundStyle(.problem)

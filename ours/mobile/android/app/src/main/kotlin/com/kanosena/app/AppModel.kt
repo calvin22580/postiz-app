@@ -57,6 +57,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -172,17 +174,48 @@ class AppModel(application: Application) : AndroidViewModel(application) {
             // Only the business the server is asked about: never one name above another's posts
             val before = if (stage == Stage.Ready) null
             else withContext(Dispatchers.IO) { app.kept.load("opened", Opened.serializer()) }?.value?.takeIf { it.business.id == app.vault.business }
-            before?.let(::show)
+            // anything pressed meanwhile is sent once the server has said who this is
+            val answer = CompletableDeferred<Problem?>()
+            var no: Problem? = Problem.Offline()
+            var begun: Job? = null
+            if (before != null) {
+                app.api.held.until(answer)
+                tidy()
+                show(before)
+                begun = app.scope.launch { begin() }
+            } else app.api.held.free()
             try {
-                ready(load())
+                val now = load()
+                // the business on the screen isn't theirs any more, and they have another
+                val moved = before != null && now != null && now.business.id != before.business.id
+                if (moved) {
+                    begun?.cancelAndJoin()
+                    answer.complete(Problem.NotYours())
+                    app.api.held.free()
+                    leave()
+                }
+                if (now != null) no = null
+                answer.complete(no)
+                if (now != null) ready(now, isFirst = before == null || moved)
                 refreshPush()
             } catch (it: Problem.SignedOut) {
+                no = it
+                begun?.cancel()
+                answer.complete(no)
                 forget()
             } catch (it: Problem.NotYours) {
+                no = it
+                begun?.cancel()
+                answer.complete(no)
                 lost()
             } catch (it: Problem) {
-                problem = it
-                if (before != null) ready(before) else if (stage != Stage.Ready) stage = Stage.Stuck
+                // what was there last time stays, or what came since
+                if (before == null) {
+                    problem = it
+                    if (stage != Stage.Ready) stage = Stage.Stuck
+                } else no = null
+            } finally {
+                answer.complete(no)
             }
         }
     }
@@ -218,14 +251,23 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         stage = Stage.Ready
     }
 
-    private suspend fun ready(now: Opened?) {
-        if (now == null) return
+    private suspend fun ready(now: Opened, isFirst: Boolean) {
+        if (isFirst) tidy()
         show(now)
-        withContext(Dispatchers.IO) {
-            app.kept.save("opened", Opened.serializer(), now)
-            val drafts = app.drafts.all()
-            if (writing == null) app.uploads.tidy(drafts.flatMap { it.media }.mapNotNull { it.file }.toSet() + listOfNotNull(choices.camera?.substringAfter(' ')))
-        }
+        keep(now)
+        if (isFirst) begin()
+    }
+
+    private suspend fun keep(now: Opened) = withContext(Dispatchers.IO) { app.kept.save("opened", Opened.serializer(), now) }
+
+    /** Before anything can be pressed: a photo that is just being made ready isn't in any draft yet. */
+    private suspend fun tidy() = withContext(Dispatchers.IO) {
+        val drafts = app.drafts.all()
+        if (writing == null && sending.isEmpty()) app.uploads.tidy(drafts.flatMap { it.media }.mapNotNull { it.file }.toSet() + listOfNotNull(choices.camera?.substringAfter(' ')))
+    }
+
+    /** What was waiting for a business to be on the screen. */
+    private suspend fun begin() {
         readUnfinished()
         fromCamera()
         takeShared()
@@ -373,7 +415,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val chosen = try { app.api.user().timezoneName } catch (_: Problem) { return@launch }
             // someone else, or another business, meanwhile
-            opened?.takeIf { it.person == now.person && it.chosen != chosen }?.let { show(it.copy(chosen = chosen)) }
+            opened?.takeIf { it.person == now.person && it.chosen != chosen }?.copy(chosen = chosen)?.let {
+                show(it)
+                keep(it)
+            }
         }
     }
 
@@ -517,7 +562,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     private suspend fun takeShared() {
         if (waitingPhotos.isEmpty()) return
         if (photos.state.value.setup == null) photos.loadSetup()
-        val from = waitingPhotos
+        // two may have waited for that
+        val from = waitingPhotos.ifEmpty { return }
         waitingPhotos = emptyList()
         val state = photos.state.value
         // anything else that went wrong is told in the sheet, with the photos safe in it

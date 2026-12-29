@@ -9,6 +9,10 @@ struct DraftStore: Sendable {
     /// Everything in turn, so a late change never lands after the draft was removed.
     private let line = DispatchQueue(label: "com.kanosena.drafts")
 
+    /// What was read, until a draft changes: Home asks for it at every redraw. Only touched in turn.
+    private final class Memory: @unchecked Sendable { var drafts: [String: [Draft]] = [:] }
+    private let memory = Memory()
+
     init(root: URL) { self.root = root }
 
     private func folder(_ id: UUID) -> URL { root.appending(path: id.uuidString) }
@@ -22,6 +26,7 @@ struct DraftStore: Sendable {
     }
 
     private func write(_ draft: Draft) throws {
+        memory.drafts[draft.business] = nil
         try FileManager.default.createDirectory(at: folder(draft.id), withIntermediateDirectories: true)
         try JSONEncoder().encode(draft).write(to: file("draft.json", of: draft.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
@@ -37,10 +42,17 @@ struct DraftStore: Sendable {
     /// Removes one file, after the draft that no longer names it was kept.
     func drop(_ name: String, of id: UUID) { line.async { try? FileManager.default.removeItem(at: file(name, of: id)) } }
 
-    func remove(_ id: UUID) { line.sync { try? FileManager.default.removeItem(at: folder(id)) } }
+    func remove(_ id: UUID) { line.sync { memory.drafts = [:]; try? FileManager.default.removeItem(at: folder(id)) } }
 
     /// Newest first. Those from before we wrote down whose they are, are everyone's.
-    func all(business: String, person: String? = nil) -> [Draft] { line.sync { read(business) }.filter { $0.person == nil || $0.person == person } }
+    func all(business: String, person: String? = nil) -> [Draft] { line.sync { known(business) }.filter { $0.person == nil || $0.person == person } }
+
+    private func known(_ business: String) -> [Draft] {
+        if let drafts = memory.drafts[business] { return drafts }
+        let drafts = read(business)
+        memory.drafts[business] = drafts
+        return drafts
+    }
 
     private func read(_ business: String) -> [Draft] {
         let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []

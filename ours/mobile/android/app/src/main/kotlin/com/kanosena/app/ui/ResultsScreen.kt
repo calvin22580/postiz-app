@@ -130,7 +130,7 @@ fun Numbers(model: AppModel, channel: Channel, days: Int, again: Int = 0, isSaid
     val now = rememberNow()
     val scope = rememberCoroutineScope()
     fun again() { scope.launch { model.refresh(board) } }
-    LaunchedEffect(board, again) { model.refresh(board) }
+    LaunchedEffect(board, again, model.changes) { model.refresh(board) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (model.isTest(channel.identifier)) Note(Words.MADE_UP)
         val shown = board.value?.filter { it.total != null }

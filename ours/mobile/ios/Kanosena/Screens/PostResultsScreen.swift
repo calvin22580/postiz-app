@@ -9,11 +9,12 @@ struct PostResultsScreen: View {
     @State private var well = Loader<Performance>()
     /// The channel's own numbers, such as its followers, day by day.
     @State private var lines = Loader<[Metric]>()
+    @State private var below: Below?
     @State private var again = 0
 
     private static let periods = [7, 30, 90]
     private struct Key: Equatable { let choice: ResultsChoice, again: Int, isOpen: Bool }
-    private struct Below: Equatable { let channel: String?, days: Int }
+    private struct Below: Equatable { let channel: String?, days: Int, changes: Int }
 
     private var ask: ResultsFeed.Ask {
         let api = model.api
@@ -43,11 +44,14 @@ struct PostResultsScreen: View {
         .task(id: Key(choice: feed.choice, again: again, isOpen: phase != .background)) {
             if phase != .background { await feed.watch(ask) }
         }
-        .task(id: Below(channel: feed.choice.channel, days: feed.choice.days)) {
-            lines.forget()
+        .task(id: Below(channel: feed.choice.channel, days: feed.choice.days, changes: model.changes)) {
+            let choice = Below(channel: feed.choice.channel, days: feed.choice.days, changes: 0)
+            // asked again for the same choice, what is there stays until the answer
+            if below != choice { lines.forget() }
+            below = choice
             await loadLines()
         }
-        .task { await well.read(Source(api: model.api, cache: model.cache), "ours/performance") }
+        .task(id: model.changes) { await well.read(Source(api: model.api, cache: model.cache), "ours/performance") }
     }
 
     private func choices(_ data: PostResults) -> some View {

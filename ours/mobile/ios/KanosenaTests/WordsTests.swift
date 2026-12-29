@@ -88,6 +88,13 @@ struct AbroadTests {
 }
 
 struct PluralTests {
+    /// A post that failed may be there already.
+    @Test func looksFirstBeforeItIsSentAgain() {
+        let check = "Check it isn’t on Facebook already. If it is, this posts it twice."
+        #expect(Again.words(nil, "Facebook") == check && Again.words(" ", "Facebook") == check)
+        #expect(Again.words("It may already be live.", "Facebook") == "It may already be live.\n\n" + check)
+    }
+
     @Test func countsOneAsOne() {
         #expect(String(localized: "\(1) posts") == "1 post")
         #expect(String(localized: "\(3) posts") == "3 posts")

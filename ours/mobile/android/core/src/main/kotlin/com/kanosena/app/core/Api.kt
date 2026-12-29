@@ -6,6 +6,7 @@ import java.time.Instant
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationException
@@ -91,7 +92,28 @@ class Answer(val status: Int, val body: JsonElement?, val signedOut: Boolean = s
     val told: String? get() = message.takeIf { status in setOf(400, 402, 403, 404, 409, 429, 503) && !(status == 404 && it == "Not found") }
 }
 
-class Api(private val address: String, private val session: Session, private val version: String, client: OkHttpClient = OkHttpClient()) {
+/** While the server is still asked who this is, nothing is sent. Looking is fine. */
+class Held {
+    @Volatile private var answer: Deferred<Problem?>? = null
+
+    /** What is sent waits for this: null lets it go, a problem stops it. */
+    fun until(answer: Deferred<Problem?>) {
+        this.answer = answer
+    }
+
+    fun free() {
+        answer = null
+    }
+
+    internal suspend fun pass() {
+        answer?.await()?.let { throw it }
+    }
+}
+
+class Api(
+    private val address: String, private val session: Session, private val version: String, client: OkHttpClient = OkHttpClient(),
+    val held: Held = Held(),
+) {
     private val base: HttpUrl = address.toHttpUrl().also {
         require(it.isHttps || it.host in LOCAL) { "The server's address must start with https" }
     }
@@ -119,7 +141,7 @@ class Api(private val address: String, private val session: Session, private val
     fun under(business: String) = Api(address, object : Session {
         override val token get() = session.token
         override val business = business
-    }, version, looking)
+    }, version, looking, held)
 
     // Signing in
 
@@ -290,6 +312,7 @@ class Api(private val address: String, private val session: Session, private val
 
     /** Sends one photo or video. The answer goes into the post as it came. */
     suspend fun upload(name: String, type: String, size: Long, progress: (Float) -> Unit, open: () -> InputStream): JsonObject {
+        held.pass()
         val file = object : RequestBody() {
             override fun contentType() = type.toMediaType()
             override fun contentLength() = size
@@ -326,8 +349,10 @@ class Api(private val address: String, private val session: Session, private val
         }
     }
 
-    private suspend fun send(method: String, path: String, body: JsonObject?): Answer =
-        client.newCall(request(path).method(method, body?.toString()?.toRequestBody(JSON)).build()).await(::answer)
+    private suspend fun send(method: String, path: String, body: JsonObject?): Answer {
+        held.pass()
+        return client.newCall(request(path).method(method, body?.toString()?.toRequestBody(JSON)).build()).await(::answer)
+    }
 
     private suspend fun <T> get(path: String, type: DeserializationStrategy<T>, vararg query: Pair<String, String>): T =
         read(done(looking.newCall(request(path, *query).get().build()).await(::answer)), type)

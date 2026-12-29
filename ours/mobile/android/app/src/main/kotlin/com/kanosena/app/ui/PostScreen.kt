@@ -184,6 +184,7 @@ fun PostScreen(model: AppModel, group: String) {
         val row = loaded.row(model, error)
         val state = loaded.first.state
         val name = model.label(loaded.integration)
+        val platform = model.kind(loaded.integration)
         fun send(kind: SaveAs, at: Instant?) {
             val same = sameAgain(loaded, model.opened?.business?.id ?: return) ?: return
             model.save(at?.let { same.copy(at = it.toEpochMilli()) } ?: same, kind) { result ->
@@ -198,8 +199,9 @@ fun PostScreen(model: AppModel, group: String) {
         fun close() { asking = null }
         when (asking) {
             "move" -> PickTime(row.at, model.zone, Words.MOVE, ::close) { close(); model.move(row, it) { model.close(Page.Post(group)) } }
-            "again" -> PickTime(row.at, model.zone, Words.SCHEDULE, ::close) { close(); send(SaveAs.SCHEDULE, it) }
-            "now" -> Ask(Words.NOW_TITLE, Words.nowText(listOf(name)), Words.POST_NOW, onClose = ::close) { send(SaveAs.NOW, null) }
+            "again" -> PickTime(row.at, model.zone, Words.SCHEDULE, ::close, Words.checkFirst(platform).takeIf { state == PostState.ERROR }) { close(); send(SaveAs.SCHEDULE, it) }
+            "now" -> if (state == PostState.ERROR) Ask(Words.AGAIN_TITLE, Words.againText(error, platform), Words.POST_NOW, onClose = ::close) { send(SaveAs.NOW, null) }
+            else Ask(Words.NOW_TITLE, Words.nowText(listOf(name)), Words.POST_NOW, onClose = ::close) { send(SaveAs.NOW, null) }
             "delete" -> Ask(Words.DELETE_TITLE, Words.deleteText(name, row.repeats, state == PostState.PUBLISHED), Words.DELETE, danger = true, onClose = ::close) { model.delete(group) { model.close(Page.Post(group)) } }
             "website" -> Ask(Words.WEBSITE_TITLE, Words.WEBSITE_TEXT, Words.OPEN, onClose = ::close) { context.website("/launches") }
         }

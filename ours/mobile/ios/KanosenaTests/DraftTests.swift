@@ -83,4 +83,22 @@ struct DraftTests {
         store.remove(draft.id)
         #expect(store.all(business: "b", person: "me").isEmpty)
     }
+
+    @Test func isReadFromDiskOnlyAfterAChange() throws {
+        let store = DraftStore(root: URL.temporaryDirectory.appending(path: UUID().uuidString))
+        defer { try? FileManager.default.removeItem(at: store.root) }
+        var draft = Draft(business: "b")
+        draft.text = "Once"
+        try store.keep(draft)
+        #expect(store.all(business: "b") == [draft])
+        try FileManager.default.removeItem(at: store.root)
+        #expect(store.all(business: "b") == [draft])
+        // every change is seen
+        draft.text = "Twice"
+        try store.keep(draft)
+        #expect(store.all(business: "b") == [draft])
+        draft.text = "Typed"
+        store.keepSoon(draft) { _ in }
+        #expect(store.all(business: "b") == [draft])
+    }
 }

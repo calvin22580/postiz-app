@@ -140,7 +140,8 @@ struct PostScreen: View {
             if post.first.state == .failed, model.channel(post.channelId)?.needsConnecting == true {
                 Link("Connect \(model.kindName(kind)) on the website", destination: Site.website).buttonStyle(.main)
             } else if post.first.state == .failed {
-                Button("Try again") { asksNow = true }.buttonStyle(.main(busy: busy)).modifier(AskNow(isAsked: $asksNow, name: model.kindName(kind)) { await send(post) })
+                Button("Try again") { asksNow = true }.buttonStyle(.main(busy: busy))
+                    .modifier(AskNow(isAsked: $asksNow, name: model.kindName(kind), again: Again.words(reason.map { ServerWords.named($0, model.overview?.names ?? [:]) }, model.kindName(kind))) { await send(post) })
             } else if post.first.state == .draft, post.byAssistant {
                 NavigationLink("Read and approve", value: ApproveRef(postId: post.first.id)).buttonStyle(.main)
             } else {
@@ -191,12 +192,15 @@ struct PostScreen: View {
 
     private struct AskNow: ViewModifier {
         @Binding var isAsked: Bool
-        let name: String, send: () async -> Void
+        let name: String
+        /// For one that didn't go out: what to look at first.
+        var again: String?
+        let send: () async -> Void
         func body(content: Content) -> some View {
-            content.alert("Post now?", isPresented: $isAsked) {
+            content.alert(again == nil ? "Post now?" : "Post it again now?", isPresented: $isAsked) {
                 Button("Post now") { Task { await send() } }
                 Button("Cancel", role: .cancel) {}
-            } message: { Text("It goes out straight away on \(name).") }
+            } message: { if let again { Text(again) } else { Text("It goes out straight away on \(name).") } }
         }
     }
 

@@ -669,6 +669,11 @@ object Words {
     fun moved(to: Instant, now: Instant, zone: ZoneId) = "Moved to ${at(to, now, zone)}"
     const val NOW_TITLE = "Post it now?"
     fun nowText(labels: List<String>) = "It goes out straight away to ${listed(labels)}."
+    const val AGAIN_TITLE = "Post it again now?"
+
+    /** It is also marked as failed when the platform's answer was lost, and nothing on the way stops a second one. */
+    fun checkFirst(channel: String) = "Check it isn’t on $channel already. If it is, this posts it twice."
+    fun againText(reason: String?, channel: String) = listOfNotNull(reason?.ifBlank { null }, checkFirst(channel)).joinToString("\n\n")
     const val DELETE_TITLE = "Delete this post?"
     fun deleteText(label: String, repeats: Boolean, sent: Boolean) = when {
         sent && repeats -> "It won’t go out again on any later date. What has gone out stays on $label."

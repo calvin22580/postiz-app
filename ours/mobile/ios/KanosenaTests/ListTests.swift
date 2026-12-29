@@ -68,6 +68,18 @@ struct ListTests {
         let cache = DiskCache(business: "test-\(UUID())")
         defer { DiskCache.clear() }
         let online = Source(api: api(PretendServer(200, "[]")), cache: cache)
+        // for a choice that was changed meanwhile, nothing kept is shown and nothing is asked
+        cache.save(Data("[1]".utf8), as: "numbers")
+        let server = PretendServer(200, "[2]")
+        let numbers = await Loader<[Int]>()
+        let late = Task { @MainActor in
+            withUnsafeCurrentTask { $0?.cancel() }
+            await numbers.read(Source(api: api(server), cache: cache), "numbers")
+        }
+        await late.value
+        #expect(await numbers.value == nil && server.asked.withLock(\.isEmpty))
+        await numbers.read(Source(api: api(server), cache: cache), "numbers")
+        #expect(await numbers.value == [2])
         let _: [Business] = try await online.get("user/organizations")
         let kept: [Business] = try await online.offline.get("user/organizations")
         #expect(kept.isEmpty)

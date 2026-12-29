@@ -13,6 +13,12 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 
 class WordsTest {
+    @Test fun `a post that failed may be there already`() {
+        assertEquals("Check it isn’t on Facebook already. If it is, this posts it twice.", Words.againText(null, "Facebook"))
+        assertEquals(Words.checkFirst("Facebook"), Words.againText(" ", "Facebook"))
+        assertEquals("It may already be live.\n\nCheck it isn’t on X already. If it is, this posts it twice.", Words.againText("It may already be live.", "X"))
+    }
+
     @Test fun `only six digits send themselves`() {
         for (typed in listOf("123456", "123 456", " 123-456 ")) assertTrue(Words.isAppCode(typed), typed)
         for (typed in listOf("", "12345", "1234567", "12345a", "ABCDE-FGHIJ", "12345-67890", "١٢٣٤٥٦")) assertFalse(Words.isAppCode(typed), typed)
