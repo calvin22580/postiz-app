@@ -1036,7 +1036,7 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
             [
               'Anthropic, PBC',
               'AI models that read website text, draft posts and blog posts, check drafts and learn your writing style, and look at the photos you choose for Photos to posts',
-              'United States',
+              'United States, with some processing in other countries',
             ],
             [
               'Google (Gemini API, a paid Google Cloud service)',
