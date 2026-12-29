@@ -47,7 +47,7 @@ struct PostCard: View {
                     Text(model.title(post.channel.id, post.channel.kind, post.channel.name)).font(.ui(.subheadline, .semibold))
                         // on two lines where it has to be, never cut
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    Label { Text(line) } icon: { Image(systemName: post.state(at: .now).symbol).imageScale(.small) }
+                    Label { Text(line).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: post.state(at: .now).symbol).imageScale(.small) }
                         .labelStyle(.titleAndIcon)
                         .font(.ui(.footnote, .medium)).foregroundStyle(post.state(at: .now).tint)
                 }
