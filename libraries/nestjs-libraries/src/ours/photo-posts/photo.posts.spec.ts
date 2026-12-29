@@ -443,6 +443,7 @@ const world = async () => {
       return [{ postId: id }];
     }),
   };
+  const learned = { forPosts: vi.fn(async (_org: string, facts: PhotoPostsInput['facts'], _goodUntil?: string | null) => facts) };
   const service = new PhotoPostsService(
     repository as never,
     { getIntegrationsList: async () => w.channels } as never,
@@ -462,7 +463,8 @@ const world = async () => {
     calendarService as never,
     postsService as never,
     { inAppNotification: async (_: string, __: string, message: string) => void w.said.push(message) } as never,
-    { dueOn: w.dueOn, wordsWith: w.wordsWith } as never
+    { dueOn: w.dueOn, wordsWith: w.wordsWith } as never,
+    learned as never
   );
   const body = (more: Partial<PhotoPostsDto> = {}): PhotoPostsDto => ({
     id: randomUUID(), media: [{ id: 'm1' }, { id: 'm2' }], timezone: LONDON, ...more,
@@ -480,7 +482,7 @@ const world = async () => {
     expect(written.posts[0].held).toMatchObject({ reason: expect.stringContaining(READY_REASON), question: false });
     return service.schedule('org-a', written.id, written.posts[0].key);
   };
-  return { ...w, w, jpeg, service, repository, postsService, calendarService, body, done, make, answer };
+  return { ...w, w, jpeg, service, repository, learned, postsService, calendarService, body, done, make, answer };
 };
 
 const passAll = async ({ photos }: PhotoPostsInput, posts: any[]) => ({
@@ -507,6 +509,40 @@ describe('from photos to scheduled posts', () => {
   afterEach(() => {
     process.env = { ...env };
     vi.restoreAllMocks();
+  });
+
+  it('writes from what the owner confirmed, without what they turned down or what ends', async () => {
+    const t = await world();
+    t.w.profile = { ...PROFILE, services: { claims: [{ value: 'Boiler service £60', origin: 'website', sources: [] }] } };
+    const dogs = { id: 'learned.0', field: 'learned' as const, value: 'Dogs are welcome in the showroom' };
+    t.learned.forPosts.mockImplementation(async (_org, facts) => [...facts.filter((f) => f.field !== 'services'), dogs]);
+    await t.make();
+    for (const call of [ai.write, ai.check]) {
+      const { facts } = call.mock.calls[0][0] as PhotoPostsInput;
+      expect(facts.map((f) => f.value)).toEqual(['Harbour Plumbing', 'Plumbing and bathrooms', dogs.value]);
+    }
+    expect(t.learned.forPosts.mock.calls.every(([org, , goodUntil]) => org === 'org-a' && goodUntil === null)).toBe(true);
+  });
+
+  it('takes no price from a learned fact, which could be about another job, and one from the profile', async () => {
+    const t = await world();
+    t.w.profile = { ...PROFILE, services: { claims: [{ value: 'Boiler service £85', origin: 'owner', sources: [] }] } };
+    t.learned.forPosts.mockImplementation(async (_org, facts) => [...facts, { id: 'learned.0', field: 'learned', value: 'A tap washer changed is £45' }]);
+    ai.write = vi.fn(async () => ({
+      raw: { photos: [seen('1'), seen('2')], posts: [post(['1'], 'This whole bathroom for £45.'), post(['2'], 'A boiler service is £85.')] }, usages: [{}],
+    }));
+    const batch = await t.make();
+    expect(ai.check.mock.calls[0][2]).toEqual(['facebook', 'instagram'].map((platform) => ({ key: 'p1', platform, problem: expect.stringContaining('£45') })));
+    expect([...t.calendar.values()].map((p) => p.content).join()).not.toContain('£45');
+    expect(batch.posts.map((p) => p.channels.length)).toEqual([0, 2]);
+  });
+
+  it('still asks what the business does when only another kind of fact is known', async () => {
+    const t = await world();
+    t.w.profile = { businessName: PROFILE.businessName };
+    t.learned.forPosts.mockImplementation(async (_org, facts) => [...facts, { id: 'learned.0', field: 'learned', value: 'Dogs are welcome' }]);
+    expect(await t.service.overview('org-a')).toMatchObject({ about: { question: 'What does your business do?' } });
+    await expect(t.service.start('org-a', 'user-a', t.body())).rejects.toEqual(status(400));
   });
 
   it('answers at once, then schedules a post a day on every channel, from tomorrow', async () => {
