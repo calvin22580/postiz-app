@@ -97,6 +97,8 @@ const Changed: FC<{ month: Month; onShowMonth: (monthId: string) => void }> = ({
   );
 };
 
+const UNCONFIRMED = 'We couldn’t confirm that we got this. Reload this page to check before you send it again.';
+
 export const NewsPanel: FC<{
   month: Month;
   org: string;
@@ -145,7 +147,7 @@ export const NewsPanel: FC<{
       await onChanged();
     } catch {
       // it may have arrived: what is saved says so. Never sent twice
-      setError('We couldn’t confirm that we got this. Reload this page to check before you send it again.');
+      setError(UNCONFIRMED);
     } finally {
       setSending(false);
     }
@@ -164,7 +166,8 @@ export const NewsPanel: FC<{
             value={text}
             onChange={(e) => {
               setText(e.target.value);
-              setError(null);
+              // sent, as far as we know: that still has to be looked at first
+              if (error !== UNCONFIRMED) setError(null);
             }}
             maxLength={MONTH_NEWS_LENGTH}
             rows={2}

@@ -1529,10 +1529,10 @@ describe('the owner’s news', () => {
     expect(stream).toHaveBeenCalledOnce();
   });
 
-  it('says when a note was for us alone, also when it became a post', async () => {
+  it('says when a note was for us alone, and then has no post, even when one came with it', async () => {
     const { client } = answers([{ clashes: [], ideas: [], needs: '', forUs: true }, answer({}, { forUs: true }), { problems: [] }]);
     expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: null, needs: '', forUs: true });
-    expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: { id: 'n01' }, forUs: true });
+    expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: null, needs: '', doubts: [], forUs: true });
     // also when it only says so once its post was sent back
     const bad = answer({ posts: [{ platform: 'facebook', text: 'Closed Thursday, and £20 off on Friday.', factIds: [news.id] }] });
     const back = answers([bad, { problems: [] }, { clashes: [], ideas: [], needs: '', forUs: true }]);
