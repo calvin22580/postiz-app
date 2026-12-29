@@ -74,10 +74,10 @@ class AccessibilityWalk {
         val place = result.element ?: return false
         val says = result.getMessage(java.util.Locale.UK).toString()
         // half scrolled out of sight, or under the clock or the bar with the tabs
-        if (place.boundsInScreen.top < clock || place.boundsInScreen.let { it.top < tabs && it.bottom >= tabs - 4 } || result.sourceCheckClass == TextContrastCheck::class.java && place.boundsInScreen.top in tabs..tabs + 48) return true
+        if (place.boundsInScreen.top < clock || place.boundsInScreen.let { it.top < tabs && it.bottom >= tabs } || result.sourceCheckClass == TextContrastCheck::class.java && place.boundsInScreen.top in tabs..tabs + 48) return true
         var list: ViewHierarchyElement? = place.parentView
         while (list != null && list.isScrollable != true) list = list.parentView
-        if (list != null && (place.boundsInScreen.bottom >= tabs - 4 || place.boundsInScreen.bottom >= list.boundsInScreen.bottom || place.boundsInScreen.top <= list.boundsInScreen.top)) return true
+        if (list != null && (place.boundsInScreen.bottom >= tabs || place.boundsInScreen.bottom >= list.boundsInScreen.bottom || place.boundsInScreen.top <= list.boundsInScreen.top)) return true
         return when (result.sourceCheckClass) {
             // a button that can't be pressed yet is pale on purpose
             TextContrastCheck::class.java -> place.isEnabled == false || place.parentView?.isEnabled == false
@@ -154,7 +154,8 @@ class AccessibilityWalk {
         rule.waitForIdle()
         screen = name
         clock = rule.activity.window.decorView.rootWindowInsets.getInsets(WindowInsets.Type.statusBars()).top
-        tabs = rule.onAllNodes(hasText(Words.HOME) and isSelectable()).fetchSemanticsNodes().firstOrNull()?.boundsInWindow?.top?.toInt() ?: tabs
+        // the bar begins 3 dp above its tabs
+        tabs = rule.onAllNodes(hasText(Words.HOME) and isSelectable()).fetchSemanticsNodes().firstOrNull()?.boundsInWindow?.top?.toInt()?.minus(8) ?: tabs
         rule.onRoot().tryPerformAccessibilityChecks()
     }
 
