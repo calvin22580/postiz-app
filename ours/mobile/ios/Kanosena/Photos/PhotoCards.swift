@@ -89,7 +89,7 @@ struct PhotoCards: View {
 
     private func title(_ result: PhotoResult) -> String {
         if result.state == .failed { return String(localized: "Your photos didn’t turn into posts") }
-        return result.planned.isEmpty && !result.needsYou.isEmpty ? PhotoWords.needYou(result.needsYou.count) : PhotoWords.title(result)
+        return result.planned.isEmpty && !result.needsYou.isEmpty ? PhotoWords.asks(result) : PhotoWords.title(result)
     }
 
     private func text(_ result: PhotoResult) -> String {
@@ -98,6 +98,7 @@ struct PhotoCards: View {
         let parts = [PhotoWords.others(result), !result.planned.isEmpty && !result.needsYou.isEmpty ? PhotoWords.needYou(result.needsYou.count) : nil].compactMap(\.self)
         if !parts.isEmpty { return parts.joined(separator: ", ") }
         if result.planned.isEmpty, result.needsYou.isEmpty, !result.unused.isEmpty { return String(localized: "None of these photos was used.") }
+        if result.noneYet { return String(localized: "Nothing is scheduled yet.") }
         return result.firstDate.map { String(localized: "The first goes out \(When().near($0)).") } ?? String(localized: "Tap to look at them.")
     }
 }

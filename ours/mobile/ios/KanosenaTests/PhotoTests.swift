@@ -396,7 +396,7 @@ struct PhotoTests {
             #"{"id":"2","state":"done","replaces":"1","posts":[{"key":"p1",\#(held){"reason":"Press Schedule.","question":false,"unused":true}}]}"#)
         #expect(both.unused.map(\.id) == ["1 p2"])
         // the post of an answer waits for a yes, whatever it is called
-        #expect(both.needsYou.map(\.id) == ["1 p1", "2 p1"] && PhotoWords.title(both) == "Nothing is scheduled yet")
+        #expect(both.needsYou.map(\.id) == ["1 p1", "2 p1"] && PhotoWords.title(both) == "2 posts need a quick look" && !both.noneYet)
 
         // and it may go without a word more
         server.set { $0.ready["old"] = Self.first }
@@ -406,6 +406,17 @@ struct PhotoTests {
         desk.press(id)
         try await until { desk[id]?.landed == true }
         #expect(server.state.withLock { $0.sent.first?.body.contains("note") } == false)
+    }
+
+    private func asked(_ questions: Bool..., more: String? = nil, again: String = "") throws -> PhotoResult {
+        let posts = questions.enumerated().map { #"{"key":"p\#($0.offset)","photos":[],"channels":[],"held":{"reason":"R","question":\#($0.element)}}"# } + [more].compactMap(\.self)
+        return try result(#"{"id":"1","state":"done","again":[\#(again)],"posts":[\#(posts.joined(separator: ","))]}"#)
+    }
+
+    @Test func saysWhatThePhotosNeedWhenNothingCouldBeScheduled() throws {
+        let all = [try asked(true, true), try asked(true, false), try asked(true), try asked(false)]
+        #expect(all.map(PhotoWords.title) == ["2 posts need a quick answer", "2 posts need a quick look", "1 post needs a quick answer", "1 post needs a quick look"])
+        #expect(all.map(PhotoWords.asks) == all.map(PhotoWords.title) && all.allSatisfy(\.noneYet))
     }
 
     @Test func thePostOfAnAnswerWaitsForAYes() throws {

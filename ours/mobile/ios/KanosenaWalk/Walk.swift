@@ -232,7 +232,7 @@ final class Walk: XCTestCase {
         XCTAssert(find(app.buttons["Create my posts"]))
         picture("photos-sheet-yes", "askall")
         app.buttons["Create my posts"].tap()
-        XCTAssert(app.staticTexts["Nothing is scheduled yet"].waitForExistence(timeout: 90))
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label ENDSWITH 'a quick look'")).firstMatch.waitForExistence(timeout: 90))
         picture("photos-result", "askall")
         let schedule = app.buttons["Schedule"].firstMatch
         XCTAssert(find(schedule))

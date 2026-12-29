@@ -174,6 +174,7 @@ struct PhotoOutcome: View {
         let places = names.listed(planned.flatMap(\.post.channels).filter { $0.date != nil && $0.state != .removed })
         VStack(alignment: .leading, spacing: 4) {
             Text(PhotoWords.title(result)).font(.display(26)).accessibilityAddTraits(.isHeader)
+            if result.noneYet, result.first.replaces == nil { Text("Nothing is scheduled yet.").font(.ui(.callout)).foregroundStyle(.muted) }
             if let others = PhotoWords.others(result) { Text(others).font(.ui(.callout, .semibold)) }
             if !places.isEmpty { Text("On \(places)").font(.ui(.callout)).foregroundStyle(.muted) }
             if !places.isEmpty { AbroadLine() }

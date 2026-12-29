@@ -196,6 +196,9 @@ data class PhotoResult(val answers: List<PhotoAnswer>) {
     /** What the owner's note said and no post does, their answers included. */
     val unsaid = loose(pieces.flatMap { it.post.channels }.joinToString(" ") { it.text.orEmpty() }).let { words -> first.unsaid.filter { loose(it) !in words } }
 
+    /** For certain: one that went out may repeat, and an answer that is still loading may be scheduled. */
+    val noneYet = state == BatchState.DONE && agreed.isEmpty() && first.again.isEmpty() && needsYou.isNotEmpty()
+
     fun count(fate: Fate) = planned.count { it.post.fate == fate }
 
     /** Answers of the owner that are being written. */

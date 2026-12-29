@@ -288,6 +288,7 @@ private fun Top(result: PhotoResult, names: Names, now: Instant, zone: ZoneId) {
     val places = names.listed(planned.flatMap { it.post.channels }.filter { it.date != null && it.state != PlacedState.REMOVED })
     Column {
         Text(Words.title(result), Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        if (result.noneYet && result.first.replaces == null) Text(Words.NONE_YET, Modifier.padding(top = 4.dp), color = colours.muted, style = MaterialTheme.typography.bodyMedium)
         Words.others(result)?.let { Text(it, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.titleSmall) }
         if (places.isNotEmpty()) Text(Words.on(places), Modifier.padding(top = 4.dp), color = colours.muted, style = MaterialTheme.typography.bodyMedium)
         if (places.isNotEmpty()) Abroad(now, zone, Modifier.padding(top = 4.dp))

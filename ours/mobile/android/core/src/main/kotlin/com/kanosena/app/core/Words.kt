@@ -477,9 +477,17 @@ object Words {
             out > 0 -> if (out == 1) "1 post has gone out" else "$out posts have gone out"
             result.agreed.isNotEmpty() -> "Nothing is scheduled now"
             result.first.replaces != null -> "This one isn’t scheduled yet"
+            result.needsYou.isNotEmpty() -> asks(result)
             else -> "Nothing is scheduled yet"
         }
     }
+
+    /** What the owner is asked for: words, or for some of them only a yes. */
+    fun asks(result: PhotoResult): String {
+        val what = if (result.needsYou.all { it.post.held?.question == true }) "a quick answer" else "a quick look"
+        return if (result.needsYou.size == 1) "1 post needs $what" else "${result.needsYou.size} posts need $what"
+    }
+    const val NONE_YET = "Nothing is scheduled yet."
 
     /** The ones that aren't scheduled, each by what became of it. */
     fun others(result: PhotoResult): String? = Fate.entries.mapNotNull { fate ->
@@ -592,7 +600,7 @@ object Words {
         val failed = result.state == BatchState.FAILED
         val title = when {
             failed -> "Your photos didn’t turn into posts"
-            result.planned.isEmpty() && result.needsYou.isNotEmpty() -> needYou(result.needsYou.size)
+            result.planned.isEmpty() && result.needsYou.isNotEmpty() -> asks(result)
             else -> title(result)
         }
         return title to when {
@@ -601,6 +609,7 @@ object Words {
             result.planned.isNotEmpty() && (result.needsYou.isNotEmpty() || others(result) != null) ->
                 listOfNotNull(others(result), needYou(result.needsYou.size).takeIf { result.needsYou.isNotEmpty() }).joinToString()
             result.planned.isEmpty() && result.needsYou.isEmpty() && result.unused.isNotEmpty() -> "None of these photos was used."
+            result.noneYet -> NONE_YET
             else -> result.firstAt?.let { "The first goes out ${at(it, now, zone)}." } ?: "Tap to look at them."
         }
     }

@@ -217,6 +217,8 @@
         }
       }
     },
+    "%lld posts need a quick answer" : {},
+    "%lld posts need a quick look" : {},
     "%lld posts, one or more didn’t go out" : {},
     "%lld to look at in the calendar" : {},
     "%lld went out" : {},
@@ -238,6 +240,8 @@
     "1 post is scheduled" : {},
     "1 post is still on your calendar. Press the button to try again." : {},
     "1 post isn’t scheduled %@" : {},
+    "1 post needs a quick answer" : {},
+    "1 post needs a quick look" : {},
     "1 share" : {},
     "1 to look at in the calendar" : {},
     "1 view" : {},

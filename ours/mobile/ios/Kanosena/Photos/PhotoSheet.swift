@@ -411,7 +411,14 @@ enum PhotoWords {
         if scheduled > 0 { return self.scheduled(scheduled) }
         if result.goneOut > 0 { return result.goneOut == 1 ? String(localized: "1 post has gone out") : String(localized: "\(result.goneOut) posts have gone out") }
         if !result.agreed.isEmpty { return String(localized: "Nothing is scheduled now") }
-        return result.first.replaces != nil ? String(localized: "This one isn’t scheduled yet") : String(localized: "Nothing is scheduled yet")
+        if result.first.replaces != nil { return String(localized: "This one isn’t scheduled yet") }
+        return result.needsYou.isEmpty ? String(localized: "Nothing is scheduled yet") : asks(result)
+    }
+    /// What the owner is asked for: words, or for some of them only a yes.
+    static func asks(_ result: PhotoResult) -> String {
+        let asked = result.needsYou, count = asked.count
+        if asked.allSatisfy({ $0.post.held?.question == true }) { return count == 1 ? String(localized: "1 post needs a quick answer") : String(localized: "\(count) posts need a quick answer") }
+        return count == 1 ? String(localized: "1 post needs a quick look") : String(localized: "\(count) posts need a quick look")
     }
     /// The ones that aren't scheduled, each by what became of it.
     static func others(_ result: PhotoResult) -> String? {

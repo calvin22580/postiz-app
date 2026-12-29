@@ -535,8 +535,8 @@ class PhotoTest {
         assertEquals(listOf("1 p2"), result.unused.map { it.id })
         // the post of an answer waits for a yes, whatever it is called
         assertEquals(listOf("1 p1", "2 p1"), result.needsYou.map { it.id })
-        assertEquals("Nothing is scheduled yet", Words.title(result))
-        assertEquals("2 need you", Words.resultCard(result, null, Instant.now(), java.time.ZoneOffset.UTC).first)
+        assertEquals("2 posts need a quick look", Words.title(result))
+        assertEquals("2 posts need a quick look" to "Tap to look at them.", Words.resultCard(result, null, Instant.now(), java.time.ZoneOffset.UTC))
         val none = result("""{"id":"3","state":"done","posts":[{"key":"p1",$held{"reason":"In another post.","question":false,"unused":true}}]}""")
         assertEquals("Nothing is scheduled yet" to "None of these photos was used.", Words.resultCard(none, null, Instant.now(), java.time.ZoneOffset.UTC))
 
@@ -548,6 +548,18 @@ class PhotoTest {
         desk.press(id)
         until { desk.now.batch(id)?.landed == true }
         assertFalse("note" in server.sent.single().body)
+    }
+
+    private fun asked(vararg questions: Boolean, more: String = "", again: String = "") = result(
+        """{"id":"1","state":"done","again":[$again],"posts":[${(questions.mapIndexed { i, it -> """{"key":"p$i","channels":[],"held":{"reason":"R","question":$it}}""" } + listOf(more).filter { it.isNotEmpty() }).joinToString()}]}""",
+    )
+
+    @Test fun `says what the photos need when nothing could be scheduled`() {
+        fun words(result: PhotoResult) = Words.title(result).also { assertEquals(it to "Nothing is scheduled yet.", Words.resultCard(result, null, Instant.now(), java.time.ZoneOffset.UTC)) }
+        assertEquals("2 posts need a quick answer", words(asked(true, true)))
+        assertEquals("2 posts need a quick look", words(asked(true, false)))
+        assertEquals("1 post needs a quick answer", words(asked(true)))
+        assertEquals("1 post needs a quick look", words(asked(false)))
     }
 
     @Test fun `the post of an answer waits for a yes`() {

@@ -190,6 +190,9 @@ struct PhotoResult: Identifiable, Sendable {
         return first.unsaid.filter { !words.contains(Self.loose($0)) }
     }
     private static func loose(_ text: String) -> String { text.lowercased().filter { !$0.isWhitespace && $0 != "'" && $0 != "’" } }
+    /// For certain: one that went out may repeat, and an answer that is still
+    /// loading may be scheduled.
+    var noneYet: Bool { state == .done && agreed.isEmpty && first.again.isEmpty && !needsYou.isEmpty }
     func count(_ fate: Fate) -> Int { planned.count { $0.fate == fate } }
     /// Answers of the owner that are being written.
     var writing: Int { answers.dropFirst().count { $0.state == .writing } }
