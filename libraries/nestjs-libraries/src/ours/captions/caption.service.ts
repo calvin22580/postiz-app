@@ -37,6 +37,7 @@ import {
   captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
+  isLearnedFact,
   isRealChannelPostsEnabled,
   isSeasonalFact,
   longDate,
@@ -348,7 +349,8 @@ export class CaptionService {
     const weekStart = nextWeekStart(tz);
     const days = postingDates(weekStart);
     const facts = await this.factsFor(orgId, profile.fields, days[days.length - 1], days[0]);
-    if (!hasEnoughToWrite(facts)) {
+    // the demo writer only uses the profile
+    if (!hasEnoughToWrite(captionWriterName() === 'demo' ? facts.filter((f) => !isLearnedFact(f)) : facts)) {
       throw new HttpException(
         'Add your business name and what you do or offer to your profile first.',
         400

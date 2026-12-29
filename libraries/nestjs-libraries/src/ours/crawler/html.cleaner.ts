@@ -307,7 +307,9 @@ const articleDetails = (doc: Document) => {
       // ignore broken structured data
     }
   });
-  const posting = nodes.find((n) => [n['@type']].flat().some((t) => typeof t === 'string' && ARTICLE_TYPE.test(t)));
+  const is = (n: Record<string, unknown>, type: RegExp) => [n['@type']].flat().some((t) => typeof t === 'string' && type.test(t));
+  const dated = (which: (n: Record<string, unknown>) => boolean) => nodes.find((n) => pageDate(n.datePublished) && which(n));
+  const posting = nodes.find((n) => is(n, ARTICLE_TYPE));
   const meta = (name: string) => doc.querySelector(`meta[property="${name}"]`)?.getAttribute('content');
   const published = pageDate(meta('article:published_time'));
   return {
@@ -315,8 +317,10 @@ const articleDetails = (doc: Document) => {
     publishedOn:
       pageDate(posting?.datePublished) ||
       published ||
-      pageDate(nodes.find((n) => pageDate(n.datePublished))?.datePublished) ||
-      pageDate(doc.querySelector('article time[datetime]')?.getAttribute('datetime')),
+      pageDate(dated((n) => is(n, /Page$/))?.datePublished) ||
+      pageDate(doc.querySelector('article time[datetime]')?.getAttribute('datetime')) ||
+      // a recipe, say, but not what somebody else wrote about it
+      pageDate(dated((n) => !is(n, /Review|Comment|Rating$/))?.datePublished),
   };
 };
 

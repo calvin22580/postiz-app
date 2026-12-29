@@ -18,6 +18,7 @@ import {
   captionTimezone,
   factsFromProfile,
   hasEnoughToWrite,
+  isLearnedFact,
   toneFromProfile,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
@@ -212,7 +213,8 @@ export class BlogPostService {
     }
     const fields = profile.fields as ProfileFields;
     const facts = await this.factsFor(orgId, fields);
-    if (!hasEnoughToWrite(facts)) {
+    // the demo writer only uses the profile
+    if (!hasEnoughToWrite(blogWriterName() === 'demo' ? facts.filter((f) => !isLearnedFact(f)) : facts)) {
       throw new HttpException('Add your business name and what you do or offer to your profile first.', 400);
     }
     const cleanNews = String(news || '').replace(/\r\n?/g, '\n').trim().slice(0, NEWS_MAX) || null;
