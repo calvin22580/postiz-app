@@ -136,13 +136,12 @@ final class Walk: XCTestCase {
         app.buttons["Add a few words"].firstMatch.tap()
         let write = app.buttons["Write my post"]
         XCTAssert(write.waitForExistence(timeout: 15))
-        XCTAssertFalse(write.isEnabled)
-        let words = app.textFields["A few words about it"].exists ? app.textFields["A few words about it"] : app.textViews["A few words about it"]
-        XCTAssert(find(words))
-        words.tap()
-        words.typeText("New stopcock under the sink")
-        app.buttons["Hide the keyboard"].tap()
+        // nothing said yet: the button goes to the question
+        write.tap()
+        XCTAssert(app.buttons["Hide the keyboard"].waitForExistence(timeout: 5))
+        app.typeText("New stopcock under the sink")
         picture("photos-words", look)
+        if !write.exists { app.buttons["Hide the keyboard"].tap() }
         write.tap()
         // back in the first result: being written, and then it waits to be read
         let schedule = app.buttons["Schedule"].firstMatch
@@ -340,7 +339,7 @@ final class Walk: XCTestCase {
         app.buttons["Now"].tap()
         app.buttons["Post now"].tap()
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'straight away on'")).firstMatch.waitForExistence(timeout: 5))
-        app.buttons.matching(identifier: "Post now").allElementsBoundByIndex.last!.tap()
+        app.alerts.buttons["Post now"].tap()
         // back on the post itself, above the tabs
         XCTAssert(app.navigationBars["Post"].waitForExistence(timeout: 15))
         XCTAssert(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'today at'")).firstMatch.waitForExistence(timeout: 10))
@@ -356,7 +355,7 @@ final class Walk: XCTestCase {
         sent.tap()
         XCTAssert(find(app.buttons["Delete"]))
         app.buttons["Delete"].tap()
-        app.buttons.matching(identifier: "Delete").allElementsBoundByIndex.last!.tap()
+        app.alerts.buttons["Delete"].tap()
         XCTAssert(sent.waitForNonExistence(timeout: 10))
 
         // out and in again
@@ -364,7 +363,7 @@ final class Walk: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Account'")).firstMatch.tap()
         XCTAssert(find(app.buttons["Sign out"]))
         app.buttons["Sign out"].tap()
-        app.buttons.matching(identifier: "Sign out").allElementsBoundByIndex.last!.tap()
+        app.alerts.buttons["Sign out"].tap()
         XCTAssert(app.buttons["Sign in"].waitForExistence(timeout: 10))
         picture("sign-in", "light")
         signIn()
@@ -591,7 +590,7 @@ final class Walk: XCTestCase {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Account'")).firstMatch.tap()
         XCTAssert(find(app.buttons["Sign out"]))
         app.buttons["Sign out"].tap()
-        app.buttons.matching(identifier: "Sign out").allElementsBoundByIndex.last!.tap()
+        app.alerts.buttons["Sign out"].tap()
         XCTAssert(app.secureTextFields.firstMatch.waitForExistence(timeout: 10))
     }
 

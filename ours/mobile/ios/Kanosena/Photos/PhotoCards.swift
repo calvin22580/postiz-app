@@ -5,6 +5,7 @@ import SwiftUI
 /// last ones are getting on.
 struct PhotoCards: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var picking = false
     @State private var picks: [PhotosPickerItem] = []
 
@@ -13,8 +14,11 @@ struct PhotoCards: View {
         if desk.setup?.on == true {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Turn your photos into posts").font(.ui(.title3, .bold)).accessibilityAddTraits(.isHeader)
-                Text(desk.setup?.askAll == true ? "We write them, and you say yes to each." : "We write them and schedule them for you.").font(.ui(.callout))
+                let text = Text(desk.setup?.askAll == true ? "We write them, and you say yes to each." : "We write them and schedule them for you.").font(.ui(.callout))
+                // the largest text would push the button under the tabs
+                if !textSize.isAccessibilitySize { text }
                 Button("Choose photos") { picking = true }.buttonStyle(.main).padding(.top, 4)
+                if textSize.isAccessibilitySize { text }
                 if desk.setup?.batches.isEmpty == false {
                     Button(PhotoWords.last(desk.waiting)) { model.photoPage = .past }.font(.ui(.callout, .semibold)).foregroundStyle(.onButter).frame(maxWidth: .infinity, minHeight: 44)
                 }

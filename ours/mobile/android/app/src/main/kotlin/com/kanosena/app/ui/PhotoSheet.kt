@@ -119,7 +119,8 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
                 if (large) Afterwards(state, batch)
             }
         }
-        if (!WindowInsets.isImeVisible) {
+        // the largest text and the keyboard together leave no room for it
+        if (!large || !WindowInsets.isImeVisible) {
             val missing = state.missing(batch)
             HorizontalDivider(color = colours.line)
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
@@ -135,8 +136,8 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
                         else -> desk.press(batch.id)
                     }
                 }
-                // the largest text leaves no room for it here
-                if (!large && batch.photos.isNotEmpty()) Afterwards(state, batch)
+                // the largest text and the keyboard leave no room for it here
+                if (!large && batch.photos.isNotEmpty() && !WindowInsets.isImeVisible) Afterwards(state, batch)
             }
         }
     }

@@ -28,14 +28,13 @@ struct PhotoSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background(.cloud)
-            .safeAreaInset(edge: .bottom) { if writing == nil { if batch.photos.isEmpty { again } else { button(batch) } } }
+            .safeAreaInset(edge: .bottom, spacing: 0) { if batch.photos.isEmpty { again } else { button(batch) } }
             .navigationTitle(batch.photos.isEmpty ? "" : PhotoWords.photos(batch.photos.count))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { close(batch) }
                 }
-                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Hide the keyboard", systemImage: "keyboard.chevron.compact.down") { writing = nil } }
             }
             .alert("Throw this away?", isPresented: $leaving) {
                 Button("Throw away", role: .destructive, action: leave)
@@ -169,21 +168,29 @@ struct PhotoSheet: View {
     private func button(_ batch: PhotoBatch) -> some View {
         let missing = desk.missing(batch)
         return VStack(spacing: 8) {
-            Button {
-                // a question they have to answer first: straight to it
-                switch missing {
-                case .about: writing = .about
-                case .words: writing = .note
-                default: desk.press(id)
+            HStack(spacing: 10) {
+                if writing != nil {
+                    Button("Hide the keyboard", systemImage: "keyboard.chevron.compact.down") { writing = nil }.labelStyle(.iconOnly).buttonStyle(.quiet)
                 }
-            } label: {
-                if missing == .photos { Text("Getting your photos ready, \(batch.readied) of \(batch.photos.count)") } else {
-                    Text(PhotoWords.create(isAnswer: batch.replaces != nil, askAll: desk.askAll(of: batch) == true))
+                // the largest text and the keyboard together leave room for one of them
+                if writing == nil || !textSize.isAccessibilitySize {
+                    Button {
+                        // a question they have to answer first: straight to it
+                        switch missing {
+                        case .about: writing = .about
+                        case .words: writing = .note
+                        default: desk.press(id)
+                        }
+                    } label: {
+                        if missing == .photos { Text("Getting your photos ready, \(batch.readied) of \(batch.photos.count)") } else {
+                            Text(PhotoWords.create(isAnswer: batch.replaces != nil, askAll: desk.askAll(of: batch) == true))
+                        }
+                    }
+                    .buttonStyle(.main).disabled(missing != nil && missing != .about && missing != .words)
                 }
             }
-            .buttonStyle(.main).disabled(missing != nil && missing != .about && missing != .words)
-            // the largest text leaves no room for it here
-            if !textSize.isAccessibilitySize { afterwards(batch) }
+            // the largest text and the keyboard leave no room for it here
+            if !textSize.isAccessibilitySize, writing == nil { afterwards(batch) }
         }
         .padding(.horizontal, Look.edge).padding(.vertical, 12)
         .frame(maxWidth: .infinity)
@@ -367,7 +374,7 @@ struct PhotoWait<Offer: View>: View {
                     Text(willHear ? "Back to work. We’ll tell you when they’re ready." : "Back to work. You’ll find them on Home when they’re ready.")
                         .font(.ui(.callout)).foregroundStyle(.muted).multilineTextAlignment(.center)
                     offer
-                    if let stop { Button(isStopping ? "Stopping…" : "Stop, and schedule nothing", action: stop).buttonStyle(.words).disabled(isStopping).padding(.top, 8) }
+                    if let stop { Button(isStopping ? "Stopping…" : "Stop, and schedule nothing", action: stop).buttonStyle(.words).disabled(isStopping).multilineTextAlignment(.center).padding(.top, 8) }
                 }
             }
             .frame(maxWidth: .infinity)
