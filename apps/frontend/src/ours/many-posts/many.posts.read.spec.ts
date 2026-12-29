@@ -581,6 +581,7 @@ describe('pasted lists', () => {
     expect(under('Day,Time,Post\nFriday,09:00,A\n,08:00,B')).toEqual([['2027-01-01', '09:00', ''], ['', '08:00', '08:00']]);
     expect(under('Day,Time,Channel,Post\nFriday,09:00,Facebook,A\nMonday,09:00,Facebook,B\n,17:00,Instagram,C').map(([date]) => date)).toEqual(['2027-01-01', '2027-01-04', '2027-01-04']);
     expect(under('Week,Day,Time,Post\n1,Friday,09:00,A\n2,,17:00,B')[1][0]).not.toBe('2027-01-01');
+    expect(under('Week,Date,Time,Post\n1,2027-01-08,09:00,A\n,,12:00,B\n2,,17:00,C')).toEqual([['2027-01-08', '09:00', ''], ['2027-01-08', '12:00', ''], ['', '17:00', '']]);
     expect(csv('w/c,Day,Post\n4th,Monday,A').posts[0]).toMatchObject({ date: '', unread: '4th Monday' });
     expect(list('**Post 1**\n**Date & Time:** Monday 4 January, 9am\nA\n\n**Post 2 – 6 January**\nB').map((p) => [p.date, p.time, p.text])).toEqual([
       ['2027-01-04', '09:00', 'A'], ['2027-01-06', '', 'B'],

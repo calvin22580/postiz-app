@@ -521,8 +521,8 @@ export const readTable = (table: string[][], usualMonthFirst: boolean, today: st
       if (days[days.length - 1]?.post === post) days.pop();
     }
     // a day written once for its posts: a later time under it is on that day
-    const over = isSameWeek && days.find((d) => d.post === before);
-    if (before && (before.date || over) && post.time && !post.date && !post.unread && weekday < 0) {
+    const over = days.find((d) => d.post === before);
+    if (before && isSameWeek && (before.date || over) && post.time && !post.date && !post.unread && weekday < 0) {
       if (post.time > before.time) {
         if (over) days.push({ ...over, post, under: before });
         Object.assign(post, { date: before.date, ...(before.ask && { ask: before.ask, says: before.says, isBeside: true }) });
