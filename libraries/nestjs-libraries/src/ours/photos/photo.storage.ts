@@ -4,7 +4,7 @@
 // files our own storage holds, the same way upstream's LocalStorage resolves
 // a path when it removes a file.
 import { Injectable, Logger } from '@nestjs/common';
-import { readFile } from 'fs/promises';
+import { readFile, stat } from 'fs/promises';
 import { resolve, sep } from 'path';
 import { UploadFactory } from '@gitroom/nestjs-libraries/upload/upload.factory';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
@@ -35,17 +35,31 @@ export class PhotoStorage {
       if (!localPath.startsWith(base + sep)) {
         throw new Error('unsafe file path');
       }
+      if ((await stat(localPath)).size > MAX_READ_BYTES) {
+        throw new Error('stored file too large');
+      }
       return readFile(localPath);
     }
     const res = await fetch(path, { signal: AbortSignal.timeout(30_000) });
     if (!res.ok) {
       throw new Error(`storage answered ${res.status}`);
     }
-    const body = Buffer.from(await res.arrayBuffer());
-    if (body.length > MAX_READ_BYTES) {
+    // stopped as soon as it is too large, before it fills the memory
+    const chunks: Uint8Array[] = [];
+    let size = Number(res.headers.get('content-length') || 0);
+    if (size <= MAX_READ_BYTES) {
+      size = 0;
+      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
+        size += chunk.length;
+        if (size > MAX_READ_BYTES) break;
+        chunks.push(chunk);
+      }
+    }
+    if (size > MAX_READ_BYTES) {
+      await res.body?.cancel().catch(() => undefined);
       throw new Error('stored file too large');
     }
-    return body;
+    return Buffer.concat(chunks);
   }
 
   // Never throws: a file that can't be removed is logged, not shown, and the

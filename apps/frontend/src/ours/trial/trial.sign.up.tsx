@@ -2,6 +2,7 @@
 // free trial starts with a card. It does when Autumn does the billing: the
 // card is taken on the plan page after signing in, never on this form.
 import { signupSource, signupSourceOn } from '@gitroom/helpers/ours/signup.source';
+import { isPhotoPostsEnabled } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
 import { closedCountries, EEA } from '@gitroom/nestjs-libraries/ours/plans/autumn/countries';
 import { offersOnSale } from '@gitroom/nestjs-libraries/ours/plans/autumn/offers';
 import { TrialRegistration as Form } from './trial.registration';
@@ -27,5 +28,5 @@ export const trialPlan = (plan: unknown, env: NodeJS.ProcessEnv = process.env) =
 
 export const TrialRegistration = ({ from, plan }: { from?: unknown; plan?: unknown }) => (
   <Form takesCard={trialTakesCard()} closedInEurope={trialClosedInEurope()}
-    source={trialSource(from)} plan={trialPlan(plan)} />
+    source={trialSource(from)} plan={trialPlan(plan)} photoPosts={isPhotoPostsEnabled()} />
 );
