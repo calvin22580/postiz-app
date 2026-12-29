@@ -79,8 +79,8 @@ class SaveTest {
         assertEquals(Saved.Yes(waiting = true), result)
         val zone = java.time.ZoneId.of("Europe/London")
         for (kind in listOf(SaveAs.SCHEDULE, SaveAs.NOW)) {
-            assertEquals("Saved. It goes out once your business's owner says yes.", Words.saved(kind, true, now, now, zone))
-            assertEquals("It was saved. You'll find it in Queue.", Words.saved(kind, null, now, now, zone))
+            assertEquals("Saved. It goes out once your business’s owner says yes.", Words.saved(kind, true, now, now, zone))
+            assertEquals("It was saved. You’ll find it in Queue.", Words.saved(kind, null, now, now, zone))
         }
         assertTrue(Words.saved(SaveAs.SCHEDULE, false, now, now, zone).startsWith("Scheduled"))
         assertEquals("Saved as a draft", Words.saved(SaveAs.DRAFT, null, now, now, zone))
@@ -231,7 +231,7 @@ class SaveTest {
         val (left, result) = again(saver(answer(403, """{"calendarRefused":true}""")), read)
         assertEquals(Saved.No(null, saved = listOf(shop)), result)
         assertEquals(listOf(other), left.channels)
-        assertEquals("It's saved for Shop, but not for the rest.", Words.notSaved(result as Saved.No) { "Shop" })
+        assertEquals("It’s saved for Shop, but not for the rest.", Words.notSaved(result as Saved.No) { "Shop" })
         assertEquals(Words.NOT_SAVED, Words.notSaved(Saved.No(null)) { "Shop" })
     }
 }

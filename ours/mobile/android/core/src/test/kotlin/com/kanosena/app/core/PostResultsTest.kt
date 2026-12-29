@@ -23,12 +23,12 @@ class PostResultsTest {
         assertNull(example.list[0][Count.CLICKS])
         assertFalse(example.list[1].hasNumbers)
         assertTrue(PostResult("a", "a", at = "", likes = 0).hasNumbers)
-        assertEquals("We don't know", Words.counted(null))
+        assertEquals("We don’t know", Words.counted(null))
         assertEquals("0", Words.counted(0L))
         assertEquals("126 likes", Words.said(Count.LIKES, 126))
         assertEquals("1 comment", Words.said(Count.COMMENTS, 1))
         assertEquals("0 shares", Words.said(Count.SHARES, 0))
-        assertEquals("We don't know the clicks", Words.said(Count.CLICKS, null))
+        assertEquals("We don’t know the clicks", Words.said(Count.CLICKS, null))
         // totals can be missing altogether, and so can views that can't be added up
         assertNull(example.totals?.get(Count.VIEWS))
         assertNull(example.channels.last().noNumbers.let { json.decodeFromString(PostResults.serializer(), """{"totals":null}""").totals })
@@ -54,8 +54,8 @@ class PostResultsTest {
         assertEquals(2, example.posts.earlier)
         val repeated = PostResults.Posts(3, 2, repeated = true)
         assertNull(repeated.earlier)
-        assertEquals("A repeating post counts once, with its latest numbers, so we can't compare with the 90 days before.", Words.comparison(repeated, 90))
-        assertEquals("No posts went out in the 7 days before, so there's nothing to compare with yet.", Words.comparison(PostResults.Posts(3, 0), 7))
+        assertEquals("A repeating post counts once, with its latest numbers, so we can’t compare with the 90 days before.", Words.comparison(repeated, 90))
+        assertEquals("No posts went out in the 7 days before, so there’s nothing to compare with yet.", Words.comparison(PostResults.Posts(3, 0), 7))
         assertNull(Words.comparison(PostResults.Posts(3, null), 7))
     }
 

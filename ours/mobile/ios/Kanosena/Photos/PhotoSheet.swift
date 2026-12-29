@@ -29,7 +29,7 @@ struct PhotoSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .background(.cloud)
             .safeAreaInset(edge: .bottom) { if writing == nil { if batch.photos.isEmpty { again } else { button(batch) } } }
-            .navigationTitle(PhotoWords.photos(batch.photos.count))
+            .navigationTitle(batch.photos.isEmpty ? "" : PhotoWords.photos(batch.photos.count))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

@@ -90,7 +90,7 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
     LaunchedEffect(batch.photos.isEmpty()) { if (batch.photos.isEmpty() && batch.id !in state.leftOut) leave() }
 
     Column(Modifier.fillMaxSize().imePadding()) {
-        BackBar(Words.photos(batch.photos.size), ::close, close = true)
+        BackBar(if (batch.photos.isEmpty()) "" else Words.photos(batch.photos.size), ::close, close = true)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.readingWidth().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (batch.photos.isEmpty()) return@Column Note(Words.NONE_OPENED, danger = true)

@@ -64,14 +64,14 @@ object Words {
     fun line(post: PostRow, now: Instant, zone: ZoneId): String = when (post.stateAt(now)) {
         PostState.QUEUE -> if (post.at > now) "Goes out ${at(post.at, now, zone)}" else "Going out now"
         PostState.PUBLISHED -> "Went out ${at(post.at, now, zone)}"
-        PostState.ERROR -> "Didn't go out ${at(post.at, now, zone)}"
+        PostState.ERROR -> "Didn’t go out ${at(post.at, now, zone)}"
         PostState.DRAFT -> if (post.madeBy == "MCP") "Waiting for your yes, planned for ${at(post.at, now, zone)}" else "Draft for ${at(post.at, now, zone)}"
     }
 
     fun state(state: PostState) = when (state) {
         PostState.QUEUE -> "Scheduled"
         PostState.PUBLISHED -> "Sent"
-        PostState.ERROR -> "Didn't go out"
+        PostState.ERROR -> "Didn’t go out"
         PostState.DRAFT -> "Draft"
     }
 
@@ -81,7 +81,7 @@ object Words {
         else -> "Repeats every $days days"
     }
 
-    const val NO_REASON = "It didn't say why."
+    const val NO_REASON = "It didn’t say why."
     const val TEST_CHANNEL = "Test channel, not a real post"
     fun viewOn(kind: String?) = if (kind == null) "View the post" else "View on $kind"
 
@@ -94,8 +94,8 @@ object Words {
         SaveAs.NOW -> "Post now"
     }
 
-    const val WAITS_FOR_OWNER = "Saved. It goes out once your business's owner says yes."
-    const val SAVED_BEFORE = "It was saved. You'll find it in Queue."
+    const val WAITS_FOR_OWNER = "Saved. It goes out once your business’s owner says yes."
+    const val SAVED_BEFORE = "It was saved. You’ll find it in Queue."
 
     fun saved(kind: SaveAs, waiting: Boolean?, at: Instant?, now: Instant, zone: ZoneId) = when {
         waiting == true -> WAITS_FOR_OWNER
@@ -111,16 +111,16 @@ object Words {
         SaveAs.NOW -> "On its way"
     }
 
-    const val UNSURE = "We couldn't confirm it saved. Try again: it can't be posted twice."
-    const val START_OVER = "It isn't in my queue. Save it as a new post"
+    const val UNSURE = "We couldn’t confirm it saved. Try again: it can’t be posted twice."
+    const val START_OVER = "It isn’t in my queue. Save it as a new post"
     const val CHANGED = "This post was changed somewhere else since you opened it. Open it again to see the latest version."
-    const val UNSURE_PAST = "We couldn't confirm it saved, and its time has passed. Look in Queue and Calendar. If it isn't there, save it again with a new time."
-    const val FULL = "This phone is full, so what you write can't be kept. Make some room, then try again."
-    const val NOT_SAVED = "It wasn't saved. Try again."
+    const val UNSURE_PAST = "We couldn’t confirm it saved, and its time has passed. Look in Queue and Calendar. If it isn’t there, save it again with a new time."
+    const val FULL = "This phone is full, so what you write can’t be kept. Make some room, then try again."
+    const val NOT_SAVED = "It wasn’t saved. Try again."
 
     /** Never that nothing was saved, when some of it was. */
     fun notSaved(no: Saved.No, label: (String) -> String) = when {
-        no.saved.isNotEmpty() -> listOfNotNull("It's saved for ${listed(no.saved.map(label))}, but not for the rest.", if (no.changed) CHANGED else no.reason).joinToString(" ")
+        no.saved.isNotEmpty() -> listOfNotNull("It’s saved for ${listed(no.saved.map(label))}, but not for the rest.", if (no.changed) CHANGED else no.reason).joinToString(" ")
         no.changed -> CHANGED
         else -> no.reason ?: NOT_SAVED
     }
@@ -134,7 +134,7 @@ object Words {
         is Missing.Picture -> "${label(problem.channel)} needs a photo or a video."
         is Missing.TooMany -> "${label(problem.channel)} takes ${if (problem.most == 1) "1 photo" else "up to ${problem.most} photos"}."
         is Missing.VideoAlone -> "${label(problem.channel)} takes a video by itself, without photos."
-        is Missing.NoVideo -> "${label(problem.channel)} doesn't take videos here."
+        is Missing.NoVideo -> "${label(problem.channel)} doesn’t take videos here."
         is Missing.OneVideo -> "${label(problem.channel)} needs one video."
         is Missing.Field -> "${label(problem.channel)}: choose a ${problem.label.replaceFirstChar(Char::lowercaseChar)}."
         is Missing.Website -> "Posts for ${label(problem.channel)} are written on the website."
@@ -157,19 +157,19 @@ object Words {
     fun shown(words: String) = if (PLAN_PAGE.containsMatchIn(words)) words.replace(PLAN_PAGE, "").trim().ifEmpty { NOT_IN_PLAN } else words
     /** The server's reasons don't all end in a full stop. */
     fun full(words: String) = if (words.isEmpty() || words.last() in ".!?") words else "$words."
-    const val NOT_IN_PLAN = "This isn't included in your plan just now."
+    const val NOT_IN_PLAN = "This isn’t included in your plan just now."
     const val TOO_MANY_TRIES = "Too many tries. Wait a few minutes, then try again."
-    const val OFFLINE = "You're offline."
+    const val OFFLINE = "You’re offline."
     const val BROKEN = "Something went wrong on our side. Try again in a moment."
 
     fun problem(problem: Throwable): String = when (problem) {
         is Problem.Told, is Problem.Over -> problem.message ?: BROKEN
         is Problem.TooMany -> TOO_MANY_TRIES
         is Problem.Full -> FULL_PHOTOS
-        is Problem.Offline -> "We couldn't reach Kanosena. Check your connection."
+        is Problem.Offline -> "We couldn’t reach Kanosena. Check your connection."
         is Problem.Changed -> CHANGED
-        is Problem.SignedOut -> "You've been signed out. Sign in again."
-        is Problem.NotYours -> "You can't open that business any more."
+        is Problem.SignedOut -> "You’ve been signed out. Sign in again."
+        is Problem.NotYours -> "You can’t open that business any more."
         else -> BROKEN
     }
 
@@ -195,20 +195,20 @@ object Words {
 
     fun insight(group: InsightGroup) = "Best so far: ${group.label}"
     fun notEnough(performance: Performance) =
-        "We'll say what works once ${performance.minPosts} posts have results. So far: ${performance.measuredPosts}."
+        "We’ll say what works once ${performance.minPosts} posts have results. So far: ${performance.measuredPosts}."
 
     // How each post did
     const val YOUR_POSTS = "Your posts"
     const val POSTS = "Posts"
-    const val WE_DONT_KNOW = "We don't know"
-    const val NO_POST_NUMBERS = "We don't know its numbers yet."
+    const val WE_DONT_KNOW = "We don’t know"
+    const val NO_POST_NUMBERS = "We don’t know its numbers yet."
     const val OWN_WAY = "Each platform counts these its own way, so see them for each channel."
-    const val STILL_COUNTING = "We're still getting some of your numbers. They'll appear here by themselves."
+    const val STILL_COUNTING = "We’re still getting some of your numbers. They’ll appear here by themselves."
     const val BEST_IS = "Best is the most likes, comments and shares together."
     const val REPEATS = "Repeats, latest time only"
     const val SHOW_MORE = "Show more"
     const val OVER_TIME = "The channel over time"
-    const val NOTHING_WENT_OUT_TEXT = "Once a post has gone out, you'll see here how many people saw it, liked it and commented."
+    const val NOTHING_WENT_OUT_TEXT = "Once a post has gone out, you’ll see here how many people saw it, liked it and commented."
     fun nothingWentOut(days: Int) = "Nothing went out in the last $days days"
     fun lookAt(days: Int) = "Look at $days days"
     fun sortedBy(sort: ResultsSort) = "Sorted by: ${sort(sort)}"
@@ -247,10 +247,10 @@ object Words {
     fun outOf(total: Total, counted: Long): String? =
         if (total.value == null || total.from >= counted) null else "From ${counted(total.from)} of ${said(counted)}"
     fun comparison(posts: PostResults.Posts, days: Int): String? = when {
-        posts.repeated -> "A repeating post counts once, with its latest numbers, so we can't compare with the $days days before."
+        posts.repeated -> "A repeating post counts once, with its latest numbers, so we can’t compare with the $days days before."
         posts.before == null -> null
         posts.before > 0 -> "Compared with the $days days before. Newer posts have had less time to be seen, so their numbers can still go up."
-        else -> "No posts went out in the $days days before, so there's nothing to compare with yet."
+        else -> "No posts went out in the $days days before, so there’s nothing to compare with yet."
     }
     const val MADE_UP = "Made-up numbers from your test channel"
     const val NO_DIFFERENCE = "Nothing stands out yet"
@@ -280,17 +280,17 @@ object Words {
     const val LOADING = "Loading"
     const val ON_WEBSITE = "Open the website"
     const val WEBSITE_TITLE = "Change this one on the website"
-    const val WEBSITE_TEXT = "It has parts this app can't show yet, and they'd be lost here."
+    const val WEBSITE_TEXT = "It has parts this app can’t show yet, and they’d be lost here."
 
     /** Above what was last loaded: "You're offline. Last updated today at 14:05." */
     fun stale(problem: Throwable, from: Instant, now: Instant, zone: ZoneId) =
-        "${if (problem is Problem.Offline) OFFLINE else "We couldn't update this."} Last updated ${at(from, now, zone)}."
+        "${if (problem is Problem.Offline) OFFLINE else "We couldn’t update this."} Last updated ${at(from, now, zone)}."
 
     const val OLD_TITLE = "Time for an update"
     const val OLD_TEXT = "This version of the app is too old to work with Kanosena. Update it in the Play Store."
     const val OFF_TITLE = "Not open yet"
-    const val OFF_TEXT = "The app isn't switched on for your account. Everything still works on the website."
-    const val STUCK_TITLE = "We can't open your account"
+    const val OFF_TEXT = "The app isn’t switched on for your account. Everything still works on the website."
+    const val STUCK_TITLE = "We can’t open your account"
 
     // Signing in
 
@@ -309,7 +309,7 @@ object Words {
     const val RECOVERY_CODE = "Recovery code"
     const val USE_RECOVERY = "Use a recovery code"
     const val USE_APP_CODE = "Use my authenticator app"
-    const val LOST_PHONE = "I've lost my phone and my codes"
+    const val LOST_PHONE = "I’ve lost my phone and my codes"
     const val BACK_TO_SIGN_IN = "Back to sign in"
     const val START_AGAIN = "That took too long. Please sign in again."
     fun turnsOff(at: Instant, now: Instant, zone: ZoneId) = "Two-step login is due to turn off on ${stamp(at, now, zone)}. If you sign in with a code, it stays on."
@@ -334,17 +334,17 @@ object Words {
     const val CONNECT_TITLE = "Connect your first channel"
     const val CONNECT_TEXT = "It takes a minute on the website. Then you can plan everything from here."
     const val CONNECT = "Connect a channel"
-    const val CONNECTED = "I've connected one"
+    const val CONNECTED = "I’ve connected one"
     const val UNFINISHED = "Carry on writing"
     const val CARRY_ON = "Carry on"
     const val THROW_AWAY = "Throw away"
     const val THROW_AWAY_TITLE = "Throw this away?"
-    const val THROW_AWAY_TEXT = "The words and photos you haven't saved will be gone."
-    const val UNSURE_SHORT = "We couldn't confirm it saved."
-    const val UNSURE_HOME = "We couldn't confirm it saved. It's on Home, where you can try again safely."
+    const val THROW_AWAY_TEXT = "The words and photos you haven’t saved will be gone."
+    const val UNSURE_SHORT = "We couldn’t confirm it saved."
+    const val UNSURE_HOME = "We couldn’t confirm it saved. It’s on Home, where you can try again safely."
     const val ATTENTION = "Needs attention"
     const val RECONNECT = "Needs connecting again"
-    const val RECONNECT_TEXT = "Posts can't go out here until you connect it again on the website."
+    const val RECONNECT_TEXT = "Posts can’t go out here until you connect it again on the website."
     fun waiting(count: Int) = if (count == 1) "1 post waiting for your yes" else "$count posts waiting for your yes"
     fun planned(at: Instant, now: Instant, zone: ZoneId) = "Planned for ${at(at, now, zone)}"
     fun lookThrough(count: Int) = if (count == 1) "Look at it" else "Look through all $count"
@@ -368,8 +368,8 @@ object Words {
     fun onlyFirst(most: Int) = "Only the first $most are used."
     fun forBusiness(name: String) = "For $name"
     fun takeOutPhoto(at: Int, of: Int) = "Take out photo $at of $of"
-    fun leftOut(count: Int) = if (count == 1) "1 photo couldn't be opened, so it's left out." else "$count photos couldn't be opened, so they're left out."
-    const val NONE_OPENED = "We couldn't open any of these photos. Close this and choose them again."
+    fun leftOut(count: Int) = if (count == 1) "1 photo couldn’t be opened, so it’s left out." else "$count photos couldn’t be opened, so they’re left out."
+    const val NONE_OPENED = "We couldn’t open any of these photos. Close this and choose them again."
     const val SLOW_PHOTO = "One photo is taking a while to reach this phone."
     const val WITHOUT_IT = "Go on without it"
     const val PHOTO_NOTE = "Anything to add? You can leave this empty."
@@ -382,7 +382,7 @@ object Words {
     const val CHANGE_WHY = "The channels and how often"
     const val NO_PHOTO_CHANNEL = "None of your channels can be used for this yet."
     const val CHOOSE_WHERE = "Choose where these go"
-    fun wontGo(name: String, why: String) = "These posts won't go to $name. ${full(why)}"
+    fun wontGo(name: String, why: String) = "These posts won’t go to $name. ${full(why)}"
     fun pace(days: Int) = when (days) {
         1 -> "A post a day"
         2 -> "A post every other day"
@@ -390,19 +390,19 @@ object Words {
         else -> "A post every $days days"
     }
     fun often(days: Int, from: LocalDate?, askAll: Boolean, today: LocalDate) =
-        "${pace(days)}, from ${from?.let { shortDay(it, today) } ?: "your next free day"}${if (askAll) ", once you've said yes to each" else ""}"
+        "${pace(days)}, from ${from?.let { shortDay(it, today) } ?: "your next free day"}${if (askAll) ", once you’ve said yes to each" else ""}"
     const val WHERE = "Where"
     const val HOW_OFTEN = "How often"
     const val PEOPLE = "People"
-    const val ASK_PEOPLE = "Ask me first when someone's face can be seen"
+    const val ASK_PEOPLE = "Ask me first when someone’s face can be seen"
     const val ASK_CHILDREN = "We always ask about children."
     const val YOUR_YES = "Your yes"
     const val ASK_ALL = "Ask me before every post"
-    const val ASK_ALL_WHY = "Nothing is scheduled until you've read it and pressed Schedule."
+    const val ASK_ALL_WHY = "Nothing is scheduled until you’ve read it and pressed Schedule."
     fun create(isAnswer: Boolean, askAll: Boolean) = if (isAnswer) "Write my post" else if (askAll) "Create my posts" else "Create and schedule"
     fun afterwards(isAnswer: Boolean, askAll: Boolean) = when {
-        isAnswer -> "You'll read it before it is scheduled."
-        askAll -> "You'll read every post before it is scheduled."
+        isAnswer -> "You’ll read it before it is scheduled."
+        askAll -> "You’ll read every post before it is scheduled."
         else -> "Nothing goes out before tomorrow, and you can undo it before then."
     }
     fun gettingReady(ready: Int, of: Int) = "Getting your photos ready, $ready of $of"
@@ -415,34 +415,34 @@ object Words {
     fun sentPhotos(sent: Int, of: Int) = "$sent of $of"
     fun waitingToSend(problem: Problem?) = when (problem) {
         null -> "Keep this open for a moment."
-        is Problem.Offline -> "There's no connection right now. Your photos are safe on this phone, and go by themselves when there's a signal."
+        is Problem.Offline -> "There’s no connection right now. Your photos are safe on this phone, and go by themselves when there’s a signal."
         else -> problem(problem)
     }
     const val WRITING_POSTS = "Writing your posts"
-    const val WILL_HEAR = "Back to work. We'll tell you when they're ready."
-    const val WILL_FIND = "Back to work. You'll find them on Home when they're ready."
-    const val TELL_ME = "Tell me when they're ready"
+    const val WILL_HEAR = "Back to work. We’ll tell you when they’re ready."
+    const val WILL_FIND = "Back to work. You’ll find them on Home when they’re ready."
+    const val TELL_ME = "Tell me when they’re ready"
     const val STOP_PHOTOS = "Stop, and schedule nothing"
     const val STOPPING = "Stopping…"
 
     const val CHANGE_SOMETHING = "Change something"
     const val MAY_STAND = "If your first try did reach us, its posts still stand: see \"Your last photos\"."
     const val FIRST_STAYS = "Your first try still stands: see \"Your last photos\"."
-    const val PHOTOS_NOT_SENT = "These photos couldn't be sent. Press the button to start again."
-    const val PHOTOS_STILL_HERE = "These photos couldn't be sent. They're still on this phone."
+    const val PHOTOS_NOT_SENT = "These photos couldn’t be sent. Press the button to start again."
+    const val PHOTOS_STILL_HERE = "These photos couldn’t be sent. They’re still on this phone."
     const val PHOTOS_TOO_OLD = "There was no connection for over a day, so nothing was made. Do you still want these posts?"
     const val FINE = "OK"
-    const val PHOTO_GONE = "One of your photos isn't on this phone any more. Press the button to go on without it."
+    const val PHOTO_GONE = "One of your photos isn’t on this phone any more. Press the button to go on without it."
     const val PHOTOS_NOT_YOURS = "These photos were for a business you no longer have access to, so nothing was made. You can use them for another one instead."
     const val ANSWER_NOT_YOURS = "Your answer was for a business you no longer have access to, so nothing was made."
-    const val NOT_SENT_TITLE = "Your photos weren't sent"
+    const val NOT_SENT_TITLE = "Your photos weren’t sent"
     const val NOT_SENT_TEXT = "Open Kanosena to see why."
-    fun lost(count: Int) = if (count == 1) "The photo you chose wasn't kept, because Kanosena was closed too soon. Choose it again."
-        else "The $count photos you chose weren't kept, because Kanosena was closed too soon. Choose them again."
-    const val NOT_WAITING = "That one isn't waiting any more, so nothing new was made."
+    fun lost(count: Int) = if (count == 1) "The photo you chose wasn’t kept, because Kanosena was closed too soon. Choose it again."
+        else "The $count photos you chose weren’t kept, because Kanosena was closed too soon. Choose them again."
+    const val NOT_WAITING = "That one isn’t waiting any more, so nothing new was made."
     const val FULL_PHOTOS = "This phone is full. Make some room, then try again."
     const val SIGN_IN_FOR_PHOTOS = "Sign in first. Your photos are waiting here."
-    const val PHOTOS_OFF = "Turning photos into posts isn't switched on for your account yet."
+    const val PHOTOS_OFF = "Turning photos into posts isn’t switched on for your account yet."
 
     fun scheduled(count: Int) = if (count == 1) "1 post is scheduled" else "$count posts are scheduled"
     fun title(result: PhotoResult): String {
@@ -452,7 +452,7 @@ object Words {
             count > 0 -> scheduled(count)
             out > 0 -> if (out == 1) "1 post has gone out" else "$out posts have gone out"
             result.agreed.isNotEmpty() -> "Nothing is scheduled now"
-            result.first.replaces != null -> "This one isn't scheduled yet"
+            result.first.replaces != null -> "This one isn’t scheduled yet"
             else -> "Nothing is scheduled yet"
         }
     }
@@ -465,8 +465,8 @@ object Words {
             Fate.SCHEDULED -> null
             // the title says it
             Fate.SENT -> "$count went out".takeIf { result.count(Fate.SCHEDULED) > 0 }
-            Fate.FAILED -> "$count didn't go out"
-            Fate.REFUSED -> "$count couldn't be scheduled"
+            Fate.FAILED -> "$count didn’t go out"
+            Fate.REFUSED -> "$count couldn’t be scheduled"
             Fate.DRAFT -> if (one) "1 is back in drafts" else "$count are back in drafts"
             Fate.OTHER -> "$count to look at in the calendar"
         }.takeIf { count > 0 }
@@ -478,9 +478,9 @@ object Words {
         val quoted = words.map { "\"${it.replace(' ', '\u00a0')}\"" }
         val either = if (quoted.size < 2) quoted.joinToString() else "${quoted.dropLast(1).joinToString()} or ${quoted.last()}"
         return "None of these posts mentions $either, which was in your note. If one should, " +
-            if (anyScheduled) "change it in your calendar." else "you can change it in your calendar once it's scheduled."
+            if (anyScheduled) "change it in your calendar." else "you can change it in your calendar once it’s scheduled."
     }
-    fun missedBy(count: Int, why: String) = "${if (count == 1) "1 post isn't" else "$count posts aren't"} scheduled $why"
+    fun missedBy(count: Int, why: String) = "${if (count == 1) "1 post isn’t" else "$count posts aren’t"} scheduled $why"
     fun notScheduled(why: String) = "Not scheduled $why"
     fun stillNotScheduled(why: String) = "Still not scheduled $why"
     fun tryThere(places: List<String>) = "Try ${listed(places)} again"
@@ -492,7 +492,7 @@ object Words {
     fun on(places: String) = "On $places"
     const val NEEDS_YOU = "Needs you"
     const val WRITING_ANSWER = "Writing the one you told us about"
-    const val NOT_SHOWN = "We can't show this just now. Try again in a moment."
+    const val NOT_SHOWN = "We can’t show this just now. Try again in a moment."
     const val BY_AI = "Written by AI"
     const val READ_IN_FULL = "Read it in full"
     /** With long names there is no room for them on a button. */
@@ -511,12 +511,12 @@ object Words {
         (if (count == 1) "1 post is still on your calendar." else "$count posts are still on your calendar.") + " Press the button to try again."
     const val REST_OFF = "The rest are off your calendar."
     const val NOTHING_GOES = "Nothing from these photos will go out."
-    const val DIDNT_WORK = "That didn't work"
+    const val DIDNT_WORK = "That didn’t work"
     const val OUR_SIDE = "Something went wrong on our side. Nothing was scheduled."
     fun photoAt(at: Int, of: Int) = "Photo $at of $of"
     const val LARGER = "Shows it larger"
-    const val PHOTO_FAILED = "This photo didn't load."
-    const val SEE_PHOTOS_FIRST = "You can schedule it once you've seen its photos."
+    const val PHOTO_FAILED = "This photo didn’t load."
+    const val SEE_PHOTOS_FIRST = "You can schedule it once you’ve seen its photos."
 
     /** Why it isn't scheduled is said elsewhere, together with where it can be tried again. */
     fun placed(channel: PhotoChannel, now: Instant, zone: ZoneId): String {
@@ -524,7 +524,7 @@ object Words {
         return when (channel.state) {
             PlacedState.SCHEDULED -> "Goes out $time"
             PlacedState.SENT -> "Went out $time"
-            PlacedState.FAILED -> if (channel.isRefused) "Not scheduled here" else "Didn't go out $time"
+            PlacedState.FAILED -> if (channel.isRefused) "Not scheduled here" else "Didn’t go out $time"
             PlacedState.REMOVED -> "Taken off your calendar"
             PlacedState.DRAFT -> "Back in drafts"
             PlacedState.WAITING -> "Waiting for you"
@@ -547,8 +547,8 @@ object Words {
         val resumed = batch.id in state.resumed
         val count = sentPhotos(batch.sent, batch.photos.size)
         val title = when {
-            batch.press == null -> if (batch.refusal == null) "Carry on with your photos" else "Your photos weren't sent"
-            resumed -> "Your photos weren't all sent yet"
+            batch.press == null -> if (batch.refusal == null) "Carry on with your photos" else "Your photos weren’t sent"
+            resumed -> "Your photos weren’t all sent yet"
             else -> SENDING_PHOTOS
         }
         val trouble = state.troubles[batch.id]
@@ -561,12 +561,12 @@ object Words {
         }
     }
 
-    fun writingFrom(photos: Int) = "From ${photos(photos)}. You'll find them here when they're ready."
+    fun writingFrom(photos: Int) = "From ${photos(photos)}. You’ll find them here when they’re ready."
 
     fun resultCard(result: PhotoResult, remark: String?, now: Instant, zone: ZoneId): Pair<String, String> {
         val failed = result.state == BatchState.FAILED
         val title = when {
-            failed -> "Your photos didn't turn into posts"
+            failed -> "Your photos didn’t turn into posts"
             result.planned.isEmpty() && result.needsYou.isNotEmpty() -> needYou(result.needsYou.size)
             else -> title(result)
         }
@@ -601,7 +601,7 @@ object Words {
     fun daySaid(day: LocalDate, today: LocalDate, posts: List<PostRow>): String {
         val failed = posts.count { it.state == PostState.ERROR }
         return listOfNotNull(
-            dayHeading(day, today), if (posts.isEmpty()) "no posts" else posts(posts.size), if (failed > 0) "$failed didn't go out" else null,
+            dayHeading(day, today), if (posts.isEmpty()) "no posts" else posts(posts.size), if (failed > 0) "$failed didn’t go out" else null,
         ).joinToString(", ")
     }
 
@@ -613,7 +613,7 @@ object Words {
     const val NO_DRAFTS = "No drafts"
     const val NO_DRAFTS_TEXT = "Save a post as a draft to finish it later."
     const val NO_SENT = "Nothing sent yet"
-    const val NO_SENT_TEXT = "Posts show here once they've gone out."
+    const val NO_SENT_TEXT = "Posts show here once they’ve gone out."
 
     // One post
 
@@ -622,7 +622,7 @@ object Words {
     const val PHOTO = "Photo"
     const val VIDEO = "Video"
     const val PLAY = "Play"
-    const val NO_PICTURE = "A photo didn't load, so you can't see the whole post yet."
+    const val NO_PICTURE = "A photo didn’t load, so you can’t see the whole post yet."
     const val THEN = "Then, in the same thread"
     const val ALSO_FOR = "Also going to"
     const val A_CHANNEL = "A channel that was removed"
@@ -646,9 +646,9 @@ object Words {
     fun nowText(labels: List<String>) = "It goes out straight away to ${listed(labels)}."
     const val DELETE_TITLE = "Delete this post?"
     fun deleteText(label: String, repeats: Boolean, sent: Boolean) = when {
-        sent && repeats -> "It won't go out again on any later date. What has gone out stays on $label."
+        sent && repeats -> "It won’t go out again on any later date. What has gone out stays on $label."
         sent -> "This only removes it from Kanosena. It stays on $label."
-        else -> "It won't go out to $label${if (repeats) ", now or on any later date" else ""}. You can't undo this."
+        else -> "It won’t go out to $label${if (repeats) ", now or on any later date" else ""}. You can’t undo this."
     }
 
     /** "Facebook, Instagram and Threads" */
@@ -659,7 +659,7 @@ object Words {
     const val NEXT_STEP = "Next"
     const val OTHER_DAY = "Another day"
     const val CHOOSE = "Choose"
-    const val ADD_AGAIN = "One of your photos wasn't ready when the app closed. Add it again."
+    const val ADD_AGAIN = "One of your photos wasn’t ready when the app closed. Add it again."
     const val PAST = "That time has passed."
 
     // Writing
@@ -681,11 +681,11 @@ object Words {
     const val FROM_LIBRARY = "Your Kanosena library"
     const val EMPTY_LIBRARY = "Nothing here yet. Photos you add to posts are kept here."
     fun addChosen(count: Int) = if (count == 0) "Add" else "Add $count"
-    const val NO_CAMERA = "There's no camera app on this phone."
-    const val UNREADABLE = "This phone can't read that file. Try another one."
-    const val NOT_UPLOADED = "This didn't upload."
+    const val NO_CAMERA = "There’s no camera app on this phone."
+    const val UNREADABLE = "This phone can’t read that file. Try another one."
+    const val NOT_UPLOADED = "This didn’t upload."
     const val DESCRIBE = "Describe it"
-    const val DESCRIBE_WHY = "For people who can't see it."
+    const val DESCRIBE_WHY = "For people who can’t see it."
     const val EARLIER = "Earlier"
     const val FURTHER = "Later"
     const val TAKE_OUT = "Take it out"
@@ -693,7 +693,7 @@ object Words {
     /** For a screen reader: "Photo 2 of 3, uploading. A box of apples". */
     fun mediaSaid(video: Boolean, at: Int, of: Int, failed: Boolean, sending: Boolean, alt: String?) =
         "${if (video) VIDEO else PHOTO} $at of $of" +
-            (if (failed) ", it didn't upload" else if (sending) ", uploading" else "") +
+            (if (failed) ", it didn’t upload" else if (sending) ", uploading" else "") +
             (alt?.takeIf(String::isNotBlank)?.let { ". $it" } ?: "")
 
     fun chooseA(label: String) = "Choose a ${label.replaceFirstChar(Char::lowercaseChar)}"
@@ -704,7 +704,7 @@ object Words {
     const val PICK_TIME = "Pick a time"
     const val START_OVER_TITLE = "Is it really not there?"
     const val START_OVER_TEXT = "Look in Queue and Calendar first. If it did save, this makes a second post."
-    const val START_OVER_YES = "It isn't there"
+    const val START_OVER_YES = "It isn’t there"
     const val DROP_CHANGES = "Drop my changes"
     const val DROP_TITLE = "Drop your changes?"
     const val DROP_TEXT = "The post stays as it was saved."
@@ -719,10 +719,10 @@ object Words {
     const val CHANGE_TIME = "Change"
     const val NOT_THIS_ONE = "Not this one"
     const val NOT_THIS_TITLE = "Delete this draft?"
-    const val NOT_THIS_TEXT = "It won't go out, and you can't undo this."
+    const val NOT_THIS_TEXT = "It won’t go out, and you can’t undo this."
     const val LATER = "Decide later"
     const val CHANGED_HERE = "This post has just changed. Here is the latest version."
-    const val SEEN = "I've read it"
+    const val SEEN = "I’ve read it"
     const val ALL_ANSWERED = "All done"
     const val ALL_ANSWERED_TEXT = "Nothing is waiting for your yes."
 
@@ -730,7 +730,7 @@ object Words {
 
     const val NOTICES = "Notifications"
     const val NO_NOTICES = "No news"
-    const val NO_NOTICES_TEXT = "We'll tell you here when a post goes out, or doesn't."
+    const val NO_NOTICES_TEXT = "We’ll tell you here when a post goes out, or doesn’t."
     /** Without the web addresses in it, and what only led to them. `names` are what the channels are called: the server has `linkedin-page`. */
     fun notice(content: String, names: Map<String, String> = emptyMap()) = named(
         shown(
@@ -750,11 +750,11 @@ object Words {
     const val SEE_POST = "See the post"
     const val SEE_PHOTOS = "Look at them"
     const val NEWS = "Tell me when"
-    const val NEWS_FAILED = "A post didn't go out"
+    const val NEWS_FAILED = "A post didn’t go out"
     const val NEWS_SENT = "A post went out"
     const val NEWS_OTHER = "Other news"
     const val NEWS_TITLE = "Shall we tell you when it goes out?"
-    const val NEWS_TEXT = "And straight away if it doesn't. You can change this in your account."
+    const val NEWS_TEXT = "And straight away if it doesn’t. You can change this in your account."
     const val NEWS_YES = "Yes, tell me"
     const val NOT_NOW = "Not now"
     const val NEWS_OFF = "Notifications are off for Kanosena on this phone."

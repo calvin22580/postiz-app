@@ -168,7 +168,7 @@ fun NoticesScreen(model: AppModel) {
             else if (value.notifications.isEmpty()) item("none") { Empty(Words.NO_NOTICES, Words.NO_NOTICES_TEXT, Icons.Bell) }
             else items(value.notifications) { notice ->
                 val photos = notice.photos
-                Card(onClick = photos?.let { { model.go(Page.Photos(it)) } }) {
+                Card {
                     val phone = model.opened?.phone
                     val post = notice.post(phone?.test.orEmpty())
                     Text(Words.notice(notice.content, phone?.names.orEmpty()), style = MaterialTheme.typography.bodyMedium)
@@ -176,7 +176,7 @@ fun NoticesScreen(model: AppModel) {
                     Text(Words.stamp(notice.at, now, model.zone), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = colours.muted)
                     if (post != null) SoftButton(Words.SEE_POST, Modifier.padding(top = 10.dp), Icons.Out) { context.website(post) }
                     if (notice.connects) SoftButton(Words.ON_WEBSITE, Modifier.padding(top = 10.dp), Icons.Out) { context.website() }
-                    if (photos != null) Text(Words.SEE_PHOTOS, Modifier.padding(top = 10.dp), style = MaterialTheme.typography.labelLarge, color = colours.violetText)
+                    if (photos != null) SoftButton(Words.SEE_PHOTOS, Modifier.padding(top = 10.dp)) { model.go(Page.Photos(photos)) }
                 }
             }
         }

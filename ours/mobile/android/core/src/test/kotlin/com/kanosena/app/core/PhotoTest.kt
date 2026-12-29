@@ -524,7 +524,7 @@ class PhotoTest {
             """{"id":"2","state":"done","replaces":"1","posts":[{"key":"p1","photos":[],"channels":[{"id":"a","state":"waiting","text":"W"}],"held":{"reason":"Here’s your post.","question":false}}]}""",
         )
         assertEquals(1 to 0, result.needsYou.size to result.planned.size)
-        assertEquals("This one isn't scheduled yet", Words.title(PhotoResult(result.answers.drop(1))))
+        assertEquals("This one isn’t scheduled yet", Words.title(PhotoResult(result.answers.drop(1))))
         assertEquals("Write my post", Words.create(isAnswer = true, askAll = false))
         assertFalse("undo" in Words.afterwards(isAnswer = true, askAll = false))
     }
@@ -541,8 +541,8 @@ class PhotoTest {
         assertEquals(true, store.all("me").single().press?.askAll)
         until { desk.now.batch(id)?.landed == true }
         assertContains(server.sent.single().body, """"askPeople":true,"askAll":true""")
-        assertEquals("Create my posts" to "You'll read every post before it is scheduled.", Words.create(false, true) to Words.afterwards(false, true))
-        assertEquals("A post a day, from your next free day, once you've said yes to each", Words.often(1, null, true, today))
+        assertEquals("Create my posts" to "You’ll read every post before it is scheduled.", Words.create(false, true) to Words.afterwards(false, true))
+        assertEquals("A post a day, from your next free day, once you’ve said yes to each", Words.often(1, null, true, today))
     }
 
     @Test fun `a server that doesn't know that choice isn't sent it`() = trying {
@@ -562,7 +562,7 @@ class PhotoTest {
         assertEquals(listOf("3 January", "2 pm", "St John's"), result(batch("1", "Hello", said)).unsaid)
         assertTrue(result(batch("1", "Hello")).unsaid.isEmpty())
         assertEquals("""None of these posts mentions "a", "b" or "c", which was in your note. If one should, change it in your calendar.""", Words.unsaid(listOf("a", "b", "c"), true))
-        assertEquals("""None of these posts mentions "2~pm", which was in your note. If one should, you can change it in your calendar once it's scheduled.""".replace('~', '\u00a0'), Words.unsaid(listOf("2 pm"), false))
+        assertEquals("""None of these posts mentions "2~pm", which was in your note. If one should, you can change it in your calendar once it’s scheduled.""".replace('~', '\u00a0'), Words.unsaid(listOf("2 pm"), false))
     }
 
     @Test fun `a chosen channel that stopped working stays chosen`() = trying {
@@ -572,7 +572,7 @@ class PhotoTest {
         fun batch() = desk.now.batch(id)!!
         assertEquals(listOf("a", "c"), desk.now.channels(batch()))
         assertNull(desk.now.missing(batch()))
-        assertEquals(listOf("These posts won't go to C. It was disconnected."), desk.now.places(batch()).mapNotNull { place -> place.why?.let { Words.wontGo(place.name, it) } })
+        assertEquals(listOf("These posts won’t go to C. It was disconnected."), desk.now.places(batch()).mapNotNull { place -> place.why?.let { Words.wontGo(place.name, it) } })
         // with nothing else they are asked, and none is picked for them
         desk.change(id) { it.copy(channels = listOf("c")) }
         assertEquals(PhotoState.Missing.CHANNELS, desk.now.missing(batch()))
@@ -767,7 +767,7 @@ class PhotoTest {
         // two on one platform go by their own names
         assertEquals(listOf("on Instagram. $off", "on Page c. Too long."), names.missed(result.planned[1].post))
         assertEquals(mapOf("on Instagram. $off" to 2), names.told(result))
-        assertEquals("2 posts aren't scheduled on Instagram. $off", Words.missedBy(2, "on Instagram. $off"))
+        assertEquals("2 posts aren’t scheduled on Instagram. $off", Words.missedBy(2, "on Instagram. $off"))
         // one without words can't be tried again
         assertEquals(listOf("b") to listOf("c"), result.planned[0].post.toRetry.map { it.id } to result.planned[1].post.toRetry.map { it.id })
         assertEquals("Try Page c again", Words.tryThere(names.of(result.planned[1].post.toRetry)))
@@ -1187,7 +1187,7 @@ class PhotoTest {
         val posts = listOf(post(1, "scheduled"), post(2, "scheduled"), post(3, "sent"), post(4, "failed"), post(5, "draft"), post(6, "failed", null), post(7, "removed"))
         val result = PhotoResult(listOf(json.decodeFromString(PhotoAnswer.serializer(), """{"id":"1","state":"done","posts":[${posts.joinToString()}]}""")))
         assertEquals("2 posts are scheduled", Words.title(result))
-        assertEquals("1 went out, 1 didn't go out, 1 couldn't be scheduled, 1 is back in drafts", Words.others(result))
+        assertEquals("1 went out, 1 didn’t go out, 1 couldn’t be scheduled, 1 is back in drafts", Words.others(result))
         assertEquals(Words.title(result) to Words.others(result), Words.resultCard(result, null, Instant.now(), java.time.ZoneOffset.UTC))
     }
 
