@@ -673,6 +673,8 @@ object Words {
     const val MOVING = "Moving it…"
     const val DELETE = "Delete"
     const val DELETED = "Deleted"
+    const val UNSURE_MOVED = "We couldn’t confirm it moved. Check your connection, then look at the calendar before you try again."
+    const val UNSURE_DELETED = "We couldn’t confirm it was deleted. Check your connection, then try again."
     const val SCHEDULE = "Schedule"
     const val SCHEDULE_IT = "Schedule it"
     const val POST_NOW = "Post now"

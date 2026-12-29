@@ -675,14 +675,14 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun load(group: String): PostGroup = api.post(group, boards?.row { it.group == group })
 
-    fun move(post: PostRow, to: Instant, done: () -> Unit = {}) = act(done, api) {
+    fun move(post: PostRow, to: Instant, done: () -> Unit = {}) = act(done, api, Words.UNSURE_MOVED) {
         said = Words.MOVING
         it.move(post, to)
         settled(it, post.id, post.moved(to))
         Words.moved(to, Instant.now(), zone)
     }
 
-    fun delete(post: PostRow, done: () -> Unit = {}) = act(done, api) {
+    fun delete(post: PostRow, done: () -> Unit = {}) = act(done, api, Words.UNSURE_DELETED) {
         it.delete(post)
         settled(it, post.id, null)
         Words.DELETED
@@ -697,7 +697,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var acting by mutableStateOf(false)
         private set
 
-    private fun act(done: () -> Unit, api: Api, work: suspend (Api) -> String) {
+    /** `unsure`: what to say when no answer came, because it may have worked. */
+    private fun act(done: () -> Unit, api: Api, unsure: String, work: suspend (Api) -> String) {
         val business = opened?.business?.id
         acting = true
         app.scope.launch {
@@ -705,7 +706,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 said = work(api)
                 done()
             } catch (it: Problem) {
-                failed(it, business)
+                if (it is Problem.Offline) said = unsure else failed(it, business)
             } finally {
                 acting = false
             }
