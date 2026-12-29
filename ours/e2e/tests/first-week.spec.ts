@@ -321,9 +321,22 @@ test('a free post opens on its own day, and isn’t offered as new once it is in
       { date: day(3), text: 'Fresh sourdough every morning.', from: [] }, { date: day(4), text: 'Cakes to order.', from: [] },
     ])]
   );
+  // when the days before it are full, the next free time is a later day
+  await page.route('**/posts/find-slot', (route) => route.fulfill({ json: { date: `${day(6)}T09:00:00` } }));
   await page.goto('/first-week');
-  await page.getByRole('button', { name: /Open in the editor.*post 2/ }).click();
+  const open = page.getByRole('button', { name: /Open in the editor.*post 2/ });
+  await open.click();
   await expect(page.locator('.ProseMirror').first()).toContainText('Cakes to order.');
+  // no answer to the save, so nobody can say it is in the calendar
+  await page.route(/\/posts$/, (route) => (route.request().method() === 'POST' ? route.abort() : route.continue()));
+  await page.getByRole('button', { name: 'Schedule', exact: true }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Unconfirmed' })).toBeVisible();
+  await page.unroute(/\/posts$/);
+  await page.reload();
+  await expect(open).toBeVisible();
+  await expect(page.getByText('already saved this one')).toHaveCount(0);
+
+  await open.click();
   await page.getByRole('button', { name: 'Schedule', exact: true }).click();
   await isDone(page, 3);
   const [post] = await query<{ day: string }>(

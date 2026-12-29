@@ -123,8 +123,11 @@ export class ThreePostsRepository {
     });
   }
 
-  async saved(id: string, orgId: string, posts: ThreePost[]) {
-    await this._previews.model.oursThreePosts.updateMany({ where: { id, organizationId: orgId }, data: { posts: json(posts) } });
+  // Only while they are still as they were read.
+  saved(id: string, orgId: string, before: ThreePost[], posts: ThreePost[]) {
+    return this._previews.model.oursThreePosts.updateMany({
+      where: { id, organizationId: orgId, posts: { equals: json(before) } }, data: { posts: json(posts) },
+    });
   }
 
   // Nobody signed up from these within the week.

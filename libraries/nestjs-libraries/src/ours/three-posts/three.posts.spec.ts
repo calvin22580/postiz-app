@@ -47,6 +47,8 @@ const env = { ...process.env };
 beforeEach(() => {
   vi.clearAllMocks();
   redis.eval.mockResolvedValue(1);
+  // whatever is set where the tests run
+  for (const name of Object.keys(process.env)) if (/^OURS_(THREE_POSTS|TURNSTILE)_/.test(name)) delete process.env[name];
   Object.assign(process.env, { JWT_SECRET: 'made up', REDIS_URL: 'redis://made-up', FRONTEND_URL: 'https://app.example', OURS_THREE_POSTS: 'demo' });
 });
 afterEach(() => {
@@ -209,7 +211,7 @@ describe('what one preview can cost', () => {
 function fixture({ crawl, used = {}, claims = [true, true] }: { crawl?: () => Promise<any>; used?: any; claims?: boolean[] } = {}) {
   const rows: any[] = [];
   const matches = (row: any, where: any) => Object.entries(where).every(([key, value]: any) =>
-    value?.gt ? row[key] > value.gt : value?.lt ? row[key] && row[key] < value.lt : (row[key] ?? null) === value);
+    value?.equals ? JSON.stringify(row[key]) === JSON.stringify(value.equals) : value?.gt ? row[key] > value.gt : value?.lt ? row[key] && row[key] < value.lt : (row[key] ?? null) === value);
   const model = {
     create: vi.fn(async ({ data }: any) => {
       rows.push({ id: `row${rows.length}`, state: 'READING', createdAt: new Date(), organizationId: null, ...data });
@@ -385,7 +387,7 @@ describe('a preview from photos', () => {
   const TILES = 'Herringbone tiles behind the bath, cut in tight round the taps.';
   const PATH = 'I laid this path round the pond, with room beside it for planting.';
   const send = (f: ReturnType<typeof fixture>, files: Buffer[], body = {}) =>
-    f.service.startPhotos({ about: ' Plumber in Leeds ', mine: 'true', check: 'yes', ...body }, files);
+    f.service.startPhotos({ about: ' Plumber in Leeds ', mine: 'true', check: 'yes', ...body }, files, () => {});
 
   it('writes with the app’s own maker, and never stores a photo', async () => {
     const f = fixture();
@@ -477,7 +479,10 @@ describe('a preview from photos', () => {
 
   it('is asked before an upload is read', async () => {
     const f = fixture({ crawl: () => new Promise(() => {}) });
-    expect(await status(f.service.mayUpload('192.0.2.1'))).toBe(200);
+    const giveBack = await f.service.mayUpload('192.0.2.1');
+    // what gives the place back does so once
+    giveBack();
+    giveBack();
     redis.eval.mockResolvedValueOnce(0);
     expect(await status(f.service.mayUpload('192.0.2.1'))).toBe(429);
     redis.eval.mockRejectedValueOnce(new Error('down'));
@@ -489,6 +494,20 @@ describe('a preview from photos', () => {
     delete process.env.OURS_PHOTO_POSTS;
     expect(await status(f.service.mayUpload('192.0.2.1'))).toBe(404);
     expect(redis.eval).not.toHaveBeenCalled();
+  });
+
+  it('holds a place for each upload from before it is read, and passes it on to the writing', async () => {
+    const f = fixture();
+    const places = await Promise.all(Array.from({ length: AT_ONCE }, (_, i) => f.service.mayUpload(`192.0.2.${i}`)));
+    expect(await status(f.service.mayUpload('192.0.2.9'))).toBe(503);
+    expect(await status(f.start())).toBe(503);
+    // the last place is this upload's own, so it isn't refused for being full
+    const { token } = await f.service.startPhotos({ about: 'Plumber in Leeds', mine: 'true', check: 'yes' }, [await photo()], places[0]);
+    expect(await status(f.service.mayUpload('192.0.2.9'))).toBe(503);
+    await f.finished(token);
+    places.forEach((giveBack) => giveBack());
+    await Promise.all(Array.from({ length: AT_ONCE }, () => f.service.mayUpload('192.0.2.9')));
+    expect(await status(f.service.mayUpload('192.0.2.9'))).toBe(503);
   });
 
   // a small file can hold a picture that takes hundreds of megabytes to open
@@ -602,11 +621,15 @@ describe('keeping them', () => {
     expect(await f.service.ofBusiness('first')).toMatchObject({ state: 'ready' });
     expect(await f.service.ofBusiness('second')).toEqual({ state: 'gone' });
     // the one they saved to their calendar says so, and only they can say it
+    f.rows[0].posts = ['One', 'Two', 'Three'].map((text) => ({ date: '2027-01-04', text, from: [] }));
     await f.service.saved('second', 0);
     await f.service.saved('first', 2);
     await f.service.saved('first', 7);
     const { posts } = (await f.service.ofBusiness('first')) as { posts: ThreePost[] };
-    expect(posts.map((p) => !!p.saved)).toEqual(posts.map((_, i) => i === 2));
+    expect(posts.map((p) => !!p.saved)).toEqual([false, false, true]);
+    // and two at the same moment both do
+    await Promise.all([f.service.saved('first', 0), f.service.saved('first', 1)]);
+    expect(f.rows[0].posts.map((p: ThreePost) => p.saved)).toEqual([true, true, true]);
     f.rows[0].createdAt = new Date(0);
     await f.service.sweep();
     expect(f.rows).toHaveLength(1);

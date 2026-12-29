@@ -342,6 +342,7 @@ const WriteStep: FC<{
     // goes out; after another one, how many days are planned
     const step = week.steps.post ? 5 : 4;
     let saved = false;
+    let closing = false;
     setBusy(true);
     const slot = await fetch('/posts/find-slot').then((res) => (res.ok ? res.json() : null)).catch(() => null);
     setBusy(false);
@@ -372,15 +373,18 @@ const WriteStep: FC<{
           // through, and again if the answer comes after it has closed
           mutate={() => {
             saved = true;
-            onUsed?.();
+            // a save that went through closes the editor straight after
+            closing = true;
+            setTimeout(() => (closing = false));
             onSaved();
           }}
           onClose={() => {
+            if (closing) onUsed?.();
             modal.closeAll();
             if (saved) onSaved(step);
             else opener?.focus();
           }}
-          date={written && written.isAfter(next) ? written : next}
+          date={written && written.isAfter(newDayjs()) ? written : next}
         />
       ),
       size: '80%',

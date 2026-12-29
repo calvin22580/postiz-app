@@ -98,6 +98,7 @@ const onlyChecked = (raw: RawCaptionPlan, results: CaptionCheckResult[]) => {
 export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly _logger = new Logger('ThreePosts');
   private _timer?: NodeJS.Timeout;
+  // previews being written, and photos on their way in
   private _running = 0;
 
   constructor(
@@ -137,22 +138,34 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   // Asked before a visitor's photos are read off the network. It counts the
-  // try, so one network can't keep sending large uploads.
+  // try, so one network can't keep sending large uploads, and holds a place,
+  // so only a few are ever in memory. What it returns gives the place back.
   async mayUpload(ip: string) {
     if (!threePostsMode() || !isPhotoPostsEnabled()) throw new NotFoundException();
     if (this._running >= AT_ONCE) throw new ServiceUnavailableException();
-    const allowed = await this._repository.fromNetwork(ip).catch(() => {
-      throw new ServiceUnavailableException();
-    });
-    if (!allowed) throw new ThrottlerException();
+    this._running++;
+    let held = true;
+    const giveBack = () => {
+      if (held) this._running--;
+      held = false;
+    };
+    try {
+      if (!(await this._repository.fromNetwork(ip))) throw new ThrottlerException();
+      return giveBack;
+    } catch (e) {
+      giveBack();
+      throw e instanceof HttpException ? e : new ServiceUnavailableException();
+    }
   }
 
-  // After mayUpload(), which has counted this network's try.
-  async startPhotos(body: ThreePostsPhotosDto, files: Buffer[]) {
+  // After mayUpload(), which has counted this network's try. Its place is
+  // given back only as begin() takes it, with nothing waited for in between.
+  async startPhotos(body: ThreePostsPhotosDto, files: Buffer[], giveBack: () => void) {
     const mode = threePostsMode();
     if (!mode || !isPhotoPostsEnabled()) throw new NotFoundException();
     const about = body.about.trim();
     if (!files.length || !files.every(isJpeg) || about.length < 3) throw new BadRequestException();
+    giveBack();
     return this.begin({ about }, mode, body.check, (id) => this.writePhotos(id, about, files, mode));
   }
 
@@ -192,10 +205,16 @@ export class ThreePostsService implements OnApplicationBootstrap, OnModuleDestro
 
   // So that a post already in their calendar isn't offered as if it were new.
   async saved(orgId: string, post: number) {
-    const row = await this._repository.ofBusiness(orgId);
-    const posts = (row?.posts || []) as unknown as ThreePost[];
-    if (!row || !posts[post]) return;
-    await this._repository.saved(row.id, orgId, posts.map((p, i) => (i === post ? { ...p, saved: true } : p)));
+    // read again when another of them was saved at the same moment
+    for (let i = 0; i < 3; i++) {
+      const row = await this._repository.ofBusiness(orgId);
+      const posts = (row?.posts || []) as unknown as ThreePost[];
+      if (!row || !posts[post] || posts[post].saved) return;
+      const { count } = await this._repository.saved(
+        row.id, orgId, posts, posts.map((p, index) => (index === post ? { ...p, saved: true } : p))
+      );
+      if (count) return;
+    }
   }
 
   private shown(row: Awaited<ReturnType<ThreePostsRepository['byToken']>>): ThreePosts {
