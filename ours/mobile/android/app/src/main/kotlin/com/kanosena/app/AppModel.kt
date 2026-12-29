@@ -992,7 +992,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                     // one that repeats is on several days, and one that waits for the owner stays where it is
                     draft.editing?.takeIf { result.waiting == false && (it.repeatsEvery ?: 0) == 0 }?.let { old ->
                         val id = old.parts.first().id
-                        settled(api, id, after.unsure?.let { boards?.row { row -> row.id == id }?.saved(it) })
+                        settled(api, id, after.unsure?.let { boards?.row { row -> row.id == id }?.saved(it, old) })
                     }
                     // saved by an earlier press, and that answer doesn't say whether it waits for the owner
                     val waiting = result.waiting ?: if (sent == SaveAs.DRAFT) null else try {

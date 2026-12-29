@@ -83,6 +83,35 @@ data class Loaded(
 ) {
     /** Written by an AI assistant and not yet approved. */
     val waiting get() = state == PostState.DRAFT && check != null
+
+    /** The same post once the server has said yes to a save of it. */
+    fun saved(sent: Attempt): Loaded {
+        val post = (sent.body["posts"] as? JsonArray)?.firstOrNull() as? JsonObject ?: return this
+        val settings = post["settings"] as? JsonObject ?: settings
+        val automation = post.text(AUTOMATION).orEmpty()
+        return copy(
+            channel = sent.channels.first(),
+            state = when (sent.kind) {
+                SaveAs.DRAFT -> PostState.DRAFT
+                SaveAs.UPDATE -> state
+                SaveAs.SCHEDULE, SaveAs.NOW -> PostState.QUEUE
+            },
+            settings = if (automation.isEmpty()) settings else JsonObject(settings + (AUTOMATION to JsonPrimitive(automation))),
+            parts = (post["value"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.map { part ->
+                LoadedPart(part.text("id").orEmpty(), part.text("content").orEmpty(), part.text("delay")?.toIntOrNull() ?: 0, part["image"] as? JsonArray ?: JsonArray(emptyList()))
+            },
+            at = sent.body.text("date")?.let { instant(it).toEpochMilli() } ?: at,
+        )
+    }
+
+    /** Nobody changed anything the owner can see or set. A save gives the post another group, version and check. */
+    fun reads(other: Loaded) = plain() == other.plain()
+
+    // the server adds these two to a picture when it is read
+    private fun plain() = copy(
+        group = "", version = null, check = null, repeatsEvery = repeatsEvery ?: 0, tags = tags.sorted(),
+        parts = parts.map { part -> part.copy(image = JsonArray(part.image.map { if (it is JsonObject) JsonObject(it - "url" - "type") else it })) },
+    )
 }
 
 @Serializable
@@ -126,20 +155,23 @@ fun sameAgain(post: PostGroup, business: String): Draft? {
         },
         at = first.at.toEpochMilli(),
         nextFree = false,
-        editing = Loaded(
-            group = post.group,
-            channel = post.integration,
-            state = first.state,
-            version = post.version,
-            check = post.calendarCheck,
-            settings = post.settings,
-            parts = post.posts.map { LoadedPart(it.id, it.content, it.delay ?: 0, it.image) },
-            at = first.at.toEpochMilli(),
-            repeatsEvery = first.intervalInDays,
-            tags = first.tags.mapNotNull { it.tag?.name },
-        ),
+        editing = post.loaded(),
     )
 }
+
+/** Everything there is to know about a post with at least one part. */
+fun PostGroup.loaded() = Loaded(
+    group = group,
+    channel = integration,
+    state = first.state,
+    version = version,
+    check = calendarCheck,
+    settings = settings,
+    parts = posts.map { LoadedPart(it.id, it.content, it.delay ?: 0, it.image) },
+    at = first.at.toEpochMilli(),
+    repeatsEvery = first.intervalInDays,
+    tags = first.tags.mapNotNull { it.tag?.name },
+)
 
 /** Something to put right before it can be saved. */
 sealed interface Missing {

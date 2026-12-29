@@ -55,7 +55,7 @@ struct PostScreen: View {
         .task(id: Key(group: group, changes: model.changes)) { await load() }
         .onChange(of: model.settled) { old, new in for news in new.dropFirst(old.count) where news.id == post.value?.first.id {
             isOld = true
-            post.change { $0.posts[0].settle(news) }
+            post.change { $0.settle(news) }
         } }
     }
 

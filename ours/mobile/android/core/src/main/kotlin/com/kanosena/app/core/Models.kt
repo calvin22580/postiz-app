@@ -6,6 +6,7 @@ import java.time.ZoneOffset
 import kotlin.math.roundToInt
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -71,6 +72,8 @@ data class PostRow(
     @SerialName("cm") val madeBy: String? = null,
     @SerialName("n") val channel: RowChannel,
     val error: String? = null,
+    /** All of it as the owner last had it in front of them. None for a line from the server, which has only the first words. */
+    @Transient val whole: Loaded? = null,
 ) {
     val at: Instant get() = instant(date)
 

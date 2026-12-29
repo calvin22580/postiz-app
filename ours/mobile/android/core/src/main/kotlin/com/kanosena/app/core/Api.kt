@@ -311,15 +311,20 @@ class Api(
 
     /**
      * The owner's own last save gave the post a new group, and what they look at may still have the one before.
-     * When it reads differently now, someone else changed it.
+     * When anything in it is different now, or that can't be told, they look at it first.
      */
     private suspend fun current(post: PostRow, work: suspend (PostRow) -> Unit) = try {
         work(post)
     } catch (it: Problem.Changed) {
-        val now = calendar(post.at.minusSeconds(3600), post.at.plusSeconds(3600)).firstOrNull { row ->
-            row.id == post.id && row.group != post.group && row.at == post.at && row.state == post.state && readable(row.content) == readable(post.content)
-        }
-        work(now ?: throw it)
+        work(post.copy(group = newGroup(post) ?: throw it))
+    }
+
+    private suspend fun newGroup(post: PostRow): String? = try {
+        val whole = post.whole
+        val group = if (whole == null) null else calendar(post.at.minusSeconds(3600), post.at.plusSeconds(3600)).firstOrNull { it.id == post.id && it.group != post.group }?.group
+        group?.takeIf { post(it).takeIf { now -> now.posts.isNotEmpty() }?.loaded()?.reads(whole!!) == true }
+    } catch (_: Problem) {
+        null
     }
 
     suspend fun move(seen: PostRow, to: Instant) = current(seen) { post ->

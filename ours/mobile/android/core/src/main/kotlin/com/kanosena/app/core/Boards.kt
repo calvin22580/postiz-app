@@ -88,10 +88,13 @@ fun Waiting.without(id: String): Waiting {
 
 /** The same line once the server has said yes to another time. A draft that is moved stays a draft. */
 fun PostRow.moved(to: Instant) =
-    copy(date = "${wireTime(to)}.000Z", state = if (state == PostState.DRAFT) state else PostState.QUEUE, error = null)
+    (if (state == PostState.DRAFT) state else PostState.QUEUE).let { now ->
+        val date = "${wireTime(to)}.000Z"
+        copy(date = date, state = now, error = null, whole = whole?.copy(at = instant(date).toEpochMilli(), state = now))
+    }
 
 /** The same line once the server has said yes to a save of it. */
-fun PostRow.saved(sent: Attempt): PostRow {
+fun PostRow.saved(sent: Attempt, before: Loaded? = null): PostRow {
     val part = ((sent.body["posts"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("value")?.let { it as? JsonArray }?.firstOrNull() as? JsonObject
     return copy(
         content = part?.text("content") ?: content,
@@ -102,6 +105,7 @@ fun PostRow.saved(sent: Attempt): PostRow {
             SaveAs.SCHEDULE, SaveAs.NOW -> PostState.QUEUE
         },
         error = null,
+        whole = before?.saved(sent),
     )
 }
 

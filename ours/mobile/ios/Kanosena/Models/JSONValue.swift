@@ -2,7 +2,7 @@ import Foundation
 
 /// Any JSON. A post's settings go back to the server exactly as they came,
 /// including the ones this app knows nothing about.
-enum JSONValue: Codable, Equatable, Sendable {
+enum JSONValue: Codable, Hashable, Sendable {
     case null, bool(Bool), int(Int), double(Double), string(String), array([JSONValue]), object([String: JSONValue])
 
     init(from decoder: any Decoder) throws {
@@ -31,4 +31,7 @@ enum JSONValue: Codable, Equatable, Sendable {
 
     var string: String? { if case .string(let value) = self { value } else { nil } }
     var bool: Bool? { if case .bool(let value) = self { value } else { nil } }
+    var int: Int? { if case .int(let value) = self { value } else { nil } }
+    var array: [JSONValue]? { if case .array(let values) = self { values } else { nil } }
+    var object: [String: JSONValue]? { if case .object(let fields) = self { fields } else { nil } }
 }

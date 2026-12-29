@@ -198,25 +198,63 @@ class ApiTest {
         next(200, """{"id":"p1"}""")
         api.delete(seen)
         next(200, """{"error":true}""")
-        next(200, """{"p":[{"i":"p1","d":"${seen.date}","s":"QUEUE","g":"new","c":"No eggs","n":{"i":"c"}}]}""")
         assertFailsWith<Problem.Changed> { api.delete(seen) }
         Unit
     }
 
     private val seen = PostRow("p1", content = "Eggs are in", date = "2026-12-28T12:30:00.000Z", state = PostState.QUEUE, group = "g1", channel = RowChannel("c"))
 
+    /** The whole post, as the server gives it. */
+    private val group = """{"group":"g1","integration":"c","settings":{"__type":"x","post_type":"post"},"posts":[""" +
+        """{"id":"p1","state":"QUEUE","publishDate":"${seen.date}","content":"<p>Eggs are in</p>","delay":0,"updatedAt":"2026-12-27T10:00:00.000Z","intervalInDays":null,""" +
+        """"image":[{"id":"m1","path":"/eggs.jpg","url":"https://x/eggs.jpg","type":"image"}],"tags":[{"tag":{"name":"Eggs"}}]},""" +
+        """{"id":"p2","state":"QUEUE","publishDate":"${seen.date}","content":"<p>Come and see</p>","delay":5,"image":[]}]}"""
+    private val opened = seen.copy(whole = json.decodeFromString(PostGroup.serializer(), group).loaded())
+    private val line = """{"p":[{"i":"p1","d":"${seen.date}","s":"QUEUE","g":"new","c":"<p>Eggs are in</p>","n":{"i":"c"}}]}"""
+
     @Test fun `a post is moved or deleted right after their own save of it`() = runBlocking {
-        val list = """{"p":[{"i":"p1","d":"${seen.date}","s":"QUEUE","g":"new","c":"<p>Eggs are in</p>","n":{"i":"c"}}]}"""
+        val now = group.replace("g1", "new").replace("2026-12-27T10", "2026-12-27T11")
         next(409, """{"calendarStale":true,"message":"x"}""")
-        next(200, list)
+        next(200, line)
+        next(200, now)
         next(200, "{}")
-        api.move(seen, Instant.parse("2026-12-29T09:00:00Z"))
+        api.move(opened, Instant.parse("2026-12-29T09:00:00Z"))
         repeat(2) { server.takeRequest() }
+        assertEquals("/api/posts/group/new", server.takeRequest().target)
         assertTrue(""""group":"new"""" in server.takeRequest().body!!.utf8())
         next(200, """{"error":true}""")
-        next(200, list)
+        next(200, line)
+        next(200, now)
         next(200, """{"id":"p1"}""")
-        api.delete(seen)
+        api.delete(opened)
+        repeat(3) { server.takeRequest() }
+        assertEquals("DELETE /api/posts/new", server.takeRequest().let { "${it.method} ${it.target}" })
+    }
+
+    @Test fun `a post that someone else changed is looked at first`() = runBlocking {
+        val changes = mapOf(
+            "photo" to group.replace("eggs.jpg", "hens.jpg"), "second photo" to group.replace(""""type":"image"}""", """"type":"image"},{"id":"m2","path":"/hens.jpg"}"""),
+            "words" to group.replace("Eggs are in", "No eggs"), "reply" to group.replace("Come and see", "Closed"), "delay" to group.replace(""""delay":5""", """"delay":9"""),
+            "repeat" to group.replace(""""intervalInDays":null""", """"intervalInDays":7"""), "channel" to group.replace(""""integration":"c"""", """"integration":"d""""),
+            "setting" to group.replace(""""post_type":"post"""", """"post_type":"story""""), "tag" to group.replace(""""name":"Eggs"""", """"name":"Hens""""),
+            "date" to group.replace("12:30", "12:45"), "state" to group.replace("QUEUE", "DRAFT"), "nothing left" to """{"group":"new"}""",
+        )
+        suspend fun refused(what: String, post: PostRow, vararg answers: Pair<Int, String>) {
+            for (move in listOf(true, false)) {
+                if (move) next(409, """{"calendarStale":true,"message":"x"}""") else next(200, """{"error":true}""")
+                answers.forEach { next(it.first, it.second) }
+                assertFailsWith<Problem.Changed>(what) { if (move) api.move(post, Instant.parse("2026-12-29T09:00:00Z")) else api.delete(post) }
+                assertEquals(1, List(1 + answers.size) { server.takeRequest() }.count { it.method != "GET" }, what)
+            }
+        }
+        for ((what, now) in changes) {
+            assertTrue(now != group, what)
+            refused(what, opened, 200 to line, 200 to now.replace("g1", "new"))
+        }
+        refused("not on that day any more", opened, 200 to """{"p":[]}""")
+        refused("no answer about it", opened, 200 to line, 500 to "")
+        // a line of a list has only the first words
+        refused("never opened", seen)
     }
 
     @Test fun `a post that was saved since the list was loaded is found again`() = runBlocking {
@@ -246,7 +284,6 @@ class ApiTest {
             request.body?.utf8(),
         )
         next(409, """{"calendarStale":true,"message":"x"}""")
-        next(200, """{"p":[]}""")
         assertFailsWith<Problem.Changed> { api.move(post, Instant.now()) }
         next(403, """{"calendarRefused":true,"message":"Open the post and send it again, so the owner can say yes."}""")
         assertEquals("Open the post and send it again, so the owner can say yes.", assertFailsWith<Problem.Told> { api.move(post, Instant.now()) }.message)

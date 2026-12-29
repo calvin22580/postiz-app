@@ -109,7 +109,6 @@ private final class PhotoServer: Sendable {
     }
 }
 
-private extension JSONValue { var object: [String: JSONValue]? { if case .object(let fields) = self { fields } else { nil } } }
 
 /// Photos become exactly one batch, whatever happens on the way.
 @MainActor @Suite(.serialized)

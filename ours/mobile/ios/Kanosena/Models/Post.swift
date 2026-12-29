@@ -30,6 +30,9 @@ struct PostSummary: Decodable, Identifiable, Hashable, Sendable {
     let writtenBy: String?
     let repeatsEveryDays: Int?
     let channel: Channel
+    /// All of it as the owner last had it in front of them. None for a line from the server,
+    /// which has only the first words.
+    var whole: Original?
 
     enum CodingKeys: String, CodingKey {
         case postId = "i", content = "c", date = "d", state = "s", link = "u", reason = "error", group = "g"
@@ -85,8 +88,6 @@ struct Settled: Equatable, Sendable {
     let id: String
     /// How it stands now, or nothing when it was deleted.
     var post: PostSummary?
-    /// Its photos, when they were saved with it.
-    var media: [PostMedia]?
 }
 
 extension [PostSummary] {
@@ -116,6 +117,7 @@ struct PostMedia: Codable, Equatable, Hashable, Identifiable, Sendable {
     var fields: [String: JSONValue]
 
     init(id: String, path: String) { fields = ["id": .string(id), "path": .string(path)] }
+    init(fields: [String: JSONValue]) { self.fields = fields }
     init(from decoder: any Decoder) throws { fields = try decoder.singleValueContainer().decode([String: JSONValue].self) }
     func encode(to encoder: any Encoder) throws {
         var box = encoder.singleValueContainer()
@@ -177,14 +179,14 @@ struct PostGroup: Decodable, Identifiable, Sendable {
         mutating func settle(_ news: Settled) {
             guard let post = news.post, post.postId == id else { return }
             (state, storedState, publishDate, storedDate, content) = (post.state, post.storedState, post.date, post.storedDate, post.content)
-            image = news.media ?? image
+            image = post.whole?.parts.first?.image ?? image
         }
     }
 
     let group: String
     var posts: [Part]
     let channelId: String
-    let settings: [String: JSONValue]
+    private(set) var settings: [String: JSONValue]
     let check: String?
     let siblings: [PostGroup]
 
@@ -203,6 +205,11 @@ struct PostGroup: Decodable, Identifiable, Sendable {
         guard !posts.isEmpty else {
             throw DecodingError.dataCorruptedError(forKey: .posts, in: box, debugDescription: "A post without parts")
         }
+    }
+
+    mutating func settle(_ news: Settled) {
+        posts[0].settle(news)
+        settings = news.post?.whole?.settings ?? settings
     }
 
     var id: String { group }
@@ -228,11 +235,13 @@ struct Moveable: Equatable {
     let id: String, group: String, storedDate: String, storedState: String
     let date: Date, state: PostState, kind: String
     let content: String, channelId: String
+    /// What the owner has in front of them, to compare when the post has another group now.
+    let whole: Original?
 }
 
 extension PostSummary {
-    var moveable: Moveable { Moveable(id: postId, group: group, storedDate: storedDate, storedState: storedState, date: date, state: state, kind: channel.kind, content: content, channelId: channel.id) }
+    var moveable: Moveable { Moveable(id: postId, group: group, storedDate: storedDate, storedState: storedState, date: date, state: state, kind: channel.kind, content: content, channelId: channel.id, whole: whole) }
 }
 extension PostGroup {
-    var moveable: Moveable { Moveable(id: first.id, group: group, storedDate: first.storedDate, storedState: first.storedState, date: first.publishDate, state: first.state, kind: settings["__type"]?.string ?? "", content: first.content, channelId: channelId) }
+    var moveable: Moveable { Moveable(id: first.id, group: group, storedDate: first.storedDate, storedState: first.storedState, date: first.publishDate, state: first.state, kind: settings["__type"]?.string ?? "", content: first.content, channelId: channelId, whole: Original(self)) }
 }

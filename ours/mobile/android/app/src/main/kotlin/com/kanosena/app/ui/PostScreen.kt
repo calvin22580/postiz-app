@@ -37,6 +37,7 @@ import com.kanosena.app.core.SaveAs
 import com.kanosena.app.core.Saved
 import com.kanosena.app.core.Words
 import com.kanosena.app.core.instant
+import com.kanosena.app.core.loaded
 import com.kanosena.app.core.readable
 import com.kanosena.app.core.sameAgain
 import java.time.Instant
@@ -46,6 +47,7 @@ fun PostGroup.row(model: AppModel, error: String?) = PostRow(
     id = first.id, content = first.content, date = first.publishDate, state = first.state, group = group, link = first.releaseURL,
     repeatsEvery = first.intervalInDays, madeBy = first.creationMethod, error = error,
     channel = RowChannel(integration, first.integration?.providerIdentifier.orEmpty(), first.integration?.name.orEmpty(), first.integration?.picture),
+    whole = loaded(),
 )
 
 /** An assistant wrote it, and it waits for the owner's yes. */

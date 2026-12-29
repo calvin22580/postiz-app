@@ -71,10 +71,13 @@ struct MoveSheet: View {
         do {
             try await api.move(post, to: date)
             model.say(String(localized: "Moved to \(When().exact(date))"))
-            let now = PostSummary(
+            var now = PostSummary(
                 post.id, group: post.group, content: post.content, date: date, state: post.state == .draft ? .draft : .scheduled,
                 writtenBy: nil, channel: model.summary(ofChannel: post.channelId, kind: post.kind)
             )
+            now.whole = post.whole
+            now.whole?.date = now.date
+            now.whole?.state = now.state
             model.changed(Settled(id: post.id, post: now), for: api.business)
             dismiss()
         } catch {

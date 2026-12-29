@@ -285,6 +285,16 @@ class SaveTest {
         assertEquals(draft.copy(content = "<p>New</p>", date = "2027-01-05T08:00:00.000Z", state = PostState.QUEUE), draft.saved(Attempt(SaveAs.SCHEDULE, listOf("c"), body)))
         assertEquals(PostState.DRAFT, draft.saved(Attempt(SaveAs.UPDATE, listOf("c"), body)).state)
 
+        // a line keeps all of it as it was saved, to compare when the server says that it was changed
+        val post = fixture("group", PostGroup.serializer())
+        val mine = assertNotNull(sameAgain(post, "b")).copy(asIs = false, text = "New words", at = Instant.parse("2027-01-05T08:00:00Z").toEpochMilli())
+        val sent = Attempt(SaveAs.SCHEDULE, mine.channels, mine.body(SaveAs.SCHEDULE, fixture("channels", Channels.serializer()).integrations, fixture("phone", PhoneInfo.serializer())))
+        val now = post.copy(group = "new", posts = post.posts.map { it.copy(content = "<p>New words</p>", publishDate = "2027-01-05T08:00:00.000Z", updatedAt = a.date) })
+        val whole = assertNotNull(draft.saved(sent, post.loaded()).whole)
+        assertTrue(whole.reads(now.loaded()) && !whole.reads(post.loaded()))
+        val moved = draft.copy(whole = whole).moved(b.at).whole
+        assertEquals(true, moved?.reads(now.copy(posts = now.posts.map { it.copy(publishDate = b.date) }).loaded()))
+
         fun waits(id: String) = WaitingPost(id, "g$id", publishDate = a.date, channel = WaitingChannel("c"))
         assertEquals(Waiting(listOf(waits("b")), 6), Waiting(listOf(waits("a"), waits("b")), 7).without("a").without("gone"))
     }

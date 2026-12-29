@@ -87,19 +87,23 @@ extension API {
             try await send("PUT", "posts/\(post.id)/date", Move(date: ServerDate.wire(date), calendarCard: .init(group: group, publishDate: post.storedDate, state: post.storedState)))
         }
         do { try await move(post.group) } catch Problem.refused(let words, 409) {
-            guard let now = try? await newGroup(of: post) else { throw Problem.refused(words, status: 409) }
+            guard let now = await unchanged(post) else { throw Problem.refused(words, status: 409) }
             try await move(now)
         }
     }
 
     /// The owner's own last save gave the post a new group, and what they look at may still have the
-    /// one before. None when it reads differently now: someone else changed it.
+    /// one before. None when anything in it is different now, or when that can't be told: they look at it first.
+    private func unchanged(_ post: Moveable) async -> String? {
+        guard let whole = post.whole, let group = try? await newGroup(of: post), let now: PostGroup = try? await get("posts/group/\(group)"),
+              Original(now).reads(as: whole) else { return nil }
+        return group
+    }
+
+    /// Where it is now, whoever saved it last.
     func newGroup(of post: Moveable) async throws -> String? {
         let near: CalendarAnswer = try await get("posts", ["startDate": post.date.addingTimeInterval(-3600).ISO8601Format(), "endDate": post.date.addingTimeInterval(3600).ISO8601Format()])
-        return near.posts.first {
-            $0.postId == post.id && $0.group != post.group && $0.date == post.date && $0.storedState == post.storedState
-                && PostText.reading($0.content) == PostText.reading(post.content)
-        }?.group
+        return near.posts.first { $0.postId == post.id && $0.group != post.group }?.group
     }
 
     private struct Deleted: Decodable { let error: Bool? }
@@ -112,6 +116,6 @@ extension API {
             return (try? JSONDecoder().decode(Deleted.self, from: answer.data))?.error != true
         }
         if try await isDeleted(post.group) { return }
-        guard let now = try? await newGroup(of: post), try await isDeleted(now) else { throw Problem.changed }
+        guard let now = await unchanged(post), try await isDeleted(now) else { throw Problem.changed }
     }
 }

@@ -56,21 +56,75 @@ struct ListTests {
         PostSummary("p", group: "g", content: "<p>Eggs are in</p>", date: Date(timeIntervalSince1970: 1_798_448_400), state: .scheduled, writtenBy: nil, channel: .init(id: "c", kind: "x", name: "", picture: nil)).moveable
     }
 
-    /// Every save gives a post a new group, and the list has the old one for a moment.
-    @Test func movesAndDeletesAPostRightAfterTheirOwnSave() async throws {
-        func server(_ words: String) -> PretendServer {
-            PretendServer { request in
-                let path = request.url?.path() ?? "", isOld = path.hasSuffix("/g") || String(data: request.httpBody ?? Data(), encoding: .utf8)?.contains(#""group":"g""#) == true
-                if request.httpMethod == "GET" { return Answer(status: 200, data: Data(#"{"p":[{"i":"p","g":"new","d":"2026-12-28T09:00:00.000Z","s":"QUEUE","c":"\#(words)","n":{"i":"c","pi":"x","n":""}}]}"#.utf8), headers: [:]) }
-                if request.httpMethod == "DELETE" { return Answer(status: 200, data: Data((isOld ? #"{"error":true}"# : "{}").utf8), headers: [:]) }
-                return Answer(status: isOld ? 409 : 200, data: Data(#"{"message":"Someone changed this post"}"#.utf8), headers: [:])
-            }
+    /// The whole post, as the server gives it.
+    private let group = #"{"group":"g","integration":"c","settings":{"__type":"x","post_type":"post"},"posts":["#
+        + #"{"id":"p","state":"QUEUE","publishDate":"2026-12-28T09:00:00.000Z","content":"<p>Eggs are in</p>","delay":0,"updatedAt":"2026-12-27T10:00:00.000Z","intervalInDays":null,"#
+        + #""image":[{"id":"m1","path":"/eggs.jpg","url":"https://x/eggs.jpg","type":"image"}],"tags":[{"tag":{"name":"Eggs"}}]},"#
+        + #"{"id":"p2","state":"QUEUE","publishDate":"2026-12-28T09:00:00.000Z","content":"<p>Come and see</p>","delay":5,"image":[],"updatedAt":"2026-12-27T10:00:00.000Z"}]}"#
+    private var opened: Moveable { get throws { try (API.read(Data(group.utf8)) as PostGroup).moveable } }
+
+    /// A server where the post has another group since it was opened, and reads like this.
+    private func server(_ now: String, status: Int = 200) -> PretendServer {
+        PretendServer { request in
+            let path = request.url?.path() ?? "", isOld = path.hasSuffix("/g") || String(data: request.httpBody ?? Data(), encoding: .utf8)?.contains(#""group":"g""#) == true
+            if path.hasSuffix("/group/new") { return Answer(status: status, data: Data(now.replacing(#""group":"g""#, with: #""group":"new""#).utf8), headers: [:]) }
+            if request.httpMethod == "GET" { return Answer(status: 200, data: Data(#"{"p":[{"i":"p","g":"new","d":"2026-12-28T09:00:00.000Z","s":"QUEUE","c":"<p>Eggs are in</p>","n":{"i":"c","pi":"x","n":""}}]}"#.utf8), headers: [:]) }
+            if request.httpMethod == "DELETE" { return Answer(status: 200, data: Data((isOld ? #"{"error":true}"# : "{}").utf8), headers: [:]) }
+            return Answer(status: isOld ? 409 : 200, data: Data(#"{"message":"Someone changed this post"}"#.utf8), headers: [:])
         }
-        try await api(server("<p>Eggs are in</p>")).move(seen, to: .now)
-        try await api(server("<p>Eggs are in</p>")).delete(seen)
-        // somebody else's change is theirs to read first
-        await #expect(throws: Problem.refused("Someone changed this post", status: 409)) { try await api(server("<p>No eggs</p>")).move(seen, to: .now) }
-        await #expect(throws: Problem.changed) { try await api(server("<p>No eggs</p>")).delete(seen) }
+    }
+    private func changes(_ server: PretendServer) -> Int { server.asked.withLock { $0.count { $0.httpMethod != "GET" } } }
+
+    /// Every save gives a post a new group, and what they look at has the old one for a moment.
+    @Test func movesAndDeletesAPostRightAfterTheirOwnSave() async throws {
+        let moves = server(group.replacing("2026-12-27T10", with: "2026-12-27T11")), deletes = server(group)
+        try await api(moves).move(opened, to: .now)
+        try await api(deletes).delete(opened)
+        #expect(changes(moves) == 2 && changes(deletes) == 2)
+    }
+
+    /// Somebody else's change is theirs to read first.
+    @Test func aPostThatSomeoneElseChangedIsLookedAtFirst() async throws {
+        func refused(_ what: String, _ post: Moveable, _ now: String, status: Int = 200) async {
+            let moves = server(now, status: status), deletes = server(now, status: status)
+            await #expect(throws: Problem.refused("Someone changed this post", status: 409), "\(what)") { try await api(moves).move(post, to: .now) }
+            await #expect(throws: Problem.changed, "\(what)") { try await api(deletes).delete(post) }
+            #expect(changes(moves) == 1 && changes(deletes) == 1, "\(what)")
+        }
+        for (what, old, new) in [
+            ("photo", "eggs.jpg", "hens.jpg"), ("second photo", #""type":"image"}"#, #""type":"image"},{"id":"m2","path":"/hens.jpg"}"#),
+            ("words", "Eggs are in", "No eggs"), ("reply", "Come and see", "Closed"), ("delay", #""delay":5"#, #""delay":9"#),
+            ("repeat", #""intervalInDays":null"#, #""intervalInDays":7"#), ("channel", #""integration":"c""#, #""integration":"d""#),
+            ("setting", #""post_type":"post""#, #""post_type":"story""#), ("tag", #""name":"Eggs""#, #""name":"Hens""#),
+            ("date", "T09:00", "T09:15"), ("state", "QUEUE", "DRAFT"),
+        ] {
+            #expect(group.contains(old), "\(what)")
+            try await refused(what, opened, group.replacing(old, with: new))
+        }
+        try await refused("no answer about it", opened, "", status: 500)
+        // a line of a list has only the first words
+        await refused("never opened", seen, group)
+    }
+
+    /// What is on screen after their own save holds all that was saved, so that it can be compared.
+    @Test func aPostKeepsAllOfTheirOwnSave() throws {
+        var post: PostGroup = try API.read(Data(group.utf8))
+        post.posts.removeLast()
+        var draft = try #require(Draft(editing: post, business: "b"))
+        draft.text = "No eggs today"
+        draft.media[0].alt = "A box of eggs"
+        draft.settings["c"] = ["post_type": .string("story")]
+        draft.date = ServerDate.parse("2026-12-30T10:00:00.000Z")
+        let body = draft.body(.schedule, known: [], overview: nil), before = Original(post)
+        var line = PostSummary("p", group: "g", content: "", date: try #require(draft.date), state: .scheduled, writtenBy: nil, channel: .init(id: "c", kind: "x", name: "", picture: nil))
+        line.whole = before.saved(Attempt(kind: .schedule, channels: ["c"], body: body))
+        let saved = try #require(line.whole)
+        #expect(saved.parts.first?.image.first?.alt == "A box of eggs" && saved.settings["post_type"] == .string("story") && saved.date == draft.date)
+        #expect(saved.reads(as: saved) && !saved.reads(as: before))
+        line = PostSummary("p", group: "g", content: saved.parts[0].content, date: saved.date, state: saved.state, writtenBy: nil, channel: line.channel)
+        line.whole = saved
+        post.settle(Settled(id: "p", post: line))
+        #expect(Original(post).reads(as: saved))
     }
 
     @Test func movesTheCopyTheOwnerSaw() async throws {
