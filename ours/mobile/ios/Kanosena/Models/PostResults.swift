@@ -170,6 +170,8 @@ final class ResultsFeed {
     private(set) var updated: Date?
     private(set) var problem: Problem?
     private(set) var isLoadingMore = false
+    @ObservationIgnored private var asking = 0
+    var isAsking: Bool { asking > 0 }
     private(set) var problemBelow: Problem?
     @ObservationIgnored private var next = 0
     var isCurrent: Bool { shown == choice }
@@ -191,6 +193,8 @@ final class ResultsFeed {
     @discardableResult
     func look(_ ask: Ask) async -> Int? {
         let asked = choice, limit = min(max(isCurrent ? data?.list.count ?? 0 : 0, Self.page), Self.most)
+        asking += 1
+        defer { asking -= 1 }
         do {
             let answer = try await ask(asked, 0, limit)
             guard choice == asked, !Task.isCancelled else { return nil }

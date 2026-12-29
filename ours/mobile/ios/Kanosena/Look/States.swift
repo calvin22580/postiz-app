@@ -19,13 +19,7 @@ struct ProblemBar: View {
         .foregroundStyle(problem == .offline ? Color.ink : .problem)
         .background(problem == .offline ? Color.violetSoft : .problemSoft, in: .rect(cornerRadius: Look.small))
         .accessibilityElement(children: .contain)
-        // the signal comes back while they look at it
-        .task(id: problem) {
-            while problem == .offline, (try? await Task.sleep(for: .seconds(15))) != nil {
-                // on its own: this line goes away before everything has loaded
-                await Task { await retry() }.value
-            }
-        }
+        .modifier(AgainByItself(problem: problem, retry: retry))
     }
 
     private var words: String {
@@ -34,6 +28,20 @@ struct ProblemBar: View {
         return problem == .offline
             ? String(localized: "You’re offline. Last updated \(when).")
             : String(localized: "Couldn’t refresh. Last updated \(when).")
+    }
+}
+
+/// The signal comes back while they look at it.
+private struct AgainByItself: ViewModifier {
+    let problem: Problem
+    let retry: () async -> Void
+    func body(content: Content) -> some View {
+        content.task(id: problem) {
+            while problem == .offline, (try? await Task.sleep(for: .seconds(15))) != nil {
+                // on its own: this goes away before everything has loaded
+                await Task { await retry() }.value
+            }
+        }
     }
 }
 
@@ -83,6 +91,7 @@ struct ProblemScreen: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 40).padding(.horizontal, 24)
+        .modifier(AgainByItself(problem: problem, retry: retry))
     }
 }
 

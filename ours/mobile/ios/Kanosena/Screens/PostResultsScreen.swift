@@ -27,14 +27,14 @@ struct PostResultsScreen: View {
                 if let data = feed.data {
                     choices(data)
                     if feed.isCurrent {
-                        if let problem = feed.problem { ProblemBar(problem: problem, updated: feed.updated) { again += 1 } }
+                        if let problem = feed.problem { ProblemBar(problem: problem, updated: feed.updated, retry: lookAgain) }
                         content(data)
                     } else if let problem = feed.problem {
                         // what is on screen belongs to another choice
-                        ProblemScreen(problem: problem) { again += 1 }
+                        ProblemScreen(problem: problem, retry: lookAgain)
                     } else { content(data).opacity(0.5).disabled(true) }
                 } else if let problem = feed.problem {
-                    ProblemScreen(problem: problem) { again += 1 }
+                    ProblemScreen(problem: problem, retry: lookAgain)
                 } else { Loading() }
             }
             .padding(Look.edge)
@@ -53,6 +53,9 @@ struct PostResultsScreen: View {
         }
         .task(id: model.changes) { await well.read(Source(api: model.api, cache: model.cache), "ours/performance") }
     }
+
+    /// Not while an answer is on its way: on a slow connection none would ever arrive.
+    private func lookAgain() { if !feed.isAsking { again += 1 } }
 
     private func choices(_ data: PostResults) -> some View {
         VStack(alignment: .leading, spacing: 12) {
