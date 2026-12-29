@@ -44,6 +44,12 @@ const headerTitles = (t: (key: string, fallback: string) => string) => [
     hide: true,
   },
   {
+    name: t('ours_many_posts', 'Add many posts'),
+    icon: null as ReactNode,
+    path: '/many-posts',
+    hide: true,
+  },
+  {
     name: t('ours_photo_posts', 'Photos to posts'),
     icon: null as ReactNode,
     path: '/photo-posts',
