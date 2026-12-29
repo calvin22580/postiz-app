@@ -427,9 +427,15 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         today = LocalDate.now(zone)
     }
 
-    /** Back again. The calendar goes along with the day, and another time zone may have been chosen on the website. */
+    /** Back again. The calendar goes along with the day. */
     fun returned() {
         if (day == today) day = LocalDate.now(zone)
+        today = null
+        catchUp()
+    }
+
+    /** Everything may be old, and another time zone may have been chosen on the website. */
+    private fun catchUp() {
         changed()
         val now = opened ?: return
         viewModelScope.launch {
@@ -446,7 +452,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         val wasOffline = board.problem is Problem.Offline
         board.refresh()?.let(::failed)
         // the signal is back: the rest may be old too
-        if (wasOffline && board.problem == null) returned()
+        if (wasOffline && board.problem == null) catchUp()
     }
 
     suspend fun refreshChannels() {
