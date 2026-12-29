@@ -13,6 +13,7 @@ import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { calendarReloading, cardHeld } from './calendar.hold';
 import { customFetch } from '@gitroom/helpers/utils/custom.fetch.func';
 import { watchAnswers } from './calendar.answer';
+import { setSent } from '@gitroom/frontend/ours/editor/kept.post';
 
 const request = vi.fn();
 const toast = vi.fn();
@@ -25,6 +26,7 @@ vi.mock('@gitroom/frontend/components/layout/user.context', () => ({ useUser: ()
 vi.mock('@gitroom/react/translation/get.transation.service.client', () => ({
   useT: () => (_key: string, fallback: string) => fallback,
 }));
+vi.mock('@gitroom/frontend/ours/editor/kept.post', () => ({ setSent: vi.fn() }));
 // the organisation's channel list; empty until loaded, so the editor's own channels label them
 let listed: unknown[] = [];
 vi.mock('@gitroom/frontend/components/launches/helpers/use.integration.list', () => ({
@@ -101,6 +103,34 @@ afterEach(async () => {
 });
 
 describe('Calendar retry', () => {
+  // Kept and offered back later, a post that may have gone out could go twice.
+  it.each([
+    ['refused', () => failure(402), false],
+    ['unanswered', () => failure(504), true],
+    ['partly saved', () => earlier(['first']), true],
+  ] as const)('tells the kept post whether a %s save may have been sent', async (_name, answer, may) => {
+    const ui = editor({ integration: '', posts: [] });
+    expect(setSent).not.toHaveBeenCalled();
+    request.mockImplementationOnce(async () => {
+      expect(setSent).toHaveBeenLastCalledWith(true);
+      return answer();
+    });
+    expect(await ui.save(input(), () => 'schedule')).toBe(false);
+    expect(setSent).toHaveBeenLastCalledWith(may);
+  });
+  it('never offers back a post whose answer was lost, also once the owner has checked', async () => {
+    const ui = editor({ integration: '', posts: [] });
+    request.mockRejectedValueOnce(new Error('Connection lost')).mockResolvedValueOnce(failure(402));
+    decide.mockResolvedValue(true);
+    expect(await ui.save(input(), () => 'schedule')).toBe(false);
+    await ui.check();
+    expect(setSent).toHaveBeenLastCalledWith(true);
+    // the open editor can still try again, and a refusal then changes nothing
+    expect(await ui.save(input(), () => 'schedule')).toBe(false);
+    expect(writes()).toHaveLength(2);
+    expect(setSent).toHaveBeenLastCalledWith(true);
+  });
+
   it.each(['new', 'duplicate', 'chat', 'stored'])('keeps one ID through lost and late %s saves, without accepting amended content', async source => {
     const ui = editor(source === 'stored' ? first : source === 'chat'
       ? { integration: 'first', group: 'local', posts: [{ id: 'local' }] }
@@ -427,6 +457,21 @@ describe('Calendar retry', () => {
     notice.unmount();
     expect(await ui.save(input(), () => 'schedule')).toBe(true);
     expect(writes().map(w => w.date)).toEqual(['2020-01-01T10:00:00', '2099-01-01T10:00:00']);
+  });
+
+  it('lets the owner try again at once when the database was too busy to save anything', async () => {
+    const ui = editor({ integration: '', posts: [] });
+    const message = 'We couldn’t save that. Please try again.';
+    request.mockResolvedValueOnce(Response.json({ statusCode: 503, message, calendarRefused: true }, { status: 503 }))
+      .mockResolvedValueOnce(success('first', 'second'));
+    expect(await ui.save(input(), () => 'schedule')).toBe(false);
+    const notice = render(ui.result.current.notice);
+    expect(screen.getByRole('alert').textContent).toContain(message);
+    expect(screen.queryByRole('button', { name: 'Check before retrying' })).toBeNull();
+    notice.unmount();
+    expect(await ui.save(input(), () => 'schedule')).toBe(true);
+    // the same save, so it can't be stored twice
+    expect(writes()[1].posts).toEqual(writes()[0].posts);
   });
 
   it('checks the original version after a pre-write 503, without replaying on check', async () => {
@@ -1231,8 +1276,82 @@ describe('a save the dashboard holds, or that gets no answer', () => {
     expect(writes()).toHaveLength(2);
     // The slow answer arrives after all: Calendar reloads again to show it.
     const reloads = ui.refresh.mock.calls.length;
+    const said = notice(ui).text;
     await act(async () => { respond(success('first')); });
     expect(ui.refresh).toHaveBeenCalledTimes(reloads + 1);
+    // What it said about an earlier save still stands.
+    if (said.includes('An earlier save went through')) expect(notice(ui).text).toBe(said);
     expect(writes()).toHaveLength(2);
+  });
+
+  // The late answer settles it, whatever the owner says next: a saved post
+  // taken for unsaved would be offered back and could go out twice.
+  it.each(['before the check', 'during the check', 'after the check'])('knows a new post is saved when the answer lands %s', async when => {
+    const ui = editor({ integration: '', posts: [] });
+    let respond!: (response: Response) => void;
+    let decided!: (none: boolean) => void;
+    request.mockReturnValueOnce(new Promise<Response>(resolve => { respond = resolve; }));
+    const running = update(ui, single(), () => 'schedule');
+    await wait(unanswered, running);
+    const land = () => act(async () => { respond(success('first')); });
+    if (when === 'before the check') await land();
+    else {
+      decide.mockReturnValueOnce(new Promise<boolean>(resolve => { decided = resolve; }));
+      const view = render(ui.result.current.notice);
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Check before retrying' })); });
+      view.unmount();
+      if (when === 'during the check') await land();
+      await act(async () => { decided(true); });
+      if (when === 'after the check') {
+        // still unanswered, so still not safe to offer back
+        expect(setSent).toHaveBeenLastCalledWith(true);
+        await land();
+      }
+    }
+    expect(setSent).toHaveBeenLastCalledWith(true);
+    expect(notice(ui)).toEqual({ text: 'Confirmed saves — Shop (schedule). No channels left to save here.', check: false });
+    expect(ui.result.current.pending('first')).toBe(false);
+    await ui.save(single(), () => 'schedule');
+    expect(writes()).toHaveLength(1);
+  });
+
+  it.each([
+    ['saved, before the retry is refused', () => success('first'), ''],
+    ['saved, after the retry is refused', () => success('first'), 'Confirmed saves — Shop (schedule). No channels left to save here.'],
+    ['already saved, after the retry is refused', () => earlier(['first']), 'Confirmed saves — Shop (earlier save). No channels left to save here.'],
+  ] as const)('still knows it when the first answer is %s', async (when, answer, says) => {
+    const ui = editor({ integration: '', posts: [] });
+    const answers: ((response: Response) => void)[] = [];
+    const slow = () => new Promise<Response>(resolve => { answers.push(resolve); });
+    request.mockReturnValueOnce(slow());
+    await wait(unanswered, update(ui, single(), () => 'schedule'));
+    decide.mockResolvedValueOnce(true);
+    await ui.check();
+    request.mockReturnValueOnce(slow());
+    const retry = update(ui, single(), () => 'schedule');
+    await wait(0);
+    expect(writes()).toHaveLength(2);
+    const land = () => act(async () => { answers[0](answer()); });
+    if (when.includes('before')) await land();
+    await act(async () => { answers[1](failure(402)); });
+    await wait(0, retry);
+    expect(setSent).toHaveBeenLastCalledWith(true);
+    if (says) await land();
+    expect(setSent).toHaveBeenLastCalledWith(true);
+    expect(ui.result.current.pending('first')).toBe(false);
+    if (says) expect(notice(ui)).toEqual({ text: says, check: false });
+    else expect(notice(ui).text).toContain('Confirmed saves — Shop (schedule).');
+  });
+
+  it('keeps the post again once every slow answer was a refusal', async () => {
+    const ui = editor({ integration: '', posts: [] });
+    let respond!: (response: Response) => void;
+    request.mockReturnValueOnce(new Promise<Response>(resolve => { respond = resolve; }));
+    await wait(unanswered, update(ui, single(), () => 'schedule'));
+    decide.mockResolvedValueOnce(true);
+    await ui.check();
+    expect(setSent).toHaveBeenLastCalledWith(true);
+    await act(async () => { respond(failure(402)); });
+    expect(setSent).toHaveBeenLastCalledWith(false);
   });
 });
