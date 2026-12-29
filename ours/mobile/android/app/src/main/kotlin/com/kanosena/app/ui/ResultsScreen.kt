@@ -87,7 +87,7 @@ private fun ChannelNumbers(model: AppModel, board: Board<Performance>, inside: P
                 }
             }
             item("numbers") {
-                var days by rememberSaveable(channel.id) { mutableStateOf(channel.analyticsDays.first()) }
+                var days by rememberSaveable(channel.id) { mutableStateOf(channel.analyticsDays.firstOrNull { it == 30 } ?: channel.analyticsDays.first()) }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     HowFarBack(channel.analyticsDays, days) { days = it }
                     Numbers(model, channel, days)

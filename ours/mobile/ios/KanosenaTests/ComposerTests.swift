@@ -406,6 +406,28 @@ struct ComposerTests {
         }
     }
 
+    // MARK: How long it may be
+
+    /// The server counts as the web does, where most emoji are two.
+    @Test func lettersLeftAreCountedAsTheServerDoes() async throws {
+        let answer = #"[{"id":"x","maximumCharacters":280},{"id":"f","maximumCharacters":63206}]"#
+        let (model, _) = await model(PretendServer { request in
+            Answer(status: 200, data: Data((request.url?.path().hasSuffix("posts/valid") == true ? answer : "[]").utf8), headers: [:])
+        })
+        let composer = try #require(model.composer(for: draft()))
+        func length(_ words: String) async -> Composer.Length? {
+            composer.change { $0.text = words; $0.channels = ["x", "f"] }
+            await composer.checkLength()
+            return composer.length
+        }
+        let far = await length(String(repeating: "a", count: 100))
+        #expect(far?.left == 180 && far?.isNear == false && far?.channel == "x")
+        let near = await length(String(repeating: "a", count: 268) + "👍")
+        #expect(near?.left == 10 && near?.isNear == true && near?.isOver == false)
+        let over = await length(String(repeating: "👍", count: 141))
+        #expect(over?.left == -2 && over?.isOver == true)
+    }
+
     // MARK: Leaving
 
     @Test func signingOutStopsNotificationsWithTheSessionThatEnds() async throws {

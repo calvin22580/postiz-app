@@ -395,6 +395,12 @@ final class AppModel {
     /// The same, on its own.
     func kindTitle(_ kind: String) -> String { overview?.names[kind] ?? String(localized: "Channel") }
 
+    /// "Facebook" while it is the only one of its kind, "Brook Lane Farm Shop on Facebook" when there are more.
+    func title(_ id: String, _ kind: String, _ name: String) -> String {
+        let own = kindTitle(kind)
+        return channels.value?.contains { $0.id != id && kindTitle($0.kind) == own } == true && name != own ? String(localized: "\(name) on \(own)") : own
+    }
+
     /// A practice channel: its posts never leave Kanosena.
     func isPractice(_ kind: String) -> Bool { overview?.kind(kind)?.test == true }
 }

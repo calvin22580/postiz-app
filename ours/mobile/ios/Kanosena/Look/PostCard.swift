@@ -44,7 +44,7 @@ struct PostCard: View {
             HStack(alignment: .center, spacing: 10) {
                 ChannelBadge(kind: post.channel.kind, picture: post.channel.picture)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(model.kindTitle(post.channel.kind)).font(.ui(.subheadline, .semibold))
+                    Text(model.title(post.channel.id, post.channel.kind, post.channel.name)).font(.ui(.subheadline, .semibold))
                     Label { Text(line) } icon: { Image(systemName: post.state(at: .now).symbol).imageScale(.small) }
                         .labelStyle(.titleAndIcon)
                         .font(.ui(.footnote, .medium)).foregroundStyle(post.state(at: .now).tint)

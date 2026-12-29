@@ -299,7 +299,8 @@ final class Composer: Identifiable {
     var length: Length? {
         let all = checks.compactMap { check -> Length? in
             guard let most = check.maximumCharacters, draft.channels.contains(check.id) else { return nil }
-            let left = most - draft.words(for: check.id).count
+            // counted as the server does, where an emoji is two or more
+            let left = most - draft.words(for: check.id).utf16.count
             return Length(left: left, channel: check.id, isOver: left < 0 || check.tooLong == true, isNear: left < most * 3 / 10)
         }
         return all.first(where: \.isOver) ?? all.min { $0.left < $1.left }
