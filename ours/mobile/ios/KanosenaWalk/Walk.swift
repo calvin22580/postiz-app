@@ -755,8 +755,8 @@ final class Walk: XCTestCase {
         case .elementDetection: issue.element == nil
         // a post's own words are cut after three lines, and read in full a tap away. The rest is asked at the largest text
         case .textClipped: label.count > 45 || !look.hasSuffix("large")
-        // Apple's own glass buttons, and what lies under a bar
-        case .contrast: issue.element.map { $0.frame.maxY > bar } ?? true
+        // Apple's own glass buttons, and what lies under a bar or is scrolled out above one
+        case .contrast: issue.element.map { $0.frame.maxY > bar || $0.frame.minY < app.navigationBars.firstMatch.frame.minY } ?? true
             || app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch.exists
         default: false
         }

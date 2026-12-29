@@ -168,6 +168,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
         if (stage != Stage.Ready) stage = Stage.Opening
         opening = app.scope.launch {
+            // what was there last time is on the screen while the server is asked.
+            // Only the business the server is asked about: never one name above another's posts
+            val before = if (stage == Stage.Ready) null
+            else withContext(Dispatchers.IO) { app.kept.load("opened", Opened.serializer()) }?.value?.takeIf { it.business.id == app.vault.business }
+            before?.let(::show)
             try {
                 ready(load())
                 refreshPush()
@@ -177,9 +182,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 lost()
             } catch (it: Problem) {
                 problem = it
-                // only the business the server is asked about: never one name above another's posts
-                val before = withContext(Dispatchers.IO) { app.kept.load("opened", Opened.serializer()) }?.value?.takeIf { it.business.id == app.vault.business }
-                if (stage != Stage.Ready) if (it is Problem.Offline && before != null) ready(before) else stage = Stage.Stuck
+                if (before != null) ready(before) else if (stage != Stage.Ready) stage = Stage.Stuck
             }
         }
     }
@@ -203,8 +206,7 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         Opened(user.await().email, businesses, business, phone, api.under(business.id).channels(), user.await().id, user.await().timezoneName)
     }
 
-    private suspend fun ready(now: Opened?) {
-        if (now == null) return
+    private fun show(now: Opened) {
         val before = zone
         opened = now
         if (zone != before) day = LocalDate.now(zone)
@@ -214,6 +216,11 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         problem = null
         if (now.person.isNotEmpty()) photos.open(Owner(now.person, now.business, now.businesses.size > 1, now.zone?.id), api)
         stage = Stage.Ready
+    }
+
+    private suspend fun ready(now: Opened?) {
+        if (now == null) return
+        show(now)
         withContext(Dispatchers.IO) {
             app.kept.save("opened", Opened.serializer(), now)
             val drafts = app.drafts.all()

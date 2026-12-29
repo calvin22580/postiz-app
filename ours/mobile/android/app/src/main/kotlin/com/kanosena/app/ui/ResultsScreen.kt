@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,9 +74,10 @@ private fun ChannelNumbers(model: AppModel, board: Board<Performance>, inside: P
     val channels = model.opened?.channels.orEmpty().filter { it.analyticsDays.isNotEmpty() && !it.disabled }
     var id by rememberSaveable { mutableStateOf<String?>(null) }
     val channel = channels.firstOrNull { it.id == id } ?: channels.firstOrNull()
+    var again by remember { mutableIntStateOf(0) }
     Refreshing(model, board, inside) {
         item("top") { ResultsTitle() }
-        item("stale") { if (board.value != null) Stale(board, model, now) { scope.launch { model.refresh(board) } } }
+        item("stale") { if (board.value != null) Stale(board, model, now) { again++; scope.launch { model.refresh(board) } } }
         board.value?.let { item("best") { Best(it) } }
         if (channel == null) item("none") { Empty(Words.NO_RESULTS, Words.NO_RESULTS_TEXT, Icons.Results) }
         else {
@@ -89,7 +91,7 @@ private fun ChannelNumbers(model: AppModel, board: Board<Performance>, inside: P
                 var days by rememberSaveable(channel.id) { mutableStateOf(channel.analyticsDays.firstOrNull { it == 30 } ?: channel.analyticsDays.first()) }
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     HowFarBack(channel.analyticsDays, days) { days = it }
-                    Numbers(model, channel, days)
+                    Numbers(model, channel, days, again, board.problem != null)
                 }
             }
         }
@@ -120,19 +122,19 @@ fun HowFarBack(choices: List<Int>, days: Int, onChoose: (Int) -> Unit) = SingleC
     }
 }
 
-/** What the channel itself says, such as its followers, day by day. */
+/** What the channel itself says, such as its followers, day by day. `isSaid`: the top of the page already says what is wrong. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun Numbers(model: AppModel, channel: Channel, days: Int) {
+fun Numbers(model: AppModel, channel: Channel, days: Int, again: Int = 0, isSaid: Boolean = false) {
     val board = model.boards?.numbers(channel.id, days) ?: return
     val now = rememberNow()
     val scope = rememberCoroutineScope()
     fun again() { scope.launch { model.refresh(board) } }
-    LaunchedEffect(board) { model.refresh(board) }
+    LaunchedEffect(board, again) { model.refresh(board) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (model.isTest(channel.identifier)) Note(Words.MADE_UP)
         val shown = board.value?.filter { it.total != null }
-        if (shown != null) Stale(board, model, now, ::again)
+        if (shown != null && !isSaid) Stale(board, model, now, ::again)
         when {
             shown == null -> board.problem?.let { Trouble(it, ::again) } ?: Loading(2)
             shown.isEmpty() -> Empty(Words.NO_NUMBERS, Words.NO_NUMBERS_TEXT, Icons.Results)
