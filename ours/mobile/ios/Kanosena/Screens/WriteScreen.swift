@@ -162,6 +162,7 @@ struct WriteScreen: View {
                 Button("Go back to the post") { composer.throwAway() }.buttonStyle(.main)
             } else if isNowhere {
                 Text("Your words are kept on this phone until a channel is connected.").font(.ui(.footnote)).foregroundStyle(.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             } else if !composer.isStale {
                 HStack(spacing: 10) {
                     if isTyping {
