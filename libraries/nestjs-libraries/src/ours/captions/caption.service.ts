@@ -1023,7 +1023,8 @@ export class CaptionService {
     if (!(await this._captionRepository.restore(orgId, draftId))) {
       throw new HttpException('Only a rejected post can be brought back.', 400);
     }
-    if (await this.firstOfIdea(orgId, draft, (d) => d.status !== OursCaptionStatus.REJECTED)) {
+    // said by the last one back, so bringing back one of several counts too
+    if (await this.firstOfIdea(orgId, draft, (d) => d.status === OursCaptionStatus.REJECTED)) {
       await this._brandSignalService.record(orgId, {
         kind: 'restored',
         ...signalTarget(draft),

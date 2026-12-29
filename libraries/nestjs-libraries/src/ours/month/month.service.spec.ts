@@ -332,14 +332,14 @@ describe('showing a month', () => {
   });
 
   it('knows two things apart by what they are, not by the word “cost”, and lists a notice’s dates beside its title', async () => {
-    const plan = month({ ideas: [idea({ shape: 'notice', title: 'January opening hours', picture: { words: 'Cakes cost £4.50.', points: [], ordered: false, art: '', photoId: '' } })] });
+    const plan = month({ ideas: [idea({ shape: 'notice', title: 'January opening hours', picture: { words: 'Cakes cost £4.50.', points: ['Soup is £3.'], ordered: false, art: '', photoId: '' } })] });
     const { service, captions } = makeService([row({ plan })]);
     captions.show.mockResolvedValue({
-      captions: [{ id: 'd1', monthIdea: 'i01', platform: 'facebook', editedAt: null, text: 'Loaves cost £4.50. We close on 14 January.' }],
+      captions: [{ id: 'd1', monthIdea: 'i01', platform: 'facebook', editedAt: null, text: 'Loaves cost £4.50. A pie costs £3. We close on 14 January.' }],
       status: 'READY', errorMessage: null, demo: false, minLeadMs: 1,
     });
     const shown = (await service.getMonth('org-1')).month?.ideas[0];
-    expect(shown?.prices).toEqual(['Loaves cost £4.50.', 'Cakes cost £4.50.']);
+    expect(shown?.prices).toEqual(['Loaves cost £4.50.', 'A pie costs £3.', 'Cakes cost £4.50.', 'Soup is £3.']);
     expect(shown?.dates).toEqual(['January opening hours', 'We close on 14 January.']);
   });
 
