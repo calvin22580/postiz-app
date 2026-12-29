@@ -16,9 +16,13 @@ import { MediaWindows } from '@gitroom/frontend/ours/speed/media.windows';
 
 afterEach(cleanup);
 
-it('draws nothing until the first click or key press, then both windows', async () => {
+it.each([
+  ['key press', () => fireEvent.keyDown(document.body, { key: 'Tab' })],
+  ['tap', () => fireEvent.pointerDown(document.body)],
+  ['click alone, as from a screen reader', () => fireEvent.click(document.body)],
+])('draws nothing until the first %s, then both windows', async (_, start) => {
   const { container } = render(h(MediaWindows));
   expect(container.textContent).toBe('');
-  fireEvent.keyDown(document.body, { key: 'Tab' });
+  start();
   await waitFor(() => expect(container.textContent).toBe('library readysettings ready'));
 });
