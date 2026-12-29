@@ -9,6 +9,7 @@ import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isusc
 import { useClickAway } from '@uidotdev/usehooks';
 import ReactLoading from '@gitroom/frontend/components/layout/loading';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
+import { keyboardButton, keyboardDismiss } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-27): the bell works from the keyboard
 // notifications are plain text, the urls in them become short links
 function replaceLinks(text: string) {
   const urlRegex =
@@ -148,6 +149,7 @@ export const NotificationOpenComponent = () => {
   );
 };
 const NotificationComponent = () => {
+  const t = useT(); // OURS (2026-12-27): the bell's name
   const fetch = useFetch();
   const [show, setShow] = useState(false);
   const loadNotifications = useCallback(async () => {
@@ -169,8 +171,8 @@ const NotificationComponent = () => {
   const ref = useClickAway<HTMLDivElement>(() => setShow(false));
   return (
     // on phones the popup spans the top bar instead of hanging off the bell
-    <div className="relative mobile:static" ref={ref}>
-      <div className="cursor-pointer select-none" onClick={changeShow}>
+    <div className="relative mobile:static" ref={ref} onKeyDown={keyboardDismiss(show, changeShow)}>{/* OURS (2026-12-27): Escape closes it */}
+      <div className="cursor-pointer select-none" onClick={changeShow} {...keyboardButton({ label: t('notifications', 'Notifications') })} aria-expanded={show}>{/* OURS (2026-12-27): reachable with Tab, and named */}
         <svg
           xmlns="http://www.w3.org/2000/svg"
           width="24"

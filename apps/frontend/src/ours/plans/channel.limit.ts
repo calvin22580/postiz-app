@@ -19,7 +19,8 @@ export const showChannelLimit = async (response: Response, inform?: Inform) => {
   if (path.includes('/integrations/public/')) return false;
   // The callback and page chooser show the refusal themselves. Opened from the
   // platform's reply they have no dialogs, so asking there would wait for ever.
-  if (/\/integrations\/(social-connect|provider)\//.test(path)) return false;
+  // Its Try again asks for a new sign-in from there, and shows a refusal too.
+  if (/\/integrations\/(social-connect|provider)\//.test(path) || window.location.pathname.startsWith('/integrations/social/')) return false;
   const body = await response
     .clone()
     .json()
