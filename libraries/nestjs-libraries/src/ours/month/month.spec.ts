@@ -1102,6 +1102,8 @@ describe('our own steps', () => {
     expect(stream.mock.calls[5][0].messages[0].content).toContain('i01:facebook: unsupported: "full"');
     expect(out.doubts.filter((d) => d.hard).map((d) => d.key)).toEqual(['i01:facebook']);
     expect(out.month.ideas[0].added).toEqual(['Green streaks are algae.']);
+    // and hears once that nobody has checked it since, though two checks failed
+    expect(out.doubts.filter((d) => d.problem === NOT_CHECKED_AGAIN)).toHaveLength(1);
   });
 
   it('never loses a warning because its key is a little off', async () => {
