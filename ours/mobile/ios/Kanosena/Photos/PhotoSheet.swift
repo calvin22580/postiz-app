@@ -159,12 +159,19 @@ struct PhotoSheet: View {
     private func button(_ batch: PhotoBatch) -> some View {
         let missing = desk.missing(batch)
         return VStack(spacing: 8) {
-            Button { desk.press(id) } label: {
+            Button {
+                // a question they have to answer first: straight to it
+                switch missing {
+                case .about: writing = .about
+                case .words: writing = .note
+                default: desk.press(id)
+                }
+            } label: {
                 if missing == .photos { Text("Getting your photos ready, \(batch.readied) of \(batch.photos.count)") } else {
                     Text(PhotoWords.create(isAnswer: batch.replaces != nil, askAll: desk.askAll(of: batch) == true))
                 }
             }
-            .buttonStyle(.main).disabled(missing != nil)
+            .buttonStyle(.main).disabled(missing != nil && missing != .about && missing != .words)
             // the largest text leaves no room for it here
             if !textSize.isAccessibilitySize { afterwards(batch) }
         }

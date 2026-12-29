@@ -260,8 +260,13 @@ final class Walk: XCTestCase {
     }
 
     /// "Share" in the Photos app, with the same sheet.
-    func testShare() throws {
+    func testShare() throws { try share(stopping: false) }
+    /// Sent, and then thought better of it.
+    func testShareStop() throws { try share(stopping: true) }
+
+    private func share(stopping: Bool) throws {
         open(["-appearance", "light"])
+        be("Harbour Plumbing (example)", "plumber@example.test")
         XCTAssert(app.buttons["Choose photos"].waitForExistence(timeout: 15))
         let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
         photos.launch()
@@ -283,6 +288,19 @@ final class Walk: XCTestCase {
         button.tap()
         XCTAssert(photos.staticTexts["Writing your posts"].waitForExistence(timeout: 30))
         picture("share-writing", "light")
+        if stopping {
+            let stop = photos.buttons["Stop, and schedule nothing"].firstMatch
+            XCTAssert(stop.waitForExistence(timeout: 20))
+            picture("share-stop", "light")
+            stop.tap()
+            // the sheet closes by itself, and nothing is scheduled
+            XCTAssert(photos.staticTexts["Writing your posts"].waitForNonExistence(timeout: 20))
+            picture("share-stopped", "light")
+            app.activate()
+            XCTAssert(find(app.staticTexts["Nothing is scheduled yet."]))
+            picture("share-stopped-home", "light")
+            return
+        }
         photos.buttons["Done"].firstMatch.tap()
         app.activate()
         XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Writing your posts' OR label CONTAINS 'scheduled'")).firstMatch.waitForExistence(timeout: 20))
@@ -457,6 +475,32 @@ final class Walk: XCTestCase {
         let start = Int(mark[19] & 15)
         let number = mark[start..<start + 4].reduce(UInt32(0)) { $0 << 8 | UInt32($1) } & 0x7fff_ffff
         return String(format: "%06d", number % 1_000_000)
+    }
+
+    // MARK: A notification
+
+    /// Tapped while signed out and with the app closed: sign in, then straight to
+    /// those photos, and only once. Somebody has to send it (`xcrun simctl push`)
+    /// once the picture "tap-signed-out" is there.
+    func testNotification() throws {
+        open(["-appearance", "light"])
+        be("Harbour Plumbing (example)", "plumber@example.test")
+        signOut()
+        picture("tap-signed-out", "light")
+        app.terminate()
+        let banner = XCUIApplication(bundleIdentifier: "com.apple.springboard").descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'from your photos'")).firstMatch
+        XCTAssert(banner.waitForExistence(timeout: 40))
+        banner.tap()
+        XCTAssert(app.wait(for: .runningForeground, timeout: 10))
+        enter()
+        notNow()
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'scheduled'")).firstMatch.waitForExistence(timeout: 20))
+        picture("tap-photos", "light")
+        app.buttons["Done"].firstMatch.tap()
+        app.terminate()
+        open(["-appearance", "light"])
+        picture("tap-after", "light")
     }
 
     // MARK: The line is cut

@@ -45,6 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -70,6 +72,8 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
     val scope = rememberCoroutineScope()
     var changing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
+    val about = remember { FocusRequester() }
+    val note = remember { FocusRequester() }
     val large = LocalDensity.current.fontScale > 1.3f
     val setup = state.setup
 
@@ -104,9 +108,9 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
                     SoftButton(Words.WITHOUT_IT, Modifier.padding(top = 10.dp)) { desk.goOnWithoutSlow(batch.id) }
                 }
                 if (setup?.demo == true) ExampleLabel()
-                setup?.about?.let { ask -> Question(batch.id, ask.question, Words.ABOUT_LIKE, batch.about.orEmpty(), ask.max) { words -> desk.change(batch.id) { it.copy(about = words) } } }
+                setup?.about?.let { ask -> Question(batch.id, ask.question, Words.ABOUT_LIKE, batch.about.orEmpty(), ask.max, about) { words -> desk.change(batch.id) { it.copy(about = words) } } }
                 Question(
-                    batch.id, if (batch.question == null) Words.PHOTO_NOTE else if (batch.isOptional) Words.PHOTO_WORDS_OPTIONAL else Words.PHOTO_WORDS, Words.PHOTO_NOTE_LIKE, batch.note, setup?.noteMax ?: 500,
+                    batch.id, if (batch.question == null) Words.PHOTO_NOTE else if (batch.isOptional) Words.PHOTO_WORDS_OPTIONAL else Words.PHOTO_WORDS, Words.PHOTO_NOTE_LIKE, batch.note, setup?.noteMax ?: 500, note,
                 ) { words -> desk.change(batch.id) { it.copy(note = words) } }
                 if (setup != null) Going(model, state, batch) { changing = true }
                 else state.setupProblem?.let { Trouble(it) { scope.launch { desk.loadSetup() } } } ?: Loading(1)
@@ -120,8 +124,15 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
                 // not one of them could be opened: there is nothing to go on with
                 if (batch.photos.isEmpty()) MainButton(Words.CLOSE, Modifier.fillMaxWidth(), onClick = ::leave) else MainButton(
                     if (missing == PhotoState.Missing.PHOTOS) Words.gettingReady(batch.readied, batch.photos.size) else Words.create(batch.replaces != null, state.askAll(batch) == true),
-                    Modifier.fillMaxWidth(), enabled = missing == null,
-                ) { desk.press(batch.id) }
+                    Modifier.fillMaxWidth(), enabled = missing == null || missing == PhotoState.Missing.ABOUT || missing == PhotoState.Missing.WORDS,
+                ) {
+                    // a question they have to answer first: straight to it
+                    when (missing) {
+                        PhotoState.Missing.ABOUT -> about.requestFocus()
+                        PhotoState.Missing.WORDS -> note.requestFocus()
+                        else -> desk.press(batch.id)
+                    }
+                }
                 // the largest text leaves no room for it here
                 if (!large && batch.photos.isNotEmpty()) Afterwards(state, batch)
             }
@@ -157,13 +168,13 @@ private fun Tiles(model: AppModel, batch: PhotoBatch, isWaiting: Boolean) {
 }
 
 @Composable
-private fun Question(id: String, title: String, example: String, from: String, most: Int, onChange: (String) -> Unit) {
+private fun Question(id: String, title: String, example: String, from: String, most: Int, focus: FocusRequester, onChange: (String) -> Unit) {
     // the field needs its words at once, and the engine's come a moment later
     var words by remember(id) { mutableStateOf(from) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, Modifier.clearAndSetSemantics { }, style = MaterialTheme.typography.titleSmall)
         OutlinedTextField(
-            words, { words = it.take(most); onChange(words) }, Modifier.fillMaxWidth().semantics { contentDescription = title },
+            words, { words = it.take(most); onChange(words) }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = title },
             placeholder = { Text(example, color = colours.muted) }, minLines = 2, maxLines = 6, shape = MaterialTheme.shapes.medium,
         )
     }
