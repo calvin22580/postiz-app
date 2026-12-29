@@ -191,6 +191,10 @@ describe('isSamePhoto', () => {
     expect(await same(jpeg, await sharp(sink).ensureAlpha().png().toBuffer())).toBe(true);
     for (const other of [tools, bath, shower]) expect(await same(jpeg, other)).toBe(false);
     expect(await same(bath, shower)).toBe(false);
+    // two photos from one spot, with something small changed between them
+    const { width } = await sharp(sink).metadata();
+    const patch = await sharp(tools).resize(Math.round(width! * 0.06), Math.round(width! * 0.06)).toBuffer();
+    expect(await same(jpeg, await sharp(sink).composite([{ input: patch, left: 100, top: 100 }]).jpeg().toBuffer())).toBe(false);
     // black and white photos have one channel, not three
     const grey = await sharp(sink).greyscale().jpeg().toBuffer();
     expect(await same(grey, grey)).toBe(true);

@@ -348,7 +348,7 @@ const world = async () => {
     // what the month of posts answers: when its waiting posts are due, and
     // what its posts say that have each of these photos
     dueOn: vi.fn(async (_org: string, _channels: { id: string; identifier: string }[]): Promise<Date[]> => []),
-    wordsWith: vi.fn(async (_org: string, looks: (Buffer | null)[]) => looks.map((): string[] => [])),
+    wordsWith: vi.fn(async (_org: string, looks: (Buffer | string | null)[]) => looks.map((): string[] => [])),
     // what an owner does by hand in the calendar
     byHand: (channelId: string, content: string) =>
       calendar.set('by-hand', {
@@ -1066,6 +1066,41 @@ describe('from photos to scheduled posts', () => {
     // pressed again: they want it all the same
     expect((await t.service.schedule('org-a', waits.id, 'p1')).posts[0].held).toBeNull();
     expect(t.calendar.size).toBe(4);
+  });
+
+  it('says so once when their month has used it since, and carries on when that can’t be read', async () => {
+    const t = await world();
+    const waits = await t.make({ askAll: true });
+    t.w.wordsWith.mockResolvedValue([['From our month: the tap.']]);
+    expect((await t.service.schedule('org-a', waits.id, 'p1')).posts[0].held).toEqual({ reason: USED_REASON, question: false });
+    expect(t.w.wordsWith).toHaveBeenLastCalledWith('org-a', ['https://media.test/m1.jpg']);
+    expect((await t.service.schedule('org-a', waits.id, 'p1')).posts[0].held).toBeNull();
+    t.w.wordsWith.mockRejectedValue(new Error('database away'));
+    expect((await t.service.schedule('org-a', waits.id, 'p2')).posts[1].held).toBeNull();
+    expect((await t.make({ media: [{ id: 'm3' }], askAll: false })).posts[0].held).toBeNull();
+  });
+
+  it('looks for a tall photo in their month before it is cropped to go out', async () => {
+    const t = await world();
+    t.w.files.set('https://media.test/m1.jpg', await sharp({ create: { width: 900, height: 1600, channels: 3, background: '#2B4AC0' } }).jpeg().toBuffer());
+    await t.make({ media: [{ id: 'm1' }] });
+    const [look] = t.w.wordsWith.mock.calls[0][1];
+    const { width, height } = await sharp(look as Buffer).metadata();
+    expect(width! / height!).toBeCloseTo(9 / 16, 2);
+  });
+
+  it('knows the photos of posts still in the calendar, and no other business’s', async () => {
+    const t = await world();
+    await t.make();
+    const paths = async (org = 'org-a') => (await t.repository.photosInCalendar(org, 10)).map((p) => p.path);
+    expect(await paths()).toEqual(['https://media.test/m1.jpg', 'https://media.test/m2.jpg']);
+    expect(await paths('org-b')).toEqual([]);
+    const posts = [...t.calendar.values()];
+    for (const p of posts) if (p.group === posts[0].group) p.deletedAt = new Date();
+    expect(await paths()).toHaveLength(2);
+    // off every channel it was on
+    for (const p of posts) if (p.images[0].id === posts[0].images[0].id) p.deletedAt = new Date();
+    expect(await paths()).toEqual(['https://media.test/m2.jpg']);
   });
 
   it('says so too when a question about a photo used since is answered', async () => {

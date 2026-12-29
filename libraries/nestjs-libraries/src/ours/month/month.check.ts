@@ -11,7 +11,7 @@ import {
   unsupportedDetails,
   withoutCitedDates,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
-import { longDate, SEASONAL_FIELD } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { LEARNED_FIELD, longDate, SEASONAL_FIELD } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { UK_OCCASIONS } from '@gitroom/nestjs-libraries/ours/seasonal/uk.calendar';
 import {
   drawingsNamed,
@@ -431,13 +431,19 @@ const detailProblems = (text: string, idea: MonthIdea, ids: string[], rules: Mon
     const rest = withoutTimes(withoutPhones(words, facts), facts);
     return [...new Set([...unsupportedDetails(rest, facts), ...looseDetails(rest, facts)].map((d) => d.toLowerCase()))];
   };
-  const facts = rules.facts.filter((f) => f.field !== SEASONAL_FIELD);
+  // a learned fact counts only where it is listed, as in caption.grounding.ts:
+  // one's price must never pass for another's
+  const known = rules.facts.filter((f) => f.field !== SEASONAL_FIELD);
+  const facts = known.filter((f) => f.field !== LEARNED_FIELD || used.includes(f));
+  const nowhere = details(known);
   const never = details(facts);
+  const unlisted = never.filter((d) => !nowhere.includes(d));
   const today = details(
     facts.filter((f) => (!f.trueUntil || f.trueUntil >= goesOut) && (!f.trueFrom || f.trueFrom <= goesOut))
   ).filter((d) => !never.includes(d));
   return [
-    ...(never.length ? [`not in the facts: ${never.join(', ')}`] : []),
+    ...(nowhere.length ? [`not in the facts: ${nowhere.join(', ')}`] : []),
+    ...(unlisted.length ? [`only in a fact that isn't listed for it, so list that fact if it is about this, or leave out: ${unlisted.join(', ')}`] : []),
     ...(today.length ? [`not true on ${goesOut}, the day it goes out: ${today.join(', ')}`] : []),
   ];
 };

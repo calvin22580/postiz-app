@@ -48,7 +48,6 @@ import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/bus
 import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
-import { LOOK_BACK } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
 import { PhotoPostsRepository } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
 import { MonthDraft, MonthRepository, StoredMonth } from '@gitroom/nestjs-libraries/ours/month/month.repository';
 import {
@@ -128,6 +127,8 @@ const BUSINESS_SWITCHED =
 // maker is shown
 const REFUSED_SHOWN = 20;
 const MONTHS_SHOWN = 3;
+// the last times photos were sent for photo posts, which the next month looks at
+const PHOTO_POSTS_BACK = 10;
 
 // The reminder that posts wait for a yes: once a month of posts, while the
 // first of them is this many hours away, in these hours of the day. Not until
@@ -1014,8 +1015,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   // used last.
   private async photosFor(orgId: string, months: StoredMonth[]) {
     const inMonths = months.flatMap((m) => planOf(m)?.ideas.flatMap(cardsOf).map((c) => c.photoId) || []);
-    const inPosts = (await this._photoPostsRepository?.photosInCalendar(orgId, LOOK_BACK)) || [];
-    const again = await this._photoService.among(orgId, [...new Set(inPosts.map((p) => p.path))]);
+    const inPosts = (await this._photoPostsRepository?.photosInCalendar(orgId, PHOTO_POSTS_BACK)) || [];
+    const again = await this._photoService.among(orgId, [...new Map(inPosts.map((p) => [p.sum || p.path, p.path])).values()]);
     return this._photoService.forMonth(orgId, [...inMonths, ...again.flat()]);
   }
 
@@ -1038,7 +1039,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
 
   // For photo posts too: what the latest months' posts with each of these
   // photos say, nothing for one that isn't in any.
-  async wordsWith(orgId: string, photos: (Buffer | null)[]): Promise<string[][]> {
+  async wordsWith(orgId: string, photos: (Buffer | string | null)[]): Promise<string[][]> {
     const none = photos.map((): string[] => []);
     if (!isMonthEnabled()) return none;
     const months = (await this._monthRepository.getMonths(orgId, MONTHS_SHOWN)).filter((m) => m.status === OursMonthStatus.READY);
@@ -1046,7 +1047,9 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     for (const { month, post } of await this.postsIn(orgId, months)) {
       if (!isInUse(post)) continue;
       const idea = planOf(month)?.ideas.find((i) => i.id === post.monthIdea);
-      const used = post.graphic.photo ? [post.graphic.photo.id] : idea ? cardsOf(idea).map((c) => c.photoId) : [];
+      // one of their own that they have deleted since still went out, not the idea's
+      const { photo, ownPhoto } = post.graphic;
+      const used = photo ? [photo.id] : idea && !ownPhoto ? cardsOf(idea).map((c) => c.photoId) : [];
       for (const id of new Set(used.filter(Boolean))) words.set(id, [...(words.get(id) || []), wordsOf(post)]);
     }
     if (!words.size) return none;

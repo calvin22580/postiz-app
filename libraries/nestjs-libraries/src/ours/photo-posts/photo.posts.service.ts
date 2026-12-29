@@ -63,7 +63,6 @@ import {
   holdFor,
   isPhotoPostsEnabled,
   isTimezone,
-  LOOK_BACK,
   outDays,
   MAX_BATCH_PHOTOS,
   NOTE_MAX,
@@ -105,6 +104,8 @@ const RECENT = 6;
 const OPEN_BACK = 50;
 // the photos cleanUpload can prepare for a post
 const PICTURE = /\.(?:jpe?g|png|webp)$/i;
+// how many batches back a slower pace is kept
+const LOOK_BACK = 50;
 // posts that repeat may put these off by this many days, and no longer
 const MOST_WAIT = 28;
 // large enough to read a number plate by, small enough to cost little: a 4:3
@@ -529,7 +530,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     await this._planService.assertActive(orgId);
     post.agreed = true;
     // used in another post since it was asked about: said once
-    const again = post.held?.reason !== USED_REASON && (await this.isRepeat(batch, post));
+    const again = post.held?.reason !== USED_REASON && (await this.isRepeat(batch, post, true));
     if (!again) await this.takeEdits(batch, post);
     const media = again ? batch.media : await this.schedulePosts(batch, [post]);
     const isOut = post.channels.some((c) => c.scheduled);
@@ -719,7 +720,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     looked.forEach(({ sum }, i) => sum && (batch.media[i].sum = sum));
     const used = await this.usedBefore(batch);
     // or in a post of the owner's month, which counts for every channel
-    const inMonths = await this._monthService.wordsWith(orgId, looked.map((l) => l.jpeg));
+    const inMonths = await this.inMonths(orgId, looked.map((l) => l.whole || null));
     inMonths.forEach((words, i) => {
       const sum = batch.media[i].sum;
       if (sum && words.length) used.set(sum, { on: batch.channels, words: [...(used.get(sum)?.words || []), ...words] });
@@ -906,6 +907,15 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   // Has a channel these are for had this photo? Another Page never showed it.
+  // What the owner's month says with each of these photos. The photos carry on
+  // without it when that can't be read.
+  private inMonths(orgId: string, photos: (Buffer | string | null)[]): Promise<string[][]> {
+    return this._monthService.wordsWith(orgId, photos).catch((e) => {
+      this._logger.warn(`Could not look for photos in the month org=${orgId}: ${(e as Error)?.message}`);
+      return photos.map(() => []);
+    });
+  }
+
   private isOn(channels: string[], used: UsedPhotos, sum?: string) {
     return !!used.get(sum || '')?.on.some((id) => channels.includes(id));
   }
@@ -971,10 +981,14 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     }
   }
 
-  private async isRepeat(batch: StoredBatch, post: BatchPost) {
+  // `months`: also in a post of the owner's month, for one that isn't out yet
+  private async isRepeat(batch: StoredBatch, post: BatchPost, months = false) {
     const used = await this.usedBefore(batch);
     const to = this.toGo(post).map((c) => c.id);
-    if (!post.photos.some((id) => this.isOn(to, used, batch.media.find((m) => m.id === id)?.sum))) return false;
+    const photos = batch.media.filter((m) => post.photos.includes(m.id));
+    const isInMonth = async () =>
+      months && !post.channels.some((c) => c.scheduled) && (await this.inMonths(batch.organizationId, photos.map((m) => m.path))).some((words) => words.length);
+    if (!photos.some((m) => this.isOn(to, used, m.sum)) && !(await isInMonth())) return false;
     // the owner knew, and wants it all the same
     for (let answer = batch; answer.replaces; ) {
       const first = await this._repository.get(batch.organizationId, answer.replaces);
@@ -1128,7 +1142,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return images;
   }
 
-  private async look({ id, path }: BatchPhoto): Promise<{ jpeg: Buffer | null; problem?: string; sum?: string }> {
+  private async look({ id, path }: BatchPhoto): Promise<{ jpeg: Buffer | null; whole?: Buffer; problem?: string; sum?: string }> {
     try {
       const original = await this._photoStorage.read(path);
       const image = sharp(original, { limitInputPixels: PHOTO_MAX_PIXELS });
@@ -1141,7 +1155,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         .jpeg({ quality: 80 })
         .toBuffer();
       // in the shape it goes out in, so nobody writes about what is cut off
-      return { jpeg: (await fitForPost(jpeg)).jpeg, sum: createHash('sha256').update(original).digest('hex') };
+      return { jpeg: (await fitForPost(jpeg)).jpeg, whole: jpeg, sum: createHash('sha256').update(original).digest('hex') };
     } catch (e) {
       this._logger.warn(`Could not open photo ${id}: ${(e as Error)?.message}`);
       return { jpeg: null, problem: FILE_REASON };

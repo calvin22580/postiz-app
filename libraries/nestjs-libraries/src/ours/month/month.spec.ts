@@ -271,6 +271,13 @@ describe('hard rules', () => {
     expect(alone(12)).toEqual(['i01:facebook: uses offer.0, which is true only until 2027-01-15']);
   });
 
+  it('takes a learned fact’s details only where the piece lists it, which could be about another job', () => {
+    const washer = { id: 'learned.0', field: 'learned', label: 'Learned', value: 'A tap washer changed is £45' } as MonthFact;
+    const said = (factIds: string[]) => hard(month(idea({ posts: [{ ...post('Gutters cleared for £45.'), factIds }] })), { ...rules, facts: [...facts, washer] });
+    expect(said(['learned.0'])).toEqual([]);
+    expect(said(['businessName.0']).join()).toMatch(/^i01:facebook: only in a fact that isn't listed for it, .*£45/);
+  });
+
   it('knows a detail from a fact that is over, or not known yet, even when the post doesn’t list it', () => {
     const offer = { id: 'offer.0', field: 'offer', label: 'Offer', value: 'Conservatory roofs £99 until 15 January', trueUntil: '2027-01-15' } as MonthFact;
     const news = { id: 'news.0', field: 'news', label: 'News', value: 'A gutter in the bakery took 3 hours', trueFrom: '2027-01-11' } as MonthFact;

@@ -43,6 +43,7 @@ import {
   PHOTO_EDIT_KINDS,
   PHOTO_LEFT_OUT,
   PHOTO_READ_FEATURE,
+  PHOTOS_COMPARED_AT_ONCE,
   PHOTOS_READ_AT_ONCE,
   PhotoBackground,
   PhotoEditKind,
@@ -687,9 +688,11 @@ export class PhotoService {
   }
 
   private async tinyCopies(images: (Buffer | string | null)[]) {
-    const copies: (Buffer | null)[] = [];
-    for (let i = 0; i < images.length; i += PHOTOS_READ_AT_ONCE) {
-      const some = images.slice(i, i + PHOTOS_READ_AT_ONCE).map(async (image) => {
+    const copies: (Float32Array | null)[] = [];
+    // fewer at a time than the reader, which sends small ones: these are opened
+    // whole, and one can take hundreds of megabytes
+    for (let i = 0; i < images.length; i += PHOTOS_COMPARED_AT_ONCE) {
+      const some = images.slice(i, i + PHOTOS_COMPARED_AT_ONCE).map(async (image) => {
         try {
           const file = typeof image === 'string' ? await this._photoStorage.read(image) : image;
           return file && (await tinyCopy(file));

@@ -35,9 +35,6 @@ export const NOTE_MAX = 500;
 export const ABOUT_MAX = 300;
 export const EVERY_DAYS = [1, 2, 7];
 
-// how many batches back a slower pace is kept, and the month looks for its photos
-export const LOOK_BACK = 50;
-
 // The most the AI may cost one business in 28 days. 16 photos for two channels
 // cost US$0.25 when measured (ours/docs/photo-posts.md), and a batch still
 // being written counts as BATCH_USD, what 20 photos on every channel may cost.

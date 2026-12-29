@@ -33,7 +33,6 @@ import { MonthMakerError, MonthMakerInput } from './makers/month.maker';
 import { MonthMediaService, VideoNotReady } from './month.media.service';
 import { Month, MonthClash, MonthIdea, timesFor } from './month.plan';
 import { MonthRepository } from './month.repository';
-import { LOOK_BACK } from '../photo-posts/photo.posts.plan';
 import { earliestSlot, MONTH_ATTEMPTS, MonthService, nextMonthStart } from './month.service';
 
 dayjs.extend(utc);
@@ -113,7 +112,7 @@ const makeService = (months: Record<string, unknown>[] = [], profile: unknown = 
     forMonth: vi.fn(async (..._: any[]): Promise<any[]> => []),
     among: vi.fn(async (_org: string, images: unknown[]) => images.map((): string[] => [])),
   };
-  const photoPosts = { photosInCalendar: vi.fn(async (..._: any[]): Promise<{ path: string }[]> => []) };
+  const photoPosts = { photosInCalendar: vi.fn(async (..._: any[]): Promise<{ path: string; sum?: string }[]> => []) };
   // Business learning: only the profile's facts unless a test adds some
   const learned = { forPosts: vi.fn(async (_org: string, facts: any[], _goodUntil?: string | null): Promise<any[]> => facts), closuresSince: vi.fn(async (..._: any[]): Promise<{ key: string; text: string; saidAt: Date }[]> => []), overview: vi.fn(async (_org: string): Promise<{ confirmed: any[] }> => ({ confirmed: [] })) };
   const bell = { inAppNotification: vi.fn(async (..._: any[]) => undefined) };
@@ -991,11 +990,11 @@ describe('writing a month', () => {
 
   it('gives the maker the photos a photo post used last too', async () => {
     const { service, photos, photoPosts } = makeService();
-    photoPosts.photosInCalendar.mockResolvedValue([{ path: 'a.jpg' }, { path: 'b.jpg' }, { path: 'a.jpg' }]);
+    photoPosts.photosInCalendar.mockResolvedValue([{ path: 'a.jpg', sum: 'a' }, { path: 'b.jpg', sum: 'b' }, { path: 'a-again.jpg', sum: 'a' }]);
     photos.among.mockResolvedValue([['p3'], []]);
     await service.runWriting('org-1', claimed, factsFromProfile(FIELDS as never), 'warm', ['facebook'], [], new DemoMonthMaker());
-    expect(photoPosts.photosInCalendar).toHaveBeenCalledWith('org-1', LOOK_BACK);
-    expect(photos.among).toHaveBeenCalledWith('org-1', ['a.jpg', 'b.jpg']);
+    expect(photoPosts.photosInCalendar).toHaveBeenCalledWith('org-1', 10);
+    expect(photos.among).toHaveBeenCalledWith('org-1', ['a-again.jpg', 'b.jpg']);
     expect(photos.forMonth).toHaveBeenCalledWith('org-1', ['p3']);
   });
 
@@ -1705,6 +1704,8 @@ describe('what photo posts ask', () => {
     expect(await words(post(4, { graphic: { photo: { id: 'own' } } }))).toEqual([[], [], [], [], ['Post 4'], []]);
     expect(photos.among).toHaveBeenCalledWith('org-1', expect.any(Array));
     photos.among.mockClear();
+    // gone from their photos since: it went out all the same, and the idea's didn't
+    expect(await words(post(1, { graphic: { photo: null, ownPhoto: true } }))).toEqual(Array(6).fill([]));
     // turned down, taken off the calendar, or its time passed without a yes
     expect(await words(post(1, { status: 'REJECTED' }), post(2, calendar({ deleted: true })), post(3, { scheduledFor: new Date('2027-01-05T12:15:00Z') }))).toEqual(Array(6).fill([]));
     expect(photos.among).not.toHaveBeenCalled();
