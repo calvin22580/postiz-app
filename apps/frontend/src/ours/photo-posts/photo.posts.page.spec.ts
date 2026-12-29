@@ -386,6 +386,14 @@ describe('choosing photos', () => {
     await waitFor(() => expect(sent('/ours/photo-posts/')[1].channels).toEqual(['fb']));
   });
 
+  it('names every channel by the button before the first press', async () => {
+    server.overview = overview({ channels: ['facebook', 'instagram', 'telegram'].map((identifier) => ({ ...FACEBOOK, id: identifier, name: 'Bloom', identifier })) });
+    show();
+    await choose('a.jpg');
+    expect(screen.getByTestId('photo-posts-where').textContent).toBe('On Facebook, Instagram and Telegram');
+    expect(screen.queryByTestId('photo-posts-choices')).toBeNull();
+  });
+
   it('says from which day, until they choose otherwise', async () => {
     server.overview = overview({ next: '2027-01-18' });
     show();
@@ -634,6 +642,30 @@ describe('the batch', () => {
     expect((await screen.findByTestId('photo-posts-undone')).textContent).toBe('1 post had already gone out. The rest are off your calendar.');
   });
 
+  it('says what the photos need when nothing could be scheduled, and leaves them all out after asking', async () => {
+    const ask = (key: string) => post(key, { channels: [], held: { reason: 'What does this photo show?', question: true } });
+    server.batches['b-1'] = batch({ posts: [ask('p1'), ask('p2')] });
+    server.post = () => ({ body: batch({ state: 'undone', posts: [], gone: 0 }) });
+    show();
+    expect(await screen.findByRole('heading', { level: 1, name: '2 posts need a quick answer' })).toBeTruthy();
+    expect(screen.getByText('Nothing is scheduled yet.')).toBeTruthy();
+    expect(screen.getByTestId('photo-posts-undo').textContent).toBe('Leave them all out');
+    fireEvent.click(screen.getByTestId('photo-posts-undo'));
+    expect(screen.getByText('Leave out all of these?')).toBeTruthy();
+    expect(mocks.fetch).not.toHaveBeenCalledWith('/ours/photo-posts/b-1/undo', expect.anything());
+    expect(screen.getByTestId('photo-posts-undo-yes').textContent).toBe('Yes, leave them out');
+    fireEvent.click(screen.getByTestId('photo-posts-undo-yes'));
+    expect((await screen.findByTestId('photo-posts-undone')).textContent).toBe('Nothing from these photos will go out.');
+    expect(mocks.fetch).toHaveBeenCalledWith('/ours/photo-posts/b-1/undo', expect.anything());
+    // one that is scheduled is never called left out
+    cleanup();
+    server.batches['b-1'] = batch({ posts: [post('p0'), ask('p1'), ask('p2')] });
+    show();
+    expect(await screen.findByRole('heading', { level: 1, name: '1 post is scheduled' })).toBeTruthy();
+    expect(screen.queryByText('Nothing is scheduled yet.')).toBeNull();
+    expect(screen.getByTestId('photo-posts-undo').textContent).toBe('Undo all');
+  });
+
   it('keeps Undo all until every post is off the calendar', async () => {
     server.batches['b-1'] = batch();
     server.post = () => ({ status: 503, body: { message: 'We couldn’t take everything off your calendar. Please try again.' } });
@@ -831,7 +863,10 @@ describe('the batch', () => {
     server.batches['b-1'] = batch({ posts: [face] });
     server.post = () => ({ status: 409, body: { message: 'These posts changed a moment ago. Please check them and try again.' } });
     show();
-    expect(await screen.findByText('Nothing is scheduled yet')).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: '1 post needs a quick look' })).toBeTruthy();
+    expect(screen.getByText('Nothing is scheduled yet.')).toBeTruthy();
+    // it has its own "Leave it out"
+    expect(screen.queryByTestId('photo-posts-undo')).toBeNull();
     fireEvent.click(screen.getByTestId('photo-posts-schedule'));
     expect((await screen.findByTestId('photo-posts-problem')).textContent).toContain('changed a moment ago');
     server.post = () => ({ body: batch({ posts: [post('p2')] }) });
