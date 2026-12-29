@@ -32,6 +32,7 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
 | `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
+| `ours/docs/photo-posts.md` | Photos into scheduled posts: the owner's journey, the rules, the calls, settings, cost and switching on. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `hands-off-month.md`, `assistant-directories.md` | AI writing, its cost, a month of posts at a time, and the assistant connector listings. |
 | `ours/docs/business-learning.md` | Reading a new owner's whole website and learning from it: how it works, settings, switching on. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
@@ -1771,6 +1772,13 @@ Takes a new owner from sign-up to a first published post: five steps at
 short questions. Settings (`OURS_FIRST_WEEK_*`), rules and how to switch it on:
 `ours/docs/guided-first-week.md`. Who gets how far:
 `DATABASE_URL="…" node ours/scripts/first-week-report.mjs`.
+
+## Photos into posts (off by default)
+
+An owner chooses photos, presses "Create and schedule", and gets a post a day
+on their own channels, from the next day at the earliest. Settings
+(`OURS_PHOTO_POSTS*`), rules, cost, the calls the phone apps make too, and how
+to switch it on: `ours/docs/photo-posts.md`.
 
 ## Deleting data (pre-launch)
 

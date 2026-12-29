@@ -42,11 +42,13 @@ bash ./ours/deploy/cloudflare/prisma-push.sh > >(tee "$PM2_HOME/logs/schema-push
 # OURS (2026-12-21): Prisma would open 3 database connections per app on 1 vCPU,
 # which made 50 people using the calendar at once queue for seconds. The database
 # takes 25 in all, and the assistant's store and the schema push need a few.
+# OURS (2026-12-28): with hundreds of posts due at once, waiting only 10 seconds
+# for a connection sent some of them minutes late.
 with_connections() {
   case "$DATABASE_URL" in
     *[?\&]connection_limit=*) echo "$DATABASE_URL" ;;
-    *\?*) echo "$DATABASE_URL&connection_limit=$1" ;;
-    *) echo "$DATABASE_URL?connection_limit=$1" ;;
+    *\?*) echo "$DATABASE_URL&connection_limit=$1&pool_timeout=30" ;;
+    *) echo "$DATABASE_URL?connection_limit=$1&pool_timeout=30" ;;
   esac
 }
 pm2 start pnpm --cwd /app/apps/frontend --name frontend -- start
