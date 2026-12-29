@@ -195,7 +195,7 @@ fun Reconnect(name: String, picture: String?, identifier: String, connect: () ->
 
 private fun LazyListScope.waiting(model: AppModel, home: Home, now: Instant, website: () -> Unit) {
     if (home.waiting.isEmpty() && home.written == 0) return
-    item("waiting") { Heading(Words.waiting(home.waiting.size + home.written)) }
+    item("waiting") { Heading(Words.waiting(home.waitingInAll + home.written)) }
     items(home.waiting.take(2), { "waiting ${it.id}" }) { post ->
         Card(onClick = { model.go(Page.Approve(post.group)) }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -210,7 +210,7 @@ private fun LazyListScope.waiting(model: AppModel, home: Home, now: Instant, web
         }
     }
     if (home.waiting.isNotEmpty()) item("look") {
-        MainButton(Words.lookThrough(home.waiting.size), Modifier.fillMaxWidth()) { model.go(Page.Approve(null)) }
+        MainButton(Words.lookThrough(home.waitingInAll), Modifier.fillMaxWidth()) { model.go(Page.Approve(null)) }
     }
     if (home.written > 0) item("written") {
         Card {

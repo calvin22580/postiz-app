@@ -15,6 +15,8 @@ data class Home(
     val failed: List<PostRow>,
     val reconnect: List<Channel>,
     val waiting: List<WaitingPost>,
+    /** The server sends only the first of them. */
+    val waitingInAll: Int,
     /** Written posts to approve on the website. */
     val written: Int,
     val next: List<PostRow>,
@@ -38,6 +40,7 @@ fun homeOf(
         failed = failedPosts(calendar, now),
         reconnect = channels.filter { it.needsConnecting && !it.disabled },
         waiting = waiting?.waiting.orEmpty().sortedBy { it.at },
+        waitingInAll = waiting?.total ?: 0,
         written = captions?.week?.captions.orEmpty().count { it.status == "PENDING_APPROVAL" },
         next = calendar.filter { it.stateAt(now) == PostState.QUEUE && it.at > now }.sortedBy { it.at }.take(3),
         week = (0L..6L).map { today.plusDays(it) }.map { DayCount(it, counted[it] ?: 0) },

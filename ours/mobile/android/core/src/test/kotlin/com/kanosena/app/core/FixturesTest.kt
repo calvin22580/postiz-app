@@ -82,5 +82,8 @@ class FixturesTest {
         assertEquals(7, home.week.size)
         assertTrue(home.week.any { it.posts > 0 })
         assertEquals(false, home.noChannel)
+        // the server sends the first ones, and says how many there are
+        val many = fixture("waiting", Waiting.serializer()).copy(waitingTotal = 60)
+        assertEquals(60, homeOf(calendar, channels, many, null, now, ZoneId.of("Europe/London")).waitingInAll)
     }
 }

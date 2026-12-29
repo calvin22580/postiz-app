@@ -53,12 +53,13 @@ fun ApproveScreen(model: AppModel, first: String?) {
     // answered or put off here, so the next one comes up at once
     val gone = remember { mutableStateListOf<String>() }
     val waiting = board.value?.waiting?.waiting.orEmpty().sortedBy { it.at }.filter { it.id !in gone }
+    // the server sends only the first ones, and some of those may have been put off
+    val left = board.value?.waiting?.let { all -> all.total - all.waiting.count { it.id in gone } } ?: 0
     // the one being read stays, whatever else arrives meanwhile
     var reading by remember { mutableStateOf<String?>(null) }
     val post = waiting.firstOrNull { it.id == reading } ?: waiting.firstOrNull { it.group == first } ?: waiting.firstOrNull()
     LaunchedEffect(post?.id) { reading = post?.id }
     LaunchedEffect(model.changes) { model.refresh(board) }
-    // the server sends only the first ones, and some may have been put off
     val more = post == null && (board.value?.waiting?.total ?: 0) > 0
     LaunchedEffect(more) {
         if (!more) return@LaunchedEffect
@@ -70,9 +71,9 @@ fun ApproveScreen(model: AppModel, first: String?) {
     }
 
     Column {
-        BackBar(if (waiting.size > 1) Words.waitingLeft(waiting.size) else Words.APPROVE_TITLE, model::back)
+        BackBar(if (left > 1) Words.waitingLeft(left) else Words.APPROVE_TITLE, model::back)
         when {
-            post != null -> key(post.id) { One(model, post.group, now, waiting.size > 1) { gone += post.id } }
+            post != null -> key(post.id) { One(model, post.group, now, left > 1) { gone += post.id } }
             else -> Column(Modifier.padding(16.dp).readingWidth()) {
                 // without the list nobody can say that all of it is done
                 val unknown = board.value?.waiting == null
