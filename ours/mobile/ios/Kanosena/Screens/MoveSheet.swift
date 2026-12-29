@@ -16,6 +16,8 @@ struct MoveSheet: View {
     @State private var date: Date
     @State private var busy = false
     @State private var problem: String?
+    /// Someone else changed it: what is behind this sheet is newer than what they chose a time for.
+    @State private var isChanged = false
     /// The calendar loses its month when this changes under it.
     @State private var start = Date.now
 
@@ -51,9 +53,15 @@ struct MoveSheet: View {
             }
             .background(.cloud)
             .safeAreaInset(edge: .bottom) {
-                Button { Task { await move() } } label: { date == post.date ? Text("Choose another day or time") : Text("Move to \(When().exact(date))") }
-                    .buttonStyle(.main(busy: busy)).disabled(busy || date == post.date)
-                    .padding(Look.edge).background(.cloud)
+                Group {
+                    if isChanged {
+                        Button("Look at it first") { dismiss() }.buttonStyle(.main)
+                    } else {
+                        Button { Task { await move() } } label: { date == post.date ? Text("Choose another day or time") : Text("Move to \(When().exact(date))") }
+                            .buttonStyle(.main(busy: busy)).disabled(busy || date == post.date)
+                    }
+                }
+                .padding(Look.edge).background(.cloud)
             }
             .navigationTitle(post.state == .failed ? "Choose a new time" : "Move post")
             .navigationBarTitleDisplayMode(.inline)
@@ -82,7 +90,9 @@ struct MoveSheet: View {
             model.changed(Settled(id: post.id, post: now), for: api.business)
             dismiss()
         } catch {
-            problem = switch Problem(error) {
+            let found = Problem(error)
+            if case .refused(_, 409) = found { isChanged = true }
+            problem = switch found {
             case .refused(let words, _): words
             case .offline: String(localized: "We couldn’t confirm it moved. Check your connection, then look at the calendar before you try again.")
             case let other: other.words
