@@ -301,7 +301,7 @@ test('posts never go to a Page the owner left out, and it is named', async ({ pa
   await query(`update "Integration" set "refreshNeeded" = true where id = $1`, [hove.id]);
   await page.goto('/photo-posts');
   await page.getByTestId('photo-posts-choose-input').setInputFiles([PHOTOS[1]]);
-  await expect(page.getByTestId('photo-posts-missing')).toContainText('These posts won’t go to Bloom Hove. Needs connecting again.');
+  await expect(page.getByTestId('photo-posts-missing')).toContainText('These posts won’t go to Bloom Hove on Facebook. Needs connecting again.');
   await page.getByTestId('photo-posts-create').click();
   await expect(page.getByTestId('photo-posts-problem')).toContainText('Choose at least one channel.');
   expect(await owner.queued()).toHaveLength(1);
@@ -329,7 +329,7 @@ test('a Page that needs connecting again is said, and gets the posts afterwards'
   await reconnect(true);
   await page.goto('/photo-posts');
   await page.getByTestId('photo-posts-choose-input').setInputFiles([PHOTOS[1]]);
-  await expect(page.getByTestId('photo-posts-missing')).toContainText('These posts won’t go to bloomhove. Needs connecting again.');
+  await expect(page.getByTestId('photo-posts-missing')).toContainText('These posts won’t go to bloomhove on Instagram. Needs connecting again.');
   await expect(page.getByTestId('photo-posts-summary')).toHaveText(/^A post a day, from \w{3} \d+ \w{3}$/);
   await page.getByTestId('photo-posts-create').click();
   await expect(page.getByRole('heading', { name: '1 post is scheduled' })).toBeVisible();

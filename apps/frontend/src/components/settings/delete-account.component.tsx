@@ -12,7 +12,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { TrashIcon } from '@gitroom/frontend/components/ui/icons';
 
 // OURS (2026-12-12): show billing help on either preflight or final refusal
-import { DeleteAccountInfo, DeletionBillingHelp, deletionBlockedMessage, readDeletionInfo } from '@gitroom/frontend/ours/account/deletion.billing';
+import { DeleteAccountInfo, DeletionBillingHelp, deletionBlockedMessage, onlyLoginGoes, readDeletionInfo } from '@gitroom/frontend/ours/account/deletion.billing';
 
 export const useDeleteAccountInfo = () => {
   const fetch = useFetch();
@@ -44,6 +44,7 @@ export const useConfirmDeleteAccount = () => {
       return;
     }
     const message =
+      onlyLoginGoes(info) ? t('ours_delete_login_confirm', 'Your login will be deleted. Your team keeps its posts and channels. This can’t be undone. Are you sure?') : // OURS (2026-12-28): a team member
       info?.hasAdditionalMembers // OURS (2026-12-12): the two subscription messages promised a cancellation
         ? t(
             'delete_account_confirm_members',
@@ -152,7 +153,7 @@ const DeleteAccountComponent: FC<{ isLink?: boolean }> = ({ isLink }) => {
             {t('delete_your_account', 'Delete your account')}
           </div>
           <div className="text-[12px] text-textItemBlur">
-            {t(
+            {onlyLoginGoes(data) ? t('ours_delete_login', 'Only your login will be deleted. Your team keeps its posts and channels.') : t( // OURS (2026-12-28): a team member
               'delete_account_description',
               'Your account, organizations and channels will be deleted permanently'
             )}

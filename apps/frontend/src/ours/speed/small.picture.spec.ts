@@ -7,6 +7,7 @@ const photo = 'https://media.example.test/abc.jpg';
 afterEach(() => vi.unstubAllEnvs());
 
 it('is the full picture until it is switched on', () => {
+  vi.stubEnv('NEXT_PUBLIC_OURS_SMALL_PICTURES', '');
   expect(smallPicture(photo)).toEqual({ src: photo });
 });
 

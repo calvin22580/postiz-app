@@ -5,7 +5,7 @@ import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/in
 
 const channel = { name: 'Ferry Lane Bakery', providerIdentifier: 'facebook' };
 const plain =
-  'Your Facebook channel Ferry Lane Bakery needs connecting again. Posts to it won’t go out until you do. Connect it again here: https://app.example/launches';
+  'Your Facebook channel Ferry Lane Bakery needs connecting again. Posts to it may not go out until you do. Connect it again here: https://app.example/launches';
 
 beforeEach(() => vi.stubEnv('FRONTEND_URL', 'https://app.example'));
 afterEach(() => vi.unstubAllEnvs());
@@ -15,7 +15,7 @@ it('names the channel, what it means and where to go', () => {
     subject: 'Connect Facebook again (Ferry Lane Bakery)',
     message: plain,
     email:
-      '<p>Your Facebook channel Ferry Lane Bakery needs connecting again. Posts to it won’t go out until you do.</p>' +
+      '<p>Your Facebook channel Ferry Lane Bakery needs connecting again. Posts to it may not go out until you do.</p>' +
       '<p>Connect it again here: <a href="https://app.example/launches">https://app.example/launches</a></p>',
   });
 });
@@ -38,7 +38,7 @@ it.each([
 it('keeps a reason the owner can act on', () => {
   const reason = 'Instagram requires you to log in at instagram.com and follow its instructions before posting can resume. After that, please reconnect this channel.';
   expect(connectAgain({ ...channel, providerIdentifier: 'instagram-standalone' }, reason).message).toBe(
-    `Your Instagram channel Ferry Lane Bakery needs connecting again. ${reason} Posts to it won’t go out until you do. Connect it again here: https://app.example/launches`
+    `Your Instagram channel Ferry Lane Bakery needs connecting again. ${reason} Posts to it may not go out until you do. Connect it again here: https://app.example/launches`
   );
   expect(connectAgain(channel, 'Page publishing authorization required, please re-authenticate').message).toContain(
     'needs connecting again. Page publishing authorization required. Posts'

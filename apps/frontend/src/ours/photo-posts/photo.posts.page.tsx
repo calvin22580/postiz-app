@@ -48,9 +48,8 @@ const field = clsx(
 );
 
 const count = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
-const list = (names: string[]) =>
-  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-const either = (words: string[]) => list(words).replace(/ and (?=[^ ]+$)/, ' or ');
+const list = (names: string[], last = 'and') =>
+  names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${last} ${names[names.length - 1]}`;
 const platformName = (identifier: string) => {
   const platform = platformForProvider(identifier);
   return platform ? PLATFORMS[platform.key].label : isSandboxChannel(identifier) ? 'the Sandbox' : '';
@@ -152,7 +151,10 @@ const Choices: FC<{
         </button>
       </div>
       {missing.map((c) => (
-        <Notice key={c.id} tone="attention" testId="photo-posts-missing">{`These posts won’t go to ${c.name}. ${c.why}.`}</Notice>
+        <Notice key={c.id} tone="attention" testId="photo-posts-missing">
+          {/* a business often has the same name on each platform */}
+          {`These posts won’t go to ${[c.name, platformName(c.identifier)].filter(Boolean).join(' on ')}. ${c.why}.`}
+        </Notice>
       ))}
       {open && (
         <div className="flex flex-col gap-[18px] border-t border-newBorder pt-[16px] text-[15px]" data-testid="photo-posts-choices">
@@ -685,7 +687,7 @@ const Done: FC<{ batch: PhotoBatch }> = ({ batch }) => {
       </div>
       {unsaid.length > 0 && (
         <Notice testId="photo-posts-unsaid">
-          {`None of these posts mentions ${either(unsaid.map((word) => `“${word}”`))}, which was in your note. If one should, ${
+          {`None of these posts mentions ${list(unsaid.map((word) => `“${word}”`), 'or')}, which was in your note. If one should, ${
             waiting.length ? 'change it in your calendar' : 'you can change it in your calendar once it’s scheduled'
           }.`}
         </Notice>
@@ -916,6 +918,7 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
   // sent before the owner went to another page, and came back
   const [away, setAway] = useState(!!sending);
   const [problem, setProblem] = useState<string | null>(null);
+  const pressedFor = useRef<string[]>([]);
   // chosen on the calendar
   useEffect(() => {
     const files = takePhotos();
@@ -930,6 +933,7 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
   const send = (said: Said) => {
     // the press is for these: more can be chosen under earlier posts meanwhile
     const pressed = photos.map((p) => p.key);
+    pressedFor.current = pressed;
     const outcome = async (): Promise<Sent> => {
       const all = await whenSent(pressed);
       const media = all.flatMap((p) => (p.media ? [p.media] : []));
@@ -1003,7 +1007,8 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
         )}
         <Batch
           id={batch}
-          picked={sent?.id === batch ? sent.photos : []}
+          // given back while others are being sent, they could push those out
+          picked={sent?.id === batch && !sending ? sent.photos : []}
           onAgain={() => {
             setTooMany(putBack(sent!.photos));
             // no longer a batch, only what was typed
@@ -1036,10 +1041,16 @@ const Flow: FC<{ data: PhotoPostsReady }> = ({ data }) => {
     );
   }
   if (away) {
+    // chosen since the press, and only on this page
+    const rest = photos.filter((p) => !pressedFor.current.includes(p.key)).length;
     return (
       <div className="flex flex-col items-center gap-[14px] py-[48px] text-center" data-testid="photo-posts-sending" role="status">
         <Heading focus>Sending your photos</Heading>
-        <p className="max-w-[420px] text-[16px] leading-[1.5]">You can use the rest of the app meanwhile. Keep this tab open.</p>
+        <p className="max-w-[420px] text-[16px] leading-[1.5]">
+          {rest
+            ? `Stay on this page. ${count(rest, 'photo you added since hasn’t', 'photos you added since haven’t')} been sent yet.`
+            : 'You can use the rest of the app meanwhile. Keep this tab open.'}
+        </p>
       </div>
     );
   }

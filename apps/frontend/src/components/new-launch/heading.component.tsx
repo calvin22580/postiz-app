@@ -1,6 +1,7 @@
 'use client';
 
 import { FC, useCallback } from 'react';
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-27): reachable with Tab
 
 export const HeadingComponent: FC<{
   editor: any;
@@ -33,10 +34,11 @@ export const HeadingComponent: FC<{
       <div
         data-tooltip-id="tooltip"
         data-tooltip-content="Title"
-        className="flex p-[10px] gap-[5px] -left-[50%] rounded-[6px] bottom-[100%] opacity-0 pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100 bg-newColColor border border-newColColor z-[100] absolute transition-all mobile:static mobile:p-0 mobile:gap-[4px] mobile:opacity-100 mobile:pointer-events-auto mobile:bg-transparent mobile:border-0"
+        className="flex p-[10px] gap-[5px] -left-[50%] rounded-[6px] bottom-[100%] opacity-0 pointer-events-none group-hover:pointer-events-auto group-hover:opacity-100 group-has-[:focus-visible]:opacity-100 bg-newColColor border border-newColColor z-[100] absolute transition-all mobile:static mobile:p-0 mobile:gap-[4px] mobile:opacity-100 mobile:pointer-events-auto mobile:bg-transparent mobile:border-0" // OURS (2026-12-27): group-has, shown while Tab is in it
       >
         <div
           onClick={setHeading(1)}
+          {...keyboardButton({ label: 'Title 1' })} // OURS (2026-12-27): reachable with Tab
           className="mobile:w-[40px] mobile:h-[40px] mobile:rounded-[8px] mobile:bg-newSettings mobile:flex mobile:justify-center mobile:items-center"
         >
           <svg
@@ -55,6 +57,7 @@ export const HeadingComponent: FC<{
         </div>
         <div
           onClick={setHeading(2)}
+          {...keyboardButton({ label: 'Title 2' })} // OURS (2026-12-27): reachable with Tab
           className="mobile:w-[40px] mobile:h-[40px] mobile:rounded-[8px] mobile:bg-newSettings mobile:flex mobile:justify-center mobile:items-center"
         >
           <svg
@@ -73,6 +76,7 @@ export const HeadingComponent: FC<{
         </div>
         <div
           onClick={setHeading(3)}
+          {...keyboardButton({ label: 'Title 3' })} // OURS (2026-12-27): reachable with Tab
           className="mobile:w-[40px] mobile:h-[40px] mobile:rounded-[8px] mobile:bg-newSettings mobile:flex mobile:justify-center mobile:items-center"
         >
           <svg
