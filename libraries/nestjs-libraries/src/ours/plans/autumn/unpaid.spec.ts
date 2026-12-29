@@ -2,6 +2,7 @@
 // didn't go through. A fake Autumn that keeps its invoices, no network or credentials.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Logger } from '@nestjs/common';
+import { AdResultsService } from '../../ad-results/ad.results.service';
 import { autumnPlan, autumnStopped } from './access';
 import { AutumnRepository } from './autumn.repository';
 import { AutumnCustomers } from './customers';
@@ -75,8 +76,10 @@ function setup({ plan = {}, invoices = [invoice()], row = {} }: { plan?: Record<
   const notices = new AutumnNotices(repository, { inAppNotification: vi.fn().mockResolvedValue(undefined) } as never, emails as never);
   const told: { subject: string; lines: string[] }[] = [];
   vi.spyOn(notices as unknown as { email: (id: string, notice: never) => Promise<void> }, 'email').mockImplementation(async (_id, notice) => void told.push(notice));
-  const customers = new AutumnCustomers(repository, {} as never, notices, plans as never);
-  return { autumn, did, held, plans, told, customers, repository, subscription: new AutumnSubscription(repository, customers, plans as never, notices) };
+  const reported: string[] = [];
+  const adResults = new AdResultsService({ record: async (_org: string, { type }: { type: string }) => void reported.push(type) } as never);
+  const customers = new AutumnCustomers(repository, {} as never, notices, plans as never, adResults);
+  return { autumn, did, reported, held, plans, told, customers, repository, subscription: new AutumnSubscription(repository, customers, plans as never, notices, adResults) };
 }
 
 const over = 'New scheduling and channel connections are paused. We’ll still try to publish posts you’ve already scheduled unless you cancel them.';
@@ -86,6 +89,8 @@ beforeEach(() => {
   vi.stubEnv('OURS_BIGGER_PLANS', 'true');
   vi.stubEnv('OURS_TRIAL_ONLY', '');
   vi.stubEnv('OURS_VAT_REGISTERED', '');
+  vi.stubEnv('OURS_OPENAI_ADS_PIXEL_ID', 'pixel-1');
+  vi.stubEnv('OURS_OPENAI_ADS_API_KEY', 'not-a-real-key');
   vi.stubEnv('AUTUMN_SECRET_KEY', 'am_sk_test_fake');
   vi.stubEnv('JWT_SECRET', 'test-secret');
   vi.stubEnv('FRONTEND_URL', 'https://app.example.test/');
@@ -101,7 +106,7 @@ afterEach(() => {
 
 describe('cancelling when the first payment didn’t go through', () => {
   it('voids that payment and ends the plan at once, with nothing owed either way', async () => {
-    const { did, held, told, autumn, subscription } = setup();
+    const { did, held, told, autumn, reported, subscription } = setup();
     expect(await subscription.overview(org, true)).toMatchObject({ status: 'past_due', endsNow: true, over: false, refundUntil: null });
     expect(await subscription.cancel(org, true, true)).toMatchObject({ status: 'canceling', endsNow: false, over: true, refundUntil: null, refundBy: null });
     expect(did).toEqual(['note cancelled-unpaid in_1', 'void in_1', 'billing.update cancel_end_of_cycle']);
@@ -118,6 +123,8 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(status).toBe('ended');
     expect(autumnStopped(row.billedBy)).toBe('You’ve cancelled, and your plan has ended, so new work is paused. Please get in touch if you’d like to start again.');
     expect(told).toHaveLength(1);
+    // OURS (2026-12-28): and no advert is told that it led to a payment
+    expect(reported).toEqual([]);
     // nor can it be cancelled, kept or paid for again
     const ended = { status: 409, response: 'Your plan has already ended. Refresh this page to see it.' };
     await expect(subscription.resume(org, true)).rejects.toMatchObject(ended);

@@ -5,6 +5,7 @@
 // padding keeps the links clear of it; on phones it sits below them, and on
 // the plan screen it joins them (support.button.tsx).
 import { brand } from '@gitroom/frontend/ours/brand/brand';
+import { AnalyticsOwner, CookieSettings } from '@gitroom/frontend/ours/analytics/consent';
 import { FirstWeekPrompt } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { SupportButton } from '@gitroom/frontend/ours/support/support.button';
 
@@ -19,6 +20,8 @@ export const OursFooter = () => (
     >
       Source code
     </a>
+    <CookieSettings className="hover:text-newTextColor underline-offset-2 hover:underline" />
+    <AnalyticsOwner />
     <SupportButton />
   </footer>
 );
