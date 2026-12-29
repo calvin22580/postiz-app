@@ -364,10 +364,9 @@ export class ManagedMonthMaker implements MonthMaker {
       await timer(POLL_MS);
       try {
         const { status } = await this._client.beta.sessions.retrieve(sessionId);
-        misses = 0;
         if (status === 'terminated') return status;
-        if (status !== 'idle') continue;
-        const last = (await this.events(sessionId)).filter((e) => e.type === 'session.status_idle').pop();
+        const last = status === 'idle' && (await this.events(sessionId)).filter((e) => e.type === 'session.status_idle').pop();
+        misses = 0;
         if (last) return last.stop_reason.type;
       } catch (e) {
         if (++misses === MAX_MISSES) throw e;
@@ -441,7 +440,7 @@ export class ManagedMonthMaker implements MonthMaker {
       try {
         const { data } = await this._client.beta.files.list({ scope_id: sessionId, betas: [BETA] });
         const [file] = data
-          .filter((f) => f.downloadable && f.filename.endsWith(RESULT))
+          .filter((f) => f.downloadable && f.filename.split('/').pop() === RESULT)
           .sort((a, b) => b.created_at.localeCompare(a.created_at));
         if (file) return await (await this._client.beta.files.download(file.id)).text();
       } catch (e) {
