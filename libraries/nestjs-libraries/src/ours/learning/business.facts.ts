@@ -290,6 +290,13 @@ export const similarFacts = (a: { category: string; value: string }, b: { catego
   return both / (a.category === b.category ? few : many) >= 0.8;
 };
 
+// "Closed for a private event" on the 12th and on the 19th are two.
+type Days = Pick<FoundFact, 'trueFrom' | 'trueUntil'>;
+export const onSameDays = (a: Days, b: Days) =>
+  (a.trueFrom || '') <= (b.trueUntil || '9999') && (b.trueFrom || '') <= (a.trueUntil || '9999');
+export const sameFact = (a: { category: string; value: string } & Days, b: { category: string; value: string } & Days) =>
+  similarFacts(a, b) && (a.category !== 'closed' || b.category !== 'closed' || onSameDays(a, b));
+
 // Whether a line repeats something the owner told us isn't right: all of its
 // numbers and most of its words. What it says besides that doesn't save it.
 // With the same price in both the shorter one decides, because a profile says
@@ -651,26 +658,27 @@ export const groundFacts = (found: RawFact[], pages: SitePage[], now = new Date(
     if (before && !leavesOutVat(raw) && !saysWholePrice(raw.value, true)) {
       raw.value = `${raw.value.replace(/\.$/, '')} ${BEFORE_VAT}`;
     }
-    const matchKey = factKey(raw.value);
-    if (facts.length >= MAX_TO_LOOK_OVER || [...facts, ...alike].some((k) => k.matchKey === matchKey)) {
+    const words = factKey(raw.value);
+    const days = { trueFrom: shut?.from ?? null, trueUntil: raw.until || null };
+    const inTheseWords = [...facts, ...alike].filter((k) => k.matchKey === words || (category === 'closed' && k.category === 'closed' && factKey(k.value) === words));
+    if (facts.length >= MAX_TO_LOOK_OVER || inTheseWords.some((k) => category !== 'closed' || onSameDays(k, days))) {
       dropped.push('already have it, or enough');
       continue;
     }
-    (facts.some((k) => similarFacts(k, { category, value: raw.value })) ? alike : facts).push({
+    (facts.some((k) => sameFact(k, { category, value: raw.value, ...days })) ? alike : facts).push({
       category,
       value: raw.value,
       sourceKind: page!.kind === 'post' ? 'blog' : 'website',
       sourceUrl: page!.url,
       quote: String(raw.quote).trim(),
       statedOn: page!.publishedOn || null,
-      trueUntil: raw.until || null,
+      ...days,
       untilGiven: !!told && namesLastDay(String(raw.quote), told),
-      trueFrom: shut?.from ?? null,
       otherValue: null,
       otherUrl: null,
       otherUntil: null,
       otherId: null,
-      matchKey,
+      matchKey: inTheseWords.length ? `${words} ${days.trueFrom || ''} ${days.trueUntil}` : words,
     });
   }
   // "£120" on one page is no whole price when another says "£120 + VAT"
@@ -687,7 +695,7 @@ export const enough = (facts: FoundFact[]) =>
   );
 
 // The same thing once, by its words alone: for when there is no second look.
-export const eachOnce = (facts: FoundFact[]) => facts.filter((f, i) => !facts.slice(0, i).some((k) => similarFacts(k, f)));
+export const eachOnce = (facts: FoundFact[]) => facts.filter((f, i) => !facts.slice(0, i).some((k) => sameFact(k, f)));
 
 // A second look at the facts, by their numbers in the list: the ones another
 // fact makes unnecessary, and the ones whose quote doesn't show them.
