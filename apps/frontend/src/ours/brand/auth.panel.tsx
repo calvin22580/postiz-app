@@ -8,6 +8,7 @@ import { FC } from 'react';
 import clsx from 'clsx';
 import { brand } from '@gitroom/frontend/ours/brand/brand';
 import { legalFacts, legalPaths } from '@gitroom/frontend/ours/legal/legal';
+import { CookieSettings } from '@gitroom/frontend/ours/analytics/consent';
 import { StickerK } from '@gitroom/frontend/ours/brand/sticker.k';
 
 // About, the legal pages and the source code: platform reviewers and owners
@@ -42,6 +43,7 @@ export const OursAuthLinks: FC<{ className?: string }> = ({ className }) => (
     >
       Source code
     </a>
+    <CookieSettings className="text-white underline-offset-2 hover:underline" />
   </nav>
 );
 

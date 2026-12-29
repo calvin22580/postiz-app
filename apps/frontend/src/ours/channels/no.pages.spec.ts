@@ -17,6 +17,7 @@ vi.mock('@gitroom/frontend/components/launches/helpers/use.integration', () => (
 }));
 
 import { FacebookContinue } from '@gitroom/frontend/components/new-launch/providers/continue-provider/facebook/facebook.continue';
+import { startedHere } from '@gitroom/frontend/ours/onboarding/connection.link';
 import { Redirect } from '@gitroom/frontend/components/layout/redirect';
 import { InstagramContinue } from '@gitroom/frontend/components/new-launch/providers/continue-provider/instagram/instagram.continue';
 
@@ -25,12 +26,14 @@ const back = vi.fn();
 const channelQuota = { used: 0, total: 5 };
 // the channel list the page around it has loaded
 let channels = [{ id: 'channel' }];
+// the business this browser is in when they press
+let business = 'bakery';
 const page = (Provider: any, props: object = { initialData: [], onBack: back, channelQuota }) =>
-  h(SWRConfig, { value: { provider: () => new Map(), fallback: { '/integrations/list': channels } } }, h(Provider, { onSave: vi.fn(), existingId: [], ...props }));
+  h(SWRConfig, { value: { provider: () => new Map(), fallback: { '/integrations/list': channels, '/user/self': { orgId: 'bakery' } } } }, h(Provider, { onSave: vi.fn(), existingId: [], ...props }));
 const show = (Provider: any, props?: object) => render(page(Provider, props));
 const answers = (body: object) => {
   mock.fetch.mockImplementation(async (path: string) =>
-    new Response(JSON.stringify(path.startsWith('/ours/') ? { removed: true } : body)));
+    new Response(JSON.stringify(path === '/user/self' ? { orgId: business } : path.startsWith('/ours/') ? { removed: true } : body)));
 };
 const asked = () => mock.fetch.mock.calls.map(([path, init]) => [init?.method || 'GET', path].join(' '));
 
@@ -38,6 +41,7 @@ beforeEach(() => {
   mock.fetch.mockReset();
   mock.identifier = 'facebook';
   channels = [{ id: 'channel' }];
+  business = 'bakery';
   sessionStorage.clear();
   window.history.replaceState({}, '', '/integrations/social/facebook');
   vi.stubGlobal('location', { ...window.location, href: '', pathname: window.location.pathname });
@@ -80,9 +84,44 @@ it('goes back to the sign-in with Try again', async () => {
   show(FacebookContinue);
   answers({ url: 'https://www.facebook.com/dialog/oauth' });
   await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
-  expect(asked()).toEqual(['DELETE /ours/unfinished-channels/channel', 'GET /integrations/social/facebook']);
+  expect(asked()).toEqual(['GET /user/self', 'DELETE /ours/unfinished-channels/channel', 'GET /integrations/social/facebook']);
   expect(window.location.href).toBe('https://www.facebook.com/dialog/oauth');
   expect(sessionStorage.length).toBe(0);
+});
+
+// the Page would have been added to the other one
+it('doesn’t open it for a business switched to in another tab', async () => {
+  show(FacebookContinue);
+  answers({ url: 'https://www.facebook.com/dialog/oauth' });
+  business = 'garage';
+  await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
+  expect(screen.getByRole('alert').textContent).toMatch(/switched to another business/);
+  expect(asked()).toEqual(['GET /user/self']);
+  expect(window.location.href).toBe('');
+});
+
+// so that a second Cancel can be tried again too
+it('remembers the sign-in it opened', async () => {
+  show(FacebookContinue);
+  answers({});
+  const opened = new Response(JSON.stringify({ url: 'https://www.facebook.com/dialog/oauth?state=second' }));
+  Object.defineProperty(opened, 'url', { value: 'https://app.example/api/integrations/social/facebook' });
+  const others = mock.fetch.getMockImplementation()!;
+  mock.fetch.mockImplementation(async (path: string) => (path === '/integrations/social/facebook' ? opened : others(path)));
+  await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
+  expect(startedHere('facebook', { state: 'second' })).toEqual({ path: '/integrations/social/facebook', business: 'bakery' });
+});
+
+it('gives the plan’s reason where there is nowhere else to show it', async () => {
+  show(FacebookContinue);
+  answers({});
+  const others = mock.fetch.getMockImplementation()!;
+  mock.fetch.mockImplementation(async (path: string) =>
+    path === '/integrations/social/facebook'
+      ? new Response(JSON.stringify({ planLimit: 'channels', message: 'Your trial includes 3 connected channels, and you’re using 3.' }), { status: 403 })
+      : others(path));
+  await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
+  expect(screen.getByRole('alert').textContent).toBe('Your trial includes 3 connected channels, and you’re using 3.');
 });
 
 it('comes back to the guide when that is where it was opened', async () => {
@@ -110,7 +149,8 @@ it('doesn’t claim there is no Page when the list didn’t load', async () => {
 
 it('signs in again even when the unfinished channel couldn’t be removed', async () => {
   show(FacebookContinue);
-  mock.fetch.mockRejectedValueOnce(new Error('offline'))
+  mock.fetch.mockResolvedValueOnce(new Response(JSON.stringify({ orgId: 'bakery' })))
+    .mockRejectedValueOnce(new Error('offline'))
     .mockResolvedValueOnce(new Response(JSON.stringify({ url: 'https://www.facebook.com/dialog/oauth' })));
   await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Try again' })); });
   expect(window.location.href).toBe('https://www.facebook.com/dialog/oauth');
@@ -203,4 +243,19 @@ it('keeps upstream’s message for a platform we have no words for', async () =>
   mock.identifier = 'gmb';
   show(FacebookContinue);
   expect(await screen.findByText(/couldn't find any business/)).toBeTruthy();
+});
+
+// the Facebook app can open instead, or the browser goes back to this page
+it('can be pressed again when the page is still there after leaving for the sign-in', async () => {
+  show(FacebookContinue);
+  const button = await screen.findByRole('button', { name: 'Try again' });
+  answers({ url: 'https://www.facebook.com/dialog/oauth' });
+  vi.useFakeTimers();
+  try {
+    await act(async () => { fireEvent.click(button); });
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect((screen.getByRole('button', { name: 'Try again' }) as HTMLButtonElement).disabled).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -43,7 +43,57 @@ const jobs = [
     ['solar-and-heat-pump-installers-2', 'Two small conifers beside a white wall', 'Evergreens by the wall, so it’s green here in January too. Want some? Send us a message.'],
   ] },
 ];
+// More for the pages our adverts open. Their visitors come from any trade.
+// Photos and words only. A new one also needs its line in public/advert.css.
+export const moreJobs = [
+  { word: 'builders', business: 'Example Builders', held: 'house', ask: ['A house number or address can be read in this photo. Are you happy to show it?', 'Schedule'], posts: [
+    ['frame', 'A new timber roof frame, open to the sky', 'Roof timbers up, sky still showing. This is the last time you’ll see all of them.'],
+    ['builders-1', 'A trench beside a house with timber boards held in place', 'Boards in, braced and lined up. The part nobody sees is the part that has to be right.'],
+    ['builders-3', 'A tape measure on a set of house plans', 'Plans out, tape on top. Thinking about more room? Send us a message.'],
+    ['builders-2', 'A dug trench with a spade and loose bricks beside it', 'Down we go. Everything above ground starts with a hole like this one.'],
+  ] },
+  { word: 'pubs', business: 'Example Arms', held: 'evening', ask: WHAT, posts: [
+    ['pubs-2', 'A thick slice of pie with vegetables on a plate', 'Pie, cut thick, with veg on the side. Gravy over the top or in a jug?'],
+    ['pubs-1', 'A pint on a round table by the window', 'One pint, one table by the window. The other chairs are for whoever you bring.'],
+    ['pubs-3', 'A white dog asleep on a wooden floor', 'Somebody has found the best spot on the floor. Tag a friend who’d do the same.'],
+    ['lunch', 'Two bowls of lunch on a table', 'Lunch for two, with something cold to drink. Who are you bringing?'],
+  ] },
+  { word: 'classes', business: 'Example Classes', held: 'notebook', ask: WHAT, posts: [
+    ['childrens-classes-1', 'An empty swimming pool with lane ropes', 'The pool before anyone gets in. Do you jump, or go in a toe at a time?'],
+    ['childrens-classes-2', 'Three coloured rings at the edge of a pool', 'Red, blue and green, ready at the side. Which would you dive for first?'],
+    ['yoga', 'Three people on yoga mats with their arms raised', 'Arms up, palms together, eyes on the window. Message us if you’d like to join in.'],
+    ['childrens-classes-3', 'Pink swimming goggles on a pink towel', 'Goggles, towel, hat. That’s the bag packed.'],
+  ] },
+  { word: 'shops', business: 'Example Gifts', held: 'visitor-attractions-1', ask: WHAT, posts: [
+    ['mugs', 'Stoneware mugs lined up on a shelf', 'Mugs, all lined up on the shelf. Are you a big mug person or a small one?'],
+    ['candle', 'A lit candle in a glass on a wooden board', 'A candle in its own glass, lit for the photo. Trim the wick before each burn and it smokes less.'],
+    ['wrap', 'Hands tying a black ribbon round a gift', 'Brown paper, black ribbon. We’re just tying the bow on this one.'],
+    ['toothbrush', 'Wooden toothbrushes in a glass jar', 'Wooden toothbrushes in a jar by the basin. A small swap that looks good on the shelf.'],
+  ] },
+  { word: 'dog groomers', business: 'Example Grooming', held: 'vets-1', ask: WHAT, posts: [
+    ['brush', 'A spaniel having its ears brushed', 'Brushing out the ears. On a spaniel, this is where the knots like to hide.'],
+    ['groom', 'A small fluffy dog on a grooming table', 'Up on the table and keeping an eye on us. Does yours stand this still?'],
+    ['puppy', 'A brown puppy wrapped in a white towel', 'Brown puppy, white towel. Start them young and the brush is no big deal later.'],
+    ['doorstep', 'A brown and white dog resting its chin on the floor', 'Chin down, eyes open. Somebody is listening for the biscuit tin.'],
+  ] },
+  { word: 'garages', business: 'Example Garage', held: 'car-dealers-2', ask: WHAT, posts: [
+    ['garages-1', 'A gloved hand at a brake disc and caliper', 'Brake caliper, close up. It squeezes the pads against the disc each time you press the pedal.'],
+    ['garages-3', 'The tread of a car tyre', 'Put a 20p in your tread. If you can see its outer rim, it’s time to get the tyre checked.'],
+    ['garages-2', 'A car raised on a workshop lift', 'Up in the air, where we can see underneath. When did yours last have a look?'],
+    ['car-dealers-1', 'The front corner of a blue car with a scuffed bumper', 'A scuffed corner on this bumper. Got one like it? Send us a photo.'],
+  ] },
+  { word: 'guest houses', business: 'Example House', held: 'bed-and-furniture-shops-3', ask: WHAT, posts: [
+    ['bed-and-furniture-shops-2', 'A made-up double bed with a lamp and a chair beside it', 'Bed made, lamp on one side, chair on the other. Message us to ask about dates.'],
+    ['eggs', 'Scrambled eggs on toast with salad leaves', 'Scrambled eggs on toast. Are you up early for breakfast, or the last one down?'],
+    ['room', 'A leather sofa between two tall windows', 'A sofa between two tall windows. Good for a book, better for a nap.'],
+    ['bluebells', 'A path through a wood full of bluebells', 'Bluebells on both sides of the path. Would you walk it before breakfast or after?'],
+  ] },
+];
+const named = word => [...jobs, ...moreJobs].find(job => job.word === word);
+export const advertJobs = ['plumbers', 'builders', 'salons', 'cafés', 'pubs', 'shops', 'classes', 'dog groomers', 'gardeners', 'garages', 'guest houses'].map(named);
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu'];
+// The app's usual times, for Facebook and then Instagram
+const TIMES = '12:30 and 18:30';
 const src = photo => `/photos/${photo}.webp`;
 const icons = ['facebook', 'instagram'].map(name => `<img src="/platforms/large/${name}.png" width="22" height="22" alt="">`).join('');
 const TICK = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -54,11 +104,11 @@ const photosOf = ({ posts, held }) => [...posts.map(([photo]) => photo), held];
 // The heading is for everyone until they pick another trade in the picture below it.
 export const storyWords = esc => jobs.map(({ word, posts }, i) => `<em class="job"><img src="${src(posts[0][0])}" width="840" height="600" alt=""${wait(i)}>${esc(word)}</em>`).join(' ') + ' <em class="everyone">small businesses</em>';
 
-export const storyStage = esc => `<div class="stage story">
+export const storyStage = (esc, shown = jobs, left = '') => `<div class="stage story">
       <fieldset class="picks"><legend>Your work</legend>
-        ${jobs.map(({ word }, i) => `<label><input type="radio" name="job"${i ? '' : ' checked'}><span>${esc(word[0].toUpperCase() + word.slice(1))}</span></label>`).join('\n        ')}
+        ${shown.map(({ word }, i) => `<label><input type="radio" name="job" value="${esc(word)}"${i ? '' : ' checked'}><span>${esc(word[0].toUpperCase() + word.slice(1))}</span></label>`).join('\n        ')}
       </fieldset>
-      ${jobs.map((job, i) => `<div class="desk job">
+      ${shown.map((job, i) => `<div class="desk job">
         <div class="pile">
           <h2>5 photos from your phone</h2>
           <div>${photosOf(job).map(photo => `<p><img src="${src(photo)}" width="840" height="600" alt=""${wait(i)}><i>${TICK}</i></p>`).join('')}</div>
@@ -66,9 +116,9 @@ export const storyStage = esc => `<div class="stage story">
         </div>
         <div class="lined" id="posts-${i + 1}">
           <h2>4 posts are scheduled</h2>
-          <p class="where">${icons} On Facebook and Instagram</p>
+          <p class="where">${icons} On Facebook and Instagram${left}</p>
           <ol>${job.posts.map(([photo, alt, words], day) => `
-            <li><img src="${src(photo)}" width="840" height="600" alt="${esc(alt)}"${wait(i)}><p class="slot"><b>${DAYS[day]}</b> 12:30</p><p>${esc(words)}</p></li>`).join('')}
+            <li><img src="${src(photo)}" width="840" height="600" alt="${esc(alt)}"${wait(i)}><p class="slot"><b>${DAYS[day]}</b> ${TIMES}</p><p>${esc(words)}</p></li>`).join('')}
           </ol>
           <p class="held"><img src="${src(job.held)}" width="840" height="600" alt=""${wait(i)}><span><b>Needs you</b> ${esc(job.ask[0])}</span> <u aria-hidden="true">${esc(job.ask[1])}</u></p>
         </div>
@@ -77,10 +127,9 @@ export const storyStage = esc => `<div class="stage story">
     </div>`;
 
 const handset = inside => `<div class="handset" aria-hidden="true"><div>${inside}</div></div>`;
-export const storySteps = esc => {
-  const [job] = jobs;
+export const storySteps = (esc, job = jobs[0]) => {
   const photos = photosOf(job);
-  const album = [...photos, 'solar-and-heat-pump-installers-2', 'solar-and-heat-pump-installers-1', 'kitchen-and-bathroom-showrooms-2', 'builders-3', 'garages-1', 'house', 'builders-1', 'hedge', 'milling', 'frame'];
+  const album = [...new Set([...photos, 'solar-and-heat-pump-installers-2', 'solar-and-heat-pump-installers-1', 'kitchen-and-bathroom-showrooms-2', 'builders-3', 'garages-1', 'house', 'builders-1', 'hedge', 'milling', 'frame', 'lawn', 'mugs', 'coffee', 'tools'])].slice(0, 15);
   return `<ol class="taps" role="list">
         <li>
           <div><h3>Choose the photos</h3><p>Pick them from your phone, the same way you’d send them to a friend.</p></div>
@@ -92,7 +141,7 @@ export const storySteps = esc => {
         </li>
         <li>
           <div><h3>See what’s going out</h3><p>Every post, with its day and time. Read one in full, change it in your calendar, or undo the lot.</p></div>
-          ${handset(`<h4>4 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul>${job.posts.map(([photo, , words], i) => `<li><img src="${src(photo)}" width="840" height="600" alt="" loading="lazy"><p><b>${DAYS[i]} 12:30</b>${esc(words)}</p></li>`).join('')}</ul><p class="all">Undo all</p>`)}
+          ${handset(`<h4>4 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul>${job.posts.map(([photo, , words], i) => `<li><img src="${src(photo)}" width="840" height="600" alt="" loading="lazy"><p><b>${DAYS[i]} ${TIMES}</b>${esc(words)}</p></li>`).join('')}</ul><p class="all">Undo all</p>`)}
         </li>
       </ol>`;
 };

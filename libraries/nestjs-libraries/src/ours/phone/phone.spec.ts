@@ -97,7 +97,7 @@ describe('the words of a notification', () => {
     expect(notice(`2 posts need a quick look from you first: ${batch}`).body).toBe('2 posts need a quick look from you first.');
     const again = connectAgain({ name: 'Ferry Lane Bakery', providerIdentifier: 'facebook' });
     expect(phoneNotice('o1', again.subject, again.message, 'info')).toMatchObject({
-      body: 'Your Facebook channel Ferry Lane Bakery needs connecting again. Posts to it won’t go out until you do.', data: { page: '/launches' },
+      body: 'Your Facebook channel Ferry Lane Bakery needs connecting again. Posts to it may not go out until you do.', data: { page: '/launches' },
     });
     // another website is no page of ours
     expect(notice('Published at https://app.example.com.evil.test/x').data).toEqual({ type: 'info', organizationId: 'o1' });

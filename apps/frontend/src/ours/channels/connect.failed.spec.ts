@@ -13,7 +13,7 @@ import { ConnectFailed, reason, stopped, useStartedHere } from './connect.failed
 import { connectionLink } from '@gitroom/frontend/ours/onboarding/connection.link';
 
 const show = (query: Record<string, string> = {}, message: string | null = 'Could not add provider') =>
-  render(h(ConnectFailed, { start: '/integrations/social/somewhere?onboarding=true', query, message }));
+  render(h(ConnectFailed, { start: { path: '/integrations/social/somewhere?onboarding=true', business: 'bakery' }, query, message }));
 
 // what the app asks to open a sign-in, answered from this address
 const opens = (address: string, url = 'https://platform.example/oauth?state=first') => {
@@ -21,10 +21,13 @@ const opens = (address: string, url = 'https://platform.example/oauth?state=firs
   Object.defineProperty(response, 'url', { value: address });
   return response;
 };
+// the business this tab is in, and the way to the platform
+const signIn = async (path: string) =>
+  new Response(JSON.stringify(path === '/user/self' ? { orgId: 'bakery' } : { url: 'https://platform.example/oauth' }));
 let start: string | undefined;
 const comesBack = (provider: string, query: Record<string, string> = { state: 'first', error: 'access_denied' }) => {
   const Page = () => {
-    start = useStartedHere(provider, query);
+    start = useStartedHere(provider, query)?.path;
     return null;
   };
   render(h(Page));
@@ -78,19 +81,20 @@ it('gives the server’s reason when there is one', () => {
 });
 
 it('opens the sign-in again', async () => {
-  mock.fetch.mockResolvedValue(new Response(JSON.stringify({ url: 'https://platform.example/oauth' })));
+  mock.fetch.mockImplementation(signIn);
   show({ error: 'access_denied' });
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
-  expect(mock.fetch.mock.calls[0][0]).toBe('/integrations/social/somewhere?onboarding=true');
+  expect(mock.fetch.mock.calls[1][0]).toBe('/integrations/social/somewhere?onboarding=true');
   expect(window.location.href).toBe('https://platform.example/oauth');
 });
 
 // it would use one of the plan's channels, and the new sign-in be refused
 it('first removes the channel left without a Page', async () => {
-  mock.fetch.mockImplementation(async () => new Response(JSON.stringify({ url: 'https://platform.example/oauth' })));
-  render(h(ConnectFailed, { start: '/integrations/social/somewhere', unfinished: 'half', query: { code: 'abc' }, message: null }));
+  mock.fetch.mockImplementation(signIn);
+  render(h(ConnectFailed, { start: { path: '/integrations/social/somewhere', business: 'bakery' }, unfinished: 'half', query: { code: 'abc' }, message: null }));
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
   expect(mock.fetch.mock.calls.map(([path, { method }]) => [path, method])).toEqual([
+    ['/user/self', undefined],
     ['/ours/unfinished-channels/half', 'DELETE'],
     ['/integrations/social/somewhere', undefined],
   ]);
@@ -98,7 +102,7 @@ it('first removes the channel left without a Page', async () => {
 });
 
 it('says so when the sign-in can’t be opened', async () => {
-  mock.fetch.mockResolvedValue(new Response(JSON.stringify({ err: true })));
+  mock.fetch.mockImplementation(async (path: string) => (path === '/user/self' ? signIn(path) : new Response(JSON.stringify({ err: true }))));
   show();
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
   expect(screen.getByRole('alert').textContent).toMatch(/try again in a minute/);
@@ -122,26 +126,26 @@ it('gives the button back when no answer comes', async () => {
 });
 
 it('repeats the sign-in this tab opened, once, and no other', async () => {
-  await connectionLink(opens('https://app.example/api/integrations/social/somewhere?onboarding=true'));
+  await connectionLink(opens('https://app.example/api/integrations/social/somewhere?onboarding=true'), 'bakery');
   expect(comesBack('elsewhere')).toBeUndefined();
-  await connectionLink(opens('https://app.example/api/integrations/social/somewhere?onboarding=true'));
+  await connectionLink(opens('https://app.example/api/integrations/social/somewhere?onboarding=true'), 'bakery');
   expect(comesBack('somewhere')).toBe('/integrations/social/somewhere?onboarding=true');
   expect(comesBack('somewhere')).toBeUndefined();
 });
 
 it('knows X’s older sign-in by its token', async () => {
-  await connectionLink(opens('https://app.example/api/integrations/social/somewhere', 'https://platform.example/oauth?oauth_token=first'));
+  await connectionLink(opens('https://app.example/api/integrations/social/somewhere', 'https://platform.example/oauth?oauth_token=first'), 'bakery');
   expect(comesBack('somewhere', { denied: 'first' })).toBe('/integrations/social/somewhere');
 });
 
 // begun and left with the browser's Back, or only copied as a link to send
 it('does not repeat an unfinished sign-in when a different one comes back', async () => {
   const address = 'https://app.example/api/integrations/social/somewhere';
-  await connectionLink(opens(address));
+  await connectionLink(opens(address), 'bakery');
   expect(comesBack('somewhere', { state: 'second', error: 'access_denied' })).toBeUndefined();
-  await connectionLink(opens(address));
+  await connectionLink(opens(address), 'bakery');
   expect(comesBack('somewhere', { error: 'access_denied' })).toBeUndefined();
-  await connectionLink(opens(address, 'https://platform.example/oauth'));
+  await connectionLink(opens(address, 'https://platform.example/oauth'), 'bakery');
   expect(comesBack('somewhere', {})).toBeUndefined();
 });
 
@@ -150,4 +154,19 @@ it('offers only the way back for a sign-in begun elsewhere', () => {
   render(h(ConnectFailed, { query: { error: 'access_denied' }, message: null }));
   expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   expect(screen.getByRole('button', { name: /^Back to/ })).toBeTruthy();
+});
+
+it('doesn’t open it for another business than the one it began in', async () => {
+  mock.fetch.mockResolvedValue(new Response(JSON.stringify({ orgId: 'garage' })));
+  render(h(ConnectFailed, { start: { path: '/integrations/social/somewhere', business: 'bakery' }, unfinished: 'half', query: { error: 'access_denied' }, message: null }));
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
+  expect(screen.getByRole('alert').textContent).toMatch(/switched to another business/);
+  expect(mock.fetch).toHaveBeenCalledTimes(1);
+  expect(window.location.href).toBe('');
+});
+
+it('doesn’t say a finished sign-in failed when Back or a reload repeats it', () => {
+  show({ code: 'abc' }, 'This connection link expired or was already used, please connect the channel again');
+  expect(screen.getByRole('heading', { name: 'This sign-in is over' })).toBeTruthy();
+  expect(document.body.textContent).toMatch(/may be connected: look in your calendar/);
 });
