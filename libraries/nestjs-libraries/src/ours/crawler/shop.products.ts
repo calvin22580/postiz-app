@@ -39,7 +39,8 @@ export const productPages = (json: string, currency?: string) => {
     const price = !currency || !prices.length ? '' : least === most ? money(least) : `${money(least)} to ${money(most)}`;
     const title = escaped(p.title);
     pages.set(
-      `/products/${p.handle.toLowerCase()}`,
+      // as it stands in an address
+      encodeURI(`/products/${p.handle}`).toLowerCase(),
       `<title>${title}</title><h1>${title}</h1><p>${price}</p>${typeof p.body_html === 'string' ? p.body_html : ''}`
     );
   }

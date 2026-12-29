@@ -113,6 +113,8 @@ export const useBusinessLearning = () => {
   );
 };
 
+const NOT_SAVED = 'We couldn’t save that. Please try again.';
+
 // Sends a change and reloads what we know. Returns the error to show, if any,
 // and which of their answers this one takes the place of.
 export const useLearningAction = () => {
@@ -122,11 +124,12 @@ export const useLearningAction = () => {
     const res = await fetch(`/ours/learning${path}`, {
       method,
       ...(body ? { body: JSON.stringify(body) } : {}),
-    });
+    }).catch(() => null);
+    if (!res) return { problem: NOT_SAVED, insteadOf: '' };
     // what is no longer here goes from the screen too, unless the owner typed
     // something: that stays, with the reason
     if (res.ok || (res.status === 404 && !typed)) await mutate();
-    if (!res.ok) return { problem: (await readError(res)) || 'We couldn’t save that. Please try again.', insteadOf: '' };
+    if (!res.ok) return { problem: (await readError(res)) || NOT_SAVED, insteadOf: '' };
     const { insteadOf = [] }: { insteadOf?: string[] } = await res.json().catch(() => ({}));
     return { problem: null, insteadOf: insteadOf.length ? `, instead of “${insteadOf.join('” and “')}”` : '' };
   };

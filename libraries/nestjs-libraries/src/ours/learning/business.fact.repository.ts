@@ -120,18 +120,20 @@ export class BusinessFactRepository {
     });
   }
 
-  // Only facts still waiting for an answer, or turned down before. One that
-  // goes against what they said yes to earlier takes its place, and that of
+  // Only facts still waiting for an answer, or, by itself, one turned down
+  // before: "all of these are right" doesn't go over a no of a moment ago. One
+  // that goes against what they said yes to earlier takes its place, and that of
   // `replaces`.
   confirm(orgId: string, ids: string[], replaces: string[] = []) {
+    const waiting = ids.length > 1 ? ['suggested'] : ['suggested', 'turned-down'];
     return this._transaction.model.$transaction(async (tx) => {
       // not one that something else took the place of a moment ago
       const facts = await tx.oursBusinessFact.findMany({
-        where: { organizationId: orgId, id: { in: ids }, status: { in: ['suggested', 'confirmed', 'turned-down'] } },
+        where: { organizationId: orgId, id: { in: ids }, status: { in: ['confirmed', ...waiting] } },
         select: FACT_SELECT,
       });
       await tx.oursBusinessFact.updateMany({
-        where: { organizationId: orgId, id: { in: ids }, status: { in: ['suggested', 'turned-down'] } },
+        where: { organizationId: orgId, id: { in: ids }, status: { in: waiting } },
         data: { status: 'confirmed', otherId: null, typedSince: [], decidedAt: new Date() },
       });
       for (const fact of facts) {
