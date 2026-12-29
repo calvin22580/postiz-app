@@ -976,7 +976,7 @@ const ApprovedLine: FC<{ state: ApprovedState; when: string; sandbox: boolean; a
     ? 'Scheduled on a Sandbox channel (test only). It will not be published to any real account.'
     : 'You can still change or cancel it in your calendar before then.';
   const detail = {
-    approved: 'It’s on its way there. Reload this page in a few minutes to check.',
+    approved: ahead ? scheduled : 'It’s on its way there. Reload this page in a few minutes to check.',
     scheduled,
     edited: scheduled,
     sent: sandbox
