@@ -98,7 +98,7 @@
     <div class="panel"><div class="paste" id="try">
         <div class="words" hidden>
           <label for="words">Paste one of your posts</label>
-          <textarea id="words" rows="3" autocomplete="off" placeholder="Paste it here, or type a few words" aria-describedby="said"></textarea>
+          <textarea id="words" rows="3" autocomplete="off" placeholder="Paste it here, or type a few words" data-several="That looks like more than one post. You add them one at a time, so try the first. If it is one post, press the button again." aria-describedby="said"></textarea>
           <fieldset><legend>Day</legend><label><input type="radio" name="day" value="0"><span aria-hidden="true">Mon</span><span class="full">Monday</span></label><label><input type="radio" name="day" value="1" checked><span aria-hidden="true">Tue</span><span class="full">Tuesday</span></label><label><input type="radio" name="day" value="2"><span aria-hidden="true">Wed</span><span class="full">Wednesday</span></label><label><input type="radio" name="day" value="3"><span aria-hidden="true">Thu</span><span class="full">Thursday</span></label><label><input type="radio" name="day" value="4"><span aria-hidden="true">Fri</span><span class="full">Friday</span></label><label><input type="radio" name="day" value="5"><span aria-hidden="true">Sat</span><span class="full">Saturday</span></label><label><input type="radio" name="day" value="6"><span aria-hidden="true">Sun</span><span class="full">Sunday</span></label></fieldset>
           <div class="row"><label for="time">Time</label><input id="time" type="time" value="12:00" required><button class="btn" id="put">Add to week</button></div>
           <p class="cap" id="said" role="status"></p>
