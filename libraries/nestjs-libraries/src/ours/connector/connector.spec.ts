@@ -190,6 +190,7 @@ const toolDeps = (over: Record<string, any> = {}) => ({
   upstream: upstreamTools() as any,
   connectorService: {
     channelRules: vi.fn(),
+    offersPlatform: vi.fn(async () => true),
     supportsLookup: (platform: string) => platform === 'discord',
     discordChannels: vi.fn(),
     pinterestBoards: vi.fn(),
@@ -280,7 +281,7 @@ describe('connector tools', () => {
 
   it('gives every tool a title and the right hints', () => {
     const tools = connectorTools(toolDeps()) as Record<string, any>;
-    expect(tools.saveDraftsForReview.mcp.annotations).toMatchObject({ title: 'Save drafts for calendar review', readOnlyHint: false, destructiveHint: true });
+    expect(tools.saveDraftsForReview.mcp.annotations).toMatchObject({ title: 'Save drafts for calendar review', readOnlyHint: false, destructiveHint: false });
     expect(tools.deleteWaitingAssistantDraft.mcp.annotations).toMatchObject({ destructiveHint: true });
     expect(tools.businessProfileTool.mcp.annotations).toMatchObject({ readOnlyHint: true });
     expect(tools.uploadFromUrlTool.description).not.toMatch(/postiz/i);
@@ -705,6 +706,23 @@ describe('ConnectorService', () => {
     } finally {
       delete process.env.OURS_RESTRICTED_PROVIDERS;
     }
+  });
+
+  // OURS (2026-12-29)
+  it('has rules only for a platform on offer or one this business already uses', async () => {
+    const { service, integrations, providers } = setup();
+    (integrations as any).getIntegrationsList = vi.fn(async () => [{ id: 'a', providerIdentifier: 'x' }]);
+    expect(await service.offersPlatform('org-1', 'facebook')).toBe(true);
+    expect((integrations as any).getIntegrationsList).not.toHaveBeenCalled();
+    providers.isHiddenProvider.mockReturnValue(true);
+    expect(await service.offersPlatform('org-1', 'x')).toBe(true);
+    expect(await service.offersPlatform('org-1', 'tiktok-business')).toBe(false);
+    expect((integrations as any).getIntegrationsList).toHaveBeenLastCalledWith('org-1');
+    const deps = toolDeps();
+    deps.connectorService.offersPlatform.mockResolvedValue(false);
+    await expect(asOrg(() => connectorTools(deps).integrationSchema.execute!({ platform: 'tiktok-business' }, ctx() as never)))
+      .rejects.toThrow('Unknown platform');
+    expect(deps.connectorService.channelRules).not.toHaveBeenCalled();
   });
 
   // OURS (2026-12-22)
