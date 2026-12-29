@@ -57,11 +57,9 @@ import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
 import { useDebounce } from 'use-debounce';
 import { keyboardButton, keyboardChoice } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-21): keyboard-operable media controls
 import { smallPicture } from '@gitroom/frontend/ours/speed/small.picture'; // OURS (2026-12-27): small copies of pictures in the library
-import { part } from '@gitroom/frontend/ours/speed/load.later'; // OURS (2026-12-28): for Design Media
+import { DesignMedia } from '@gitroom/frontend/ours/speed/design.media'; // OURS (2026-12-28): fetched when opened
 import { OursIfAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no AI image button without OPENAI_API_KEY
-const Polonto = dynamic(
-  () => part(() => import('@gitroom/frontend/components/launches/polonto'), 'default') // OURS (2026-12-28): says so when it can't be downloaded, instead of closing the app
-);
+const Polonto = DesignMedia; // OURS (2026-12-28): says so when it can't be downloaded, and tries again when reopened, instead of closing the app
 const showModalEmitter = new EventEmitter();
 // on phones the media library takes the whole screen
 export const mediaLibrarySize = () =>

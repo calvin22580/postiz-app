@@ -15,7 +15,8 @@ const settings = () => import('@gitroom/frontend/components/launches/helpers/med
 const ShowMediaBoxModal = dynamic(() => part(library, 'ShowMediaBoxModal', () => null), { ssr: false });
 const MediaSettingsLayout = dynamic(() => part(settings, 'MediaSettingsLayout', () => null), { ssr: false });
 
-const starts = ['pointerdown', 'keydown'] as const;
+// click too: a screen reader can press a button without a tap or a key
+const starts = ['pointerdown', 'keydown', 'click'] as const;
 
 export const MediaWindows: FC = () => {
   const [arrived, setArrived] = useState(false);

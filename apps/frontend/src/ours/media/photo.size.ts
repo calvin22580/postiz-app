@@ -22,7 +22,7 @@ export const withoutWebp = <T>(compressor: { opts: any }, picture: Blob, compres
 
 // Facebook refuses photos over 4 MB, and a PNG keeps its weight whatever the
 // quality. One with few colours even grows when it is shrunk.
-export const heavy = 3_500_000;
+const heavy = 3_500_000;
 
 const toBlob = (canvas: HTMLCanvasElement, type: string) =>
   new Promise<Blob>((resolve, reject) =>
@@ -31,7 +31,7 @@ const toBlob = (canvas: HTMLCanvasElement, type: string) =>
 
 // Takes a photo that has been shrunk. One that is still too heavy becomes a JPEG,
 // or, when parts of it are see-through, a smaller picture that stays see-through.
-export const lightPhoto = async (photo: Blob & { name?: string }) => {
+const lightPhoto = async (photo: Blob & { name?: string }) => {
   if (photo.size <= heavy || photo.type === 'image/jpeg') return photo;
 
   const image = await createImageBitmap(photo);
@@ -58,4 +58,18 @@ export const lightPhoto = async (photo: Blob & { name?: string }) => {
 
   const name = (photo.name || 'photo').replace(/\.\w+$/, '');
   return new File([light], `${name}.${light.type.split('/')[1].replace('jpeg', 'jpg')}`, { type: light.type });
+};
+
+// A WebP can hold a moving picture, and shrinking keeps only its first frame, so
+// one that is light enough is left alone.
+const moves = async (photo: Blob) => {
+  const start = new Uint8Array(await photo.slice(0, 21).arrayBuffer());
+  return String.fromCharCode(...start.slice(8, 16)) === 'WEBPVP8X' && (start[20] & 2) > 0;
+};
+
+export const shrinkPhoto = async (photo: Blob, shrink: (photo: Blob) => Promise<Blob>) => {
+  if (photo.size <= heavy && (await moves(photo))) return photo;
+  const small = await shrink(photo);
+  // An old browser, or a phone short of memory: the lighter of the two is uploaded.
+  return lightPhoto(small).catch(() => (small.size < photo.size ? small : photo));
 };
