@@ -498,6 +498,10 @@ describe('One approval', () => {
     expect(bar()).toContain('That’s your month. 4 posts approved.');
     expect(within(idea('i01')).queryByTestId('month-idea-ahead')).toBeNull();
     expect(within(idea('i02')).getAllByTestId('caption-status')[0].textContent).toBe('Approved for your paid plan');
+    const line = within(idea('i02')).getAllByTestId('caption-approved')[0].textContent;
+    expect(line).toContain('Not on your calendar yet');
+    expect(line).toContain('once your paid plan has started');
+    expect(line).not.toContain('Reload this page');
     // paid
     reread(makeMonth({ ideas: [first, { ...second, posts: second.posts.map((p) => ({ ...p, approvedAhead: null })) }] }));
     expect(screen.queryByTestId('month-trial')).toBeNull();
