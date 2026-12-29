@@ -765,12 +765,14 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     await this._planService.assertCanWriteMonth(orgId);
     await this.assertRoomFor(orgId, NEWS_BUDGET_USD);
+    // read before it is started, so nothing is left waiting when this fails
+    const facts = await this.factsFor(orgId, profile.fields as ProfileFields, now.monthStart);
     const started = await this._monthRepository.startNews(orgId, now.id, new Date(), text, closure);
     if (!started) {
       throw new HttpException('We’re still working on the last thing you told us. Give it a minute, then try again.', 409);
     }
     // background, as for a month: the screen polls
-    this.runNews(orgId, [started, ...later], earliest, await this.factsFor(orgId, profile.fields as ProfileFields, now.monthStart), toneFromProfile(profile.fields))
+    this.runNews(orgId, [started, ...later], earliest, facts, toneFromProfile(profile.fields))
       .then(() => this.checkClosures(orgId))
       .catch((e) => this._logger.error(`Month news crashed for org=${orgId}: ${e?.message}`));
   }

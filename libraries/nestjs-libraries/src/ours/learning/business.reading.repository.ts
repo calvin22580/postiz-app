@@ -85,9 +85,10 @@ export class BusinessReadingRepository {
     });
   }
 
-  fail(orgId: string, startedAt: Date, errorMessage: string) {
+  // unmovedSince: only when it hasn't moved again since then.
+  fail(orgId: string, startedAt: Date, errorMessage: string, unmovedSince?: Date) {
     return this._reading.model.oursBusinessReading.updateMany({
-      where: thisRead(orgId, startedAt),
+      where: { ...thisRead(orgId, startedAt), ...(unmovedSince ? { updatedAt: unmovedSince } : {}) },
       data: { status: OursReadingStatus.FAILED, progress: Prisma.DbNull, errorMessage },
     });
   }

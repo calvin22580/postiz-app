@@ -1161,6 +1161,17 @@ describe('what the owner tells us since', () => {
     expect(s.service.runNews).toHaveBeenCalledWith('org-1', [expect.objectContaining({ newsStartedAt: NOW })], slot, expect.any(Array), expect.any(String));
   });
 
+  it('starts nothing when what they told us can’t be read', async () => {
+    const s = makeService([row()]);
+    s.learned.forPosts.mockRejectedValue(new Error('database away'));
+    await expect(s.service.addNews('org-1', 'org-1', 'm1', 'Hm')).rejects.toThrow('database away');
+    expect(s.repo.startNews).not.toHaveBeenCalled();
+    const none = makeService();
+    none.learned.forPosts.mockRejectedValue(new Error('database away'));
+    await expect(none.service.startWriting('org-1', 'org-1')).rejects.toThrow('database away');
+    expect(none.repo.claimMonth).not.toHaveBeenCalled();
+  });
+
   it('goes to the month going out now, and is checked against the next one too', async () => {
     const both = () => [row({ id: 'm2', monthStart: '2027-01-11' }), row({ id: 'm1', monthStart: '2026-12-14' })];
     const s = makeService(both());

@@ -2263,6 +2263,20 @@ describe('platforms in a week (Milestone 7)', () => {
     }
   });
 
+  it('starts a week on what the owner confirmed alone only when the AI writes it', async () => {
+    const { service, repo, learned } = makeService();
+    const week = { id: 'w1', weekStart: '2030-01-07', timezone: 'Europe/London', startedAt: new Date('2026-11-14T08:00:00Z') };
+    Object.assign(repo, { claimWeek: vi.fn(async () => week) });
+    const run = vi.spyOn(service, 'runWriting').mockResolvedValue(undefined);
+    learned.forPosts.mockResolvedValue([FACTS[0], { id: 'learned.a', field: 'learned', value: 'Dog grooming in Leeds' }]);
+    vi.stubEnv('ANTHROPIC_API_KEY', '');
+    await expect(service.startWriting('org-1')).rejects.toMatchObject({ status: 400 });
+    vi.stubEnv('ANTHROPIC_API_KEY', 'offline-fixture');
+    await service.startWriting('org-1');
+    expect(run).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
+  });
+
   it('writes a one-platform plan’s week on its connected platform only', async () => {
     const { service, repo, plans, learned } = makeService();
     plans.current.mockResolvedValue({ plan: { limits: { platforms: 1 } } });
