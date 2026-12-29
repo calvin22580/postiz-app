@@ -476,8 +476,10 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         })
       )
     );
-    // in a free trial with a limit on posts, those no longer count
-    await this._planService.giveBackUndone(orgId, on.map((post) => post.id));
+    // in a free trial with a limit on posts, those taken off no longer count. All
+    // of them each time: the plan sees which came off and counts each once, so
+    // the next try makes up for one that failed
+    await this._planService.giveBackUndone(orgId, [...inCalendar.values()]);
     if (all) return;
     // noted, so the screen counts it and the next press finds it
     await this.change(orgId, batch.id, (b) => ({

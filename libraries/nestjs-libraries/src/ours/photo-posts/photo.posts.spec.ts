@@ -749,11 +749,14 @@ describe('from photos to scheduled posts', () => {
     const undone = await t.service.undo('org-a', batch.id);
     expect(undone).toMatchObject({ state: 'undone', gone: 1, first: null });
     expect([...t.calendar.values()].map((p) => !!p.deletedAt)).toEqual([false, true, true, true]);
-    // so those no longer count towards a free trial's limit
-    expect(t.w.givenBack).toEqual([[...t.calendar.values()].slice(1).map((p) => p.id)]);
-    // and again changes nothing
+    // the plan sees for itself which of them no longer count towards a free trial's limit
+    const ids = [...t.calendar.values()].map((p) => p.id);
+    expect(t.w.givenBack).toEqual([ids]);
+    // and again changes nothing, though the plan is asked about the same posts,
+    // here and by the sweep, in case it couldn't note them before
     expect(await t.service.undo('org-a', batch.id)).toMatchObject({ state: 'undone', gone: 1 });
-    expect(t.w.givenBack.flat()).toHaveLength(3);
+    await t.service.sweep();
+    expect(t.w.givenBack).toEqual([ids, ids, ids]);
     expect(t.postsService.deletePost).toHaveBeenCalledTimes(3);
   });
 

@@ -574,7 +574,9 @@ Autumn is told as well, unless the trial has a day or less left or the use has
 been waiting to be sent for an hour. Then the row is saved as sent, and
 Autumn's own count stays that much too high. It does nothing outside a trial with the limit. Deleting one
 post on the calendar gives nothing back by itself; "Undo all" on the pasted list
-it came from still does, later.
+or the photo posts it came from still does, later. Both send every post of the
+batch each time, also those already off the calendar, so pressing it again makes
+up for a try that failed. For photo posts the sweep does so too, for 15 minutes.
 
 Connected channels are counted from the workspace’s own channels, not sent to Autumn.
 
