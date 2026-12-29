@@ -149,6 +149,8 @@ const BARE_PRICE = /\d(?:[\d,.]*\d)?(?=[^\d.£]{1,20}(?:\+|\bplus|\bex\w*\.?|\bb
 // The words that can stand between a price and the same one with VAT in it
 const SAME_THING =
   /^(?:vat|inc\w*|ex\w*|plus|with|without|before|net|added|extra|on|top|of|and|or|the|that|that['’]s|which|is|are|so|i|e|making|makes|total|totals|comes|coming|all|in|to|pay|you|your|per|an?|each|hour|day|night|week|month|year|person|people|metre|mile|pp|hr|gbp|pounds?)$/i;
+// "£100 + VAT a day" and "£120 including VAT a person" are two things
+const PER = /(?:\b(?:per|an?|each|every)\s|\/)\s*(hour|day|night|week|month|year|person|metre|mile)\b/i;
 // Each price with the words after it
 export const pricesSaid = (text: string) =>
   [...text.matchAll(PRICE_SAID)].map((m, i, all) => text.slice(m.index, all[i + 1]?.index));
@@ -167,20 +169,21 @@ export const pricesBeforeVat = (text: string) => {
   // "Survey £100 + VAT, report £120 including VAT" are two things
   const between = (a: number, b: number) => said.slice(Math.min(a, b), Math.max(a, b)).join(' ');
   const sameThing = (words: string) => (words.replace(PRICE_SAID, ' ').match(/[a-z][a-z'’]*/gi) || []).every((w) => SAME_THING.test(w));
+  const samePer = (a: number, b: number) => new Set([a, b].flatMap((i) => said[i].match(PER)?.[1].toLowerCase() ?? [])).size < 2;
   const isWhole = (whole: number, part: number) =>
     Math.abs(amount(said[whole]) / amount(said[part]) - 1.2) < 0.02 &&
-    ((VAT_IN_IT.test(said[whole]) && sameThing(between(whole, part))) || (Math.abs(whole - part) === 1 && joined(said[Math.min(whole, part)])));
+    ((VAT_IN_IT.test(said[whole]) && samePer(whole, part) && sameThing(between(whole, part))) || (Math.abs(whole - part) === 1 && joined(said[Math.min(whole, part)])));
   return said.filter((s, i) => VAT_ON_TOP.test(s) && !said.some((_, k) => k !== i && isWhole(k, i)));
 };
 // Whether all of the prices have VAT in them, or there is none to pay. "No VAT"
 // goes for the price it comes after. Said first, or after the last one, it goes
-// for each that says nothing about VAT itself.
-export const saysWholePrice = (text: string) => {
+// for each that says nothing about VAT itself, unless "each" has to say it.
+export const saysWholePrice = (text: string, each = false) => {
   const words = vatWords(text);
   if (pricesBeforeVat(text).length) return false;
   const said = pricesSaid(words);
   if (!said.length) return NO_VAT.test(words) || VAT_IN_IT.test(words);
-  const none = NO_VAT.test(words.slice(0, words.indexOf(said[0]))) || NO_VAT.test(said[said.length - 1]);
+  const none = !each && (NO_VAT.test(words.slice(0, words.indexOf(said[0]))) || NO_VAT.test(said[said.length - 1]));
   return said.every((s) => VAT_IN_IT.test(s) || NO_VAT.test(s) || (none && !/\bVAT\b/i.test(s)));
 };
 // Whether a price leaves VAT out, or mentions it without saying that it doesn't
