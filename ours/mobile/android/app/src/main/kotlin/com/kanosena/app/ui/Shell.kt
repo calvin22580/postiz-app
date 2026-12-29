@@ -172,7 +172,7 @@ private fun RowScope.TabItem(model: AppModel, tab: Tab, icon: ImageVector, name:
     val on = model.tab == tab
     val tint = if (on) colours.violetText else colours.muted
     Column(
-        Modifier.weight(1f).selectable(on, role = Role.Tab) { model.tab = tab }.padding(vertical = 6.dp),
+        Modifier.weight(1f).selectable(on, role = Role.Tab) { if (on) model.toTop++ else model.tab = tab }.padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(icon, null, Modifier.size(24.dp), tint = tint)

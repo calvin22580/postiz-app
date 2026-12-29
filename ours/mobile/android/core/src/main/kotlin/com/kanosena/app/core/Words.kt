@@ -600,6 +600,7 @@ object Words {
             failed -> result.first.reason?.let(::shown) ?: "Nothing was scheduled."
             result.planned.isNotEmpty() && (result.needsYou.isNotEmpty() || others(result) != null) ->
                 listOfNotNull(others(result), needYou(result.needsYou.size).takeIf { result.needsYou.isNotEmpty() }).joinToString()
+            result.planned.isEmpty() && result.needsYou.isEmpty() && result.unused.isNotEmpty() -> "None of these photos was used."
             else -> result.firstAt?.let { "The first goes out ${at(it, now, zone)}." } ?: "Tap to look at them."
         }
     }

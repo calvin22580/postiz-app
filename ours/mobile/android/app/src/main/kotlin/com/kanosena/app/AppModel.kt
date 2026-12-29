@@ -153,6 +153,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         private set
 
     var tab by mutableStateOf(Tab.Home)
+    /** Goes up when the tab they are on is pressed again: its list goes back to the top. */
+    var toTop by mutableStateOf(0)
     var queue by mutableStateOf(Queue.Scheduled)
     var day by mutableStateOf<LocalDate>(LocalDate.now())
     val pages = mutableStateListOf<Page>()

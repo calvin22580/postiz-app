@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -56,7 +58,7 @@ fun ResultsScreen(model: AppModel, inside: PaddingValues) {
     LaunchedEffect(status, model.changes) { model.refresh(status) }
     when {
         status.value?.on == true -> PostResultsScreen(model, boards.postResults, boards.performance, inside)
-        status.value == null && status.problem == null -> Refreshing(inside, {}) {
+        status.value == null && status.problem == null -> Refreshing(model, inside, {}) {
             item("top") { ResultsTitle() }
             item("wait") { Loading() }
         }
@@ -142,10 +144,15 @@ fun Numbers(model: AppModel, channel: Channel, days: Int, again: Int = 0, isSaid
             shown.isEmpty() -> Empty(Words.NO_NUMBERS, Words.NO_NUMBERS_TEXT, Icons.Results)
             else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), maxItemsInEachRow = 2) {
                 shown.forEach { metric ->
-                    Card(Modifier.weight(1f).widthIn(min = 150.dp).semantics(mergeDescendants = true) { }) {
+                    Card(Modifier.weight(1f).fillMaxRowHeight().widthIn(min = 150.dp).semantics(mergeDescendants = true) { }) {
                         Text(metric.label, style = MaterialTheme.typography.bodySmall, color = colours.muted)
                         Text(Words.number(metric), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.headlineSmall)
-                        metric.change?.let { Text(Words.change(it, days), Modifier.padding(top = 2.dp), style = MaterialTheme.typography.bodySmall) }
+                        metric.change?.let {
+                            Row(Modifier.padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (it != 0) Icon(if (it > 0) Icons.Up else Icons.Down, null, Modifier.padding(top = 2.dp).size(16.dp))
+                                Text(Words.change(it, days), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                         if (!metric.notDaily && metric.days.size > 2) Line(metric.days.map { it.second })
                     }
                 }

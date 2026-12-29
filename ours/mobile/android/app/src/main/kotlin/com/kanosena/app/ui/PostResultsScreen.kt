@@ -89,7 +89,7 @@ fun PostResultsScreen(model: AppModel, feed: ResultsFeed, performance: Board<Per
     val over = state.problem ?: state.problemMore
     LaunchedEffect(over) { if (over is Problem.SignedOut || over is Problem.NotYours) model.failed(over) }
 
-    Refreshing(inside, { again++ }) {
+    Refreshing(model, inside, { again++ }) {
         item("top") { ResultsTitle() }
         val data = state.data
         if (data == null) {

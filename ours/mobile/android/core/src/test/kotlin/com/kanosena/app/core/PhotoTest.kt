@@ -530,6 +530,8 @@ class PhotoTest {
         assertEquals(listOf("1 p1", "2 p1"), result.needsYou.map { it.id })
         assertEquals("Nothing is scheduled yet", Words.title(result))
         assertEquals("2 need you", Words.resultCard(result, null, Instant.now(), java.time.ZoneOffset.UTC).first)
+        val none = result("""{"id":"3","state":"done","posts":[{"key":"p1",$held{"reason":"In another post.","question":false,"unused":true}}]}""")
+        assertEquals("Nothing is scheduled yet" to "None of these photos was used.", Words.resultCard(none, null, Instant.now(), java.time.ZoneOffset.UTC))
 
         // and it may go without a word more
         server.ready["old"] = first

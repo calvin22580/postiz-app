@@ -58,7 +58,7 @@ fun LazyListScope.photoCards(model: AppModel, state: PhotoState, now: Instant, o
         StateCard(Words.WRITING_POSTS to Words.writingFrom(answer.photos), Icons.Draft) { model.go(Page.Photos(state.root(answer.id))) }
     }
     items(state.news.mapNotNull(state::result), { "news ${it.id}" }) { result ->
-        StateCard(Words.resultCard(result, state.remarks[result.id], now, model.zone), if (result.state == BatchState.FAILED || result.planned.isEmpty() && result.needsYou.isNotEmpty()) Icons.Alert else Icons.Check) {
+        StateCard(Words.resultCard(result, state.remarks[result.id], now, model.zone), if (result.state == BatchState.FAILED || result.planned.isEmpty() && (result.needsYou + result.unused).isNotEmpty()) Icons.Alert else Icons.Check) {
             model.go(Page.Photos(result.id))
         }
     }

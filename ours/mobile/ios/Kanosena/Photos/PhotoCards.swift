@@ -51,7 +51,7 @@ struct PhotoCards: View {
                 card(.server(desk.root(of: answer.id)), title: String(localized: "Writing your posts"), text: String(localized: "From \(PhotoWords.photos(answer.photos)). You’ll find them here when they’re ready."), symbol: "pencil.and.scribble")
             }
             ForEach(desk.news.compactMap(desk.result)) { result in
-                card(.server(result.id), title: title(result), text: text(result), symbol: result.state == .failed ? "exclamationmark.circle" : "checkmark.circle")
+                card(.server(result.id), title: title(result), text: text(result), symbol: result.state == .failed || result.planned.isEmpty && !(result.needsYou + result.unused).isEmpty ? "exclamationmark.circle" : "checkmark.circle")
             }
         }
     }
@@ -97,6 +97,7 @@ struct PhotoCards: View {
         if result.state == .failed { return result.first.reason ?? String(localized: "Nothing was scheduled.") }
         let parts = [PhotoWords.others(result), !result.planned.isEmpty && !result.needsYou.isEmpty ? PhotoWords.needYou(result.needsYou.count) : nil].compactMap(\.self)
         if !parts.isEmpty { return parts.joined(separator: ", ") }
+        if result.planned.isEmpty, result.needsYou.isEmpty, !result.unused.isEmpty { return String(localized: "None of these photos was used.") }
         return result.firstDate.map { String(localized: "The first goes out \(When().near($0)).") } ?? String(localized: "Tap to look at them.")
     }
 }

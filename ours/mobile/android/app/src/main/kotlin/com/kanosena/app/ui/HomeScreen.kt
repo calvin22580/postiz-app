@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -62,14 +63,17 @@ import kotlinx.coroutines.launch
 @Composable
 fun <T> Refreshing(model: AppModel, board: Board<T>, inside: PaddingValues, content: LazyListScope.() -> Unit) {
     LaunchedEffect(board, model.changes) { model.refresh(board) }
-    Refreshing(inside, { model.refresh(board) }, content)
+    Refreshing(model, inside, { model.refresh(board) }, content)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Refreshing(inside: PaddingValues, onPull: suspend () -> Unit, content: LazyListScope.() -> Unit) {
+fun Refreshing(model: AppModel, inside: PaddingValues, onPull: suspend () -> Unit, content: LazyListScope.() -> Unit) {
     val scope = rememberCoroutineScope()
     var pulled by remember { mutableStateOf(false) }
+    val list = rememberLazyListState()
+    val before = remember { model.toTop }
+    LaunchedEffect(model.toTop) { if (model.toTop != before) list.animateScrollToItem(0) }
     PullToRefreshBox(pulled, {
         scope.launch {
             pulled = true
@@ -77,7 +81,7 @@ fun Refreshing(inside: PaddingValues, onPull: suspend () -> Unit, content: LazyL
             pulled = false
         }
     }, Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(Modifier.fillMaxSize().readingWidth(), contentPadding = inside.around(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+        LazyColumn(Modifier.fillMaxSize().readingWidth(), list, contentPadding = inside.around(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 

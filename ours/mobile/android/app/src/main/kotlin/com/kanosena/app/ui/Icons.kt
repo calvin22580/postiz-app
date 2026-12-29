@@ -34,6 +34,8 @@ object Icons {
     val Bin = line("Bin", "M5,7 H19 M9.5,7 V4.5 H14.5 V7 M7,7 L7.8,19.5 H16.2 L17,7 M10.5,11 V16 M13.5,11 V16")
     val Bell = line("Bell", "M6.5,16.5 V11 A5.5,5.5 0 0 1 17.5,11 V16.5 L19,18 H5 Z M10.3,20.5 H13.7")
     val Out = line("Out", "M9,5 H5 V19 H19 V15 M13,5 H19 V11 M19,5 L11,13", turns = true)
+    val Up = line("Up", "M6,18 L18,6 M9,6 H18 V15")
+    val Down = line("Down", "M6,6 L18,18 M18,9 V18 H9")
     val Repeat = line("Repeat", "M5,11 A7,7 0 0 1 17.5,7 L19.5,9 M19.5,4.5 V9 H15 M19,13 A7,7 0 0 1 6.5,17 L4.5,15 M4.5,19.5 V15 H9")
     val Send = line("Send", "M4,12 L20,4.5 L15.5,20 L11.5,13 Z M11.5,13 L20,4.5", turns = true)
     val Filter = line("Filter", "M4,7 H20 M7,12 H17 M10,17 H14")
