@@ -14,6 +14,7 @@ interface ModelPrice {
 }
 
 const PRICES: Record<string, ModelPrice> = {
+  // checked 22/12/2026
   'claude-opus-5-6': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   'claude-sonnet-5-6': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
