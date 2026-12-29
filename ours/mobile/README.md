@@ -25,7 +25,7 @@ Four tabs and one button: **Home**, **Calendar**, **Write** (the large button in
    - *Waiting for your yes*: drafts from an AI assistant, with the first ones shown, and how many written posts wait on the website. Approve is never offered without the whole text and picture on screen.
    - *Next to go out*: the next three, "Goes out today at 12:30".
    - *This week*: seven days, each with its number of posts. An empty day has a quiet "Add". Tapping a day opens it in Calendar.
-   - A new account with no channel sees one card: "Connect your first channel", which opens the website, and "Refresh".
+   - A new account with no channel sees one card: "Connect your first channel", which opens the website, and "I've connected one".
 3. **Calendar.** Week strip above the day's list by default, with Month as the other choice. Month shows up to three channel marks a day. A post can be moved: long press, Move, pick a day and time. Today is always one tap away. Filter by channel.
 4. **Queue.** Scheduled, Needs attention, Drafts, Sent, as a segmented control. Grouped by day ("Tomorrow, Tuesday 29 December"). Pull to refresh, loads more at the end.
 5. **Post.** Exactly how it reads, with pictures and video. Channel, state in words, when. Edit, Move, Delete (asks first), Post now (asks first and names the channel). Sent: "View on Facebook". Failed: the reason, Try again, Edit. Posts to several channels show each one's state.
