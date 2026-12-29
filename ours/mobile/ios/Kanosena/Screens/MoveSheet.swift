@@ -75,9 +75,10 @@ struct MoveSheet: View {
                 post.id, group: post.group, content: post.content, date: date, state: post.state == .draft ? .draft : .scheduled,
                 writtenBy: nil, channel: model.summary(ofChannel: post.channelId, kind: post.kind)
             )
-            now.whole = post.whole
-            now.whole?.date = now.date
-            now.whole?.state = now.state
+            var whole = post.whole
+            whole?.date = now.date
+            whole?.state = now.state
+            now.whole = whole
             model.changed(Settled(id: post.id, post: now), for: api.business)
             dismiss()
         } catch {
