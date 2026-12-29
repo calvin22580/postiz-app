@@ -147,7 +147,7 @@ struct PostScreen: View {
         let kind = kind(post)
         Group {
             if post.first.state == .failed, model.channel(post.channelId)?.needsConnecting == true {
-                Link("Connect \(model.kindName(kind)) on the website", destination: Site.website).buttonStyle(.main)
+                Link("Connect \(model.kindName(kind)) on the website", destination: Site.channels).buttonStyle(.main)
             } else if post.first.state == .failed {
                 Button("Try again") { asksNow = true }.buttonStyle(.main(busy: busy))
                     .modifier(AskNow(isAsked: $asksNow, name: model.kindName(kind), again: Again.words(reason.map { ServerWords.named($0, model.overview?.names ?? [:]) }, model.kindName(kind))) { await send(post) })

@@ -207,9 +207,9 @@ private fun ChooseChannels(model: AppModel, draft: Draft, open: Boolean) {
                 )
             }
         }
-        if (possible.isEmpty()) Text(Words.NO_CHANNEL, style = MaterialTheme.typography.bodyMedium)
+        if (possible.isEmpty()) Text(if (opened.channels.isEmpty()) Words.CONNECT_FIRST else Words.NO_CHANNEL, style = MaterialTheme.typography.bodyMedium)
         if (possible.isEmpty() || others.isNotEmpty()) TextButton({ context.website("/launches") }) {
-            Text(if (others.isEmpty()) Words.ON_WEBSITE else Words.othersOnWebsite(others.map { model.label(it.id) }))
+            Text(if (opened.channels.isEmpty()) Words.CONNECT else if (others.isEmpty()) Words.ON_WEBSITE else Words.othersOnWebsite(others.map { model.label(it.id) }))
         }
         if (draft.channels.any { model.isTest(model.channel(it)?.identifier.orEmpty()) }) TestLabel()
     }

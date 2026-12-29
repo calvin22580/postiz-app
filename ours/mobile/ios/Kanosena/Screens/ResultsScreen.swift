@@ -43,9 +43,7 @@ struct ChannelResultsScreen: View {
             VStack(alignment: .leading, spacing: 20) {
                 if let found = well.value, !found.findings.isEmpty { Findings(found: found) }
                 if channels.isEmpty, model.channels.value != nil {
-                    Nothing(title: "Nothing to show yet", text: "Connect a channel on the website first. Its numbers show up here once your posts are out.", symbol: "chart.bar") {
-                        Link("Open the website", destination: Site.website).buttonStyle(.quiet)
-                    }
+                    NoResults()
                 } else if let channel {
                     picker(channel)
                     content(channel)
@@ -185,5 +183,14 @@ private struct MetricCard: View {
     }
     private func symbol(_ change: Metric.Change) -> String {
         switch change { case .up: "arrow.up.right"; case .down: "arrow.down.right"; case .same: "equal" }
+    }
+}
+
+/// Before there is a channel to have numbers of.
+struct NoResults: View {
+    var body: some View {
+        Nothing(title: "Nothing to show yet", text: "Connect a channel on the website first. Its numbers show up here once your posts are out.", symbol: "chart.bar") {
+            Link("Connect a channel", destination: Site.channels).buttonStyle(.quiet)
+        }
     }
 }

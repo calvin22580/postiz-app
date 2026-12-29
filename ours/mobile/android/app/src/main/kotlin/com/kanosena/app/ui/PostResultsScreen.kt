@@ -108,7 +108,7 @@ fun PostResultsScreen(model: AppModel, feed: ResultsFeed, performance: Board<Per
         val channel = data.channels.firstOrNull { it.id == data.channel }
         val faded = Modifier.alpha(if (state.isCurrent) 1f else 0.5f)
         channel?.let { about(it) { context.website() } }
-        if (data.channels.isEmpty()) item("none") { Empty(Words.NO_RESULTS, Words.NO_RESULTS_TEXT, Icons.Results) }
+        if (data.channels.isEmpty()) item("none") { Empty(Words.NO_RESULTS, Words.NO_RESULTS_TEXT, Icons.Results, Words.CONNECT) { context.website("/launches") } }
         else if (data.posts.value == 0L) item("none") {
             val longer = PERIODS.firstOrNull { it > data.days }
             Empty(Words.nothingWentOut(data.days), Words.NOTHING_WENT_OUT_TEXT, Icons.Results, longer?.let(Words::lookAt)) { feed.choose(choice.copy(days = longer ?: data.days)) }

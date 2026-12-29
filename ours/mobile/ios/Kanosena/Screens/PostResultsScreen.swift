@@ -92,9 +92,7 @@ struct PostResultsScreen: View {
         } else if channel?.reconnect == true, let own = model.channel(channel?.id ?? "") { ReconnectCard(channel: own) }
 
         if data.channels.isEmpty {
-            Nothing(title: "Nothing to show yet", text: "Connect a channel on the website first. Its numbers show up here once your posts are out.", symbol: "chart.bar") {
-                Link("Open the website", destination: Site.website).buttonStyle(.quiet)
-            }
+            NoResults()
         } else if data.posts.value == 0 {
             Nothing(title: "Nothing went out in the last \(data.days) days", text: "Once a post has gone out, you’ll see here how many people saw it, liked it and commented.", symbol: "chart.bar") {
                 if let longer = Self.periods.first(where: { $0 > data.days }) { Button("Look at \(longer) days") { feed.choice.days = longer }.buttonStyle(.quiet) }

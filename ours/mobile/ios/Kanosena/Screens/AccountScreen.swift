@@ -123,7 +123,7 @@ struct AccountScreen: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            link("Connect channels on the website", Site.website)
+            link("Connect channels on the website", Site.channels)
         }
     }
 

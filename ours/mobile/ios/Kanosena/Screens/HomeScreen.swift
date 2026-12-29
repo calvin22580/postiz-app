@@ -62,7 +62,7 @@ struct HomeScreen: View {
                 if model.photos.setup?.on == true || !model.photos.unsent.isEmpty { VStack(spacing: Look.gap) { PhotoCards() } }
                 kept
                 if let channels = model.channels.value, channels.isEmpty {
-                    firstChannel
+                    FirstChannel()
                 } else if let data = home.value {
                     attention(data)
                     waiting(data)
@@ -145,14 +145,6 @@ struct HomeScreen: View {
         }
     }
 
-    private var firstChannel: some View {
-        Nothing(title: "Connect your first channel", text: "Your posts need somewhere to go. You connect your channels on the website, then they show up here.", symbol: "link") {
-            Link("Open the website", destination: Site.website).buttonStyle(.main)
-            Button("Refresh") { Task { await model.loadChannels() } }.buttonStyle(.words)
-        }
-        .card(padding: 0)
-    }
-
     @ViewBuilder private func attention(_ data: HomeData) -> some View {
         let broken = model.channels.value?.filter(\.needsConnecting) ?? []
         if !data.failed.isEmpty || !broken.isEmpty {
@@ -216,6 +208,18 @@ struct HomeScreen: View {
     }
 }
 
+/// Somebody new: before anything else, somewhere for their posts to go.
+struct FirstChannel: View {
+    @Environment(AppModel.self) private var model
+    var body: some View {
+        Nothing(title: "Connect your first channel", text: "It takes a minute on the website. Then you can plan everything from here.", symbol: "link") {
+            Link("Connect a channel", destination: Site.channels).buttonStyle(.main)
+            Button("I’ve connected one") { Task { await model.loadChannels() } }.buttonStyle(.words)
+        }
+        .card(padding: 0)
+    }
+}
+
 /// A heading and what belongs under it.
 struct Part<Content: View>: View {
     let title: LocalizedStringKey
@@ -259,7 +263,7 @@ struct ReconnectCard: View {
                 }
             }
             Text("Posts for \(channel.name) can’t go out until you do.").font(.ui(.callout))
-            Link("Connect on the website", destination: Site.website).buttonStyle(.quiet)
+            Link("Connect on the website", destination: Site.channels).buttonStyle(.quiet)
         }
         .card()
     }

@@ -71,7 +71,7 @@ struct NoticesScreen: View {
                 switch notice.lead(practice) {
                 case .photos(let id): Button("Look at them") { model.show(photos: id) }.buttonStyle(.words)
                 case .post(let link): Link("See the post", destination: link).buttonStyle(.words)
-                case .website: Link("Connect on the website", destination: Site.website).buttonStyle(.words)
+                case .website: Link("Connect on the website", destination: Site.channels).buttonStyle(.words)
                 case nil: EmptyView()
                 }
             }

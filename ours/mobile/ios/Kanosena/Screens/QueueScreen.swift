@@ -87,7 +87,9 @@ struct QueueScreen: View {
                 if let problem = loader.problem, loader.value != nil { ProblemBar(problem: problem, updated: loader.updated, retry: load) }
                 if let value = loader.value {
                     if value.posts.isEmpty {
-                        Nothing(title: list.empty.0, text: list.empty.1, symbol: list.empty.2)
+                        Nothing(title: list.empty.0, text: list.empty.1, symbol: list.empty.2) {
+                            if list == .scheduled || list == .drafts { Button("Write a post") { model.write() }.buttonStyle(.quiet) }
+                        }
                     }
                     ForEach(value.days(When()), id: \.day) { day, posts in
                         Text(When().heading(day)).font(.ui(.headline, .semibold)).padding(.top, 8).accessibilityAddTraits(.isHeader)

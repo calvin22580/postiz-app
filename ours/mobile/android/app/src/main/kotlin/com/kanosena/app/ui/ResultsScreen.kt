@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -75,11 +76,12 @@ private fun ChannelNumbers(model: AppModel, board: Board<Performance>, inside: P
     var id by rememberSaveable { mutableStateOf<String?>(null) }
     val channel = channels.firstOrNull { it.id == id } ?: channels.firstOrNull()
     var again by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
     Refreshing(model, board, inside) {
         item("top") { ResultsTitle() }
         item("stale") { if (board.value != null) Stale(board, model, now) { again++; scope.launch { model.refresh(board) } } }
         board.value?.let { item("best") { Best(it) } }
-        if (channel == null) item("none") { Empty(Words.NO_RESULTS, Words.NO_RESULTS_TEXT, Icons.Results) }
+        if (channel == null) item("none") { Empty(Words.NO_RESULTS, Words.NO_RESULTS_TEXT, Icons.Results, Words.CONNECT) { context.website("/launches") } }
         else {
             item("channels") {
                 Heading(Words.EACH_CHANNEL)

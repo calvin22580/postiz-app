@@ -16,6 +16,8 @@ struct MoveSheet: View {
     @State private var date: Date
     @State private var busy = false
     @State private var problem: String?
+    /// The calendar loses its month when this changes under it.
+    @State private var start = Date.now
 
     init(post: Moveable) {
         self.post = post
@@ -28,7 +30,7 @@ struct MoveSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    DatePicker("Day and time", selection: $date, in: Date.now..., displayedComponents: [.date, .hourAndMinute])
+                    DatePicker("Day and time", selection: $date, in: start..., displayedComponents: [.date, .hourAndMinute])
                         .datePickerStyle(.graphical).tint(.violet)
                         .environment(\.calendar, When().calendar).environment(\.timeZone, When().zone)
                         .card(padding: 8)

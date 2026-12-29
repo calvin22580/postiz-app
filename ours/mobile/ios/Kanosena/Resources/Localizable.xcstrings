@@ -309,6 +309,7 @@
     "Comments" : {},
     "Compared with the %lld days before. Newer posts have had less time to be seen, so their numbers can still go up." : {},
     "Connect %@ on the website" : {},
+    "Connect a channel" : {},
     "Connect a channel on the website first. Its numbers show up here once your posts are out." : {},
     "Connect channels on the website" : {},
     "Connect on the website" : {},
@@ -400,6 +401,8 @@
     "Home" : {},
     "How far back" : {},
     "How often" : {},
+    "I’ve connected one" : {},
+    "It takes a minute on the website. Then you can plan everything from here." : {},
     "I’ve lost my phone and my codes" : {},
     "I’ve read the new one" : {},
     "If a post doesn’t go out, you’ll see it here with the reason." : {},
@@ -624,7 +627,6 @@
     "Read the words for each" : {},
     "Read them and choose their pictures on the website." : {},
     "Recovery code" : {},
-    "Refresh" : {},
     "Remove" : {},
     "Repeats every %lld days" : {
       "localizations" : {
@@ -875,7 +877,6 @@
     "Your post didn’t go out %@" : {},
     "Your post for %@" : {},
     "Your posts" : {},
-    "Your posts need somewhere to go. You connect your channels on the website, then they show up here." : {},
     "Your scheduled posts still go out." : {},
     "Your scheduled posts still go out. The post you haven’t finished stays on this phone until you sign in again." : {},
     "Your words are too long for %@. It takes %lld characters." : {

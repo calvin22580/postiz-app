@@ -18,7 +18,7 @@ struct WriteScreen: View {
                     if composer.draft.unsure != nil { unsure }
                     if composer.isStale, !composer.draft.asItIs { stale }
                     Group {
-                        ChannelRow(composer: composer)
+                        if !composer.isEditing, model.channels.value?.isEmpty == true { FirstChannel() } else { ChannelRow(composer: composer) }
                         words
                         MediaRow(composer: composer)
                         differentWords
@@ -398,6 +398,8 @@ private struct FieldRow: View {
 
 private struct WhenCard: View {
     let composer: Composer
+    /// The calendar loses its month when this changes under it.
+    @State private var start = Date.now
 
     var body: some View {
         let draft = composer.draft
@@ -407,7 +409,7 @@ private struct WhenCard: View {
             option(.picked, "Pick a time")
             if draft.timing == .picked {
                 DatePicker("Day and time", selection: Binding { draft.date ?? MoveSheet.nextHour } set: { date in composer.change { $0.date = date } },
-                           in: min(draft.date ?? .now, .now)..., displayedComponents: [.date, .hourAndMinute])
+                           in: min(draft.date ?? start, start)..., displayedComponents: [.date, .hourAndMinute])
                     .labelsHidden().tint(.violet).padding(.leading, 34).padding(.bottom, 8)
                     .environment(\.locale, When.locale).environment(\.calendar, When().calendar).environment(\.timeZone, When().zone)
                 AbroadLine().padding(.leading, 34).padding(.bottom, 8)

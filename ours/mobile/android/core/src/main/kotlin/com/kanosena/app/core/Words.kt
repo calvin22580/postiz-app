@@ -355,6 +355,7 @@ object Words {
     const val CONNECT_TITLE = "Connect your first channel"
     const val CONNECT_TEXT = "It takes a minute on the website. Then you can plan everything from here."
     const val CONNECT = "Connect a channel"
+    const val CONNECT_FIRST = "Connect your first channel, so your post has somewhere to go."
     const val CONNECTED = "I’ve connected one"
     const val UNFINISHED = "Carry on writing"
     const val CARRY_ON = "Carry on"
