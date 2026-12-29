@@ -292,7 +292,7 @@ class SaveTest {
         val now = post.copy(group = "new", posts = post.posts.map { it.copy(content = "<p>New words</p>", publishDate = "2027-01-05T08:00:00.000Z", updatedAt = a.date) })
         val whole = assertNotNull(draft.saved(sent, post.loaded()).whole)
         assertTrue(whole.reads(now.loaded()) && !whole.reads(post.loaded()))
-        val moved = draft.copy(whole = whole).moved(b.at).whole
+        val moved = draft.copy(state = PostState.QUEUE, whole = whole).moved(b.at).whole
         assertEquals(true, moved?.reads(now.copy(posts = now.posts.map { it.copy(publishDate = b.date) }).loaded()))
 
         fun waits(id: String) = WaitingPost(id, "g$id", publishDate = a.date, channel = WaitingChannel("c"))
