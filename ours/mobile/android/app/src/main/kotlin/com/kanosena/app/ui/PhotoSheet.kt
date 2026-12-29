@@ -89,6 +89,7 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
         BackBar(Words.photos(batch.photos.size), ::close, close = true)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Column(Modifier.readingWidth().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (batch.photos.isEmpty()) return@Column Note(Words.NONE_OPENED, danger = true)
                 // without a connection they simply go later
                 val trouble = state.troubles[batch.id]?.takeIf { it !is Problem.Offline }
                 (batch.refusal ?: trouble?.let(Words::problem))?.let { Note(it, danger = true) }
@@ -116,12 +117,13 @@ fun PhotoSheet(model: AppModel, state: PhotoState, batch: PhotoBatch, remark: St
             val missing = state.missing(batch)
             HorizontalDivider(color = colours.line)
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                MainButton(
+                // not one of them could be opened: there is nothing to go on with
+                if (batch.photos.isEmpty()) MainButton(Words.CLOSE, Modifier.fillMaxWidth(), onClick = ::leave) else MainButton(
                     if (missing == PhotoState.Missing.PHOTOS) Words.gettingReady(batch.readied, batch.photos.size) else Words.create(batch.replaces != null, state.askAll(batch) == true),
                     Modifier.fillMaxWidth(), enabled = missing == null,
                 ) { desk.press(batch.id) }
                 // the largest text leaves no room for it here
-                if (!large) Afterwards(state, batch)
+                if (!large && batch.photos.isNotEmpty()) Afterwards(state, batch)
             }
         }
     }

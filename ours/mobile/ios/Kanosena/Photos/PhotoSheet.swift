@@ -12,7 +12,8 @@ struct PhotoSheet: View {
     let close: () -> Void
     @State private var changing = false
     @State private var leaving = false
-    @FocusState private var writing: Bool
+    @FocusState private var writing: Part?
+    private enum Part { case about, note }
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -21,42 +22,20 @@ struct PhotoSheet: View {
             let isNowhere = desk.missing(batch) == .channels && desk.setup?.channels.contains { $0.why == nil } == true
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    if let words = batch.refusal ?? trouble { Trouble(words: words) }
-                    if trouble != nil { Button("Try again") { desk.tryAgain(id) }.buttonStyle(.quiet) }
-                    if let question = batch.question {
-                        Text(question).font(.ui(.callout, .semibold)).card(fill: .violetSoft)
-                    }
-                    if let business { Text("For \(business)").font(.ui(.callout, .semibold)) }
-                    photos(batch)
-                    if desk.slow[id] != nil {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("One photo is taking a while to reach this phone.").font(.ui(.callout))
-                            Button("Go on without it") { desk.goOnWithoutSlow(id) }.buttonStyle(.words)
-                        }
-                        .card()
-                    }
-                    if desk.setup?.demo == true { ExampleLabel() }
-                    if let ask = desk.setup?.about {
-                        Field(title: "\(ask.question)", example: "We fit kitchens and bathrooms around Hove", text: Binding { desk.about(of: batch) ?? "" } set: { text in desk.change(id) { $0.about = String(text.prefix(ask.max)) } })
-                    }
-                    note(batch)
-                    if desk.setup != nil { choices(batch) } else if let problem = desk.setupProblem {
-                        ProblemBar(problem: problem) { await desk.loadSetup() }
-                    } else { Loading(cards: 1) }
-                    if textSize.isAccessibilitySize { afterwards(batch) }
+                    if batch.photos.isEmpty { Trouble(words: PhotoWords.noneOpened) } else { asked(batch) }
                 }
                 .padding(Look.edge)
             }
             .scrollDismissesKeyboard(.interactively)
             .background(.cloud)
-            .safeAreaInset(edge: .bottom) { if !writing { button(batch) } }
+            .safeAreaInset(edge: .bottom) { if writing == nil { if batch.photos.isEmpty { again } else { button(batch) } } }
             .navigationTitle(PhotoWords.photos(batch.photos.count))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { if batch.isTyped || batch.before != nil { leaving = true } else { leave() } }
                 }
-                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Hide the keyboard", systemImage: "keyboard.chevron.compact.down") { writing = false } }
+                ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("Hide the keyboard", systemImage: "keyboard.chevron.compact.down") { writing = nil } }
             }
             .confirmationDialog("Throw this away?", isPresented: $leaving, titleVisibility: .visible) {
                 Button("Throw away", role: .destructive, action: leave)
@@ -68,6 +47,33 @@ struct PhotoSheet: View {
             // the last photo couldn't be opened, or was taken out
             .onChange(of: batch.photos.isEmpty) { _, empty in if empty, desk.leftOut[id] == nil { leave() } }
         }
+    }
+
+    @ViewBuilder private func asked(_ batch: PhotoBatch) -> some View {
+        if let words = batch.refusal ?? trouble { Trouble(words: words) }
+        if trouble != nil { Button("Try again") { desk.tryAgain(id) }.buttonStyle(.quiet) }
+        if let question = batch.question {
+            Text(question).font(.ui(.callout, .semibold)).card(fill: .violetSoft)
+        }
+        if let business { Text("For \(business)").font(.ui(.callout, .semibold)) }
+        photos(batch)
+        if desk.slow[id] != nil {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("One photo is taking a while to reach this phone.").font(.ui(.callout))
+                Button("Go on without it") { desk.goOnWithoutSlow(id) }.buttonStyle(.words)
+            }
+            .card()
+        }
+        if desk.setup?.demo == true { ExampleLabel() }
+        if let ask = desk.setup?.about {
+            Field(title: "\(ask.question)", example: "We fit kitchens and bathrooms around Hove", text: Binding { desk.about(of: batch) ?? "" } set: { text in desk.change(id) { $0.about = String(text.prefix(ask.max)) } })
+                .focused($writing, equals: .about)
+        }
+        note(batch)
+        if desk.setup != nil { choices(batch) } else if let problem = desk.setupProblem {
+            ProblemBar(problem: problem) { await desk.loadSetup() }
+        } else { Loading(cards: 1) }
+        if textSize.isAccessibilitySize { afterwards(batch) }
     }
 
     private func leave() {
@@ -112,7 +118,7 @@ struct PhotoSheet: View {
     private func note(_ batch: PhotoBatch) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Field(title: batch.question == nil ? "Anything to add? You can leave this empty." : batch.isOptional == true ? "A few words about it. You can leave this empty." : "A few words about it", example: "Finished this one on Friday", text: Binding { batch.note } set: { text in desk.change(id) { $0.note = String(text.prefix(desk.setup?.noteMax ?? 500)) } })
-                .focused($writing)
+                .focused($writing, equals: .note)
         }
     }
 
@@ -141,6 +147,13 @@ struct PhotoSheet: View {
 
     private func afterwards(_ batch: PhotoBatch) -> some View {
         Text(PhotoWords.afterwards(isAnswer: batch.replaces != nil, askAll: desk.askAll(of: batch) == true)).font(.ui(.footnote)).foregroundStyle(.muted).multilineTextAlignment(.center)
+    }
+
+    /// Not one of them could be opened: there is nothing to go on with.
+    private var again: some View {
+        Button("Close", action: leave).buttonStyle(.main)
+            .padding(.horizontal, Look.edge).padding(.vertical, 12)
+            .frame(maxWidth: .infinity).background(.cloud)
     }
 
     private func button(_ batch: PhotoBatch) -> some View {
@@ -354,6 +367,7 @@ struct PhotoWait<Offer: View>: View {
 enum PhotoWords {
     static func photos(_ count: Int) -> String { count == 1 ? String(localized: "1 photo") : String(localized: "\(count) photos") }
     static func leftOut(_ count: Int) -> String { count == 1 ? String(localized: "1 photo couldn’t be opened, so it’s left out.") : String(localized: "\(count) photos couldn’t be opened, so they’re left out.") }
+    static var noneOpened: String { String(localized: "We couldn’t open any of these photos. Close this and choose them again.") }
     static func scheduled(_ count: Int) -> String { count == 1 ? String(localized: "1 post is scheduled") : String(localized: "\(count) posts are scheduled") }
     static func title(_ result: PhotoResult) -> String {
         let scheduled = result.count(.scheduled)
