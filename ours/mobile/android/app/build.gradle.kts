@@ -20,6 +20,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API", "\"https://app.kanosena.com/api\"")
         buildConfigField("String", "SITE", "\"https://app.kanosena.com\"")
         // Google's notifications, from the Firebase project (none of these is a
@@ -74,4 +75,10 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
     implementation("io.coil-kt.coil3:coil-video:3.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // Google's accessibility checks, for AccessibilityWalk only
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4-accessibility")
 }
+
+// the checks bring newer fragments along than the app has, and use none
+configurations.androidTestImplementation { exclude("androidx.fragment") }

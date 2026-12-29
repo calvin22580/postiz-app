@@ -20,7 +20,7 @@ struct PhotoCards: View {
                 Button("Choose photos") { picking = true }.buttonStyle(.main).padding(.top, 4)
                 if textSize.isAccessibilitySize { text }
                 if desk.setup?.batches.isEmpty == false {
-                    Button(PhotoWords.last(desk.waiting)) { model.photoPage = .past }.font(.ui(.callout, .semibold)).foregroundStyle(.onButter).frame(maxWidth: .infinity, minHeight: 44)
+                    Button(PhotoWords.last(desk.waiting)) { model.photoPage = .past }.buttonStyle(.words(.onButter)).frame(maxWidth: .infinity)
                 }
             }
             .foregroundStyle(.onButter)

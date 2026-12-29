@@ -47,7 +47,7 @@ struct PostResultsScreen: View {
             lines.forget()
             await loadLines()
         }
-        .task { let api = model.api; await well.load { try await api.get("ours/performance") } }
+        .task { await well.read(Source(api: model.api, cache: model.cache), "ours/performance") }
     }
 
     private func choices(_ data: PostResults) -> some View {
@@ -154,8 +154,7 @@ struct PostResultsScreen: View {
     private func loadLines() async {
         let days = feed.choice.days
         guard let id = feed.choice.channel, let own = model.channel(id), !own.needsConnecting, own.analyticsDays.contains(days) else { return }
-        let api = model.api
-        await lines.load { (try await api.get("analytics/\(id)", ["date": "\(days)"]) as [Metric]).filter { $0.value != nil } }
+        await lines.read(Source(api: model.api, cache: model.cache), "analytics/\(id)", ["date": "\(days)"], keep: "numbers/\(id)/\(days)") { $0.filter { $0.value != nil } }
     }
 }
 

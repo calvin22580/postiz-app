@@ -80,8 +80,7 @@ struct NoticesScreen: View {
     }
 
     private func load() async {
-        let api = model.api
-        await notices.load { try await api.get("notifications/list") }
+        await notices.read(Source(api: model.api, cache: model.cache), "notifications/list")
         await model.countNotices()
     }
 }

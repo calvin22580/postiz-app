@@ -66,8 +66,11 @@ struct WholePhoto: View {
         }
         .background(.black)
         .overlay(alignment: .topTrailing) {
-            Button("Close", systemImage: "xmark") { dismiss() }.labelStyle(.iconOnly).font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
-                .frame(width: 48, height: 48).background(.black.opacity(0.6), in: .circle).padding(12)
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 17, weight: .bold)).foregroundStyle(.white)
+                    .frame(width: 48, height: 48).background(.black.opacity(0.6), in: .circle).contentShape(.circle)
+            }
+            .accessibilityLabel("Close").padding(12)
         }
     }
 }

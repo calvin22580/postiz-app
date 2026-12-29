@@ -43,7 +43,6 @@ import com.kanosena.app.Board
 import com.kanosena.app.core.Channel
 import com.kanosena.app.core.Metric
 import com.kanosena.app.core.Performance
-import com.kanosena.app.core.Problem
 import com.kanosena.app.core.Words
 import com.kanosena.app.core.bestInsight
 import kotlinx.coroutines.launch
@@ -125,23 +124,17 @@ fun HowFarBack(choices: List<Int>, days: Int, onChoose: (Int) -> Unit) = SingleC
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun Numbers(model: AppModel, channel: Channel, days: Int) {
-    var metrics by remember(channel.id, days) { mutableStateOf<List<Metric>?>(null) }
-    var problem by remember(channel.id, days) { mutableStateOf<Problem?>(null) }
-    var again by remember { mutableStateOf(0) }
-    LaunchedEffect(channel.id, days, again) {
-        try {
-            problem = null
-            metrics = model.api.results(channel.id, days)
-        } catch (it: Problem) {
-            problem = it
-            if (it is Problem.SignedOut || it is Problem.NotYours) model.failed(it)
-        }
-    }
+    val board = model.boards?.numbers(channel.id, days) ?: return
+    val now = rememberNow()
+    val scope = rememberCoroutineScope()
+    fun again() { scope.launch { model.refresh(board) } }
+    LaunchedEffect(board) { model.refresh(board) }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (model.isTest(channel.identifier)) Note(Words.MADE_UP)
-        val shown = metrics?.filter { it.total != null }
+        val shown = board.value?.filter { it.total != null }
+        if (shown != null) Stale(board, model, now, ::again)
         when {
-            shown == null -> problem?.let { Trouble(it) { again++ } } ?: Loading(2)
+            shown == null -> board.problem?.let { Trouble(it, ::again) } ?: Loading(2)
             shown.isEmpty() -> Empty(Words.NO_NUMBERS, Words.NO_NUMBERS_TEXT, Icons.Results)
             else -> FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), maxItemsInEachRow = 2) {
                 shown.forEach { metric ->

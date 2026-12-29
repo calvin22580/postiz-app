@@ -60,7 +60,7 @@ struct ChannelResultsScreen: View {
             results.forget()
             await load()
         }
-        .task { let api = model.api; await well.load { try await api.get("ours/performance") } }
+        .task { await well.read(Source(api: model.api, cache: model.cache), "ours/performance") }
     }
 
     private struct Key: Equatable { let channel: String?, days: Int }
@@ -68,8 +68,8 @@ struct ChannelResultsScreen: View {
     private func load() async {
         guard let channel, let first = channel.analyticsDays.first, !channel.needsConnecting else { return }
         guard channel.analyticsDays.contains(days) else { days = channel.analyticsDays.contains(30) ? 30 : first; return }
-        let api = model.api, id = channel.id, days = days
-        await results.load { (try await api.get("analytics/\(id)", ["date": "\(days)"]) as [Metric]).filter { $0.value != nil } }
+        let id = channel.id
+        await results.read(Source(api: model.api, cache: model.cache), "analytics/\(id)", ["date": "\(days)"], keep: "numbers/\(id)/\(days)") { $0.filter { $0.value != nil } }
     }
 
     private func picker(_ channel: Channel) -> some View {

@@ -11,7 +11,7 @@ struct ProblemBar: View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 10))
         layout {
             Image(systemName: problem == .offline ? "wifi.slash" : "exclamationmark.circle").accessibilityHidden(true)
-            Text(words).font(.ui(.subheadline)).frame(maxWidth: .infinity, alignment: .leading)
+            Text(words).font(.ui(.subheadline)).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, size.isAccessibilitySize ? 0 : 11)
             Button("Try again") { Task { await retry() } }
                 .buttonStyle(.words(problem == .offline ? .violetText : .problem))
         }
@@ -23,9 +23,9 @@ struct ProblemBar: View {
 
     private var words: String {
         guard let updated else { return problem.words }
-        let when = Calendar.current.isDateInToday(updated) ? When().time(updated) : When().near(updated)
+        let when = When().near(updated)
         return problem == .offline
-            ? String(localized: "Offline. Last updated \(when).")
+            ? String(localized: "You’re offline. Last updated \(when).")
             : String(localized: "Couldn’t refresh. Last updated \(when).")
     }
 }

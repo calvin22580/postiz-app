@@ -17,6 +17,7 @@ import com.kanosena.app.core.Draft
 import com.kanosena.app.core.DraftMedia
 import com.kanosena.app.core.Media
 import com.kanosena.app.core.Names
+import com.kanosena.app.core.Metric
 import com.kanosena.app.core.Notices
 import com.kanosena.app.core.Owner
 import com.kanosena.app.core.Performance
@@ -396,6 +397,12 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         val postResults = ResultsFeed(api::postResults)
         val performance = Board(app.kept, "$business results", Performance.serializer()) { api.performance() }
         private val months = mutableMapOf<YearMonth, Board<List<PostRow>>>()
+        private val numbers = mutableMapOf<String, Board<List<Metric>>>()
+
+        /** One channel's own numbers over so many days. */
+        fun numbers(channel: String, days: Int) = numbers.getOrPut("$channel $days") {
+            Board(app.kept, "$business numbers $channel $days", ListSerializer(Metric.serializer())) { api.results(channel, days) }
+        }
 
         /** Why a post didn't go out, in the server's words for owners: only the lists have them. */
         fun reason(group: String) = (home.value?.calendar.orEmpty() + months.values.flatMap { it.value.orEmpty() }).firstOrNull { it.group == group }?.error?.let { Words.named(Words.shown(it), opened?.phone?.names.orEmpty()) }

@@ -53,3 +53,12 @@ final class Loader<Value: Sendable> {
         value = new
     }
 }
+
+extension Loader where Value: Decodable {
+    /// What was kept on this phone first, until the server has answered.
+    func read(_ source: Source, _ path: String, _ query: [String: String] = [:], keep name: String? = nil, tidy: @Sendable @escaping (Value) -> Value = { $0 }) async {
+        let name = name ?? path
+        if value == nil, let kept: Value = try? await source.offline.get(path, keep: name), let date = source.cache?.load(name)?.date { show(tidy(kept), from: date) }
+        await load { tidy(try await source.get(path, query, keep: name)) }
+    }
+}

@@ -19,9 +19,18 @@ final class Walk: XCTestCase {
     func testLargestText() throws { try walk("large", ["-appearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]) }
 
     /// What Xcode's Accessibility Inspector looks for, on every screen.
-    func testAudit() throws {
+    func testAudit() throws { try audit(["-appearance", "light"]) { try walk("audit", $0) } }
+    func testAuditDark() throws { try audit(["-appearance", "dark"]) { try walk("audit-dark", $0) } }
+    func testAuditLargestText() throws { try audit(Self.largest) { try walk("audit-large", $0) } }
+    func testPhotosAudit() throws { try audit(["-appearance", "light"]) { try photos("audit", $0) } }
+    func testPhotosAuditDark() throws { try audit(["-appearance", "dark"]) { try photos("audit-dark", $0) } }
+    func testPhotosAuditLargestText() throws { try audit(Self.largest) { try photos("audit-large", $0) } }
+
+    private static let largest = ["-appearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+
+    private func audit(_ arguments: [String], _ walk: ([String]) throws -> Void) throws {
         audits = true
-        try walk("audit", ["-appearance", "light"])
+        try walk(arguments)
         XCTAssert(faults.isEmpty, faults.joined(separator: "\n"))
     }
 
@@ -563,12 +572,65 @@ final class Walk: XCTestCase {
         XCTAssert(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Writing your posts' OR label CONTAINS 'scheduled'")).firstMatch.waitForExistence(timeout: 90))
     }
 
+    // MARK: Many posts
+
+    /// New Year’s Eve with ten posts, one of them at 23:30, and the change of year.
+    /// The posts themselves come from a database of your own.
+    func testBusyWeek() throws {
+        open(["-appearance", "light"])
+        tab("Calendar")
+        let eve = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thursday 31 December'")).firstMatch
+        XCTAssert(eve.waitForExistence(timeout: 8))
+        eve.tap()
+        picture("busy-eve", "light")
+        XCTAssert(find(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '23:30'")).firstMatch))
+        picture("busy-eve-below", "light")
+        for _ in 0..<6 { app.swipeDown() }
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Friday 1 January'")).firstMatch.tap()
+        picture("busy-new-year", "light")
+        app.buttons["Month"].tap()
+        picture("busy-month", "light")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next'")).firstMatch.tap()
+        picture("busy-next-month", "light")
+    }
+
+    /// A long queue, down to its last post.
+    func testLongQueue() throws {
+        open(["-appearance", "light"])
+        tab("Queue")
+        app.buttons["Scheduled"].tap()
+        let last = app.buttons.matching(NSPredicate(format: "label CONTAINS 'post number 200 '")).firstMatch
+        measure(metrics: [XCTOSSignpostMetric.scrollingAndDecelerationMetric, XCTMemoryMetric(application: app)], options: { let once = XCTMeasureOptions(); once.iterationCount = 1; return once }()) {
+            for _ in 0..<120 where !last.exists { app.swipeUp(velocity: .fast) }
+        }
+        XCTAssert(last.exists)
+        picture("long-queue", "light")
+    }
+
+    // MARK: No signal
+
+    /// Each tab once with the server there. Then again without it, after the app was closed: stop the server once the picture "offline-now" is there.
+    func testNoSignal() throws {
+        open(["-appearance", "light"])
+        for name in ["Calendar", "Queue", "Results", "Home"] { tab(name); sleep(3) }
+        picture("offline-now", "light")
+        app.terminate()
+        sleep(10)
+        app.launch()
+        XCTAssert(app.tabBars.firstMatch.waitForExistence(timeout: 10))
+        for name in ["Home", "Calendar", "Queue", "Results"] {
+            tab(name)
+            XCTAssert(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'offline'")).firstMatch.waitForExistence(timeout: 15), name)
+            picture("offline-\(name.lowercased())", "light")
+        }
+    }
+
     // MARK: Helpers
 
-    private func open(_ arguments: [String], clear: Bool = true) {
+    private func open(_ arguments: [String], clear: Bool = true, zone: String = "Europe/London") {
         app = XCUIApplication()
         app.launchArguments = arguments
-        app.launchEnvironment["TZ"] = "Europe/London"
+        app.launchEnvironment["TZ"] = zone
         app.launch()
         let inside = app.tabBars.firstMatch
         if !inside.waitForExistence(timeout: 8) { signIn() }
@@ -584,6 +646,8 @@ final class Walk: XCTestCase {
         signOut()
         signIn()
         XCTAssert(app.staticTexts[name].waitForExistence(timeout: 15))
+        // it may take its time to ask
+        notNow()
     }
 
     private func signOut() {
@@ -653,13 +717,47 @@ final class Walk: XCTestCase {
         return element.exists
     }
 
+    /// All of Apple's checks but the one for text that grows: the pictures at the largest text show that it does.
+    private func audit(_ types: XCUIAccessibilityAuditType, _ name: String, _ look: String) throws {
+        // our own buttons lie above the keyboard, and at the bottom of a post
+        let edit = app.buttons["Edit"].firstMatch
+        let bar = app.keyboards.firstMatch.exists ? app.keyboards.firstMatch.frame.minY - 120 : edit.exists ? edit.frame.minY - 20 : app.tabBars.firstMatch.exists ? app.tabBars.firstMatch.frame.minY : app.frame.maxY
+        try app.performAccessibilityAudit(for: types) { issue in
+            guard !self.isKnown(issue, bar: bar, look) else { return true }
+            let what = issue.element.map { "\($0.elementType.rawValue) “\($0.label.prefix(60))” \($0.frame.integral)" } ?? issue.detailedDescription
+            self.faults.append("\(name): \(issue.compactDescription) \(what)")
+            return true
+        }
+    }
+
+    /// Looked at by hand, and right as they are.
+    private func isKnown(_ issue: XCUIAccessibilityAuditIssue, bar: CGFloat, _ look: String) -> Bool {
+        let label = issue.element?.label ?? ""
+        return switch issue.auditType {
+        // the weekdays above the calendar and the letters in a picture's place: the day and the button say it in full
+        case .elementDetection: issue.element == nil
+        // a post's own words are cut after three lines, and read in full a tap away. The rest is asked at the largest text
+        case .textClipped: label.count > 45 || !look.hasSuffix("large")
+        // Apple's own glass buttons, and what lies under a bar
+        case .contrast: issue.element.map { $0.frame.maxY > bar } ?? true
+            || app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch.exists
+        default: false
+        }
+    }
+
     private func picture(_ name: String, _ look: String) {
         Thread.sleep(forTimeInterval: 1.2)
         if audits {
-            try? app.performAccessibilityAudit { issue in
-                let what = issue.element.map { "\($0.elementType.rawValue) “\($0.label.prefix(60))” \($0.frame.integral)" } ?? "?"
-                self.faults.append("\(name): \(issue.compactDescription) \(what)")
-                return true
+            // the contrast first: the other checks change the size of the text
+            for types in [XCUIAccessibilityAuditType.contrast, [.hitRegion, .sufficientElementDescription, .elementDetection, .textClipped, .trait]] {
+                do { try audit(types, name, look) } catch {
+                    // now and then it runs out of time
+                    do { try audit(types, name, look) } catch { faults.append("\(name): not audited, \(error.localizedDescription)") }
+                }
+            }
+            // kept as it goes, for a walk that stops half way
+            if let folder = ProcessInfo.processInfo.environment["PICTURES"] {
+                try? faults.joined(separator: "\n").write(to: URL(filePath: folder).appending(path: "faults-\(look).txt"), atomically: true, encoding: .utf8)
             }
         }
         let shot = app.screenshot()
