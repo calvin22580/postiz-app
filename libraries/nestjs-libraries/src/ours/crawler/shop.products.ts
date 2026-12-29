@@ -34,6 +34,7 @@ export const productPages = (json: string, currency?: string) => {
     new Intl.NumberFormat(process.env.NEXT_PUBLIC_DEFAULT_LOCALE || 'en-GB', { style: 'currency', currency }).format(amount);
   for (const p of products) {
     if (typeof p?.title !== 'string' || typeof p.handle !== 'string' || !HANDLE.test(p.handle)) continue;
+    // a price of 0 is mostly one that isn't filled in, so it's never said
     const prices = (Array.isArray(p.variants) ? p.variants.slice(0, MAX_VARIANTS) : []).map((v) => Number(v?.price)).filter((n) => n > 0);
     const [least, most] = [Math.min(...prices), Math.max(...prices)];
     const price = !currency || !prices.length ? '' : least === most ? money(least) : `${money(least)} to ${money(most)}`;

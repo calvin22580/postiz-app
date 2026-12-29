@@ -604,6 +604,19 @@ describe('starting lessons from the owner’s website', () => {
     expect(w.changes().saved).toEqual([expect.objectContaining({ source: 'keeper', lesson: 'Use long, flowing storytelling.' })]);
   });
 
+  it('keeps showing why we think so when the keeper moves it', async () => {
+    const examples = [{ quote: 'We mend it. You ride it.' }];
+    const w = new MemoryWorkspace([start({ examples })], [], known);
+    w.rename('/memories/voice/start-short.md', '/memories/voice/short-and-plain.md');
+    w.create('/memories/voice/short-and-plain.md', file('Keep sentences short and plain.', 'aaaa1111'));
+    const upsert = vi.fn(async (_args: { create: object }) => ({ id: 'l1' }));
+    const repo = new BrandMemoryRepository({ model: { oursBrandMemory: { upsert, updateMany: vi.fn() } } } as never, {} as never);
+    const { saved, removed } = w.changes();
+    await repo.saveChanges('org-1', saved, removed);
+    expect(removed).toEqual(['/memories/voice/start-short.md']);
+    expect(upsert.mock.calls[0][0].create).toMatchObject({ path: '/memories/voice/short-and-plain.md', source: 'website', examples });
+  });
+
   it('takes the place of the earlier ones in one go, each in a file of its own', async () => {
     const rows = { deleteMany: vi.fn((args: object) => args), createMany: vi.fn((args: { data: { path: string }[] }) => args) };
     const all = vi.fn(async (_work: object[]) => []);
