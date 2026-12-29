@@ -446,12 +446,11 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
         logger.error(`The owner's news stays as it was first written: ${(e as Error).message}`);
       }
     }
-    const [idea] = withOutside(withoutPieces(own, new Set(broken(own).map((p) => p.key)), input), outside).ideas;
+    // a note for us alone never becomes a post, even when one came with it
+    const [idea] = forUs ? [] : withOutside(withoutPieces(own, new Set(broken(own).map((p) => p.key)), input), outside).ideas;
     return {
       idea: idea || null,
       needs: idea ? '' : cutTo(needs.trim(), 400),
-      // also when it became a post: they say yes to that one, and the rest of
-      // the note still goes no further
       forUs,
       trueUntil,
       clashes: clashesIn(month, first?.clashes),
