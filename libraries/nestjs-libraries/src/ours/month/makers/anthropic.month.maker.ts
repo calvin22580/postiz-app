@@ -326,13 +326,21 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
     );
 
     // From here on there is a written month that has been paid for, so no step
-    // that fails may lose it.
+    // that fails may lose it. A check of the changes that fails leaves what the
+    // last one found about them: a doubt too many is safer than one lost.
+    let { doubts, outside }: MonthChecked = { doubts: [], outside: [] };
     const check = (only?: Set<string>) =>
       attempt(
         only ? NOT_CHECKED_AGAIN : NOT_CHECKED,
         () => timed(only ? 'check changes' : 'check', () => checkMonth(this._client, spend, this.checkModel, input, month, only)),
-        // only the pieces that changed are left in doubt
-        { doubts: [...(only || [])].map((key) => ({ key, problem: NOT_CHECKED_AGAIN, hard: false })), outside: [] } as MonthChecked,
+        // only the pieces that changed are left in doubt, with what was found about them before
+        {
+          doubts: [
+            ...doubts.filter((p) => only?.has(p.key) && p.problem !== NOT_CHECKED_AGAIN),
+            ...[...(only || [])].map((key) => ({ key, problem: NOT_CHECKED_AGAIN, hard: false })),
+          ],
+          outside: outside.filter((o) => only?.has(o.key)),
+        },
         !only
       );
     const edit = (step: string, problems: MonthProblem[], instruction: string) =>
@@ -353,7 +361,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
         new Set<string>()
       );
 
-    let { doubts, outside } = await check();
+    ({ doubts, outside } = await check());
     // a doubt the editor was told about and left alone is still a doubt
     const recheck = async (changed: Set<string>) => {
       const now = changed.size ? await check(changed) : { doubts: [], outside: [] };

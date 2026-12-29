@@ -1090,6 +1090,20 @@ describe('our own steps', () => {
     expect(out.doubts.map((d) => d.problem)).not.toContain(NOT_CHECKED);
   });
 
+  it('keeps what it knew about a post when nobody could check the change to it', async () => {
+    const found = {
+      problems: [{ key: 'i01:facebook', words: 'full', kind: 'unsupported', why: 'Not in the facts.' }],
+      outside: [{ key: 'i01:facebook', says: 'Green streaks are algae.' }],
+    };
+    const change = { changes: [{ key: 'i01:facebook', text: 'Green streaks mean your gutter is full.', cards: [] }] };
+    const { stream, client } = answers([plan, written('Green streaks mean it is full.'), found, change, new Error('socket hang up'), change, new Error('socket hang up')]);
+    const out = await new AnthropicMonthMaker(client).make(input);
+    // the editor is told again, and so is the owner
+    expect(stream.mock.calls[5][0].messages[0].content).toContain('i01:facebook: unsupported: "full"');
+    expect(out.doubts.filter((d) => d.hard).map((d) => d.key)).toEqual(['i01:facebook']);
+    expect(out.month.ideas[0].added).toEqual(['Green streaks are algae.']);
+  });
+
   it('never loses a warning because its key is a little off', async () => {
     const warning = (key: string) => ({ key, words: 'full', kind: 'unsupported', why: 'Not in the facts.' });
     const { client } = answers([
@@ -1154,6 +1168,11 @@ describe('our own steps', () => {
     // two facts about one thing are two facts
     const about = ['The song was recorded in Berlin.', 'The song was recorded in 1977.', 'A song was recorded in Berlin.'].map((says) => ({ key: 'i01', says }));
     expect(withOutside(month(idea()), about).ideas[0].added).toEqual(about.slice(0, 2).map((o) => o.says));
+    // and one that says more than another takes its place
+    const more = { key: 'i01', says: 'The song was recorded in Berlin in 1977.' };
+    for (const all of [[...about, more], [more, ...about]]) {
+      expect(withOutside(month(idea()), all).ideas[0].added).toEqual([more.says]);
+    }
   });
 
   it('never starts a call its budget can’t pay for', async () => {
@@ -1328,6 +1347,20 @@ describe('the Managed Agents version', () => {
     vi.useRealTimers();
     expect(out.month.ideas.map((i) => i.id)).toEqual(['i01']);
     expect(out.usages.length).toBe(2);
+  });
+
+  it('stops waiting for a session that has finished when it can’t be read why, and takes only the month it handed in', async () => {
+    vi.useFakeTimers();
+    const lost = new Anthropic.APIConnectionError({ message: 'gone' });
+    const { client } = session({ events: { list: vi.fn(() => { throw lost; }), send: vi.fn() } });
+    const listed = (id: string, filename: string, hour: number) => ({ id, filename, downloadable: true, created_at: `2027-01-04T${hour}:00:00Z` });
+    client.beta.files.list.mockImplementation(async () => ({ data: [listed('file_old', 'previous-month.json', 11), listed('file_out', 'outputs/month.json', 10)] }));
+    const making = maker(client).make(input);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    const out = await making;
+    vi.useRealTimers();
+    expect(out.month.ideas.map((i) => i.id)).toEqual(['i01']);
+    expect(client.beta.files.download.mock.calls).toEqual([['file_out']]);
   });
 
   it('counts the tokens of a model it has no price for once', async () => {
