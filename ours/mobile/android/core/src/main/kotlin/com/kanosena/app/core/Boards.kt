@@ -5,6 +5,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 
 // What each screen shows, worked out from the server's answers.
 
@@ -65,6 +67,40 @@ fun byDay(posts: List<PostRow>, zone: ZoneId): List<Pair<LocalDate, List<PostRow
 
 /** The next page can repeat a post when one was added meanwhile. */
 fun joined(before: List<PostRow>, next: List<PostRow>): List<PostRow> = (before + next).distinctBy { it.key }
+
+/** A list once the server has moved, saved or deleted a post. `post` is null when it no longer belongs here. */
+fun List<PostRow>.settled(group: String, post: PostRow?): List<PostRow> {
+    val rest = filter { it.group != group }
+    return if (post == null) rest else (rest + post).sortedBy { it.at }
+}
+
+/** What comes after the last line isn't known until the next page is there. */
+fun PostPage.settled(group: String, post: PostRow?) =
+    copy(posts = posts.settled(group, post?.takeIf { new -> !more || posts.any { it.group != group && it.at >= new.at } }))
+
+fun Waiting.without(group: String): Waiting {
+    val rest = waiting.filter { it.group != group }
+    return copy(waiting = rest, waitingTotal = waitingTotal - (waiting.size - rest.size))
+}
+
+/** The same line once the server has said yes to another time. A draft that is moved stays a draft. */
+fun PostRow.moved(to: Instant) =
+    copy(date = "${wireTime(to)}.000Z", state = if (state == PostState.DRAFT) state else PostState.QUEUE, error = null)
+
+/** The same line once the server has said yes to a save of it. */
+fun PostRow.saved(sent: Attempt): PostRow {
+    val part = ((sent.body["posts"] as? JsonArray)?.firstOrNull() as? JsonObject)?.get("value")?.let { it as? JsonArray }?.firstOrNull() as? JsonObject
+    return copy(
+        content = part?.text("content") ?: content,
+        date = sent.body.text("date")?.let { "$it.000Z" } ?: date,
+        state = when (sent.kind) {
+            SaveAs.DRAFT -> PostState.DRAFT
+            SaveAs.UPDATE -> state
+            SaveAs.SCHEDULE, SaveAs.NOW -> PostState.QUEUE
+        },
+        error = null,
+    )
+}
 
 /** Six or fewer weeks, Monday first, with the days around the month to fill them. */
 fun monthDays(month: YearMonth): List<LocalDate> {

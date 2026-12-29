@@ -108,7 +108,8 @@ fun PostScreen(model: AppModel, group: String) {
         ) {
             Column(Modifier.readingWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (loaded == null) {
-                    problem?.let { Trouble(it) { again++ } } ?: Loading(1)
+                    if (problem?.isGone == true) Empty(Words.POST_GONE, Words.POST_GONE_TEXT, Icons.Calendar, Words.GO_BACK) { model.changed(); model.back() }
+                    else problem?.let { Trouble(it) { again++ } } ?: Loading(1)
                     return@Column
                 }
                 val row = loaded.row(model, error)
@@ -167,7 +168,7 @@ fun PostScreen(model: AppModel, group: String) {
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
                 val wide = Modifier.fillMaxWidth()
                 val state = loaded.first.state
-                if (loaded.isWaiting) MainButton(Words.LOOK_AND_APPROVE, wide, Icons.Check) { model.go(Page.Approve(group)) }
+                if (loaded.isWaiting) MainButton(Words.LOOK_AND_APPROVE, wide, Icons.Check) { model.go(Page.Approve(loaded.group)) }
                 else if (state == PostState.ERROR && model.channel(loaded.integration)?.needsConnecting == true) MainButton(Words.connect(model.kind(loaded.integration)), wide, Icons.Out) { context.website("/launches") }
                 else if (state == PostState.ERROR) MainButton(Words.AGAIN, wide, Icons.Repeat, busy = busy) { asking = "now" }
                 else if (state == PostState.DRAFT) MainButton(Words.SCHEDULE_IT, wide, Icons.Clock, busy = busy) { asking = "again" }
@@ -203,7 +204,7 @@ fun PostScreen(model: AppModel, group: String) {
             "again" -> PickTime(row.at, model.zone, Words.SCHEDULE, ::close, Words.checkFirst(platform).takeIf { state == PostState.ERROR }) { close(); send(SaveAs.SCHEDULE, it) }
             "now" -> if (state == PostState.ERROR) Ask(Words.AGAIN_TITLE, Words.againText(error, platform), Words.POST_NOW, onClose = ::close) { send(SaveAs.NOW, null) }
             else Ask(Words.NOW_TITLE, Words.nowText(listOf(name)), Words.POST_NOW, onClose = ::close) { send(SaveAs.NOW, null) }
-            "delete" -> Ask(Words.DELETE_TITLE, Words.deleteText(name, row.repeats, state == PostState.PUBLISHED), Words.DELETE, danger = true, onClose = ::close) { model.delete(group) { model.close(Page.Post(group)) } }
+            "delete" -> Ask(Words.DELETE_TITLE, Words.deleteText(name, row.repeats, state == PostState.PUBLISHED), Words.DELETE, danger = true, onClose = ::close) { model.delete(loaded.group) { model.close(Page.Post(group)) } }
             "website" -> Ask(Words.WEBSITE_TITLE, Words.WEBSITE_TEXT, Words.OPEN, onClose = ::close) { context.website("/launches") }
         }
     }

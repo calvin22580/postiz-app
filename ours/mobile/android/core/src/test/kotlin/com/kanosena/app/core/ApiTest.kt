@@ -202,6 +202,22 @@ class ApiTest {
         Unit
     }
 
+    @Test fun `a post that was saved since the list was loaded is found again`() = runBlocking {
+        val old = PostRow("p1", date = "2026-12-28T12:30:00.000Z", state = PostState.QUEUE, group = "old", channel = RowChannel("c"))
+        next(404, """{"message":"Post not found"}""")
+        next(200, """{"p":[{"i":"p2","d":"${old.date}","s":"QUEUE","g":"other","n":{"i":"c"}},{"i":"p1","d":"${old.date}","s":"QUEUE","g":"new","n":{"i":"c"}}]}""")
+        next(200, """{"group":"new"}""")
+        assertEquals("new", api.post("old", old).group)
+        repeat(3) { server.takeRequest() }
+        // deleted, or never on a list
+        next(404, """{"message":"Post not found"}""")
+        next(200, """{"p":[]}""")
+        assertTrue(assertFailsWith<Problem.Broken> { api.post("old", old) }.isGone)
+        next(404, """{"message":"Post not found"}""")
+        assertFailsWith<Problem.Broken> { api.post("old", null) }
+        Unit
+    }
+
     @Test fun `moves a post with the card it saw`() = runBlocking {
         next(200, "{}")
         val post = PostRow("p1", date = "2026-12-28T12:30:00.000Z", state = PostState.QUEUE, group = "g1", channel = RowChannel("c"))

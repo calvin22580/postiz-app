@@ -27,6 +27,7 @@ import com.kanosena.app.core.PhotoState
 import com.kanosena.app.core.PostGroup
 import com.kanosena.app.core.PostPage
 import com.kanosena.app.core.PostRow
+import com.kanosena.app.core.PostState
 import com.kanosena.app.core.Problem
 import com.kanosena.app.core.ResultsFeed
 import com.kanosena.app.core.ResultsStatus
@@ -40,13 +41,18 @@ import com.kanosena.app.core.Waiting
 import com.kanosena.app.core.Words
 import com.kanosena.app.core.channelLabels
 import com.kanosena.app.core.channelTitles
+import com.kanosena.app.core.day
 import com.kanosena.app.core.draftOf
 import com.kanosena.app.core.homeRange
 import com.kanosena.app.core.monthDays
 import com.kanosena.app.core.olderThan
+import com.kanosena.app.core.moved
 import com.kanosena.app.core.optional
 import com.kanosena.app.core.range
+import com.kanosena.app.core.saved
+import com.kanosena.app.core.settled
 import com.kanosena.app.core.startOver
+import com.kanosena.app.core.without
 import com.kanosena.app.core.zoneOf
 import java.io.File
 import java.io.IOException
@@ -77,7 +83,9 @@ enum class Stage { Opening, SignedOut, Ready, Old, Off, Stuck }
 
 enum class Tab { Home, Calendar, Queue, Results }
 
-enum class Queue(val state: String?) { Scheduled("scheduled"), Attention(null), Drafts("draft"), Sent("published") }
+enum class Queue(val state: String?, val holds: PostState?) {
+    Scheduled("scheduled", PostState.QUEUE), Attention(null, null), Drafts("draft", PostState.DRAFT), Sent("published", PostState.PUBLISHED)
+}
 
 /** A page above the tabs. */
 sealed interface Page {
@@ -501,12 +509,18 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         /** Why a post didn't go out, in the server's words for owners: only the lists have them. */
         fun reason(group: String) = (home.value?.calendar.orEmpty() + months.values.flatMap { it.value.orEmpty() }).firstOrNull { it.group == group }?.error?.let { Words.named(Words.shown(it), opened?.phone?.names.orEmpty()) }
 
-        /** A post that was deleted. */
-        fun without(group: String) {
-            fun List<PostRow>.rest() = filter { it.group != group }
-            home.change { it.copy(calendar = it.calendar.rest()) }
-            lists.values.forEach { list -> list.change { it.copy(posts = it.posts.rest()) } }
-            months.values.forEach { month -> month.change { it.rest() } }
+        /** A post as the lists have it. */
+        fun row(group: String) = (home.value?.calendar.orEmpty() + lists.values.flatMap { it.value?.posts.orEmpty() } + months.values.flatMap { it.value.orEmpty() })
+            .firstOrNull { it.group == group }
+
+        /**
+         * The server has just moved, saved or deleted this post (then `post` is
+         * null): the lists take a while to load again on a slow connection.
+         */
+        fun settled(group: String, post: PostRow?) {
+            home.change { it.copy(calendar = it.calendar.settled(group, post), waiting = it.waiting?.without(group)) }
+            lists.forEach { (queue, list) -> list.change { it.settled(group, post?.takeIf { now -> now.state == queue.holds }) } }
+            months.forEach { (month, board) -> board.change { it.settled(group, post?.takeIf { now -> now.day(zone) in monthDays(month) }) } }
         }
 
         fun month(month: YearMonth) = months.getOrPut(month) {
@@ -651,18 +665,24 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     // Changing posts
 
-    suspend fun load(group: String): PostGroup = api.post(group)
+    suspend fun load(group: String): PostGroup = api.post(group, boards?.row(group))
 
     fun move(post: PostRow, to: Instant, done: () -> Unit = {}) = act(done, api) {
+        said = Words.MOVING
         it.move(post, to)
+        settled(it, post.group, post.moved(to))
         Words.moved(to, Instant.now(), zone)
     }
 
     fun delete(group: String, done: () -> Unit = {}) = act(done, api) {
         it.delete(group)
-        // the lists take a while to load again on a slow connection
-        boards?.takeIf { now -> now.api === it }?.without(group)
+        settled(it, group, null)
         Words.DELETED
+    }
+
+    private fun settled(api: Api, group: String, post: PostRow?) {
+        // unless they went to another business meanwhile
+        boards?.takeIf { it.api === api }?.settled(group, post)
     }
 
     /** A post is being moved or deleted. */
@@ -818,7 +838,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun findTime() {
-        app.scope.launch {
+        finding?.cancel()
+        finding = app.scope.launch {
             val draft = writing ?: return@launch
             val business = opened?.business?.id
             try {
@@ -829,6 +850,13 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                 if (it is Problem.SignedOut) failed(it, business)
             }
         }
+    }
+
+    private var finding: Job? = null
+
+    /** Nobody answered. An answer can take a minute, so not while one may still come. */
+    fun findTimeAgain() {
+        if (finding?.isActive != true) findTime()
     }
 
     /**
@@ -959,6 +987,10 @@ class AppModel(application: Application) : AndroidViewModel(application) {
                     withContext(disk) { app.drafts.remove(draft) }
                     if (draft.editing == null) choices.usedChannels(draft.business, draft.channels)
                     val sent = draft.unsure?.kind ?: kind
+                    // one that repeats is on several days, and one that waits for the owner stays where it is
+                    draft.editing?.takeIf { result.waiting == false && (it.repeatsEvery ?: 0) == 0 }?.let { old ->
+                        settled(api, old.group, after.unsure?.let { boards?.row(old.group)?.saved(it) })
+                    }
                     // saved by an earlier press, and that answer doesn't say whether it waits for the owner
                     val waiting = result.waiting ?: if (sent == SaveAs.DRAFT) null else try {
                         api.signOff().holds(draft.editing?.parts?.first()?.id).takeIf { it }

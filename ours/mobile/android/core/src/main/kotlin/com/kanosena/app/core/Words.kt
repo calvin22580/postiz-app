@@ -662,7 +662,11 @@ object Words {
     fun channel(names: Map<String, String>, identifier: String, label: String) = names[identifier]?.takeIf { it != label }?.let { "$label on $it" } ?: label
 
     const val EDIT = "Edit"
+    const val POST_GONE = "This post isn’t here any more"
+    const val POST_GONE_TEXT = "It was changed or deleted since you opened the list."
+    const val GO_BACK = "Go back"
     const val MOVE = "Move"
+    const val MOVING = "Moving it…"
     const val DELETE = "Delete"
     const val DELETED = "Deleted"
     const val SCHEDULE = "Schedule"

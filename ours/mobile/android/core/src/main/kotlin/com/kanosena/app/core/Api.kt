@@ -67,6 +67,9 @@ sealed class Problem(message: String? = null) : IOException(message) {
 
     /** Anything else. The status is for us, never for the screen. */
     class Broken(val status: Int) : Problem()
+
+    /** What was asked for isn't there, or not any more. */
+    val isGone get() = this is Broken && status == 404
 }
 
 /** What a right password gives: the session, or first a question for a code. */
@@ -230,6 +233,15 @@ class Api(
     suspend fun posts(state: String, page: Int): PostPage =
         get("posts/list", PostPage.serializer(), "page" to "$page", "limit" to "20", "state" to state)
     suspend fun post(group: String): PostGroup = get("posts/group/$group", PostGroup.serializer())
+
+    /** Every save gives a post a new group, and the list it was opened from may still have the old one. */
+    suspend fun post(group: String, seen: PostRow?): PostGroup = try {
+        post(group)
+    } catch (it: Problem.Broken) {
+        val now = seen?.takeIf { _ -> it.isGone }?.let { calendar(it.at.minusSeconds(3600), it.at.plusSeconds(3600)) }?.firstOrNull { it.id == seen.id }?.group
+        if (now == null || now == group) throw it
+        post(now)
+    }
     suspend fun waiting(): Waiting = get("ours/connector", Waiting.serializer())
     suspend fun captions(): Captions = get("ours/captions", Captions.serializer())
     suspend fun performance(): Performance = get("ours/performance", Performance.serializer())

@@ -66,13 +66,13 @@ fun WriteScreen(model: AppModel) {
     val main = draft.mainAction()
 
     // the free time went by while the owner was writing
-    LaunchedEffect(now) { if (open && draft.nextFree && draft.time?.isBefore(now) == true) model.findTime() }
+    LaunchedEffect(now) { if (open && draft.nextFree && draft.time?.isBefore(now) == true) model.findTimeAgain() }
     // nobody answered: a little later they may
     val noTime = open && draft.nextFree && draft.time == null
     LaunchedEffect(noTime) {
         while (noTime) {
             delay(15_000)
-            model.findTime()
+            model.findTimeAgain()
         }
     }
 

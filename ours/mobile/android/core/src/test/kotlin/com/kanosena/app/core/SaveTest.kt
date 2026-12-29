@@ -8,9 +8,11 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 class SaveTest {
     @Test fun `the letters left are for the channel with the least room, and only once they matter`() {
@@ -257,5 +259,31 @@ class SaveTest {
         assertEquals(listOf(other), left.channels)
         assertEquals("It’s saved for Shop, but not for the rest.", Words.notSaved(result as Saved.No) { "Shop" })
         assertEquals(Words.NOT_SAVED, Words.notSaved(Saved.No(null)) { "Shop" })
+    }
+
+    @Test fun `a list shows a move or a save before it is loaded again`() {
+        fun row(id: String, day: Int, state: PostState = PostState.QUEUE) =
+            PostRow(id, "<p>$id</p>", "2027-01-0${day}T09:00:00.000Z", state, group = "g$id", channel = RowChannel("c"), error = "x".takeIf { state == PostState.ERROR })
+        val (a, b, c) = listOf(row("a", 1), row("b", 2), row("c", 3))
+        val later = a.moved(Instant.parse("2027-01-02T10:30:00Z"))
+        assertEquals("2027-01-02T10:30:00.000Z" to "ga", later.date to later.group)
+        assertEquals(listOf(b, later, c), listOf(a, b, c).settled("ga", later))
+        assertEquals(listOf(b, c), listOf(a, b, c).settled("ga", null))
+        // the end of a long list isn't known, so nothing is said to be there
+        val far = a.moved(Instant.parse("2027-02-01T09:00:00Z"))
+        assertEquals(listOf(b, c), PostPage(listOf(a, b, c), more = true).settled("ga", far).posts)
+        assertEquals(listOf(b, c, far), PostPage(listOf(a, b, c)).settled("ga", far).posts)
+
+        assertEquals(PostState.DRAFT, row("d", 4, PostState.DRAFT).moved(b.at).state)
+        val failed = row("e", 1, PostState.ERROR)
+        assertEquals(PostState.QUEUE to null, failed.moved(b.at).let { it.state to it.error })
+
+        val body = Json.parseToJsonElement("""{"date":"2027-01-05T08:00:00","posts":[{"value":[{"id":"d","content":"<p>New</p>"}]}]}""").jsonObject
+        val draft = row("d", 4, PostState.DRAFT)
+        assertEquals(draft.copy(content = "<p>New</p>", date = "2027-01-05T08:00:00.000Z", state = PostState.QUEUE), draft.saved(Attempt(SaveAs.SCHEDULE, listOf("c"), body)))
+        assertEquals(PostState.DRAFT, draft.saved(Attempt(SaveAs.UPDATE, listOf("c"), body)).state)
+
+        fun waits(id: String) = WaitingPost(id, "g$id", publishDate = a.date, channel = WaitingChannel("c"))
+        assertEquals(Waiting(listOf(waits("b")), 6), Waiting(listOf(waits("a"), waits("b")), 7).without("ga").without("gone"))
     }
 }
