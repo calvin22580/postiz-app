@@ -172,7 +172,7 @@ export const LayoutComponent = ({ children }: { children: ReactNode }) => {
                           <Title />
                         </div>
                         <div className="flex gap-[20px] mobile:gap-[14px] mobile:items-center text-textItemBlur">
-                          <StreakComponent />
+                          {/* OURS (2026-12-27): upstream's <StreakComponent /> left out, nobody has to post every day */}
                           <div className="w-[1px] h-[20px] bg-blockSeparator mobile:hidden" />
                           <OrganizationSelector />
                           <div className="hover:text-newTextColor">

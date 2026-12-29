@@ -99,6 +99,9 @@ import { LoginLimitRepository } from '@gitroom/nestjs-libraries/ours/sign-in/log
 import { ResetPasswordRuleInterceptor } from '@gitroom/backend/ours/sign-in/reset.password.interceptor';
 import { ClientRegistrationInterceptor } from '@gitroom/backend/ours/oauth/client.registration.interceptor';
 import { ClientRegistrationLimitRepository, ClientRegistrationLimitService } from '@gitroom/nestjs-libraries/ours/oauth/client.registration.limit';
+import { AdResultsController } from '@gitroom/backend/ours/ad.results.controller';
+import { AdResultsService } from '@gitroom/nestjs-libraries/ours/ad-results/ad.results.service';
+import { AdResultsRepository } from '@gitroom/nestjs-libraries/ours/ad-results/ad.results.repository';
 import { HealthController } from '@gitroom/backend/ours/health.controller';
 import { HealthService } from '@gitroom/nestjs-libraries/ours/health/health.service';
 import { HealthRepository } from '@gitroom/nestjs-libraries/ours/health/health.repository';
@@ -121,6 +124,7 @@ const authenticatedController = [
   PhotoPostsController,
   TeamInvitesController,
   UnfinishedChannelController,
+  AdResultsController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
@@ -211,6 +215,9 @@ const publicController = [
     // Removing a channel nobody finished connecting, whatever that setting says
     UnfinishedChannelService,
     UnfinishedChannelRepository,
+    // Which adverts led to an account, a trial or a payment. Off without OpenAI's settings
+    AdResultsService,
+    AdResultsRepository,
     HealthService,
     HealthRepository,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"
