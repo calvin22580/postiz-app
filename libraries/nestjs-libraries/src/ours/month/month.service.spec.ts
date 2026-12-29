@@ -1088,7 +1088,7 @@ describe('showing a month', () => {
     const plan = month({ ideas: [idea({ shape: 'notice', title: 'January opening hours', picture: { words: 'Cakes cost £4.50.', points: [], ordered: false, art: '', photoId: '' } })] });
     const { service, captions } = makeService([row({ plan })]);
     captions.show.mockResolvedValue({
-      captions: [{ id: 'd1', monthIdea: 'i01', platform: 'facebook', editedAt: null, text: 'Loaves cost £4.50. We close on 14 January.' }],
+      captions: [{ id: 'd1', monthIdea: 'i01', platform: 'facebook', editedAt: null, text: 'Loaves cost £4.50. We close on 14 January.', graphic: { ownPhoto: false }, status: 'PENDING_APPROVAL' }],
       status: 'READY', errorMessage: null, demo: false, minLeadMs: 1,
     });
     const shown = (await service.getMonth('org-1')).month?.ideas[0];
