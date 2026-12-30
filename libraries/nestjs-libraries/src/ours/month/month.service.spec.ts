@@ -1067,8 +1067,8 @@ describe('showing a month', () => {
     const { service, captions } = makeService([row({ plan, doubts: [{ key: 'i01:facebook', problem: 'unsupported: "free delivery". The facts only name collection.' }, { key: 'i01', problem: 'Is that right?' }, { key: 'i02:facebook', problem: 'Old price?' }, { key: 'month', problem: 'Nobody checked it' }] })]);
     captions.show.mockResolvedValue({
       captions: [
-        { id: 'd1', monthIdea: 'i01', platform: 'facebook', editedAt: null, text: 'Cut side down.' },
-        { id: 'd2', monthIdea: 'i02', platform: 'facebook', editedAt: NOW, text: 'New price. A loaf is £4.50.\nSix for £24.' },
+        { id: 'd1', monthIdea: 'i01', platform: 'facebook', graphic: {}, editedAt: null, text: 'Cut side down.' },
+        { id: 'd2', monthIdea: 'i02', platform: 'facebook', graphic: {}, editedAt: NOW, text: 'New price. A loaf is £4.50.\nSix for £24.' },
       ],
       status: 'READY', errorMessage: null, demo: false, minLeadMs: 1,
     });
@@ -1086,8 +1086,8 @@ describe('showing a month', () => {
     const { service, captions } = makeService([row({ plan })]);
     captions.show.mockResolvedValue({
       captions: [
-        { id: 'd1', monthIdea: 'i01', platform: 'facebook', editedAt: null, text: 'A bun is 50p.\nHalf price after 4pm, until 14 January. We may be busy.' },
-        { id: 'd2', monthIdea: 'i01', platform: 'instagram', editedAt: null, text: 'Buns: 50p each. 10% off for students.\nOrder by the 9th.' },
+        { id: 'd1', monthIdea: 'i01', platform: 'facebook', graphic: {}, editedAt: null, text: 'A bun is 50p.\nHalf price after 4pm, until 14 January. We may be busy.' },
+        { id: 'd2', monthIdea: 'i01', platform: 'instagram', graphic: {}, editedAt: null, text: 'Buns: 50p each. 10% off for students.\nOrder by the 9th.' },
       ],
       status: 'READY', errorMessage: null, demo: false, minLeadMs: 1,
     });
@@ -1100,17 +1100,31 @@ describe('showing a month', () => {
     const plan = month({ ideas: [idea({ picture: { words: 'Six rolls, £4.50', points: ['Loaves £4.50'], ordered: false, art: '', photoId: '' } })] });
     const { service, captions } = makeService([row({ plan })]);
     captions.show.mockResolvedValue({
-      captions: [{ id: 'd1', monthIdea: 'i01', platform: 'facebook', editedAt: null, text: 'One of our loaves is £4.50.' }],
+      captions: [{ id: 'd1', monthIdea: 'i01', platform: 'facebook', graphic: {}, editedAt: null, text: 'One of our loaves is £4.50.' }],
       status: 'READY', errorMessage: null, demo: false, minLeadMs: 1,
     });
     expect((await service.getMonth('org-1')).month?.ideas[0].prices).toEqual(['One of our loaves is £4.50.', 'Six rolls, £4.50']);
+  });
+
+  it('forgets what our picture said once the owner’s photo is on every post still going out', async () => {
+    const plan = month({ ideas: [idea({ picture: { words: 'Six rolls, £4.50', points: [], ordered: false, art: '', photoId: '' } })] });
+    const s = makeService([row({ plan, doubts: [{ key: 'i01:picture', problem: 'Old price on it?' }, { key: 'i01', problem: 'Is that right?' }] })]);
+    const post = (id: string, over = {}) => ({ id, monthIdea: 'i01', platform: 'facebook', graphic: { ownPhoto: true }, editedAt: null, text: 'Pop in.', status: 'PENDING_APPROVAL', ...over });
+    const shown = async (...captions: unknown[]) => {
+      s.captions.show.mockResolvedValue({ captions, status: 'READY', errorMessage: null, demo: false, minLeadMs: 1 });
+      const { prices, doubts } = (await s.service.getMonth('org-1')).month!.ideas[0];
+      return [prices, doubts];
+    };
+    expect(await shown(post('d1'), post('d2', { graphic: { ownPhoto: false }, status: 'REJECTED' }))).toEqual([[], ['Is that right?']]);
+    // one channel still has our picture
+    expect(await shown(post('d1'), post('d2', { graphic: { ownPhoto: false } }))).toEqual([['Six rolls, £4.50'], ['Old price on it?', 'Is that right?']]);
   });
 
   it('knows two things apart by what they are, not by the word “cost”, and lists a notice’s dates beside its title', async () => {
     const plan = month({ ideas: [idea({ shape: 'notice', title: 'January opening hours', picture: { words: 'Cakes cost £4.50.', points: ['Soup is £3.'], ordered: false, art: '', photoId: '' } })] });
     const { service, captions } = makeService([row({ plan })]);
     captions.show.mockResolvedValue({
-      captions: [{ id: 'd1', monthIdea: 'i01', platform: 'facebook', editedAt: null, text: 'Loaves cost £4.50. A pie costs £3. We close on 14 January.' }],
+      captions: [{ id: 'd1', monthIdea: 'i01', platform: 'facebook', editedAt: null, text: 'Loaves cost £4.50. A pie costs £3. We close on 14 January.', graphic: { ownPhoto: false }, status: 'PENDING_APPROVAL' }],
       status: 'READY', errorMessage: null, demo: false, minLeadMs: 1,
     });
     const shown = (await service.getMonth('org-1')).month?.ideas[0];
@@ -1570,6 +1584,18 @@ describe('what the owner tells us since', () => {
     expect(await shownAs(reworded('Theirs, put right'), false, DUE, 'Theirs')).toEqual([]);
     // it came off, but we broke off before noting it
     expect(await shownAs(approved({}, queued({ state: 'DRAFT' })), false)).toEqual(why);
+  });
+
+  it('isn’t checked against a picture the owner has put their own photo in place of', async () => {
+    const { service, captions } = makeService([row()]);
+    const addNews = vi.fn(async (_input: any) => output());
+    const picture = async (ownPhoto: boolean) => {
+      showing(captions, caption({ graphic: { ownPhoto } }));
+      await service.runNews('org-1', [working()], slot, [], 'warm', { addNews } as never);
+      return addNews.mock.lastCall![0].month.ideas[0].picture;
+    };
+    expect(await picture(false)).toMatchObject({ words: expect.any(String) });
+    expect(await picture(true)).toBeNull();
   });
 
   it('shows a post said yes to in a trial as approved', async () => {

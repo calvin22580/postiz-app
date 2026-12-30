@@ -1644,6 +1644,9 @@ export class CaptionService {
           size: photoOf(d) ? null : GRAPHIC_SIZES[d.platform as CaptionPlatform] || null,
           // photo touch-ups: the owner's photo this post uses instead
           photo: photoChoice(d),
+          // whether that is what goes out. An approved post keeps the photo
+          // attached to it, also once it is gone from the owner's photos.
+          ownPhoto: d.status === OursCaptionStatus.APPROVED ? !!d.photoId : !!photoOf(d),
           // the image attached to the scheduled post, once approved
           path: d.graphicPath,
           // that image was touched up with AI (the post asked for the label)

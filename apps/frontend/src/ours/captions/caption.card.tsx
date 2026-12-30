@@ -64,14 +64,17 @@ export const SecondaryButton: FC<{
   onClick: () => void;
   disabled?: boolean;
   testId?: string;
+  // for one that opens and closes something
+  expanded?: boolean;
   ref?: Ref<HTMLButtonElement>;
   children: React.ReactNode;
-}> = ({ onClick, disabled, testId, children, ref }) => (
+}> = ({ onClick, disabled, testId, expanded, children, ref }) => (
   <button
     ref={ref}
     type="button"
     onClick={onClick}
     disabled={disabled}
+    aria-expanded={expanded}
     data-testid={testId}
     className={clsx(
       'min-h-[38px] py-[6px] px-[16px] rounded-[10px] border-[2px] border-newBorder text-[14px] font-[600] leading-[1.4] [overflow-wrap:anywhere] hover:bg-newBgColorInner',

@@ -41,7 +41,7 @@ import { PlanMessage } from '@gitroom/frontend/ours/plans/plan.message';
 import { usePlanFeatures } from '@gitroom/frontend/ours/plans/plans.hooks';
 import { listOf } from '@gitroom/frontend/ours/results/results.hooks';
 import { isMonthResponse, type Month, MONTH_POLL_MS, type MonthChannels, type MonthIdea, monthKey, type MonthPost, type MonthResponse, useMonth } from '@gitroom/frontend/ours/month/month.hooks';
-import { doubtsOf, IdeaCard, ideaAnchor, isOffCalendar, MonthThumb, offLabel, TurnedDownIdea, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
+import { doubtsOf, formatOf, IdeaCard, ideaAnchor, isOffCalendar, leadOf, MonthThumb, offLabel, TurnedDownIdea, waitingPosts } from '@gitroom/frontend/ours/month/month.idea';
 import { NewsPanel } from '@gitroom/frontend/ours/month/month.news';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -251,7 +251,7 @@ const MonthPosts: FC<{
   const offCalendar = kept.filter((idea) => idea.posts.some(isOffCalendar));
   const approved = posts.filter((p) => p.status === 'APPROVED' && !isOffCalendar(p)).length;
   const late = posts.filter((p) => p.status === 'PENDING_APPROVAL' && !inTime(p)).length;
-  const videos = kept.filter((idea) => idea.format === 'video').length;
+  const videos = kept.filter((idea) => formatOf(idea, leadOf(idea)) === 'video').length;
   const platforms = Array.from(new Set(posts.map((p) => p.platform)));
   // An idea that needed a yes stays where it was until the page is next
   // opened, so nothing moves away while the owner reads or types. One that

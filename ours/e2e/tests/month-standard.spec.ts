@@ -8,15 +8,17 @@
 // Autumn and Facebook can't be reached from a test: nothing is published.
 // Run against a stack started with OURS_MONTH=true, OURS_BILLING_MODE=autumn,
 // OURS_REAL_CHANNEL_POSTS=true, OURS_BUSINESS_LEARNING=true,
-// OURS_LEARNING_FIRST_READ=true, ffmpeg installed and no ANTHROPIC_API_KEY:
+// OURS_LEARNING_FIRST_READ=true, OURS_PHOTO_EDITS=true, ffmpeg installed and no ANTHROPIC_API_KEY:
 //   E2E_MONTH_STANDARD=on pnpm exec playwright test month-standard
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, Page, test } from '@playwright/test';
 import { BACKEND, query, setUkDates, signUp } from './helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
 const PHONE = { width: 390, height: 844 };
+const PHOTO = join(__dirname, '../../site/public/photos/mugs.webp');
 
 test.beforeEach(() => {
   test.skip(process.env.E2E_MONTH_STANDARD !== 'on', 'needs a stack started for the £29 plan (set E2E_MONTH_STANDARD=on)');
@@ -177,6 +179,65 @@ for (const size of ['computer', 'phone']) {
     await expect(page.getByTestId('month-idea-ahead')).toHaveCount(0);
     await expect(page.getByTestId('month-trial')).toHaveCount(0);
     await shoot(page, '10-paid');
+  });
+}
+
+// One of the owner's own photos, added on the post it is for.
+for (const size of ['computer', 'phone']) {
+  test(`an owner puts their own photo on a post in their month, on a ${size}`, async ({ page }) => {
+    if (size === 'phone') await page.setViewportSize(PHONE);
+    const orgId = await standardCustomer(page, 'active');
+    const headers = { auth: (await page.context().cookies()).find((c) => c.name === 'auth')!.value };
+    const api = async (path: string) => (await page.request.get(`${BACKEND}${path}`, { headers })).json();
+    test.skip(!(await api('/ours/photos')).on, 'photos are off (OURS_PHOTO_EDITS)');
+    await page.goto('/business-profile');
+    await page.getByLabel('Business name').fill('Kiln Lane Mugs');
+    await page.getByLabel('One thing you do or sell').fill('Handmade mugs');
+    await page.getByRole('button', { name: 'Save my details' }).click();
+    await expect(page.getByTestId('profile-summary')).toBeVisible();
+    await page.goto('/month');
+    await page.getByRole('button', { name: 'Write my month' }).click();
+    await expect(page.getByTestId('month-summary')).toBeVisible({ timeout: 90_000 });
+
+    // instead of a video, which then has nothing to play
+    const ideas = async () => (await api('/ours/month')).month.ideas.filter((i: any) => i.posts.length);
+    const [film] = (await ideas()).filter((i: any) => i.format === 'video');
+    const card = page.locator(`[data-idea="${film.id}"]`);
+    const button = card.getByTestId('month-idea-photo');
+    await expect(button).toHaveText('Use your own photo');
+    await button.click();
+    const picker = card.getByTestId('month-photo-picker');
+    await picker.getByTestId('photo-own-checkbox').check();
+    await shoot(page, '11-photo-picker');
+    await picker.getByTestId('photo-input').setInputFiles(PHOTO);
+    await expect(button).toHaveText('Close your photos');
+    await expect(picker.getByTestId('month-photo-clear')).toHaveText('Go back to our video', { timeout: 30_000 });
+    await expect(picker.locator('[data-testid=month-photo-option][aria-pressed=true]')).toHaveCount(1);
+    await expect(card.getByRole('button', { name: /^Play/ })).toHaveCount(0);
+    await button.click();
+    await expect(button).toHaveText('Change the photo');
+    await shoot(page, '12-own-photo');
+
+    // off another one again, now that there is a photo to pick
+    const other = (await ideas()).find((i: any) => i.format === 'picture');
+    const second = page.locator(`[data-idea="${other.id}"]`);
+    await second.getByTestId('month-idea-photo').click();
+    await second.getByTestId('month-photo-option').click();
+    await second.getByTestId('month-photo-clear').click();
+    await expect(second.getByTestId('month-photo-clear')).toHaveCount(0);
+
+    await page.getByTestId('month-bar').getByRole('button', { name: /^Approve/ }).click();
+    await page.getByTestId('captions-approve-all-yes').click();
+    await expect(page.getByTestId('captions-approve-all-result')).toBeVisible({ timeout: 180_000 });
+    const after = await ideas();
+    const pathOf = (id: string) => after.find((i: any) => i.id === id).posts[0].graphic;
+    expect(pathOf(film.id)).toMatchObject({ choice: 'photo', path: expect.stringMatching(/\.jpe?g$/) });
+    expect(pathOf(other.id)).toMatchObject({ photo: null, path: expect.stringMatching(/\.png$/) });
+    const [sent] = await query<{ image: string }>(
+      `select p.image from "Post" p join ours_caption_draft d on d."postId" = p.id where p."organizationId" = $1 and d."monthIdea" = $2`, [orgId, film.id]
+    );
+    expect(sent.image).toContain(pathOf(film.id).path);
+    await shoot(page, '13-own-photo-approved');
   });
 }
 

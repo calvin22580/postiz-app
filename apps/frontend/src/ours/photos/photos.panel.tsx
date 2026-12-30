@@ -77,12 +77,14 @@ const Tile: FC<{ photo: Photo; selected: boolean; leftOut: boolean; onSelect: ()
 // open: closed, it stays where it is, so photos on their way still arrive and
 // what went wrong is still said.
 // finished: every photo chosen was added, so there is nothing more to say
-const AddPhoto: FC<{
+export const AddPhoto: FC<{
   data: Ready;
   open: boolean;
+  // something else is on its way
+  disabled?: boolean;
   onBusy: (busy: string | null) => void;
   onDone: (next: PhotosOverview | undefined, count: number, finished: boolean) => void;
-}> = ({ data, open, onBusy, onDone }) => {
+}> = ({ data, open, disabled = false, onBusy, onDone }) => {
   const fetch = useFetch();
   const input = useRef<HTMLInputElement>(null);
   const [ownPhoto, setOwnPhoto] = useState(false);
@@ -178,7 +180,7 @@ const AddPhoto: FC<{
             data-testid="photo-input"
             onChange={upload}
           />
-          <SecondaryButton onClick={() => input.current?.click()} disabled={!ownPhoto || !!busy || full} testId="photo-add-button">
+          <SecondaryButton onClick={() => input.current?.click()} disabled={!ownPhoto || !!busy || full || disabled} testId="photo-add-button">
             {busy || 'Choose photos'}
           </SecondaryButton>
           <span className="text-[13px] text-textItemBlur">

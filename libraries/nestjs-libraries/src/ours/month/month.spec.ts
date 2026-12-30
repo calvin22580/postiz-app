@@ -1589,6 +1589,19 @@ describe('the owner’s news', () => {
     expect(out.idea).toMatchObject({ id: 'n01', day: 8, format: 'picture', picture: { words: 'We are closed on Thursday, the van is in for its MOT' } });
     expect(out.idea?.posts.map((p) => p.text)).toEqual(Array(2).fill('We are closed on Thursday, the van is in for its MOT'));
     expect(out.clashes.map((c) => c.key)).toEqual(['i05:facebook', 'i05:instagram']);
+    // a closure with a date is about that day, not the next such weekday
+    const closed = (said: string) => new DemoMonthMaker().addNews({ ...told, news: { ...news, value: `Written by the owner on Tuesday 12 January 2027: ${said}` } });
+    expect((await closed('We are closed on Thursday 21 January')).clashes).toEqual([]);
+    expect((await closed('we are closed on thursday 21 january')).clashes).toEqual([]);
+    expect((await closed('We are closed on 14th January')).clashes).toEqual([
+      { key: 'i05:facebook', why: 'It goes out on Thursday, when you’re closed.' },
+      { key: 'i05:instagram', why: 'It goes out on Thursday, when you’re closed.' },
+    ]);
+    expect((await closed('We are closed on Thursday 4 March 2027')).clashes).toEqual([]);
+    // another year's closure leaves this year's posts alone
+    expect((await closed('We are closed on 14 January 2028')).clashes).toEqual([]);
+    expect((await closed('We are closed on 14 January 2027')).clashes).toHaveLength(2);
+    expect((await closed('Closed on Thursday, back on 15 January')).clashes.map((c) => c.key)).toEqual(['i05:facebook', 'i05:instagram']);
     const small = await new DemoMonthMaker().addNews({ ...told, news: { ...news, value: news.value.toLowerCase() } });
     expect(small.clashes).toEqual(out.clashes);
   });

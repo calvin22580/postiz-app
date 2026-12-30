@@ -6,10 +6,11 @@ import {
   CaptionFact,
   CaptionPlatform,
   isCaptionPlatform,
+  longDate,
   POSTING_DAYS,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { DemoCaptionWriter } from '@gitroom/nestjs-libraries/ours/captions/writers/demo.caption.writer';
-import { dateOfDay, MONTH_IDEAS, MONTH_SHAPES, MONTH_TIMES, monthPlatform, pieceKey, videosFor } from '@gitroom/nestjs-libraries/ours/month/month.plan';
+import { dateOfDay, MONTH_DAYS, MONTH_IDEAS, MONTH_SHAPES, MONTH_TIMES, monthPlatform, pieceKey, videosFor } from '@gitroom/nestjs-libraries/ours/month/month.plan';
 import { monthProblems, readMonth, withoutPieces } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import {
   MonthMaker,
@@ -29,13 +30,15 @@ const WEEKS = [
 ];
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+// "12 January", "12th January" and "12 January 2027", as longDate writes them
+const DATE = /\b(\d{1,2})(?:st|nd|rd|th)? (January|February|March|April|May|June|July|August|September|October|November|December)\b(?: (\d{4})\b)?/i;
 
 export class DemoMonthMaker implements MonthMaker, MonthNewsWriter {
   readonly name = 'demo' as const;
   private _writer = new DemoCaptionWriter();
 
-  // The owner's own words, as they typed them, and the posts on the next day
-  // they say they are closed.
+  // The owner's own words, as they typed them, and the posts on the day they
+  // say they are closed: the date they give, or else the next such weekday.
   async addNews(input: MonthNewsInput): Promise<MonthNewsOutput> {
     const { id, news, month, earliest } = input;
     const said = news.value.replace(/^[^:]*: /, '');
@@ -52,15 +55,22 @@ export class DemoMonthMaker implements MonthMaker, MonthNewsWriter {
       },
       input
     );
-    const closedOn = /\b(?:closed|shut)\b/i.test(said) ? WEEKDAYS.findIndex((day) => said.toLowerCase().includes(day.toLowerCase())) : -1;
-    const day = closedOn < 0 ? -1 : earliest.day + ((closedOn - (earliest.day % 7) + 7) % 7);
+    // "closed on Tuesday, back on 13 January" isn't about the 13th
+    const [, closed] = said.match(/\b(?:closed|shut)\b(.*?)(?:[,.;]|\b(?:back|open)|$)/i) || [];
+    const weekday = closed !== undefined ? WEEKDAYS.findIndex((name) => said.toLowerCase().includes(name.toLowerCase())) : -1;
+    const next = weekday < 0 ? -1 : earliest.day + ((weekday - (earliest.day % 7) + 7) % 7);
+    const [, date, monthName, year] = closed?.match(DATE) || [];
+    // the months can run into the next one, which is written too
+    const day = date
+      ? [...Array(MONTH_DAYS * 2).keys()].find((d) => d >= earliest.day && longDate(dateOfDay(input.from, d)).toLowerCase().includes(` ${Number(date)} ${monthName.toLowerCase()} ${year || ''}`)) ?? -1
+      : next;
     return {
       idea: ideas.find((idea) => idea.posts.length) || null,
       needs: '',
       forUs: false,
       clashes: month.ideas
         .filter((idea) => idea.day === day)
-        .flatMap((idea) => idea.posts.map((p) => ({ key: pieceKey(idea, p.platform), why: `It goes out on ${WEEKDAYS[closedOn]}, when you’re closed.` }))),
+        .flatMap((idea) => idea.posts.map((p) => ({ key: pieceKey(idea, p.platform), why: `It goes out on ${WEEKDAYS[day % 7]}, when you’re closed.` }))),
       doubts: [],
       usages: [],
       checkUsages: [],
