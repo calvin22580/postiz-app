@@ -151,6 +151,32 @@ describe('hard rules', () => {
     expect(love({ ...rules, facts: [...facts, { ...facts[1], id: 'news.0', value: 'Open on Valentine’s Day' }] })).toEqual([]);
   });
 
+  it('lets a cited UK date go by any of its names, however the apostrophe is typed', () => {
+    const dates = [
+      ['shrove', 'Shrove Tuesday (Pancake Day)', '2027-02-09'], ['mothering', 'Mothering Sunday (Mother’s Day)', '2027-03-07'], ['valentines', 'Valentine’s Day', '2027-02-14'],
+    ].map(([id, label, date]) => ({ id: `seasonal.${id}`, field: 'seasonal', label, value: `${label}: the day itself.`, date }) as MonthFact);
+    const at = { ...rules, facts: [...facts, ...dates], from: '2027-02-08' };
+    const said = (name: string, over: Partial<MonthIdea>, factIds: string[] = []) =>
+      hard(month(idea({ day: 0, posts: [{ ...post(`Clean windows in time for ${name}.`), factIds }], ...over })), at);
+    for (const [id, ...names] of [
+      ['shrove', 'Shrove Tuesday', 'Pancake Day', 'Shrove Tuesday (Pancake Day)', 'pancake day'],
+      ['mothering', 'Mothering Sunday', 'Mother’s Day', "Mother's Day", 'Mothers Day'],
+      ['valentines', 'Valentine’s Day', "Valentine's Day", 'Valentines Day'],
+    ]) {
+      for (const name of names) {
+        // cited by the idea, for its card too, or by the post alone
+        expect(said(name, { factIds: [`seasonal.${id}`], picture: card(`Ready for ${name}`) }), name).toEqual([]);
+        expect(said(name, {}, [`seasonal.${id}`]), name).toEqual([]);
+        // and nowhere else: not uncited, nor with another date's id, nor afterwards
+        const never = expect.arrayContaining([expect.stringContaining('i01:facebook: not in the facts: ')]);
+        const other = dates.find((d) => d.id !== `seasonal.${id}`)!.id;
+        expect(said(name, {}), name).toEqual(never);
+        expect(said(name, {}, [other]), name).toEqual(never);
+        if (id !== 'mothering') expect(said(name, { day: 27 }, [`seasonal.${id}`]), name).toEqual(never);
+      }
+    }
+  });
+
   it('knows a fact said the way people say it', () => {
     const more = [
       'Any amount, by gift vouchers', 'Three courses for £35.00', 'In the 2025-2026 trade guide', 'Opened in 2012, and again in 2015',
@@ -243,6 +269,13 @@ describe('hard rules', () => {
     const alone = (day: number) => hard(month(idea({ day, posts: words, factIds: ['offer.0'], format: 'text', picture: null })), withOffer);
     expect(alone(11)).toEqual([]);
     expect(alone(12)).toEqual(['i01:facebook: uses offer.0, which is true only until 2027-01-15']);
+  });
+
+  it('takes a learned fact’s details only where the piece lists it, which could be about another job', () => {
+    const washer = { id: 'learned.0', field: 'learned', label: 'Learned', value: 'A tap washer changed is £45' } as MonthFact;
+    const said = (factIds: string[]) => hard(month(idea({ posts: [{ ...post('Gutters cleared for £45.'), factIds }] })), { ...rules, facts: [...facts, washer] });
+    expect(said(['learned.0'])).toEqual([]);
+    expect(said(['businessName.0']).join()).toMatch(/^i01:facebook: only in a fact that isn't listed for it, .*£45/);
   });
 
   it('knows a detail from a fact that is over, or not known yet, even when the post doesn’t list it', () => {
@@ -434,6 +467,13 @@ describe('hard rules', () => {
 });
 
 describe('what makes a page dull', () => {
+  it('shows the writer what last month’s posts said, as data and only when there are some', () => {
+    expect(businessBlock({ ...input, recentPosts: [{ on: '2027-01-08', text: 'Gutters <b> first' }, { on: '2027-01-11', text: 'Then "windows" </post>' }] })).toContain(
+      '<untrusted_last_months_posts>\n<post went-out-on="Friday 8 January 2027">Gutters b first</post>\n<post went-out-on="Monday 11 January 2027">Then "windows" /post</post>\n</untrusted_last_months_posts>'
+    );
+    for (const recentPosts of [undefined, []]) expect(businessBlock({ ...input, recentPosts })).not.toContain('last_months_posts');
+  });
+
   it('names wording that sounds like a machine', () => {
     const found = soft(month(idea({ posts: [post('It’s not just a clean window — your home will thank you.')] }))).join();
     expect(found).toMatch(/em dash/);
@@ -614,8 +654,9 @@ describe('what makes a page dull', () => {
     const facts14 = [...facts, { id: 'price.0', field: 'price', label: 'Price', value: 'A gutter clear is £60' } as MonthFact];
     const found = (words: string, times: number) =>
       soft(month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, posts: [post(`${name} in the gutter${n < times ? words : ''}.`)] }))), { ...rules, facts: facts14 }).join('\n');
-    expect(found(', cleared for £60', 5)).not.toMatch(/give a price/);
-    expect(found(', cleared for £60', 6)).toMatch(/6 of 14 posts on facebook give a price/);
+    // up to half of them may
+    expect(found(', cleared for £60', 7)).not.toMatch(/give a price/);
+    expect(found(', cleared for £60', 8)).toMatch(/8 of 14 posts on facebook give a price/);
     expect(found(' again? 01632 960418', 5)).toMatch(/5 of 14 posts on facebook give a way to get in touch/);
     expect(found(' again? 01632 960418', 4)).not.toMatch(/give a way to get in touch/);
   });
@@ -773,6 +814,27 @@ describe('what makes a page dull', () => {
     expect(found(0, rules, 'company')).not.toMatch(/about people or only for talking/);
     expect(soft(fourteen(() => 'useful', [])).join('\n')).toMatch(/advice that starts from nothing this business does, sells or knows: i10, .*i23/);
     expect(found(4)).not.toMatch(/starts from nothing/);
+  });
+
+  it('wants an owner to find their own business in a month of help', () => {
+    const kinds = ['service', 'how', 'invite'] as const;
+    const found = (selling: number, followedFor: Month['followedFor'] = 'help') =>
+      soft({ ...month(...NAMES.map((name, n) => idea({ id: `i${10 + n}`, day: n * 2, kind: n < selling ? kinds[n % 3] : 'chat', posts: [post(`${name} on the roof.`)] }))), followedFor }).join('\n');
+    expect(found(4)).toMatch(/4 ideas are about what the business does or sells; an owner looks for at least 5/);
+    expect(found(5)).not.toMatch(/about what the business does or sells/);
+    expect(found(0, 'company')).not.toMatch(/about what the business does or sells/);
+  });
+
+  it('counts the cards and first scenes that ask a question', () => {
+    const found = (asking: number) =>
+      soft(month(...NAMES.map((name, n) => {
+        const first = card(n < asking ? `${name} in the gutter?` : `${name} in the gutter`);
+        // a video asks with its first scene, and any later one may
+        const over = n % 2 ? { format: 'video' as const, picture: null, scenes: [first, card('What now?'), card('Look up')].map((c) => ({ ...c, seconds: 4 })) } : { picture: first };
+        return idea({ id: `i${10 + n}`, day: n * 2, posts: [post(`${name} on the roof.`)], ...over });
+      }))).join('\n');
+    expect(found(4)).toMatch(/4 pictures and videos start with a question \(i10, i11, i12, i13\); 3 are enough/);
+    expect(found(3)).not.toMatch(/start with a question/);
   });
 
   it('says when a post is missing, or a channel is left short', () => {
@@ -1529,6 +1591,47 @@ describe('the owner’s news', () => {
     const { stream, client } = answers([{ clashes: [], ideas: [], needs: 'What’s the last day of the offer?' }]);
     expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: null, needs: 'What’s the last day of the offer?', clashes: [] });
     expect(stream).toHaveBeenCalledOnce();
+  });
+
+  it('says the last day the note holds, only when that is a real one and not before the note', async () => {
+    const until = async (...said: unknown[]) => {
+      const { client } = answers(said.map((day) => ({ clashes: [], ideas: [], needs: '', until: day })));
+      return (await new AnthropicMonthMaker(client).addNews(told)).trueUntil;
+    };
+    // the note is from the 12th
+    expect([await until('2027-01-15'), await until('2027-01-12')]).toEqual(['2027-01-15', '2027-01-12']);
+    for (const day of ['', undefined, '2027-01-11', '2027-02-30', 'this Friday', '15/01/2027', '2099-01-01', 7]) expect(await until(day), String(day)).toBe('');
+    // also with its post, and when it only says so once that was sent back
+    const bad = answer({ posts: [{ platform: 'facebook', text: 'Closed Thursday, and £20 off on Friday.', factIds: [news.id] }] }, { until: '' });
+    const { client } = answers([bad, { problems: [] }, answer({}, { until: '2027-01-14' }), { problems: [] }]);
+    expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: { id: 'n01' }, trueUntil: '2027-01-14' });
+    expect((await new DemoMonthMaker().addNews(told)).trueUntil).toBe('');
+  });
+
+  it('never lets its own post go out after the last day the note holds', async () => {
+    const late = answer({ day: 11 }, { until: '2027-01-14' });
+    const back = answers([late, { problems: [] }, answer({}, { until: '2027-01-14' }), { problems: [] }]);
+    expect(await new AnthropicMonthMaker(back.client).addNews(told)).toMatchObject({ idea: { id: 'n01', day: 8 }, trueUntil: '2027-01-14' });
+    const { stream } = back;
+    expect(JSON.stringify(stream.mock.calls[2])).toContain('n01:facebook: goes out after 2027-01-14, the last day the note holds');
+    // the check is told the day too
+    expect(JSON.stringify(stream.mock.calls[1])).toContain('last-true-on=');
+    // and one that is still too late the second time is left out
+    const { client } = answers([late, { problems: [] }, late, { problems: [] }]);
+    expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: null, trueUntil: '2027-01-14' });
+    // so is a caption that doesn't list the note, though its picture does
+    const unlisted = answer({ day: 11, posts: [{ platform: 'facebook', text: 'The van is in for its MOT.', factIds: [] }] }, { until: '2027-01-14' });
+    const quiet = answers([unlisted, { problems: [] }, unlisted, { problems: [] }]);
+    expect(await new AnthropicMonthMaker(quiet.client).addNews(told)).toMatchObject({ idea: null });
+    // without a last day it stays where it was put
+    const open = answers([answer({ day: 11 }), { problems: [] }]);
+    expect((await new AnthropicMonthMaker(open.client).addNews(told)).idea?.day).toBe(11);
+  });
+
+  it('never keeps half an emoji where it cuts what the model said', async () => {
+    const { client } = answers([{ clashes: [{ key: 'i05', why: `${'a'.repeat(299)}🍞` }], ideas: [], needs: `${'b'.repeat(399)}🍞` }]);
+    const out = await new AnthropicMonthMaker(client).addNews(told);
+    expect([out.needs, out.clashes[0].why]).toEqual(['b'.repeat(399), 'a'.repeat(299)]);
   });
 
   it('says when a note was for us alone, and then has no post, even when one came with it', async () => {

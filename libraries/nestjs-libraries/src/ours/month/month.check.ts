@@ -11,7 +11,7 @@ import {
   unsupportedDetails,
   withoutCitedDates,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.grounding';
-import { longDate, SEASONAL_FIELD } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { LEARNED_FIELD, longDate, SEASONAL_FIELD } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import { UK_OCCASIONS } from '@gitroom/nestjs-libraries/ours/seasonal/uk.calendar';
 import {
   drawingsNamed,
@@ -82,8 +82,12 @@ const WORDS_A_SECOND = 3;
 const PICTURE_WORDS_MAX = 60;
 // the share of a month's ideas that give the reader something: 8 of 14
 const GIVING = 0.55;
-// how many of a helpful month's ideas are people, local words and jokes
+// how many of a helpful month's ideas are people and jokes, and how many are
+// about what the business does or sells
 const LIFE = 4;
+const SELLING = 5;
+// how many cards and first scenes of a month may ask a question
+const ASKING_CARDS = 3;
 const POINTS_MAX = 5;
 const POINT_LENGTH_MAX = 48;
 
@@ -303,7 +307,9 @@ const withoutListNumbers = (s: string) => {
   return s.replace(LIST_NUMBER, (marker) => (i++, places[i] > 1 || (places[i] && places[i + 1] > 1) ? ' ' : marker));
 };
 const localPhone = (n: string) => n.replace(/\D/g, '').replace(/^(?:44|0044)0?/, '0');
-const occasionNames = UK_OCCASIONS.flatMap((o) => o.name.split(/\s*[()]\s*/).filter(Boolean));
+// "Shrove Tuesday (Pancake Day)" goes by either name
+const namesOf = (occasion: string) => occasion.split(/\s*[()]\s*/).filter(Boolean);
+const occasionNames = UK_OCCASIONS.flatMap((o) => namesOf(o.name));
 
 // The text without the phone numbers the facts give, however they are spaced.
 const withoutPhones = (text: string, facts: MonthFact[]) =>
@@ -406,7 +412,10 @@ const detailProblems = (text: string, idea: MonthIdea, ids: string[], rules: Mon
   const goesOut = dateOfDay(rules.from, idea.day);
   const used = factsOf([...idea.factIds, ...ids], rules);
   const cited = [
-    ...used.filter((f) => f.date && f.date >= goesOut),
+    // under each of its names, however the apostrophe is typed
+    ...used
+      .filter((f) => f.date && f.date >= goesOut)
+      .flatMap((f) => namesOf(f.label).flatMap((name) => ['’', "'", ''].map((mark) => ({ label: name.replace(/[’']/g, mark), date: f.date })))),
     ...used.filter((f) => f.trueFrom).flatMap(datesNamed),
   ];
   // "before the 25th" is a cited date too, once the post has named the day
@@ -422,13 +431,19 @@ const detailProblems = (text: string, idea: MonthIdea, ids: string[], rules: Mon
     const rest = withoutTimes(withoutPhones(words, facts), facts);
     return [...new Set([...unsupportedDetails(rest, facts), ...looseDetails(rest, facts)].map((d) => d.toLowerCase()))];
   };
-  const facts = rules.facts.filter((f) => f.field !== SEASONAL_FIELD);
+  // a learned fact counts only where it is listed, as in caption.grounding.ts:
+  // one's price must never pass for another's
+  const known = rules.facts.filter((f) => f.field !== SEASONAL_FIELD);
+  const facts = known.filter((f) => f.field !== LEARNED_FIELD || used.includes(f));
+  const nowhere = details(known);
   const never = details(facts);
+  const unlisted = never.filter((d) => !nowhere.includes(d));
   const today = details(
     facts.filter((f) => (!f.trueUntil || f.trueUntil >= goesOut) && (!f.trueFrom || f.trueFrom <= goesOut))
   ).filter((d) => !never.includes(d));
   return [
-    ...(never.length ? [`not in the facts: ${never.join(', ')}`] : []),
+    ...(nowhere.length ? [`not in the facts: ${nowhere.join(', ')}`] : []),
+    ...(unlisted.length ? [`only in a fact that isn't listed for it, so list that fact if it is about this, or leave out: ${unlisted.join(', ')}`] : []),
     ...(today.length ? [`not true on ${goesOut}, the day it goes out: ${today.join(', ')}`] : []),
   ];
 };
@@ -723,6 +738,11 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
   // a page of nothing but tips and services is a manual
   const life = ideas.filter((i) => i.kind === 'people' || i.kind === 'chat');
   if (forHelp && ideas.length >= MONTH_IDEAS && life.length < LIFE) add('month', `${life.length} ideas are about people or only for talking; at least ${LIFE} keep a page of help worth following`);
+  // an owner looks for their own business in the month
+  const selling = ideas.filter((i) => ['service', 'how', 'invite'].includes(i.kind));
+  if (forHelp && ideas.length >= MONTH_IDEAS && selling.length < SELLING) add('month', `${selling.length} ideas are about what the business does or sells; an owner looks for at least ${SELLING}`);
+  const asking = ideas.filter((i) => cardsOf(i)[0]?.words.includes('?'));
+  if (asking.length > ASKING_CARDS) add('month', `${asking.length} pictures and videos start with a question (${asking.map((i) => i.id).join(', ')}); ${ASKING_CARDS} are enough`);
   for (const [i, idea] of ideas.slice(1).entries()) {
     if (tips.includes(idea) && tips.includes(ideas[i])) add('month', `${ideas[i].id} and ${idea.id} are advice one after the other`);
   }
@@ -839,7 +859,7 @@ const wholeMonthProblems = (month: Month, rules: MonthRules): MonthProblem[] => 
       add('month', `${told.length} of ${posts.length} posts on ${platform} say how to get in touch or where to come`);
     }
     often('give a way to get in touch', 1 / 3, (p) => reach.some((r) => p.includes(r)));
-    often('give a price', 2 / 5, (p) => /[£€$]\s?\d/.test(p));
+    often('give a price', 1 / 2, (p) => /[£€$]\s?\d/.test(p));
     often('start with "if"', 1 / 5, (p) => /^if\b/i.test(p));
     often('talk about "someone", "everybody" or "nobody"', 1 / 6, (p) => STAND_INS.test(p));
     often('join what they say with "so"', 1 / 5, (p) => JOINED_WITH_SO.test(p));

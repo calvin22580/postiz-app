@@ -187,6 +187,7 @@ export const REQUEST_CHECK_TIMEOUT_MS = 45 * 1000;
 // are read at once
 export const PHOTO_READ_TIMEOUT_MS = 45 * 1000;
 export const PHOTOS_READ_AT_ONCE = 4;
+export const PHOTOS_COMPARED_AT_ONCE = 2;
 
 // Why a photo is left out of a hands-off month, as the owner reads it after
 // "We leave this photo out of your months, because".

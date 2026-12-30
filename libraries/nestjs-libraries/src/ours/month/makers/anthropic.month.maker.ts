@@ -7,7 +7,9 @@ import Anthropic from '@anthropic-ai/sdk';
 import { Logger } from '@nestjs/common';
 import { escapeText } from '@gitroom/nestjs-libraries/ours/captions/checkers/anthropic.caption.checker';
 import { DEFAULT_BRAND_COLOUR } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
+import { lastDay } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
 import {
+  dateOfDay,
   drawingsNamed,
   Month,
   MonthCard,
@@ -25,7 +27,7 @@ import {
   pieceKey,
   VIDEO_KEY,
 } from '@gitroom/nestjs-libraries/ours/month/month.plan';
-import { doubtsLeft, MonthProblem, monthProblems, MonthRules, readMonth, undrawn, usableThen, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
+import { cutTo, doubtsLeft, MonthProblem, monthProblems, MonthRules, readMonth, undrawn, usableThen, withoutPieces, withOutside } from '@gitroom/nestjs-libraries/ours/month/month.check';
 import { artPicture } from '@gitroom/nestjs-libraries/ours/month/month.card';
 import {
   monthCheckModel,
@@ -139,6 +141,7 @@ export const newsSchema = object({
   }),
   needs: string,
   forUs: { type: 'boolean' },
+  until: { type: 'string', description: 'The last day the note holds, as YYYY-MM-DD, or an empty string.' },
 });
 
 // What the steps answer, in the shape of their schemas.
@@ -158,6 +161,7 @@ interface News {
   ideas?: Partial<MonthIdea>[];
   needs?: string;
   forUs?: boolean;
+  until?: string;
 }
 interface Drawn {
   drawings?: { number: number; svg: string }[];
@@ -228,11 +232,17 @@ const newsMonth = (answer: News | null, input: MonthNewsInput): Month => {
   return { ...month, ideas: month.ideas.filter((idea) => idea.posts.length) };
 };
 
+// The last day it says the note holds: a real one, and not before the note.
+const heldUntil = (answer: News | null, { news }: MonthNewsInput) => {
+  const day = lastDay(answer?.until, new Date());
+  return day && day >= (news.trueFrom || '') ? day : '';
+};
+
 // The posts it says the news makes wrong. One named by its idea alone, or by
 // its picture, or with a channel it doesn't go to, is every channel's version.
 const clashesIn = (month: Month, clashes: MonthClash[] = []) => {
   const pieces = new Set(month.ideas.flatMap((idea) => idea.posts.map((p) => pieceKey(idea, p.platform).toLowerCase())));
-  const named = clashes.map((c) => ({ key: String(c?.key || '').trim().toLowerCase(), why: String(c?.why || '').trim().slice(0, 300) }));
+  const named = clashes.map((c) => ({ key: String(c?.key || '').trim().toLowerCase(), why: cutTo(String(c?.why || '').trim(), 300) }));
   const about = (idea: MonthIdea, { key }: MonthClash) =>
     !pieces.has(key) && (key === idea.id.toLowerCase() || key.startsWith(`${idea.id.toLowerCase()}:`));
   const lost = named.filter((c) => !pieces.has(c.key) && !month.ideas.some((idea) => about(idea, c)));
@@ -398,11 +408,15 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
       `<posts_still_to_come>\n${monthBlock(month, input) || 'none'}\n</posts_still_to_come>\n\n${newsBrief(input)}`;
     const write = (step: string, more = '') =>
       ask<News>(step, NEWS_PROMPT, `${content}${more}`, newsSchema, undefined, NEWS_TOKENS);
+    // the last day the note holds, which its own post never goes out after
+    let trueUntil = '';
+    const dated = (): MonthNewsInput =>
+      trueUntil ? { ...input, facts: input.facts.map((f) => (f.id === input.news.id ? { ...f, trueUntil } : f)) } : input;
     // found: what an earlier check said, kept when the next one can't be made
     const check = async (own: Month, found?: MonthChecked): Promise<MonthChecked> => {
       if (!own.ideas.length) return { doubts: [], outside: [] };
       try {
-        const now = await timed('check', () => checkMonth(this._client, spend, this.checkModel, input, own));
+        const now = await timed('check', () => checkMonth(this._client, spend, this.checkModel, dated(), own));
         // there is one post here, so whatever the check named is about it
         const here = <T extends { key: string }>(list: T[]) => list.map((x) => (x.key === 'month' ? { ...x, key: input.id } : x));
         return { doubts: here(now.doubts), outside: here(now.outside) };
@@ -411,13 +425,19 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
         return { doubts: [...(found?.doubts || []).filter((d) => d.problem !== NOT_CHECKED_NEWS), { key: input.id, problem: NOT_CHECKED_NEWS, hard: false }], outside: found?.outside || [] };
       }
     };
+    // the whole post is about the note, whichever facts each part of it lists
+    const tooLate = (own: Month): MonthProblem[] =>
+      own.ideas
+        .filter((idea) => trueUntil && dateOfDay(input.from, idea.day) > trueUntil)
+        .flatMap((idea) => idea.posts.map((p) => ({ key: pieceKey(idea, p.platform), problem: `goes out after ${trueUntil}, the last day the note holds`, hard: true })));
     // what one post does to the balance of a month isn't its problem
-    const broken = (own: Month) => monthProblems(own, input).filter((p) => p.hard && p.key !== 'month');
+    const broken = (own: Month) => [...monthProblems(own, input).filter((p) => p.hard && p.key !== 'month'), ...tooLate(own)];
 
     const first = await write('news');
     let own = newsMonth(first, input);
     let needs = first?.needs || '';
     let forUs = !!first?.forUs;
+    trueUntil = heldUntil(first, input);
     let { doubts, outside } = await check(own);
     const wrong = [...broken(own), ...doubts.filter((d) => d.hard)];
     if (wrong.length) {
@@ -430,6 +450,7 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
         own = newsMonth(again, input);
         needs = again?.needs || '';
         forUs ||= !!again?.forUs;
+        trueUntil ||= heldUntil(again, input);
         ({ doubts, outside } = await check(own, { doubts, outside }));
       } catch (e) {
         logger.error(`The owner's news stays as it was first written: ${(e as Error).message}`);
@@ -439,8 +460,9 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
     const [idea] = forUs ? [] : withOutside(withoutPieces(own, new Set(broken(own).map((p) => p.key)), input), outside).ideas;
     return {
       idea: idea || null,
-      needs: idea ? '' : needs.trim().slice(0, 400),
+      needs: idea ? '' : cutTo(needs.trim(), 400),
       forUs,
+      trueUntil,
       clashes: clashesIn(month, first?.clashes),
       doubts: idea ? doubts : [],
       usages: spend.usages,

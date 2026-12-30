@@ -32,6 +32,7 @@ import { captionToHtml } from '@gitroom/nestjs-libraries/ours/captions/caption.s
 import { GraphicService } from '@gitroom/nestjs-libraries/ours/graphics/graphic.service';
 import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/business.fact.service';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
+import { MonthService } from '@gitroom/nestjs-libraries/ours/month/month.service';
 import { cleanUpload, fitForPost } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { PHOTO_MAX_PIXELS, PHOTO_MIN_SIDE } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
@@ -202,6 +203,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     private _calendarService: CalendarService,
     private _postsService: PostsService,
     private _notificationService: NotificationService,
+    private _monthService: MonthService,
     private _businessFactService?: BusinessFactService
   ) {}
 
@@ -295,7 +297,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         missing: !!why && chosen.includes(id),
       })),
       // the day the first of these posts would go out, chosen as before
-      next: last && works ? (await this.days({ ...last, channels: chosen }, 1))[0] : null,
+      next: last && works ? (await this.days({ ...last, channels: chosen }, 1, channels))[0] : null,
       everyDays: last?.everyDays ?? 1,
       askPeople: last?.askPeople ?? true,
       askAll: last?.askAll ?? false,
@@ -528,7 +530,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     await this._planService.assertActive(orgId);
     post.agreed = true;
     // used in another post since it was asked about: said once
-    const again = post.held?.reason !== USED_REASON && (await this.isRepeat(batch, post));
+    const again = post.held?.reason !== USED_REASON && (await this.isRepeat(batch, post, true));
     if (!again) await this.takeEdits(batch, post);
     const media = again ? batch.media : await this.schedulePosts(batch, [post]);
     const isOut = post.channels.some((c) => c.scheduled);
@@ -717,6 +719,12 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     }
     looked.forEach(({ sum }, i) => sum && (batch.media[i].sum = sum));
     const used = await this.usedBefore(batch);
+    // or in a post of the owner's month, which counts for every channel
+    const inMonths = await this.inMonths(orgId, looked.map((l) => l.whole || null));
+    inMonths.forEach((words, i) => {
+      const sum = batch.media[i].sum;
+      if (sum && words.length) used.set(sum, { on: batch.channels, words: [...(used.get(sum)?.words || []), ...words] });
+    });
     // photos sent again are ones the owner wants to use
     const isUsed = (i: number) => !batch.replaces && this.isOn(batch.channels, used, batch.media[i].sum);
     // the same file twice, under two names
@@ -730,7 +738,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     }
     const pile = earlier[earlier.length - 1];
     const photos = looked.map((l, i) => (isUsed(i) || isTwin(i) ? null : l.jpeg));
-    const days = await this.days(batch, photos.length);
+    const days = await this.days(batch, photos.length, channels);
     const going = channels.filter((c) => batch.channels.includes(c.id) && c.platform);
     const asked = batch.replaces ? this.asked(earlier, batch) : undefined;
     const waited = batch.replaces ? new Map<string, string[]>() : await this.waitedBefore(batch);
@@ -898,6 +906,15 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return waited;
   }
 
+  // What the owner's month says with each of these photos. The photos carry on
+  // without it when that can't be read.
+  private inMonths(orgId: string, photos: (Buffer | string | null)[]): Promise<string[][]> {
+    return this._monthService.wordsWith(orgId, photos).catch((e) => {
+      this._logger.warn(`Could not look for photos in the month org=${orgId}: ${(e as Error)?.message}`);
+      return photos.map(() => []);
+    });
+  }
+
   // Has a channel these are for had this photo? Another Page never showed it.
   private isOn(channels: string[], used: UsedPhotos, sum?: string) {
     return !!used.get(sum || '')?.on.some((id) => channels.includes(id));
@@ -910,9 +927,11 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
   }
 
   // The next free days for this many posts, after the photo posts already in
-  // the calendar when the owner wants fewer than one a day.
-  private async days({ organizationId, channels, timezone, everyDays }: StoredBatch, count: number) {
+  // the calendar when the owner wants fewer than one a day. A day one of their
+  // month's posts is waiting to go out on isn't free either.
+  private async days({ organizationId, channels, timezone, everyDays }: StoredBatch, count: number, known: OwnChannel[]) {
     if (!count) return [];
+    const inMonth = await this.monthDays(organizationId, channels, timezone, known);
     const queued = await this._repository.queued(organizationId, channels, new Date());
     const before = everyDays > 1 ? await this._repository.latest(organizationId, LOOK_BACK) : [];
     const here = before.flatMap((b) => b.posts).map((p) => ({ ...p, channels: p.channels.filter((c) => channels.includes(c.id)) }));
@@ -920,11 +939,17 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
       .filter((p) => !p.deletedAt)
       .map((p) => dayIn(p.publishDate, timezone));
     const next = (posts: typeof queued) =>
-      freeDays(count, everyDays, new Set(posts.flatMap((p) => outDays(p.publishDate, p.intervalInDays, timezone))), timezone, new Date(), taken);
+      freeDays(count, everyDays, new Set([...inMonth, ...posts.flatMap((p) => outDays(p.publishDate, p.intervalInDays, timezone))]), timezone, new Date(), taken);
     const days = next(queued);
     // posts that repeat every day would leave no day for months
     const soonest = next(queued.filter((p) => !p.intervalInDays));
     return dayjs(days.at(-1)).diff(soonest.at(-1), 'day') > MOST_WAIT ? soonest : days;
+  }
+
+  // The days the owner's month is waiting to use on these channels.
+  private async monthDays(orgId: string, channels: string[], timezone: string, known: OwnChannel[]) {
+    const due = await this._monthService.dueOn(orgId, known.filter((c) => channels.includes(c.id)));
+    return due.map((date) => dayIn(date, timezone));
   }
 
   // The calendar's own words for a post it took on no channel.
@@ -956,10 +981,14 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     }
   }
 
-  private async isRepeat(batch: StoredBatch, post: BatchPost) {
+  // `months`: also in a post of the owner's month, for one that isn't out yet
+  private async isRepeat(batch: StoredBatch, post: BatchPost, months = false) {
     const used = await this.usedBefore(batch);
     const to = this.toGo(post).map((c) => c.id);
-    if (!post.photos.some((id) => this.isOn(to, used, batch.media.find((m) => m.id === id)?.sum))) return false;
+    const photos = batch.media.filter((m) => post.photos.includes(m.id));
+    const isInMonth = async () =>
+      months && !post.channels.some((c) => c.scheduled) && (await this.inMonths(batch.organizationId, photos.map((m) => m.path))).some((words) => words.length);
+    if (!photos.some((m) => this.isOn(to, used, m.sum)) && !(await isInMonth())) return false;
     // the owner knew, and wants it all the same
     for (let answer = batch; answer.replaces; ) {
       const first = await this._repository.get(batch.organizationId, answer.replaces);
@@ -972,12 +1001,16 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
 
   // A post already on one channel goes out on the others the same day, when
   // that is still to come and they have it free.
-  private async sameDay({ organizationId, timezone }: StoredBatch, post: BatchPost) {
+  private async sameDay({ organizationId, timezone }: StoredBatch, post: BatchPost, known: OwnChannel[]) {
     const there = (await this._repository.calendarPosts(organizationId, idsOf([post]))).filter((p) => !p.deletedAt);
     if (!there.length) return;
-    const queued = await this._repository.queued(organizationId, this.toGo(post).map((c) => c.id), new Date());
+    const to = this.toGo(post).map((c) => c.id);
+    const queued = await this._repository.queued(organizationId, to, new Date());
     const today = dayIn(new Date(), timezone);
-    const taken = queued.flatMap((p) => outDays(p.publishDate, p.intervalInDays, timezone));
+    const taken = [
+      ...queued.flatMap((p) => outDays(p.publishDate, p.intervalInDays, timezone)),
+      ...(await this.monthDays(organizationId, to, timezone, known)),
+    ];
     return there.map((p) => dayIn(p.publishDate, timezone)).filter((day) => day > today && !taken.includes(day)).sort()[0];
   }
 
@@ -991,10 +1024,10 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     const channels = await this.channels(orgId);
     const sameDays = new Map<string, string>();
     for (const post of waiting) {
-      const day = await this.sameDay(batch, post);
+      const day = await this.sameDay(batch, post, channels);
       if (day) sameDays.set(post.key, day);
     }
-    const days = await this.days(batch, waiting.length - sameDays.size);
+    const days = await this.days(batch, waiting.length - sameDays.size, channels);
     for (const post of waiting) {
       const day = sameDays.get(post.key) || days.shift()!;
       for (const channel of this.toGo(post)) {
@@ -1109,7 +1142,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
     return images;
   }
 
-  private async look({ id, path }: BatchPhoto): Promise<{ jpeg: Buffer | null; problem?: string; sum?: string }> {
+  private async look({ id, path }: BatchPhoto): Promise<{ jpeg: Buffer | null; whole?: Buffer; problem?: string; sum?: string }> {
     try {
       const original = await this._photoStorage.read(path);
       const image = sharp(original, { limitInputPixels: PHOTO_MAX_PIXELS });
@@ -1122,7 +1155,7 @@ export class PhotoPostsService implements OnApplicationBootstrap, OnModuleDestro
         .jpeg({ quality: 80 })
         .toBuffer();
       // in the shape it goes out in, so nobody writes about what is cut off
-      return { jpeg: (await fitForPost(jpeg)).jpeg, sum: createHash('sha256').update(original).digest('hex') };
+      return { jpeg: (await fitForPost(jpeg)).jpeg, whole: jpeg, sum: createHash('sha256').update(original).digest('hex') };
     } catch (e) {
       this._logger.warn(`Could not open photo ${id}: ${(e as Error)?.message}`);
       return { jpeg: null, problem: FILE_REASON };

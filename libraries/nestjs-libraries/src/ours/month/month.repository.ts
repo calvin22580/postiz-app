@@ -133,6 +133,16 @@ export class MonthRepository {
     });
   }
 
+  // The months' posts still to come that aren't on the calendar yet: waiting for
+  // a yes, said yes to ahead of the paid plan, or being approved right now. Only
+  // a written month has posts.
+  notOnCalendar(orgId: string, after: Date) {
+    return this._draft.model.oursCaptionDraft.findMany({
+      where: { organizationId: orgId, monthIdea: { not: null }, status: { not: OursCaptionStatus.REJECTED }, postId: null, scheduledFor: { gt: after } },
+      select: { platform: true, scheduledFor: true, integrationId: true, approvedAhead: true },
+    });
+  }
+
   // The months with a post due in that time that still waits for a yes.
   waitingSoon(from: Date, until: Date) {
     return this._draft.model.oursCaptionDraft.findMany({

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpException, ValidationPipe } from '@nestjs/common';
 import { OursPhotoBatchState } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
+import dayjs from 'dayjs';
 import Anthropic from '@anthropic-ai/sdk';
 import sharp from 'sharp';
 import { PhotoPostsDto } from '@gitroom/nestjs-libraries/ours/photo-posts/dtos/photo.posts.dto';
@@ -15,12 +16,13 @@ import {
   buildPhotoPostsMessage,
 } from '@gitroom/nestjs-libraries/ours/photo-posts/makers/anthropic.photo.posts.maker';
 import { DemoPhotoPostsMaker } from '@gitroom/nestjs-libraries/ours/photo-posts/makers/demo.photo.posts.maker';
-import { RUNNING, StoredBatch } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
+import { PhotoPostsRepository, RUNNING, StoredBatch } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
 import { MOST_WRITING, PhotoPostsService } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.service';
 import {
   AGAIN_REASON,
   CHILD_REASON,
   customerMaxUsd,
+  dayIn,
   FACE_REASON,
   FILE_REASON,
   freeDays,
@@ -343,6 +345,10 @@ const world = async () => {
     onSave: null as null | (() => Promise<unknown>),
     onCopy: null as null | (() => Promise<unknown>),
     removed: [] as string[],
+    // what the month of posts answers: when its waiting posts are due, and
+    // what its posts say that have each of these photos
+    dueOn: vi.fn(async (_org: string, _channels: { id: string; identifier: string }[]): Promise<Date[]> => []),
+    wordsWith: vi.fn(async (_org: string, looks: (Buffer | string | null)[]) => looks.map((): string[] => [])),
     // what an owner does by hand in the calendar
     byHand: (channelId: string, content: string) =>
       calendar.set('by-hand', {
@@ -400,6 +406,7 @@ const world = async () => {
       ids.filter((id) => w.library.get(org)?.includes(id)).map((id) => ({ id, path: `https://media.test/${id}.${w.video ? 'mp4' : 'jpg'}` })),
     calendarPosts: async (org: string, ids: string[]) =>
       ids.map((id) => calendar.get(id)).filter((p) => p?.org === org).map((p) => ({ ...p, image: JSON.stringify(p.images) })),
+    photosInCalendar: PhotoPostsRepository.prototype.photosInCalendar,
     savedPosts: async (org: string, channelId: string, saveId: string, _: Date, not: string[]) =>
       saves.has(saveId) ? [...calendar.values()].filter((p) => p.org === org && p.channel === channelId && !not.includes(p.id)).map((p) => ({ ...p, image: JSON.stringify(p.images) })) : [],
     together: async (org: string, ids: string[]) =>
@@ -456,6 +463,7 @@ const world = async () => {
     calendarService as never,
     postsService as never,
     { inAppNotification: async (_: string, __: string, message: string) => void w.said.push(message) } as never,
+    { dueOn: w.dueOn, wordsWith: w.wordsWith } as never,
     learned as never
   );
   const body = (more: Partial<PhotoPostsDto> = {}): PhotoPostsDto => ({
@@ -749,6 +757,21 @@ describe('from photos to scheduled posts', () => {
     await t.service.undo('org-a', first.id);
     await t.service.undo('org-a', second.id);
     expect((await t.make({ media: [{ id: 'm3' }] })).posts.map((p) => p.held)).toEqual([null]);
+  });
+
+  it('leaves out a photo that is in the owner’s month of posts, unless they want it anyway', async () => {
+    const t = await world();
+    t.w.wordsWith.mockImplementation(async (_org, looks) => looks.map((look, i) => (look && (looks.length === 1 || i === 1) ? ['From our month: the tap.'] : [])));
+    t.w.files.set('https://media.test/m3.jpg', Buffer.from('not a photo'));
+    const batch = await t.make({ media: [{ id: 'm1' }, { id: 'm2' }, { id: 'm3' }] });
+    expect(t.w.wordsWith).toHaveBeenCalledWith('org-a', [expect.any(Buffer), expect.any(Buffer), null]);
+    expect(batch.posts.map((p) => p.held)).toEqual([
+      null, { reason: USED_REASON, question: true, unused: true }, { reason: FILE_REASON, question: true },
+    ]);
+    expect(ai.write.mock.calls[0][0].photos.map(Boolean)).toEqual([true, false, false]);
+    const anyway = await t.answer({ media: [{ id: 'm2' }], replaces: { batch: batch.id, post: batch.posts[1].key } });
+    expect(anyway.posts.map((p) => p.held)).toEqual([null]);
+    expect(ai.write.mock.calls[1][0].before).toEqual(['From our month: the tap.']);
   });
 
   it('keeps a photo it can’t open apart from the others', async () => {
@@ -1045,6 +1068,41 @@ describe('from photos to scheduled posts', () => {
     expect(t.calendar.size).toBe(4);
   });
 
+  it('says so once when their month has used it since, and carries on when that can’t be read', async () => {
+    const t = await world();
+    const waits = await t.make({ askAll: true });
+    t.w.wordsWith.mockResolvedValue([['From our month: the tap.']]);
+    expect((await t.service.schedule('org-a', waits.id, 'p1')).posts[0].held).toEqual({ reason: USED_REASON, question: false });
+    expect(t.w.wordsWith).toHaveBeenLastCalledWith('org-a', ['https://media.test/m1.jpg']);
+    expect((await t.service.schedule('org-a', waits.id, 'p1')).posts[0].held).toBeNull();
+    t.w.wordsWith.mockRejectedValue(new Error('database away'));
+    expect((await t.service.schedule('org-a', waits.id, 'p2')).posts[1].held).toBeNull();
+    expect((await t.make({ media: [{ id: 'm3' }], askAll: false })).posts[0].held).toBeNull();
+  });
+
+  it('looks for a tall photo in their month before it is cropped to go out', async () => {
+    const t = await world();
+    t.w.files.set('https://media.test/m1.jpg', await sharp({ create: { width: 900, height: 1600, channels: 3, background: '#2B4AC0' } }).jpeg().toBuffer());
+    await t.make({ media: [{ id: 'm1' }] });
+    const [look] = t.w.wordsWith.mock.calls[0][1];
+    const { width, height } = await sharp(look as Buffer).metadata();
+    expect(width! / height!).toBeCloseTo(9 / 16, 2);
+  });
+
+  it('knows the photos of posts still in the calendar, and no other business’s', async () => {
+    const t = await world();
+    await t.make();
+    const paths = async (org = 'org-a') => (await t.repository.photosInCalendar(org, 10)).map((p) => p.path);
+    expect(await paths()).toEqual(['https://media.test/m1.jpg', 'https://media.test/m2.jpg']);
+    expect(await paths('org-b')).toEqual([]);
+    const posts = [...t.calendar.values()];
+    for (const p of posts) if (p.group === posts[0].group) p.deletedAt = new Date();
+    expect(await paths()).toHaveLength(2);
+    // off every channel it was on
+    for (const p of posts) if (p.images[0].id === posts[0].images[0].id) p.deletedAt = new Date();
+    expect(await paths()).toEqual(['https://media.test/m2.jpg']);
+  });
+
   it('says so too when a question about a photo used since is answered', async () => {
     const t = await world();
     ai.write = async (input: PhotoPostsInput) =>
@@ -1267,6 +1325,18 @@ describe('from photos to scheduled posts', () => {
     await t.service.undo('org-a', [...t.batches.keys()][1]);
     t.w.byHand('fb', 'Mine');
     expect((await t.make({ media: [{ id: 'm4' }], channels: ['fb'], everyDays: 7 })).first!.slice(0, 10)).toBe(days[2]);
+  });
+
+  it('leaves the days free that the owner’s month is waiting to use, in the owner’s own time zone', async () => {
+    const t = await world();
+    const tz = 'Pacific/Auckland';
+    const free = freeDays(4, 1, new Set(), tz);
+    // early in the morning there, still the day before in London
+    t.w.dueOn.mockResolvedValue([goesOutAt(free[0], 'facebook', tz), dayjs.tz(`${free[2]} 08:10`, tz).toDate()]);
+    await t.make({ channels: ['fb'], timezone: tz });
+    expect(t.w.dueOn).toHaveBeenCalledWith('org-a', [expect.objectContaining({ id: 'fb', identifier: 'facebook' })]);
+    expect([...t.calendar.values()].map((p) => dayIn(p.publishDate, tz))).toEqual([free[1], free[3]]);
+    expect(ai.write.mock.calls[0][0].goOut).toEqual({ first: longDate(free[1]), last: longDate(free[3]) });
   });
 
   it('keeps a pace of its own for each channel', async () => {
@@ -1603,6 +1673,17 @@ describe('from photos to scheduled posts', () => {
     const [fb, ig] = (await t.service.schedule('org-a', batch.id, batch.posts[0].key)).posts[0].channels;
     expect(ig).toMatchObject({ state: 'scheduled', problem: null });
     expect(ig.date!.slice(0, 10)).toBe(fb.date!.slice(0, 10));
+  });
+
+  it('never puts it on a day the owner’s month is waiting to use on that channel', async () => {
+    const t = await world();
+    t.w.channels[1].refreshNeeded = true;
+    const batch = await t.make({ media: [{ id: 'm1' }], channels: ['fb', 'ig'] });
+    t.w.channels[1].refreshNeeded = false;
+    t.w.dueOn.mockImplementation(async (_: string, channels: { id: string }[]) => (channels.some((c) => c.id === 'ig') ? [[...t.calendar.values()][0].publishDate] : []));
+    const [fb, ig] = (await t.service.schedule('org-a', batch.id, batch.posts[0].key)).posts[0].channels;
+    expect(ig.state).toBe('scheduled');
+    expect(ig.date!.slice(0, 10) > fb.date!.slice(0, 10)).toBe(true);
   });
 
   it.each([null, 7])('never puts it on a day that channel has a post of the owner’s own (repeats: %s)', async (repeats) => {

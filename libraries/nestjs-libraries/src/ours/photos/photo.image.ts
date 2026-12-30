@@ -102,6 +102,36 @@ export const looksUnchanged = async (before: Buffer, after: Buffer) => {
   return most / (COMPARE_BLOCK * COMPARE_BLOCK * 3) < CHANGED_LEVELS;
 };
 
+// A photo added in two places is saved twice, made smaller and compressed
+// another way each time, so its files differ. It is told by the average colour
+// of small squares of it: in 144 photos (29/12/2026) the same one differed by
+// at most 11 levels of 255 in any square, whichever way it was saved, and two
+// different ones by at least 120 in some square. A patch a twenty-fifth of the
+// width, as between two photos from one spot, changed one by 13 or more.
+const TINY_SIDE = 32;
+const SAME_LEVELS = 12;
+
+export const tinyCopy = async (image: Buffer) => {
+  const dots = await read(image)
+    .rotate()
+    .resize({ width: COMPARE_SIDE, height: COMPARE_SIDE, fit: 'fill' })
+    .flatten({ background: '#FFFFFF' })
+    .toColourspace('srgb')
+    .raw()
+    .toBuffer();
+  const square = COMPARE_SIDE / TINY_SIDE;
+  const levels = new Float32Array(TINY_SIDE * TINY_SIDE * 3);
+  dots.forEach((level: number, i: number) => {
+    const dot = Math.floor(i / 3);
+    const row = Math.floor(dot / COMPARE_SIDE / square);
+    const column = Math.floor((dot % COMPARE_SIDE) / square);
+    levels[(row * TINY_SIDE + column) * 3 + (i % 3)] += level / (square * square);
+  });
+  return levels;
+};
+
+export const isSamePhoto = (a: Float32Array, b: Float32Array) => a.every((level, i) => Math.abs(level - b[i]) <= SAME_LEVELS);
+
 // Feeds take photos between 4:5 (portrait) and 1.91:1 (landscape); Instagram
 // refuses anything outside that. A photo outside the range is cropped evenly
 // from both sides, never squashed.

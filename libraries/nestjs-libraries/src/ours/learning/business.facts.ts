@@ -827,4 +827,4 @@ export const lookedOver = (facts: FoundFact[], { repeats = [], unproven = [] }: 
 };
 
 // YYYY-MM-DD within the next five years or in the past, otherwise nothing.
-const lastDay = (raw: unknown, now: Date) => pageDate(raw, new Date(now.getTime() + 5 * 365 * 24 * 60 * 60 * 1000));
+export const lastDay = (raw: unknown, now: Date) => pageDate(raw, new Date(now.getTime() + 5 * 365 * 24 * 60 * 60 * 1000));

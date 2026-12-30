@@ -29,6 +29,9 @@ export interface MonthMakerInput {
   liked?: string[];
   // what earlier months were about, so this one doesn't repeat them
   recentTitles?: string[];
+  // what last month's posts said and the day each goes out (YYYY-MM-DD), so
+  // this month doesn't contradict them. Never facts
+  recentPosts?: { on: string; text: string }[];
   // its own colour (#RRGGBB), which its drawings will use
   colour?: string;
   // the owner's own photos, which the month may use
@@ -76,6 +79,8 @@ export interface MonthNewsOutput {
   idea: MonthIdea | null;
   needs: string;
   forUs: boolean;
+  // the last day the note holds (YYYY-MM-DD), or empty
+  trueUntil: string;
   clashes: MonthClash[];
   doubts: MonthProblem[];
   usages: AiCallUsage[];

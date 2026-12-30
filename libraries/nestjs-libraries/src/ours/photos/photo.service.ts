@@ -43,6 +43,7 @@ import {
   PHOTO_EDIT_KINDS,
   PHOTO_LEFT_OUT,
   PHOTO_READ_FEATURE,
+  PHOTOS_COMPARED_AT_ONCE,
   PHOTOS_READ_AT_ONCE,
   PhotoBackground,
   PhotoEditKind,
@@ -57,7 +58,7 @@ import {
   PhotoWordsStyle,
   REMOVE_NOTE_MAX,
 } from '@gitroom/nestjs-libraries/ours/photos/photo.config';
-import { cleanResult, cleanUpload, fitForPost, forReading, looksUnchanged, PhotoImageError } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
+import { cleanResult, cleanUpload, fitForPost, forReading, isSamePhoto, looksUnchanged, PhotoImageError, tinyCopy } from '@gitroom/nestjs-libraries/ours/photos/photo.image';
 import { PhotoEditor, PhotoEditorError } from '@gitroom/nestjs-libraries/ours/photos/editors/photo.editor';
 import { GeminiPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/gemini.photo.editor';
 import { DemoPhotoEditor } from '@gitroom/nestjs-libraries/ours/photos/editors/demo.photo.editor';
@@ -679,6 +680,39 @@ export class PhotoService {
       const { path, madeWithAi } = chosenVersion(p);
       return { id: p.id, version: path, madeWithAi, read: () => this._photoStorage.read(path) };
     });
+  }
+
+  // Which of the owner's photos each of these is, by how it looks, as photos
+  // sent for photo posts are files of their own. A path is read from storage,
+  // and one that can't be read is none of them.
+  async among(orgId: string, images: (Buffer | string | null)[]): Promise<string[][]> {
+    const none = images.map((): string[] => []);
+    if (!isPhotoEditingEnabled() || !images.length) return none;
+    const photos = await this._photoRepository.latest(orgId, MAX_PHOTOS);
+    if (!photos.length) return none;
+    const own = await this.tinyCopies(photos.map((p) => p.originalPath));
+    return (await this.tinyCopies(images)).map((image) =>
+      photos.filter((_, i) => image && own[i] && isSamePhoto(image, own[i])).map((p) => p.id)
+    );
+  }
+
+  private async tinyCopies(images: (Buffer | string | null)[]) {
+    const copies: (Float32Array | null)[] = [];
+    // fewer at a time than the reader, which sends small ones: these are opened
+    // whole, and one can take hundreds of megabytes
+    for (let i = 0; i < images.length; i += PHOTOS_COMPARED_AT_ONCE) {
+      const some = images.slice(i, i + PHOTOS_COMPARED_AT_ONCE).map(async (image) => {
+        try {
+          const file = typeof image === 'string' ? await this._photoStorage.read(image) : image;
+          return file && (await tinyCopy(file));
+        } catch (e) {
+          this._logger.warn(`Could not compare a photo: ${(e as Error)?.message}`);
+          return null;
+        }
+      });
+      copies.push(...(await Promise.all(some)));
+    }
+    return copies;
   }
 
   private async logUsages(orgId: string, usages: AiCallUsage[], feature = PHOTO_EDIT_FEATURE) {

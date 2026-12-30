@@ -73,7 +73,9 @@ const make = (pile: Pile) => {
       savedAlready: async (): Promise<never[]> => [], beat: async () => true,
     } as never,
     integrations as never, profiles as never, memory as never, {} as never, usage as never,
-    storage as never, {} as never, {} as never, {} as never, {} as never
+    storage as never, {} as never, {} as never, {} as never, {} as never,
+    // and the business has no month of posts
+    { dueOn: async (): Promise<never[]> => [], wordsWith: async (_org: string, looks: unknown[]) => looks.map((): string[] => []) } as never
   );
   const batch = {
     id: pile.name, organizationId: 'eval', media: pile.photos.map((file) => ({ id: file, path: file })),

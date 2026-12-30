@@ -28,6 +28,7 @@ import {
   weekPlatforms,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
 import {
+  ApprovedAhead,
   CaptionService,
   captionWriterName,
   MIN_LEAD_MS,
@@ -35,6 +36,7 @@ import {
 } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import { GraphicService } from '@gitroom/nestjs-libraries/ours/graphics/graphic.service';
 import { NO_GRAPHIC } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
+import { SANDBOX_IDENTIFIER } from '@gitroom/nestjs-libraries/ours/sandbox/sandbox.config';
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
 import { brandColour, escapeHtml } from '@gitroom/nestjs-libraries/ours/email/email.layout';
 import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
@@ -46,6 +48,7 @@ import { BusinessFactService } from '@gitroom/nestjs-libraries/ours/learning/bus
 import { ProfileFields } from '@gitroom/nestjs-libraries/ours/profile/business.profile.fields';
 import { BrandMemoryService } from '@gitroom/nestjs-libraries/ours/memory/brand.memory.service';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
+import { PhotoPostsRepository } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
 import { MonthDraft, MonthRepository, StoredMonth } from '@gitroom/nestjs-libraries/ours/month/month.repository';
 import {
   cardsOf,
@@ -124,6 +127,8 @@ const BUSINESS_SWITCHED =
 // maker is shown
 const REFUSED_SHOWN = 20;
 const MONTHS_SHOWN = 3;
+// the last times photos were sent for photo posts, which the next month looks at
+const PHOTO_POSTS_BACK = 10;
 
 // The reminder that posts wait for a yes: once a month of posts, while the
 // first of them is this many hours away, in these hours of the day. Not until
@@ -179,12 +184,14 @@ const newsOf = (month: StoredMonth) => month.news as unknown as MonthNews[];
 // learned": those are facts, which posts get as they stand today
 const ownNews = (month: StoredMonth) => newsOf(month).filter((n) => !n.closure);
 
-// The owner's news as a fact, in their own words and with the day they said it.
-const newsFact = (month: Pick<StoredMonth, 'monthStart'>, { id, text, at, forUs }: MonthNews, tz: string): MonthFact => ({
+// The owner's news as a fact, in their own words and with the day they said it,
+// and the last day it holds when it has one.
+const newsFact = (month: Pick<StoredMonth, 'monthStart'>, { id, text, at, forUs, trueUntil }: MonthNews, tz: string): MonthFact => ({
   id: `news.${month.monthStart}.${id}`,
   field: 'news',
   label: 'Your news',
   value: `Written by the owner on ${longDate(dayjs(at).tz(tz).format('YYYY-MM-DD'))}${forUs ? ', for us alone, so never mentioned in a post' : ''}: ${text}`,
+  ...(trueUntil && { trueUntil }),
 });
 
 // An idea's posts, each at its own time, waiting for approval.
@@ -219,6 +226,10 @@ const stillToCome = (post: ShownPost) =>
   post.status !== 'REJECTED' &&
   (!post.calendar || (post.calendar.state === 'QUEUE' && !post.calendar.deleted)) &&
   goesOutAt(post).getTime() > Date.now();
+
+// its photo is in a post: in the calendar, sent or a draft there included, or
+// waiting for a yes that can still be given
+const isInUse = (post: ShownPost) => (post.calendar ? !post.calendar.deleted : stillToCome(post));
 
 const hasGone = (post: ShownPost) =>
   !!post.calendar && !post.calendar.deleted && ['QUEUE', 'PUBLISHED'].includes(post.calendar.state) && !stillToCome(post);
@@ -297,7 +308,8 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     private _notificationService?: NotificationService,
     private _autumnRepository?: AutumnRepository,
     private _emailService?: EmailService,
-    private _autumnCustomers?: AutumnCustomers
+    private _autumnCustomers?: AutumnCustomers,
+    private _photoPostsRepository?: PhotoPostsRepository
   ) {}
 
   onApplicationBootstrap() {
@@ -760,13 +772,14 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         ...earlier.flatMap((m) =>
           ownNews(m)
             .filter((n) => n.status === 'READY' && !n.forUs && dayjs(month.monthStart).diff(n.at, 'day') <= NEWS_KNOWN_DAYS)
+            .filter((n) => !n.trueUntil || n.trueUntil >= month.monthStart)
             .map((n) => newsFact(m, n, month.timezone))
         ),
       ];
       const facts = [...known, ...(await this.seasonalFacts(orgId, month.monthStart, known))];
       const brief = await this._brandMemoryService.brief(orgId);
       const kit = await this._graphicService.getBrandKit(orgId);
-      const photos = await this._photoService.forMonth(orgId, earlier.flatMap((m) => planOf(m)?.ideas.flatMap(cardsOf).map((c) => c.photoId) || []));
+      const photos = await this.photosFor(orgId, earlier);
       let output: MonthMakerOutput;
       try {
         output = await maker.make({
@@ -777,6 +790,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
           refused: await this.refused(orgId),
           edits: await this._brandMemoryService.recentEdits(orgId),
           recentTitles: earlier.flatMap((m) => planOf(m)?.ideas.map((i) => i.title) || []),
+          recentPosts: await this.toldBefore(orgId, earlier),
           colour: kit.colour,
           platforms,
           photos,
@@ -987,7 +1001,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
           edits: await this._brandMemoryService.recentEdits(orgId),
           // what has gone out or been turned down isn't written again
           recentTitles: plan.ideas.filter((i) => !coming.ideas.some((x) => x.id === i.id)).map((i) => i.title),
-          photos: await this._photoService.forMonth(orgId, months.flatMap((m) => planOf(m)!.ideas).flatMap(cardsOf).map((c) => c.photoId)),
+          photos: await this.photosFor(orgId, months),
           platforms: [...new Set(plan.ideas.flatMap((i) => i.platforms))],
           from: month.monthStart,
           onCall: costs.onCall,
@@ -997,12 +1011,13 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
         throw e;
       }
       await costs.logRest({ ...output, extraCostUsd: 0 });
-      const { idea, needs, forUs, doubts } = output;
+      const { idea, needs, forUs, trueUntil, doubts } = output;
       const wrong = this.wrongNow(output.clashes, before, await this.postsIn(orgId, months));
       found = {
         status: 'READY',
         needs,
         forUs,
+        trueUntil,
         checkedAt: new Date().toISOString(),
         clashes: wrong.map(({ clash, month: { monthStart } }) => ({ ...clash, ...(monthStart === month.monthStart ? {} : { monthStart }) })),
       };
@@ -1031,12 +1046,81 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     await finish({ ...found, clashes });
   }
 
+  // The owner's photos for the maker, those an earlier month or a photo post
+  // used last. The photo posts only change the order, so a month is written
+  // without them when they can't be read.
+  private async photosFor(orgId: string, months: StoredMonth[]) {
+    const inMonths = months.flatMap((m) => planOf(m)?.ideas.flatMap(cardsOf).map((c) => c.photoId) || []);
+    return this._photoService.forMonth(orgId, [...inMonths, ...(await this.inPhotoPosts(orgId))]);
+  }
+
+  private async inPhotoPosts(orgId: string): Promise<string[]> {
+    try {
+      const inPosts = (await this._photoPostsRepository?.photosInCalendar(orgId, PHOTO_POSTS_BACK)) || [];
+      const again = await this._photoService.among(orgId, [...new Map(inPosts.map((p) => [p.sum || p.path, p.path])).values()]);
+      return again.flat();
+    } catch (e) {
+      this._logger.error(`Could not read the photos in photo posts for org=${orgId}: ${(e as Error)?.message}`);
+      return [];
+    }
+  }
+
+  // For photo posts, which take days of their own: when a month's posts that
+  // aren't on the calendar yet are due on these channels. One said yes to ahead
+  // of the paid plan has its channel already.
+  async dueOn(orgId: string, channels: { id: string; identifier: string }[]) {
+    if (!isMonthEnabled()) return [];
+    const posts = await this._monthRepository.notOnCalendar(orgId, new Date());
+    return posts
+      .filter(({ platform, integrationId, approvedAhead }) => {
+        const chosen = integrationId || (approvedAhead as unknown as ApprovedAhead | null)?.channelId;
+        return channels.some(({ id, identifier }) =>
+          // the Sandbox takes any platform's post
+          chosen ? id === chosen : identifier === SANDBOX_IDENTIFIER || platformForProvider(identifier)?.key === platform
+        );
+      })
+      .map((p) => p.scheduledFor);
+  }
+
+  // For photo posts too: what the latest months' posts with each of these
+  // photos say, nothing for one that isn't in any.
+  async wordsWith(orgId: string, photos: (Buffer | string | null)[]): Promise<string[][]> {
+    const none = photos.map((): string[] => []);
+    if (!isMonthEnabled()) return none;
+    const months = (await this._monthRepository.getMonths(orgId, MONTHS_SHOWN)).filter((m) => m.status === OursMonthStatus.READY);
+    const words = new Map<string, string[]>();
+    for (const { month, post } of await this.postsIn(orgId, months)) {
+      if (!isInUse(post)) continue;
+      const idea = planOf(month)?.ideas.find((i) => i.id === post.monthIdea);
+      // one of their own that they have deleted since still went out, not the idea's
+      const { photo, ownPhoto } = post.graphic;
+      const used = photo ? [photo.id] : idea && !ownPhoto ? cardsOf(idea).map((c) => c.photoId) : [];
+      for (const id of new Set(used.filter(Boolean))) words.set(id, [...(words.get(id) || []), wordsOf(post)]);
+    }
+    if (!words.size) return none;
+    return (await this._photoService.among(orgId, photos)).map((ids) => ids.flatMap((id) => words.get(id) || []));
+  }
+
   private posts(orgId: string, month: StoredMonth) {
     return this._captionService.show(
       orgId,
       { ...month, weekStart: month.monthStart, preferences: null },
       dateOfDay(month.monthStart, MONTH_DAYS - 1)
     );
+  }
+
+  // What last month's approved posts told followers, in one channel's words
+  // for each idea, so that the next month doesn't disagree with them.
+  private async toldBefore(orgId: string, earlier: StoredMonth[]) {
+    const last = earlier.find(planOf);
+    if (!last) return [];
+    const { captions } = await this.posts(orgId, last);
+    const told = captions.filter((post) => post.status === 'APPROVED' && (hasGone(post) || stillToCome(post)));
+    // the longest one says the most: a video's title says next to nothing
+    const said = told
+      .map((post) => ({ idea: post.monthIdea, on: dayjs(goesOutAt(post)).tz(last.timezone).format('YYYY-MM-DD'), text: wordsOf(post) }))
+      .sort((a, b) => a.text.length - b.text.length);
+    return [...new Map(said.map(({ idea, ...post }) => [idea, post])).values()];
   }
 
   // Ideas are numbered from i01 in every month, so a later month's posts are
