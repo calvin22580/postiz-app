@@ -41,11 +41,23 @@ export const withOwnTimezone = async <T extends Owner>(
   const own = browserTimezone();
   const usual = defaultTimezone();
   const isNew = Date.now() - new Date(user?.createdAt || 0).getTime() < NEW_OWNER_MS;
-  if (!usual || !isNew || user.timezoneName || user.role !== 'SUPERADMIN' || user.impersonate) return user;
+  if (!usual || !isNew || user.role !== 'SUPERADMIN' || user.impersonate) return user;
   if (!isPlace(own) || sameTimes(own, usual, wholeYear())) return user;
+  // once: "Automatic" in Settings stays what they chose
+  const key = `ownTimezone-${user.id}`;
+  const remember = () => {
+    try {
+      localStorage.setItem(key, own);
+    } catch (err) {
+      // storage is full; it is saved all the same
+    }
+  };
+  // also when the page was left before the save was answered
+  if (user.timezoneName) {
+    remember();
+    return user;
+  }
   try {
-    // once: "Automatic" in Settings stays what they chose
-    const key = `ownTimezone-${user.id}`;
     if (localStorage.getItem(key)) return user;
     const saved = await fetch('/user/timezone', {
       method: 'POST',
@@ -54,11 +66,7 @@ export const withOwnTimezone = async <T extends Owner>(
       signal: AbortSignal.timeout?.(5000),
     });
     if (!saved.ok) return user;
-    try {
-      localStorage.setItem(key, own);
-    } catch (err) {
-      // storage is full; it is saved all the same
-    }
+    remember();
     return { ...user, timezoneName: own };
   } catch (err) {
     return user;

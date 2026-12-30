@@ -40,6 +40,14 @@ it('saves the time zone of a new owner outside the UK, once', async () => {
   expect(fetch).toHaveBeenCalledTimes(1);
 });
 
+it('keeps “Automatic” when the page was left before the save was answered', async () => {
+  browser('America/New_York');
+  await withOwnTimezone({ ...owner, timezoneName: 'America/New_York' }, fetch);
+  // "Automatic" chosen in Settings since
+  expect(await withOwnTimezone(owner, fetch)).toMatchObject({ timezoneName: null });
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 it.each([
   ['an owner who has been here longer', 'America/New_York', { createdAt: '2026-12-01T10:00:00.000Z' }],
   ['one who chose a time zone', 'America/New_York', { timezoneName: 'Asia/Dubai' }],
