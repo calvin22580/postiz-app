@@ -12,6 +12,7 @@ import TelegramBot from 'node-telegram-bot-api';
 import dayjs from 'dayjs';
 import { findLastIndex } from 'lodash';
 import { hasExtension } from '@gitroom/helpers/utils/has.extension';
+import { timer } from '@gitroom/helpers/utils/timer';
 import { stripHtmlValidation } from '@gitroom/helpers/utils/strip.html.validation';
 import { TelegramProvider } from '@gitroom/nestjs-libraries/integrations/social/telegram.provider';
 import { PostDetails, PostResponse } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
@@ -41,6 +42,8 @@ const chatKey = (word: string, chatId: number | string) => `telegramChat:${word}
 const ownerKey = (word: string) => `telegramOwner:${word}`;
 // The new number of a group that Telegram has upgraded, kept for good.
 const movedKey = (chatId: number | string) => `telegramMoved:${chatId}`;
+// A message that such a group has under its new number, for the replies to it.
+const sentKey = (chatId: string, messageId: string) => `telegramSent:${chatId}:${messageId}`;
 // An owner whose own chat isn't among these starts again, with a new code. The
 // screen says so (telegram.connect.tsx has the same number).
 const MOST_CHATS = 5;
@@ -63,8 +66,9 @@ type Channels = Pick<IntegrationService, 'getIntegrationsList' | 'getIntegration
 // inside an address is unescaped too: the address ends where the tag does, or
 // where its next attribute starts.
 const TAG = /<(\/?)(ul|li|h[1-3]|p|strong|u|a|br)(?=[\s/>])/gi;
-const ATTRIBUTE = /\s+([\w:-]+)(?:="([\s\S]{0,2100}?)"(?=\s+[\w:-]+="|\s*\/?>))?/y;
+const ATTRIBUTE = /\s+([\w:-]+)(?:="([\s\S]{0,8000}?)"(?=\s+[\w:-]+="|\s*\/?>))?/y;
 const TAG_END = /\s*\/?>/y;
+const LONGEST_TAG = 8500;
 const readTag = (message: string, from: number) => {
   const at = new RegExp(TAG, 'gi');
   at.lastIndex = from;
@@ -72,7 +76,7 @@ const readTag = (message: string, from: number) => {
     let end = at.lastIndex;
     let href = '';
     ATTRIBUTE.lastIndex = end;
-    for (let one = ATTRIBUTE.exec(message); one; one = ATTRIBUTE.exec(message)) {
+    for (let one = ATTRIBUTE.exec(message); one && end - found.index < LONGEST_TAG; one = ATTRIBUTE.exec(message)) {
       end = ATTRIBUTE.lastIndex;
       if (one[1].toLowerCase() === 'href') href = one[2] || '';
     }
@@ -89,7 +93,7 @@ const block = (tag: string) => tag === 'p' || /^h\d$/.test(tag);
 // Upstream sends bold, underline and new lines, and Telegram refuses a tag that
 // it doesn't know or that isn't closed. A list, a heading and the address of a
 // link become words and new lines.
-export const telegramWords = (message: string, addresses = true) => {
+export const telegramWords = (message: string, addresses = true, dashes = true) => {
   if (!readTag(message, 0)) {
     // saved without any tag, and so still escaped
     return message
@@ -125,7 +129,7 @@ export const telegramWords = (message: string, addresses = true) => {
       }
       if (tag !== 'strong' && tag !== 'u' && tag !== 'a') newLine();
       open.push({ tag, at: out.length, typed, href });
-      if (tag === 'li') add('- ');
+      if (tag === 'li') add(dashes ? '- ' : '');
       else out.push(tag === 'strong' || tag === 'u' ? `<${tag}>` : '');
     } else {
       const i = findLastIndex(open, (one) => one.tag === tag);
@@ -165,10 +169,14 @@ const lengthOf = (words: string) =>
     .trim()
     .replace(/&(?:lt|gt|amp|quot|#\d+|#x[\da-f]+);/gi, ' ').length;
 
-// The addresses of links are left out when only they make a post too long.
+// The addresses of links are left out when only they make a post too long, and
+// then the dashes of its lists.
 const wordsToSend = (message: string, media: boolean) => {
+  const fits = (words: string) => lengthOf(words) <= (media ? CAPTION : MESSAGE);
   const words = telegramWords(message);
-  return lengthOf(words) > (media ? CAPTION : MESSAGE) ? telegramWords(message, false) : words;
+  if (fits(words)) return words;
+  const plain = telegramWords(message, false);
+  return fits(plain) ? plain : telegramWords(message, false, false);
 };
 
 const failure = (err: any) => err?.response?.body?.error_code || err?.code;
@@ -388,13 +396,19 @@ export class OursTelegramProvider extends TelegramProvider {
     postDetails: PostDetails[],
     integration: Integration
   ) {
-    // An upgraded group numbers its messages afresh, so there the number of the
-    // post could be somebody else's message: the reply is sent on its own.
-    return this.deliver(id, accessToken, postDetails, integration, (chatId, details) =>
-      chatId === accessToken
+    // An upgraded group numbers its messages afresh, so there the number of a
+    // post from before could be somebody else's message: the reply to it is sent
+    // on its own, unless a post of ours has that number there.
+    return this.deliver(id, accessToken, postDetails, integration, async (chatId, details) =>
+      chatId === accessToken || (await this.sentTo(chatId, lastCommentId || postId))
         ? super.comment(id, postId, lastCommentId, chatId, details, integration)
         : super.comment(id, '', undefined, chatId, details, integration)
     );
+  }
+
+  // Without an answer in two seconds, the reply is sent on its own.
+  private async sentTo(chatId: string, messageId: string) {
+    return !!(await Promise.race([ioRedis.get(sentKey(chatId, messageId)).catch((): null => null), timer(2000)]));
   }
 
   private async deliver(
@@ -418,9 +432,11 @@ export class OursTelegramProvider extends TelegramProvider {
         throw this.neverTaken(err) ? new NotSentYet(this.identifier) : err;
       }
       // for savedAs, when the owner connects the group again
-      void this.keepMove(accessToken, moved);
+      void this.keep(movedKey(accessToken), moved);
       try {
-        return link(moved, await send(moved, details));
+        const sent = await send(moved, details);
+        for (const { postId } of sent) void this.keep(sentKey(moved, postId), '1', 30 * 24 * HOUR);
+        return link(moved, sent);
       } catch (again) {
         throw this.neverTaken(again) ? new NotSentYet(this.identifier) : again;
       }
@@ -428,11 +444,11 @@ export class OursTelegramProvider extends TelegramProvider {
   }
 
   // Never waited for, nor allowed to fail a post.
-  private async keepMove(chatId: string, moved: string) {
+  private async keep(key: string, value: string, seconds?: number) {
     try {
-      await ioRedis.set(movedKey(chatId), moved);
+      await (seconds ? ioRedis.set(key, value, 'EX', seconds) : ioRedis.set(key, value));
     } catch (err) {
-      console.log('Telegram: could not keep the new number of a group', failure(err));
+      console.log('Telegram: could not keep what it said about an upgraded group', failure(err));
     }
   }
 

@@ -49,7 +49,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-28",
+   "dateModified": "2026-12-30",
    "breadcrumb": {
     "@id": "https://kanosena.com/ai-assistants/claude/#breadcrumb"
    }
@@ -116,7 +116,7 @@
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/ai-assistants/">AI assistants</a></li><li><span aria-current="page">Claude</span></li></ol></nav>
       <span class="eyebrow">Web and desktop</span>
       <h1>Connect <span class="hl">Claude</span></h1>
-      <p class="lede">Write a post with Claude, then save it in your Kanosena calendar as a draft to check. You choose the access and schedule every post yourself.</p>
+      <p class="lede">Write a post with Claude, then save it in your Kanosena calendar as a draft to check. You choose the access and schedule each saved draft yourself.</p>
       <p class="ctas"><a class="btn" href="#connect">Setup and permissions</a> <a class="btn-line" href="#chat-only">Draft in chat</a></p>
     </div>
     <div class="panel"><figure class="chat">
@@ -157,7 +157,7 @@
       <div class="wrap prompt-card" id="connect">
         <h2 id="request">Save a draft <span class="hl">for review</span></h2>
         <p>Write the post in chat first. Connecting is optional.</p>
-        <p>Any Kanosena account can connect. Saving also needs an active plan or trial and a <a href="/connected-accounts/#now">connected channel</a>.</p>
+        <p>Any Kanosena account can connect. Saving also needs an active plan or trial and a <a href="/connected-accounts/#now">connected channel</a>. Plans and trials aren’t available in the EU, Iceland, Liechtenstein or Norway for now.</p>
         <h3>What the app can read</h3>
         <p>You sign in yourself in a browser and choose what the app can do. For <b>read-only access</b>, leave every box unticked. The app and its provider can then see</p>
         <ul class="permissions">
@@ -194,7 +194,7 @@ Explain the access before I choose. With no ticks the connection is read-only, a
 
 Once connected, use integrationList to check my business, my channel and whether saving is allowed now, and integrationSchema for the channel's rules. Say that a Sandbox channel is for tests. Show me the exact text, business, account, channel, destination, settings, links and media (say if there are none), and the suggested local date, time and time zone. Wait for my explicit confirmation. If anything changes, ask again.
 
-Only after I confirm, call saveDraftsForReview once with one socialPost item, one post, no replies, shortLink: false and the time in UTC. Share any warnings and the reviewAt link exactly as returned. The time is a suggestion. Someone in my team opens the draft in Kanosena, checks it and schedules it there. You cannot approve, schedule or publish. Never import or delete anything unless I ask and confirm the exact item.
+Only after I confirm, call saveDraftsForReview once with one socialPost item, one post, no replies and the time in UTC. Share any warnings and the reviewAt link exactly as returned. The time is a suggestion. Someone in my team opens the draft in Kanosena, checks it and schedules it there. You cannot approve, schedule or publish. Never import or delete anything unless I ask and confirm the exact item.
 
 If I decline, setup fails or the save tool is missing, keep the post in chat and say it was not saved. Never use a scheduling tool instead. If a save is unclear, don't try again. Ask me to check the calendar first.</p>
         </details>
@@ -220,6 +220,11 @@ If I decline, setup fails or the save tool is missing, keep the post in chat and
         <p role="status" id="address-status"></p>
       </div>
         <details class="help"><summary>Trouble connecting?</summary><p>No spare custom connector slot? Leave your existing connections in place. If a team connector is missing, check which Claude organisation you’re using and ask its owner about access.</p></details>
+        <details class="help"><summary>Connected, but can’t save?</summary>
+          <p><b>No save tool, or “Unknown tool”?</b> You probably didn’t tick that access when you signed in. <a href="#connections">Disconnect and connect again</a> to tick it. If it’s still missing, check that your assistant’s workspace allows it, or <a href="mailto:support@kanosena.com">contact support</a>.</p>
+          <p><b>Saving refused?</b> The message gives the reason, such as no active plan or trial. The post is still in your chat.</p>
+          <p><b>Asked to sign in again?</b> You may have disconnected the app, or your access in Kanosena changed. Sign in and choose the access again.</p>
+        </details>
       </div>
     </section>
     <section class="owner-checks" id="checks">
@@ -251,6 +256,12 @@ If I decline, setup fails or the save tool is missing, keep the post in chat and
           <p>Share only public details about your business. Here’s a fictional example.</p>
           <blockquote>“We take bread orders until Thursday for Friday collection. Write a friendly reminder for our Facebook Page. Show me the words first.”</blockquote>
           <p>Before saving, check the exact text, business, account, channel, destination, channel settings, links, media, local date, time and time zone. Confirm only that draft. Check again after any change or in a new chat.</p>
+          <p><b>More to ask</b></p>
+          <ul class="permissions">
+            <li>What’s planned on my Kanosena calendar next week?</li>
+            <li>Which channels have I connected in Kanosena, and what are the rules for each one?</li>
+            <li>Write a post from my Kanosena business profile and ask me before saving it as a draft.</li>
+          </ul>
         </div>
         <div>
           <h2>Find it in <span class="hl">Calendar</span></h2>
