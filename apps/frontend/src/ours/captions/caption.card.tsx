@@ -161,6 +161,8 @@ export const CaptionCard: FC<{
   held?: boolean;
   // why it can't be approved yet, said in place of the button
   approveLater?: string;
+  // it only goes on the calendar once the owner's paid plan has started
+  afterTrial?: boolean;
   // the picture or video of a post in a hands-off month, which has no
   // layouts to choose from
   media?: React.ReactNode;
@@ -174,7 +176,7 @@ export const CaptionCard: FC<{
   onActivity?: (id: string, activity: CardActivity | null) => void;
 }> = ({
   caption, week, destination, canConnect, manualOnly = false, approvingAll = false, locked = false,
-  held = false, approveLater, media, covered = true, brandVersion, latestCopy, onChanged, onActivity,
+  held = false, approveLater, afterTrial = false, media, covered = true, brandVersion, latestCopy, onChanged, onActivity,
 }) => {
   const fetch = useFetch();
   const t = useT();
@@ -551,7 +553,9 @@ export const CaptionCard: FC<{
             justApproved && 'k-sticker-slap'
           )}
         >
-          {approved
+          {caption.approvedAhead && approved
+            ? 'Approved for your paid plan'
+            : approved
             ? standing.state === 'edited'
               ? t('ours_caption_edited_in_calendar', APPROVED_STICKER.edited)
               : APPROVED_STICKER[standing.state]
@@ -815,7 +819,7 @@ export const CaptionCard: FC<{
       )}
 
       {approved ? (
-        <ApprovedLine state={standing.state} when={when} sandbox={sandbox} />
+        <ApprovedLine state={standing.state} when={when} sandbox={sandbox} ahead={!!caption.approvedAhead} />
       ) : mode === 'edit' ? (
         // Keep a focused Cancel from becoming Approve when the panel closes.
         <div key="edit-actions" className="flex gap-[10px] flex-wrap">
@@ -852,7 +856,9 @@ export const CaptionCard: FC<{
                   ? 'Scheduling…'
                   : graphicSaving || held
                     ? t('ours_caption_approve_saving', 'Saving…')
-                    : `Approve and schedule on ${destination.channelName}`}
+                    : afterTrial
+                      ? `Approve for ${destination.channelName}`
+                      : `Approve and schedule on ${destination.channelName}`}
               </ApproveButton>
             )}
             {!manualDraft && !inCalendar && copyButton}
@@ -894,6 +900,11 @@ export const CaptionCard: FC<{
               {busy === 'reject' ? 'Rejecting…' : 'Reject'}
             </SecondaryButton>
             {approveLater && <span className="basis-full text-[13px] text-textItemBlur" data-testid="caption-approve-later">{approveLater}</span>}
+            {!approveLater && afterTrial && destination && (
+              <span className="basis-full text-[13px] text-textItemBlur" data-testid="caption-after-trial">
+                It goes on your calendar once your paid plan has started.
+              </span>
+            )}
             {!approveLater && destination?.chooseLabel && !destination.choice && (
               <span className="basis-full text-[13px] text-textItemBlur" data-testid="caption-choose-first">
                 Choose a {destination.chooseLabel} under “Where posts go” to approve this post.
@@ -946,7 +957,7 @@ const CopyNote: FC<{
 
 // What happened to an approved post, in the owner's words. Changes to it are
 // made in the calendar.
-const ApprovedLine: FC<{ state: ApprovedState; when: string; sandbox: boolean }> = ({ state, when, sandbox }) => {
+const ApprovedLine: FC<{ state: ApprovedState; when: string; sandbox: boolean; ahead?: boolean }> = ({ state, when, sandbox, ahead = false }) => {
   const line = {
     approved: 'Not on your calendar yet',
     scheduled: `Goes out ${when}`,
@@ -956,11 +967,13 @@ const ApprovedLine: FC<{ state: ApprovedState; when: string; sandbox: boolean }>
     draft: 'Moved back to drafts in your calendar',
     deleted: 'Deleted in your calendar',
   }[state];
-  const scheduled = sandbox
+  const scheduled = ahead
+    ? 'It goes on your calendar once your paid plan has started, and not before.'
+    : sandbox
     ? 'Scheduled on a Sandbox channel (test only). It will not be published to any real account.'
     : 'You can still change or cancel it in your calendar before then.';
   const detail = {
-    approved: 'It’s on its way there. Reload this page in a few minutes to check.',
+    approved: ahead ? scheduled : 'It’s on its way there. Reload this page in a few minutes to check.',
     scheduled,
     edited: scheduled,
     sent: sandbox

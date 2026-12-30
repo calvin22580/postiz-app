@@ -115,6 +115,13 @@ export class CaptionsController {
     return this._captionService.reject(org.id, id);
   }
 
+  // a yes to a month's post that only goes on the calendar once the owner's
+  // paid plan has started, taken back
+  @Post('/:id/take-back')
+  takeBack(@GetOrgFromRequest() org: Organization, @Param('id') id: string) {
+    return this._captionService.takeBackYes(org.id, id);
+  }
+
   // Content engine E1: the owner's optional reason, after rejecting
   @Put('/:id/reject-reason')
   rejectReason(

@@ -511,6 +511,8 @@ export const BatchNotice: FC<{
     ? result.failed.filter(({ caption }) =>
         captions.some((c) => c.id === caption.id && c.status === 'PENDING_APPROVAL'))
     : result.failed;
+  // a month's posts that wait for the owner's paid plan
+  const ahead = (captions || []).filter((c) => c.approvedAhead && result.sent.includes(c.id)).length;
   // posts of one channel refused for the same reason share a line
   const failedTogether = failed.reduce((all, { caption, reason }) => {
     const day = newDayjs(caption.scheduledFor).format(dayFormat);
@@ -521,7 +523,12 @@ export const BatchNotice: FC<{
   }, [] as { platform: Caption['platform']; reason: string; days: string[] }[]);
   return (
     <div className="text-[14px] leading-[1.6]" data-testid="captions-approve-all-result">
-      {result.ok > 0 && <p>Approved and scheduled {result.ok} {result.ok === 1 ? 'post' : 'posts'}.</p>}
+      {result.ok > 0 && (
+        <p>
+          {ahead > 0 ? 'Approved' : 'Approved and scheduled'} {result.ok} {result.ok === 1 ? 'post' : 'posts'}.
+          {ahead > 0 && ` ${ahead === result.ok ? (ahead === 1 ? 'It goes' : 'They go') : `${ahead} of them ${ahead === 1 ? 'goes' : 'go'}`} on your calendar once your paid plan has started.`}
+        </p>
+      )}
       {result.changed && (
         <p data-testid="captions-approve-all-changed">
           {t('ours_captions_changed_since_seen', CHANGED_SINCE_SEEN_ALL)}
@@ -615,9 +622,11 @@ export const ApproveAll: FC<{
   // round four times in a hands-off month)
   label?: (count: number) => string;
   dayFormat?: string;
+  // what else the owner should know before they say yes to these
+  note?: (going: Caption[]) => string;
 }> = ({
   waiting: allWaiting, captions, destinationFor, batch, brandVersion = null, typed = 0, saving = 0,
-  label = (count) => `Approve all ${count} waiting`, dayFormat,
+  label = (count) => `Approve all ${count} waiting`, dayFormat, note,
 }) => {
   const fetch = useFetch();
   const t = useT();
@@ -747,6 +756,7 @@ export const ApproveAll: FC<{
           <span className="text-[14px]">
             Schedule {waiting.length} {waiting.length === 1 ? 'post' : 'posts'} on {listOf(names)}?
             {real && ' Posts on your own accounts will be published for real at the times shown.'}
+            {note && ` ${note(waiting.map(({ caption }) => caption))}`}
             {toCheck > 0 &&
               ` ${toCheck} ${toCheck === 1 ? 'has' : 'have'} details marked “Check before approving”.`}
             {leftOut > 0 &&

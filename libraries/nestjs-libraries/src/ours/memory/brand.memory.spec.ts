@@ -458,6 +458,7 @@ describe('brand memory service', () => {
       signalRefs: vi.fn(async () => new Set(['aaaa1111', 'bbbb2222'])),
       saveChanges: vi.fn(async () => undefined),
       logRun: vi.fn(async () => ({ id: 'run-1' })),
+      recentEdits: vi.fn(async (): Promise<{ id: string; draftId: string; before: string; after: string }[]> => []),
     };
     const usage = { logCall: vi.fn(async () => undefined) };
     return { repo, usage, service: new BrandMemoryService(repo as never, usage as never) };
@@ -478,6 +479,29 @@ describe('brand memory service', () => {
     expect(await service.learn('org-1', new DemoMemoryKeeper())).toBeNull();
     expect(repo.logRun).not.toHaveBeenCalled();
     expect(await service.brief('org-1')).toBe('');
+  });
+
+  it('shows the month’s writer each post the owner changed, from our words to their last ones', async () => {
+    const { repo, service } = setup();
+    repo.recentEdits.mockResolvedValue([
+      { id: 's4', draftId: 'd1', before: 'Our loaves!', after: 'Our loaves' },
+      { id: 's3', draftId: 'd2', before: 'Pop in', after: 'Come and see us' },
+      { id: 's2', draftId: 'd1', before: 'Our artisan loaves!', after: 'Our loaves!' },
+      // changed, and changed back
+      { id: 's1', draftId: 'd3', before: 'B', after: 'A' },
+      { id: 's0', draftId: 'd3', before: 'A', after: 'B' },
+    ]);
+    vi.stubEnv('OURS_BRAND_MEMORY', 'false');
+    expect(await service.recentEdits('org-1')).toEqual([]);
+    vi.stubEnv('OURS_BRAND_MEMORY', 'true');
+    expect(await service.recentEdits('org-1')).toEqual([
+      { before: 'Our artisan loaves!', after: 'Our loaves' },
+      { before: 'Pop in', after: 'Come and see us' },
+    ]);
+    expect(repo.recentEdits).toHaveBeenCalledWith('org-1', expect.any(Number));
+    // never a reason not to write the month
+    repo.recentEdits.mockRejectedValueOnce(new Error('database down'));
+    expect(await service.recentEdits('org-1')).toEqual([]);
   });
 
   it('a failed run changes nothing, is logged with its cost, and never throws', async () => {

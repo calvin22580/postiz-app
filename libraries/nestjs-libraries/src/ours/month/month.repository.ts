@@ -79,17 +79,51 @@ export class MonthRepository {
   waitingForPlan(startsAfter: string) {
     return this._month.model.oursMonth.findMany({
       where: { waitsForPlan: true, status: OursMonthStatus.READY, monthStart: { gt: startsAfter } },
-      select: { id: true, organizationId: true },
+      select: { id: true, organizationId: true, planOverSince: true },
     });
   }
 
-  // True for the one caller that changed it, so an owner is told once.
+  setPlanOver(orgId: string, monthId: string, planOverSince: Date | null) {
+    return this._month.model.oursMonth.updateMany({ where: { organizationId: orgId, id: monthId }, data: { planOverSince } });
+  }
+
+  // True for the one caller that changed it.
   async setWaitsForPlan(orgId: string, monthId: string, waitsForPlan: boolean) {
     const { count } = await this._month.model.oursMonth.updateMany({
       where: { organizationId: orgId, id: monthId, waitsForPlan: !waitsForPlan },
       data: { waitsForPlan },
     });
     return count === 1;
+  }
+
+  // The posts the owner said yes to before the paid plan started that aren't on
+  // the calendar yet, soonest first (approved: on its way there), and how many
+  // of them are by now.
+  approvedAhead(orgId: string, monthId: string) {
+    return this._draft.model.oursCaptionDraft.findMany({
+      where: {
+        organizationId: orgId,
+        weekId: monthId,
+        approvedAhead: { not: Prisma.DbNull },
+        OR: [{ status: OursCaptionStatus.PENDING_APPROVAL }, { status: OursCaptionStatus.APPROVED, postId: null }],
+      },
+      orderBy: { scheduledFor: 'asc' },
+      select: { id: true, status: true },
+    });
+  }
+
+  // the trial ended without a payment, so nothing starts by itself later
+  forgetAhead(orgId: string, monthId: string) {
+    return this._draft.model.oursCaptionDraft.updateMany({
+      where: { organizationId: orgId, weekId: monthId, status: OursCaptionStatus.PENDING_APPROVAL, approvedAhead: { not: Prisma.DbNull } },
+      data: { approvedAhead: Prisma.DbNull },
+    });
+  }
+
+  scheduledAhead(orgId: string, monthId: string) {
+    return this._draft.model.oursCaptionDraft.count({
+      where: { organizationId: orgId, weekId: monthId, status: OursCaptionStatus.APPROVED, postId: { not: null }, approvedAhead: { not: Prisma.DbNull } },
+    });
   }
 
   // The month's posts that can still be approved.
@@ -118,16 +152,16 @@ export class MonthRepository {
     const posts = await this._draft.model.oursCaptionDraft.findMany({
       where: { organizationId: orgId, weekId: monthId },
       orderBy: { scheduledFor: 'asc' },
-      select: { platform: true, status: true, scheduledFor: true, updatedAt: true },
+      select: { id: true, platform: true, status: true, scheduledFor: true, updatedAt: true, approvedAhead: true },
     });
     return month && { ...month, posts };
   }
 
-  // The bell is the record of what the owner has been told: a note with these
-  // words, since then when that is given.
-  async told(orgId: string, words: string, since?: Date) {
+  // The bell is the record of what the owner has been told: a note with all
+  // of these words, since then when that is given.
+  async told(orgId: string, words: string[], since?: Date) {
     return !!(await this._notifications.model.notifications.findFirst({
-      where: { organizationId: orgId, content: { contains: words }, ...(since && { createdAt: { gte: since } }) },
+      where: { organizationId: orgId, AND: words.map((contains) => ({ content: { contains } })), ...(since && { createdAt: { gte: since } }) },
       select: { id: true },
     }));
   }

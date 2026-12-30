@@ -47,6 +47,7 @@ const DRAFT_SELECT = {
   photoId: true,
   imageMadeWithAi: true,
   monthIdea: true,
+  approvedAhead: true,
   // QA R11-003: the version the screen shows, so an approval can say which
   // one the owner saw
   updatedAt: true,
@@ -278,6 +279,18 @@ export class CaptionRepository {
     return count === 1;
   }
 
+  // The owner's yes to a post that is scheduled once their paid plan has
+  // started, or null to take it back. Given, the post's version stays as it is
+  // (updatedAt, as just read): the yes is about that one. Taken back, it gets a
+  // new one, so a post being scheduled at that moment isn't.
+  async setApprovedAhead(orgId: string, id: string, yes: Prisma.InputJsonValue | null, updatedAt: Date) {
+    const { count } = await this._draft.model.oursCaptionDraft.updateMany({
+      where: { organizationId: orgId, id, status: OursCaptionStatus.PENDING_APPROVAL, updatedAt },
+      data: yes ? { approvedAhead: yes, updatedAt } : { approvedAhead: Prisma.DbNull },
+    });
+    return count === 1;
+  }
+
   // graphicPath: the image attached to the post (a graphic or the owner's
   // photo); imageMadeWithAi: that image was touched up with AI; photoAttached:
   // it was the owner's photo. A photo chosen but not attached (photo
@@ -400,6 +413,7 @@ export class CaptionRepository {
     return this.whileStatus(orgId, id, OursCaptionStatus.PENDING_APPROVAL, {
       status: OursCaptionStatus.REJECTED,
       rejectedAt: new Date(),
+      approvedAhead: Prisma.DbNull,
     });
   }
 

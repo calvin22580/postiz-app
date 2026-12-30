@@ -2,7 +2,7 @@
 // OURS: the hands-off month screen, from "Write my month" to one approval.
 // Offline render checks only; no running app, AI calls or network requests.
 import { createElement, type ReactNode } from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setUserTimezone } from '@gitroom/frontend/components/layout/set.timezone';
 import type { CaptionChannel } from '@gitroom/frontend/ours/captions/captions.hooks';
@@ -383,7 +383,7 @@ describe('Looking through a month', () => {
     const rejected = makeIdea('i02', '2027-01-14');
     rejected.posts = rejected.posts.map((p) => ({ ...p, status: 'REJECTED' }));
     show(makeMonth({ ideas: [makeIdea('i01', '2027-01-05'), rejected] }), later);
-    expect(bar()).toContain('2 ready');
+    expect(bar()).toContain('2 posts ready');
     await act(async () => { fireEvent.click(within(screen.getByTestId('month-turned-down')).getByRole('button', { name: 'Not true' })); });
     await act(async () => { fireEvent.click(screen.getByTestId('month-idea-back')); });
     expect(mocks.serverFetch.mock.calls.map(([path]) => path)).toEqual([
@@ -476,38 +476,73 @@ describe('One approval', () => {
     ],
   });
 
-  it('approves the first week in a free trial, and keeps the rest for the paid plan', () => {
+  it('approves the whole month in a free trial, and says what waits for the paid plan', () => {
     const { reread } = show(makeMonth({ approveTo: '2027-01-10' }));
-    expect(screen.getByTestId('month-trial').textContent).toContain('up to 10/01/2027');
-    expect(bar()).toContain('2 ready');
-    expect(screen.getByRole('button', { name: 'Approve 2 posts' })).toBeTruthy();
-    // the whole month is there to look through
-    expect(idea('i02')).toBeTruthy();
-    fireEvent.click(within(idea('i02')).getByTestId('month-idea-open'));
-    expect(within(idea('i02')).getAllByTestId('caption-approve-later')[0].textContent).toContain('once your paid plan has started');
-    expect(within(idea('i02')).queryByTestId('caption-approve')).toBeNull();
+    // the week may be after the trial's last day, so it only says when it goes on the calendar
+    expect(screen.getByTestId('month-trial').textContent).toContain('The first week, up to 10/01/2027, goes on your calendar straight away.');
+    expect(screen.getByTestId('month-trial').textContent).toContain('If you cancel before then, the rest doesn’t go out.');
+    expect(bar()).toContain('4 posts ready');
+    fireEvent.click(screen.getByRole('button', { name: 'Approve the month' }));
+    expect(screen.getByTestId('captions-approve-all-confirm').textContent).toContain('2 of them go on your calendar once your paid plan has started.');
+    // each post says so on its own card too
     fireEvent.click(within(idea('i01')).getByTestId('month-idea-open'));
-    expect(within(idea('i01')).getAllByTestId('caption-approve').length).toBeGreaterThan(0);
+    expect(within(idea('i01')).queryByTestId('caption-after-trial')).toBeNull();
+    fireEvent.click(within(idea('i02')).getByTestId('month-idea-open'));
+    expect(within(idea('i02')).getAllByTestId('caption-approve')[0].textContent).toBe('Approve for Harbour Lane');
+    expect(within(idea('i02')).getAllByTestId('caption-after-trial')[0].textContent).toContain('once your paid plan has started');
+    // approved: two on the calendar, two waiting for the plan
     const [first, second] = [makeIdea('i01', '2027-01-05'), makeIdea('i02', '2027-01-14')];
     first.posts = first.posts.map((p) => ({ ...p, status: 'APPROVED' as const }));
+    second.posts = second.posts.map((p) => ({ ...p, status: 'APPROVED' as const, approvedAhead: '2027-01-02T10:00:00.000Z' }));
     reread(makeMonth({ approveTo: '2027-01-10', ideas: [first, second] }));
-    expect(bar()).toContain('That’s your first week. 2 posts approved.');
+    expect(bar()).toContain('That’s your month. 4 posts approved.');
+    expect(within(idea('i01')).queryByTestId('month-idea-ahead')).toBeNull();
+    expect(within(idea('i02')).getAllByTestId('caption-status')[0].textContent).toBe('Approved for your paid plan');
+    const line = within(idea('i02')).getAllByTestId('caption-approved')[0].textContent;
+    expect(line).toContain('Not on your calendar yet');
+    expect(line).toContain('once your paid plan has started');
+    expect(line).not.toContain('Reload this page');
     // paid
-    reread(makeMonth({ ideas: [first, second] }));
+    reread(makeMonth({ ideas: [first, { ...second, posts: second.posts.map((p) => ({ ...p, approvedAhead: null })) }] }));
     expect(screen.queryByTestId('month-trial')).toBeNull();
-    expect(bar()).toContain('2 approved · 2 ready');
+    expect(screen.queryByTestId('month-idea-ahead')).toBeNull();
+  });
+
+  it('counts only the posts that have somewhere to go when it says what waits for the plan', () => {
+    mocks.channels.mockReturnValue({ data: { sandboxEnabled: false, realEnabled: true, channels: CHANNELS.slice(0, 1) } });
+    show(makeMonth({ approveTo: '2027-01-10' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve 2 posts' }));
+    const confirm = screen.getByTestId('captions-approve-all-confirm').textContent;
+    expect(confirm).toContain('Schedule 2 posts');
+    expect(confirm).toContain('1 of them goes on your calendar once your paid plan has started.');
+    expect(confirm).toContain('2 posts have nowhere to go yet');
+  });
+
+  it('takes back a yes that waits for the paid plan, on every channel of the idea', async () => {
+    const ahead = makeIdea('i02', '2027-01-14');
+    ahead.posts = ahead.posts.map((p) => ({ ...p, status: 'APPROVED' as const, approvedAhead: '2027-01-02T10:00:00.000Z' }));
+    show(makeMonth({ approveTo: '2027-01-10', ideas: [makeIdea('i01', '2027-01-05'), ahead] }));
+    fireEvent.click(within(idea('i02')).getByRole('button', { name: 'Take back your yes to change it' }));
+    await waitFor(() => expect(mocks.serverFetch.mock.calls.map(([path]) => path)).toEqual(['/ours/captions/i02-li/take-back', '/ours/captions/i02-ig/take-back']));
+  });
+
+  it('says when a post needs their yes again', () => {
+    const [first, second] = [makeIdea('i01', '2027-01-05'), makeIdea('i02', '2027-01-14')];
+    second.posts[0].askAgain = true;
+    show(makeMonth({ approveTo: '2027-01-10', ideas: [first, second] }));
+    expect(screen.getByTestId('month-ask-again').textContent).toContain('1 post needs your yes again');
   });
 
   it('leaves out what we weren’t sure about until the owner says it is right', async () => {
     show(unsure(), later);
     expect(within(screen.getByTestId('month-unsure')).getByText(/12 mugs/)).toBeTruthy();
-    expect(bar()).toContain('2 ready · 1 needs a yes from you');
+    expect(bar()).toContain('2 posts ready · 1 idea needs a yes from you');
     fireEvent.click(screen.getByRole('button', { name: 'Approve 2 posts' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByTestId('month-idea-right'));
     // it stays where it is, so nothing moves under the owner
     expect(within(screen.getByTestId('month-unsure')).getByText('You’ve looked at these')).toBeTruthy();
-    expect(bar()).toContain('4 ready');
+    expect(bar()).toContain('4 posts ready');
 
     fireEvent.click(screen.getByRole('button', { name: 'Approve the month' }));
     expect(screen.getByTestId('captions-approve-all-confirm').textContent).toContain('Schedule 4 posts on Harbour Lane and harbour.lane?');
@@ -527,11 +562,11 @@ describe('One approval', () => {
     fireEvent.click(screen.getByTestId('month-idea-right'));
     // the same words read again keep the owner's yes
     reread(unsure());
-    expect(bar()).toBe('4 readyApprove the month');
+    expect(bar()).toBe('4 posts readyApprove the month');
     const changed = unsure();
     changed.ideas[1].posts[0].version = 'i02-li@2';
     reread(changed);
-    expect(bar()).toContain('2 ready · 1 needs a yes from you');
+    expect(bar()).toContain('2 posts ready · 1 idea needs a yes from you');
   });
 
   it('says once that a channel refused its posts', async () => {
@@ -565,7 +600,7 @@ describe('One approval', () => {
   it('leaves out posts whose time has passed, and says so', () => {
     vi.setSystemTime(new Date('2027-01-08T12:00:00.000Z'));
     show(makeMonth(), later);
-    expect(screen.getByTestId('month-late').textContent).toBe('2 posts have passed their time without a yes, so they won’t go out.');
+    expect(screen.getByTestId('month-late').textContent).toBe('2 posts have passed their time, so they won’t go out.');
     expect(screen.getByRole('button', { name: 'Approve 2 posts' })).toBeTruthy();
     expect(within(idea('i01')).queryByTestId('month-idea-no')).toBeNull();
     expect(within(idea('i02')).getByTestId('month-idea-no')).toBeTruthy();
@@ -576,7 +611,7 @@ describe('One approval', () => {
     show(makeMonth(), failed(true));
     expect(screen.getByTestId('month-next-failed').textContent).toBe('Your next month stopped partway. It stopped halfway.');
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
-    expect(bar()).toContain('4 ready');
+    expect(bar()).toContain('4 posts ready');
     cleanup();
     show(makeMonth(), failed(false));
     expect(screen.getByTestId('month-next-failed').textContent).toContain('please get in touch');
@@ -641,7 +676,7 @@ describe('What the owner tells us since', () => {
     const { loadLatest, reread } = show(makeMonth({ news: [news({ status: 'WRITING' })] }), later);
     expect(latest().textContent).toContain('Writing about it and checking your other posts');
     expect(screen.queryByTestId('month-news-send')).toBeNull();
-    expect(bar()).toContain('4 ready');
+    expect(bar()).toContain('4 posts ready');
     expect(bar()).toContain('Checking them against what you told us');
     fireEvent.click(within(idea('i01')).getByTestId('month-idea-open'));
     expect(within(idea('i01')).getAllByTestId('caption-approve-later')[0].textContent).toContain('You can approve it in a minute or two');
@@ -720,7 +755,7 @@ describe('What the owner tells us since', () => {
       'MovedYou’re closed that day. You changed it while we were checking, so it’s still on your calendar.Thu 14/01',
     ]);
     expect(idea('i02').textContent).toContain('We took this off your calendar');
-    expect(bar()).toBe('Nothing is waiting for you. 1 off your calendar');
+    expect(bar()).toBe('Nothing is waiting for you. 1 idea off your calendar');
     // one channel's came off and the other's didn't
     const half = makeIdea('i02', '2027-01-14');
     half.posts = [wrong(true)(half.posts[0]), wrong(false)(half.posts[1])];
@@ -738,12 +773,12 @@ describe('What the owner tells us since', () => {
       makeMonth({ ideas: makeMonth().ideas.map((x) => ({ ...x, posts: x.posts.map(inCalendar(over)) })) });
     const { reread } = show(ideasWith({ deleted: true }), later);
     expect(bar()).toContain('2 posts approved');
-    expect(bar()).toContain('2 off your calendar');
+    expect(bar()).toContain('2 ideas off your calendar');
     expect(idea('i01').textContent).toContain('1 of 2 off your calendar');
     expect(idea('i01').textContent).toContain('Deleted in your calendarIt won’t go out.');
     reread(ideasWith({ state: 'ERROR' }));
     expect(bar()).toContain('2 posts approved');
-    expect(bar()).toContain('2 didn’t go out');
+    expect(bar()).toContain('2 ideas didn’t go out');
     expect(idea('i01').textContent).toContain('1 of 2 didn’t go out');
     expect(idea('i01').textContent).toContain('Something went wrong when it was due. Open it in your calendar');
   });
@@ -808,11 +843,11 @@ describe('What the owner tells us since', () => {
     const waiting = (...why: string[]) => makeMonth({ news: [news()], ideas: [makeIdea('i01', '2027-01-05'), makeIdea('i02', '2027-01-14')].map((x) =>
       x.id === 'i02' ? { ...x, posts: x.posts.map((p) => ({ ...p, madeWrong: why })) } : x) });
     const { reread } = show(waiting('You’re closed that day.'), later);
-    expect(bar()).toContain('2 ready · 1 needs a yes from you');
+    expect(bar()).toContain('2 posts ready · 1 idea needs a yes from you');
     fireEvent.click(screen.getByTestId('month-idea-right'));
-    expect(bar()).toContain('4 ready');
+    expect(bar()).toContain('4 posts ready');
     reread(waiting('You’re closed that day.', 'The price went up.'));
-    expect(bar()).toContain('2 ready · 1 needs a yes from you');
+    expect(bar()).toContain('2 posts ready · 1 idea needs a yes from you');
   });
 
   it('offers to send it again after a failure, and stops at a month’s worth', async () => {

@@ -1139,7 +1139,7 @@ Browser tests: `ours/e2e/tests/month.spec.ts`, and `month-standard.spec.ts` for 
 | `OURS_MONTH` | off | `true` switches the feature on: the menu entry, the screen and writing a month |
 | `OURS_MONTH_MAX_USD` | `3` | the most one month may cost to write; it stops there. Real ones have cost $1.45 to $2.22 |
 | `OURS_MONTH_CUSTOMER_MAX_USD` | `8` | the most one customer's months and news may cost in any four weeks. Nothing starts unless all it may cost still fits |
-| `OURS_MONTH_IN_TRIAL` | off | `true` gives a free trial a month too: all of it is written, and its first week can be approved until the paid plan starts. Off, the screen says it comes once the trial is a paid plan |
+| `OURS_MONTH_IN_TRIAL` | off | `true` gives a free trial a month too: all of it is written and can be approved. The first week is scheduled at once, the rest when the paid plan starts. Off, the screen says it comes once the trial is a paid plan |
 | `OURS_AI_MONTH_MODEL` | `claude-opus-5-6` | plans, writes and edits the month, and looks at how its drawings came out |
 | `OURS_AI_MONTH_CHECK_MODEL` | `claude-sonnet-5-6` | checks every claim against the business's facts, and says what the owner's photos show |
 | `OURS_AI_MONTH_DRAW_MODEL` | `claude-sonnet-5-6` | draws the month's small drawings |

@@ -51,6 +51,11 @@ export interface Caption {
     edited?: boolean;
   } | null;
   approvedAt: string | null;
+  // a month's post they said yes to in their free trial, and when: it goes on
+  // the calendar once their paid plan has started
+  approvedAhead?: string | null;
+  // it has changed since that yes, so they are asked again
+  askAgain?: boolean;
   // set when the owner rewrote the text themselves
   editedAt: string | null;
   rejectedAt: string | null;

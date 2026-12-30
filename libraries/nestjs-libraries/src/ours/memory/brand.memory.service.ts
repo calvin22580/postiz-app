@@ -42,6 +42,11 @@ const folderOf = (path: string): MemoryFolder => {
   return where?.kind === 'file' ? where.folder : 'voice';
 };
 
+// how many of the owner's changes are read, and how many changed posts the
+// month's writer is shown
+const EDITS_READ = 40;
+const EDITS_SHOWN = 12;
+
 export const brandMemoryOn = () => process.env.OURS_BRAND_MEMORY === 'true';
 
 // The keeper for this environment: the single-call version with an AI key
@@ -142,6 +147,25 @@ export class BrandMemoryService {
     } catch (e) {
       this._logger.error(`Could not read brand memory for org=${orgId}: ${(e as Error)?.message}`);
       return '';
+    }
+  }
+
+  // The last few posts the owner changed, as we wrote them and as they left
+  // them, for the hands-off month: a lesson takes more than one example, but a
+  // word they took out once is one they notice when it comes back.
+  async recentEdits(orgId: string): Promise<{ before: string; after: string }[]> {
+    if (!brandMemoryOn()) return [];
+    try {
+      const posts = new Map<string, { before: string; after: string }>();
+      for (const e of await this._brandMemoryRepository.recentEdits(orgId, EDITS_READ)) {
+        const key = e.draftId || e.id;
+        // changed twice: from our words to their last ones
+        posts.set(key, { before: e.before!, after: posts.get(key)?.after ?? e.after! });
+      }
+      return [...posts.values()].filter((e) => e.before !== e.after).slice(0, EDITS_SHOWN);
+    } catch (e) {
+      this._logger.error(`Could not read the owner’s changes for org=${orgId}: ${(e as Error)?.message}`);
+      return [];
     }
   }
 

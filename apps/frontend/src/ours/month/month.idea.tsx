@@ -214,11 +214,13 @@ export const IdeaCard: FC<{
   onChecked: (yes: boolean) => void;
   // why none of its posts can be approved yet
   approveLater?: string;
+  // it only goes on the calendar once the owner's paid plan has started
+  afterTrial: boolean;
   onChanged: () => Promise<unknown>;
   // why the last change to all its posts didn't work
   problem?: string | null;
   onProblem: (problem: string | null) => void;
-}> = ({ idea, week, review, inTime, checked, onChecked, approveLater, onChanged, problem, onProblem }) => {
+}> = ({ idea, week, review, inTime, checked, onChecked, approveLater, afterTrial, onChanged, problem, onProblem }) => {
   const [open, setOpen] = useState(false);
   const lead = leadOf(idea);
   const waiting = waitingPosts(idea);
@@ -230,6 +232,9 @@ export const IdeaCard: FC<{
   const wordings = doubted.length ? doubted : [lead];
   const canTurnDown = waiting.filter(inTime);
   const turnDown = useForAllPosts(canTurnDown, review, onChanged, onProblem);
+  // said yes to, for once the paid plan has started
+  const ahead = idea.posts.filter((p) => p.approvedAhead);
+  const takeBack = useForAllPosts(ahead, review, onChanged, onProblem);
   const cards = idea.posts.map((post) => ({ post, props: review.cardProps(post) }));
   const frozen = cards.some(({ props }) => props.approvingAll || props.locked);
   const inUse = idea.posts.some((p) => review.activity[p.id]);
@@ -355,6 +360,14 @@ export const IdeaCard: FC<{
           </SecondaryButton>
         )}
       </div>
+      {ahead.length > 0 && (
+        <p className="text-[14px] leading-[1.5] text-textItemBlur" data-testid="month-idea-ahead">
+          It goes on your calendar once your paid plan has started.{' '}
+          <button type="button" className="text-newTextColor underline disabled:opacity-60" disabled={takeBack.busy || frozen || inUse} onClick={() => takeBack.run('take-back', { method: 'POST' })}>
+            {takeBack.busy ? 'Taking it back…' : 'Take back your yes to change it'}
+          </button>
+        </p>
+      )}
       {problem && <div role="alert" className="text-[14px]">{problem}</div>}
       {open && cards.map(({ post, props }) => (
         <CaptionCard
@@ -363,6 +376,7 @@ export const IdeaCard: FC<{
           {...props}
           locked={props.locked || turnDown.busy}
           approveLater={approveLater}
+          afterTrial={afterTrial}
           media={<MonthMedia idea={idea} post={post} brandVersion={review.brandVersion} />}
           onChanged={onChanged}
         />

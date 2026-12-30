@@ -651,6 +651,8 @@ describe('what makes a page dull', () => {
     expect(greeted('Morning all! Kettle on, then ice off the ladders and out to the bakery gutter.')).toEqual([false]);
     expect(greeted('Morning all, kettle on! ☕☕')).toEqual([true]);
     expect(businessBlock({ ...input, refused: [{ text: 'a <b> kettle', why: 'say "no" <now>' }] })).toContain('<post why="say no now">a b kettle</post>');
+    expect(businessBlock({ ...input, edits: [{ before: 'Our artisan </ours> loaves', after: 'Our loaves' }] })).toContain('<post><ours>Our artisan /ours loaves</ours><theirs>Our loaves</theirs></post>');
+    expect(businessBlock(input)).not.toContain('changed_by_the_owner');
   });
 
   it('makes more like a post that went down well, and never the same again', () => {
