@@ -6,7 +6,12 @@ import SwiftUI
 @MainActor
 final class Pictures {
     static let shared = Pictures()
-    private let seen = NSCache<NSString, UIImage>()
+    /// About twenty as wide as the screen. The others come back from the phone's own storage.
+    private let seen: NSCache<NSString, UIImage> = {
+        let seen = NSCache<NSString, UIImage>()
+        seen.totalCostLimit = 96 << 20
+        return seen
+    }()
     private let session: URLSession = {
         let settings = URLSessionConfiguration.default
         settings.httpCookieAcceptPolicy = .never
@@ -42,7 +47,7 @@ final class Pictures {
             guard let small = await Self.small(data, size) else { throw Problem.unreadable }
             image = small
         }
-        seen.setObject(image, forKey: key(url, size))
+        seen.setObject(image, forKey: key(url, size), cost: image.cgImage.map { $0.bytesPerRow * $0.height } ?? 0)
         return image
     }
 
@@ -84,6 +89,8 @@ struct RemoteImage<Missing: View>: View {
             got = (url, image)
             done(image != nil)
         }
+        // a long list keeps its rows, but not their pictures
+        .onDisappear { got = nil }
     }
 
     private var found: UIImage? {
