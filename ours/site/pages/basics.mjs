@@ -165,7 +165,7 @@ export const months = [
   },
 ];
 
-const calendarSources = [
+export const calendarSources = [
   ['UK bank holidays (GOV.UK)', 'https://www.gov.uk/bank-holidays'],
   ['When the clocks change (GOV.UK)', 'https://www.gov.uk/when-do-the-clocks-change'],
   ['Self Assessment deadlines (GOV.UK)', 'https://www.gov.uk/self-assessment-tax-returns/deadlines'],
@@ -197,7 +197,8 @@ const label = (d) => d.where ? sure(d).replace(d.name, `${d.name} (${d.where})`)
 
 // All-day events for Google Calendar, Outlook and Apple Calendar (RFC 5545:
 // CRLF line ends, lines folded at 75 bytes, DTEND is the day after).
-// `prefix` keeps a day that's in two files from replacing itself in a calendar.
+// `prefix` keeps a day that's in two files from replacing itself in a calendar,
+// and a day's own `id` keeps it the same event if its date moves.
 export function calendarIcs(list = days, { name = 'UK social media dates 2027', stamp = '20261221', prefix = '' } = {}) {
   const text = (s) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,');
   const compact = (iso) => iso.replace(/-/g, '');
@@ -216,7 +217,7 @@ export function calendarIcs(list = days, { name = 'UK social media dates 2027', 
     `X-WR-CALNAME:${name}`,
     ...list.flatMap((d) => [
       'BEGIN:VEVENT',
-      `UID:${prefix}${compact(d.iso)}-${d.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}@kanosena.com`,
+      `UID:${prefix}${d.id ?? `${compact(d.iso)}-${d.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`}@kanosena.com`,
       `DTSTAMP:${stamp}T000000Z`,
       `DTSTART;VALUE=DATE:${compact(d.iso)}`,
       `DTEND;VALUE=DATE:${compact(nextDay(d.end ?? d.iso))}`,
@@ -230,12 +231,12 @@ export function calendarIcs(list = days, { name = 'UK social media dates 2027', 
 }
 
 // The byte order mark keeps the apostrophes readable when Excel opens the file.
-export function calendarCsv(list = days, where = 'Bank holiday or nation') {
+export function calendarCsv(list = days, where = 'Bank holiday or nation', [last, value] = ['Your post', () => '']) {
   const uk = (iso) => iso.split('-').reverse().join('/');
   const cell = (s) => `"${s.replace(/"/g, '""')}"`;
   return '\ufeff' + [
-    ['Date', 'Ends', 'What', where, 'Post idea', 'Your post'],
-    ...list.map((d) => [uk(d.iso), d.end ? uk(d.end) : '', sure(d), d.where ?? '', d.idea, '']),
+    ['Date', 'Ends', 'What', where, 'Post idea', last],
+    ...list.map((d) => [uk(d.iso), d.end ? uk(d.end) : '', sure(d), d.where ?? '', d.idea, value(d)]),
   ].map((row) => row.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
