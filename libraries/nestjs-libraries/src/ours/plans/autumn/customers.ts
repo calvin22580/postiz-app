@@ -491,7 +491,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       const read = (await this.repository.find(organizationId))?.status === 'none' ? await autumn.billingCustomer(organizationId).catch(() => null) : null;
       const gone = read && !ourPlans(read).length;
       return this.settle(organizationId, gone ? { ...plan, status: 'none' } : plan, { ...row, refundAskedAt: askedAt, paidFrom: lastPaid },
-        gone ? { ...read, invoices: read.invoices.filter((i: Invoice) => customer.invoices.some((c) => c.stripe_id === i.stripe_id)) } : customer);
+        gone ? { ...read, invoices: read.invoices.filter((i: Invoice) => i.created_at < +askedAt || customer.invoices.some((c) => c.stripe_id === i.stripe_id)) } : customer);
     });
     // a failure waits for the next read (keep)
     if (!plan.ending) await autumn.stop(organizationId, plan).catch(() => undefined);

@@ -631,6 +631,23 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(did.slice(already).filter((d) => d.startsWith('note')).slice(1)).toEqual(notes);
   });
 
+  it('looks then also at a payment Autumn hadn’t listed yet when they cancelled', async () => {
+    const { did, told, held, autumn, customers, repository, subscription } = setup({ invoices: [] });
+    const ask = repository.askRefund.bind(repository);
+    vi.spyOn(repository, 'askRefund').mockImplementation(async (...args) => {
+      const row = { ...held.row };
+      const asked = await ask(...args);
+      vi.spyOn(repository, 'find').mockResolvedValueOnce(row as never);
+      autumn.sub.status = 'expired';
+      await customers.keep(org, { ...planGone }, at(now + 1000), row as never);
+      autumn.invoices.push(invoice());
+      return asked;
+    });
+    await subscription.cancel(org, true, true).catch(() => undefined);
+    expect(did).toEqual(expect.arrayContaining(['note cancelled-unpaid -', 'void in_1']));
+    expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
+  });
+
   // Autumn doesn't list the new plan until its payment has gone through
   it.each(['open', 'paid'])('leaves alone the payment for a plan they buy at that moment: %s', async (status) => {
     const { did, told, held, autumn, plans, customers } = setup({ plan: { canceled_at: now } });
