@@ -13,7 +13,7 @@
   "signupSource": true,
   "firstWeek": true,
   "teamInvites": true,
-  "visitorAnalytics": false,
-  "advertResults": false,
+  "visitorAnalytics": true,
+  "advertResults": true,
   "reviewed": false
 }

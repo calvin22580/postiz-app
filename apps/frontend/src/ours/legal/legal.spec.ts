@@ -659,7 +659,11 @@ describe('visitor analytics and advert wording', () => {
     render(PrivacyPolicy, legalFacts({
       NEXT_PUBLIC_LEGAL_VISITOR_ANALYTICS: analytics, NEXT_PUBLIC_LEGAL_ADVERT_RESULTS: adverts,
     })).replace(/\s+/g, ' ');
-  const analytics = ['only if you say yes:</strong> the pages you open', 'PostHog, Inc. (PostHog Cloud EU)', '1 year at PostHog', 'Names starting ph_'];
+  const analytics = [
+    'only if you say yes:</strong> the pages you open, when and for how long, and how far down them you scroll',
+    'PostHog, Inc. (PostHog Cloud EU)', 'compare and improve its own service', 'there and in other countries (see section 7)',
+    '1 year at PostHog', 'Names starting ph_',
+  ];
   const adverts = ['What our ChatGPT adverts lead to, only if you say yes', 'With OpenAI, only if you say yes', 'ours_ad_click (cookie)'];
   const found = (html: string, texts: string[]) => texts.map((text) => html.includes(text));
 
