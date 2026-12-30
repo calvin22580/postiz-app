@@ -320,6 +320,16 @@ describe('reminders', () => {
     expect(await trialOf(14, 60)).toEqual(['2027-01-03 11', '2027-01-03 7.5']);
   });
 
+  // OURS (2026-12-28)
+  it('still sends two before a payment for a year once a booked change is taken back', async () => {
+    const row = { planId: 'team_year', status: 'active', planStartedAt: at(now - 300 * day), paidFrom: at(now - 300 * day), reminderFrom: at(now - 300 * day) };
+    const state = (until: number) => (t: number) => [sub('team_year', { started_at: now - 300 * day, current_period_end: now + 65 * day }),
+      ...(t >= now + day && t < until ? [booked('pro_month', { started_at: now + 65 * day })] : [])];
+    const both = await run(60, state(0), row);
+    expect(both.map((s) => s.split(' ')[1])).toEqual(['32.5', '7.5']);
+    expect(await run(60, state(now + 5 * day), row)).toEqual(both);
+  });
+
   it('sends one before the first payment of a plan they moved to, and none twice when it was booked late', async () => {
     const row = { planId: 'team_month', status: 'active', planStartedAt: at(now - 70 * day), paidFrom: at(now - 56 * day), reminderFrom: at(now - 56 * day) };
     const state = (from: number) => (t: number) => t < now + 10 * day
@@ -565,7 +575,7 @@ describe('moving', () => {
     };
     const plans = { channelsUsed: vi.fn().mockResolvedValue(channels), noteReview: vi.fn().mockResolvedValue(undefined) };
     const notices = { refundAsked: vi.fn(), stayed: vi.fn() };
-    const subscription = new AutumnSubscription(repository as never, { keep: async (_o: string, plan: unknown) => plan } as never, plans as never, notices as never);
+    const subscription = new AutumnSubscription(repository as never, { keep: async (_o: string, plan: unknown) => plan } as never, plans as never, notices as never, {} as never);
     vi.spyOn(subscription['logger'], 'error').mockImplementation(() => undefined);
     return { subscription, repository, plans, notices };
   };

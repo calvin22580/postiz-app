@@ -110,6 +110,7 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
 
   async sweepChannels(orgId?: string) {
     let erased = 0;
+    const organisations = new Set<string>();
     for (let skip = 0; ; ) {
       const page = await this._repository.deletedChannels(skip, orgId);
       if (!page.length) {
@@ -129,6 +130,7 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
           !isErasedChannel(item.internalId)
         );
       });
+      page.forEach((channel) => organisations.add(channel.organizationId));
       for (const channel of pending) {
         try {
           if (await this.eraseChannel(channel.organizationId, channel.id)) {
@@ -149,6 +151,15 @@ export class ErasureService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     if (erased) {
       this._logger.log(`Erased ${erased} disconnected channel(s)`);
+    }
+    for (const id of organisations) {
+      try {
+        await this._repository.eraseChannelLeftovers(id);
+      } catch (e) {
+        this._logger.error(
+          `Could not erase what is left of disconnected channels of org=${id}: ${(e as Error)?.message}`
+        );
+      }
     }
     return erased;
   }

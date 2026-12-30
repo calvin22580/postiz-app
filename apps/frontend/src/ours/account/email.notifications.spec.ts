@@ -82,7 +82,7 @@ const toggle = async (name: string, label: string) => {
 const shown = (name: string, label: string) =>
   within(screen.getByRole('region', { name })).getByRole('switch', { name: label }).getAttribute('aria-checked');
 const loaded = (name: string) =>
-  waitFor(() => expect(within(screen.getByRole('region', { name })).getAllByRole('switch')).toHaveLength(4));
+  waitFor(() => expect(within(screen.getByRole('region', { name })).getAllByRole('switch')).toHaveLength(3));
 
 afterEach(() => {
   cleanup();
@@ -107,15 +107,15 @@ describe('email switches in two tabs (R12-002)', () => {
     await toggle('A', 'Success Emails');
     await waitFor(() => expect(server.user.sendSuccessEmails).toBe(false));
     // B loaded before A's change
-    await toggle('B', 'Streak Reminder Emails');
-    await waitFor(() => expect(server.user.sendStreakEmails).toBe(false));
-    expect(server.user).toEqual({ sendSuccessEmails: false, sendFailureEmails: true, sendStreakEmails: false, sendInfoEmails: true });
+    await toggle('B', 'Failure Emails');
+    await waitFor(() => expect(server.user.sendFailureEmails).toBe(false));
+    expect(server.user).toEqual({ sendSuccessEmails: false, sendFailureEmails: false, sendStreakEmails: true, sendInfoEmails: true });
     // and B now shows A's choice as saved
     await waitFor(() => expect(shown('B', 'Success Emails')).toBe('false'));
 
     // the second run of the finding: on again in B, off again in A
     await toggle('A', 'Success Emails');
-    await toggle('B', 'Streak Reminder Emails');
+    await toggle('B', 'Failure Emails');
     await waitFor(() => expect(server.user).toEqual({ sendSuccessEmails: true, sendFailureEmails: true, sendStreakEmails: true, sendInfoEmails: true }));
   });
 
@@ -127,6 +127,17 @@ describe('email switches in two tabs (R12-002)', () => {
     await waitFor(() => expect(prisma.model.user.update).toHaveBeenCalledTimes(1));
     const { data } = prisma.model.user.update.mock.calls[0][0];
     expect(Object.entries(data).filter(([, value]) => value !== undefined)).toEqual([['sendInfoEmails', false]]);
+  });
+
+  // no streak email is ever sent (email.activity.ts)
+  it.each([true, false])('has no streak switch, and keeps a saved streak choice of %s when another changes', async (choice) => {
+    server.user = { sendSuccessEmails: true, sendFailureEmails: true, sendStreakEmails: choice, sendInfoEmails: true };
+    tab('A');
+    await loaded('A');
+    expect(screen.queryByText(/streak/i)).toBeNull();
+    await toggle('A', 'Success Emails');
+    await waitFor(() => expect(server.user.sendSuccessEmails).toBe(false));
+    expect(server.user.sendStreakEmails).toBe(choice);
   });
 
   it('still takes the whole set from older clients, and refuses a value that isn’t on or off', async () => {
@@ -162,16 +173,16 @@ describe('email switches in two tabs (R12-002)', () => {
     let release = () => undefined as void;
     server.held = [new Promise<void>((resolve) => { release = resolve; })];
     await toggle('A', 'Success Emails');
-    await toggle('A', 'Streak Reminder Emails');
-    await waitFor(() => expect(server.user.sendStreakEmails).toBe(false));
+    await toggle('A', 'Failure Emails');
+    await waitFor(() => expect(server.user.sendFailureEmails).toBe(false));
     // the first is still saving: it stays off, not flipped back by a reload
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(shown('A', 'Success Emails')).toBe('false');
-    expect(shown('A', 'Streak Reminder Emails')).toBe('false');
+    expect(shown('A', 'Failure Emails')).toBe('false');
     await act(async () => release());
     await waitFor(() => expect(server.user.sendSuccessEmails).toBe(false));
     await waitFor(() => expect(shown('A', 'Success Emails')).toBe('false'));
-    expect(shown('A', 'Streak Reminder Emails')).toBe('false');
+    expect(shown('A', 'Failure Emails')).toBe('false');
   });
   // PR 217 review: the reload after one switch answered after a later switch
   // had saved and reloaded, and flipped that later switch back
@@ -183,16 +194,16 @@ describe('email switches in two tabs (R12-002)', () => {
     let release = () => undefined as void;
     server.heldReloads = [new Promise<void>((resolve) => { release = resolve; })];
     await toggle('A', 'Success Emails');
-    // its reload has read Streak as on, and is slow to answer
+    // its reload has read Failure as on, and is slow to answer
     await waitFor(() => expect(server.reloads).toBe(before + 1));
-    await toggle('A', 'Streak Reminder Emails');
+    await toggle('A', 'Failure Emails');
     await waitFor(() => expect(server.reloads).toBe(before + 2));
     await new Promise((resolve) => setTimeout(resolve, 20));
     await act(async () => release());
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(server.user).toMatchObject({ sendSuccessEmails: false, sendStreakEmails: false });
+    expect(server.user).toMatchObject({ sendSuccessEmails: false, sendFailureEmails: false });
     expect(shown('A', 'Success Emails')).toBe('false');
-    expect(shown('A', 'Streak Reminder Emails')).toBe('false');
+    expect(shown('A', 'Failure Emails')).toBe('false');
   });
 
   it('saves one switch’s changes in the order they were made', async () => {
@@ -223,8 +234,8 @@ describe('email switches in two tabs (R12-002)', () => {
     await waitFor(() => expect(toasts).toEqual([['That change wasn’t saved. Please try again.', 'warning']]));
     await new Promise((resolve) => setTimeout(resolve, 20));
     // the error isn't read as every email turned off
-    expect(['Success Emails', 'Failure Emails', 'Streak Reminder Emails', 'Channel Status Emails'].map((label) => shown('A', label)))
-      .toEqual(['true', 'false', 'true', 'true']);
+    expect(['Success Emails', 'Failure Emails', 'Channel Status Emails'].map((label) => shown('A', label)))
+      .toEqual(['true', 'false', 'true']);
   });
 
   it('keeps the saved choices, and says so, when the network is down', async () => {

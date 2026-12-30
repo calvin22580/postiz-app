@@ -3,6 +3,8 @@
 // the editor open, the post is kept in this tab's own storage, and the
 // calendar offers it back (kept.post.notice.tsx). Coming back to the open
 // editor, or closing it, drops the copy. A channel's settings aren't kept.
+import type { Integrations } from '@gitroom/frontend/components/launches/calendar.context';
+import { readyChannels } from '@gitroom/frontend/ours/editor/only.channel';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 
 const KEY = 'ours-kept-posts';
@@ -88,17 +90,37 @@ export const keepWhenHidden = (user: Owner, written: () => string) => {
   };
 };
 
+// a picture among the words of a blog post is something too
+const isBlank = (values: Store['global']) =>
+  values.every(({ content, media }) => !content?.replace(/<(?!img\b)[^>]*>/g, '').trim() && !media?.length);
+
+// The channels chosen for it that it can't go to now, and which of those had
+// words of their own that nothing else in the post holds. ticked: the others,
+// but none that would take over words written only for one of those.
+export const leftOut = (kept: KeptPost, channels: Integrations[]) => {
+  const ready = readyChannels(channels).map(({ id }) => id);
+  const own = kept.internal.filter(({ id, value }) => !ready.includes(id) && !isBlank(value));
+  const moved = isBlank(kept.global) && !!own.length;
+  return {
+    channels: kept.channels.filter((id) => !ready.includes(id)),
+    ticked: kept.channels.filter((id) => ready.includes(id) && (!moved || kept.internal.some((version) => version.id === id))),
+    // the first of them takes the place of a shared post without words
+    words: (moved ? own.slice(1) : own).map(({ id }) => id).filter((id) => kept.channels.includes(id)),
+  };
+};
+
 // The editor starts with one blank value; the kept ones take its place before
 // it is drawn. Call it just before the editor opens.
 export const putBack = (kept: KeptPost) => {
   const stop = useLaunchStore.subscribe(({ global, integrations }) => {
     if (!global.length) return;
     stop();
-    const gone = kept.internal.find(({ id }) => !integrations.some((channel) => channel.id === id));
-    const blank = kept.global.every(({ content, media }) => !content?.replace(/<[^>]*>/g, '').trim() && !media?.length);
+    const ready = readyChannels(integrations).map(({ id }) => id);
+    const gone = kept.internal.find(({ id, value }) => !ready.includes(id) && !isBlank(value));
     useLaunchStore.setState({
       // words written only for a channel no longer connected aren't lost
-      global: blank && gone ? gone.value : kept.global,
+      global: isBlank(kept.global) && gone ? gone.value : kept.global,
+      // also those of one switched off: they come back with it
       internal: kept.internal.flatMap(({ id, value }) => {
         const integration = integrations.find((channel) => channel.id === id);
         return integration ? [{ integration, integrationValue: value }] : [];

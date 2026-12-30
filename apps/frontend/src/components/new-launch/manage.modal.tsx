@@ -1,6 +1,6 @@
 'use client';
 
-import { deleteCalendarPosts, repeatingDeleteWarning } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation; (2026-12-22) say a repeating post goes as a whole
+import { deleteCalendarPosts, deletePostNote, repeatingDeleteWarning } from '@gitroom/frontend/ours/calendar/calendar.delete'; // OURS (2026-12-17): require a matching cancellation; (2026-12-22) say a repeating post goes as a whole
 import React, {
   FC,
   ReactNode,
@@ -18,7 +18,7 @@ import { POSTING_BLOCK_NOTE, PostingBlockNote, usePostingBlock } from '@gitroom/
 import { useMatchingChannels } from '@gitroom/frontend/ours/calendar/use.matching.channels'; // OURS (2026-12-27)
 import { readyChannels } from '@gitroom/frontend/ours/editor/only.channel'; // OURS (2026-12-27)
 import { FailedPostNotice } from '@gitroom/frontend/ours/calendar/failed.post.notice'; // OURS (2026-12-23): the reason a post failed, in its editor
-import { OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
+import { OursPastDateChannels, OursPastDateQuestion } from '@gitroom/frontend/ours/calendar/past.date.question'; // OURS (2026-12-21): the past-date question names the queued time
 import { withCurrentNames } from '@gitroom/frontend/ours/editor/channel.checks'; // OURS (2026-12-21): check warnings use the current channel name
 import { useComposerChannelLabel } from '@gitroom/frontend/ours/channels/composer.channel.label'; // OURS (2026-12-21): tell apart channels of the same name (QA R09-001)
 import { AddEditModalProps } from '@gitroom/frontend/components/new-launch/add.edit.modal';
@@ -387,12 +387,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           'are_you_sure_you_want_to_delete_post',
           'Are you sure you want to delete this post?'
         ) +
-          (existingData.posts?.[0]?.state === 'PUBLISHED'
-            ? ` ${t(
-                'delete_this_published_post_note',
-                'It is removed from Postiz only and stays live where it was published.'
-              )}`
-            : '') + repeatingDeleteWarning(t, existingData.posts?.[0]?.intervalInDays), // OURS (2026-12-22): every occurrence goes with it (QA R11-002)
+          deletePostNote(t, { ...existingData.posts?.[0], integration: { id: existingData.integration } }, integrations), // OURS (2026-12-28): names the channel, says what goes with a repeating post, and never calls a Sandbox post live
         t('yes_delete_it', 'Yes, delete it!')
       ))
     ) {
@@ -548,6 +543,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                             'update_post_choose_channels',
                             'Choose the channels to post or reschedule.'
                           )}
+                      {type === 'schedule' && <OursPastDateChannels posts={existingPosts.filter((p) => waiting(p) && passed(p))} />}{/* OURS (2026-12-28): says the time has passed, and which time stays */}
                       <div className="mt-[10px] text-[14px]">
                         {/* OURS (2026-12-15): a retry only writes outstanding channels. */}
                         {calendar.retryNote || t(
@@ -1218,6 +1214,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     </div>
                     <div
                       onClick={() => setShowSettings(!showSettings)}
+                      {...keyboardButton({ inset: true, ringColor: '#fff' })} aria-expanded={showSettings} // OURS (2026-12-27): the channel's settings open with Tab and Enter
                       className={clsx(
                         'bg-[#612BD3] rounded-[12px] flex items-center gap-[8px] cursor-pointer p-[12px] mobile:hidden',
                         showSettings ? '!rounded-b-none' : ''
@@ -1270,7 +1267,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             <div className="bg-newBgColor h-[65px] rounded-e-[20px] !rounded-b-[0] mobile:hidden flex items-center px-[20px] text-[20px] font-[600]">
               <div className="flex-1">{t('post_preview', 'Post Preview')}</div>
               <div className="cursor-pointer mobile:hidden">
-                <CloseIcon onClick={askClose} className="text-[#A3A3A3]" />
+                <CloseIcon onClick={askClose} {...keyboardButton({ label: t('close', 'Close') })} className="text-[#A3A3A3]" />{/* OURS (2026-12-27): reachable with Tab */}
               </div>
             </div>
             <div className="flex-1 relative">
@@ -1396,7 +1393,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     aria-describedby={postingBlock && POSTING_BLOCK_NOTE} // OURS (2026-12-26)
                     className={clsx(
                       'rounded-[8px] z-[300] disabled:cursor-not-allowed disabled:opacity-80 absolute bottom-[100%] -left-[12px] p-[12px] w-[206px] bg-newBgColorInner',
-                      showPostNow ? 'flex' : 'hidden' // OURS (2026-12-27): only its arrow opens it, it came up under the mouse on the way to Schedule
+                      'flex', !showPostNow && 'opacity-0 pointer-events-none group-has-[:focus-visible]:opacity-100' // OURS (2026-12-27): its arrow opens it, or Tab, which can't move to a button that is display: none. Not the mouse on its way to Schedule
                     )}
                   >
                     <div className="text-white rounded-[8px] bg-[#D82D7E] h-[44px] w-full flex justify-center items-center post-now">

@@ -17,6 +17,7 @@ import { findOffer, isOurPlan, offerOf } from './offers';
 import { AutumnRepository, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { AutumnOutbox } from './outbox';
+import { AdResultsService } from '../../ad-results/ad.results.service';
 import { REFUND_CHASE_DAYS, refundEnds } from './agreement';
 import { PlanService } from '../plan.service';
 
@@ -155,7 +156,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   private readonly told = new Map<string, Date | true>();
 
   constructor(
-    private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices, private plans: PlanService
+    private repository: AutumnRepository, private outbox: AutumnOutbox, private notices: AutumnNotices, private plans: PlanService,
+    private adResults: AdResultsService
   ) {}
 
   onApplicationBootstrap() {
@@ -352,7 +354,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     const row = await this.repository.find(organizationId);
     let plan = settledPlan(row, withTrialEnd(read, row, readAt), readAt);
     // OURS (2026-12-21): a payment page opened before the business closed
-    // can still be paid; a person checks (ours/docs/autumn-billing.md).
+    // can still be paid; a person checks (ours/docs/autumn-billing.md), and
+    // support hears, once for each plan.
     // OURS (2026-12-22): a trial started that way would charge the card at
     // its end, so it is set to end without charging (this moves no money).
     // Before saving, and a failure is thrown: the webhook or the check that
@@ -362,6 +365,11 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       if (plan.status === 'trialing') {
         await autumn.stop(organizationId, plan);
         plan = { ...plan, status: 'canceling', ending: true, nextPlanId: null, nextStartsAt: null };
+      } else if (!plan.ending) {
+        await this.plans.noteReview(AUTUMN_PROVIDER, {
+          orgId: organizationId, externalId: organizationId, kind: 'closed-account', advice: 'closed-account', reason: 'paid-after-closing',
+          reference: `closed_${organizationId}_${+(plan.startedAt ?? 0)}`,
+        });
       }
     }
     return this.keep(organizationId, plan, readAt, row);
@@ -414,6 +422,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     }
     const before = (await (unsettled ? this.repository.save(organizationId, plan, readAt, true) : this.repository.save(organizationId, plan, readAt))) ?? unseen;
     if (before) await this.notices.changed(organizationId, before, plan, readAt);
+    // OURS (2026-12-28): an advert led to it (ours/ad-results). Never throws.
+    if (before) await this.adResults.planChanged(organizationId, before, plan, readAt);
     return plan;
   }
 
