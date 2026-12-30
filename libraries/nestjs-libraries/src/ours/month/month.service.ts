@@ -130,6 +130,10 @@ const MONTHS_SHOWN = 3;
 // the month has been left alone for a few hours (the owner may be on the
 // screen), nor within a day of being told that the paid plan has started.
 const REMIND = { from: 12, until: 48, quiet: 3, apart: 24, opens: 8, closes: 19 };
+const isDaytime = () => {
+  const hour = dayjs().tz(captionTimezone()).hour();
+  return hour >= REMIND.opens && hour < REMIND.closes;
+};
 const EMAIL_TIMEOUT_MS = 10_000;
 // How the new payer's note starts, and what every reminder says about its
 // month. They are also how an earlier one is found in the bell.
@@ -443,11 +447,14 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   // that they are waiting, before the first one's time. Never throws.
   private async remindOwners() {
     try {
+      if (!isDaytime()) return;
       const now = dayjs();
-      const hour = now.tz(captionTimezone()).hour();
-      if (hour < REMIND.opens || hour >= REMIND.closes) return;
       const months = await this._monthRepository.waitingSoon(now.add(REMIND.from, 'hour').toDate(), now.add(REMIND.until, 'hour').toDate());
-      for (const { organizationId, weekId } of months) await this.remindOwner(organizationId, weekId);
+      for (const { organizationId, weekId } of months) {
+        // a slow email can take the rest past closing time
+        if (!isDaytime()) return;
+        await this.remindOwner(organizationId, weekId);
+      }
     } catch (e) {
       this._logger.error(`Could not look for posts waiting for a yes: ${(e as Error)?.message}`);
     }
