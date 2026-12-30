@@ -172,6 +172,18 @@ describe('AutumnReversals', () => {
     expect([plans.noteAutumnReversal.mock.calls.length, most]).toEqual([2, 1]);
   });
 
+  // OURS (2026-12-30)
+  it('never notes an older reading of a payment after a newer one', async () => {
+    const { deliver, plans } = setup();
+    // Stripe answers the first delivery late, once more has gone back
+    stripe.charges.retrieve.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return charge({ amount_refunded: 1000, refunded: false });
+    }).mockResolvedValueOnce(charge({ amount_refunded: 1500, refunded: false }));
+    await Promise.all([deliver('charge.refunded', charge()), deliver('charge.refunded', charge())]);
+    expect(plans.noteAutumnReversal.mock.calls.map(([, note]) => note.amount)).toEqual([1000, 1500]);
+  });
+
   it('only records a partial refund, an inquiry (with advice to head it off) and a won dispute', async () => {
     const { deliver, plans } = setup();
     stripe.charges.retrieve.mockResolvedValueOnce(charge({ amount_refunded: 1000, refunded: false }));
@@ -358,10 +370,11 @@ describe('PlanRepository.recordAutumnReversal', () => {
       createMany: vi.fn().mockResolvedValue({ count: created }),
       updateMany: vi.fn().mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: moved }).mockResolvedValue({ count: 1 }),
     };
-    const tx = { organization: { count: vi.fn().mockResolvedValue(1) }, oursBillingReview: reviews };
+    const customers = { updateMany: vi.fn().mockResolvedValue({ count: 1 }) };
+    const tx = { organization: { count: vi.fn().mockResolvedValue(1) }, oursAutumnCustomer: customers, oursBillingReview: reviews };
     const model = { $transaction: vi.fn((work: (t: typeof tx) => unknown) => work(tx)) };
     const repository = new PlanRepository({} as never, {} as never, {} as never, { model } as never);
-    return { repository, reviews, tx };
+    return { repository, reviews, customers, tx };
   }
   const note = { orgId: org, externalId: 'cus_1', kind: 'dispute', reference: 'dp_1', reason: 'lost', amount: 2900, currency: 'gbp' } as const;
 
@@ -396,6 +409,14 @@ describe('PlanRepository.recordAutumnReversal', () => {
       // a whole refund of the same payment counts too: then less now means one has failed
       expect(reviews.findFirst.mock.lastCall?.[0].where).toMatchObject({ reference: 'ch_1', kind: { in: ['refund', 'partial-refund'] } });
     });
+
+  // OURS (2026-12-30)
+  it('waits its turn before it reads what we knew of', async () => {
+    const { repository, reviews, customers } = setupRepository();
+    await repository.recordAutumnReversal('autumn', { ...note, kind: 'partial-refund', reference: 'ch_1', reason: 'partial-refund', amount: 1000 });
+    expect(customers.updateMany).toHaveBeenCalledWith({ where: { organizationId: org }, data: { updatedAt: expect.any(Date) } });
+    expect(customers.updateMany.mock.invocationCallOrder[0]).toBeLessThan(reviews.findFirst.mock.invocationCallOrder[0]);
+  });
 
   it('says how much more a whole refund is than the part that had gone back', async () => {
     const { repository, reviews } = setupRepository(1);

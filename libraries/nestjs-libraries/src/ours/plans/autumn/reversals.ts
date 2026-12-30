@@ -45,13 +45,19 @@ export type AutumnReversal = BillingReviewNote & {
 export type Untraced = { untraced: string };
 const untraced = (read: AutumnReversal | Untraced | null): read is Untraced => !!read && 'untraced' in read;
 
+// OURS (2026-12-30): the charge the event is about
+const paymentOf = (event: Stripe.Event) => {
+  const object = event.data?.object as Stripe.Charge | Stripe.Dispute | undefined;
+  return object?.object === 'dispute' ? id(object.charge) : object?.id;
+};
+
 // What the event is about, read fresh from Stripe. Null when it isn't money
 // going back on a payment by one of Autumn's customers.
 export async function readReversal(event: Stripe.Event, stripe: Stripe, live: boolean): Promise<AutumnReversal | Untraced | null> {
   const object = event.data?.object as Stripe.Charge | Stripe.Dispute | undefined;
   const disputed = event.type.startsWith('charge.dispute.');
   if (event.livemode !== live || object?.object !== (disputed ? 'dispute' : 'charge') || !object.id) return null;
-  const chargeId = object.object === 'dispute' ? id(object.charge) : object.id;
+  const chargeId = paymentOf(event);
   if (!chargeId) return null;
   const charge = await stripe.charges.retrieve(chargeId);
   const customerId = id(charge.customer);
@@ -110,7 +116,7 @@ export async function readReversal(event: Stripe.Event, stripe: Stripe, live: bo
 @Injectable()
 export class AutumnReversals {
   private readonly logger = new Logger('AutumnReversals');
-  // the last renewal stop under way for each workspace (inTurn)
+  // the last work under way for each payment, and for each workspace (inTurn)
   private readonly turns = new Map<string, Promise<unknown>>();
 
   constructor(
@@ -143,15 +149,21 @@ export class AutumnReversals {
     if (!event) return { ok: false, retry: false };
     if (!STRIPE_REVERSAL_EVENTS.includes(event.type)) return { ok: true, retry: false };
     try {
-      const read = await readReversal(event, stripeClient(), live);
-      if (untraced(read)) {
-        this.logger.error(`Billing review needed: ${read.untraced}. Check it in Stripe by hand.`);
-        return { ok: true, retry: false };
-      }
-      const reversal = read as AutumnReversal | null;
-      if (!reversal || !(await this.repository.find(reversal.orgId))) return { ok: true, retry: false };
-      const { stopsRenewal, paidThrough, subscriptionId, paid, ...note } = reversal;
-      const more = await this.inTurn(note.orgId, () => this.plans.noteAutumnReversal(AUTUMN_PROVIDER, note, event.id));
+      // OURS (2026-12-30): read and noted in one turn, so an older reading of
+      // a payment is never noted after a newer one
+      const noted = await this.inTurn(paymentOf(event) ?? event.id, async () => {
+        const read = await readReversal(event, stripeClient(), live);
+        if (untraced(read)) {
+          this.logger.error(`Billing review needed: ${read.untraced}. Check it in Stripe by hand.`);
+          return null;
+        }
+        const reversal = read as AutumnReversal | null;
+        if (!reversal || !(await this.repository.find(reversal.orgId))) return null;
+        const { stopsRenewal, paidThrough, subscriptionId, paid, ...note } = reversal;
+        return { reversal, note, paid, stopsRenewal, more: await this.plans.noteAutumnReversal(AUTUMN_PROVIDER, note, event.id) };
+      });
+      if (!noted) return { ok: true, retry: false };
+      const { reversal, note, paid, stopsRenewal, more } = noted;
       // OURS (2026-12-28): the owner is told once for each amount that goes back:
       // the whole payment, or how much more of it
       if (more && paid) {
@@ -165,18 +177,18 @@ export class AutumnReversals {
     }
   }
 
-  // One at a time per workspace: Stripe sends a dispute's "created" and
+  // One at a time per workspace (or per payment, to note it): Stripe sends a dispute's "created" and
   // "funds withdrawn" together, and Autumn refuses the second cancel while
   // the first runs, which asked a person about a renewal that had stopped
   // (rehearsal, 21/12/2026). In turn, the second finds the plan ending.
   // OURS (2026-12-28): and of two refunds together, each is only what came after the other.
-  private async inTurn<T>(orgId: string, work: () => Promise<T>) {
-    const turn = (this.turns.get(orgId) ?? Promise.resolve()).then(work, work);
-    this.turns.set(orgId, turn);
+  private async inTurn<T>(key: string, work: () => Promise<T>) {
+    const turn = (this.turns.get(key) ?? Promise.resolve()).then(work, work);
+    this.turns.set(key, turn);
     try {
       return await turn;
     } finally {
-      if (this.turns.get(orgId) === turn) this.turns.delete(orgId);
+      if (this.turns.get(key) === turn) this.turns.delete(key);
     }
   }
 

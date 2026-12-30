@@ -1042,6 +1042,8 @@ export class PlanRepository {
     const { orgId, externalId, kind, reference, reason, invoiceId, amount, currency } = note;
     return this._transaction.model.$transaction(async (tx) => {
       if (!(await tx.organization.count({ where: { id: orgId } }))) return { added: false, moved: false, more: 0 };
+      // OURS (2026-12-30): one at a time, also across processes: the next one waits here, then reads what this one wrote
+      await tx.oursAutumnCustomer.updateMany({ where: { organizationId: orgId }, data: { updatedAt: new Date() } });
       const about = { organizationId: orgId, paymentProvider, externalId };
       // OURS (2026-12-28): what we knew of, whole or part. A part refund after the whole one is a refund that failed
       const refund = kind === 'refund' || kind === 'partial-refund';
