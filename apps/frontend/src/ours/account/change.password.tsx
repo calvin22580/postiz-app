@@ -17,8 +17,9 @@ export const OursChangePassword = ({ email }: { email: string }) => {
     setState('sending');
     try {
       const answer = await fetchData('/auth/forgot', { method: 'POST', body: JSON.stringify({ email, provider: 'LOCAL' }) });
-      // a link that couldn't be sent is a 201 too, with `forgot: false`
-      setState(answer.status === 429 ? 'enough' : answer.ok && (await answer.json()).forgot === true ? 'sent' : 'failed');
+      // the answer is the same when the email itself fails (trial.recovery.interceptor.ts),
+      // so the button stays on for another try, up to the server's limit
+      setState(answer.status === 429 ? 'enough' : answer.ok ? 'sent' : 'failed');
     } catch {
       setState('failed');
     }
@@ -38,7 +39,7 @@ export const OursChangePassword = ({ email }: { email: string }) => {
                 : t('ours_password_link', 'We’ll email you a link to choose a new one.')}
         </div>
       </div>
-      <Button className="rounded-[8px]" loading={state === 'sending'} disabled={state === 'sent'} onClick={send}>
+      <Button className="rounded-[8px]" loading={state === 'sending'} onClick={send}>
         {t('ours_change_password', 'Change password')}
       </Button>
     </div>

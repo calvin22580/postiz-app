@@ -36,13 +36,14 @@ export class AccountNoticesService {
 
   // The channels a business has now, or null when they couldn't be read (then
   // nothing is said about them). One waiting for a Page to be chosen isn't a
-  // channel yet (the same test as unfinished.channel.service.ts).
+  // channel yet, even once a renewed token has cleared its flag (the same test
+  // as unfinished.channel.service.ts).
   async channels(orgId: string): Promise<Channel[] | null> {
     try {
       return (await this._repository.channels(orgId))
         .map((row) => ({ row, provider: this._providers.getSocialIntegration(row.providerIdentifier) }))
         .filter(({ row, provider }) =>
-          !(row.inBetweenSteps && row.internalId === row.rootInternalId && provider?.pageRequiredToPost && !provider.isPageId?.(row.internalId))
+          !(row.internalId === row.rootInternalId && provider?.pageRequiredToPost && !provider.isPageId?.(row.internalId))
         )
         .map(({ row, provider }) => ({
           id: row.id,

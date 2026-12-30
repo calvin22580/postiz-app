@@ -42,7 +42,7 @@ export class AccountNoticesRepository {
       where: { organizationId, deletedAt: null, type: 'social' },
       select: {
         id: true, name: true, customName: true, providerIdentifier: true,
-        inBetweenSteps: true, internalId: true, rootInternalId: true,
+        internalId: true, rootInternalId: true,
       },
     });
   }

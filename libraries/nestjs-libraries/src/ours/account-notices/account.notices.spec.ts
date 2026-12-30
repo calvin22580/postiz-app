@@ -111,6 +111,7 @@ describe('channels', () => {
       row('a', { customName: 'High Street' }),
       row('b', { inBetweenSteps: true, internalId: 'login' }),
       row('c', { inBetweenSteps: true }),
+      row('renewed', { internalId: 'login' }),
       row('d', { providerIdentifier: 'gone' }),
       row('e', { providerIdentifier: 'tumblr', inBetweenSteps: true, internalId: 'login' }),
     ] });

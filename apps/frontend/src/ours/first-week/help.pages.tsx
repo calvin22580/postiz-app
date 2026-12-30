@@ -361,7 +361,7 @@ export const HELP_PAGES = {
             <li>Open the link we email you. It works for 20 minutes.</li>
             <li>Choose a password you don’t use anywhere else, of at least 12 characters. A few unrelated words work well.</li>
           </Steps>
-          <p>If you sign in with another account, such as Google, change the password of that account instead.</p>
+          <p>If you sign in with another account, such as Google, change the password of that account instead. That doesn’t sign anyone out of Kanosena, so email <Email address={legalFacts().contactEmail} /> too.</p>
           <p>A new password here signs you out everywhere and disconnects your AI assistants, so nobody can use the old one. Your channels and scheduled posts stay as they are.</p>
           <p>If someone may have got into your email too, change that password before this one.</p>
         </Section>
