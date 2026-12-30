@@ -15,6 +15,7 @@ import { PlugsContext } from '@gitroom/frontend/components/plugs/plugs.context';
 import { Plug } from '@gitroom/frontend/components/plugs/plug';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { LoadingComponent } from '@gitroom/frontend/components/layout/loading';
+import { NoPlugs } from '@gitroom/frontend/ours/plugs/no.plugs'; // OURS (2026-12-28)
 export const Plugs = () => {
   const fetch = useFetch();
   const router = useRouter();
@@ -95,23 +96,14 @@ export const Plugs = () => {
       </div>
       {!sortedIntegrations.length ? (
         <div className="bg-sixth border-fifth border rounded-[4px] p-[24px] flex flex-col gap-[16px] items-start">
-          <div className="text-customColor18">
-            {t(
-              'there_are_not_plugs_matching_your_channels',
-              'There are not plugs matching your channels'
-            )}
-            <br />
-            {t(
-              'you_have_to_add_x_linkedin_page_threads_or_bluesky',
-              'You have to add: X, LinkedIn Page, Threads or Bluesky'
-            )}
-          </div>
+          <NoPlugs plugs={plugList?.plugs}>{/* OURS (2026-12-28): names only channels that have plugs here and can be added, and offers to add one only then */}
           <Button onClick={() => router.push('/launches')}>
             {t(
               'go_to_the_calendar_to_add_channels',
               'Go to the calendar to add channels'
             )}
           </Button>
+          </NoPlugs>
         </div>
       ) : (
         <>

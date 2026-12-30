@@ -31,7 +31,9 @@ Everything in this fork that is ours rather than upstream Postiz. Read
 | `ours/docs/go-live.md` | The order for switching on live payments through Autumn, how to go back, what only the owner can do, and what isn't proven. |
 | `ours/docs/autumn-billing.md` | The move of checkout, plans, trials and usage to Autumn: the Autumn client, each workspace's local plan copy and the usage outbox. |
 | `ours/docs/autumn-sandbox.md`, `autumn-scheduler.md` | Autumn: today it runs scheduler entitlements and the plans and AI-credits sandbox, while Stripe takes the payments. Pricing and credits are planned to move to Autumn later. |
+| `ours/docs/visitors.md` | The cookie question, PostHog, and telling OpenAI what our ChatGPT adverts led to: how they work, switching on, checking. |
 | `ours/docs/guided-first-week.md` | The guided first week for new owners: setup steps, emails, help pages, the two questions, its settings and the privacy wording it needs. |
+| `ours/docs/photo-posts.md` | Photos into scheduled posts: the owner's journey, the rules, the calls, settings, cost and switching on. |
 | `ours/docs/content-engine.md`, `caption-week-budget.md`, `assistant-directories.md` | AI writing, its cost, and the assistant connector listings. |
 | `ours/site/README.md`, `ours/eval/README.md`, `ours/e2e/` | Homepage, AI evaluation suites, browser tests. |
 
@@ -159,17 +161,19 @@ needed (the editor soon after the page has opened), so the page opens first.
 - At an upstream sync, compare `continue.provider.tsx` and `language.tsx` with
   their originals: they repeat upstream's conditions for drawing anything. The
   build fails if an upstream file starts to import a name a stand-in lacks.
-- `load.later.tsx` tries a lost download twice more, then says so on screen.
+- `load.later.tsx` tries a lost download twice more, then says so on screen. The message asks our own address for an answer first, so it only sends owners to check their connection when nothing answers, and says "on our side" otherwise.
+  A window opened over unsaved work uses `windowPart`, not `next/dynamic`, which
+  remembers a failure until the page is refreshed.
 - `opening.tsx` is the app's outline, shown while the owner's details load. When
   upstream changes the menu's or top bar's size, change it here too.
 - `small.picture.ts` draws the media library from small copies made by Cloudflare.
-  Off until both are done: Transformations switched on for the zone in Cloudflare
-  (Images, Transformations), then `NEXT_PUBLIC_OURS_SMALL_PICTURES` set to the
-  uploads' address when the frontend is built. For the live site that is the
-  build line in `ours/deploy/cloudflare/Dockerfile`, beside
-  `NEXT_PUBLIC_SOURCE_COMMIT`: a `wrangler.jsonc` variable arrives too late. The
-  free plan makes 5,000 copies a month and never charges; after that, and for
-  pictures at any other address, the full pictures are shown.
+  It needs two things: `NEXT_PUBLIC_OURS_SMALL_PICTURES`, the uploads' address,
+  when the frontend is built (for the live site, the build line in
+  `ours/deploy/cloudflare/Dockerfile`: a `wrangler.jsonc` variable arrives too
+  late), and Transformations switched on for the zone in Cloudflare (Images,
+  Transformations). The free plan makes 5,000 copies a month and never charges.
+  After that, while Transformations is off, and for pictures at any other
+  address, the full pictures are shown.
 - Uploads (`ours/media`): `photo.size.ts` is how photos are shrunk before upload
   (never over 3.5 MB, since Facebook refuses more than 4),
   `file.hash.ts` the fingerprint of an uploaded file.
@@ -213,6 +217,7 @@ visitor and crawler reaches them without an upstream change.
 | `NEXT_PUBLIC_LEGAL_SIGNUP_SOURCE` | `false`; `true` describes the sign-up source label in the privacy policy. Change `signupSource` in `legal.defaults.json`, not only the variable, and rebuild the site (`ours/docs/signup-source.md`) |
 | `NEXT_PUBLIC_LEGAL_FIRST_WEEK` | `false`; `true` shows the privacy wording for the guided first week. Change `firstWeek` in `legal.defaults.json`, before any `OURS_FIRST_WEEK_*` setting (`ours/docs/guided-first-week.md`) |
 | `NEXT_PUBLIC_LEGAL_TEAM_INVITES` | `false`; `true` shows the privacy wording for team invitations. Change `teamInvites` in `legal.defaults.json`, before `OURS_TEAM_INVITES` is on ("Team invitations") |
+| `NEXT_PUBLIC_LEGAL_VISITOR_ANALYTICS`, `NEXT_PUBLIC_LEGAL_ADVERT_RESULTS` | `false`; `true` shows the privacy wording for PostHog, and for what our ChatGPT adverts led to. Change `visitorAnalytics` and `advertResults` in `legal.defaults.json`, before the settings they describe (`ours/docs/visitors.md`) |
 | `NEXT_PUBLIC_LEGAL_REVIEWED` | `false`; a record of a solicitor's review, nothing on the pages depends on it |
 
 Provider names and regions in the privacy policy (hosting, email, R2
@@ -1740,6 +1745,104 @@ per business.
 API: `GET /ours/search`, `POST /ours/search/suggest`, `POST /ours/search/track`
 (`{ ids }`), `POST /ours/search/add` (`{ keyword }`), `DELETE /ours/search/:id`.
 
+## Many posts at once (off by default)
+
+With `OURS_MANY_POSTS=true`, a line above the calendar ("Got a list of posts?
+Add them all at once") opens `/many-posts`. The owner pastes a list or adds a
+spreadsheet, looks through every post, and schedules them with one press. Code:
+`libraries/nestjs-libraries/src/ours/many-posts/`,
+`apps/backend/src/ours/many.posts.controller.ts`,
+`apps/frontend/src/ours/many-posts/`. No table of its own.
+
+- **What it reads.** Pasted text (split at each day, number, dash line, blank
+  line or new line), cells copied from a spreadsheet, and `.csv`, `.tsv`, `.txt` and
+  `.xlsx` files, up to 100 posts at a time. Column names are forgiving, and
+  Buffer's own bulk upload template works as it is. Files are read in the
+  browser and never sent to us; only the posts are.
+- **What an assistant writes.** A list with an assistant's marks (markdown
+  headings, "Caption:", "Here's a week of posts for your café:") is read as a
+  week from ChatGPT or Claude: "Monday" becomes the post's day (the next one
+  from tomorrow, or in the week its heading names), "Date:" and "Platform:"
+  lines are followed, headings, photo ideas and its talk are left out, and the
+  screen names each line it left out. A list the owner typed keeps every word,
+  except a date or a day that every post starts with ("29 December: Scones
+  today.", "Monday: Scones today."): that is when it goes out, and the card says
+  it was left out. Days stay in a list with opening hours. One plain week whose
+  first day is more than three days off starts with the next day it names, and
+  one press puts it back in its own order. Where a weekday isn't its date's,
+  the owner chooses between the two.
+- **When.** A post keeps its own date. The others take the calendar's next free
+  times from tomorrow, by the same rule as "next free time" there: a post a day
+  unless the owner chooses every free time, every other day or a week. The card
+  of such a post says so when its words mention another day ("We're back on
+  Monday 4 January").
+- **One last step, for every list.** People write days and times in more ways
+  than we can learn, so nothing goes out on our reading alone. "Schedule 8
+  posts" opens "Is this right?": how many posts, how often, the first and the
+  last day, whether they have days of their own, and every word of every post,
+  by day. Its buttons wait a second, so a double-click on the one before is no
+  yes, and so do those behind it after "Go back". Above them it says which columns the words and days came from, what was left out,
+  which days the list mentions, and which words may not be for posting, such as a note to a colleague. Only
+  "Yes, schedule them" there saves anything, at exactly the times shown. The
+  notes come from `checked` and `doubts` in `many.posts.read.ts`: a new way to
+  write a day belongs in `DAY_SIGNS` there, so that it is pointed out, before it
+  is ever read. Drafts skip this step, as nothing goes out.
+- **Where.** Every usable channel unless the owner or the list says otherwise. A
+  channel that takes only pictures is skipped for a post without one. Channels
+  with questions of their own for each post (TikTok, YouTube) stay with the
+  calendar.
+- **Pictures.** Links are kept in the media library (through the same guarded
+  fetch as the public API). File names are matched with photos added together.
+- **What waits for the owner.** Anything the calendar would refuse, a day that
+  has passed, that we can't read or that isn't the weekday given with it
+  (one press takes the date), a missing photo, a channel they don't have,
+  a gap such as "[your phone number]". A day or a time we can't read is never
+  left to the next free time: that post waits. Some things only the owner can
+  say, so the card asks: whether a day in the words ("Monday 9am: Soup is
+  on", "Friday night is curry night") is when it goes out, whether "Hi Sam" or "Kind regards" is one of
+  the posts, and whether an assistant's last words belong to the last post
+  (always asked where such a list ends in a paragraph of its own). A day in a
+  column we don't know is asked about too.
+  Dates such as 05/01 are day first, except in an American browser in America.
+  Rows hidden or crossed out in a spreadsheet are left out, and the screen says
+  how many. Of a cell only partly crossed out, the rest is kept and the card
+  names what was left out. A post whose day is crossed out asks whether that is
+  still when it goes out. Where several sheets of a file hold posts, the owner first ticks
+  those that should go out: one may be "Already posted". A hidden sheet, and rows
+  with a day but no post, are named as left out. Of two columns with
+  different dates, the one named for posting is used ("Publish date", not
+  "Date").
+  The same words on the same channel (in the list, coming up, or out in the last 90 days) are left out
+  unless they say "Post it anyway".
+- **Saving.** One post after another through the calendar's own `POST /posts`,
+  with its saved-once keys, so plan and trial limits are the calendar's and a
+  lost answer never makes a second post. The calendar is looked at again just
+  before each one, by one tab of the browser at a time, so a list open in two
+  tabs goes out once. Two people saving the same list in the same second on two
+  computers can still both save it. When the plan is full the run stops,
+  says why and keeps the rest. "Undo all" takes back what hasn't gone out, and
+  stops a post the owner has since made repeat. A
+  save whose answer never came is looked up by its key first (`/find`), so the
+  screen never says a post is off the calendar when it may be on it.
+- The list lives in the open page only. A reload starts afresh. Signed out while
+  the posts are going out, the page stays (`holdPage` in `signed.out.tsx`), and
+  the owner signs in on another tab and carries on.
+- **Known limits.** A sheet with a column of words for each channel is read as
+  one column for all of them, so the last step has to be read. A channel that is
+  connected again while the page is open is only used after a reload. A look at
+  the calendar that never gets an answer leaves "0 of 3 done" until the browser
+  gives up, and another tab with the same list goes on without it after nearly
+  four minutes, so both could save. Sheets named "Week 1", "Week 2" with one
+  "Friday" each all take the same Friday.
+
+API: `GET /ours/many-posts`, `POST /ours/many-posts/{times,check,picture,find,undo}`.
+Browser tests: `cd ours/e2e && E2E_MANY_POSTS=on pnpm exec playwright test many-posts`
+(`E2E_MANY_POSTS=off` with a stack that hasn't got the setting).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `OURS_MANY_POSTS` | off | `true` shows the line and the screen, and turns on their API. |
+
 ## Guided first week (off by default)
 
 Takes a new owner from sign-up to a first published post: five steps at
@@ -1747,6 +1850,13 @@ Takes a new owner from sign-up to a first published post: five steps at
 short questions. Settings (`OURS_FIRST_WEEK_*`), rules and how to switch it on:
 `ours/docs/guided-first-week.md`. Who gets how far:
 `DATABASE_URL="…" node ours/scripts/first-week-report.mjs`.
+
+## Photos into posts (off by default)
+
+An owner chooses photos, presses "Create and schedule", and gets a post a day
+on their own channels, from the next day at the earliest. Settings
+(`OURS_PHOTO_POSTS*`), rules, cost, the calls the phone apps make too, and how
+to switch it on: `ours/docs/photo-posts.md`.
 
 ## Deleting data (pre-launch)
 

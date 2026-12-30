@@ -5,10 +5,12 @@ import useSWR from 'swr';
 import { FC, useCallback, useState } from 'react';
 import clsx from 'clsx';
 import { newDayjs } from '@gitroom/frontend/components/layout/set.timezone';
+import { isUSCitizen } from '@gitroom/frontend/components/launches/helpers/isuscitizen.utils'; // OURS (2026-12-27)
 import { useClickAway } from '@uidotdev/usehooks';
 import ReactLoading from '@gitroom/frontend/components/layout/loading';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { answered, DidNotLoad } from '@gitroom/frontend/ours/calendar/did.not.load'; // OURS (2026-12-27): an outage isn't "No notifications"
+import { keyboardButton, keyboardDismiss } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-27): the bell works from the keyboard
 // notifications are plain text, the urls in them become short links
 function replaceLinks(text: string) {
   const urlRegex =
@@ -41,7 +43,7 @@ export const ShowNotification: FC<{
   const { notification, newNotification } = props;
   const createdAt = newDayjs(notification.createdAt);
   const isWithin24h = newDayjs().diff(createdAt, 'hour') < 24;
-  const fullDate = createdAt.format('MMM D, YYYY h:mm A');
+  const fullDate = createdAt.format(isUSCitizen() ? 'MMM D, YYYY h:mm A' : 'DD/MM/YYYY HH:mm'); // OURS (2026-12-27): follows the date format setting
   return (
     <div className="flex gap-[12px] px-[16px] py-[14px] border-b border-newTableBorder last:border-b-0">
       <div className="flex-1 min-w-0 flex flex-col gap-[4px]">
@@ -149,6 +151,7 @@ export const NotificationOpenComponent = () => {
   );
 };
 const NotificationComponent = () => {
+  const t = useT(); // OURS (2026-12-27): the bell's name
   const fetch = useFetch();
   const [show, setShow] = useState(false);
   const loadNotifications = useCallback(async () => {
@@ -170,8 +173,8 @@ const NotificationComponent = () => {
   const ref = useClickAway<HTMLDivElement>(() => setShow(false));
   return (
     // on phones the popup spans the top bar instead of hanging off the bell
-    <div className="relative mobile:static" ref={ref}>
-      <div className="cursor-pointer select-none" onClick={changeShow}>
+    <div className="relative mobile:static" ref={ref} onKeyDown={keyboardDismiss(show, changeShow)}>{/* OURS (2026-12-27): Escape closes it */}
+      <div className="cursor-pointer select-none" onClick={changeShow} {...keyboardButton({ label: t('notifications', 'Notifications') })} aria-expanded={show}>{/* OURS (2026-12-27): reachable with Tab, and named */}
         <svg
           xmlns="http://www.w3.org/2000/svg"
           width="24"

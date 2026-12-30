@@ -6,9 +6,10 @@ Helps the owner of a small business get from sign-up to their first published po
 
 1. **Your first week** (`/first-week`): five steps. Start the free trial, connect a channel, write and schedule a post, see it go out, plan posts on three days. A step is done when it has really happened. There is nothing to tick.
    - Each channel says what to have ready before connecting (a Page, a business account, a photo).
-   - Four starter posts with gaps. The owner fills them in, then the usual editor opens. Nothing is written for them and nothing is scheduled until they press Schedule.
+   - Four starter posts with gaps, and six more for each of the 48 lines of work with a guide on kanosena.com. The owner fills them in, then the usual editor opens with every channel that can take an ordinary post ticked (`apart` in `first.week.content.ts` names the others). Nothing is written for them and nothing is scheduled until they press Schedule. The line of work they choose isn't saved. Change these posts in `ours/site/pages/industries.mjs`, then run `node ours/site/build-pages.mjs`.
+   - Above the starter posts, "Send your photos" (`photo-posts.md`), only while it is on and a connected channel can take its posts. Posts scheduled there tick the same steps.
    - A connection that didn't finish, a channel that needs signing in again, a post that didn't go out and a declined payment each say what to do next.
-2. **A menu entry and a line in the footer** on every other screen, until the week is done or they choose "I don't need this guide".
+2. **A menu entry, and a line in the footer once the free trial has started,** on every other screen, until the week is done or they choose "I don't need this guide".
 3. **One welcome email** when the trial starts, and **up to three reminders** (days 1, 3 and 5) for owners who press "Yes, remind me".
 4. **Two short questions**: "What nearly stopped you?" from day 3 ("What's making it hard to get started?" if no post is out yet), and "Why did you stay?" or "Why did you decide not to stay?" for 30 days after the first payment or a cancellation. One tap, an optional note, or Skip. Each is asked once, and only one of the last two. Someone who paid without a free trial isn't asked why they stayed.
 5. **Help pages** without signing in: `/help.html` and one page per job (`help-facebook`, `help-instagram`, `help-tumblr-discord`, `help-bluesky-wordpress`, `help-first-post`, `help-post-problem`, `help-trial-payment`, `help-cancel-refund`, `help-delete-account`, all `.html`).

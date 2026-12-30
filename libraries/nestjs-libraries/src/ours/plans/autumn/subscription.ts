@@ -7,6 +7,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { captionTimezone } from '@gitroom/nestjs-libraries/ours/captions/caption.plan';
+import { isPhotoPostsEnabled } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.plan';
 import { teamInvitesOn } from '@gitroom/nestjs-libraries/ours/team/team.invites';
 import { pricingDisplay, trialOnlyMode } from '../plans.config';
 import { autumn, AUTUMN_PROVIDER, AutumnBillingCustomer, AutumnCustomer, autumnKey, AutumnUnavailable, isBillingPage, STANDARD_TRIAL_DAYS } from './client';
@@ -18,6 +19,7 @@ import { AutumnCustomers, AutumnPlanState, planState, trialFingerprint, unpaidSt
 import { AutumnRepository, inTrialPeriod, samePlan, withTrialEnd } from './autumn.repository';
 import { AutumnNotices } from './notices';
 import { PlanService } from '../plan.service';
+import { AdResultsService } from '../../ad-results/ad.results.service';
 
 dayjs.extend(utc);
 dayjs.extend(timezone);
@@ -83,6 +85,8 @@ export type AutumnPlanView = {
   offers: { id: string; name: string; interval: 'month' | 'year'; minor: number; channels: number; teamMembers: boolean; agreement: PlanAgreement | null }[];
   pricing: { locale: string; vatRegistered: boolean; vatRate: number };
   channels: number | null;
+  // OURS (2026-12-28): photos can be turned into posts (ours/photo-posts)
+  photoPosts: boolean;
   // admins only. The payment method Autumn would charge: its key, sent back
   // with "start" so nothing is charged if it changed, and for a card its
   // brand and last four digits, nothing else.
@@ -215,7 +219,8 @@ export class AutumnSubscription {
 
   constructor(
     private repository: AutumnRepository, private customers: AutumnCustomers,
-    private plans: PlanService, private notices: AutumnNotices
+    private plans: PlanService, private notices: AutumnNotices,
+    private adResults: AdResultsService
   ) {}
 
   // Never throws for Autumn being away: shows the saved copy instead.
@@ -311,6 +316,8 @@ export class AutumnSubscription {
           if (!reply.payment_url && reply.required_action) {
             throw refused('Your card couldn’t be charged. Update it on your billing page, then try again.');
           }
+          // OURS (2026-12-28): never throws
+          if (reply.payment_url) await this.adResults.cardPageOpened(organizationId);
           return reply.payment_url ?? undefined;
         }
         if (plan.status === 'trialing') throw refused('Your free trial is already running.');
@@ -810,6 +817,7 @@ export class AutumnSubscription {
       pricing: { locale, vatRegistered, vatRate },
       // with no plan yet, what Standard comes with
       channels: plan?.balances.channels?.granted ?? (status === 'none' ? offer.plan.limits.channels : null),
+      photoPosts: isPhotoPostsEnabled(),
       paysWith: null,
       card: null,
       invoices: [],

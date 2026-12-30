@@ -45,13 +45,13 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
   const heroPrimary = home.querySelector('.hero a.btn');
   expect(heroPrimary?.getAttribute('href')).toBe('#pricing');
   expect(heroPrimary?.textContent).toBe(`Start a ${TRIAL_DAYS}-day trial for £0`);
-  expect(home.querySelector('.hero .small')?.textContent).toBe('Then £29 a month unless you cancel.');
+  expect(home.querySelector('.hero .small')?.textContent).toBe('Then £29 a month (about £1 a day) unless you cancel.');
   expect(home.querySelector('#menu a[href="#try"]')).toBeTruthy();
   expect(home.querySelector('#try #week')).toBeTruthy();
   expect(home.querySelector(`header a[href="${LOGIN_URL}"]`)).toBeTruthy();
   expect(home.querySelector('header a.btn-butter')?.getAttribute('href')).toBe('/#pricing');
 
-  const howText = home.querySelector('#how')!.textContent || '';
+  const howText = home.querySelector('#by-hand')!.textContent || '';
   expect(howText).toContain('Edit or cancel');
   expect(howText).toMatch(/verify your email/i);
   expect(howText).toMatch(/connect a supported account/i);
@@ -65,7 +65,7 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
   expect(pricingText).not.toMatch(/discount|coupon|promo|a post every weekday/i);
 
   expect(home.head.innerHTML + home.querySelector('.hero')!.textContent).not.toMatch(
-    /we handle the rest|schedules them|sign up now|invite a few/i,
+    /we handle the rest|sign up now|invite a few/i,
   );
   expect(read('index.html')).not.toContain('· LinkedIn');
 });
@@ -73,9 +73,9 @@ it('offers an immediate sample and a way to start a trial from the homepage', ()
 it('leads with the scheduler in visible copy and share metadata', () => {
   const home = html(read('index.html'));
   expect(home.title).toContain('Social media scheduler');
-  expect(home.querySelector('h1')?.textContent).toContain('social posts');
-  expect(home.querySelector('.lede')?.textContent).toContain('Write your social media posts in one go');
-  expect(home.querySelector('meta[property="og:description"]')?.getAttribute('content')).toContain('month of social media posts');
+  expect(home.querySelector('h1')?.textContent).toContain('Posts scheduled');
+  expect(home.querySelector('.lede')?.textContent).toContain('Choose photos of your work and press one button');
+  expect(home.querySelector('meta[property="og:description"]')?.getAttribute('content')).toMatch(/^Choose photos of your work/);
   expect(home.querySelector('.hero')?.textContent).not.toMatch(/weekly drafts|AI assistant|graphic template/i);
   expect(home.querySelector('#try')?.textContent).toContain('Simulation only');
   expect(home.querySelector('#schedule')?.textContent).toBe('Schedule in demo');
@@ -90,7 +90,7 @@ it('says the trial charges by itself, and how to stop it, in both trial notices'
     expect(notice?.textContent).toContain('When your trial ends, we charge your card £29 automatically, then every month until you cancel.');
     expect(notice?.textContent).toContain('choose Cancel plan on the Plan and usage page');
     expect(notice?.textContent).toContain('Cancel before the trial ends and you won’t be charged.');
-    expect(notice?.textContent).not.toMatch(/draft|writ(e|ing)/i);
+    expect(notice?.textContent).not.toMatch(/draft/i);
   }
   expect(expiry?.textContent).toContain('Queued posts may still go out unless you cancel them');
 });
@@ -163,9 +163,9 @@ it('connects a channel before composing the first post in the app', () => {
   const written = answers.find((answer) => answer.querySelector('summary')?.textContent === 'Can I use posts I’ve already written?');
   expect(written?.textContent).toMatch(/Verify your email, create your account.*free trial.*Add Channel.*Create Post.*Schedule/);
   for (const [path, selector] of [['about/index.html', '#what'], ['social-media-for/index.html', '#not-listed']]) {
-    expect(html(read(path)).querySelector(selector)?.textContent, path).toMatch(/Add Channel.*Create Post.*Schedule/);
+    expect(html(read(path)).querySelector(selector)?.textContent, path).toMatch(/Add Channel.*Create and schedule.*Create Post/);
   }
-  const steps = html(read('index.html')).querySelectorAll('#how .steps > li');
+  const steps = html(read('index.html')).querySelectorAll('#by-hand .steps > li');
   expect(steps[0]?.textContent).toMatch(/Verify your email, create your account.*free trial.*Add Channel.*connect/);
   expect(steps[1]?.textContent).toContain('Create Post');
   expect(steps[2]?.textContent).toContain('Schedule');
@@ -248,12 +248,12 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     // every link to sign-up says beside it what it costs, that it charges by
     // itself, how to stop that and that a card is needed
     for (const link of Array.from(page.querySelectorAll('a[href*="/auth/trial"], a[href$="/go"]'))) {
-      const beside = link.closest('section')?.textContent;
+      const beside = link.closest('section, .hero')?.textContent;
       expect(beside, path).toContain(`${TRIAL_DAYS}-day free trial`);
       expect(beside, path).toContain(`£${STANDARD_MONTHLY} a month`);
       expect(beside, path).toMatch(new RegExp(`(?:charged|charge your card £${STANDARD_MONTHLY}) automatically`));
-      expect(beside, path).toMatch(/(?:need|add) a card/);
-      expect(beside, path).toMatch(/cancel.*Plan and usage page/);
+      expect(beside, path).toMatch(/(?:need|add) a card|Card needed/);
+      expect(beside, path).toMatch(/[Cc]ancel.*Plan and usage page/);
     }
     expect(source, path).not.toMatch(
       /by invitation|for an invitation|\binvited\b|if (?:we offer|offered, the)|request early access|(?:no|without a|n[’']t need a|not need a) (?:payment )?card|no automatic charge|(?:not|not be|won[’']t|won[’']t be) charged? (?:you )?automatically|(?:3|three) channel|15 (?:new )?(?:posts|schedules)|first checks your plan|checkout is not open|depends on your workspace|var(?:y|ies) by workspace|sign up now|request (?:a|my|your own) sample|email us your web/i,
@@ -284,7 +284,7 @@ it('keeps the same promise on every page and in link previews', () => {
       }
       expect(page.querySelector('header [href*="ai-assistants"]'), path).toBeNull();
       expect(page.querySelector('footer a[href="/ai-assistants/"]'), path).toBeTruthy();
-      if (path !== 'updates/index.html') expect(source, path).not.toMatch(/we draft[.]|Kanosena writes|we draft your|already scheduled still go out unless|available now/i);
+      if (path !== 'updates/index.html') expect(source, path).not.toMatch(/we draft[.]|we draft your|available now/i);
     }
   }
 });

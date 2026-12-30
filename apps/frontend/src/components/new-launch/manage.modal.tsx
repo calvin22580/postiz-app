@@ -55,6 +55,8 @@ import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { capitalize, sortBy } from 'lodash';
+import { SentPostNotice, useSentPost } from '@gitroom/frontend/ours/calendar/sent.post'; // OURS (2026-12-27): a post that has gone out says so
+import { nothingToLose } from '@gitroom/frontend/ours/editor/quiet.leave'; // OURS (2026-12-27)
 import { SelectCustomer } from '@gitroom/frontend/components/launches/select.customer';
 import { CopilotPopup } from '@gitroom/frontend/ours/ai/copilot'; // OURS (2026-12-27): the chat assistant's code is fetched only with OPENAI_API_KEY
 import { OursIfAiHelper } from '@gitroom/frontend/ours/ai/ai.helper'; // OURS (2026-12-21): no chat assistant without OPENAI_API_KEY
@@ -153,6 +155,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
       stripLinks: state.stripLinks,
     }))
   );
+  const sent = useSentPost(existingData, () => ref.current.getAllValues()); // OURS (2026-12-27): out on every channel, and closes without a question when nothing was changed
   const oursSettingsSheet = useOursPhoneSheetProps(showSettings, current === 'global' ? t('settings', 'Settings') : `${integrations.find((p) => p.id === current)?.name} ${t('channel_settings', 'Settings')}`, () => setShowSettings(false)); // OURS (2026-12-21): the phone channel settings sheet's props, following the screen size
   useOursLeaveGuard({ off: !!dummy, saved: !!existingData.integration || !!addEditSets }); // OURS (2026-12-23): Back closes what is on top, asking first for the editor; a reload asks too
   const channelLabel = useComposerChannelLabel(); // OURS (2026-12-21): warnings name channels as the channel picker does (QA R09-001)
@@ -286,6 +289,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
     }
 
     if (
+      (await nothingToLose()) || // OURS (2026-12-27)
       await deleteDialog(
         t(
           'are_you_sure_you_want_to_close_this_modal_all_data_will_be_lost',
@@ -1003,7 +1007,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
           variant: 'tertiary',
           onClick: schedule('draft'),
         },
-      ];
+      ].slice(0, sent ? 1 : undefined) as MobileTopBarAction[]; // OURS (2026-12-27): only Update for a post that has gone out
 
   // OURS (2026-12-27): what stands between the owner and posting
   const ready = !!readyChannels(integrations).length;
@@ -1082,6 +1086,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
         </MobileTopBar>
         {calendar.notice} {/* OURS (2026-12-15): keep recovery visible beside the editor */}
         <FailedPostNotice /> {/* OURS (2026-12-23): why this post failed, where a phone can read it */}
+        <SentPostNotice /> {/* OURS (2026-12-27): when it went out, and where to see it */}
         <div className="flex-1 flex mobile:contents">
           <div
             className={clsx(
@@ -1209,6 +1214,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     </div>
                     <div
                       onClick={() => setShowSettings(!showSettings)}
+                      {...keyboardButton({ inset: true, ringColor: '#fff' })} aria-expanded={showSettings} // OURS (2026-12-27): the channel's settings open with Tab and Enter
                       className={clsx(
                         'bg-[#612BD3] rounded-[12px] flex items-center gap-[8px] cursor-pointer p-[12px] mobile:hidden',
                         showSettings ? '!rounded-b-none' : ''
@@ -1261,7 +1267,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
             <div className="bg-newBgColor h-[65px] rounded-e-[20px] !rounded-b-[0] mobile:hidden flex items-center px-[20px] text-[20px] font-[600]">
               <div className="flex-1">{t('post_preview', 'Post Preview')}</div>
               <div className="cursor-pointer mobile:hidden">
-                <CloseIcon onClick={askClose} className="text-[#A3A3A3]" />
+                <CloseIcon onClick={askClose} {...keyboardButton({ label: t('close', 'Close') })} className="text-[#A3A3A3]" />{/* OURS (2026-12-27): reachable with Tab */}
               </div>
             </div>
             <div className="flex-1 relative">
@@ -1306,7 +1312,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               </button>
             )}
             <DatePicker onChange={setPickerDate} date={pickerDate} />
-            {!addEditSets && (
+            {!addEditSets && !sent && ( // OURS (2026-12-27)
               <button
                 disabled={
                   selectedIntegrations.length === 0 || loading || locked
@@ -1336,7 +1342,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
               </button>
             )}
             {!addEditSets && (
-              <div ref={postNowRef} title={postingBlock} className={clsx('group cursor-pointer relative', postingBlock && 'opacity-50')}> {/* OURS (2026-12-23): greyed out with the reason on hover */}
+              <div ref={postNowRef} title={postingBlock} className={clsx('group cursor-pointer relative', postingBlock && 'opacity-50', sent && '[&_.arrow-change]:hidden [&>button+button]:!hidden')}> {/* OURS (2026-12-23): greyed out with the reason on hover; (2026-12-27) no Post now for a post that has gone out */}
                 <button
                   disabled={
                     selectedIntegrations.length === 0 || loading || locked || !!postingBlock // OURS (2026-12-23)
@@ -1387,7 +1393,7 @@ export const ManageModal: FC<AddEditModalProps> = (props) => {
                     aria-describedby={postingBlock && POSTING_BLOCK_NOTE} // OURS (2026-12-26)
                     className={clsx(
                       'rounded-[8px] z-[300] disabled:cursor-not-allowed disabled:opacity-80 absolute bottom-[100%] -left-[12px] p-[12px] w-[206px] bg-newBgColorInner',
-                      showPostNow ? 'flex' : 'hidden' // OURS (2026-12-27): only its arrow opens it, it came up under the mouse on the way to Schedule
+                      'flex', !showPostNow && 'opacity-0 pointer-events-none group-has-[:focus-visible]:opacity-100' // OURS (2026-12-27): its arrow opens it, or Tab, which can't move to a button that is display: none. Not the mouse on its way to Schedule
                     )}
                   >
                     <div className="text-white rounded-[8px] bg-[#D82D7E] h-[44px] w-full flex justify-center items-center post-now">

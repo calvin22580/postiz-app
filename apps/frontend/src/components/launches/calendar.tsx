@@ -197,6 +197,7 @@ export const usePostActions = (
   onClose?: () => void
 ) => {
   const t = useT();
+  const { disableXAnalytics } = useVariables(); // OURS (2026-12-27)
   const fetch = useFetch();
   const modal = useModals();
   const toaster = useToaster();
@@ -240,7 +241,11 @@ export const usePostActions = (
         },
         children: (
           <ExistingData
-            value={withFailedReason(data, loadPost)} // OURS (2026-12-23): the editor says why a post failed
+            value={{ ...withFailedReason(data, loadPost), cardActions: { // OURS (2026-12-23): the editor says why a post failed
+              // OURS (2026-12-27): and one that has gone out offers what its card does (ours/calendar/sent.post.tsx)
+              see: openPost(loadPost), connect: openMissingRelease(loadPost.id), again: editPost(loadPost, true),
+              results: disableXAnalytics && loadPost.integration?.providerIdentifier === 'x' ? undefined : openStatistics(loadPost.id),
+            } }}
           >
             <AddEditModal
               {...(isDuplicate
@@ -1299,6 +1304,7 @@ export const CalendarItem: FC<{
     window.open(`/p/` + post.id + '?share=true', '_blank');
   }, [post]);
   const assistant = post.creationMethod === 'MCP'; // OURS (2026-12-15): assistant dates require the editor
+  const movable = assistant && (state !== 'PUBLISHED' || !!post.intervalInDays); // OURS (2026-12-28): one that has gone out has nothing left to move
   const held = useCardHeld(post.id); // OURS (2026-12-22): a move or deletion of this card is waiting for the server (QA R14-003)
   const [{ opacity }, dragRef] = useDrag(
     () => ({
@@ -1320,7 +1326,7 @@ export const CalendarItem: FC<{
       ref={assistant || held ? undefined : dragRef} // OURS (2026-12-15): no unversioned drag source; (2026-12-22) none while the card is saving
       inert={!!held} // OURS (2026-12-22): no second drag, edit or delete while the card is saving
       // OURS (2026-12-15): distinguish public previews from platform links.
-      title={assistant ? 'Open the editor to change the date or time. Assistant posts have no public Kanosena preview, even after publication.' : undefined}
+      title={movable ? 'Open the editor to change the date or time. Assistant posts have no public Kanosena preview, even after publication.' : assistant ? 'Assistant posts have no public Kanosena preview.' : undefined}
       className={clsx(
         'w-full flex h-full flex-1 flex-col group',
         `k-card k-card-${display}`, // OURS (2026-12-24): dressed in ours/brand/app.look.ts
@@ -1553,7 +1559,7 @@ export const CalendarItem: FC<{
           <div className="text-start">
             {state === 'DRAFT' ? t('draft', 'Draft') + ': ' : ''}
             {/* OURS (2026-12-15): explain where to move assistant posts, including on touch screens */}
-            {assistant && <span className="text-[12px]">Open editor to move</span>}
+            {movable && <span className="text-[12px]">Open editor to move</span>}
           </div>
             {/* OURS (2026-12-15): keep a full preview line inside the highlight below the Sandbox badge. (2026-12-22): and below the repeat marker. */}
             <div className={clsx('w-full relative', (assistant || cardChannel || (showTime && showsRepeat(post.intervalInDays, state))) && 'min-h-[1lh]')}>

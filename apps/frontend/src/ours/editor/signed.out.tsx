@@ -115,6 +115,13 @@ const signIn = () => {
   window.location.href = `/auth/login?returnUrl=${encodeURIComponent(window.location.href)}`;
 };
 
+// A page that holds work of its own and says itself that they were signed out
+// (ours/many-posts): nothing moves on from it meanwhile
+let holding = false;
+export const holdPage = (hold: boolean) => {
+  holding = hold;
+};
+
 // What upstream's afterRequest should return after a 401, or undefined to carry
 // on with its own redirect (no text in the editor, nowhere to ask, or a
 // deliberate sign-out, which answers 200 with the logout header). True when the
@@ -133,6 +140,7 @@ export async function afterSignedOut(response: Response, open: Inform) {
   // (with those before it, so that a quicker answer without the reason waits)
   const reason = response.clone().json().then(({ noBusiness }) => { outside ||= !!noBusiness; }).catch(() => undefined);
   told = Promise.all([told, reason]);
+  if (holding) return true;
   if (asking) return asking;
   const text = unsavedText(useLaunchStore.getState());
   if (!text || !canAsk()) {
