@@ -128,12 +128,15 @@ final class Walk: XCTestCase {
         if app.staticTexts["Sending your photos"].waitForExistence(timeout: 1) { picture("photos-sending", look) }
         XCTAssert(app.staticTexts["Writing your posts"].waitForExistence(timeout: 60))
         picture("photos-writing", look)
-        app.buttons["Done"].tap()
-        let card = app.buttons.matching(NSPredicate(format: "label CONTAINS '4 posts are scheduled'")).firstMatch
-        XCTAssert(card.waitForExistence(timeout: 60))
-        picture("photos-ready", look)
-        XCTAssert(find(card))
-        card.tap()
+        // a quick server has them ready while the screen before is still being looked at
+        if !app.staticTexts["4 posts are scheduled"].exists {
+            app.buttons["Done"].tap()
+            let card = app.buttons.matching(NSPredicate(format: "label CONTAINS '4 posts are scheduled'")).firstMatch
+            XCTAssert(card.waitForExistence(timeout: 60))
+            picture("photos-ready", look)
+            XCTAssert(find(card))
+            card.tap()
+        }
         XCTAssert(app.staticTexts["4 posts are scheduled"].waitForExistence(timeout: 10))
         picture("photos-result", look)
         XCTAssert(app.staticTexts.matching(NSPredicate(format: "label == 'Written by AI'")).firstMatch.exists)
@@ -790,6 +793,8 @@ final class Walk: XCTestCase {
         // Apple's own glass buttons, and what lies under a bar or is scrolled out above one
         case .contrast: issue.element.map { $0.frame.maxY > bar || $0.frame.minY < app.navigationBars.firstMatch.frame.minY } ?? true
             || app.navigationBars.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch.exists
+            // the small words of Apple's own alerts: the phone's Increase Contrast makes them brighter
+            || app.alerts.staticTexts[label].exists
             // today's number is white on violet (5.7 to 1): in the dark it takes the circle for the text
             || look.hasSuffix("dark") && label == "\(Calendar.current.component(.day, from: .now))"
         default: false
