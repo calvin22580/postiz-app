@@ -631,6 +631,23 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(did.slice(already).filter((d) => d.startsWith('note')).slice(1)).toEqual(notes);
   });
 
+  // Autumn doesn't list the new plan until its payment has gone through
+  it.each(['open', 'paid'])('leaves alone the payment for a plan they buy at that moment: %s', async (status) => {
+    const { did, told, held, autumn, plans, customers } = setup({ plan: { canceled_at: now } });
+    plans.noteReview.mockImplementationOnce(async () => {
+      const row = { ...held.row };
+      autumn.sub.status = 'expired';
+      await customers.keep(org, { ...planGone }, at(now + 1000), row as never);
+      autumn.invoices.push(invoice({ id: 'inv_2', stripe_id: 'in_2', status, created_at: now }));
+    });
+    await customers.sync(org);
+    expect(held.row.status).toBe('none');
+    expect(did).toEqual(['void in_1']);
+    expect(autumn.invoices.map((i) => i.status)).toEqual(['void', status]);
+    // by the read that found it gone, and not again
+    expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
+  });
+
   it('tells them it goes back also when its note can’t be read, once', async () => {
     const { did, told, autumn, customers, repository, subscription } = setup();
     autumn.voids = false;

@@ -452,7 +452,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
   // cancelledAt: when they did, if not just now. True for the one request that counts.
   async endUnpaid(
     organizationId: string, plan: AutumnPlanState, askedAt: Date,
-    row: { planStartedAt: Date | null; paidFrom: Date | null; trialEndsAt: Date | null }, customer: AutumnBillingCustomer,
+    row: { status: string; planStartedAt: Date | null; paidFrom: Date | null; trialEndsAt: Date | null }, customer: AutumnBillingCustomer,
     cancelledAt?: Date | null
   ) {
     // another request, or Autumn's notice, may have just done it
@@ -471,7 +471,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     const first = plan.trialEndsAt ?? row.trialEndsAt ?? plan.startedAt ?? row.planStartedAt;
     const lastPaid = !row.paidFrom || refundEnds(row.paidFrom) < askedAt ? row.paidFrom
       : offer.interval === 'year' && first && +row.paidFrom - +first > DAY ? dayjs.utc(row.paidFrom).subtract(1, 'year').toDate() : null;
-    await this.repository.noteToTell(organizationId, askedAt, cancelledAt ?? askedAt);
+    // OURS (2026-12-30): not when another read has just saved it as gone: they were told then that it ended (notices.ts, changed)
+    if (row.status === 'none' || (await this.repository.find(organizationId))?.status !== 'none') await this.repository.noteToTell(organizationId, askedAt, cancelledAt ?? askedAt);
     if (!(await this.repository.askRefund(organizationId, row.paidFrom, askedAt, lastPaid, plan.startedAt))) {
       // it was paid a moment ago, so the plan carries on: nothing for a person to end
       if (!(await this.repository.find(organizationId))?.refundAskedAt) {
@@ -485,15 +486,12 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     // the plan as gone. So this waits, and then looks itself: what is done stays done
     while (this.settling.has(organizationId)) await this.settling.get(organizationId);
     await this.alone(organizationId, async () => {
-      const cancelled = { ...row, refundAskedAt: askedAt, paidFrom: lastPaid };
       // OURS (2026-12-30): once saved as gone nobody looks again, so it is looked at as it is now, for the last time.
-      // Not if Autumn still lists a plan or can't be read: then by what was read before
-      const settled = (await this.repository.find(organizationId))?.status === 'none' &&
-        (await this.settle(organizationId, { ...plan, status: 'none' }, cancelled).then(() => true, (e) => {
-          if (!(e instanceof AutumnUnavailable)) throw e;
-          return false;
-        }));
-      if (!settled) await this.settle(organizationId, plan, cancelled, customer);
+      // Only at what they owed when they cancelled: what came after it is for a plan they have bought since
+      const read = (await this.repository.find(organizationId))?.status === 'none' ? await autumn.billingCustomer(organizationId).catch(() => null) : null;
+      const gone = read && !ourPlans(read).length;
+      return this.settle(organizationId, gone ? { ...plan, status: 'none' } : plan, { ...row, refundAskedAt: askedAt, paidFrom: lastPaid },
+        gone ? { ...read, invoices: read.invoices.filter((i: Invoice) => customer.invoices.some((c) => c.stripe_id === i.stripe_id)) } : customer);
     });
     // a failure waits for the next read (keep)
     if (!plan.ending) await autumn.stop(organizationId, plan).catch(() => undefined);
@@ -557,7 +555,7 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       return !!payable.length;
     }
     // an unpaid plan with no unpaid invoice may have been paid a moment ago, so it is read again first
-    if (left.length || (!open.length && customer)) return !!payable.length;
+    if (left.length || (!open.length && customer && plan.status !== 'none')) return !!payable.length;
     const cancelledAt = await this.repository.claimToTell(organizationId, row.refundAskedAt);
     if (cancelledAt) await this.notices.endedUnpaid(organizationId, cancelledAt, offerOf(plan.planId));
     return false;
