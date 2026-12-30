@@ -569,6 +569,48 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(held.row.status).toBe('none');
   });
 
+  // a read that finds the plan gone began before they cancelled, and is still saving that
+  it('still settles it when another read is saving the plan as gone at that moment', async () => {
+    const { did, told, held, autumn, customers, repository, subscription } = setup();
+    const save = repository.save.bind(repository);
+    let go = () => undefined as void;
+    const cancelled = new Promise<void>((resolve) => { go = resolve; });
+    vi.spyOn(repository, 'save').mockImplementation(async (id, plan, readAt, unsettled) => {
+      if (plan.status === 'none') await cancelled;
+      return save(id, plan, readAt, unsettled);
+    });
+    const ask = repository.askRefund.bind(repository);
+    let gone: Promise<unknown> | undefined;
+    vi.spyOn(repository, 'askRefund').mockImplementation(async (...args) => {
+      gone = customers.keep(org, { ...planGone }, at(now + 1000), { ...held.row } as never);
+      // it has seen that nobody has cancelled yet
+      await new Promise((resolve) => { setTimeout(resolve, 5); });
+      const asked = await ask(...args);
+      setTimeout(go, 5);
+      return asked;
+    });
+    await subscription.cancel(org, true, true);
+    await gone;
+    expect(did).toContain('void in_1');
+    expect(autumn.invoices[0].status).toBe('void');
+    expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
+  });
+
+  it('tells them it goes back also when its note can’t be read, once', async () => {
+    const { did, told, autumn, customers, repository, subscription } = setup();
+    autumn.voids = false;
+    await subscription.cancel(org, true, true);
+    autumn.invoices[0].status = 'paid';
+    autumn.sub.past_due = false;
+    vi.spyOn(repository, 'claimToTell').mockRejectedValueOnce(new Error('database'));
+    for (const minutes of [5, 10]) {
+      vi.setSystemTime(now + minutes * 60_000);
+      await customers.sync(org).catch(() => undefined);
+    }
+    expect(did.filter((d) => d.startsWith('note refund-asked'))).toEqual(['note refund-asked in_1']);
+    expect(told).toHaveLength(1);
+  });
+
   it('asks support to void one that is still open when the plan has gone, once', async () => {
     const { did, told, held, autumn, customers, subscription } = setup();
     autumn.voids = false;

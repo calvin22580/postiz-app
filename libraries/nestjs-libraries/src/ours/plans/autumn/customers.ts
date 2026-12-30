@@ -477,9 +477,10 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
       }
       return false;
     }
-    if (!this.settling.has(organizationId)) {
-      await this.alone(organizationId, () => this.settle(organizationId, plan, { ...row, refundAskedAt: askedAt, paidFrom: lastPaid }, customer));
-    }
+    // a read that began before this was saved doesn't know about it, and may be saving
+    // the plan as gone. So this waits, and then looks itself: what is done stays done
+    while (this.settling.has(organizationId)) await this.settling.get(organizationId);
+    await this.alone(organizationId, () => this.settle(organizationId, plan, { ...row, refundAskedAt: askedAt, paidFrom: lastPaid }, customer));
     // a failure waits for the next read (keep)
     if (!plan.ending) await autumn.stop(organizationId, plan).catch(() => undefined);
     return true;
@@ -535,7 +536,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     if (paid.length) {
       await this.askBack(organizationId, row.refundAskedAt, paid);
       if (!(await this.repository.paidAfterAll(organizationId, row.refundAskedAt, row.paidFrom))) return !!payable.length;
-      const cancelledAt = (await this.repository.claimToTell(organizationId, row.refundAskedAt)) ?? row.refundAskedAt;
+      // only this request gets here, so they are told even when the note can't be read
+      const cancelledAt = (await this.repository.claimToTell(organizationId, row.refundAskedAt).catch(() => null)) ?? row.refundAskedAt;
       await this.notices.refundAsked(organizationId, cancelledAt, (paid[0].currency || plan.currency || 'gbp').toUpperCase(), offerOf(plan.planId),
         paid.reduce((sum, i) => sum + Math.round(i.total * 100), 0));
       return !!payable.length;
