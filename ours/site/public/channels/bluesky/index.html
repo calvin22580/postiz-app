@@ -5,16 +5,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="application-name" content="Kanosena">
-<title>Schedule your first Bluesky post | Kanosena</title>
-<meta name="description" content="Turn a bookshop’s shelf find into a Bluesky post. Connect with an app password, keep to 300 characters and choose a time in Kanosena.">
+<title>Bluesky scheduler: how to schedule Bluesky posts | Kanosena</title>
+<meta name="description" content="Can you schedule posts on Bluesky? Not in its own app, which only saves drafts. See how to schedule Bluesky posts safely with an app password.">
 <link rel="canonical" href="https://kanosena.com/channels/bluesky/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Kanosena">
 <meta property="og:locale" content="en_GB">
-<meta property="og:title" content="Schedule your first Bluesky post">
-<meta property="og:description" content="Turn a bookshop’s shelf find into a Bluesky post. Connect with an app password, keep to 300 characters and choose a time in Kanosena.">
+<meta property="og:title" content="Bluesky scheduler: how to schedule Bluesky posts">
+<meta property="og:description" content="Can you schedule posts on Bluesky? Not in its own app, which only saves drafts. See how to schedule Bluesky posts safely with an app password.">
 <meta property="og:url" content="https://kanosena.com/channels/bluesky/">
 <meta property="og:image" content="https://kanosena.com/logo-512.png">
 <meta property="og:image:width" content="512">
@@ -34,8 +34,8 @@
    "@type": "WebPage",
    "@id": "https://kanosena.com/channels/bluesky/#webpage",
    "url": "https://kanosena.com/channels/bluesky/",
-   "name": "Schedule your first Bluesky post",
-   "description": "Turn a bookshop’s shelf find into a Bluesky post. Connect with an app password, keep to 300 characters and choose a time in Kanosena.",
+   "name": "Bluesky scheduler: how to schedule Bluesky posts",
+   "description": "Can you schedule posts on Bluesky? Not in its own app, which only saves drafts. See how to schedule Bluesky posts safely with an app password.",
    "inLanguage": "en-GB",
    "isPartOf": {
     "@id": "https://kanosena.com/#website"
@@ -43,7 +43,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-27",
+   "dateModified": "2026-12-30",
    "breadcrumb": {
     "@id": "https://kanosena.com/channels/bluesky/#breadcrumb"
    }
@@ -75,6 +75,7 @@
  ]
 }
 </script>
+<script type="module" src="/visitors/visitors.js"></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -107,12 +108,13 @@
   <div class="hero side">
     <div class="top">
       <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><a href="/connected-accounts/">Connected accounts</a></li><li><span aria-current="page">Bluesky</span></li></ol></nav>
-      <h1>Schedule a post for <span class="hl">Bluesky</span></h1>
-      <p class="lede">You’ll need your Bluesky handle and an app password you make for Kanosena. Never use your main Bluesky password here.</p>
+      <h1>How to <span class="hl">schedule Bluesky posts</span></h1>
+      <p class="lede">Can you schedule posts on Bluesky? Not in the Bluesky app. It saves drafts, but you have to come back and post them yourself. To pick a time in advance you need a separate tool, and Kanosena is one.</p>
       <div class="ctas">
         <a class="btn btn-butter" href="/?example=bluesky#try">Plan this post in the demo</a>
-        <a href="#steps">How to schedule</a>
+        <a href="#steps">How to connect</a>
       </div>
+      <p class="small">Checked on 27/12/2026. We make Kanosena.</p>
     </div>
     <div class="panel"><figure class="single post-example">
         <figcaption><img src="/platforms/large/bluesky.png" width="40" height="40" alt=""><span><b>Saltmarsh Books</b>Fictional example</span></figcaption>
@@ -123,11 +125,31 @@
       </figure></div>
   </div>
 
+  <section id="options">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Do you need <span class="hl">a separate calendar?</span></h2>
+        <p>Drafts are fine if you’re happy to press the button yourself. If Bluesky is your only account, compare other schedulers too, as Kanosena is paid. Ours is for planning Bluesky beside Facebook, Instagram or your website.</p>
+      </div>
+      <div class="table-wrap stacked" tabindex="0" role="region" aria-label="Ways to schedule on Bluesky">
+        <table role="table">
+          <caption>Ways to schedule on Bluesky</caption>
+          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Where</th><th role="columnheader" scope="col">Can it schedule?</th><th role="columnheader" scope="col">Limits to know</th><th role="columnheader" scope="col">Best for</th></tr></thead>
+          <tbody role="rowgroup">
+            <tr role="row"><th role="rowheader" scope="row">Bluesky app</th><td role="cell" data-label="Can it schedule?">No, it only saves drafts</td><td role="cell" data-label="Limits to know">A draft waits until you open the app and post it</td><td role="cell" data-label="Best for">Posting in the moment</td></tr>
+            <tr role="row"><th role="rowheader" scope="row" data-ours>Kanosena</th><td role="cell" data-label="Can it schedule?">Yes, at the time you pick</td><td role="cell" data-label="Limits to know">Up to 300 characters, with up to 4 pictures or one video</td><td role="cell" data-label="Best for">Bluesky and other kinds of account</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="fine">Checked on 27/12/2026. Sources: <a href="https://github.com/bluesky-social/social-app/issues/4810">The open request for scheduled posts (Bluesky’s app on GitHub)</a>, <a href="https://techcrunch.com/2026/02/09/bluesky-finally-adds-drafts/">Bluesky adds drafts (TechCrunch, 09/02/2026)</a>, <a href="https://blog.hootsuite.com/schedule-bluesky-posts/">Bluesky only posts in real time (Hootsuite, 01/06/2026)</a>.</p>
+    </div>
+  </section>
+
   <section id="steps">
     <div class="wrap">
       <div class="section-head">
         <h2>Start a conversation</h2>
-        <p>New to Kanosena? <a href="/#pricing">See the price and free trial</a>. Already have an account? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for Bluesky under <b>Add Channel</b>. <a href="/connected-accounts/#bluesky">See what we access</a>.</p>
+        <p>You’ll need your Bluesky handle and an app password you make for Kanosena. Never use your main Bluesky password here. New to Kanosena? <a href="/#pricing">See the price and free trial</a>. Already have an account? <a href="https://app.kanosena.com/auth/login">Log in to Kanosena</a> and open Calendar. Look for Bluesky under <b>Add Channel</b>. <a href="/connected-accounts/#bluesky">See what we access</a>.</p>
       </div>
       <ol class="ideas drawn" role="list">
         <li><h3>Make an app password</h3><p>In Bluesky, go to Settings, Privacy and security, App passwords, and add one. Connect Bluesky in Kanosena with your handle and that password. You can delete it in Bluesky at any time.</p><div aria-hidden="true"><div class="connect"><p><img src="/platforms/large/bluesky.png" width="32" height="32" loading="lazy" alt=""><span>Bluesky</span><b class="on">Connected</b></p><p><img src="/platforms/large/facebook.png" width="32" height="32" loading="lazy" alt=""><span>Facebook</span><b>Connect</b></p><p><img src="/platforms/large/instagram.png" width="32" height="32" loading="lazy" alt=""><span>Instagram</span><b>Connect</b></p></div></div></li>
@@ -144,6 +166,17 @@
       <div class="say">
         <p>Check the details, account and time zone before you confirm. You can edit or cancel before the post goes out.</p>
         <p><a href="/?example=bluesky#try">Try moving the example to another day</a> in the simulated calendar. No sign-in needed and nothing gets posted.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="questions">
+    <div class="wrap split">
+      <h2>Questions</h2>
+      <div class="faq">
+        <details><summary>Does Bluesky have scheduled posts?</summary><p>No. When we checked, the request for them was still open on the public list for Bluesky’s app. Drafts arrived in February 2026, but a draft doesn’t post itself.</p></details>
+        <details><summary>Is it safe to connect Bluesky to a scheduler?</summary><p>Never give a tool your main password. Make an app password in Bluesky for that tool alone. You can delete it at any time.</p></details>
+        <details><summary>Can I schedule a Bluesky thread?</summary><p>Yes, with Kanosena. Add more posts under the first one and they go out as replies, one after another. Each can hold up to 300 characters.</p></details>
       </div>
     </div>
   </section>

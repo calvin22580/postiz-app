@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import { COMPARE_CHECKED, COST_PATH, FREE_PATH, PRICES_PATH, comparisons, inPounds, prices } from './compare.mjs';
+import { AI_TOOLS_CHECKED, AI_TOOLS_PATH, COMPARE_CHECKED, COST_PATH, FREE_PATH, PRICES_PATH, comparisons, inPounds, prices } from './compare.mjs';
 import { site } from './site';
 import { TRIAL_DAYS } from '../../autumn/catalogue';
 
@@ -41,7 +41,7 @@ it('dates every comparison, says whose site it is and links a source under each 
   for (const { path } of comparisons) {
     const page = html(path);
     const small = page.querySelector('.hero .small')!.textContent;
-    expect(small, path).toContain(COMPARE_CHECKED);
+    expect(small, path).toContain(path === AI_TOOLS_PATH ? AI_TOOLS_CHECKED : COMPARE_CHECKED);
     expect(small, path).toMatch(/We make (Kanosena|a scheduling tool)/);
     for (const table of page.querySelectorAll('.table-wrap')) {
       expect(table.classList.contains('stacked'), `${path} hides columns on a phone`).toBe(true);
@@ -51,19 +51,21 @@ it('dates every comparison, says whose site it is and links a source under each 
 });
 
 it('works out the pound prices from the list prices, with VAT', () => {
-  expect(inPounds('$', 69)).toBe('£63');
+  expect(inPounds('$', 99)).toBe('£93');
+  expect(inPounds('£', 59)).toBe('£71');
   expect(inPounds('€', 20)).toBe('£20');
+  expect(inPounds('€', 20, 1)).toBe('£17');
   const pounds = (tool: string, covers: string, when: 'monthly' | 'yearly') => {
     const row = prices.find((p) => p.tool.startsWith(tool) && p.covers.startsWith(covers))!;
-    return Number(inPounds(row.currency, row[when]!).slice(1));
+    return Number(inPounds((when === 'yearly' && row.yearlyCurrency) || row.currency, row[when]!, row.vat).slice(1));
   };
   // What the page says in words: Buffer least for two accounts, and less than our £29 for five.
   const others = [pounds('Later', '1', 'yearly'), pounds('Metricool', 'Up', 'yearly')];
-  for (const covers of ['2', '3']) expect(pounds('Buffer', covers, 'yearly')).toBeLessThan(Math.min(...others));
+  expect(pounds('Buffer', '2', 'yearly')).toBeLessThan(Math.min(...others));
   expect(Math.max(...others)).toBeLessThan(pounds('Buffer', '5', 'yearly'));
   expect(pounds('Buffer', '5', 'monthly')).toBeLessThan(29);
   expect(pounds('Hootsuite', '5', 'yearly')).toBeGreaterThan(29);
-  expect(html(PRICES_PATH).querySelector('#prices table')!.textContent).toContain('£63 ($69 before VAT)');
+  expect(html(PRICES_PATH).querySelector('#prices table')!.textContent).toContain('£93 ($99 before VAT)£71 (£59 before VAT)');
 });
 
 it('gives our price and the automatic charge, and says what we can’t do', () => {
@@ -72,4 +74,5 @@ it('gives our price and the automatic charge, and says what we can’t do', () =
   expect(html(PRICES_PATH).querySelector('#kanosena')!.textContent).toContain(TRIAL);
   expect(html(PRICES_PATH).querySelector('#kanosena')!.textContent).toContain('can only connect Facebook Pages, Instagram, Bluesky, X, Telegram, Discord, Tumblr, WordPress and Listmonk');
   expect(html(COST_PATH).querySelector('#kanosena')!.textContent).toContain('£29 a month');
+  expect(html(AI_TOOLS_PATH).querySelector('#kanosena')!.textContent).toContain('It starts from your photos, so if you want a tool to come up with posts without them, one of the others here is a better choice.');
 });

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 // OURS (2026-12-28): one answer about cookies for the website and the app, and
 // the advert click that is kept only after a yes.
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CLICK_MAX, clickInAddress, forgetClick, keepClick, parseChoice, readChoice, savedClick, saveChoice, siteOf,
-  subscribeChoice, mustAsk, toChange, withdrawalTold,
+  savedChoice, subscribeChoice, mustAsk, tellWithdrawal, toChange,
 } from './cookie.choice';
 
 beforeEach(() => {
@@ -26,6 +26,7 @@ describe('the answer', () => {
   it('is shared by our two sites only, and lasts six months', () => {
     expect(siteOf('app.kanosena.com')).toBe('kanosena.com');
     expect(siteOf('kanosena.com')).toBe('kanosena.com');
+    expect(siteOf('www.kanosena.com')).toBe('kanosena.com');
     expect(siteOf('localhost')).toBe('localhost');
     const written = vi.spyOn(document, 'cookie', 'set');
     vi.stubGlobal('location', { hostname: 'app.kanosena.com', protocol: 'https:' });
@@ -50,7 +51,13 @@ describe('the answer', () => {
 });
 
 describe('a no to adverts', () => {
-  it('stays marked until our server has forgotten too', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  const reply = (status: number, body: object = {}) => new Response(JSON.stringify(body), { status });
+  const heard = async () => reply(200, { forgotten: true });
+
+  it('stays marked until our server has forgotten too', async () => {
     saveChoice({ adverts: 'yes' });
     keepClick('click-1');
     saveChoice({ analytics: 'no', adverts: 'no' });
@@ -58,15 +65,70 @@ describe('a no to adverts', () => {
     expect(document.cookie).not.toContain('click-1');
     saveChoice({ adverts: 'no' });
     expect(readChoice().adverts).toBe('withdrawn');
-    withdrawalTold();
+    tellWithdrawal(heard);
+    await settle();
     expect(readChoice()).toEqual({ analytics: 'no', adverts: 'no' });
   });
 
-  it('is no longer told after a new yes', () => {
-    saveChoice({ adverts: 'yes' });
+  it('is told again, less and less often, until our server answers', async () => {
     saveChoice({ adverts: 'no' });
+    const send = vi.fn(heard).mockRejectedValueOnce(new TypeError('offline'));
+    for (const status of [503, 403, 500, 502, 503, 503, 503]) send.mockResolvedValueOnce(reply(status));
+    tellWithdrawal(send);
+    await settle();
+    // never more than 5 minutes apart
+    for (const [times, seconds] of [5, 10, 20, 40, 80, 160, 300, 300].entries()) {
+      await vi.advanceTimersByTimeAsync(seconds * 1000 - 1);
+      expect(send).toHaveBeenCalledTimes(times + 1);
+      expect(readChoice().adverts).toBe('withdrawn');
+      await vi.advanceTimersByTimeAsync(1);
+      expect(send).toHaveBeenCalledTimes(times + 2);
+    }
+    expect(readChoice().adverts).toBe('no');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('waits for the owner to sign in when our server can’t tell whose it is', async () => {
+    for (const answer of [reply(401), reply(200, { forgotten: false })]) {
+      saveChoice({ analytics: 'no', adverts: 'no' });
+      const send = vi.fn().mockResolvedValue(answer);
+      tellWithdrawal(send);
+      await settle();
+      expect(document.cookie).toBe('ours_cookie_choice=1.nu');
+      expect(vi.getTimerCount()).toBe(0);
+    }
+    saveChoice({ analytics: 'yes' });
+    expect(readChoice()).toEqual({ analytics: 'yes', adverts: 'unmatched' });
+    tellWithdrawal(heard);
+    await settle();
+    expect(readChoice().adverts).toBe('no');
+  });
+
+  it('is no longer told once stopped, or after a new yes in another tab', async () => {
+    saveChoice({ adverts: 'no' });
+    const send = vi.fn().mockResolvedValue(reply(503));
+    const inFlight = tellWithdrawal(send);
+    inFlight();
+    await settle();
+    expect(vi.getTimerCount()).toBe(0);
+    tellWithdrawal(send);
+    await settle();
+    expect(send).toHaveBeenCalledTimes(2);
+    // no event reaches this page from another tab
+    document.cookie = 'ours_cookie_choice=1.-y; Path=/';
+    const follow = vi.fn();
+    const stop = subscribeChoice(follow);
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(follow).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it('doesn’t replace a new yes given while it was on its way', async () => {
+    saveChoice({ adverts: 'no' });
+    tellWithdrawal(heard);
     saveChoice({ adverts: 'yes' });
-    withdrawalTold();
+    await settle();
     expect(readChoice().adverts).toBe('yes');
   });
 
@@ -74,6 +136,24 @@ describe('a no to adverts', () => {
     saveChoice({ adverts: 'no' });
     expect(readChoice().adverts).toBe('withdrawn');
   });
+});
+
+it('is kept for the open page, and never as a yes, when the browser blocks cookies', () => {
+  const blocked = vi.spyOn(document, 'cookie', 'set').mockImplementation(() => {});
+  const asked = () => mustAsk(readChoice(), { analytics: true, adverts: true });
+  expect(asked()).toBe(true);
+  saveChoice({ analytics: 'yes', adverts: 'yes' });
+  expect(asked()).toBe(false);
+  expect(readChoice()).toEqual({ analytics: 'no', adverts: 'no' });
+  keepClick('click-1');
+  expect(savedClick()).toBe('');
+  saveChoice({ analytics: 'no', adverts: 'no' });
+  expect(readChoice()).toEqual({ analytics: 'no', adverts: 'withdrawn' });
+  blocked.mockRestore();
+  // once it takes them again, the cookie counts
+  saveChoice({ analytics: 'yes', adverts: 'yes' });
+  expect(document.cookie).toBe(`ours_cookie_choice=${savedChoice()}`);
+  expect(readChoice()).toEqual({ analytics: 'yes', adverts: 'yes' });
 });
 
 describe('the advert click', () => {

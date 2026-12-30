@@ -211,7 +211,9 @@ const planDays = (plan: AutumnPlanState, row: PlanRow | null, readAt: Date) => {
   if (plan.nextPlanId && plan.nextPlanId !== same?.nextPlanId && due <= readAt) {
     return early ? { ...days, earlyReminderFor: payment, reminderAt: new Date(+payment - reminderLead(plan)) } : { ...days, reminderFrom: payment, reminderAt: null };
   }
-  return { ...days, reminderAt: waiting && waiting > due ? waiting : due };
+  // a booked change taken back: a payment for a year has its early one again
+  const again = !!early && (plan.nextPlanId ?? null) !== (same?.nextPlanId ?? null);
+  return { ...days, reminderAt: waiting && waiting > due && !again ? waiting : due };
 };
 // A reminder still waiting when its payment was taken: the same plan has moved
 // on to a later period. Not one that ended, or whose payment failed or moved
