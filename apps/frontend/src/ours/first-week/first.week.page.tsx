@@ -28,6 +28,7 @@ import {
 import { focusRing } from '@gitroom/frontend/ours/first-week/first.week.prompt';
 import { PhotosFirst } from '@gitroom/frontend/ours/first-week/first.week.photos';
 import { rememberConnect } from '@gitroom/frontend/ours/first-week/first.week.return';
+import { MonthOffer } from '@gitroom/frontend/ours/month/month.offer';
 
 const primaryButton = clsx(
   'inline-flex min-h-[44px] items-center justify-center rounded-[10px] bg-btnPrimary px-[22px] text-[15px] font-[600] text-white disabled:opacity-60', focusRing
@@ -742,6 +743,7 @@ export const FirstWeekPage: FC = () => {
               </div>
             </div>
           )}
+          {week.steps.trial && week.steps.post && <MonthOffer />}
           <Steps week={week} problem={!!arrived?.problem} onSaved={saved} />
           <Reminders week={week} />
           <div

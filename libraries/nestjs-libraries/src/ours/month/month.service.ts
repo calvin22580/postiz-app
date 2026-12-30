@@ -134,11 +134,16 @@ const isDaytime = () => {
   const hour = dayjs().tz(captionTimezone()).hour();
   return hour >= REMIND.opens && hour < REMIND.closes;
 };
+// The next month is offered once, a week before the last day of the one going
+// out. Not after a few days more: the calendar is then about to say so itself.
+const OFFER_NEXT = { fromDay: 20, untilDay: 24 };
 const EMAIL_TIMEOUT_MS = 10_000;
 // How the new payer's note starts, and what every reminder says about its
 // month. They are also how an earlier one is found in the bell.
 const PLAN_STARTED = 'Your paid plan has started, so';
 const inYourMonth = (monthStart: string) => `in your month from ${dayjs(monthStart).format('DD/MM/YYYY')}`;
+const runsUntil = (monthStart: string) =>
+  `Your month from ${dayjs(monthStart).format('DD/MM/YYYY')} runs until ${dayjs(dateOfDay(monthStart, MONTH_DAYS - 1)).format('dddd DD/MM/YYYY')}.`;
 // this month, as a later one may have been written by then
 const monthPage = (id: string) => `${process.env.FRONTEND_URL}/month?month=${id}`;
 const openMonth = (id: string) =>
@@ -325,6 +330,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     this._telling = true;
     await this.tellNewPayers();
     await this.remindOwners();
+    await this.offerNextMonths();
     this._telling = false;
   }
 
@@ -505,6 +511,71 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
       await this.email(orgId, monthId, subject, `<p>${one ? 'It’s' : 'They’re'} ${inYourMonth(month.monthStart)}. ${due}.</p>`);
     } catch (e) {
       this._logger.error(`Could not say that posts are waiting for a yes, org=${orgId}: ${(e as Error)?.message}`);
+    }
+  }
+
+  // Nothing is written until the owner asks for it, so the bell and an email
+  // say that the next month can be, while there is a week left. Never throws.
+  private async offerNextMonths() {
+    try {
+      if (!isDaytime()) return;
+      const today = dayjs().tz(captionTimezone());
+      const started = (day: number) => today.subtract(day, 'day').format('YYYY-MM-DD');
+      const months = await this._monthRepository.startedBetween(started(OFFER_NEXT.untilDay), started(OFFER_NEXT.fromDay));
+      for (const { id, organizationId, monthStart } of months) {
+        // a slow email can take the rest past closing time: they get it tomorrow
+        if (!isDaytime()) return;
+        await this.offerNextMonth(organizationId, id, monthStart);
+      }
+    } catch (e) {
+      this._logger.error(`Could not look for months that are nearly over: ${(e as Error)?.message}`);
+    }
+  }
+
+  private async offerNextMonth(orgId: string, monthId: string, monthStart: string) {
+    try {
+      const facts = runsUntil(monthStart);
+      const told = () => this._monthRepository.told(orgId, [facts]);
+      if (await told()) return;
+      const month = await this._monthRepository.forReminder(orgId, monthId);
+      const now = dayjs();
+      // one they never said yes to a post of isn't missed
+      if (!month || month.newsStartedAt || !month.posts.some((p) => p.status === 'APPROVED')) return;
+      if ([month, ...month.posts].some(({ updatedAt }) => now.diff(updatedAt, 'hour', true) < REMIND.quiet)) return;
+      // written, or being written, already; one that failed can be tried again
+      const months = await this._monthRepository.getMonths(orgId, MONTHS_SHOWN);
+      const ready = months.find((m) => m.status === OursMonthStatus.READY);
+      if (ready?.id !== monthId || months.some((m) => m.status === OursMonthStatus.WRITING) || goesUsed(months)) return;
+      const plan = await this._planService.current(orgId);
+      if (plan.status !== 'active' || plan.row?.billedBy?.status === 'canceling') return;
+      const { channels } = await this._captionService.getChannels(orgId);
+      if (!channels.length || !(await this.ownerOf(orgId)) || !(await this.hasRoomToWrite(orgId, nextMonthStart(captionTimezone(), ready)))) return;
+      // another message about their posts comes first, and this one another day
+      const earlier = now.subtract(REMIND.apart, 'hour').toDate();
+      if ((await this._monthRepository.told(orgId, [inYourMonth(monthStart)], earlier)) || (await this._monthRepository.told(orgId, [PLAN_STARTED], earlier))) return;
+      if (!(await this._monthRepository.claimReminder(monthId)) || (await told())) return;
+
+      const subject = 'Your next month of posts can be written now';
+      const next = 'We can write the next four weeks when you ask. Nothing goes out until you approve it';
+      await this._notificationService?.inAppNotification(orgId, subject, `${facts} ${next}: ${monthPage(monthId)}`);
+      await this.email(orgId, monthId, subject, `<p>${facts} ${next}.</p>`);
+    } catch (e) {
+      this._logger.error(`Could not say that the next month can be written, org=${orgId}: ${(e as Error)?.message}`);
+    }
+  }
+
+  // Whether startWriting would take it: a profile to write from, and room
+  // within the plan's limits and what may be spent on this customer.
+  private async hasRoomToWrite(orgId: string, start: string) {
+    const { profile } = await this._businessProfileService.getProfile(orgId);
+    if (profile?.status !== 'READY' || !hasEnoughToWrite((await this.factsFor(orgId, profile.fields as ProfileFields, start)) as CaptionFact[])) return false;
+    try {
+      await this._planService.assertCanWriteMonth(orgId);
+      await this.assertRoomFor(orgId, monthBudgetUsd());
+      return true;
+    } catch (e) {
+      if (e instanceof HttpException) return false;
+      throw e;
     }
   }
 
