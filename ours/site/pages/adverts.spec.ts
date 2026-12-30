@@ -233,21 +233,6 @@ describe('with photos on', () => {
     }
   });
 
-  it.each(['facebook', 'google', 'chatgpt-photos'])('shows a photo and its post at the top of /start/%s/ on a phone, for the trade picked', (slug) => {
-    const html = page(slug);
-    const peek = html.querySelector('.hero h1 + .peek')!;
-    expect(peek.getAttribute('aria-hidden')).toBe('true');
-    const shown = [...peek.querySelectorAll('.for')];
-    expect(shown).toHaveLength(advertJobs.length);
-    shown.forEach((el, i) => {
-      const [photo, , copy] = advertJobs[i].posts[0];
-      expect(el.querySelector('img')!.getAttribute('src')).toBe(`/photos/${photo}.webp`);
-      expect(words(el)).toBe(`Example post ${copy}`);
-    });
-    // pages.css is on every guide, so a name it uses would move this card
-    expect(readFileSync(join(photos, 'pages.css'), 'utf8')).not.toMatch(/\.peek\b/);
-  });
-
   it.each(Object.keys(labels))('loads nothing on /start/%s/ that an ad blocker stops for its name', (slug) => {
     // EasyList blocks /advert.css and /adverts.css on every website, so the page would lose its layout
     const files = [...page(slug).querySelectorAll('link[rel=stylesheet], script[src], img')].map((el) => (el.getAttribute('href') ?? el.getAttribute('src'))!);
@@ -330,6 +315,21 @@ describe('with photos on', () => {
     salons.dispatchEvent(new Event('change'));
     expect(box.value).toContain('Buns, tray 40');
     vi.useRealTimers();
+  });
+
+  it('shows a photo and its post at the top of the ChatGPT photos page on a phone, for the trade picked', () => {
+    const html = page('chatgpt-photos');
+    const peek = html.querySelector('.hero h1 + .peek')!;
+    expect(peek.getAttribute('aria-hidden')).toBe('true');
+    const shown = [...peek.querySelectorAll('.for')];
+    expect(shown).toHaveLength(advertJobs.length);
+    shown.forEach((el, i) => {
+      const [photo, , copy] = advertJobs[i].posts[0];
+      expect(el.querySelector('img')!.getAttribute('src')).toBe(`/photos/${photo}.webp`);
+      expect(words(el)).toBe(`Example post ${copy}`);
+    });
+    // pages.css is on every guide, so a name it uses would move this card
+    expect(readFileSync(join(photos, 'pages.css'), 'utf8')).not.toMatch(/\.peek\b/);
   });
 
   it('promises to take a whole list only once the app does', () => {

@@ -137,6 +137,8 @@ export const adverts = [
     label: 'ad-chatgpt-b',
     onlyWithPhotos: true,
     lean: 'photos',
+    // a post under the headline on a phone. Facebook's and Google's longer openings leave no room for it.
+    peek: true,
     title: 'Your photos, a week of posts',
     description: 'Choose photos of your work and press one button. Kanosena writes the posts and puts them on Facebook and Instagram, one a day.',
     h1Html: 'Your photos. <span class="hl">A week of posts</span>',
@@ -214,7 +216,7 @@ const leanPage = (esc, advert, { accountsPath, price, trialDays, trialUrl, tiers
     scripts: [...(advert.lean === 'paste' ? ['start-list'] : []), 'start-trade'],
     heroContent: hero(esc, {
       h1Html: advert.h1Html,
-      ...(advert.lean === 'photos' && { under: storyPeek(esc, advertJobs) }),
+      ...(advert.peek && { under: storyPeek(esc, advertJobs) }),
       lede: advert.lede,
       ctas: `<a class="btn" href="${trialUrl}">${start}</a>`,
       small: `${trialDays}-day free trial, then from ${price} a month unless you cancel. Card needed.`,
