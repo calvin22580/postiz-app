@@ -61,7 +61,7 @@ pressing "Create and schedule" is the owner's approval (s.4).
 | CopilotKit / Segment / Mastra telemetry | No: off by `COPILOTKIT_TELEMETRY_DISABLED` and `MASTRA_TELEMETRY_DISABLED` (PR 142), and the helper only runs with `OPENAI_API_KEY` | Nothing to add while both stay set |
 | Short-link services (Dub, Short.io, Kutt, LinkDrip) | No: off unless `DUB_TOKEN`, `SHORT_IO_SECRET_KEY`, `KUTT_API_KEY` or `LINK_DRIP_API_KEY` is set. The connector could send post links to one if set | Add a provider row before setting any of them |
 | Redis | Runs inside our own container (`redis://localhost`), not a provider | Not a provider |
-| Plausible, Dub, Facebook pixel, Google Tag Manager, Datafast, Sentry | No: off unless their variables are set (`STRIPE_PUBLISHABLE_KEY` turns on Plausible and Dub, so keep it unset) | Privacy s.11 says no third-party analytics |
+| Plausible, Dub, Facebook pixel, Google Tag Manager, Datafast, Sentry | No: off unless their variables are set (`STRIPE_PUBLISHABLE_KEY` turns on Plausible and Dub, so keep it unset) | Not in the privacy policy: PostHog is the only analytics it names, and only after a yes. Add any of these before setting its variables |
 
 Pages: `/privacy.html`, `/terms.html`, `/data-deletion.html` (routes in
 `apps/frontend/src/app/(legal)/`). Company facts come from `legal.ts`

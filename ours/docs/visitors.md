@@ -42,7 +42,7 @@ A sweep each minute sends them to OpenAI's Conversions API and tries again for u
 
 If the owner says no, in the pop-up or in Cookie settings, the server deletes the reference and everything still waiting, for every business they own (`POST /ours/ad-results/forget`). The app asks it to, and so does kanosena.com, the one call our session check lets that site make (`websiteOrigins`).
 
-- **It can't be reached:** the page asks again after 5 seconds, then less and less often. So does every later page of kanosena.com that has our script, and the app while they are signed in, until it has answered. Until then the cookie says so (`w`). A no that never leaves their browser, because they went offline and never came back to either site, can't be known here: results that are already waiting could still go, for 7 days at most.
+- **It can't be reached, or doesn't answer within 10 seconds:** the page asks again after 5 seconds, then less and less often. So does every later page of kanosena.com that has our script, and the app while they are signed in, until it has answered. Until then the cookie says so (`w`). A no that never leaves their browser, because they went offline and never came back to either site, can't be known here: results that are already waiting could still go, for 7 days at most.
 - **They are signed out, or signed in as someone who owns no business:** the server can't tell whose no it is. The cookie remembers that (`u`), kanosena.com stops asking, and the app tells the server the next time someone signs in there in that browser.
 - **Our staff** looking at a customer's account are refused, so their own no is never the customer's.
 
@@ -59,10 +59,10 @@ The owner approves the exact privacy lines first. If they change, ask again. Tes
    - `OURS_POSTHOG_KEY` and `OURS_OPENAI_ADS_PIXEL_ID` in `vars` in `ours/deploy/cloudflare/wrangler.jsonc`;
    - `LIVE_POSTHOG_KEY` and `LIVE_ADVERT_RESULTS` in `ours/site/build-pages.mjs`, then `node ours/site/build-pages.mjs`.
 4. The first release with this adds two tables, so it needs a finished backup.
-5. Release the app, then kanosena.com. The website keeps an advert click that only the new app can use.
-6. With no post due, store the secret from `ours/deploy/cloudflare`: `pnpm exec wrangler secret put OURS_OPENAI_ADS_API_KEY`. The app restarts, which takes a few minutes. Until then the app doesn't ask about adverts and nothing is sent.
+5. For adverts, before the merge and with no post due, store the secret from `ours/deploy/cloudflare`: `pnpm exec wrangler secret put OURS_OPENAI_ADS_API_KEY`. The app restarts, which takes a few minutes. Without it the app doesn't ask about adverts, and what they lead to until then is never sent.
+6. Release the app, then kanosena.com. The website keeps an advert click that only the new app can use.
 
-For PostHog alone, leave out `advertResults`, the pixel, `LIVE_ADVERT_RESULTS` and step 6.
+For PostHog alone, leave out `advertResults`, the pixel, `LIVE_ADVERT_RESULTS` and step 5.
 
 To switch either off, empty its settings and build the website again. Leave the privacy wording until what was collected is gone.
 

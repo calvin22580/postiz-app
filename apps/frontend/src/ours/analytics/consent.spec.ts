@@ -175,9 +175,11 @@ it('stops asking when they sign out', async () => {
   mock.user = owner;
   mock.fetch.mockRejectedValue(new TypeError('offline'));
   saveChoice({ analytics: 'no', adverts: 'no' });
-  await act(async () => { show(); });
+  let view!: ReturnType<typeof show>;
+  await act(async () => { view = show(); });
   expect(vi.getTimerCount()).toBe(1);
-  cleanup();
+  mock.user = undefined;
+  await act(async () => { view.rerender(page()); });
   expect(vi.getTimerCount()).toBe(0);
   vi.useRealTimers();
 });

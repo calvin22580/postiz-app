@@ -132,6 +132,52 @@ describe('a no to adverts', () => {
     expect(readChoice().adverts).toBe('yes');
   });
 
+  it('is told again when our server takes the request but never answers', async () => {
+    saveChoice({ adverts: 'no' });
+    const send = vi.fn(heard).mockReturnValueOnce(new Promise(() => {}));
+    tellWithdrawal(send);
+    await vi.advanceTimersByTimeAsync(14_999);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(readChoice().adverts).toBe('withdrawn');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(readChoice().adverts).toBe('no');
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('is heard only for the owner who gave it, when another says no in the same browser', async () => {
+    let answerFirst!: (response: Response) => void;
+    const first = () => new Promise<Response>((resolve) => (answerFirst = resolve));
+    saveChoice({ adverts: 'no' });
+    const signOut = tellWithdrawal(first);
+    signOut();
+    saveChoice({ adverts: 'no' });
+    const second = vi.fn(heard).mockRejectedValueOnce(new TypeError('offline'));
+    tellWithdrawal(second);
+    await settle();
+    answerFirst(reply(200, { forgotten: true }));
+    await settle();
+    expect(readChoice().adverts).toBe('withdrawn');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(second).toHaveBeenCalledTimes(2);
+    expect(readChoice().adverts).toBe('no');
+  });
+
+  it('is asked about again when they said no once more before the answer', async () => {
+    let answerFirst!: (response: Response) => void;
+    saveChoice({ adverts: 'no' });
+    const send = vi.fn(heard).mockReturnValueOnce(new Promise((resolve) => (answerFirst = resolve)));
+    tellWithdrawal(send);
+    saveChoice({ adverts: 'no' });
+    send.mockResolvedValueOnce(reply(503));
+    answerFirst(reply(200, { forgotten: true }));
+    await settle();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(readChoice().adverts).toBe('withdrawn');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(readChoice().adverts).toBe('no');
+  });
+
   it('is told even without a yes here: they may have said it in another browser', () => {
     saveChoice({ adverts: 'no' });
     expect(readChoice().adverts).toBe('withdrawn');

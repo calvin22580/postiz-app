@@ -138,7 +138,7 @@ const openSettings = () => {
 
 // Whatever they said, here or in the app, takes effect at once. Someone signed
 // in to the app may say no here: our server forgets the click it holds. If it
-// can't tell whose no it is, the app asks once they sign in.
+// can't tell whose no it is, the app asks once they sign in, in this browser.
 let telling: (() => void) | null = null;
 const follow = () => {
   const choice = readChoice();

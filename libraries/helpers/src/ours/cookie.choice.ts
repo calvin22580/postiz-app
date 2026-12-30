@@ -66,7 +66,12 @@ const writeChoice = ({ analytics, adverts }: Choice) => {
   window.dispatchEvent(new Event(CHOICE_EVENT));
 };
 
+// How often this page was told yes or no to adverts. Our server's answer counts
+// only for the no it was asked about, not for a newer one.
+let given = 0;
+
 export const saveChoice = (answers: Partial<Choice>) => {
+  if (answers.adverts) given++;
   const next = { ...readChoice(), ...answers };
   if (answers.adverts === 'no') next.adverts = 'withdrawn';
   if (next.adverts !== 'yes') forgetClick();
@@ -78,11 +83,12 @@ export const saveChoice = (answers: Partial<Choice>) => {
 // hasn't heard stays 'withdrawn', so the next page asks again.
 const FIRST_WAIT = 5_000;
 const LONGEST_WAIT = 5 * 60_000;
+const DEADLINE = 10_000; // no answer by then counts as not reached
 export const isWithdrawn = ({ adverts }: Choice) => adverts === 'withdrawn' || adverts === 'unmatched';
 export const tellWithdrawal = (send: () => Promise<Response | undefined>) => {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const answered = async (): Promise<Answer> => {
+  const heard = async (): Promise<Answer> => {
     try {
       const response = await send();
       if (response?.ok) return (await response.json()).forgotten ? 'no' : 'unmatched';
@@ -91,14 +97,19 @@ export const tellWithdrawal = (send: () => Promise<Response | undefined>) => {
       return null;
     }
   };
+  const late = () => new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), DEADLINE)));
   const ask = async (wait: number): Promise<void> => {
     // Answered again in another tab, or heard from there: this page follows.
     if (!isWithdrawn(readChoice())) return void window.dispatchEvent(new Event(CHOICE_EVENT));
-    const adverts = await answered();
+    const about = given;
+    const adverts = await Promise.race([heard(), late()]);
+    if (stopped) return;
+    clearTimeout(timer);
+    if (about !== given) return ask(FIRST_WAIT);
     const choice = readChoice();
-    if (!adverts) {
-      if (!stopped) timer = setTimeout(() => ask(Math.min(wait * 2, LONGEST_WAIT)), wait);
-    } else if (isWithdrawn(choice) && choice.adverts !== adverts) writeChoice({ ...choice, adverts });
+    if (!adverts) timer = setTimeout(() => ask(Math.min(wait * 2, LONGEST_WAIT)), wait);
+    else if (!isWithdrawn(choice)) window.dispatchEvent(new Event(CHOICE_EVENT));
+    else if (choice.adverts !== adverts) writeChoice({ ...choice, adverts });
   };
   void ask(FIRST_WAIT);
   return () => {
