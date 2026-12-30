@@ -143,7 +143,10 @@ struct SaveTests {
 
     @Test(arguments: 1...20) func aSaveThatArrivedIsNeverTakenForUnsent(_: Int) async throws {
         // reads all of it, then hangs up without a word
-        let listener = try NWListener(using: .tcp, on: .any)
+        let here = NWParameters.tcp
+        // this address only: with all of them, another program could have the same number on this one
+        here.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        let listener = try NWListener(using: here)
         let arrived = Mutex(false)
         listener.newConnectionHandler = { connection in
             @Sendable func read(_ before: Data) {
