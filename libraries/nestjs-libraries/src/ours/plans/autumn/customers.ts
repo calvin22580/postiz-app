@@ -484,7 +484,17 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     // a read that began before this was saved doesn't know about it, and may be saving
     // the plan as gone. So this waits, and then looks itself: what is done stays done
     while (this.settling.has(organizationId)) await this.settling.get(organizationId);
-    await this.alone(organizationId, () => this.settle(organizationId, plan, { ...row, refundAskedAt: askedAt, paidFrom: lastPaid }, customer));
+    await this.alone(organizationId, async () => {
+      const cancelled = { ...row, refundAskedAt: askedAt, paidFrom: lastPaid };
+      // OURS (2026-12-30): once saved as gone nobody looks again, so it is looked at as it is now, for the last time.
+      // Not if Autumn still lists a plan or can't be read: then by what was read before
+      const settled = (await this.repository.find(organizationId))?.status === 'none' &&
+        (await this.settle(organizationId, { ...plan, status: 'none' }, cancelled).then(() => true, (e) => {
+          if (!(e instanceof AutumnUnavailable)) throw e;
+          return false;
+        }));
+      if (!settled) await this.settle(organizationId, plan, cancelled, customer);
+    });
     // a failure waits for the next read (keep)
     if (!plan.ending) await autumn.stop(organizationId, plan).catch(() => undefined);
     return true;

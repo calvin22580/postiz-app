@@ -603,6 +603,34 @@ describe('cancelling when the first payment didn’t go through', () => {
     expect(told.map((t) => t.subject)).toEqual(['Your Standard plan has ended']);
   });
 
+  // OURS (2026-12-30): nothing was left to void, and nobody reads the plan again
+  it.each([
+    ['nothing was taken', 'void', true, 'void', ['Your Standard plan has ended'], []],
+    ['it goes back', 'void', true, 'paid', ['Your Kanosena Standard plan has ended, and we’re refunding you'], ['note refund-asked in_1']],
+    ['support sees to one still open', 'open', false, 'open', [], ['note cancelled-unpaid in_1']],
+  ])('settles it for the last time when another read has just saved the plan as gone: %s', async (_how, before, voids, after, subjects, notes) => {
+    const { did, told, held, autumn, customers, repository, subscription } = setup({ invoices: [invoice({ status: before })] });
+    autumn.voids = voids;
+    const ask = repository.askRefund.bind(repository);
+    vi.spyOn(repository, 'askRefund').mockImplementation(async (...args) => {
+      // it looked before anybody had cancelled
+      const row = { ...held.row };
+      const asked = await ask(...args);
+      vi.spyOn(repository, 'find').mockResolvedValueOnce(row as never);
+      autumn.sub.status = 'expired';
+      autumn.invoices[0].status = after;
+      await customers.keep(org, { ...planGone }, at(now + 1000), row as never);
+      return asked;
+    });
+    const already = did.length;
+    await subscription.cancel(org, true, true).catch(() => undefined);
+    expect(held.row.status).toBe('none');
+    vi.setSystemTime(now + 5 * 60_000);
+    await customers.sync(org);
+    expect(told.map((t) => t.subject)).toEqual(subjects);
+    expect(did.slice(already).filter((d) => d.startsWith('note')).slice(1)).toEqual(notes);
+  });
+
   it('tells them it goes back also when its note can’t be read, once', async () => {
     const { did, told, autumn, customers, repository, subscription } = setup();
     autumn.voids = false;
