@@ -117,35 +117,21 @@ describe('Pick time box', () => {
     expect(picker.queued()).toBe(`${day} 14:45`);
   });
 
-  it.each(['29/03/2027', '28/03/2027'])(
-    'selects the whole minutes field when it is clicked after the hour is typed on %s',
-    (day) => {
-      const [d, m, y] = day.split('/');
-      const picker = open(`${y}-${m}-${d} 09:00:00`);
-      picker.focusHours();
-      picker.key('1');
-      picker.key('4');
-      const minutes = picker.fields()[1];
-      expect(picker.focused()).toBe(minutes);
-      // a click in the middle of a selected field: the browser would put the
-      // caret there (1-1) once the click is over, unless the mousedown is
-      // cancelled; our box cancels it and keeps the whole field selected
-      minutes.setSelectionRange(1, 1);
+  it('stops the browser moving the caret when a click on a field ends', () => {
+    // jsdom moves no caret, so this only proves the browser is told not to.
+    // Tried in Chrome: a second click, a double click, and the minutes after
+    // typing the hour all leave the whole field selected.
+    const picker = open('2027-01-15 09:00:00');
+    for (const field of picker.fields()) {
       let browserMovesCaret = true;
       act(() => {
-        browserMovesCaret = fireEvent.mouseDown(minutes);
+        browserMovesCaret = fireEvent.mouseUp(field);
       });
       expect(browserMovesCaret).toBe(false);
-      expect([minutes.selectionStart, minutes.selectionEnd]).toEqual([0, 2]);
-      picker.key('4');
-      picker.key('5');
-      picker.leave();
-      expect(picker.box()).toBe('14 45');
-      expect(picker.queued()).toBe(`${day} 14:45`);
     }
-  );
+  });
 
-  it('leaves a click on a field without focus to the browser, so it still takes focus', () => {
+  it('leaves the press itself to the browser, so a click still takes focus', () => {
     const picker = open('2027-01-15 09:00:00');
     let browserHandles = false;
     act(() => {

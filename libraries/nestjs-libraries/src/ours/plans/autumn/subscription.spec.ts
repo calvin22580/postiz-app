@@ -56,6 +56,7 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
     fenceChange: vi.fn().mockResolvedValue(new Date(now + 120_000)),
     clearChange: vi.fn().mockResolvedValue(undefined),
     saveCountry: vi.fn().mockResolvedValue(undefined),
+    inOtherBusiness: vi.fn().mockResolvedValue(false),
     refundedInvoices: vi.fn().mockResolvedValue([]), askRefund: vi.fn().mockResolvedValue(true),
   };
   const customers = {
@@ -64,9 +65,10 @@ function service(row: Record<string, unknown> | null = { state: 'ready' }) {
   };
   const plans = { channelsUsed: vi.fn().mockResolvedValue(1), noteReview: vi.fn().mockResolvedValue(undefined) };
   const notices = { refundAsked: vi.fn().mockResolvedValue(undefined) };
+  const adResults = { cardPageOpened: vi.fn().mockResolvedValue(undefined) };
   return {
-    subscription: new AutumnSubscription(repository as never, customers as never, plans as never, notices as never),
-    repository, customers, plans, notices,
+    subscription: new AutumnSubscription(repository as never, customers as never, plans as never, notices as never, adResults as never),
+    repository, customers, plans, notices, adResults,
   };
 }
 
@@ -270,11 +272,12 @@ describe('AutumnSubscription changes', () => {
   const used = { trials_used: [{ plan_id: 'standard' }] };
 
   it('starts the free trial on Stripe’s page, claiming it for this address first', async () => {
-    const { subscription, repository } = service();
+    const { subscription, repository, adResults } = service();
     request
       .mockResolvedValueOnce(reply(customer()))
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: 'https://checkout.stripe.com/c/1' }));
     expect((await subscription.start(org, true, null, true, 'GB', withTrial)).redirect).toBe('https://checkout.stripe.com/c/1');
+    expect(adResults.cardPageOpened.mock.calls).toEqual([[org]]);
     expect(repository.claimTrial).toHaveBeenCalledWith(org, trialFingerprint('jo@bakery.test'));
     expect(calls().map((c) => c.method)).toEqual(['customers.get', 'billing.attach']);
     expect(calls()[1].body.customize.free_trial).toEqual({
@@ -319,7 +322,7 @@ describe('AutumnSubscription changes', () => {
   });
 
   it('starts the trial on a saved card only when that card was shown, and again after leaving Stripe’s page', async () => {
-    const { subscription, repository } = service();
+    const { subscription, repository, adResults } = service();
     request.mockImplementation(async () => reply(customer([], { payment_methods: [visa] })));
     await expect(subscription.start(org, true, null, true, 'GB', withTrial)).rejects.toMatchObject({ status: 409 });
     expect(repository.claimTrial).not.toHaveBeenCalled();
@@ -328,6 +331,7 @@ describe('AutumnSubscription changes', () => {
       .mockResolvedValueOnce(reply({ customer_id: org, payment_url: null }))
       .mockResolvedValueOnce(reply(customer([standard()], { payment_methods: [visa], ...used })));
     expect(await subscription.start(org, true, 'card:visa:4242', true, 'GB', withTrial)).toMatchObject({ status: 'trialing', trialOffer: null });
+    expect(adResults.cardPageOpened).not.toHaveBeenCalled();
     // already holding the address, as after leaving Stripe's page
     const again = service({ state: 'ready', trialFingerprint: trialFingerprint('jo@bakery.test') });
     request.mockReset()
@@ -752,9 +756,11 @@ describe('AutumnSubscription changes', () => {
     expect(await subscription.overview(org, true)).toMatchObject({ current: true, agreement: null });
   });
 
+  // a later month's: the first payment, or one for a year, is in unpaid.spec.ts
   it('cancels and keeps a plan whose last payment failed', async () => {
     const { subscription } = service();
-    const unpaid = (extra = {}) => reply(customer([standard({ trial_ends_at: null, past_due: true, ...extra })]));
+    const unpaid = (extra = {}) => reply(customer([standard({ trial_ends_at: null, past_due: true, started_at: now - 40 * day, ...extra })],
+      { invoices: [invoice({ created_at: now - 31 * day }), invoice({ stripe_id: 'in_2', status: 'open' })] }));
     request
       .mockResolvedValueOnce(unpaid())
       .mockResolvedValueOnce(reply({ customer_id: org }))
@@ -784,14 +790,15 @@ describe('AutumnSubscription changes', () => {
   });
 
   it('won’t keep a plan that was set to end after a refund or a dispute', async () => {
-    const { subscription, repository } = service();
+    // the row still has their earlier plan
+    const { subscription, repository } = service({ state: 'ready', planStartedAt: new Date(now - 40 * 86_400_000), status: 'none', ending: false });
     repository.reversalHold.mockResolvedValue(true);
-    request.mockResolvedValue(reply(customer([standard({ trial_ends_at: null, canceled_at: now })])));
+    request.mockResolvedValue(reply(customer([standard({ started_at: now - 1000, trial_ends_at: null, canceled_at: now })])));
     await expect(subscription.resume(org, true)).rejects.toMatchObject({
       status: 409, response: 'After a refund or a payment dispute your plan can’t be kept this way. Please get in touch and we’ll sort it out.',
     });
-    // whichever plan it was about: a lost dispute ends the one they have now
-    expect(repository.reversalHold).toHaveBeenCalledWith(org);
+    // whichever plan a dispute was about: a lost one ends the one they have now
+    expect(repository.reversalHold).toHaveBeenCalledWith(org, new Date(now - 1000), true);
     expect(calls().every((c) => c.method === 'customers.get')).toBe(true);
   });
 
@@ -867,6 +874,14 @@ describe('AutumnSubscription while a business is being closed', () => {
     expect(calls().map((c) => c.method)).not.toContain('billing.attach');
   });
 
+  // OURS (2026-12-28)
+  it('tells the plan screen whether photos can be turned into posts', async () => {
+    for (const [setting, photoPosts] of [['true', true], ['', false]] as const) {
+      vi.stubEnv('OURS_PHOTO_POSTS', setting);
+      expect(await service({ state: 'closed' }).subscription.overview(org, true)).toMatchObject({ photoPosts });
+    }
+  });
+
   it('shows a business set aside after closing as unavailable, not as setting up', async () => {
     const { subscription } = service({ state: 'closed' });
     expect(await subscription.overview(org, true)).toMatchObject({ status: 'unavailable' });
@@ -895,5 +910,28 @@ describe('newOwnerLanding', () => {
     vi.stubEnv('OURS_BILLING_MODE', 'stripe');
     expect(newOwnerLanding()).toBe('true');
     expect(newOwnerLanding(false, 'business-profile')).toBe('business-profile');
+  });
+});
+
+// OURS (2026-12-28): signing in opens the plan page until the first plan starts
+describe('neverStarted', () => {
+  it('is true only for a business that has had no plan and no trial, without asking Autumn', async () => {
+    const { subscription, repository } = service();
+    const fresh = { state: 'ready', planId: null, planStartedAt: null, carriedTrialEndsAt: null };
+    const at = new Date(now);
+    for (const [row, never] of [
+      [fresh, true], [{ ...fresh, state: 'pending' }, true],
+      [{ ...fresh, planId: 'standard', planStartedAt: at }, false], [{ ...fresh, planStartedAt: at }, false],
+      [{ ...fresh, carriedTrialEndsAt: at }, false], [{ ...fresh, state: 'closed' }, false], [null, false],
+    ] as const) {
+      repository.find.mockResolvedValue(row);
+      expect(await subscription.neverStarted(org, 'user-1')).toBe(never);
+    }
+    // also in a team: the business opened may not be the one they mean
+    repository.find.mockResolvedValue(fresh);
+    repository.inOtherBusiness.mockResolvedValue(true);
+    expect(await subscription.neverStarted(org, 'user-1')).toBe(false);
+    expect(repository.inOtherBusiness).toHaveBeenCalledWith('user-1', org);
+    expect(request).not.toHaveBeenCalled();
   });
 });

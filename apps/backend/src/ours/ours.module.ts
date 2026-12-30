@@ -33,12 +33,15 @@ import { TrialOnlyCheckoutGuard } from '@gitroom/backend/ours/trial.only.checkou
 import { OpenAiHelpersGuard } from '@gitroom/backend/ours/openai.helpers.guard';
 import { TeamInvitesGuard } from '@gitroom/backend/ours/team.invites.guard';
 import { TeamRolesGuard } from '@gitroom/backend/ours/team.roles.guard';
+import { DeveloperAppsGuard } from '@gitroom/backend/ours/developer.apps.guard';
 import { JoinTeamController, TeamInvitesController } from '@gitroom/backend/ours/team.invite.controller';
 import { TeamInviteService } from '@gitroom/nestjs-libraries/ours/team/team.invite.service';
 import { TeamInviteRepository } from '@gitroom/nestjs-libraries/ours/team/team.invite.repository';
 import { UnfinishedChannelController } from '@gitroom/backend/ours/unfinished.channel.controller';
 import { UnfinishedChannelService } from '@gitroom/nestjs-libraries/ours/channels/unfinished.channel.service';
 import { UnfinishedChannelRepository } from '@gitroom/nestjs-libraries/ours/channels/unfinished.channel.repository';
+import { ChargedPostsRepository } from '@gitroom/nestjs-libraries/ours/plans/charged.posts.repository';
+import { ChargedPostsService } from '@gitroom/nestjs-libraries/ours/plans/charged.posts.service';
 import { CalendarService } from '@gitroom/nestjs-libraries/ours/plans/calendar.service';
 import { CalendarRepository } from '@gitroom/nestjs-libraries/ours/plans/calendar.repository';
 import { ErasureService } from '@gitroom/nestjs-libraries/ours/erasure/erasure.service';
@@ -72,6 +75,12 @@ import { PhotosController } from '@gitroom/backend/ours/photos.controller';
 import { PhotoService } from '@gitroom/nestjs-libraries/ours/photos/photo.service';
 import { PhotoRepository } from '@gitroom/nestjs-libraries/ours/photos/photo.repository';
 import { PhotoStorage } from '@gitroom/nestjs-libraries/ours/photos/photo.storage';
+import { ManyPostsController } from '@gitroom/backend/ours/many.posts.controller';
+import { ManyPostsService } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.service';
+import { ManyPostsRepository } from '@gitroom/nestjs-libraries/ours/many-posts/many.posts.repository';
+import { PhotoPostsController } from '@gitroom/backend/ours/photo.posts.controller';
+import { PhotoPostsService } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.service';
+import { PhotoPostsRepository } from '@gitroom/nestjs-libraries/ours/photo-posts/photo.posts.repository';
 import { OwnerInviteAdminController, OwnerRegistrationController } from '@gitroom/backend/ours/owner-invite/owner.invite.controller';
 import { OwnerInviteService } from '@gitroom/backend/ours/owner-invite/owner.invite.service';
 import { OwnerInviteRepository } from '@gitroom/nestjs-libraries/ours/owner-invite/owner.invite.repository';
@@ -90,6 +99,9 @@ import { AccountNoticesRepository } from '@gitroom/nestjs-libraries/ours/account
 import { AccountNoticesService } from '@gitroom/nestjs-libraries/ours/account-notices/account.notices.service';
 import { ClientRegistrationInterceptor } from '@gitroom/backend/ours/oauth/client.registration.interceptor';
 import { ClientRegistrationLimitRepository, ClientRegistrationLimitService } from '@gitroom/nestjs-libraries/ours/oauth/client.registration.limit';
+import { AdResultsController } from '@gitroom/backend/ours/ad.results.controller';
+import { AdResultsService } from '@gitroom/nestjs-libraries/ours/ad-results/ad.results.service';
+import { AdResultsRepository } from '@gitroom/nestjs-libraries/ours/ad-results/ad.results.repository';
 import { HealthController } from '@gitroom/backend/ours/health.controller';
 import { HealthService } from '@gitroom/nestjs-libraries/ours/health/health.service';
 import { HealthRepository } from '@gitroom/nestjs-libraries/ours/health/health.repository';
@@ -107,8 +119,11 @@ const authenticatedController = [
   ConnectorController,
   FirstWeekController,
   PhotosController,
+  ManyPostsController,
+  PhotoPostsController,
   TeamInvitesController,
   UnfinishedChannelController,
+  AdResultsController,
   ...(ownerInvitesOn() ? [OwnerInviteAdminController] : []),
 ];
 
@@ -152,6 +167,8 @@ const publicController = [
     // with UsersService for account closure
     CalendarService,
     CalendarRepository,
+    ChargedPostsService,
+    ChargedPostsRepository,
     PerformanceService,
     PerformanceRepository,
     ErasureService,
@@ -183,12 +200,21 @@ const publicController = [
     PhotoService,
     PhotoRepository,
     PhotoStorage,
+    // Many posts at once. Off unless OURS_MANY_POSTS=true
+    ManyPostsService,
+    ManyPostsRepository,
+    // Photos into scheduled posts. Off unless OURS_PHOTO_POSTS=true
+    PhotoPostsService,
+    PhotoPostsRepository,
     // Inviting people into a business. Off unless OURS_TEAM_INVITES=true
     TeamInviteService,
     TeamInviteRepository,
     // Removing a channel nobody finished connecting, whatever that setting says
     UnfinishedChannelService,
     UnfinishedChannelRepository,
+    // Which adverts led to an account, a trial or a payment. Off without OpenAI's settings
+    AdResultsService,
+    AdResultsRepository,
     HealthService,
     HealthRepository,
     // Milestone 7: our plan's channel limit on upstream's "add a channel"
@@ -230,6 +256,11 @@ const publicController = [
     {
       provide: APP_GUARD,
       useClass: TeamRolesGuard,
+    },
+    // OURS (2026-12-27): creating OAuth apps is one of the hidden developer tools
+    {
+      provide: APP_GUARD,
+      useClass: DeveloperAppsGuard,
     },
     // Pre-launch: erase the data upstream only marks as deleted, straight
     // after an account is deleted or a channel disconnected
