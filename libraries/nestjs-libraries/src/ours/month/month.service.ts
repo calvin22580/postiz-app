@@ -11,6 +11,7 @@ import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { IntegrationService } from '@gitroom/nestjs-libraries/database/prisma/integrations/integration.service';
 import { NotificationService } from '@gitroom/nestjs-libraries/database/prisma/notifications/notification.service';
+import { EmailService } from '@gitroom/nestjs-libraries/services/email.service';
 import { AiCallUsage, AiUsageService } from '@gitroom/nestjs-libraries/ours/ai/ai.usage.service';
 import { BusinessProfileService } from '@gitroom/nestjs-libraries/ours/profile/business.profile.service';
 import {
@@ -29,11 +30,14 @@ import {
 import {
   CaptionService,
   captionWriterName,
+  MIN_LEAD_MS,
   storedFact,
 } from '@gitroom/nestjs-libraries/ours/captions/caption.service';
 import { GraphicService } from '@gitroom/nestjs-libraries/ours/graphics/graphic.service';
 import { NO_GRAPHIC } from '@gitroom/nestjs-libraries/ours/graphics/graphic.content';
 import { SeasonalService } from '@gitroom/nestjs-libraries/ours/seasonal/seasonal.service';
+import { brandColour, escapeHtml } from '@gitroom/nestjs-libraries/ours/email/email.layout';
+import { AutumnRepository } from '@gitroom/nestjs-libraries/ours/plans/autumn/autumn.repository';
 import { PlanService } from '@gitroom/nestjs-libraries/ours/plans/plan.service';
 import { REJECT_REASONS } from '@gitroom/nestjs-libraries/ours/memory/brand.signal';
 import { today } from '@gitroom/nestjs-libraries/ours/learning/business.facts';
@@ -109,6 +113,26 @@ const BUSINESS_SWITCHED =
 // maker is shown
 const REFUSED_SHOWN = 20;
 const MONTHS_SHOWN = 3;
+
+// The reminder that posts wait for a yes: once a month of posts, while the
+// first of them is this many hours away, in these hours of the day. Not until
+// the month has been left alone for a few hours (the owner may be on the
+// screen), nor within a day of being told that the paid plan has started.
+const REMIND = { from: 12, until: 48, quiet: 3, apart: 24, opens: 8, closes: 19 };
+const isDaytime = () => {
+  const hour = dayjs().tz(captionTimezone()).hour();
+  return hour >= REMIND.opens && hour < REMIND.closes;
+};
+const EMAIL_TIMEOUT_MS = 10_000;
+// How the new payer's note starts, and what every reminder says about its
+// month. They are also how an earlier one is found in the bell.
+const PLAN_STARTED = 'Your paid plan has started, so you can approve the rest of your month.';
+const inYourMonth = (monthStart: string) => `in your month from ${dayjs(monthStart).format('DD/MM/YYYY')}`;
+// this month, as a later one may have been written by then
+const monthPage = (id: string) => `${process.env.FRONTEND_URL}/month?month=${id}`;
+const openMonth = (id: string) =>
+  `<p style="margin:24px 0;"><a href="${escapeHtml(monthPage(id))}" style="display:inline-block;background:${brandColour()};color:#FFFFFF;` +
+  'padding:12px 22px;border-radius:10px;font-weight:600;text-decoration:none;">Open your month</a></p>';
 
 // a limit from the settings: 0 stops all spending, and only one that isn't
 // set, or isn't a number, is left at what we chose
@@ -232,6 +256,7 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   private _logger = new Logger(MonthService.name);
   private _timer?: NodeJS.Timeout;
   private _sweeping = false;
+  private _telling = false;
 
   constructor(
     private _monthRepository: MonthRepository,
@@ -245,7 +270,9 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     private _brandMemoryService: BrandMemoryService,
     private _photoService: PhotoService,
     private _businessFactService?: BusinessFactService,
-    private _notificationService?: NotificationService
+    private _notificationService?: NotificationService,
+    private _autumnRepository?: AutumnRepository,
+    private _emailService?: EmailService
   ) {}
 
   onApplicationBootstrap() {
@@ -275,13 +302,18 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     }
     await this.checkAllClosures();
     await this._captionService.finishCutOff();
-    await this.tellNewPayers();
     this._sweeping = false;
+    // on its own: a slow email never keeps the next sweep from what was cut off
+    if (this._telling) return;
+    this._telling = true;
+    await this.tellNewPayers();
+    await this.remindOwners();
+    this._telling = false;
   }
 
   // In a free trial only a month's first week can be approved. Once the paid
-  // plan has started, the bell says, once, that the rest is waiting. No email.
-  // Never throws.
+  // plan has started, the bell and an email say, once, that the rest is
+  // waiting. Never throws.
   private async tellNewPayers() {
     try {
       const months = await this._monthRepository.waitingForPlan(dayjs().subtract(MONTH_DAYS, 'day').format('YYYY-MM-DD'));
@@ -295,19 +327,106 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
     let told = false;
     try {
       const plan = await this._planService.current(orgId);
-      if (plan.status !== 'active' || firstWeekOnly(plan)) return;
-      const waiting = await this._monthRepository.waitingPosts(orgId, monthId, new Date());
+      if (plan.status !== 'active' || plan.row?.billedBy?.status === 'canceling' || firstWeekOnly(plan)) return;
+      const waiting = await this._monthRepository.waitingPosts(orgId, monthId, new Date(Date.now() + MIN_LEAD_MS));
       told = await this._monthRepository.setWaitsForPlan(orgId, monthId, false);
       if (!told || !waiting) return;
-      await this._notificationService?.inAppNotification(
-        orgId,
-        'The rest of your month is ready',
-        `Your paid plan has started, so you can approve the rest of your month. ${waiting === 1 ? '1 post is' : `${waiting} posts are`} waiting for your yes: ${process.env.FRONTEND_URL}/month`
-      );
+      const subject = 'The rest of your month is ready';
+      const facts = `${PLAN_STARTED} ${waiting === 1 ? '1 post is' : `${waiting} posts are`} waiting for your yes`;
+      await this._notificationService?.inAppNotification(orgId, subject, `${facts}: ${monthPage(monthId)}`);
+      await this.email(orgId, monthId, subject, `<p>${facts}. Nothing goes out until you approve it.</p>`);
     } catch (e) {
       this._logger.error(`Could not say that a month is waiting, org=${orgId}: ${(e as Error)?.message}`);
       // tried again on the next sweep
       if (told) await this._monthRepository.setWaitsForPlan(orgId, monthId, true).catch(() => undefined);
+    }
+  }
+
+  // Posts that nobody says yes to never go out, so the bell and an email say
+  // that they are waiting, before the first one's time. Never throws.
+  private async remindOwners() {
+    try {
+      if (!isDaytime()) return;
+      const now = dayjs();
+      const months = await this._monthRepository.waitingSoon(now.add(REMIND.from, 'hour').toDate(), now.add(REMIND.until, 'hour').toDate());
+      for (const { organizationId, weekId } of months) {
+        // a slow email can take the rest past closing time
+        if (!isDaytime()) return;
+        await this.remindOwner(organizationId, weekId);
+      }
+    } catch (e) {
+      this._logger.error(`Could not look for posts waiting for a yes: ${(e as Error)?.message}`);
+    }
+  }
+
+  private async remindOwner(orgId: string, monthId: string) {
+    try {
+      const month = await this._monthRepository.forReminder(orgId, monthId);
+      const now = dayjs();
+      if (!month || month.newsStartedAt) return;
+      if ([month, ...month.posts].some(({ updatedAt }) => now.diff(updatedAt, 'hour', true) < REMIND.quiet)) return;
+      const plan = await this._planService.current(orgId);
+      if (!['trial', 'active'].includes(plan.status) || plan.row?.billedBy?.status === 'canceling') return;
+      const inTrial = firstWeekOnly(plan);
+      // they are about to be told that the paid plan has started
+      const trialEndsAt = plan.row?.trialEndsAt;
+      if (month.waitsForPlan && (!inTrial || (trialEndsAt && now.add(REMIND.apart, 'hour').isAfter(trialEndsAt)))) return;
+
+      const tz = captionTimezone();
+      const { channels } = await this._captionService.getChannels(orgId);
+      // only those with somewhere to go
+      const waiting = month.posts.filter(
+        (p) =>
+          p.status === 'PENDING_APPROVAL' &&
+          channels.some((channel) => channel.platform === p.platform) &&
+          p.scheduledFor.getTime() > now.valueOf() + MIN_LEAD_MS &&
+          (!inTrial || dayjs(p.scheduledFor).tz(tz).format('YYYY-MM-DD') <= trialApprovesTo(month.monthStart))
+      );
+      const [first] = waiting;
+      const away = first ? dayjs(first.scheduledFor).diff(now, 'hour', true) : 0;
+      if (!first || away < REMIND.from || away > REMIND.until || !(await this.ownerOf(orgId))) return;
+      const told = async () =>
+        (await this._monthRepository.told(orgId, inYourMonth(month.monthStart))) ||
+        (await this._monthRepository.told(orgId, PLAN_STARTED, now.subtract(REMIND.apart, 'hour').toDate()));
+      if (await told()) return;
+      // looked for again once claimed: another container may just have told them
+      if (!(await this._monthRepository.claimReminder(monthId)) || (await told())) return;
+
+      const one = waiting.length === 1;
+      const count = one ? '1 post' : `${waiting.length} posts`;
+      const due = `${one ? 'It' : 'The first'} is due to go out on ${dayjs(first.scheduledFor).tz(tz).format('dddd DD/MM/YYYY [at] HH:mm')}. Nothing goes out until you approve it`;
+      const isWaiting = `${one ? 'is' : 'are'} written and waiting for your yes`;
+      const subject = `${count} ${isWaiting}`;
+      await this._notificationService?.inAppNotification(orgId, subject, `${count} ${inYourMonth(month.monthStart)} ${isWaiting}. ${due}: ${monthPage(monthId)}`);
+      await this.email(orgId, monthId, subject, `<p>${one ? 'It’s' : 'They’re'} ${inYourMonth(month.monthStart)}. ${due}.</p>`);
+    } catch (e) {
+      this._logger.error(`Could not say that posts are waiting for a yes, org=${orgId}: ${(e as Error)?.message}`);
+    }
+  }
+
+  // Null for a business that is closed or closing, too.
+  private async ownerOf(orgId: string) {
+    return (await this._autumnRepository?.closure(orgId)) ? null : this._autumnRepository?.owner(orgId);
+  }
+
+  // To the owner alone, after the note in the bell and never tried again, so a
+  // failed one is lost and nothing is said twice. It names the business, as an
+  // owner can have two. Never throws, and nothing about them is logged.
+  private async email(orgId: string, monthId: string, subject: string, html: string) {
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      if (!this._emailService?.hasProvider()) return;
+      const owner = await this.ownerOf(orgId);
+      if (!owner || !(await this._monthRepository.wantsEmail(orgId, owner.id))) return;
+      const accepted = await Promise.race([
+        this._emailService.sendEmailSync(owner.email, `${owner.name.replace(/\s+/g, ' ').trim()}: ${subject}`, html + openMonth(monthId), undefined, true),
+        new Promise<never>((_, reject) => { timer = setTimeout(reject, EMAIL_TIMEOUT_MS); }),
+      ]);
+      if (!accepted) throw new Error();
+    } catch {
+      this._logger.warn(`One email about a month waiting for a yes could not be sent, org=${orgId}. It is not tried again.`);
+    } finally {
+      clearTimeout(timer);
     }
   }
 

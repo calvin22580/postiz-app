@@ -26,7 +26,7 @@ import { BusinessProfilePage } from '@gitroom/frontend/ours/profile/business.pro
 const request = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => vi.fn());
 const currentUser = vi.hoisted(() => ({
-  value: { orgId: 'org-a' } as { orgId?: string } | undefined,
+  value: { orgId: 'org-a' } as { orgId?: string; orgName?: string } | undefined,
 }));
 
 vi.mock('@gitroom/helpers/utils/custom.fetch', () => ({ useFetch: () => request }));
@@ -40,6 +40,8 @@ const features = vi.hoisted(() => ({
 vi.mock('@gitroom/frontend/ours/plans/plans.hooks', () => ({
   usePlanFeatures: () => ({ data: features.value, error: features.error }),
 }));
+const variables = vi.hoisted(() => ({ handsOffMonth: false }));
+vi.mock('@gitroom/react/helpers/variable.context', () => ({ useVariables: () => variables }));
 vi.mock('@gitroom/react/toaster/toaster', () => ({
   useToaster: () => ({ show: toast }),
 }));
@@ -108,6 +110,7 @@ beforeEach(() => {
   currentUser.value = { orgId: 'org-a' };
   features.value = { weeklyPosts: true, websiteReads: true };
   features.error = undefined;
+  variables.handsOffMonth = false;
   reloadSpy = vi.spyOn(profileNavigation, 'reload').mockImplementation(() => {});
 });
 
@@ -128,6 +131,26 @@ it.each([false, true])('offers Calendar without changing the profile (saved = %s
     expect(screen.getByTestId('profile-start')).toBeTruthy();
   }
   expect(request).toHaveBeenCalledOnce();
+});
+
+it.each([false, true])('leads back to the month after saving, only while it is on (%s)', async (on) => {
+  variables.handsOffMonth = on;
+  features.value = { weeklyPosts: false, websiteReads: false };
+  currentUser.value = { orgId: 'org-a', orgName: 'Harbour Lane Bakery' };
+  request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx')));
+  renderPage();
+  // filled in for the owner to change, and saved only with their yes
+  const name = await screen.findByLabelText<HTMLInputElement>('Business name');
+  expect(name.value).toBe('Harbour Lane Bakery');
+  expect(screen.queryByRole('link', { name: 'Go to your month' })).toBeNull();
+  expect(request).toHaveBeenCalledOnce();
+  fireEvent.change(name, { target: { value: 'Harbour Lane' } });
+  fireEvent.change(screen.getByLabelText('One thing you do or sell'), { target: { value: 'Sourdough loaves' } });
+  request.mockResolvedValueOnce(jsonResponse(responseFor('org-a', 'ctx-2', makeProfile())));
+  fireEvent.click(screen.getByRole('button', { name: 'Save my details' }));
+  await screen.findByTestId('profile-next-step');
+  expect(JSON.parse(request.mock.calls[1][1].body)).toMatchObject({ businessName: 'Harbour Lane', service: 'Sourdough loaves' });
+  expect(screen.queryByRole('link', { name: 'Go to your month' })?.getAttribute('href')).toBe(on ? '/month' : undefined);
 });
 
 // OURS (2026-12-23): Standard covers scheduling the owner's own posts

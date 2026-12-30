@@ -7,6 +7,7 @@
 // own endpoint, one at a time, exactly as the owner saw it.
 import { FC, ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useSWRConfig } from 'swr';
 import clsx from 'clsx';
 import { useFetch } from '@gitroom/helpers/utils/custom.fetch';
@@ -144,10 +145,19 @@ const Bar: FC<{ onHeight: (height: number) => void; children: ReactNode }> = ({ 
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!bar.current) return;
-    const measure = () => onHeight(bar.current?.offsetHeight || 0);
+    const page = document.documentElement.style;
+    const measure = () => {
+      const height = bar.current?.offsetHeight || 0;
+      onHeight(height);
+      // so that anything else fixed to the bottom of the window can sit above it
+      page.setProperty('--ours-bottom-bar', `${height}px`);
+    };
     const resizeObserver = new ResizeObserver(measure);
     resizeObserver.observe(bar.current);
-    return () => resizeObserver.disconnect();
+    return () => {
+      resizeObserver.disconnect();
+      page.removeProperty('--ours-bottom-bar');
+    };
   }, [onHeight]);
   return (
     <div ref={bar} className="pointer-events-none fixed bottom-0 end-[12px] start-[100px] z-[10] px-[40px] pb-[12px] tablet:pb-[72px] mobile:end-[8px] mobile:start-[8px] mobile:px-[8px]">
@@ -478,8 +488,10 @@ const UNSAVED = 'You’ve changed a post and not saved it yet. Save or cancel th
 export const MonthPage: FC = () => {
   const profile = useBusinessProfile();
   const profileSwitched = profile.error instanceof BusinessSwitchedError;
-  // another month than the latest, when the owner opened it
-  const [opened, setOpened] = useState<string | undefined>();
+  // another month than the latest, when the owner opened it, here or from an
+  // email about it
+  const asked = useSearchParams()?.get('month') || undefined;
+  const [opened, setOpened] = useState(asked);
   const { data, error, isLoading, isValidating, mutate, markSwitched, loadLatest, loaded, nextRead } = useMonth(!profileSwitched, opened);
   const month = data?.month;
   // Read again while their news is being worked on, or the next month is being
