@@ -66,3 +66,18 @@ body:has(.picks label:nth-of-type(11) :checked) .for:nth-child(11){display:block
 @media (max-width:640px){.trio li{display:grid;grid-template-columns:112px minmax(0,1fr);gap:0 14px;align-items:center}.trio .photo{width:112px;height:96px;object-fit:cover}}
 /* One row that scrolls on a phone, with the last name cut off to show there are more. */
 @media (max-width:640px){.picks{min-width:0;flex-wrap:nowrap!important;justify-content:start!important;overflow-x:auto;scrollbar-width:none;margin-inline:-4px;padding:4px}.picks label{flex:none}}
+/* The first screen on a phone: a post to look at, then the button and its price, with nothing over them. */
+.peek{display:none}
+@media (max-width:640px){
+.peek{display:block;margin-top:14px;padding:8px 12px 8px 8px;border-radius:16px;background:#fff;color:var(--k-ink);text-align:left}
+.peek p{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;align-items:center;font-size:14px;line-height:1.4}
+.peek p>img{width:88px;height:88px;border-radius:10px;object-fit:cover}
+.peek b{display:flex;align-items:center;gap:4px;margin-bottom:2px;font-weight:400;color:#5B5868}
+.peek b img{width:16px;height:16px;border-radius:4px}
+.hero .lede{margin-top:14px;font-size:17px}
+.hero .ctas{margin-top:16px}
+.hero .small{margin-top:8px}
+.hero:not(.side){padding-top:16px}
+.hero:not(.side) h1{margin-top:0}
+.support{display:none}
+}
