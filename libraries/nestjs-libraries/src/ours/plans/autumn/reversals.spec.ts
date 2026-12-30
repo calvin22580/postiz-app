@@ -410,6 +410,15 @@ describe('PlanRepository.recordAutumnReversal', () => {
       expect(reviews.findFirst.mock.lastCall?.[0].where).toMatchObject({ reference: 'ch_1', kind: { in: ['refund', 'partial-refund'] } });
     });
 
+  // OURS (2026-12-30): an entry a person has closed still says what went back so far
+  it('keeps a refund’s amount up to date once its entry is closed, and leaves it closed', async () => {
+    const { repository, reviews } = setupRepository(0);
+    await repository.recordAutumnReversal('autumn', { ...note, kind: 'partial-refund', reference: 'ch_1', reason: 'partial-refund', amount: 1500 });
+    const [{ where, data }] = reviews.updateMany.mock.calls[0];
+    expect(where).not.toHaveProperty('resolvedAt');
+    expect(data).toEqual({ amount: 1500 });
+  });
+
   // OURS (2026-12-30)
   it('waits its turn before it reads what we knew of', async () => {
     const { repository, reviews, customers } = setupRepository();

@@ -424,6 +424,8 @@ export class AutumnCustomers implements OnApplicationBootstrap, OnModuleDestroy 
     const customer = await autumn.billingCustomer(organizationId);
     const row = await this.repository.find(organizationId);
     const plan = withTrialEnd(planState(customer, +readAt), row, readAt);
+    // OURS (2026-12-30): Autumn can list no plan for a moment, so what became of the payment isn't known
+    if (plan.status === 'none' && !row?.refundAskedAt) return null;
     // paid or cancelled since
     if (plan.status !== 'past_due' || plan.ending || row?.refundAskedAt) return { minor: null, endsNow: false, settled: true };
     // more than one: they are told of none in particular. Not a move that was declined

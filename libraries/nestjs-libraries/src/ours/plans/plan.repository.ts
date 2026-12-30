@@ -1054,8 +1054,9 @@ export class PlanRepository {
         data: [{ ...about, kind, reference, reason, invoiceId, amount, currency, eventId }],
         skipDuplicates: true,
       });
+      // OURS (2026-12-30): a refund's also once a person has closed its entry, which stays closed: the owner is told of the next one by it
       const { count: changed } = await tx.oursBillingReview.updateMany({
-        where: { ...about, kind, reference, resolvedAt: null, NOT: { amount } }, data: { amount },
+        where: { ...about, kind, reference, ...(!refund && { resolvedAt: null }), NOT: { amount } }, data: { amount },
       });
       // A dispute lost after its entry was closed (evidence sent, say) opens
       // it again: someone has to see it.
