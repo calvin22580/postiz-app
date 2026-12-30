@@ -14,7 +14,17 @@ protocol Carrier: Sendable {
 }
 
 /// It never left this phone, so nothing can have come of it.
-struct Unsent: Error { let why: any Error }
+struct Unsent: Error {
+    let why: any Error
+
+    /// These come before there is a connection at all.
+    private static let before: Set<URLError.Code> = [.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff]
+
+    /// The count alone may be behind, and a lost connection or a time-out says nothing: it may have arrived.
+    static func isSure(_ error: any Error, sent: Int64?) -> Bool {
+        sent == 0 && (error as? URLError).map { before.contains($0.code) } == true
+    }
+}
 
 /// Which businesses the server has said are theirs, since the app was opened.
 actor Trust {
@@ -159,7 +169,7 @@ final class WebCarrier: Carrier {
         do {
             let (data, response) = try await session.data(for: request, delegate: sending)
             return Self.answer(data, response)
-        } catch where request.httpBody != nil && sending.isUnsent { throw Unsent(why: error) }
+        } catch where request.httpBody != nil && Unsent.isSure(error, sent: sending.sent) { throw Unsent(why: error) }
     }
 
     func upload(_ body: URL, with request: URLRequest, progress: @escaping @Sendable (Double) -> Void) async throws -> Answer {
@@ -167,10 +177,10 @@ final class WebCarrier: Carrier {
         return Self.answer(data, response)
     }
 
-    /// Knows whether any of the body has left the phone.
+    /// Knows how much of the body has left the phone, as far as the system tells.
     private final class Sending: NSObject, URLSessionTaskDelegate {
         private let task = Mutex<URLSessionTask?>(nil)
-        var isUnsent: Bool { task.withLock { $0?.countOfBytesSent == 0 } }
+        var sent: Int64? { task.withLock { $0?.countOfBytesSent } }
         func urlSession(_ session: URLSession, didCreateTask new: URLSessionTask) { task.withLock { $0 = new } }
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest) async -> URLRequest? { nil }
     }

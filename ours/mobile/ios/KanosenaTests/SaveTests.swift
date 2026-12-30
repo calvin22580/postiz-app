@@ -135,6 +135,30 @@ struct SaveTests {
         #expect(saved == .unsure && after.unsure != nil)
     }
 
+    @Test(arguments: [URLError.Code.networkConnectionLost, .timedOut, .cancelled, .badServerResponse, .secureConnectionFailed, .unknown])
+    func aSaveThatMayHaveArrivedKeepsItsIds(_ code: URLError.Code) async throws {
+        // whatever the count says
+        #expect(!Unsent.isSure(URLError(code), sent: 0) && !Unsent.isSure(URLError(code), sent: nil))
+        let bodies = Mutex<[Data]>([])
+        let saver = Saver(send: { body in
+            bodies.withLock { $0.append(body) }
+            throw Unsent.isSure(URLError(code), sent: 0) ? Unsent(why: URLError(code)) : URLError(code)
+        }, keep: { _ in })
+        let (kept, first) = try await saver.save(draft(["a"]), as: .schedule, known: [], overview: nil)
+        #expect(first == .unsure && kept.unsure != nil)
+        let (_, second) = try await saver.again(kept)
+        #expect(second == .unsure)
+        // the very same save, so the server knows it again
+        #expect(bodies.withLock { $0.count == 2 && $0[0] == $0[1] })
+    }
+
+    @Test(arguments: [URLError.Code.notConnectedToInternet, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .dataNotAllowed, .internationalRoamingOff])
+    func withoutAConnectionItSurelyNeverLeft(_ code: URLError.Code) {
+        #expect(Unsent.isSure(URLError(code), sent: 0))
+        // some of it went, or nobody knows
+        #expect(!Unsent.isSure(URLError(code), sent: 1) && !Unsent.isSure(URLError(code), sent: nil))
+    }
+
     @Test func aSaveThatFindsNoServerNeverLeftThePhone() async throws {
         // nobody listens there
         let api = API(server: URL(string: "http://127.0.0.1:9")!, token: "t", business: "b")
