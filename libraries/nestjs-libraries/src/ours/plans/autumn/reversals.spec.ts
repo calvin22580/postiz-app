@@ -441,6 +441,11 @@ describe('PlanRepository.recordAutumnReversal', () => {
     // and a whole refund that failed no longer counts as money back (closeRefunded)
     await repository.recordAutumnReversal('autumn', { ...note, kind: 'partial-refund', reference: 'ch_1', reason: 'partial-refund', amount: 1000 });
     expect(rows).toEqual(new Map([['partial-refund', 1000], ['refund', 1000]]));
+    // only this payment's
+    expect(reviews.updateMany).toHaveBeenCalledWith({
+      where: { organizationId: org, paymentProvider: 'autumn', externalId: 'cus_1', reference: 'ch_1', kind: { in: ['refund', 'partial-refund'] }, amount: { gt: 1000 } },
+      data: { amount: 1000 },
+    });
   });
 
   // OURS (2026-12-30)
