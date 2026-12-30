@@ -793,6 +793,18 @@ describe('a reminder that posts wait for a yes', () => {
       expect(s.repo.waitingSoon).toHaveBeenCalledTimes(looks ? 1 : 0);
     });
 
+  it('stops for the day when closing time comes on the way', async () => {
+    const s = waits();
+    vi.setSystemTime(new Date('2027-01-06T18:59:00Z'));
+    s.repo.waitingSoon.mockResolvedValue([{ weekId: 'm1', organizationId: 'org-1' }, { weekId: 'm2', organizationId: 'org-2' }]);
+    s.mail.sendEmailSync.mockImplementation(async () => {
+      vi.setSystemTime(new Date('2027-01-06T19:00:00Z'));
+      return true;
+    });
+    await s.service.sweep();
+    expect(s.bell.inAppNotification.mock.calls.map(([org]) => org)).toEqual(['org-1']);
+  });
+
   it('says it once a month of posts, and not within a day of the paid plan’s note', async () => {
     const s = waits();
     s.repo.told.mockImplementation(async (_org, words) => words[0] === 'in your month from 04/01/2027');
