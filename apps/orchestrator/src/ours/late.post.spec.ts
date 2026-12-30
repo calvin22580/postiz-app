@@ -172,6 +172,8 @@ describe('a notice', () => {
     vi.stubEnv('FRONTEND_URL', 'https://app.example.test');
     expect(nextStep('Your post didn’t go out on Facebook (Bakery)', 'Content flagged. The post: “Hello”')).toBe(
       'Content flagged. The post: “Hello” It didn’t go out on Facebook (Bakery). See it in your calendar: https://app.example.test/launches');
+    // the owner's own words don't take the link away
+    expect(nextStep('Your post didn’t go out on X (Bakery)', nameThePost('Failed.', 'Put it in the calendar'))).toContain('/launches');
     expect(nextStep('Your post didn’t go out on X (Bakery)', 'Too long. To start again, open it in the calendar and save it.')).toBe(
       'Too long. To start again, open it in the calendar and save it. It didn’t go out on X (Bakery).');
     for (const other of ['Check your post on Facebook (Bakery)', 'A comment didn’t go out on Facebook (Bakery)', 'Your post didn’t go out', 'Subject']) {

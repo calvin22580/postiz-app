@@ -53,8 +53,9 @@ export const useFreshCalendar = (posts: Due[], reload: () => void, key: string) 
         watching = true;
         refresh();
         bell();
-      } else if (watching && late === Infinity) {
-        // the notice is written just after the post is marked as failed
+      } else if (watching && late === Infinity && !reading('notifications-list')) {
+        // the notice is written just after the post is marked as failed, so an
+        // answer already on its way may be too old to have it
         watching = false;
         bell();
       }

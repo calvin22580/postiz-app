@@ -33,7 +33,7 @@ export function nameThePost(message: string, content?: string | null) {
 export function nextStep(subject: string, message: string) {
   if (!/^Your post didn’t go out on /.test(subject)) return message;
   return `${message.endsWith('”') ? message : sentence(message)} ${sentence(subject.replace('Your post', 'It'))}${
-    process.env.FRONTEND_URL && !message.includes('in the calendar') ? ` See it in your calendar: ${process.env.FRONTEND_URL}/launches` : ''}`;
+    process.env.FRONTEND_URL && !message.split(' The post: “')[0].includes('in the calendar') ? ` See it in your calendar: ${process.env.FRONTEND_URL}/launches` : ''}`;
 }
 
 // The workflows don't pass the post, but their run is named after it.

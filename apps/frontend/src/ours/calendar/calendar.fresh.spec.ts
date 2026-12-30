@@ -68,6 +68,18 @@ describe('a post that is going out', () => {
     expect(swr.mutate).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps that last look at the bell until an earlier one has been answered', () => {
+    const { rerender } = render(createElement(Calendar, { posts: [post(0)] }));
+    vi.advanceTimersByTime(10_000);
+    swr.cache.set(BELL, { isValidating: true });
+    rerender(createElement(Calendar, { posts: [post(0, 'ERROR')] }));
+    vi.advanceTimersByTime(20_000);
+    expect(swr.mutate).toHaveBeenCalledOnce();
+    swr.cache.set(BELL, {});
+    vi.advanceTimersByTime(60_000);
+    expect(swr.mutate).toHaveBeenCalledTimes(2);
+  });
+
   it('isn’t asked about while the tab is hidden', () => {
     render(createElement(Calendar, { posts: [post(0)] }));
     hidden(true);
