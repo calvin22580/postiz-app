@@ -233,6 +233,18 @@ describe('with photos on', () => {
     }
   });
 
+  it.each(Object.keys(labels))('keeps the guides’ styles off the example on /start/%s/', (slug) => {
+    // both load pages.css, where a tool's .stage once laid these pictures over the words and the button
+    const html = page(slug);
+    const style = document.createElement('style');
+    style.textContent = readFileSync(join(photos, 'pages.css'), 'utf8');
+    document.head.replaceChildren(style);
+    document.body.innerHTML = html.body.innerHTML;
+    for (const el of document.querySelectorAll('.stage, .stage img')) expect(getComputedStyle(el).position, el.outerHTML.slice(0, 80)).not.toMatch(/absolute|relative/);
+    document.head.replaceChildren();
+    document.body.replaceChildren();
+  });
+
   it.each(Object.keys(labels))('loads nothing on /start/%s/ that an ad blocker stops for its name', (slug) => {
     // EasyList blocks /advert.css and /adverts.css on every website, so the page would lose its layout
     const files = [...page(slug).querySelectorAll('link[rel=stylesheet], script[src], img')].map((el) => (el.getAttribute('href') ?? el.getAttribute('src'))!);
