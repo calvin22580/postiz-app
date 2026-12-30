@@ -26,6 +26,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
   setUserTimezone(null);
 });
 
@@ -67,6 +69,14 @@ it('opens the app as before when the time zone can’t be saved', async () => {
   expect(await withOwnTimezone(owner, fetch)).toMatchObject({ timezoneName: 'Australia/Sydney' });
 });
 
+it('opens with the saved time zone when the browser’s storage is full', async () => {
+  browser('America/New_York');
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('QuotaExceededError');
+  });
+  expect(await withOwnTimezone(owner, fetch)).toMatchObject({ timezoneName: 'America/New_York' });
+});
+
 it('says whose times the calendar shows only while the device keeps others', () => {
   browser('Asia/Dubai');
   const { container, rerender } = render(createElement(WhoseTimes));
@@ -74,4 +84,12 @@ it('says whose times the calendar shows only while the device keeps others', () 
   setUserTimezone('Asia/Dubai');
   rerender(createElement(WhoseTimes));
   expect(container.textContent).toBe('');
+});
+
+it('says so in the hour the clocks skip too', () => {
+  vi.stubEnv('TZ', 'America/New_York');
+  vi.useFakeTimers({ now: new Date('2027-03-14T07:30:00Z') });
+  browser('America/New_York');
+  setUserTimezone('America/Bogota');
+  expect(render(createElement(WhoseTimes)).container.textContent).toBe('Times here are Bogota time. Change it in Settings');
 });

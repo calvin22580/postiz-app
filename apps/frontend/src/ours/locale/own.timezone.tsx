@@ -14,13 +14,10 @@ import { defaultTimezone } from '@gitroom/frontend/ours/locale/locale';
 
 const NEW_OWNER_MS = 60 * 60 * 1000;
 
-const offsetAt = (timezone: string, date: Date) => {
-  const wall = (timeZone: string) => new Date(date.toLocaleString('en-US', { timeZone })).getTime();
-  return wall(timezone) - wall('UTC');
-};
+const clockAt = (timeZone: string, date: Date) => date.toLocaleString('en-US', { timeZone });
 // now, and all year: New York and Bogota differ in the summer only
 const sameTimes = (one: string, other: string, dates = [new Date()]) =>
-  dates.every((date) => offsetAt(one, date) === offsetAt(other, date));
+  dates.every((date) => clockAt(one, date) === clockAt(other, date));
 const wholeYear = () => [0, 3, 6, 9].map((months) => dayjs().add(months, 'month').toDate());
 
 // A place, such as America/New_York. A browser that hides where it is says UTC.
@@ -57,7 +54,11 @@ export const withOwnTimezone = async <T extends Owner>(
       signal: AbortSignal.timeout?.(5000),
     });
     if (!saved.ok) return user;
-    localStorage.setItem(key, own);
+    try {
+      localStorage.setItem(key, own);
+    } catch (err) {
+      // storage is full; it is saved all the same
+    }
     return { ...user, timezoneName: own };
   } catch (err) {
     return user;
