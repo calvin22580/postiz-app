@@ -69,7 +69,7 @@ export const TiktokPreview: FC<{
           list={renderContent?.[0]?.images.map((image, index) => (
             <a
               key={`image_${index}`}
-              className="flex-1"
+              className="flex-1 after:absolute after:inset-x-0 after:bottom-0 after:h-[240px] after:bg-gradient-to-t after:from-black/75 after:via-black/60 after:via-70% after:to-transparent" // OURS (2026-12-30): dark fade, so the white words can be read on a light picture or video
               href={mediaDir.set(image.path)}
               target="_blank"
             >
@@ -78,8 +78,7 @@ export const TiktokPreview: FC<{
           ))}
           className="h-full bg-black aspect-[calc(9/16)] rounded-[3px] overflow-hidden"
         />
-        {/* OURS (2026-12-30): dark fade, so the white words can be read on a light picture or video */}
-        <div className="absolute pointer-events-none w-full h-full start-0 top-0 px-[12px] py-[25px] justify-end items-start text-white flex flex-col rounded-[3px] bg-gradient-to-t from-black/75 via-black/60 via-35% to-transparent to-60%">
+        <div className="absolute pointer-events-none w-full h-full start-0 top-0 px-[12px] py-[25px] justify-end items-start text-white flex flex-col">
           <div className="text-[14px] font-[500]">@{integration?.name}</div>
           <div dir="auto" className="text-[13px] font-[400] whitespace-pre-line line-clamp-6 w-full"
             dangerouslySetInnerHTML={{ __html: renderContent?.[0]?.text || '' }}
