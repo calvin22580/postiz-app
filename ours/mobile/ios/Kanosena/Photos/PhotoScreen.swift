@@ -161,7 +161,7 @@ struct PhotoOutcome: View {
             Button(PhotoWords.undo(result).yes, role: .destructive) { act(result.id, "undo") }
             Button("Keep them", role: .cancel) {}
         } message: {
-            if result.goneOut > 0 { Text(PhotoWords.gone(result.goneOut)) }
+            Text(result.goneOut > 0 ? PhotoWords.gone(result.goneOut) : String(localized: "Nothing from these photos will go out."))
         }
         // what they were asked is no longer what it would do
         .onChange(of: result.canLeaveAll) { undoing = false }
