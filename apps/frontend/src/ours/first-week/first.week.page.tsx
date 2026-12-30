@@ -229,6 +229,14 @@ const ConnectStep: FC<{ week: FirstWeek }> = ({ week }) => {
               </ul>
             </>
           )}
+          {needs?.allows && (
+            <>
+              <h3 className="text-[15px] font-[600]">What you’re allowing</h3>
+              <ul className="flex list-disc flex-col gap-[6px] ps-[20px] text-[15px] leading-[1.6]" data-testid="first-week-allows">
+                {needs.allows.map((line) => <li key={line}>{line}</li>)}
+              </ul>
+            </>
+          )}
           <div className="flex flex-wrap items-center gap-[16px]">
             <button type="button" className={primaryButton} disabled={busy} onClick={() => connect(channel)}>
               {busy ? 'Opening…' : `Connect ${channel.name}`}

@@ -366,6 +366,75 @@ describe('Autumn plan screen', () => {
     expect(screen.queryByTestId('plan-start')).toBeNull();
   });
 
+  // OURS (2026-12-28)
+  it('reads the plan again when the answer is lost, and only says nothing when what was asked for happened', async () => {
+    const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+    const broken = () => Promise.resolve(reply({ message: 'Billing could not be reached. Please try again shortly.' }, 503));
+    const tryAgain = 'We couldn’t update your plan. Please try again.';
+    for (const [fails, words] of [[lost, tryAgain], [broken, 'Billing could not be reached. Please try again shortly.']] as const) {
+      for (const [now, through] of [
+        [{ status: 'canceling', ending: true }, true], [{}, false],
+        // changed, but not cancelled: the trial has just turned paid
+        [{ status: 'active', trialEndsAt: null }, false],
+      ] as const) {
+        request.mockReset();
+        confirm.mockReset().mockResolvedValueOnce(true);
+        request.mockResolvedValueOnce(reply(plan())).mockImplementationOnce(fails).mockResolvedValueOnce(reply(plan(now)));
+        mount();
+        fireEvent.click(await screen.findByTestId('plan-cancel'));
+        await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+        expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription');
+        if (through) {
+          expect(await screen.findByTestId('plan-canceling')).toBeTruthy();
+          expect(screen.queryByTestId('plan-action-message')).toBeNull();
+        } else {
+          expect(text(await screen.findByTestId('plan-action-message'))).toBe(words);
+          expect(screen.getByTestId('plan-current-name').dataset.status).toBe('status' in now ? now.status : 'trialing');
+          expect(screen.getByTestId('plan-cancel').hasAttribute('disabled')).toBe(false);
+        }
+        cleanup();
+      }
+    }
+    // offline for that read too: the plan stays on the page, with the message
+    request.mockReset();
+    confirm.mockReset().mockResolvedValueOnce(true);
+    request.mockResolvedValueOnce(reply(plan())).mockImplementationOnce(lost).mockImplementationOnce(lost);
+    render(createElement(SWRConfig, { value: { provider: () => new Map(), dedupingInterval: 0 } }, createElement(PlanPage)));
+    fireEvent.click(await screen.findByTestId('plan-cancel'));
+    expect(text(await screen.findByTestId('plan-action-message'))).toBe(tryAgain);
+    expect(screen.queryByTestId('plan-error')).toBeNull();
+    // back online, it turns out to have gone through
+    request.mockResolvedValue(reply(plan({ status: 'canceling', ending: true })));
+    window.dispatchEvent(new Event('online'));
+    expect(await screen.findByTestId('plan-canceling')).toBeTruthy();
+    expect(screen.queryByTestId('plan-action-message')).toBeNull();
+  });
+
+  it('says a refund or a new plan went through only when it is the one asked for', async () => {
+    const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+    const paid = { status: 'active', trialEndsAt: null, refundUntil: '2027-01-02', refundMinor: 2900 } as const;
+    const pro = { id: 'pro_month', name: 'Pro', interval: 'month', minor: 4900, channels: 30, agreement: plan().agreement } as never;
+    for (const [before, button, now, through] of [
+      [paid, 'plan-refund-cancel', { status: 'canceling', ending: true, over: true, refundBy: '2027-01-03' }, true],
+      // it had ended by then, with no request recorded
+      [paid, 'plan-refund-cancel', { status: 'none' }, false],
+      [{ ...none, offers: [pro] }, 'plan-start', { planId: 'pro_month', planName: 'Pro' }, true],
+      // somebody else in the team started another one
+      [{ ...none, offers: [pro] }, 'plan-start', {}, false],
+    ] as const) {
+      request.mockReset();
+      confirm.mockReset().mockResolvedValueOnce(true);
+      request.mockResolvedValueOnce(reply(plan(before))).mockImplementationOnce(lost).mockResolvedValueOnce(reply(plan(now)));
+      mount();
+      fireEvent.click(await screen.findByTestId(button));
+      await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(screen.getByTestId('plan-current-name').dataset.status).toBe('status' in now ? now.status : 'trialing'));
+      if (through) expect(screen.queryByTestId('plan-action-message')).toBeNull();
+      else expect(text(await screen.findByTestId('plan-action-message'))).toBe('We couldn’t update your plan. Please try again.');
+      cleanup();
+    }
+  });
+
   it('never follows a page that isn’t Stripe’s', async () => {
     request.mockResolvedValueOnce(reply(plan(none)));
     mount();
@@ -606,6 +675,23 @@ describe('Autumn plan screen', () => {
       method: 'POST', body: '{"plan":"pro_month","paysWith":"card:visa:4242","today":1334,"on":"2027-01-10"}' });
     // closed again, with nothing chosen
     expect(screen.queryByTestId('plan-offers')).toBeNull();
+  });
+
+  // OURS (2026-12-28)
+  it('says a move failed also when billing can’t be reached and the offers have gone', async () => {
+    for (const [now, through] of [[{ current: false }, false], [{ planId: 'pro_month', planName: 'Pro' }, true]] as const) {
+      request.mockReset().mockResolvedValueOnce(reply(plan(paying))).mockResolvedValueOnce(reply(quote()));
+      mount();
+      fireEvent.click(await screen.findByTestId('plan-change-open'));
+      fireEvent.click(screen.getByTestId('plan-offer-pro_month'));
+      request.mockResolvedValueOnce(reply({ message: 'Billing could not be reached. Please try again shortly.' }, 503))
+        .mockResolvedValueOnce(reply(plan({ ...paying, ...now })));
+      fireEvent.click(await screen.findByTestId('plan-move-confirm'));
+      if (through) await waitFor(() => expect(text(screen.getByTestId('plan-current-name'))).toBe('Pro'));
+      else expect(text(await screen.findByTestId('plan-action-message'))).toBe('Billing could not be reached. Please try again shortly.');
+      expect(!!screen.queryByTestId('plan-action-message')).toBe(!through);
+      cleanup();
+    }
   });
 
   it('shows why a move is refused, and gives no button for it', async () => {

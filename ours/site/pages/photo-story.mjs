@@ -44,7 +44,7 @@ const jobs = [
   ] },
 ];
 // More for the pages our adverts open. Their visitors come from any trade.
-// Photos and words only. A new one also needs its line in public/advert.css.
+// Photos and words only. A new one also needs its line in public/start.css.
 export const moreJobs = [
   { word: 'builders', business: 'Example Builders', held: 'house', ask: ['A house number or address can be read in this photo. Are you happy to show it?', 'Schedule'], posts: [
     ['frame', 'A new timber roof frame, open to the sky', 'Roof timbers up, sky still showing. This is the last time you’ll see all of them.'],

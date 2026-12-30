@@ -14,6 +14,7 @@ import { Prisma } from '@prisma/client';
 import { createHash } from 'crypto';
 import { PrismaRepository } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { makeId } from '@gitroom/nestjs-libraries/services/make.is';
+import { platformName } from '@gitroom/nestjs-libraries/ours/publishing/send.outcome';
 import { SIGNUP_SOURCE_PERIOD } from '@gitroom/helpers/ours/signup.source';
 
 export type ErasureKind = 'organisation' | 'channel';
@@ -35,6 +36,8 @@ export const isErasedChannel = (internalId: string) =>
 const DISCONNECTED_CHANNEL_NAME = 'Disconnected channel';
 
 const DISCONNECTED_CHANNEL_SELECT = {
+  name: true,
+  providerIdentifier: true,
   internalId: true,
   rootInternalId: true,
   token: true,
@@ -48,6 +51,29 @@ export type DisconnectedChannel = Prisma.IntegrationGetPayload<{
 }>;
 
 const PAGE = 200;
+
+// The notices that name a channel, ours and upstream's older ones: what comes
+// before the name, from the first word on, and what comes after it. The words
+// are those of the workflows and of ours/channels/connect.again.ts.
+const upstreamName = (identifier: string) =>
+  identifier.charAt(0).toUpperCase() + identifier.slice(1);
+const namedInNotices = (identifier: string) => [
+  [
+    `We couldn’t confirm whether it went out, so it may already be live. Check ${platformName(identifier)} (`,
+    ') first, and only post it again',
+  ],
+  [`Your ${platformName(identifier)} channel `, ' needs connecting again.'],
+  [`We couldn't post to ${identifier} for `, ' because '],
+  [
+    `Your post was sent to ${upstreamName(identifier)}, but we couldn't confirm it was published. Please check your `,
+    ' account before posting again',
+  ],
+];
+// The notices with a post's link, up to that link.
+const linkedInNotices = (identifier: string) =>
+  [...new Set([platformName(identifier), upstreamName(identifier)])].map(
+    (platform) => `Your post has been published on ${platform} at `
+  );
 
 @Injectable()
 export class ErasureRepository {
@@ -295,6 +321,8 @@ export class ErasureRepository {
   // one upstream already hashed is left as it is. The refresh token is
   // emptied, not hashed. The channel's posts (upstream deleted them with the
   // channel) lose their links on the platform, and our results for them go.
+  // The notices with one of those links or its name go first, because nothing
+  // knows them any more after this.
   async eraseChannel(
     orgId: string,
     channelId: string,
@@ -307,6 +335,8 @@ export class ErasureRepository {
         select: { id: true },
       })
     ).map((post) => post.id);
+    await this.eraseLinkedNotices(orgId, channel.providerIdentifier, postIds);
+    await this.eraseNamedNotices(orgId, channel);
     if (postIds.length) {
       await this._ours.model.oursPostPerformance.deleteMany({
         where: { organizationId: orgId, postId: { in: postIds } },
@@ -316,7 +346,7 @@ export class ErasureRepository {
       });
       await this._upstream.model.post.updateMany({
         where: posts,
-        data: { releaseURL: null, releaseId: null },
+        data: { releaseURL: null, releaseId: null, error: null },
       });
     }
     await this._upstream.model.integration.updateMany({
@@ -339,6 +369,199 @@ export class ErasureRepository {
         additionalSettings: '[]',
       },
     });
+  }
+
+  // The notices in the bell with a link to one of these posts: it can hold the
+  // account's name. A repeating post keeps only its last link, and the record
+  // of each time it was sent has the others. Some links aren't one post's own
+  // (a platform that gave none, two channels of one account), so one that a
+  // connected channel has too stays.
+  private async eraseLinkedNotices(
+    orgId: string,
+    identifier: string,
+    postIds: string[]
+  ) {
+    const connected = (
+      await this._upstream.model.integration.findMany({
+        where: { organizationId: orgId, deletedAt: null },
+        select: { id: true, providerIdentifier: true },
+      })
+    )
+      .filter((channel) => platformName(channel.providerIdentifier) === platformName(identifier))
+      .map((channel) => channel.id);
+    for (let i = 0; i < postIds.length; i += PAGE) {
+      const ids = postIds.slice(i, i + PAGE);
+      const [posts, sends] = await Promise.all([
+        this._upstream.model.post.findMany({
+          where: { organizationId: orgId, id: { in: ids }, releaseURL: { not: null } },
+          select: { releaseURL: true },
+        }),
+        this._ours.model.oursPostSend.findMany({
+          where: { organizationId: orgId, postId: { in: ids }, releaseURL: { not: null } },
+          select: { releaseURL: true },
+        }),
+      ]);
+      const found = [...new Set([...posts, ...sends].map((item) => item.releaseURL!))];
+      const used = await this.linksOfChannels(orgId, connected, found);
+      const links = found.filter((link) => !used.has(link));
+      for (let j = 0; j < links.length; j += PAGE) {
+        await this._upstream.model.notifications.deleteMany({
+          where: {
+            organizationId: orgId,
+            content: {
+              in: links
+                .slice(j, j + PAGE)
+                .flatMap((link) => linkedInNotices(identifier).map((start) => start + link)),
+            },
+          },
+        });
+      }
+    }
+  }
+
+  // Which of these links belong to a post on one of these channels.
+  private async linksOfChannels(orgId: string, channelIds: string[], links: string[]) {
+    const used = new Set<string>();
+    if (!channelIds.length) {
+      return used;
+    }
+    const channels = { organizationId: orgId, integrationId: { in: channelIds } };
+    for (let i = 0; i < links.length; i += PAGE) {
+      const releaseURL = { in: links.slice(i, i + PAGE) };
+      const posts = await this._upstream.model.post.findMany({
+        where: { ...channels, releaseURL },
+        select: { releaseURL: true },
+        distinct: ['releaseURL'],
+      });
+      posts.forEach((post) => used.add(post.releaseURL!));
+      const sends = await this._ours.model.oursPostSend.findMany({
+        where: { organizationId: orgId, releaseURL },
+        select: { postId: true, releaseURL: true },
+      });
+      for (let j = 0; j < sends.length; j += PAGE) {
+        const page = sends.slice(j, j + PAGE);
+        const sent = await this._upstream.model.post.findMany({
+          where: { ...channels, id: { in: page.map((send) => send.postId) } },
+          select: { id: true },
+        });
+        const ids = new Set(sent.map((post) => post.id));
+        page
+          .filter((send) => ids.has(send.postId))
+          .forEach((send) => used.add(send.releaseURL!));
+      }
+    }
+    return used;
+  }
+
+  // The notices that name this channel, unless they can be read as naming a
+  // connected channel of the same platform: they can be about that one.
+  private async eraseNamedNotices(
+    orgId: string,
+    { name, providerIdentifier }: Pick<DisconnectedChannel, 'name' | 'providerIdentifier'>
+  ) {
+    const connected = (
+      await this._upstream.model.integration.findMany({
+        where: { organizationId: orgId, deletedAt: null },
+        select: { name: true, providerIdentifier: true },
+      })
+    ).filter(
+      (channel) => platformName(channel.providerIdentifier) === platformName(providerIdentifier)
+    );
+    const names = (content: string, channel: { name: string; providerIdentifier: string }) =>
+      namedInNotices(channel.providerIdentifier).some(([before, after]) =>
+        content.startsWith(before + channel.name + after)
+      );
+    const named = namedInNotices(providerIdentifier);
+    // the name is compared here, because "_" and "%" mean something else there
+    const notices = await this._upstream.model.notifications.findMany({
+      where: {
+        organizationId: orgId,
+        OR: named.map(([before]) => ({ content: { startsWith: before } })),
+      },
+      select: { id: true, content: true },
+    });
+    const ids = notices
+      .filter(
+        ({ content }) =>
+          names(content, { name, providerIdentifier }) &&
+          !connected.some((channel) => names(content, channel))
+      )
+      .map((notice) => notice.id);
+    for (let i = 0; i < ids.length; i += PAGE) {
+      await this._upstream.model.notifications.deleteMany({
+        where: { organizationId: orgId, id: { in: ids.slice(i, i + PAGE) } },
+      });
+    }
+  }
+
+  // What can be left of an organisation's disconnected channels after
+  // eraseChannel: the log of their failed posts, what the platform answered,
+  // a post that was still being sent, and the notices of channels erased
+  // before 29/12/2026. Nothing knows the links and names of those any more, so
+  // their notices go once no channel of that platform is connected: until then
+  // they can be about the one that is.
+  async eraseChannelLeftovers(orgId: string) {
+    const org = { organizationId: orgId };
+    const disconnected = { integration: { deletedAt: { not: null } } };
+    await this._upstream.model.errors.deleteMany({
+      where: { ...org, post: disconnected },
+    });
+
+    const posts = await this._upstream.model.post.findMany({
+      where: {
+        ...org,
+        ...disconnected,
+        OR: [
+          { error: { not: null } },
+          { releaseURL: { not: null } },
+          { releaseId: { not: null } },
+        ],
+      },
+      select: { id: true, integration: { select: { providerIdentifier: true } } },
+    });
+    for (const { id, integration } of posts) {
+      await this.eraseLinkedNotices(orgId, integration.providerIdentifier, [id]);
+      await this._ours.model.oursPostPerformance.deleteMany({
+        where: { ...org, postId: id },
+      });
+      await this._ours.model.oursPostSend.deleteMany({
+        where: { ...org, postId: id },
+      });
+      await this._upstream.model.post.updateMany({
+        where: { ...org, id },
+        data: { error: null, releaseURL: null, releaseId: null },
+      });
+    }
+
+    const channels = await this._upstream.model.integration.findMany({
+      where: org,
+      select: { providerIdentifier: true, deletedAt: true },
+    });
+    const connected = new Set(
+      channels
+        .filter((channel) => !channel.deletedAt)
+        .map((channel) => platformName(channel.providerIdentifier))
+    );
+    const left = new Set(
+      channels
+        .map((channel) => channel.providerIdentifier)
+        .filter((identifier) => !connected.has(platformName(identifier)))
+    );
+    for (const identifier of left) {
+      await this._upstream.model.notifications.deleteMany({
+        where: {
+          ...org,
+          OR: [
+            ...linkedInNotices(identifier).map((start) => ({
+              content: { startsWith: start },
+            })),
+            ...namedInNotices(identifier).map(([before, after]) => ({
+              content: { startsWith: before, contains: after },
+            })),
+          ],
+        },
+      });
+    }
   }
 
   // A deleted organisation: everything the business wrote or uploaded, every
