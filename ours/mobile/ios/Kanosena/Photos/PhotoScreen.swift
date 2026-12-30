@@ -165,8 +165,11 @@ struct PhotoOutcome: View {
         }
         // what they were asked is no longer what it would do
         .onChange(of: result.canLeaveAll) { undoing = false }
-        .onAppear { model.photos.look(at: result.id) }
-        .onChange(of: result.answers.map(\.state)) { model.photos.look(at: result.id) }
+        // not when it only came as the sheet was closing: then Home still has to tell them
+        .task(id: result.answers.map(\.state)) {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            model.photos.look(at: result.id)
+        }
         // one of them may have been moved, changed or deleted since
         .task(id: model.changes) { await model.photos.reload(result.id) }
         .onChange(of: phase) { old, new in if new == .active, old != .active { Task { await model.photos.reload(result.id) } } }
