@@ -464,12 +464,12 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
           {facts.visitorAnalytics && (
             <li>
               <strong>How you use our website and app, only if you say yes:</strong>{' '}
-              the pages you open and when; what you click, but never its words;
-              the website you came from; your browser, device, language and time
-              zone; and your IP address, which is used to estimate your country
-              and town. Once you sign in, it is linked to your account by an ID,
-              never by your name or email. We never record your screen, what you
-              type or your posts.
+              the pages you open and when, and how far down them you scroll;
+              what you click, but never its words; the website you came from;
+              your browser, device, language and time zone; and your IP address,
+              which is used to estimate your country and town. Once you sign in,
+              it is linked to your account by an ID, never by your name or
+              email. We never record your screen, what you type or your posts.
             </li>
           )}
           {facts.advertResults && (
@@ -1073,8 +1073,8 @@ export const PrivacyPolicy: FC<{ facts: LegalFacts }> = ({ facts }) => {
               ? [
                   [
                     'PostHog, Inc. (PostHog Cloud EU)',
-                    'Shows us how people use our website and app, only if you say yes (see section 2)',
-                    'European Union (Frankfurt, Germany). PostHog, Inc. is a United States company',
+                    'Shows us how people use our website and app, only if you say yes (see section 2). It can also use this to test, compare and improve its own service',
+                    'Stored in the European Union (Frankfurt, Germany). PostHog, Inc. is a United States company, and can also handle it there and in other countries (see section 7)',
                   ],
                 ]
               : []),

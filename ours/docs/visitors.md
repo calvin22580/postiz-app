@@ -1,6 +1,6 @@
 # Visitors: the cookie question, PostHog and ChatGPT adverts
 
-Two things we do only for someone who says yes. **Both off by default**, and each can be on without the other. On the live site advert results are on from 30/12/2026 (the owner's go) and PostHog waits for its data agreement.
+Two things we do only for someone who says yes. **Both off by default**, and each can be on without the other. On the live site both are on from 30/12/2026.
 
 - **PostHog** shows us which pages people open and what they press, on kanosena.com, through sign-up and in the app.
 - **Advert results** tell OpenAI when a click on one of our ChatGPT adverts led to an account, a free trial or a payment, so it can learn who to show them to.
@@ -19,7 +19,7 @@ One pop-up for the website and the app, in the same words (`apps/frontend/src/ou
 
 The browser fetches PostHog's code from our own site, only after a yes, and talks only to its EU host. `posthog.ts` holds every setting and cleans each event before it leaves:
 
-- Kept: the page's address without ids or anything after `?` or `#`, the kind of element pressed, the site they came from, the browser, and once signed in our user and organisation ids.
+- Kept: the page's address without ids or anything after `?` or `#`, how long it was open and how far down it was scrolled, the kind of element pressed, the site they came from, the browser, and once signed in our user and organisation ids.
 - Never: words on a page or button, page titles, what is typed, posts, names, emails, Facebook or Instagram data, advert click codes or a recording of the screen.
 - Two steps that aren't pages of their own are recorded by name: `sign_up_code_sent` and `sign_up_completed`.
 
@@ -52,7 +52,7 @@ References are deleted after 30 days, and with the organisation (`erasure.reposi
 
 The owner approves the exact privacy lines first. If they change, ask again. Tests fail if a setting comes before its words.
 
-1. PostHog: the project is ours alone, in the **EU**, its data processing agreement is signed, and events are kept for 1 year, as the policy says. In its settings leave session replay, surveys and heatmaps off. **Discard client IP data** can be on: PostHog still works out the country and town first.
+1. PostHog: the project is ours alone, in the **EU**, its data processing agreement is signed, and events are kept for 1 year, as the policy says. In its settings leave session replay, surveys and heatmaps off, and its two AI settings (Organization, General: third-party AI services, and AI training on anonymised data). **Discard client IP data** can be on: PostHog still works out the country and town first.
 2. Adverts: OpenAI's conversion terms are accepted and the pixel has its events. Make a Conversions API key only when it is about to be stored.
 3. In one pull request:
    - `visitorAnalytics` and `advertResults` to `true` in `apps/frontend/src/ours/legal/legal.defaults.json`, with the new `lastUpdated`;
