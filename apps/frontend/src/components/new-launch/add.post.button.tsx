@@ -4,6 +4,7 @@ import { Button } from '@gitroom/react/form/button';
 import React, { FC } from 'react';
 import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { PostComment } from '@gitroom/frontend/components/new-launch/providers/high.order.provider';
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-27): reachable with Tab
 export const AddPostButton: FC<{
   onClick: () => void;
   num: number;
@@ -16,6 +17,7 @@ export const AddPostButton: FC<{
     <div className="flex">
       <div
         onClick={onClick}
+        {...keyboardButton()} // OURS (2026-12-27): reachable with Tab
         className="select-none cursor-pointer h-[34px] rounded-[6px] flex bg-[#D82D7E] gap-[8px] justify-center items-center pl-[16px] pr-[20px] text-[13px] font-[600] mt-[12px] mobile:w-[40px] mobile:h-[40px] mobile:p-0 mobile:mt-0 mobile:rounded-[8px]"
       >
         <div>
@@ -35,7 +37,7 @@ export const AddPostButton: FC<{
             />
           </svg>
         </div>
-        <div className="!text-white mobile:hidden">
+        <div className="!text-white mobile:sr-only">{/* OURS (2026-12-27): on a phone the name is still read out */}
           {t(
             ...(props.postComment === PostComment.ALL
               ? ['add_comment_or_post', 'Add comment or post']

@@ -175,37 +175,6 @@ it('connects a channel before composing the first post in the app', () => {
   }
 });
 
-// Labels the app learns before their pages are on the website, because the app
-// goes live first. Whoever adds a page takes its label off this list.
-const COMING = [
-  'guide-when-uk-customers-search',
-  'guide-see-scheduled-posts',
-  'guide-instagram-and-facebook-image-sizes',
-  'guide-set-up-a-facebook-page',
-  'guide-instagram-safe-zones',
-  'guide-link-instagram-to-a-facebook-page',
-  'guide-facebook-page-access',
-  'guide-change-a-facebook-page-name',
-  'guide-google-review-link',
-  'guide-reply-to-google-reviews',
-  'guide-facebook-and-instagram-qr-codes',
-  'guide-uk-awareness-days',
-  'guide-ai-social-media-tools-uk',
-  'guide-buffer-pricing-uk',
-  'guide-hootsuite-pricing-uk',
-  'guide-metricool-pricing-uk',
-  'guide-later-pricing-and-alternatives',
-  'guide-sprout-social-pricing-and-alternatives',
-  'guide-buffer-vs-hootsuite',
-  'guide-canva-content-planner',
-  'guide-post-to-all-social-media-at-once',
-  'guide-post-to-facebook-and-instagram-together',
-  'guide-schedule-instagram-stories',
-  'guide-social-media-planner-template',
-  'guide-social-media-tool-price-calculator',
-  'trade-electricians',
-];
-
 it('says on every trial button which page it is on, with a label the app knows', () => {
   const labels = pagePaths().filter((path) => !NON_MARKETING_PAGES.has(path) && !path.startsWith('start/')).map((path) => {
     const links = Array.from(html(read(path)).querySelectorAll('a[href*="/auth/trial"]'), (link) => link.getAttribute('href')!);
@@ -213,8 +182,8 @@ it('says on every trial button which page it is on, with a label the app knows',
     expect(links[0], path).toContain(TRIAL_URL + '?from=');
     return links[0].split('?from=')[1];
   });
-  // one for each page, and none on the list for a page that isn't there (adverts.spec.ts checks the adverts' own)
-  expect([...labels, ...COMING].sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
+  // one for each page (adverts.spec.ts checks the adverts' own)
+  expect(labels.sort()).toEqual(SIGNUP_SOURCES.filter((source) => !source.startsWith('ad-')).sort());
 });
 
 it('offers the same trial on every marketing page, with its price, and no old promise', () => {
@@ -248,12 +217,12 @@ it('offers the same trial on every marketing page, with its price, and no old pr
     // every link to sign-up says beside it what it costs, that it charges by
     // itself, how to stop that and that a card is needed
     for (const link of Array.from(page.querySelectorAll('a[href*="/auth/trial"], a[href$="/go"]'))) {
-      const beside = link.closest('section')?.textContent;
+      const beside = link.closest('section, .hero')?.textContent;
       expect(beside, path).toContain(`${TRIAL_DAYS}-day free trial`);
       expect(beside, path).toContain(`£${STANDARD_MONTHLY} a month`);
       expect(beside, path).toMatch(new RegExp(`(?:charged|charge your card £${STANDARD_MONTHLY}) automatically`));
-      expect(beside, path).toMatch(/(?:need|add) a card/);
-      expect(beside, path).toMatch(/cancel.*Plan and usage page/);
+      expect(beside, path).toMatch(/(?:need|add) a card|Card needed/);
+      expect(beside, path).toMatch(/[Cc]ancel.*Plan and usage page/);
     }
     expect(source, path).not.toMatch(
       /by invitation|for an invitation|\binvited\b|if (?:we offer|offered, the)|request early access|(?:no|without a|n[’']t need a|not need a) (?:payment )?card|no automatic charge|(?:not|not be|won[’']t|won[’']t be) charged? (?:you )?automatically|(?:3|three) channel|15 (?:new )?(?:posts|schedules)|first checks your plan|checkout is not open|depends on your workspace|var(?:y|ies) by workspace|sign up now|request (?:a|my|your own) sample|email us your web/i,

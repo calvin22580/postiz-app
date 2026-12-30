@@ -201,7 +201,7 @@ export const usePostActions = (
   const fetch = useFetch();
   const modal = useModals();
   const toaster = useToaster();
-  const { integrations, reloadCalendarView } = useCalendar();
+  const { allIntegrations: integrations, reloadCalendarView } = useCalendar(); // OURS (2026-12-28): was integrations, which in a Day view slot has only the slot's own channels, and the editor needs all of the post's
 
   const mutate = useCallback(() => {
     reloadCalendarView();
@@ -714,7 +714,7 @@ export const MonthView = () => {
 export const ListView = () => {
   const t = useT();
   const user = useUser();
-  const { integrations, loading, listPosts, listState } = useCalendar();
+  const { integrations, loading, listPosts, listState, failed } = useCalendar();
   const emptyMessage =
     listState === 'scheduled'
       ? t('no_upcoming_posts', 'No upcoming posts scheduled')
@@ -748,6 +748,7 @@ export const ListView = () => {
     );
   }
 
+  if (failed) return null; // OURS (2026-12-28): not "No posts", CalendarDidNotLoad says why
   if (listPosts.length === 0) {
     return (
       <div className="flex flex-col flex-1 items-center justify-center">
@@ -1303,6 +1304,7 @@ export const CalendarItem: FC<{
     window.open(`/p/` + post.id + '?share=true', '_blank');
   }, [post]);
   const assistant = post.creationMethod === 'MCP'; // OURS (2026-12-15): assistant dates require the editor
+  const movable = assistant && (state !== 'PUBLISHED' || !!post.intervalInDays); // OURS (2026-12-28): one that has gone out has nothing left to move
   const held = useCardHeld(post.id); // OURS (2026-12-22): a move or deletion of this card is waiting for the server (QA R14-003)
   const [{ opacity }, dragRef] = useDrag(
     () => ({
@@ -1324,7 +1326,7 @@ export const CalendarItem: FC<{
       ref={assistant || held ? undefined : dragRef} // OURS (2026-12-15): no unversioned drag source; (2026-12-22) none while the card is saving
       inert={!!held} // OURS (2026-12-22): no second drag, edit or delete while the card is saving
       // OURS (2026-12-15): distinguish public previews from platform links.
-      title={assistant ? 'Open the editor to change the date or time. Assistant posts have no public Kanosena preview, even after publication.' : undefined}
+      title={movable ? 'Open the editor to change the date or time. Assistant posts have no public Kanosena preview, even after publication.' : assistant ? 'Assistant posts have no public Kanosena preview.' : undefined}
       className={clsx(
         'w-full flex h-full flex-1 flex-col group',
         `k-card k-card-${display}`, // OURS (2026-12-24): dressed in ours/brand/app.look.ts
@@ -1557,7 +1559,7 @@ export const CalendarItem: FC<{
           <div className="text-start">
             {state === 'DRAFT' ? t('draft', 'Draft') + ': ' : ''}
             {/* OURS (2026-12-15): explain where to move assistant posts, including on touch screens */}
-            {assistant && <span className="text-[12px]">Open editor to move</span>}
+            {movable && <span className="text-[12px]">Open editor to move</span>}
           </div>
             {/* OURS (2026-12-15): keep a full preview line inside the highlight below the Sandbox badge. (2026-12-22): and below the repeat marker. */}
             <div className={clsx('w-full relative', (assistant || cardChannel || (showTime && showsRepeat(post.intervalInDays, state))) && 'min-h-[1lh]')}>
