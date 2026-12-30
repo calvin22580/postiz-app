@@ -337,7 +337,7 @@ final class Composer: Identifiable {
                 if date != draft.date {
                     // the button said another time, so it is pressed again
                     change { $0.date = date }
-                    problems = [String(localized: "The next free time is now \(When().exact(date)).")] + missing(kind).map(words)
+                    problems = [String(localized: "The next free time is now \(When().near(date)).")] + missing(kind).map(words)
                     return
                 }
             } catch where draft.date.map({ $0 <= .now }) ?? true {

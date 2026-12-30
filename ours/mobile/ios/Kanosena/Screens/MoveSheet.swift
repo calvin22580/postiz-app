@@ -78,7 +78,7 @@ struct MoveSheet: View {
         let api = model.api
         do {
             try await api.move(post, to: date)
-            model.say(String(localized: "Moved to \(When().exact(date))"))
+            model.say(String(localized: "Moved to \(When().near(date))"))
             var now = PostSummary(
                 post.id, group: post.group, content: post.content, date: date, state: post.state == .draft ? .draft : .scheduled,
                 writtenBy: nil, channel: model.summary(ofChannel: post.channelId, kind: post.kind)

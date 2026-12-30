@@ -73,13 +73,13 @@ struct When: Sendable {
     /// "Tue 29 Dec, 09:00", for buttons and anywhere the day must be plain.
     func exact(_ date: Date) -> String { text(date, sameYear(date) ? "EEE d MMM, HH:mm" : "EEE d MMM yyyy, HH:mm") }
 
-    /// "today at 12:30", "yesterday at 09:00", otherwise the exact day.
+    /// "today at 12:30", "yesterday at 09:00", "Tue 29 Dec at 09:00": in a sentence.
     func near(_ date: Date) -> String {
         switch daysAway(date) {
         case 0: String(localized: "today at \(time(date))")
         case 1: String(localized: "tomorrow at \(time(date))")
         case -1: String(localized: "yesterday at \(time(date))")
-        default: exact(date)
+        default: String(localized: "\(text(date, sameYear(date) ? "EEE d MMM" : "EEE d MMM yyyy")) at \(time(date))")
         }
     }
 

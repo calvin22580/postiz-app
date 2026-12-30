@@ -33,8 +33,9 @@ struct WordsTests {
         func at(_ text: String) -> Date { ServerDate.parse(text)! }
         #expect(when.near(at("2026-12-28T12:30:00Z")) == "today at 12:30")
         #expect(when.near(at("2026-12-29T09:00:00Z")) == "tomorrow at 09:00")
-        #expect(when.near(at("2026-12-30T09:00:00Z")) == "Wed 30 Dec, 09:00")
-        #expect(when.near(at("2027-01-05T10:00:00Z")) == "Tue 5 Jan, 10:00")
+        #expect(when.near(at("2026-12-30T09:00:00Z")) == "Wed 30 Dec at 09:00")
+        #expect(when.near(at("2027-01-05T10:00:00Z")) == "Tue 5 Jan at 10:00")
+        #expect(when.near(at("2028-01-05T10:00:00Z")) == "Wed 5 Jan 2028 at 10:00")
         #expect(when.exact(at("2028-01-05T10:00:00Z")) == "Wed 5 Jan 2028, 10:00")
         #expect(when.heading(at("2026-12-29T09:00:00Z")) == "Tomorrow, Tuesday 29 December")
         // summer time: 09:00 UTC is 10:00 in London
