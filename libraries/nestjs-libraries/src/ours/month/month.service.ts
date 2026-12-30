@@ -453,11 +453,14 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   // that they are waiting, before the first one's time. Never throws.
   private async remindOwners() {
     try {
+      if (!isDaytime()) return;
       const now = dayjs();
-      const hour = now.tz(captionTimezone()).hour();
-      if (hour < REMIND.opens || hour >= REMIND.closes) return;
       const months = await this._monthRepository.waitingSoon(now.add(REMIND.from, 'hour').toDate(), now.add(REMIND.until, 'hour').toDate());
-      for (const { organizationId, weekId } of months) await this.remindOwner(organizationId, weekId);
+      for (const { organizationId, weekId } of months) {
+        // a slow email can take the rest past closing time
+        if (!isDaytime()) return;
+        await this.remindOwner(organizationId, weekId);
+      }
     } catch (e) {
       this._logger.error(`Could not look for posts waiting for a yes: ${(e as Error)?.message}`);
     }
