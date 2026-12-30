@@ -84,7 +84,7 @@ export const industries = {
     lead: 'A recommendation is still the most common way people find a trader. Your posts help people see that you’re real, local and tidy when they check you out.',
     facts: [
       ['Recommendations come first', 'Citizens Advice asked 3,438 people who had used a trader. 36% were referred by someone they knew, 27% went back to a trader they’d used before and 11% found one on social media.', ['Home repairs report 2026 (Citizens Advice)', 'https://assets.ctfassets.net/mfz4nbgura3g/2WtMrQD2Ys1imNe2OnsHBS/230d28ee70c9240be911fcd39411db25/Built_to_fail__How_the_home_repairs_market_is_failing_consumers_FINAL.pdf']],
-      ['Trust is what people struggle with', 'In the same research, 55% found it difficult to find a trader they trusted to do good work, and only 10% had checked qualifications. Make yours easy to check.', ['Home repairs report 2026 (Citizens Advice)', 'https://assets.ctfassets.net/mfz4nbgura3g/2WtMrQD2Ys1imNe2OnsHBS/230d28ee70c9240be911fcd39411db25/Built_to_fail__How_the_home_repairs_market_is_failing_consumers_FINAL.pdf']],
+      ['Trust is what people struggle with', 'In the same research, 55% of people who arrange their home’s repairs said it was difficult to find a trader they trusted to do good work. Only 10% of those who’d hired one had checked qualifications. Make yours easy to check.', ['Home repairs report 2026 (Citizens Advice)', 'https://assets.ctfassets.net/mfz4nbgura3g/2WtMrQD2Ys1imNe2OnsHBS/230d28ee70c9240be911fcd39411db25/Built_to_fail__How_the_home_repairs_market_is_failing_consumers_FINAL.pdf']],
       ['Finished jobs are the most common post', 'In a 2026 survey of 501 UK tradespeople and small business owners who use social media, 49% post finished projects and 34% post before and afters. 20% have been asked to take something down.', ['Trades and social media (Markel)', 'https://www.markeluk.com/knowledge-centre/trades-and-social-media-uk']],
     ],
     plan: [
@@ -120,7 +120,7 @@ export const industries = {
       ['How often', 'Three posts a week: one property, one about the area and one bit of advice. If you list more homes than that, choose the best.'],
     ],
     dates: [
-      ['New Year valuations', 'January to March', 'Boxing Day', 'What has sold nearby, and how to book a valuation'],
+      ['New Year valuations', 'January to March', 'Now', 'What has sold nearby, and how to book a valuation'],
       ['Spring market', 'March to May', 'Late February', 'Getting ready to sell, and garden photos'],
       ['Lettings rush', 'July to September', 'Late June', 'Advice for landlords, and move dates'],
       ['Quieter weeks', 'November and December', 'October', 'Plans for January, and thanks to past clients'],
@@ -137,7 +137,7 @@ export const industries = {
   accountants: {
     lead: 'Use posts to remind the clients you have, and to sound like a person to the people they send your way. We found no current UK survey we’d trust on how small businesses choose an accountant.',
     facts: [
-      ['November is when people look', '“Accountant near me” peaks on Google in November. It dips over Christmas, then stays above average from January to March.', ownSearches],
+      ['January, then November', '“Accountant near me” is highest on Google in January and stays above average until March. There’s another rise in November, before the dip at Christmas.', ownSearches],
       ['A new group starts in April 2027', 'Sole traders and landlords with qualifying income over £30,000 in the 2025 to 2026 tax year must use Making Tax Digital for Income Tax from 06/04/2027. Many will have questions.', ['When to sign up for Making Tax Digital (GOV.UK)', 'https://www.gov.uk/guidance/check-when-to-sign-up-for-making-tax-digital-for-income-tax']],
     ],
     plan: [
@@ -230,7 +230,7 @@ export const industries = {
       ['How often', 'Three posts a week: class spaces, a person and a tip.'],
     ],
     dates: [
-      ['New Year', 'January', '27 December', 'Beginner starts, with no talk of bodies'],
+      ['New Year', 'January', 'Now', 'Beginner starts, with no talk of bodies'],
       ['Lighter evenings', 'March and April', 'Early March', 'Outdoor sessions and charity runs'],
       ['Summer', 'July and August', 'Mid June', 'Short passes and easy ways back in'],
       ['Back to routine', 'September and October', 'Mid August', 'New timetable and beginner courses'],
@@ -287,7 +287,7 @@ export const industries = {
     ],
     dates: [
       ['New puppies', 'January', 'Late December', 'First visits and puppy classes'],
-      ['Dog walking', 'January', '27 December', 'Areas, days and free places'],
+      ['Dog walking', 'January', 'Now', 'Areas, days and free places'],
       ['Summer boarding', 'July and August', 'Mid April', 'Dates left and how a trial stay works'],
       ['Warm weather coats', 'May to August', 'Late April', 'Brushing, paws and ears'],
       ['Fireworks', 'Late October and early November', 'Early October', 'Walk early, and speak to your vet if they struggle'],
@@ -315,7 +315,7 @@ export const industries = {
       ['How often', 'Two or three posts a week. Save pictures in the summer for the winter, and show your face now and then.'],
     ],
     dates: [
-      ['Newly engaged couples', 'January', '26 December', 'Dates left, how to book and who you are'],
+      ['Newly engaged couples', 'January', 'Now', 'Dates left, how to book and who you are'],
       ['Family sessions', 'March', 'Mid February', 'Mother’s Day vouchers and spring dates'],
       ['Venue searches rise again', 'August', 'Mid July', 'This summer’s weddings and next year’s dates'],
       ['Newborns', 'September', 'Early August', 'How early to book and how it works'],
@@ -334,7 +334,7 @@ export const industries = {
   'bnbs-and-holiday-lets': {
     lead: 'Friends, family and searching online are the top sources of holiday ideas. Give past guests something to pass on, and post your gaps early enough to fill them.',
     facts: [
-      ['Friends and family come first', 'ABTA asked 2,082 UK adults where they get holiday ideas. 42% said family and friends, 37% said searching online and 24% said social media. That covers all holidays, not only UK stays.', ['Holiday Habits 2026 to 2027 (ABTA)', 'https://www.abta.com/news/ai-catches-social-media-source-holiday-inspiration-traditional-sources-still-have-biggest-say']],
+      ['Friends and family come first', 'ABTA asked 2,082 UK adults where they get holiday ideas. 42% said family and friends, 37% said searching online, and social media was level with AI tools at 24%. That covers all holidays, not only UK stays.', ['Holiday Habits 2026 to 2027 (ABTA)', 'https://www.abta.com/news/ai-catches-social-media-source-holiday-inspiration-traditional-sources-still-have-biggest-say']],
       ['People plan with dogs in January', 'If you take dogs, say so in your winter posts. January is the top month for “dog friendly cottages”.', ownSearches, 'January'],
       ['Late searches come in summer', 'Searches for “last minute cottages” peak in July and August. Post your gaps as soon as you know them.', ownSearches, 'July'],
     ],
@@ -343,7 +343,7 @@ export const industries = {
       ['How often', 'Two posts a week: one about the area, and one about a room, a gap or breakfast.'],
     ],
     dates: [
-      ['Planning the year', 'January', '27 December', 'Best dates, and whether dogs are welcome'],
+      ['Planning the year', 'January', 'Now', 'Best dates, and whether dogs are welcome'],
       ['Easter', '26/03 to 29/03/2027', 'Early February', 'What’s open, and short stays'],
       ['May bank holidays', '03/05 and 31/05/2027', 'Late March', 'Three-night stays'],
       ['Last-minute summer', 'July and August', 'Late June', 'Gaps, by date'],

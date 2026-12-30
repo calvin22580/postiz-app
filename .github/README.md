@@ -4,15 +4,19 @@
 
 # Kanosena
 
-**You approve. We handle the rest.**
+**A social media calendar for UK small businesses.**
 
-This is the source code of [Kanosena](https://kanosena.com), a service that
-writes social media posts for UK small businesses from their own website and
-publishes only the posts the owner approves.
+This is the source code of [Kanosena](https://kanosena.com). Choose photos of
+your work and Kanosena writes the posts and schedules them, or write your own,
+tick the accounts it's for and pick a time. You can connect Facebook Pages,
+Instagram professional accounts, Bluesky, X, Telegram, Discord servers, Tumblr,
+WordPress and Listmonk. Posts from photos go to Facebook, Instagram, X, Bluesky,
+Telegram and Tumblr.
 
 - Website: [kanosena.com](https://kanosena.com)
 - App: [app.kanosena.com](https://app.kanosena.com)
 - About the company: [kanosena.com/about](https://kanosena.com/about/)
+- Free social media guides: [kanosena.com/social-media-for](https://kanosena.com/social-media-for/)
 - What we do with each account you connect: [kanosena.com/connected-accounts](https://kanosena.com/connected-accounts/)
 - Privacy policy: [app.kanosena.com/privacy.html](https://app.kanosena.com/privacy.html)
 - Contact: [support@kanosena.com](mailto:support@kanosena.com)

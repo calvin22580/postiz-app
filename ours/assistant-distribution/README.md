@@ -1,6 +1,6 @@
 # Private Kanosena assistant packages
 
-**Not submitted yet.** Submitting and publishing each need the owner’s word at the time. The Claude Code, Codex and portable 0.1.6 packages require Kanosena connector 2.0.0 for connected use. Use ordinary chat with tools off for an unconnected post. Opening a plugin may start sign-in. A direct connection does not install the starter skill.
+**Not submitted yet.** Submitting and publishing each need the owner’s word at the time. The Claude Code, Codex and portable 0.1.7 packages require Kanosena connector 2.0.0 for connected use. Use ordinary chat with tools off for an unconnected post. Opening a plugin may start sign-in. A direct connection does not install the starter skill.
 
 See [what the owner sees](plugin-readme.md) and [the eight review cases](review.json).
 
@@ -28,7 +28,7 @@ Keep output outside Git. Retain the source commit, dependency versions and SHA25
 - Claude Code uses .claude-plugin, an HTTP server in .mcp.json and a local marketplace with a string source.
 - Codex uses .codex-plugin, an explicit OAuth extension, review prompts and an .agents marketplace with a local source object. Its requested scopes do not guarantee draft access.
 - Agent Plugins 1.0.0 uses plugin.json and mcp.json with Streamable HTTP and client discovery. Each ZIP carries one plugin at its root. Extract with hidden files intact. Only the separate marketplace folders contain catalogues.
-- The remote-only MCP Registry proposal follows the server implementation version 2.0.0. The three plugin versions are 0.1.6. Neither controls the negotiated protocol.
+- The remote-only MCP Registry proposal follows the server implementation version 2.0.0. The three plugin versions are 0.1.7. Neither controls the negotiated protocol.
 
 The checks compare the exact files and ZIPs, known URLs and versions, connector metadata, review link guidance and schema contracts. Prompt fixtures describe expected behaviour in a fictional business. They do not exercise a model, prove hosted sign-in or establish rights to a namespace or listing. They don’t replace a run in ChatGPT and Claude before submitting.
 
