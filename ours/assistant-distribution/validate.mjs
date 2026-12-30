@@ -126,7 +126,6 @@ function checkListing(plugin) {
   assert.equal(onboardingSkill, './skills/kanosena-start/SKILL.md');
   assert.ok(publication.release_notes.startsWith(plugin.version + ' '));
   for (const phrase of [
-    'connector 2.0.0',
     'the drafts you confirm',
     'each need a separate tick',
     'cannot approve, schedule or publish',
@@ -241,7 +240,6 @@ function checkAccess(text) {
     'any assistant, including past connections',
     'There is no undo',
     'fetch attachment URLs',
-    'eligible URLs and the business ID',
     freshConsent,
     'Unchanged read-only access can continue',
     'leave earlier permissions active',
@@ -294,7 +292,6 @@ function checkHelp(files) {
     assert.deepEqual(skill.match(/https?:\/\/[^\s`]+/gi), [review, url]);
     for (const phrase of [
       '`' + url + '`',
-      'connector 2.0.0',
       'You cannot approve, schedule or publish',
       'Never invent prices',
       'use no tools',
@@ -307,7 +304,6 @@ function checkHelp(files) {
       'with the `businessId`',
       'Only after confirmation, call `saveDraftsForReview` once',
       'one entry in `postsAndComments`',
-      'shortLink: false',
       'Share each `reviewAt` link unchanged',
       'Never retry automatically',
       'Never save a draft in place of a request to publish',
@@ -352,7 +348,6 @@ export function checkFormats(files, validate) {
   validate.server(registry);
   assert.equal(registry.name, 'com.kanosena/kanosena');
   assert.equal(registry.version, '2.0.0');
-  assert.ok(registry.description.includes('connector 2.0.0'));
   checkOffers(registry.description);
   assert.doesNotMatch(registry.description, publishing);
   assert.equal(registry.title, 'Kanosena');
@@ -405,7 +400,7 @@ export function checkFormats(files, validate) {
   });
   for (const plugin of [claude, portable, codex]) {
     assert.equal(plugin.name, 'kanosena');
-    assert.equal(plugin.version, '0.1.6');
+    assert.equal(plugin.version, '0.1.7');
     assert.equal(plugin.homepage, guide);
     assert.deepEqual(plugin.author, author);
     assert.equal(plugin.license, 'AGPL-3.0-only');

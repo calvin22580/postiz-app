@@ -28,7 +28,7 @@ it.each(paths)('offers a safe, selectable prompt without signing in at /ai-assis
     'Never ask for or handle passwords, keys, codes or tokens', 'Never edit callbacks or use a relay',
     'With no ticks the connection is read-only', 'can still see unpublished posts', 'I tick Allow draft saves and destination lookups', 'look up the channels of a Discord server',
     'permanently deleting waiting drafts each have their own tick', 'integrationList', 'integrationSchema', 'Sandbox channel is for tests',
-    'Wait for my explicit confirmation', 'If anything changes, ask again', 'one socialPost item, one post, no replies, shortLink: false',
+    'Wait for my explicit confirmation', 'If anything changes, ask again', 'one socialPost item, one post, no replies and the time in UTC',
     'Never import or delete anything unless I ask', 'I disconnect it in Kanosena first', 'reviewAt link exactly as returned', 'schedules it there', 'You cannot approve, schedule or publish',
     'the save tool is missing, keep the post in chat', 'Never use a scheduling tool instead', "don't try again",
   ]) expect(prompt).toContain(instruction);
@@ -113,7 +113,7 @@ it('indexes distinct guides and keeps them in the optional overview', () => {
     if (!slug) continue;
     expect(doc.querySelectorAll('.setup-list li').length).toBeGreaterThanOrEqual(3);
     expect(hub.querySelector('.client-list a[href="' + path + '"]')).toBeTruthy();
-    expect(doc.querySelector('.hero .lede')?.textContent).toContain('You choose the access and schedule every post yourself');
+    expect(doc.querySelector('.hero .lede')?.textContent).toContain('You choose the access and schedule each saved draft yourself');
   }
   expect(titles.size).toBe(paths.length);
   expect(examples.size).toBe(paths.length);

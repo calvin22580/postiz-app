@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { expect, it } from 'vitest';
+import { buyerGuides } from './buyers.mjs';
 import { comparisons } from './compare.mjs';
 import { PUBLIC, site } from './site';
 
@@ -49,7 +50,7 @@ it.each(ours)('says accounts are by invitation on %s, with no price, trial or si
   const doc = html(page);
   expect(source).not.toMatch(/£29|auth\/trial|free trial|charged automatically|your trial ends|Card needed|need a card|Plan and usage/i);
   expect(source).not.toMatch(/<!-- \/?(?:open|invitation) -->/);
-  for (const { path } of comparisons) expect(source).not.toContain(path);
+  for (const { path } of [...comparisons, ...buyerGuides]) expect(source).not.toContain(path);
   expect(doc.querySelector('header a.btn')?.getAttribute('href')).toBe('/#try');
   const closing = doc.querySelector('.closing, #trial');
   expect(closing?.textContent).toContain('New accounts are by invitation for now.');

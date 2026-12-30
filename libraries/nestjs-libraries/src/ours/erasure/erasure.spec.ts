@@ -29,6 +29,7 @@ const fakeRepository = (state: {
   erased?: string[];
   files?: Record<string, string[]>;
   failOrg?: string;
+  failLeftovers?: string;
   picturesInUse?: string[];
   // files another organisation also points at
   usedElsewhere?: string[];
@@ -96,6 +97,11 @@ const fakeRepository = (state: {
       ),
       eraseChannel: vi.fn(async () => undefined),
       erasePhones: vi.fn(async () => undefined),
+      eraseChannelLeftovers: vi.fn(async (id: string) => {
+        if (id === state.failLeftovers) {
+          throw new Error('database down');
+        }
+      }),
     },
   };
 };
@@ -228,6 +234,30 @@ describe('erasure sweep', () => {
     expect(repo.erasePhones).toHaveBeenCalledTimes(1);
     repo.erasePhones.mockRejectedValueOnce(new Error('database away'));
     await expect(service(repo).sweep()).resolves.toBeUndefined();
+  });
+
+  it('erases what is left of disconnected channels once for each organisation, also when the channel was erased before', async () => {
+    const { repo } = fakeRepository({
+      orgs: [],
+      channels: [
+        { id: 'c1', organizationId: 'o1' },
+        { id: 'c2', organizationId: 'o1' },
+        { id: 'c3', organizationId: 'o2' },
+        { id: 'c4', organizationId: 'o3' },
+      ],
+      erased: ['c3'],
+      failLeftovers: 'o1',
+    });
+    await service(repo).sweep();
+    expect(repo.eraseChannelLeftovers.mock.calls.map((c) => c[0])).toEqual(['o1', 'o2', 'o3']);
+    // after the channels' own links are gone
+    expect(Math.max(...repo.eraseChannel.mock.invocationCallOrder)).toBeLessThan(
+      repo.eraseChannelLeftovers.mock.invocationCallOrder[0]
+    );
+
+    repo.eraseChannelLeftovers.mockClear();
+    await service(repo).sweep('o2');
+    expect(repo.eraseChannelLeftovers.mock.calls.map((c) => c[0])).toEqual(['o2']);
   });
 
   it('runs sweeps one after another, never two at once', async () => {
