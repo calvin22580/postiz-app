@@ -420,6 +420,30 @@ describe('PlanRepository.recordAutumnReversal', () => {
   });
 
   // OURS (2026-12-30)
+  it('goes by the latest total once a whole refund has failed, on both entries for the payment', async () => {
+    const { repository, reviews } = setupRepository();
+    // [kind, total]: part, whole, the whole one failed, part again, the same again, whole again
+    const rows = new Map<string, number>();
+    const more: number[] = [];
+    for (const [kind, amount] of [['partial-refund', 1000], ['refund', 2900], ['partial-refund', 1000], ['partial-refund', 1500], ['partial-refund', 1500], ['refund', 2900]] as const) {
+      const known = Math.max(...rows.values());
+      reviews.findFirst.mockResolvedValue(rows.size ? { amount: known } : null);
+      reviews.createMany.mockResolvedValue({ count: rows.has(kind) ? 0 : 1 });
+      reviews.updateMany.mockReset().mockImplementation(async ({ where, data }: { where: { kind: unknown; amount?: { gt: number } }; data: { amount?: number } }) => {
+        const hit = [...rows].filter(([k, v]) => (typeof where.kind === 'string' ? k === where.kind : true) && data.amount != null && (where.amount ? v > where.amount.gt : v !== data.amount));
+        hit.forEach(([k]) => rows.set(k, data.amount!));
+        return { count: hit.length };
+      });
+      if (!rows.has(kind)) rows.set(kind, amount);
+      more.push((await repository.recordAutumnReversal('autumn', { ...note, kind, reference: 'ch_1', reason: kind, amount })).more);
+    }
+    expect(more).toEqual([1000, 1900, 0, 500, 0, 1400]);
+    // and a whole refund that failed no longer counts as money back (closeRefunded)
+    await repository.recordAutumnReversal('autumn', { ...note, kind: 'partial-refund', reference: 'ch_1', reason: 'partial-refund', amount: 1000 });
+    expect(rows).toEqual(new Map([['partial-refund', 1000], ['refund', 1000]]));
+  });
+
+  // OURS (2026-12-30)
   it('waits its turn before it reads what we knew of', async () => {
     const { repository, reviews, customers } = setupRepository();
     await repository.recordAutumnReversal('autumn', { ...note, kind: 'partial-refund', reference: 'ch_1', reason: 'partial-refund', amount: 1000 });

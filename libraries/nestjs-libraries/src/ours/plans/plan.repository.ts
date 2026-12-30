@@ -1058,6 +1058,10 @@ export class PlanRepository {
       const { count: changed } = await tx.oursBillingReview.updateMany({
         where: { ...about, kind, reference, ...(!refund && { resolvedAt: null }), NOT: { amount } }, data: { amount },
       });
+      // OURS (2026-12-30): less than before: a refund failed. The payment's other entry (whole or part) must not go on saying more went back
+      if (refund && amount != null) {
+        await tx.oursBillingReview.updateMany({ where: { ...about, reference, kind: { in: ['refund', 'partial-refund'] }, amount: { gt: amount } }, data: { amount } });
+      }
       // A dispute lost after its entry was closed (evidence sent, say) opens
       // it again: someone has to see it.
       const { count: reopened } = kind === 'dispute' && reason === 'lost' ? await tx.oursBillingReview.updateMany({
