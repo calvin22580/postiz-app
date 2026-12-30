@@ -1047,12 +1047,22 @@ export class MonthService implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   // The owner's photos for the maker, those an earlier month or a photo post
-  // used last.
+  // used last. The photo posts only change the order, so a month is written
+  // without them when they can't be read.
   private async photosFor(orgId: string, months: StoredMonth[]) {
     const inMonths = months.flatMap((m) => planOf(m)?.ideas.flatMap(cardsOf).map((c) => c.photoId) || []);
-    const inPosts = (await this._photoPostsRepository?.photosInCalendar(orgId, PHOTO_POSTS_BACK)) || [];
-    const again = await this._photoService.among(orgId, [...new Map(inPosts.map((p) => [p.sum || p.path, p.path])).values()]);
-    return this._photoService.forMonth(orgId, [...inMonths, ...again.flat()]);
+    return this._photoService.forMonth(orgId, [...inMonths, ...(await this.inPhotoPosts(orgId))]);
+  }
+
+  private async inPhotoPosts(orgId: string): Promise<string[]> {
+    try {
+      const inPosts = (await this._photoPostsRepository?.photosInCalendar(orgId, PHOTO_POSTS_BACK)) || [];
+      const again = await this._photoService.among(orgId, [...new Map(inPosts.map((p) => [p.sum || p.path, p.path])).values()]);
+      return again.flat();
+    } catch (e) {
+      this._logger.error(`Could not read the photos in photo posts for org=${orgId}: ${(e as Error)?.message}`);
+      return [];
+    }
   }
 
   // For photo posts, which take days of their own: when a month's posts that

@@ -1608,6 +1608,22 @@ describe('the owner’s news', () => {
     expect((await new DemoMonthMaker().addNews(told)).trueUntil).toBe('');
   });
 
+  it('never lets its own post go out after the last day the note holds', async () => {
+    const late = answer({ day: 11 }, { until: '2027-01-14' });
+    const back = answers([late, { problems: [] }, answer({}, { until: '2027-01-14' }), { problems: [] }]);
+    expect(await new AnthropicMonthMaker(back.client).addNews(told)).toMatchObject({ idea: { id: 'n01', day: 8 }, trueUntil: '2027-01-14' });
+    const { stream } = back;
+    expect(JSON.stringify(stream.mock.calls[2])).toContain(`uses ${news.id}, which is true only until 2027-01-14`);
+    // the check is told the day too
+    expect(JSON.stringify(stream.mock.calls[1])).toContain('last-true-on=');
+    // and one that is still too late the second time is left out
+    const { client } = answers([late, { problems: [] }, late, { problems: [] }]);
+    expect(await new AnthropicMonthMaker(client).addNews(told)).toMatchObject({ idea: null, trueUntil: '2027-01-14' });
+    // without a last day it stays where it was put
+    const open = answers([answer({ day: 11 }), { problems: [] }]);
+    expect((await new AnthropicMonthMaker(open.client).addNews(told)).idea?.day).toBe(11);
+  });
+
   it('never keeps half an emoji where it cuts what the model said', async () => {
     const { client } = answers([{ clashes: [{ key: 'i05', why: `${'a'.repeat(299)}🍞` }], ideas: [], needs: `${'b'.repeat(399)}🍞` }]);
     const out = await new AnthropicMonthMaker(client).addNews(told);

@@ -407,11 +407,15 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
       `<posts_still_to_come>\n${monthBlock(month, input) || 'none'}\n</posts_still_to_come>\n\n${newsBrief(input)}`;
     const write = (step: string, more = '') =>
       ask<News>(step, NEWS_PROMPT, `${content}${more}`, newsSchema, undefined, NEWS_TOKENS);
+    // its own post is held to the last day the note holds too
+    let trueUntil = '';
+    const dated = (): MonthNewsInput =>
+      trueUntil ? { ...input, facts: input.facts.map((f) => (f.id === input.news.id ? { ...f, trueUntil } : f)) } : input;
     // found: what an earlier check said, kept when the next one can't be made
     const check = async (own: Month, found?: MonthChecked): Promise<MonthChecked> => {
       if (!own.ideas.length) return { doubts: [], outside: [] };
       try {
-        const now = await timed('check', () => checkMonth(this._client, spend, this.checkModel, input, own));
+        const now = await timed('check', () => checkMonth(this._client, spend, this.checkModel, dated(), own));
         // there is one post here, so whatever the check named is about it
         const here = <T extends { key: string }>(list: T[]) => list.map((x) => (x.key === 'month' ? { ...x, key: input.id } : x));
         return { doubts: here(now.doubts), outside: here(now.outside) };
@@ -421,13 +425,13 @@ export class AnthropicMonthMaker implements MonthMaker, MonthNewsWriter {
       }
     };
     // what one post does to the balance of a month isn't its problem
-    const broken = (own: Month) => monthProblems(own, input).filter((p) => p.hard && p.key !== 'month');
+    const broken = (own: Month) => monthProblems(own, dated()).filter((p) => p.hard && p.key !== 'month');
 
     const first = await write('news');
     let own = newsMonth(first, input);
     let needs = first?.needs || '';
     let forUs = !!first?.forUs;
-    let trueUntil = heldUntil(first, input);
+    trueUntil = heldUntil(first, input);
     let { doubts, outside } = await check(own);
     const wrong = [...broken(own), ...doubts.filter((d) => d.hard)];
     if (wrong.length) {

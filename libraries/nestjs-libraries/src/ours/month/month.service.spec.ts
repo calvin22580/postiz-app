@@ -1049,6 +1049,18 @@ describe('writing a month', () => {
     expect(photos.forMonth).toHaveBeenCalledWith('org-1', ['p3']);
   });
 
+  it('writes on when the photos in photo posts can’t be read', async () => {
+    for (const broken of ['photosInCalendar', 'among'] as const) {
+      const { service, repo, photos, photoPosts } = makeService();
+      const down = async () => { throw new Error('gone'); };
+      if (broken === 'among') photos.among.mockImplementation(down);
+      else photoPosts.photosInCalendar.mockImplementation(down);
+      await service.runWriting('org-1', claimed, factsFromProfile(FIELDS as never), 'warm', ['facebook'], [], new DemoMonthMaker());
+      expect(photos.forMonth, broken).toHaveBeenCalledWith('org-1', []);
+      expect(repo.finishMonth, broken).toHaveBeenCalledOnce();
+    }
+  });
+
   it('writes on when the UK dates can’t be read', async () => {
     const { service, repo, seasonal } = makeService();
     seasonal.factsForMonth.mockRejectedValue(new Error('no dates'));
