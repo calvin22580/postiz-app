@@ -8,6 +8,7 @@ import {
   ChevronLeftIcon,
   DropdownArrowIcon,
 } from '@gitroom/frontend/components/ui/icons';
+import { keyboardButton } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-28)
 
 export interface MobileTopBarAction {
   label: string;
@@ -41,7 +42,8 @@ export const MobileTopBar: FC<{
     <div className="hidden mobile:flex sticky top-0 z-[450] h-[60px] items-center gap-[8px] px-[16px] bg-newBgColorInner select-none">
       <div
         onClick={onBack}
-        className="w-[24px] h-[24px] flex justify-center items-center cursor-pointer text-[#A3A3A3]"
+        {...keyboardButton({ label: t('back', 'Back') })} // OURS (2026-12-28): named, and reached with Tab
+        className="w-[44px] h-[44px] -mx-[10px] flex justify-center items-center cursor-pointer text-[#A3A3A3]"
       >
         <ChevronLeftIcon strokeWidth={1.5} className="rtl:rotate-180" />
       </div>

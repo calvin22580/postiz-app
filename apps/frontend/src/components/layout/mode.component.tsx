@@ -3,10 +3,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import useCookie from 'react-use-cookie';
 import EventEmitter from 'events';
+import { useT } from '@gitroom/react/translation/get.transation.service.client'; // OURS (2026-12-27)
+import { keyboardPressed } from '@gitroom/frontend/ours/a11y/keyboard.choice'; // OURS (2026-12-27): the switch works from the keyboard
 
 export const modeEmitter = new EventEmitter();
 
 const ModeComponent = () => {
+  const t = useT(); // OURS (2026-12-27): the switch's name
   const [mode, setMode] = useCookie('mode', 'dark');
 
   const changeMode = useCallback(() => {
@@ -19,7 +22,7 @@ const ModeComponent = () => {
     document.body.classList.add(mode);
   }, [mode]);
   return (
-    <div onClick={changeMode} className="select-none cursor-pointer">
+    <div onClick={changeMode} {...keyboardPressed(mode === 'dark', { label: t('ours_dark_mode', 'Dark mode') })} className="select-none cursor-pointer">{/* OURS (2026-12-27): reachable with Tab, and named */}
       {mode === 'dark' ? (
         <svg
           xmlns="http://www.w3.org/2000/svg"

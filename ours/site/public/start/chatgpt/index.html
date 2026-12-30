@@ -5,8 +5,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="application-name" content="Kanosena">
-<title>Turn your post ideas into a planned week | Kanosena</title>
-<meta name="description" content="Paste in the posts you’ve worked out, add your own photos and choose when each one goes out on Facebook and Instagram.">
+<title>Paste your posts and schedule the lot | Kanosena</title>
+<meta name="description" content="Paste a week of posts, from ChatGPT or your own notes. Kanosena gives each one a day and puts them on your Facebook Page and Instagram.">
 <link rel="canonical" href="https://kanosena.com/start/chatgpt/">
 <meta name="robots" content="noindex, follow">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -14,8 +14,8 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Kanosena">
 <meta property="og:locale" content="en_GB">
-<meta property="og:title" content="Turn your post ideas into a planned week">
-<meta property="og:description" content="Paste in the posts you’ve worked out, add your own photos and choose when each one goes out on Facebook and Instagram.">
+<meta property="og:title" content="Paste your posts and schedule the lot">
+<meta property="og:description" content="Paste a week of posts, from ChatGPT or your own notes. Kanosena gives each one a day and puts them on your Facebook Page and Instagram.">
 <meta property="og:url" content="https://kanosena.com/start/chatgpt/">
 <meta property="og:image" content="https://kanosena.com/logo-512.png">
 <meta property="og:image:width" content="512">
@@ -27,6 +27,10 @@
 <link rel="preload" href="/fonts/InstrumentSans-Variable-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/look.css">
 <link rel="stylesheet" href="/pages.css">
+<link rel="stylesheet" href="/photo-story.css">
+<link rel="stylesheet" href="/start.css">
+<script defer src="/start-list.js"></script>
+<script defer src="/start-trade.js"></script>
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -35,8 +39,8 @@
    "@type": "WebPage",
    "@id": "https://kanosena.com/start/chatgpt/#webpage",
    "url": "https://kanosena.com/start/chatgpt/",
-   "name": "Turn your post ideas into a planned week",
-   "description": "Paste in the posts you’ve worked out, add your own photos and choose when each one goes out on Facebook and Instagram.",
+   "name": "Paste your posts and schedule the lot",
+   "description": "Paste a week of posts, from ChatGPT or your own notes. Kanosena gives each one a day and puts them on your Facebook Page and Instagram.",
    "inLanguage": "en-GB",
    "isPartOf": {
     "@id": "https://kanosena.com/#website"
@@ -44,7 +48,7 @@
    "publisher": {
     "@id": "https://kanosena.com/#organization"
    },
-   "dateModified": "2026-12-27",
+   "dateModified": "2026-12-29",
    "breadcrumb": {
     "@id": "https://kanosena.com/start/chatgpt/#breadcrumb"
    }
@@ -61,7 +65,7 @@
     {
      "@type": "ListItem",
      "position": 2,
-     "name": "Turn your post ideas into a planned week",
+     "name": "Paste your posts and schedule the lot",
      "item": "https://kanosena.com/start/chatgpt/"
     }
    ],
@@ -86,68 +90,142 @@
 <main id="main">
   <div class="hero side">
     <div class="top">
-      <nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="/">Home</a></li><li><span aria-current="page">Turn your post ideas into a planned week</span></li></ol></nav>
-      <h1>You’ve got the ideas. <span class="hl">Now plan the week</span></h1>
-      <p class="lede">Paste in the posts you’ve worked out, add your own photos and choose the days. Kanosena puts them on your Facebook Page and Instagram at the times you pick.</p>
+      <h1>Paste a week of posts. <span class="hl">Schedule the lot</span></h1>
+      <p class="lede">From ChatGPT, or your own notes. Kanosena splits the list, gives each post a day and puts them out on your Facebook Page and Instagram.</p>
       <div class="ctas">
-        <a class="btn" href="#pricing">Start free trial</a>
-        <a class="btn btn-ghost" href="#how">See how it works</a>
+        <a class="btn" href="/start/chatgpt/go">Start a 7-day trial for £0</a>
       </div>
-      <p class="small">Free for 7 days, then from £29 a month unless you cancel. Card needed to start.</p>
+      <p class="small">7-day free trial, then from £29 a month unless you cancel. Card needed.</p>
+      <p class="small">After the trial your card is charged automatically. Cancel any time on the Plan and usage page.</p>
     </div>
-    <div class="panel"><ul class="run">
-          <li><p class="when"><span class="slot">Mon 1 Feb, 08:00</span><img src="/platforms/large/instagram.png" width="20" height="20" alt="Instagram"></p><img class="photo" src="/photos/buns.webp" width="840" height="600" alt=""><p>Cinnamon buns are back from today</p></li>
-          <li><p class="when"><span class="slot">Wed 3 Feb, 12:00</span><img src="/platforms/large/facebook.png" width="20" height="20" alt="Facebook"></p><img class="photo" src="/photos/lunch.webp" width="840" height="600" alt=""><p>We have tables free for lunch today</p></li>
-          <li><p class="when"><span class="slot">Fri 5 Feb, 17:00</span><img src="/platforms/large/instagram.png" width="20" height="20" alt="Instagram"></p><img class="photo" src="/photos/evening.webp" width="840" height="600" alt=""><p>We are open until 9pm every Friday</p></li>
-          <li><p class="when"><span class="slot">Mon 8 Feb, 12:00</span><img src="/platforms/large/instagram.png" width="20" height="20" alt="Instagram"></p><img class="photo" src="/photos/nurseries-and-childminders-2.webp" width="840" height="600" alt=""><p>Pasta of the week</p></li>
-        </ul>
-        <p class="note">Part of a month planned for a made-up café.</p></div>
+    <div class="panel"><div class="paste listed" id="try">
+        <fieldset class="picks"><legend>Your work</legend><label><input type="radio" name="job" value="plumbers" autocomplete="off" checked><span>Plumbers</span></label><label><input type="radio" name="job" value="builders" autocomplete="off"><span>Builders</span></label><label><input type="radio" name="job" value="salons" autocomplete="off"><span>Salons</span></label><label><input type="radio" name="job" value="cafés" autocomplete="off"><span>Cafés</span></label><label><input type="radio" name="job" value="pubs" autocomplete="off"><span>Pubs</span></label><label><input type="radio" name="job" value="shops" autocomplete="off"><span>Shops</span></label><label><input type="radio" name="job" value="classes" autocomplete="off"><span>Classes</span></label><label><input type="radio" name="job" value="dog groomers" autocomplete="off"><span>Dog groomers</span></label><label><input type="radio" name="job" value="gardeners" autocomplete="off"><span>Gardeners</span></label><label><input type="radio" name="job" value="garages" autocomplete="off"><span>Garages</span></label><label><input type="radio" name="job" value="guest houses" autocomplete="off"><span>Guest houses</span></label></fieldset>
+        <div class="words">
+          <label for="words">Paste your posts</label>
+          <textarea id="words" rows="7" autocomplete="off" spellcheck="false" readonly aria-describedby="said">Monday: We’re fitting the pipe to this radiator on the bench. Need one swapping? Send us a message.
+
+Wednesday: We fitted this sink and tap. The tall spout leaves room for a big pan underneath.
+
+Friday: The bend under your sink holds water on purpose. It keeps the smell of the drain out.</textarea>
+          <button class="btn" id="put" hidden>Give each one a day</button>
+        </div>
+        <p class="found" id="said" role="status"><b>3 posts, ready to look through</b></p>
+        <ol class="queue" id="queue" role="list">
+          <li><img class="photo" src="/photos/boiler.webp" width="840" height="600" alt=""><p><span><b>Mon</b> 09:20 <img src="/platforms/large/facebook.png" width="18" height="18" alt="Facebook"><img src="/platforms/large/instagram.png" width="18" height="18" alt="Instagram"></span>We’re fitting the pipe to this radiator on the bench. Need one swapping? Send us a message.</p></li>
+          <li><img class="photo" src="/photos/kitchen-and-bathroom-showrooms-3.webp" width="840" height="600" alt=""><p><span><b>Wed</b> 09:20 <img src="/platforms/large/facebook.png" width="18" height="18" alt="Facebook"><img src="/platforms/large/instagram.png" width="18" height="18" alt="Instagram"></span>We fitted this sink and tap. The tall spout leaves room for a big pan underneath.</p></li>
+          <li><img class="photo" src="/photos/sink.webp" width="840" height="600" alt=""><p><span><b>Fri</b> 09:20 <img src="/platforms/large/facebook.png" width="18" height="18" alt="Facebook"><img src="/platforms/large/instagram.png" width="18" height="18" alt="Instagram"></span>The bend under your sink holds water on purpose. It keeps the smell of the drain out.</p></li>
+        </ol>
+        <p class="cap" id="cap">An example for a made-up business. Simulation only.</p>
+        <script type="application/json" id="lists">[[["Mon","Monday","boiler","We’re fitting the pipe to this radiator on the bench. Need one swapping? Send us a message."],["Wed","Wednesday","kitchen-and-bathroom-showrooms-3","We fitted this sink and tap. The tall spout leaves room for a big pan underneath."],["Fri","Friday","sink","The bend under your sink holds water on purpose. It keeps the smell of the drain out."]],[["Mon","Monday","frame","Roof timbers up, sky still showing. This is the last time you’ll see all of them."],["Wed","Wednesday","builders-1","Boards in, braced and lined up. The part nobody sees is the part that has to be right."],["Fri","Friday","builders-3","Plans out, tape on top. Thinking about more room? Send us a message."]],[["Mon","Monday","hair","Red at the top, copper by the ends. We cut this one straight across."],["Wed","Wednesday","rinse","The ends are the oldest hair on your head. Here they are getting some care at the basin."],["Fri","Friday","aesthetic-clinics-3","Towels folded, creams lined up. Do you like a chat in the chair, or a bit of quiet?"]],[["Mon","Monday","buns","Cinnamon buns. The swirl in the middle stays the softest, so save it for last."],["Wed","Wednesday","eggs","Scrambled eggs, right to the edge of the toast. Avocado on the side, or on top?"],["Fri","Friday","coffee","Two coffees, each with a leaf poured on top. Do you stir yours in or drink round it?"]],[["Mon","Monday","pubs-2","Pie, cut thick, with veg on the side. Gravy over the top or in a jug?"],["Wed","Wednesday","pubs-1","One pint, one table by the window. The other chairs are for whoever you bring."],["Fri","Friday","pubs-3","Somebody has found the best spot on the floor. Tag a friend who’d do the same."]],[["Mon","Monday","mugs","Mugs, all lined up on the shelf. Are you a big mug person or a small one?"],["Wed","Wednesday","candle","A candle in its own glass, lit for the photo. Trim the wick before each burn and it smokes less."],["Fri","Friday","wrap","Brown paper, black ribbon. We’re just tying the bow on this one."]],[["Mon","Monday","childrens-classes-1","The pool before anyone gets in. Do you jump, or go in a toe at a time?"],["Wed","Wednesday","childrens-classes-2","Red, blue and green, ready at the side. Which would you dive for first?"],["Fri","Friday","yoga","Arms up, palms together, eyes on the window. Message us if you’d like to join in."]],[["Mon","Monday","brush","Brushing out the ears. On a spaniel, this is where the knots like to hide."],["Wed","Wednesday","groom","Up on the table and keeping an eye on us. Does yours stand this still?"],["Fri","Friday","puppy","Brown puppy, white towel. Start them young and the brush is no big deal later."]],[["Mon","Monday","hedge","We’re trimming this hedge with hand shears. A clean cut means fewer brown edges."],["Wed","Wednesday","planting","Young plants going in, roots and all. They want a good water straight after."],["Fri","Friday","lawn","Lawn cut, borders full. If you could only keep one, would it be the grass or the flowers?"]],[["Mon","Monday","garages-1","Brake caliper, close up. It squeezes the pads against the disc each time you press the pedal."],["Wed","Wednesday","garages-3","Put a 20p in your tread. If you can see its outer rim, it’s time to get the tyre checked."],["Fri","Friday","garages-2","Up in the air, where we can see underneath. When did yours last have a look?"]],[["Mon","Monday","bed-and-furniture-shops-2","Bed made, lamp on one side, chair on the other. Message us to ask about dates."],["Wed","Wednesday","eggs","Scrambled eggs on toast. Are you up early for breakfast, or the last one down?"],["Fri","Friday","room","A sofa between two tall windows. Good for a book, better for a nap."]]]</script>
+      </div></div>
   </div>
 
   <section id="how">
     <div class="wrap">
       <div class="section-head">
-        <h2>Three steps, <span class="hl">one sitting</span></h2>
-        <p>It works in your web browser, on a computer or a phone. Once a post is scheduled you can close it and get on with your day.</p>
+        <h2>From a list to <span class="hl">a planned week</span></h2>
       </div>
-      <ol class="ideas numbered" role="list">
-        <li><h3>Check the words</h3><p>Read each post as a customer would. Put right any price, date or claim before you use it.</p></li>
-        <li><h3>Paste and add photos</h3><p>Connect your accounts under Add Channel. Then choose Create Post, tick where it’s going, paste your words and add a photo.</p></li>
-        <li><h3>Pick the times</h3><p>Check the preview, choose a day and time, then Schedule (on a phone, press Post first). You can change or cancel a post until it goes out.</p></li>
-      </ol>
+      <div class="fors"><div class="for"><ol class="taps" role="list">
+        <li><div><h3>Paste the list</h3><p>Days, dates and numbers are fine. Kanosena works out where each post starts.</p></div><div class="handset" aria-hidden="true"><div><h4>Add many posts at once</h4><p class="box tall"><b>Monday:</b> We’re fitting the pipe to this radiator on the bench. Need one swapping? Send us a message.<br><br><b>Wednesday:</b> We fitted this sink and tap. The tall spout leaves room for a big pan underneath.<br><br><b>Friday:</b> The bend under your sink holds water on purpose. It keeps the smell of the drain out.</p><span class="btn">Look through 3 posts</span></div></div></li>
+        <li><div><h3>Look through</h3><p>Check the days and words, and add your photos. Kanosena asks about anything it isn’t sure of. Instagram needs a photo on every post.</p></div><div class="handset" aria-hidden="true"><div><h4>Look through 3 posts</h4><ul><li><img src="/photos/boiler.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>We’re fitting the pipe to this radiator on the bench. Need one swapping? Send us a message.</p></li><li><img src="/photos/kitchen-and-bathroom-showrooms-3.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>We fitted this sink and tap. The tall spout leaves room for a big pan underneath.</p></li><li><img src="/photos/sink.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>The bend under your sink holds water on purpose. It keeps the smell of the drain out.</p></li></ul><span class="btn">Schedule 3 posts</span></div></div></li>
+        <li><div><h3>Press Schedule</h3><p>Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all while the page is open.</p></div><div class="handset" aria-hidden="true"><div><h4>3 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul><li><img src="/photos/boiler.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>We’re fitting the pipe to this radiator on the bench. Need one swapping? Send us a message.</p></li><li><img src="/photos/kitchen-and-bathroom-showrooms-3.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>We fitted this sink and tap. The tall spout leaves room for a big pan underneath.</p></li><li><img src="/photos/sink.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>The bend under your sink holds water on purpose. It keeps the smell of the drain out.</p></li></ul><p class="all">Undo all</p></div></div></li>
+      </ol></div>
+      <div class="for"><ol class="taps" role="list">
+        <li><div><h3>Paste the list</h3><p>Days, dates and numbers are fine. Kanosena works out where each post starts.</p></div><div class="handset" aria-hidden="true"><div><h4>Add many posts at once</h4><p class="box tall"><b>Monday:</b> Roof timbers up, sky still showing. This is the last time you’ll see all of them.<br><br><b>Wednesday:</b> Boards in, braced and lined up. The part nobody sees is the part that has to be right.<br><br><b>Friday:</b> Plans out, tape on top. Thinking about more room? Send us a message.</p><span class="btn">Look through 3 posts</span></div></div></li>
+        <li><div><h3>Look through</h3><p>Check the days and words, and add your photos. Kanosena asks about anything it isn’t sure of. Instagram needs a photo on every post.</p></div><div class="handset" aria-hidden="true"><div><h4>Look through 3 posts</h4><ul><li><img src="/photos/frame.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Roof timbers up, sky still showing. This is the last time you’ll see all of them.</p></li><li><img src="/photos/builders-1.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Boards in, braced and lined up. The part nobody sees is the part that has to be right.</p></li><li><img src="/photos/builders-3.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Plans out, tape on top. Thinking about more room? Send us a message.</p></li></ul><span class="btn">Schedule 3 posts</span></div></div></li>
+        <li><div><h3>Press Schedule</h3><p>Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all while the page is open.</p></div><div class="handset" aria-hidden="true"><div><h4>3 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul><li><img src="/photos/frame.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Roof timbers up, sky still showing. This is the last time you’ll see all of them.</p></li><li><img src="/photos/builders-1.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Boards in, braced and lined up. The part nobody sees is the part that has to be right.</p></li><li><img src="/photos/builders-3.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Plans out, tape on top. Thinking about more room? Send us a message.</p></li></ul><p class="all">Undo all</p></div></div></li>
+      </ol></div>
+      <div class="for"><ol class="taps" role="list">
+        <li><div><h3>Paste the list</h3><p>Days, dates and numbers are fine. Kanosena works out where each post starts.</p></div><div class="handset" aria-hidden="true"><div><h4>Add many posts at once</h4><p class="box tall"><b>Monday:</b> Red at the top, copper by the ends. We cut this one straight across.<br><br><b>Wednesday:</b> The ends are the oldest hair on your head. Here they are getting some care at the basin.<br><br><b>Friday:</b> Towels folded, creams lined up. Do you like a chat in the chair, or a bit of quiet?</p><span class="btn">Look through 3 posts</span></div></div></li>
+        <li><div><h3>Look through</h3><p>Check the days and words, and add your photos. Kanosena asks about anything it isn’t sure of. Instagram needs a photo on every post.</p></div><div class="handset" aria-hidden="true"><div><h4>Look through 3 posts</h4><ul><li><img src="/photos/hair.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Red at the top, copper by the ends. We cut this one straight across.</p></li><li><img src="/photos/rinse.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>The ends are the oldest hair on your head. Here they are getting some care at the basin.</p></li><li><img src="/photos/aesthetic-clinics-3.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Towels folded, creams lined up. Do you like a chat in the chair, or a bit of quiet?</p></li></ul><span class="btn">Schedule 3 posts</span></div></div></li>
+        <li><div><h3>Press Schedule</h3><p>Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all while the page is open.</p></div><div class="handset" aria-hidden="true"><div><h4>3 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul><li><img src="/photos/hair.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Red at the top, copper by the ends. We cut this one straight across.</p></li><li><img src="/photos/rinse.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>The ends are the oldest hair on your head. Here they are getting some care at the basin.</p></li><li><img src="/photos/aesthetic-clinics-3.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Towels folded, creams lined up. Do you like a chat in the chair, or a bit of quiet?</p></li></ul><p class="all">Undo all</p></div></div></li>
+      </ol></div>
+      <div class="for"><ol class="taps" role="list">
+        <li><div><h3>Paste the list</h3><p>Days, dates and numbers are fine. Kanosena works out where each post starts.</p></div><div class="handset" aria-hidden="true"><div><h4>Add many posts at once</h4><p class="box tall"><b>Monday:</b> Cinnamon buns. The swirl in the middle stays the softest, so save it for last.<br><br><b>Wednesday:</b> Scrambled eggs, right to the edge of the toast. Avocado on the side, or on top?<br><br><b>Friday:</b> Two coffees, each with a leaf poured on top. Do you stir yours in or drink round it?</p><span class="btn">Look through 3 posts</span></div></div></li>
+        <li><div><h3>Look through</h3><p>Check the days and words, and add your photos. Kanosena asks about anything it isn’t sure of. Instagram needs a photo on every post.</p></div><div class="handset" aria-hidden="true"><div><h4>Look through 3 posts</h4><ul><li><img src="/photos/buns.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Cinnamon buns. The swirl in the middle stays the softest, so save it for last.</p></li><li><img src="/photos/eggs.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Scrambled eggs, right to the edge of the toast. Avocado on the side, or on top?</p></li><li><img src="/photos/coffee.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Two coffees, each with a leaf poured on top. Do you stir yours in or drink round it?</p></li></ul><span class="btn">Schedule 3 posts</span></div></div></li>
+        <li><div><h3>Press Schedule</h3><p>Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all while the page is open.</p></div><div class="handset" aria-hidden="true"><div><h4>3 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul><li><img src="/photos/buns.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Cinnamon buns. The swirl in the middle stays the softest, so save it for last.</p></li><li><img src="/photos/eggs.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Scrambled eggs, right to the edge of the toast. Avocado on the side, or on top?</p></li><li><img src="/photos/coffee.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Two coffees, each with a leaf poured on top. Do you stir yours in or drink round it?</p></li></ul><p class="all">Undo all</p></div></div></li>
+      </ol></div>
+      <div class="for"><ol class="taps" role="list">
+        <li><div><h3>Paste the list</h3><p>Days, dates and numbers are fine. Kanosena works out where each post starts.</p></div><div class="handset" aria-hidden="true"><div><h4>Add many posts at once</h4><p class="box tall"><b>Monday:</b> Pie, cut thick, with veg on the side. Gravy over the top or in a jug?<br><br><b>Wednesday:</b> One pint, one table by the window. The other chairs are for whoever you bring.<br><br><b>Friday:</b> Somebody has found the best spot on the floor. Tag a friend who’d do the same.</p><span class="btn">Look through 3 posts</span></div></div></li>
+        <li><div><h3>Look through</h3><p>Check the days and words, and add your photos. Kanosena asks about anything it isn’t sure of. Instagram needs a photo on every post.</p></div><div class="handset" aria-hidden="true"><div><h4>Look through 3 posts</h4><ul><li><img src="/photos/pubs-2.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Pie, cut thick, with veg on the side. Gravy over the top or in a jug?</p></li><li><img src="/photos/pubs-1.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>One pint, one table by the window. The other chairs are for whoever you bring.</p></li><li><img src="/photos/pubs-3.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Somebody has found the best spot on the floor. Tag a friend who’d do the same.</p></li></ul><span class="btn">Schedule 3 posts</span></div></div></li>
+        <li><div><h3>Press Schedule</h3><p>Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all while the page is open.</p></div><div class="handset" aria-hidden="true"><div><h4>3 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul><li><img src="/photos/pubs-2.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Pie, cut thick, with veg on the side. Gravy over the top or in a jug?</p></li><li><img src="/photos/pubs-1.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>One pint, one table by the window. The other chairs are for whoever you bring.</p></li><li><img src="/photos/pubs-3.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Somebody has found the best spot on the floor. Tag a friend who’d do the same.</p></li></ul><p class="all">Undo all</p></div></div></li>
+      </ol></div>
+      <div class="for"><ol class="taps" role="list">
+        <li><div><h3>Paste the list</h3><p>Days, dates and numbers are fine. Kanosena works out where each post starts.</p></div><div class="handset" aria-hidden="true"><div><h4>Add many posts at once</h4><p class="box tall"><b>Monday:</b> Mugs, all lined up on the shelf. Are you a big mug person or a small one?<br><br><b>Wednesday:</b> A candle in its own glass, lit for the photo. Trim the wick before each burn and it smokes less.<br><br><b>Friday:</b> Brown paper, black ribbon. We’re just tying the bow on this one.</p><span class="btn">Look through 3 posts</span></div></div></li>
+        <li><div><h3>Look through</h3><p>Check the days and words, and add your photos. Kanosena asks about anything it isn’t sure of. Instagram needs a photo on every post.</p></div><div class="handset" aria-hidden="true"><div><h4>Look through 3 posts</h4><ul><li><img src="/photos/mugs.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Mugs, all lined up on the shelf. Are you a big mug person or a small one?</p></li><li><img src="/photos/candle.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>A candle in its own glass, lit for the photo. Trim the wick before each burn and it smokes less.</p></li><li><img src="/photos/wrap.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Brown paper, black ribbon. We’re just tying the bow on this one.</p></li></ul><span class="btn">Schedule 3 posts</span></div></div></li>
+        <li><div><h3>Press Schedule</h3><p>Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all while the page is open.</p></div><div class="handset" aria-hidden="true"><div><h4>3 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul><li><img src="/photos/mugs.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Mugs, all lined up on the shelf. Are you a big mug person or a small one?</p></li><li><img src="/photos/candle.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>A candle in its own glass, lit for the photo. Trim the wick before each burn and it smokes less.</p></li><li><img src="/photos/wrap.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Brown paper, black ribbon. We’re just tying the bow on this one.</p></li></ul><p class="all">Undo all</p></div></div></li>
+      </ol></div>
+      <div class="for"><ol class="taps" role="list">
+        <li><div><h3>Paste the list</h3><p>Days, dates and numbers are fine. Kanosena works out where each post starts.</p></div><div class="handset" aria-hidden="true"><div><h4>Add many posts at once</h4><p class="box tall"><b>Monday:</b> The pool before anyone gets in. Do you jump, or go in a toe at a time?<br><br><b>Wednesday:</b> Red, blue and green, ready at the side. Which would you dive for first?<br><br><b>Friday:</b> Arms up, palms together, eyes on the window. Message us if you’d like to join in.</p><span class="btn">Look through 3 posts</span></div></div></li>
+        <li><div><h3>Look through</h3><p>Check the days and words, and add your photos. Kanosena asks about anything it isn’t sure of. Instagram needs a photo on every post.</p></div><div class="handset" aria-hidden="true"><div><h4>Look through 3 posts</h4><ul><li><img src="/photos/childrens-classes-1.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>The pool before anyone gets in. Do you jump, or go in a toe at a time?</p></li><li><img src="/photos/childrens-classes-2.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Red, blue and green, ready at the side. Which would you dive for first?</p></li><li><img src="/photos/yoga.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Arms up, palms together, eyes on the window. Message us if you’d like to join in.</p></li></ul><span class="btn">Schedule 3 posts</span></div></div></li>
+        <li><div><h3>Press Schedule</h3><p>Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all while the page is open.</p></div><div class="handset" aria-hidden="true"><div><h4>3 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul><li><img src="/photos/childrens-classes-1.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>The pool before anyone gets in. Do you jump, or go in a toe at a time?</p></li><li><img src="/photos/childrens-classes-2.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Red, blue and green, ready at the side. Which would you dive for first?</p></li><li><img src="/photos/yoga.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Arms up, palms together, eyes on the window. Message us if you’d like to join in.</p></li></ul><p class="all">Undo all</p></div></div></li>
+      </ol></div>
+      <div class="for"><ol class="taps" role="list">
+        <li><div><h3>Paste the list</h3><p>Days, dates and numbers are fine. Kanosena works out where each post starts.</p></div><div class="handset" aria-hidden="true"><div><h4>Add many posts at once</h4><p class="box tall"><b>Monday:</b> Brushing out the ears. On a spaniel, this is where the knots like to hide.<br><br><b>Wednesday:</b> Up on the table and keeping an eye on us. Does yours stand this still?<br><br><b>Friday:</b> Brown puppy, white towel. Start them young and the brush is no big deal later.</p><span class="btn">Look through 3 posts</span></div></div></li>
+        <li><div><h3>Look through</h3><p>Check the days and words, and add your photos. Kanosena asks about anything it isn’t sure of. Instagram needs a photo on every post.</p></div><div class="handset" aria-hidden="true"><div><h4>Look through 3 posts</h4><ul><li><img src="/photos/brush.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Brushing out the ears. On a spaniel, this is where the knots like to hide.</p></li><li><img src="/photos/groom.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Up on the table and keeping an eye on us. Does yours stand this still?</p></li><li><img src="/photos/puppy.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Brown puppy, white towel. Start them young and the brush is no big deal later.</p></li></ul><span class="btn">Schedule 3 posts</span></div></div></li>
+        <li><div><h3>Press Schedule</h3><p>Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all while the page is open.</p></div><div class="handset" aria-hidden="true"><div><h4>3 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul><li><img src="/photos/brush.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Brushing out the ears. On a spaniel, this is where the knots like to hide.</p></li><li><img src="/photos/groom.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Up on the table and keeping an eye on us. Does yours stand this still?</p></li><li><img src="/photos/puppy.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Brown puppy, white towel. Start them young and the brush is no big deal later.</p></li></ul><p class="all">Undo all</p></div></div></li>
+      </ol></div>
+      <div class="for"><ol class="taps" role="list">
+        <li><div><h3>Paste the list</h3><p>Days, dates and numbers are fine. Kanosena works out where each post starts.</p></div><div class="handset" aria-hidden="true"><div><h4>Add many posts at once</h4><p class="box tall"><b>Monday:</b> We’re trimming this hedge with hand shears. A clean cut means fewer brown edges.<br><br><b>Wednesday:</b> Young plants going in, roots and all. They want a good water straight after.<br><br><b>Friday:</b> Lawn cut, borders full. If you could only keep one, would it be the grass or the flowers?</p><span class="btn">Look through 3 posts</span></div></div></li>
+        <li><div><h3>Look through</h3><p>Check the days and words, and add your photos. Kanosena asks about anything it isn’t sure of. Instagram needs a photo on every post.</p></div><div class="handset" aria-hidden="true"><div><h4>Look through 3 posts</h4><ul><li><img src="/photos/hedge.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>We’re trimming this hedge with hand shears. A clean cut means fewer brown edges.</p></li><li><img src="/photos/planting.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Young plants going in, roots and all. They want a good water straight after.</p></li><li><img src="/photos/lawn.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Lawn cut, borders full. If you could only keep one, would it be the grass or the flowers?</p></li></ul><span class="btn">Schedule 3 posts</span></div></div></li>
+        <li><div><h3>Press Schedule</h3><p>Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all while the page is open.</p></div><div class="handset" aria-hidden="true"><div><h4>3 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul><li><img src="/photos/hedge.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>We’re trimming this hedge with hand shears. A clean cut means fewer brown edges.</p></li><li><img src="/photos/planting.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Young plants going in, roots and all. They want a good water straight after.</p></li><li><img src="/photos/lawn.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Lawn cut, borders full. If you could only keep one, would it be the grass or the flowers?</p></li></ul><p class="all">Undo all</p></div></div></li>
+      </ol></div>
+      <div class="for"><ol class="taps" role="list">
+        <li><div><h3>Paste the list</h3><p>Days, dates and numbers are fine. Kanosena works out where each post starts.</p></div><div class="handset" aria-hidden="true"><div><h4>Add many posts at once</h4><p class="box tall"><b>Monday:</b> Brake caliper, close up. It squeezes the pads against the disc each time you press the pedal.<br><br><b>Wednesday:</b> Put a 20p in your tread. If you can see its outer rim, it’s time to get the tyre checked.<br><br><b>Friday:</b> Up in the air, where we can see underneath. When did yours last have a look?</p><span class="btn">Look through 3 posts</span></div></div></li>
+        <li><div><h3>Look through</h3><p>Check the days and words, and add your photos. Kanosena asks about anything it isn’t sure of. Instagram needs a photo on every post.</p></div><div class="handset" aria-hidden="true"><div><h4>Look through 3 posts</h4><ul><li><img src="/photos/garages-1.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Brake caliper, close up. It squeezes the pads against the disc each time you press the pedal.</p></li><li><img src="/photos/garages-3.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Put a 20p in your tread. If you can see its outer rim, it’s time to get the tyre checked.</p></li><li><img src="/photos/garages-2.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Up in the air, where we can see underneath. When did yours last have a look?</p></li></ul><span class="btn">Schedule 3 posts</span></div></div></li>
+        <li><div><h3>Press Schedule</h3><p>Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all while the page is open.</p></div><div class="handset" aria-hidden="true"><div><h4>3 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul><li><img src="/photos/garages-1.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Brake caliper, close up. It squeezes the pads against the disc each time you press the pedal.</p></li><li><img src="/photos/garages-3.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Put a 20p in your tread. If you can see its outer rim, it’s time to get the tyre checked.</p></li><li><img src="/photos/garages-2.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>Up in the air, where we can see underneath. When did yours last have a look?</p></li></ul><p class="all">Undo all</p></div></div></li>
+      </ol></div>
+      <div class="for"><ol class="taps" role="list">
+        <li><div><h3>Paste the list</h3><p>Days, dates and numbers are fine. Kanosena works out where each post starts.</p></div><div class="handset" aria-hidden="true"><div><h4>Add many posts at once</h4><p class="box tall"><b>Monday:</b> Bed made, lamp on one side, chair on the other. Message us to ask about dates.<br><br><b>Wednesday:</b> Scrambled eggs on toast. Are you up early for breakfast, or the last one down?<br><br><b>Friday:</b> A sofa between two tall windows. Good for a book, better for a nap.</p><span class="btn">Look through 3 posts</span></div></div></li>
+        <li><div><h3>Look through</h3><p>Check the days and words, and add your photos. Kanosena asks about anything it isn’t sure of. Instagram needs a photo on every post.</p></div><div class="handset" aria-hidden="true"><div><h4>Look through 3 posts</h4><ul><li><img src="/photos/bed-and-furniture-shops-2.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Bed made, lamp on one side, chair on the other. Message us to ask about dates.</p></li><li><img src="/photos/eggs.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Scrambled eggs on toast. Are you up early for breakfast, or the last one down?</p></li><li><img src="/photos/room.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>A sofa between two tall windows. Good for a book, better for a nap.</p></li></ul><span class="btn">Schedule 3 posts</span></div></div></li>
+        <li><div><h3>Press Schedule</h3><p>Kanosena shows every day and time once more. Say yes, and they go out by themselves. Change or cancel any post until it does, or undo them all while the page is open.</p></div><div class="handset" aria-hidden="true"><div><h4>3 posts are scheduled</h4><p class="on-both">On Facebook and Instagram</p><ul><li><img src="/photos/bed-and-furniture-shops-2.webp" width="840" height="600" alt="" loading="lazy"><p><b>Mon 09:20</b>Bed made, lamp on one side, chair on the other. Message us to ask about dates.</p></li><li><img src="/photos/eggs.webp" width="840" height="600" alt="" loading="lazy"><p><b>Wed 09:20</b>Scrambled eggs on toast. Are you up early for breakfast, or the last one down?</p></li><li><img src="/photos/room.webp" width="840" height="600" alt="" loading="lazy"><p><b>Fri 09:20</b>A sofa between two tall windows. Good for a book, better for a nap.</p></li></ul><p class="all">Undo all</p></div></div></li>
+      </ol></div></div>
+      <p class="fine">Drawings with a made-up business. It works in your web browser, on a phone or a computer.</p>
     </div>
   </section>
 
-  <section id="fit">
+  <section id="photos">
     <div class="wrap">
       <div class="section-head">
-        <h2>Is it <span class="hl">right for you?</span></h2>
-        <p>Check this first. It’s quicker than finding out after you’ve signed up.</p>
+        <h2>No words yet? <span class="hl">Your photos will do</span></h2>
+        <p>Choose photos of your work and press Create and schedule. Kanosena writes the posts and gives each one a day. Tell it what the photo can’t show, such as an offer or the places you have left.</p>
       </div>
-      <ul class="helps">
-        <li><b>Yes, if you have a Facebook Page</b><span>Instagram works too, with a business or creator account linked to that Page. You can also connect Bluesky, Discord, Tumblr, and your own WordPress site or Listmonk server.</span></li>
-        <li><b>Yes, if you write your own posts</b><span>You bring the words and the photos. Kanosena gets them out on time.</span></li>
-        <li><b>Not yet, if you need other accounts</b><span>New accounts can’t connect LinkedIn, TikTok, X or Google Business Profile. See <a href="/connected-accounts/">every account you can connect</a>.</span></li>
-        <li><b>No, if you only have a personal profile</b><span>Kanosena can’t post to a personal Facebook profile or a group. A Page is free to set up.</span></li>
+      <ul class="trio">
+        <li><img class="photo" src="/photos/frame.webp" width="840" height="600" loading="lazy" alt="A new timber roof frame, open to the sky"><p>Roof timbers up, sky still showing. This is the last time you’ll see all of them.</p></li>
+        <li><img class="photo" src="/photos/hair.webp" width="840" height="600" loading="lazy" alt="Long, straight red hair seen from behind"><p>Red at the top, copper by the ends. We cut this one straight across.</p></li>
+        <li><img class="photo" src="/photos/pubs-2.webp" width="840" height="600" loading="lazy" alt="A thick slice of pie with vegetables on a plate"><p>Pie, cut thick, with veg on the side. Gravy over the top or in a jug?</p></li>
       </ul>
+      <p class="fine">Examples for made-up businesses.</p>
     </div>
   </section>
 
   <section id="pricing" class="band butter">
     <div class="wrap split">
       <div>
-        <h2>From £29 a month, after 7 days free</h2>
-        <p>Pick from four plans by how many channels you need, all priced in pounds. We’re not registered for VAT, so none is added.</p>
+        <h2>£29 a month, after 7 days free</h2>
+        <p>That’s for up to 5 connected accounts. Need more? Team is £39 for 10, Pro is £49 for 30, Ultimate is £99 for 100. We’re not registered for VAT, so none is added.</p>
       </div>
       <div class="say">
-        <p><b>Today:</b> verify your email, create your account and add a card on Stripe’s secure page. You pay nothing today, and you see the date of your first payment before you start.</p>
-        <p><b>For 7 days:</b> schedule your own posts to your own accounts. Every new business can start one free trial.</p>
-        <p><b>After that:</b> when your trial ends, we automatically charge your card for the plan you chose, then every month or year until you cancel. To cancel, choose Cancel plan on the Plan and usage page. Cancel before the trial ends and you won’t be charged.</p>
-        <p><b>Not for you?</b> Cancel within 14 days of your first payment and we refund it in full. We email you a reminder before that payment, and an earlier one too if you pay by the year. Each yearly renewal gets the same 14 days. It’s all in our <a href="/terms/#fees">terms</a>.</p>
-        <p class="guide-link"><a class="btn" href="https://app.kanosena.com/auth/trial?from=ad-chatgpt-a">Start free trial</a></p>
-        <p class="fine">7-day free trial, then from £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start.</p>
-        <p class="fine">Disabled channels still count towards your plan’s limit. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:support@kanosena.com">email us</a>.</p>
+        <ol class="bill" role="list">
+          <li><b>Today</b><span>£0. You add a card on Stripe’s secure page and see the date of your first payment before you start.</span></li>
+          <li><b>In the 7 days</b><span>Use all of it. We email you a reminder before the first payment. Cancel on the Plan and usage page before then and you pay nothing. Posts already scheduled still go out unless you cancel them.</span></li>
+          <li><b>After that</b><span>£29 a month, charged automatically until you cancel. Cancel within 14 days of your first payment and we refund it in full.</span></li>
+        </ol>
+        <p><b>Check your channels first.</b> New accounts can’t connect LinkedIn, TikTok, YouTube, Pinterest, Threads or Google Business Profile. See <a href="/connected-accounts/">every account you can connect</a>.</p>
+        <p class="guide-link"><a class="btn" href="/start/chatgpt/go">Start a 7-day trial for £0</a></p>
+        <p class="fine">The 7-day free trial becomes a paid plan by itself, on the plan you choose, unless you cancel. See our <a href="/terms/#fees">terms</a>. We’re opening a few trial places at a time. If sign-up is closed when you get there, <a href="mailto:support@kanosena.com">email us</a>.</p>
       </div>
+    </div>
+  </section>
+
+  <section id="fit">
+    <div class="wrap">
+      <h2>Check <span class="hl">before you start</span></h2>
+      <ul class="helps">
+        <li><b>You need a Facebook Page</b><span>Just a Page is fine. A personal profile or a group won’t work. A Page is free to set up.</span></li>
+        <li><b>For Instagram too</b><span>You need a business or creator account, linked to that Page. Not sure which you have? Instagram’s settings show it, and switching is free.</span></li>
+        <li><b>You can also connect</b><span>X, Bluesky, Telegram, Discord, Tumblr, and your own WordPress site.</span></li>
+      </ul>
     </div>
   </section>
 
@@ -155,10 +233,12 @@
     <div class="wrap split">
       <h2>Questions</h2>
       <div class="faq">
-        <details><summary>Can’t I do this for free?</summary><p>For Facebook and Instagram, yes, with Meta’s own Business Suite. Kanosena is for when you’d rather have one simple calendar, or you post in more places than those two.</p></details>
-        <details><summary>Will anything go out without me?</summary><p>No. Only the posts you schedule go out, at the times you picked. You can change or cancel each one until then.</p></details>
+        <details><summary>What does £29 get me that free tools don’t?</summary><p>Less of your time. Paste the whole list once, or hand over photos and get the posts written, and every one has its day and time. Free tools, Meta’s own included, schedule posts too, and some help with the words, but usually one post at a time.</p></details>
+        <details><summary>Does Kanosena write posts too?</summary><p>Yes, from photos of your work. Choose them, press Create and schedule, and AI writes the posts and gives each one a day. We send every photo you choose to Anthropic, whose AI writes and checks the posts, so leave out any you wouldn’t want to share.</p></details>
+        <details><summary>Can I paste a table?</summary><p>Yes, copied straight from ChatGPT or a spreadsheet. If a row has a date, the post keeps it.</p></details>
+        <details><summary>Will anything go out without me?</summary><p>Only after you’ve pressed the button. After that posts go out by themselves, so read them first. You can change or cancel each one until it goes out.</p></details>
         <details><summary>What if a post doesn’t go out?</summary><p>If a post fails, or we can’t confirm it went out, we normally email you and leave a note in Kanosena.</p></details>
-        <details><summary>Who runs Kanosena?</summary><p>Steady Lamp Ltd, a company registered in England and Wales, number 17533499. We’re small and new. Email support@kanosena.com and we’ll help.</p></details>
+        <details><summary>Who runs Kanosena?</summary><p>Steady Lamp Ltd, a company registered in England and Wales, number 17533499, founded by Calvin Holloway. We’re small and new. Email support@kanosena.com and we’ll help. Our Facebook and Instagram connection passed Meta’s App Review on 09/12/2026.</p></details>
       </div>
     </div>
   </section>
@@ -166,21 +246,7 @@
   <section><div class="wrap"><p class="fine">Kanosena is a separate service, run by Steady Lamp Ltd. It isn’t part of ChatGPT or connected with OpenAI.</p></div></section>
 
 
-  <section class="closing">
-    <div class="wrap">
-      <div class="phone" aria-hidden="true">
-            <p><b>February</b><span>+ Create Post</span></p>
-            <ul><li><span><b>8</b>Mon</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">12:00</p><p>Pasta of the week</p></div><img src="/photos/nurseries-and-childminders-2.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>10</b>Wed</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">17:00</p><p>Two flat whites, one quiet corner</p></div><img src="/photos/coffee.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>12</b>Fri</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">09:00</p><p>Planning a birthday?</p></div></li><li><span><b>16</b>Tue</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">08:30</p><p>Eggs on toast until 11.30am</p></div><img src="/photos/eggs.webp" width="56" height="56" loading="lazy" alt=""></li><li><span><b>18</b>Thu</span><div><p><img src="/platforms/large/facebook.png" width="16" height="16" loading="lazy" alt="">12:30</p><p>Do we do oat milk?</p></div></li><li><span><b>19</b>Fri</span><div><p><img src="/platforms/large/instagram.png" width="16" height="16" loading="lazy" alt="">16:00</p><p>This week’s vegetables, straight off the van</p></div><img src="/photos/butchers-and-farm-shops-1.webp" width="56" height="56" loading="lazy" alt=""></li></ul>
-          </div>
-      <div>
-        <h2>Next month’s posts, sorted today</h2>
-        <div>
-          <a class="btn btn-butter" href="https://app.kanosena.com/auth/trial?from=ad-chatgpt-a">Start a 7-day trial for £0</a>
-          <p>7-day free trial, then from £29 a month, charged automatically unless you cancel on the Plan and usage page before the trial ends. You need a card to start. Questions? Email <a href="mailto:support@kanosena.com">support@kanosena.com</a>.</p>
-        </div>
-      </div>
-    </div>
-  </section>
+  
 </main>
 
 <aside aria-label="Support"><a class="support" href="mailto:support@kanosena.com"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4.5 19.5 6 15.2a7.5 7.5 0 1 1 14-3.7z"/></svg><span>Email support</span></a></aside>
@@ -207,6 +273,7 @@
       </nav>
       <nav aria-label="Help"><strong>Help</strong>
         <a href="/#questions">Questions</a>
+        <a href="https://app.kanosena.com/help.html">Using the app</a>
         <a href="/ai-assistants/">Optional AI guides</a>
         <a href="/privacy/">Privacy policy</a>
         <a href="/terms/">Terms of service</a>

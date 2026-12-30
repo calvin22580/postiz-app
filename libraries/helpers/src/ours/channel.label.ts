@@ -42,6 +42,21 @@ const PLATFORM_VARIANTS: Record<string, string> = {
 const platformOf = (identifier?: string | null) =>
   PLATFORM_VARIANTS[identifier || ''] || identifier || '';
 
+// The platform's name, for a sentence that names two channels called the same
+// with no logo beside them (a business's Facebook Page and its Instagram).
+const PLATFORM_NAMES: Record<string, string> = {
+  gmb: 'Google Business Profile',
+  linkedin: 'LinkedIn',
+  tiktok: 'TikTok',
+  whop: 'Whop',
+  wordpress: 'WordPress',
+  youtube: 'YouTube',
+};
+export const platformName = (identifier?: string | null) => {
+  const platform = platformOf(identifier);
+  return PLATFORM_NAMES[platform] || platform.charAt(0).toUpperCase() + platform.slice(1);
+};
+
 const shownKey = (identifier: string | null | undefined, text: string) =>
   `${platformOf(identifier)}\n${(text || '').trim().toLowerCase()}`;
 
@@ -108,6 +123,22 @@ export const labelText = (name: string, suffix?: string | null, note?: string) =
   const extra = [suffix, note].filter(Boolean).join(', ');
   return extra ? `${(name || '').trim()} (${extra})` : name;
 };
+
+// a label without what tells it apart: "Fog Blue (2)" is "fog blue"
+const bareName = (name = '') => name.replace(/\s*\([^()]*\)\s*$/, '').trim().toLowerCase();
+
+// For a sentence, which has no logo beside a name: a Page and an Instagram
+// account of the same name say which platform they are, "Fog Blue (2,
+// Facebook)" too.
+export const nameApart = (
+  among: { name?: string; identifier?: string | null }[],
+  channel: { name?: string; identifier?: string | null }
+) =>
+  channel.name &&
+  (among.filter(({ name }) => name === channel.name).length > 1 ||
+    among.some((other) => bareName(other.name) === bareName(channel.name) && platformOf(other.identifier) !== platformOf(channel.identifier)))
+    ? labelText(channel.name, platformName(channel.identifier)).replace(/\) \(([^()]*)\)$/, ', $1)')
+    : channel.name;
 
 export const channelLabels = (channels: readonly NamedChannel[] = []) => {
   const suffixes = channelSuffixes(channels);

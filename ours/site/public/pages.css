@@ -27,7 +27,7 @@
 .butter .btn:not(.btn-line):hover{background:#2E2A3A}
 
 /* one thing to look at beside the heading */
-.side .panel{display:grid;align-content:center}
+.side .panel{display:grid;grid-template-columns:minmax(0,1fr);align-content:center}
 .single{width:min(100%,500px);margin:0 auto;border-radius:20px;overflow:hidden;background:#fff;box-shadow:0 24px 48px -28px rgba(18,18,18,.55)}
 .single>article .photo{aspect-ratio:5/4}
 .side .long{font-size:clamp(36px,4.2vw,60px);line-height:1.05}
@@ -132,6 +132,48 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 .trio .photo{aspect-ratio:3/2;border-radius:20px}
 .trio h3{margin-top:16px;font-size:22px;letter-spacing:-.022em}
 .trio p{margin-top:4px}
+
+/* the page our ChatGPT advert opens: a box for one post beside the week it goes in, and the app's own screens */
+.paste{width:min(100%,560px);min-width:0;margin:0 auto;padding:clamp(16px,1.8vw,24px);border-radius:20px;background:#fff;box-shadow:0 24px 48px -28px rgba(18,18,18,.55)}
+.paste :focus-visible{outline-color:var(--k-violet)}
+/* start.js shows the box. Its room is kept until that arrives. */
+@media (scripting:enabled){.words[hidden]{display:block!important;visibility:hidden}}
+/* On a phone the support button would cover the box. The email address is by the price. */
+@media (max-width:640px){body:has(.paste) .support{display:none}}
+.words>label{display:block;font-size:18px;font-weight:600;letter-spacing:-.015em}
+.words :is(textarea,[type=time]){font:inherit;color:inherit;border:1px solid var(--rule);border-radius:10px;background:#fff}
+.words textarea{display:block;width:100%;margin-top:10px;padding:12px 14px;line-height:1.45;resize:vertical}
+.words textarea::placeholder{color:var(--muted);opacity:1}
+.words [aria-invalid]{border-color:#B3123A}
+.words fieldset{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:12px 0 0;padding:0;border:0}
+.words :is(legend,.full,input[type=radio]){position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%)}
+.words fieldset label{position:relative;display:grid;place-items:center;min-height:44px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;box-shadow:inset 0 0 0 1px var(--edge)}
+@media (max-width:360px){.words fieldset label{font-size:12px}}
+.words fieldset label:has(:checked){background:var(--k-butter);box-shadow:none}
+.words fieldset label:has(:focus-visible){outline:3px solid var(--k-violet);outline-offset:2px}
+.words .row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:12px;font-weight:600}
+.words [type=time]{min-height:50px;padding:0 12px}
+.words .btn{flex:1 0 auto;padding:0 14px}
+.words .cap:empty{display:none}
+.words .cap a{display:inline-block;padding:8px 0;font-weight:600}
+.words #next{margin-top:0}
+.week{margin-top:18px;border-bottom:1px solid var(--line)}
+.week>li{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;min-height:40px;padding:4px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.4}
+.week>li>b{font-weight:600}
+.week ul{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}
+.week ul li{display:flex;align-items:center;gap:10px}
+.week .photo{width:44px;height:36px;border-radius:6px}
+.week p{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.week p span{font-weight:600}
+.week p img{display:inline-block;width:16px;height:16px;margin-right:4px;border-radius:4px;vertical-align:-3px}
+.week .yours{scroll-margin-bottom:90px;padding:7px 10px;border-radius:8px;background:var(--k-butter)}
+.week .yours p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere}
+.paste .cap{margin-top:12px}
+ol.shown li{padding-bottom:0}
+.shown li>div{margin-inline:-4px;padding:8px 8px 0;border-radius:36px 36px 0 0;background:var(--k-ink)}
+.shown img{width:100%;height:auto;border-radius:28px 28px 0 0}
+#trust .helps+.fine{margin-top:40px}
+.split>div>.tiers{margin-top:28px}
 
 /* facts in rows, and tables */
 .table-wrap{overflow-x:auto}
@@ -328,4 +370,86 @@ h2+.helps{margin-top:clamp(28px,3.6vw,52px)}
 @media (forced-colors:active){
   :is(.month :is(.date,.holiday),.key span::before,.heat span[title]){forced-color-adjust:none}
   .month :is(.date,.holiday),.heat span[title]:not(.n3){color:var(--k-ink)}
+}
+
+/* a trade's year, one bar a month */
+.kinds{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(56px,6.4vw,96px)}
+.kinds h3{margin-bottom:20px;font-size:clamp(28px,3vw,42px);line-height:1.1;letter-spacing:-.036em}
+.searches td{white-space:nowrap}
+.searches th small{display:block;margin-top:2px;font-size:14px;font-weight:400;color:var(--muted)}
+.spark path{stroke:var(--muted);stroke-width:1;fill:none}
+.spark rect{fill:#A79DC6}
+.spark .busy{fill:var(--k-violet)}
+
+/* picture templates */
+.sizes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 44px}
+.sizes img{width:auto;max-width:100%;height:auto;max-height:380px;margin-bottom:18px;border-radius:14px;background:var(--tint)}
+.sizes p{margin-top:6px;font-size:16px;color:var(--muted)}
+.sizes a{display:inline-block;padding:9px 0;font-weight:600;color:var(--k-ink)}
+@media (max-width:640px){
+  .sizes{grid-template-columns:minmax(0,1fr)}
+  .searches tr{display:grid;grid-template-columns:minmax(0,1fr) 166px;gap:2px 12px}
+  .searches td{display:block;margin:0;white-space:normal}
+  .searches td::before{content:attr(data-label) ": "}
+  .searches td:nth-child(2){grid-area:1/2/5/3}
+  .searches td:nth-child(2)::before{content:none}
+}
+
+/* safe zones, and the checker that lays them over a visitor's picture */
+.zones{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;color:#fff}
+.zones img{width:100%;height:auto;border-radius:16px;background:#fff}
+.zones p{margin-top:12px}
+.zones b{display:block;font-size:20px;font-weight:600}
+.checker{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:32px;align-items:start}
+.split .checker p{margin:0;color:var(--k-ink)}
+.checker .controls{display:grid;gap:26px}
+.checker .controls[hidden]{display:none}
+.checker :is(p>label,legend){display:block;margin-bottom:8px;padding:0;font-weight:600}
+.checker input[type=file]{width:100%;font:inherit;font-size:16px}
+.checker ::file-selector-button{min-height:48px;margin-right:14px;padding:0 20px;border:0;border-radius:12px;background:var(--k-ink);font:inherit;font-weight:600;color:#fff;cursor:pointer}
+.checker fieldset{margin:0;padding:0;border:0}
+.checker fieldset label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.checker input[type=radio]{width:20px;height:20px;margin:0;accent-color:var(--k-ink)}
+.stage{position:relative;aspect-ratio:9/16;border-radius:20px;overflow:hidden;background:#fff}
+.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+@media (max-width:640px){
+  .checker{grid-template-columns:minmax(0,1fr)}
+  .stage{width:min(100%,300px);margin:0 auto}
+}
+
+/* a QR code and the sign to print, drawn from a visitor's link */
+.checker input:is([type=url],[type=text]){width:100%;min-height:50px;padding:0 14px;border:1px solid var(--k-ink);border-radius:10px;background:#fff;font:inherit;font-size:16px}
+.checker #full{display:block;margin-top:6px;font-size:15px}
+.checker .ctas{gap:12px}
+.checker button{border:0;font:inherit;font-weight:600;cursor:pointer}
+.checker button:disabled{opacity:.45;cursor:default}
+.sign{display:grid;gap:16px;justify-items:center;padding:28px 20px;border-radius:20px;background:#fff;text-align:center;overflow-wrap:anywhere}
+.sign canvas{width:100%;height:auto}
+.sign [hidden]{display:none}
+.sign span{display:grid;place-items:center;width:100%;aspect-ratio:1;border:2px dashed var(--edge);border-radius:12px;color:var(--muted)}
+.split .sign p:first-child{font-size:26px;font-weight:600;line-height:1.15}
+.split .sign p:nth-of-type(2){font-size:18px;font-weight:600}
+.split .sign p:last-child{font-size:13px}
+.sign p:empty{display:none}
+@media print{
+  body:has(#code:not([hidden])) :is(header,footer,.hero,.closing,.skip,main>:not(#make),#make .wrap>:first-child,.controls){display:none!important}
+  .sign:has(#code[hidden]){display:none}
+  body:has(#code:not([hidden])) :is(#make,.checker,.split){display:block;padding:0;background:none}
+  .sign{width:min(150mm,50vh);margin:10mm auto 0;padding:0;gap:8mm;break-inside:avoid}
+  .split .sign p:first-child{font-size:44px}
+  .split .sign p:nth-of-type(2){font-size:28px}
+}
+
+/* the price calculator: a count for each network, and the bars it draws */
+.checker.prices{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.counts{display:grid;gap:8px}
+.counts label{justify-content:space-between}
+.checker select{appearance:none;min-height:44px;padding:0 34px 0 14px;border:1px solid var(--k-ink);border-radius:10px;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%23121212' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") right 12px center no-repeat;font:inherit;font-size:16px;color:var(--k-ink)}
+.prices .bars{position:sticky;top:20px}
+.prices .bars[hidden]{display:none}
+.split .prices .bars p{margin-top:16px;color:var(--muted)}
+.split .prices .bars p:empty{display:none}
+@media (max-width:900px){
+  .checker.prices{grid-template-columns:minmax(0,1fr)}
+  .prices .bars{position:static}
 }

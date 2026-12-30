@@ -281,7 +281,7 @@ const SignedIn: FC<{
                   {connector.lookups?.discord && ' It can ask connected Discord servers for channel names and IDs.'}
                   {connector.lookups?.pinterest && ' It can ask connected Pinterest accounts for board names and IDs.'}
                 </p>
-                <p>Checks may fetch media links for attachments{connector.mediaImport && ' even without import'}. Shortening links can send the URLs and your business ID to the link service.</p>
+                <p>Checks may fetch media links for attachments{connector.mediaImport && ' even without import'}.</p>
               </div>
               {allowWrite && (connector.draftDelete || connector.mediaImport) && (
                 <fieldset className="mt-3 min-w-0 space-y-2 text-sm">

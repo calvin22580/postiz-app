@@ -1,5 +1,5 @@
 'use client';
-import * as Sentry from '@sentry/nextjs';
+import { Sentry } from '@gitroom/frontend/ours/speed/sentry.client'; // OURS (2026-12-27): Sentry's code is fetched only when it is set up
 import NextError from 'next/error';
 import { useEffect } from 'react';
 

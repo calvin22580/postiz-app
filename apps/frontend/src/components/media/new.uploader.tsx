@@ -16,8 +16,12 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import { useToaster } from '@gitroom/react/toaster/toaster';
 import { useLaunchStore } from '@gitroom/frontend/components/new-launch/store';
 import { refusedFile } from '@gitroom/frontend/ours/media/phone.video'; // OURS (2026-12-24): plain words for a file that can't be used
+import { photoSize, shrinkPhoto, withoutWebp } from '@gitroom/frontend/ours/media/photo.size'; // OURS (2026-12-27): sharper and lighter photos
 
 export class CompressionWrapper<M = any, B = any> extends Compressor<any, any> {
+  // OURS (2026-12-28): never too heavy for Facebook, and no still WebP, which Instagram doesn't take
+  override async compress(blob: Blob) { return shrinkPhoto(blob, (photo) => withoutWebp(this, photo, () => super.compress(photo))); }
+
   override async prepareUpload(fileIDs: string[]) {
     const { files } = this.uppy.getState();
 
@@ -118,6 +122,7 @@ export function useUppyUploader(props: {
               uppy2.info(error.message, 'error', 5000);
               toast.show(error.message, 'warning'); // OURS (2026-12-24): as above
               uppy2.removeFile(file.id);
+              if (fileIDs.some((id) => uppy2.getFile(id))) continue; // OURS (2026-12-27): the others picked with it still upload
               return reject(error);
             }
           }
@@ -149,6 +154,7 @@ export function useUppyUploader(props: {
                 `Image file is too large. Maximum size allowed is 30MB.`
               );
               uppy2.removeFile(file.id); // Remove file from queue
+              if (fileIDs.some((id) => uppy2.getFile(id))) continue; // OURS (2026-12-27): the others picked with it still upload
               return reject(error);
             }
 
@@ -162,6 +168,7 @@ export function useUppyUploader(props: {
                 `Video file is too large. Maximum size allowed is 1GB.`
               );
               uppy2.removeFile(file.id); // Remove file from queue
+              if (fileIDs.some((id) => uppy2.getFile(id))) continue; // OURS (2026-12-27): the others picked with it still upload
               return reject(error);
             }
           }
@@ -197,6 +204,7 @@ export function useUppyUploader(props: {
         maxWidth: 1000,
         maxHeight: 1000,
         quality: 1,
+        ...photoSize, // OURS (2026-12-27): sharper and lighter photos
       });
     }
     // Set additional metadata when a file is added

@@ -59,6 +59,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// what the cancel question says last, whether or not the last payment went through
+const QUEUED = /\. We’ll still try to publish posts you’ve already scheduled unless you cancel them\.$/;
+
 describe('Autumn plan screen', () => {
   const none = { status: 'none', trialEndsAt: null, periodEnd: null } as const;
 
@@ -83,6 +86,21 @@ describe('Autumn plan screen', () => {
     fireEvent.click(button);
     await waitFor(() => expect(location.href).toBe('https://checkout.stripe.com/s/1'));
     expect(request).toHaveBeenLastCalledWith('/ours/plan/subscription/start', { method: 'POST', body: '{"paysWith":null,"trial":true,"country":"GB","dates":"20/12/2026"}' });
+  });
+
+  // OURS (2026-12-28)
+  it.each([
+    [true, 'turn photos of your work into posts, or write your own, with up to 5 connected channels.'],
+    [false, 'schedule your own posts in Calendar, with up to 5 connected channels.'],
+    [undefined, 'schedule your own posts in Calendar, with up to 5 connected channels.'],
+  ])('says what the plan does, with photos into posts %s', async (photoPosts, words) => {
+    request.mockResolvedValueOnce(reply(plan({ ...none, photoPosts })));
+    mount();
+    expect(text(await screen.findByTestId('plan-current'))).toContain(`No planStandard lets you ${words}`);
+    cleanup();
+    request.mockResolvedValueOnce(reply(plan({ photoPosts })));
+    mount();
+    expect(text(await screen.findByTestId('plan-current'))).toContain(`Standard, free trial${words[0].toUpperCase()}${words.slice(1)}`);
   });
 
   it('names the saved card the trial will charge', async () => {
@@ -218,6 +236,7 @@ describe('Autumn plan screen', () => {
     const ending = text(await screen.findByTestId('plan-canceling'));
     expect(ending).toContain('Standard ends on 03/01/2027 and you won’t be charged. If you keep your plan, £29 a month is charged automatically from 03/01/2027 until you cancel.');
     expect(confirm.mock.calls[0].join(' ')).toContain('you won’t be charged.');
+    expect(confirm.mock.calls[0][0]).toMatch(QUEUED);
     expect(screen.getByTestId('plan-resume')).toBeTruthy();
   });
 
@@ -236,6 +255,26 @@ describe('Autumn plan screen', () => {
     mount();
     expect(text(await screen.findByTestId('plan-checkout-returned'))).toContain('Your free trial has started. Nothing has been charged.');
     expect(screen.getByTestId('plan-connect-channel').getAttribute('href')).toBe('/launches?onboarding=true');
+  });
+
+  // OURS (2026-12-27): a new owner is about to start, not missing something
+  it('names the step a new owner is on, and says "No plan" only when that is what they need to know', async () => {
+    const heading = async (over: object, search = '') => {
+      session.search = search;
+      request.mockResolvedValueOnce(reply(plan({ status: 'none', trialEndsAt: null, ...over })));
+      mount();
+      const said = text(await screen.findByTestId('plan-current-name'));
+      cleanup();
+      return said;
+    };
+    expect(await heading({ trialOffer: 7 })).toBe('Start your 7-day free trial');
+    expect(await heading({ trialOffer: 7 }, 'checkout=success')).toBe('Almost ready');
+    expect(await heading({ status: 'setting-up' })).toBe('Almost ready');
+    // never an invitation to start in a country we can't sell to
+    expect(await heading({ trialOffer: 7, country: 'DE', closedCountries: ['DE'] })).toBe('No plan');
+    expect(await heading({ trialOffer: null })).toBe('No plan');
+    expect(await heading({ trialOffer: 7, canManage: false })).toBe('No plan');
+    expect(await heading({ trialOffer: 7, salesOpen: false })).toBe('No plan');
   });
 
   it('names the saved card on the button and sends it back, so only that card is charged', async () => {
@@ -281,6 +320,7 @@ describe('Autumn plan screen', () => {
     const says = 'Standard ends on 19/01/2027 and won’t renew. Your last payment didn’t go through. It’s for the current month, so we may still try to take it.';
     expect(text(screen.getByTestId('plan-past-due'))).toContain(`${says} If you keep your plan, £29 a month is charged automatically from 19/01/2027 until you cancel.`);
     expect(confirm.mock.calls[0].join(' ')).toContain(says);
+    expect(confirm.mock.calls[0][0]).toMatch(QUEUED);
     expect(screen.queryByTestId('plan-cancel')).toBeNull();
   });
 
@@ -567,6 +607,43 @@ describe('Autumn plan screen', () => {
     fireEvent.click(screen.getByTestId('plan-start'));
     await waitFor(() => expect(location.href).toBe('https://checkout.stripe.com/s/1'));
     expect(JSON.parse(request.mock.lastCall![1].body)).toEqual({ paysWith: null, trial: true, country: 'GB', dates: '20/12/2026', plan: 'pro_year' });
+  });
+
+  // OURS (2026-12-27): from a plan card on our website
+  it('opens on the plan they pressed on our website, and on Standard when it isn’t one we sell', async () => {
+    for (const [search, start] of [['choose=pro_year', '£470 a year'], ['choose=pro_month', '£49 a month'], ['choose=gold', '£29 a month']]) {
+      session.search = search;
+      request.mockResolvedValueOnce(reply(plan({ ...none, trialUsed: false, trialOffer: 7, offers })));
+      mount();
+      expect(text(await screen.findByTestId('plan-start')), search).toBe(`Start free trial, then pay ${start}`);
+      cleanup();
+    }
+    // their price from the start, while the account is still being set up
+    session.search = 'choose=pro_year';
+    request.mockResolvedValueOnce(reply(plan({ ...none, status: 'setting-up', offers })));
+    mount();
+    expect(text(await screen.findByTestId('plan-current'))).toContain('Pro lets you schedule your own posts in Calendar, with up to 30 connected channels.Up to 100 X posts a month, without links for now.£470 a year');
+    cleanup();
+    // and they can still pick another
+    request.mockResolvedValueOnce(reply(plan({ ...none, trialUsed: false, trialOffer: 7, offers })));
+    mount();
+    // the other plans wait behind a button, so what they chose and the start button are close together
+    const other = await screen.findByTestId('plan-choose-other');
+    expect(screen.queryByTestId('plan-offer-standard_year')).toBeNull();
+    fireEvent.click(other);
+    fireEvent.click(screen.getByTestId('plan-offer-standard_year'));
+    expect(text(screen.getByTestId('plan-start'))).toBe('Start free trial, then pay £278 a year');
+    // and a reload keeps the one they picked
+    expect(new URL(document.URL).search).toBe('?choose=standard_year');
+    // as does "Try again" when the plan couldn't be read
+    request.mockResolvedValueOnce(reply({}, 409));
+    request.mockResolvedValueOnce(reply({}, 500));
+    fireEvent.click(screen.getByTestId('plan-start'));
+    const failed = await screen.findByTestId('plan-error');
+    request.mockResolvedValueOnce(reply(plan({ ...none, trialUsed: false, trialOffer: 7, offers })));
+    fireEvent.click(failed.querySelector('button')!);
+    expect(text(await screen.findByTestId('plan-start'))).toBe('Start free trial, then pay £278 a year');
+    window.history.replaceState(null, '', '/');
   });
 
   it('offers no other plan while Standard is the only one on sale, or while the plan is ending or unpaid', async () => {
